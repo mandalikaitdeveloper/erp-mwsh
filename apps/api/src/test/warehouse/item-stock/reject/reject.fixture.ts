@@ -157,3 +157,88 @@ export async function waitUntilLockWaits(): Promise<void> {
     }
     throw new Error("Posting tidak menunggu kunci");
 }
+
+// The id of one document by its slug (the attachment rows point to the id).
+export async function documentIdOf(slug: string): Promise<string> {
+    const row = await prisma.itemStockConditionDocument.findUniqueOrThrow({ where: { slug }, select: { id: true } });
+    return row.id;
+}
+
+// Attachment rows of one document, oldest first.
+export const attachmentsOf = (documentId: string) =>
+    prisma.itemStockDocumentAttachment.findMany({ where: { document_id: documentId }, orderBy: { created_at: "asc" } });
+
+// The columns of one attachment row, written straight to the table (no service, no S3).
+export function attachmentRowData(documentId: string, index: number, over: { original_name?: string; title?: string } = {}) {
+    return {
+        slug: `isda-seed-${randomUUID()}`,
+        document_id: documentId,
+        title: over.title ?? `Seed ${index + 1}`,
+        file_key: `item-stock/reject/${documentId}/seed-${randomUUID()}.pdf`,
+        original_name: over.original_name ?? `seed-${index + 1}.pdf`,
+        mime_type: "application/pdf",
+        size_bytes: PDF_BYTES.length,
+        uploaded_by: REJECT_ACTOR.email,
+        idempotency_key: randomUUID(),
+        request_hash: `${randomUUID()}${randomUUID()}`.replaceAll("-", ""),
+    };
+}
+
+// Inserts `count` attachment rows, so a test starts at the cap without S3 calls.
+export async function seedAttachmentRows(documentId: string, count: number): Promise<void> {
+    for (let index = 0; index < count; index += 1) {
+        await prisma.itemStockDocumentAttachment.create({ data: attachmentRowData(documentId, index) });
+    }
+}
+
+// Settles a promise into a value, so a test can await several calls and read each outcome.
+export const settle = <T>(promise: Promise<T>) =>
+    promise.then(
+        (value) => ({ ok: true as const, value }),
+        (error: unknown) => ({ ok: false as const, error }),
+    );
+
+// Minimal bytes that pass the magic-byte check of each type (lib/document-file.ts).
+export const PDF_BYTES = Buffer.from("%PDF-1.4\n% reject attachment test\n%%EOF\n");
+export const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+
+// The MIME type that Bun gives a multipart part from its extension (L402). `new File` does not set it, so the helper does.
+const MIME_BY_EXTENSION: Record<string, string> = { pdf: "application/pdf", jpg: "image/jpeg", png: "image/png", webp: "image/webp" };
+
+// A File as the route passes it to the service. An unknown extension gives no known type: "application/octet-stream".
+export const attachmentFile = (name: string, bytes: Buffer, type?: string): File => {
+    const extension = name.slice(name.lastIndexOf(".") + 1).toLowerCase();
+    const mime = type ?? MIME_BY_EXTENSION[extension] ?? "application/octet-stream";
+    return new File([new Uint8Array(bytes)], name, { type: mime });
+};
+
+// Holds the FOR UPDATE lock of one document row until `release` runs. An upload that reaches its lock waits behind it.
+export async function holdDocumentLock(documentId: string): Promise<{ release: () => void; done: Promise<void> }> {
+    let release: () => void = () => undefined;
+    const released = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    let locked: () => void = () => undefined;
+    const isLocked = new Promise<void>((resolve) => {
+        locked = resolve;
+    });
+    const done = prisma
+        .$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM item_stock_condition_documents WHERE id = ${documentId}::uuid FOR UPDATE`;
+            locked();
+            await released;
+        })
+        .then(() => undefined);
+    await Promise.race([isLocked, done]);
+    return { release, done };
+}
+
+// Waits until `count` sessions wait on a lock. Each upload that passed its pre-check waits here.
+export async function waitUntilLockWaiters(count: number): Promise<void> {
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+        const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`SELECT COUNT(*)::int AS waiting FROM pg_stat_activity WHERE wait_event_type = 'Lock'`;
+        if (row && row.waiting >= count) return;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    throw new Error("Upload tidak menunggu kunci");
+}

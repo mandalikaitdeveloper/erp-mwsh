@@ -1,10 +1,19 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
+import type {
+    RequestItemStockRejectAttachmentDTO,
+    ResponseItemStockRejectAttachmentDownloadDTO,
+    ResponseItemStockRejectAttachmentUploadDTO,
+} from "@erp/shared/warehouse/item-stock/reject/reject-attachment.schema";
 import { rejectDateBounds } from "@erp/shared/warehouse/item-stock/reject/reject-date";
 import prisma from "../../../../../config/prisma.js";
+import { env } from "../../../../../config/env.js";
+import { assertDocumentFile } from "../../../../../lib/document-file.js";
 import { AppError, BadRequestError, ConflictError, NotFoundError } from "../../../../../lib/errors.js";
 import { assertItemStockCovers, lockItemStockItems, lockItemStockWarehouse, postItemStockEntries } from "../../../../../lib/item-stock-ledger.js";
+import { logger } from "../../../../../lib/logger.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
+import { deleteObject, generateKey, presignUrl, putObject } from "../../../../../lib/s3.js";
 import { jakartaToday } from "../../../../../lib/outlet-safety-stock.js";
 import { nextStockDocumentNumber } from "../../../../../lib/stock-document-number.js";
 import { beginItemStockRead, ITEM_STOCK_READ_TX, type ItemStockSnapshotClient } from "../stock/stock-read.shared.js";
@@ -16,6 +25,13 @@ import type {
     ResponseItemStockRejectDocumentDTO,
     ResponseItemStockRejectListDTO,
 } from "./reject.schema.js";
+import {
+    assertRejectAttachmentCap,
+    findRejectAttachmentReplay,
+    rejectAttachmentRequestHash,
+    rejectAttachmentSelect,
+    rejectAttachmentUploadOf,
+} from "./reject-attachment.shared.js";
 import { readRejectDocument, rejectListItemOf, rejectListOrderBy, rejectListSelect, rejectListWhere } from "./reject-read.shared.js";
 import {
     assertReversible,
@@ -299,4 +315,90 @@ export async function detail(slug: string, db: ItemStockSnapshotClient = prisma)
         if (!found) throw documentNotFound();
         return readRejectDocument(tx, found.id);
     }, ITEM_STOCK_READ_TX);
+}
+
+// Attachments of a reject document (api.md → Behavior rules, Attachments; flow.md → Attachment flow; README AC97, AB23).
+// The upload order is N8: checks, S3 put, then one transaction under the document row lock, then a delete on every failure.
+export async function uploadAttachment(
+    slug: string,
+    input: RequestItemStockRejectAttachmentDTO,
+    file: File,
+    actor: RejectActor,
+): Promise<ResponseItemStockRejectAttachmentUploadDTO> {
+    const document = await prisma.itemStockConditionDocument.findFirst({ where: { slug, item_type: "FG" }, select: { id: true } });
+    if (!document) throw documentNotFound();
+    const buffer = Buffer.from(await file.arrayBuffer());
+    const key = input.idempotency_key.toLowerCase();
+    const title = input.title.trim();
+    const originalName = file.name.slice(0, 255);
+    const requestHash = rejectAttachmentRequestHash({
+        title,
+        original_name: originalName,
+        mime_type: file.type,
+        size_bytes: file.size,
+        content_sha256: createHash("sha256").update(buffer).digest("hex"),
+    });
+    // The replay runs first: a retry gets its first answer also after the cap changed (S11).
+    const replay = await findRejectAttachmentReplay(prisma, document.id, key, requestHash);
+    if (replay) return replay;
+    // Checks before S3 (api.md → Attachments, advice): a refused file or a full document uses no object.
+    const detected = assertDocumentFile(buffer, file.type, file.size);
+    await assertRejectAttachmentCap(prisma, document.id);
+
+    // S3 first, outside the document lock: the row never points to a missing object (N8).
+    const fileKey = generateKey("item-stock/reject", document.id, detected.extension);
+    await putObject(fileKey, buffer, detected.mime);
+    try {
+        const outcome = await prisma.$transaction(async (tx): Promise<ResponseItemStockRejectAttachmentUploadDTO> => {
+            // The document row FOR UPDATE first. The replay and the cap are read under this lock (D14, L233).
+            const [locked] = await tx.$queryRaw<Array<{ id: string }>>`
+                SELECT id FROM item_stock_condition_documents WHERE slug = ${slug} AND item_type = 'FG' FOR UPDATE
+            `;
+            if (!locked) throw documentNotFound();
+            const concurrent = await findRejectAttachmentReplay(tx, locked.id, key, requestHash);
+            if (concurrent) return concurrent;
+            await assertRejectAttachmentCap(tx, locked.id);
+            // No version bump: an upload changes no quantity and no document state (api.md → Attachments).
+            const created = await tx.itemStockDocumentAttachment.create({
+                data: {
+                    slug: `isda-${randomUUID()}`,
+                    document_id: locked.id,
+                    title,
+                    file_key: fileKey,
+                    original_name: originalName,
+                    mime_type: detected.mime,
+                    size_bytes: file.size,
+                    uploaded_by: actor.email,
+                    idempotency_key: key,
+                    request_hash: requestHash,
+                },
+                select: rejectAttachmentSelect,
+            });
+            return rejectAttachmentUploadOf(created, false);
+        }, WRITE_TX);
+        // A replay answered from under the lock: the first request owns the stored object, so this request removes its own.
+        if (outcome.replayed) await deleteOrphanObject(fileKey);
+        return outcome;
+    } catch (error) {
+        await deleteOrphanObject(fileKey);
+        throw error;
+    }
+}
+
+// Removes the object of a failed or replayed upload (N8). A failed delete leaves the private, unreferenced object: log only the key.
+async function deleteOrphanObject(fileKey: string): Promise<void> {
+    await deleteObject(fileKey).catch(() => logger.warn("orphan item stock reject attachment object", { key: fileKey }));
+}
+
+// Download of one attachment as a presigned link (api.md → Response shapes; AB23). The storage key never leaves the service.
+export async function getAttachmentDownload(slug: string, attachmentSlug: string): Promise<ResponseItemStockRejectAttachmentDownloadDTO> {
+    const attachment = await prisma.itemStockDocumentAttachment.findFirst({
+        where: { slug: attachmentSlug, document: { slug, item_type: "FG" } },
+        select: { file_key: true, original_name: true },
+    });
+    if (!attachment) throw new NotFoundError("Lampiran tidak ditemukan", "STOCK_DOCUMENT_NOT_FOUND");
+    const ttl = env.S3_PRESIGNED_TTL_SEC;
+    // RFC 5987 encoding keeps quotes, CR/LF and other control characters in original_name out of the header.
+    const contentDisposition = `inline; filename*=UTF-8''${encodeURIComponent(attachment.original_name || "lampiran")}`;
+    return { url: presignUrl(attachment.file_key, ttl, { contentDisposition }), expires_at: new Date(Date.now() + ttl * 1000) };
 }
