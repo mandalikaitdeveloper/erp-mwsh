@@ -1,3 +1,4 @@
+import { CsvRulesAlert } from "@/components/import/csv-rules-alert";
 import { useRef, useState } from "react";
 import { FileText, Loader2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -69,6 +70,7 @@ export function RMUploadPanel({ onPreview }: Props) {
                     </h2>
                     <p className="mt-2 text-sm text-muted-foreground">Seret dan lepas file CSV, atau pilih file dari perangkat.</p>
                 </div>
+                <CsvRulesAlert />
                 <input
                     ref={inputRef}
                     id="rm-issuance-import-file"
