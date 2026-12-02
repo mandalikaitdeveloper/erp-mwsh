@@ -35,12 +35,25 @@ One internal step turns the upload into UTF-8 text before csv-parse sees it (BR2
 | Anything else | Windows-1252 (`TextDecoder("windows-1252")`) |
 
 The BOM is removed. csv-parse gets the UTF-8 re-encoded buffer, so the source-row counting of
-`ParseCSV` works on one encoding. The 100 KiB record limit applies after decoding (AB4).
+`ParseCSV` works on one encoding.
 
-### 2. Detect the delimiter from the header line (BR1, AB1)
+Record limit (AB4): `max_record_size` stays 100 KiB (`csv.ts:4`) and csv-parse applies it to the
+re-encoded UTF-8 buffer, never to the uploaded bytes. A Windows-1252 byte of `0x80`–`0xFF` grows
+to 2 or 3 UTF-8 bytes, so a record can pass the upload size and still fail this limit. Example: a
+record of 40,000 `€` is 40,000 bytes in Windows-1252 and 120,000 bytes in UTF-8, so it is refused
+(400, §3). The 10 MB upload limit (`get.file.ts:5`) still applies to the uploaded bytes.
 
-On the first non-empty line of the decoded text, count `,` and `;` outside double quotes. `;`
-wins only when its count is greater; otherwise `,`. The whole file uses that one delimiter, so a
+### 2. Detect the delimiter from the header record (BR1, AB1)
+
+The header is the first CSV record of the decoded text, not the first physical line:
+
+1. Skip empty lines (only spaces, CR, or LF) before the header.
+2. Scan from there with the CSV quote rule: a `"` toggles the quoted state, and `""` inside quotes
+   is one literal quote. The record ends at the first CR or LF outside quotes, so a quoted header
+   cell with a line break stays in the header record.
+3. Count `,` and `;` outside quotes in that record.
+
+`;` wins only when its count is greater; otherwise `,`. The whole file uses that one delimiter, so a
 comma in a `;` file stays text (AC3). Tab-separated files stay out of scope.
 
 ### 3. Malformed CSV is 400 (BR7)
