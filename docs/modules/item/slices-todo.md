@@ -316,7 +316,7 @@ Split and status (updated 2026-12-02). The first draft of this slice was one exp
 | S7a | Item stock: the ledger, the adjust, the reads, the reports, the tab, the delete guards | Merged into `staging` (PR #623, 2026-12-01) | [item stock](../warehouse/item-stock/README.md) |
 | Live balance | One live balance per item, Warehouse, and condition; Kartu Stok; the quantity model (ADR 0023) | Merged into `staging` (PR #652, 2026-12-02) | [item stock live](../warehouse/item-stock-live/README.md) |
 | S7d | Import "Saldo Awal": one CSV per item type and Warehouse, posted by a worker (plan `docs/plans/2026-12-02-item-stock-opening-import.md`) | Implemented on branch `feature/item-stock-opening-import`; QA next; PR number after the push | [item stock](../warehouse/item-stock/README.md) (S7d rows) |
-| S7b | FG reject and its reversal | Designed, next | [item stock](../warehouse/item-stock/README.md) (S7b rows) |
+| S7b | FG reject and its reversal (plan `docs/plans/2026-12-02-item-stock-fg-reject.md`) | Implemented on branch `feature/item-stock-fg-reject`; QA next; PR number after the push | [item stock](../warehouse/item-stock/README.md) (S7b rows) |
 | S7c | Transfer and opname on items (the in-transit Warehouse, the freeze of a Warehouse during an opname). The opname is the cut-off history (ADR 0023 decision 6); there is no carry job | Needs discovery | [item stock flow](../warehouse/item-stock/flow.md) (Notes for S7c, S4, S3b, and the S1 docs) |
 | Outlet item stock | Stock of outlets on items | Needs discovery | – |
 

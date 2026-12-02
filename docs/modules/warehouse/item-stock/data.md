@@ -1,8 +1,10 @@
 # Item stock — Data
 
-Status: designed (ARC, 2026-11-30) for S7a, S7b, and S7d. S7c is out. S7a is implemented: the migration `20261130215634_item_stock_s7a` creates `item_stock_balances` and `item_stock_movements`. The document and attachment tables, `condition_document_id`, and the enum values `IRJ` and `IRR` belong to S7b and stay planned.
+Status: designed (ARC, 2026-11-30) for S7a, S7b, and S7d. S7c is out. S7a is implemented: the migration `20261130215634_item_stock_s7a` creates `item_stock_balances` and `item_stock_movements`. The document and attachment tables, `condition_document_id`, and the enum values `IRJ` and `IRR` belong to S7b. They are implemented on branch `feature/item-stock-fg-reject` by the migration `20261202092725_item_stock_fg_reject` (QA pending; plan [S7b](../../../plans/2026-12-02-item-stock-fg-reject.md)).
 
 Changed on 2026-12-02 for S7d on the live model (ARC, branch `feature/item-stock-opening-import`): the section "Import state (S7d)" and the import notes in "Columns that are not obvious". S7d adds no table, no column, no index, no constraint, and no migration (the section "Import state" gives the check). The month columns and the month unique keys in this file are the S7a text; [item stock live data.md](../item-stock-live/data.md) is the current design for them.
+
+Changed on 2026-12-02 for S7b on the live model (ARC, `feature-design` step 6 part B; branch `feature/item-stock-fg-reject`): the S7b models (`ItemStockConditionDocument`, `ItemStockDocumentAttachment`, the column `condition_document_id`), the enum values `IRJ` and `IRR`, the constraints of the S7b tables, the link from a movement to its document, and the delete strategy of the S7b tables. Each changed row says "changed for S7b on the live model (2026-12-02)". The reject document has no `posting_group_id` column any more: its posting group is its own `id` (section "Link from a movement to its document"). The month text of the balance and movement rows outside S7b stays as the S7a text; [item stock live data.md](../item-stock-live/data.md) is the current design for it.
 
 Source of truth after migration: `apps/api/prisma/schema.prisma` and
 `apps/api/prisma/migrations/`. This file shows the model and the decisions, not every column
@@ -33,7 +35,6 @@ erDiagram
         string item_type
         string warehouse_id FK
         string stock_condition
-        date period_month
         decimal qty
     }
     ITEM_STOCK_MOVEMENT {
@@ -42,7 +43,6 @@ erDiagram
         string item_type
         string warehouse_id FK
         string stock_condition
-        date period_month
         string movement_type
         decimal qty
         decimal qty_before
@@ -63,7 +63,7 @@ erDiagram
         string item_id FK
         string warehouse_id FK
         decimal qty
-        uuid posting_group_id
+        date occurred_on
         uuid reversal_of_id FK
     }
     ITEM_STOCK_DOCUMENT_ATTACHMENT {
@@ -74,6 +74,8 @@ erDiagram
         string request_hash
     }
 ```
+
+Changed for S7b on the live model (2026-12-02): the balance and movement boxes lose `period_month` (the live migration dropped it). The document box loses `posting_group_id` and gains `occurred_on`, the document date (README BR15). The movement keeps `condition_document_id`, and its `posting_group_id` equals that id when the column is set.
 
 The import "Saldo Awal" (S7d) has no table. Its preview and status live in Redis for one hour,
 like the item import (Import state below). Its effect is the movement rows with
@@ -88,9 +90,9 @@ ones carry `updated_at`.
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
 | `ItemStockBalance` (`item_stock_balances`) | One balance per item, Warehouse, condition, and month (BR1, BR7). `qty Decimal(18,2)` | `@@unique([item_id, warehouse_id, stock_condition, period_month])`. FK `(item_id, item_type)` → `items(id, type)` Restrict, FK `warehouse_id` → `warehouses(id)` Restrict (BR19) | `@@index([period_month, item_id])` (list and Ringkasan by month); `@@index([warehouse_id, period_month])` (the Detail Gudang tab, the import check) | implemented (S7a) |
-| `ItemStockMovement` (`item_stock_movements`) | One row per posting entry: type, qty, qty before and after, reason, actor (BR4) | FK as the balance, plus `condition_document_id` → `item_stock_condition_documents(id)` Restrict. `@@unique([posting_group_id, item_id, warehouse_id, stock_condition])`. `@@unique([idempotency_scope, idempotency_key])` (a null key repeats) | `@@index([item_id, created_at])`; `@@index([warehouse_id, created_at])`; `@@index([condition_document_id])`; `@@index([created_at])` | implemented (S7a), without `condition_document_id`, its foreign key, and its index: they come with the S7b migration (plan S7a, table split; `schema.prisma` model `ItemStockMovement`) |
-| `ItemStockConditionDocument` (`item_stock_condition_documents`) | The FG reject document and its reversal (BR15, BR37) | `slug` unique, `document_number` unique, `posting_group_id` unique, `reversal_of_id` unique (self FK Restrict), `@@unique([idempotency_scope, idempotency_key])`. FK `(item_id, item_type)` → `items(id, type)` Restrict, FK `warehouse_id` Restrict | `@@index([item_id])`; `@@index([warehouse_id, created_at])`; `@@index([status, created_at])`; `@@index([created_at])` | planned (S7b) |
-| `ItemStockDocumentAttachment` (`item_stock_document_attachments`) | A file on a reject document (BR37). Never deleted | `slug` unique, `file_key` unique, `@@unique([document_id, idempotency_key])` (`idempotency_key` and `request_hash` are `NOT NULL`). FK `document_id` Restrict | `@@index([document_id, created_at])` | planned (S7b) |
+| `ItemStockMovement` (`item_stock_movements`) | One row per posting entry: type, qty, qty before and after, reason, actor, posting time (BR4) | FK as the balance, plus the new nullable `condition_document_id` → `item_stock_condition_documents(id)` Restrict. `@@unique([posting_group_id, item_id, warehouse_id, stock_condition])`. `@@unique([idempotency_scope, idempotency_key])` (a null key repeats). The new CHECK `item_stock_movements_document_group_check` (Data rules 11) | the live indexes (`schema.prisma:4041-4044`), plus the new `@@index([condition_document_id])` (D02: every FK is indexed) | implemented (S7a, live); `condition_document_id`, its foreign key, its CHECK, and its index are implemented (S7b branch, migration `20261202092725_item_stock_fg_reject`). Changed for S7b on the live model (2026-12-02) |
+| `ItemStockConditionDocument` (`item_stock_condition_documents`) | The FG reject document and its reversal (BR15, BR37). It holds the document date and the request idempotency key; the movements hold the stock change | `slug` unique, `document_number` unique, `reversal_of_id` unique (self FK Restrict), `@@unique([idempotency_scope, idempotency_key])`. FK `(item_id, item_type)` → `items(id, type)` Restrict, FK `warehouse_id` Restrict. No `posting_group_id` column: the posting group of its movements is its `id` (Data rules 11). The named CHECKs are in Data rules 8 | `@@index([item_id])`; `@@index([warehouse_id, created_at])`; `@@index([status, created_at])`; `@@index([created_at])`; `@@index([occurred_on])` (the sort `occurred_on` of the list, D02); a trigram index on `document_number` for the search (S22, A28; see Columns that are not obvious) | implemented (S7b branch; changed for S7b on the live model (2026-12-02)) |
+| `ItemStockDocumentAttachment` (`item_stock_document_attachments`) | A file on a reject document (BR37). Never deleted | `slug` unique, `file_key` unique, `@@unique([document_id, idempotency_key])` (`idempotency_key` and `request_hash` are `NOT NULL`). FK `document_id` Restrict. Named CHECKs in Data rules 12 | `@@index([document_id, created_at])` | implemented (S7b branch) |
 
 Columns that are not obvious:
 - `item_type ItemType` is a copy of `items.type`. It exists only for the composite foreign key. The key
@@ -101,13 +103,32 @@ Columns that are not obvious:
 - `ItemStockMovement.actor` is `VarChar(100)`, the actor email, as `StockMovement.created_by`.
 - `ItemStockMovement.idempotency_scope`, `idempotency_key`, `request_hash` are set together or not at all
   (CHECK). A posting with a document header (reject, reversal) leaves them null: its document holds the key.
+  The ledger accepts this shape: with no `context.idempotency`, no entry may carry a key (`item-stock-ledger.ts:181-188`).
 - `ItemStockConditionDocument` has no `entity_type`, `entity_id`, `location_type`, or `location_id`: the item
   and the Warehouse are foreign keys. It has no `source_type` or `source_id`: S4 adds them when QC writes
-  condition documents.
+  condition documents. Changed for S7b on the live model (2026-12-02): it also has no `posting_group_id`.
+- `ItemStockConditionDocument.occurred_on` is a `@db.Date`: the document date of the request ("Tanggal Kejadian"), or the
+  Jakarta date of the posting for a reversal. It is a document date only. No movement or balance column derives from it,
+  and the ledger has no date input (README BR15, ADR 0023 decision 3). [Item stock live data.md](../item-stock-live/data.md)
+  rule 6 says "no column takes a business date from a request"; ARC reads that rule as a rule for the movement and balance
+  tables, which hold the stock time, and the document date is the one named exception (README Q1, user, Ready stop). The
+  window of the date (not after today, not older than 6 calendar months, Asia/Jakarta) depends on the clock, so no CHECK can
+  hold it; the service checks it (`flow.md` → Reject and reverse (S7b)).
+- `ItemStockConditionDocument.version` starts at 1 and rises by 1 when a reversal flips the status of the original (D12). An
+  upload does not change it (a change from the old attachment, `api.md` → Attachments).
+- `ItemStockConditionDocument.document_number` is `IRJ-YYYYMM-NNNNN` or `IRR-YYYYMM-NNNNN` (16 characters, `VarChar(30)` as the
+  old column). `YYYYMM` is the Jakarta month of the posting (README S7b-4; `flow.md` → Document number).
+- The search of Riwayat Reject (A28) matches a part of `document_number`, or the SKU or the name of the item. The items have trigram
+  indexes (`items_sku_trgm_idx`, `items_name_trgm_idx`, `schema.prisma:3873-3874`). The document table gets
+  `item_stock_cd_number_trgm_idx`, a GIN index with `gin_trgm_ops` on `document_number` (S22: an index for every free-text
+  search; the extension `pg_trgm` exists since `20260627072814_add_suppliers/migration.sql:55`).
 - `ItemStockMovement.idempotency_key` of an import row is `UUIDv5(ITEM_STOCK_IMPORT_KEY_NAMESPACE, import_id + ":" + item_id)`, a canonical lower-case UUID string in the `uuid` column, with `idempotency_scope = ITEM_STOCK_IMPORT`. Changed for S7d on the live model (2026-12-02): every row of one import stores the same `request_hash`, the SHA-256 hex (64 characters, the `VarChar(64)` column) of `["item-stock-import", import_id, item_type, warehouse_id, fingerprint]`. The `fingerprint` binds the content of the preview (the section "Import state" gives the reason, design review r1 F1). The execute of an import as a whole has no stored key (`flow.md` → Import).
 - `ItemStockDocumentAttachment.idempotency_key` (`uuid`) and `request_hash` (`VarChar(64)`) come from the upload request; `request_hash` covers the title, the original file name, the MIME type, the size in bytes, and the SHA-256 of the content (`api.md` → Behavior rules).
 - `ItemStockDocumentAttachment` has no tombstone, delete, or purge columns: item stock has no attachment
-  delete route (BR37). Its S3 key is `item-stock/reject/<document slug>/<attachment slug>.<ext>`.
+  delete route (BR37). Changed for S7b on the live model (2026-12-02): its S3 key is `generateKey("item-stock/reject", <document id>, <ext>)`
+  (`lib/s3.ts:13-16`): `item-stock/reject/<document id>/<random uuid>.<ext>`. The random part keeps the key unguessable and unique
+  (S19), and it is stored in `file_key`. Its columns beyond the key are `title` (`VarChar(120)`), `original_name` (`VarChar(255)`),
+  `mime_type`, `size_bytes`, `uploaded_by` (`VarChar(100)`, the actor email), and `created_at`.
 
 ## Enums
 
@@ -118,12 +139,16 @@ Columns that are not obvious:
 | `ConditionDocumentStatus` | in `enums.ts` | POSTED, REVERSED | exists, reused |
 | `ConditionDocumentOperation` | in `enums.ts` | RECLASSIFY, REVERSAL | exists, reused |
 | `ItemType` | `ITEM_TYPE` in `enums.ts` | FG, RM | exists, reused |
-| `StockDocumentSequenceType` | not exported to `@erp/shared` (no hit in `enums.ts`) | add `IRJ` (item reject) and `IRR` (item reject reversal) to RJF, RJR, TRF, SO | exists, two values planned (S7b) |
+| `StockDocumentSequenceType` | not exported to `@erp/shared` (no hit in `enums.ts`) | add `IRJ` (item reject) and `IRR` (item reject reversal) to RJF, RJR, TRF, SO | exists, two values implemented (S7b branch) |
 
 No new enum is exported to the wire. `IRJ` and `IRR` give item reject documents their own monthly
 sequence (`IRJ-YYYYMM-NNNNN`), so the numbers never interleave with the old `RJF` and `RJR` (BR21, BR30).
-`nextStockDocumentNumber` takes the enum value unchanged. The migration adds the two values with
-`ALTER TYPE … ADD VALUE` in its own migration file and uses them only at runtime.
+`nextStockDocumentNumber` takes the enum value unchanged, and the caller passes the Jakarta `YYYYMM` key (S7b-4; `flow.md` → Document number).
+Changed for S7b on the live model (2026-12-02): the migration adds the two values with `ALTER TYPE … ADD VALUE` as its first
+statements, in the one migration file of S7b (README SOP 24). Precedent: `20261122160000_stock_opname/migration.sql:8` adds `SO` in a
+file that also creates tables. No statement of the file uses the new values: only the runtime does, after the commit, so the
+PostgreSQL rule "a new enum value cannot be used in the transaction that adds it" does not apply. (An earlier text of this file asked
+for a separate migration file; one file is enough and keeps SOP 24.)
 `bun run check:parity` stays green because the enum is not in the shared list; the plan checks this
 (Reference check, last row).
 
@@ -134,8 +159,8 @@ One row per new model (`backend-database/references/schema-design.md` §1).
 | Model (table) | Determinants | Check | Form |
 |---|---|---|---|
 | `ItemStockBalance` (`item_stock_balances`) | `id`; and the key `(item_id, warehouse_id, stock_condition, period_month)` | `qty` depends on the whole key. `item_type` depends on `item_id` alone; it is a stored copy that the composite foreign key pins to `items.type` (reason: the CHECK for FG whole numbers needs the type in the row, and a subquery CHECK is not allowed) | 3NF with one pinned copy |
-| `ItemStockMovement` (`item_stock_movements`) | `id`; and the key `(posting_group_id, item_id, warehouse_id, stock_condition)` | `qty_before` and `qty_after` are stored derived values: they are the audit trail of one posting and cannot be rebuilt after a later change. A CHECK ties them to `qty` and `movement_type`. `item_type` as above | 3NF with named derived values |
-| `ItemStockConditionDocument` (`item_stock_condition_documents`) | `id`, `slug`, `document_number`, `posting_group_id`, `reversal_of_id` | each column depends on the document. `status` and `version` change on reversal; they are state, not derived. `item_type` as above | BCNF apart from the pinned copy |
+| `ItemStockMovement` (`item_stock_movements`) | `id`; and the key `(posting_group_id, item_id, warehouse_id, stock_condition)` | `qty_before` and `qty_after` are stored derived values: they are the audit trail of one posting and cannot be rebuilt after a later change. A CHECK ties them to `qty` and `movement_type`. `item_type` as above. Changed for S7b on the live model (2026-12-02): `condition_document_id` repeats the value of `posting_group_id` for a document posting. The repeat is a named, stored equality, and the CHECK `item_stock_movements_document_group_check` pins it (Data rules 11) | 3NF with named derived values and one pinned equality |
+| `ItemStockConditionDocument` (`item_stock_condition_documents`) | `id`, `slug`, `document_number`, `reversal_of_id` | each column depends on the document. `status` and `version` change on reversal; they are state, not derived. `item_type` as above. Changed for S7b on the live model (2026-12-02): no `posting_group_id`, so the document stores no value that a movement also stores | BCNF apart from the pinned copy |
 | `ItemStockDocumentAttachment` (`item_stock_document_attachments`) | `id`, `slug`, `file_key`, `(document_id, idempotency_key)` | each column depends on the attachment; `request_hash` is a stored derived value (title, file name, MIME type, size, content SHA-256): it detects a retry with another payload and cannot be rebuilt after the upload | BCNF with one named derived value |
 
 No month row for the same key exists twice. The month rows are the exact-month rule (BR7); a
@@ -150,7 +175,7 @@ month row is an input of the read, not a duplicate of another row (BR6 describes
 | `fg_stocks` and `rm_stocks` as two tables | changed | one table with `item_type`; the composite key pins the type (no polymorphic `entity_id`, D3 of slices-todo) |
 | the 22 CHECKs and 2 triggers of the old tables (development database, README → Effect of "any item in any warehouse") | partly kept | kept: `qty >= 0`, FG whole numbers, condition values by enum. Not carried: any trigger, and any CHECK that ties a row to a Warehouse type (BR27) |
 | `stock_movements` (`schema.prisma`, `MovementEntityType`, `MovementLocationType`) | changed | no `entity_type`, no `location_type`: item and Warehouse are keys. The enums `MovementEntityType` and `MovementLocationType` stay for the old tables |
-| `stock_condition_documents` (`schema.prisma:1479-1522`) | kept (structure), changed (keys) | same status, operation, number, reversal, and idempotency columns; item and Warehouse are foreign keys; no source columns before S4 |
+| `stock_condition_documents` (`schema.prisma:1492-1535`) | kept (structure), changed (keys) | same status, operation, number, reversal, and idempotency columns; item and Warehouse are foreign keys; no source columns before S4. Changed for S7b on the live model (2026-12-02): no `posting_group_id` (the document `id` is the posting group, Data rules 11); the movement points to the document by a foreign key (the old `StockMovement.condition_document_id`, `schema.prisma:1477`) |
 | `stock_document_attachments` (`schema.prisma:1524-1548`) | changed | no delete, no tombstone, no purge columns (BR37) |
 | `stock_document_sequences` (`lib/stock-document-number.ts`) | kept, two values added | `IRJ` and `IRR` use the same table and helper |
 | `item_issuances` (`item_id` Restrict, `item_issuances_fg_whole_qty_check`, `migration 20261128100000`) | kept (the pattern) | the composite-key and the FG whole-number CHECK pattern of an item child table |
@@ -191,12 +216,20 @@ rows, so no flag column scopes a rule (L223).
    `request_hash` `NOT NULL`, so it needs no all-or-none CHECK.
 7. **One entry per posting group and key** (BR44): `@@unique([posting_group_id, item_id, warehouse_id, stock_condition])`.
    A retry of an import chunk cannot write a second entry for one item, even if the movement key were lost.
-8. **Reject document shape** (BR15, BR37):
+8. **Reject document shape** (BR15, BR37). Changed for S7b on the live model (2026-12-02): the checks below are the named list;
+   the earlier `item_stock_cd_conditions_check` is replaced by the stronger direction check.
    `item_stock_cd_item_type_check CHECK (item_type = 'FG')` (reject is FG only);
    `item_stock_cd_qty_check CHECK (qty > 0)`;
-   `item_stock_cd_conditions_check CHECK (from_condition <> to_condition AND from_condition IN ('GOOD','REJECT') AND to_condition IN ('GOOD','REJECT'))` (an FG item has no HOLD);
+   `item_stock_cd_whole_qty_check CHECK (qty = trunc(qty))` (the table holds FG only; rule 2);
+   `item_stock_cd_direction_check CHECK ((operation = 'RECLASSIFY' AND from_condition = 'GOOD' AND to_condition = 'REJECT') OR (operation = 'REVERSAL' AND from_condition = 'REJECT' AND to_condition = 'GOOD'))`
+   (a reject moves GOOD to REJECT, a reversal moves back, and an FG item has no HOLD);
    `item_stock_cd_reversal_check CHECK ((operation = 'REVERSAL') = (reversal_of_id IS NOT NULL))`;
-   `reversal_of_id` unique: a document is reversed once (AC17). The status change uses the expected `version` (D12).
+   `item_stock_cd_reversal_status_check CHECK (operation = 'RECLASSIFY' OR status = 'POSTED')` (a reversal document is never
+   reversed, `reject.service.ts:140-142`);
+   `item_stock_cd_version_check CHECK (version >= 1)`;
+   `item_stock_cd_reason_check CHECK (length(btrim(reason)) > 0)` (the reason of a reject and of a reversal is required, BR37, AC58);
+   `reversal_of_id` unique (`item_stock_condition_documents_reversal_of_id_key`): a document is reversed once (AC17). The status
+   change uses the expected `version` (D12).
 9. **A Warehouse and an item with stock history cannot be deleted permanently** (BR19, BR48): the Restrict foreign keys of rows 1, 2, 4.
    The service maps the violation to 409 `ITEM_HAS_STOCK` (item) and `WAREHOUSE_HAS_ITEM_STOCK` (Warehouse, message
    "Gudang punya riwayat stok item"). Clean Trash of Warehouses removes a Warehouse with history from its batch first
@@ -205,8 +238,59 @@ rows, so no flag column scopes a rule (L223).
 10. **Warehouse role lock** (BR18): no constraint; the service checks `item_stock_movements` and `item_stock_balances` under the
     Warehouse `FOR UPDATE` lock of the role change (Lock order in `flow.md`).
 
-CHECK names in rows 1–8 follow the repo pattern `<table>_<column>_check`. The migration names the
+11. **A document and its movements share one posting group** (BR31). Changed for S7b on the live model (2026-12-02). The movement
+    has the nullable `condition_document_id`, a foreign key to `item_stock_condition_documents(id)` `ON DELETE RESTRICT ON UPDATE RESTRICT`,
+    and `item_stock_movements_document_group_check CHECK (condition_document_id IS NULL OR condition_document_id = posting_group_id)`.
+    The posting group of a reject or a reversal is the id of its document, so the one-row CHECK states the link in the database
+    (D13). The unique key of rule 7 allows one movement per condition of one item and Warehouse in a group, so a document has at most
+    two movements (GOOD and REJECT). "Exactly two" holds through one transaction (D03) and the test of AC17; no count constraint exists.
+    An adjust and an import leave the column null. Foreign key and index: the Restrict key makes a document with movements
+    undeletable (S13), and `@@index([condition_document_id])` serves the join of the document page.
+12. **The attachment table** (BR37, S19). Changed for S7b on the live model (2026-12-02):
+    `item_stock_da_size_check CHECK (size_bytes > 0 AND size_bytes <= 52428800)` (50 MiB, `DOCUMENT_ATTACHMENT_MAX_BYTES`);
+    `item_stock_da_mime_check CHECK (mime_type IN ('application/pdf', 'image/jpeg', 'image/png', 'image/webp'))`;
+    `item_stock_da_title_check CHECK (length(btrim(title)) > 0)` (the column holds 120 characters);
+    `file_key` unique; `@@unique([document_id, idempotency_key])`. The cap of 30 files per document has no constraint: it bounds
+    the cost of one document (S22), not a business invariant, and the service checks it under the document row lock
+    (`flow.md` → Attachment). This is a named deviation from D13.
+13. **The document date has no constraint** (BR15, Q1): the window (not after today, not older than 6 calendar months,
+    Asia/Jakarta) depends on the clock, and a CHECK needs an immutable expression. The service checks it; AC98 tests it.
+
+CHECK names in rows 1–8 and 11–12 follow the repo pattern `<table>_<column>_check` (the document and attachment tables use the short prefixes `item_stock_cd_` and `item_stock_da_`, as the two names fit the 63-character limit of PostgreSQL). The migration names the
 constraints explicitly, because Prisma does not model CHECKs (L261: the grep result is in `flow.md` → L-rule results).
+
+### Link from a movement to its document (S7b, decision)
+
+Added for S7b on the live model (2026-12-02). The live ledger context has no document field: `ItemStockContext` holds `posting_group_id`,
+`actor`, `reason`, and an optional idempotency pair (`item-stock-ledger.ts:25-31`), and the movement table has no `condition_document_id`
+(`schema.prisma:4015`). The document page needs the balance change of its two movements and their posting time (README A27, AC57, AC58).
+
+| Option | What changes | Database guard | Risk | Decision |
+|---|---|---|---|---|
+| A. A nullable `condition_document_id` on the movement, the optional field `condition_document_id` in `ItemStockContext`, and the posting group of the document equal to its id | One column, one foreign key, one index, and one CHECK on the live movement table. The ledger copies the field into its one `createManyAndReturn` (`insertMovements`, `item-stock-ledger.ts:329`, the call at `:348`) and refuses (`RangeError`) a context whose `condition_document_id` differs from its `posting_group_id`. The callers adjust and import send no field, so they do not change | foreign key (Restrict) + `item_stock_movements_document_group_check` (rule 11) | A migration touches a live table: the column is nullable, so PostgreSQL adds it without a rewrite, and the foreign key checks an all-null column. The rehearsal on a clone covers it (README SOP 24) | **chosen** |
+| B. No column: the document keeps its own `posting_group_id`, and a reader joins the movements by that group | No ledger change, no change to a live table | none for the link (the join key is a plain UUID with no foreign key); the unique key of rule 7 only limits duplicates | The link is not a database invariant (D13), and a bug that writes another posting group goes unseen. The document `created_at` would also stay the only time near the posting | rejected |
+
+Reasons for A: (1) D13 asks for a database constraint behind each invariant, and "this movement belongs to that document" is one; (2) the old
+tables had this foreign key (`StockMovement.condition_document_id`, `schema.prisma:1477`) and the 2026-11-30 design planned it, so the
+reader of the old behavior finds the same shape; (3) the change to the primitive is one optional field that adjust and import never set, so
+the live callers and their tests stay as they are (the writer arch test `apps/api/src/test/arch/item-stock-writer.arch.test.ts` still holds: only the ledger writes
+the movement table); (4) with the id as posting group the document stores no second copy of the group, and one CHECK pins the equality;
+(5) the page reads `MIN(created_at)` of the movements of the document as its posting time (`api.md` → Response shapes, `posted_at`). The
+alternative B stays valid for a later flow that does not need a document.
+
+L394 does not apply: A adds a plain Prisma relation (`ItemStockMovement.condition_document` → `ItemStockConditionDocument`), not a hand-written
+foreign key, so `schema.prisma` shows it and no migration drift is possible for it. The CHECK is hand-written SQL, like the other CHECKs of the table
+(L261).
+
+Grep results of the design (L137, L261, L290), run on 2026-12-02 in this worktree: (1) the column `condition_document_id` appears only in the old
+stock code and its tests (`lib/stock-ledger.ts`, `inventory/fg/stock/reject/reject.service.ts`, `test/inventory/**`, `test/migration/stock-condition.migration.test.ts`)
+and in `src/test/setup.ts`, never in item stock code, scripts, seeds, or fixtures; (2) no migration CHECK mentions the new columns; the
+existing CHECKs of `item_stock_movements` are the five of rules 2, 5, and 6 and none reads `condition_document_id` or `posting_group_id`
+(`20261130215634_item_stock_s7a/migration.sql:86-102`); (3) the deletes of `item_stock_movements`, `items`, and `warehouses` in
+`apps/api/src/test/setup.ts:137-138` and `:110-114`: the reset deletes movements (`:137`), then balances (`:138`), before items and Warehouses. The new tables
+need three more deletes: the attachments first, and after the movements the reversal documents (a self foreign key, Restrict) and then all documents.
+The old documents use the same order (`setup.ts:110-114`). No script or seed deletes an item stock table or writes the new columns. The plan adds the
+lines to `setup.ts` (`flow.md` → Changes to old code).
 
 ### Import state (S7d)
 

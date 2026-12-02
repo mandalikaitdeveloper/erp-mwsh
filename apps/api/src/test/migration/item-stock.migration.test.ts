@@ -255,13 +255,16 @@ describe("Migration: item stock, the own-tables rule (BR21, AC59)", () => {
     expect(sql).not.toMatch(/\bDROP\b/i);
   });
 
-  test("BR21: the new tables have foreign keys to items and warehouses only", async () => {
+  // S7b: the movement points to its own document table (item_stock_condition_documents), never to an old stock table.
+  test("BR21: the new tables have foreign keys to items, warehouses, and the own document table only", async () => {
     const rows = await client.query<{ referenced: string }>(
       `SELECT DISTINCT confrelid::regclass::text AS referenced
        FROM pg_constraint
        WHERE contype = 'f' AND conrelid IN ('item_stock_balances'::regclass, 'item_stock_movements'::regclass)
        ORDER BY 1`);
-    expect(rows.rows.map((r) => r.referenced)).toEqual(["items", "warehouses"]);
+    // Sort in JavaScript (code unit order): the SQL order depends on the database locale. glibc en_US ignores "_", so
+    // "items" sorts before "item_stock_condition_documents" in CI, and macOS sorts it after.
+    expect(rows.rows.map((r) => r.referenced).sort()).toEqual(["item_stock_condition_documents", "items", "warehouses"]);
   });
 });
 

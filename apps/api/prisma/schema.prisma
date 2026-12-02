@@ -147,6 +147,8 @@ enum StockDocumentSequenceType {
   RJR
   TRF
   SO
+  IRJ
+  IRR
 }
 
 enum StockTransferStatus {
@@ -866,6 +868,7 @@ model Warehouse {
   // Item stock (docs/modules/warehouse/item-stock/data.md). Restrict: a Warehouse with item stock history is never purged (BR19, BR48).
   item_stock_balances  ItemStockBalance[]
   item_stock_movements ItemStockMovement[]
+  item_stock_condition_documents ItemStockConditionDocument[]
 
   // Supply relation "Dipasok dari" (docs/modules/warehouse/supply/data.md): rows where this Warehouse is supplied, and rows where it supplies.
   supplied_from WarehouseSupply[] @relation("WarehouseSupplyReceiver")
@@ -3865,6 +3868,7 @@ model Item {
   recipe_import_groups ProductionRecipeImportGroup[]
   stock_balances       ItemStockBalance[]
   stock_movements      ItemStockMovement[]
+  stock_condition_documents ItemStockConditionDocument[]
 
   @@unique([id, type])
   @@index([type, deleted_at, status, updated_at])
@@ -4012,7 +4016,9 @@ model ItemStockBalance {
 
 // Item stock movement (docs/modules/warehouse/item-stock/data.md): one row per posting entry (BR4). Never deleted.
 // CHECKs item_stock_movements_{qty,fg_whole_qty,arithmetic,after,idempotency}_check are hand-written SQL in the migration (D13).
-// condition_document_id and its table belong to S7b. The idempotency columns are set together or not at all.
+// condition_document_id is set by an S7b document posting (reject, reversal); adjust and import leave it null.
+// CHECK item_stock_movements_document_group_check (condition_document_id IS NULL OR = posting_group_id) is hand-written SQL (D13).
+// The idempotency columns are set together or not at all.
 model ItemStockMovement {
   id                Int            @id @default(autoincrement())
   item_id           String
@@ -4027,6 +4033,7 @@ model ItemStockMovement {
   // The actor email, like StockMovement.created_by.
   actor             String         @db.VarChar(100)
   posting_group_id  String         @db.Uuid
+  condition_document_id String?    @db.Uuid
   idempotency_scope String?        @db.VarChar(64)
   idempotency_key   String?        @db.Uuid
   request_hash      String?        @db.VarChar(64)
@@ -4035,6 +4042,7 @@ model ItemStockMovement {
 
   item      Item      @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
   warehouse Warehouse @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
+  condition_document ItemStockConditionDocument? @relation(fields: [condition_document_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([posting_group_id, item_id, warehouse_id, stock_condition])
   @@unique([idempotency_scope, idempotency_key])
@@ -4042,7 +4050,74 @@ model ItemStockMovement {
   @@index([item_id, created_at])
   @@index([warehouse_id, created_at])
   @@index([created_at])
+  @@index([condition_document_id])
   @@map("item_stock_movements")
+}
+
+// FG reject document and its reversal (docs/modules/warehouse/item-stock/data.md, S7b). Never deleted. Its id is the posting group of its movements.
+// CHECKs item_stock_cd_{item_type,qty,whole_qty,direction,reversal,reversal_status,version,reason}_check are hand-written SQL in the migration (D13).
+model ItemStockConditionDocument {
+  id                String                     @id @default(uuid()) @db.Uuid
+  slug              String                     @unique @db.VarChar(255)
+  document_number   String                     @unique @db.VarChar(30)
+  version           Int                        @default(1)
+  status            ConditionDocumentStatus    @default(POSTED)
+  operation         ConditionDocumentOperation
+  item_id           String
+  item_type         ItemType
+  warehouse_id      String
+  from_condition    StockCondition
+  to_condition      StockCondition
+  qty               Decimal                    @db.Decimal(18, 2)
+  occurred_on       DateTime                   @db.Date
+  reason            String                     @db.VarChar(500)
+  notes             String?                    @db.VarChar(2000)
+  idempotency_scope String                     @db.VarChar(64)
+  idempotency_key   String                     @db.Uuid
+  request_hash      String                     @db.VarChar(64)
+  reversal_of_id    String?                    @unique @db.Uuid
+  created_by        String                     @db.VarChar(100)
+  created_at        DateTime                   @default(now())
+  updated_at        DateTime                   @updatedAt
+
+  item        Item                           @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
+  warehouse   Warehouse                      @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
+  reversal_of ItemStockConditionDocument?    @relation("ItemStockConditionDocumentReversal", fields: [reversal_of_id], references: [id], onDelete: Restrict)
+  reversed_by ItemStockConditionDocument?    @relation("ItemStockConditionDocumentReversal")
+  movements   ItemStockMovement[]
+  attachments ItemStockDocumentAttachment[]
+
+  @@unique([idempotency_scope, idempotency_key], map: "item_stock_condition_documents_idempotency_key")
+  @@index([item_id])
+  @@index([warehouse_id, created_at])
+  @@index([status, created_at])
+  @@index([created_at])
+  @@index([occurred_on])
+  @@index([document_number(ops: raw("gin_trgm_ops"))], type: Gin, map: "item_stock_cd_number_trgm_idx")
+  @@map("item_stock_condition_documents")
+}
+
+// File on a reject document (docs/modules/warehouse/item-stock/data.md, S7b). Never deleted: no tombstone columns (BR37).
+// CHECKs item_stock_da_{size,mime,title}_check are hand-written SQL in the migration (D13).
+model ItemStockDocumentAttachment {
+  id              String   @id @default(uuid()) @db.Uuid
+  slug            String   @unique @db.VarChar(255)
+  document_id     String   @db.Uuid
+  title           String   @db.VarChar(120)
+  file_key        String   @unique @db.VarChar(255)
+  original_name   String   @db.VarChar(255)
+  mime_type       String   @db.VarChar(100)
+  size_bytes      Int
+  uploaded_by     String   @db.VarChar(100)
+  idempotency_key String   @db.Uuid
+  request_hash    String   @db.VarChar(64)
+  created_at      DateTime @default(now())
+
+  document ItemStockConditionDocument @relation(fields: [document_id], references: [id], onDelete: Restrict)
+
+  @@unique([document_id, idempotency_key])
+  @@index([document_id, created_at])
+  @@map("item_stock_document_attachments")
 }
 
 // Recipe (BOM) of one FG item (docs/modules/production/recipe/data.md). Hard delete by the user, no Trash.

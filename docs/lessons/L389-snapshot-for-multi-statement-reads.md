@@ -22,3 +22,5 @@ Run a read of several statements over rows that writers change in one REPEATABLE
 ## Evidence
 
 `docs/reviews/2026-12-01-item-stock-live-design-r1.md` → F1.
+
+Also seen (2026-12-02, S7b T13, found by a race test). The reject reversal pre-check read the document and the REJECT balance in two statements. A winner could commit between them. The race loser then got 400 `STOCK_INSUFFICIENT` instead of 409. A write path needs the read-only snapshot too. The fix is `3a69a454c` (`beginItemStockRead`). The BE security review F1 fixed the replay lookup the same way. Record: ledger rows `be T13` and `self-review BE` of `docs/plans/2026-12-02-item-stock-fg-reject.md`.

@@ -1,10 +1,12 @@
 # Item stock — API
 
-Status: designed (ARC, 2026-11-30) for S7a, S7b, and S7d. S7a implemented (QA pending; plan [S7a](../../../plans/2026-11-30-item-stock-s7a.md)). S7d implemented on branch `feature/item-stock-opening-import` (QA pending; plan [S7d](../../../plans/2026-12-02-item-stock-opening-import.md)). S7b planned. S7c is out.
+Status: designed (ARC, 2026-11-30) for S7a, S7b, and S7d. S7a implemented (QA pending; plan [S7a](../../../plans/2026-11-30-item-stock-s7a.md)). S7d implemented on branch `feature/item-stock-opening-import` (QA pending; plan [S7d](../../../plans/2026-12-02-item-stock-opening-import.md)). S7b implemented on branch `feature/item-stock-fg-reject` (QA pending; plan [S7b](../../../plans/2026-12-02-item-stock-fg-reject.md)). S7c is out.
 
 Changed on 2026-12-02 for S7d by [ADR 0024](../../../architecture/0024-csv-import-excel-sheets.md) (Accepted; merged into main in #672, into staging by the back-merge of #672) (ARC, user decision of the same day): the import preview decodes the file, detects the delimiter from the first CSV record, accepts the MIME type `application/vnd.ms-excel`, and refuses an `.xlsx` file renamed to `.csv` (`XLSX_NOT_SUPPORTED`). Only the S7d import uses these rules in this branch. See "Behavior rules → CSV rules of ADR 0024 (S7d only)"; each changed row says "changed for S7d: ADR 0024 rules (2026-12-02)".
 
 Changed on 2026-12-02 for S7d on the live model (ARC, branch `feature/item-stock-opening-import`): the import endpoints, their request rules, the response shapes, the behavior rules, the error codes, and the rate limits. Each changed row says "changed for S7d on the live model (2026-12-02)". The Daftar, Ringkasan, tab, and adjust rows keep the S7a text here; [item stock live api.md](../item-stock-live/api.md) is the current design for them.
+
+Changed on 2026-12-02 for S7b on the live model (ARC, `feature-design` step 6 part B; branch `feature/item-stock-fg-reject`): the six reject endpoints, the reject and reverse request rules, the response shapes, the behavior rules (reject, reverse, attachments, reads), the rate limits, the error cases, and the contract log. Each changed row says "changed for S7b on the live model (2026-12-02)". The month text of the adjust, Daftar, and Ringkasan rows stays the S7a text; [item stock live api.md](../item-stock-live/api.md) is the current design for them. No S7b endpoint takes a month, a time, or a date that moves a movement (README BR15, ADR 0023 decision 3).
 
 After the contract lock, the source of truth is `@erp/shared`
 (`packages/shared/src/warehouse/item-stock/`) and the route files in
@@ -35,12 +37,14 @@ Warehouse access scope (ADR 0008).
 | POST | `/{T}/summary/report/csv` | CSV of Ringkasan (BR36) | `read` | 200 `text/csv` | 400, 401, 403, 413, 422, 429 | implemented (S7a) |
 | POST | `/{T}/summary/report/print` | Table JSON of Ringkasan (BR36) | `read` | 200 | 400, 401, 403, 413, 422, 429 | implemented (S7a) |
 | GET | `/api/app/warehouse/:slug/item-stock` | Detail Gudang tab: items of both types in one Warehouse, one month (BR20, BR24, BR33) | `warehouse:stock:read` + Warehouse scope | 200 | 401, 403, 404, 422, 429 | implemented (S7a) |
-| GET | `/fg/reject` | Riwayat Reject: documents, search, page (BR37) | `fg:read` and `fg:reject` | 200 | 401, 403, 422 | planned (S7b) |
-| POST | `/fg/reject` | Reject: GOOD → REJECT with a condition document (BR15) | `fg:reject` | 201 (first), 200 (replay) | 400, 401, 403, 404, 409, 422, 429 | planned (S7b) |
-| GET | `/fg/reject/:slug` | One document with its balance change, links, and attachments (BR37) | `fg:read` and `fg:reject` | 200 | 401, 403, 404 | planned (S7b) |
-| POST | `/fg/reject/:slug/reverse` | Reverse a document once (BR15) | `fg:reverse-reject` | 201 (first), 200 (replay) | 400, 401, 403, 404, 409, 422, 429 | planned (S7b) |
-| POST | `/fg/reject/:slug/attachments` | Add a file to a document (multipart: `file`, `title`, `idempotency_key`; one file, 50 MiB) | `fg:reject` | 201 | 400, 401, 403, 404, 413, 422 | planned (S7b) |
-| GET | `/fg/reject/:slug/attachments/:attachment_slug/download` | Download a file | `fg:read` and `fg:reject` | 200 | 401, 403, 404 | planned (S7b) |
+| GET | `/fg/reject` | Riwayat Reject: documents, search, page (BR37, A28, A29). Consumer: the list of `ui.md` → Riwayat Reject | `fg:read` and `fg:reject` | 200 | 401, 403, 422, 429 | implemented (S7b branch; changed for S7b on the live model (2026-12-02): query, 429) |
+| POST | `/fg/reject` | Reject: GOOD → REJECT with a condition document (BR15). The body limit is 16 KB. Consumer: "Simpan" of the Reject panel | `fg:reject` | 201 (first), 200 (replay) | 400, 401, 403, 404, 409, 413, 422, 429 | implemented (S7b branch; changed for S7b on the live model (2026-12-02): body, 413) |
+| GET | `/fg/reject/:slug` | One document with its balance change, posting time, links, and attachments (BR37, A27). Consumer: the document page | `fg:read` and `fg:reject` | 200 | 401, 403, 404, 429 | implemented (S7b branch; changed for S7b on the live model (2026-12-02): `posted_at`, 429) |
+| POST | `/fg/reject/:slug/reverse` | Reverse a document once (BR15). The body limit is 16 KB. Consumer: the confirmation "Balik Dokumen" | `fg:reverse-reject` | 201 (first), 200 (replay) | 400, 401, 403, 404, 409, 413, 422, 429 | implemented (S7b branch; changed for S7b on the live model (2026-12-02)) |
+| POST | `/fg/reject/:slug/attachments` | Add a file to a document (multipart: `file`, `title`, `idempotency_key`; one file, 50 MiB). Consumer: the upload step of "Simpan" | `fg:reject` | 201 (first), 200 (replay) | 400, 401, 403, 404, 409, 413, 422, 429 | implemented (S7b branch; changed for S7b on the live model (2026-12-02): no `expected_version`, replay 200, 409, 429) |
+| GET | `/fg/reject/:slug/attachments/:attachment_slug/download` | Download a file: a presigned link. Consumer: the section Lampiran | `fg:read` and `fg:reject` | 200 | 401, 403, 404, 429 | implemented (S7b branch; changed for S7b on the live model (2026-12-02): 429) |
+
+The reverse route needs `warehouse:item-stock:fg:reverse-reject` only, as the old route does (`reject.route.ts:42`), and the key depends on the read key only (`permission-dependencies.ts:129`). The reject pages need the read key and the reject key together (`reject.route.ts:39-41`). A holder of the reverse key and no reject key can call the reverse route but has no screen for it (README S7b-11; `ui.md` → Permission matrix). `ARC` keeps the split: a change of the dependency table is a contract change for every role that holds the key.
 | GET | `/{T}/import/template` | CSV template: header `SKU,QTY`, one row per live item of the type, comma-delimited, at most 10,000 rows (BR41, A20). Consumer: "Unduh Template" (`ui.md` → Import page) | `write` | 200 `text/csv` | 400 (`IMPORT_TEMPLATE_TOO_LARGE`), 401, 403, 429 | implemented (S7d branch; changed for S7d on the live model (2026-12-02): cap, 429) |
 | POST | `/{T}/import/preview` | Upload a CSV and a Warehouse; classify every row; keep the result in Redis for one hour. The response has no month (BR42, BR43, BR46). Consumer: "Pilih File" | `write` | 200 | 400, 401, 403, 404, 413, 422, 429 | implemented (S7d branch; changed for S7d on the live model (2026-12-02): no `period_month`) |
 | GET | `/{T}/import/preview/:import_id` | Read the preview again after a reload (owner only). Consumer: the preview table after a reload | `write` | 200 | 401, 403, 404, 422, 429 | implemented (S7d branch; changed for S7d on the live model (2026-12-02): own rate limit) |
@@ -82,10 +86,30 @@ and its tests do not change (AC23). The old route has no web consumer after S7a;
 - **Adjust body.** `item_id`, `location_slug`, `period_month` (the current month or one of the 6 before it, BR14),
   `mode` (`IN` or `OUT`), `qty` (above 0; FG whole, RM two decimals, BR3), `reason` (1–500, trimmed), `idempotency_key` (UUID, S11).
   The body has no `stock_condition` field: the server posts GOOD (BR2). A strict schema refuses unknown fields (AB8).
-- **Reject body.** `item_id`, `location_slug`, `occurred_on` (a date, not after today in Asia/Jakarta), `qty`
-  (whole, above 0), `reason`, `notes` (optional, max 2,000), `idempotency_key`. The server sets GOOD → REJECT, the actor,
-  and the status. Attachments come after the create, one request per file.
-- **Reverse body.** `expected_version`, `reason`, `idempotency_key`.
+- **Reject body** (changed for S7b on the live model (2026-12-02)). A strict object: `item_id`, `location_slug` (1–255, trimmed), `occurred_on`
+  (`YYYY-MM-DD`, a real calendar date), `qty` (a whole number above 0, at most 1,000,000,000), `reason` (1–500, trimmed), `notes`
+  (optional, at most 2,000, trimmed), `idempotency_key` (UUID). The body has no month, no time, no `stock_condition`, no
+  `location_type`, and no item slug: an unknown field answers 422 (AB8, AC98). The server sets GOOD → REJECT, the actor, the status, and the
+  version. The route belongs to FG: an RM item id answers 404 `STOCK_ITEM_NOT_FOUND` (AB15). The date rule lives in a pure function of
+  `@erp/shared` (`rejectDateBounds(today)`, returns `{ min, max }`), so the server and the date picker of `ui.md` use one rule. `max` is today and
+  `min` is the first day of the month six months before the current month, both in Asia/Jakarta (`ui.md` → Field "Tanggal Kejadian"; AC98;
+  README Q1). The window counts calendar months, as the old code did (`reject.service.ts:64-78`). Attachments come after the create, one request per file.
+  The body limit is 16 KB (`ITEM_STOCK_REJECT_MAX_BODY_BYTES`): the fixed fields, a reason of 500 characters, and notes of 2,000 stay under 4 KB (S06, L380: the
+  adjust route has the same bound).
+- **Reverse body** (changed for S7b on the live model (2026-12-02)). A strict object: `expected_version` (a whole number above 0), `reason`
+  (1–500, trimmed, required, AC58), `idempotency_key` (UUID). The path parameter `:slug` is 1–255. The body has no date: the reversal posts at its
+  own posting time and its document date is the Jakarta date of the posting (README BR15). The body limit is 16 KB.
+- **Riwayat Reject query** (new for S7b on the live model (2026-12-02)). `search` (at most 100, trimmed; a part of the document number, or the SKU or the
+  name of the item, ignoring case, A28), `page`, `take` (1–100, default 25), `sortBy` (`created_at`, `occurred_on`, `document_number`, mapped to fixed columns,
+  D05; default `created_at`), `sortOrder` (default `desc`), in `withListWindow` (ADR 0013: `page × take` at most 10,000). The old filters (`status`, the date range, the
+  item, the location) are not part of S7b (README → old behaviors, row 11).
+- **Upload request** (changed for S7b on the live model (2026-12-02)). `multipart/form-data` with one `file`, `title` (1–120, trimmed), and `idempotency_key`
+  (UUID). The fields have no `expected_version` (`Attachments` below gives the reason). Other fields are ignored by the multipart reader. The route sets its body limit
+  before the body is read: `DOCUMENT_FILE_MAX_BYTES` plus 1 MiB of multipart overhead, and a larger body answers 413 `DOCUMENT_FILE_TOO_LARGE`
+  (S06, L404: `formData` buffers a whole body before any size check). The handler reads the fields with `c.req.parseBody`, as the old handler does
+  (`reject.controller.ts:59-61`). Bun sets `File.type` from the file extension and ignores the part `Content-Type` (L402), so the type is never trusted alone: the
+  service passes `file.type` to `assertDocumentFile`, which accepts the file only when the magic bytes give the same MIME type. A PNG named `scan.jpg` therefore answers
+  400 `DOCUMENT_FILE_INVALID`, and a file with no known extension too (AB23).
 - **Report body.** A strict body with `query` (the same fields as the list query without `page`, `take`, and the window)
   and optional `columns` (a unique list of the column keys of the screen). It has no `selected_ids` and no `scope`: a
   report always covers every row of the view. Unknown fields answer 422 (AB13). Body limit `REPORT_MAX_BODY_BYTES`.
@@ -143,8 +167,10 @@ The Zod fields live in `@erp/shared`. The names below are the Consumer rule data
 | Ringkasan | `items[]` (`item_id`, `sku`, `name`, `months[]` (`period_month`, `total_qty`, `available_qty`, `good_qty`, `hold_qty`, `reject_qty`)), `period_month`, `period_month_to`, `total`, `page`, `take` |
 | Tab | the old tab shape for one Warehouse with `item_type` of each row: `items[]` (`item_id`, `sku`, `name`, `item_type`, `good_qty`, `hold_qty`, `reject_qty`, `total_qty`, `updated_at`), `warehouse` (`slug`, `name`), `totals`, `period_month`, `total`, `page`, `take`. Query: `item_type` (both when omitted), `search`, `period_month`, `include_zero`, `page`, `take`, `sortBy`, `sortOrder` |
 | Adjust | `movement` (`id`, `item_id`, `location_slug`, `period_month`, `movement_type`, `qty`, `qty_before`, `qty_after`), `replayed` |
-| Reject create, reverse, detail | `document` (`slug`, `document_number`, `status`, `operation`, `version`, `item` (`id`, `sku`, `name`), `location` (`slug`, `name`), `occurred_on`, `qty`, `reason`, `notes`, `created_by`, `created_at`, `balances` (`good` and `reject`, each with `before` and `after`), `reversal_of`, `reversed_by` (`document_number`, `slug`), `attachments[]` (`slug`, `title`, `original_name`, `size_bytes`)), `replayed` |
-| Riwayat Reject | a paged list of the same document without `balances` and `attachments` |
+| Reject create, reverse, detail (changed for S7b on the live model (2026-12-02): `posted_at` is new, `created_at` and `posting_group_id` are not part of the shape) | `document` (`slug`, `document_number`, `status`, `operation`, `version`, `item` (`id`, `sku`, `name`), `location` (`slug`, `name`), `occurred_on` (the document date), `posted_at` (the posting time of the movements of the document: the smallest `created_at` among them, A27), `qty`, `reason`, `notes`, `created_by`, `balances` (`good` and `reject`, each with `before` and `after`, read from the two movements by `condition_document_id`), `reversal_of`, `reversed_by` (`document_number`, `slug`), `attachments[]` (`slug`, `title`, `original_name`, `mime_type`, `size_bytes`)), `replayed` (create and reverse only) |
+| Riwayat Reject | `items[]` (the document without `balances`, `attachments`, `posted_at`, `reversal_of`, and `reversed_by`), `total`, `page`, `take` (the paged envelope of ADR 0013) |
+| Attachment upload | `attachment` (`slug`, `title`, `original_name`, `mime_type`, `size_bytes`, `uploaded_by`, `created_at`), `replayed`. The shape has no `deleted_at` (the table has no tombstone) |
+| Attachment download | `url` (a presigned link), `expires_at` |
 | Locations | `locations[]` (`slug`, `name`) |
 | Import preview (changed for S7d on the live model (2026-12-02): no `period_month`, S7d-3) | `import_id`, `location` (`slug`, `name`), `counts` (`valid`, `skipped`, `error`), `rows[]` (`row_number`, `sku`, `qty` (a number, or null when the cell is empty or not a number), `result` (`VALID`, `SKIPPED`, `ERROR`), `message` (the row error, the skip reason, or null for a skip with no reason)). `rows[]` holds every data row in file order, at most 10,000. The preview reload returns the same shape |
 | Import execute | `import_id`, `state` (`QUEUED` for the first execute; the current state for a repeat) |
@@ -158,8 +184,8 @@ preview error row, or a row that the worker could not post for a state reason (A
 counted as failed, so the sentence "Saldo awal selesai. 95 diposting, 0 dilewati, 5 gagal." never hides rows that did not load. A row with an empty QTY
 has no reason and is not in `rows[]`; every other row that did not post is.
 
-A reject document that was created by a reversal has `operation = REVERSAL`, no `balances` change of its own beyond
-the opposite direction, and `reversal_of` set. The tab and the lists never return the old `fg_id`, `rm_id`, or an old code.
+A reject document that was created by a reversal has `operation = REVERSAL`, `balances` in the opposite direction (REJECT falls and GOOD rises),
+and `reversal_of` set. The tab and the lists never return the old `fg_id`, `rm_id`, or an old code.
 
 ## Behavior rules
 
@@ -187,20 +213,44 @@ the opposite direction, and `reversal_of` set. The tab and the lists never retur
   `lib/item-stock-ledger.ts`). A retry therefore gets the first result after the item or the Warehouse went to Trash. The same key and payload answer the first result with 200 and `replayed: true`.
   The same key with another payload answers 409 `IDEMPOTENCY_CONFLICT`. A concurrent identical request that loses the
   unique key returns the winner (as `reject.service.ts` `resolveConcurrent`).
-- **Reject and reverse.** Reject creates the document and two movements (GOOD out, REJECT in) in one transaction. A
-  reversal checks `expected_version` and the status (D12): a stale version answers 409 `STALE_VERSION`; a reversed
-  document answers 409 `STOCK_DOCUMENT_REVERSED`; a reversal document answers 400 `STOCK_DOCUMENT_STATE_INVALID`.
-  The reversal posts the opposite movements at the current month and may fail with `STOCK_INSUFFICIENT` when the
-  REJECT balance fell (as the old reversal). The document number is allocated before the transaction, only after a
-  read-only pre-check passes (no number burned by a request that cannot post).
-- **Attachments.** The multipart fields are `file`, `title` (1–120, trimmed), and `idempotency_key` (UUID, S11). The row stores
+- **Reject and reverse** (changed for S7b on the live model (2026-12-02)). `flow.md` → Reject and reverse (S7b) gives the checks in order and
+  the lock of each. Reject creates the document and two movements (GOOD out, REJECT in) in one transaction. The movements go through
+  `postItemStockEntries` with the context `{ posting_group_id: <document id>, condition_document_id: <document id>, actor, reason }` and no idempotency pair:
+  the document holds the key (`data.md` → Link from a movement to its document). The movement time is the database time of the insert
+  (`item-stock-ledger.ts:327-328`); the body has no way to set it (BR15, AC98). The reason of the movements is "Reject FG <document number>" and, for a
+  reversal, "Pembalik reject FG <document number>", as the old text (`reject.service.ts:268`, `:330`); the Kartu Stok shows it. The request hash is
+  `hashRequest(["item-stock-reject", item_id, location_slug, occurred_on, qty, reason, notes])` for a reject and
+  `hashRequest(["item-stock-reverse", slug, expected_version, reason])` for a reversal, the JSON tuple form (L267); the scope is
+  `ITEM_STOCK_REJECT:<actor id>` or `ITEM_STOCK_REVERSE:<actor id>` and fits the `VarChar(64)` column (19 + 36 characters at most). The replay lookup by `(scope, key)` runs first,
+  outside the transaction, and again inside it after the locks; an identical request answers 200 with the first document and `replayed: true`, also when its date
+  has since left the window or its Warehouse went to Trash (S11, L232; the replay runs before every guard below). Another hash answers 409
+  `IDEMPOTENCY_CONFLICT`. A concurrent identical request that loses the unique key re-reads by scope and key and returns the winner (L393;
+  `reject.service.ts:214-221`). A reversal checks `expected_version` and the status (D12) after the replay: a stale version answers 409 `STALE_VERSION`; a reversed
+  document answers 409 `STOCK_DOCUMENT_REVERSED`; a reversal document answers 400 `STOCK_DOCUMENT_STATE_INVALID`. A retry that arrives after the
+  version changed returns the first reversal, not 409 (L363: the replay is a stored key, and a stale-version answer is a different case). The reversal posts the opposite
+  movements at its own posting time, and answers 400 `STOCK_INSUFFICIENT` when the REJECT balance fell below the quantity (on the live balance, README BR5). The ledger
+  refuses a Warehouse or an item in Trash: 400 `STOCK_LOCATION_INVALID` or 404 `STOCK_ITEM_NOT_FOUND` (AC96; `item-stock-ledger.ts:200`, `:205`). The Warehouse
+  role needs no check on a reversal: a Warehouse with stock history keeps its role (README BR18). A reject checks the Warehouse role in the service:
+  only a live STANDARD Warehouse is accepted, `STOCK_LOCATION_INVALID` otherwise (A26, S7b-1; `stock.service.ts:424-425` is the adjust check). The date window and
+  `STOCK_DATE_INVALID`: one code, two messages, "Tanggal tidak boleh melewati hari ini" and "Tanggal kejadian maksimal 6 bulan ke belakang" (`ui.md` → Messages). The
+  document number is allocated before the transaction, only after the replay lookup and the read-only pre-check pass, so a refused request uses no number; a request
+  that loses a race inside the transaction leaves a gap (`flow.md` → Document number). The reject and reverse routes share one budget with the adjust (Rate limits).
+- **Attachments** (changed for S7b on the live model (2026-12-02)). The multipart fields are `file`, `title` (1–120, trimmed), and `idempotency_key` (UUID, S11). The row stores
   `idempotency_key` and `request_hash`, with the unique key `(document_id, idempotency_key)`. `request_hash` covers `title`,
-  the original file name, the MIME type, the size in bytes, and the SHA-256 of the content (as the old attachment). The same key
+  the original file name, the MIME type, the size in bytes, and the SHA-256 of the content (as the old attachment, `reject.service.ts:438-441`). The same key
   and hash answer 200 with the first attachment and `replayed: true`, without a second S3 upload. The same key with another hash
   answers 409 `IDEMPOTENCY_CONFLICT`. A concurrent identical upload that loses the unique key returns the winner and deletes
   its own S3 object. The upload follows `lib/document-file.ts` (type sniffing, 50 MiB, `DOCUMENT_FILE_TOO_LARGE`), stores
   the file in S3 and the row in Postgres, and compensates (deletes the object) when the row insert fails. There is no
-  delete route (BR37).
+  delete route (BR37). An upload does not change the document `version`: the old design bumped it per upload (`reject.service.ts:473`), which made a
+  reversal confirmation stale when a file arrived during it, and the new page has no second upload to protect (Q2). The cap of 30 files per document (`DOCUMENT_ATTACHMENT_MAX_ACTIVE`)
+  is checked twice: before S3 as advice, and again inside the transaction under the document row `FOR UPDATE` (the check is a count, so it needs the lock, D14, L233; the
+  lock does not change the version). A refused cap answers 400 `DOCUMENT_LIMIT_REACHED` and the object of that request is deleted. The upload needs the reject key
+  and works on any document, also a reversed one or a reversal (the old behavior, `reject.service.ts:433`).
+- **Reads in one snapshot** (new for S7b on the live model (2026-12-02), L389). The detail runs its statements (the document with its item and Warehouse, the two movements, the attachments,
+  the reversal links) in one read-only `RepeatableRead` transaction opened with `beginItemStockRead(tx, "page")` (`stock-read.shared.ts:233-237`), so a reversal that commits during the read is
+  fully in it or fully out: a document never shows `REVERSED` without its `reversed_by`. The list and its count run in one such transaction. The response of a create and of a reverse is
+  read the same way after the commit. The download reads one attachment row and needs no transaction.
 - **Reports (BR36).** The service counts the rows first and answers 400 above `REPORT_MAX_ROWS` (50,000) with
   "Data terlalu besar. Persempit filter; maksimal 50.000 baris." (`assertReportSize`). The CSV has a UTF-8 BOM, CRLF line
   ends, raw numbers, and formula-safe cells. The print response is `ResponseTableReportSchema`. The log line names the type, tab, format, and column count; it holds no
@@ -252,7 +302,15 @@ The S7a texts "as built" (the Adjust field "Qty") are outside S7d and stay.
   like the old tab. `include_zero` lists every live item (as the old tab) and is off by default.
 - **Rate limits (S15, per account; `NODE_ENV=test` skips them, L190).** Daftar, Ringkasan, and tab reads: 60 per minute.
   Reports: 30 per minute per account and per client IP (the issuance precedent). Adjust, reject, and reverse: 30 per
-  minute. Over the limit the answer is 429. Import, changed for S7d on the live model (2026-12-02) (S7d-13, BR47, AC75):
+  minute. Over the limit the answer is 429. Changed for S7b on the live model (2026-12-02) (S7b-6, AB23, AC41):
+  - Riwayat Reject list, the document detail, and the download share the read budget of Daftar (60 per minute, namespace `warehouse-item-stock-read`).
+  - Reject and reverse share the write budget of the adjust (30 per minute, namespace `warehouse-item-stock-write`), so one user cannot post more than 30
+    stock changes a minute through the three routes together.
+  - The upload has its own budget: 10 per minute per account (namespace `warehouse-item-stock-reject-upload`). L380 compared the input bound: the
+    upload takes up to 50 MiB plus 1 MiB and the server buffers the whole multipart body (L404), while an adjust or a reject body is under 16 KB. The 30 of the write
+    budget would allow 1.5 GiB of buffered upload per account per minute. The neighbors with the same 50 MiB bound have no limit at all (the old reject route,
+    `reject.route.ts:43-49`, and `qc/attachment/attachment.route.ts:39`), so this is a new limit. A user saves one document with at most one file, so 10 is above
+    any real use. The route order is `requirePerm`, the limiter, `bodyLimit`, then the handler that reads the body. Import, changed for S7d on the live model (2026-12-02) (S7d-13, BR47, AC75):
   - Template: 30 per minute per account and per client IP (`limitTableReports`, namespace `warehouse-item-stock-import-template`;
     the issuance template precedent, `issuance/import/import.route.ts:25`).
   - Preview and execute: 10 per minute per account, one shared budget (namespace `warehouse-item-stock-import`). A user who fixes
@@ -290,14 +348,16 @@ Decisions:
 
 | Status | `code` | When | Status |
 |---|---|---|---|
-| 400 | `STOCK_INSUFFICIENT` | an OUT or a reversal would make the balance negative in the month or in any later month (BR5) | implemented (S7a; raised in `lib/item-stock-ledger.ts`) |
+| 400 | `STOCK_INSUFFICIENT` | an OUT, a reject, or a reversal would make the live balance negative (BR5). Changed for S7b on the live model (2026-12-02): the live row of the key only; the message names the condition of the entry, for example "Saldo REJECT di gudang ini 4. Jumlah 5 melebihi saldo itu." | implemented (S7a; raised in `lib/item-stock-ledger.ts`) |
 | 400 | `STOCK_QTY_INVALID` | the service refuses a qty that is 0, negative, or not finite (`stock.service.ts` `adjust`), and the ledger refuses a value Decimal cannot read. A qty with too many decimals or an FG qty that is not whole never reaches the service: the route answers 422 `VALIDATION_ERROR` (see below). The 400 stays as the backstop (BR3) | implemented (S7a) |
 | 400 | `STOCK_QTY_OUT_OF_RANGE` | the balance would exceed the column range | implemented (S7a) |
 | 400 | `STOCK_PERIOD_INVALID` | the month is in the future or older than the 6 months before the current month (BR14) | implemented (S7a) |
-| 400 | `STOCK_DATE_INVALID` | `occurred_on` is after today | planned |
-| 400 | `STOCK_LOCATION_INVALID` | the Warehouse is the QC Warehouse, the system "Dalam Perjalanan" Warehouse, or in Trash (BR14, BR15, BR45) | implemented (S7a, adjust; S7d branch), planned (S7b) |
+| 400 | `STOCK_DATE_INVALID` | `occurred_on` of a reject is after today ("Tanggal tidak boleh melewati hari ini"), or older than the first day of the month six months before the current month ("Tanggal kejadian maksimal 6 bulan ke belakang"), in Asia/Jakarta (BR15, AC98). One code, two messages: the web shows the message at the field. Changed for S7b on the live model (2026-12-02): the old code gave the window no code (`BAD_REQUEST`, `reject.service.ts:74-76`) | implemented (S7b branch) |
+| 400 | `STOCK_LOCATION_INVALID` | the Warehouse is the QC Warehouse, the system "Dalam Perjalanan" Warehouse, or in Trash (BR14, BR15, BR45). On a reversal only the Trash case can occur, from the ledger (AC96) | implemented (S7a, adjust; S7d branch; S7b branch) |
 | 400 | `STOCK_LOCATIONS_TOO_MANY` | `GET /{T}/locations` finds more than 500 live STANDARD Warehouses (`ITEM_STOCK_LOCATIONS_MAX`, `stock.service.ts`). The lookup is bounded (S22, D10) | implemented (S7a) |
-| 400 | `STOCK_DOCUMENT_STATE_INVALID` | a reversal document is reversed again | planned |
+| 400 | `STOCK_DOCUMENT_STATE_INVALID` | a reversal document is reversed again | implemented (S7b branch) |
+| 400 | `DOCUMENT_FILE_INVALID` | the upload is not a PDF, JPEG, PNG, or WebP, its content does not match the type, it is empty, or Bun gave it no known type from its extension (L402). New for S7b on the live model (2026-12-02); `lib/document-file.ts:35` | implemented (S7b branch) |
+| 400 | `DOCUMENT_LIMIT_REACHED` | the document has 30 files (`DOCUMENT_ATTACHMENT_MAX_ACTIVE`), checked under the document lock. New for S7b on the live model (2026-12-02) | implemented (S7b branch) |
 | 400 | `IMPORT_FILE_INVALID` | the parser refuses the file (a record with a cell count that differs from the header, AC71, AC88). Changed for S7d on the live model (2026-12-02): the header case moved to `IMPORT_HEADER_INVALID`, the empty case moved to `IMPORT_FILE_EMPTY` (design review r1), and a non-CSV file answers the default 400 of `GetUploadedFile` | implemented (S7d branch) |
 | 400 | `IMPORT_FILE_EMPTY` | the file has a header and no data row. New for S7d on the live model (2026-12-02), split from `IMPORT_FILE_INVALID` so that the web maps each case by its code | implemented (S7d branch) |
 | 400 | `XLSX_NOT_SUPPORTED` | the uploaded file starts with the ZIP signature `50 4B 03 04` (an `.xlsx` file renamed to `.csv`) or the OLE2 signature `D0 CF 11 E0 A1 B1 1A E1` (a legacy `.xls` file). New for S7d: ADR 0024 rules (2026-12-02); raised by `GetUploadedFile` when the S7d route sets `excelCompat` (AC91). It is a code of `src/lib/`, not of the import service, and the other CSV imports do not raise it in this branch | implemented (S7d branch) |
@@ -305,27 +365,31 @@ Decisions:
 | 400 | `IMPORT_NO_VALID_ROWS` | the execute of a preview with `counts.valid` 0. New for S7d on the live model (2026-12-02) | implemented (S7d branch) |
 | 400 | `IMPORT_TEMPLATE_TOO_LARGE` | the template of a type with more than 10,000 live items (A20, AC87). New for S7d on the live model (2026-12-02) | implemented (S7d branch) |
 | 400 | the default code of `assertReportSize` | a report matches more than 50,000 rows (fixed message, BR36) | planned |
-| 404 | `STOCK_ITEM_NOT_FOUND` | the item is missing, is in Trash, or has the other type (AB15) | implemented (S7a) |
+| 404 | `STOCK_ITEM_NOT_FOUND` | the item is missing, is in Trash, or has the other type (AB15). Also a reversal whose item is in Trash (AC96, from the ledger, `item-stock-ledger.ts:205`) | implemented (S7a) |
 | 404 | `STOCK_LOCATION_NOT_FOUND` | no live Warehouse has the slug | implemented (S7a) |
-| 404 | `STOCK_DOCUMENT_NOT_FOUND` | no document or attachment has the slug | planned |
+| 404 | `STOCK_DOCUMENT_NOT_FOUND` | no document or attachment has the slug | implemented (S7b branch) |
 | 404 | `IMPORT_NOT_FOUND` | the preview or the status expired, belongs to another user, or has the other item type (S05, AC72) | implemented (S7d branch) |
-| 409 | `STOCK_DOCUMENT_REVERSED` | the document is already reversed | planned |
-| 409 | `STALE_VERSION` | `expected_version` differs from the document | planned |
-| 409 | `IDEMPOTENCY_CONFLICT` | the same key with another payload. The hash of an adjust includes the item type, so the same key for an FG item and an RM item is a conflict | implemented (S7a, adjust; S7d branch), planned (S7b) |
+| 409 | `STOCK_DOCUMENT_REVERSED` | the document is already reversed | implemented (S7b branch) |
+| 409 | `STALE_VERSION` | `expected_version` differs from the document | implemented (S7b branch) |
+| 409 | `IDEMPOTENCY_CONFLICT` | the same key with another payload. The hash of an adjust includes the item type, so the same key for an FG item and an RM item is a conflict. S7b: the same key on a reject, a reversal, or an upload with another payload | implemented (S7a, adjust; S7d branch; S7b branch) |
 | 409 | `STOCK_POSTING_CONFLICT` | a parallel posting changed the balance; the client may retry | implemented (S7a) |
 | 409 | `STOCK_WAREHOUSE_FROZEN` | S7c only (an item opname holds the Warehouse, BR8); no S7a, S7b, or S7d code raises it | planned (S7c) |
 | 409 | `IMPORT_IN_PROGRESS` | another `import_id` holds the Redis lock of this Warehouse and type (BR45, AC73). A repeat of the same `import_id` is not a conflict: it answers 202 | implemented (S7d branch) |
 | 409 | `ITEM_HAS_STOCK` | a permanent delete of an item that has stock history (BR19). `item-trash.shared.ts` `deleteTrashedItem` reads the reasons under the Trash row lock and raises it from that read. The Restrict foreign key stays as the backstop and answers the generic 409 `CONFLICT` | implemented (S7a) |
 | 409 | `WAREHOUSE_HAS_ITEM_STOCK` | a delete of a Warehouse reaches the Restrict foreign key of item stock (the backstop of BR48); message "Gudang punya riwayat stok item". Clean Trash itself skips such a Warehouse and answers 200 | implemented (S7a) |
 | 400 | `WAREHOUSE_STOCK_ROLE_LOCKED` | the role change of a Warehouse that has item stock (BR18, existing code) | implemented (S7a) |
-| 413 | `PAYLOAD_TOO_LARGE` | an adjust body is above 16 KB (`ITEM_STOCK_ADJUST_MAX_BODY_BYTES`, `stock.route.ts`, S06), or a report body is above 16 MiB. Planned (S7b, S7d): the import body is above 5 MiB plus the multipart overhead, the file is above 5 MiB, the file has more than 10,000 data rows (S7d, BR46, AC71), or an attachment is above 50 MiB (`DOCUMENT_FILE_TOO_LARGE`, S7b) | implemented (S7a, adjust and reports; S7d branch), planned (S7b) |
-| 422 | `VALIDATION_ERROR` | an unknown field, a missing field, a bad UUID, a bad month, a qty above the limit, an FG qty that is not whole, or a qty with more than 2 decimals on an RM item, or `HOLD` in an adjust or reject body (AB8). The locked shared schema checks the qty with `int()` for FG, so a non-whole FG qty answers 422 at the route (`packages/shared/src/warehouse/item-stock/stock/stock.schema.ts:89`) | implemented (S7a) |
+| 413 | `PAYLOAD_TOO_LARGE` | an adjust body is above 16 KB (`ITEM_STOCK_ADJUST_MAX_BODY_BYTES`, `stock.route.ts`, S06), or a report body is above 16 MiB. Planned (S7b, S7d): the import body is above 5 MiB plus the multipart overhead, the file is above 5 MiB, the file has more than 10,000 data rows (S7d, BR46, AC71). Changed for S7b on the live model (2026-12-02): a reject or reverse body is above 16 KB (`ITEM_STOCK_REJECT_MAX_BODY_BYTES`) | implemented (S7a, adjust and reports; S7d branch; S7b branch, reject and reverse bodies) |
+| 413 | `DOCUMENT_FILE_TOO_LARGE` | the upload body is above 50 MiB plus 1 MiB (the route `bodyLimit`, before the body is read, L404), or the file is above 50 MiB (`assertDocumentFile`). Message "Ukuran file maksimal 50 MB". New for S7b on the live model (2026-12-02) | implemented (S7b branch) |
+| 422 | `VALIDATION_ERROR` | an unknown field, a missing field, a bad UUID, a bad month, a qty above the limit, an FG qty that is not whole, or a qty with more than 2 decimals on an RM item, or `HOLD` in an adjust or reject body (AB8), or a reject body with `period_month` or another unknown field (AC98). The locked shared schema checks the qty with `int()` for FG, so a non-whole FG qty answers 422 at the route (`packages/shared/src/warehouse/item-stock/stock/stock.schema.ts:89`) | implemented (S7a) |
 | 429 | `RATE_LIMITED` | over the rate limit of the route | implemented (S7a) |
 
 The 400 versus 409 split follows the old stock (`STOCK_INSUFFICIENT` is 400 there). New codes in this module:
 `IMPORT_FILE_EMPTY`, `IMPORT_FILE_INVALID`, `IMPORT_HEADER_INVALID`, `IMPORT_IN_PROGRESS`, `IMPORT_NO_VALID_ROWS`, `IMPORT_NOT_FOUND`,
 `IMPORT_TEMPLATE_TOO_LARGE`, `ITEM_HAS_STOCK`, `WAREHOUSE_HAS_ITEM_STOCK`, `XLSX_NOT_SUPPORTED` (a code of `src/lib/get.file.ts`, ADR 0024),
-`STOCK_PERIOD_INVALID`, `STOCK_QTY_INVALID`, and `STOCK_LOCATION_INVALID`. T24 added the seven `IMPORT_*` codes and
+`STOCK_PERIOD_INVALID`, `STOCK_QTY_INVALID`, and `STOCK_LOCATION_INVALID`. S7b adds no new code name: its codes (`STOCK_DATE_INVALID`,
+`STOCK_DOCUMENT_NOT_FOUND`, `STOCK_DOCUMENT_REVERSED`, `STOCK_DOCUMENT_STATE_INVALID`, `STALE_VERSION`, `DOCUMENT_FILE_INVALID`,
+`DOCUMENT_FILE_TOO_LARGE`, `DOCUMENT_LIMIT_REACHED`) exist in the old reject (`reject.service.ts:50-52`, `:67`, `:141`, `:145`, `:409-415`) and keep their names; only the
+date window gets a code (`STOCK_DATE_INVALID`, Error cases). T24 added the seven `IMPORT_*` codes and
 `XLSX_NOT_SUPPORTED` to `apps/api/docs/ERROR_HANDLING.md` (the subsection "Item stock import (S7d)"). The other codes
 exist in the old stock or the item module.
 
@@ -337,4 +401,5 @@ exist in the old stock or the item module.
 | 2026-11-30 | `DELETE /api/app/warehouse/clean` answers `{ deleted, skipped }` (BR48). The field `skipped` is new; the response had no shared schema, and the web service reads `deleted` only, so the change is additive. The plan adds `ResponseCleanWarehouseSchema` and updates the web toast in the same change (H06) | no | [S7a](../../../plans/2026-11-30-item-stock-s7a.md) (implemented) |
 | 2026-12-02 | S7d on the live model: the import contract of the 2026-11-30 design loses `period_month` from the preview response and the stored preview, and the status gains `failed_reason`. The import has no code yet (`packages/shared/src/warehouse/item-stock/` holds `stock` and `tab` only, checked 2026-12-02), so no client reads the earlier shape. The contract lock adds `packages/shared/src/warehouse/item-stock/import/` (`import.schema.ts`, `import-qty.ts`). Five new error codes (`IMPORT_FILE_EMPTY` added by design review r1), three new rate-limit namespaces. No new key. The preview request has no month or date field | no | [`docs/plans/2026-12-02-item-stock-opening-import.md`](../../../plans/2026-12-02-item-stock-opening-import.md) |
 | 2026-12-02 | S7d takes the CSV rules of ADR 0024 (user decision, README A25). `@erp/shared` gains the pure function `parseCsvNumber` in `packages/shared/src/lib/csv-number.ts` (a new file, copied verbatim from the ADR branch; the first source was the commit `2026a8d07`, the copy of T30 is the final commit `9b0a0a97a`, which also maps `-0` to 0) and `parseItemStockImportQty` calls it. No DTO, no schema field, no cause, and no Indonesian text of the import changes, so the wire shape is the same. The server gains one code, `XLSX_NOT_SUPPORTED`, and the option `excelCompat` of `GetUploadedFile`; `IMPORT_FILE_INVALID` stays the code of a malformed file. No new key | no | [`docs/plans/2026-12-02-item-stock-opening-import.md`](../../../plans/2026-12-02-item-stock-opening-import.md) (T30–T33) |
+| 2026-12-02 | S7b on the live model (ARC design): the reject contract of the 2026-11-30 design changes before any code exists (`packages/shared/src/warehouse/item-stock/` holds `stock`, `tab`, and `import` only, checked 2026-12-02), so no client reads the earlier shape. The contract lock adds `packages/shared/src/warehouse/item-stock/reject/` (`reject.schema.ts`: request, response, query, and param pairs for create, reverse, list, and detail; `reject-attachment.schema.ts`; `reject-date.ts` with the pure function `rejectDateBounds`). The schemas import the primitives of `inventory/stock-condition` and `inventory/document-attachment` (date, reason, notes, FG quantity, size and type constants), never their DTOs or the old document shapes (BR21). The reject body has no month, no time, no `location_type`, and no item slug; the response has `posted_at` and no `created_at`, `posting_group_id`, or `deleted_at`. The upload has no `expected_version` and no version bump. `ItemStockContext` of `lib/item-stock-ledger.ts` gains the optional field `condition_document_id` (`data.md` → Link from a movement to its document); adjust and import do not send it. One migration (additive: two tables, the column `condition_document_id` with its foreign key, index, and CHECK on `item_stock_movements`, the enum values `IRJ` and `IRR`). No new error code name (`STOCK_DATE_INVALID` now covers the window), no new permission key, two new rate-limit uses (the upload namespace `warehouse-item-stock-reject-upload`, and the reject routes on the existing read and write namespaces) | no | TBD (`feature-plan`) |
 | 2026-12-02 | S7d contract fix I8 (commit `02b720dc8`, found by the BE security checkpoint): `row_number` of the preview rows and the status rows is the physical line of the file, so empty lines count. The bound moves from 10,001 to `ITEM_STOCK_IMPORT_MAX_LINE_NUMBER`, equal to the byte limit. The preview of a file with 9,000 data rows and 1,500 empty lines between them answers 200 and not 500. The change loosens a bound on a response, and no client existed before this branch | no | [`docs/plans/2026-12-02-item-stock-opening-import.md`](../../../plans/2026-12-02-item-stock-opening-import.md) |
