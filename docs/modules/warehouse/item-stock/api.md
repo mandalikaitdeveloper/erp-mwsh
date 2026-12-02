@@ -2,7 +2,7 @@
 
 Status: designed (ARC, 2026-11-30) for S7a, S7b, and S7d. S7a implemented (QA pending; plan [S7a](../../../plans/2026-11-30-item-stock-s7a.md)). S7d implemented on branch `feature/item-stock-opening-import` (QA pending; plan [S7d](../../../plans/2026-12-02-item-stock-opening-import.md)). S7b planned. S7c is out.
 
-Changed on 2026-12-02 for S7d by ADR [0024](../../../architecture/0024-csv-import-excel-sheets.md) (ARC, user decision of the same day): the import preview decodes the file, detects the delimiter from the first CSV record, accepts the MIME type `application/vnd.ms-excel`, and refuses an `.xlsx` file renamed to `.csv` (`XLSX_NOT_SUPPORTED`). Only the S7d import uses these rules in this branch. See "Behavior rules → CSV rules of ADR 0024 (S7d only)"; each changed row says "changed for S7d: ADR 0024 rules (2026-12-02)".
+Changed on 2026-12-02 for S7d by ADR 0024 (Proposed, branch bugfix/csv-excel-sheets-compat) (ARC, user decision of the same day): the import preview decodes the file, detects the delimiter from the first CSV record, accepts the MIME type `application/vnd.ms-excel`, and refuses an `.xlsx` file renamed to `.csv` (`XLSX_NOT_SUPPORTED`). Only the S7d import uses these rules in this branch. See "Behavior rules → CSV rules of ADR 0024 (S7d only)"; each changed row says "changed for S7d: ADR 0024 rules (2026-12-02)".
 
 Changed on 2026-12-02 for S7d on the live model (ARC, branch `feature/item-stock-opening-import`): the import endpoints, their request rules, the response shapes, the behavior rules, the error codes, and the rate limits. Each changed row says "changed for S7d on the live model (2026-12-02)". The Daftar, Ringkasan, tab, and adjust rows keep the S7a text here; [item stock live api.md](../item-stock-live/api.md) is the current design for them.
 
@@ -265,7 +265,7 @@ The S7a texts "as built" (the Adjust field "Qty") are outside S7d and stay.
 
 ### CSV rules of ADR 0024 (S7d only)
 
-Added by ARC on 2026-12-02 (user decision, README A25). ADR [0024](../../../architecture/0024-csv-import-excel-sheets.md) is `Proposed` on the branch `bugfix/csv-excel-sheets-compat`. This branch builds the shared primitives at the places the ADR names and wires them into the S7d import only. The other eight CSV imports keep their behavior until that branch moves them. The preview route runs these steps, in this order, inside the checks of "Request rules → Import preview":
+Added by ARC on 2026-12-02 (user decision, README A25). ADR 0024 (Proposed, branch bugfix/csv-excel-sheets-compat) is `Proposed` on the branch `bugfix/csv-excel-sheets-compat`. This branch builds the shared primitives at the places the ADR names and wires them into the S7d import only. The other eight CSV imports keep their behavior until that branch moves them. The preview route runs these steps, in this order, inside the checks of "Request rules → Import preview":
 
 | Step | Rule | Code of the refusal | ADR |
 |---|---|---|---|

@@ -2,7 +2,7 @@
 
 Status: designed (ARC, 2026-11-30) for S7a, S7b, and S7d. S7a is implemented (the ledger, adjust, the reads, the reports, the tab, and the guards). The S7d flow (import) is implemented on branch `feature/item-stock-opening-import` (records written 2026-12-02, status `qa`). The S7b flows (reject, reverse, attachments) stay planned. S7c is out (Notes for S7c).
 
-Changed on 2026-12-02 for S7d by ADR [0024](../../../architecture/0024-csv-import-excel-sheets.md) (ARC, user decision of the same day): the sequence "Import "Saldo Awal" (S7d)" (the upload gate and the decode), "Import (S7d)" → Delimiter and QTY text, and the new section "CSV rules of ADR 0024". Only the S7d import uses the rules in this branch.
+Changed on 2026-12-02 for S7d by ADR 0024 (Proposed, branch bugfix/csv-excel-sheets-compat) (ARC, user decision of the same day): the sequence "Import "Saldo Awal" (S7d)" (the upload gate and the decode), "Import (S7d)" → Delimiter and QTY text, and the new section "CSV rules of ADR 0024". Only the S7d import uses the rules in this branch.
 
 Changed on 2026-12-02 for S7d on the live model (ARC, branch `feature/item-stock-opening-import`): the sequence "Import "Saldo Awal" (S7d)", the section "Import (S7d)" (posting time, no month, the retry order, the lock, the queue, the delimiter, the QTY text, the request hash), the import rows of "Lock order" and "Checks before a side effect", the job row, and the L-rule results of the import. The ledger, the month text of the other flows, and the old-code changes keep the S7a text; [item stock live flow.md](../item-stock-live/flow.md) is the current design for the ledger and its lock order, and the import runs on it.
 
@@ -209,7 +209,7 @@ Contract: `packages/shared/src/warehouse/item-stock/import/` (the folder does no
 `apps/api/src/modules/application/warehouse/item-stock/import/import.{schema,service,controller,route}.ts` and
 `queue/item-stock-import.{queue,worker}.ts`, mounted by `item-stock.route.ts`. Lib changes (changed for S7d: ADR 0024 rules (2026-12-02)):
 `apps/api/src/lib/csv.ts` (Delimiter below) and `apps/api/src/lib/get.file.ts` (the opt-in `excelCompat`; CSV rules of ADR 0024 below).
-Shared change: `packages/shared/src/lib/csv-number.ts` (new; a verbatim copy of the file of the ADR branch commit `2026a8d07`).
+Shared change: `packages/shared/src/lib/csv-number.ts` (new; a verbatim copy of the file of the ADR branch final commit `9b0a0a97a`).
 
 ### Contract in `@erp/shared`
 
@@ -217,7 +217,7 @@ Shared change: `packages/shared/src/lib/csv-number.ts` (new; a verbatim copy of 
 |---|---|
 | `import/import.schema.ts` | `ITEM_STOCK_IMPORT_MAX_BYTES` (5 MiB), `ITEM_STOCK_IMPORT_MAX_ROWS` (10,000), `ITEM_STOCK_IMPORT_MAX_LINE_NUMBER` (equal to the byte limit: the `row_number` of a preview row or a status row is its physical line of the file, so empty lines count and the number may be above 10,001; contract fix `02b720dc8`, I8), `ITEM_STOCK_IMPORT_HEADERS` (`SKU`, `QTY`), the state list (`QUEUED`, `RUNNING`, `DONE`, `FAILED`), the row result lists, the header check `checkItemStockImportHeaders`, and the request, response, and param schemas with their DTOs. No `z.coerce` (H02, R009) |
 | `import/import-qty.ts` | `parseItemStockImportQty(itemType, text)`, the one QTY function (QTY text below), with its cause list and its tests. Changed for S7d: ADR 0024 rules (2026-12-02): it delegates the separator rule to `parseCsvNumber` (CSV rules of ADR 0024 below); its causes, its texts, and its wire shape stay |
-| `lib/csv-number.ts` | `parseCsvNumber(text)`, the pure separator rule of ADR 0024 §6, with its tests (`lib/csv-number.test.ts`). New for S7d: ADR 0024 rules (2026-12-02). T30 copies the file and its test verbatim from the commit `2026a8d07` of the ADR branch (exports `parseCsvNumber`, `csvNumberMessage`, `CsvNumberResult`, `CsvNumberRefusal`; a value that is not finite gives `invalid`). S7d does not write the function |
+| `lib/csv-number.ts` | `parseCsvNumber(text)`, the pure separator rule of ADR 0024 §6, with its tests (`lib/csv-number.test.ts`). New for S7d: ADR 0024 rules (2026-12-02). T30 copies the file and its test verbatim from the final commit `9b0a0a97a` of the ADR branch (exports `parseCsvNumber`, `csvNumberMessage`, `CsvNumberResult`, `CsvNumberRefusal`; a value that is not finite gives `invalid`). S7d does not write the function |
 
 Backend only: `QUEUES.ITEM_STOCK_IMPORT`, the job payload schema (`import_id`, `type`, `actor_email`; J04), the Redis key prefixes, `ITEM_STOCK_IMPORT_KEY_NAMESPACE` (a fixed UUID literal, pinned by a test), and the chunk size `ITEM_STOCK_IMPORT_CHUNK_SIZE` (500).
 
@@ -311,9 +311,9 @@ Changed for S7d: ADR 0024 rules (2026-12-02): the table above is still the outpu
 
 ### CSV rules of ADR 0024
 
-Added by ARC on 2026-12-02 (user decision, README A25). ADR [0024](../../../architecture/0024-csv-import-excel-sheets.md) is `Proposed` on the branch `bugfix/csv-excel-sheets-compat`. This branch builds the shared primitives at the places the ADR names and wires them into the S7d import only. `api.md` → Behavior rules → CSV rules of ADR 0024 (S7d only) holds the upload gate, the decode, and the codes. This section holds the number rule and the mapping.
+Added by ARC on 2026-12-02 (user decision, README A25). ADR 0024 (Proposed, branch bugfix/csv-excel-sheets-compat) is `Proposed` on the branch `bugfix/csv-excel-sheets-compat`. This branch builds the shared primitives at the places the ADR names and wires them into the S7d import only. `api.md` → Behavior rules → CSV rules of ADR 0024 (S7d only) holds the upload gate, the decode, and the codes. This section holds the number rule and the mapping.
 
-**`parseCsvNumber(text)`** (`packages/shared/src/lib/csv-number.ts`, pure, ADR 0024 §6). S7d does not write this file (design review r1, F3, settled with the CSV branch session): T30 copies it verbatim, with its test file `csv-number.test.ts`, from the commit `2026a8d07` of the branch `bugfix/csv-excel-sheets-compat` (`git show 2026a8d07:packages/shared/src/lib/csv-number.ts`). The exports are `parseCsvNumber`, `csvNumberMessage`, `CsvNumberResult`, and `CsvNumberRefusal`. Both branches then hold the same file, and the second merge has no conflict in it. The steps below describe that file. Signature: `parseCsvNumber(text: string) → { ok: true, value: number | undefined } | { ok: false, reason: "invalid" | "ambiguous" }`. The steps:
+**`parseCsvNumber(text)`** (`packages/shared/src/lib/csv-number.ts`, pure, ADR 0024 §6). S7d does not write this file (design review r1, F3, settled with the CSV branch session): T30 copies it verbatim, with its test file `csv-number.test.ts`, from the final commit `9b0a0a97a` of the branch `bugfix/csv-excel-sheets-compat` (`git show 9b0a0a97a:packages/shared/src/lib/csv-number.ts`). The exports are `parseCsvNumber`, `csvNumberMessage`, `CsvNumberResult`, and `CsvNumberRefusal`. Both branches then hold the same file, and the second merge has no conflict in it. The steps below describe that file. Signature: `parseCsvNumber(text: string) → { ok: true, value: number | undefined } | { ok: false, reason: "invalid" | "ambiguous" }`. The steps:
 
 1. Trim the cell. An empty cell returns `{ ok: true, value: undefined }`.
 2. Accept only `^[+-]?(\d+|\d*[.,]\d+)$`: one optional sign, digits, at most one separator, no space inside. Anything else returns `{ ok: false, reason: "invalid" }`. The signs `+` and `-` are allowed by this function.
@@ -342,7 +342,7 @@ The generic row messages of the ADR (for imports that have no text of their own)
 
 **Tests (T30).** `packages/shared/src/lib/csv-number.test.ts` is the test file of the ADR branch, copied verbatim with the function; S7d adds no case to it. `import-qty.test.ts` keeps every existing case green except the two moves of (2) above, and adds the delegation cases of AC95 (the sign, `.5` and `,5` on RM and on FG, `5.`, the 400-digit cell as `TOO_LARGE`, the ambiguous cells, and `1000,500`).
 
-**Merge with the ADR branch (§8).** `csv-number.ts` and `csv-number.test.ts` are copies of the files of commit `2026a8d07`, and both branches create `csv-rules-alert.tsx` and its test with the same content, so the second merge sees the same files. S7d does not touch `sanitize-number.ts`. The ADR branch then rewires the other eight imports, folds the decode into `ParseCSV`, and may drop the S7d call to `DecodeCsv`. ADR 0024 §8 rule 2 (decode for every call) is applied to the S7d call only in this branch.
+**Merge with the ADR branch (§8).** `csv-number.ts` and `csv-number.test.ts` are copies of the files of the final commit `9b0a0a97a`, and both branches create `csv-rules-alert.tsx` and its test with the same content, so the second merge sees the same files. S7d does not touch `sanitize-number.ts`. The ADR branch then rewires the other eight imports, folds the decode into `ParseCSV`, and may drop the S7d call to `DecodeCsv`. ADR 0024 §8 rule 2 (decode for every call) is applied to the S7d call only in this branch.
 
 ### S7c
 
