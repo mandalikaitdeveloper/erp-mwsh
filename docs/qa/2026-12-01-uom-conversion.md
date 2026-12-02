@@ -3,7 +3,7 @@
 Date: 2026-12-02 · Branch: `feature/uom-conversion` · Plan: [2026-12-01-uom-conversion](../plans/2026-12-01-uom-conversion.md)
 Modules: [master/unit-conversion](../modules/master/unit-conversion/README.md), [master/unit](../modules/master/unit/README.md), [item](../modules/item/README.md)
 Head commit: `e4f3c6356` · Team mode: team · QA holder: Mikael
-Result: PASS · Sign-off: pending (QA holder, end stop)
+Result: PASS · Sign-off: Mikael, 2026-12-02
 
 <!-- Head commit: the last code commit that QA tested. The report commit is always a later commit (L384). -->
 
@@ -99,4 +99,4 @@ CODE review (another model family): track be `codex:gpt-6-luna` r2 APPROVED (`do
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: pending — Mikael (QA holder) at the end stop.
+QA sign-off: Mikael (QA holder), 2026-12-02, at the end stop. Final gates green on `4831c1245` (plan ledger, verify rows).
