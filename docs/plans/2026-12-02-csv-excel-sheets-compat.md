@@ -143,9 +143,9 @@ No §6.3 single-writer file is touched (`app.routes.ts`, `routeTree.gen.ts`, `pe
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING`
+- Milestone: #59
+- Issues: contract #666, be #667, fe #668, docs #669, qa #670
+- Branch cleanup: ask after merge (repo `delete_branch_on_merge` is off, `POLICY.md:41`)
 
 ## Discovery
 
