@@ -16,6 +16,8 @@ await prisma.$transaction(async (tx) => {
   await tx.purchaseOrderPaymentTerm.deleteMany();
   await tx.purchaseOrder.deleteMany();
   await tx.purchaseDocumentSequence.deleteMany({ where: { document_type: "PO" } });
+  // po-number-format (data.md → Reference check): the POI, POL, and fragrance sequences go with the POs.
+  await tx.purchaseOrderNumberSequence.deleteMany();
 });
 
 console.log("Purchase V1.5 transactional data reset; master data was preserved.");

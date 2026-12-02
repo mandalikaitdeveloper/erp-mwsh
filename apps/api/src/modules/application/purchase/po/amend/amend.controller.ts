@@ -13,7 +13,8 @@ export const amendHandler = async (c: PurchaseContext) => {
     const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
     const body = getValidated<RequestPurchaseOrderAmendDTO>(c, "json");
     const actor = c.get("user");
-    const { data, activity } = await amendService.amendPurchaseOrder(slug, body, actor, actor.email);
-    await logActivity(c, "UPDATE", activity);
-    return sendSuccess(c, data, 200);
+    const result = await amendService.amendPurchaseOrder(slug, body, actor, actor.email);
+    // flow.md step 10 (R002): the service logs in its transaction; this is the fallback, and a replay logs nothing.
+    if (!result.replayed && !result.auditLogged) await logActivity(c, "UPDATE", result.activity);
+    return sendSuccess(c, result.data, 200);
 };

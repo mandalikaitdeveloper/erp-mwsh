@@ -72,7 +72,7 @@ const endpointAuthCases = [
     { name: "pay", path: () => `/api/app/purchase/po/po-route-detail-a/payment-terms/term-a/pay`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 1 }), denied: () => readToken },
     { name: "unpay", path: () => `/api/app/purchase/po/po-route-detail-a/payment-terms/term-a/unpay`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 1, reason: "Batal bayar" }), denied: () => readToken },
     { name: "deleted-drafts", path: "/api/app/purchase/po/deleted-drafts", method: "GET" as const, denied: () => noPermToken },
-    { name: "amend", path: () => `/api/app/purchase/po/po-route-detail-a/amend`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 2, reason: "Ubah jadwal kirim" }), denied: () => createToken },
+    { name: "amend", path: () => `/api/app/purchase/po/po-route-detail-a/amend`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 2, reason: "Ubah jadwal kirim", idempotency_key: crypto.randomUUID() }), denied: () => createToken },
     { name: "cancel", path: () => `/api/app/purchase/po/po-route-detail-a/cancel`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 2, reason: "Batal", cancellations: [{ item_slug: "po-route-item-a", cancel_qty: 10, allocation_cancellations: [], manual_cancel_qty: 10 }] }), denied: () => createToken },
 ] as const;
 
@@ -513,7 +513,7 @@ describe("purchase PO HTTP lifecycle", () => {
     test("fragrance candidate writer has no PO lifecycle grants", async () => {
         for (const request of [
             { method: "POST", suffix: "/submit", body: { expected_version: 1 } },
-            { method: "PATCH", suffix: "/amend", body: { expected_version: 1, reason: "denied" } },
+            { method: "PATCH", suffix: "/amend", body: { expected_version: 1, reason: "denied", idempotency_key: crypto.randomUUID() } },
             { method: "PATCH", suffix: "/cancel", body: { expected_version: 1, reason: "denied", cancellations: [] } },
             { method: "DELETE", suffix: "", body: { expected_version: 1 } },
         ] as const) {
@@ -645,6 +645,7 @@ describe("purchase PO HTTP lifecycle", () => {
                 expected_version: approved.version,
                 reason: "Ubah jadwal kirim",
                 expected_delivery_date: "2026-09-20",
+                idempotency_key: crypto.randomUUID(),
             }),
         });
         expect(amendRes.status).toBe(200);
@@ -689,7 +690,7 @@ describe("purchase PO HTTP lifecycle", () => {
         const response = await app.request(`/api/app/purchase/po/${draft.slug}/amend`, {
             method: "PATCH",
             headers: json(amendToken),
-            body: JSON.stringify({ expected_version: approved.version, reason: "No-op", expected_delivery_date: "2026-09-20" }),
+            body: JSON.stringify({ expected_version: approved.version, reason: "No-op", expected_delivery_date: "2026-09-20", idempotency_key: crypto.randomUUID() }),
         });
 
         expect(response.status).toBe(422);
@@ -706,6 +707,7 @@ describe("purchase PO HTTP lifecycle", () => {
             body: JSON.stringify({
                 expected_version: 1,
                 reason: "Identitas tidak valid",
+                idempotency_key: crypto.randomUUID(),
                 payment_terms: [
                     { slug: "payment-term-a", amount: 50, due_date: "2026-10-11" },
                     { slug: "payment-term-a", amount: 50, due_date: "2026-11-11" },
@@ -722,7 +724,7 @@ describe("purchase PO HTTP lifecycle", () => {
     test("amend rejects percent-based terms with 400", async () => {
         const res = await app.request("/api/app/purchase/po/po-route-detail-a/amend", {
             method: "PATCH", headers: json(amendToken),
-            body: JSON.stringify({ expected_version: 1, reason: "Format lama", payment_terms: [{ percent_of_total: 100, due_date: "2026-10-11" }] }),
+            body: JSON.stringify({ expected_version: 1, reason: "Format lama", idempotency_key: crypto.randomUUID(), payment_terms: [{ percent_of_total: 100, due_date: "2026-10-11" }] }),
         });
         expect(res.status).toBe(400);
     });
@@ -1188,7 +1190,7 @@ describe("purchase PO boundary and domain errors", () => {
             const res = await app.request(`/api/app/purchase/po/${ordered.slug}/amend`, {
                 method: "PATCH",
                 headers: json(amendToken),
-                body: JSON.stringify(body),
+                body: JSON.stringify({ ...body, idempotency_key: crypto.randomUUID() }),
             });
             expect(res.status).toBe(400);
         }
@@ -1200,7 +1202,7 @@ describe("purchase PO boundary and domain errors", () => {
         const res = await app.request(`/api/app/purchase/po/${ordered.slug}/amend`, {
             method: "PATCH", headers: json(amendToken),
             body: JSON.stringify({
-                expected_version: ordered.version, reason: "Harga baru",
+                expected_version: ordered.version, reason: "Harga baru", idempotency_key: crypto.randomUUID(),
                 items: [{ item_slug: row.items[0]!.slug, unit_price: 1100 }],
                 payment_terms: row.payment_terms.map((term) => ({ slug: term.slug, amount: Number(term.amount), due_date: term.due_date.toISOString().slice(0, 10) })),
             }),

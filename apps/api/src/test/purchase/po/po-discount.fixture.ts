@@ -72,7 +72,7 @@ export function makeDiscountFixture(prefix: string) {
     const financials = (slug: string, version: number, extra: Record<string, unknown>) =>
         updateDraftFinancials(slug, { expected_version: version, ...extra } as never, system, actor);
     const amend = (slug: string, version: number, extra: Record<string, unknown>) =>
-        amendPurchaseOrder(slug, { expected_version: version, reason: "Ubah diskon", ...extra } as never, system, actor);
+        amendPurchaseOrder(slug, { expected_version: version, reason: "Ubah diskon", idempotency_key: crypto.randomUUID(), ...extra } as never, system, actor);
 
     /** An ORDERED PO: draft → gate → submit → approve, then the gate choices cleared. */
     async function orderedPo(extra: Record<string, unknown> = {}, qty?: number) {

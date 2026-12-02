@@ -1,14 +1,17 @@
 import { afterAll, afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
+import { randomUUID } from "node:crypto";
 import { Client } from "pg";
 import prisma from "../../../../config/prisma.js";
+import { env } from "../../../../config/env.js";
 import { createDraft, replaceDraft } from "../../../../modules/application/purchase/po/po.service.js";
 import { amendPurchaseOrder } from "../../../../modules/application/purchase/po/amend/amend.service.js";
 import { approvePurchaseOrderData, completeDraftForGate, submitPurchaseOrderData } from "../po-gate.fixture.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { cleanupUnitFixtures, releaseUnitsOf } from "../../../forecast/sign-off/sign-off.fixtures.js";
 
-// T9 (BR6-BR14): the change action of Ubah PO moves the PO date and, with it, the PO number.
-// The clock is fixed to the day of the module docs, so the month arithmetic is deterministic.
+// po-number-format T8 (BR9–BR15): the change action of Ubah PO and its number step (flow.md → Change
+// action). The PO date rule (BR2, BR3) and the change block (BR15) stay. The clock is fixed, so the
+// current business month is December 2026 unless a test moves it (plan N5).
 
 const RUN = Date.now().toString(36).slice(-6);
 const PREFIX = `an-${RUN}-`;
@@ -16,15 +19,17 @@ const RM_OCT = `${PREFIX}oct`;
 const RM_OCT2 = `${PREFIX}oct2`;
 const RM_NOV = `${PREFIX}nov`;
 const RM_MIX = `${PREFIX}mix`;
-const CODE = `AN${RUN}`.slice(0, 15);
+const CODE = `AN${RUN}`.slice(0, 12);
 const ACTOR = "number-fixture@test.local";
 const EDITOR = "number-editor@test.local";
 const SUBMITTER = "number-submitter@test.local";
 const APPROVER = "number-approver@test.local";
 const system: RequestUser = { id: "system", role: "staff", perms: [], email: ACTOR, is_system: true };
-const NOVEMBER_25 = new Date("2026-11-25T03:00:00Z");
+const FIXED_NOW = new Date("2026-12-10T03:00:00Z");
+const TAKEN = "Nomor PO sudah dipakai";
 
-let supplierId = 0;
+type Category = "LOCAL" | "IMPORT" | "FRAGRANCE";
+const supplierIds = new Map<Category, number>();
 let warehouseId = "";
 let woOct = 0;
 let woOct2 = 0;
@@ -35,9 +40,12 @@ let woMixNov = 0;
 
 const isoDate = (value: string): Date => new Date(`${value}T00:00:00.000Z`);
 const dayOf = (value: Date | null | undefined): string | null => (value ? value.toISOString().slice(0, 10) : null);
+const setFragrancePrefix = (prefix: string): void => {
+    (env as { PURCHASE_FRAGRANCE_PO_PREFIX: string }).PURCHASE_FRAGRANCE_PO_PREFIX = prefix;
+};
 
 async function cleanup(): Promise<void> {
-    const poIds = (await prisma.purchaseOrder.findMany({ where: { supplier: { code: CODE } }, select: { id: true } })).map((po) => po.id);
+    const poIds = (await prisma.purchaseOrder.findMany({ where: { supplier: { code: { startsWith: CODE } } }, select: { id: true } })).map((po) => po.id);
     await prisma.qCIncoming.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
     await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });
@@ -45,27 +53,32 @@ async function cleanup(): Promise<void> {
     await prisma.purchaseOrderItem.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderCharge.deleteMany({ where: { po_id: { in: poIds } } });
+    // The registry rows go with their PO (cascade); the delete guard refuses a direct delete (L290).
     await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
     await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: { startsWith: PREFIX } } });
     await prisma.rMWorkOrder.deleteMany({ where: { rm_id: { startsWith: PREFIX } } });
     await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: { startsWith: PREFIX } } });
     await prisma.rawMaterial.deleteMany({ where: { id: { startsWith: PREFIX } } });
-    await prisma.supplier.deleteMany({ where: { code: CODE } });
+    await prisma.supplier.deleteMany({ where: { code: { startsWith: CODE } } });
     if (warehouseId) {
         await prisma.warehouse.deleteMany({ where: { id: warehouseId } });
         warehouseId = "";
     }
-    await prisma.purchaseDocumentSequence.deleteMany({ where: { document_type: "PO", period_key: { in: ["202609", "202610", "202611", "202612"] } } });
+    await prisma.purchaseOrderNumberSequence.deleteMany({ where: { prefix: { in: ["POL", "POI", "FOM"] }, period_key: { startsWith: "202" } } });
+    await prisma.loggingActivity.deleteMany({ where: { email: { in: [ACTOR, EDITOR] } } });
 }
 
 beforeEach(async () => {
-    setSystemTime(NOVEMBER_25);
+    setSystemTime(FIXED_NOW);
+    setFragrancePrefix("FOM");
     await cleanup();
-    const supplier = await prisma.supplier.create({ data: { code: CODE, slug: `${PREFIX}sup`, name: `AN ${RUN}`, source: "LOCAL", currency: "IDR" } });
-    supplierId = supplier.id;
+    const local = await prisma.supplier.create({ data: { code: CODE, slug: `${PREFIX}sup`, name: `AN ${RUN}`, source: "LOCAL", currency: "IDR" } });
+    supplierIds.set("LOCAL", local.id);
+    supplierIds.set("IMPORT", (await prisma.supplier.create({ data: { code: `${CODE}I`, slug: `${PREFIX}imp`, name: `AN I ${RUN}`, source: "IMPORT", currency: "IDR" } })).id);
+    supplierIds.set("FRAGRANCE", (await prisma.supplier.create({ data: { code: `${CODE}F`, slug: `${PREFIX}frag`, name: `AN F ${RUN}`, source: "IMPORT", currency: "IDR", is_fragrance: true } })).id);
     for (const id of [RM_OCT, RM_OCT2, RM_NOV, RM_MIX]) {
         await prisma.rawMaterial.create({ data: { id, slug: id, barcode: id, name: `RM ${id}`, is_others: false } });
-        await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: "IDR", raw_material_id: id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
+        await prisma.supplierMaterial.create({ data: { supplier_id: local.id, currency: "IDR", raw_material_id: id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
     }
     const warehouse = await prisma.warehouse.create({ data: { slug: `${PREFIX}wh`, name: `AN ${RUN}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } });
     warehouseId = warehouse.id;
@@ -84,9 +97,13 @@ beforeEach(async () => {
 afterEach(async () => {
     await cleanupUnitFixtures();
     await cleanup();
+    setFragrancePrefix("");
     setSystemTime();
 });
-afterAll(() => { setSystemTime(); });
+afterAll(() => {
+    setFragrancePrefix("");
+    setSystemTime();
+});
 
 const woLine = (rm: string, workOrder: number, qty = 60) => ({
     rm_slug: rm, ordered_qty: qty, manual_qty: 0, unit_price: 1000,
@@ -103,6 +120,7 @@ const manualLine = (rm: string, qty = 5) => ({
 type DraftLine = ReturnType<typeof woLine> | ReturnType<typeof mixLine> | ReturnType<typeof manualLine>;
 const draftBody = (poDate: Date, items: DraftLine[]) => ({ supplier_slug: `${PREFIX}sup`, po_date: poDate, items });
 
+/** A local PO through draft, submit, and approve: it gets the automatic number of its PO date (T7). */
 async function orderedPo(poDate: Date, items: DraftLine[]): Promise<{ id: string; slug: string; version: number; po_number: string | null }> {
     const draft = await createDraft(draftBody(poDate, items) as never, system, undefined, ACTOR);
     await completeDraftForGate(draft.slug);
@@ -112,82 +130,81 @@ async function orderedPo(poDate: Date, items: DraftLine[]): Promise<{ id: string
     return { id, slug: approved.slug, version: approved.version, po_number: approved.po_number };
 }
 
-const amend = (slug: string, body: Parameters<typeof amendPurchaseOrder>[1]) => amendPurchaseOrder(slug, body, system, EDITOR);
-
-const seedSequence = (periodKey: string, nextValue: number) => prisma.purchaseDocumentSequence.create({ data: { document_type: "PO", period_key: periodKey, next_value: nextValue } });
-const sequenceOf = async (periodKey: string): Promise<number | undefined> =>
-    (await prisma.purchaseDocumentSequence.findUnique({ where: { document_type_period_key: { document_type: "PO", period_key: periodKey } } }))?.next_value;
-
-/** Wait until `expected` backends wait on a lock and the first waits on `blockingPid` (integrity.md, L036/L042). */
-async function waitForLockQueue(observer: Client, blockingPid: number, expected: number): Promise<void> {
-    for (let attempt = 0; attempt < 250; attempt += 1) {
-        const result = await observer.query<{ waiting: number; on_holder: number }>(
-            `SELECT COUNT(*)::int AS waiting,
-                    COUNT(*) FILTER (WHERE $1::int = ANY(pg_blocking_pids(pid)))::int AS on_holder
-             FROM pg_stat_activity
-             WHERE datname = current_database() AND wait_event_type = 'Lock'`,
-            [blockingPid],
-        );
-        const row = result.rows[0];
-        if (row !== undefined && row.waiting >= expected && row.on_holder >= 1) return;
-        await Bun.sleep(20);
-    }
-    throw new Error(`the amends never queued on the lock held by backend ${blockingPid}`);
+let numberedCount = 0;
+/** An ORDERED PO without lines written straight to the table: a free PO with `poNumber` as its current number. */
+async function numberedPo(category: Category, poNumber: string | null, poDate: string): Promise<{ id: string; slug: string; version: number }> {
+    numberedCount += 1;
+    return prisma.purchaseOrder.create({
+        data: {
+            slug: `${PREFIX}po-${numberedCount}`, po_number: poNumber, supplier_id: supplierIds.get(category) ?? 0, source: "MANUAL",
+            status: "ORDERED", currency: "IDR", exchange_rate: 1, po_date: isoDate(poDate),
+            total_amount: 0, total_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0,
+            created_by: ACTOR, updated_by: ACTOR,
+        },
+        select: { id: true, slug: true, version: true },
+    });
 }
 
+/** Retired registry rows of `poId` (BR5: each holds its series value). */
+async function holdRetired(poId: string, numbers: readonly string[]): Promise<void> {
+    const now = new Date();
+    await prisma.purchaseOrderNumber.createMany({
+        data: numbers.map((poNumber) => ({ po_number: poNumber, po_id: poId, current_po_id: null, assigned_at: now, assigned_by: ACTOR, retired_at: now, retired_by: ACTOR })),
+    });
+}
+
+const setLastValue = (prefix: string, periodKey: string, lastValue: number) =>
+    prisma.purchaseOrderNumberSequence.create({ data: { prefix, period_key: periodKey, last_value: lastValue } });
+const lastValueOf = async (prefix: string, periodKey: string): Promise<number | null> =>
+    (await prisma.purchaseOrderNumberSequence.findUnique({ where: { prefix_period_key: { prefix, period_key: periodKey } }, select: { last_value: true } }))?.last_value ?? null;
+const registryOf = async (poId: string) =>
+    (await prisma.purchaseOrderNumber.findMany({ where: { po_id: poId }, orderBy: { po_number: "asc" }, select: { po_number: true, current_po_id: true } }))
+        .map((row) => ({ po_number: row.po_number, current: row.current_po_id !== null }));
+const storedOf = (slug: string) => prisma.purchaseOrder.findUniqueOrThrow({ where: { slug }, select: { po_date: true, po_number: true, version: true } });
+
+/** Every amend of these tests sends a fresh idempotency key, as one sheet open does (BR17, N6). */
+const amend = (slug: string, body: Omit<Parameters<typeof amendPurchaseOrder>[1], "idempotency_key">, by: RequestUser = system) =>
+    amendPurchaseOrder(slug, { ...body, idempotency_key: randomUUID() }, by, EDITOR);
+type AmendError = { statusCode?: number; code?: string; message?: string; details?: unknown };
+const amendError = (slug: string, body: Omit<Parameters<typeof amendPurchaseOrder>[1], "idempotency_key">): Promise<AmendError | null> =>
+    amend(slug, body).then(() => null, (reason: unknown) => reason as AmendError);
+
 describe("amendPurchaseOrder — PO date rule (BR2, BR3)", () => {
-    test("AC3: a WO-locked ORDERED PO keeps its number when the date moves inside the WO month", async () => {
+    test("BR9: a WO-locked PO moved inside its WO month gets the number of the new day", async () => {
         const po = await orderedPo(isoDate("2026-10-31"), [woLine(RM_OCT, woOct)]);
-        expect(po.po_number).toBe("PO-202610-000001");
+        expect(po.po_number).toBe("POL20261031001");
 
         const { data } = await amend(po.slug, { expected_version: po.version, reason: "Tanggal PO salah", po_date: "2026-10-15" });
 
         expect(dayOf(data.po_date)).toBe("2026-10-15");
-        expect(data.po_number).toBe("PO-202610-000001");
-        expect(await sequenceOf("202610")).toBe(2);
+        expect(data.po_number).toBe("POL20261015001");
+        expect(await registryOf(po.id)).toEqual([
+            { po_number: "POL20261015001", current: true },
+            { po_number: "POL20261031001", current: false },
+        ]);
     });
 
-    test("six-digit AC3: an amend to another month without a manual number takes the six-digit number of that month", async () => {
-        await seedSequence("202611", 123);
-        const po = await orderedPo(isoDate("2026-11-10"), [manualLine(RM_NOV)]);
-        expect(po.po_number).toBe("PO-202611-000123");
-        await seedSequence("202610", 51);
+    test("AC18 (date rule): a free PO refuses a date in a month after the current business month", async () => {
+        const po = await numberedPo("LOCAL", "POL20261203001", "2026-12-03");
 
-        const { data } = await amend(po.slug, { expected_version: po.version, reason: "PO Open Oktober", po_date: "2026-10-31" });
+        const error = await amendError(po.slug, { expected_version: po.version, reason: "Maju", po_date: "2027-01-02" });
 
-        expect(data.po_number).toBe("PO-202610-000051");
-        expect(await sequenceOf("202610")).toBe(52);
-    });
-
-    test("AC18: a free PO refuses a date in a month after the current business month", async () => {
-        const po = await orderedPo(isoDate("2026-11-03"), [manualLine(RM_NOV)]);
-
-        const error = await amend(po.slug, { expected_version: po.version, reason: "Maju", po_date: "2026-12-02" })
-            .then(() => null, (reason: unknown) => reason as { statusCode: number; message: string; details: unknown });
-
-        expect(error?.statusCode).toBe(422);
-        expect(error?.message).toBe("Tanggal PO tidak boleh di bulan setelah bulan berjalan");
+        expect(error).toMatchObject({ statusCode: 422, message: "Tanggal PO tidak boleh di bulan setelah bulan berjalan" });
         expect(error?.details).toEqual([{ path: ["po_date"], message: "Tanggal PO tidak boleh di bulan setelah bulan berjalan" }]);
-        const stored = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug }, select: { po_date: true, po_number: true, version: true } });
-        expect(dayOf(stored.po_date)).toBe("2026-11-03");
-        expect(stored.po_number).toBe(po.po_number);
-        expect(stored.version).toBe(po.version);
+        const stored = await storedOf(po.slug);
+        expect([dayOf(stored.po_date), stored.po_number, stored.version]).toEqual(["2026-12-03", "POL20261203001", po.version]);
     });
 
     test("CODE be r1 F3: a number-only change on a legacy PO dated after the current month is refused on po_date", async () => {
-        const po = await orderedPo(isoDate("2026-11-03"), [manualLine(RM_NOV)]);
-        // Legacy data: a free PO stored in a month the date rule no longer allows (BR3).
-        await prisma.purchaseOrder.update({ where: { id: po.id }, data: { po_date: isoDate("2026-12-15") } });
+        const po = await numberedPo("LOCAL", "PO-202701-000009", "2027-01-15");
 
-        const error = await amend(po.slug, { expected_version: po.version, reason: "Nomor kantor", po_number: "PO-202612-000009" })
-            .then(() => null, (reason: unknown) => reason as { statusCode: number; message: string; details: unknown });
+        const error = await amendError(po.slug, { expected_version: po.version, reason: "Format baru", po_number_change: { mode: "AUTOMATIC" } });
 
-        expect(error?.statusCode).toBe(422);
-        expect(error?.message).toBe("Tanggal PO tidak boleh di bulan setelah bulan berjalan");
+        expect(error).toMatchObject({ statusCode: 422, message: "Tanggal PO tidak boleh di bulan setelah bulan berjalan" });
         expect(error?.details).toEqual([{ path: ["po_date"], message: "Tanggal PO tidak boleh di bulan setelah bulan berjalan" }]);
-        const stored = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug }, select: { po_date: true, po_number: true, version: true } });
-        expect([dayOf(stored.po_date), stored.po_number, stored.version]).toEqual(["2026-12-15", po.po_number, po.version]);
-        expect(await sequenceOf("202612")).toBeUndefined();
+        const stored = await storedOf(po.slug);
+        expect([dayOf(stored.po_date), stored.po_number, stored.version]).toEqual(["2027-01-15", "PO-202701-000009", po.version]);
+        expect(await lastValueOf("POL", "20270115")).toBeNull();
     });
 
     test("CODE be r2 F5: a legacy WO-locked PO refuses a number-only change on po_date", async () => {
@@ -195,345 +212,487 @@ describe("amendPurchaseOrder — PO date rule (BR2, BR3)", () => {
         // Legacy data: the stored date is not in the WO month, and the request sends no po_date.
         await prisma.purchaseOrder.update({ where: { id: po.id }, data: { po_date: isoDate("2026-11-05") } });
 
-        const error = await amend(po.slug, { expected_version: po.version, reason: "Nomor kantor", po_number: "PO-202611-000007" })
-            .then(() => null, (reason: unknown) => reason as { statusCode: number; message: string; details: unknown });
+        const error = await amendError(po.slug, { expected_version: po.version, reason: "Nomor kantor", po_number_change: { mode: "MANUAL", sequence: "007" } });
 
-        expect(error?.statusCode).toBe(422);
-        expect(error?.message).toBe("Tanggal PO harus di bulan WO (Oktober 2026)");
+        expect(error).toMatchObject({ statusCode: 422, message: "Tanggal PO harus di bulan WO (Oktober 2026)" });
         expect(error?.details).toEqual([{ path: ["po_date"], message: "Tanggal PO harus di bulan WO (Oktober 2026)" }]);
-        const stored = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug }, select: { po_date: true, po_number: true, version: true } });
-        expect([dayOf(stored.po_date), stored.po_number, stored.version]).toEqual(["2026-11-05", "PO-202610-000001", po.version]);
-        expect(await sequenceOf("202611")).toBeUndefined();
-        expect(await sequenceOf("202610")).toBe(2);
+        const stored = await storedOf(po.slug);
+        expect([dayOf(stored.po_date), stored.po_number, stored.version]).toEqual(["2026-11-05", "POL20261031001", po.version]);
+        expect(await lastValueOf("POL", "20261105")).toBeNull();
     });
 
-    test("AC26: a free PO moved to a month where another PO holds the RM is refused on po_date", async () => {
+    test("AC26 (date rule): a free PO moved to a month where another PO holds the RM is refused on po_date", async () => {
         // PO B is WO-locked to October and holds RM_MIX there.
         const otherPo = await orderedPo(isoDate("2026-10-31"), [woLine(RM_MIX, woMixOct)]);
         // PO A is a free PO: its RM_MIX Work Orders come from two months, so it may sit in November.
         const po = await orderedPo(isoDate("2026-11-03"), [mixLine(RM_MIX, [[woMixSep, 20], [woMixNov, 20]])]);
-        expect(po.po_number).not.toBe(otherPo.po_number);
 
-        const error = await amend(po.slug, { expected_version: po.version, reason: "PO Open Oktober", po_date: "2026-10-15" })
-            .then(() => null, (reason: unknown) => reason as { statusCode: number; message: string; details: unknown });
+        const error = await amendError(po.slug, { expected_version: po.version, reason: "PO Open Oktober", po_date: "2026-10-15" });
 
         expect(error?.statusCode).toBe(422);
         expect(error?.message).toContain(otherPo.slug);
         expect(error?.details).toEqual([{ path: ["po_date"], message: error?.message }]);
-        const stored = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug }, select: { po_date: true, po_number: true } });
-        expect(dayOf(stored.po_date)).toBe("2026-11-03");
-        expect(stored.po_number).toBe(po.po_number);
+        const stored = await storedOf(po.slug);
+        expect([dayOf(stored.po_date), stored.po_number]).toEqual(["2026-11-03", po.po_number]);
     });
 });
 
-describe("amendPurchaseOrder — blocked and no-op (BR6, BR14)", () => {
-    test("AC15: a PARTIALLY_RECEIVED PO refuses the change and stays as it was", async () => {
-        const po = await orderedPo(isoDate("2026-11-03"), [manualLine(RM_NOV)]);
+describe("amendPurchaseOrder — blocked and no-op (BR11, BR15)", () => {
+    test("AC15 (block): a PARTIALLY_RECEIVED PO refuses a date change and stays as it was", async () => {
+        const po = await numberedPo("LOCAL", "POL20261203001", "2026-12-03");
         await prisma.purchaseOrder.update({ where: { id: po.id }, data: { status: "PARTIALLY_RECEIVED" } });
 
-        const error = await amend(po.slug, { expected_version: po.version, reason: "Geser", po_date: "2026-10-15" })
-            .then(() => null, (reason: unknown) => reason as { statusCode: number; message: string; details: unknown });
+        const error = await amendError(po.slug, { expected_version: po.version, reason: "Geser", po_date: "2026-12-01" });
 
-        expect(error?.statusCode).toBe(422);
-        expect(error?.message).toBe("Tanggal dan nomor PO hanya bisa diubah saat status Ordered.");
+        expect(error).toMatchObject({ statusCode: 422, message: "Tanggal dan nomor PO hanya bisa diubah saat status Ordered." });
         expect(error?.details).toEqual([{ path: ["po_date"], message: "Tanggal dan nomor PO hanya bisa diubah saat status Ordered." }]);
-        const stored = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug }, select: { po_date: true, po_number: true, version: true, status: true } });
-        expect(dayOf(stored.po_date)).toBe("2026-11-03");
-        expect(stored.po_number).toBe(po.po_number);
-        expect(stored.version).toBe(po.version);
-        expect(stored.status).toBe("PARTIALLY_RECEIVED");
+        const stored = await storedOf(po.slug);
+        expect([dayOf(stored.po_date), stored.po_number, stored.version]).toEqual(["2026-12-03", "POL20261203001", po.version]);
     });
 
-    test("AC16: an ORDERED PO with a QC incoming refuses the change and stays as it was", async () => {
-        const po = await orderedPo(isoDate("2026-11-03"), [manualLine(RM_NOV)]);
+    test("AC16 (block): an ORDERED PO with a QC incoming refuses a date change and stays as it was", async () => {
+        const po = await numberedPo("LOCAL", "POL20261203001", "2026-12-03");
         await prisma.qCIncoming.create({ data: {
             slug: `${PREFIX}incoming`, incoming_number: `${PREFIX}INC-1`, po_id: po.id, qc_warehouse_id: warehouseId,
-            sj_number: `${PREFIX}SJ-1`, sj_date: isoDate("2026-11-10"), created_by: ACTOR, created_by_id: ACTOR,
+            sj_number: `${PREFIX}SJ-1`, sj_date: isoDate("2026-12-05"), created_by: ACTOR, created_by_id: ACTOR,
         } });
 
-        const error = await amend(po.slug, { expected_version: po.version, reason: "Geser", po_date: "2026-10-15" })
-            .then(() => null, (reason: unknown) => reason as { statusCode: number; message: string; details: unknown });
+        const error = await amendError(po.slug, { expected_version: po.version, reason: "Geser", po_date: "2026-12-01" });
 
-        expect(error?.statusCode).toBe(422);
-        expect(error?.message).toBe("Tanggal dan nomor PO tidak bisa diubah: PO sudah masuk QC incoming.");
+        expect(error).toMatchObject({ statusCode: 422, message: "Tanggal dan nomor PO tidak bisa diubah: PO sudah masuk QC incoming." });
         expect(error?.details).toEqual([{ path: ["po_date"], message: "Tanggal dan nomor PO tidak bisa diubah: PO sudah masuk QC incoming." }]);
-        const stored = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug }, select: { po_date: true, po_number: true, version: true } });
-        expect(dayOf(stored.po_date)).toBe("2026-11-03");
-        expect(stored.po_number).toBe(po.po_number);
-        expect(stored.version).toBe(po.version);
+        const stored = await storedOf(po.slug);
+        expect([dayOf(stored.po_date), stored.po_number, stored.version]).toEqual(["2026-12-03", "POL20261203001", po.version]);
     });
 
-    test("AC28: the stored date and number as the request gives 422 Tidak ada perubahan", async () => {
-        const po = await orderedPo(isoDate("2026-11-03"), [manualLine(RM_NOV)]);
+    test("AC43, BR11: the stored date and a manual value that builds the stored number give 422 Tidak ada perubahan", async () => {
+        const po = await numberedPo("IMPORT", "POI20261203001", "2026-12-03");
 
-        const error = await amend(po.slug, { expected_version: po.version, reason: "Tidak berubah", po_date: "2026-11-03", po_number: po.po_number as string })
-            .then(() => null, (reason: unknown) => reason as { statusCode: number; message: string });
+        const error = await amendError(po.slug, { expected_version: po.version, reason: "Tidak berubah", po_date: "2026-12-03", po_number_change: { mode: "MANUAL", sequence: "001" } });
 
-        expect(error?.statusCode).toBe(422);
-        expect(error?.message).toBe("Tidak ada perubahan pada PO");
+        expect(error).toMatchObject({ statusCode: 422, message: "Tidak ada perubahan pada PO" });
+        expect(await lastValueOf("POI", "20261203")).toBeNull();
+    });
+
+    test("AC22, BR11: an amend of only the expected delivery date keeps the number and writes no sequence row", async () => {
+        const po = await numberedPo("LOCAL", "POL20261203001", "2026-12-03");
+        const sequencesBefore = await prisma.purchaseOrderNumberSequence.count();
+
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Jadwal kirim", expected_delivery_date: "2026-12-20" });
+
+        expect(data.po_number).toBe("POL20261203001");
+        expect(await prisma.purchaseOrderNumberSequence.count()).toBe(sequencesBefore);
+        expect(await registryOf(po.id)).toEqual([{ po_number: "POL20261203001", current: true }]);
+    });
+
+    test("AC43, BR11: a manual value that builds the stored number with a new delivery date saves the date only", async () => {
+        const po = await numberedPo("IMPORT", "POI20261203001", "2026-12-03");
+
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Jadwal kirim", expected_delivery_date: "2026-12-20", po_number_change: { mode: "MANUAL", sequence: "001" } });
+
+        expect(data.po_number).toBe("POI20261203001");
+        expect(dayOf(data.expected_delivery_date)).toBe("2026-12-20");
+        expect(await registryOf(po.id)).toEqual([{ po_number: "POI20261203001", current: true }]);
     });
 });
 
-describe("amendPurchaseOrder — number allocation (BR8-BR11)", () => {
-    test("AC14: a manual PO moved to another month takes the next number of that month", async () => {
-        await seedSequence("202611", 7);
-        const po = await orderedPo(isoDate("2026-11-03"), [manualLine(RM_NOV)]);
-        expect(po.po_number).toBe("PO-202611-000007");
-        await seedSequence("202610", 13);
+describe("amendPurchaseOrder — number step (BR9, BR10, BR12–BR14)", () => {
+    test("AC17, BR9: a local PO moved to 2026-12-01 gets POL20261201001 and POL20261203001 is retired", async () => {
+        const po = await numberedPo("LOCAL", "POL20261203001", "2026-12-03");
 
-        const { data } = await amend(po.slug, { expected_version: po.version, reason: "PO Open Oktober", po_date: "2026-10-15" });
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Salah tanggal", po_date: "2026-12-01" });
 
-        expect(data.po_number).toBe("PO-202610-000013");
-        expect(dayOf(data.po_date)).toBe("2026-10-15");
-        expect(await sequenceOf("202610")).toBe(14);
-        expect(await sequenceOf("202611")).toBe(8);
-        const registry = await prisma.purchaseOrderNumber.findMany({ where: { po_id: po.id }, orderBy: { po_number: "asc" } });
-        expect(registry.map((row) => ({ po_number: row.po_number, current: row.current_po_id !== null }))).toEqual([
-            { po_number: "PO-202610-000013", current: true },
-            { po_number: "PO-202611-000007", current: false },
+        expect(data.po_number).toBe("POL20261201001");
+        expect(dayOf(data.po_date)).toBe("2026-12-01");
+        expect(await registryOf(po.id)).toEqual([
+            { po_number: "POL20261201001", current: true },
+            { po_number: "POL20261203001", current: false },
+        ]);
+        expect(await lastValueOf("POL", "20261201")).toBe(1);
+    });
+
+    test("AC19, BR9: an old-format number moved to 2026-11-20 gets POL20261120001 and PO-202611-000124 is retired", async () => {
+        const po = await numberedPo("LOCAL", "PO-202611-000124", "2026-11-26");
+
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Salah tanggal", po_date: "2026-11-20" });
+
+        expect(data.po_number).toBe("POL20261120001");
+        expect(await registryOf(po.id)).toEqual([
+            { po_number: "PO-202611-000124", current: false },
+            { po_number: "POL20261120001", current: true },
         ]);
     });
 
-    test("AC19: a date change inside the same month keeps the number and touches no sequence", async () => {
-        await seedSequence("202611", 7);
-        const po = await orderedPo(isoDate("2026-11-03"), [manualLine(RM_NOV)]);
-        expect(po.po_number).toBe("PO-202611-000007");
+    test("AC20, BR10: a fragrance PO moved inside the year keeps 026 with the new date; last_value stays", async () => {
+        await setLastValue("FOM", "2026", 26);
+        const po = await numberedPo("FRAGRANCE", "FOM22092026-026", "2026-09-22");
 
-        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Hari kirim", po_date: "2026-11-20" });
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Salah tanggal", po_date: "2026-09-20" });
 
-        expect(data.po_number).toBe("PO-202611-000007");
-        expect(dayOf(data.po_date)).toBe("2026-11-20");
-        expect(await sequenceOf("202611")).toBe(8);
+        expect(data.po_number).toBe("FOM20092026-026");
+        expect(await registryOf(po.id)).toEqual([
+            { po_number: "FOM20092026-026", current: true },
+            { po_number: "FOM22092026-026", current: false },
+        ]);
+        expect(await lastValueOf("FOM", "2026")).toBe(26);
     });
 
-    test("AC20: a manual number is saved and the month sequence moves above it", async () => {
-        await seedSequence("202610", 13);
-        const po = await orderedPo(isoDate("2026-11-03"), [manualLine(RM_NOV)]);
+    test("AC21, BR10: a fragrance PO moved to another year gets the next automatic value of that year", async () => {
+        setSystemTime(new Date("2027-01-10T03:00:00Z"));
+        await setLastValue("FOM", "2026", 27);
+        const po = await numberedPo("FRAGRANCE", "FOM05012027-002", "2027-01-05");
 
-        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Nomor dari kantor", po_date: "2026-10-15", po_number: "PO-202610-000050" });
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Tahun lalu", po_date: "2026-12-28" });
 
-        expect(data.po_number).toBe("PO-202610-000050");
-        expect(await sequenceOf("202610")).toBe(51);
-        const next = await orderedPo(isoDate("2026-10-31"), [woLine(RM_OCT, woOct)]);
-        expect(next.po_number).toBe("PO-202610-000051");
+        expect(data.po_number).toBe("FOM28122026-028");
+        expect(await registryOf(po.id)).toEqual([
+            { po_number: "FOM05012027-002", current: false },
+            { po_number: "FOM28122026-028", current: true },
+        ]);
+        expect(await lastValueOf("FOM", "2026")).toBe(28);
     });
 
-    test("AC21: a manual number of another month is refused on po_number", async () => {
-        const po = await orderedPo(isoDate("2026-11-03"), [manualLine(RM_NOV)]);
+    test("AC24, BR12: AUTOMATIC on an old fragrance number gives FOM26112026-028", async () => {
+        await setLastValue("FOM", "2026", 27);
+        const po = await numberedPo("FRAGRANCE", "PO-202611-000125", "2026-11-26");
 
-        const error = await amend(po.slug, { expected_version: po.version, reason: "Salah bulan", po_date: "2026-10-15", po_number: "PO-202611-000050" })
-            .then(() => null, (reason: unknown) => reason as { statusCode: number; message: string; details: unknown });
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Format baru", po_number_change: { mode: "AUTOMATIC" } });
 
-        expect(error?.statusCode).toBe(422);
-        expect(error?.message).toBe("Bulan nomor PO harus sama dengan bulan Tanggal PO");
-        expect(error?.details).toEqual([{ path: ["po_number"], message: "Bulan nomor PO harus sama dengan bulan Tanggal PO" }]);
+        expect(data.po_number).toBe("FOM26112026-028");
+        expect(dayOf(data.po_date)).toBe("2026-11-26");
+        expect(await registryOf(po.id)).toEqual([
+            { po_number: "FOM26112026-028", current: true },
+            { po_number: "PO-202611-000125", current: false },
+        ]);
     });
 
-    test("CODE be r1 F2: the stored number sent with a date of another month is refused on po_number", async () => {
-        await seedSequence("202611", 7);
-        const po = await orderedPo(isoDate("2026-11-03"), [manualLine(RM_NOV)]);
-        expect(po.po_number).toBe("PO-202611-000007");
+    test("AC25, BR12: AUTOMATIC on a number whose date part differs from the PO date gives POL20261126001", async () => {
+        const po = await numberedPo("LOCAL", "POL20261125001", "2026-11-26");
 
-        // BR10: a supplied number must match the final PO date month, even when it equals the stored one.
-        const error = await amend(po.slug, { expected_version: po.version, reason: "Salah bulan", po_date: "2026-10-15", po_number: "PO-202611-000007" })
-            .then(() => null, (reason: unknown) => reason as { statusCode: number; message: string; details: unknown });
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Format baru", po_number_change: { mode: "AUTOMATIC" } });
 
-        expect(error?.statusCode).toBe(422);
-        expect(error?.message).toBe("Bulan nomor PO harus sama dengan bulan Tanggal PO");
-        expect(error?.details).toEqual([{ path: ["po_number"], message: "Bulan nomor PO harus sama dengan bulan Tanggal PO" }]);
-        const stored = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug }, select: { po_date: true, po_number: true, version: true } });
-        expect([dayOf(stored.po_date), stored.po_number, stored.version]).toEqual(["2026-11-03", "PO-202611-000007", po.version]);
-        expect(await sequenceOf("202610")).toBeUndefined();
-        expect(await sequenceOf("202611")).toBe(8);
+        expect(data.po_number).toBe("POL20261126001");
+        expect(await registryOf(po.id)).toEqual([
+            { po_number: "POL20261125001", current: false },
+            { po_number: "POL20261126001", current: true },
+        ]);
     });
 
-    test("six-digit BR6: a direct caller below the route gets the six-digit format message for a four-digit number", async () => {
-        await seedSequence("202610", 13);
-        const po = await orderedPo(isoDate("2026-11-03"), [manualLine(RM_NOV)]);
+    test("AC27, BR13: a manual value 050 gives POI20261203050 and does not move the automatic sequence", async () => {
+        await setLastValue("POI", "20261203", 1);
+        const po = await numberedPo("IMPORT", "POI20261203001", "2026-12-03");
 
-        const error = await amend(po.slug, { expected_version: po.version, reason: "Format lama", po_date: "2026-10-15", po_number: "PO-202610-0050" } as never)
-            .then(() => null, (reason: unknown) => reason as { statusCode: number; message: string; details: unknown });
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Nomor kantor", po_number_change: { mode: "MANUAL", sequence: "050" } });
 
-        expect(error?.statusCode).toBe(422);
-        expect(error?.message).toBe("Format nomor PO: PO-YYYYMM-NNNNNN");
-        expect(error?.details).toEqual([{ path: ["po_number"], message: "Format nomor PO: PO-YYYYMM-NNNNNN" }]);
-        const stored = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug }, select: { po_number: true, version: true } });
-        expect([stored.po_number, stored.version]).toEqual([po.po_number, po.version]);
+        expect(data.po_number).toBe("POI20261203050");
+        expect(await registryOf(po.id)).toEqual([
+            { po_number: "POI20261203001", current: false },
+            { po_number: "POI20261203050", current: true },
+        ]);
+        expect(await lastValueOf("POI", "20261203")).toBe(1);
     });
 
-    test("AC22: a number held by another PO is refused with 409", async () => {
-        await seedSequence("202610", 5);
-        const holder = await orderedPo(isoDate("2026-10-31"), [woLine(RM_OCT2, woOct2)]);
-        expect(holder.po_number).toBe("PO-202610-000005");
-        const po = await orderedPo(isoDate("2026-11-03"), [manualLine(RM_NOV)]);
+    test("AC28, BR13: a manual value 040 on a fragrance PO gives FOM03122026-040", async () => {
+        const po = await numberedPo("FRAGRANCE", "FOM03122026-027", "2026-12-03");
 
-        const error = await amend(po.slug, { expected_version: po.version, reason: "Pinjam nomor", po_date: "2026-10-15", po_number: "PO-202610-000005" })
-            .then(() => null, (reason: unknown) => reason as { statusCode: number; code: string; message: string; details: unknown });
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Nomor kantor", po_number_change: { mode: "MANUAL", sequence: "040" } });
 
-        expect(error?.statusCode).toBe(409);
-        expect(error?.code).toBe("PURCHASE_ORDER_NUMBER_TAKEN");
-        expect(error?.message).toBe("Nomor PO sudah dipakai");
-        expect(error?.details).toEqual([{ path: ["po_number"], message: "Nomor PO sudah dipakai" }]);
-        const stored = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug }, select: { po_number: true, po_date: true } });
-        expect(stored.po_number).toBe(po.po_number);
-        expect(dayOf(stored.po_date)).toBe("2026-11-03");
+        expect(data.po_number).toBe("FOM03122026-040");
     });
 
-    test("AC24, AB6: a retired number is refused with 409", async () => {
-        await seedSequence("202611", 7);
-        const first = await orderedPo(isoDate("2026-11-03"), [manualLine(RM_NOV)]);
-        expect(first.po_number).toBe("PO-202611-000007");
-        await amend(first.slug, { expected_version: first.version, reason: "PO Open Oktober", po_date: "2026-10-15" });
-        const second = await orderedPo(isoDate("2026-11-04"), [manualLine(RM_NOV)]);
-        expect(second.po_number).toBe("PO-202611-000008");
+    test("BR13: a manual value with a new PO date builds the number of the new date", async () => {
+        const po = await numberedPo("LOCAL", "POL20261203001", "2026-12-03");
 
-        const error = await amend(second.slug, { expected_version: second.version, reason: "Nomor lama", po_number: "PO-202611-000007" })
-            .then(() => null, (reason: unknown) => reason as { statusCode: number; message: string });
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Nomor kantor", po_date: "2026-12-04", po_number_change: { mode: "MANUAL", sequence: "015" } });
 
-        expect(error?.statusCode).toBe(409);
-        expect(error?.message).toBe("Nomor PO sudah dipakai");
-        const stored = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: second.slug }, select: { po_number: true } });
-        expect(stored.po_number).toBe("PO-202611-000008");
+        expect([dayOf(data.po_date), data.po_number]).toEqual(["2026-12-04", "POL20261204015"]);
+        expect(await lastValueOf("POL", "20261204")).toBe(0);
     });
 
-    test("AC25: the AMENDED row carries the old and new date and number, the reason, and the actor", async () => {
-        await seedSequence("202611", 7);
-        const po = await orderedPo(isoDate("2026-11-03"), [manualLine(RM_NOV)]);
-        await seedSequence("202610", 13);
+    test("AC39, BR10: when a legacy number of another PO holds 026 in 2026, the move takes the next automatic value", async () => {
+        await setLastValue("FOM", "2026", 27);
+        const po = await numberedPo("FRAGRANCE", "FOM22092026-026", "2026-09-22");
+        const other = await numberedPo("FRAGRANCE", null, "2026-10-01");
+        // Legacy pair from before the guard (data.md → Invariants): the guard trigger is off for this insert
+        // only, and the fixture sets the series itself, as the backfill did.
+        await prisma.$transaction(async (tx) => {
+            await tx.$executeRaw`ALTER TABLE "purchase_order_numbers" DISABLE TRIGGER "purchase_order_numbers_series_guard"`;
+            await tx.purchaseOrderNumber.create({ data: {
+                po_number: "FOM01102026-026", po_id: other.id, current_po_id: null, assigned_at: new Date(), assigned_by: ACTOR,
+                retired_at: new Date(), retired_by: ACTOR, series_key: "FOM:2026", series_value: 26,
+            } });
+            await tx.$executeRaw`ALTER TABLE "purchase_order_numbers" ENABLE TRIGGER "purchase_order_numbers_series_guard"`;
+        });
+        expect(await prisma.purchaseOrderNumber.findMany({ where: { series_key: "FOM:2026", series_value: 26 }, orderBy: { po_number: "asc" }, select: { po_number: true } }))
+            .toEqual([{ po_number: "FOM01102026-026" }, { po_number: "FOM22092026-026" }]);
 
-        const { activity } = await amend(po.slug, { expected_version: po.version, reason: "PO Open Oktober", po_date: "2026-10-15" });
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Salah tanggal", po_date: "2026-09-20" });
+
+        expect(data.po_number).toBe("FOM20092026-028");
+        expect(await lastValueOf("FOM", "2026")).toBe(28);
+    });
+
+    test("AC40, BR10: a move back to the date of an own retired number takes the next automatic value", async () => {
+        await setLastValue("FOM", "2026", 27);
+        const po = await numberedPo("FRAGRANCE", "FOM22092026-026", "2026-09-22");
+        await prisma.purchaseOrder.update({ where: { id: po.id }, data: { po_number: "FOM20092026-026", po_date: isoDate("2026-09-20") } });
+
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Kembali", po_date: "2026-09-22" });
+
+        expect(data.po_number).toBe("FOM22092026-028");
+        expect(await registryOf(po.id)).toEqual([
+            { po_number: "FOM20092026-026", current: false },
+            { po_number: "FOM22092026-026", current: false },
+            { po_number: "FOM22092026-028", current: true },
+        ]);
+    });
+
+    // CODE be r1 BC-3 (AB8 positive boundary): a value of a retired number of this PO stays valid on another
+    // date when the text is new.
+    test("BC-3, AB8: a manual value of an own retired number saves on another date with a new text", async () => {
+        const po = await numberedPo("FRAGRANCE", "FOM20092026-026", "2026-09-20");
+        await holdRetired(po.id, ["FOM22092026-026"]);
+
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Nomor kantor", po_date: "2026-09-21", po_number_change: { mode: "MANUAL", sequence: "026" } });
+
+        expect([dayOf(data.po_date), data.po_number]).toEqual(["2026-09-21", "FOM21092026-026"]);
+        expect(await registryOf(po.id)).toEqual([
+            { po_number: "FOM20092026-026", current: false },
+            { po_number: "FOM21092026-026", current: true },
+            { po_number: "FOM22092026-026", current: false },
+        ]);
+    });
+
+    // CODE be r1 BB-1: the kept text may equal the current number of the PO (a legacy date mismatch, AC25).
+    // It is not a retired number of this PO, so BR10 keeps it.
+    test("BB-1, BR10: a fragrance move onto the date part of the stored number keeps it, retires nothing, and keeps last_value", async () => {
+        await setLastValue("FOM", "2026", 27);
+        const po = await numberedPo("FRAGRANCE", "FOM20092026-026", "2026-09-22");
+
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Samakan tanggal", po_date: "2026-09-20" });
+
+        expect([dayOf(data.po_date), data.po_number]).toEqual(["2026-09-20", "FOM20092026-026"]);
+        expect(await registryOf(po.id)).toEqual([{ po_number: "FOM20092026-026", current: true }]);
+        expect(await lastValueOf("FOM", "2026")).toBe(27);
+    });
+
+    test("BR10: a fragrance number in the old format moved inside the year takes the next automatic value", async () => {
+        await setLastValue("FOM", "2026", 27);
+        const po = await numberedPo("FRAGRANCE", "PO-202609-000026", "2026-09-22");
+
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Salah tanggal", po_date: "2026-09-20" });
+
+        expect(data.po_number).toBe("FOM20092026-028");
+    });
+
+    test("BR14: a manual value held by another PO is 409 on po_number_change.sequence and writes nothing", async () => {
+        await numberedPo("IMPORT", "POI20261203002", "2026-12-03");
+        const po = await numberedPo("IMPORT", "POI20261203001", "2026-12-03");
+
+        const error = await amendError(po.slug, { expected_version: po.version, reason: "Pinjam nomor", po_number_change: { mode: "MANUAL", sequence: "002" } });
+
+        expect(error).toMatchObject({ statusCode: 409, code: "PURCHASE_ORDER_NUMBER_TAKEN", message: TAKEN });
+        expect(error?.details).toEqual([{ path: ["po_number_change", "sequence"], message: TAKEN }]);
+        const stored = await storedOf(po.slug);
+        expect([stored.po_number, stored.version]).toEqual(["POI20261203001", po.version]);
+    });
+
+    test("the AMENDED row carries the old and new date and number, the reason, and the actor", async () => {
+        const po = await numberedPo("LOCAL", "POL20261203001", "2026-12-03");
+
+        const { activity } = await amend(po.slug, { expected_version: po.version, reason: "Salah tanggal", po_date: "2026-12-01" });
 
         const change = await prisma.purchaseOrderChange.findFirstOrThrow({ where: { po: { slug: po.slug }, type: "AMENDED" } });
         expect(change).toMatchObject({
-            reason: "PO Open Oktober",
+            reason: "Salah tanggal",
             created_by: EDITOR,
-            before: { version: po.version, po_date: "2026-11-03T00:00:00.000Z", po_number: "PO-202611-000007" },
-            after: { version: po.version + 1, po_date: "2026-10-15T00:00:00.000Z", po_number: "PO-202610-000013" },
+            before: { version: po.version, po_date: "2026-12-03T00:00:00.000Z", po_number: "POL20261203001" },
+            after: { version: po.version + 1, po_date: "2026-12-01T00:00:00.000Z", po_number: "POL20261201001" },
         });
-        expect(change.created_at).toBeInstanceOf(Date);
         expect(activity).toContain(`Purchase Order di-amend ${po.slug}`);
-        expect(activity).toContain("tanggal 2026-11-03→2026-10-15");
-        expect(activity).toContain("nomor PO-202611-000007→PO-202610-000013");
+        expect(activity).toContain("nomor POL20261203001→POL20261201001");
     });
 });
 
-describe("amendPurchaseOrder — abuse cases (AB1, AB3, AB5)", () => {
-    test("six-digit AB3: a far-ahead manual number pushes the sequence to the cap and the next approval gets 409", async () => {
-        await seedSequence("202610", 13);
-        const po = await orderedPo(isoDate("2026-11-03"), [manualLine(RM_NOV)]);
+// CODE be r1 BC-1: `zDate` accepts a timestamp, and `@db.Date` stores the UTC day. A timestamp on the stored
+// UTC day is the same date: no renumber (BR9, BR10, BR11), AUTOMATIC stays allowed (BR12), no change block (BR15).
+describe("amendPurchaseOrder — a timestamp on the stored UTC day is the same date (BC-1)", () => {
+    test("BC-1, BR9, BR11: a local PO keeps its number for a same-day timestamp in UTC or with an offset", async () => {
+        const po = await numberedPo("LOCAL", "POL20261203001", "2026-12-03");
 
-        await amend(po.slug, { expected_version: po.version, reason: "Squatting", po_date: "2026-10-15", po_number: "PO-202610-999999" });
+        const first = await amend(po.slug, { expected_version: po.version, reason: "Jadwal kirim", po_date: "2026-12-03T10:30:00.000Z", expected_delivery_date: "2026-12-20" });
+        const second = await amend(po.slug, { expected_version: first.data.version, reason: "Jadwal kirim", po_date: "2026-12-03T14:00:00+07:00", expected_delivery_date: "2026-12-21" });
 
-        expect(await sequenceOf("202610")).toBe(1_000_000);
-        const change = await prisma.purchaseOrderChange.findFirstOrThrow({ where: { po: { slug: po.slug }, type: "AMENDED" } });
-        expect(change).toMatchObject({ reason: "Squatting", created_by: EDITOR, after: { po_number: "PO-202610-999999" } });
-
-        const draft = await createDraft(draftBody(isoDate("2026-10-31"), [woLine(RM_OCT, woOct)]) as never, system, undefined, ACTOR);
-        await completeDraftForGate(draft.slug);
-        const submitted = await submitPurchaseOrderData(draft.slug, { expected_version: 1 }, system, SUBMITTER);
-        const error = await approvePurchaseOrderData(draft.slug, { expected_version: submitted.version }, system, APPROVER)
-            .then(() => null, (reason: unknown) => reason as { statusCode: number; message: string });
-
-        expect(error?.statusCode).toBe(409);
-        expect(error?.message).toBe("Nomor dokumen bulan ini sudah melebihi batas (999999)");
-        // BR3: no number above 999999 exists, and the failed approval leaves the sequence at the cap.
-        expect(await sequenceOf("202610")).toBe(1_000_000);
-        expect(await prisma.purchaseOrderNumber.count({ where: { po_number: "PO-202610-1000000" } })).toBe(0);
-    });
-
-    test("AB3: two POs moved to the same month in parallel take two different numbers", async () => {
-        await seedSequence("202610", 20);
-        const first = await orderedPo(isoDate("2026-11-03"), [manualLine(RM_NOV)]);
-        const second = await orderedPo(isoDate("2026-11-04"), [manualLine(RM_NOV)]);
-
-        const results = await Promise.all([
-            amend(first.slug, { expected_version: first.version, reason: "PO Open Oktober", po_date: "2026-10-15" }),
-            amend(second.slug, { expected_version: second.version, reason: "PO Open Oktober", po_date: "2026-10-15" }),
-        ]);
-
-        const numbers = results.map((result) => result.data.po_number).sort();
-        expect(numbers).toEqual(["PO-202610-000020", "PO-202610-000021"]);
-        expect(await sequenceOf("202610")).toBe(22);
-        const registry = await prisma.purchaseOrderNumber.findMany({
-            where: { po_number: { in: ["PO-202610-000020", "PO-202610-000021"] }, current_po_id: { not: null } },
-            select: { po_number: true },
-        });
-        expect(registry).toHaveLength(2);
-    });
-
-    test("six-digit AB1: two parallel amends of one sequence value in the two widths give one success and one 409", async () => {
-        // PO A holds the legacy four-digit number of the value 123; its amend takes the six-digit form.
-        const first = await orderedPo(isoDate("2026-11-03"), [manualLine(RM_NOV)]);
-        const second = await orderedPo(isoDate("2026-11-04"), [manualLine(RM_NOV)]);
-        await prisma.purchaseOrder.update({ where: { id: first.id }, data: { po_number: "PO-202611-0123" } });
-        expect(await sequenceOf("202611")).toBe(3);
-
-        // L036/L042: the holder locks the 202611 sequence row, both amends wait on it, then it releases.
-        const observer = new Client({ connectionString: process.env.DATABASE_URL });
-        const holder = new Client({ connectionString: process.env.DATABASE_URL });
-        await observer.connect();
-        await holder.connect();
-        try {
-            await holder.query("BEGIN");
-            await holder.query(`SELECT next_value FROM "purchase_document_sequences" WHERE document_type = 'PO' AND period_key = '202611' FOR UPDATE`);
-            const holderPid = (await holder.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows[0]!.pid;
-            const pending = Promise.allSettled([
-                amend(first.slug, { expected_version: first.version, reason: "Nomor enam digit", po_number: "PO-202611-000123" }),
-                amend(second.slug, { expected_version: second.version, reason: "Nomor sama", po_number: "PO-202611-000123" }),
-            ]);
-            await waitForLockQueue(observer, holderPid, 2);
-            await holder.query("COMMIT");
-            const results = await pending;
-
-            const fulfilled = results.filter((result) => result.status === "fulfilled");
-            const rejected = results.filter((result) => result.status === "rejected");
-            expect(fulfilled).toHaveLength(1);
-            expect(rejected).toHaveLength(1);
-            expect(rejected[0]?.reason).toMatchObject({ statusCode: 409, message: "Nomor PO sudah dipakai" });
-            // BR8: one sequence value, one current number, in either width. Whichever amend loses,
-            // the write never raises the sequence past the winner's value.
-            expect(await sequenceOf("202611")).toBe(124);
-            expect(await prisma.purchaseOrderNumber.count({
-                where: { po_number: { in: ["PO-202611-0123", "PO-202611-000123"] }, current_po_id: { not: null } },
-            })).toBe(1);
-            expect(await prisma.purchaseOrder.count({ where: { po_number: { in: ["PO-202611-0123", "PO-202611-000123"] } } })).toBe(1);
-        } finally {
-            await holder.query("ROLLBACK").catch(() => undefined);
-            await holder.end().catch(() => undefined);
-            await observer.end().catch(() => undefined);
+        expect([dayOf(second.data.po_date), second.data.po_number]).toEqual(["2026-12-03", "POL20261203001"]);
+        expect(await registryOf(po.id)).toEqual([{ po_number: "POL20261203001", current: true }]);
+        expect(await lastValueOf("POL", "20261203")).toBeNull();
+        const changes = await prisma.purchaseOrderChange.findMany({ where: { po_id: po.id, type: "AMENDED" }, select: { before: true, after: true } });
+        expect(changes).toHaveLength(2);
+        for (const change of changes) {
+            expect(change.before).not.toHaveProperty("po_date");
+            expect(change.after).not.toHaveProperty("po_date");
         }
     });
 
-    test("BR10: two POs claim the same manual number in parallel and the second gets 409", async () => {
-        const first = await orderedPo(isoDate("2026-11-03"), [manualLine(RM_NOV)]);
-        const second = await orderedPo(isoDate("2026-11-04"), [manualLine(RM_NOV)]);
+    test("BC-1, BR10: a fragrance PO keeps its number and records no date change for a same-day timestamp", async () => {
+        const po = await numberedPo("FRAGRANCE", "FOM22092026-026", "2026-09-22");
 
-        const results = await Promise.allSettled([
-            amend(first.slug, { expected_version: first.version, reason: "Nomor sama", po_date: "2026-10-15", po_number: "PO-202610-000077" }),
-            amend(second.slug, { expected_version: second.version, reason: "Nomor sama", po_date: "2026-10-15", po_number: "PO-202610-000077" }),
-        ]);
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Jadwal kirim", po_date: "2026-09-22T10:30:00.000Z", expected_delivery_date: "2026-12-20" });
 
-        const fulfilled = results.filter((result) => result.status === "fulfilled");
-        const rejected = results.filter((result) => result.status === "rejected") as PromiseRejectedResult[];
-        expect(fulfilled).toHaveLength(1);
-        expect(rejected).toHaveLength(1);
-        expect(rejected[0]?.reason).toMatchObject({ statusCode: 409, message: "Nomor PO sudah dipakai" });
-        expect(await prisma.purchaseOrderNumber.count({ where: { po_number: "PO-202610-000077" } })).toBe(1);
-        const holders = await prisma.purchaseOrder.count({ where: { po_number: "PO-202610-000077" } });
-        expect(holders).toBe(1);
+        expect(data.po_number).toBe("FOM22092026-026");
+        expect(await registryOf(po.id)).toEqual([{ po_number: "FOM22092026-026", current: true }]);
+        const change = await prisma.purchaseOrderChange.findFirstOrThrow({ where: { po_id: po.id, type: "AMENDED" }, select: { after: true } });
+        expect(change.after).not.toHaveProperty("po_date");
+        expect(change.after).toMatchObject({ expected_delivery_date: "2026-12-20T00:00:00.000Z" });
     });
 
-    test("AB5: a po_number in the draft replace body is ignored", async () => {
+    test("BC-1, BR12: AUTOMATIC with a timestamp on the stored day is allowed", async () => {
+        const po = await numberedPo("LOCAL", "PO-202611-000124", "2026-11-26");
+
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Format baru", po_date: "2026-11-26T10:30:00.000Z", po_number_change: { mode: "AUTOMATIC" } });
+
+        expect([dayOf(data.po_date), data.po_number]).toEqual(["2026-11-26", "POL20261126001"]);
+    });
+
+    test("BC-1, BR15: a PARTIALLY_RECEIVED PO saves a delivery date with a same-day timestamp; no change block", async () => {
+        const po = await numberedPo("LOCAL", "POL20261203001", "2026-12-03");
+        await prisma.purchaseOrder.update({ where: { id: po.id }, data: { status: "PARTIALLY_RECEIVED" } });
+
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Jadwal kirim", po_date: "2026-12-03T10:30:00.000Z", expected_delivery_date: "2026-12-20" });
+
+        expect([dayOf(data.expected_delivery_date), data.po_number]).toEqual(["2026-12-20", "POL20261203001"]);
+    });
+
+    // CODE be r2 R2B-1: `0100-01-01T00:00:00+01:00` passes the wire check of its local day, but its UTC day is 0099-12-31.
+    // `Date.UTC` read that day as 1999-12-31 (the RED of this fix); the shared wire date cannot hold the year 99, so the
+    // amend refuses the day on its field and changes nothing.
+    const unchanged = async (poId: string) => ({
+        po: await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: poId }, select: { po_number: true, po_date: true, expected_delivery_date: true, version: true } }),
+        registry: await registryOf(poId),
+        amended: await prisma.purchaseOrderChange.count({ where: { po_id: poId, type: "AMENDED" } }),
+    });
+
+    test("R2B-1: a delivery date timestamp whose UTC day is in the year 99 is 422 on expected_delivery_date and changes nothing", async () => {
+        const po = await numberedPo("LOCAL", "POL20261203001", "2026-12-03");
+        const before = await unchanged(po.id);
+
+        const error = await amendError(po.slug, { expected_version: po.version, reason: "Jadwal kirim", expected_delivery_date: "0100-01-01T00:00:00+01:00" });
+
+        expect(error).toMatchObject({ statusCode: 422, code: "VALIDATION_ERROR", message: "Tanggal tidak valid" });
+        expect(error?.details).toEqual([{ path: ["expected_delivery_date"], message: "Tanggal tidak valid" }]);
+        expect(await unchanged(po.id)).toEqual(before);
+        expect(before.amended).toBe(0);
+    });
+
+    test("R2B-1, BR9: a PO date timestamp whose UTC day is in the year 99 is 422 on po_date; no number, no retired number", async () => {
+        await setLastValue("POL", "20261203", 1);
+        const po = await numberedPo("LOCAL", "POL20261203001", "2026-12-03");
+        const before = await unchanged(po.id);
+        try {
+            const error = await amendError(po.slug, { expected_version: po.version, reason: "Salah tanggal", po_date: "0100-01-01T00:00:00+01:00" });
+
+            expect(error).toMatchObject({ statusCode: 422, code: "VALIDATION_ERROR", message: "Tanggal tidak valid" });
+            expect(error?.details).toEqual([{ path: ["po_date"], message: "Tanggal tidak valid" }]);
+            expect(await unchanged(po.id)).toEqual(before);
+            expect(before.registry).toEqual([{ po_number: "POL20261203001", current: true }]);
+            expect(await lastValueOf("POL", "20261203")).toBe(1);
+            expect(await prisma.purchaseOrderNumberSequence.count({ where: { prefix: "POL", period_key: { in: ["00991231", "19991231"] } } })).toBe(0);
+        } finally {
+            // The suite cleanup removes the 202x periods only.
+            await prisma.purchaseOrderNumberSequence.deleteMany({ where: { prefix: "POL", period_key: { in: ["00991231", "19991231"] } } });
+        }
+    });
+
+    test("BC-1: a delivery date timestamp on the stored UTC day is no change", async () => {
+        const po = await numberedPo("LOCAL", "POL20261203001", "2026-12-03");
+        await prisma.purchaseOrder.update({ where: { id: po.id }, data: { expected_delivery_date: isoDate("2026-12-20") } });
+
+        const error = await amendError(po.slug, { expected_version: po.version, reason: "Jadwal kirim", expected_delivery_date: "2026-12-20T10:30:00.000Z" });
+
+        expect(error).toMatchObject({ statusCode: 422, message: "Tidak ada perubahan pada PO" });
+    });
+});
+
+describe("amendPurchaseOrder — request and audit (N4, BR17)", () => {
+    test("N4: a root po_number is 400 on po_number, alone or with another field, and nothing is saved", async () => {
+        const po = await numberedPo("LOCAL", "POL20261203001", "2026-12-03");
+
+        const alone = await amendError(po.slug, { expected_version: po.version, reason: "Nomor lama", po_number: "PO-202612-000050" });
+        const withEta = await amendError(po.slug, { expected_version: po.version, reason: "Nomor lama", po_number: "PO-202612-000050", expected_delivery_date: "2026-12-20" });
+
+        for (const error of [alone, withEta]) {
+            expect(error).toMatchObject({ statusCode: 400, code: "VALIDATION_ERROR" });
+            expect((error?.details as Array<{ path: unknown }>)[0]?.path).toEqual(["po_number"]);
+        }
+        const stored = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug }, select: { po_number: true, version: true, expected_delivery_date: true } });
+        expect(stored).toEqual({ po_number: "POL20261203001", version: po.version, expected_delivery_date: null });
+        expect(await prisma.purchaseOrderChange.count({ where: { po_id: po.id } })).toBe(0);
+    });
+
+    test("BR17: the service writes the activity log in the amend transaction and reports it", async () => {
+        const po = await numberedPo("LOCAL", "POL20261203001", "2026-12-03");
+
+        const result = await amend(po.slug, { expected_version: po.version, reason: "Salah tanggal", po_date: "2026-12-01" });
+
+        expect(result).toMatchObject({ replayed: false, auditLogged: true });
+        // The log names the audit identity of the token (auditIdentityOf), as the controller did before.
+        const logs = await prisma.loggingActivity.findMany({ where: { email: ACTOR, description: result.activity }, select: { activity: true } });
+        expect(logs).toEqual([{ activity: "UPDATE" }]);
+    });
+});
+
+describe("amendPurchaseOrder — abuse cases and races (AB1, BR5, BR14)", () => {
+    test("AB1: a manual value 999 is saved, the automatic sequence does not move, and the history names actor and reason", async () => {
+        await setLastValue("POL", "20261205", 2);
+        const po = await numberedPo("LOCAL", "POL20261205001", "2026-12-05");
+
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Squatting", po_number_change: { mode: "MANUAL", sequence: "999" } });
+
+        expect(data.po_number).toBe("POL20261205999");
+        expect(await lastValueOf("POL", "20261205")).toBe(2);
+        const change = await prisma.purchaseOrderChange.findFirstOrThrow({ where: { po_id: po.id, type: "AMENDED" } });
+        expect(change).toMatchObject({ reason: "Squatting", created_by: EDITOR, after: { po_number: "POL20261205999" } });
+    });
+
+    test("BR5: two POs moved to the same day in parallel take two different numbers", async () => {
+        const first = await numberedPo("LOCAL", "POL20261203001", "2026-12-03");
+        const second = await numberedPo("LOCAL", "POL20261203002", "2026-12-03");
+
+        const results = await Promise.all([
+            amend(first.slug, { expected_version: first.version, reason: "Salah tanggal", po_date: "2026-12-01" }),
+            amend(second.slug, { expected_version: second.version, reason: "Salah tanggal", po_date: "2026-12-01" }),
+        ]);
+
+        expect(results.map((result) => result.data.po_number).sort()).toEqual(["POL20261201001", "POL20261201002"]);
+        expect(await lastValueOf("POL", "20261201")).toBe(2);
+    });
+
+    test("BR14: two POs claim the same manual value in parallel and the second gets 409", async () => {
+        const first = await numberedPo("LOCAL", "POL20261203001", "2026-12-03");
+        const second = await numberedPo("LOCAL", "POL20261203002", "2026-12-03");
+
+        const results = await Promise.allSettled([
+            amend(first.slug, { expected_version: first.version, reason: "Nomor sama", po_number_change: { mode: "MANUAL", sequence: "077" } }),
+            amend(second.slug, { expected_version: second.version, reason: "Nomor sama", po_number_change: { mode: "MANUAL", sequence: "077" } }),
+        ]);
+
+        expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+        const rejected = results.find((result) => result.status === "rejected");
+        expect(rejected?.status === "rejected" ? rejected.reason : null).toMatchObject({ statusCode: 409, code: "PURCHASE_ORDER_NUMBER_TAKEN" });
+        expect(await prisma.purchaseOrderNumber.count({ where: { series_key: "POL:20261203", series_value: 77 } })).toBe(1);
+    });
+
+    test("AB5 (po-number-edit): a po_number in the draft replace body is ignored", async () => {
         const draft = await createDraft(draftBody(isoDate("2026-11-03"), [manualLine(RM_NOV)]) as never, system, undefined, ACTOR);
 
         const replaced = await replaceDraft(draft.slug, {
             supplier_slug: `${PREFIX}sup`, po_date: isoDate("2026-11-04"), items: [manualLine(RM_NOV)], expected_version: 1,
-            po_number: "PO-202611-000099",
+            po_number: "POL20261104099",
         } as never, system, undefined, ACTOR);
 
         expect(replaced.po_number).toBeNull();
         expect(dayOf(replaced.po_date)).toBe("2026-11-04");
-        expect(await prisma.purchaseOrderNumber.findUnique({ where: { po_number: "PO-202611-000099" } })).toBeNull();
+        expect(await prisma.purchaseOrderNumber.findUnique({ where: { po_number: "POL20261104099" } })).toBeNull();
     });
 });
 
@@ -546,7 +705,7 @@ describe("amendPurchaseOrder — raw material lock order (D14)", () => {
             new Promise<never>((_, reject) => setTimeout(() => reject(new Error("test timeout")), milliseconds)),
         ]);
 
-    /** Wait until a backend waits on the holder's lock: the amend has reached the raw material rows. */
+    /** Wait until a backend waits on the holder's lock; an observer outside the holder transaction sees a fresh view. */
     const waitForLockWaiter = async (observer: Client, blockingPid: number): Promise<void> => {
         for (let attempt = 0; attempt < 100; attempt += 1) {
             const result = await observer.query<{ waiting: boolean }>(
@@ -568,7 +727,7 @@ describe("amendPurchaseOrder — raw material lock order (D14)", () => {
         const rmA = `${PREFIX}a-lock-a`;
         const seedRm = async (id: string, month: number): Promise<number> => {
             await prisma.rawMaterial.create({ data: { id, slug: id, barcode: id, name: `RM ${id}`, is_others: false } });
-            await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: "IDR", raw_material_id: id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
+            await prisma.supplierMaterial.create({ data: { supplier_id: supplierIds.get("LOCAL") ?? 0, currency: "IDR", raw_material_id: id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
             return (await prisma.rMWorkOrder.create({
                 data: { rm_id: id, month, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR },
             })).id;
@@ -580,7 +739,9 @@ describe("amendPurchaseOrder — raw material lock order (D14)", () => {
         const po = await orderedPo(isoDate("2026-11-03"), [woLine(rmB, woB), woLine(rmA, woA)]);
         expect(rmA < rmB).toBe(true);
 
+        const observer = new Client({ connectionString: process.env.DATABASE_URL });
         const holder = new Client({ connectionString: process.env.DATABASE_URL });
+        await observer.connect();
         await holder.connect();
         let held = true;
         let pending: Promise<{ data: { po_date: Date | null; po_number: string | null } }> | null = null;
@@ -589,7 +750,7 @@ describe("amendPurchaseOrder — raw material lock order (D14)", () => {
             await holder.query('SELECT id FROM "raw_materials" WHERE id = $1 FOR UPDATE', [rmA]);
             const holderPid = (await holder.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows[0]!.pid;
             pending = amend(po.slug, { expected_version: po.version, reason: "PO Open Oktober", po_date: "2026-10-15" });
-            await waitForLockWaiter(holder, holderPid);
+            await waitForLockWaiter(observer, holderPid);
 
             // The amend holds nothing on B: it waits on A first and only then asks for B.
             await holder.query("SET LOCAL lock_timeout = '2s'");
@@ -599,10 +760,11 @@ describe("amendPurchaseOrder — raw material lock order (D14)", () => {
 
             const result = await pending;
             expect(dayOf(result.data.po_date)).toBe("2026-10-15");
-            expect(result.data.po_number).toMatch(/^PO-202610-\d{6}$/);
+            expect(result.data.po_number).toBe("POL20261015001");
         } finally {
             if (held) await holder.query("ROLLBACK").catch(() => undefined);
             await holder.end().catch(() => undefined);
+            await observer.end().catch(() => undefined);
             await pending?.catch(() => undefined);
         }
     }, 15_000);

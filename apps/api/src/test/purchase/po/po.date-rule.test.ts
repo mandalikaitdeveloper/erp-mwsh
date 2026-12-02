@@ -39,6 +39,7 @@ async function cleanup(): Promise<void> {
     await prisma.rawMaterial.deleteMany({ where: { id: { startsWith: PREFIX } } });
     await prisma.supplier.deleteMany({ where: { code: CODE } });
     await prisma.purchaseDocumentSequence.deleteMany({ where: { document_type: "PO", period_key: { in: ["202610", "202611"] } } });
+    await prisma.purchaseOrderNumberSequence.deleteMany({ where: { prefix: "POL", period_key: { in: ["20261031", "20261126"] } } });
 }
 
 beforeEach(async () => {
@@ -144,7 +145,9 @@ describe("T7 PO date rule at publish", () => {
         expect(stored).toEqual({ status: "DRAFT", version: 1 });
     });
 
-    test("AC1: approve of an October-dated draft gives its six-digit number and its registry row", async () => {
+    // po-number-format BR1, BR3, BR16: approve gives the POL number of the PO date; the old monthly PO
+    // sequence row stays as history and nothing reads or writes it.
+    test("AC1: approve of an October-dated draft gives POL20261031001 and its registry row; the old 202610 row is not read", async () => {
         await prisma.purchaseDocumentSequence.create({ data: { document_type: "PO", period_key: "202610", next_value: 13 } });
         const draft = await createDraft(draftBody("2026-10-31", [woLine(RM_OCT, octoberWorkOrder)]) as never, system, undefined, ACTOR);
         await completeDraftForGate(draft.slug);
@@ -152,16 +155,18 @@ describe("T7 PO date rule at publish", () => {
 
         const ordered = await approvePurchaseOrderData(draft.slug, { expected_version: submitted.version }, system, APPROVER);
 
-        expect(ordered.po_number).toBe("PO-202610-000013");
-        expect(ordered.po_number).toHaveLength(16);
-        const registry = await prisma.purchaseOrderNumber.findUnique({ where: { po_number: "PO-202610-000013" } });
+        expect(ordered.po_number).toBe("POL20261031001");
+        expect(ordered.po_number).toHaveLength(14);
+        const registry = await prisma.purchaseOrderNumber.findUnique({ where: { po_number: "POL20261031001" } });
         const stored = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug }, select: { id: true } });
-        expect(registry).toMatchObject({ po_id: stored.id, current_po_id: stored.id, retired_at: null });
-        const sequence = await prisma.purchaseDocumentSequence.findUnique({ where: { document_type_period_key: { document_type: "PO", period_key: "202610" } } });
-        expect(sequence?.next_value).toBe(14);
+        expect(registry).toMatchObject({ po_id: stored.id, current_po_id: stored.id, retired_at: null, series_key: "POL:20261031", series_value: 1 });
+        const sequence = await prisma.purchaseOrderNumberSequence.findUnique({ where: { prefix_period_key: { prefix: "POL", period_key: "20261031" } } });
+        expect(sequence?.last_value).toBe(1);
+        const oldSequence = await prisma.purchaseDocumentSequence.findUnique({ where: { document_type_period_key: { document_type: "PO", period_key: "202610" } } });
+        expect(oldSequence?.next_value).toBe(13);
     });
 
-    test("AC2: the sequence continues across the width change: 202611 next_value 124 gives PO-202611-000124", async () => {
+    test("AC2: a WO draft dated 2026-11-26 gives POL20261126001; the old 202611 next_value 124 stays", async () => {
         await prisma.purchaseDocumentSequence.create({ data: { document_type: "PO", period_key: "202611", next_value: 124 } });
         const draft = await createDraft(draftBody("2026-11-26", [woLine(RM_NOV, novemberWorkOrder)]) as never, system, undefined, ACTOR);
         await completeDraftForGate(draft.slug);
@@ -169,8 +174,8 @@ describe("T7 PO date rule at publish", () => {
 
         const ordered = await approvePurchaseOrderData(draft.slug, { expected_version: submitted.version }, system, APPROVER);
 
-        expect(ordered.po_number).toBe("PO-202611-000124");
-        const sequence = await prisma.purchaseDocumentSequence.findUnique({ where: { document_type_period_key: { document_type: "PO", period_key: "202611" } } });
-        expect(sequence?.next_value).toBe(125);
+        expect(ordered.po_number).toBe("POL20261126001");
+        const oldSequence = await prisma.purchaseDocumentSequence.findUnique({ where: { document_type_period_key: { document_type: "PO", period_key: "202611" } } });
+        expect(oldSequence?.next_value).toBe(124);
     });
 });

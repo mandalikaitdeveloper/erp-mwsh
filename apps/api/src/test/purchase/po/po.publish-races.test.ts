@@ -43,6 +43,8 @@ async function cleanup(): Promise<void> {
     await prisma.finishGood.deleteMany({ where: { slug: FG_SLUG } });
     await prisma.supplier.deleteMany({ where: { code: `PRA${RUN}` } });
     await prisma.warehouse.deleteMany({ where: { slug: { in: [`pra-rm-${RUN}`, `pra-fg-${RUN}`] } } });
+    // po-number-format BR3: the boundary test starts at the first POL value of 2026-12-01.
+    await prisma.purchaseOrderNumberSequence.deleteMany({ where: { prefix: "POL", period_key: "20261201" } });
 }
 
 // CODE be r2 F4 (plan N5): the clock is fixed, never the wall time.
@@ -231,7 +233,8 @@ describe("BR3 boundary (CODE be r2 F4): the business month is Asia/Jakarta", () 
             const freeSubmitted = await submit(free, 1);
             const freeOrdered = await approve(free, freeSubmitted.version);
             expect(freeOrdered.status).toBe("ORDERED");
-            expect(freeOrdered.po_number).toMatch(/^PO-202612-/);
+            // po-number-format BR3: the number carries the PO date, 2026-12-01.
+            expect(freeOrdered.po_number).toBe("POL20261201001");
 
             // BR2: the WO of December keeps the December month, so the same boundary publishes it.
             const decemberWo = await prisma.rMWorkOrder.create({
@@ -248,7 +251,7 @@ describe("BR3 boundary (CODE be r2 F4): the business month is Asia/Jakarta", () 
             const ordered = await approve(draft.slug, submitted.version);
 
             expect(ordered.status).toBe("ORDERED");
-            expect(ordered.po_number).toMatch(/^PO-202612-/);
+            expect(ordered.po_number).toBe("POL20261201002");
         } finally {
             setSystemTime(FIXED_NOW);
         }

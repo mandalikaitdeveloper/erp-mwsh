@@ -7,6 +7,16 @@ const positiveInt = makeValidator<number>((input) => {
     return value;
 });
 
+// po-number-format BR7: empty (no fragrance prefix, BR8) or 3 uppercase letters other than the
+// general prefixes POI and POL. Another value stops the API start (AC14).
+const fragrancePoPrefix = makeValidator<string>((input) => {
+    if (input === "") return input;
+    if (!/^[A-Z]{3}$/.test(input) || input === "POI" || input === "POL") {
+        throw new Error("must be empty or 3 uppercase letters other than POI and POL");
+    }
+    return input;
+});
+
 const _env = cleanEnv(process.env, {
     NODE_ENV: str({ choices: ["development", "test", "production"], default: "development" }),
     APP_NAME: str({ default: "Flamboyan" }),
@@ -98,6 +108,11 @@ const _env = cleanEnv(process.env, {
     // Purchase: how long a draft create waits for another create with the same idempotency key
     // (po-draft-idempotency S22). The test preload lowers it, so the timeout path costs 2 s, not 30 s.
     PO_DRAFT_LOCK_TIMEOUT_MS: num({ default: 30000 }),
+
+    // Purchase: the number prefix of a FRAGRANCE PO, for example FOM (po-number-format BR2, BR7). Empty: the
+    // deployment has no fragrance prefix, so a FRAGRANCE PO gets no number (BR8). It is a deployment value; the
+    // ERP stores no organization name.
+    PURCHASE_FRAGRANCE_PO_PREFIX: fragrancePoPrefix({ default: "" }),
 
     // Tracking: how long a parallel arrival waits for the lock of the first request before it answers
     // 409 ARRIVAL_IN_PROGRESS (RW-SF3). The test preload lowers it, so the wait path costs 0.8 s, not 10 s.
