@@ -29,6 +29,7 @@ vi.mock("@/features/warehouse/item-stock/import/use.import", () => ({
     execute: { mutateAsync: execute, isPending: false },
   }),
   useItemStockImportPreview: previewQuery,
+  useItemStockImportStatus: () => ({ isLoading: false, isError: false, done: false, failed: false }),
 }));
 // The page renders without a router, so `Link` is a plain anchor that builds the same href.
 vi.mock("@tanstack/react-router", async (importOriginal) => ({

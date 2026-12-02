@@ -11,12 +11,14 @@ import { errorAtom } from "@/shared/store";
 import { validateItemStockSearch } from "../../stock/stock-state";
 import { useItemStockLocations } from "../../stock/use.stock";
 import { IMPORT_RATE_LIMIT_MESSAGE, importUploadErrorMessage } from "../import-view";
-import { useActionItemStockImport, useItemStockImportPreview } from "../use.import";
+import { useActionItemStockImport, useItemStockImportPreview, useItemStockImportStatus } from "../use.import";
 import { useItemStockImportSearch } from "../use.import-search";
 import { ImportLoadFailedAlert } from "./import-load-failed-alert";
 import { ImportSteps } from "./import-steps";
 import { ImportPreviewSection } from "./import-preview-section";
 import { ImportUploadSection } from "./import-upload-section";
+import { ImportProgressSection } from "./import-progress-section";
+import { ImportResultSection } from "./import-result-section";
 
 type ItemStockType = "fg" | "rm";
 
@@ -57,6 +59,7 @@ export function ItemStockImportPage({ type }: Props) {
   const { importId, setImportId } = useItemStockImportSearch(type);
   const previewQuery = useItemStockImportPreview(type, importId);
   const [executeState, setExecuteState] = useState<ResponseEnqueueItemStockImportDTO | null>(null);
+  const statusQuery = useItemStockImportStatus(type, executeState?.import_id ?? "");
   const setError = useSetAtom(errorAtom);
   // The Alert of a refused upload. Row errors never go here: they show in the preview table.
   const [message, setMessage] = useState<string | null>(null);
@@ -101,7 +104,27 @@ export function ItemStockImportPage({ type }: Props) {
         <h1 className="text-2xl font-bold tracking-tight text-foreground">{title}</h1>
         <BackLink type={type} />
       </header>
-      <ImportSteps current={executeState ? 3 : importId ? 2 : 1} />
+      <ImportSteps current={statusQuery.done || statusQuery.failed ? 4 : executeState ? 3 : importId ? 2 : 1} />
+      {executeState && statusQuery.isLoading && <p>Memuat status impor...</p>}
+      {executeState && statusQuery.isError && (
+        statusQuery.error instanceof ApiClientError && statusQuery.error.status === 429 ? (
+          <Alert variant="destructive"><AlertDescription>{IMPORT_RATE_LIMIT_MESSAGE}</AlertDescription>
+            <Button variant="outline" onClick={() => void statusQuery.refetch()}>Coba Lagi</Button></Alert>
+        ) : (
+          <Alert>
+            <AlertDescription>
+              Status impor tidak dapat dimuat. Impor mungkin masih berjalan. Coba lagi untuk memeriksa hasilnya.
+            </AlertDescription>
+            <Button variant="outline" onClick={() => void statusQuery.refetch()}>Coba Lagi</Button>
+          </Alert>
+        )
+      )}
+      {executeState && statusQuery.data && !(statusQuery.done || statusQuery.failed) && (
+        <ImportProgressSection status={statusQuery.data} />
+      )}
+      {executeState && statusQuery.data && (statusQuery.done || statusQuery.failed) && (
+        <ImportResultSection status={statusQuery.data} />
+      )}
       {!importId && locations.isError && (
         <ImportLoadFailedAlert title="Daftar gudang tidak dapat dimuat" onRetry={() => void locations.refetch()} />
       )}
