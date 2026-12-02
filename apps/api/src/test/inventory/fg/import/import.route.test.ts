@@ -246,3 +246,19 @@ describe("GET /api/app/inventory/fg/import/status/:import_id", () => {
         expect(res.status).toBe(200);
     });
 });
+
+describe("POST /api/app/inventory/fg/import/preview body limit (T11 F-01)", () => {
+    test("answers 413 for a multipart body above 10 MB + 1 MiB", async () => {
+        const form = new FormData();
+        form.append("file", new File([new Uint8Array(11 * 1024 * 1024 + 1)], "large.csv", { type: "text/csv" }));
+
+        const res = await app.request("/api/app/inventory/fg/import/preview", {
+            method: "POST",
+            headers: { Authorization: `Bearer ${superToken}` },
+            body: form,
+        });
+
+        expect(res.status).toBe(413);
+        expect(await res.json()).toMatchObject({ message: "Ukuran multipart melebihi batas 10 MB" });
+    });
+});

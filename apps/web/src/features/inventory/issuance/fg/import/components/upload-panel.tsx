@@ -1,3 +1,4 @@
+import { CsvRulesAlert } from "@/components/import/csv-rules-alert";
 import { useRef, useState } from "react";
 import { FileText, Loader2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -75,6 +76,7 @@ export function UploadPanel({ onPreview }: Props) {
                     <p className="mt-1">Sel kosong mempertahankan nilai lama; angka 0 hanya ditulis bila menimpa nilai bukan nol. Channel yang tidak ada di file tidak diubah.</p>
                     <p className="mt-1">Format lama CODE,QTY tetap didukung dengan satu channel pilihan.</p>
                 </div>
+                <CsvRulesAlert />
                 <input
                     ref={inputRef}
                     id="fg-issuance-import-file"

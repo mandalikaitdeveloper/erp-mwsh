@@ -1,3 +1,4 @@
+import { CsvRulesAlert } from "@/components/import/csv-rules-alert";
 import { Upload, FileText, Loader2 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -39,6 +40,7 @@ export function UploadSection({ isDragging, isPending, onUpload, onDragOver, onD
                     </p>
                 </div>
                 <div className="flex flex-col items-center gap-4">
+                    <CsvRulesAlert />
                     <input
                         type="file"
                         id="file-upload"

@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test
 import prisma from "../../../config/prisma.js";
 import * as countService from "../../../modules/application/warehouse/stock-opname/count/count.service.js";
 import * as planService from "../../../modules/application/warehouse/stock-opname/plan/plan.service.js";
-import { COUNT_CSV_MAX_BYTES } from "../../../modules/application/warehouse/stock-opname/count/count-csv.utils.js";
+import { COUNT_CSV_MAX_BYTES, parseCountedQty } from "../../../modules/application/warehouse/stock-opname/count/count-csv.utils.js";
 import type { WarehouseScope } from "../../../modules/application/warehouse/warehouse.shared.js";
 import { PERM, actorOf, cleanupOpnames, cleanupRbacFixtures, createPerson, createPlanRow, month, systemActor, type Person } from "./fixtures.js";
 
@@ -273,6 +273,33 @@ describe("count preview (AC15, AC16, AB8)", () => {
     expect(ok.valid.map((r) => r.counted_qty)).toEqual([12.55]);
     expect(bad.valid).toEqual([]);
     expect(bad.rejected).toHaveLength(1);
+  });
+
+  test("reads a comma decimal in an RM count: 2,5 in a semicolon file is 2.5 (AC13)", async () => {
+    const row = await plan({ warehouseId: ids.rmWh });
+    await countService.start(row.slug, pj(), all, NOV20);
+    const r1 = await itemId(row.slug, "SOCN-R1");
+
+    const preview = await countService.previewCounts(row.slug, csv("code;name;entity_type;counted_qty", "SOCN-R1;x;RM;2,5"), pj(), all);
+
+    expect(preview.valid).toEqual([{ item_id: r1, entity_type: "RM", code: "SOCN-R1", counted_qty: 2.5 }]);
+    expect(preview.rejected).toEqual([]);
+  });
+
+  test("refuses an ambiguous RM count 1,500 with the row message that names both readings", async () => {
+    const row = await plan({ warehouseId: ids.rmWh });
+    await countService.start(row.slug, pj(), all, NOV20);
+
+    const preview = await countService.previewCounts(row.slug, csv("code;name;entity_type;counted_qty", "SOCN-R1;x;RM;1,500"), pj(), all);
+
+    expect(preview.valid).toEqual([]);
+    expect(preview.rejected).toEqual([{ line: 2, code: "SOCN-R1", reason: "Angka '1,500' ambigu. Tulis 1500 atau 1,5." }]);
+  });
+
+  test("keeps the count message for an empty counted cell in parseCountedQty", () => {
+    // The preview skips an empty counted cell before parseCountedQty, so the message is checked on the function.
+    expect(parseCountedQty("RM", "")).toEqual({ reason: "Jumlah hitung harus angka 0 atau lebih" });
+    expect(parseCountedQty("FG", "")).toEqual({ reason: "Jumlah hitung harus angka 0 atau lebih" });
   });
 
   test("refuses a row with the wrong entity type (AB8)", async () => {

@@ -1,5 +1,5 @@
 import { parse } from "csv-parse/sync";
-import { z } from "zod";
+import { DecodeCsv, DetectCsvDelimiter, TrackCsvSourceRows } from "../../../../../lib/csv.js";
 import { BadRequestError, PayloadTooLargeError } from "../../../../../lib/errors.js";
 import { FG_RECIPE_IMPORT_REQUIRED_HEADERS } from "@erp/shared/forecast/recipe/import/import.schema";
 
@@ -16,39 +16,50 @@ export type ParsedRecipeCsv = {
   rows: ParsedRecipeCsvRow[];
 };
 
+type PhysicalRecipeRecord = { cells: string[]; row_number: number };
+
+/**
+ * Parse the UTF-8 bytes of the decoded text. Each record gets the physical line where it starts
+ * (TrackCsvSourceRows, lib/csv.ts).
+ */
+const parsePhysicalRecipeRecords = (text: string): PhysicalRecipeRecord[] => {
+  const utf8 = Buffer.from(text, "utf8");
+  const records: PhysicalRecipeRecord[] = [];
+  const rowNumberOf = TrackCsvSourceRows(utf8);
+  parse(utf8, {
+    delimiter: DetectCsvDelimiter(text),
+    trim: false,
+    skip_empty_lines: true,
+    max_record_size: 102_400,
+    on_record: (cells: string[], info) => {
+      records.push({ cells, row_number: rowNumberOf(info) });
+      return cells;
+    },
+  });
+  return records;
+};
+
 export const parseRecipeCsv = (buffer: Buffer): ParsedRecipeCsv => {
   if (buffer.byteLength > RECIPE_IMPORT_MAX_BYTES) {
     throw new PayloadTooLargeError("Ukuran file maksimal 10 MiB");
   }
 
-  let rawRecords: unknown;
+  let records: PhysicalRecipeRecord[];
   try {
-    rawRecords = parse(buffer, {
-      bom: true,
-      trim: false,
-      skip_empty_lines: true,
-      max_record_size: 102_400,
-    });
+    records = parsePhysicalRecipeRecords(DecodeCsv(buffer));
   } catch {
     throw new BadRequestError("Format CSV tidak valid");
   }
-
-  let records: string[][];
-  try {
-    records = z.array(z.array(z.string())).parse(rawRecords);
-  } catch {
-    throw new BadRequestError("Format CSV tidak valid");
-  }
-  const headers = records[0];
+  const headers = records[0]?.cells;
   if (!headers || headers.length === 0) throw new BadRequestError("File kosong atau hanya berisi header");
   if (new Set(headers).size !== headers.length) throw new BadRequestError("Header CSV duplikat");
   for (const header of FG_RECIPE_IMPORT_REQUIRED_HEADERS) {
     if (!headers.includes(header)) throw new BadRequestError(`Header wajib '${header}' tidak ditemukan`);
   }
 
-  const nonEmptyRecords = records.slice(1).flatMap((record, index) =>
-    record.some((cell) => cell.trim().length > 0)
-      ? [{ row_number: index + 2, values: Object.fromEntries(headers.map((header, column) => [header, record[column] ?? ""])) }]
+  const nonEmptyRecords = records.slice(1).flatMap(({ cells, row_number }) =>
+    cells.some((cell) => cell.trim().length > 0)
+      ? [{ row_number, values: Object.fromEntries(headers.map((header, column) => [header, cells[column] ?? ""])) }]
       : [],
   );
   if (nonEmptyRecords.length > RECIPE_IMPORT_MAX_ROWS) {
