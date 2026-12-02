@@ -13,6 +13,7 @@ Findings:
   only by the 60 s timeout, not by the 10 MB limit.
   Fix: put a `bodyLimit({ maxSize: MAX_FILE_BYTES + MULTIPART_OVERHEAD_BYTES })` from `hono/body-limit`
   on each CSV upload route, or refuse a multipart request without `Content-Length` before `formData()`.
+  Disposition: fixed, commit `31425cc42`. The preview routes of the supplier, fragrance supplier, FG, and RM imports have the `bodyLimit`. The recipe import already has an 11 MiB `bodyLimit` on its parent router (`recipe.route.ts`), so it needs no second one.
 
 - **F-02 (Low, S19).** `apps/api/src/lib/get.file.ts:12` and `:43`.
   Scenario: the MIME list now accepts `application/vnd.ms-excel`. Browsers send this type for `.xls`
@@ -21,6 +22,7 @@ Findings:
   Effect: the preview shows row errors, or rows built from binary bytes. Execute reads the preview
   cache, so no silent write is expected. [Likely] for that effect.
   Fix: refuse the OLE2 signature with the same message style as `XLSX_NOT_SUPPORTED`, and add a route test.
+  Disposition: fixed, commit `52734a7e2`. `GetUploadedFile` refuses the OLE2 signature with the `XLSX_NOT_SUPPORTED` error.
 
 - **F-03 (Low, API4, S22).** `packages/shared/src/lib/csv-number.ts:30` (`csvNumberMessage`).
   Scenario: `csvNumberMessage` copies the whole trimmed cell into the message. The cell can hold up
@@ -34,6 +36,7 @@ Findings:
   the message renders as text. No worker or logger call writes row messages to the log.
   Fix: truncate the echoed cell in `csvNumberMessage` to 50 characters with `…`, and add a test for the
   length bound.
+  Disposition: accepted risk. Bounded by the 10 MB upload and the 100 KiB record limit. The shared file `packages/shared/src/lib/csv-number.ts` stays byte-equal with S7d (ADR 0024 §8). This branch does not change it.
 
 - **F-04 (Low, pre-existing, not in this diff, S12).** `packages/shared/src/inventory/fg/import/import.schema.ts:50`
   to `:70` and `packages/shared/src/inventory/rm/import/import.schema.ts:49` to `:52`.
@@ -42,6 +45,7 @@ Findings:
   reaches the schema. [Guessing]: the database column type may reject it with an error that is not
   mapped to a 400. This is not verified at runtime.
   Fix: add `.max()` bounds that match the database column, in a separate task.
+  Disposition: accepted risk, pre-existing, not in this diff. Follow-up issue to be filed at the finish.
 
 No finding of high severity. No crash, loop, or unbounded scan found in the decoder or the delimiter
 scan. The record limit, the ZIP refusal order, the fixed CSV error text, and the recipe quantity range
@@ -49,15 +53,26 @@ hold (see Re-review).
 
 Remediation:
 
-- F-01: Add a body size guard before `formData()`, or refuse multipart without `Content-Length`. Add a test with a chunked body over the limit. Owner: BE. Not applied in this launch.
-- F-02: Refuse the OLE2 signature in `GetUploadedFile`. Add a route test with an `.xls` header. Not applied in this launch.
-- F-03: Truncate the echoed cell in `csvNumberMessage`. Add a length test. Not applied in this launch.
-- F-04: Add upper bounds to the FG and RM master numeric fields in a separate task. Not applied in this launch.
+- F-01: Applied in `31425cc42`. Preview routes of four imports have `bodyLimit`; each has a 413 route test.
+- F-02: Applied in `52734a7e2`. OLE2 refusal in `GetUploadedFile`, with a unit test.
+- F-03: Not applied. Accepted risk (see Disposition).
+- F-04: Not applied. Accepted risk (see Disposition).
 
 Re-review:
 
-Diff reviewed (exact command): `git diff 7e39c6787..HEAD -- apps/api packages/shared`
-(HEAD `47683d2d4`; 22 files; 1077 insertions, 52 deletions; SHA-256 of the diff text starts `84e648712b2baec9`).
+Re-review after the T11 fixes. Diff reviewed (exact command): `git diff 7e39c6787..HEAD -- apps/api packages/shared`
+(HEAD `52734a7e2` for the code; the evidence commit changes no file under `apps/api` or `packages/shared`).
+
+Fix checks:
+
+- F-01 RED: before the route change, the suppliers, fragrance, FG, and RM preview tests returned 400, not 413. The recipe test returned 413 with `Ukuran multipart melebihi batas unggah resep` (the parent `bodyLimit`). GREEN after the change: all five pass.
+- F-01 order: `bodyLimit` follows `requirePerm`, so an unauthenticated or unpermitted request gets 401 or 403 first. [Certain].
+- F-02 RED: the legacy `.xls` test returned 200. GREEN after the change: 400 with `XLSX_NOT_SUPPORTED`. [Certain].
+- Scoped runs: six paths, 220 pass, 0 fail. `src/test/inventory src/test/suppliers src/test/forecast/recipe/import src/test/warehouse/stock-opname src/test/lib`: 2074 pass, 0 fail, 153 files.
+- API gate (`conventions`, `arch`, `typecheck`): exit 0. `check:parity`: exit 0.
+- No new route, permission, query, or dependency. Abuse-case walk: no mutating endpoint changed.
+
+Earlier review (HEAD `47683d2d4`; 22 files; 1077 insertions, 52 deletions; SHA-256 of the diff text starts `84e648712b2baec9`). Its checks still hold:
 
 Checked, no issue:
 
@@ -85,7 +100,7 @@ Checked, no issue:
 - Race conditions: n/a. The diff changes no state transition or lock.
 - N+1: not found. The diff adds no query or loop over rows; checked by reading the diff.
 - A01 Access control / API1 / API5 / API7: not found. The diff touches no route or permission. The change makes no outbound call, so SSRF is n/a. Tenant isolation: n/a (S09).
-- A02 Misconfiguration / API8: found F-01 (no body limit on the CSV upload routes). The CORS and `secureHeaders` config is unchanged.
+- A02 Misconfiguration / API8: found F-01 (no body limit on the CSV upload routes), fixed in `31425cc42`. The CORS and `secureHeaders` config is unchanged.
 - A03 Supply chain: n/a. No dependency or lockfile change in the diff.
 - A04 Cryptography: n/a. No secret, key, or hash change.
 - A05 Injection: not found. No SQL change. The echoed cell (F-03) is text, starts after a fixed prefix, and has no HTML sink in `apps/web/src`.
@@ -95,10 +110,10 @@ Checked, no issue:
 - A09 Logging and alerting: not found. No logger call was added. Row messages are not logged today (checked both import workers).
 - A10 Exceptional conditions: not found. `ParseCSV` and `parseRecipeCsv` return fixed 400 messages. The decoder does not throw.
 - API3 Object properties: not found. The change adds schemas and parsers only. No response DTO changed.
-- API4 Resource consumption: found F-01 (size check after buffering) and F-03 (echoed cell size). Recipe, RM, and issuance imports have row caps. The FG master import showed no row cap in this review.
+- API4 Resource consumption: found F-01 (size check after buffering, fixed in `31425cc42`) and F-03 (echoed cell size, accepted risk). Recipe, RM, and issuance imports have row caps. The FG master import showed no row cap in this review.
 - API9 Inventory: n/a. No route added or removed.
 - API10 Third-party APIs: n/a. The change calls no third-party API.
 
-Status: OPEN
+Status: PASS
 
-Reason: F-01 (Medium) is open. F-02, F-03, and F-04 are Low. The gate passes only after F-01 is fixed or accepted by the orchestrator.
+Reason: F-01 (Medium) and F-02 (Low) are fixed. F-03 and F-04 (Low) are accepted risks, with a Disposition each. No 🔴 finding remains.
