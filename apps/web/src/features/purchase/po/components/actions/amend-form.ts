@@ -147,7 +147,7 @@ export function amendSnapshotId(input: { currencyChanged: boolean; targetCurrenc
     return input.targetCurrency === "IDR" ? null : input.ratesId;
 }
 
-const RENDERED_FIELD = /^(reason|po_date|po_number_change(?:\.sequence)?|items\.\d+\.(item_slug|unit_price|ordered_qty|sync_master_price)|charges\.\d+\.(label|category_slug|percent_value|fixed_amount))$/;
+const RENDERED_FIELD = /^(reason|po_date|expected_delivery_date|po_number_change(?:\.sequence)?|items\.\d+\.(item_slug|unit_price|ordered_qty|sync_master_price)|charges\.\d+\.(label|category_slug|percent_value|fixed_amount))$/;
 
 // Only paths the drawer renders become field errors; everything else must surface as a global message.
 // The server reports `items.<payload index>`; the payload only carries changed rows, so map back by slug.

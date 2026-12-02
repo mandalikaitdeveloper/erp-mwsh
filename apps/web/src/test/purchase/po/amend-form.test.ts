@@ -110,6 +110,9 @@ describe("manual PO number snapshot", () => {
 });
 
 describe("amendFieldPath for the PO date and number", () => {
+    it("maps the expected delivery date to the field of the sheet", () => {
+        expect(amendFieldPath(["expected_delivery_date"])).toBe("expected_delivery_date");
+    });
     it("maps po_date and number choice to the fields of the sheet", () => {
         expect(amendFieldPath(["po_date"])).toBe("po_date");
         expect(amendFieldPath(["po_number_change", "sequence"])).toBe("po_number_change.sequence");
@@ -134,8 +137,11 @@ describe("isPoNumberTakenError", () => {
     it("reads the taken message of a 409", () => {
         expect(isPoNumberTakenError({ message: "Nomor PO sudah dipakai" })).toBe(true);
     });
-    it("reads a po_number detail path of a 409", () => {
-        expect(isPoNumberTakenError({ message: "Konflik", body: { details: [{ path: ["po_number"], message: "x" }] } })).toBe(true);
+    it("reads the manual sequence detail path of a 409", () => {
+        expect(isPoNumberTakenError({ message: "Konflik", body: { details: [{ path: ["po_number_change", "sequence"], message: "x" }] } })).toBe(true);
+        expect(isPoNumberTakenError({ message: "Konflik", body: { details: [{ path: ["po_number"], message: "x" }] } })).toBe(false);
+        expect(isPoNumberTakenError({ message: "Konflik", body: { details: [{ path: ["po_number_change"], message: "x" }] } })).toBe(false);
+        expect(isPoNumberTakenError({ message: "Konflik", body: { details: [{ path: ["po_number_change", "sequence", "extra"], message: "x" }] } })).toBe(false);
     });
     it("does not take a stale-version 409 for a taken number", () => {
         expect(isPoNumberTakenError({ message: "Versi PO sudah berubah", body: { details: [{ path: ["reason"], message: "x" }] } })).toBe(false);

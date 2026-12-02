@@ -240,6 +240,7 @@ export function AmendDrawer({ open, onOpenChange, po, slot: suppliedSlot, onRefr
                             error={form.formState.errors.reason} placeholder="Jelaskan catatan perubahan PO..." className="bg-card" />
                         <div className="grid gap-4 sm:grid-cols-2">
                             <DatePickerForm name="expectedDeliveryDate" control={form.control} label="Perkiraan Pengiriman" placeholder="Pilih tanggal pengiriman" clearable
+                                error={fieldErrors.expected_delivery_date ? { message: fieldErrors.expected_delivery_date } : undefined}
                                 onChange={(date) => patch({ expectedDeliveryDate: date })} onClear={() => patch({ expectedDeliveryDate: "" })} className="min-w-0" />
                             <div className="flex min-w-0 flex-col gap-1.5">
                                 <SelectForm name="currency" control={form.control} label="Mata uang" options={CURRENCY_OPTIONS} disabled={hasPaid}
