@@ -160,7 +160,8 @@ describe("RejectPanel", () => {
         const { errorAtom } = await import("@/shared/store");
         const store = createStore();
         const error = new ApiClientError(429, "Too many requests", { code: "RATE_LIMITED" });
-        render(<Provider store={store}><RejectPanel row={row} outcome={{ ...outcome, status: "uncertain", canResend: true, error }} onClose={vi.fn()} onSaved={vi.fn()} /></Provider>);
+        const view = render(<Provider store={store}><RejectPanel row={row} outcome={{ ...outcome, status: "uncertain", canResend: true }} onClose={vi.fn()} onSaved={vi.fn()} /></Provider>);
+        view.rerender(<Provider store={store}><RejectPanel row={row} outcome={{ ...outcome, status: "uncertain", canResend: true, error }} onClose={vi.fn()} onSaved={vi.fn()} /></Provider>);
         await waitFor(() => expect(store.get(errorAtom).message).toBe("Terlalu banyak permintaan. Tunggu sebentar, lalu coba lagi."));
         expect(screen.getByText("Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali.")).toBeTruthy();
         expect(screen.queryByText("Too many requests")).toBeNull();
@@ -238,4 +239,20 @@ describe("RejectPanel", () => {
         expect(within(dialog).getByText("Periksa Riwayat Reject sebelum mencatat reject lagi agar tidak ganda.")).toBeTruthy();
         open.mockRestore();
     });
+});
+
+
+it("does not repeat the reject rate toast on remount", async () => {
+    const { Provider, createStore } = await import("jotai");
+    const { errorAtom } = await import("@/shared/store");
+    const store = createStore();
+    const error = new ApiClientError(429, "rate");
+    const panel = (current: typeof error | null) => <Provider store={store}><RejectPanel row={row} outcome={{ ...outcome, status: "uncertain", error: current }} onClose={vi.fn()} onSaved={vi.fn()} /></Provider>;
+    const view = render(panel(null));
+    view.rerender(panel(error));
+    await waitFor(() => expect(store.get(errorAtom).message).toContain("Terlalu banyak"));
+    view.unmount();
+    store.set(errorAtom, { message: "" });
+    render(panel(error));
+    expect(store.get(errorAtom).message).toBe("");
 });

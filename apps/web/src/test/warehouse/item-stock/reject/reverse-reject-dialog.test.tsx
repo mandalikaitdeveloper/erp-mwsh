@@ -91,7 +91,8 @@ it("shows the rate limit toast and a resend rejection", async () => {
     const store = createStore();
     const error = new ApiClientError(429, "Too many requests");
     const outcome = { status: "uncertain", isSaving: false, resending: false, canResend: true, submit: vi.fn(), resend: vi.fn(), error, attempt: null, firstSendFailure: null, postReplayRejection: null, acknowledge: vi.fn() };
-    const view = render(<Provider store={store}><ReverseRejectDialog documentNumber="IRJ-1" version={3} outcome={mockOutcome(outcome)} onClose={vi.fn()} onCheck={vi.fn()} /></Provider>);
+    const view = render(<Provider store={store}><ReverseRejectDialog documentNumber="IRJ-1" version={3} outcome={mockOutcome({ ...outcome, error: null })} onClose={vi.fn()} onCheck={vi.fn()} /></Provider>);
+    view.rerender(<Provider store={store}><ReverseRejectDialog documentNumber="IRJ-1" version={3} outcome={mockOutcome(outcome)} onClose={vi.fn()} onCheck={vi.fn()} /></Provider>);
     await waitFor(() => expect(store.get(errorAtom).message).toBe("Terlalu banyak permintaan. Tunggu sebentar, lalu coba lagi."));
     const rejection = new ApiClientError(409, "stale", { code: "STALE_VERSION" });
     view.rerender(<Provider store={store}><ReverseRejectDialog documentNumber="IRJ-1" version={3} outcome={mockOutcome({ ...outcome, error: rejection, postReplayRejection: { key: "retry", error: rejection } })} onClose={vi.fn()} onCheck={vi.fn()} /></Provider>);
@@ -128,4 +129,36 @@ it("does not close on Escape while a send is running", async () => {
     fireEvent.keyDown(document, { key: "Escape", code: "Escape" });
     await waitFor(() => expect(screen.getByRole("dialog")).toBe(dialog));
     expect(onClose).not.toHaveBeenCalled();
+});
+
+
+it.each([[401, "Sesi berubah. Muat ulang halaman."], [404, "Dokumen tidak ditemukan."]])("shows uncertain refusal %s", async (status, text) => {
+    const { ApiClientError } = await import("@/lib/api");
+    const error = new ApiClientError(status, text, { code: "STOCK_DOCUMENT_NOT_FOUND" });
+    const outcome = { status: "uncertain", isSaving: false, resending: false, canResend: false, error, attempt: null };
+    render(<ReverseRejectDialog documentNumber="IRJ-1" version={1} outcome={mockOutcome(outcome)} onClose={vi.fn()} onCheck={vi.fn()} />);
+    expect(screen.getByText(text)).toBeTruthy();
+});
+
+it("shows a non API first-send failure", () => {
+    const outcome = { status: "failure", isSaving: false, resending: false, error: new Error("failed"), attempt: null };
+    render(<ReverseRejectDialog documentNumber="IRJ-1" version={1} outcome={mockOutcome(outcome)} onClose={vi.fn()} onCheck={vi.fn()} />);
+    expect(screen.getByText("Pembalikan belum tersimpan. Coba lagi.")).toBeTruthy();
+});
+
+it("does not repeat a rate toast when the dialog remounts", async () => {
+    const { Provider, createStore } = await import("jotai");
+    const { errorAtom } = await import("@/shared/store");
+    const { ApiClientError } = await import("@/lib/api");
+    const store = createStore();
+    const initial = { status: "uncertain", isSaving: false, resending: false, error: null, attempt: null };
+    const error = new ApiClientError(429, "rate");
+    const dialog = (value: object) => <Provider store={store}><ReverseRejectDialog documentNumber="IRJ-1" version={1} outcome={mockOutcome(value)} onClose={vi.fn()} onCheck={vi.fn()} /></Provider>;
+    const view = render(dialog(initial));
+    view.rerender(dialog({ ...initial, error }));
+    await waitFor(() => expect(store.get(errorAtom).message).toContain("Terlalu banyak"));
+    view.unmount();
+    store.set(errorAtom, { message: "" });
+    render(dialog({ ...initial, error }));
+    expect(store.get(errorAtom).message).toBe("");
 });

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { RequestItemStockRejectReverseSchema } from "@erp/shared/warehouse/item-stock/reject/reject.schema";
@@ -10,6 +10,7 @@ import { errorAtom, notificationAtom } from "@/shared/store";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
 import type { useActionReverseReject } from "../use.reject";
+import { adjustOutcomeDescription } from "../../stock/components/stock-adjust-form";
 import { ReverseRejectForm } from "./reverse-reject-form";
 
 const schema = RequestItemStockRejectReverseSchema.pick({ reason: true });
@@ -30,8 +31,9 @@ export function ReverseRejectDialog({ documentNumber, version, outcome, onClose,
     const [confirmClose, setConfirmClose] = useState(false);
     const uncertain = outcome.status === "uncertain" || outcome.resending;
     const rejection = outcome.firstSendFailure ?? outcome.postReplayRejection;
+    const initialError = useRef(outcome.error);
     useEffect(() => {
-        if (outcome.error instanceof ApiClientError && outcome.error.status === 429) {
+        if (outcome.error !== initialError.current && outcome.error instanceof ApiClientError && outcome.error.status === 429) {
             setErrorToast({ message: "Terlalu banyak permintaan. Tunggu sebentar, lalu coba lagi." });
         }
     }, [outcome.error, setErrorToast]);
@@ -67,7 +69,8 @@ export function ReverseRejectDialog({ documentNumber, version, outcome, onClose,
         <ConfirmDialog open onOpenChange={(open) => { if (!open && !outcome.isSaving && !checking) close(); }} title={`Balik dokumen ${documentNumber}?`}
             description="Dokumen pembalik akan dicatat pada waktu ini." confirmLabel={uncertain ? "Kirim Ulang" : "Balik Dokumen"}
             cancelLabel="Batal" isPending={outcome.isSaving} confirmDisabled={uncertain && !outcome.canResend} onConfirm={confirm}>
-            {uncertain && <MutationOutcomeNotice title="Status penyimpanan belum pasti" description="Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali." actionLabel="Periksa Data" disabled={checking || outcome.isSaving} onAction={() => void onCheck()} />}
+            {uncertain && <MutationOutcomeNotice title="Status penyimpanan belum pasti" description={adjustOutcomeDescription(null, outcome.error instanceof ApiClientError && outcome.error.status === 429 ? null : outcome.error)} actionLabel="Periksa Data" disabled={checking || outcome.isSaving} onAction={() => void onCheck()} />}
+            {outcome.status === "failure" && outcome.error !== null && !(outcome.error instanceof ApiClientError) && <Alert variant="destructive"><AlertDescription>Pembalikan belum tersimpan. Coba lagi.</AlertDescription></Alert>}
             {checkError && <Alert variant="destructive"><AlertDescription>Data terbaru gagal dimuat. Coba lagi.</AlertDescription></Alert>}
             {message && <Alert variant="destructive"><AlertDescription>{message}</AlertDescription></Alert>}
             <ReverseRejectForm form={form} readOnly={uncertain || outcome.isSaving} />
