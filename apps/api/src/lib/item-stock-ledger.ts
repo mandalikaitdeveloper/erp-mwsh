@@ -28,6 +28,8 @@ export type ItemStockContext = {
     reason: string;
     // Scope and request hash of the posting (S11). The same key with another hash is IDEMPOTENCY_CONFLICT (BR9).
     idempotency?: { scope: string; request_hash: string };
+    // Reject document of this posting (S7b). When set, it equals posting_group_id (Data rules 11); adjust and import leave it unset.
+    condition_document_id?: string;
 };
 
 export type ItemStockPostingResult = {
@@ -137,6 +139,7 @@ export async function postItemStockEntries(
 ): Promise<ItemStockPostingResult[]> {
     if (entries.length === 0) throw new RangeError("Item stock posting requires at least one entry");
     assertIdempotencyShape(entries, context);
+    assertDocumentShape(context);
     const deltas = new Map(entries.map((entry) => [entry, normalizeDelta(entry)]));
     // Replays answer first, so a retry still gets its stored result after an item or Warehouse went to Trash (S11).
     const replays = await findReplays(tx, entries, context);
@@ -185,6 +188,14 @@ function assertIdempotencyShape(entries: ItemStockEntry[], context: ItemStockCon
         return;
     }
     if (keyed !== entries.length) throw new RangeError("Every entry needs an idempotency key when context.idempotency is set");
+}
+
+// The document id is the posting group of its movements. CHECK item_stock_movements_document_group_check pins the same equality.
+function assertDocumentShape(context: ItemStockContext): void {
+    if (context.condition_document_id === undefined) return;
+    if (context.condition_document_id.toLowerCase() !== context.posting_group_id.toLowerCase()) {
+        throw new RangeError("condition_document_id must equal posting_group_id");
+    }
 }
 
 /** Refuses a missing or trashed Warehouse, and a missing, trashed, or other-type item. Reads after the caller's locks (L354). */
@@ -361,6 +372,7 @@ async function insertMovements(
                     reason: context.reason,
                     actor: context.actor,
                     posting_group_id: context.posting_group_id,
+                    condition_document_id: context.condition_document_id ?? null,
                     idempotency_scope: context.idempotency?.scope ?? null,
                     idempotency_key: keyOf(entry),
                     request_hash: context.idempotency?.request_hash ?? null,
