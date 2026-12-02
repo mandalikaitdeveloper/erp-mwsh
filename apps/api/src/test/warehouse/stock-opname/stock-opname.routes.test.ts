@@ -230,18 +230,20 @@ describe("count, decision, and tolerance routes (end to end)", () => {
         expect(template.status).toBe(200);
         expect(template.headers.get("content-type")).toContain("text/csv");
         expect(template.headers.get("cache-control")).toBe("no-store");
-        expect(await template.text()).toContain("SORR-F1,Route Satu,FG,");
+        const templateText = await template.text();
+        expect(templateText).toContain("sku,counted_qty");
+        expect(templateText).toContain("SORR-F1,");
 
         // Another Account with the write key is not the PJ (AC10, AB7).
         const items = await itemIds(slug, tokens.pj);
         expect((await countAll(slug, tokens.planner, items, 5)).status).toBe(403);
         const form = new FormData();
-        form.set("file", new File(["code,name,entity_type,counted_qty\r\nSORR-F1,x,FG,5"], "c.csv", { type: "text/csv" }));
+        form.set("file", new File(["sku,counted_qty\r\nSORR-F1,5"], "c.csv", { type: "text/csv" }));
         const forbidden = await app.request(`${base}/${slug}/counts/preview`, { method: "POST", headers: { Authorization: `Bearer ${tokens.planner}` }, body: form });
         expect(forbidden.status).toBe(403);
 
         const previewForm = new FormData();
-        previewForm.set("file", new File(["code,name,entity_type,counted_qty\r\nSORR-F1,x,FG,5\r\nNOPE,x,FG,1"], "c.csv", { type: "text/csv" }));
+        previewForm.set("file", new File(["sku,counted_qty\r\nSORR-F1,5\r\nNOPE,1"], "c.csv", { type: "text/csv" }));
         const preview = await app.request(`${base}/${slug}/counts/preview`, { method: "POST", headers: { Authorization: `Bearer ${tokens.pj}` }, body: previewForm });
         const previewBody = await json(preview);
         expect(preview.status).toBe(200);
