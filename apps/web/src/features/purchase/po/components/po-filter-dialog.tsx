@@ -19,8 +19,6 @@ import { usePurchaseOrderSupplierOptions } from "../use.po-supplier-options";
 
 interface FilterDraft {
     supplierSlug: string | undefined;
-    poMonth: number | undefined;
-    poYear: number | undefined;
     paymentStatus: PurchaseOrderPaymentStatusDTO | undefined;
 }
 
@@ -38,8 +36,6 @@ export function POFilterDialog({ table }: { table: PurchaseOrderTableState }) {
 
     const initial = (): FilterDraft => ({
         supplierSlug: table.supplierSlug,
-        poMonth: table.poMonth,
-        poYear: table.poYear,
         paymentStatus: table.paymentStatus,
     });
 
@@ -53,23 +49,21 @@ export function POFilterDialog({ table }: { table: PurchaseOrderTableState }) {
     const handleApply = () => {
         table.applyFilters({
             supplierSlug: draft.supplierSlug ?? null,
-            poMonth: draft.poMonth ?? null,
-            poYear: draft.poYear ?? null,
+            poMonth: table.poMonth ?? null,
+            poYear: table.poYear ?? null,
             ...(table.mode === "draft" && draft.paymentStatus ? { paymentStatus: draft.paymentStatus } : {}),
         });
         setOpen(false);
     };
 
     const handleResetAll = () => {
-        setDraft({ supplierSlug: undefined, poMonth: undefined, poYear: undefined, paymentStatus: undefined });
-        table.applyFilters({ supplierSlug: null, poMonth: null, poYear: null, ...(table.mode === "draft" ? { paymentStatus: null } : {}) });
+        setDraft({ supplierSlug: undefined, paymentStatus: undefined });
+        table.applyFilters({ supplierSlug: null, poMonth: table.poMonth ?? null, poYear: table.poYear ?? null, ...(table.mode === "draft" ? { paymentStatus: null } : {}) });
         setOpen(false);
     };
 
     const activeCount = [
         table.supplierSlug,
-        table.poMonth,
-        table.poYear,
         ...(table.mode === "draft" ? [table.paymentStatus] : []),
     ].filter((v) => v !== undefined && v !== null).length;
 
@@ -77,13 +71,9 @@ export function POFilterDialog({ table }: { table: PurchaseOrderTableState }) {
         <Dialog open={open} onOpenChange={handleOpenChange}>
             <DialogTrigger asChild>
                 <Button
-                    variant={activeCount > 0 ? "default" : "outline"}
+                    variant="outline"
                     size="sm"
-                    className={
-                        activeCount > 0
-                            ? "h-9 font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none"
-                            : "h-9 font-bold border-border"
-                    }
+                    className="h-9 bg-card text-xs font-medium pointer-coarse:h-11"
                 >
                     <SlidersHorizontal className="h-4 w-4 mr-2" />
                     Filter

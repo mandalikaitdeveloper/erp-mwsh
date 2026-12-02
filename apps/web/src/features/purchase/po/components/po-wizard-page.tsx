@@ -91,7 +91,7 @@ function WizardBody({ initial, category, step }: WizardBodyProps) {
         guard.allowLeave();
         void (initial
             ? navigate({ to: "/purchase/po/$slug", params: { slug: initial.slug } })
-            : navigate({ to: "/purchase/po", search: { category } }));
+            : navigate({ to: "/purchase/po", search: { category, status: "DRAFT" } }));
     };
 
     return (

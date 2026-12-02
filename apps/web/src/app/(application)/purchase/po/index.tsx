@@ -1,9 +1,6 @@
 import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
 import { currentUserAtom } from "@/features/auth/auth.store";
-import {
-    requireAnyPurchaseOrderCapability,
-    requirePurchaseOrderCapability,
-} from "@/features/purchase/po/po-capability-guard";
+import { requirePurchaseOrderListCategory } from "@/features/purchase/po/po-capability-guard";
 import { PurchaseOrderListPage } from "@/features/purchase/po/components";
 import { PurchaseOrderRouteError, PurchaseOrderRoutePending } from "@/features/purchase/po/components/po-route-boundary";
 import { poQueries } from "@/features/purchase/po/po.queries";
@@ -16,15 +13,14 @@ export const Route = createFileRoute("/(application)/purchase/po/")({
     // The router keeps a key that validateSearch drops, so strip stale `page` and `take` (old links, redirects) from the URL (FD04). The keys left the search type, so the key list is cast.
     search: { middlewares: [stripSearchParams(["page", "take"] as never)] },
     loaderDeps: ({ search }) => ({ search }),
-    beforeLoad: ({ context, search }) => {
-        requireAnyPurchaseOrderCapability(context.store, "read");
-        // No category in the URL means Semua kategori: the API scopes it to the categories the user can read.
-        if (search.category) requirePurchaseOrderCapability(context.store, search.category, "read");
-    },
+    // One category at a time: a URL without one goes to the first readable category (bugfix 2026-12-02).
+    beforeLoad: ({ context, search }) => requirePurchaseOrderListCategory(context.store, search),
     loader: ({ context, deps }) => {
         const user = context.store.get(currentUserAtom);
         if (!user) return undefined;
         const tab = purchaseOrderListTab(deps.search);
+        // Kebutuhan WO lists WOs through its own card query; it shows no PO document feed.
+        if (tab === "wo") return undefined;
         const lineTab = tab === "open" || tab === "received" || tab === "cancelled";
         if (lineTab && readPurchaseOrderViewMode(user.id) === "item") return undefined;
         return context.queryClient.infiniteQuery({ ...poQueries.feed(purchaseOrderFeedQuery(deps.search)), staleTime: "static" });

@@ -5,9 +5,9 @@ import { QueryPurchaseOrderFieldsSchema } from "@erp/shared/purchase/po/po.schem
 import { purchaseOrderFeedQuery, purchaseOrderListTab } from "@/features/purchase/po/po-list-tabs";
 
 describe("PO list search (URL state)", () => {
-    test("an empty URL opens Draf & WO", () => {
+    test("an empty URL opens Kebutuhan WO", () => {
         const search = PurchaseOrderListSearchSchema.parse({});
-        expect(purchaseOrderListTab(search)).toBe("draft-wo");
+        expect(purchaseOrderListTab(search)).toBe("wo");
     });
 
     test("legacy category links keep category, status and filters", () => {
@@ -59,7 +59,7 @@ describe("purchaseOrderFeedQuery", () => {
         expect(query).not.toHaveProperty("wo_month");
     });
 
-    test("Semua kategori sends no category and keeps the open scope", () => {
+    test("a search without a category sends no category and keeps the open scope", () => {
         const query = purchaseOrderFeedQuery({ scope: "open" });
         expect(query).toEqual({ scope: "open", sort_by: "po_date", sort_order: "desc" });
         expect("category" in query).toBe(false);

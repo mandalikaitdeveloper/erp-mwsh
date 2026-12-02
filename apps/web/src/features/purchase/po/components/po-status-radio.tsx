@@ -31,13 +31,13 @@ export function PurchaseOrderStatusRadio({
     return (
         <fieldset className="min-w-0">
             <legend className="sr-only">Status Pesanan Pembelian</legend>
-            <div className="overflow-x-auto pb-1">
+            <div className="overflow-x-auto">
                 <div className="flex min-w-max gap-2">
                     {OPTIONS.filter((option) => statuses === undefined || statuses.includes(option.value)).map((option) => (
                         <label
                             key={option.value}
                             className={cn(
-                                "flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-border bg-card px-3 text-xs font-bold focus-within:ring-2 focus-within:ring-ring",
+                                "flex h-9 cursor-pointer items-center gap-2 rounded-md border border-border bg-card px-3 text-xs font-medium pointer-coarse:h-11 focus-within:ring-2 focus-within:ring-ring",
                                 status === option.value && option.tone,
                             )}
                         >
