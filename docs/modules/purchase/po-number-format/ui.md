@@ -211,7 +211,7 @@ The list screen does not change. The new numbers appear in its existing column a
 
 | Element | Data shown or sent | Action | Endpoint | Permission | AC |
 |---|---|---|---|---|---|
-| Column "Nomor PO" (`po-list-table.tsx`) | `po_number` in any stored form, in the order of the endpoint | None on the column: the list passes no `onSortingChange` (`po-list-table.tsx:159-171`). The order comes from the URL search `sort_by=po_number&sort_order=asc` (`po-list-tabs.ts:57-66`): the text order of `po_number_sort` (ASSUMPTION A4) | `GET /api/app/purchase/po` | category `read` | AC71 |
+| Column "Nomor PO" (`po-list-table.tsx`) | `po_number` in any stored form, in the order of the endpoint | None on the column: the list passes no `onSortingChange` (`po-list-table.tsx:159-171`). The order comes from the URL search `sort_by=po_number&sort_order=asc` (`po-list-tabs.ts:61-74`): the text order of `po_number_sort` (ASSUMPTION A4), inside the one category that the list shows | `GET /api/app/purchase/po` | category `read` | AC71 |
 
 ## List loading mode
 
