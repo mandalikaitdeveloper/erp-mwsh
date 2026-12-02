@@ -1,3 +1,4 @@
+import { csvNumberMessage, parseCsvNumber } from "@erp/shared/lib/csv-number";
 import { FGStockNonnegativeQuantitySchema, RMStockNonnegativeQuantitySchema } from "@erp/shared/inventory/stock-condition/stock-condition.schema";
 import { ParseCSV } from "../../../../../lib/csv.js";
 import { ValidationError } from "../../../../../lib/errors.js";
@@ -61,7 +62,9 @@ export function parseCountCsv(buffer: Buffer): ParsedCountRow[] {
 
 /** Validates one counted cell by its entity type (BR12). Returns the number or the reason it is refused. */
 export function parseCountedQty(entityType: "FG" | "RM", cell: string): { qty: number } | { reason: string } {
-    if (!/^\d+(\.\d+)?$/.test(cell)) return { reason: "Jumlah hitung harus angka 0 atau lebih" };
-    const parsed = (entityType === "FG" ? FGStockNonnegativeQuantitySchema : RMStockNonnegativeQuantitySchema).safeParse(Number(cell));
+    const counted = parseCsvNumber(cell);
+    if (!counted.ok) return { reason: csvNumberMessage(cell, counted.reason) };
+    if (counted.value === undefined) return { reason: "Jumlah hitung harus angka 0 atau lebih" };
+    const parsed = (entityType === "FG" ? FGStockNonnegativeQuantitySchema : RMStockNonnegativeQuantitySchema).safeParse(counted.value);
     return parsed.success ? { qty: parsed.data } : { reason: parsed.error.issues[0]?.message ?? "Jumlah hitung tidak valid" };
 }
