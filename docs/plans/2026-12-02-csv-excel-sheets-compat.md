@@ -144,7 +144,7 @@ No §6.3 single-writer file is touched (`app.routes.ts`, `routeTree.gen.ts`, `pe
 - GitHub tracking: yes
 - Team mode: solo
 - Positions: SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N
-- QA report: `docs/qa/2026-12-02-csv-excel-sheets-compat.md` (AC1–AC17 from `## Discovery`; 8 screens change)
+- QA report: `docs/qa/2026-12-02-csv-excel-sheets-compat.md` (AC1–AC17 from `## Discovery`; 8 screens change); result PENDING user black box sign-off
 - Contract SHA: 2026a8d07 (T4, claude:sonnet)
 - Fork SHA (track worktrees start here): 2026a8d07
 - Base commit: 7e39c6787
@@ -364,3 +364,6 @@ Ready: 2026-12-02, user (solo; SA = Mikael Aditya N). Next: SA (ui requirements)
 | verify-baseline | O7 | claude:claude-opus-5-5 | 7888e9d68 | bun .agents/skills/backend-verify/scripts/backend-verify.ts | 0 | bun, prisma, migrate, conventions, arch, typecheck, shared, test 8795 pass, parity --strict, web, security PASS (64 files, 2 scopes) |
 | verify-baseline | O7 | claude:claude-opus-5-5 | 7888e9d68 | web check; test:logic; test:ui; route tree; verify-greps --include-ui | 0 | conventions 0 error 1 warn (untouched F005); logic 4208 pass; ui 3210 pass; greps no hit (137 lines); build skipped (no route, config, or dependency change); contract and security reused from backend-verify at the same commit |
 | review-CODE branch | r1 | codex:gpt-6-luna medium | 7888e9d68 | Orca ctx_b40287579238, ctx_9192e1968899, ctx_354cf11aa363 | APPROVED, 0 open | docs/reviews/2026-12-02-csv-compat-code-branch-r1.md; web covered by the fe reviews (0-line diff vs 226166d92) |
+| qa | T19 | claude:haiku (Orca browser) + claude:claude-opus-5-5 | 26eb6284c | live preview QA on flamboyan_csvcompat_qa (copy), Orca dispatches ctx_127ed82d22e0, ctx_d31f88ee5b2e | PASS | 7 live rows PASS (screenshots checked; BB-L6 rerun by the orchestrator); 13 automated rows from the baseline |
+| qa | T20 | claude:claude-opus-5-5 | 26eb6284c | white box per BR1–BR9 | PASS | 12 WB rows |
+| self-review QA | T21 | claude:claude-opus-5-5 | 26eb6284c | docs/qa/README.md checklist | pass | every AC has a BB row, every BR a WB row, every finding a status |
