@@ -9,7 +9,11 @@ const ALLOWED_CSV_MIME = [
     "application/csv",
     "text/plain",
     "application/octet-stream", // some OS/browsers send this for .csv
+    "application/vnd.ms-excel", // Windows browsers send this for .csv
 ];
+
+// ZIP local file header. Every .xlsx file starts with it.
+const XLSX_ZIP_SIGNATURE = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
 
 export async function GetUploadedFile(c: Context, sizeErrorStatus: 400 | 413 = 400): Promise<Buffer> {
     const throwSizeError = (message: string): never => {
@@ -35,7 +39,11 @@ export async function GetUploadedFile(c: Context, sizeErrorStatus: 400 | 413 = 4
     if (file.size > MAX_FILE_BYTES) {
         throwSizeError("Ukuran file melebihi batas 10 MB");
     }
-    return Buffer.from(await file.arrayBuffer());
+    const bytes = Buffer.from(await file.arrayBuffer());
+    if (bytes.subarray(0, XLSX_ZIP_SIGNATURE.length).equals(XLSX_ZIP_SIGNATURE)) {
+        throw new BadRequestError("File Excel (.xlsx) tidak didukung. Simpan sebagai CSV.", "XLSX_NOT_SUPPORTED");
+    }
+    return bytes;
 }
 
 const ALLOWED_JSON_MIME = [
