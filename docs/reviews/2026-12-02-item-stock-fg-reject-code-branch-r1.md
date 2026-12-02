@@ -37,3 +37,13 @@ Two parallel batches, test first, each in its track worktree fast-forwarded to `
 2. fe (codex:gpt-6.1-terra): WC-F1 to WC-F4. The shared S7a helper `adjustOutcomeDescription` is used as is, not changed.
 
 Round 2 reviews the delta `8a3bf7e78..<merge head>`.
+
+## Round 2
+
+- Reviewed commit: `ef92c1e73` (fixes `886af639c` be, `f80d199c2` fe; merges `da1809edf`, `ef92c1e73`). Delta `8a3bf7e78..ef92c1e73 -- apps packages` (481 lines).
+- Reviewer: AGY (agy:gemini-4-neon-high), dispatch `ctx_76c36595be87`. Verdict: **APPROVED**.
+- WA-F1, WB-F1, WB-F2, WC-F1, WC-F2, WC-F3, WC-F4: fixed, each with a test. `use-command-outcome.ts` and `stock-adjust-form.tsx` are unchanged.
+
+| ID | Severity | Path | Finding (short) | Disposition |
+|---|---|---|---|---|
+| W2-F1 | low | `apps/web/src/test/warehouse/item-stock/reject/reverse-reject-dialog.test.tsx:135-141` | The session-change case uses an `ApiClientError` with the session text, so the `ApiOutcomeUnknownError("identity")` branch is not tested | accepted (test-only fix on this branch) |

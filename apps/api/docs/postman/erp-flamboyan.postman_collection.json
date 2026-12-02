@@ -3450,7 +3450,7 @@
         },
         {
           "name": "Item Stock",
-          "description": "Item stock (docs/modules/warehouse/item-stock/api.md, docs/modules/warehouse/item-stock-live/api.md). Base path: /api/app/warehouse/item-stock/{fg,rm}. One live balance per item, Warehouse, and condition; the ledger is the history (ADR 0023). Own tables and ledger, no link to the old stock. Reject (S7b) is not built yet. The import Saldo Awal (S7d) has five requests per type under /import: template, preview, preview reload, execute, and status (the 4xx cases are saved as examples). Set item_stock_import_id from the preview answer.",
+          "description": "Item stock (docs/modules/warehouse/item-stock/api.md, docs/modules/warehouse/item-stock-live/api.md). Base path: /api/app/warehouse/item-stock/{fg,rm}. One live balance per item, Warehouse, and condition; the ledger is the history (ADR 0023). Own tables and ledger, no link to the old stock. FG reject (S7b) has six requests under /fg/reject: list, create, detail, reverse, attachment upload, and attachment download (the 4xx cases are saved as examples). The import Saldo Awal (S7d) has five requests per type under /import: template, preview, preview reload, execute, and status (the 4xx cases are saved as examples). Set item_stock_import_id from the preview answer.",
           "item": [
             {
               "name": "List Item Stock FG (Daftar)",
