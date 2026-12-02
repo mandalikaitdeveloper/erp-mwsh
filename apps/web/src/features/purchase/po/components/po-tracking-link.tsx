@@ -2,8 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { PURCHASE_ORDER_READ_PERMISSIONS } from "../po-permissions";
-import { PERMISSIONS } from "@/shared/permissions";
+import { canReadTracking } from "@/features/purchase/tracking/tracking-access";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import {
     PURCHASE_TRACKING_ACTIVE_STATUS,
@@ -13,10 +12,9 @@ import {
 
 /** Opens the tracking detail when the PO state and current session allow access. */
 export function PoTrackingLink({ po }: { po: ResponsePurchaseOrderDTO }) {
-    const { has, hasAny } = usePermissions();
+    const { perms, isSuperAdmin } = usePermissions();
 
-    const canReadTracking = has(PERMISSIONS.purchase.trackingRead) && hasAny(PURCHASE_ORDER_READ_PERMISSIONS);
-    if (!PURCHASE_TRACKING_STATUS.some((status) => status === po.status) || !canReadTracking) return null;
+    if (!PURCHASE_TRACKING_STATUS.some((status) => status === po.status) || !canReadTracking(perms, isSuperAdmin)) return null;
 
     const tab = PURCHASE_TRACKING_ACTIVE_STATUS.some((status) => status === po.status) ? "active" : "history";
     const search = QueryPurchaseTrackingSchema.parse({ tab });

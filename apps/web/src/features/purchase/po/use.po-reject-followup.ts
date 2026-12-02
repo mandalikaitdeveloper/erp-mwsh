@@ -5,6 +5,7 @@ import type {
     RequestPurchaseRejectFollowupDTO,
     ResponsePurchaseRejectFollowupDecisionDTO,
 } from "@erp/shared/purchase/po/reject-followup/reject-followup.schema";
+import { purchaseTrackingKeys } from "@/features/purchase/tracking/tracking.queries";
 import { purchasePoKeys } from "./po.queries";
 import * as poService from "./po.service";
 import { useDecisionIdempotencyKey } from "./use.po";
@@ -32,7 +33,7 @@ export function useFormRejectFollowup(open: boolean) {
         onSuccess: () => {
             reset();
             void queryClient.invalidateQueries({ queryKey: purchasePoKeys.all, type: "all" });
-            void queryClient.invalidateQueries({ queryKey: ["purchase-tracking"], type: "all" });
+            void queryClient.invalidateQueries({ queryKey: purchaseTrackingKeys.all, type: "all" });
         },
         onError: (error) => {
             if (error.status === 409 && apiErrorCode(error) === PURCHASE_TRACKING_ERROR_CODE.IDEMPOTENCY_CONFLICT) reset();
