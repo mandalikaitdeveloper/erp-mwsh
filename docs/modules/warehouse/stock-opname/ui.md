@@ -135,7 +135,7 @@ disabled (DS-O):
 | Cari, Hanya di luar toleransi, Belum dihitung | the toleransi filter shows only after the first "Selesai hitung" | `search`, `outside_only`, `uncounted_only` → same endpoint | `warehouse:opname:read` | AC18 |
 | Counted cell (status "Sedang dihitung") | number input per row: FG whole number, RM two decimals; a changed row shows the mark "Belum disimpan" | – | `warehouse:opname:write`, PJ | AC17 |
 | Simpan hitungan | count of changed rows | `PUT .../:slug/counts` with the changed rows; 422 → the row field | `warehouse:opname:write`, PJ | AC15, AC17 |
-| Unduh template | – | `GET .../:slug/count-template` (CSV: `code`, `name`, `entity_type`, empty `counted_qty`, `item_id`) | `warehouse:opname:write` | AC14, AB8 |
+| Unduh template | – | `GET .../:slug/count-template` (CSV: `sku`, empty `counted_qty`; barcode-less RM omitted) | `warehouse:opname:write` | AC14, AB8 |
 | Upload CSV | – | → Upload CSV dialog | `warehouse:opname:write`, PJ | AC15, AC16 |
 | Selesai hitung | blocked while rows are unsaved: "Simpan hitungan dulu." Confirm: "Selesai hitung SO-…? Saldo sistem dan selisih akan tampil." | `POST .../:slug/finish`; 422 → Alert with the uncounted items | `warehouse:opname:write`, PJ | AC18, AC24, AC25 |
 | Posting | confirm: "Posting SO-…? Selisih <n> item masuk ke stok <bulan hitung>." One `idempotency_key` per dialog open, reset after success (FS10) | `POST .../:slug/post` | `warehouse:opname:write`, PJ | AC24, AC29, AC30 |
@@ -157,6 +157,8 @@ Rules of the page:
 
 ```wireframe
 Upload hitungan CSV @primary
+Peringatan SKU Excel: Data > Dapatkan Data > Dari File > Dari Teks/CSV; pilih Jangan deteksi tipe data @warning
+Jangan membuka CSV dengan klik dua kali. Preview tidak dapat mengenali SKU yang nol awalnya hilang dan kebetulan cocok dengan item lain @warning
 Pilih file
 Preview: 448 baris valid | 3 baris ditolak @muted
 Table baris ditolak: Baris | Kode | Alasan @table
@@ -165,6 +167,7 @@ Batal @muted | Terapkan @primary
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
+| Petunjuk SKU Excel | Impor melalui Data > Dapatkan Data > Dari File > Dari Teks/CSV; pilih Jangan deteksi tipe data. Jangan membuka CSV dengan klik dua kali. Jika nol awal hilang dan hasilnya cocok dengan SKU lain, preview tidak dapat mengenali perubahan itu. | – | – | AC16 |
 | Pilih file | – | `POST .../:slug/counts/preview` (multipart, no write) | `warehouse:opname:write`, PJ | AC16, AB8 |
 | Preview | `valid_count`, `rejected` rows (`line`, `code`, `reason`) | – | – | AC16 |
 | Terapkan | – | `PUT .../:slug/counts` with the `valid` rows of the preview; then the table reloads | `warehouse:opname:write`, PJ | AC15, AC16 |

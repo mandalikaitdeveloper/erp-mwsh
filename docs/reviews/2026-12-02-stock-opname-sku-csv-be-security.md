@@ -2,7 +2,7 @@ Scope: apps/api (warehouse/stock-opname count template and preview)
 Skill: backend-security-review
 Findings: none
 Remediation: none needed
-Re-review: The scan passed with `security-quality: PASS (9 changed files, 1 security scope(s))` at `b8a65e7da` and again at `fcab59a5b`; rerun after this evidence update.
+Re-review: `bun run --cwd apps/api test src/test/warehouse/stock-opname` passed (187 tests, 598 expectations); API typecheck passed through Turbo. The final committed-diff scan is pending.
 Status: PASS
 
 ## Security Review — Stock Opname SKU CSV

@@ -20,7 +20,7 @@ describe("Stock Opname count CSV parser", () => {
     });
 
     test("accepts one literal UTF-8 BOM prefix before the first SKU header", () => {
-        expect(parseCountCsv(csv(`ï»¿sku,counted_qty\r\nFG-001,3\r\n`))).toMatchObject([
+        expect(parseCountCsv(csv(`\u00ef\u00bb\u00bfsku,counted_qty\r\nFG-001,3\r\n`))).toMatchObject([
             { format: "sku", sku: "FG-001", counted_qty: "3" },
         ]);
     });
@@ -50,13 +50,13 @@ describe("Stock Opname count CSV parser", () => {
     });
 
     test("preserves the literal BOM fix for a legacy header", () => {
-        expect(parseCountCsv(csv(`ï»¿${legacyHeader}\r\nFG-001,Barang,FG,3\r\n`))).toMatchObject([
+        expect(parseCountCsv(csv(`\u00ef\u00bb\u00bf${legacyHeader}\r\nFG-001,Barang,FG,3\r\n`))).toMatchObject([
             { format: "legacy", code: "FG-001" },
         ]);
     });
 
     test("rejects a literal BOM prefix in a later header cell and malformed headers", () => {
-        expect(() => parseCountCsv(csv("sku,ï»¿counted_qty\r\nFG-001,3"))).toThrow();
+        expect(() => parseCountCsv(csv("sku,\u00ef\u00bb\u00bfcounted_qty\r\nFG-001,3"))).toThrow();
         expect(() => parseCountCsv(csv("sku,qty\r\nFG-001,3"))).toThrow();
     });
 

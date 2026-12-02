@@ -220,17 +220,36 @@ describe("count template (BR10, AB8)", () => {
     expect(text.split("\r\n").filter((line) => line.startsWith("SOCN-")).every((line) => /^SOCN-[^,]*,$/.test(line))).toBe(true);
   });
 
-  test("writes a formula cell with a leading apostrophe and quotes a comma", async () => {
-    await prisma.finishGood.update({ where: { id: ids.f2 }, data: { name: "=HYPERLINK(\"x\")" } });
-    await prisma.finishGood.update({ where: { id: ids.f3 }, data: { name: "Tiga, besar" } });
-    const slug = await started();
+  test("escapes formula and comma SKUs in the template and round-trips them in preview", async () => {
+    await prisma.finishGood.update({ where: { id: ids.f2 }, data: { code: '=HYPERLINK("x")' } });
+    await prisma.finishGood.update({ where: { id: ids.f3 }, data: { code: "A,B" } });
+    try {
+      const slug = await started();
+      const template = (await countService.countTemplate(slug, all)).csv.toString("utf8");
+      const lines = template.split("\r\n");
+      const opname = await prisma.stockOpname.findUniqueOrThrow({ where: { slug }, select: { id: true } });
+      const snapshotItems = await prisma.stockOpnameItem.findMany({
+        where: { stock_opname_id: opname.id, entity_id: { in: [ids.f2, ids.f3] } },
+        select: { id: true, entity_id: true },
+      });
+      const snapshotId = (entityId: string) => snapshotItems.find((item) => item.entity_id === entityId)!.id;
+      const preview = await countService.previewCounts(slug, csv(
+        "sku,counted_qty",
+        `"'=HYPERLINK(""x"")",4`,
+        `"A,B",5`,
+      ), pj(), all);
 
-    const text = (await countService.countTemplate(slug, all)).csv.toString("utf8");
-
-    expect(text).toContain("SOCN-F2,");
-    expect(text).toContain("SOCN-F3,");
-    await prisma.finishGood.update({ where: { id: ids.f2 }, data: { name: "Fiksi Dua" } });
-    await prisma.finishGood.update({ where: { id: ids.f3 }, data: { name: "Fiksi Tiga" } });
+      expect(lines).toContain(`"'=HYPERLINK(""x"")",`);
+      expect(lines).toContain(`"A,B",`);
+      expect(preview.valid.map(({ item_id, code, counted_qty }) => [item_id, code, counted_qty])).toEqual([
+        [snapshotId(ids.f2), '=HYPERLINK("x")', 4],
+        [snapshotId(ids.f3), "A,B", 5],
+      ]);
+      expect(preview.rejected).toEqual([]);
+    } finally {
+      await prisma.finishGood.update({ where: { id: ids.f2 }, data: { code: "SOCN-F2" } });
+      await prisma.finishGood.update({ where: { id: ids.f3 }, data: { code: "SOCN-F3" } });
+    }
   });
 
   test("answers 409 outside COUNTING and 404 outside the scope", async () => {
@@ -288,8 +307,10 @@ describe("count preview (AC15, AC16, AB8)", () => {
     await prisma.finishGood.update({ where: { id: ids.f2 }, data: { code: " SOCN-F1 " } });
     try {
       const slug = await started();
+      const template = (await countService.countTemplate(slug, all)).csv.toString("utf8");
       const preview = await countService.previewCounts(slug, csv("sku,counted_qty", "SOCN-F1,7"), pj(), all);
 
+      expect(template.split("\r\n").filter((line) => line === "SOCN-F1,")).toHaveLength(2);
       expect(preview.valid).toEqual([]);
       expect(preview.rejected).toEqual([{ line: 2, code: "SOCN-F1", reason: "SKU tidak unik setelah spasi dihapus. Periksa SKU pada template." }]);
     } finally {
@@ -297,10 +318,13 @@ describe("count preview (AC15, AC16, AB8)", () => {
     }
   });
 
-  test("the last valid SKU duplicate wins even when a later duplicate has an invalid count", async () => {
+  test("keeps the last valid duplicate and rejects an invalid later count without replacing it", async () => {
     const slug = await started();
+    const earlierValid = await countService.previewCounts(slug, csv("sku,counted_qty", "SOCN-F1,5", "SOCN-F1,-1"), pj(), all);
     const preview = await countService.previewCounts(slug, csv("sku,counted_qty", "SOCN-F1,5", "SOCN-F1,-1", "SOCN-F1,9"), pj(), all);
 
+    expect(earlierValid.valid.map((row) => row.counted_qty)).toEqual([5]);
+    expect(earlierValid.rejected).toEqual([{ line: 3, code: "SOCN-F1", reason: "Too small: expected number to be >=0" }]);
     expect(preview.valid.map((row) => row.counted_qty)).toEqual([9]);
     expect(preview.rejected).toEqual([
       { line: 2, code: "SOCN-F1", reason: "duplikat" },
@@ -326,6 +350,14 @@ describe("count preview (AC15, AC16, AB8)", () => {
 
     expect(preview.valid.map((row) => row.counted_qty)).toEqual([9]);
     expect(preview.rejected).toEqual([{ line: 2, code: "SOCN-F1", reason: "duplikat" }]);
+  });
+
+  test("a later invalid legacy count does not replace an earlier valid count", async () => {
+    const slug = await started();
+    const preview = await countService.previewCounts(slug, csv(HEADER, "SOCN-F1,x,FG,5", "SOCN-F1,x,FG,-1"), pj(), all);
+
+    expect(preview.valid.map((row) => row.counted_qty)).toEqual([5]);
+    expect(preview.rejected).toEqual([{ line: 3, code: "SOCN-F1", reason: "Too small: expected number to be >=0" }]);
   });
 
   test("checks the RM scale: 12.55 passes and 12.555 is rejected", async () => {

@@ -26,16 +26,13 @@ const stripSkuEscape = (value: string): string => (/^''/.test(value) || /^'[=+\-
 // Legacy cells strip one apostrophe that the old template put before a formula prefix.
 const stripFormulaEscape = (value: string): string => (/^'[=+\-@\t\r]/.test(value) ? value.slice(1) : value);
 
-export type CountTemplateRow =
-    | { sku: string }
-    | { item_id: string; code: string; name: string; entity_type: "FG" | "RM" };
+export type CountTemplateRow = { sku: string };
 
 export function buildCountTemplate(rows: CountTemplateRow[]): Buffer {
     const lines = [
         COUNT_CSV_HEADERS.join(","),
         ...rows.map((row) => {
-            const sku = "sku" in row ? row.sku : row.code;
-            return [csvCell(escapeSku(sku)), ""].join(",");
+            return [csvCell(escapeSku(row.sku)), ""].join(",");
         }),
     ];
     return Buffer.from(`${BOM}${lines.join("\r\n")}\r\n`, "utf8");
@@ -64,7 +61,7 @@ export function parseCountCsv(buffer: Buffer): ParsedCountRow[] {
     const [header, ...rows] = lines;
     if (!header) throw badFile("File CSV kosong");
     const names = header.cells.map((cell, index) => {
-        const withoutLiteralBom = index === 0 ? cell.replace(/^ï»¿/, "") : cell;
+        const withoutLiteralBom = index === 0 ? cell.replace(/^\u00ef\u00bb\u00bf/, "") : cell;
         return withoutLiteralBom.replace(BOM, "").trim().toLowerCase();
     });
     const isSkuFormat = names.length === COUNT_CSV_HEADERS.length

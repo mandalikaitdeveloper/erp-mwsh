@@ -195,16 +195,12 @@ export const previewCounts = async (slug: string, file: Buffer, actor: OpnameAct
                 }
             }
         }
-        if (item.entity_type !== "FG" && item.entity_type !== "RM") {
-            rejected.push({ line: row.line, code: row.code, reason: "Jenis item tidak didukung untuk hitungan" });
-            continue;
-        }
         const qty = parseCountedQty(item.entity_type, row.counted_qty);
         if ("reason" in qty) {
             rejected.push({ line: row.line, code: row.code, reason: qty.reason });
             continue;
         }
-        // The last row of a repeated item wins; the earlier line is named as rejected.
+        // The last valid row for an item wins; invalid quantities do not replace a valid count (legacy behavior).
         const earlier = lastByItem.get(item.id);
         if (earlier) rejected.push({ line: earlier.line, code: earlier.code, reason: "duplikat" });
         lastByItem.set(item.id, { line: row.line, code: row.format === "sku" ? identities.get(identityKey(item))?.code ?? row.code : row.code, item, qty: qty.qty });
