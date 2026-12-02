@@ -20,7 +20,8 @@ const rowId = (row: ResponseItemStockImportStatusRowDTO) => String(row.row_numbe
 export function ImportResultSection({ status, backLink }: Props) {
   const { rows } = status;
   return (
-    <section className="grid gap-3 rounded-lg border border-border bg-card p-4">
+    // grid-cols-1 fixes the track at the card width: an auto track grows to the table and pushes it out of the card.
+    <section className="grid grid-cols-1 gap-3 rounded-lg border border-border bg-card p-4">
       <h2 className="text-sm font-semibold">4. Hasil</h2>
       {status.state === "FAILED" && (
         <Alert variant="destructive">

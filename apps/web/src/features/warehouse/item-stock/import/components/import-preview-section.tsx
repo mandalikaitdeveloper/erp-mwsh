@@ -25,7 +25,8 @@ export function ImportPreviewSection({ preview, pending, onExecute }: Props) {
   // One strip per section: the all-empty case is a special case of "no valid row" (DS-G06, DS-M01).
   const emptyText = allEmpty ? ALL_EMPTY_TEXT : counts.valid === 0 ? NO_VALID_TEXT : null;
   return (
-    <section className="grid gap-3 rounded-lg border border-border bg-card p-4">
+    // grid-cols-1 fixes the track at the card width: an auto track grows to the table and pushes it out of the card.
+    <section className="grid grid-cols-1 gap-3 rounded-lg border border-border bg-card p-4">
       <h2 className="text-sm font-semibold">2. Pratinjau</h2>
       <p>{counts.valid} valid, {counts.skipped} dilewati, {counts.error} error</p>
       {emptyText && (
