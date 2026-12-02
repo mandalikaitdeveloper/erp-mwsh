@@ -9,6 +9,8 @@ import type { AuthUser } from "@/features/auth/auth.schema";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
+import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
+import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 
 const amend = vi.fn();
 const approve = vi.fn();
@@ -62,6 +64,12 @@ describe.each(commands)("$command.kind command outcome", ({ command, mock }) => 
         const { result } = setup();
         await act(async () => { await result.current.outcome.submit(command); });
         expect(invalidations).toHaveBeenCalledWith(expect.objectContaining({ queryKey: [...purchasePoKeys.all, "approvals"], refetchType: "active" }));
+        expect(invalidations.mock.calls).toEqual([
+            [{ queryKey: purchasePoKeys.all, type: "all", refetchType: "none" }],
+            [{ queryKey: candidatesKeys.all, type: "all", refetchType: "none" }],
+            [{ queryKey: forecastRmKeys.all, type: "all", refetchType: "none" }],
+            [{ queryKey: [...purchasePoKeys.all, "approvals"], refetchType: "active" }],
+        ]);
     });
 
     test("a server rejection is confirmed and can be acknowledged", async () => {
