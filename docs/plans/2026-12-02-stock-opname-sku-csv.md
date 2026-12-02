@@ -103,8 +103,20 @@ The web client uploads the file and uses the current preview DTO. No web change 
 - Execution mode: 1 (Full execution)
 - Start bundle approved: user, 2026-12-02
 - QA report: `docs/qa/2026-12-02-stock-opname-sku-csv.md`
-- Base commit: PENDING
-- Environment per track: PENDING
+- Base commit: `8163fcaeec67297d48400bbe7b1497a657523f6b`
+- Environment per track: local PostgreSQL `flamboyan_stock_opname_csv_be` / `flamboyan_stock_opname_csv_test`; local Redis `127.0.0.1:6380`, dev DB 14 / test DB 15 (both Redis indexes were empty before setup)
+
+## BE preflight and baseline
+
+- Context: `docs/modules/warehouse/stock-opname/` and this plan loaded before T1–T2.
+- Rules: BR11–BR12; AC1–AC6; abuse cases include unknown or ambiguous SKU, formula injection, and item identity.
+- Contract: `StockOpnameItem` uses `id`, `entity_type`, and `entity_id`; preview DTO remains `ResponseStockOpnameCountsPreviewDTO`.
+- Permissions: count template and preview use `warehouse:opname:write`; service keeps PJ and Warehouse scope checks.
+- Neighbor: `warehouse/transfer`; reuse its route → controller → service pattern and explicit permission guards.
+- Lessons: L081 fixture cleanup, L187 BOM encoding, L248 import identity, and L374 source line numbers.
+- Environment: copied local configuration, then changed targets to the isolated database and Redis names above. Both databases migrated successfully.
+- Baseline tests: `bun run --cwd apps/api test src/test/warehouse/stock-opname` — 176 passed, 0 failed.
+- Baseline checks: API conventions 0 errors / 0 warnings; arch tests 74 passed; API typecheck passed with 8 GB heap.
 
 ## Ledger
 
