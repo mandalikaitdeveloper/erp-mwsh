@@ -126,7 +126,7 @@ export function RejectPanel({ row, outcome, onClose, onSaved, file = null, onFil
                             {uncertain && !other && (
                                 <MutationOutcomeNotice
                                     title="Status penyimpanan belum pasti"
-                                    description={adjustOutcomeDescription(null, outcome.error)}
+                                    description={adjustOutcomeDescription(null, outcome.error instanceof ApiClientError && outcome.error.status === 429 ? null : outcome.error)}
                                     actionLabel="Periksa Data"
                                     onAction={() => { window.open("/warehouse/item-stock/fg/reject", "_blank", "noopener,noreferrer"); }}
                                 />

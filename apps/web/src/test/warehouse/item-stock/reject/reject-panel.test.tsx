@@ -159,9 +159,10 @@ describe("RejectPanel", () => {
         const { Provider, createStore } = await import("jotai");
         const { errorAtom } = await import("@/shared/store");
         const store = createStore();
-        const error = new ApiClientError(429, "Too many requests");
+        const error = new ApiClientError(429, "Too many requests", { code: "RATE_LIMITED" });
         render(<Provider store={store}><RejectPanel row={row} outcome={{ ...outcome, status: "uncertain", canResend: true, error }} onClose={vi.fn()} onSaved={vi.fn()} /></Provider>);
         await waitFor(() => expect(store.get(errorAtom).message).toBe("Terlalu banyak permintaan. Tunggu sebentar, lalu coba lagi."));
+        expect(screen.getByText("Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali.")).toBeTruthy();
         expect(screen.queryByText("Too many requests")).toBeNull();
     });
     it("shows a resend idempotency conflict message", () => {
