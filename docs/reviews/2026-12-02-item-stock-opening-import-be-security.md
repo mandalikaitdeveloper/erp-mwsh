@@ -119,4 +119,41 @@ I8 continuation (fix commit `69281858b`, on the merge `ad6768038`):
 18. `bun run --cwd apps/api typecheck:heap` → exit 0. `bun run --cwd apps/api check:conventions` → exit 0, `0 error, 0 warn`.
 19. `git fetch origin main staging` → exit 0, then `bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD` → exit 0, `security-quality: PASS (48 changed files, 1 security scope(s))`, with this file in the working tree. The orchestrator reruns it on the commit that holds this file (O7).
 
+## ADR 0024 delta (T31)
+
+Skill: backend-security-review
+Scope: apps/api, branch `feature/item-stock-opening-import-csv-be`, forked from the T30 commit `325d9839f`: `lib/csv.ts` (`DecodeCsv`, `DetectCsvDelimiter(text)`; `ParseCSV` unchanged), `lib/get.file.ts` (option `excelCompat`), `warehouse/item-stock/import/import.{controller,service}.ts`, and their tests. `packages/shared`, `apps/web`, and the other CSV import modules are unchanged.
+Findings: 0 high, 0 medium, 0 low; 3 info (D1, D2, D3).
+Reviewer: BE position (team mode), T31 launch of 2026-12-02. Probe: `/tmp/item-stock-s7d/t31-probe.ts`.
+
+Section result: PASS. The change is the S7d opt-in of ADR 0024 §1, §2, and §5. The wire contract, the routes, the permission keys, and the Redis state do not change.
+
+| ID | Severity | Rule | Path | Result |
+|---|---|---|---|---|
+| D1 | Info | S06, S19 | `get.file.ts` | **Upload gate.** The gate is an options argument with the default `excelCompat: false`. Only `import.controller.ts` (`preview`) passes `true`. `rg -n "excelCompat" apps/api/src` lists `get.file.ts`, the S7d controller, and tests. The 11 other callers of `GetUploadedFile` keep the old type list and take no byte check. The order is: multipart type, size (`MAX_FILE_BYTES` and the 413 status), type, size of the file, then the bytes. The check of the bytes `50 4B 03 04` runs after the size check, so an oversized file never reaches it. **[Certain]** Mutation run (N5): the default set to `true` fails 2 default cases of `get.file.test.ts`; restored, 11 pass. The check reads the first four bytes of a buffer that already exists, so it adds no copy. |
+| D2 | Info | S22, API4 | `import.service.ts` (`readRows`) | **Resource bound of the decode.** The body limit and `ITEM_STOCK_IMPORT_MAX_BYTES` keep a file at 5 MiB. The worst decode is Windows-1252: one byte (`0x80` is the euro sign) becomes 3 UTF-8 bytes, so the re-encoded buffer is at most 15 MiB. **[Certain]** Probe: a file of 5 MiB of `0x80` decodes in 22 ms (+10 MB RSS) to 15.00 MiB. UTF-16 LE gives fewer bytes than the file. The text and the UTF-8 buffer live for one request. `ParseCSV` still stops at `maxRecords` and refuses a record above 100 KiB, now measured on the decoded bytes: a record of 40,000 Windows-1252 bytes (120,000 after the decode) answers 400 `IMPORT_FILE_INVALID`. Probe: a 5 MiB file of `,` lines stops at 10,001 records in 3 ms (+5 MB); the F1 bound still holds. |
+| D3 | Info | E04, E05 | `csv.ts` (`DecodeCsv`) | **A decode that never throws.** UTF-16 LE with a BOM uses a non-fatal decoder. UTF-8 uses a fatal decoder inside `try`; any failure falls back to the Windows-1252 decoder, which maps every byte. Tests: a lone lead byte, `ff ff 80 81`, a cut 3-byte sequence, and an empty buffer do not throw; a preview of unexplained bytes answers 400, never 500. Probe: 5 MiB of byte noise decodes in 12 ms with no throw. |
+
+Checks with no finding:
+
+- **No leak in `XLSX_NOT_SUPPORTED`.** The message is the fixed text "File Excel (.xlsx) tidak didukung. Simpan sebagai CSV." and the code is fixed. It holds no file name, size, byte, or path. The answer is 400 before any parse, before any Redis write, and before `logActivity` (the route test counts zero preview keys and zero activity rows). A `.xlsx` is never opened or unzipped (no ZIP parse, so no zip-bomb path).
+- **Type refusal unchanged.** `application/pdf` with `excelCompat: true` still answers the old 400. The gate trusts neither the type nor the extension as proof of CSV: the bytes check only adds a refusal. A file with another binary signature (for example a PDF sent as `text/csv`) reaches the parse as before and fails there with `IMPORT_FILE_INVALID` or a header error.
+- **No change to authorization.** `requirePerm`, `validate`, the owner scope of the preview, and the activity log of the preview are unchanged. The actor still comes from the token.
+- **Header and cell injection.** The unknown-column text still shows at most 100 characters of the decoded cell (`shown`, S22). The decoded text goes into JSON responses only; a formula cell stays text (I5).
+- **Delimiter detection** reads the header record once, with no regular expression and no backtracking (linear, no ReDoS).
+- **Dependencies and config:** none added; no new env variable. `ParseCSV` has no changed hunk (`git diff 325d9839f..HEAD -- apps/api/src/lib/csv.ts`).
+- **Tenant scope (S09):** no organization boundary added.
+
+Note (not a finding): Bun 1.4.5 sets the type of a multipart file part from the extension of its file name (a part named `stock.csv` reads as `text/csv` whatever the part header says). The route and `get.file` tests carry the type in the file name for that reason (`.xls` for `application/vnd.ms-excel`, `.bin` for `application/octet-stream`). The gate code reads `file.type` and does not depend on this.
+
+Commands (run from the worktree root; test slot `flamboyan_s7d_be_test`, Redis 6380 index 14):
+
+1. `bun run team:whoami` → exit 0.
+2. RED: `bun run --cwd apps/api test:serial src/test/lib/csv.test.ts src/test/lib/get.file.test.ts src/test/warehouse/item-stock/import/import.preview.test.ts src/test/warehouse/item-stock/import/import.routes.test.ts` → exit 1 (`csv.test.ts` did not load: `DecodeCsv` not exported; 18 fail in the other files).
+3. GREEN: the same four files plus `src/test/item/import/import.routes.test.ts` → exit 0, 207 pass, 0 fail, 5 files.
+4. Mutation (N5): default of `excelCompat` set to `true` → `get.file.test.ts` exit 1 (2 fail, 9 pass); restored → exit 0 (11 pass).
+5. `bun run --cwd apps/api typecheck:heap` → exit 0. `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` → exit 0 (`0 error, 0 warn`; `check:arch` 80 pass; `tsc` clean).
+6. `bun /tmp/item-stock-s7d/t31-probe.ts` (from `apps/api`) → exit 0 (D2, D3 numbers).
+7. `git fetch origin main staging`, then `bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD` → result in the position report of the T31 launch.
+
 Status: PASS

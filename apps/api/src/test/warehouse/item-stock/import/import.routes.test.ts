@@ -9,6 +9,7 @@ import {
 } from "@erp/shared/warehouse/item-stock/import/import.schema";
 import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
+import { redisClient } from "../../../../config/redis.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { getItemStockImportQueue } from "../../../../modules/application/warehouse/item-stock/import/queue/item-stock-import.queue.js";
 import { ensureSystemWarehouse, IN_TRANSIT_SLUG } from "../../../fixtures/system-warehouse.js";
@@ -212,6 +213,54 @@ describe("preview: file checks (AC71, AB18)", () => {
         expect(res.status).toBe(400);
     });
 
+    // ADR 0024 §5 (S7d opt-in; AC91, AC92). The ZIP signature is 50 4B 03 04.
+    // Bun reads the type of a multipart file part from the extension of the file name, not from the part header, so the
+    // name below carries the type (xls, csv, bin) that the case names. The gate sees the same type in a real request.
+    test.each([
+        ["application/vnd.ms-excel", "stock.xls"],
+        ["text/csv", "stock.csv"],
+        ["application/octet-stream", "stock.bin"],
+    ])(
+        "AC91: an .xlsx renamed to a CSV name and sent as %s answers 400 XLSX_NOT_SUPPORTED and stores no preview",
+        async (mime, name) => {
+            const zip = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x06, 0x00]);
+
+            const res = await upload("fg", zip, await writeToken(), { name, mime });
+
+            expect(res.status).toBe(400);
+            expect(await errorOf(res)).toMatchObject({ code: "XLSX_NOT_SUPPORTED", message: "File Excel (.xlsx) tidak didukung. Simpan sebagai CSV." });
+            expect(await redisClient.keys("item-stock-import:preview:*")).toEqual([]);
+            expect(await logCount()).toBe(0);
+        },
+    );
+
+    test("AC91: a .pdf sent as application/pdf answers the old 400 'Format file tidak valid. Hanya .csv yang diterima'", async () => {
+        const res = await upload("fg", "%PDF-1.4", await writeToken(), { name: "stock.pdf", mime: "application/pdf" });
+
+        expect(res.status).toBe(400);
+        expect(await errorOf(res)).toMatchObject({ message: "Format file tidak valid. Hanya .csv yang diterima" });
+    });
+
+    test("AC92: a valid .csv that Chrome on Windows sends as application/vnd.ms-excel answers 200 with the preview", async () => {
+        const res = await upload("fg", csv(["SKU,QTY", `${P}GOR-30,12`]), await writeToken(), { name: "saldo.xls", mime: "application/vnd.ms-excel" });
+
+        expect(res.status).toBe(200);
+        expect((await dataOf(res)).counts).toEqual({ valid: 1, skipped: 0, error: 0 });
+    });
+
+    test("AC90: an RM file saved by Excel in Windows-1252 gives the preview of the UTF-8 file", async () => {
+        const token = await tokenFor(["warehouse:item-stock:rm:write"]);
+        const body = `SKU;QTY\r\n${P}FO-AAA;2,5\r\nÑ-9;1\r\n`;
+
+        const res = await upload("rm", new Uint8Array(Buffer.from(body, "latin1")), token, { name: "saldo.xls", mime: "application/vnd.ms-excel" });
+
+        expect(res.status).toBe(200);
+        expect((await dataOf(res)).rows).toEqual([
+            { row_number: 2, sku: `${P}FO-AAA`, qty: 2.5, result: "VALID", message: null },
+            { row_number: 3, sku: "Ñ-9", qty: 1, result: "ERROR", message: "SKU tidak dikenal." },
+        ]);
+    });
+
     test("400 for a request with no file", async () => {
         const form = new FormData();
         form.append("location_slug", WAREHOUSE);
@@ -258,11 +307,16 @@ describe("preview: file checks (AC71, AB18)", () => {
     });
 
     test("a header split by a vertical bar and the header SKU,QTY;NOTE answer 400 IMPORT_HEADER_INVALID", async () => {
-        for (const header of ["SKU|QTY", "SKU,QTY;NOTE"]) {
-            const res = await upload("fg", csv([header, `${P}GOR-30,1`]), await writeToken());
+        // ADR 0024 §2: `SKU|QTY` has no delimiter (one cell); `SKU,QTY;NOTE` is a tie that reads as a comma file, so the
+        // second cell is `QTY;NOTE` and the answer names it.
+        // The data row has the same cell count as the header, or the parser answers IMPORT_FILE_INVALID first.
+        for (const [header, row, named] of [["SKU|QTY", `${P}GOR-30|1`, "SKU|QTY"], ["SKU,QTY;NOTE", `${P}GOR-30,1`, "QTY;NOTE"]] as const) {
+            const res = await upload("fg", csv([header, row]), await writeToken());
 
             expect(res.status).toBe(400);
-            expect((await errorOf(res)).code).toBe("IMPORT_HEADER_INVALID");
+            const error = await errorOf(res);
+            expect(error.code).toBe("IMPORT_HEADER_INVALID");
+            expect(error.message).toContain(named);
         }
     });
 

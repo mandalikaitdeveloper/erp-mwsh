@@ -25,8 +25,9 @@ export const createImportHandlers = (type: ItemType) => ({
         return csvResponse(file, `template-saldo-awal-${type.toLowerCase()}.csv`);
     },
     // The file check comes first (api.md → Request rules → Import preview, step 2); the service checks the size again.
+    // S7d only opts in to the upload gate of ADR 0024 §5: the Excel CSV type is accepted and a renamed .xlsx is refused.
     preview: async (c: Context) => {
-        const buffer = await GetUploadedFile(c, 413);
+        const buffer = await GetUploadedFile(c, 413, { excelCompat: true });
         const slug = (await c.req.formData()).get("location_slug");
         const fields = RequestPreviewItemStockImportSchema.safeParse({ location_slug: typeof slug === "string" ? slug : "" });
         if (!fields.success) throw new ValidationError("Validasi gagal", fields.error.issues);
