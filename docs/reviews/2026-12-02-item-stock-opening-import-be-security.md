@@ -2,15 +2,15 @@
 
 Skill: backend-security-review
 Scope: apps/api (warehouse/item-stock/import with queue/, item-stock.route.ts, lib/csv.ts, config/queue.ts, worker.ts; diff `e29d616db..875a6d38e`, 30 files, `packages/shared` unchanged)
-Findings: F1 medium (a CSV of 5 MiB is parsed to the end before the row cap: about 440 MB and 0.5 s of event loop per request, S22, API4); F2 low (no cap on stored previews per account, Redis memory, S22); I1 to I7 info, no action required. No high finding.
-Remediation: none in this launch. The security launch fixes nothing. The proposed fixes are in "Findings". The continuation launch applies F1 and F2, adds the tests, and updates this file.
-Re-review: open until the continuation launch. Commands of this launch: `bun run check:security` (0 code findings, 1 evidence error: this file was missing), the 15 import and csv test files (233 pass, 0 fail), `bun run --cwd apps/api typecheck:heap` (exit 0). See "Commands and exit codes".
+Findings: F1 medium (a CSV of 5 MiB is parsed to the end before the row cap: about 440 MB and 0.5 s of event loop per request, S22, API4); F2 low (no cap on stored previews per account, Redis memory, S22); I1 to I7 info (I4 fixed on request); I8 info (found while fixing F1: a data row behind many blank lines made the response schema fail). No high finding.
+Remediation: all fixed in commit `91f9f2493`. F1: `ParseCSV` takes `maxRecords` and stops one record above the cap. F2: one live preview per owner and item type, with a pointer key. I4: an unreadable stored preview reads as missing. I8: BE answers 413; the contract part goes to ARC. I1, I2, I3, I5, I6, I7: no action (info). See "Remediation".
+Re-review: after the fixes, the 17 import, csv, and item import test files (292 pass, 0 fail), `bun run --cwd apps/api typecheck:heap` (exit 0), `check:conventions` (0 error, 0 warn), `check:arch` (80 pass), and `bun run check:security` (`security-quality: PASS (47 changed files, 1 security scope(s))`, exit 0). See "Remediation" and "Commands and exit codes".
 
-Reviewer: BE position (team mode), session of 2026-12-02. HEAD `875a6d38e`. Code was read only. No source file changed. Probes ran from `/tmp/item-stock-s7d/` only.
+Reviewer: BE position (team mode), session of 2026-12-02. Security launch on HEAD `875a6d38e` (code read only; evidence commit `d62638f72`). Continuation launch on `d62638f72`: fix commit `91f9f2493`. Probes ran from `/tmp/item-stock-s7d/` only.
 
 ## Findings
 
-Section result: 0 high, 1 medium, 1 low, 7 info. Confidence labels follow `AGENTS.md`.
+Section result: 0 high, 1 medium, 1 low, 7 info at the security launch (I8 was added in the continuation launch, below the table). The table keeps the text of the security launch; the section "Remediation" gives the result of each row. Confidence labels follow `AGENTS.md`.
 
 | ID | Severity | Rule | Path:line | Scenario | Proposed fix |
 |---|---|---|---|---|---|
@@ -23,6 +23,21 @@ Section result: 0 high, 1 medium, 1 low, 7 info. Confidence labels follow `AGENT
 | I5 | Info | S18, FS03 | `import.service.ts:136`, `:157` | The preview and status responses return the first 100 characters of the SKU cell as typed, so `=SUM(A1)` comes back as text. The API sends JSON only, and the import has no CSV export of the rows. The web layer must show it as text. | None for BE. `frontend-security-review` of the FE track checks the render. |
 | I6 | Info | S22 | `import.route.ts:28-34` | `GET /preview/:import_id` returns up to about 2 MB. The budget is 120 per minute per account, so one account can pull up to 240 MB per minute. It needs a write key and an own preview. | Accept. |
 | I7 | Info | S18, A04 | `import.controller.ts:22-26` | The template is a read with no activity log row (decision A04). It holds SKUs only. It has an account budget and an IP budget (30 per minute) and a count check before the read (10,000). | None. |
+
+| I8 | Info | E04, H03 | `import.service.ts:119-126` (`readRows`), `packages/shared/src/warehouse/item-stock/import/import.schema.ts:80,111` | **[Certain]** Found while the F1 test ran. The response contract holds `row_number` at 10,001 or less. The number is the physical line of the file, so blank lines count. A file with 9,000 data rows and 1,500 blank lines between them has a data row on line 10,500. `ResponseItemStockImportPreviewSchema.parse` then fails and the preview answered 500. The contract belongs to ARC, so BE cannot raise the bound. | BE (fixed): answer 413 with the existing text when the last data row is on a line above 10,001. ARC (open, no security risk): raise the `row_number` bound of the two response schemas, or state in `api.md` that a data row must sit on line 10,001 or lower. ARC records it in `api.md` (T24). |
+
+## Remediation
+
+Section result: F1, F2, I4, I8 (BE part) fixed in commit `91f9f2493`. I1, I2, I3, I5, I6, I7 stay as info with no action. Test-first: the RED run came before the code change (L107). On the code of `d62638f72`: `csv.test.ts` did not load (`CsvRecordLimitError` was not exported), and 7 tests of `import.limits.test.ts` failed (the 5 MiB case, the first blank-line case, both F2 cases, both I4 cases). The blank-line case failed on a 500 from the response schema, not on the missing cap: this is I8. The other limits tests passed because the old code already did their job (10,001 rows → 413, a blank file → 400 `IMPORT_FILE_EMPTY`, the preview of another type or owner stays). GREEN: 292 pass, 0 fail.
+
+1. **F1 (fixed).** `ParseCSV` has a new option `maxRecords` (header included, blank lines are not records). It passes `to: maxRecords + 1` to csv-parse, so the parser stops one record above the cap, and it throws `CsvRecordLimitError` when the file holds more. `parseCsv` in the service passes `1 + ITEM_STOCK_IMPORT_MAX_ROWS` and maps the error to the existing 413 `PayloadTooLargeError` ("Berkas terlalu besar. Maksimal 5 MB dan 10.000 baris."). The probe of F1 (5 MiB of `,` lines) now takes 5 ms and +9 MB RSS (was 463 ms and +439 MB). `readRows` no longer copies the file to a string to test for a blank file: `isBlankFile` reads the bytes. The other callers of `ParseCSV` pass no option and keep the old behavior (`csv.test.ts`, the item import route test, and the FG, RM, and issuance import tests stay green). Tests: `csv.test.ts` (5 cases: exact cap, one above, early stop with at most 11 visited records, blank lines are free, no option), `import.limits.test.ts` (5 MiB of `,` lines → 413 and no preview key; 10,000 data rows + 5,000 trailing blank lines → 200; 9,000 data rows + 1,000 interleaved blank lines → 200; 10,001 data rows → 413; a blank file → `IMPORT_FILE_EMPTY`).
+   **Behavior change.** A row of empty cells (`,`) is a record, so it counts toward the cap of 10,001 records. Before, only data rows counted and any number of such rows was allowed. A line with no character, or with spaces only, is still not a record. The README row AB18 and `api.md` → Request rules describe "10,000 data rows"; ARC adds "a file of more than 10,001 records, header included, answers 413 too" in T24.
+2. **F2 (fixed).** `saveItemStockImportPreview` stores the preview, then swaps the pointer `item-stock-import:latest:<type>:<owner email>` with one `SET ... EX 3600 GET` (the TTL of the preview) and returns the previous import id. The service removes the older preview unless a status key of that import exists (`hasItemStockImportStatus`: QUEUED, RUNNING, DONE, or FAILED). The removal is cleanup: a Redis error is logged as a warning and never fails the new preview. Tests (`import.limits.test.ts`): a second preview of one owner and type → the first import id answers 404 on reload and the key is gone, only the second key lives; the pointer holds the latest id with a TTL between 3,500 and 3,600 s; a preview whose import was executed stays with its status; the preview of another type or another owner stays. **ARC records the pointer key and the rule "one live preview per owner and item type" in `data.md` → Import state (T24).**
+   **Known limit.** Two previews of one account that run at the same moment leave one live preview: the later `SET` wins and deletes the other. The user who double-clicks gets a 404 on the reload of the lost one and uploads again. No data is wrong.
+   **Race with an execute.** An execute reads the preview (step 1) and creates its status (step 5). A new preview of the same account in between can remove the old preview before the status exists. The worker then ends the job with `ITEM_STOCK_IMPORT_PREVIEW_MISSING` and the status reads `FAILED` with the text "Pratinjau tidak ditemukan atau sudah kedaluwarsa." No row posts. Five existing tests created two previews of one account and type and used both; they now use a second account (`import.e2e`, `import.execute`, `import.routes`, `import.race`) or read the first preview before the second (`import.fingerprint`). The e2e case "a second preview taken before the first execute is skipped by the worker" keeps its check (BR43 skip in the worker) with two accounts.
+3. **I4 (fixed).** `readItemStockImportPreview` catches the `JSON.parse` error of `ImportCacheService.get` and returns null, as the status read does. The reload and the execute answer 404 `IMPORT_NOT_FOUND`; the worker ends with `UnrecoverableError("ITEM_STOCK_IMPORT_PREVIEW_MISSING")`. The schema check (`safeParse`) was already there. Tests: both cases in `import.limits.test.ts`.
+4. **I8 (BE part fixed).** `readRows` answers 413 when the last data row is on a line above `ITEM_STOCK_IMPORT_MAX_ROWS + 1`. Tests: a data row on line 10,002 → 413 (not 500); 9,000 rows with 1,000 interleaved blank lines → 200 with a row number of 10,001 or less.
+5. **I1, I2, I3, I5, I6, I7 (no action).** The orchestrator accepted them as info: the risk is low and a fix would need a design change (I3 needs a new text in `ui.md`).
 
 ## Coverage (owasp.md)
 
@@ -42,7 +57,7 @@ Section result: 0 high, 1 medium, 1 low, 7 info. Confidence labels follow `AGENT
 - API1 BOLA: not found. The preview and the status carry the owner email; a foreign owner and the other type read as missing (404). Tenant: n/a (S09).
 - API2 Broken Authentication: n/a. See A07.
 - API3 Property Level: not found. Strict request schemas (`.strict()`), mapped response DTOs, no internal field (`item_id`, owner, and the fingerprint stay in Redis).
-- API4 Unrestricted Resource Consumption: found (F1 medium, F2 low, I6). Body 5 MiB, 10,000 data rows, template count check, `take` for the template, concurrency 1 on the queue, rate limits on every route. The parse before the row cap and the preview count in Redis are the gaps.
+- API4 Unrestricted Resource Consumption: found, fixed (F1 medium, F2 low; I6 stays info). Body 5 MiB, 10,001 records, template count check, `take` for the template, concurrency 1 on the queue, rate limits on every route, one live preview per owner and type. The parse stops at the record cap (5 ms and +9 MB for the file of F1, was 463 ms and +439 MB).
 - API5 Function Level: not found. One key per type and action; no new key (A15); no role read from the request.
 - API6 Sensitive Business Flows: not found. The template, preview, execute, and status have rate limits (30, 10 shared, 120 per minute). NODE_ENV=test skips them (L190), so no test hits them: AC75 stays a QA black-box row.
 - API7 SSRF: n/a. The change makes no outbound request.
@@ -67,7 +82,7 @@ Section result: 0 high, 1 medium, 1 low, 7 info. Confidence labels follow `AGENT
 | Endpoint | 1 tamper | 2 repeat | 3 low-priv | 4 other scope | 5 amount | 6 posted | 7 file/CSV |
 |---|---|---|---|---|---|---|---|
 | GET `/{fg,rm}/import/template` | n/a | n/a | ok (403, S01) | n/a | n/a | n/a | ok (escapeCell, 10,000 cap) |
-| POST `/{fg,rm}/import/preview` | ok (no qty, date, actor field; S10) | ok (no effect, a new preview only; see F2) | ok (403) | ok (Warehouse STANDARD and live only) | ok (qty rules in the row text, TOO_LARGE) | n/a | 🟡 F1 (parse inside the byte limit); ok for formula cells and wrong headers |
+| POST `/{fg,rm}/import/preview` | ok (no qty, date, actor field; S10) | ok (no effect except a new preview; the older one of the owner and type goes, F2 fixed) | ok (403) | ok (Warehouse STANDARD and live only) | ok (qty rules in the row text, TOO_LARGE) | n/a | ok (F1 fixed: the parse stops at 10,001 records; a data row above line 10,001 → 413, I8); ok for formula cells and wrong headers |
 | GET `/{fg,rm}/import/preview/:import_id` | n/a | n/a | ok (403) | ok (404 for another owner or type, S05) | n/a | n/a | n/a |
 | POST `/{fg,rm}/import/execute` | ok (body is `import_id` only) | ok (one job, one effect, 202 with the stored state) | ok (403) | ok (404 for another owner or type) | ok (rows come from the stored preview, fingerprint checked) | ok (BR43 refuses a live balance or any movement; no overwrite) | n/a |
 | GET `/{fg,rm}/import/status/:import_id` | n/a | n/a | ok (403) | ok (404) | n/a | n/a | n/a |
@@ -78,10 +93,23 @@ Run from the worktree root. Test slot: database `flamboyan_s7d_be_test`, Redis 6
 
 1. `bun run team:whoami` → exit 0 (team mode; the session holds BE).
 2. `git fetch origin main staging` → exit 0.
-3. `bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD` → exit 1 before this file existed: `0 finding(s), 1 evidence error(s)` (evidence file required). The continuation launch reruns it on the commit that holds the updated file.
+Security launch (on `875a6d38e`):
+
+3. `bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD` → exit 1 before this file existed: `0 finding(s), 1 evidence error(s)` (evidence file required).
 4. `NODE_ENV=test bun test --serial --timeout 60000 src/test/warehouse/item-stock/import src/test/lib/csv.test.ts` (from `apps/api`) → exit 0, 233 pass, 0 fail, 15 files.
 5. `bun run --cwd apps/api typecheck:heap` → exit 0.
 6. `git diff --stat e29d616db..HEAD -- apps/api/src/lib/item-stock-ledger.ts apps/api/src/modules/application/warehouse/item-stock/stock apps/api/prisma` → empty.
 7. Probes: `bun /tmp/item-stock-s7d/bench.ts` (F1) and `bun /tmp/item-stock-s7d/size.ts` (F2) → exit 0.
 
-Status: OPEN (F1 medium is open; the continuation launch applies the fix and sets PASS)
+Continuation launch (fix commit `91f9f2493`):
+
+8. RED: `bun run --cwd apps/api test:serial src/test/lib/csv.test.ts src/test/warehouse/item-stock/import/import.limits.test.ts` → exit 1 (the csv test file did not load; 7 fail, 4 pass in `import.limits.test.ts`).
+9. GREEN: `bun run --cwd apps/api test:serial src/test/warehouse/item-stock/import/ src/test/lib/csv.test.ts src/test/item/import/import.routes.test.ts` → exit 0, 292 pass, 0 fail, 17 files. The first GREEN try failed 5 tests that created two previews of one account and type; they were changed as listed in "Remediation" F2.
+10. `bun run --cwd apps/api typecheck:heap` → exit 0.
+11. `bun run --cwd apps/api check:conventions` → exit 0, `0 error, 0 warn`.
+12. `bun run --cwd apps/api check:arch` → exit 0, 80 pass, 0 fail.
+13. `git diff --stat e29d616db..HEAD -- apps/api/src/lib/item-stock-ledger.ts apps/api/src/modules/application/warehouse/item-stock/stock apps/api/prisma` and the same for `packages` → empty.
+14. Probe after the fix: `bun /tmp/item-stock-s7d/bench2.ts` → `413 path`, 5 ms, +9 MB.
+15. `git fetch origin main staging` → exit 0, then `bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD`: exit 0, output `security-quality: PASS (47 changed files, 1 security scope(s))`, with this file in the working tree. The orchestrator reruns it on the commit that holds this file (O7).
+
+Status: PASS
