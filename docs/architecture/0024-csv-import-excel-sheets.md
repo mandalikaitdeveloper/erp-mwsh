@@ -168,6 +168,13 @@ conflict). Owner of the merge: the branch that merges second into `staging`, or 
 5. `parseItemStockImportQty` keeps its scale check and calls `parseCsvNumber` for the separator
    rule. Its own messages for scale errors stay.
 6. The S7d import page adds `CsvRulesAlert` above its own header help text.
+7. Both branches use the same names (agreed with S7d 2026-12-02): `DecodeCsv(buffer): string` and
+   `DetectCsvDelimiter(text): "," | ";"` in `csv.ts`; `parseCsvNumber` and `csvNumberMessage` in
+   `packages/shared/src/lib/csv-number.ts` (text of commit `2026a8d07`).
+8. S7d has an opt-in `GetUploadedFile(..., { excelCompat })`. At the merge, drop the option: the §5
+   gate applies to every CSV upload.
+9. `parseCsvNumber` refuses a non-finite value as `invalid`; an import that needs its own cause
+   (S7d `TOO_LARGE`) checks its range in its own parser.
 
 ## Alternatives rejected
 

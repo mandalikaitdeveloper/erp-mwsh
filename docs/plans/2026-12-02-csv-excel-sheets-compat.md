@@ -136,10 +136,10 @@ No §6.3 single-writer file is touched (`app.routes.ts`, `routeTree.gen.ts`, `pe
 - Team mode: solo
 - Positions: SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N
 - QA report: `docs/qa/2026-12-02-csv-excel-sheets-compat.md` (AC1–AC17 from `## Discovery`; 8 screens change)
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track: `PENDING` (O3: `be` gets `flamboyan_csvcompat_be` and `flamboyan_csvcompat_be_test` plus one free `REDIS_DB`; `contract` and `fe` need no database)
+- Contract SHA: 2026a8d07 (T4, claude:sonnet)
+- Fork SHA (track worktrees start here): 2026a8d07
+- Base commit: 7e39c6787
+- Environment per track: contract = feature worktree, no database; be = `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/csv-compat-be`, dev DB `flamboyan_csvcompat_be`, test DB `flamboyan_csvcompat_be_test`, test Redis 6380 index 15 (dbsize 0 at O3), scoped serial runs only; fe = `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/csv-compat-fe`, no database, no API or Vite port (Vitest only)
 
 ## GitHub
 
@@ -324,3 +324,10 @@ Ready: 2026-12-02, user (solo; SA = Mikael Aditya N). Next: SA (ui requirements)
 | self-review ARC | – | claude:claude-opus-5-5 | 1c0b4c2bd → plan commit | feature-plan checklist | pass | every task has Owner, REQUIRED SKILL, Rules, Verification; AC1–AC17 and BR1–BR9 map to T4, T7–T10, T13–T14; no shared path between tracks; no §6.3 file touched; executors copied from the roster; Execution mode PENDING |
 | review-PLAN | r1 | codex:gpt-6-luna high | e018425d5 | Orca dispatch ctx_3f363dfb85a5 | REVISE, 2 medium 1 low (F1 rejected) | docs/reviews/2026-12-02-csv-compat-plan-r1.md |
 | review-PLAN | r2 | codex:gpt-6-luna high | 83a107752 | Orca dispatch ctx_ffc91c7c3542 | APPROVED, 0 open | docs/reviews/2026-12-02-csv-compat-plan-r2.md |
+| smoke | O3 | claude:sonnet (Claude 2.1.326, Orca 1.4.285) | probe branch | worker probe (transports.md §4) | pass | 2 commits, every exit 0, no file left |
+| smoke | O3 | claude:haiku (Claude 2.1.326, Orca 1.4.285) | probe branch | worker probe | pass | 2 commits, every exit 0, no file left |
+| smoke | O3 | codex:gpt-6.1-terra (Codex 0.172.0, Orca 1.4.285) | probe branch | worker probe | pass with deviation | every exit 0, no file left; 4 commit pairs instead of 1, messages not as asked: FE spec states the commit count, the orchestrator checks git log |
+| Build | T4 | claude:sonnet | 7e39c6787 → 2026a8d07 | cd packages/shared && bun test src/lib/csv-number.test.ts src/lib/sanitize-number.test.ts src/forecast/recipe/import src/inventory | RED 1 → GREEN 0 | RED 347 pass, 31 fail, 1 error; GREEN 406 pass; orchestrator rerun 406 pass |
+| Build | T4 | claude:sonnet | 2026a8d07 | bun run --cwd packages/shared gate | 0 | 2196 pass, 0 error |
+| Build | T4 | claude:sonnet | 2026a8d07 | bunx turbo run typecheck --filter=@erp/api --filter=@erp/web | 0 | 3 of 3 tasks |
+| Build | T4 | claude:sonnet | 2026a8d07 | bun run check:parity | 0 | 0 error, 0 warn |
