@@ -97,22 +97,29 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe("Draf & WO shows two sections only (bugfix 2026-11-20, duplicate WO Siap Dibeli)", () => {
-    test("the page renders Kebutuhan dari WO and Draf PO, and no WO Siap Dibeli", () => {
+describe("Kebutuhan WO and Draf are separate tabs (bugfix 2026-12-02)", () => {
+    test("an empty URL selects Kebutuhan WO: one WO card, no draft list and no PO feed", () => {
         renderList({});
-        const need = screen.getByRole("region", { name: "Kebutuhan dari WO" });
-        const drafts = screen.getByRole("region", { name: "Draf PO" });
-        expect(need.compareDocumentPosition(drafts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(screen.queryByRole("region", { name: "WO Siap Dibeli" })).toBeNull();
+        expect(screen.getByRole("tab", { name: "Kebutuhan WO" }).getAttribute("aria-selected")).toBe("true");
+        expect(screen.getByRole("region", { name: "Kebutuhan dari WO LOCAL" })).toBeDefined();
+        expect(screen.queryByLabelText("Cari Draf PO")).toBeNull();
         expect(screen.queryByText("WO Siap Dibeli")).toBeNull();
-        expect(within(need).getByRole("region", { name: "Kebutuhan dari WO LOCAL" })).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Ke Draf PO" })).toBeNull();
+        expect(feedMock).not.toHaveBeenCalled();
     });
 
-    test("Buat PO dari WO focuses the Kebutuhan dari WO section", async () => {
+    test("the Draf tab shows the draft list only, without a WO card", () => {
+        renderList({ status: "DRAFT" });
+        expect(screen.getByRole("tab", { name: "Draf" }).getAttribute("aria-selected")).toBe("true");
+        expect(feedMock.mock.calls.at(-1)?.[0]).toMatchObject({ status: "DRAFT" });
+        expect(screen.getByLabelText("Cari Draf PO")).toBeDefined();
+        expect(candidatesCardMock).not.toHaveBeenCalled();
+    });
+
+    test("lists the seven tabs in purchase flow order", () => {
         renderList({});
-        openMenu("Buat PO");
-        fireEvent.click(screen.getByRole("menuitem", { name: "Buat PO dari WO" }));
-        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("region", { name: "Kebutuhan dari WO" })));
+        const tabs = within(screen.getByRole("tablist", { name: "Status pesanan pembelian" })).getAllByRole("tab").map((tab) => tab.textContent);
+        expect(tabs).toEqual(["Kebutuhan WO", "Draf", "Menunggu Persetujuan", "Terbuka", "Selesai", "Dibatalkan", "Semua"]);
     });
 
     test("an old URL with wo_search or wo_page still opens the page, without those keys", () => {
@@ -125,35 +132,18 @@ describe("Draf & WO shows two sections only (bugfix 2026-11-20, duplicate WO Sia
                 <PurchaseOrderListPage search={search} onPatchSearch={patchSearchMock} />
             </QueryClientProvider>,
         );
-        expect(view.getByRole("region", { name: "Kebutuhan dari WO" })).toBeDefined();
+        expect(view.getByRole("region", { name: "Kebutuhan dari WO LOCAL" })).toBeDefined();
     });
 });
 
-describe("Draf & WO is the default tab (AC29)", () => {
-    test("an empty URL selects Draf & WO and loads the draft feed", () => {
-        renderList({});
-        expect(screen.getByRole("tab", { name: "Draf & WO" }).getAttribute("aria-selected")).toBe("true");
-        expect(feedMock.mock.calls.at(-1)?.[0]).toMatchObject({ status: "DRAFT" });
-    });
-
-    test("lists the six tabs in design order", () => {
-        renderList({});
-        const tabs = within(screen.getByRole("tablist", { name: "Status pesanan pembelian" })).getAllByRole("tab").map((tab) => tab.textContent);
-        expect(tabs).toEqual(["Draf & WO", "Menunggu Persetujuan", "Terbuka", "Selesai", "Dibatalkan", "Semua"]);
-    });
-});
-
-describe("Kebutuhan dari WO: WOs not yet in a draft, DRAFT and APPROVED (bugfix 2026-11-20)", () => {
+describe("Kebutuhan dari WO: one card for the active category (bugfix 2026-12-02)", () => {
     const cardCategories = () => candidatesCardMock.mock.calls.map(([props]) => (props as { category: string }).category);
 
-    test("Semua kategori shows one card per readable category, above Draf PO", () => {
+    test("without a category in the URL, the first readable category shows, never all of them", () => {
         heldPermissions.add(PERMISSIONS.purchase.importRead);
         renderList({ wo_month: 11, wo_year: 2026 });
-        expect([...new Set(cardCategories())]).toEqual(["IMPORT", "LOCAL"]);
-        const card = screen.getByRole("region", { name: "Kebutuhan dari WO LOCAL" });
-        const drafts = screen.getByRole("region", { name: "Draf PO" });
-        expect(card.compareDocumentPosition(drafts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(candidatesCardMock.mock.calls.at(-1)?.[0]).toMatchObject({ categoryLabel: "Lokal" });
+        expect([...new Set(cardCategories())]).toEqual(["IMPORT"]);
+        expect(candidatesCardMock.mock.calls.at(-1)?.[0]).toMatchObject({ categoryLabel: "Impor" });
     });
 
     test("a chosen category shows only its card", () => {
@@ -182,37 +172,44 @@ describe("Kebutuhan dari WO: WOs not yet in a draft, DRAFT and APPROVED (bugfix 
     });
 });
 
-describe("one category filter for both groups (AC30)", () => {
-    test("Semua kategori shows only when more than one category is readable, and selecting Lokal patches the category", () => {
+describe("one category at a time (AC30, bugfix 2026-12-02)", () => {
+    test("there is no Semua kategori; the switch shows only with several readable categories", () => {
         renderList({});
-        expect(screen.queryByRole("tab", { name: "Semua kategori" })).toBeNull();
+        expect(screen.queryByRole("tablist", { name: "Kategori pesanan pembelian" })).toBeNull();
         cleanup();
         heldPermissions.add(PERMISSIONS.purchase.importRead);
         renderList({});
-        expect(screen.getByRole("tab", { name: "Semua kategori" }).getAttribute("aria-selected")).toBe("true");
+        expect(screen.queryByRole("tab", { name: "Semua kategori" })).toBeNull();
+        expect(screen.getByRole("tab", { name: "Impor" }).getAttribute("aria-selected")).toBe("true");
         fireEvent.mouseDown(screen.getByRole("tab", { name: "Lokal" }));
         expect(patchSearchMock).toHaveBeenCalledWith({ category: "LOCAL" });
     });
 
-    test("the chosen category scopes the draft feed and the cards together", () => {
+    test("the chosen category scopes the draft feed", () => {
         heldPermissions.add(PERMISSIONS.purchase.importRead);
-        renderList({ category: "LOCAL" });
+        renderList({ category: "LOCAL", status: "DRAFT" });
         expect(feedMock.mock.calls.at(-1)?.[0]).toMatchObject({ status: "DRAFT", category: "LOCAL" });
-        expect([...new Set(candidatesCardMock.mock.calls.map(([props]) => (props as { category: string }).category))]).toEqual(["LOCAL"]);
+    });
+
+    test("every document tab sends the category, also without one in the URL", () => {
+        heldPermissions.add(PERMISSIONS.purchase.importRead);
+        renderList({ scope: "open" });
+        expect(feedMock.mock.calls.at(-1)?.[0]).toMatchObject({ scope: "open", category: "IMPORT" });
     });
 
     test("category tabs show only readable categories", () => {
+        heldPermissions.add(PERMISSIONS.purchase.importRead);
         renderList({ category: "LOCAL" });
         expect(screen.getByRole("tab", { name: "Lokal" })).toBeDefined();
+        expect(screen.getByRole("tab", { name: "Impor" })).toBeDefined();
         expect(screen.queryByRole("tab", { name: "Fragrance" })).toBeNull();
-        expect(screen.queryByRole("tab", { name: "Impor" })).toBeNull();
     });
 });
 
 describe("category and tab patches carry only their own keys (D)", () => {
     test("changing the category patches only the category", () => {
         heldPermissions.add(PERMISSIONS.purchase.importRead);
-        renderList({});
+        renderList({ category: "IMPORT" });
         fireEvent.mouseDown(screen.getByRole("tab", { name: "Lokal" }));
         expect(patchSearchMock).toHaveBeenCalledTimes(1);
         expect(patchSearchMock.mock.calls[0]?.[0]).toEqual({ category: "LOCAL" });
@@ -270,9 +267,10 @@ describe("tabs and legacy links (AC25, AC26)", () => {
         ["Selesai", { status: "RECEIVED", scope: undefined }],
         ["Dibatalkan", { status: "CANCELLED", scope: undefined }],
         ["Semua", { status: undefined, scope: "all" }],
-        ["Draf & WO", { status: "DRAFT", scope: undefined }],
+        ["Draf", { status: "DRAFT", scope: undefined }],
+        ["Kebutuhan WO", { status: undefined, scope: undefined }],
     ])("the %s tab patches its own status and scope", (name, patch) => {
-        renderList({ status: name === "Draf & WO" ? "PENDING_APPROVAL" : "DRAFT" });
+        renderList({ status: name === "Draf" ? "PENDING_APPROVAL" : "DRAFT" });
         fireEvent.mouseDown(screen.getByRole("tab", { name }));
         expect(patchSearchMock).toHaveBeenCalledWith(patch);
     });
@@ -281,7 +279,7 @@ describe("tabs and legacy links (AC25, AC26)", () => {
         heldPermissions.delete(PERMISSIONS.purchase.localWrite);
         renderList({ category: "LOCAL", status: "PENDING_APPROVAL" });
         expect(feedMock.mock.calls.at(-1)?.[0]).toMatchObject({ status: "PENDING_APPROVAL", category: "LOCAL" });
-        expect(screen.queryByRole("region", { name: "Kebutuhan dari WO" })).toBeNull();
+        expect(candidatesCardMock).not.toHaveBeenCalled();
         expect(screen.getByRole("cell", { name: "PO-a" })).toBeDefined();
     });
 
@@ -362,13 +360,13 @@ describe("per-item view", () => {
 
 describe("draft search state (AC29)", () => {
     test("typing in the draft search patches only `search`", async () => {
-        renderList({});
+        renderList({ status: "DRAFT" });
         fireEvent.change(screen.getByLabelText("Cari Draf PO"), { target: { value: "draf-a" } });
         await vi.waitFor(() => expect(patchSearchMock.mock.calls.map(([patch]) => Object.keys(patch).sort())).toContainEqual(["search"]), { timeout: 2000 });
     });
 
     test("the input shows its own value from the URL", () => {
-        renderList({ search: "draf-a" });
+        renderList({ status: "DRAFT", search: "draf-a" });
         expect((screen.getByLabelText("Cari Draf PO") as HTMLInputElement).value).toBe("draf-a");
     });
 });
@@ -381,18 +379,11 @@ describe("Buat PO and page shortcuts (AC19)", () => {
         expect(screen.getByRole("menuitem", { name: "Buat PO Manual" })).toBeDefined();
     });
 
-    test("Buat PO dari WO from another tab first returns to Draf & WO", async () => {
+    test("Buat PO dari WO opens the Kebutuhan WO tab", async () => {
         renderList({ status: "RECEIVED" });
         openMenu("Buat PO");
         fireEvent.click(screen.getByRole("menuitem", { name: "Buat PO dari WO" }));
-        await waitFor(() => expect(patchSearchMock).toHaveBeenCalledWith({ status: "DRAFT", scope: undefined }));
-    });
-
-    test("Ke Draf PO focuses the draft section", () => {
-        renderList({});
-        fireEvent.click(screen.getByRole("button", { name: "Ke Draf PO" }));
-        expect(document.activeElement).toBe(screen.getByRole("region", { name: "Draf PO" }));
-        expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+        await waitFor(() => expect(patchSearchMock).toHaveBeenCalledWith({ status: undefined, scope: undefined }));
     });
 
     test("the Buat PO menu needs the draft capability of a category", () => {
@@ -401,7 +392,7 @@ describe("Buat PO and page shortcuts (AC19)", () => {
         heldPermissions.delete(PERMISSIONS.purchase.localWrite);
         renderList({});
         expect(screen.queryByRole("button", { name: "Buat PO" })).toBeNull();
-        expect(screen.getByRole("button", { name: "Ke Draf PO" })).toBeDefined();
+        expect(screen.getByRole("tab", { name: "Kebutuhan WO" })).toBeDefined();
     });
 });
 
@@ -413,15 +404,24 @@ describe("opening the wizard (AC1, AC19)", () => {
         await waitFor(() => expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/new", search: { category: "LOCAL" } }));
     });
 
-    test("with several draft categories and Semua kategori, the buyer picks the category before the wizard opens", async () => {
+    test("with several draft categories, Buat PO Manual uses the active category without a question", async () => {
         for (const permission of [PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importWrite]) heldPermissions.add(permission);
         renderList({});
         openMenu("Buat PO");
         fireEvent.click(screen.getByRole("menuitem", { name: "Buat PO Manual" }));
+        await waitFor(() => expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/new", search: { category: "IMPORT" } }));
+        expect(screen.queryByRole("dialog", { name: "Pilih kategori PO" })).toBeNull();
+    });
+
+    test("an active category the user may only read asks the category, and the pick opens the wizard", async () => {
+        heldPermissions.add(PERMISSIONS.purchase.importRead);
+        renderList({ category: "IMPORT" });
+        openMenu("Buat PO");
+        fireEvent.click(screen.getByRole("menuitem", { name: "Buat PO Manual" }));
         expect(await screen.findByRole("dialog", { name: "Pilih kategori PO" })).toBeDefined();
         expect(navigateMock).not.toHaveBeenCalled();
-        fireEvent.click(screen.getByRole("button", { name: "Impor" }));
-        expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/new", search: { category: "IMPORT" } });
+        fireEvent.click(screen.getByRole("button", { name: "Lokal" }));
+        expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/new", search: { category: "LOCAL" } });
     });
 
     test("a filter on a category the user may only read does not pick another one silently", async () => {
@@ -434,8 +434,7 @@ describe("opening the wizard (AC1, AC19)", () => {
         expect(navigateMock).not.toHaveBeenCalled();
     });
 
-    test("the one draft category is used without a question when there is only one", async () => {
-        heldPermissions.add(PERMISSIONS.purchase.importRead);
+    test("the one draft category is used without a question when it is the only readable one", async () => {
         renderList({});
         openMenu("Buat PO");
         fireEvent.click(screen.getByRole("menuitem", { name: "Buat PO Manual" }));

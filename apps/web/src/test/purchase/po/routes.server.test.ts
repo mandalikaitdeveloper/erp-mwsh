@@ -30,18 +30,14 @@ describe("purchase PO server-safe redirect helper", () => {
         [FragranceCandidatesRoute, "FRAGRANCE"],
         [ImportCandidatesRoute, "IMPORT"],
         [LocalCandidatesRoute, "LOCAL"],
-    ])("redirects legacy candidate route to /purchase/po with category %s and status DRAFT (AC2)", (route, category) => {
+    ])("redirects legacy candidate route %# to the Kebutuhan WO tab of /purchase/po with category %s (AC2, bugfix 2026-12-02)", (route, category) => {
         try {
-            route.options.beforeLoad?.({ search: { search: "wo-1" } } as never);
+            route.options.beforeLoad?.({ search: { search: "wo-1", status: "DRAFT" } } as never);
             expect.fail("Expected redirect");
         } catch (error) {
             expect(isRedirect(error)).toBe(true);
-            expect(error).toMatchObject({
-                options: {
-                    to: "/purchase/po",
-                    search: { search: "wo-1", category, status: "DRAFT" },
-                },
-            });
+            expect(error).toMatchObject({ options: { to: "/purchase/po", search: { search: "wo-1", category } } });
+            expect((error as { options: { search: Record<string, unknown> } }).options.search.status).toBeUndefined();
         }
     });
 });

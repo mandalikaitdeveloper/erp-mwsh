@@ -115,6 +115,26 @@ export function requireManualDraftCategory(
     throw redirect({ to: "/purchase/po/new", search: { ...search, category: first } });
 }
 
+/**
+ * Guard of the main PO list. A category in the URL needs its read capability. Without one, go to the first readable
+ * category: the list never shows several categories at once (user decision 2026-12-02, no "Semua kategori").
+ */
+export function requirePurchaseOrderListCategory(
+    store: typeof jotaiStore,
+    search: { category?: PurchaseOrderCategoryDTO | undefined },
+): void {
+    if (!requireAnyPurchaseOrderCapability(store, "read")) return;
+    if (search.category) {
+        requirePurchaseOrderCapability(store, search.category, "read");
+        return;
+    }
+    const user = store.get(currentUserAtom);
+    if (!user) return;
+    const first = firstReadablePurchaseOrderCategory({ permissions: user.permissions ?? [], isSuperAdmin: store.get(isSuperAdminAtom) });
+    if (first === null) return;
+    throw redirect({ to: "/purchase/po", search: { ...search, category: first } });
+}
+
 /** Fail closed during auth bootstrap and never mount protected lookup children before permission checks pass. */
 export function PurchaseOrderCapabilityGuard({
     category,

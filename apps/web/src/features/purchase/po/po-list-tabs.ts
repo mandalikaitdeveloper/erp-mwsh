@@ -2,9 +2,13 @@ import type { QueryPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import type { PurchaseOrderListSearchDTO } from "./po-list.schema";
 
-/** Tabs of the main PO list in design order. UI-only: the tab is derived from the URL search, never stored. */
+/**
+ * Tabs of the main PO list in purchase flow order: WO need, draft, approval, open, done. UI-only: the tab is
+ * derived from the URL search, never stored. User decision 2026-12-02: Kebutuhan WO and Draf are separate tabs.
+ */
 export const PO_LIST_TABS = [
-    { value: "draft-wo", label: "Draf & WO" },
+    { value: "wo", label: "Kebutuhan WO" },
+    { value: "draft", label: "Draf" },
     { value: "pending", label: "Menunggu Persetujuan" },
     { value: "open", label: "Terbuka" },
     { value: "received", label: "Selesai" },
@@ -17,7 +21,7 @@ export type PurchaseOrderOpenStatus = "ORDERED" | "PARTIALLY_RECEIVED";
 
 type TabSearch = Pick<QueryPurchaseOrderDTO, "status" | "scope">;
 
-/** Which tab a URL opens. Old `status` and `scope` links land on their matching tab; the default is Draf & WO. */
+/** Which tab a URL opens. Old `status` and `scope` links land on their matching tab; the default is Kebutuhan WO. */
 export function purchaseOrderListTab({ status, scope }: TabSearch): PurchaseOrderListTab {
     if (scope === "all") return "all";
     if (scope === "open" || scope === "lifecycle") return "open";
@@ -25,13 +29,15 @@ export function purchaseOrderListTab({ status, scope }: TabSearch): PurchaseOrde
     if (status === "ORDERED" || status === "PARTIALLY_RECEIVED") return "open";
     if (status === "RECEIVED") return "received";
     if (status === "CANCELLED") return "cancelled";
-    return "draft-wo";
+    if (status === "DRAFT" || scope === "draft") return "draft";
+    return "wo";
 }
 
-/** Document query of a tab (api.md → Status mapping). */
+/** Document query of a tab (api.md → Status mapping). Kebutuhan WO lists WOs, not PO documents, so it has no key. */
 export function purchaseOrderTabQuery(tab: PurchaseOrderListTab): TabSearch {
     switch (tab) {
-        case "draft-wo": return { status: "DRAFT" };
+        case "wo": return {};
+        case "draft": return { status: "DRAFT" };
         case "pending": return { status: "PENDING_APPROVAL" };
         case "open": return { scope: "open" };
         case "received": return { status: "RECEIVED" };
@@ -68,7 +74,7 @@ export function purchaseOrderFeedQuery(search: PurchaseOrderListSearchDTO): Omit
 }
 
 /**
- * The period of the "Kebutuhan dari WO" cards. Without a full URL period it is the ERP business month
+ * The period of the "Kebutuhan dari WO" card. Without a full URL period it is the ERP business month
  * (Asia/Jakarta), the same month the API picks when the query has none.
  */
 export function workOrderPeriod(search: PurchaseOrderListSearchDTO, now: Date = new Date()): { month: number; year: number } {

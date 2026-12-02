@@ -149,7 +149,7 @@ export function RmCandidatesList({
                     ) : candidates.length === 0 ? (
                         <div className="flex flex-col items-center gap-2 py-6 text-center">
                             <PackageSearch className="h-8 w-8 text-muted-foreground" aria-hidden />
-                            <p className="text-sm text-muted-foreground">Tidak ada bahan baku yang perlu dipesan bulan ini.</p>
+                            <p className="text-sm text-muted-foreground">Tidak ada bahan baku yang perlu dipesan pada periode ini.</p>
                         </div>
                     ) : (
                         <div className="flex flex-col gap-3">
