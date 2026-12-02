@@ -2,7 +2,7 @@ Scope: apps/api (warehouse/stock-opname count template and preview)
 Skill: backend-security-review
 Findings: none
 Remediation: none needed
-Re-review: API tests passed (187 tests, 598 expectations) and API+web typecheck passed. `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` passed at `d4e0c057c`: `security-quality: PASS (13 changed files, 2 security scope(s))`; rerun after this evidence update.
+Re-review: After the QA and CODE records were committed, the committed-diff scan at `3eee98195` returned `security-quality: PASS (16 changed files, 2 security scope(s))`.
 Status: PASS
 
 ## Security Review — Stock Opname SKU CSV
