@@ -204,6 +204,19 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
         await waitFor(() => expect(close).toHaveBeenCalledWith(false));
     });
 
+    test("a readable rejected resend stays uncertain and displays its message", async () => {
+        amendMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")))
+            .mockRejectedValueOnce(new ApiClientError(429, "Terlalu banyak permintaan", { code: "TOO_MANY_REQUESTS" }));
+        render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
+        fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Ubah tanggal" } });
+        pickDay("2026-10-31");
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        expect(await screen.findByText("Terlalu banyak permintaan")).toBeDefined();
+        expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeDefined();
+    });
+
     test("a remounted sheet restores the pending form and blocks resend after access is denied", async () => {
         amendMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")))
             .mockRejectedValueOnce(new ApiClientError(403, "Akses ditolak", { code: "FORBIDDEN" }));

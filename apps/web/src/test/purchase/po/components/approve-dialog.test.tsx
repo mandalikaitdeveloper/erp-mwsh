@@ -62,6 +62,18 @@ describe("ApproveDialog", () => {
         expect(approveMock.mock.calls[0]?.[1]).toEqual(approveMock.mock.calls[1]?.[1]);
         await waitFor(() => expect(close).toHaveBeenCalledWith(false));
     });
+    test("a readable rejected resend stays uncertain and displays its message", async () => {
+        previewMock.mockResolvedValue(preview);
+        approveMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")))
+            .mockRejectedValueOnce(new ApiClientError(429, "Terlalu banyak permintaan", { code: "TOO_MANY_REQUESTS" }));
+        render(<ApproveDialog open onOpenChange={vi.fn()} po={pending} />, { wrapper });
+        await waitFor(() => expect(screen.getByRole("button", { name: "Setujui" }).hasAttribute("disabled")).toBe(false));
+        fireEvent.click(screen.getByRole("button", { name: "Setujui" }));
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        expect(await screen.findByText("Terlalu banyak permintaan")).toBeDefined();
+        expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeDefined();
+    });
     test("a confirmed approval reports success even when the detail refresh fails", async () => {
         previewMock.mockResolvedValue(preview);
         approveMock.mockResolvedValueOnce({ ...pending, status: "ORDERED", po_number: "POL20261201001" });

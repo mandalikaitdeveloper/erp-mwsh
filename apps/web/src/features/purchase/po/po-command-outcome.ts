@@ -4,7 +4,7 @@ import { classifyMutationOutcome } from "@/lib/mutation-outcome";
 export function poOutcomeDescription(reloadError: unknown, error: unknown): string {
     if (reloadError instanceof Error) return reloadError.message;
     if (error instanceof ApiOutcomeUnknownError && error.reason === "identity") return "Sesi berubah. Muat ulang halaman.";
-    if (error instanceof ApiClientError && classifyMutationOutcome(error) !== "uncertain") return error.message;
+    if (error instanceof ApiClientError && ([401, 403, 404].includes(error.status) || classifyMutationOutcome(error) !== "uncertain")) return error.message;
     return "Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali.";
 }
 
