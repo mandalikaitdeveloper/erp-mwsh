@@ -165,6 +165,19 @@ describe("ResponseItemStockImportPreviewSchema (AC71, AC88)", () => {
     const first = previewRows.map((row, index) => (index === 0 ? { ...row, row_number: 1 } : row));
     expect(ResponseItemStockImportPreviewSchema.safeParse(preview({ rows: first })).success).toBe(false);
   });
+  test("row_number is a physical line: blank lines allow lines above 10,001 (I8)", () => {
+    const withLine = (row_number: number): unknown[] => previewRows.map((row, index) => (index === 0 ? { ...row, row_number } : row));
+    const statusWithLine = (row_number: number): Record<string, unknown> =>
+      status({ rows: [{ row_number, sku: "A", result: "SKIPPED", message: "x" }, { row_number: 5, sku: "B", result: "FAILED", message: "y" }] });
+    for (const line of [10_500, 5_000_000]) {
+      expect(ResponseItemStockImportPreviewSchema.safeParse(preview({ rows: withLine(line) })).success).toBe(true);
+      expect(ResponseItemStockImportStatusSchema.safeParse(statusWithLine(line)).success).toBe(true);
+    }
+    for (const line of [1, 0, 2.5, ITEM_STOCK_IMPORT_MAX_BYTES + 1]) {
+      expect(ResponseItemStockImportPreviewSchema.safeParse(preview({ rows: withLine(line) })).success).toBe(false);
+      expect(ResponseItemStockImportStatusSchema.safeParse(statusWithLine(line)).success).toBe(false);
+    }
+  });
   test("rows hold at most 10,000 data rows", () => {
     const rows = Array.from({ length: ITEM_STOCK_IMPORT_MAX_ROWS + 1 }, (_, index) => ({
       row_number: index + 2, sku: `S-${index}`, qty: null, result: "SKIPPED", message: null,

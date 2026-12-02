@@ -8,6 +8,9 @@ import { z } from "zod";
 export const ITEM_STOCK_IMPORT_MAX_BYTES = 5 * 1024 * 1024;
 export const ITEM_STOCK_IMPORT_MAX_ROWS = 10_000;
 export const ITEM_STOCK_IMPORT_TEMPLATE_MAX_ROWS = 10_000;
+// `row_number` is the physical line of the file. Blank lines are skipped, so it can pass the data row limit.
+// The worst case is one byte per line, so the body size bounds the line number (I8).
+export const ITEM_STOCK_IMPORT_MAX_LINE_NUMBER = ITEM_STOCK_IMPORT_MAX_BYTES;
 export const ITEM_STOCK_IMPORT_HEADERS = { sku: "SKU", qty: "QTY" } as const;
 export const ITEM_STOCK_IMPORT_STATE = ["QUEUED", "RUNNING", "DONE", "FAILED"] as const;
 export const ITEM_STOCK_IMPORT_PREVIEW_ROW_RESULT = ["VALID", "SKIPPED", "ERROR"] as const;
@@ -55,7 +58,7 @@ export function checkItemStockImportHeaders(headers: readonly string[]): ItemSto
 
 const importId = z.guid("Import ID tidak valid");
 const count = z.number().int().min(0);
-const rowNumber = z.number().int().min(2);
+const rowNumber = z.number().int().min(2).max(ITEM_STOCK_IMPORT_MAX_LINE_NUMBER);
 
 // Form field next to the multipart `file`. The type comes from the route (`/fg` or `/rm`); no month or date exists.
 export const RequestPreviewItemStockImportSchema = z.object({
@@ -77,7 +80,7 @@ export const ResponseEnqueueItemStockImportSchema = z.object({
 export type ResponseEnqueueItemStockImportDTO = z.infer<typeof ResponseEnqueueItemStockImportSchema>;
 
 export const ResponseItemStockImportPreviewRowSchema = z.object({
-  row_number: rowNumber.max(ITEM_STOCK_IMPORT_MAX_ROWS + 1),
+  row_number: rowNumber,
   sku: z.string(),
   // A number, or null when the cell is empty or not a number.
   qty: z.number().finite().nullable(),
@@ -108,7 +111,7 @@ export const ResponseItemStockImportPreviewSchema = z.object({
 export type ResponseItemStockImportPreviewDTO = z.infer<typeof ResponseItemStockImportPreviewSchema>;
 
 export const ResponseItemStockImportStatusRowSchema = z.object({
-  row_number: rowNumber.max(ITEM_STOCK_IMPORT_MAX_ROWS + 1),
+  row_number: rowNumber,
   sku: z.string(),
   result: z.enum(ITEM_STOCK_IMPORT_STATUS_ROW_RESULT),
   message: z.string().min(1),
