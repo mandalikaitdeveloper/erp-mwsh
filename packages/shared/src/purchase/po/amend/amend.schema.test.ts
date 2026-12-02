@@ -183,3 +183,66 @@ describe("PO date and PO number amend fields (T4: BR2, BR3, BR10, BR14)", () => 
     expect(RequestPurchaseOrderAmendSchema.safeParse(base).error?.issues[0]?.message).toBe("Minimal satu perubahan wajib diisi");
   });
 });
+
+// po-number-format T4 (additive, L212): po_number stays until T16 removes it (L246).
+describe("po_number_change and idempotency_key (T4: BR12, BR13, BR17, AC29, AC30)", () => {
+  const key = "7b3f2a4e-1c5d-4e8f-9a0b-2c3d4e5f6a7b";
+
+  test("counts po_number_change as a change", () => {
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, po_number_change: { mode: "AUTOMATIC" } }).success).toBe(true);
+  });
+
+  test("accepts a manual sequence with a new PO date and an idempotency key", () => {
+    const parsed = RequestPurchaseOrderAmendSchema.safeParse({
+      ...base,
+      po_date: "2026-11-27",
+      po_number_change: { mode: "MANUAL", sequence: "030" },
+      idempotency_key: key,
+    });
+
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) throw new Error("Expected the amend to parse");
+    expect(parsed.data.po_number_change).toEqual({ mode: "MANUAL", sequence: "030" });
+    expect(parsed.data.idempotency_key).toBe(key);
+  });
+
+  test("AC29: refuses a MANUAL sequence 000 or 0050 on po_number_change.sequence", () => {
+    for (const sequence of ["000", "0050"]) {
+      const parsed = RequestPurchaseOrderAmendSchema.safeParse({ ...base, po_number_change: { mode: "MANUAL", sequence } });
+
+      expect(parsed.success).toBe(false);
+      expect(parsed.error?.issues).toEqual([
+        expect.objectContaining({ path: ["po_number_change", "sequence"], message: "Urutan nomor PO: 3 digit, 001–999" }),
+      ]);
+    }
+  });
+
+  test("AC30: refuses an extra field in mode AUTOMATIC or MANUAL on po_number_change", () => {
+    for (const po_number_change of [
+      { mode: "AUTOMATIC", prefix: "POL" },
+      { mode: "AUTOMATIC", po_number: "POL20261126001" },
+      { mode: "MANUAL", sequence: "030", prefix: "POL" },
+      { mode: "MANUAL", sequence: "030", po_number: "POL20261126030" },
+    ]) {
+      const parsed = RequestPurchaseOrderAmendSchema.safeParse({ ...base, po_number_change });
+
+      expect(parsed.success).toBe(false);
+      expect(parsed.error?.issues).toEqual([expect.objectContaining({ code: "unrecognized_keys", path: ["po_number_change"] })]);
+    }
+  });
+
+  test("refuses an unknown mode under po_number_change", () => {
+    const parsed = RequestPurchaseOrderAmendSchema.safeParse({ ...base, po_number_change: { mode: "NEXT" } });
+
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues).toEqual([expect.objectContaining({ code: "invalid_union", path: ["po_number_change", "mode"] })]);
+  });
+
+  test("idempotency_key is an optional UUID and is not a change by itself", () => {
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, po_date: "2026-11-27" }).success).toBe(true);
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, po_date: "2026-11-27", idempotency_key: "not-a-uuid" }).error?.issues)
+      .toEqual([expect.objectContaining({ path: ["idempotency_key"] })]);
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, idempotency_key: key }).error?.issues[0]?.message)
+      .toBe("Minimal satu perubahan wajib diisi");
+  });
+});
