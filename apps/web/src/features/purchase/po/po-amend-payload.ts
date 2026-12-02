@@ -35,13 +35,12 @@ const termKey = (terms: AmendSnapshot["terms"]): string =>
 export function buildPurchaseOrderAmendPayload(input: {
     expectedVersion: number;
     reason: string;
-    idempotencyKey?: string;
     initial: AmendSnapshot;
     current: AmendSnapshot;
     totalChanged?: boolean;
-}): RequestPurchaseOrderAmendDTO {
+}): Omit<RequestPurchaseOrderAmendDTO, "idempotency_key"> {
     const { initial, current } = input;
-    const payload: RequestPurchaseOrderAmendDTO = { expected_version: input.expectedVersion, reason: input.reason.trim(), ...(input.idempotencyKey ? { idempotency_key: input.idempotencyKey } : {}) };
+    const payload: Omit<RequestPurchaseOrderAmendDTO, "idempotency_key"> = { expected_version: input.expectedVersion, reason: input.reason.trim() };
     if (initial.expectedDeliveryDate !== current.expectedDeliveryDate) {
         payload.expected_delivery_date = current.expectedDeliveryDate === "" ? null : current.expectedDeliveryDate;
     }
@@ -88,7 +87,7 @@ export function buildPurchaseOrderAmendPayload(input: {
     const touched = ["expected_delivery_date", "po_date", "po_number_change", "currency", "exchange_rate", "items", "charges", "payment_terms", "no_additional_charges", "vat_exempt"].some((key) => key in payload);
     if (!touched) throw new Error("Tidak ada perubahan pada PO");
     // Validate the wire body but return the input form so dates stay YYYY-MM-DD strings.
-    RequestPurchaseOrderAmendSchema.parse(payload);
+    RequestPurchaseOrderAmendSchema.parse({ ...payload, idempotency_key: "00000000-0000-4000-8000-000000000000" });
     return payload;
 }
 

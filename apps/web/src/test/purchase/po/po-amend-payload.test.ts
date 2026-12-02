@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+import { RequestPurchaseOrderAmendSchema } from "@erp/shared/purchase/po/amend/amend.schema";
 import { buildPurchaseOrderAmendPayload, type AmendSnapshot } from "@/features/purchase/po/po-amend-payload";
 
 const initial: AmendSnapshot = {
@@ -11,6 +13,20 @@ const build = (current: Partial<AmendSnapshot>) =>
     buildPurchaseOrderAmendPayload({ expectedVersion: 4, reason: "  Revisi  ", initial, current: { ...initial, ...current } });
 
 describe("buildPurchaseOrderAmendPayload", () => {
+    it("builds a keyless body that accepts a key under the required-key contract", () => {
+        const key = "8b3c1d2e-0f6a-4b7c-9d8e-1a2b3c4d5e6f";
+        const input = { expectedVersion: 4, reason: "Revisi", idempotencyKey: key, initial, current: { ...initial, expectedDeliveryDate: "2026-11-05" } };
+        const parse = vi.spyOn(RequestPurchaseOrderAmendSchema, "parse");
+        const body = buildPurchaseOrderAmendPayload(input);
+        expect(body).not.toHaveProperty("idempotency_key");
+        expect(parse).toHaveBeenCalledWith(expect.objectContaining({ idempotency_key: expect.any(String) }));
+        parse.mockRestore();
+        const { po_number: _oldNumber, ...shape } = RequestPurchaseOrderAmendSchema.shape;
+        const requiredKeySchema = z.strictObject({ ...shape, idempotency_key: z.string().uuid() });
+        expect(requiredKeySchema.safeParse({ ...body, idempotency_key: key }).success).toBe(true);
+        expect(requiredKeySchema.safeParse(body).success).toBe(false);
+        expect(requiredKeySchema.safeParse({ ...body, idempotency_key: key, po_number: "legacy" }).success).toBe(false);
+    });
     it("sends only ETA when only ETA changed", () => {
         expect(build({ expectedDeliveryDate: "2026-11-05" })).toEqual({ expected_version: 4, reason: "Revisi", expected_delivery_date: "2026-11-05" });
     });

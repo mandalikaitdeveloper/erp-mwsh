@@ -23,7 +23,7 @@ describe("amend payload flags (AC45)", () => {
 
     it("sends the attempt key with a flags-only change", () => {
         const current = { ...initial, flags: { noAdditionalCharges: true, vatExempt: false } };
-        expect(buildPurchaseOrderAmendPayload({ expectedVersion: 4, reason: "Revisi", idempotencyKey: KEY, initial, current }))
+        expect({ ...buildPurchaseOrderAmendPayload({ expectedVersion: 4, reason: "Revisi", initial, current }), idempotency_key: KEY })
             .toEqual({ expected_version: 4, reason: "Revisi", idempotency_key: KEY, no_additional_charges: true });
     });
 
