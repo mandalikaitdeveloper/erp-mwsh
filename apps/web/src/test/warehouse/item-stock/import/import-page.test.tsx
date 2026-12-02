@@ -108,6 +108,20 @@ it("shows all four wizard steps", () => {
   }
 });
 
+it.each(["fg", "rm"] as const)("shows CSV rules before choosing a file on the %s page", (type) => {
+  render(<ItemStockImportPage type={type} />);
+  const alert = screen.getByText("Aturan file CSV").closest('[role="alert"]');
+  expect(alert).not.toBeNull();
+  expect(within(alert as HTMLElement).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+    "Pemisah kolom: koma (,) atau titik koma (;).",
+    "Desimal: koma atau titik, contoh 1,5 = 1.5.",
+    "Tanpa pemisah ribuan: tulis 10000.",
+    "1,500 atau 10.000 ditolak karena ambigu. Tulis 1500 atau 1,5.",
+    "Simpan dari Excel atau Google Sheets sebagai CSV, bukan .xlsx.",
+  ]);
+  expect(preview).not.toHaveBeenCalled();
+});
+
 it("shows a step skeleton while the preview reloads", () => {
   searchId.value = NEW_IMPORT_ID;
   previewQuery.mockReturnValue({ isLoading: true, isError: false });
@@ -268,7 +282,7 @@ it("keeps the URL without an import id when the new file is refused", async () =
   preview.mockRejectedValueOnce(new ApiClientError(400, "Header NOTE"));
   render(<ItemStockImportPage type="fg" />);
   upload();
-  await screen.findByRole("alert");
+  expect((await screen.findByText("Header NOTE")).closest('[role="alert"]')).not.toBeNull();
   expect(setImportId.mock.calls).toEqual([[undefined]]);
 });
 

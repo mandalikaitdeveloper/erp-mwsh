@@ -1,7 +1,7 @@
 # Frontend security evidence — item stock opening import
 
 Skill: frontend-security-review
-Scope: apps/web/src/features/warehouse/item-stock, apps/web/src/app/(application)/warehouse/item-stock; diff e29d616db..2a6f84f2f
+Scope: apps/web/src/features/warehouse/item-stock, apps/web/src/app/(application)/warehouse/item-stock, apps/web/src/components/import/csv-rules-alert.tsx; diff e29d616db..2a6f84f2f and T32 325d9839f..HEAD
 Findings: none.
 Remediation: not needed.
 Re-review: Reviewed the changed routes, components, hooks, services, shared authentication, and documented API contract. UI tests: 5 files and 39 tests passed; exit 0. Typecheck: exit 0. The orchestrator runs the committed-ref security scan after integration.
@@ -34,5 +34,6 @@ The search schema validates `import_id` as a UUID. The URL contains no personal 
 
 The CSV rules contain static React text. They add no HTML injection or request.
 The XLSX refusal uses the existing 4xx server-message path. Server upload checks await merge.
+T32 UI tests passed (65 tests, exit 0). The web gate and typecheck passed (exit 0).
 
 Status: PASS

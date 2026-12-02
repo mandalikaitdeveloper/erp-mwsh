@@ -36,7 +36,12 @@ it("shows the format help and the template action", () => {
     'Di file berkoma, tulis desimal koma pakai tanda kutip: "2,5".',
   ];
   for (const line of helpLines) expect(screen.getByText(line)).toBeTruthy();
-  expect(screen.getByText("Aturan file CSV").compareDocumentPosition(screen.getByRole("combobox")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.queryByText(/Kolom QTY:/i)).toBeNull();
+  const rulesTitle = screen.getByText("Aturan file CSV");
+  const warehouseSelect = screen.getByRole("combobox");
+  expect(rulesTitle.compareDocumentPosition(warehouseSelect) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(warehouseSelect.compareDocumentPosition(screen.getByText(helpLines[0])) &
+    Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   fireEvent.click(screen.getByText("Unduh Template"));
   expect(onTemplate).toHaveBeenCalledOnce();
 });
