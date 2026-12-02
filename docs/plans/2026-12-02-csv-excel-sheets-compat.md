@@ -259,10 +259,10 @@ stock opname count onto the same rules, and add one shared note to the import sc
 | AC11 | BR8 | Given an RM row with PRICE `10.000`, when the user uploads it, then the row is invalid with a message that names `10000` and `10`. |
 | AC11b | BR8 | Given an RM issuance row with QTY `1,500`, when the user uploads it, then the row is invalid as ambiguous. |
 | AC11c | BR4 | Given an RM issuance row with QTY `1000,500`, when the user uploads it, then QTY is 1000.5. |
-| AC12b | BR5 | Given an RM row with MOQ `1 000`, when the user uploads it, then the row is invalid with a message that names BR4. |
+| AC12b | BR5 | Given an RM row with MOQ `1 000`, when the user uploads it, then the row is invalid with a message that states the BR4 rule (the invalid message of ADR 0024 §6). |
 | AC12c | BR4 | Given an RM issuance row with QTY ` 2,5 ` (spaces around), when the user uploads it, then QTY is 2.5. |
 | AC17 | BR9 | Given an `.xlsx` file renamed to `stock.csv`, when the user uploads it to any import, then the server answers 400 "File Excel (.xlsx) tidak didukung. Simpan sebagai CSV." |
-| AC12 | BR5 | Given an RM issuance row with QTY `1.500,25`, when the user uploads it, then the row is invalid with a message that names BR4. |
+| AC12 | BR5 | Given an RM issuance row with QTY `1.500,25`, when the user uploads it, then the row is invalid with a message that states the BR4 rule (the invalid message of ADR 0024 §6). |
 | AC13 | BR4 | Given a stock opname count row with counted_qty `2,5` for an RM item, when the user uploads it, then the counted quantity is 2.5. |
 | AC14 | BR4 | Given an FG recipe row with QUANTITY `0,125`, when the user uploads it, then the quantity is 0.125. |
 | AC15 | BR6 | Given any of the 8 import screens, when the user opens the upload step, then the info Alert "Aturan file CSV" is visible before a file is chosen. |
@@ -343,3 +343,4 @@ Ready: 2026-12-02, user (solo; SA = Mikael Aditya N). Next: SA (ui requirements)
 | Build | T9 | claude:haiku | f607634f2 → 1dc4dc6ea | bun run --cwd apps/api test src/test/forecast/recipe/import src/test/warehouse/stock-opname | RED 1 → GREEN 0 | RED 5 fail; GREEN 213 pass; typecheck:heap 0; conventions 0; orchestrator rerun 213 pass |
 | Fix | T13 follow-up | codex:gpt-6.1-terra | afe0eafac → 226166d92 | test:ui components/import + suppliers/import; web gate | 0 | info tokens on the Alert; one file |
 | review-CODE fe | r2 | claude:claude-opus-5-5 | 226166d92 | read-only delta review; shasum vs S7d 48c4bcda6 (indent doubled) | APPROVED, 0 open | docs/reviews/2026-12-02-csv-compat-code-fe-r2.md |
+| Build | T10 | claude:haiku | 1dc4dc6ea → 47683d2d4 | bun run --cwd apps/api test src/test/inventory src/test/suppliers src/test/forecast/recipe/import src/test/warehouse/stock-opname src/test/lib | 0 | 2068 pass; 14 new route cases, each proven by break → fail → restore (M1 delimiter 9 fail, M2 separators 8 fail, M3 column count AC16 fail, M4 ZIP AC17 fail); no existing test changed; typecheck:heap 0; conventions 0. AC12/AC12b wording clarified (option a) |
