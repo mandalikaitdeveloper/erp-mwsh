@@ -1,19 +1,26 @@
 import { describe, expect, test } from "bun:test";
 
 // AC2, AC3: the PO draft lock timeout comes from configuration. env.ts validates when it is imported,
-// so each case starts a child bun process; the child runs from apps/api and loads .env.test (L171).
+// so each case starts a child bun process from apps/api (L171). CODE be r1 BA-1: the child runs with
+// --no-env-file, so a variable that a case deletes cannot load back from apps/api/.env; it gets the
+// environment of this test run, plus safe values for the other required variables when they are absent.
 const ENV_PATH = new URL("../../config/env.ts", import.meta.url).pathname;
 const SCRIPT = (name: string) => `const { env } = await import(${JSON.stringify(ENV_PATH)}); console.log("MS=" + env.${name});`;
 const API_DIR = new URL("../../../", import.meta.url).pathname;
+const SAFE_REQUIRED: Record<string, string> = {
+    DATABASE_URL: "postgresql://env-test@127.0.0.1:5432/env_test",
+    PASETO_LOCAL_KEY: "0".repeat(64),
+};
 
 async function importEnv(
     value: string | undefined,
     name = "PO_DRAFT_LOCK_TIMEOUT_MS",
 ): Promise<{ exitCode: number; stdout: string; stderr: string }> {
     const childEnv: Record<string, string | undefined> = { ...process.env, NODE_ENV: "test" };
+    for (const [key, fallback] of Object.entries(SAFE_REQUIRED)) childEnv[key] ??= fallback;
     if (value === undefined) delete childEnv[name];
     else childEnv[name] = value;
-    const child = Bun.spawn([process.execPath, "-e", SCRIPT(name)], { cwd: API_DIR, env: childEnv, stdout: "pipe", stderr: "pipe" });
+    const child = Bun.spawn([process.execPath, "--no-env-file", "-e", SCRIPT(name)], { cwd: API_DIR, env: childEnv, stdout: "pipe", stderr: "pipe" });
     const [stdout, stderr] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
     return { exitCode: await child.exited, stdout, stderr };
 }
