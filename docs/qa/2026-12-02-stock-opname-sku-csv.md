@@ -3,7 +3,8 @@
 - Branch: `bugfix/stock-opname-csv`
 - Implementation: `2a37876f2`, `b8a65e7da`
 - Plan: [Stock Opname SKU CSV](../plans/2026-12-02-stock-opname-sku-csv.md)
-- Result: CODE review approved. Local browser QA passed through preview. User sign-off pending.
+- Result: PASS. CODE review approved. Local browser QA passed through preview.
+- Black box sign-off: approved by the user on 2026-12-02.
 
 ## Black box
 
@@ -11,7 +12,7 @@
 |---|---|---|---|
 | BB1 | AC1 | Download an FG template and preview a filled SKU row. | Automated route and service checks passed. |
 | BB2 | AC2 | Download an RM template and preview a two-decimal count. | Automated RM round trip passed, including a decimal comma. |
-| BB3 | AC3 | Omit RM without a barcode from the template. Enter its count on the Stock Opname screen. | Automated template check passed. Manual screen confirmation is pending. |
+| BB3 | AC3 | Omit RM without a barcode from the template. Enter its count on the Stock Opname screen. | Automated template check passed. Orca Browser confirmed the item accepts a manual draft. |
 | BB4 | AC4 | Preview legacy four- and five-column files. | Automated parser and service checks passed. |
 | BB5 | AC5 | Preview a valid SKU with an unknown SKU. | Automated preview checks passed. Preview writes nothing. |
 | BB6 | AC6 | Preview the legacy header with the literal `ï»¿` prefix. | Automated parser regression passed. Local parsing of the production attachment read 451 rows. Three filled counts passed format checks. |
