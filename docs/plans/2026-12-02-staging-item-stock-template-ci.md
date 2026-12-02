@@ -54,3 +54,4 @@ Keep both boundary assertions. No application behavior changes.
 | Discovery | T1 | Codex | b720f1542 | Scratch test with a pre-existing live FG | 1 | 10,001 live rows. The 10,000-row test returns `IMPORT_TEMPLATE_TOO_LARGE`. |
 | Preflight | T1 | Codex | b720f1542 | Scoped template and route suites | 0 | `flamboyan_backmerge_686_test`, Redis 6391/DB1; 74 pass, 0 fail. |
 | Execute | T1 | Codex | b720f1542 → aacea2061 | Scoped template and route suites | 0 | 74 pass, 0 fail, 161 expectations; includes unrelated FG outside fixture cleanup prefixes. |
+| Review | CODE r1 | Claude Sonnet Low | aacea2061 | Read-only diff review | 0 | [Approved](../reviews/2026-12-02-staging-item-stock-template-ci-code-r1.md). |
