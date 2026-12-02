@@ -54,7 +54,8 @@ async function cleanup(): Promise<void> {
     await prisma.rawMaterial.deleteMany({ where: { id: { startsWith: PREFIX } } });
     await prisma.supplier.deleteMany({ where: { code: { startsWith: CODE } } });
     await prisma.warehouse.deleteMany({ where: { slug: `${PREFIX}wh` } });
-    await prisma.loggingActivity.deleteMany({ where: { email: EDITOR } });
+    // CODE be r1 BC-2: the amend logs under the audit identity of the actor (ACTOR), not the actor email argument.
+    await prisma.loggingActivity.deleteMany({ where: { email: { in: [ACTOR, EDITOR] } } });
     await prisma.purchaseOrderNumberSequence.deleteMany({ where: { prefix: { in: ["POL", "FOM"] }, period_key: { in: ["20261201", "20261205", "2026"] } } });
 }
 
