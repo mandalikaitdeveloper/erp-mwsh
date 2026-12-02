@@ -79,6 +79,10 @@ apps/api test ...): 789 pass, 0 fail, exit 0. NODE_OPTIONS=--max-old-space-size=
 exit 0. bun run --cwd apps/api check:conventions: 0 error, 0 warn, exit 0. bun run --cwd apps/api check:arch: 74 pass,
 exit 0. bun run check:security -- --base 950ab91f8 --head HEAD on 487b93dc2 (this file committed): exit 0,
 `security-quality: PASS (48 changed files, 1 security scope(s))`.
+CODE be r1 BC-1 (integrity, D12, BR9-BR12, BR15): the amend now reads `po_date` and `expected_delivery_date` as their
+UTC day (`amend.service.ts:27-31`, `:128`, `:342`), so a timestamp on the stored day no longer renumbers the PO, rejects
+AUTOMATIC, or triggers the change block; tests amend.number.test.ts `BC-1` (5 cases, red before the fix). Approve and
+submit read no request date; they use the locked `po_date`.
 
 ### Checks (task T9 list)
 

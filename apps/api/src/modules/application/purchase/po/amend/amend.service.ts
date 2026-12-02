@@ -24,7 +24,11 @@ export type AmendPurchaseOrderResult = { data: ResponsePurchaseOrderDTO; activit
 
 const CHOICE_LABELS = { no_additional_charges: "Tanpa biaya tambahan", vat_exempt: "Non-PPN" } as const;
 const iso = (value: Date | null): string | null => value?.toISOString() ?? null;
-const sameDay = (left: Date | null, right: Date | null): boolean => (left?.getTime() ?? null) === (right?.getTime() ?? null);
+// CODE be r1 BC-1: `zDate` accepts a timestamp, and `@db.Date` stores its UTC day. A request date is read as that
+// day, so a timestamp on the stored day is the same date; the number and the series period come from the day.
+const utcDay = (value: Date): Date => new Date(Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate()));
+const sameDay = (left: Date | null, right: Date | null): boolean =>
+    (left === null ? null : utcDay(left).getTime()) === (right === null ? null : utcDay(right).getTime());
 // N4 (L212, L246): until T16 removes the root field from the request schema, the service refuses it.
 const ROOT_PO_NUMBER_MESSAGE = "Nomor PO dibuat oleh sistem; gunakan po_number_change";
 const numberChangeError = (message: string): ValidationError => new ValidationError(message, [{ path: ["po_number_change"], message }]);
@@ -121,7 +125,7 @@ export const amendPurchaseOrder = async (
 
         const items = await lockPurchaseOrderItems(tx, po.id);
         // flow.md step 5 (BR15, BR2, BR3): the change block, AUTOMATIC without a date change, and the date rule.
-        const requestedPoDate = body.po_date === undefined ? null : new Date(body.po_date);
+        const requestedPoDate = body.po_date === undefined ? null : utcDay(new Date(body.po_date));
         const poDateChanged = requestedPoDate !== null && !sameDay(po.po_date, requestedPoDate);
         const nextPoDate = poDateChanged && requestedPoDate !== null ? requestedPoDate : po.po_date;
         if (poDateChanged || numberChange !== undefined) {
@@ -335,7 +339,7 @@ export const amendPurchaseOrder = async (
             && (resolvedTerms.length !== existingTerms.length || resolvedTerms.some((term) => !isUnchangedTerm(term)));
 
         const nextEta = body.expected_delivery_date === undefined ? po.expected_delivery_date
-            : body.expected_delivery_date === null ? null : new Date(body.expected_delivery_date);
+            : body.expected_delivery_date === null ? null : utcDay(new Date(body.expected_delivery_date));
         const etaChanged = !sameDay(po.expected_delivery_date, nextEta);
 
         // flow.md step 7 (D14, AB10): the number step takes the sequence row, the last row lock of the amend.

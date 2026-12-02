@@ -498,6 +498,65 @@ describe("amendPurchaseOrder — number step (BR9, BR10, BR12–BR14)", () => {
     });
 });
 
+// CODE be r1 BC-1: `zDate` accepts a timestamp, and `@db.Date` stores the UTC day. A timestamp on the stored
+// UTC day is the same date: no renumber (BR9, BR10, BR11), AUTOMATIC stays allowed (BR12), no change block (BR15).
+describe("amendPurchaseOrder — a timestamp on the stored UTC day is the same date (BC-1)", () => {
+    test("BC-1, BR9, BR11: a local PO keeps its number for a same-day timestamp in UTC or with an offset", async () => {
+        const po = await numberedPo("LOCAL", "POL20261203001", "2026-12-03");
+
+        const first = await amend(po.slug, { expected_version: po.version, reason: "Jadwal kirim", po_date: "2026-12-03T10:30:00.000Z", expected_delivery_date: "2026-12-20" });
+        const second = await amend(po.slug, { expected_version: first.data.version, reason: "Jadwal kirim", po_date: "2026-12-03T14:00:00+07:00", expected_delivery_date: "2026-12-21" });
+
+        expect([dayOf(second.data.po_date), second.data.po_number]).toEqual(["2026-12-03", "POL20261203001"]);
+        expect(await registryOf(po.id)).toEqual([{ po_number: "POL20261203001", current: true }]);
+        expect(await lastValueOf("POL", "20261203")).toBeNull();
+        const changes = await prisma.purchaseOrderChange.findMany({ where: { po_id: po.id, type: "AMENDED" }, select: { before: true, after: true } });
+        expect(changes).toHaveLength(2);
+        for (const change of changes) {
+            expect(change.before).not.toHaveProperty("po_date");
+            expect(change.after).not.toHaveProperty("po_date");
+        }
+    });
+
+    test("BC-1, BR10: a fragrance PO keeps its number and records no date change for a same-day timestamp", async () => {
+        const po = await numberedPo("FRAGRANCE", "FOM22092026-026", "2026-09-22");
+
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Jadwal kirim", po_date: "2026-09-22T10:30:00.000Z", expected_delivery_date: "2026-12-20" });
+
+        expect(data.po_number).toBe("FOM22092026-026");
+        expect(await registryOf(po.id)).toEqual([{ po_number: "FOM22092026-026", current: true }]);
+        const change = await prisma.purchaseOrderChange.findFirstOrThrow({ where: { po_id: po.id, type: "AMENDED" }, select: { after: true } });
+        expect(change.after).not.toHaveProperty("po_date");
+        expect(change.after).toMatchObject({ expected_delivery_date: "2026-12-20T00:00:00.000Z" });
+    });
+
+    test("BC-1, BR12: AUTOMATIC with a timestamp on the stored day is allowed", async () => {
+        const po = await numberedPo("LOCAL", "PO-202611-000124", "2026-11-26");
+
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Format baru", po_date: "2026-11-26T10:30:00.000Z", po_number_change: { mode: "AUTOMATIC" } });
+
+        expect([dayOf(data.po_date), data.po_number]).toEqual(["2026-11-26", "POL20261126001"]);
+    });
+
+    test("BC-1, BR15: a PARTIALLY_RECEIVED PO saves a delivery date with a same-day timestamp; no change block", async () => {
+        const po = await numberedPo("LOCAL", "POL20261203001", "2026-12-03");
+        await prisma.purchaseOrder.update({ where: { id: po.id }, data: { status: "PARTIALLY_RECEIVED" } });
+
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Jadwal kirim", po_date: "2026-12-03T10:30:00.000Z", expected_delivery_date: "2026-12-20" });
+
+        expect([dayOf(data.expected_delivery_date), data.po_number]).toEqual(["2026-12-20", "POL20261203001"]);
+    });
+
+    test("BC-1: a delivery date timestamp on the stored UTC day is no change", async () => {
+        const po = await numberedPo("LOCAL", "POL20261203001", "2026-12-03");
+        await prisma.purchaseOrder.update({ where: { id: po.id }, data: { expected_delivery_date: isoDate("2026-12-20") } });
+
+        const error = await amendError(po.slug, { expected_version: po.version, reason: "Jadwal kirim", expected_delivery_date: "2026-12-20T10:30:00.000Z" });
+
+        expect(error).toMatchObject({ statusCode: 422, message: "Tidak ada perubahan pada PO" });
+    });
+});
+
 describe("amendPurchaseOrder — request and audit (N4, BR17)", () => {
     test("N4: a root po_number is 400 on po_number, alone or with another field, and nothing is saved", async () => {
         const po = await numberedPo("LOCAL", "POL20261203001", "2026-12-03");
