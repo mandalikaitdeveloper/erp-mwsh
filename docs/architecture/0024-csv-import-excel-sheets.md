@@ -78,7 +78,10 @@ messages. One decoder, one detection rule, two callers.
 
 ### 6. One number rule in `@erp/shared` (BR4, BR5, BR8)
 
-A new pure function in `packages/shared/src/lib/` reads one cell:
+A new pure function `parseCsvNumber(text)` in `packages/shared/src/lib/csv-number.ts` reads one cell
+and returns `{ ok: true, value }` (value `undefined` for an empty cell) or
+`{ ok: false, reason: "invalid" | "ambiguous" }`. It is exported so that an import with its own
+scale rule (for example S7d, §8) reuses the separator rule:
 
 1. Trim the cell. Empty → no value.
 2. Accept `^[+-]?(\d+|\d*[.,]\d+)$` only: one optional sign, digits, at most one separator,
@@ -135,6 +138,29 @@ Aturan file CSV
 
 Elements: the Alert shows static text only. It has no action, no endpoint, and no permission
 key; each screen keeps its current guard. No screen flow changes.
+
+### 8. Merge with S7d (`feature/item-stock-opening-import`, base `staging`)
+
+S7d (merge `f14f71edd`, not on `main`) changes the same parser. Facts from its session, 2026-12-02:
+
+- `ParseCSV(buffer, onRecord?, options?)` with `ParseCsvOptions { delimiter?, maxRecords? }`,
+  `CsvRecordLimitError`, and `DetectCsvDelimiter(buffer, allowed)` in `apps/api/src/lib/csv.ts`.
+  `maxRecords` stops csv-parse at header + cap (S22: 5 MiB of commas was 2.6M records).
+- `parseItemStockImportQty(itemType, text)` in
+  `packages/shared/src/warehouse/item-stock/import/import-qty.ts`: the same separator rule, plus a
+  scale per item type (FG whole numbers, RM at most 2 decimals).
+- The S7d import page shows its own format help text.
+
+This branch does not add `maxRecords` or `DetectCsvDelimiter`: `main` has no caller (Coding
+guidelines 5). The second merge resolves `csv.ts` with these rules:
+
+1. Keep `ParseCsvOptions`, `maxRecords`, and `CsvRecordLimitError` from S7d.
+2. Decode first (§1) for every call, also when `options.delimiter` is set.
+3. `options.delimiter` set → use it. Not set → detect it (§2), not a fixed comma.
+4. `DetectCsvDelimiter` reads the decoded text of §1, so a Windows-1252 header works.
+5. `parseItemStockImportQty` keeps its scale check and calls `parseCsvNumber` for the separator
+   rule. Its own messages for scale errors stay.
+6. The S7d import page adds `CsvRulesAlert` above its own header help text.
 
 ## Alternatives rejected
 
