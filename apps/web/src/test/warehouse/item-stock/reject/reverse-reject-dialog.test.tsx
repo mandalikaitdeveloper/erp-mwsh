@@ -132,7 +132,15 @@ it("does not close on Escape while a send is running", async () => {
 });
 
 
-it.each([[401, "Sesi berubah. Muat ulang halaman."], [404, "Dokumen tidak ditemukan."]])("shows uncertain refusal %s", async (status, text) => {
+it("shows the session change notice for an uncertain outcome", async () => {
+    const { ApiOutcomeUnknownError } = await import("@/lib/api");
+    const error = new ApiOutcomeUnknownError("identity", new Error("changed"));
+    const outcome = { status: "uncertain", isSaving: false, resending: false, canResend: false, error, attempt: null };
+    render(<ReverseRejectDialog documentNumber="IRJ-1" version={1} outcome={mockOutcome(outcome)} onClose={vi.fn()} onCheck={vi.fn()} />);
+    expect(screen.getByText("Sesi berubah. Muat ulang halaman.")).toBeTruthy();
+});
+
+it.each([[404, "Dokumen tidak ditemukan."]])("shows uncertain refusal %s", async (status, text) => {
     const { ApiClientError } = await import("@/lib/api");
     const error = new ApiClientError(status, text, { code: "STOCK_DOCUMENT_NOT_FOUND" });
     const outcome = { status: "uncertain", isSaving: false, resending: false, canResend: false, error, attempt: null };
