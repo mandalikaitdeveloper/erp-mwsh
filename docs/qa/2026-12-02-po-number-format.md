@@ -2,7 +2,7 @@
 
 Date: 2026-12-02 · Branch: `feature/po-number-format` · Plan: [2026-12-02-po-number-format](../plans/2026-12-02-po-number-format.md)
 Modules: [purchase/po-number-format](../modules/purchase/po-number-format/README.md)
-Head commit: `f13eec97b` (code head `fa5ccf168`; HTTP and browser runs at `31c4b25b9`, before the fe-only fixes of CODE branch r1, which change none of the captured screens or the API) · Team mode: solo · QA holder: kujangga (agent run by the orchestrator, `claude:claude-opus-5-5`)
+Head commit: `f13eec97b` (code head `fa5ccf168`; HTTP and browser runs at `31c4b25b9`, before the fe-only fixes of CODE branch r1, which change none of the captured screens or the API) · Team mode: solo · QA holder: Mikael (runs and white box by the orchestrator agent, `claude:claude-opus-5-5`)
 Result: PENDING (user black box sign-off; solo) · Sign-off: pending
 
 ## Environment
@@ -156,4 +156,4 @@ CODE review (another model family): be track `codex:gpt-6.2-sol` (fallback), rou
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: kujangga (agent), 2026-12-02, white box. Black box sign-off (solo mode): pending — the user.
+QA sign-off (white box): the orchestrator agent for Mikael, 2026-12-02. Black box sign-off (solo mode): pending — Mikael.
