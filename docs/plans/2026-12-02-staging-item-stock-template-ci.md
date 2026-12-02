@@ -70,3 +70,4 @@ Keep both boundary assertions. No application behavior changes.
 | Execute follow-up | T1 | Codex | 1e78b53aa → 232abc9ea | Full Item Stock import directory | 0 | 241 pass, 0 fail, 752 expectations; template 5, routes 69, chunk 6, retry 4, final-status 4 passed. |
 | Verify follow-up | T1 | Codex | 232abc9ea | API typecheck | 0 | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck`. |
 | Lesson | T1 | Codex | 232abc9ea | L406 | 0 | Checked every `seedBulkFgItems` caller and preserved its extra-row behavior. |
+| Review | CODE r2 | Claude Sonnet Low | e14bbcfd5 | Read-only delta review | 0 | [Approved](../reviews/2026-12-02-staging-item-stock-template-ci-code-r2.md). Rechecked all 241 tests and zero leftover AC87 fixture rows. |
