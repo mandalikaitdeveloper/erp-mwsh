@@ -9,8 +9,13 @@ import { errorAtom } from "@/shared/store";
 const preview = vi.hoisted(() => vi.fn());
 const templateMutate = vi.hoisted(() => vi.fn());
 const locations = vi.hoisted(() => vi.fn());
+const setImportId = vi.hoisted(() => vi.fn());
 
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
+// The import id of the URL is read and written through the typed search hook (T18).
+vi.mock("@/features/warehouse/item-stock/import/use.import-search", () => ({
+  useItemStockImportSearch: () => ({ importId: "", setImportId }),
+}));
 vi.mock("@/features/warehouse/item-stock/stock/use.stock", () => ({
   useItemStockLocations: locations,
 }));
@@ -88,6 +93,26 @@ it("shows the rate limit toast", async () => {
     expect(store.get(errorAtom).message)
       .toBe("Terlalu banyak permintaan impor. Tunggu sebentar, lalu coba lagi.");
   });
+});
+
+const NEW_IMPORT_ID = "0b1d3f7e-5a84-4c3e-9d2a-7f6c8e1b2a34";
+const COUNTS = { valid: 1, skipped: 0, error: 0 };
+
+it("clears the old import id when a new file starts, then writes the id of the new preview", async () => {
+  const location = { slug: "gfg-sby", name: "Gudang Surabaya" };
+  preview.mockResolvedValueOnce({ import_id: NEW_IMPORT_ID, location, counts: COUNTS, rows: [] });
+  render(<ItemStockImportPage type="fg" />);
+  upload();
+  await waitFor(() => expect(setImportId).toHaveBeenCalledTimes(2));
+  expect(setImportId.mock.calls).toEqual([[undefined], [NEW_IMPORT_ID]]);
+});
+
+it("keeps the URL without an import id when the new file is refused", async () => {
+  preview.mockRejectedValueOnce(new ApiClientError(400, "Header NOTE"));
+  render(<ItemStockImportPage type="fg" />);
+  upload();
+  await screen.findByRole("alert");
+  expect(setImportId.mock.calls).toEqual([[undefined]]);
 });
 
 it("names the failed Warehouse lookup and retries it", () => {

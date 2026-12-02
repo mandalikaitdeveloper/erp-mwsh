@@ -6,6 +6,7 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { ITEM_STOCK_SORT_KEYS, type ResponseItemStockItemDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import { useItemStockList, useItemStockLocations, useItemStockTableState } from "../use.stock";
 import type { ItemStockType } from "../stock.service";
+import { ImportEntryLink } from "../../import/components/import-entry-link";
 import { getStockDaftarColumns } from "./stock-columns";
 import { StockEmptyState, StockLoadError } from "./stock-empty-state";
 import { StockFilterDialog, StockFilterRow } from "./stock-filter-dialog";
@@ -34,6 +35,8 @@ export function StockDaftar({ type, search, onSearchChange, onAdjust }: StockDaf
     const total = list.data?.total ?? 0;
     const hasFilters = Boolean(search.search) || countStockFilters(search) > 0;
     const canAdjust = has(itemStockWriteKeyOf(type));
+    // The import entry needs the same write key. The button "Lainnya" shows at every width with it (AC85).
+    const manageData = canAdjust && <ImportEntryLink type={type} />;
     const adjust = canAdjust && onAdjust ? onAdjust : undefined;
     const sort = { sortBy: search.sortBy, sortOrder: search.sortOrder };
     const columns = getStockDaftarColumns({
@@ -55,6 +58,7 @@ export function StockDaftar({ type, search, onSearchChange, onAdjust }: StockDaf
             selectedCount={0}
             columnSettings={columnSettings}
             reports={<StockDaftarReportButtons type={type} search={search} visibleColumnIds={visibleColumnIds} />}
+            manageData={manageData}
             showTableTools
             reloadLabel="Muat Ulang Daftar"
             onClearSelection={() => undefined}

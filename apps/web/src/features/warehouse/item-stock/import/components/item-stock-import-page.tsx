@@ -11,6 +11,7 @@ import { validateItemStockSearch } from "../../stock/stock-state";
 import { useItemStockLocations } from "../../stock/use.stock";
 import { IMPORT_RATE_LIMIT_MESSAGE, importUploadErrorMessage } from "../import-view";
 import { useActionItemStockImport } from "../use.import";
+import { useItemStockImportSearch } from "../use.import-search";
 import { ImportLoadFailedAlert } from "./import-load-failed-alert";
 import { ImportSteps } from "./import-steps";
 import { ImportUploadSection } from "./import-upload-section";
@@ -19,8 +20,6 @@ type ItemStockType = "fg" | "rm";
 
 interface Props {
   type: ItemStockType;
-  /** Writes the import id of the new preview to the URL (T18), so a reload reads the preview again. */
-  setImportId?: (id: string | undefined) => void;
 }
 
 // The list route types its search by the validated output, so the typed link names the defaults of an empty URL.
@@ -46,21 +45,25 @@ function BackLink({ type }: { type: ItemStockType }) {
 }
 
 /** The import wizard of one item type (ui.md → Import page, DS-F05). This part holds the header and step 1. */
-export function ItemStockImportPage({ type, setImportId }: Props) {
+export function ItemStockImportPage({ type }: Props) {
   const title = `Import Saldo Awal ${type.toUpperCase()}`;
   usePageTitle(title);
 
   const locations = useItemStockLocations(type);
   const { preview, template } = useActionItemStockImport(type);
+  // The import id lives in the URL, so a reload reads the preview again (AC76).
+  const { setImportId } = useItemStockImportSearch(type);
   const setError = useSetAtom(errorAtom);
   // The Alert of a refused upload. Row errors never go here: they show in the preview table.
   const [message, setMessage] = useState<string | null>(null);
 
   const upload = async (file: File, location: string) => {
     setMessage(null);
+    // A new file drops the old preview first. A refused file leaves no import id in the URL.
+    setImportId(undefined);
     try {
       const result = await preview.mutateAsync({ file, request: { location_slug: location } });
-      setImportId?.(result.import_id);
+      setImportId(result.import_id);
     } catch (error) {
       if (error instanceof ApiClientError && error.status === 429) {
         setError({ message: IMPORT_RATE_LIMIT_MESSAGE });
