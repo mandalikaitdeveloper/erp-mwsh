@@ -16,10 +16,10 @@ and no new permission key.
 
 ## Unchanged endpoints that this change relies on
 
-| Method | Path | Why it matters | Consumer | Status |
-|---|---|---|---|---|
-| `GET` | `/` (PO list) | `sort_by=po_number` keeps the stored sort key `po_number_sort` (ASSUMPTION A4). A new number is its own sort key | PO list screen (existing) | unchanged |
-| `GET` | `/api/integration/v1/purchase-orders/:po_number` | A new number and a retired number resolve as today (`integration/purchase-order/purchase-order.service.ts:125-136`); the v1 shape does not change | QC app (external integration client; it reads `po_number` as text of up to 20 characters) | unchanged |
+| Method | Path | Why it matters | Permission (unchanged) | Consumer | Status |
+|---|---|---|---|---|---|
+| `GET` | `/` (PO list) | `sort_by=po_number` keeps the stored sort key `po_number_sort` (ASSUMPTION A4). A new number is its own sort key. The list rows do not carry `number_series` | Category `read` key | Existing PO list table (`apps/web/src/features/purchase/po/components/po-list-table.tsx`) | unchanged |
+| `GET` | `/api/integration/v1/purchase-orders/:po_number` | A new number and a retired number resolve as today (`integration/purchase-order/purchase-order.service.ts:125-136`); the v1 shape does not change | Integration scope `integration:purchase-order:<fragrance\|import\|local>:read` (`packages/shared/src/integration/scope.ts:20-22`) | QC app (external integration client; it reads `po_number` as text of up to 20 characters) | unchanged |
 
 ## Request: `PATCH /:slug/amend`
 
@@ -65,8 +65,11 @@ activity log (BR17; the pattern of `approval.controller.ts:16-29`).
 |---|---|---|
 | `number_series` | `{ prefix, format } \| null` | The number prefix of this PO and its format name (`GENERAL` or `FRAGRANCE`). Null when the PO category is `FRAGRANCE` and the deployment has no fragrance prefix (BR8). The web app builds the previews of `ui.md` from it. UX only; the server builds the saved number |
 
-The contract lock adds the field as optional (L212). The backend task that fills it makes it
-required and nullable. The app response schema is not strict, so the field is additive (H06).
+The field stays optional (`nullable` and `optional`) for good. The same response schema parses
+the list rows (`purchase/internal/purchase-order.mapper.shared.ts:424-427`) and the stored replay
+snapshots of approve and submit (`po/approval/decision-request.shared.ts:54-62`). Neither carries
+the field, and a snapshot from before the release must still parse (H06, DESIGN r2 F1). The detail
+always fills it. The app response schema is not strict, so the field is additive.
 The fields `number_change_block`, `po_date_rule`, and `retired_po_numbers` already exist
 ([po-number-edit/api.md](../po-number-edit/api.md)).
 
@@ -95,8 +98,8 @@ user after this change; the plan removes them. `PurchaseOrderNumberSchema` (any 
 | `AUTOMATIC` with a changed PO date | 422 | `VALIDATION_ERROR` | `po_number_change` | "Format baru hanya bisa dipilih tanpa mengubah Tanggal PO" |
 | Manual value held by another PO, or the built number is a retired number of this PO | 409 | `PURCHASE_ORDER_NUMBER_TAKEN` (existing) | `po_number_change.sequence` | "Nomor PO sudah dipakai" |
 | An automatic number hits the guard (only a direct SQL writer that skips the sequence lock can cause it) | 409 | `PURCHASE_ORDER_NUMBER_TAKEN` | none | "Nomor PO sudah dipakai"; a retry takes the next value |
-| No free value up to 999, `POI` or `POL` | 409 | `PURCHASE_ORDER_NUMBER_EXHAUSTED` | none | "Urutan nomor PO untuk tanggal ini sudah habis (maksimal 999). Pilih Tanggal PO lain." |
-| No free value up to 999, fragrance | 409 | `PURCHASE_ORDER_NUMBER_EXHAUSTED` | none | "Urutan nomor PO fragrance tahun ini sudah habis (maksimal 999). Hubungi administrator sistem." |
+| No free value from the last automatic value plus 1 to 999, `POI` or `POL` (BR6) | 409 | `PURCHASE_ORDER_NUMBER_EXHAUSTED` | none | "Urutan nomor PO untuk tanggal ini sudah habis (maksimal 999). Pilih Tanggal PO lain." |
+| No free value from the last automatic value plus 1 to 999, fragrance (BR6) | 409 | `PURCHASE_ORDER_NUMBER_EXHAUSTED` | none | "Urutan nomor PO fragrance tahun ini sudah habis (maksimal 999). Hubungi administrator sistem." |
 | `FRAGRANCE` PO needs a number and the deployment has no fragrance prefix | 409 | `PURCHASE_FRAGRANCE_PREFIX_NOT_SET` | none | "Prefix nomor PO fragrance belum diatur. Hubungi administrator sistem." |
 | The same `idempotency_key` with another body | 409 | `IDEMPOTENCY_CONFLICT` (existing) | none | existing message |
 | Date or number change on a blocked PO | 422 | existing | `po_date` or `po_number_change` | The existing blocked text |
@@ -116,8 +119,12 @@ Purchase receipt number keeps its own exhausted message.
 ## Contract changes
 
 - Breaking for the amend request: `po_number` is removed; `po_number_change` and a required
-  `idempotency_key` are added (H06). The web app changes in the same branch. An older web build
-  gets 400 on every amend until it reloads. The start bundle tells the user.
+  `idempotency_key` are added (H06). The web app changes in the same branch, and the API and the
+  web app ship in one release. During the switch, an older web build gets 400 from the new API on
+  every amend (no `idempotency_key`), and a new web build gets 400 from an older API (unknown
+  `idempotency_key`). Each clears with the reload after the release. The start bundle tells the user.
+- Approve and submit: no contract change. Their replay by `idempotency_key` stays as it is; their
+  dialogs adopt the outcome layer (`ui.md`, user Q24).
 - Additive for the detail response: `number_series`.
 - The integration API v1 does not change.
 - No permission key changes.

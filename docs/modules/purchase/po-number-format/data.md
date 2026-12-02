@@ -28,8 +28,10 @@ table tests both (AC54).
 | Any other text | — | none | none |
 
 A value `000` or a date that does not exist (`31022026`) gives no series. The general form
-accepts any 3 uppercase letters, so a legacy `PRO20260827001` is in series `PRO:20260827`. The
-ERP never issues `PRO`, so that series only holds legacy values. A series key always starts with
+accepts any 3 uppercase letters, so a legacy `PRO20260827001` is in series `PRO:20260827`. The ERP
+issues general-format numbers only with `POI` and `POL`, so a daily series of another prefix holds
+only legacy values. A fragrance prefix may be any allowed 3 letters, `PRO` included; its yearly
+series key (`PRO:2026`) never equals a daily key (`PRO:20260827`). A series key always starts with
 its prefix, so two prefixes never share a series.
 
 ## Changes
@@ -39,7 +41,7 @@ its prefix, so two prefixes never share a series.
 | `PurchaseOrderNumberSequence` (new, `purchase_order_number_sequences`) | One row per series key: `prefix` (3 letters), `period_key` (`YYYYMMDD` for `POI` and `POL`, `YYYY` for a fragrance prefix), `last_value` (the last automatic value; 0 before the first), `updated_at`. Primary key (`prefix`, `period_key`). Named CHECKs: `last_value` from 0 to 999; `prefix` is 3 uppercase letters; `period_key` is 4 or 8 digits | BR3–BR6 | planned |
 | `purchase_order_numbers.series_key`, `series_value` (new, nullable) | The series key and the sequence value of the number, from the grammar above. Named CHECK: both null or both set | BR5, BR10, BR14 | planned |
 | Functions `purchase_po_number_series_key(text)` and `purchase_po_number_series_value(text)` | New `IMMUTABLE` SQL functions of the grammar, used by the trigger, the backfill, and the guard lookup | BR3, BR4, BR5 | planned |
-| Trigger `purchase_order_numbers_series_guard` | `BEFORE INSERT OR UPDATE` on `purchase_order_numbers`. It always sets `series_key` and `series_value` from `po_number`; a value that a writer sends is ignored. On an insert, and on an update that changes `po_number` or `po_id`, with a series: it takes `pg_advisory_xact_lock(<new namespace>, hashtext(series key and value))`, then raises `unique_violation` (23505) with the message `Nomor PO sudah dipakai: <number>` when a row of another `po_id` has the same `series_key` and `series_value`. A suffix number is checked like any other | BR5, BR14, D13, D14 | planned |
+| Trigger `purchase_order_numbers_series_guard` | `BEFORE INSERT OR UPDATE` on `purchase_order_numbers`. It always sets `series_key` and `series_value` from `po_number`; a value that a writer sends is ignored. An update that changes `po_number` or `po_id` is refused: the identity of a registry row is fixed (the application only retires rows). On an insert with a series, it first locks the owner PO row with `FOR KEY SHARE` (the lock that the FK check takes anyway), then takes `pg_advisory_xact_lock(<new namespace>, hashtext(series key and value))`, then raises `unique_violation` (23505) with the message `Nomor PO sudah dipakai: <number>` when a row of another `po_id` has the same `series_key` and `series_value`. A suffix number is checked like any other | BR5, BR14, D13, D14 | planned |
 | Index on `purchase_order_numbers (series_key, series_value)` | B-tree, not unique. It serves the guard lookup and the free-value search | BR5 | planned |
 | Backfill | In the same migration, before the trigger exists: set `series_key` and `series_value` of every registry row from the two functions. It writes only the new columns | BR15, AC36 | planned |
 | `purchase_order_decision_requests` | No schema change. The change action stores its replay here with the scope `po:<po id>:amend:<actor id>` (82 characters with UUID ids; the column holds 100) | BR17 | planned |
@@ -55,30 +57,31 @@ have 14 and 15 characters.
 | Invariant | Where it holds | Reason |
 |---|---|---|
 | An automatic value is from 1 to 999 | Service, and the CHECK on `last_value` | BR5, BR6; the CHECK stops a direct SQL write (D13) |
-| Every value from 1 to `last_value` of a series is held | The automatic search takes the lowest free value above `last_value`, and a registry row is never deleted while its PO exists | So BR6 can search only above `last_value`. A direct SQL delete of a numbered PO frees its values; they are never given again |
+| Every value from 1 to `last_value` of a series is held | The automatic search takes the lowest free value above `last_value`; the guard refuses a change of a registry identity; a registry row lives as long as its PO | So BR6 can search only above `last_value`. Boundary: a direct SQL delete of a numbered PO deletes its registry rows (`ON DELETE CASCADE`, [po-number-edit](../po-number-edit/data.md) D11, user decision O6). Its texts and values are then free: the automatic search does not reuse a value below `last_value`, but a manual value may take one. The application deletes only drafts, which have no number |
 | One PO per sequence value of a series, for every number written after the release | Service check under the lock of the sequence row (D14), and the guard trigger with its advisory lock (D13, L321) | Not a unique index: one PO may hold one value in two numbers (BR10), and legacy pairs share one value (`POL20260930005-A`, `-B`). The backfill is not checked, so a legacy pair stays |
 | A legacy number with a letter suffix holds its base value | The grammar gives it the key and value of its base number | BR5, AC38 |
 | A number text is single-use | Existing primary key of `purchase_order_numbers` | po-number-edit BR11; also stops a manual number that rebuilds a retired number of the same PO (BR14) |
-| The series columns match `po_number` | The trigger sets them on every insert and update; the CHECK "both null or both set" | Every writer of the registry passes the trigger, test fixtures included (L137); a direct update cannot hide a value (AB11) |
+| The series columns match `po_number` | The trigger sets them on every insert and update, and refuses an identity change; the CHECK "both null or both set" | Every writer of the registry passes the trigger, test fixtures included (L137); a direct update cannot hide a value (AB11) |
 | The form of a number that the ERP gives | Service only (shared build function) | No CHECK on `purchase_orders.po_number`: the column holds legacy forms (BR16) |
 | One effect per change action key | Existing unique (`idempotency_scope`, `idempotency_key`) of `purchase_order_decision_requests`, written in the amend transaction | BR17, S11 |
 
 ## Locks
 
-Lock order of every number write (D14, L061):
+Rule (D14, L061): the sequence row of the target series is the last row lock of a number write.
+After it come only the locks inside the registry insert: the owner PO row `FOR KEY SHARE` (the
+transaction already holds that row `FOR UPDATE`) and the advisory lock of the guard. A write takes
+one sequence row only.
 
-1. Submit only: the shared policy lock (`approval.service.ts:129`).
-2. The PO row (`lockPurchaseOrder`).
-3. The PO lines (`lockPurchaseOrderItems`).
-4. The allocated work order rows, when the action locks them: approve and submit
-   (`runPublishChecks`), and an amend that changes a line quantity (`lockAllocatedWorkOrders`).
-5. The one sequence row of the target series.
-6. The advisory locks inside the registry insert. The two registry triggers fire in name order
-   (`..._equivalent_check`, then `..._series_guard`).
+| Path | Locks, in order |
+|---|---|
+| Submit | Shared policy lock (`approval.service.ts:129`); PO and supplier `FOR UPDATE OF po, supplier` (`purchase-order.shared.ts:611-620`); PO lines; RM rows in id order (`po.service.ts:1196-1201`); allocated work order rows (`lockWorkOrders`); the sequence row; registry locks |
+| Approve | PO and supplier; PO lines; RM rows in id order; allocated work order rows; the sequence row; registry locks (`approval.service.ts:277-297`) |
+| Change action | PO and supplier; PO lines (`amend.service.ts:46`); when the PO date of a PO with WO lines moves: RM rows of the new month in id order (`po.service.ts:1333-1349`); when a line quantity changes: allocated work order rows (`amend.service.ts:183`); when a price syncs to the master: `supplier_materials` rows (`amend.service.ts:211-218`); the sequence row; registry locks |
+| Direct SQL insert of a registry row | Owner PO row `FOR KEY SHARE` (in the guard, before the advisory lock); advisory lock |
 
-The amend takes the number after every other lock of the amend, right before the PO update. A
-write takes one sequence row only. So an amend and an approval that share a work order cannot
-wait on each other in a cycle (AB10).
+So an amend and an approval that share a work order cannot wait on each other in a cycle (AB10).
+A direct SQL insert for a PO that an amend holds waits on the PO row before it takes the advisory
+lock, so it cannot hold the advisory lock that the amend needs (AB12).
 
 A missing sequence row is created with `INSERT ... ON CONFLICT DO NOTHING`, then read with
 `SELECT ... FOR UPDATE`: the pattern of `lockPurchaseDocumentSequences`

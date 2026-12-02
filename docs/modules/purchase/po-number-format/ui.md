@@ -2,10 +2,10 @@
 
 Status: planned (plan pending)
 
-Requirements: [README.md](README.md) (BR1–BR17, AC1–AC56). Floorplans follow `docs/DESIGN.md` →
+Requirements: [README.md](README.md) (BR1–BR17, AC1–AC67). Floorplans follow `docs/DESIGN.md` →
 Screen Patterns and `frontend-design`. No new screen and no new dialog. The change touches the PO
-detail header, the section "Tanggal & Nomor PO" of the "Ubah PO" sheet, the lost-answer state of
-that sheet, and two error messages of approve and submit.
+detail header, the section "Tanggal & Nomor PO" of the "Ubah PO" sheet, and the approve and
+submit dialogs. All three write surfaces adopt the uncertain outcome of a lost answer.
 
 Design decisions (`frontend-design` steps 1–8):
 
@@ -18,33 +18,47 @@ Design decisions (`frontend-design` steps 1–8):
   user; it has an `aria-label` and a `Tooltip`). "Simpan" stays the one primary action of the
   sheet (DS-B01).
 - Control: the number choice is the existing `Select` with at most 3 options (DS-O02, user Q23).
-- Messages: a number error is a field error; an exhausted sequence or a missing prefix is an
-  `Alert` in the sheet; a lost answer is the uncertain state of DS-M07 (user Q22).
+- Messages: a number error with a field is a field error; an error without a field is an `Alert`
+  in the sheet or the dialog; a lost answer is the uncertain state of DS-M07 (user Q22, Q24).
 
 ## Screen flow
 
 ```mermaid
 flowchart LR
-    A[Approve or submit] -->|PO becomes ORDERED with a number in the format of its PO category, BR1| D[PO detail]
+    A[Setujui or Terbitkan dialog] -->|PO becomes ORDERED with a number in the format of its PO category, BR1| D[PO detail]
     D -->|Pencil at the PO number, display rule below| S[Sheet Ubah PO, section Tanggal dan Nomor PO]
     D -->|Ubah PO, key amend| S
-    S -->|Nomor PO: Tetap or Otomatis, Format baru, Urutan manual| S
     S -->|Simpan with Catatan amend| D
-    S -->|Answer lost| U[Sheet read-only, Status penyimpanan belum pasti]
+    S -->|Answer lost| U[Read-only, Status penyimpanan belum pasti]
+    A -->|Answer lost| U
     U -->|Kirim Ulang, same key| D
-    D -->|Header shows Nomor lama, timeline shows the old and the new number| D
+    D -->|Refetch hides the open form while an attempt is uncertain| B[Warning Alert with Buka Form]
+    B -->|Buka Form| U
 ```
 
-Entry per role: an approver enters at the PO detail approval controls. A user with the `amend`
-key enters at the pencil or at "Ubah PO".
+Entry per role: an approver enters at "Setujui"; a user with `order` and `publish` at
+"Terbitkan" when the PO approval is off; a user with the `amend` key at the pencil or at "Ubah PO".
 
 ## Screens
 
 | Screen | Floorplan | Change |
 |---|---|---|
-| PO detail (`/purchase/po/$slug`) — header | Object page (existing) | Pencil icon at the right of the PO title |
-| PO detail — sheet "Ubah PO" | Sheet (existing) | Section "Tanggal & Nomor PO": number choice, 3-digit manual input, new texts; lost-answer state |
-| PO detail — approve and submit controls | Object page (existing) | Two new error messages; no layout change |
+| PO detail (`/purchase/po/$slug`) — header | Object page (existing) | Pencil icon at the right of the PO title; warning `Alert` with "Buka Form" for an uncertain attempt |
+| PO detail — sheet "Ubah PO" | Sheet (existing) | Section "Tanggal & Nomor PO": number choice, 3-digit manual input, new texts; uncertain state |
+| PO detail — dialogs "Setujui" and submit ("Ajukan" or "Terbitkan") | Dialog (existing) | Error mapping by code; uncertain state |
+
+## Command attempt
+
+`PurchaseOrderDetailPage` (`po-detail-page.tsx`) owns one command attempt slot per PO, above its
+loading and error switch (ADR 0015 §8). The attempt names its command: amend, approve, or submit.
+The rules of the slot and the codes that end an uncertain resend are in
+[flow.md](flow.md#lost-answer-in-the-po-detail-br17-ds-m07-fs12).
+
+- While the slot is taken, the write actions of the other two commands are hidden.
+- When a refetch hides the open sheet or dialog, the header shows a warning `Alert`
+  "Status penyimpanan belum pasti" with "Buka Form", which opens the command in the slot state
+  (AC65).
+- "Tutup" in "Tutup tanpa memastikan status?" is a confirmed close: it ends the attempt.
 
 ## Elements
 
@@ -59,13 +73,14 @@ Nomor lama: PO-202611-000124
 
 | Element | Data shown or sent | Action | Endpoint | Permission | AC |
 |---|---|---|---|---|---|
-| Pencil icon button, at the right of the PO title | `aria-label` and tooltip "Ubah tanggal dan nomor PO". Display rule below | Opens the sheet "Ubah PO" with the section "Tanggal & Nomor PO" in view and the focus on "Tanggal PO" | `GET /api/app/purchase/po/:slug` (`category`, `status`, `number_change_block`, `number_series`) | `purchase:po:<category>:amend` | AC23, AC52, AC55 |
+| Pencil icon button, at the right of the PO title | `aria-label` and tooltip "Ubah tanggal dan nomor PO". Display rule below | Opens the sheet "Ubah PO" with the section "Tanggal & Nomor PO" in view and the focus on "Tanggal PO" | `GET /api/app/purchase/po/:slug` (`category`, `status`, `number_change_block`, `number_series`) | `purchase:po:<category>:amend` | AC23, AC52, AC55, AC63 |
 | PO title (existing) | The current `po_number` in any stored form | — | `GET /api/app/purchase/po/:slug` | `read` | AC37 |
 | "Nomor lama" (existing) | `retired_po_numbers`, oldest first | — | `GET /api/app/purchase/po/:slug` | `read` | AC17, AC23 |
+| Warning `Alert` "Buka Form" | Shown while an attempt is uncertain and its form is hidden | Opens the command in the slot state | — (slot state) | the key of the command | AC65 |
 
-Pencil display rule: the viewer holds the amend key of the PO `category`, and `status` is
-`ORDERED`, and `number_change_block` is null, and `number_series` is not null. Otherwise the
-pencil is hidden, not disabled (DS-O03).
+Pencil display rule: the viewer holds the amend key of the PO `category`, `status` is `ORDERED`,
+`number_change_block` is null, `number_series` is present and not null, and no attempt of another
+command holds the slot. Otherwise the pencil is hidden, not disabled (DS-O03).
 
 "Ubah PO" keeps its existing rule: shown for `ORDERED` and `PARTIALLY_RECEIVED` with the amend
 key (`po-detail-actions.tsx:95`). On a blocked PO it opens with the blocked note in the section,
@@ -88,15 +103,16 @@ Batal @muted | Simpan @primary
 | Element | Data shown or sent | Action | Endpoint | Permission | AC |
 |---|---|---|---|---|---|
 | Date picker `po_date` (existing) | Current `po_date`; allowed range from `po_date_rule` | Pick a day; sent only when it differs | `PATCH /api/app/purchase/po/:slug/amend` | `amend` | AC17, AC19, AC20, AC21 |
-| Select "Nomor PO" | The options below; the default is the first option | Choose one | — | `amend` | AC23, AC27 |
+| Select "Nomor PO" | The options below; the default is the first option | Choose one | — | `amend` | AC23, AC27, AC62 |
 | Outcome line "Nomor setelah disimpan" | The number that the save gives, from the shared number functions, `number_series`, `po_number`, `po_date`, and `retired_po_numbers` (table below) | — | `GET /api/app/purchase/po/:slug` | `read` | AC17, AC20, AC23, AC40 |
-| Manual input | Fixed text: the preview text of the series and the picked date. The user types 3 digits. Sends `po_number_change` `{ mode: "MANUAL", sequence }` | Type | `PATCH .../amend` | `amend` | AC27, AC28, AC29, AC31–AC33, AC42 |
+| Manual input `sequence` | Fixed text: the preview text of the series and the picked date. The user types 3 digits. Sends `po_number_change` `{ mode: "MANUAL", sequence }` | Type | `PATCH .../amend` | `amend` | AC27, AC28, AC29, AC31–AC33, AC42 |
 | Missing-prefix note | Shown when `number_series` is null. The date and number controls are hidden | — | `GET /api/app/purchase/po/:slug` | `read` | AC55 |
+| Reload note | Shown when `number_series` is absent (an older API). The date and number controls are hidden | — | `GET /api/app/purchase/po/:slug` | `read` | AC63 |
 | Blocked note (existing) | `number_change_block` → the existing texts; the date and number controls are hidden | — | `GET /api/app/purchase/po/:slug` | `read` | AC34, AC35, AC52, AC53 |
 | Catatan amend (existing) | `reason`, required, max 500 | Type | `PATCH .../amend` | `amend` | AC17, AC23 |
-| Simpan (existing primary) | `expected_version`, `idempotency_key` of the attempt, the changed fields, and `po_number_change` when the option is "Format baru" or "Urutan manual" | Submit | `PATCH .../amend` | `amend` | AC22, AC43, AC44 |
-| Field errors | `PURCHASE_ORDER_NUMBER_TAKEN` and a 400 or 422 on `po_number_change` or `po_number_change.sequence` → at the number choice or the manual input | — | `PATCH .../amend` | — | AC26, AC31–AC33, AC41, AC42 |
-| Sheet `Alert` (error) | `PURCHASE_ORDER_NUMBER_EXHAUSTED`, `PURCHASE_FRAGRANCE_PREFIX_NOT_SET`: the server message. The sheet stays open | — | `PATCH .../amend` | — | AC50, AC56 |
+| Simpan (existing primary) | `expected_version`, the `idempotency_key` of the attempt, the changed fields, and `po_number_change` when the option is "Format baru" or "Urutan manual" | Submit | `PATCH .../amend` | `amend` | AC22, AC43, AC44 |
+| Field errors | `PURCHASE_ORDER_NUMBER_TAKEN` with a field, and a 400 or 422 on `po_number_change` or `po_number_change.sequence` → at the Select or the manual input | — | `PATCH .../amend` | — | AC26, AC31–AC33, AC41, AC42, AC66 |
+| Sheet `Alert` (error) | An error without a field: `PURCHASE_ORDER_NUMBER_TAKEN` of an automatic number, `PURCHASE_ORDER_NUMBER_EXHAUSTED`, `PURCHASE_FRAGRANCE_PREFIX_NOT_SET`, and unmapped paths. The sheet stays open | — | `PATCH .../amend` | — | AC50, AC56, AC66 |
 
 Options of the Select "Nomor PO":
 
@@ -105,7 +121,10 @@ Options of the Select "Nomor PO":
 | "Tetap" | The picked date equals the stored PO date | Nothing for the number |
 | "Otomatis" (in the place of "Tetap") | The picked date differs from the stored PO date | Nothing for the number; the server applies BR9 or BR10 |
 | "Format baru" | The picked date equals the stored PO date and the stored number is a non-conforming number | `{ mode: "AUTOMATIC" }` |
-| "Urutan manual" | Always, while `number_series` is not null | `{ mode: "MANUAL", sequence }` |
+| "Urutan manual" | Always, while `number_series` is present and not null | `{ mode: "MANUAL", sequence }` |
+
+When the user picks another date while "Format baru" is chosen, the Select falls back to
+"Otomatis", so the form never sends `AUTOMATIC` with a date change (AC41, AC62).
 
 Outcome line:
 
@@ -122,7 +141,16 @@ The amend summary (`amend-summary.tsx`) keeps its rows "Tanggal PO" and "Nomor P
 after). An automatic number shows the outcome line text until the server answers; after the
 save, the detail shows the saved number.
 
-### PO detail — sheet "Ubah PO", lost answer (DS-M07)
+### PO detail — dialogs "Setujui" and submit
+
+The layout does not change. Two parts change:
+
+| Element | Data shown or sent | Action | Endpoint | Permission | AC |
+|---|---|---|---|---|---|
+| Error mapping | `STALE_PURCHASE_ORDER_VERSION` → the existing reload flow. `PURCHASE_ORDER_NUMBER_EXHAUSTED`, `PURCHASE_FRAGRANCE_PREFIX_NOT_SET`, `PURCHASE_ORDER_NUMBER_TAKEN` → the server message in the dialog `Alert`, no reload | — | `POST /api/app/purchase/po/:slug/approve`, `POST /api/app/purchase/po/:slug/submit` | `approve`; `order` and `publish` | AC15, AC51, AC61 |
+| Uncertain state | The state of DS-M07 (next section) with the same key | "Kirim Ulang" | same | same | AC57–AC60 |
+
+### Uncertain state (DS-M07), the same in the sheet and in both dialogs
 
 ```wireframe
 Ubah PO PO-202611-000124 @primary
@@ -133,19 +161,10 @@ Tutup @muted | Kirim Ulang @primary
 
 | Element | Data shown or sent | Action | Endpoint | Permission | AC |
 |---|---|---|---|---|---|
-| Warning `Alert` | Title "Status penyimpanan belum pasti"; body "Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali." | "Periksa Data" refetches the detail | `GET /api/app/purchase/po/:slug` | `read` | AC46 |
-| Kirim Ulang (primary) | The same `idempotency_key` and body | Resend | `PATCH .../amend` | `amend` | AC44, AC46 |
+| Warning `Alert` | Title "Status penyimpanan belum pasti"; body "Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali." | "Periksa Data" refetches the detail | `GET /api/app/purchase/po/:slug` | `read` | AC46, AC59 |
+| Kirim Ulang (primary) | The same `idempotency_key` and body | Resend | the command endpoint | the key of the command | AC44, AC46, AC59, AC60 |
 | Close | Asks "Tutup tanpa memastikan status?" with "Tutup" and "Batal" | Close | — | — | AC46 |
-
-The detail page owns the command attempt (`use-command-outcome`, ADR 0015), so the state stays
-when the sheet closes and opens again.
-
-### PO detail — approve and submit controls
-
-| Element | Data shown or sent | Action | Endpoint | Permission | AC |
-|---|---|---|---|---|---|
-| Error message, missing fragrance prefix | The server message, in the existing error channel of the decision | — | `POST /api/app/purchase/po/:slug/approve`, `POST /api/app/purchase/po/:slug/submit` | `approve`; `order` and `publish` | AC15, AC51 |
-| Error message, sequence exhausted | The server message | — | same | same | AC12, AC13 |
+| Saved, refresh failed | Success toast; the form closes; the detail shows the warning `Alert` "PO tersimpan. Data terbaru gagal dimuat." with "Muat Ulang" | "Muat Ulang" | `GET /api/app/purchase/po/:slug` | `read` | AC46 |
 
 ## UI text
 
@@ -157,7 +176,7 @@ when the sheet closes and opens again.
 | Manual input `aria-label` | "Tiga digit urutan nomor PO" |
 | Manual input error (form) | "Isi 3 digit urutan (001–999)" |
 | Missing-prefix note | "Prefix nomor PO fragrance belum diatur. Hubungi administrator sistem." |
-| Older API without `number_series` | The date and number controls are hidden; the section shows "Muat ulang halaman untuk mengubah tanggal dan nomor PO." |
+| Reload note | "Muat ulang halaman untuk mengubah tanggal dan nomor PO." |
 | Number taken (server) | "Nomor PO sudah dipakai" |
 | Conforming number (server) | "Nomor PO sudah sesuai format" |
 | Format baru with a date change (server) | "Format baru hanya bisa dipilih tanpa mengubah Tanggal PO" |
@@ -166,18 +185,21 @@ when the sheet closes and opens again.
 
 ## Permission matrix
 
-| Role \ action | See the PO number and "Nomor lama" | See the pencil; change the date and number | Approve (the PO gets its number) | Submit with the PO approval off |
+Every role in the rows below also holds the `read` key of the PO category. The status in each
+column header is a precondition of the action.
+
+| Role \ action | See the PO number and "Nomor lama" | See the pencil; change the date and number (`ORDERED`, no block) | Approve (`PENDING_APPROVAL`) | Submit with the PO approval off (`DRAFT`) |
 |---|---|---|---|---|
 | Category `read` only | allow | deny | deny | deny |
-| Category `amend` holder (with `read`) | allow | allow | deny | deny |
-| Category `approve` holder (with `read`), not the creator or submitter of the PO | allow | deny | allow | deny |
+| Category `amend` holder | allow | allow | deny | deny |
+| Category `approve` holder, not the creator or submitter of the PO | allow | deny | allow | deny |
 | Category `approve` holder who created or submitted the PO | allow | deny | deny | deny |
-| Category `order` holder only (with `read`) | allow | deny | deny | deny |
-| Category `order` and `publish` holder (with `read`) | allow | deny | deny | allow |
-| A key of another PO category only | deny | deny | deny | deny |
+| Category `order` holder without `publish` | allow | deny | deny | deny |
+| Category `order` and `publish` holder | allow | deny | deny | allow |
+| A key of another PO category only (no `read` of this category) | deny | deny | deny | deny |
 
-The `<Can>` check and the hidden pencil are UX only. The server checks the keys, the creator and
-submitter rule, and the change block again (BR15, AB5, AC47, AC48).
+The `<Can>` check and the hidden pencil are UX only. The server checks the keys, the status, the
+creator and submitter rule, and the change block again (BR15, AB5, AC47, AC48).
 
 ## List loading mode
 
@@ -188,18 +210,20 @@ N/A: no new list screen.
 The existing amend form (react-hook-form) changes two form-only fields:
 
 - `numberMode`: `KEEP`, `AUTOMATIC`, or `MANUAL`; default `KEEP`. It replaces the toggle "Isi
-  nomor manual". `KEEP` shows as "Tetap" or "Otomatis".
-- `manualSequence`: 3 digits, used with `MANUAL`.
+  nomor manual". `KEEP` shows as "Tetap" or "Otomatis". A date change resets `AUTOMATIC` to `KEEP`.
+- `sequence`: 3 digits, used with `MANUAL`. It has the name of the wire field.
 
-The converter (`po-amend-payload.ts`) sends `po_date` only when it changed. It sends
-`po_number_change` only for `AUTOMATIC` and `MANUAL`. It sends the attempt key as
-`idempotency_key`. The form never builds the saved number: the server does (S10).
+The converter (`po-amend-payload.ts`) changes: it no longer sends `po_number`; it sends `po_date`
+only when it changed, `po_number_change` only for `AUTOMATIC` and `MANUAL`, and the attempt key as
+`idempotency_key`; its list of changed fields gets `po_number_change`. The form never builds the
+saved number: the server does (S10).
 
 Error mapping of the sheet, by code first: `STALE_PURCHASE_ORDER_VERSION` → the existing reload
-dialog; `PURCHASE_ORDER_NUMBER_TAKEN` → the number field; `PURCHASE_ORDER_NUMBER_EXHAUSTED` and
-`PURCHASE_FRAGRANCE_PREFIX_NOT_SET` → the sheet `Alert`; a 400 or 422 → `handleApiFormError`, with
-`po_number_change` and `po_number_change.sequence` mapped to the number field and other unmapped
-paths to the sheet `Alert`.
+dialog; `PURCHASE_ORDER_NUMBER_TAKEN` with a field → the number field, without a field → the sheet
+`Alert`; `PURCHASE_ORDER_NUMBER_EXHAUSTED` and `PURCHASE_FRAGRANCE_PREFIX_NOT_SET` → the sheet
+`Alert`; a 400 or 422 → `handleApiFormError`, with `po_number_change` and
+`po_number_change.sequence` mapped to the number field and other unmapped paths to the sheet
+`Alert`.
 
 ## States
 
@@ -208,9 +232,10 @@ paths to the sheet `Alert`.
 | Detail loading | Existing skeleton |
 | Blocked (`number_change_block` not null) | Pencil hidden; blocked note in the section; other amend sections stay active |
 | No fragrance prefix (`number_series` null) | Pencil hidden; missing-prefix note in the section; other amend sections stay active |
-| Saving | Existing busy state on "Simpan" |
-| Number error | Error text at the number field; the sheet stays open |
-| Exhausted, missing prefix | Error `Alert` in the sheet; the sheet stays open |
-| Answer lost | Uncertain state of DS-M07 (above) |
-| Saved, refresh failed | Success toast; the sheet closes; the detail shows the warning `Alert` "PO tersimpan. Data terbaru gagal dimuat." with "Muat Ulang" (DS-M07) |
+| Older API (`number_series` absent) | Pencil hidden; reload note in the section; other amend sections stay active |
+| Saving | Existing busy state on the primary action |
+| Number error | Error text at the number field, or the `Alert` for an error without a field; the form stays open |
+| Exhausted, missing prefix | Error `Alert` in the sheet or the dialog; it stays open |
+| Answer lost | Uncertain state (above) |
+| Saved, refresh failed | Success toast; the form closes; warning `Alert` with "Muat Ulang" on the detail |
 | 409 stale | Existing reload dialog |

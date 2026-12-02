@@ -369,3 +369,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L358 | 2026-11-30 | database | Check the server version and observed SQLSTATE before asserting a specific restricted-delete error. | PostgreSQL, restrict, SQLSTATE, 23503, 23001, migration | active |
 | L359 | 2026-11-30 | backend | Keep the anonymous 401 check and use an authenticated request to prove a new handler fails first. | 401, authenticate, route, TDD, red, permission | active |
 | L360 | 2026-12-01 | process | Before a default for a value form, ask the user what each unexplained stored form means. | discovery, legacy, prefix, default, guessing, question, format, feature-discovery | active |
+| L361 | 2026-12-02 | backend | Before a response field becomes required, list every stored snapshot and list row that its schema parses. | response, schema, required, snapshot, replay, idempotency, H06, parse | active |
