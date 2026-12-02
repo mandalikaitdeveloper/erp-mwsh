@@ -335,3 +335,7 @@ Ready: 2026-12-02, user (solo; SA = Mikael Aditya N). Next: SA (ui requirements)
 | Fix r1 | T4 | claude:sonnet | 34f7145b0 → 9b0a0a97a | shared tests; shared gate; turbo typecheck api+web | 0 | -0 RED 36 pass 1 fail → GREEN 415 pass; gate 2205 pass; orchestrator rerun csv-number 37 expects green |
 | review-CODE contract | r2 | codex:gpt-6-luna medium | 9b0a0a97a | Orca ctx_d6acee5419ee, ctx_2a7de02a886e | APPROVED, 0 open | docs/reviews/2026-12-02-csv-compat-code-contract-r2.md |
 | Build | T7 | claude:haiku | 2026a8d07 → f248ae4e1 | bun run --cwd apps/api test src/test/lib/csv.test.ts | RED 1 → GREEN 0 | RED 8 fail 8 pass; GREEN 19 pass (2 helper tests added after GREEN, not RED-verified); typecheck:heap 0; check:conventions 0; orchestrator rerun 19 pass |
+| Build | T13 | codex:gpt-6.1-terra | 2026a8d07 → 71de197c2 | bun run --cwd apps/web test:ui -- src/test/components/import; typecheck | RED 1 → GREEN 0 | 1 test |
+| Build | T14 | codex:gpt-6.1-terra | 71de197c2 → 4f07ea158 | test:ui suppliers, inventory, stock-opname, recipe; web gate; verify-greps | RED 1 → GREEN 0 | 8 cases RED → 477 tests; gate 4208 logic tests; history rebuilt with commit-tree (L3) |
+| self-review FE | T15 | codex:gpt-6.1-terra | 4f07ea158 → afe0eafac | frontend-security-review; check:parity | 0 | docs/reviews/2026-12-02-csv-compat-fe-security.md Status PASS |
+| review-CODE fe | r1 | claude:claude-opus-5-5 | afe0eafac | read-only review + test:ui rerun | APPROVED, 3 low accepted | docs/reviews/2026-12-02-csv-compat-code-fe-r1.md; 478 tests passed |
