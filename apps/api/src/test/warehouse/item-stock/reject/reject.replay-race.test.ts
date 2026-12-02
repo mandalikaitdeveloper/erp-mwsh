@@ -108,6 +108,9 @@ describe("FG reject replay of a request that commits during its pre-check (S11)"
         await seedAttachmentRows(documentId, 29);
         const putSpy = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
         const deleteSpy = spyOn(s3Lib, "deleteObject").mockImplementation(async () => {});
+        // A spy that another test file left on the same module keeps its calls; count only the calls of this test.
+        putSpy.mockClear();
+        deleteSpy.mockClear();
         const input = { title: "Surat jalan", idempotency_key: randomUUID() };
         const file = attachmentFile("surat.pdf", PDF_BYTES, "application/pdf");
 

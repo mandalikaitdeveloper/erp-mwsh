@@ -3,7 +3,7 @@ import { ITEM_STOCK_IMPORT_TEMPLATE_MAX_ROWS } from "@erp/shared/warehouse/item-
 import prisma from "../../../../config/prisma.js";
 import { buildImportTemplate } from "../../../../modules/application/warehouse/item-stock/import/import.service.js";
 import { cleanupItemStock, newItem, trashItem } from "../stock.fixture.js";
-import { seedBulkFgItems, seedItems } from "./import.fixture.js";
+import { fillLiveFgItems, seedItems } from "./import.fixture.js";
 
 // Item stock import template (AC64, AC87; BR41, A20, S18). The template lists the live items of one type, sorted
 // by SKU, with an empty QTY. More than 10,000 live items answer IMPORT_TEMPLATE_TOO_LARGE before any row is read.
@@ -67,7 +67,7 @@ describe("buildImportTemplate: cap (AC87, S18)", () => {
     afterAll(() => cleanupItemStock(P));
 
     test("10,000 live items give a file of 10,000 rows", async () => {
-        await seedBulkFgItems(P, "ok", ITEM_STOCK_IMPORT_TEMPLATE_MAX_ROWS - 1);
+        await fillLiveFgItems(P, "ok", ITEM_STOCK_IMPORT_TEMPLATE_MAX_ROWS);
 
         const file = await buildImportTemplate("FG");
 
@@ -77,7 +77,7 @@ describe("buildImportTemplate: cap (AC87, S18)", () => {
     }, 60_000);
 
     test("10,001 live items answer IMPORT_TEMPLATE_TOO_LARGE and make no file", async () => {
-        await seedBulkFgItems(P, "big", ITEM_STOCK_IMPORT_TEMPLATE_MAX_ROWS);
+        await fillLiveFgItems(P, "big", ITEM_STOCK_IMPORT_TEMPLATE_MAX_ROWS + 1);
 
         await expect(buildImportTemplate("FG")).rejects.toMatchObject({
             statusCode: 400,

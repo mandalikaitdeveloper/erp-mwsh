@@ -15,7 +15,7 @@ import { getItemStockImportQueue } from "../../../../modules/application/warehou
 import { ensureSystemWarehouse, IN_TRANSIT_SLUG } from "../../../fixtures/system-warehouse.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
 import { cleanupItemStock, newWarehouse } from "../stock.fixture.js";
-import { clearImportRedis, IMPORT_OWNER, newImportId, OTHER_OWNER, seedBulkFgItems, seedItems, seedWarehouse } from "./import.fixture.js";
+import { clearImportRedis, IMPORT_OWNER, newImportId, OTHER_OWNER, fillLiveFgItems, seedItems, seedWarehouse } from "./import.fixture.js";
 
 // Item stock import routes (api.md → Import endpoints; AC71, AC72, AC73, AC74, AC87, AB18, AB19; BR45, BR46, BR47).
 // Route tests through app.request() with real Postgres and Redis. The rate limiter skips NODE_ENV=test (L190), so
@@ -128,7 +128,7 @@ describe("template (AC64, AC87)", () => {
     });
 
     test("AC87: 10,001 live items answer 400 IMPORT_TEMPLATE_TOO_LARGE and send no file", async () => {
-        await seedBulkFgItems(P, "big", ITEM_STOCK_IMPORT_TEMPLATE_MAX_ROWS);
+        await fillLiveFgItems(P, "big", ITEM_STOCK_IMPORT_TEMPLATE_MAX_ROWS + 1);
 
         const res = await getRoute("fg", "/template", await tokenFor(["warehouse:item-stock:fg:write"]));
 
@@ -139,7 +139,7 @@ describe("template (AC64, AC87)", () => {
 
     test("AC87: 10,000 live items give a file of 10,000 rows", async () => {
         await cleanupItemStock(P);
-        await seedBulkFgItems(P, "ok", ITEM_STOCK_IMPORT_TEMPLATE_MAX_ROWS - 1);
+        await fillLiveFgItems(P, "ok", ITEM_STOCK_IMPORT_TEMPLATE_MAX_ROWS);
 
         const res = await getRoute("fg", "/template", await tokenFor(["warehouse:item-stock:fg:write"]));
 
