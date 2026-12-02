@@ -110,7 +110,7 @@ The web maps each case by its code. The status of a failed job never carries a r
 | 400 | `IMPORT_FILE_EMPTY` | The file has a header and no data row, or only blank bytes |
 | 400 | `IMPORT_FILE_INVALID` | A record has a cell count that differs from the header (for example an unquoted comma decimal) |
 | 400 | `IMPORT_HEADER_INVALID` | The header is not `SKU` and `QTY`, each once, with one comma or semicolon delimiter |
-| 400 | `XLSX_NOT_SUPPORTED` | The file starts with the ZIP signature `50 4B 03 04` (an `.xlsx` renamed to `.csv`) or with the legacy `.xls` OLE2 signature `D0 CF 11 E0 A1 B1 1A E1`. Raised by `GetUploadedFile` when the route sets `excelCompat`; only the S7d preview sets it |
+| 400 | `XLSX_NOT_SUPPORTED` | The file starts with the ZIP signature `50 4B 03 04` (an `.xlsx` renamed to `.csv`) or with the legacy `.xls` OLE2 signature `D0 CF 11 E0 A1 B1 1A E1`. Raised by `GetUploadedFile` for every CSV import (ADR 0024 §5 and §8) |
 | 400 | `IMPORT_NO_VALID_ROWS` | The execute of a preview with no valid row |
 | 400 | `IMPORT_TEMPLATE_TOO_LARGE` | The type has more than 10,000 live items, so no template is built |
 | 404 | `IMPORT_NOT_FOUND` | The preview or the status expired, belongs to another user, or has the other item type |

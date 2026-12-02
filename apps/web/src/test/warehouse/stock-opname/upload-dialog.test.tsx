@@ -29,6 +29,11 @@ afterEach(() => {
 });
 
 describe("StockOpnameUploadDialog", () => {
+    it("shows CSV rules before file selection", () => {
+        render(<StockOpnameUploadDialog slug="so-1" open onOpenChange={vi.fn()} onApplied={vi.fn()} />);
+        expect(getComputedStyle(screen.getByText("Aturan file CSV")).visibility).toBe("visible");
+    });
+
     it("previews CSV valid and rejected rows, then applies valid rows with Terapkan (AC15, AC16)", async () => {
         const itemId = "11111111-1111-4111-8111-111111111111";
         previewMock.mockResolvedValueOnce({

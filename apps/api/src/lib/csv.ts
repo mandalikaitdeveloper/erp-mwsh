@@ -1,11 +1,11 @@
-import { parse } from "csv-parse/sync";
+import { CsvError, parse } from "csv-parse/sync";
 import ExcelJS from "exceljs";
+import { BadRequestError } from "./errors.js";
 
 const MAX_CSV_RECORD_BYTES = 100 * 1024;
-const DEFAULT_CSV_DELIMITER = ",";
 
 export type ParseCsvOptions = {
-    /** One character that splits the cells. The default is a comma. */
+    /** One character that splits the cells. Without it, ParseCSV detects `,` or `;` from the header record (ADR 0024 §2). */
     delimiter?: string;
     /**
      * The most records the parse may return, header included. Blank lines are not records. The parser stops at the
@@ -21,44 +21,6 @@ export class CsvRecordLimitError extends Error {
         super(`CSV has more than ${maxRecords} records`);
         this.name = "CsvRecordLimitError";
     }
-}
-
-function csvEncoding(buffer: Buffer): "utf16le" | "utf8" {
-    return buffer[0] === 0xff && buffer[1] === 0xfe ? "utf16le" : "utf8";
-}
-
-export function ParseCSV(
-    buffer: Buffer,
-    onRecord?: (cells: string[], sourceRow: number) => void,
-    options: ParseCsvOptions = {},
-): string[][] {
-    let nextSourceRow = 1;
-    let previousOffset = 0;
-    let previousEmptyLines = 0;
-    const encoding = csvEncoding(buffer);
-    const { maxRecords } = options;
-    const rows: string[][] = parse(buffer, {
-        delimiter: options.delimiter ?? DEFAULT_CSV_DELIMITER,
-        // `to` stops the parser after that many records: one record above the cap is enough to know the file is too long.
-        ...(maxRecords === undefined ? {} : { to: maxRecords + 1 }),
-        skip_empty_lines: true,
-        trim: true,
-        bom: true,
-        max_record_size: MAX_CSV_RECORD_BYTES,
-        on_record: (cells: string[], info) => {
-            if (!onRecord) return cells;
-            const sourceRow = nextSourceRow + info.empty_lines - previousEmptyLines;
-            // Parser line counters double-count quoted CRLF; use physical breaks in the detected encoding.
-            const source = buffer.subarray(previousOffset, info.bytes).toString(encoding);
-            nextSourceRow += source.match(/\r\n|\r|\n/g)?.length ?? 0;
-            previousOffset = info.bytes;
-            previousEmptyLines = info.empty_lines;
-            onRecord(cells, sourceRow);
-            return cells;
-        },
-    });
-    if (maxRecords !== undefined && rows.length > maxRecords) throw new CsvRecordLimitError(maxRecords);
-    return rows;
 }
 
 const UTF16LE_BOM = [0xff, 0xfe];
@@ -102,6 +64,59 @@ export function DetectCsvDelimiter(text: string): CsvDelimiter {
         else if (!inQuotes && char === ";") semicolons += 1;
     }
     return semicolons > commas ? ";" : ",";
+}
+
+/**
+ * Track the physical source line of each record that csv-parse emits for `utf8`.
+ * Call the returned function once per record, in order, with the parser `info`.
+ * It returns the 1-based line where the record starts. The parser line counters double-count
+ * quoted CRLF, so the line breaks are counted in the consumed UTF-8 slice instead.
+ */
+export function TrackCsvSourceRows(utf8: Buffer): (info: { bytes: number; empty_lines: number }) => number {
+    let nextSourceRow = 1;
+    let previousOffset = 0;
+    let previousEmptyLines = 0;
+    return (info) => {
+        const sourceRow = nextSourceRow + info.empty_lines - previousEmptyLines;
+        const source = utf8.subarray(previousOffset, info.bytes).toString("utf8");
+        nextSourceRow += source.match(/\r\n|\r|\n/g)?.length ?? 0;
+        previousOffset = info.bytes;
+        previousEmptyLines = info.empty_lines;
+        return sourceRow;
+    };
+}
+
+export function ParseCSV(
+    buffer: Buffer,
+    onRecord?: (cells: string[], sourceRow: number) => void,
+    options: ParseCsvOptions = {},
+): string[][] {
+    // ADR 0024 §1 and §8: decode every call first; an explicit delimiter wins, otherwise detect it from the header record.
+    const text = DecodeCsv(buffer);
+    const utf8 = Buffer.from(text, "utf8");
+    const sourceRowOf = TrackCsvSourceRows(utf8);
+    const { maxRecords } = options;
+    let rows: string[][];
+    try {
+        rows = parse(utf8, {
+            delimiter: options.delimiter ?? DetectCsvDelimiter(text),
+            // `to` stops the parser after that many records: one record above the cap is enough to know the file is too long.
+            ...(maxRecords === undefined ? {} : { to: maxRecords + 1 }),
+            skip_empty_lines: true,
+            trim: true,
+            max_record_size: MAX_CSV_RECORD_BYTES,
+            on_record: (cells: string[], info) => {
+                if (!onRecord) return cells;
+                onRecord(cells, sourceRowOf(info));
+                return cells;
+            },
+        });
+    } catch (error) {
+        if (error instanceof CsvError) throw new BadRequestError("Format CSV tidak valid", "INVALID_CSV_FORMAT");
+        throw error;
+    }
+    if (maxRecords !== undefined && rows.length > maxRecords) throw new CsvRecordLimitError(maxRecords);
+    return rows;
 }
 
 /**
