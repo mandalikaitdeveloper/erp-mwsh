@@ -13,6 +13,7 @@ const setImportId = vi.hoisted(() => vi.fn());
 const searchId = vi.hoisted(() => ({ value: "" }));
 const execute = vi.hoisted(() => vi.fn());
 const previewQuery = vi.hoisted(() => vi.fn());
+const statusQuery = vi.hoisted(() => vi.fn());
 
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
 // The import id of the URL is read and written through the typed search hook (T18).
@@ -29,7 +30,7 @@ vi.mock("@/features/warehouse/item-stock/import/use.import", () => ({
     execute: { mutateAsync: execute, isPending: false },
   }),
   useItemStockImportPreview: previewQuery,
-  useItemStockImportStatus: () => ({ isLoading: false, isError: false, done: false, failed: false }),
+  useItemStockImportStatus: statusQuery,
 }));
 // The page renders without a router, so `Link` is a plain anchor that builds the same href.
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
@@ -44,6 +45,7 @@ beforeEach(() => {
   locations.mockReturnValue(LOCATIONS_OK);
   searchId.value = "";
   previewQuery.mockReturnValue({ isLoading: false, isError: false });
+  statusQuery.mockReturnValue({ isLoading: false, isError: false, done: false, failed: false });
 });
 afterEach(() => {
   cleanup();
@@ -69,6 +71,74 @@ it.each([
   render(<ItemStockImportPage type={type} />);
   const link = screen.getByRole("link", { name: "Kembali ke Daftar" });
   expect(link.getAttribute("href")?.startsWith(path)).toBe(true);
+});
+
+async function startImport(type: "fg" | "rm") {
+  searchId.value = NEW_IMPORT_ID;
+  previewQuery.mockReturnValue({ data: {
+    import_id: NEW_IMPORT_ID, location: { slug: "gudang", name: "Gudang" },
+    counts: COUNTS, rows: [{ row_number: 2, sku: "A", qty: 1, result: "VALID", message: null }],
+  } });
+  execute.mockResolvedValueOnce({ import_id: NEW_IMPORT_ID, state: "QUEUED" });
+  render(<ItemStockImportPage type={type} />);
+  fireEvent.click(screen.getByRole("button", { name: "Jalankan Import" }));
+  await waitFor(() => expect(execute).toHaveBeenCalledOnce());
+}
+
+it("shows the status rate limit with a retry", async () => {
+  const refetch = vi.fn();
+  statusQuery.mockReturnValue({ isError: true, error: new ApiClientError(429, "rate limit"), refetch });
+  await startImport("fg");
+  expect(await screen.findByText("Terlalu banyak permintaan impor. Tunggu sebentar, lalu coba lagi.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+  expect(refetch).toHaveBeenCalledOnce();
+});
+
+it("shows the expired status message", async () => {
+  statusQuery.mockReturnValue({ isError: true, error: new ApiClientError(404, "not found"), refetch: vi.fn() });
+  await startImport("fg");
+  expect(await screen.findByText("Status impor tidak ditemukan atau sudah kedaluwarsa.")).toBeTruthy();
+});
+
+it.each([new Error("network"), new ApiClientError(500, "server")])(
+  "shows an uncertain outcome when status cannot load", async (error) => {
+    const refetch = vi.fn();
+    statusQuery.mockReturnValue({ isError: true, error, refetch });
+    await startImport("fg");
+    expect(await screen.findByText(
+      "Status impor tidak dapat dimuat. Impor mungkin masih berjalan. Coba lagi untuk memeriksa hasilnya.",
+    )).toBeTruthy();
+    expect(screen.queryByText("Import gagal")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+    expect(refetch).toHaveBeenCalledOnce();
+  },
+);
+
+it.each(["fg", "rm"] as const)("links to the %s Daftar tab after a result", async (type) => {
+  statusQuery.mockReturnValue({ done: true, failed: false, data: {
+    import_id: NEW_IMPORT_ID, state: "DONE", total: 0, processed: 0, posted: 0, skipped: 0, failed: 0,
+    failed_reason: null, rows: [],
+  } });
+  await startImport(type);
+  await screen.findByText("Saldo awal selesai. 0 diposting, 0 dilewati, 0 gagal.");
+  const link = screen.getByRole("link", { name: "Kembali ke Daftar" });
+  const url = new URL(link.getAttribute("href")!, "http://localhost");
+  expect(url.pathname).toBe(`/warehouse/item-stock/${type}`);
+  expect(url.searchParams.get("tab")).toBe("daftar");
+});
+
+it.each(["fg", "rm"] as const)("links to the %s Daftar tab inside the failed alert", async (type) => {
+  statusQuery.mockReturnValue({ done: false, failed: true, data: {
+    import_id: NEW_IMPORT_ID, state: "FAILED", total: 2, processed: 1, posted: 1, skipped: 0, failed: 0,
+    failed_reason: "Import terhenti.", rows: [],
+  } });
+  await startImport(type);
+  const alert = await screen.findByRole("alert");
+  const link = alert.querySelector("a");
+  expect(link).not.toBeNull();
+  const url = new URL(link!.getAttribute("href")!, "http://localhost");
+  expect(url.pathname).toBe(`/warehouse/item-stock/${type}`);
+  expect(url.searchParams.get("tab")).toBe("daftar");
 });
 
 it.each([

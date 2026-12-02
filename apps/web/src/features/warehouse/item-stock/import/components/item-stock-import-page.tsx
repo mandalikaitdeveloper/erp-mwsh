@@ -102,7 +102,7 @@ export function ItemStockImportPage({ type }: Props) {
     <section className="flex w-full flex-col gap-5">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-2xl font-bold tracking-tight text-foreground">{title}</h1>
-        <BackLink type={type} />
+        {!statusQuery.failed && <BackLink type={type} />}
       </header>
       <ImportSteps current={statusQuery.done || statusQuery.failed ? 4 : executeState ? 3 : importId ? 2 : 1} />
       {executeState && statusQuery.isLoading && <p>Memuat status impor...</p>}
@@ -110,6 +110,10 @@ export function ItemStockImportPage({ type }: Props) {
         statusQuery.error instanceof ApiClientError && statusQuery.error.status === 429 ? (
           <Alert variant="destructive"><AlertDescription>{IMPORT_RATE_LIMIT_MESSAGE}</AlertDescription>
             <Button variant="outline" onClick={() => void statusQuery.refetch()}>Coba Lagi</Button></Alert>
+        ) : statusQuery.error instanceof ApiClientError && statusQuery.error.status === 404 ? (
+          <Alert variant="destructive">
+            <AlertDescription>Status impor tidak ditemukan atau sudah kedaluwarsa.</AlertDescription>
+          </Alert>
         ) : (
           <Alert>
             <AlertDescription>
@@ -123,7 +127,7 @@ export function ItemStockImportPage({ type }: Props) {
         <ImportProgressSection status={statusQuery.data} />
       )}
       {executeState && statusQuery.data && (statusQuery.done || statusQuery.failed) && (
-        <ImportResultSection status={statusQuery.data} />
+        <ImportResultSection status={statusQuery.data} backLink={statusQuery.failed ? <BackLink type={type} /> : undefined} />
       )}
       {!importId && locations.isError && (
         <ImportLoadFailedAlert title="Daftar gudang tidak dapat dimuat" onRetry={() => void locations.refetch()} />
