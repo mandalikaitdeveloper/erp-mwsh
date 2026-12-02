@@ -91,3 +91,22 @@ it.each(["close", "resend"])("clears the check error after %s", async (action) =
     } else fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
     await waitFor(() => expect(screen.queryByText("Data terbaru gagal dimuat. Coba lagi.")).toBeNull());
 });
+
+
+it("keeps the document and check error after a failed refetch retains data", async () => {
+    const { fireEvent, waitFor } = await import("@testing-library/react");
+    const document = { slug: "reject-1", document_number: "IRJ-1", status: "POSTED", operation: "RECLASSIFY", version: 1, item: { sku: "FG-1", name: "Item" }, location: { name: "Gudang" }, occurred_on: "2026-12-01", posted_at: new Date(), qty: 4, created_by: "Operator", reason: "Rusak", notes: null, balances: { good: { before: 10, after: 6 }, reject: { before: 0, after: 4 } }, reversal_of: null, reversed_by: null, attachments: [] };
+    const refetch = vi.fn().mockResolvedValue({ isError: true });
+    mocks.useRejectDetail.mockReturnValue({ data: { document }, refetch });
+    mocks.useActionReverseReject.mockReturnValue({ status: "uncertain", isSaving: false, resending: false, canResend: true, error: null, attempt: { payload: { reason: "Rusak", expected_version: 1 } } });
+    mocks.has.mockReturnValue(true);
+    const view = render(<RejectDetailScreen slug="reject-1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Balik Dokumen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Periksa Data" }));
+    await screen.findByText("Data terbaru gagal dimuat. Coba lagi.");
+    mocks.useRejectDetail.mockReturnValue({ data: { document }, refetch, isError: true });
+    view.rerender(<RejectDetailScreen slug="reject-1" />);
+    await waitFor(() => expect(screen.getByText("Data terbaru gagal dimuat. Coba lagi.")).toBeTruthy());
+    expect(screen.getByText("IRJ-1", { selector: "h1" })).toBeTruthy();
+    expect(screen.getByRole("dialog")).toBeTruthy();
+});

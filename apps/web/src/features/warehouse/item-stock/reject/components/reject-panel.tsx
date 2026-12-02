@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, type Path } from "react-hook-form";
 import { useSetAtom } from "jotai";
@@ -52,8 +52,9 @@ export function RejectPanel({ row, outcome, onClose, onSaved, file = null, onFil
     const uncertain = !other && (outcome.status === "uncertain" || outcome.resending);
     const guard = usePanelGuard({ dirty: form.formState.isDirty || uncertain, onClose });
     const rejection = outcome.firstSendFailure ?? outcome.postReplayRejection;
+    const initialError = useRef(outcome.error);
     useEffect(() => {
-        if (!other && outcome.error instanceof ApiClientError && outcome.error.status === 429) {
+        if (!other && outcome.error !== initialError.current && outcome.error instanceof ApiClientError && outcome.error.status === 429) {
             setError({ message: "Terlalu banyak permintaan. Tunggu sebentar, lalu coba lagi." });
         }
     }, [other, outcome.error, setError]);

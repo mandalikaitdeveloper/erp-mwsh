@@ -51,6 +51,9 @@ export function StockListScreen({ type, search, onSearchChange }: StockListScree
     const [staleAfterSave, setStaleAfterSave] = useState(false);
     const [reloading, setReloading] = useState(false);
     const reload = useItemStockReload(type);
+    const discardSlotlessReject = () => {
+        if (!rejectOutcome.attempt && (rejectOutcome.status === "uncertain" || rejectOutcome.status === "failure")) rejectOutcome.discard();
+    };
     const changeTab = (value: string) => {
         const tab = ITEM_STOCK_TABS.find((item) => item === value);
         if (tab) onSearchChange({ tab });
@@ -107,7 +110,7 @@ export function StockListScreen({ type, search, onSearchChange }: StockListScree
                 <Card className="mt-4 min-w-0 gap-0 rounded-md border-border py-0 shadow-none">
                     <CardContent className="min-w-0 px-3 py-3 sm:px-4 sm:py-4">
                         <TabsContent value="daftar" className="mt-0">
-                            <StockDaftar type={type} search={search} onSearchChange={onSearchChange} onAdjust={(row) => setAdjusting(row)} onReject={(row) => { if (!rejectOutcome.attempt) { setRejectTarget(row); setRejectFile(null); } setRejecting(row); }} />
+                            <StockDaftar type={type} search={search} onSearchChange={onSearchChange} onAdjust={(row) => setAdjusting(row)} onReject={(row) => { discardSlotlessReject(); if (!rejectOutcome.attempt) { setRejectTarget(row); setRejectFile(null); } setRejecting(row); }} />
                         </TabsContent>
                         <TabsContent value="ringkasan" className="mt-0">
                             <StockRingkasan type={type} search={search} onSearchChange={onSearchChange} />
@@ -117,7 +120,7 @@ export function StockListScreen({ type, search, onSearchChange }: StockListScree
             </Tabs>
 
             {rejecting && <RejectPanel row={rejecting} outcome={rejectOutcome} file={rejectTarget?.item_id === rejecting.item_id ? rejectFile : null} targetSku={rejectTarget?.sku} pendingUpload={upload !== null} onFileChange={setRejectFile}
-                onClose={() => setRejecting(null)} onSaved={(response, file) => {
+                onClose={() => { discardSlotlessReject(); setRejecting(null); }} onSaved={(response, file) => {
                     if (file) setUpload({ slug: response.document.slug, file });
                     else {
                         setNotification({ title: "Reject Stok FG", message: "Dokumen reject tersimpan" });
