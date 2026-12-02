@@ -447,6 +447,22 @@ describe("amendPurchaseOrder — number step (BR9, BR10, BR12–BR14)", () => {
         ]);
     });
 
+    // CODE be r1 BC-3 (AB8 positive boundary): a value of a retired number of this PO stays valid on another
+    // date when the text is new.
+    test("BC-3, AB8: a manual value of an own retired number saves on another date with a new text", async () => {
+        const po = await numberedPo("FRAGRANCE", "FOM20092026-026", "2026-09-20");
+        await holdRetired(po.id, ["FOM22092026-026"]);
+
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Nomor kantor", po_date: "2026-09-21", po_number_change: { mode: "MANUAL", sequence: "026" } });
+
+        expect([dayOf(data.po_date), data.po_number]).toEqual(["2026-09-21", "FOM21092026-026"]);
+        expect(await registryOf(po.id)).toEqual([
+            { po_number: "FOM20092026-026", current: false },
+            { po_number: "FOM21092026-026", current: true },
+            { po_number: "FOM22092026-026", current: false },
+        ]);
+    });
+
     // CODE be r1 BB-1: the kept text may equal the current number of the PO (a legacy date mismatch, AC25).
     // It is not a retired number of this PO, so BR10 keeps it.
     test("BB-1, BR10: a fragrance move onto the date part of the stored number keeps it, retires nothing, and keeps last_value", async () => {
