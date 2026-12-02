@@ -77,8 +77,8 @@ break-proved). SEC-01, SEC-02, and SEC-05 are accepted with the evidence above; 
 Re-review: after the fixes, one run of the T7 and T8 Verification files plus the N6 files (28 files, bun run --cwd
 apps/api test ...): 789 pass, 0 fail, exit 0. NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck:
 exit 0. bun run --cwd apps/api check:conventions: 0 error, 0 warn, exit 0. bun run --cwd apps/api check:arch: 74 pass,
-exit 0. bun run check:security -- --base 950ab91f8 --head HEAD: run after this file is committed; the output is in the
-plan ledger row `security` of T9.
+exit 0. bun run check:security -- --base 950ab91f8 --head HEAD on 487b93dc2 (this file committed): exit 0,
+`security-quality: PASS (48 changed files, 1 security scope(s))`.
 
 ### Checks (task T9 list)
 
