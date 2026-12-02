@@ -1,6 +1,6 @@
 # PO number format per PO category — API
 
-Status: planned ([plan](../../../plans/2026-12-02-po-number-format.md))
+Status: implemented ([plan](../../../plans/2026-12-02-po-number-format.md))
 
 Base path: `/api/app/purchase/po`. Contract: `packages/shared/src/purchase/po/`. No new endpoint
 and no new permission key.
@@ -9,10 +9,10 @@ and no new permission key.
 
 | Method | Path | Change | Permission (unchanged) | Consumer | Rules | Status |
 |---|---|---|---|---|---|---|
-| `POST` | `/:slug/approve` | The issued `po_number` has the format of the PO category. New 409 cases: no fragrance prefix, sequence exhausted | Category `approve` key. For a new attempt: the PO is `PENDING_APPROVAL` (`approval.service.ts:282`), and the creator and the submitter cannot approve (`:284-292`). A replay returns the first response whatever the status | `ui.md` → approve and submit controls | BR1–BR6, BR8 | planned |
-| `POST` | `/:slug/submit` | With the PO approval off, it issues the number in the same way | Category `order` key, checked before the replay (`approval.service.ts:131`). For a new attempt: the PO is `DRAFT` (`:138`), and with the PO approval off the `publish` key (`:147`). A replay returns the first response whatever the status and the `publish` key | `ui.md` → approve and submit controls | BR1–BR6, BR8 | planned |
-| `PATCH` | `/:slug/amend` | The request field `po_number` is removed. New optional field `po_number_change`, new required field `idempotency_key`. A date change gives the number of BR9 or BR10 | `purchase:po:<category>:amend` | `ui.md` → sheet "Ubah PO" | BR9–BR15, BR17 | planned |
-| `GET` | `/:slug` | The response adds `number_series` | Category `read` key | `ui.md` → header and sheet | BR2, BR7, BR8 | planned |
+| `POST` | `/:slug/approve` | The issued `po_number` has the format of the PO category. New 409 cases: no fragrance prefix, sequence exhausted | Category `approve` key. For a new attempt: the PO is `PENDING_APPROVAL` (`approval.service.ts:282`), and the creator and the submitter cannot approve (`:284-292`). A replay returns the first response whatever the status | `ui.md` → approve and submit controls | BR1–BR6, BR8 | implemented |
+| `POST` | `/:slug/submit` | With the PO approval off, it issues the number in the same way | Category `order` key, checked before the replay (`approval.service.ts:131`). For a new attempt: the PO is `DRAFT` (`:138`), and with the PO approval off the `publish` key (`:147`). A replay returns the first response whatever the status and the `publish` key | `ui.md` → approve and submit controls | BR1–BR6, BR8 | implemented |
+| `PATCH` | `/:slug/amend` | The request field `po_number` is removed. New optional field `po_number_change`, new required field `idempotency_key`. A date change gives the number of BR9 or BR10 | `purchase:po:<category>:amend` | `ui.md` → sheet "Ubah PO" | BR9–BR15, BR17 | implemented |
+| `GET` | `/:slug` | The response adds `number_series` | Category `read` key | `ui.md` → header and sheet | BR2, BR7, BR8 | implemented |
 
 ## Unchanged endpoints that this change relies on
 
@@ -40,8 +40,13 @@ Validation paths (400 `VALIDATION_ERROR`; the route validates with status 400,
 | Input | Issue path |
 |---|---|
 | Unknown root key, for example `po_number` | the root (`[]`, issue `unrecognized_keys`) |
-| Unknown key inside `po_number_change`, or an unknown `mode` | `["po_number_change"]` |
+| Unknown key inside `po_number_change` | `["po_number_change"]` |
+| Unknown or missing `mode` (discriminated union) | `["po_number_change", "mode"]` |
+| No `idempotency_key` | `["idempotency_key"]` |
 | `sequence` not 3 digits `001`–`999` | `["po_number_change", "sequence"]` |
+
+The service reads `po_date` and `expected_delivery_date` as their UTC day, the day that Postgres stores.
+A timestamp on the stored day is no change (CODE be r1 BC-1).
 
 The number that a valid request gives:
 
@@ -105,6 +110,8 @@ user after this change; the plan removes them. `PurchaseOrderNumberSchema` (any 
 | `FRAGRANCE` PO needs a number and the deployment has no fragrance prefix | 409 | `PURCHASE_FRAGRANCE_PREFIX_NOT_SET` | none | "Prefix nomor PO fragrance belum diatur. Hubungi administrator sistem." |
 | The same `idempotency_key` with another body | 409 | `IDEMPOTENCY_CONFLICT` (existing) | none | existing message |
 | Date or number change on a blocked PO | 422 | existing | `po_date` or `po_number_change` | The existing blocked text |
+| A `po_date` or `expected_delivery_date` timestamp whose UTC day the date boundary cannot hold (a year below 100) | 422 | `VALIDATION_ERROR` | `po_date` or `expected_delivery_date` | "Tanggal tidak valid" |
+| The sequence row disappears during the lock wait (only a direct SQL delete) | 409 | `CONFLICT` | none | "Urutan nomor PO berubah saat dikunci. Coba simpan lagi." |
 | Stale version | 409 | `STALE_PURCHASE_ORDER_VERSION` (existing) | none | existing |
 | No amend key of the category | 403 | existing | none | existing |
 

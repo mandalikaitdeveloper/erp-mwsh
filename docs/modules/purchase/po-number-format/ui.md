@@ -1,6 +1,6 @@
 # PO number format per PO category — UI
 
-Status: planned ([plan](../../../plans/2026-12-02-po-number-format.md))
+Status: implemented ([plan](../../../plans/2026-12-02-po-number-format.md))
 
 Requirements: [README.md](README.md) (BR1–BR17, AC1–AC74). Floorplans follow `docs/DESIGN.md` →
 Screen Patterns and `frontend-design`. No new screen and no new dialog. The change touches the PO

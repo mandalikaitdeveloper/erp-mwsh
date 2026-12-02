@@ -1,6 +1,6 @@
 # PO number format per PO category — Flows
 
-Status: planned ([plan](../../../plans/2026-12-02-po-number-format.md))
+Status: implemented ([plan](../../../plans/2026-12-02-po-number-format.md))
 
 No new status and no new transition. The PO lifecycle and the change block stay as in
 [po-number-edit/flow.md](../po-number-edit/flow.md). This file replaces its number steps.
