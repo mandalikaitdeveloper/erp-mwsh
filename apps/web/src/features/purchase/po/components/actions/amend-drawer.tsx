@@ -210,7 +210,15 @@ export function AmendDrawer({ open, onOpenChange, po, slot: suppliedSlot, onRefr
                 <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4 md:p-6">
                     {uncertain && <MutationOutcomeNotice title="Status penyimpanan belum pasti" description={uncertainDescription} actionLabel="Periksa Data" onAction={() => { void amend.checkData(); }} disabled={amend.isSaving} />}
                     <fieldset disabled={uncertain || amend.isSaving} className="flex min-w-0 flex-col gap-5 border-0 p-0">
-                    {isStale && !uncertain && <PoConflictNotice reloading={isReloading} onReload={() => void reload().then((fresh) => { if (fresh) reset(fresh); }).catch(() => undefined)} />}
+                    {isStale && !uncertain && <PoConflictNotice reloading={isReloading} onReload={() => void reload().then((fresh) => {
+                        if (fresh) {
+                            reset(fresh);
+                            form.reset({ ...amendStateFromDetail(fresh), reason: "" });
+                            setFormError(null);
+                            setFieldErrors({});
+                            setChargeError(null);
+                        }
+                    }).catch(() => undefined)} />}
                     <AmendPoNumber control={form.control} block={source.number_change_block} rule={source.po_date_rule ? hintForRule(source.po_date_rule) : undefined}
                         state={state} fieldErrors={fieldErrors}
                         onPoDate={(poDate) => patch({ poDate })} onMode={(numberMode) => patch({ numberMode })} onSequence={(sequence) => patch({ sequence })} />

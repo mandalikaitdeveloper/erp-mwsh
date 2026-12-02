@@ -91,6 +91,9 @@ test("a changed detail version does not change the uncertain amend snapshot", as
     expect(await screen.findByText("Versi PO ini sudah berubah oleh pengguna lain.")).toBeDefined();
     expect(amend.mock.calls[0]?.[1]).toEqual(amend.mock.calls[1]?.[1]);
     expect(screen.getByRole("button", { name: "Simpan Perubahan" })).toHaveProperty("disabled", true);
+    detail.mockResolvedValue({ ...po, version: po.version + 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Muat Ulang Data" }));
+    await waitFor(() => expect((screen.getByLabelText("Catatan perubahan") as HTMLTextAreaElement).value).toBe(""));
 });
 
 test("a confirmed first-send rejection is named correctly after access fails", async () => {
@@ -187,6 +190,22 @@ test("an uncertain amend can reopen after the PO becomes received", async () => 
     expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
     expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeDefined();
     expect(screen.getByLabelText("Catatan perubahan").closest("fieldset")?.disabled).toBe(true);
+});
+
+test("a restored amend resets its reason after a stale-version reload", async () => {
+    amend.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")))
+        .mockRejectedValueOnce(new ApiClientError(409, "Versi berubah", { code: "STALE_PURCHASE_ORDER_VERSION" }));
+    const { client } = renderPage();
+    await openAndAmend();
+    expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+    detail.mockRejectedValueOnce(new ApiClientError(403, "Akses ditolak", { code: "FORBIDDEN" }));
+    await act(async () => { await client.refetchQueries({ queryKey: purchasePoKeys.detail(po.slug) }); });
+    detail.mockResolvedValue({ ...po, version: po.version + 1 });
+    fireEvent.click(await screen.findByRole("button", { name: "Periksa Akses" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Buka Form" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Muat Ulang Data" }));
+    await waitFor(() => expect((screen.getByLabelText("Catatan perubahan") as HTMLTextAreaElement).value).toBe(""));
 });
 
 test.each(["failed", "paused"] as const)("a saved amend reports a %s refresh without an error toast", async (mode) => {
