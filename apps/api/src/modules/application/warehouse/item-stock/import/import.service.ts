@@ -1,7 +1,7 @@
 import type { ItemType } from "@prisma/client";
 import { ItemSkuSchema } from "@erp/shared/item/item.schema";
 import prisma from "../../../../../config/prisma.js";
-import { CsvRecordLimitError, DetectCsvDelimiter, ParseCSV } from "../../../../../lib/csv.js";
+import { CsvRecordLimitError, DecodeCsv, DetectCsvDelimiter, ParseCSV } from "../../../../../lib/csv.js";
 import { BadRequestError, ConflictError, NotFoundError, PayloadTooLargeError } from "../../../../../lib/errors.js";
 import { logger } from "../../../../../lib/logger.js";
 import { escapeCell } from "../../../../../lib/table-report.js";
@@ -53,7 +53,6 @@ import { enqueueItemStockImport } from "./queue/item-stock-import.queue.js";
 // preview, the preview reload, the execute, and the status. One service for FG and RM: the route passes the type (BR41).
 // The preview takes no lock. It is advice: the worker repeats every check under the locks (AB17).
 
-const DELIMITERS = [",", ";"] as const;
 // S22: a SKU cell or a header cell can be as long as the file. A message and a response show its first 100 characters.
 const SHOWN_MAX = 100;
 const shown = (value: string): string => (value.length > SHOWN_MAX ? value.slice(0, SHOWN_MAX) : value);
@@ -102,14 +101,16 @@ const isBlankFile = (buffer: Buffer): boolean => {
 
 type RawRow = { rowNumber: number; skuCell: string; qtyCell: string };
 
-// The file checks of the preview (api.md → Request rules → Import preview, steps 4 to 7). The delimiter comes from the header line.
+// The file checks of the preview (api.md → Request rules → Import preview, steps 4 to 7). ADR 0024 rules (S7d only):
+// `DecodeCsv` never throws and gives UTF-8 text without a BOM; the delimiter comes from the first CSV record of that
+// text; `ParseCSV` reads the UTF-8 re-encoding, so its 100 KiB record limit counts the decoded bytes. The re-encoding
+// of a file of at most 5 MiB is at most 15 MiB (S22; one Windows-1252 byte becomes at most three UTF-8 bytes).
 const readRows = (buffer: Buffer): RawRow[] => {
     if (isBlankFile(buffer)) {
         throw new BadRequestError(ITEM_STOCK_IMPORT_ERROR_TEXT.FILE_EMPTY, "IMPORT_FILE_EMPTY");
     }
-    const delimiter = DetectCsvDelimiter(buffer, DELIMITERS);
-    if (delimiter === null) throw invalidHeader();
-    const { cells, sourceRows } = parseCsv(buffer, delimiter);
+    const text = DecodeCsv(buffer);
+    const { cells, sourceRows } = parseCsv(Buffer.from(text, "utf8"), DetectCsvDelimiter(text));
     if (cells.length <= 1) throw new BadRequestError(ITEM_STOCK_IMPORT_ERROR_TEXT.FILE_EMPTY, "IMPORT_FILE_EMPTY");
 
     const header = cells[0]!;

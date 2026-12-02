@@ -61,33 +61,47 @@ export function ParseCSV(
     return rows;
 }
 
-/**
- * Read the delimiter of a CSV file from its header line.
- *
- * The header is the first line that is not blank. The function strips the BOM, reads UTF-16 LE
- * with a BOM, and ignores delimiters inside double quotes. It returns the delimiter when exactly
- * one of the `allowed` single characters appears in the header, and null for none or for a mix.
- */
-export function DetectCsvDelimiter(buffer: Buffer, allowed: readonly string[]): string | null {
-    const text = buffer.toString(csvEncoding(buffer)).replace(/^﻿/, "");
-    const found = new Set<string>();
-    let inQuotes = false;
-    let headerHasContent = false;
+const UTF16LE_BOM = [0xff, 0xfe];
+const UTF8_BOM = [0xef, 0xbb, 0xbf];
 
-    for (const char of text) {
-        if (char === '"') {
-            inQuotes = !inQuotes;
-            headerHasContent = true;
-        } else if (!inQuotes && (char === "\n" || char === "\r")) {
-            if (headerHasContent) break;
-            found.clear();
-        } else {
-            if (!inQuotes && allowed.includes(char)) found.add(char);
-            if (inQuotes || char.trim() !== "") headerHasContent = true;
-        }
+export type CsvDelimiter = "," | ";";
+
+function startsWithBytes(buffer: Buffer, bytes: number[]): boolean {
+    return bytes.every((byte, index) => buffer[index] === byte);
+}
+
+/** Decode an uploaded CSV to UTF-8 text without BOM: UTF-16LE, UTF-8, or Windows-1252 (ADR 0024 §1). */
+export function DecodeCsv(buffer: Buffer): string {
+    if (startsWithBytes(buffer, UTF16LE_BOM)) {
+        return new TextDecoder("utf-16le").decode(buffer.subarray(UTF16LE_BOM.length));
     }
+    const body = startsWithBytes(buffer, UTF8_BOM) ? buffer.subarray(UTF8_BOM.length) : buffer;
+    try {
+        return new TextDecoder("utf-8", { fatal: true }).decode(body);
+    } catch {
+        return new TextDecoder("windows-1252").decode(body);
+    }
+}
 
-    return found.size === 1 ? [...found][0]! : null;
+/**
+ * Pick the separator from the header record: the first CSV record after empty lines.
+ * A quote toggles the quoted state, so `""` inside quotes keeps the state unchanged.
+ * `;` wins only when it occurs more often than `,` (ADR 0024 §2).
+ */
+export function DetectCsvDelimiter(text: string): CsvDelimiter {
+    let index = 0;
+    while (index < text.length && " \r\n".includes(text.charAt(index))) index += 1;
+    let inQuotes = false;
+    let commas = 0;
+    let semicolons = 0;
+    for (; index < text.length; index += 1) {
+        const char = text.charAt(index);
+        if (char === '"') inQuotes = !inQuotes;
+        else if (!inQuotes && (char === "\r" || char === "\n")) break;
+        else if (!inQuotes && char === ",") commas += 1;
+        else if (!inQuotes && char === ";") semicolons += 1;
+    }
+    return semicolons > commas ? ";" : ",";
 }
 
 /**

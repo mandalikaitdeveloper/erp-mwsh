@@ -1,7 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { CsvRecordLimitError, DetectCsvDelimiter, ParseCSV } from "../../lib/csv.js";
-
-const COMMA_OR_SEMICOLON = [",", ";"] as const;
+import { CsvRecordLimitError, DecodeCsv, DetectCsvDelimiter, ParseCSV } from "../../lib/csv.js";
 
 // S22: the `maxRecords` option stops the parse one record above the cap, so a file inside the byte limit never builds
 // millions of row arrays (item stock import F1).
@@ -86,67 +84,82 @@ describe("ParseCSV delimiter option", () => {
     });
 });
 
-describe("DetectCsvDelimiter", () => {
+// ADR 0024 §1: the decode never throws and never leaves a BOM in the text.
+describe("DecodeCsv (ADR 0024 §1; AC90)", () => {
+    test("reads UTF-16 LE with a BOM and drops the BOM", () => {
+        expect(DecodeCsv(utf16leWithBom("SKU;QTY\r\nÑ-9;1\r\n"))).toBe("SKU;QTY\r\nÑ-9;1\r\n");
+    });
+
+    test("reads UTF-8 with a BOM and drops the BOM", () => {
+        const buffer = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from("SKU;QTY\nÑ-9;1\n", "utf8")]);
+
+        expect(DecodeCsv(buffer)).toBe("SKU;QTY\nÑ-9;1\n");
+    });
+
+    test("reads UTF-8 without a BOM", () => {
+        expect(DecodeCsv(Buffer.from("SKU;QTY\nÑ-9;1\n", "utf8"))).toBe("SKU;QTY\nÑ-9;1\n");
+    });
+
+    test("reads Windows-1252 when the bytes are not valid UTF-8 (the byte 0xD1 is Ñ)", () => {
+        const buffer = Buffer.concat([Buffer.from("SKU;QTY\n"), Buffer.from([0xd1]), Buffer.from("-9;1\n")]);
+
+        expect(DecodeCsv(buffer)).toBe("SKU;QTY\nÑ-9;1\n");
+    });
+
+    test("never throws for invalid UTF-8, a lone UTF-8 lead byte, or random bytes", () => {
+        const inputs = [Buffer.from([0xc3]), Buffer.from([0xff, 0xff, 0x80, 0x81]), Buffer.from([0xe2, 0x82]), Buffer.alloc(0)];
+
+        for (const input of inputs) expect(() => DecodeCsv(input)).not.toThrow();
+        expect(DecodeCsv(Buffer.alloc(0))).toBe("");
+    });
+});
+
+describe("DetectCsvDelimiter (ADR 0024 §2; AC93)", () => {
     test("returns the comma for a comma header", () => {
-        expect(DetectCsvDelimiter(Buffer.from("SKU,QTY\nFG-A,1\n"), COMMA_OR_SEMICOLON)).toBe(",");
+        expect(DetectCsvDelimiter("SKU,QTY\nFG-A,1\n")).toBe(",");
     });
 
     test("returns the semicolon for a semicolon header", () => {
-        expect(DetectCsvDelimiter(Buffer.from("SKU;QTY\nFG-A;1\n"), COMMA_OR_SEMICOLON)).toBe(";");
+        expect(DetectCsvDelimiter("SKU;QTY\nFG-A;1\n")).toBe(";");
     });
 
-    test("ignores a UTF-8 BOM", () => {
-        const buffer = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from("SKU;QTY\nFG-A;1\n")]);
-
-        expect(DetectCsvDelimiter(buffer, COMMA_OR_SEMICOLON)).toBe(";");
+    test("the semicolon wins when it occurs more often than the comma", () => {
+        expect(DetectCsvDelimiter("SKU;QTY;NOTE,X\n")).toBe(";");
     });
 
-    test.each([
-        [",", "SKU,QTY\r\nFG-A,1\r\n"],
-        [";", "SKU;QTY\r\nFG-A;1\r\n"],
-    ])("reads a UTF16LE file with delimiter %j", (delimiter, text) => {
-        expect(DetectCsvDelimiter(utf16leWithBom(text), COMMA_OR_SEMICOLON)).toBe(delimiter);
+    test("a tie reads as a comma file", () => {
+        expect(DetectCsvDelimiter("SKU,QTY;NOTE\n")).toBe(",");
+    });
+
+    test("no delimiter reads as a comma file", () => {
+        expect(DetectCsvDelimiter("SKU|QTY\nFG-A|1\n")).toBe(",");
+        expect(DetectCsvDelimiter("")).toBe(",");
+    });
+
+    test("ignores a delimiter inside quotes", () => {
+        expect(DetectCsvDelimiter('"A,B,C";QTY\n')).toBe(";");
+        expect(DetectCsvDelimiter('"SKU;X",QTY\n')).toBe(",");
+        expect(DetectCsvDelimiter('"SKU,A,B,C";QTY\n')).toBe(";");
+    });
+
+    test("ignores a delimiter that appears only on a data line", () => {
+        expect(DetectCsvDelimiter("SKU,QTY\nFG-A;1;2;3\n")).toBe(",");
+    });
+
+    test("a quoted header cell with a line break keeps the header record open until the quote closes", () => {
+        expect(DetectCsvDelimiter('"SKU\n",QTY\nFG-A;1;2\n')).toBe(",");
     });
 
     test.each(["\n", "\r\n"])("skips blank first lines with %j newlines", (newline) => {
         const csv = ["", "   ", "SKU;QTY", "FG-A;1"].join(newline);
 
-        expect(DetectCsvDelimiter(Buffer.from(csv), COMMA_OR_SEMICOLON)).toBe(";");
+        expect(DetectCsvDelimiter(csv)).toBe(";");
     });
 
-    test("ignores a delimiter inside quotes", () => {
-        expect(DetectCsvDelimiter(Buffer.from('"A,B";QTY\n'), COMMA_OR_SEMICOLON)).toBe(";");
-        expect(DetectCsvDelimiter(Buffer.from('"SKU;X",QTY\n'), COMMA_OR_SEMICOLON)).toBe(",");
-    });
+    test("reads the header of a Windows-1252 file after the decode", () => {
+        const buffer = Buffer.concat([Buffer.from("SKU;QTY\n"), Buffer.from([0xd1]), Buffer.from("-9;1\n")]);
 
-    test("ignores a delimiter that appears only on a data line", () => {
-        expect(DetectCsvDelimiter(Buffer.from("SKU,QTY\nFG-A;1\n"), COMMA_OR_SEMICOLON)).toBe(",");
-    });
-
-    test("counts a repeated delimiter as one delimiter", () => {
-        expect(DetectCsvDelimiter(Buffer.from("SKU;QTY;NOTE\n"), COMMA_OR_SEMICOLON)).toBe(";");
-    });
-
-    test("returns null for a header split by a vertical bar", () => {
-        expect(DetectCsvDelimiter(Buffer.from("SKU|QTY\nFG-A|1\n"), COMMA_OR_SEMICOLON)).toBeNull();
-    });
-
-    test("returns null for a header with both delimiters", () => {
-        expect(DetectCsvDelimiter(Buffer.from("SKU,QTY;NOTE\n"), COMMA_OR_SEMICOLON)).toBeNull();
-    });
-
-    test("returns null for a single-column header", () => {
-        expect(DetectCsvDelimiter(Buffer.from("SKU\nFG-A\n"), COMMA_OR_SEMICOLON)).toBeNull();
-    });
-
-    test("returns null for an empty file and a file of blank lines", () => {
-        expect(DetectCsvDelimiter(Buffer.alloc(0), COMMA_OR_SEMICOLON)).toBeNull();
-        expect(DetectCsvDelimiter(Buffer.from("\n  \r\n\n"), COMMA_OR_SEMICOLON)).toBeNull();
-    });
-
-    test("only counts the allowed delimiters", () => {
-        expect(DetectCsvDelimiter(Buffer.from("SKU,QTY\n"), [";"])).toBeNull();
-        expect(DetectCsvDelimiter(Buffer.from("SKU|QTY\n"), ["|"])).toBe("|");
+        expect(DetectCsvDelimiter(DecodeCsv(buffer))).toBe(";");
     });
 });
 

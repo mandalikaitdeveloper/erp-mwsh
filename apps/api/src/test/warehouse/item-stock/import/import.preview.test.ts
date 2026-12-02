@@ -372,6 +372,111 @@ describe("preview: file, header, Warehouse, and limits (AC71, AC73, BR46)", () =
     });
 });
 
+// ADR 0024 rules (S7d only): the decode (UTF-16 LE BOM, UTF-8 with or without a BOM, Windows-1252), the delimiter from
+// the first CSV record outside quotes, and the 100 KiB record limit measured after the decode (AC90, AC93, AC71).
+describe("preview: CSV rules of ADR 0024 (AC90, AC93, AC71)", () => {
+    const WAREHOUSE = `${P}gfg-sby`;
+    const asPreview = (type: Type, file: Buffer) => preview(type, file, { location_slug: WAREHOUSE }, IMPORT_OWNER);
+    const BODY = `SKU;QTY\r\n${P}FO-AAA;2,5\r\n@9;1\r\n`;
+    // The byte 0xD1 is Ñ in Windows-1252. It is not valid UTF-8.
+    const windows1252 = (text: string): Buffer => Buffer.from(text.replace("@", "Ñ"), "latin1");
+    const utf8Bom = (text: string): Buffer => Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(text, "utf8")]);
+    const utf16Bom = (text: string): Buffer => Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, "utf16le")]);
+
+    beforeEach(async () => {
+        await cleanupItemStock(P);
+        await ensureSystemWarehouse();
+        await seedWarehouse(P, "gfg-sby");
+        await seedItems(P, "FG", ["GOR-30"]);
+        await seedItems(P, "RM", ["FO-AAA", "FO-BBB"]);
+    });
+    afterAll(() => cleanupItemStock(P));
+
+    test("AC90: a Windows-1252 file with 2,5 and the byte 0xD1 gives QTY 2.5 and a row error with the sku Ñ-9, never a replacement character", async () => {
+        const result = await asPreview("RM", windows1252(BODY.replace("@9", "@-9")));
+
+        expect(result.rows).toEqual([
+            { row_number: 2, sku: `${P}FO-AAA`, qty: 2.5, result: "VALID", message: null },
+            { row_number: 3, sku: "Ñ-9", qty: 1, result: "ERROR", message: "SKU tidak dikenal." },
+        ]);
+        expect(JSON.stringify(result)).not.toContain("�");
+    });
+
+    test("AC90: UTF-8 with a BOM and UTF-16 LE with a BOM give the same preview as Windows-1252, and no BOM in the first header cell", async () => {
+        const text = BODY.replace("@9", "Ñ-9");
+        const reference = await asPreview("RM", windows1252(BODY.replace("@9", "@-9")));
+
+        for (const file of [utf8Bom(text), utf16Bom(text), Buffer.from(text, "utf8")]) {
+            const result = await asPreview("RM", file);
+            expect(result.rows).toEqual(reference.rows);
+            expect(result.counts).toEqual(reference.counts);
+        }
+    });
+
+    test("a file of bytes that no encoding explains never crashes the decode: the answer is a 400", async () => {
+        const noise = Buffer.from([0xff, 0xff, 0x80, 0x81, 0xc3, 0x0a, 0xe2, 0x82, 0x3b, 0x0a]);
+
+        await expect(asPreview("RM", noise)).rejects.toMatchObject({ statusCode: 400 });
+    });
+
+    test("AC93: a comma inside a quoted cell does not change the semicolon delimiter", async () => {
+        const result = await asPreview("RM", Buffer.from(`SKU;QTY\n"${P}FO-AAA";"2,5"\n${P}FO-BBB;3\n`, "utf8"));
+
+        expect(result.rows.map(({ sku, qty, result: outcome }) => ({ sku, qty, outcome }))).toEqual([
+            { sku: `${P}FO-AAA`, qty: 2.5, outcome: "VALID" },
+            { sku: `${P}FO-BBB`, qty: 3, outcome: "VALID" },
+        ]);
+    });
+
+    test("AC93: three commas inside quotes and one semicolon outside give a semicolon file and name the column SKU,A,B,C", async () => {
+        await expect(asPreview("RM", Buffer.from(`"SKU,A,B,C";QTY\nx;1\n`, "utf8"))).rejects.toMatchObject({
+            statusCode: 400,
+            code: "IMPORT_HEADER_INVALID",
+            message: "Header harus SKU dan QTY, dipisah koma atau titik koma. Kolom lain tidak boleh ada. Kolom tidak dikenal: SKU,A,B,C.",
+        });
+    });
+
+    test("AC93: a quoted header cell with a line break ends the header record at the first line break outside quotes", async () => {
+        const result = await asPreview("FG", Buffer.from(`"SKU\n",QTY\n${P}GOR-30,12\n`, "utf8"));
+
+        expect(result.rows).toEqual([{ row_number: 3, sku: `${P}GOR-30`, qty: 12, result: "VALID", message: null }]);
+    });
+
+    test("AC71: the header SKU|QTY has no delimiter and answers IMPORT_HEADER_INVALID that names SKU|QTY", async () => {
+        await expect(asPreview("FG", Buffer.from(`SKU|QTY\n${P}GOR-30|1\n`, "utf8"))).rejects.toMatchObject({
+            statusCode: 400,
+            code: "IMPORT_HEADER_INVALID",
+            message: expect.stringContaining("SKU|QTY"),
+        });
+    });
+
+    test("AC71: the header SKU,QTY;NOTE is a tie, reads as a comma file, and names the column QTY;NOTE", async () => {
+        await expect(asPreview("FG", Buffer.from(`SKU,QTY;NOTE\n${P}GOR-30,1\n`, "utf8"))).rejects.toMatchObject({
+            statusCode: 400,
+            code: "IMPORT_HEADER_INVALID",
+            message: expect.stringContaining("QTY;NOTE"),
+        });
+    });
+
+    test("a record above 100 KiB after the decode answers 400 IMPORT_FILE_INVALID, though the file is under 100 KiB before it", async () => {
+        // Each 0x80 byte is the euro sign in Windows-1252 and three bytes in UTF-8: 40,000 bytes become 120,000.
+        const cell = Buffer.alloc(40_000, 0x80);
+        const file = Buffer.concat([Buffer.from("SKU;QTY\n"), cell, Buffer.from(";1\n")]);
+        expect(file.length).toBeLessThan(100 * 1024);
+
+        await expect(asPreview("RM", file)).rejects.toMatchObject({ statusCode: 400, code: "IMPORT_FILE_INVALID", message: "Format CSV tidak valid" });
+    });
+
+    test("a Windows-1252 record that stays under 100 KiB after the decode is a row error, not a file error", async () => {
+        const cell = Buffer.alloc(30_000, 0x80);
+        const file = Buffer.concat([Buffer.from("SKU;QTY\n"), cell, Buffer.from(";1\n")]);
+
+        const result = await asPreview("RM", file);
+
+        expect(result.counts).toEqual({ valid: 0, skipped: 0, error: 1 });
+    });
+});
+
 describe("preview: stored result and reload (BR44, AC72, AC76)", () => {
     let sby = "";
     beforeEach(async () => {
