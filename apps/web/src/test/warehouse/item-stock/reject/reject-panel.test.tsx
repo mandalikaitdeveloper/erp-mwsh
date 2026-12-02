@@ -62,6 +62,33 @@ describe("RejectPanel", () => {
         expect(await screen.findByText("Penolakan server")).toBeTruthy();
         expect(acknowledge).toHaveBeenCalledWith("refusal");
     });
+    it("maps 422 details to the affected fields", async () => {
+        const error = new ApiClientError(422, "Invalid", { details: [{ path: ["qty"], message: "Jumlah salah" }, { path: ["reason"], message: "Alasan salah" }] });
+        const attempt = { key: "validation", payload: { item_id: "item-1", location_slug: "wh-1", occurred_on: "2026-12-02", qty: 2, reason: "Rusak" }, identity: null, target: null, postReplayCodes: [], phase: "failed" as const, replay: false, result: { kind: "failed" as const, error } };
+        render(<RejectPanel row={row} outcome={{ ...outcome, firstSendFailure: { key: "validation", error, attempt } }} onClose={vi.fn()} onSaved={vi.fn()} />);
+        expect(await screen.findByText("Jumlah salah")).toBeTruthy();
+        expect(screen.getByText("Alasan salah")).toBeTruthy();
+    });
+    it("shows the identity error text", async () => {
+        const error = new ApiClientError(401, "Sesi berubah. Muat ulang halaman.");
+        const attempt = { key: "identity", payload: { item_id: "item-1", location_slug: "wh-1", occurred_on: "2026-12-02", qty: 2, reason: "Rusak" }, identity: null, target: null, postReplayCodes: [], phase: "failed" as const, replay: false, result: { kind: "failed" as const, error } };
+        render(<RejectPanel row={row} outcome={{ ...outcome, firstSendFailure: { key: "identity", error, attempt } }} onClose={vi.fn()} onSaved={vi.fn()} />);
+        expect(await screen.findByText("Sesi berubah. Muat ulang halaman.")).toBeTruthy();
+    });
+    it("clears the root error before a retry", async () => {
+        const error = new ApiClientError(422, "Invalid", { details: [{ path: ["item_id"], message: "Item salah" }] });
+        const attempt = { key: "root", payload: { item_id: "item-1", location_slug: "wh-1", occurred_on: "2026-12-02", qty: 2, reason: "Rusak" }, identity: null, target: null, postReplayCodes: [], phase: "failed" as const, replay: false, result: { kind: "failed" as const, error } };
+        const submit = vi.fn().mockReturnValue(new Promise(() => undefined));
+        render(<RejectPanel row={row} outcome={{ ...outcome, submit, firstSendFailure: { key: "root", error, attempt } }} onClose={vi.fn()} onSaved={vi.fn()} />);
+        expect(await screen.findByText("Item salah")).toBeTruthy();
+        fireEvent.click(screen.getByRole("combobox", { name: /Lokasi/ }));
+        fireEvent.click(await screen.findByText("Gudang Satu"));
+        fireEvent.change(screen.getByLabelText(/Jumlah Reject/), { target: { value: "2" } });
+        fireEvent.change(screen.getByLabelText(/Alasan/), { target: { value: "Rusak" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        await waitFor(() => expect(submit).toHaveBeenCalledOnce());
+        expect(screen.queryByText("Item salah")).toBeNull();
+    });
     it("shows today and disables tomorrow in the date picker", async () => {
         render(<RejectPanel row={row} outcome={outcome} onClose={vi.fn()} onSaved={vi.fn()} />);
         fireEvent.click(screen.getByRole("button", { name: "Tanggal Kejadian" }));

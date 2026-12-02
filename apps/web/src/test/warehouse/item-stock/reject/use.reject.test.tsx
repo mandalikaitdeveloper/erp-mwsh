@@ -119,7 +119,7 @@ it("reuses the key after a confirmed failure with unchanged payload", async () =
  await act(async () => { await result.current.submit(payload); });
  expect(vi.mocked(service.reverse).mock.calls[0][1].idempotency_key).toBe(vi.mocked(service.reverse).mock.calls[1][1].idempotency_key);
 });
-it.each([["reverse", "STALE_VERSION"], ["upload", "DOCUMENT_LIMIT_REACHED"]] as const)("shows %s post-replay rejection", async (action, code) => {
+it.each([["reverse", "STALE_VERSION"], ["upload", "DOCUMENT_LIMIT_REACHED"], ["upload", "DOCUMENT_FILE_INVALID"]] as const)("shows %s post-replay rejection", async (action, code) => {
  const { wrapper } = setup();
  const method = action === "reverse" ? vi.mocked(service.reverse) : vi.mocked(service.upload);
  method.mockRejectedValueOnce(unknown()).mockRejectedValueOnce(new ApiClientError(400, "Invalid", { code }));

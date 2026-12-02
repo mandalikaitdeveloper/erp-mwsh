@@ -13,9 +13,9 @@ import {
 import { itemStockQueries } from "@/features/warehouse/item-stock/stock/stock.queries";
 import type { ItemStockType } from "@/features/warehouse/item-stock/stock/stock.service";
 import { PERMISSIONS } from "@/shared/permissions";
-import { ApiOutcomeUnknownError } from "@/lib/api";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { getDefaultStore } from "jotai";
-import { errorAtom } from "@/shared/store";
+import { errorAtom, notificationAtom } from "@/shared/store";
 import { ResponseItemStockRejectSchema } from "@erp/shared/warehouse/item-stock/reject/reject.schema";
 
 // The screen reads the API through the feature hooks. The fakes below answer like the API would for the filters
@@ -200,6 +200,8 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+    getDefaultStore().set(errorAtom, { message: "" });
+    getDefaultStore().set(notificationAtom, { title: "", message: "" });
     api.locations = [SBY, CBB];
     api.items = [];
     api.summaryItems = [];
@@ -224,6 +226,8 @@ beforeEach(() => {
 
 afterEach(() => {
     cleanup();
+    getDefaultStore().set(errorAtom, { message: "" });
+    getDefaultStore().set(notificationAtom, { title: "", message: "" });
     vi.clearAllMocks();
     vi.useRealTimers();
 });
@@ -243,7 +247,22 @@ describe("Riwayat Reject entry", () => {
 });
 
 describe("Reject save with attachment", () => {
-    it("opens the saved document and reports a failed upload", async () => {
+    it.each([[[]], [[PERMISSIONS.warehouse.itemStockFgReverseReject]]])("hides row actions without write or reject permission: %s", (permissions) => {
+        api.granted = new Set(permissions);
+        api.items = [stockRow(GOR_30, [{ slug: SBY.slug, good: 10 }])];
+        render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
+        expect(screen.queryByRole("button", { name: /Pilih aksi|Reject Stok|Adjust Stok/ })).toBeNull();
+    });
+    it("opens Adjust Stok from the menu and focuses its first field", async () => {
+        api.granted.add(PERMISSIONS.warehouse.itemStockFgReject);
+        api.items = [stockRow(GOR_30, [{ slug: SBY.slug, good: 10 }])];
+        render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
+        fireEvent.keyDown(screen.getByRole("button", { name: "Pilih aksi" }), { key: "Enter" });
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Adjust Stok" }));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(/Qty/)));
+    });
+
+    it.each(["file", "no file", "failure", "429"])("saves with %s and opens the document with one toast", async (scenario) => {
         vi.setSystemTime(new Date("2026-12-02T05:00:00Z"));
         api.granted.add(PERMISSIONS.warehouse.itemStockFgReject);
         api.items = [stockRow(GOR_30, [{ slug: SBY.slug, good: 10 }])];
@@ -256,20 +275,28 @@ describe("Reject save with attachment", () => {
                 reversal_of: null, reversed_by: null, attachments: [],
             }, replayed: false,
         }));
-        rejectService.upload.mockRejectedValue(new Error("Upload failed"));
+        if (scenario === "failure") rejectService.upload.mockRejectedValue(new Error("Upload failed"));
+        else if (scenario === "429") rejectService.upload.mockRejectedValue(new ApiClientError(429, "rate"));
+        else rejectService.upload.mockResolvedValue({});
         render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
         fireEvent.keyDown(screen.getByRole("button", { name: "Pilih aksi" }), { key: "Enter" });
         fireEvent.click(await screen.findByRole("menuitem", { name: "Reject Stok" }));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(/Jumlah Reject/)));
         fireEvent.click(screen.getByRole("combobox", { name: /Lokasi/ }));
         fireEvent.click(await screen.findByRole("option", { name: SBY.name }));
         fireEvent.change(screen.getByLabelText(/Jumlah Reject/), { target: { value: "2" } });
         fireEvent.change(screen.getByLabelText(/Alasan/), { target: { value: "Rusak" } });
-        const file = new File(["pdf"], "bukti.pdf", { type: "application/pdf" });
-        fireEvent.change(screen.getByLabelText("Lampiran"), { target: { files: [file] } });
+        const file = new File(["pdf"], `${"a".repeat(120)}.pdf`, { type: "application/pdf" });
+        if (scenario !== "no file") fireEvent.change(screen.getByLabelText("Lampiran"), { target: { files: [file] } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
         await waitFor(() => expect(rejectService.navigate).toHaveBeenCalledWith({ to: "/warehouse/item-stock/fg/reject/$slug", params: { slug: "reject-1" } }));
-        expect(rejectService.upload).toHaveBeenCalledOnce();
-        expect(getDefaultStore().get(errorAtom).message).toBe("Dokumen reject tersimpan, tetapi lampiran gagal diunggah.");
+        if (scenario === "no file") expect(rejectService.upload).not.toHaveBeenCalled();
+        else {
+            expect(rejectService.upload).toHaveBeenCalledOnce();
+            expect(rejectService.upload.mock.calls[0][1]).toMatchObject({ file, title: file.name.slice(0, 120) });
+        }
+        expect(getDefaultStore().get(notificationAtom).message).toBe(scenario === "file" || scenario === "no file" ? "Dokumen reject tersimpan" : "");
+        expect(getDefaultStore().get(errorAtom).message).toBe(scenario === "failure" ? "Dokumen reject tersimpan, tetapi lampiran gagal diunggah." : scenario === "429" ? "Terlalu banyak permintaan. Tunggu sebentar, lalu coba lagi." : "");
     });
 });
 
@@ -282,7 +309,7 @@ describe("Reject after a lost answer", () => {
         render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
         fireEvent.keyDown(screen.getByRole("button", { name: "Pilih aksi" }), { key: "Enter" });
         fireEvent.click(await screen.findByRole("menuitem", { name: "Reject Stok" }));
-        fireEvent.click(screen.getByRole("combobox", { name: /Lokasi/ }));
+        fireEvent.click(await screen.findByRole("combobox", { name: /Lokasi/ }));
         fireEvent.click(await screen.findByRole("option", { name: SBY.name }));
         fireEvent.change(screen.getByLabelText(/Jumlah Reject/), { target: { value: "2" } });
         fireEvent.change(screen.getByLabelText(/Alasan/), { target: { value: "Rusak" } });

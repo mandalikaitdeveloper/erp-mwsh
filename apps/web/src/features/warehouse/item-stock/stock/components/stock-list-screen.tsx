@@ -4,6 +4,7 @@ import { useSetAtom } from "jotai";
 import { Button } from "@/components/ui/button";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
+import { ApiClientError } from "@/lib/api";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { useActionRejectFG, useActionUploadRejectAttachment } from "../../reject/use.reject";
 import { RejectPanel } from "../../reject/components/reject-panel";
@@ -115,13 +116,17 @@ export function StockListScreen({ type, search, onSearchChange }: StockListScree
                 </Card>
             </Tabs>
 
-            {rejecting && <RejectPanel row={rejecting} outcome={rejectOutcome} file={rejectFile} targetSku={rejectTarget?.sku} pendingUpload={upload !== null} onFileChange={setRejectFile}
+            {rejecting && <RejectPanel row={rejecting} outcome={rejectOutcome} file={rejectTarget?.item_id === rejecting.item_id ? rejectFile : null} targetSku={rejectTarget?.sku} pendingUpload={upload !== null} onFileChange={setRejectFile}
                 onClose={() => setRejecting(null)} onSaved={(response, file) => {
-                    setNotification({ title: "Reject Stok FG", message: "Dokumen reject tersimpan" });
                     if (file) setUpload({ slug: response.document.slug, file });
-                    else void navigate({ to: "/warehouse/item-stock/fg/reject/$slug", params: { slug: response.document.slug } });
+                    else {
+                        setNotification({ title: "Reject Stok FG", message: "Dokumen reject tersimpan" });
+                        setRejecting(null);
+                        setRejectFile(null);
+                        void navigate({ to: "/warehouse/item-stock/fg/reject/$slug", params: { slug: response.document.slug } });
+                    }
                 }} />}
-            {upload && <RejectUpload slug={upload.slug} file={upload.file} onDone={() => void navigate({ to: "/warehouse/item-stock/fg/reject/$slug", params: { slug: upload.slug } })} />}
+            {upload && <RejectUpload slug={upload.slug} file={upload.file} onDone={() => { setUpload(null); setRejecting(null); setRejectFile(null); void navigate({ to: "/warehouse/item-stock/fg/reject/$slug", params: { slug: upload.slug } }); }} />}
             {adjusting && (
                 <StockAdjustPanel
                     type={type}
@@ -139,6 +144,12 @@ function RejectUpload({ slug, file, onDone }: { slug: string; file: File; onDone
     const upload = useActionUploadRejectAttachment(slug);
     const setError = useSetAtom(errorAtom);
     const started = useRef(false);
+    const mounted = useRef(false);
+    const setNotification = useSetAtom(notificationAtom);
+    useEffect(() => {
+        mounted.current = true;
+        return () => { mounted.current = false; };
+    }, []);
     useEffect(() => {
         if (started.current) return;
         started.current = true;
@@ -146,11 +157,12 @@ function RejectUpload({ slug, file, onDone }: { slug: string; file: File; onDone
             try {
                 const result = await upload.submit({ file, title: file.name.slice(0, 120) });
                 if (!result.sent) throw new Error("Upload did not start");
-            } catch {
-                setError({ message: "Dokumen reject tersimpan, tetapi lampiran gagal diunggah." });
+                if (mounted.current) setNotification({ title: "Reject Stok FG", message: "Dokumen reject tersimpan" });
+            } catch (error) {
+                if (mounted.current) setError({ message: error instanceof ApiClientError && error.status === 429 ? "Terlalu banyak permintaan. Tunggu sebentar, lalu coba lagi." : "Dokumen reject tersimpan, tetapi lampiran gagal diunggah." });
             }
-            onDone();
+            if (mounted.current) onDone();
         })();
-    }, [slug, file, setError, upload.submit, onDone]);
+    }, [slug, file, setError, setNotification, upload.submit, onDone]);
     return null;
 }

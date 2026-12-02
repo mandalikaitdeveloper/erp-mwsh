@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { getStockDaftarColumns } from "@/features/warehouse/item-stock/stock/components/stock-columns";
 import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
@@ -12,13 +12,13 @@ function Actions({ adjust, reject, type = "fg" }: { adjust?: () => void; reject?
     return cell ? flexRender(cell.column.columnDef.cell, cell.getContext()) : null;
 }
 describe("stock reject entry", () => {
-    it("shows a menu with both actions", () => {
+    it("shows a menu with both actions", async () => {
         const reject = vi.fn();
         render(<Actions adjust={vi.fn()} reject={reject} />);
         fireEvent.keyDown(screen.getByRole("button", { name: "Pilih aksi" }), { key: "Enter" });
         expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Adjust Stok", "Reject Stok"]);
         fireEvent.click(screen.getByRole("menuitem", { name: "Reject Stok" }));
-        expect(reject).toHaveBeenCalledOnce();
+        await waitFor(() => expect(reject).toHaveBeenCalledOnce());
     });
     it("shows a direct action for one permission and none for RM reject", () => {
         const view = render(<Actions reject={vi.fn()} />);

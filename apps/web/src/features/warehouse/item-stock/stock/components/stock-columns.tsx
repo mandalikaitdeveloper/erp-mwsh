@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { Link } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
@@ -124,13 +125,7 @@ export function getStockDaftarColumns(props: DaftarColumnsProps): ColumnDef<Resp
             meta: { label: "Aksi" },
             header: () => <span className="sr-only">Aksi</span>,
             cell: ({ row }) => onAdjust && onReject ? (
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild><Button type="button" variant="outline" size="sm">Pilih aksi</Button></DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                        <DropdownMenuItem onSelect={() => onAdjust(row.original)}>Adjust Stok</DropdownMenuItem>
-                        <DropdownMenuItem onSelect={() => onReject(row.original)}>Reject Stok</DropdownMenuItem>
-                    </DropdownMenuContent>
-                </DropdownMenu>
+                <StockActionMenu row={row.original} onAdjust={onAdjust} onReject={onReject} />
             ) : onAdjust ? (
                 <Button type="button" variant="outline" size="sm" onClick={() => onAdjust(row.original)}>{type === "fg" ? "Adjust Stok" : "Adjust"}</Button>
             ) : (
@@ -139,6 +134,26 @@ export function getStockDaftarColumns(props: DaftarColumnsProps): ColumnDef<Resp
         });
     }
     return columns;
+}
+
+function StockActionMenu({ row, onAdjust, onReject }: { row: ResponseItemStockItemDTO; onAdjust: (row: ResponseItemStockItemDTO) => void; onReject: (row: ResponseItemStockItemDTO) => void }) {
+    const action = useRef<"adjust" | "reject" | null>(null);
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild><Button type="button" variant="outline" size="sm">Pilih aksi</Button></DropdownMenuTrigger>
+            <DropdownMenuContent align="end" onCloseAutoFocus={(event) => {
+                if (!action.current) return;
+                event.preventDefault();
+                const selected = action.current;
+                action.current = null;
+                if (selected === "adjust") onAdjust(row);
+                else onReject(row);
+            }}>
+                <DropdownMenuItem onSelect={() => { action.current = "adjust"; }}>Adjust Stok</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => { action.current = "reject"; }}>Reject Stok</DropdownMenuItem>
+            </DropdownMenuContent>
+        </DropdownMenu>
+    );
 }
 
 interface RingkasanColumnsProps {
