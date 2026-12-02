@@ -1,0 +1,69 @@
+import { useCallback, useRef } from "react";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAtomValue, useStore } from "jotai";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { PERMISSIONS } from "@/shared/permissions";
+import { useCommandOutcome } from "@/hooks/use-command-outcome";
+import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
+import type { QueryItemStockRejectDTO, RequestItemStockRejectDTO, RequestItemStockRejectReverseDTO, ResponseItemStockRejectDTO } from "@erp/shared/warehouse/item-stock/reject/reject.schema";
+import type { ResponseItemStockRejectAttachmentUploadDTO } from "@erp/shared/warehouse/item-stock/reject/reject-attachment.schema";
+import { ITEM_STOCK_QUERY_ROOT } from "../stock/stock.queries";
+import { ITEM_STOCK_TAB_QUERY_ROOT } from "../tab/tab.queries";
+import { REJECT_QUERY_ROOT, rejectQueries } from "./reject.queries";
+import * as service from "./reject.service";
+import { safeRejectDownloadUrl } from "./reject-view";
+
+type Create = Omit<RequestItemStockRejectDTO, "idempotency_key">;
+type Reverse = Omit<RequestItemStockRejectReverseDTO, "idempotency_key">;
+type Upload = { file: File; title: string; fileIdentity: string };
+function useIdentity() {
+ const store = useStore(); useAtomValue(currentUserAtom);
+ return useCallback(() => store.get(currentUserAtom)?.id ?? null, [store]);
+}
+function useReader() {
+ const user = useAtomValue(currentUserAtom); const permissions = usePermissions();
+ return { scope: user?.id ?? "", allowed: !!user && permissions.has(PERMISSIONS.warehouse.itemStockFgRead) && permissions.has(PERMISSIONS.warehouse.itemStockFgReject) };
+}
+export function useRejectList(query: QueryItemStockRejectDTO) {
+ const { scope, allowed } = useReader(); const options = rejectQueries.list(scope, query);
+ return useQuery({ ...options, queryFn: allowed ? options.queryFn : skipToken });
+}
+export function useRejectDetail(slug: string) {
+ const { scope, allowed } = useReader(); const options = rejectQueries.detail(scope, slug);
+ return useQuery({ ...options, queryFn: allowed && !!slug ? options.queryFn : skipToken });
+}
+function useCommit(stock: boolean) {
+ const client = useQueryClient();
+ return useCallback(() => {
+  void client.invalidateQueries({ queryKey: [REJECT_QUERY_ROOT], type: "all" });
+  if (stock) {
+   void client.invalidateQueries({ queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" });
+   void client.invalidateQueries({ queryKey: [ITEM_STOCK_TAB_QUERY_ROOT], type: "all" });
+  }
+ }, [client, stock]);
+}
+export function useActionRejectFG() {
+ const slot = useCommandAttemptSlot<Create, string | null, null>(); const readIdentity = useIdentity(); const onCommit = useCommit(true);
+ return useCommandOutcome<Create, ResponseItemStockRejectDTO, string | null, null>({ slot, readIdentity, target: null, execute: (body, key, isCurrent) => service.create({ ...body, idempotency_key: key }, isCurrent), onCommit });
+}
+export function useActionReverseReject(slug: string) {
+ const slot = useCommandAttemptSlot<Reverse, string | null, string>(); const readIdentity = useIdentity(); const onCommit = useCommit(true);
+ return useCommandOutcome<Reverse, ResponseItemStockRejectDTO, string | null, string>({ slot, readIdentity, target: slug, execute: (body, key, isCurrent) => service.reverse(slug, { ...body, idempotency_key: key }, isCurrent), onCommit });
+}
+export function useActionUploadRejectAttachment(slug: string) {
+ const slot = useCommandAttemptSlot<Upload, string | null, string>(); const readIdentity = useIdentity(); const onCommit = useCommit(false);
+ const outcome = useCommandOutcome<Upload, ResponseItemStockRejectAttachmentUploadDTO, string | null, string>({ slot, readIdentity, target: slug, execute: (body, key, isCurrent) => service.upload(slug, { file: body.file, title: body.title, idempotency_key: key }, isCurrent), onCommit });
+ const identities = useRef(new WeakMap<File, string>());
+ const submit = useCallback((payload: { file: File; title: string }) => {
+  let fileIdentity = identities.current.get(payload.file);
+  if (!fileIdentity) { fileIdentity = crypto.randomUUID(); identities.current.set(payload.file, fileIdentity); }
+  return outcome.submit({ ...payload, fileIdentity });
+ }, [outcome.submit]);
+ return { ...outcome, submit };
+}
+export async function downloadRejectAttachment(slug: string, attachmentSlug: string, tab: Window): Promise<void> {
+ tab.opener = null;
+ try { const result = await service.download(slug, attachmentSlug); tab.location.href = safeRejectDownloadUrl(result.url, window.location.protocol); }
+ catch (error) { tab.close(); throw error; }
+}
