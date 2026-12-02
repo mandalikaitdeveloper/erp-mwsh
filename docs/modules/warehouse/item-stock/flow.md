@@ -1,6 +1,10 @@
 # Item stock — Flows
 
-Status: designed (ARC, 2026-11-30) for S7a, S7b, and S7d. S7a is implemented (the ledger, adjust, the reads, the reports, the tab, and the guards). The S7b and S7d flows (reject, reverse, attachments, import) stay planned. S7c is out (Notes for S7c).
+Status: designed (ARC, 2026-11-30) for S7a, S7b, and S7d. S7a is implemented (the ledger, adjust, the reads, the reports, the tab, and the guards). The S7d flow (import) is implemented on branch `feature/item-stock-opening-import` (records written 2026-12-02, status `qa`). The S7b flows (reject, reverse, attachments) stay planned. S7c is out (Notes for S7c).
+
+Changed on 2026-12-02 for S7d by ADR 0024 (Proposed, branch bugfix/csv-excel-sheets-compat) (ARC, user decision of the same day): the sequence "Import "Saldo Awal" (S7d)" (the upload gate and the decode), "Import (S7d)" → Delimiter and QTY text, and the new section "CSV rules of ADR 0024". Only the S7d import uses the rules in this branch.
+
+Changed on 2026-12-02 for S7d on the live model (ARC, branch `feature/item-stock-opening-import`): the sequence "Import "Saldo Awal" (S7d)", the section "Import (S7d)" (posting time, no month, the retry order, the lock, the queue, the delimiter, the QTY text, the request hash), the import rows of "Lock order" and "Checks before a side effect", the job row, and the L-rule results of the import. The ledger, the month text of the other flows, and the old-code changes keep the S7a text; [item stock live flow.md](../item-stock-live/flow.md) is the current design for the ledger and its lock order, and the import runs on it.
 
 Item stock has its own ledger code and tables (BR21). This file holds the status lifecycle, the item ledger
 and its lock order, the main flows, the import job, the changes to old code, the rollout order, and the
@@ -27,7 +31,9 @@ stateDiagram-v2
 | POSTED → REVERSED | holder of `warehouse:item-stock:fg:reverse-reject` | `expected_version` equals the document; the document is RECLASSIFY and not yet reversed; REJECT covers `qty` | document number `IRR`; reversal document (`reversal_of_id` = original); original `status = REVERSED`, `version + 1`, in the same transaction; two movements back; activity log | planned (S7b) |
 
 The import state has its own small lifecycle in Redis: `QUEUED → RUNNING → DONE`, or `FAILED` after the last retry.
-A repeated execute of one `import_id` never changes `DONE`.
+A repeated execute of one `import_id` never changes `DONE`. Changed for S7d on the live model (2026-12-02): between two
+attempts of one job the state stays `RUNNING`, and the next attempt resets the counts (Import (S7d) → Retry order). `FAILED`
+is final for the `import_id`: a repeat of the execute answers 202 with `FAILED`, and the user uploads the file again.
 
 ## Item ledger
 
@@ -71,7 +77,7 @@ Every item stock writer takes the locks in this order (L346). A step that does n
 
 | Level | Lock | Held by |
 |---|---|---|
-| 0 | Redis lock `item-stock-import:lock:<type>:<warehouse_id>` | the import execute and its worker only. It is outside the database |
+| 0 | Redis lock `item-stock-import:lock:<type>:<warehouse_id>` | the import execute (takes it) and its worker (confirms and renews it at each attempt and each chunk). It is outside the database, and no worker transaction waits for it. Unchanged by the live model (`item-stock-live/flow.md` → Lock order). It limits two imports of one Warehouse and type to one at a time, and it is not the guard of correctness: the DB locks and the keys of the chunk are (Import (S7d) → Lock) |
 | 1 | the condition document row `FOR UPDATE` | reverse only (document first, as the old reversal) |
 | 2 | the Warehouse row `FOR SHARE` | adjust, reject, reverse, import chunk. `FOR UPDATE` and `FOR NO KEY UPDATE` writers of a Warehouse wait for it |
 | 3 | the `items` rows `FOR UPDATE`, one sorted statement | adjust, reject, reverse (one item), import chunk (up to 500 items) |
@@ -108,7 +114,9 @@ the check and the write.
 | the balance covers an OUT or a reject | balance rows `FOR UPDATE` |
 | the month is the current month or one of the 6 before (BR14) | none needed: it depends on the request and the clock only |
 | the document is reversible and the version matches | the document row `FOR UPDATE` (level 1), then `UPDATE … WHERE version = $expected AND status = 'POSTED'` (D12) |
-| the item has no balance or movement at the Warehouse (BR43) | Warehouse `FOR SHARE` and the items `FOR UPDATE`; the query reads `item_stock_balances` and `item_stock_movements` after both locks |
+| the row has a stored movement of this import (the retry order) | none for the first lookup: a stored movement is never changed or deleted (Retry order). The lookup repeats under the Warehouse and item locks (Chunk d) before BR43 |
+| the item has no balance or movement at the Warehouse (BR43) | Warehouse `FOR SHARE` and the items `FOR UPDATE`; the BR43 query reads `item_stock_movements` and `item_stock_balances` after both locks. A parallel adjust of the same item waits for the item lock, so no stock appears between the check and the post (changed for S7d on the live model (2026-12-02)) |
+| the Warehouse is usable and the items are live and of the type, in the import chunk | Warehouse `FOR SHARE` then the items `FOR UPDATE`, read after the locks (S7d-10, S7d-11, L354) |
 | the role of a Warehouse can change (BR18) | Warehouse `FOR UPDATE` of the role change, then the stock history query |
 | a trashed Warehouse has item stock history (BR48) | the trashed Warehouse rows `FOR UPDATE` in one sorted statement (existing), then one query on `item_stock_balances` and `item_stock_movements`; a posting needs `FOR SHARE` on the row and refuses a trashed Warehouse, so no history appears after the check; the Restrict FK is the backstop |
 | the attachment: no lock, because the upload writes S3 first | cleanup: the service deletes the S3 object when the row insert fails. The plan adds a test that fails the insert |
@@ -162,6 +170,8 @@ sequenceDiagram
 
 ### Import "Saldo Awal" (S7d)
 
+Changed for S7d on the live model (2026-12-02): the preview has no month, the worker posts at the posting time, the retry looks up the row keys first, and the worker checks the Warehouse role and the items under its locks.
+
 ```mermaid
 sequenceDiagram
     actor U as User
@@ -172,40 +182,171 @@ sequenceDiagram
     participant D as Postgres
     U->>W: pick Gudang, upload the CSV
     W->>A: POST /{T}/import/preview (multipart)
-    A->>A: write key, rate limit, body limit 5 MiB, parse, header SKU,QTY, at most 10,000 rows
-    A->>D: one query for the SKUs; one query for BR43 (balances and movements by item id)
-    A->>R: save preview (owner, 1 h), period_month fixed
-    A-->>W: preview with row results
+    A->>A: write key, rate limit, body limit, upload gate (MIME, size, ZIP signature), Warehouse check, decode, delimiter, parse, header, row cap
+    A->>D: one query for the SKUs, one query for BR43 (balances and movements by item id)
+    A->>R: save the preview (owner, 1 h), no month
+    A-->>W: 200 preview with the row results
     U->>W: Jalankan Import
     W->>A: POST /{T}/import/execute { import_id }
-    A->>R: SET NX status (first execute) ; SET NX lock <type>:<warehouse_id>
-    A->>Q: add job (jobId = import_id, 3 attempts, exponential backoff)
-    A-->>W: 202
-    loop chunks of 500 valid rows
-        Q->>D: BEGIN; Warehouse FOR SHARE; items FOR UPDATE; BR43 query; replay by key
-        Q->>D: postItemStockEntries (IN, GOOD, "Saldo awal", key per row); COMMIT
-        Q->>R: update status counts; renew the lock
+    A->>R: read the preview, take the lock of the type and Warehouse, SET NX the status
+    A->>Q: add the job (jobId = import_id, 3 attempts, exponential backoff)
+    A-->>W: 202 { import_id, state }
+    loop chunks of 500 valid rows, one transaction each
+        Q->>D: BEGIN, Warehouse FOR SHARE, items FOR UPDATE in id order
+        Q->>D: key lookup, then the BR43 query for the other rows
+        Q->>D: postItemStockEntries (IN, GOOD, "Impor saldo awal", one key per row), COMMIT
+        Q->>R: write the counts to the status, renew the lock
     end
-    Q->>R: state DONE; release the lock in finally
-    W->>A: GET /{T}/import/status/:import_id (polling)
+    Q->>R: state DONE with the row reasons, free the lock
+    W->>A: GET /{T}/import/status/:import_id (a poll once per second)
 ```
 
 ## Import (S7d)
 
-Contract: `packages/shared/src/warehouse/item-stock/import/import.schema.ts`. Its constants: `ITEM_STOCK_IMPORT_MAX_BYTES`
-(5 MiB), `ITEM_STOCK_IMPORT_MAX_ROWS` (10,000), `ITEM_STOCK_IMPORT_HEADERS` (`SKU`, `QTY`), and the chunk size 500 in the
-service. The quantity schema has no `z.coerce` (H02): the row parser reads text and converts with the type rule (BR3).
-Backend: `apps/api/src/modules/application/warehouse/item-stock/import/import.{schema,service,controller,route}.ts`
-and `queue/item-stock-import.{queue,worker}.ts`.
+Changed for S7d on the live model (2026-12-02). The import runs on the live ledger of [item stock live](../item-stock-live/flow.md): it posts at the posting time, it sends no month, and it keeps the lock order of the live ledger.
+
+Contract: `packages/shared/src/warehouse/item-stock/import/` (the folder does not exist yet). Backend:
+`apps/api/src/modules/application/warehouse/item-stock/import/import.{schema,service,controller,route}.ts` and
+`queue/item-stock-import.{queue,worker}.ts`, mounted by `item-stock.route.ts`. Lib changes (changed for S7d: ADR 0024 rules (2026-12-02)):
+`apps/api/src/lib/csv.ts` (Delimiter below) and `apps/api/src/lib/get.file.ts` (the opt-in `excelCompat`; CSV rules of ADR 0024 below).
+Shared change: `packages/shared/src/lib/csv-number.ts` (new; a verbatim copy of the file of the ADR branch final commit `9b0a0a97a`).
+
+### Contract in `@erp/shared`
+
+| File | Holds |
+|---|---|
+| `import/import.schema.ts` | `ITEM_STOCK_IMPORT_MAX_BYTES` (5 MiB), `ITEM_STOCK_IMPORT_MAX_ROWS` (10,000), `ITEM_STOCK_IMPORT_MAX_LINE_NUMBER` (equal to the byte limit: the `row_number` of a preview row or a status row is its physical line of the file, so empty lines count and the number may be above 10,001; contract fix `02b720dc8`, I8), `ITEM_STOCK_IMPORT_HEADERS` (`SKU`, `QTY`), the state list (`QUEUED`, `RUNNING`, `DONE`, `FAILED`), the row result lists, the header check `checkItemStockImportHeaders`, and the request, response, and param schemas with their DTOs. No `z.coerce` (H02, R009) |
+| `import/import-qty.ts` | `parseItemStockImportQty(itemType, text)`, the one QTY function (QTY text below), with its cause list and its tests. Changed for S7d: ADR 0024 rules (2026-12-02): it delegates the separator rule to `parseCsvNumber` (CSV rules of ADR 0024 below); its causes, its texts, and its wire shape stay |
+| `lib/csv-number.ts` | `parseCsvNumber(text)`, the pure separator rule of ADR 0024 §6, with its tests (`lib/csv-number.test.ts`). New for S7d: ADR 0024 rules (2026-12-02). T30 copies the file and its test verbatim from the final commit `9b0a0a97a` of the ADR branch (exports `parseCsvNumber`, `csvNumberMessage`, `CsvNumberResult`, `CsvNumberRefusal`; a value that is not finite gives `invalid`). S7d does not write the function |
+
+Backend only: `QUEUES.ITEM_STOCK_IMPORT`, the job payload schema (`import_id`, `type`, `actor_email`; J04), the Redis key prefixes, `ITEM_STOCK_IMPORT_KEY_NAMESPACE` (a fixed UUID literal, pinned by a test), and the chunk size `ITEM_STOCK_IMPORT_CHUNK_SIZE` (500).
+
+### Posting time
+
+The worker calls `postItemStockEntries` of the live ledger. An entry is `{ item_id, item_type, warehouse_id, stock_condition: "GOOD", delta, idempotency_key }`. It has no `period_month`. The database sets `created_at` with `clock_timestamp()` at the insert (`item-stock-live/data.md` → Columns). No request, file, or preview field sets a time (BR44, A21, ADR 0023 decision 3). The movements show as "Masuk" in the month of the posting, and a past month stays 0 (AC84).
+
+### Steps
 
 | Step | Rule |
 |---|---|
-| Preview | Resolve the Warehouse by `location_slug`: live, STANDARD, not QC, not in transit (BR45). Parse with `ParseCSV`. Reject a header other than `SKU,QTY`. One query resolves every SKU of the file (`sku = ANY(...)`, any type, trashed included, so each row gets its own reason). A row is an error when the SKU is unknown, has the other type, is in Trash, repeats in the file, has a bad QTY (BR3, BR42), or the item has any balance row or movement at the Warehouse (BR43; one query for all rows: `SELECT item_id FROM item_stock_balances WHERE warehouse_id = $1 AND item_id = ANY($2) UNION SELECT item_id FROM item_stock_movements WHERE …`, D09). An empty QTY is skipped. A formula-looking SKU never matches an item (item BR4). The preview stores `period_month` = the current Asia/Jakarta month (BR44) |
-| Execute | Read the preview (owner only, 404 otherwise). Create the status with `SET NX` (S11): a repeat finds it and returns it. Take the Redis lock of the Warehouse and type with the `import_id` as value and a 15 minute TTL: another `import_id` holding it answers 409 `IMPORT_IN_PROGRESS`. Add the job. If the add fails, release the lock and delete the status, then answer 5xx. Write the activity log |
-| Worker | Take the job. If the lock value is not this `import_id`, fail the job without posting. Process the valid rows in chunks of 500 (D09: one lock statement, one BR43 query, and one ledger call per chunk). Inside the chunk transaction: lock the Warehouse `FOR SHARE` and re-read it (a trashed or changed Warehouse fails the remaining rows with the reason "Gudang tidak dapat dipakai"); lock the items `FOR UPDATE` in one sorted statement and re-read `deleted_at` (a trashed item becomes a failed row); run the BR43 query again (a hit becomes a skipped row, AC69); look up the keys of the chunk (a hit is a row already posted by an earlier attempt and counts as posted); post the rest as IN of GOOD with the reason "Saldo awal" and the key of each row. After the commit, write the counts to the status and renew the lock. At the end write `DONE`. `finally` releases the lock if the value is still this `import_id` (compare and delete in one Lua call) |
-| Idempotency (BR44, S11, AB17) | Two levels. (1) The execute of one import is idempotent by `import_id`: the Redis status `SET NX` and the BullMQ `jobId`; nothing is stored in the movement table for it. (2) Each row movement stores `idempotency_scope = ITEM_STOCK_IMPORT`, `idempotency_key = UUIDv5(ITEM_STOCK_IMPORT_KEY_NAMESPACE, import_id + ":" + item_id)` (RFC 4122, SHA-1, a canonical lower-case UUID in the `uuid` column), and the `request_hash` of `(item_id, qty)`. `ITEM_STOCK_IMPORT_KEY_NAMESPACE` is a fixed UUID literal in the import service file (not on the wire); the plan sets it once and a test pins its value. `posting_group_id` is the `import_id`; the unique key `(posting_group_id, item_id, warehouse_id, stock_condition)` is the second guard. A chunk is one transaction, so a retry finds a whole chunk or none of it |
-| Failure | BullMQ retries 3 times with exponential backoff. A retry starts at the first chunk and skips posted rows by their keys. After the last attempt the `failed` handler writes `FAILED` and releases the lock. Chunks that committed stay posted (each is a valid stock posting) |
-| Result | `posted`, `skipped`, `failed` counts and the rows that did not post, with reasons (BR46). The Redis status lives 1 hour. The posted rows are the movements with the `import_id` as `posting_group_id` (J10 note in `data.md`) |
+| Preview | `api.md` → Request rules → Import preview gives the checks and their order. Then each row gets one message, in this order. (1) The SKU cell, trimmed. A cell that fails `ItemSkuSchema` (a formula start included) or has no item is "SKU tidak dikenal.". An item of the other type, an item in Trash, and a SKU that repeats in the file (every row of it) each have their own text. The SKU checks run for every row, so a row with an empty QTY and a bad SKU is an error, not a skip. (2) An empty QTY is `SKIPPED` with no message (A16). (3) Any other QTY goes through `parseItemStockImportQty`. A cause makes the row an `ERROR` with its text. (4) One query checks the rows that are still valid: `SELECT item_id FROM item_stock_balances WHERE warehouse_id = $1 AND item_id = ANY($2) UNION SELECT item_id FROM item_stock_movements WHERE warehouse_id = $1 AND item_id = ANY($2)`, any condition. A hit is an `ERROR` "Item sudah punya stok di gudang ini. Pakai Adjust." (BR43). The SKU lookup is one query too (`sku = ANY(...)`, any type, Trash included, so each row gets its own reason; D09). The preview then builds the content fingerprint of the valid rows (Request hash below) and saves the entries and the fingerprint in Redis with no month, then answers. It takes no lock. It is advice, and the worker repeats every check under the locks (AB17) |
+| Execute | `api.md` → Request rules → Import execute gives the answers. Order: (1) read the preview by owner, else 404. (2) `counts.valid` 0 gives 400. (3) Read the status: a stored status answers 202 with its state, and a `QUEUED` one adds the job again (BullMQ keeps one job per `jobId`; this covers an add that failed after the status was created). (4) Take the lock: `SET lock <import_id> EX 900 NX`. If it is not set, read it: the value `<import_id>` continues (a lock of this import from an earlier execute), any other value gives 409 `IMPORT_IN_PROGRESS`. (5) Create the status with `SET NX` in state `QUEUED`. A lost `NX` means a parallel identical execute won: answer 202 with the stored state and touch nothing else. (6) Set the preview TTL to 1 h again. (7) Add the job. If the add fails, free the status and the lock by compare-and-delete (the Lua script deletes the key only when its value is still the value this request wrote), then answer 5xx (L364). The service enqueues, never the controller (A04), and never inside a transaction (J02, D03). The controller writes the activity log and answers 202 |
+| Worker attempt | (1) Parse the payload with its schema, else `UnrecoverableError` (J06). (2) Read the preview with the owner email. Missing or another type is `UnrecoverableError`, final state `FAILED`. Then rebuild the fingerprint from the stored entries and compare it with the stored one: a difference is `UnrecoverableError`, final state `FAILED`, and nothing posts (Request hash). (3) Take or confirm the lock: `SET NX`, else the value must be this `import_id`. Another value is a retryable error, so the backoff gives the other import time. (4) Set the preview TTL to 1 h. Write the status `RUNNING` with the baseline counts: `total` = every preview row, `skipped` = the preview skips, `failed` = the preview errors, `posted` = 0, `processed` = `skipped` + `failed`. (5) Run the chunks. The loop never ends early: every chunk starts with the key lookup, also after the Warehouse turned unusable (Chunk). (6) Write `DONE` with the counts and `rows[]`, then free the lock by compare-and-delete |
+| Chunk | The valid preview rows in preview order, 500 per chunk. The list is the same in every attempt. One transaction per chunk with `{ maxWait: 10_000, timeout: 60_000 }` (D03). Inside it, in this order (design review r2, F2: the key lookup comes before the Warehouse check): (a) The key lookup for every row of the chunk. It reads the stored `request_hash` with each key of this import and takes no lock (Retry order gives the reason). A stored row with a hash equal to the hash of this import is `posted` and leaves the chunk, whatever the Warehouse, the item, or the stock is now. Another hash is `IDEMPOTENCY_CONFLICT`: `UnrecoverableError`, and the row does not post. When no row remains, the transaction ends with no write. (b) `lockItemStockWarehouse` (`FOR SHARE`), only for the rows that remain. A missing row, a row with `deleted_at`, or a `stock_role` other than `STANDARD` fails every remaining row of this chunk with "Gudang tidak dapat dipakai." (S7d-11, AC86, AC89). This is the polarity of adjust (`stock.service.ts:425`). The chunk then ends, and the loop goes on: each later chunk still starts with step (a), so a row that an earlier attempt posted is never failed. (c) `lockItemStockItems` (`ORDER BY id FOR UPDATE`, one statement for the chunk). A missing or other-type item fails its row with "SKU tidak dikenal.". An item with `deleted_at` fails its row with "Item ada di Sampah." (S7d-10, AC86). (d) The key lookup again for the rows that remain, now under the Warehouse and item locks. It is the same query as (a). It catches a row that a second worker of the same import posted between (a) and the locks (a stalled job can overlap its redelivery). A row found is `posted`. (e) The BR43 query for the rows that remain: a hit skips the row with "Item sudah punya stok di gudang ini." (AC69). (f) `postItemStockEntries` for the rows that remain, with the posting group `import_id`, the actor `actor_email`, the reason "Impor saldo awal", and the scope and hash of Request hash below. (g) Commit. After the commit and outside the transaction: add the chunk to the counts, write the status, and renew the lock (L383). The chunks are independent: a failed row never rolls back its chunk neighbors (BR46, "valid rows run, error rows stay") |
+| Failure | BullMQ retries 3 times with exponential backoff (5 s, then 10 s). No retry (`UnrecoverableError`): an invalid payload, a missing preview, a fingerprint that differs from the stored one, `IDEMPOTENCY_CONFLICT` (a stored row with another `request_hash`), `STOCK_QTY_INVALID`, and `STOCK_QTY_OUT_OF_RANGE` (each is a defect, not a transient state). Retry: a database timeout, `STOCK_POSTING_CONFLICT`, and a lock held by another import. A failed attempt that will retry keeps the lock; its 15-minute TTL frees it if no worker comes back. After the final attempt, the `failed` handler (final when the error is unrecoverable or the attempts are used, as the issuance handler) writes `FAILED` with the fixed `failed_reason`, keeps the `skipped` and `failed` counts and the rows of the last attempt, sets `posted` to the count of movements with `posting_group_id = import_id` (one indexed query, so a chunk that an earlier attempt committed is counted even when the last attempt failed before it counted that chunk; CODE review be r1, S5-F1), and frees the lock. Chunks that committed stay posted: each is a valid stock posting. A retry derives the state of each row again from the stored movements first: a row with a stored movement of this import and an equal hash is `posted` in every attempt, even when the Warehouse went to Trash between two attempts, so the counts never turn posted rows into failed rows (AC89). In a `FAILED` status the `skipped` and `failed` counts and the `rows[]` describe the last attempt, `posted` is the total of committed movements, and the Kartu Stok shows every posted row |
+| Result | `DONE` holds `posted`, `skipped`, `failed`, and `rows[]` (the rows that did not post and carry a reason; `api.md` → Response shapes gives the counting rule). The Redis status lives 1 hour. The posted rows are the movements with the `import_id` as `posting_group_id` (J10 note in `data.md`) |
+
+### Retry order (S7d-1, AC70)
+
+The first design ran the BR43 query before the key lookup. After a committed chunk, the retry found the movements and the balance rows of the first attempt as "item has stock" and counted them as skipped. The design now looks up the keys first (step a, before the Warehouse check, design review r2 F2), so a row that an earlier attempt posted counts as posted, and the BR43 query meets only rows that have no movement of this import. The lookup reads the `request_hash` with each key. A row counts as posted only when the stored hash equals the hash of this import (the fingerprint of F1 is part of it). A stored row with another hash is `IDEMPOTENCY_CONFLICT`, which is unrecoverable: the attempt stops, the row does not post, and the status becomes `FAILED`. The key alone is not proof that the same content was posted.
+
+| Option | Effect | Decision |
+|---|---|---|
+| Key lookup first, then the BR43 query for the other rows | The posted rows leave the chunk before BR43. Both the movements and the balance rows of the first attempt are out of the BR43 input | chosen |
+| Exclude `posting_group_id = import_id` from the BR43 query | It removes the movements of the first attempt, but the BR43 query also reads `item_stock_balances`, and the first attempt wrote those rows (a balance row exists for the key). The retry still hits | rejected |
+
+**The key lookup also comes before the Warehouse check (design review r2, F2, AC89).** In the order "Warehouse check, then key lookup", a retry after a Warehouse went to Trash fails the rows that an earlier attempt already posted with "Gudang tidak dapat dipakai.". The movements stay, so the counts would say 0 posted and 500 failed for 500 movements that exist (the same lie as S7d-1). Example (AC89): attempt 1 commits chunk 1 (500 rows) and fails in chunk 2 with a database timeout, then `gfg-sby` goes to Trash, then attempt 2 runs. The key lookup finds the 500 movements and counts them as posted. Only the rows without a stored movement go to the Warehouse check, the item locks, BR43, and the ledger. Result: 500 posted, 1 skipped, 4 failed, 505 in all, and no new movement.
+
+**Why the first lookup needs no lock.** A stored movement of this import never changes and is never deleted. The ledger only inserts movements (`lib/item-stock-ledger.ts`, `createManyAndReturn`), and `item-stock-writer.arch.test.ts` fails the build for any other writer of `item_stock_movements`. No production code updates or deletes a movement: a grep of `src/` outside `src/test/` finds none, and `data.md` → Delete strategy says movements are never deleted (D11). The foreign keys to the item and the Warehouse are `Restrict`, so no cascade removes a movement. The key and the hash columns are immutable. A plain read at `READ COMMITTED` therefore sees a committed row for good, and a row it does not see yet is judged again at step (d) under the locks. The lookup takes no lock, so it adds no level to the lock order (Redis lock, Warehouse `FOR SHARE`, items `FOR UPDATE`, balance rows) and cannot take part in a deadlock.
+
+A row that the first attempt skipped or failed is judged again by the current state: an item that came back from Trash posts in the retry. Every attempt resets the counts to the baseline, so the counts describe one run of the whole file and a retry never adds a row twice.
+
+### Lock
+
+The Redis lock `item-stock-import:lock:<type>:<warehouse_id>` has the value `import_id`, a TTL of 15 minutes, a compare-and-expire after each chunk, and a compare-and-delete to free it (a plain `DEL` could free the lock of another import). The longest span without a renewal is one chunk (at most 60 s by the transaction timeout) or the wait of the job in the queue. The value of 15 minutes fits the input bound of this module: at most 20 chunks per import, each renewing the lock (L380: the issuance import takes 30 minutes for a bound of 100 batches).
+
+The lock gives one import at a time per Warehouse and type (BR45, AC73). It is not the guard of correctness. Two imports that overlap, because a lock expired, still post correctly: every chunk takes the Warehouse and item locks, then looks up the keys and runs BR43 under them, so the loser's rows become BR43 skips. An FG import and an RM import of one Warehouse run side by side: their items differ.
+
+Order with the database locks (L061, L346): Redis lock (level 0), Warehouse `FOR SHARE` (2), the chunk items `FOR UPDATE` (3), the balance rows (4). A chunk locks its items with `ORDER BY id FOR UPDATE`, the same order as the item import batch (`item/import/bulk/bulk.upsert.ts:109`), so two batches never cross. No worker transaction waits for the Redis lock, so there is no wait cycle between the two systems. The writers table of "Lock order" above lists every other writer of `items` and `warehouses`.
+
+### Queue
+
+`QUEUES.ITEM_STOCK_IMPORT` = `${prefix}item-stock-import` in `apps/api/src/config/queue.ts` (J07). The queue file uses `bullConnection` and a lazy getter (J01). `enqueueItemStockImport(payload)` adds the job `item-stock-import` with `jobId = import_id` (J03), `attempts: 3`, `backoff: { type: "exponential", delay: 5_000 }`, `removeOnComplete: { age: 3_600 }`, and `removeOnFail: { age: 3_600 }`. J05 names `removeOnFail: false` for imports. This design keeps the failed job for the same one hour as the status, because the status and the `jobId` guard must end together: a longer-lived failed job would block the same `import_id` after its status expired, and the preview is gone by then (404). The worker has `concurrency: 1` and `lockDuration: 60_000`, and it is registered in `src/worker.ts` with `attachWorkerLogging(QUEUES.ITEM_STOCK_IMPORT, createItemStockImportWorker())`. The `error` and `failed` events log through `attachWorkerLogging` and the `failed` handler of Failure above.
+
+### Request hash (S7d-2)
+
+`request_hash` of every row = `hashRequest(["item-stock-import", import_id, item_type, warehouse_id, fingerprint])` (`lib/idempotency.ts`), the same value for every chunk and every retry. Changed by design review r1 (F1): the hash now holds the content of the preview. The ledger takes one hash per call and compares only that hash for a stored key (`lib/item-stock-ledger.ts:30`, `:226-229`), so a hash without row content would let the same key with another QTY replay as idempotent. `data.md` → Import state compares the options and gives the reason.
+
+The `fingerprint` is the SHA-256 hex of the JSON array of the tuples `[item_id, qty text]` of every `VALID` preview row, sorted by `item_id` (a plain code-point comparison). The `qty text` is `qty.toFixed(2)`. The tuples are JSON arrays, never a text delimiter (L267). The preview computes it once and stores it with the entries. The worker recomputes it from the stored entries at the start of each attempt, and a difference is `UnrecoverableError` with no post. The worker's own key lookup (Chunk steps a and d) and the ledger replay both compare the stored `request_hash` with this hash. Tests the plan needs (T08, T04): (1) a stored row of this import with another `request_hash`, then the worker attempt: `IDEMPOTENCY_CONFLICT`, the attempt stops, no movement and no balance change for that row. (2) A preview whose stored entries changed after the fingerprint (another QTY): the attempt fails with `UnrecoverableError`, state `FAILED`, and posts nothing. (3) A retry after a committed chunk with the same hash: the rows count as posted. (4) The fingerprint is the same for any row order of the same content, and differs for another QTY or another item.
+
+The key of a row (`UUIDv5(ITEM_STOCK_IMPORT_KEY_NAMESPACE, import_id + ":" + item_id)`, the lower-case canonical text, built with `Bun.randomUUIDv5(name, namespace)`, checked in Bun 1.4.5) holds the `import_id` and the item. The fingerprint and the hash bind the Warehouse, the type, and every quantity, so the preview cannot change after the key is stored without the worker noticing.
+
+### Delimiter (A24, BR46, S7d-18)
+
+| Option | Cost | Risk | Reversible |
+|---|---|---|---|
+| A. An optional `options.delimiter` argument on `ParseCSV`, and one new function `DetectCsvDelimiter(buffer, allowed)` beside it in `apps/api/src/lib/csv.ts` | one optional argument with the default comma, and one function | a change in a shared lib file. The nine callers pass at most two arguments, so their behavior stays. The plan adds tests in `src/test/lib/csv.test.ts` for both | yes |
+| B. The import service reads the first line and passes the delimiter | `ParseCSV` needs the same `delimiter` argument anyway, because a parser cannot change its delimiter another way. The service then repeats the BOM and UTF-16 rule that `csv.ts:10` owns | two places know the encoding rule | yes |
+
+Decision: A. `ParseCSV` already owns the BOM handling, so the reading of the header record belongs beside it. `src/lib/` imports no module (A08). The template stays comma-delimited (BR46). Quoted cells work in both delimiters.
+
+Changed for S7d: ADR 0024 rules (2026-12-02): the rule of `DetectCsvDelimiter` is the rule of ADR 0024 §2, and its input is the decoded text of §1. The first design (exactly one allowed delimiter, `null` for none or two, an `allowed` argument) is replaced. Reason: the user chose the ADR rules for S7d, and the ADR rule needs no `null` and no `allowed` list (the S7d service is the only caller).
+
+- Signature: `DetectCsvDelimiter(text: string): "," | ";"`. The text is the result of `DecodeCsv`.
+- The header is the first CSV record, not the first physical line. Skip blank lines (only spaces, CR, or LF) first. Scan from there: a `"` toggles the quoted state, and `""` inside quotes is one literal quote. The record ends at the first CR or LF outside quotes, so a quoted header cell with a line break stays in the header record.
+- Count `,` and `;` outside quotes in that record. `;` wins only when its count is greater. Otherwise the answer is `,`. Tab-separated files stay out of scope.
+- A header with no delimiter (`SKU|QTY`) and a tie (`SKU,QTY;NOTE`) give `,`. The record then has the cells `SKU|QTY`, or `SKU` and `QTY;NOTE`. The exact header check (`checkItemStockImportHeaders`) refuses both with 400 `IMPORT_HEADER_INVALID`, the same answer as before (AC71). The import service no longer maps a `null` to that code, and the `DELIMITERS` constant of the service goes away.
+- The service parses with the answer: `ParseCSV(Buffer.from(text, "utf8"), onRecord, { delimiter, maxRecords })`.
+- Tests (`src/test/lib/csv.test.ts`): a comma header, a semicolon header, a BOM, a UTF-16 LE file, a Windows-1252 header, blank first lines, delimiters inside quotes, a quoted header cell with a line break, a tie, no delimiter, and `;` with more hits than `,`. The old cases that expected `null` now expect `,` (AC93).
+
+### QTY text (A23, BR42, S7d-14)
+
+`parseItemStockImportQty(itemType, text)` is the one function of the raw-text rule. It returns `{ ok: true, qty }` or `{ ok: false, cause }`. The preview calls it for each row. The worker meets it through the schema of the stored entry, so the quantity that reaches the ledger passes the same rule again and no second copy exists. The function does not use `sanitizeNumber` (`packages/shared/src/lib/sanitize-number.ts`): it deletes commas and spaces ("2,5" would become 25) and reads "1.000" as 1. It does not use `isAmbiguousNumberText` (`packages/shared/src/lib/ambiguous-number.ts`) alone either: that function has no cause and reads other texts as the dot decimal.
+
+The function trims the cell. An empty cell never reaches it (A16). The first match wins:
+
+| Order | Check on the raw text | Cause | Text (`ui.md` → Messages) |
+|---|---|---|---|
+| 1 | the first character is `+` or `-` | `SIGN` | "Jumlah tidak boleh pakai tanda plus atau minus." |
+| 2 | a character other than a digit `0-9`, a dot, or a comma (a letter, an exponent, a space inside, a formula start); or a separator with no digit after it (`5.`). Changed for S7d: ADR 0024 rules (2026-12-02): `.5` is no longer here, it is 0.5 (review r1, F1) | `NOT_NUMBER` | "Jumlah bukan angka. Pakai angka saja, contoh 12 atau 2,5." |
+| 3 | two or more separators (`1.000,5`, `1,000.5`, `1.000.000`) | `MULTI_SEPARATOR` | "Jumlah punya lebih dari satu pemisah. Jangan pakai pemisah ribuan." |
+| 4 | FG with any separator (`2,5`, `1.000`, `5.0`) | `FG_WHOLE` | "Jumlah FG harus bilangan bulat, tanpa titik atau koma." |
+| 5 | RM with more than 2 digits after the separator (`2,505`, `1.000`, `1,000`) | `RM_SCALE` | "Jumlah RM paling banyak 2 angka di belakang pemisah." |
+| 6 | the value is 0 (`0`, `0,00`) | `ZERO` | "Jumlah harus lebih dari 0." |
+| 7 | the value is above `ITEM_STOCK_QTY_MAX` (1,000,000,000, `stock.schema.ts:24`, the limit of adjust) | `TOO_LARGE` | "Jumlah terlalu besar." |
+
+The grammar of a valid text is `^[0-9]*([.,][0-9]+)?$` with at least one digit (changed for S7d: ADR 0024 rules (2026-12-02): the integer digits may be absent, as in ADR 0024 §6). The result `qty` is a number: `Number(text.replace(",", "."))`. It is exact, because the value is at most 1,000,000,000 with at most 2 decimals (D07 holds for the wire and the ledger input: the adjust passes a number the same way). The check runs on the raw text before the number conversion, so "1.000" and "1,000" never read as 1 or 1000 (AC88). The cause list is part of the wire contract: the server maps each cause to its text in one constant, and a test pins the table above.
+
+Changed for S7d: ADR 0024 rules (2026-12-02): the table above is still the output of the function. The separator checks of rows 2 and 3 and the "ambiguous" readings of rows 4 and 5 now come from `parseCsvNumber`, and the range check on the raw digits (row 7) also runs before it for an oversize cell. "CSV rules of ADR 0024" below gives the mapping and its order.
+
+### CSV rules of ADR 0024
+
+Added by ARC on 2026-12-02 (user decision, README A25). ADR 0024 (Proposed, branch bugfix/csv-excel-sheets-compat) is `Proposed` on the branch `bugfix/csv-excel-sheets-compat`. This branch builds the shared primitives at the places the ADR names and wires them into the S7d import only. `api.md` → Behavior rules → CSV rules of ADR 0024 (S7d only) holds the upload gate, the decode, and the codes. This section holds the number rule and the mapping.
+
+**`parseCsvNumber(text)`** (`packages/shared/src/lib/csv-number.ts`, pure, ADR 0024 §6). S7d does not write this file (design review r1, F3, settled with the CSV branch session): T30 copies it verbatim, with its test file `csv-number.test.ts`, from the final commit `9b0a0a97a` of the branch `bugfix/csv-excel-sheets-compat` (`git show 9b0a0a97a:packages/shared/src/lib/csv-number.ts`). The exports are `parseCsvNumber`, `csvNumberMessage`, `CsvNumberResult`, and `CsvNumberRefusal`. Both branches then hold the same file, and the second merge has no conflict in it. The steps below describe that file. Signature: `parseCsvNumber(text: string) → { ok: true, value: number | undefined } | { ok: false, reason: "invalid" | "ambiguous" }`. The steps:
+
+1. Trim the cell. An empty cell returns `{ ok: true, value: undefined }`.
+2. Accept only `^[+-]?(\d+|\d*[.,]\d+)$`: one optional sign, digits, at most one separator, no space inside. Anything else returns `{ ok: false, reason: "invalid" }`. The signs `+` and `-` are allowed by this function.
+3. The cell is ambiguous when the integer part has 1 to 3 digits, does not start with `0`, and exactly 3 digits follow the one separator (`1,500`, `10.000`, `-999,999`). It returns `{ ok: false, reason: "ambiguous" }`. `0,125` and `1000,500` are not ambiguous.
+4. Otherwise replace `,` with `.` and return `Number(...)` as `value`. A value that is not finite (a digit string of more than about 300 digits) returns `{ ok: false, reason: "invalid" }`. The function checks no other range: the importer owns its range check. S7d maps an oversize cell to `TOO_LARGE` before it calls the function (table below, order 2).
+
+The generic row messages of the ADR (for imports that have no text of their own) are `Angka '<cell>' tidak valid. Pakai koma atau titik untuk desimal, tanpa pemisah ribuan (contoh: 10000 atau 1,5).` and `Angka '<cell>' ambigu. Tulis <integer reading> atau <decimal reading>.` (for `10.000`: `Tulis 10000 atau 10.`). S7d does not use them: it keeps its own texts (below).
+
+**How `parseItemStockImportQty(itemType, text)` uses it.** The function keeps the cause list and the texts of QTY text above. The first match wins:
+
+| Order | Check | Result |
+|---|---|---|
+| 1 | The trimmed cell starts with `+` or `-` (before `parseCsvNumber`, because the function allows a sign) | `SIGN` |
+| 2 | The range on the raw digits, before `parseCsvNumber` (design review r1, F3): the cell matches `^([0-9]+)([.,][0-9]+)?$` and its integer digits, with the leading zeros removed, are above the digits of `ITEM_STOCK_QTY_MAX` (compare the digit count, then the digit text; no number conversion, so a 400-digit cell is judged on its digits) | `TOO_LARGE` |
+| 3 | `parseCsvNumber` returns `invalid` (a letter, an exponent, a space inside, a formula start, two or more separators, a separator at the end such as `5.`) | `MULTI_SEPARATOR` when the cell matches `^[0-9]+([.,][0-9]+){2,}$` (this picks the text only; it is no second rule), otherwise `NOT_NUMBER` |
+| 4 | `parseCsvNumber` returns `ok` with no value (an empty text; an empty cell never reaches this function, A16) | `NOT_NUMBER` |
+| 5 | `parseCsvNumber` returns `ambiguous` | FG: `FG_WHOLE`. RM: `RM_SCALE` |
+| 6 | `ok`, FG, and the cell has a separator (a cell that starts with the separator, `.5` or `,5`, included: the grammar of ADR 0024 §6 reads it as 0.5) | `FG_WHOLE` |
+| 7 | `ok`, RM, and more than 2 digits follow the separator (the check reads the raw text). RM `.5` and `,5` pass: 0.5 | `RM_SCALE` |
+| 8 | The value is 0 | `ZERO` |
+| 9 | The value is above `ITEM_STOCK_QTY_MAX` (the integer part equals the limit and a fraction follows, such as `1000000000,01`) | `TOO_LARGE` |
+
+**Decision: which cause wins for an ambiguous cell.** The S7d scale or whole-number cause wins; the ADR text "ambigu" is not used on this screen. For RM `1,500` and `1,000`, the result is `RM_SCALE`, "Jumlah RM paling banyak 2 angka di belakang pemisah." For FG `1.000` and `1,500`, the result is `FG_WHOLE`, "Jumlah FG harus bilangan bulat, tanpa titik atau koma." Reason: an ambiguous cell always has exactly 3 digits after the separator, so RM would refuse it by scale and FG by the whole-number rule in any reading. The S7d text then says the real limit of the screen, and the user does not get two reasons. Cost: none. The cause list is part of the wire contract and stays unchanged, the texts of `ui.md` → Messages stay, and AC67 and AC88 keep their results. The ADR text "ambigu" and the rules Alert still tell the user about `1,500` and `10.000` before the upload.
+
+**Differences between `parseCsvNumber` and S7d, and who wins.** (1) A sign: the function allows it, S7d refuses it first (`SIGN`; the opening balance is above 0, so this is a rule of the caller and not a change of the shared grammar). (2) A leading separator (`.5`, `,5`): S7d follows the function (design review r1, F1). The cell is 0.5, valid on RM, and `FG_WHOLE` on FG. This changes the first S7d design, which refused it as `NOT_NUMBER`; the test cases `.5` and `,5` of `import-qty.test.ts` move from the `NOT_NUMBER` list to the new RM and FG cases. `5.` and `5,` stay `NOT_NUMBER`. (3) A cell such as `0,125`: not ambiguous, so it passes the function and fails the RM scale rule (`RM_SCALE`). (4) A FG cell with `5.0` or `5,00`: the function reads 5, S7d refuses the separator (`FG_WHOLE`). (5) An oversize cell: the S7d range check on the raw digits runs first (order 2), so a cell whose integer part is above the range is `TOO_LARGE` even when it also has a separator on FG or 3 decimals on RM (it was `FG_WHOLE` or `RM_SCALE`; the cell is an error in both designs). Every case of AC67 and AC88 keeps its result.
+
+**Tests (T30).** `packages/shared/src/lib/csv-number.test.ts` is the test file of the ADR branch, copied verbatim with the function; S7d adds no case to it. `import-qty.test.ts` keeps every existing case green except the two moves of (2) above, and adds the delegation cases of AC95 (the sign, `.5` and `,5` on RM and on FG, `5.`, the 400-digit cell as `TOO_LARGE`, the ambiguous cells, and `1000,500`).
+
+**Merge with the ADR branch (§8).** `csv-number.ts` and `csv-number.test.ts` are copies of the files of the final commit `9b0a0a97a`, and both branches create `csv-rules-alert.tsx` and its test with the same content, so the second merge sees the same files. S7d does not touch `sanitize-number.ts`. The ADR branch then rewires the other eight imports, folds the decode into `ParseCSV`, and may drop the S7d call to `DecodeCsv`. ADR 0024 §8 rule 2 (decode for every call) is applied to the S7d call only in this branch.
+
+### S7c
+
+The S7c freeze (BR8, S7d-12) adds a check to the Warehouse state read of step (a), so a frozen Warehouse fails the rows with the Warehouse text. No S7d code raises `STOCK_WAREHOUSE_FROZEN`.
 
 ## Clean Trash of Warehouses (BR48)
 
@@ -227,10 +368,10 @@ history is added to a trashed Warehouse. A restore waits for the `FOR UPDATE` of
 
 | Name | Queue (`src/config/queue.ts`) | Trigger | Lock / idempotency key | Retry | Status |
 |---|---|---|---|---|---|
-| `item-stock-import` | `QUEUES.ITEM_STOCK_IMPORT` = `${prefix}item-stock-import` | execute of a preview (S7d) | `jobId = import_id` (J03); Redis `SET NX` lock per type and Warehouse; movement key per row | 3 attempts, exponential backoff | planned |
+| `item-stock-import` | `QUEUES.ITEM_STOCK_IMPORT` = `${prefix}item-stock-import` | execute of a preview (S7d) | `jobId = import_id` (J03); Redis `SET NX` lock per type and Warehouse; movement key per row; one `request_hash` per import (with the preview fingerprint) | 3 attempts, exponential backoff of 5 s, job kept 1 h (changed for S7d on the live model (2026-12-02): Import (S7d) → Queue) | planned |
 
 The worker registers in `src/worker.ts` with `attachWorkerLogging(QUEUES.ITEM_STOCK_IMPORT, createItemStockImportWorker())`,
-concurrency 1. The payload holds `import_id`, `type`, and the owner email (J04). No other job exists: S7a, S7b, and S7d
+concurrency 1. The payload holds `import_id`, `type`, and the owner email as `actor_email` (J04). No other job exists: S7a, S7b, and S7d
 add no carry job and no repeatable job (L238).
 
 ### Changes to old code (the plan lists each as a task)
@@ -250,6 +391,8 @@ add no carry job and no repeatable job (L238).
 | `apps/web/src/components/layout/sidebar.config.ts` (`:681-683`) | two entries in the group "Gudang" with the keys `…:fg:read` and `…:rm:read`; add `item-stock` to the active-menu exclusion of "Daftar Gudang" | BR33 |
 | `apps/api/src/test/setup.ts` (`:137`, `:151`) | delete item stock rows before `items` and `warehouses` (attachments, movements with a document, reversals, documents, movements, balances) | L290 |
 | a new migration | tables, CHECKs, foreign keys, the two enum values, the six keys granted to roles | `data.md` |
+| `apps/api/src/lib/csv.ts` (T31, ADR 0024; changed for S7d: ADR 0024 rules (2026-12-02)) | add `DecodeCsv`; change `DetectCsvDelimiter` to `(text)` returning a comma or a semicolon. `ParseCSV` does not change, so its other callers do not change | BR46, A25 |
+| `apps/api/src/lib/get.file.ts` (T31, ADR 0024; changed for S7d: ADR 0024 rules (2026-12-02)) | a third argument `options: { excelCompat?: boolean }` with the default `false`: the MIME type `application/vnd.ms-excel` and the ZIP signature check (`XLSX_NOT_SUPPORTED`) apply only when it is `true`. The S7d import controller passes `true`; every other caller passes nothing and does not change | BR46, A25 |
 
 The grant migration reads `roles.permissions` (a text array) and appends each new key to every role that holds the
 matching old key, with `array_append … WHERE 'inventory:fg-stock:read' = ANY(permissions) AND NOT '<new>' = ANY(permissions)`,
@@ -297,3 +440,27 @@ as `20261127120000_item_module/migration.sql:117-133` did for the item keys. `fg
 | L226 | read each cited rule row and cover each clause | S11 (key, scope, hash, unique, same transaction, replay, 409 `IDEMPOTENCY_CONFLICT`): Adjust, Reject, Reverse, and Import rows in `api.md` → Behavior rules. D09: batched queries per chunk. D12: conditional `UPDATE` with `version` and `status`. D14: Lock order. J03: `jobId = import_id`. J04: ids and the email only. J10: `data.md` → Import state. S15 and S18: rate limits and report cap in `api.md`. A08: `lib/item-stock-ledger.ts` imports no module |
 | L233 | state the lock of each check | the table "Checks before a side effect" above |
 | L267 | a content fingerprint for a sign-off screen | Not used. No screen of this module signs off on a view: a report exports the rows of the current query, and the import preview is bound to an `import_id` that the owner confirms. No stale-content check exists to fingerprint |
+| L267 (S7d import, design review r1 F1) | a content fingerprint built from JSON tuples, never a text delimiter | The import fingerprint is the SHA-256 of the JSON array of `[item_id, qty text]` tuples of the valid rows, sorted by `item_id`. A delimiter on free text cannot tell `null` from the text "null", and a tuple array has no such case. The sign-off screen row above stays: this fingerprint guards a stored key, not a screen |
+
+### L-rule results of the S7d import (ARC, 2026-12-02)
+
+| Rule | Check | Result |
+|---|---|---|
+| L142 | a rule that tightens on the enqueue path is checked again in the worker before the first write | The execute checks the preview, the valid count, and the lock only. The worker reads the Warehouse state and each item under the locks of every chunk (Import (S7d) → Steps, Chunk b and c) |
+| L226, S11 | read the rule row and cover each clause: body key, scope with actor, `request_hash`, replay first, replay again under the locks, final unique key, concurrent winner | (1) The body has no key: the key is derived from the server-made `import_id` (`api.md` → Behavior rules). (2) The scope has no actor id, for the reason in `api.md`: no client can pick a key. (3) One hash per import that binds a content fingerprint of the preview (`data.md` → Import state, F1). (4) The key lookup runs first in the chunk, before BR43, and a stored row counts as posted only with the same hash. (5) It runs after the Warehouse and item locks, and the ledger repeats it. (6) The unique keys `(idempotency_scope, idempotency_key)` and `(posting_group_id, item_id, warehouse_id, stock_condition)` decide. A parallel identical chunk fails the unique key, rolls back, and the attempt retries (Failure) |
+| L226, D03 | commit per chunk of 500 with an explicit `{ maxWait, timeout }`, no network IO in the callback | 500 rows, `{ maxWait: 10_000, timeout: 60_000 }`. The Redis writes and the enqueue sit outside the transaction |
+| L226, D09 | one batched statement per chunk, no per-row helper | Per chunk: two lock statements, one key lookup, one BR43 query, and the ledger statements (set-based). The preview: one SKU query and one BR43 query (L145) |
+| L226, D14 | locks in a fixed order, a check and its act under the same locks | Lock order table above, level 0 to 4. The key lookup and BR43 run after the Warehouse and item locks (L233 table) |
+| L226, J03–J07, J10 | idempotent processor, deterministic `jobId`, small payload, retry options, queue name, user-visible state | `jobId = import_id`; payload `import_id`, `type`, `actor_email`; 3 attempts with backoff; `QUEUES.ITEM_STOCK_IMPORT`; the status in Redis and the effect in Postgres. One deviation from J05: a failed job is kept 1 hour, not forever (`removeOnFail: { age: 3_600 }`), with its reason in Import (S7d) → Queue |
+| L226, S02, S03, S05, S06, S15, S18, S22, E04 | activity log, no secrets in the log, owner check, body limit, rate limit, export, bounded cost, no raw error | the log rows carry counts and ids only; a foreign `import_id` is 404; 5 MiB and 10,000 rows; three rate-limit budgets (`api.md` → Behavior rules); the template is capped at 10,000 before it reads a row and escapes its cells through `lib/table-report.ts` `escapeCell`; the status has a fixed `failed_reason` |
+| L233 | each check before a side effect states its lock | the two import rows of "Checks before a side effect" above |
+| L248 | match an imported row by a unique, non-null column | `items.sku` is `@unique` and `NOT NULL` (`schema.prisma`, model `Item`). The row key adds the item id |
+| L346, L061 | each existing writer's locks, and every writer of the table in one order | the writers table above is unchanged. The chunk takes the same locks as adjust, and its 500-item statement uses `ORDER BY id` as the item import batch does (`bulk.upsert.ts:109`) |
+| L356 | a mode flag is read with `FOR SHARE` inside the write transaction | The Warehouse role is the gate. It is read with `FOR SHARE` inside each chunk transaction (Chunk b). The chunks are not all-or-nothing, because BR46 says the valid rows run and the error rows stay |
+| L358 | a queued action names 202 and the job status | The execute answers 202 with `{ import_id, state }` (`api.md`), and AC65, AC70 read the status for the result |
+| L360 | restate an existing rule with its path:line and check its polarity | Adjust refuses a Warehouse when `warehouse.deleted_at || warehouse.stock_role !== "STANDARD"` (`stock.service.ts:425`). Chunk b uses the same condition. The ledger refuses a missing or trashed item with `row.deleted_at || row.type !== entry.item_type` (`item-stock-ledger.ts:205`). Chunk c fails the same rows as failed rows |
+| L364 | free a `SET NX` marker by compare-and-delete when the next step fails | the execute step 7 and the worker end (Import (S7d) → Steps, Lock) |
+| L380 | compare the input bound of a copied timeout or limit | The chunk timeout of 60 s and the size of 500 equal the issuance FG batch (`issuance-import.worker.ts`, `FG_BATCH_TRANSACTION`) for the same chunk size. The lock TTL of 15 minutes is renewed per chunk, so it covers one chunk and not the whole import (the issuance import holds 30 minutes for 100 batches). The template cap is 10,000, the import cap, and not the 50,000 of the report cap, so a template can always be imported whole (A20) |
+| L383 | Redis progress is not written inside a long transaction that holds a shared lock | The status write and the lock renewal come after each chunk commit, outside the transaction |
+| L040 | lower-case a UUID before it is compared with a value that PostgreSQL returned | `Bun.randomUUIDv5` returns the lower-case text, and the ledger lowercases the key (`keyOf`) |
+| L137, L261, L290 | a new invariant, a new CHECK, or a new Restrict foreign key | S7d adds none. The greps of the S7a design stand |

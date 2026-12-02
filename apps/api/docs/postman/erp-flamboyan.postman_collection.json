@@ -3450,7 +3450,7 @@
         },
         {
           "name": "Item Stock",
-          "description": "Item stock (docs/modules/warehouse/item-stock/api.md, docs/modules/warehouse/item-stock-live/api.md). Base path: /api/app/warehouse/item-stock/{fg,rm}. One live balance per item, Warehouse, and condition; the ledger is the history (ADR 0023). Own tables and ledger, no link to the old stock. Reject (S7b) and import Saldo Awal (S7d) are not built yet.",
+          "description": "Item stock (docs/modules/warehouse/item-stock/api.md, docs/modules/warehouse/item-stock-live/api.md). Base path: /api/app/warehouse/item-stock/{fg,rm}. One live balance per item, Warehouse, and condition; the ledger is the history (ADR 0023). Own tables and ledger, no link to the old stock. Reject (S7b) is not built yet. The import Saldo Awal (S7d) has five requests per type under /import: template, preview, preview reload, execute, and status (the 4xx cases are saved as examples). Set item_stock_import_id from the preview answer.",
           "item": [
             {
               "name": "List Item Stock FG (Daftar)",
@@ -4293,6 +4293,2006 @@
                 },
                 "description": "Detail Gudang tab Stok: items of both types in one Warehouse for one month. Needs warehouse:stock:read and read access to the Warehouse. Out of scope, in Trash, or the system Warehouse answers 404. Rate limited (429)."
               }
+            },
+            {
+              "name": "Import Template Item Stock FG",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/template",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "fg",
+                    "import",
+                    "template"
+                  ]
+                },
+                "description": "Download the CSV template of the opening-balance import: the header SKU,QTY and one line per live FG item, sorted by SKU (S7d). Needs warehouse:item-stock:fg:write. Answers text/csv with a UTF-8 BOM. 400 IMPORT_TEMPLATE_TOO_LARGE when the type has more than 10,000 live items. Rate limited: 30 per minute (429)."
+              },
+              "response": [
+                {
+                  "name": "400 IMPORT_TEMPLATE_TOO_LARGE",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/template",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "import",
+                        "template"
+                      ]
+                    }
+                  },
+                  "status": "Bad Request",
+                  "code": 400,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"BadRequestError\",\n  \"message\": \"Template tidak bisa dibuat: item aktif lebih dari 10.000.\",\n  \"code\": \"IMPORT_TEMPLATE_TOO_LARGE\"\n}"
+                },
+                {
+                  "name": "403 FORBIDDEN (no write key of the type)",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/template",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "import",
+                        "template"
+                      ]
+                    }
+                  },
+                  "status": "Forbidden",
+                  "code": 403,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ForbiddenError\",\n  \"message\": \"Permission required: warehouse:item-stock:fg:write\",\n  \"code\": \"FORBIDDEN\"\n}"
+                }
+              ]
+            },
+            {
+              "name": "Import Preview Item Stock FG",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "location_slug",
+                      "value": "gudang-jakarta-pusat",
+                      "type": "text"
+                    },
+                    {
+                      "key": "file",
+                      "type": "file",
+                      "src": ""
+                    }
+                  ]
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/preview",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "fg",
+                    "import",
+                    "preview"
+                  ]
+                },
+                "description": "Upload one CSV (SKU,QTY) and a Warehouse slug, and read the preview of every row (S7d). Writes nothing. Needs warehouse:item-stock:fg:write. The delimiter is a comma or a semicolon, detected from the header; the encoding is UTF-8, Windows-1252, or UTF-16 LE; the type application/vnd.ms-excel is accepted. 400 IMPORT_HEADER_INVALID, IMPORT_FILE_INVALID, IMPORT_FILE_EMPTY, XLSX_NOT_SUPPORTED (an .xlsx file renamed to .csv), STOCK_LOCATION_INVALID (QC, in-transit, or trashed Warehouse). 404 STOCK_LOCATION_NOT_FOUND. 413 when the file is above 5 MiB or has more than 10,000 records. The preview stays in Redis for one hour: one live preview per account and item type. Rate limited: 10 per minute, shared with the execute (429)."
+              },
+              "response": [
+                {
+                  "name": "400 IMPORT_HEADER_INVALID (extra column)",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/preview",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "import",
+                        "preview"
+                      ]
+                    },
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "location_slug",
+                          "value": "gudang-jakarta-pusat",
+                          "type": "text"
+                        },
+                        {
+                          "key": "file",
+                          "type": "file",
+                          "src": ""
+                        }
+                      ]
+                    }
+                  },
+                  "status": "Bad Request",
+                  "code": 400,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"BadRequestError\",\n  \"message\": \"Header harus SKU dan QTY, dipisah koma atau titik koma. Kolom lain tidak boleh ada. Kolom tidak dikenal: NOTE.\",\n  \"code\": \"IMPORT_HEADER_INVALID\"\n}"
+                },
+                {
+                  "name": "400 XLSX_NOT_SUPPORTED (.xlsx renamed to .csv)",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/preview",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "import",
+                        "preview"
+                      ]
+                    },
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "location_slug",
+                          "value": "gudang-jakarta-pusat",
+                          "type": "text"
+                        },
+                        {
+                          "key": "file",
+                          "type": "file",
+                          "src": ""
+                        }
+                      ]
+                    }
+                  },
+                  "status": "Bad Request",
+                  "code": 400,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"BadRequestError\",\n  \"message\": \"File Excel (.xlsx) tidak didukung. Simpan sebagai CSV.\",\n  \"code\": \"XLSX_NOT_SUPPORTED\"\n}"
+                },
+                {
+                  "name": "400 IMPORT_FILE_INVALID (wrong cell count)",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/preview",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "import",
+                        "preview"
+                      ]
+                    },
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "location_slug",
+                          "value": "gudang-jakarta-pusat",
+                          "type": "text"
+                        },
+                        {
+                          "key": "file",
+                          "type": "file",
+                          "src": ""
+                        }
+                      ]
+                    }
+                  },
+                  "status": "Bad Request",
+                  "code": 400,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"BadRequestError\",\n  \"message\": \"Format CSV tidak valid\",\n  \"code\": \"IMPORT_FILE_INVALID\"\n}"
+                },
+                {
+                  "name": "400 IMPORT_FILE_EMPTY (header only)",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/preview",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "import",
+                        "preview"
+                      ]
+                    },
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "location_slug",
+                          "value": "gudang-jakarta-pusat",
+                          "type": "text"
+                        },
+                        {
+                          "key": "file",
+                          "type": "file",
+                          "src": ""
+                        }
+                      ]
+                    }
+                  },
+                  "status": "Bad Request",
+                  "code": 400,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"BadRequestError\",\n  \"message\": \"File kosong atau hanya berisi header\",\n  \"code\": \"IMPORT_FILE_EMPTY\"\n}"
+                },
+                {
+                  "name": "400 STOCK_LOCATION_INVALID (QC, in-transit, or trashed Warehouse)",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/preview",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "import",
+                        "preview"
+                      ]
+                    },
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "location_slug",
+                          "value": "gudang-jakarta-pusat",
+                          "type": "text"
+                        },
+                        {
+                          "key": "file",
+                          "type": "file",
+                          "src": ""
+                        }
+                      ]
+                    }
+                  },
+                  "status": "Bad Request",
+                  "code": 400,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"BadRequestError\",\n  \"message\": \"Gudang tidak dapat dipakai untuk stok item\",\n  \"code\": \"STOCK_LOCATION_INVALID\"\n}"
+                },
+                {
+                  "name": "404 STOCK_LOCATION_NOT_FOUND",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/preview",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "import",
+                        "preview"
+                      ]
+                    },
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "location_slug",
+                          "value": "gudang-jakarta-pusat",
+                          "type": "text"
+                        },
+                        {
+                          "key": "file",
+                          "type": "file",
+                          "src": ""
+                        }
+                      ]
+                    }
+                  },
+                  "status": "Not Found",
+                  "code": 404,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"NotFoundError\",\n  \"message\": \"Gudang tidak ditemukan\",\n  \"code\": \"STOCK_LOCATION_NOT_FOUND\"\n}"
+                },
+                {
+                  "name": "413 PAYLOAD_TOO_LARGE (above 5 MiB or 10,000 records)",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/preview",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "import",
+                        "preview"
+                      ]
+                    },
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "location_slug",
+                          "value": "gudang-jakarta-pusat",
+                          "type": "text"
+                        },
+                        {
+                          "key": "file",
+                          "type": "file",
+                          "src": ""
+                        }
+                      ]
+                    }
+                  },
+                  "status": "Payload Too Large",
+                  "code": 413,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"PayloadTooLargeError\",\n  \"message\": \"Berkas terlalu besar. Maksimal 5 MB dan 10.000 baris.\",\n  \"code\": \"PAYLOAD_TOO_LARGE\"\n}"
+                },
+                {
+                  "name": "403 FORBIDDEN (no write key of the type)",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/preview",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "import",
+                        "preview"
+                      ]
+                    },
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "location_slug",
+                          "value": "gudang-jakarta-pusat",
+                          "type": "text"
+                        },
+                        {
+                          "key": "file",
+                          "type": "file",
+                          "src": ""
+                        }
+                      ]
+                    }
+                  },
+                  "status": "Forbidden",
+                  "code": 403,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ForbiddenError\",\n  \"message\": \"Permission required: warehouse:item-stock:fg:write\",\n  \"code\": \"FORBIDDEN\"\n}"
+                }
+              ]
+            },
+            {
+              "name": "Import Preview Reload Item Stock FG",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/preview/{{item_stock_import_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "fg",
+                    "import",
+                    "preview",
+                    "{{item_stock_import_id}}"
+                  ]
+                },
+                "description": "Read the preview again after a page reload (S7d). Needs warehouse:item-stock:fg:write. Only the owner of the preview can read it. 404 IMPORT_NOT_FOUND for an expired, foreign, or other-type import_id. 422 when import_id is not a UUID. Rate limited: 120 per minute (429)."
+              },
+              "response": [
+                {
+                  "name": "404 IMPORT_NOT_FOUND",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/preview/{{item_stock_import_id}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "import",
+                        "preview",
+                        "{{item_stock_import_id}}"
+                      ]
+                    }
+                  },
+                  "status": "Not Found",
+                  "code": 404,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"NotFoundError\",\n  \"message\": \"Pratinjau tidak ditemukan. Unggah file lagi.\",\n  \"code\": \"IMPORT_NOT_FOUND\"\n}"
+                },
+                {
+                  "name": "403 FORBIDDEN (no write key of the type)",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/preview/{{item_stock_import_id}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "import",
+                        "preview",
+                        "{{item_stock_import_id}}"
+                      ]
+                    }
+                  },
+                  "status": "Forbidden",
+                  "code": 403,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ForbiddenError\",\n  \"message\": \"Permission required: warehouse:item-stock:fg:write\",\n  \"code\": \"FORBIDDEN\"\n}"
+                }
+              ]
+            },
+            {
+              "name": "Import Execute Item Stock FG",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"import_id\": \"00000000-0000-4000-8000-000000000001\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/execute",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "fg",
+                    "import",
+                    "execute"
+                  ]
+                },
+                "description": "Queue the posting job of a preview (S7d). Needs warehouse:item-stock:fg:write. Answers 202 with import_id and state; a repeat of the same import_id answers 202 with the current state and queues nothing. The worker posts one IN of GOOD per valid row at the posting time, with the reason Impor saldo awal. The body has no date, month, or idempotency_key. 400 IMPORT_NO_VALID_ROWS. 404 IMPORT_NOT_FOUND. 409 IMPORT_IN_PROGRESS (another import holds this Warehouse and type). Rate limited: 10 per minute, shared with the preview (429)."
+              },
+              "response": [
+                {
+                  "name": "400 IMPORT_NO_VALID_ROWS",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/execute",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "import",
+                        "execute"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"import_id\": \"00000000-0000-4000-8000-000000000001\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "status": "Bad Request",
+                  "code": 400,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"BadRequestError\",\n  \"message\": \"Tidak ada baris yang valid untuk diimpor.\",\n  \"code\": \"IMPORT_NO_VALID_ROWS\"\n}"
+                },
+                {
+                  "name": "404 IMPORT_NOT_FOUND",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/execute",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "import",
+                        "execute"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"import_id\": \"00000000-0000-4000-8000-000000000001\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "status": "Not Found",
+                  "code": 404,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"NotFoundError\",\n  \"message\": \"Pratinjau tidak ditemukan. Unggah file lagi.\",\n  \"code\": \"IMPORT_NOT_FOUND\"\n}"
+                },
+                {
+                  "name": "409 IMPORT_IN_PROGRESS",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/execute",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "import",
+                        "execute"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"import_id\": \"00000000-0000-4000-8000-000000000001\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "status": "Conflict",
+                  "code": 409,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"Import untuk gudang ini sedang berjalan. Coba lagi nanti.\",\n  \"code\": \"IMPORT_IN_PROGRESS\"\n}"
+                },
+                {
+                  "name": "403 FORBIDDEN (no write key of the type)",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/execute",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "import",
+                        "execute"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"import_id\": \"00000000-0000-4000-8000-000000000001\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "status": "Forbidden",
+                  "code": 403,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ForbiddenError\",\n  \"message\": \"Permission required: warehouse:item-stock:fg:write\",\n  \"code\": \"FORBIDDEN\"\n}"
+                }
+              ]
+            },
+            {
+              "name": "Import Status Item Stock FG",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/status/{{item_stock_import_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "fg",
+                    "import",
+                    "status",
+                    "{{item_stock_import_id}}"
+                  ]
+                },
+                "description": "Progress and result of an execute (S7d): state QUEUED, RUNNING, DONE, or FAILED, the counts, failed_reason, and the rows that did not post. Needs warehouse:item-stock:fg:write. Only the owner can read it. The status stays for one hour. 404 IMPORT_NOT_FOUND. Rate limited: 120 per minute (429)."
+              },
+              "response": [
+                {
+                  "name": "404 IMPORT_NOT_FOUND",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/status/{{item_stock_import_id}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "import",
+                        "status",
+                        "{{item_stock_import_id}}"
+                      ]
+                    }
+                  },
+                  "status": "Not Found",
+                  "code": 404,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"NotFoundError\",\n  \"message\": \"Status impor tidak ditemukan atau sudah kedaluwarsa.\",\n  \"code\": \"IMPORT_NOT_FOUND\"\n}"
+                },
+                {
+                  "name": "403 FORBIDDEN (no write key of the type)",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/import/status/{{item_stock_import_id}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "import",
+                        "status",
+                        "{{item_stock_import_id}}"
+                      ]
+                    }
+                  },
+                  "status": "Forbidden",
+                  "code": 403,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ForbiddenError\",\n  \"message\": \"Permission required: warehouse:item-stock:fg:write\",\n  \"code\": \"FORBIDDEN\"\n}"
+                }
+              ]
+            },
+            {
+              "name": "Import Template Item Stock RM",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/template",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "rm",
+                    "import",
+                    "template"
+                  ]
+                },
+                "description": "Download the CSV template of the opening-balance import: the header SKU,QTY and one line per live RM item, sorted by SKU (S7d). Needs warehouse:item-stock:rm:write. Answers text/csv with a UTF-8 BOM. 400 IMPORT_TEMPLATE_TOO_LARGE when the type has more than 10,000 live items. Rate limited: 30 per minute (429)."
+              },
+              "response": [
+                {
+                  "name": "400 IMPORT_TEMPLATE_TOO_LARGE",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/template",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "rm",
+                        "import",
+                        "template"
+                      ]
+                    }
+                  },
+                  "status": "Bad Request",
+                  "code": 400,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"BadRequestError\",\n  \"message\": \"Template tidak bisa dibuat: item aktif lebih dari 10.000.\",\n  \"code\": \"IMPORT_TEMPLATE_TOO_LARGE\"\n}"
+                },
+                {
+                  "name": "403 FORBIDDEN (no write key of the type)",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/template",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "rm",
+                        "import",
+                        "template"
+                      ]
+                    }
+                  },
+                  "status": "Forbidden",
+                  "code": 403,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ForbiddenError\",\n  \"message\": \"Permission required: warehouse:item-stock:rm:write\",\n  \"code\": \"FORBIDDEN\"\n}"
+                }
+              ]
+            },
+            {
+              "name": "Import Preview Item Stock RM",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "location_slug",
+                      "value": "gudang-jakarta-pusat",
+                      "type": "text"
+                    },
+                    {
+                      "key": "file",
+                      "type": "file",
+                      "src": ""
+                    }
+                  ]
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/preview",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "rm",
+                    "import",
+                    "preview"
+                  ]
+                },
+                "description": "Upload one CSV (SKU,QTY) and a Warehouse slug, and read the preview of every row (S7d). Writes nothing. Needs warehouse:item-stock:rm:write. The delimiter is a comma or a semicolon, detected from the header; the encoding is UTF-8, Windows-1252, or UTF-16 LE; the type application/vnd.ms-excel is accepted. 400 IMPORT_HEADER_INVALID, IMPORT_FILE_INVALID, IMPORT_FILE_EMPTY, XLSX_NOT_SUPPORTED (an .xlsx file renamed to .csv), STOCK_LOCATION_INVALID (QC, in-transit, or trashed Warehouse). 404 STOCK_LOCATION_NOT_FOUND. 413 when the file is above 5 MiB or has more than 10,000 records. The preview stays in Redis for one hour: one live preview per account and item type. Rate limited: 10 per minute, shared with the execute (429)."
+              },
+              "response": [
+                {
+                  "name": "400 IMPORT_HEADER_INVALID (extra column)",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/preview",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "rm",
+                        "import",
+                        "preview"
+                      ]
+                    },
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "location_slug",
+                          "value": "gudang-jakarta-pusat",
+                          "type": "text"
+                        },
+                        {
+                          "key": "file",
+                          "type": "file",
+                          "src": ""
+                        }
+                      ]
+                    }
+                  },
+                  "status": "Bad Request",
+                  "code": 400,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"BadRequestError\",\n  \"message\": \"Header harus SKU dan QTY, dipisah koma atau titik koma. Kolom lain tidak boleh ada. Kolom tidak dikenal: NOTE.\",\n  \"code\": \"IMPORT_HEADER_INVALID\"\n}"
+                },
+                {
+                  "name": "400 XLSX_NOT_SUPPORTED (.xlsx renamed to .csv)",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/preview",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "rm",
+                        "import",
+                        "preview"
+                      ]
+                    },
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "location_slug",
+                          "value": "gudang-jakarta-pusat",
+                          "type": "text"
+                        },
+                        {
+                          "key": "file",
+                          "type": "file",
+                          "src": ""
+                        }
+                      ]
+                    }
+                  },
+                  "status": "Bad Request",
+                  "code": 400,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"BadRequestError\",\n  \"message\": \"File Excel (.xlsx) tidak didukung. Simpan sebagai CSV.\",\n  \"code\": \"XLSX_NOT_SUPPORTED\"\n}"
+                },
+                {
+                  "name": "400 IMPORT_FILE_INVALID (wrong cell count)",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/preview",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "rm",
+                        "import",
+                        "preview"
+                      ]
+                    },
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "location_slug",
+                          "value": "gudang-jakarta-pusat",
+                          "type": "text"
+                        },
+                        {
+                          "key": "file",
+                          "type": "file",
+                          "src": ""
+                        }
+                      ]
+                    }
+                  },
+                  "status": "Bad Request",
+                  "code": 400,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"BadRequestError\",\n  \"message\": \"Format CSV tidak valid\",\n  \"code\": \"IMPORT_FILE_INVALID\"\n}"
+                },
+                {
+                  "name": "400 IMPORT_FILE_EMPTY (header only)",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/preview",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "rm",
+                        "import",
+                        "preview"
+                      ]
+                    },
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "location_slug",
+                          "value": "gudang-jakarta-pusat",
+                          "type": "text"
+                        },
+                        {
+                          "key": "file",
+                          "type": "file",
+                          "src": ""
+                        }
+                      ]
+                    }
+                  },
+                  "status": "Bad Request",
+                  "code": 400,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"BadRequestError\",\n  \"message\": \"File kosong atau hanya berisi header\",\n  \"code\": \"IMPORT_FILE_EMPTY\"\n}"
+                },
+                {
+                  "name": "400 STOCK_LOCATION_INVALID (QC, in-transit, or trashed Warehouse)",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/preview",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "rm",
+                        "import",
+                        "preview"
+                      ]
+                    },
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "location_slug",
+                          "value": "gudang-jakarta-pusat",
+                          "type": "text"
+                        },
+                        {
+                          "key": "file",
+                          "type": "file",
+                          "src": ""
+                        }
+                      ]
+                    }
+                  },
+                  "status": "Bad Request",
+                  "code": 400,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"BadRequestError\",\n  \"message\": \"Gudang tidak dapat dipakai untuk stok item\",\n  \"code\": \"STOCK_LOCATION_INVALID\"\n}"
+                },
+                {
+                  "name": "404 STOCK_LOCATION_NOT_FOUND",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/preview",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "rm",
+                        "import",
+                        "preview"
+                      ]
+                    },
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "location_slug",
+                          "value": "gudang-jakarta-pusat",
+                          "type": "text"
+                        },
+                        {
+                          "key": "file",
+                          "type": "file",
+                          "src": ""
+                        }
+                      ]
+                    }
+                  },
+                  "status": "Not Found",
+                  "code": 404,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"NotFoundError\",\n  \"message\": \"Gudang tidak ditemukan\",\n  \"code\": \"STOCK_LOCATION_NOT_FOUND\"\n}"
+                },
+                {
+                  "name": "413 PAYLOAD_TOO_LARGE (above 5 MiB or 10,000 records)",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/preview",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "rm",
+                        "import",
+                        "preview"
+                      ]
+                    },
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "location_slug",
+                          "value": "gudang-jakarta-pusat",
+                          "type": "text"
+                        },
+                        {
+                          "key": "file",
+                          "type": "file",
+                          "src": ""
+                        }
+                      ]
+                    }
+                  },
+                  "status": "Payload Too Large",
+                  "code": 413,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"PayloadTooLargeError\",\n  \"message\": \"Berkas terlalu besar. Maksimal 5 MB dan 10.000 baris.\",\n  \"code\": \"PAYLOAD_TOO_LARGE\"\n}"
+                },
+                {
+                  "name": "403 FORBIDDEN (no write key of the type)",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/preview",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "rm",
+                        "import",
+                        "preview"
+                      ]
+                    },
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "location_slug",
+                          "value": "gudang-jakarta-pusat",
+                          "type": "text"
+                        },
+                        {
+                          "key": "file",
+                          "type": "file",
+                          "src": ""
+                        }
+                      ]
+                    }
+                  },
+                  "status": "Forbidden",
+                  "code": 403,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ForbiddenError\",\n  \"message\": \"Permission required: warehouse:item-stock:rm:write\",\n  \"code\": \"FORBIDDEN\"\n}"
+                }
+              ]
+            },
+            {
+              "name": "Import Preview Reload Item Stock RM",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/preview/{{item_stock_import_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "rm",
+                    "import",
+                    "preview",
+                    "{{item_stock_import_id}}"
+                  ]
+                },
+                "description": "Read the preview again after a page reload (S7d). Needs warehouse:item-stock:rm:write. Only the owner of the preview can read it. 404 IMPORT_NOT_FOUND for an expired, foreign, or other-type import_id. 422 when import_id is not a UUID. Rate limited: 120 per minute (429)."
+              },
+              "response": [
+                {
+                  "name": "404 IMPORT_NOT_FOUND",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/preview/{{item_stock_import_id}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "rm",
+                        "import",
+                        "preview",
+                        "{{item_stock_import_id}}"
+                      ]
+                    }
+                  },
+                  "status": "Not Found",
+                  "code": 404,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"NotFoundError\",\n  \"message\": \"Pratinjau tidak ditemukan. Unggah file lagi.\",\n  \"code\": \"IMPORT_NOT_FOUND\"\n}"
+                },
+                {
+                  "name": "403 FORBIDDEN (no write key of the type)",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/preview/{{item_stock_import_id}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "rm",
+                        "import",
+                        "preview",
+                        "{{item_stock_import_id}}"
+                      ]
+                    }
+                  },
+                  "status": "Forbidden",
+                  "code": 403,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ForbiddenError\",\n  \"message\": \"Permission required: warehouse:item-stock:rm:write\",\n  \"code\": \"FORBIDDEN\"\n}"
+                }
+              ]
+            },
+            {
+              "name": "Import Execute Item Stock RM",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"import_id\": \"00000000-0000-4000-8000-000000000001\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/execute",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "rm",
+                    "import",
+                    "execute"
+                  ]
+                },
+                "description": "Queue the posting job of a preview (S7d). Needs warehouse:item-stock:rm:write. Answers 202 with import_id and state; a repeat of the same import_id answers 202 with the current state and queues nothing. The worker posts one IN of GOOD per valid row at the posting time, with the reason Impor saldo awal. The body has no date, month, or idempotency_key. 400 IMPORT_NO_VALID_ROWS. 404 IMPORT_NOT_FOUND. 409 IMPORT_IN_PROGRESS (another import holds this Warehouse and type). Rate limited: 10 per minute, shared with the preview (429)."
+              },
+              "response": [
+                {
+                  "name": "400 IMPORT_NO_VALID_ROWS",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/execute",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "rm",
+                        "import",
+                        "execute"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"import_id\": \"00000000-0000-4000-8000-000000000001\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "status": "Bad Request",
+                  "code": 400,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"BadRequestError\",\n  \"message\": \"Tidak ada baris yang valid untuk diimpor.\",\n  \"code\": \"IMPORT_NO_VALID_ROWS\"\n}"
+                },
+                {
+                  "name": "404 IMPORT_NOT_FOUND",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/execute",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "rm",
+                        "import",
+                        "execute"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"import_id\": \"00000000-0000-4000-8000-000000000001\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "status": "Not Found",
+                  "code": 404,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"NotFoundError\",\n  \"message\": \"Pratinjau tidak ditemukan. Unggah file lagi.\",\n  \"code\": \"IMPORT_NOT_FOUND\"\n}"
+                },
+                {
+                  "name": "409 IMPORT_IN_PROGRESS",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/execute",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "rm",
+                        "import",
+                        "execute"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"import_id\": \"00000000-0000-4000-8000-000000000001\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "status": "Conflict",
+                  "code": 409,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"Import untuk gudang ini sedang berjalan. Coba lagi nanti.\",\n  \"code\": \"IMPORT_IN_PROGRESS\"\n}"
+                },
+                {
+                  "name": "403 FORBIDDEN (no write key of the type)",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/execute",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "rm",
+                        "import",
+                        "execute"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"import_id\": \"00000000-0000-4000-8000-000000000001\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "status": "Forbidden",
+                  "code": 403,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ForbiddenError\",\n  \"message\": \"Permission required: warehouse:item-stock:rm:write\",\n  \"code\": \"FORBIDDEN\"\n}"
+                }
+              ]
+            },
+            {
+              "name": "Import Status Item Stock RM",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/status/{{item_stock_import_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "rm",
+                    "import",
+                    "status",
+                    "{{item_stock_import_id}}"
+                  ]
+                },
+                "description": "Progress and result of an execute (S7d): state QUEUED, RUNNING, DONE, or FAILED, the counts, failed_reason, and the rows that did not post. Needs warehouse:item-stock:rm:write. Only the owner can read it. The status stays for one hour. 404 IMPORT_NOT_FOUND. Rate limited: 120 per minute (429)."
+              },
+              "response": [
+                {
+                  "name": "404 IMPORT_NOT_FOUND",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/status/{{item_stock_import_id}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "rm",
+                        "import",
+                        "status",
+                        "{{item_stock_import_id}}"
+                      ]
+                    }
+                  },
+                  "status": "Not Found",
+                  "code": 404,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"NotFoundError\",\n  \"message\": \"Status impor tidak ditemukan atau sudah kedaluwarsa.\",\n  \"code\": \"IMPORT_NOT_FOUND\"\n}"
+                },
+                {
+                  "name": "403 FORBIDDEN (no write key of the type)",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/import/status/{{item_stock_import_id}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "rm",
+                        "import",
+                        "status",
+                        "{{item_stock_import_id}}"
+                      ]
+                    }
+                  },
+                  "status": "Forbidden",
+                  "code": 403,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ForbiddenError\",\n  \"message\": \"Permission required: warehouse:item-stock:rm:write\",\n  \"code\": \"FORBIDDEN\"\n}"
+                }
+              ]
             }
           ]
         },

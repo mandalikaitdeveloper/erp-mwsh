@@ -426,3 +426,6 @@ Historical menu search review replies and ledger rows retain their original iden
 | L396 | 2026-12-01 | process | Copy each ui.md list loading mode value, staleTime included, into the api-client task Verification. | staleTime, maxPages, page-size, list-loading-mode, api-client, queries, plan | active |
 | L397 | 2026-12-01 | process | When a contract lock refines a request schema, also export its unrefined base for the FF02 form. | superRefine, refine, extend, FF02, base-schema, contract-lock, zod4 | active |
 | L398 | 2026-12-02 | frontend | On a list screen change, check every region against frontend-design: one control height, one segmented style. | layout, filter bar, fiori, consistency, height, segmented, list report, screen audit | active |
+| L399 | 2026-12-02 | process | After an Orca ask, end your turn and do nothing else until the answer arrives. | ask, orca, dispatch_inactive, worker, worker_done, spec, reply | active |
+| L400 | 2026-12-02 | process | Order a plan task that writes a typed route hook after the task that creates that route. | plan, order, route, useSearch, routeTree, typed, hook, TS2322 | active |
+| L401 | 2026-12-02 | review | For a track with authors of two model families, pick one reviewer of a third family. | reviewer, family, mixed, author, track, gemini, agy, terra, sonnet | active |

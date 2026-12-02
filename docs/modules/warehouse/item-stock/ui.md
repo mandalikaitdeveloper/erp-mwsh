@@ -2,7 +2,11 @@
 
 Design rules: `docs/DESIGN.md`. Requirements: [README.md](README.md). Feature code: `apps/web/src/features/warehouse/item-stock/` (S7a, implemented). Routes: `apps/web/src/app/(application)/warehouse/item-stock/` (S7a, implemented). QA report (black box per AC): `docs/qa/2026-11-30-item-stock-s7a.md`, planned (T30).
 
-Status of every item: S7a items are implemented (plan [S7a](../../../plans/2026-11-30-item-stock-s7a.md)). S7b and S7d items stay planned (plan: TBD, `feature-plan`). A row is marked S7a, S7b, or S7d (README → Slices). S7c (transfer, opname, carry) keeps its own screens and adds none here. The texts in this file for S7a are the texts of the code (checked on 2026-12-01).
+Status of every item: S7a items are implemented (plan [S7a](../../../plans/2026-11-30-item-stock-s7a.md)). S7d items are implemented on branch `feature/item-stock-opening-import` (records written 2026-12-02, status `qa`; [the S7d plan](../../../plans/2026-12-02-item-stock-opening-import.md)); S7b items stay planned (plan: TBD, `feature-plan`). A row is marked S7a, S7b, or S7d (README → Slices). S7c (transfer, opname, carry) keeps its own screens and adds none here. The texts in this file for S7a are the texts of the code (checked on 2026-12-01).
+
+Changed on 2026-12-02 for S7d by ADR 0024 (Proposed, branch bugfix/csv-excel-sheets-compat) (SA, user decision of the same day): step 1 of the import page shows the shared info Alert "Aturan file CSV" (`CsvRulesAlert`), the S7d format help text loses the lines that the Alert repeats, and Messages gets the text for an `.xlsx` file. Each changed row says "changed for S7d: ADR 0024 rules (2026-12-02)". Only the S7d import page shows the Alert in this branch.
+
+Changed on 2026-12-02 for S7d on the live model (SA, `feature-design` step 6 part A; branch `feature/item-stock-opening-import`): the import page (steps, Elements, Forms, States, Messages) and its entry point "Lainnya" on both tabs. Each changed row says "changed for S7d on the live model (2026-12-02)". The live screens (menu names "Stok Finish Goods" and "Stok Raw Material", no month picker, Kartu Stok) are in [item stock live ui.md](../item-stock-live/ui.md); this file keeps the S7a text for the other screens. The wizard words follow the live screens: the page title and the link back use the live menu names.
 
 Reopen note (2026-11-30): item stock is a fresh ledger with no link to the old stock (README BR21). This file has no field "Kode Lama", no pill "Belum dipetakan", no filter "Pemetaan", and no record balance text. Both tabs have CSV and Print PDF.
 
@@ -24,6 +28,8 @@ flowchart LR
   fg -->|"CSV, Print PDF"| rep["File atau jendela cetak"]
   sum -->|"CSV, Print PDF"| rep
   fg -->|"Lainnya, Import Saldo Awal"| imp["/warehouse/item-stock/fg/import"]
+  sum -->|"Lainnya, Import Saldo Awal"| imp
+  imp -->|"Kembali ke Daftar"| fg
   fg -->|"Pilih aksi, Adjust Stok"| adj{{"Panel Adjust"}}
   fg -->|"Pilih aksi, Reject Stok"| rej{{"Panel Reject"}}
   rej -->|"Simpan"| doc["Dokumen reject"]
@@ -38,7 +44,19 @@ flowchart LR
   wh -->|"Bulan, cari"| wh
 ```
 
-Roles: warehouse staff enter by the second flow. Inventory users enter by the first.
+The import wizard (S7d, changed for S7d on the live model (2026-12-02)). The page follows DS-F05: a stand-alone wizard with four steps. The entry is "Import Saldo Awal" in the menu "Lainnya" of the Daftar tab and the Ringkasan tab, for a user with the write key of the type (README AC85).
+
+```mermaid
+flowchart LR
+  entry["Daftar atau Ringkasan: Lainnya, Import Saldo Awal"] --> s1["1. Unggah: Gudang, Unduh Template, Pilih File"]
+  s1 -->|"file diterima"| s2["2. Pratinjau: baris dan error"]
+  s2 -->|"Jalankan Import"| s3["3. Jalankan: progres"]
+  s3 -->|"selesai atau gagal"| s4["4. Hasil: ringkasan"]
+  s4 -->|"Kembali ke Daftar"| back["Stok Finish Goods atau Stok Raw Material"]
+  s2 -->|"Unggah file lain"| s1
+```
+
+Roles: warehouse staff enter by the second flow. Inventory users enter by the first. The import wizard needs the write key of the type, so a user with only the read key has no entry (Permission matrix).
 
 ## Screens
 
@@ -46,7 +64,7 @@ Roles: warehouse staff enter by the second flow. Inventory users enter by the fi
 |---|---|---|---|---|
 | `/warehouse/item-stock/fg` (tab Daftar, Ringkasan) | FG item stock, per Warehouse | `warehouse:item-stock:fg:read` | CSV, Print PDF (read); Adjust Stok (`…:fg:write`); Reject Stok (`…:fg:reject`); Riwayat Reject (read and reject) | implemented (S7a: Daftar, Ringkasan, CSV, Print PDF, Adjust Stok), planned (S7b: Reject Stok, Riwayat Reject) |
 | `/warehouse/item-stock/rm` (tab Daftar, Ringkasan) | RM item stock, per Warehouse | `warehouse:item-stock:rm:read` | CSV, Print PDF (read); Adjust (`…:rm:write`) | implemented (S7a) |
-| `/warehouse/item-stock/fg/import`, `/warehouse/item-stock/rm/import` | Import "Saldo Awal" of one item type into one Warehouse (wizard page) | `warehouse:item-stock:{fg,rm}:write` (every step, the preview reload included, README BR47) | Jalankan Import (`…:write`) | planned (S7d) |
+| `/warehouse/item-stock/fg/import`, `/warehouse/item-stock/rm/import` | Import "Saldo Awal" of one item type into one Warehouse (wizard page) | `warehouse:item-stock:{fg,rm}:write` (every step, the preview reload included, README BR47) | Unduh Template, Pilih File, Jalankan Import (`…:write`); entry: "Import Saldo Awal" in the menu "Lainnya" of Daftar and Ringkasan (README AC85) | implemented (S7d branch; changed for S7d on the live model (2026-12-02)) |
 | `/warehouse/item-stock/fg/reject` | Riwayat Reject, list of reject documents | `warehouse:item-stock:fg:read` and `…:fg:reject` | open a document (same keys) | planned (S7b) |
 | `/warehouse/item-stock/fg/reject/$slug` | One reject document | `warehouse:item-stock:fg:read` and `…:fg:reject` | download attachment (same keys); Balik Dokumen (`…:fg:reverse-reject`) | planned (S7b) |
 | `/warehouse/$slug` (existing), tab "Stok" | Stock of one Warehouse, both item types | `warehouse:stock:read` | none (read only) | implemented (S7a) |
@@ -63,11 +81,11 @@ These decisions follow `docs/DESIGN.md` → Screen Patterns, the item screens of
 |---|---|---|
 | Item stock screens | Floorplan: list report. One `h1` ("Stok FG Item", "Stok RM Item"). Two tabs, "Daftar" and "Ringkasan", in the URL (`tab`). No create action, so no primary action in the header. The FG screen has one outline button "Riwayat Reject" at the right of the title, only for a user with the read and reject keys | DS-F01, F02, B01, G01; README BR33, BR37 |
 | Filter row (Daftar and Ringkasan) | Search (live, debounced, placeholder "Cari SKU atau nama") and the month picker ("Bulan ini"; the month range picker on Ringkasan). The month is the view period, not a filter, so it stays in the row. Daftar also has one "Filter" button with a count badge. The dialog holds Lokasi and Kondisi. "Terapkan" writes every value to the URL at once and resets the page to 1; "Reset Semua" clears them; "Batal" closes. As built: the dialog title is "Filter Stok FG Item" or "Filter Stok RM Item", and the two selects show "Semua Lokasi" and "Semua Kondisi" while empty (`stock-filter-dialog.tsx`). This is the ERP decision of the user for filter dialogs (2026-11-30, `feature/item-ui-revisions`), and the old stock list already has this dialog. The reset action shows only while a filter is active | DS-G01 (ERP note), O01 |
-| Table toolbar (both tabs) | One toolbar above the headings. Left: title with count ("Item FG (374)"). Right, in order: reload, column settings, "CSV", "Print PDF", "Lainnya". The two report buttons are direct `outline` buttons on both tabs (user, design Q3 and "Ya, Ringkasan juga"). No selection column and no "Aksi" menu: no bulk action exists, and a report always covers all filtered rows. "Lainnya" holds one data action, "Import Saldo Awal" (S7d), as the item list holds "Import"; the menu is hidden without the write key of the type. Below `xl`, the reload moves into it. As built in S7a: the reload label is "Muat Ulang Daftar". Below `xl` the "Lainnya" menu shows and holds only the reload "Muat Ulang Daftar". From `xl` up it stays hidden, because its data action, "Import Saldo Awal", belongs to S7d and joins the menu then (`list-report-toolbar.tsx`, `stock-daftar.tsx`, `stock-ringkasan.tsx`) | DS-B02, B04; README BR36 |
+| Table toolbar (both tabs) | One toolbar above the headings. Left: title with count ("Item FG (374)"). Right, in order: reload, column settings, "CSV", "Print PDF", "Lainnya". The two report buttons are direct `outline` buttons on both tabs (user, design Q3 and "Ya, Ringkasan juga"). No selection column and no "Aksi" menu: no bulk action exists, and a report always covers all filtered rows. "Lainnya" holds one data action, "Import Saldo Awal" (S7d), as the item list holds "Import"; the menu is hidden without the write key of the type. Below `xl`, the reload moves into it. As built in S7a: the reload label is "Muat Ulang Daftar". Below `xl` the "Lainnya" menu shows and holds only the reload "Muat Ulang Daftar". From `xl` up it stays hidden, because its data action, "Import Saldo Awal", belongs to S7d and joins the menu then (`list-report-toolbar.tsx`, `stock-daftar.tsx`, `stock-ringkasan.tsx`). Changed for S7d on the live model (2026-12-02): both tabs pass the slot `manageData` of `ListReportToolbar` (as the item list does, `item-list-screen.tsx:248`) with one link "Import Saldo Awal" to the import page, only for a user with the write key of the type. With the slot set, the "Lainnya" button shows at every width (`list-report-toolbar.tsx:132`) and the popover shows the group "Kelola Data" (`:147`) with the link; below `xl` it also holds the reload. A user without the write key keeps the S7a behavior (no import link; the button shows below `xl` only) | DS-B02, B04; README BR36, BR41, AC85 |
 | Columns (Daftar) | Selection column: none. First data column: SKU, bold, never hidden (DS-G02). Then Nama. Then one column per Warehouse that has stock on the page, then the columns "GOOD" and "REJECT" (S7a builds no HOLD column: no HOLD balance exists before S7c, so HOLD shows only in the tab "Stok" of Detail Gudang when a row holds some), then "Total" (sortable). A "Total" cell that has `last_balance` adds the line "Belum SO bulan ini · Saldo terakhir <bulan>: <qty>" under the number (`stock-columns.tsx`). The action column is last. Numbers align right. FG quantities are whole numbers. RM quantities show up to two decimals, with no trailing zeros, for example "10,5" (`formatQuantity`, FD08). An item with no stock shows 0 | DS-G02, G03, T02; README BR1, BR7, BR35 |
 | Row actions (S7a, S7b) | FG: one `DropdownMenu` "Pilih aksi" with "Adjust Stok" first and "Reject Stok" second, because the row has two actions (DS-G04). In S7a the FG row holds "Adjust Stok" only, shown as one direct `outline` button "Adjust Stok" until S7b adds the second action (the wording of AC60). RM: one direct button "Adjust" (`stock-columns.tsx`). A menu item or button the user lacks the key for is hidden | DS-G04, O03 |
 | Ringkasan (tab) | One row per item, one column per month of the range. Cells show "Fisik", "Tersedia", Good, and Reject (Hold when held), as the old summary does. Same search. CSV and Print PDF as on Daftar. The CSV and the print send the Hold columns only for a month where the screen shows Hold (`heldPeriodsOf`, BR36, AC55). Known limit: the rule reads the loaded page, not all filtered rows. It matters from S7c, when HOLD balances exist. The month range picker replaces the month picker | DS-F02; README BR10, BR36 |
-| Import page (S7d) | Floorplan: wizard, a stand-alone page (DS-F05: 3 to 8 steps, ends with a read-only summary; the page does not belong to a list panel). Four steps: "1. Unggah", "2. Pratinjau", "3. Jalankan", "4. Hasil" (the item import has three, with the result inside step 3; the fourth step is the read-only summary of DS-F05). Step 1: the select "Gudang" (live STANDARD Warehouses, required mark by the wrapper), "Unduh Template", and "Pilih File" (hidden input and button). Step 2: the preview table with a row result and the row errors, and the count line "<n> valid, <n> dilewati, <n> error". "Jalankan Import" is the one primary action, only in step 2, disabled while no row is valid. Step 3: the progress bar and counts. Step 4: the result text and "Kembali ke Daftar". A reload with `import_id` in the URL loads the preview again. Each load failure shows its own `Alert` with a retry. There is no mode select: the import has one behavior (BR43) | DS-F05, B01, G06, M01, M05; README BR41–BR47 |
+| Import page (S7d) | Floorplan: wizard, a stand-alone page (DS-F05: 3 to 8 steps, ends with a read-only summary; the page does not belong to a list panel). Four steps: "1. Unggah", "2. Pratinjau", "3. Jalankan", "4. Hasil" (the item import has three, with the result inside step 3; the fourth step is the read-only summary of DS-F05). Step 1: the select "Gudang" (live STANDARD Warehouses, required mark by the wrapper), "Unduh Template", and "Pilih File" (hidden input and button). Changed for S7d: ADR 0024 rules (2026-12-02): the info Alert "Aturan file CSV" (`CsvRulesAlert`, DS-M01: page-level information) is the first element of the upload area, above the select and the buttons and so above the format help text. It is static text, visible before a file is chosen, with no action. Step 2: the preview table with a row result and the row errors, and the count line "<n> valid, <n> dilewati, <n> error". "Jalankan Import" is the one primary action, only in step 2, disabled while no row is valid. Step 3: the progress bar and counts. Step 4: the result text and "Kembali ke Daftar". A reload with `import_id` in the URL loads the preview again. Each load failure shows its own `Alert` with a retry. There is no mode select: the import has one behavior (BR43). Changed for S7d on the live model (2026-12-02): (1) The `h1` is "Import Saldo Awal FG" or "Import Saldo Awal RM", and the link back reads "Kembali ke Daftar" (it returns to the Daftar tab of "Stok Finish Goods" or "Stok Raw Material"). (2) Step 1 shows a format help text under the file picker, as muted helper text like the item import page (`features/item/import/components/import-upload-section.tsx`, the line "Pakai titik untuk desimal, tanpa pemisah ribuan."): three short lines that name the QTY format, the decimal separator, and the column delimiter (README BR42, BR46, A23, A24). It is always visible, not a tooltip, because the user reads it before the upload (DS-W). The exact wording is in Elements below. (3) The row error names its cause (README BR42, A23): "Jumlah bukan angka", a separator error, a sign error, and so on; the texts are in Messages. (4) The file may use a comma or a semicolon as the column delimiter; the template uses a comma. The page shows no delimiter select: the header line sets it. (5) Step 3 starts at once after "Jalankan Import" and shows the counts of the status. No date, month, or posting-time field exists on the page: the movement time is the posting time (README BR44, A21). (6) The result step names the reason that the movements carry: "Impor saldo awal" (README A22) | DS-F05, B01, G06, M01, M05, W01–W05; README BR41–BR47 |
 | Empty states (Daftar and Ringkasan) | Three cases, own text each (DS-G06). No item of this type exists: "Belum ada item FG." with the hint "Tambah item di menu Finish Goods." (RM: "Belum ada item RM." with the hint "Tambah item di menu Raw Material.") Search or filter returned nothing: "Tidak ada item yang cocok. Ubah pencarian atau filter." This case shows one empty state only: the table is not rendered, and the toolbar stays (`stock-daftar.tsx`, `stock-ringkasan.tsx`). Load failed: `Alert` with the title "Stok gagal dimuat. Coba lagi.", the line "Periksa koneksi, lalu coba lagi.", and the button "Coba Lagi" (`stock-empty-state.tsx`). The first load shows `TableSkeleton` in the table region only. An item with no stock is not an empty case: it shows 0 | DS-G06, M04 |
 | Adjust side panel (S7a) | Side panel (`Sheet`, right), one column, six fields (DS-F04 passes: 8 fields or fewer, one group, no line items). The quantity side panel pattern of `feature/item-ui-revisions`: the first focus goes to "Qty", Enter saves. Footer: "Batal", "Simpan" (`success`, the one primary). The title is "Adjust Stok FG" or "Adjust Stok RM". The Lokasi select has the placeholder "Pilih Lokasi". A past month shows a warning `Alert` (see "Adjust panel texts" below). With changed data, a close asks "Buang perubahan?" with "Buang" and "Batal" (DS-O05). A lost answer shows the uncertain outcome (DS-M07) | DS-F04, B01, B02, O04, O05, M07; README BR14 |
 | Reject side panel (S7b) | Side panel, one column, seven fields, Warehouses only (Item, Lokasi, Tanggal kejadian, Qty, Alasan, Catatan, Lampiran; DS-F04 passes). Footer "Batal", "Simpan" (`success`). After a save: a toast, then the document page opens | DS-F04, M01; README BR15, BR37 |
@@ -101,7 +119,7 @@ SKU | Nama | gfg-sby | gfg-cbb | Kondisi | Total | Aksi @table
 | Riwayat Reject (FG only) | – | → `/warehouse/item-stock/fg/reject` | `…:fg:read` and `…:fg:reject` | AC56 |
 | "Pilih aksi" (FG row) | – | "Adjust Stok" → Adjust panel, "Reject Stok" (S7b) → Reject panel | `…:fg:write`, `…:fg:reject` | AC16, AC17 |
 | "Adjust" (RM row) | – | → Adjust panel | `…:rm:write` | AC16 |
-| "Lainnya" menu | – | "Import Saldo Awal" → `/warehouse/item-stock/{fg,rm}/import` (S7d) | `…:fg:write`, `…:rm:write` | AC72, AC76 |
+| "Lainnya" menu | – | the group "Kelola Data" with the link "Import Saldo Awal" → `/warehouse/item-stock/{fg,rm}/import` (S7d). Changed for S7d on the live model (2026-12-02): the button shows at every width when the user has the write key; without the key there is no link | `…:fg:write`, `…:rm:write` | AC72, AC76, AC85 |
 
 ### Tab Ringkasan (S7a)
 
@@ -122,6 +140,7 @@ SKU | Nama | Okt 2026 | Nov 2026 @table
 | Month range | – | filter → the same `GET` | read | AC62 |
 | "CSV" | the visible columns, all filtered rows | download → `POST /api/app/warehouse/item-stock/{fg,rm}/summary/report/csv` | read | AC55, AC52, AC53, AC54 |
 | "Print PDF" | the visible columns, all filtered rows | print window → `POST /api/app/warehouse/item-stock/{fg,rm}/summary/report/print` | read | AC61, AC53, AC54 |
+| "Lainnya" menu | – | the group "Kelola Data" with the link "Import Saldo Awal" → `/warehouse/item-stock/{fg,rm}/import` (S7d, changed for S7d on the live model (2026-12-02): the same link as on Daftar) | `…:fg:write`, `…:rm:write` | AC85 |
 
 ### Filter dialog (S7a)
 
@@ -158,7 +177,7 @@ Batal @muted | Simpan @primary
 | Bulan | the current month and the 6 months before it | pick; a past month shows a warning | write | AC16 |
 | Mode | IN, OUT | pick | write | AC5, AC6 |
 | Qty | FG whole number, RM two decimals | enter; Enter saves | write | AC3, AC5, AC6 |
-| Alasan | text, required (a single first entry may use "Saldo awal"; many entries use the import, README BR41) | enter | write | AC4 |
+| Alasan | text, required, free text (many first entries use the import, whose reason is "Impor saldo awal", README BR41, A22). Changed for S7d on the live model (2026-12-02): the hint no longer offers "Saldo awal" as a reason, because that term means the balance at the start of a range in Ringkasan and Kartu Stok | enter | write | AC4 |
 | "Simpan" | `item_id`, `location_slug`, `period_month`, `mode`, `qty`, `reason`, `idempotency_key` | save → `POST /api/app/warehouse/item-stock/{fg,rm}/adjust` | `…:fg:write`, `…:rm:write` | AC2, AC4, AC5, AC10, AC24 |
 | Close (Batal, Esc, outside, navigation) | – | "Buang perubahan?" when changed | write | AC16 |
 
@@ -245,26 +264,50 @@ Lampiran (n)
 
 ### Import page `/warehouse/item-stock/fg/import` and `/warehouse/item-stock/rm/import` (S7d)
 
-Floorplan: wizard page (stand-alone), as the item import page. Four steps.
+Floorplan: wizard page (stand-alone), as the item import page. Four steps. Changed for S7d on the live model (2026-12-02): the title, the format help text, the delimiter, the cause of each row error, and the status names. The page holds no date, month, or posting-time field (README BR44, A21).
 
 ```wireframe
 Import Saldo Awal FG @primary
 1. Unggah | 2. Pratinjau | 3. Jalankan | 4. Hasil
+Aturan file CSV: pemisah kolom, desimal, tanpa pemisah ribuan, angka ambigu, simpan sebagai CSV bukan .xlsx @info
 Gudang | Unduh Template | Pilih File
-Baris | SKU | Qty | Hasil | Keterangan @table
+RM maksimal 2 angka di belakang pemisah. FG bilangan bulat. Contoh: 12, 2,5, 2.5 @muted
+Di file berkoma, tulis desimal koma pakai tanda kutip: "2,5". @muted
+Baris | SKU | Jumlah | Hasil | Keterangan @table
 Kembali @muted | Jalankan Import @primary
 ```
 
+Rules Alert of step 1 (`CsvRulesAlert`; changed for S7d: ADR 0024 rules (2026-12-02); exact wording of ADR 0024 §7, approved by the user on 2026-12-02; the same text on the FG page and the RM page). Component: `apps/web/src/components/import/csv-rules-alert.tsx`, export `CsvRulesAlert`, no props, static text, the shadcn `Alert` in the info variant. Title and five bullet lines, in this order:
+
+```text
+Aturan file CSV
+• Pemisah kolom: koma (,) atau titik koma (;).
+• Desimal: koma atau titik, contoh 1,5 = 1.5.
+• Tanpa pemisah ribuan: tulis 10000.
+• 1,500 atau 10.000 ditolak karena ambigu. Tulis 1500 atau 1,5.
+• Simpan dari Excel atau Google Sheets sebagai CSV, bukan .xlsx.
+```
+
+Format help text of step 1 (exact wording, Indonesian, two lines, muted helper text under the file picker; the same text on the FG page and the RM page). Changed for S7d: ADR 0024 rules (2026-12-02): the old three lines became two. The old line 1 ("Kolom QTY: jumlah tanpa pemisah ribuan. Desimal boleh pakai titik atau koma.") repeats the Alert lines "Desimal" and "Tanpa pemisah ribuan", so it is removed. The old line 3 lost its first sentence ("Pemisah kolom: koma atau titik koma."), which repeats the Alert line "Pemisah kolom". The two lines below say what the Alert does not say: the limits by item type, and the quote tip for a comma file.
+
+1. "RM maksimal 2 angka di belakang pemisah. FG bilangan bulat. Contoh: 12, 2,5, 2.5"
+2. "Di file berkoma, tulis desimal koma pakai tanda kutip: "2,5"."
+
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Gudang | live STANDARD Warehouses (no QC, no "Dalam Perjalanan", no Trash) | pick (required) → the lookup `GET /api/app/warehouse/item-stock/{fg,rm}/locations` | `…:write` | AC73 |
-| "Unduh Template" | the header `SKU,QTY` and one row per live item of the type | download → `GET /api/app/warehouse/item-stock/{fg,rm}/import/template` | `…:write` | AC64 |
-| "Pilih File" (upload) | a CSV file of at most 5 MiB and 10,000 rows | upload → `POST /api/app/warehouse/item-stock/{fg,rm}/import/preview` (the Warehouse and the file) | `…:write` | AC65, AC71 |
-| Preview table | row number, `sku`, `qty`, result ("valid", "dilewati", error), the row error | the preview response; after a reload with `import_id` in the URL → `GET /api/app/warehouse/item-stock/{fg,rm}/import/preview/:import_id` | `…:write` | AC65, AC66, AC67, AC68 |
-| "Jalankan Import" | – | `POST /api/app/warehouse/item-stock/{fg,rm}/import/execute` (`import_id`) | `…:write` | AC65, AC69, AC70, AC73 |
-| Progress | processed, posted, skipped, failed | `GET /api/app/warehouse/item-stock/{fg,rm}/import/status/:import_id` (polling) | `…:write` | AC76 |
-| Result | counts and the reason per skipped or failed row | the same status response | `…:write` | AC65, AC69, AC76 |
-| "Kembali ke Daftar" | – | → `/warehouse/item-stock/{fg,rm}` | read | AC76 |
+| Gudang | live STANDARD Warehouses (no QC, no "Dalam Perjalanan", no Trash): `locations[]` (`slug`, `name`) | pick (required) → the lookup `GET /api/app/warehouse/item-stock/{fg,rm}/locations` | `…:write` (the write key depends on the read key of the lookup, `permission-dependencies.ts:127`) | AC73 |
+| "Unduh Template" | the header `SKU,QTY` (comma-delimited) and one row per live item of the type, at most 10,000 rows; a 400 above the cap | download → `GET /api/app/warehouse/item-stock/{fg,rm}/import/template` | `…:write` | AC64, AC87 |
+| "Aturan file CSV" (`CsvRulesAlert`) | the title and the five lines above (fixed text, no data; changed for S7d: ADR 0024 rules (2026-12-02)) | none: no button, no link, no endpoint, no permission key | `…:write` (the page needs it) | AC94 |
+| Format help text | the two lines above (fixed text, no data; changed for S7d: ADR 0024 rules (2026-12-02): three lines became two) | none (read only) | `…:write` (the page needs it) | AC67, AC71, AC88, AC94 |
+| "Pilih File" (upload) | a CSV file of at most 5 MiB and 10,000 rows, with a comma or a semicolon delimiter (the header line sets it) | upload → `POST /api/app/warehouse/item-stock/{fg,rm}/import/preview` (the Warehouse and the file) | `…:write` | AC65, AC71, AC88 |
+| Count line (step 2) | `counts` (`valid`, `skipped`, `error`) of the preview response: "<n> valid, <n> dilewati, <n> error" | the preview response | `…:write` | AC65, AC66 |
+| Preview table | `rows[]` (`row_number`, `sku`, `qty` (shown in the column "Jumlah"), `result` ("valid", "dilewati", "error"), `message` = the row error with its cause); after a reload with `import_id` in the URL → `GET /api/app/warehouse/item-stock/{fg,rm}/import/preview/:import_id` | the preview response | `…:write` | AC65, AC66, AC67, AC68, AC88 |
+| "Jalankan Import" | – (disabled while `counts.valid` is 0) | `POST /api/app/warehouse/item-stock/{fg,rm}/import/execute` (`import_id`) | `…:write` | AC65, AC69, AC70, AC73, AC76 |
+| Progress (step 3) | `state` (`QUEUED`, `RUNNING`, `DONE`, `FAILED`), `total`, `processed`, `posted`, `skipped`, `failed` | `GET /api/app/warehouse/item-stock/{fg,rm}/import/status/:import_id` (polling) | `…:write` | AC76 |
+| Result (step 4) | the counts `posted`, `skipped`, `failed`, `failed_reason` (when `state` is `FAILED`), and `rows[]` (the rows that did not post and carry a reason: `row_number`, `sku`, `result` `SKIPPED` or `FAILED`, `message`) of the status response | the same status response | `…:write` | AC65, AC69, AC70, AC76, AC86 |
+| "Kembali ke Daftar" | – | → `/warehouse/item-stock/{fg,rm}` (the Daftar tab) | read (the write key depends on it) | AC76 |
+
+Data names follow `api.md` → Response shapes for the import. `period_month` is not shown: the preview response loses it (README BR46, weak point S7d-3, for `ARC`).
 
 ### Detail Gudang, tab "Stok" `/warehouse/$slug` (S7a)
 
@@ -341,7 +384,7 @@ Decided by the user: paged with the list window of ADR 0013 (README BR33, round 
 | Daftar | paged | 25 (the old stock list default) | – | none set in the feature: the query client default applies (`stock.queries.ts`) | 2026-11-30, user |
 | Ringkasan | paged | 25 | – | none set in the feature: the query client default applies | 2026-11-30, user |
 | Riwayat Reject | paged | 25 | – | TBD <!-- verify --> | follows the two stock tabs; `ARC` confirms |
-| Import preview (S7d) | as the item import page (`features/item/import`): up to 10,000 rows in one response | TBD <!-- verify --> | – | – | `ARC` confirms the paging of the preview table |
+| Import preview (S7d) | virtualized: one table with every row of the one preview response (at most 10,000), `DataTable` with `virtualize` (the item import preview does the same, `features/item/import/components/import-preview-section.tsx`), no pagination and no infinite fetch | – (no page size: one response) | – | – (the preview of one `import_id` does not change, so no refetch is needed; the reload reads it again from Redis) | 2026-12-02, user ("Virtualisasi", asked by the orchestrator). Changed for S7d on the live model (2026-12-02) |
 | Detail Gudang tab "Stok" | paged | as today | – | as today | existing |
 
 ## List state in the URL (FD04)
@@ -367,8 +410,8 @@ An invalid value falls back to its default. The Riwayat Reject list keeps `searc
 | Reject (S7b) | `item_id`, `location_slug`, `occurred_on`, `qty`, `reason`, `notes`, attachment, `idempotency_key` | 400 and 422 → fields. A failed attachment upload after a saved document shows an error toast: "Dokumen reject tersimpan, tetapi lampiran gagal diunggah." | planned |
 | Balik Dokumen (S7b) | `reason`, `expected_version`, `idempotency_key` | 409 stale version → `Alert` "Dokumen berubah. Muat ulang." Missing reason → field | planned |
 | Filter dialog (S7a) | `location_slug`, `stock_condition` | – | implemented (S7a) |
-| Import "Saldo Awal", step 1 (S7d) | `location_slug` (required), the file | 400 file, header, or Warehouse → `Alert` in step 1. 413 file or rows over the limit → `Alert`. 429 → toast with the rate text | planned |
-| Import "Saldo Awal", step 2 (S7d) | `import_id` | 404 foreign or expired preview → `Alert` "Pratinjau tidak ditemukan. Unggah file lagi." 409 lock held → `Alert` "Import untuk gudang ini sedang berjalan. Coba lagi nanti." | planned |
+| Import "Saldo Awal", step 1 (S7d) | `location_slug` (required), the file | 400 file, header, delimiter, or Warehouse → `Alert` in step 1. 400 "Format CSV tidak valid" (an unquoted comma decimal, or a row with the wrong number of cells for the delimiter) → `Alert` in step 1 with the line of Messages. 413 file or rows over the limit → `Alert`. 400 `XLSX_NOT_SUPPORTED` (an `.xlsx` file renamed to `.csv`) → `Alert` in step 1 with the server text of Messages. 429 → toast with the rate text. Row errors do not go to an `Alert`: they show in the preview table. Changed for S7d on the live model (2026-12-02). Changed for S7d: ADR 0024 rules (2026-12-02): the `.xlsx` case is new | implemented (S7d branch) |
+| Import "Saldo Awal", step 2 (S7d) | `import_id` | 404 foreign or expired preview → `Alert` "Pratinjau tidak ditemukan. Unggah file lagi." 409 lock held → `Alert` "Import untuk gudang ini sedang berjalan. Coba lagi nanti." 400 no valid row, 429, and the failed job: the rows of Messages (S7d, changed for S7d on the live model (2026-12-02)) | implemented (S7d branch) |
 
 ## States
 
@@ -381,7 +424,7 @@ Loading, empty, error, and no-permission states of each screen. A state that dif
 | Riwayat Reject | `TableSkeleton` | "Belum ada dokumen reject." with no create action here. Search: "Tidak ada dokumen yang cocok dengan pencarian." | `Alert` "Riwayat reject gagal dimuat. Coba lagi." | no button, and the route guard needs the read key and the reject key |
 | Dokumen reject | skeleton of the key facts | – (a missing document shows 404) | `Alert` "Dokumen reject gagal dimuat. Coba lagi." | route guard as above |
 | Panel Adjust, Panel Reject | button busy while saving ("Menyimpan...") | – | field messages, an `Alert`, or the uncertain outcome (DS-M07) after a lost answer (Adjust: section "Adjust panel texts") | action hidden; the Adjust panel also hides "Simpan" for a user without the write key (FS01) |
-| Import page (S7d) | skeleton of the step; busy upload button; progress bar in step 3 | Preview with no valid row: the `Alert` "Tidak ada baris yang valid. Perbaiki file lalu unggah lagi." and "Jalankan Import" stays disabled. A file with only empty QTY rows: "Semua baris kosong. Isi QTY lalu unggah lagi." | `Alert` with a retry for a failed preview reload or status poll ("Pratinjau tidak dapat dimuat", "Status impor tidak dapat dimuat"); a failed job shows its reason and the rows already posted | route guard without the write key; the "Lainnya" menu is hidden |
+| Import page (S7d) | skeleton of the step; busy upload button; progress bar in step 3 | Preview with no valid row: the `Alert` "Tidak ada baris yang valid. Perbaiki file lalu unggah lagi." and "Jalankan Import" stays disabled (the server text for the same case is in Messages, `IMPORT_NO_VALID_ROWS`). A file with only empty QTY rows: "Semua baris kosong. Isi kolom QTY lalu unggah lagi." | `Alert` with a retry for a failed preview reload or status poll ("Pratinjau tidak dapat dimuat", "Status impor tidak dapat dimuat"); a failed job shows its reason and the rows already posted (the `Alert` "Import gagal" with the `failed_reason` of Messages, the counts line, and the rows of the status) | route guard without the write key; the import link of the "Lainnya" menu is hidden. Changed for S7d on the live model (2026-12-02): the step 1 states are: busy file picker while the preview loads ("Memproses file..."), the `Alert` of a refused file (Messages), and the empty Warehouse list (no live STANDARD Warehouse): the select shows "Belum ada gudang untuk stok" and "Pilih File" stays disabled until a Warehouse is picked |
 | Tab "Stok" of Detail Gudang | as today | "Belum ada stok pada periode ini." and the search text, as today | as today (429 text as today) | tab hidden without `warehouse:stock:read` |
 
 ## Messages
@@ -398,15 +441,36 @@ Loading, empty, error, and no-permission states of each screen. A state that dif
 | Kosongkan Sampah, some Warehouses kept (BR48) | toast (`notificationAtom`) | "1 gudang dihapus permanen. 1 gudang tetap di Sampah karena punya riwayat stok item." (the numbers come from `deleted` and `skipped`) |
 | Kosongkan Sampah, a delete reaches the foreign key (backstop) | `errorAtom` toast | "Gudang punya riwayat stok item" |
 | Import file over 5 MiB or 10,000 rows | `Alert` in step 1 | "Berkas terlalu besar. Maksimal 5 MB dan 10.000 baris." |
-| Import header wrong | `Alert` in step 1 | "Header harus SKU dan QTY. Kolom lain tidak boleh ada." |
+| Import file is an `.xlsx` file renamed to `.csv` (`XLSX_NOT_SUPPORTED`) | `Alert` in step 1 | "File Excel (.xlsx) tidak didukung. Simpan sebagai CSV." The web shows the server message as it is (`api.md` → Import messages). Changed for S7d: ADR 0024 rules (2026-12-02); AC91 |
+| Import header wrong | `Alert` in step 1 | "Header harus SKU dan QTY. Kolom lain tidak boleh ada." (changed for S7d on the live model (2026-12-02): replaced by the delimiter text below) |
 | Row: unknown SKU | row error | "SKU tidak dikenal." |
 | Row: SKU of the other type | row error | "SKU bukan item FG." or "SKU bukan item RM." |
 | Row: item in Trash | row error | "Item ada di Sampah." |
 | Row: SKU twice | row error on each row | "SKU muncul lebih dari satu kali di berkas." |
-| Row: invalid QTY | row error | "Qty harus lebih dari 0, bilangan bulat untuk FG dan paling banyak 2 desimal untuk RM." |
+| Row: QTY is not a number (letters, an exponent, a space inside) | row error | "Jumlah bukan angka. Pakai angka saja, contoh 12 atau 2,5." Changed for S7d on the live model (2026-12-02): the old single text is replaced by one text per cause (BR42, A23). Wording rule: the user word is "Jumlah", never "Qty" (`ux-writing.md:16`); the column name `QTY` stays in the file and in the help text |
+| Row: QTY with a plus or minus sign | row error | "Jumlah tidak boleh pakai tanda plus atau minus." |
+| Row: QTY is 0 | row error | "Jumlah harus lebih dari 0." |
+| Row: QTY with two or more separators ("1.000,5", "1.000.000") | row error | "Jumlah punya lebih dari satu pemisah. Jangan pakai pemisah ribuan." |
+| Row: FG QTY with a separator ("2,5", "1.000") | row error | "Jumlah FG harus bilangan bulat, tanpa titik atau koma." |
+| Row: RM QTY with more than 2 digits after the separator ("2,505", "1.000") | row error | "Jumlah RM paling banyak 2 angka di belakang pemisah." |
+| Row: QTY above the range | row error | "Jumlah terlalu besar." |
+| Row: the item went to Trash before the execute | failed row in step 4 | "Item ada di Sampah." (the same text as the preview row) |
+| Row: the Warehouse went to Trash before the execute | failed row in step 4 | "Gudang tidak dapat dipakai." |
+| Import file with the wrong format (`IMPORT_FILE_INVALID`: an unquoted comma decimal, a row with the wrong number of cells for the delimiter) | `Alert` in step 1 | "File CSV tidak valid. Di file berkoma, tulis desimal koma pakai tanda kutip: "2,5". Atau simpan file dengan pemisah titik koma." |
+| Import header with another delimiter or a wrong column (`IMPORT_HEADER_INVALID`) | `Alert` in step 1 | "Header harus SKU dan QTY, dipisah koma atau titik koma. Kolom lain tidak boleh ada." (replaces the "Header wrong" text above). When the server names the first offending column, the message ends with " Kolom tidak dikenal: <NAMA>.", for example "Header harus SKU dan QTY, dipisah koma atau titik koma. Kolom lain tidak boleh ada. Kolom tidak dikenal: NOTE." The web shows the server message as it is (`api.md` → Import messages; AC71; ARC interpretation c) |
+| Import file empty or with a header and no data row (`IMPORT_FILE_EMPTY`) | `Alert` in step 1 | "File kosong atau hanya berisi header". The web shows the server message as it is. The code is separate from `IMPORT_FILE_INVALID` (the row above), so the web tells the two cases apart by code (`api.md` → Error cases; ARC, design review r1) |
+| Import with no valid row (`IMPORT_NO_VALID_ROWS`, the execute of a preview with `counts.valid` 0) | `Alert` in step 2 | "Tidak ada baris yang valid untuk diimpor." The button "Jalankan Import" is disabled in this case, so the user reaches this text only when the preview changed or a client skipped the check. The step 2 text "Tidak ada baris yang valid. Perbaiki file lalu unggah lagi." (States) stays for the disabled button |
+| Import preview or status not found (`IMPORT_NOT_FOUND`) | `Alert` in step 2 (preview, reload, execute) or in step 3 (status) | Preview, reload, and execute: "Pratinjau tidak ditemukan. Unggah file lagi." Status: "Status impor tidak ditemukan atau sudah kedaluwarsa." Both come from the server |
+| Import already running for the Warehouse (`IMPORT_IN_PROGRESS`) | `Alert` in step 2 | "Import untuk gudang ini sedang berjalan. Coba lagi nanti." |
+| Row: empty QTY, skipped | the column "Keterangan" of the preview table | "Jumlah kosong, dilewati." The API sends `message` null for this row (`api.md` → Response shapes); the web shows this fixed text for a row with `result` `SKIPPED` and no message. A skipped row with a message (a BR43 skip in the worker) shows the server message |
+| Job failed, final (`state` `FAILED`, step 3 and step 4) | `Alert` (destructive) with the title "Import gagal", the counts line, and the link "Kembali ke Daftar" | `failed_reason` from the server: "Import gagal diproses. Baris yang sudah diposting tetap tersimpan. Hubungi admin jika masalah berlanjut." The counts line reads "<n> diposting, <n> dilewati, <n> gagal." and the rows of `rows[]` stay listed |
+| Job failed, the preview expired during the job (`state` `FAILED`) | the same `Alert` | `failed_reason` from the server: "Pratinjau tidak ditemukan atau sudah kedaluwarsa." |
+| Import status or preview reload rate limit (429) | `Alert` with a retry (the poll stops, FS08) | "Terlalu banyak permintaan impor. Tunggu sebentar, lalu coba lagi." (the same text as the import rate limit; the web maps the English limiter text) |
+| Template above 10,000 live items | `errorAtom` toast | "Template tidak bisa dibuat: item aktif lebih dari 10.000." |
+| Template rate limit | `errorAtom` toast | "Terlalu banyak permintaan impor. Tunggu sebentar, lalu coba lagi." (the same text as the import rate limit) |
 | Row: the item has stock | row error and skip reason | "Item sudah punya stok di gudang ini. Pakai Adjust." |
 | Import rate limit | `errorAtom` toast | "Terlalu banyak permintaan impor. Tunggu sebentar, lalu coba lagi." |
-| Import done | step 4 text | "Saldo awal selesai. 2 diposting, 1 dilewati, 0 gagal." with a note when rows failed: "Baris yang gagal tetap ada di Pratinjau dengan keterangannya." |
+| Import done | step 4 text | "Saldo awal selesai. 2 diposting, 1 dilewati, 0 gagal." with a note when `state` is `DONE` and `failed` is above 0: "Baris yang gagal tampil di bawah dengan keterangannya." The note sits above the table of `rows[]` in step 4. It replaces the first text "Baris yang gagal tetap ada di Pratinjau dengan keterangannya.", which pointed to the Pratinjau although step 4 has no way back to it (user decision at the T21 screen check, 2026-12-02) Changed for S7d on the live model (2026-12-02): the three counts cover every data row, so diposting + dilewati + gagal = total (ARC interpretation a, SOP 30). A row with an error in the preview counts as gagal, and a row with an empty QTY counts as dilewati. A file with 5 error rows never reads "0 gagal". The counts come from the status response (`posted`, `skipped`, `failed`) |
 
 ## Known deviations kept
 
@@ -414,7 +478,7 @@ Loading, empty, error, and no-permission states of each screen. A state that dif
 - S7a built with these differences from the design sections above. None is a deviation from `docs/DESIGN.md`:
   - Daftar has no HOLD column. HOLD shows only in the tab "Stok" of Detail Gudang, when a row on the page is held (`tab-section.tsx`).
   - The FG row action is one direct button "Adjust Stok", not "Adjust" (AC60 wording).
-  - The "Lainnya" menu shows only below `xl` in S7a and holds the reload. "Import Saldo Awal" joins it with the import (S7d).
+  - The "Lainnya" menu shows only below `xl` in S7a and holds the reload. "Import Saldo Awal" joins it with the import (S7d). Changed for S7d on the live model (2026-12-02): both tabs pass `manageData`, so the button shows at every width for a user with the write key (Screen design decisions → Table toolbar).
   - The reload button reads "Muat Ulang Daftar" on both tabs.
   - The 429 text of the reports ("Terlalu banyak permintaan laporan. Tunggu sebentar, lalu coba lagi.") is mapped on the web, because the limiter answers in English (AC54).
   - The panel texts of the Adjust panel are in "Adjust panel texts" above.
