@@ -9,8 +9,8 @@ and no new permission key.
 
 | Method | Path | Change | Permission (unchanged) | Consumer | Rules | Status |
 |---|---|---|---|---|---|---|
-| `POST` | `/:slug/approve` | The issued `po_number` has the format of the PO category. New 409 cases: no fragrance prefix, sequence exhausted | Category `approve` key; the PO is `PENDING_APPROVAL` (`approval.service.ts:282`); the creator and the submitter cannot approve (`:284-292`) | `ui.md` → approve and submit controls | BR1–BR6, BR8 | planned |
-| `POST` | `/:slug/submit` | With the PO approval off, it issues the number in the same way | Category `order` key, and `publish` when the PO approval is off (`approval.service.ts:131`, `:147`); the PO is `DRAFT` (`:138`) | `ui.md` → approve and submit controls | BR1–BR6, BR8 | planned |
+| `POST` | `/:slug/approve` | The issued `po_number` has the format of the PO category. New 409 cases: no fragrance prefix, sequence exhausted | Category `approve` key. For a new attempt: the PO is `PENDING_APPROVAL` (`approval.service.ts:282`), and the creator and the submitter cannot approve (`:284-292`). A replay returns the first response whatever the status | `ui.md` → approve and submit controls | BR1–BR6, BR8 | planned |
+| `POST` | `/:slug/submit` | With the PO approval off, it issues the number in the same way | Category `order` key, and `publish` when the PO approval is off (`approval.service.ts:131`, `:147`). For a new attempt: the PO is `DRAFT` (`:138`). A replay returns the first response whatever the status | `ui.md` → approve and submit controls | BR1–BR6, BR8 | planned |
 | `PATCH` | `/:slug/amend` | The request field `po_number` is removed. New optional field `po_number_change`, new required field `idempotency_key`. A date change gives the number of BR9 or BR10 | `purchase:po:<category>:amend` | `ui.md` → sheet "Ubah PO" | BR9–BR15, BR17 | planned |
 | `GET` | `/:slug` | The response adds `number_series` | Category `read` key | `ui.md` → header and sheet | BR2, BR7, BR8 | planned |
 

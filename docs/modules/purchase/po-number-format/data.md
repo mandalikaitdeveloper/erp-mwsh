@@ -125,8 +125,11 @@ the same: a PO, a scope string, and the PO detail response.
 - Direct deletes of registry rows (L290): `apps/api/src/test/setup.ts:67` deletes them before the
   POs; it must delete the POs and let the cascade remove the rows. `po.approval.test.ts:270`
   deletes one row of a live PO in `finally`; the test must delete that PO instead.
-  `purchase-order-numbers.migration.test.ts:114` deletes rows at an earlier migration step; the plan
-  checks that the delete guard does not exist yet at that step.
+  `purchase-order-numbers.migration.test.ts:110-116` runs the backfill of
+  `20261125050202_purchase_order_numbers` again on the fully migrated schema (CI runs
+  `migrate deploy` first, `.github/workflows/sop-gate.yml:331-336`). Its `DELETE` runs while the
+  owner POs exist, so the test disables the delete guard inside its own rolled-back transaction
+  (`ALTER TABLE ... DISABLE TRIGGER purchase_order_numbers_delete_guard`) before that `DELETE`.
 - CHECK constraints (L261): `purchase_document_sequences_next_value_check` stays; this change
   does not touch its table.
 - Readers by id (`qc`, `forecast/rm`, tracking, print) follow a new number with no change.
@@ -139,7 +142,9 @@ One migration, in this order:
 2. Create the two series functions.
 3. Add `series_key` and `series_value` to `purchase_order_numbers`, with the CHECK and the index.
 4. Backfill the two columns of every existing registry row.
-5. Create the guard trigger function and the trigger, after the backfill.
+5. Replace the function `purchase_order_numbers_equivalent_check()` so that it locks the owner PO
+   row first; its trigger stays.
+6. Create the series guard and the delete guard, with their functions, after the backfill.
 
 No sequence row is created for old data. The first automatic number of a series starts from
 `last_value` 0 and skips every held value (BR5, AC9, AC38). Rehearse the migration on a clone of

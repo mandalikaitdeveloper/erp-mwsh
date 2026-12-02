@@ -54,7 +54,7 @@ The existing steps stay, in the order of the service. Only the number step is ne
 | 2 | Look up the replay | Look up the replay |
 | 3 | Check the status (`PENDING_APPROVAL`) and the version; check the creator and submitter rule | Check the policy revision, the status (`DRAFT`), and the version; with the PO approval off, check the `publish` key |
 | 4 | Lock the lines; run the publish checks (RM rows, then work order rows) | Lock the lines; run the publish checks; check the PO date rule |
-| 5 | Mark the approval `APPROVED` | Update the PO to `PENDING_APPROVAL` (version + 1); write the approval row and the `SUBMITTED` change row |
+| 5 | Mark the approval `APPROVED`; check the PO date rule (`approval.service.ts:69-70`) | Update the PO to `PENDING_APPROVAL` (version + 1); write the approval row and the `SUBMITTED` change row; with the PO approval off, check the PO date rule |
 | 6 | The allocation above; update the PO to `ORDERED` with the number (version + 1); write the `APPROVED` change row | With the PO approval off: the allocation above; update the PO to `ORDERED` with the number (version + 1); write the `APPROVED` change row |
 | 7 | Store the replay; the controller writes one activity log, none on a replay | Same |
 
@@ -72,8 +72,9 @@ One transaction, in this order:
 3. Check the status and `expected_version`.
 4. Lock the PO lines (`lockPurchaseOrderItems`).
 5. When `po_date` or `po_number_change` is sent: check the change block (BR15), that `AUTOMATIC`
-   has no date change (AC41), the PO date rule, and the active-PO-per-RM rule of a moved PO with
-   WO lines (it locks the RM rows in id order, `po/po.service.ts:1333-1349`).
+   has no date change (AC41), and the PO date rule. When the PO date moves to another month and
+   the PO source is not `MANUAL`, run the active-PO-per-RM rule of the new month
+   (`amend.service.ts:70-75`); it locks the RM rows in id order (`po/po.service.ts:1333-1349`).
 6. The other amend steps: line quantities (they lock the allocated work orders), prices (a price
    sync locks the `supplier_materials` rows), charges, terms, and the new status that the
    quantities give.
@@ -143,7 +144,13 @@ Recovery when the form is not on screen (the pattern of `tracking-detail.tsx:100
 | Branch of `PurchaseOrderDetailPage` | What the page shows while the slot holds an attempt |
 |---|---|
 | PO loaded, form closed or hidden by a refetch | Warning notice "Status penyimpanan PO belum pasti." with "Buka Form"; it opens the command in the state of the slot (AC65) |
-| Load error, or the read guard denies the PO | The same notice without PO data, with "Periksa Akses": it refetches the detail (AC72) |
+| Loading or refetching | The same notice without PO data; "Periksa Akses" is disabled while the detail loads |
+| Load error, a 403 or 404 answer, or a denial of the client capability check | The same notice without PO data, with "Periksa Akses": it refetches the detail (AC72, AC73) |
+
+The client capability check (`po-capability-guard.tsx:135-139`) throws a 403 to the route error
+boundary, which would unmount the page and lose the slot. While the slot holds an attempt, the page
+reads the capability result without the throw and renders the denial branch above. Without an
+attempt, the guard keeps its behavior.
 | A first send that the server rejected and no form has shown yet | Notice "Penyimpanan PO ditolak. Buka form untuk melihat alasannya." with "Buka Form" |
 
 A resend is blocked after an identity change, or after a 401, 403, or 404 answer to a resend
@@ -156,8 +163,8 @@ lookup and that nothing before it raises (ADR 0015 §7):
 | Command | Codes that end it | Codes that keep it uncertain |
 |---|---|---|
 | Amend | `STALE_PURCHASE_ORDER_VERSION`, `PURCHASE_ORDER_NUMBER_TAKEN`, `PURCHASE_ORDER_NUMBER_EXHAUSTED`, `PURCHASE_FRAGRANCE_PREFIX_NOT_SET`, `AMEND_CURRENCY_PAID_TERM_EXISTS`, `AMEND_CURRENCY_REQUIRES_ALL_PRICES`, `AMEND_CURRENCY_REQUIRES_CHARGES`, `AMEND_PAYMENT_TERMS_REQUIRED`, `AMEND_RATE_PAID_TERM_EXISTS`, `AMEND_TOTAL_BELOW_PAID`, `PURCHASE_EXCHANGE_RATE_CHANGED`, `PURCHASE_EXCHANGE_RATE_UNAVAILABLE`, `PO_DISCOUNT_EXCEEDS_SUBTOTAL` | `UNAUTHORIZED` (401), `FORBIDDEN`, `NOT_FOUND`, 429, `VALIDATION_ERROR`, `IDEMPOTENCY_CONFLICT` |
-| Approve | `STALE_PURCHASE_ORDER_VERSION`, `PURCHASE_ORDER_INVALID_STATUS`, `PURCHASE_ORDER_NUMBER_TAKEN`, `PURCHASE_ORDER_NUMBER_EXHAUSTED`, `PURCHASE_FRAGRANCE_PREFIX_NOT_SET` | the same as amend. The creator and submitter refusal is `FORBIDDEN`, the code of the permission refusal before the replay, so it keeps the state uncertain |
-| Submit | `STALE_PURCHASE_ORDER_VERSION`, `PURCHASE_ORDER_INVALID_STATUS`, `STALE_PURCHASE_APPROVAL_POLICY_REVISION` (the existing policy confirmation flow then runs), `PURCHASE_ORDER_NUMBER_TAKEN`, `PURCHASE_ORDER_NUMBER_EXHAUSTED`, `PURCHASE_FRAGRANCE_PREFIX_NOT_SET` | the same as amend; the missing `publish` key is `FORBIDDEN` |
+| Approve | `STALE_PURCHASE_ORDER_VERSION`, `PURCHASE_ORDER_INVALID_STATUS`, `PO_INCOMPLETE` (the existing completeness flow then runs), `WORK_ORDER_ALLOCATION_OVERFLOW`, `PO_DISCOUNT_EXCEEDS_SUBTOTAL`, `PURCHASE_ORDER_NUMBER_TAKEN`, `PURCHASE_ORDER_NUMBER_EXHAUSTED`, `PURCHASE_FRAGRANCE_PREFIX_NOT_SET` | the same as amend. The creator and submitter refusal is `FORBIDDEN`, the code of the permission refusal before the replay, so it keeps the state uncertain |
+| Submit | `STALE_PURCHASE_ORDER_VERSION`, `PURCHASE_ORDER_INVALID_STATUS`, `STALE_PURCHASE_APPROVAL_POLICY_REVISION` (the existing policy confirmation flow then runs), `PO_INCOMPLETE` (the existing completeness flow then runs), `WORK_ORDER_ALLOCATION_OVERFLOW`, `PO_DISCOUNT_EXCEEDS_SUBTOTAL`, `PURCHASE_ORDER_NUMBER_TAKEN`, `PURCHASE_ORDER_NUMBER_EXHAUSTED`, `PURCHASE_FRAGRANCE_PREFIX_NOT_SET` | the same as amend; the missing `publish` key is `FORBIDDEN` |
 
 Before the build, the plan checks each code of the first column against the service: raised after
 the replay lookup, and by nothing before it.
@@ -171,6 +178,8 @@ Tests per write hook (FQ08), for each of the three hooks (amend, approve, submit
 4. An identity change before a resend, also for a send that waited offline: no request goes out.
 5. A confirmed success whose refresh fails or stays paused: the success toast and the warning
    notice "PO tersimpan. Data terbaru gagal dimuat." with "Muat Ulang" (AC68).
+6. A denial of the client capability check during an attempt: the page stays mounted with the
+   notice and "Periksa Akses" (AC73).
 
 ## Removed with this change
 
