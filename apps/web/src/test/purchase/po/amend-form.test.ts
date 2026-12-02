@@ -103,7 +103,9 @@ describe("amendLineMinQty and amendQtyError", () => {
 describe("manual PO number snapshot", () => {
     const base: AmendState = { currency: "IDR", exchangeRate: "1", expectedDeliveryDate: "", poDate: "2026-10-15", storedPoDate: "2026-11-03", poNumber: "POL20261103007", numberSeries: { prefix: "POL", format: "GENERAL" }, retiredPoNumbers: [], numberMode: "MANUAL", sequence: "050", charges: [], lines: [], terms: [], flags: { noAdditionalCharges: false, vatExempt: false } };
     it("carries the mode and sequence, never a built wire number", () => {
-        expect(snapshotFromState(base, null)).toMatchObject({ poDate: "2026-10-15", poNumber: "POL20261103007", numberMode: "MANUAL", sequence: "050" });
+        expect(base.poNumber).toBe("POL20261103007");
+        expect(snapshotFromState(base, null)).toMatchObject({ poDate: "2026-10-15", numberMode: "MANUAL", sequence: "050" });
+        expect(snapshotFromState(base, null)).not.toHaveProperty("poNumber");
     });
 });
 
