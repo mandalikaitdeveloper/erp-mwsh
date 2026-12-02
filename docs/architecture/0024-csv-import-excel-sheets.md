@@ -1,6 +1,6 @@
 # 0024 CSV import from Excel and Google Sheets
 
-Status: Proposed (2026-12-02, branch `bugfix/csv-excel-sheets-compat`; plan
+Status: Accepted (2026-12-02, records task T17; proposed 2026-12-02, branch `bugfix/csv-excel-sheets-compat`; plan
 `docs/plans/2026-12-02-csv-excel-sheets-compat.md`).
 Module docs: none for the parser (platform change). Delta in
 `docs/modules/warehouse/stock-opname/api.md` → Count CSV. Requirements: the plan → `## Discovery`
@@ -15,7 +15,10 @@ ADR number: 0021–0023 exist on `origin/staging`; this ADR takes 0024 to avoid 
 - `ParseCSV` knows only the comma delimiter and UTF-8 or UTF-16LE. Excel with the Indonesian
   regional setting writes `;`, and its plain "CSV (Comma delimited)" option writes Windows-1252.
 - The MIME allowlist (`get.file.ts:6`) misses `application/vnd.ms-excel`, which Windows browsers
-  send for `.csv` when Excel is installed.
+  send for `.csv` when Excel is installed. Correction found in T8 (2026-12-02): Bun 1.4.5
+  `Request.formData()` sets `File.type` from the file extension and ignores the part type, so a
+  `.csv` upload arrives as `text/csv` on this runtime. The widened list matters only for a file with
+  the `.xls` extension, which §5 refuses by its signature.
 - `sanitizeNumber` (`packages/shared/src/lib/sanitize-number.ts:5`) deletes every comma, so `1,5`
   becomes 15. Invalid text in an optional numeric column becomes `undefined`, and the schema
   default (0) hides the error.
@@ -75,6 +78,10 @@ messages. One decoder, one detection rule, two callers.
 - After the size check, refuse a file that starts with the ZIP signature `50 4B 03 04` with
   `BadRequestError("File Excel (.xlsx) tidak didukung. Simpan sebagai CSV.", "XLSX_NOT_SUPPORTED")`
   (BR9). Every CSV import passes this gate, so one check covers all eight (AC17).
+- Refuse the OLE2 signature `D0 CF 11 E0 A1 B1 1A E1` (a legacy `.xls`) with the same error
+  (security finding T11 F-02).
+- Each CSV import `POST /preview` route has a `bodyLimit` of 10 MB + 1 MiB, so a chunked body
+  cannot grow before `GetUploadedFile` checks its size (security finding T11 F-01, S06).
 
 ### 6. One number rule in `@erp/shared` (BR4, BR5, BR8)
 
@@ -108,7 +115,11 @@ range and decimal limits (6 decimals for recipe; BR12 of stock opname).
 
 Consequence: text such as `abc` in an optional numeric column was silently 0. It is now a row
 error. English thousands (`10,000`, `1,250.50`) were accepted; they are now refused (BR5, BR8).
-CSV exports write plain numbers (`10000`, `1.5`), so an export → import round trip still passes.
+CSV exports write plain numbers (`10000`, `1.5`), so an export → import round trip passes, with one
+exception: a value with exactly 3 decimals and an integer part of 1–999 (`1.125`) is ambiguous by
+BR8 and is refused, also when the ERP export wrote it. The user writes `1,1250` or `1.1250`. On
+2026-12-02 the development database had 0 such recipe quantities among 1,282 (all 63 values with
+3 or more decimals start with `0`).
 
 ### 7. CSV rules note on every import screen (BR6)
 
@@ -175,6 +186,8 @@ conflict). Owner of the merge: the branch that merges second into `staging`, or 
    gate applies to every CSV upload.
 9. `parseCsvNumber` refuses a non-finite value as `invalid`; an import that needs its own cause
    (S7d `TOO_LARGE`) checks its range in its own parser.
+10. `csv.ts` also exports `TrackCsvSourceRows(utf8)`, the source-row counter that `ParseCSV` and the
+    FG recipe parser share (text of commit `a3dbef18e`). Keep it at the merge.
 
 ## Alternatives rejected
 

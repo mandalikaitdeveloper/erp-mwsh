@@ -359,3 +359,5 @@ Ready: 2026-12-02, user (solo; SA = Mikael Aditya N). Next: SA (ui requirements)
 | Fix r1 | be | claude:haiku | f7b6adb21 → a33e0c440 | bun run --cwd apps/api test src/test/forecast/recipe/import; api gate | RED 1 → GREEN 0 | 3 new row_number tests RED → 46 pass |
 | Fix r1b | be | claude:haiku | a33e0c440 → a3dbef18e | scoped tests lib, recipe import, stock-opname, issuance; api gate | 0 | TrackCsvSourceRows shared by ParseCSV and the recipe parser; 780 pass |
 | review-CODE be | r2 | codex:gpt-6-luna medium | a3dbef18e | Orca ctx_9ac7b5219252 | APPROVED, 0 open | docs/reviews/2026-12-02-csv-compat-code-be-r2.md |
+| integrate | O7 | claude:claude-opus-5-5 | 3e1105745 → 80f5ceaae | git merge --no-ff be (a3dbef18e), fe (226166d92) | 0 | no conflict |
+| Build | T17 | claude:claude-opus-5-5 | 80f5ceaae → records commit | ADR 0024 Accepted (MIME correction, OLE2 and bodyLimit, 3-decimal round-trip exception, §8 item 10); README row; stock opname delta implemented | 0 | rg for planned plan links in docs/modules prints nothing |
