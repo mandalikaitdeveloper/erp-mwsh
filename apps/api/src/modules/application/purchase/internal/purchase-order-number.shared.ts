@@ -3,7 +3,7 @@ import { buildPurchaseOrderNumber, type PurchaseOrderNumberSeriesDTO } from "@er
 import { PURCHASE_ORDER_ERROR_CODE } from "@erp/shared/purchase/po/po.schema";
 import { env } from "../../../../config/env.js";
 import { ConflictError } from "../../../../lib/errors.js";
-import { derivePurchaseOrderCategory, type PurchaseOrderSupplierCategory } from "./purchase-order.shared.js";
+import { derivePurchaseOrderCategory, lockPurchaseOrderNumberSequence, type PurchaseOrderSupplierCategory } from "./purchase-order.shared.js";
 
 /** BR5, BR6: an automatic sequence value runs from 1 to 999 (3 digits). */
 const PURCHASE_ORDER_NUMBER_SEQUENCE_MAX = 999;
@@ -69,26 +69,15 @@ export async function allocatePurchaseOrderNumber(
 ): Promise<string> {
     if (series === null) throw fragrancePrefixNotSetError();
     const periodKey = purchaseOrderNumberPeriodKey(series, poDate);
-    await tx.$executeRaw(Prisma.sql`
-        INSERT INTO "purchase_order_number_sequences" (prefix, period_key, last_value, updated_at)
-        VALUES (${series.prefix}, ${periodKey}, 0, NOW() AT TIME ZONE 'UTC')
-        ON CONFLICT (prefix, period_key) DO NOTHING
-    `);
-    const [locked] = await tx.$queryRaw<Array<{ last_value: number }>>(Prisma.sql`
-        SELECT last_value
-        FROM "purchase_order_number_sequences"
-        WHERE prefix = ${series.prefix} AND period_key = ${periodKey}
-        FOR UPDATE
-    `);
-    // The insert above makes the row exist; without it the update below fails (P2025), never a silent 0.
-    const lastValue = locked?.last_value ?? 0;
+    const seriesKey = `${series.prefix}:${periodKey}`;
+    const lastValue = await lockPurchaseOrderNumberSequence(tx, seriesKey);
     const [free] = await tx.$queryRaw<Array<{ value: number | null }>>(Prisma.sql`
         SELECT MIN(candidate)::int AS value
         FROM generate_series(${lastValue + 1}::int, ${PURCHASE_ORDER_NUMBER_SEQUENCE_MAX}::int) AS candidate
         WHERE NOT EXISTS (
             SELECT 1
             FROM "purchase_order_numbers" registry
-            WHERE registry.series_key = ${`${series.prefix}:${periodKey}`}
+            WHERE registry.series_key = ${seriesKey}
               AND registry.series_value = candidate
         )
     `);

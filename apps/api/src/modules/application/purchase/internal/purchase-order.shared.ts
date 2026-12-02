@@ -686,24 +686,27 @@ export async function lockPurchaseOrderItems(
 }
 
 /**
- * po-number-format D13, D14 (data.md → Locks): create the sequence row of `seriesKey` when it is missing,
- * then lock it, the pattern of the allocation in `purchase-order-number.shared.ts`. A manual value and a
- * fragrance date move take this lock without moving `last_value` (BR5), so they queue with every automatic
- * number of the series. It is the last row lock of a number write.
+ * po-number-format D13, D14 (data.md → Locks): create the sequence row of `seriesKey` (`<prefix>:<period>`)
+ * when it is missing, then lock it and return its `last_value`. The one lock of a number series: the
+ * automatic allocation (`purchase-order-number.shared.ts`) moves `last_value` after it; a manual value and a
+ * fragrance date move take it without moving `last_value` (BR5). Two first writers of a series queue on one
+ * row. It is the last row lock of a number write.
  */
-export async function lockPurchaseOrderNumberSequence(tx: Prisma.TransactionClient, seriesKey: string): Promise<void> {
+export async function lockPurchaseOrderNumberSequence(tx: Prisma.TransactionClient, seriesKey: string): Promise<number> {
     const [prefix = "", periodKey = ""] = seriesKey.split(":");
     await tx.$executeRaw(Prisma.sql`
         INSERT INTO "purchase_order_number_sequences" (prefix, period_key, last_value, updated_at)
         VALUES (${prefix}, ${periodKey}, 0, NOW() AT TIME ZONE 'UTC')
         ON CONFLICT (prefix, period_key) DO NOTHING
     `);
-    await tx.$queryRaw(Prisma.sql`
+    const [locked] = await tx.$queryRaw<Array<{ last_value: number }>>(Prisma.sql`
         SELECT last_value
         FROM "purchase_order_number_sequences"
         WHERE prefix = ${prefix} AND period_key = ${periodKey}
         FOR UPDATE
     `);
+    // The insert above makes the row exist; a caller that moves last_value updates it (P2025 if it is gone).
+    return locked?.last_value ?? 0;
 }
 
 /**
