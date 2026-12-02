@@ -89,11 +89,14 @@ describe("PurchaseOrderFilters", () => {
         listFragranceSuppliersMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 50 });
     });
 
-    test("keeps search inline and describes the document scope", () => {
+    test("keeps search, period and filter in one bar without a scope label", () => {
         render(<PurchaseOrderFilters table={buildTable()} />, { wrapper });
         expect(screen.getByRole("textbox", { name: /cari pesanan pembelian/i })).toBeDefined();
         expect(screen.getByRole("button", { name: /filter/i })).toBeDefined();
-        expect(screen.getByText(/status: dipesan/i)).toBeDefined();
+        const bar = screen.getByRole("textbox", { name: /cari pesanan pembelian/i }).closest("[data-filter-bar]");
+        expect(bar?.contains(screen.getByRole("button", { name: /pilih bulan/i }))).toBe(true);
+        expect(bar?.contains(screen.getByRole("button", { name: /filter/i }))).toBe(true);
+        expect(screen.queryByText(/status: dipesan/i)).toBeNull();
     });
 
     test("applying deferred filters never touches a status control in lifecycle mode", () => {
@@ -109,7 +112,7 @@ describe("PurchaseOrderFilters", () => {
         });
     });
 
-    test("reset clears the deferred supplier and period filters", () => {
+    test("reset clears the deferred supplier filter", () => {
         const table = buildTable({ supplierSlug: "sup-a" });
         render(<PurchaseOrderFilters table={table} />, { wrapper });
         openFilterDialog();
@@ -120,6 +123,30 @@ describe("PurchaseOrderFilters", () => {
             poMonth: null,
             poYear: null,
         });
+    });
+
+    test("a period alone does not add a dialog filter count", () => {
+        render(<PurchaseOrderFilters table={buildTable({ poMonth: 8, poYear: 2026 })} />, { wrapper });
+        expect(screen.getByRole("button", { name: /^filter$/i })).toBeDefined();
+    });
+
+    test("dialog reset and apply retain the inline period", () => {
+        const table = buildTable({ supplierSlug: "sup-a", poMonth: 8, poYear: 2026 });
+        render(<PurchaseOrderFilters table={table} />, { wrapper });
+        openFilterDialog();
+        fireEvent.click(screen.getByRole("button", { name: /terapkan/i }));
+        expect(table.applyFilters).toHaveBeenLastCalledWith({ supplierSlug: "sup-a", poMonth: 8, poYear: 2026 });
+        openFilterDialog();
+        fireEvent.click(screen.getByRole("button", { name: /reset semua/i }));
+        expect(table.applyFilters).toHaveBeenLastCalledWith({ supplierSlug: null, poMonth: 8, poYear: 2026 });
+    });
+
+    test("the active dialog filter trigger uses the outline style", () => {
+        render(<PurchaseOrderFilters table={buildTable({ supplierSlug: "sup-a" })} />, { wrapper });
+        const trigger = screen.getByRole("button", { name: /filter\s*1/i });
+        expect(trigger.className).toContain("border");
+        expect(trigger.className).toContain("bg-card");
+        expect(trigger.className).not.toContain("bg-primary");
     });
 
     test("dialog no longer contains month/year selects", () => {
@@ -204,13 +231,12 @@ describe("PurchaseOrderFilters", () => {
         expect(screen.getByRole("combobox", { name: /status pembayaran/i })).toBeDefined();
     });
 
-    test("scope label follows the list mode", () => {
-        const { unmount } = render(<PurchaseOrderFilters table={buildTable()} />, { wrapper });
-        expect(screen.getByText(/status: dipesan/i)).toBeDefined();
-        unmount();
-
-        render(<PurchaseOrderFilters table={buildTable({ mode: "draft" })} />, { wrapper });
-        expect(screen.getByText(/hanya draf/i)).toBeDefined();
-        expect(screen.queryByText(/status: dipesan/i)).toBeNull();
+    test("reset appears only for active filters and clears them", () => {
+        const table = buildTable({ supplierSlug: "sup-a", poMonth: 8, poYear: 2026 });
+        const { rerender } = render(<PurchaseOrderFilters table={buildTable()} />, { wrapper });
+        expect(screen.queryByRole("button", { name: /^reset$/i })).toBeNull();
+        rerender(<PurchaseOrderFilters table={table} />);
+        fireEvent.click(screen.getByRole("button", { name: /^reset$/i }));
+        expect(table.applyFilters).toHaveBeenCalledWith({ supplierSlug: null, poMonth: null, poYear: null });
     });
 });

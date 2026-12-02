@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
@@ -41,9 +41,6 @@ const CATEGORY_OPTIONS: readonly { value: PurchaseOrderCategory; label: string }
     { value: "IMPORT", label: "Impor" },
     { value: "LOCAL", label: "Lokal" },
 ];
-const ALL_CATEGORIES = "ALL";
-const NEED_SECTION_ID = "po-need-wo-section";
-const DRAFT_SECTION_ID = "po-draft-section";
 
 // Per-item rows exist for lifecycle states only.
 const LINE_STATUS_BY_TAB = { received: "RECEIVED", cancelled: "CANCELLED" } as const;
@@ -83,17 +80,13 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
 
     const readableCategories = CATEGORY_OPTIONS.filter((option) => has(poPermission(option.value, "read")));
     const draftCategories = readableCategories.filter((option) => hasAll(purchaseCapabilityPermissions(option.value, "draft")));
-    const category = search.category !== undefined && readableCategories.some((option) => option.value === search.category)
-        ? search.category
-        : undefined;
-    // One readable category needs no "Semua kategori"; with several, no category in the URL means all of them.
-    const categoryOptions = readableCategories.length > 1
-        ? [{ value: ALL_CATEGORIES, label: "Semua kategori" }, ...readableCategories]
-        : readableCategories;
-    const categoryValue = category ?? (readableCategories.length === 1 ? readableCategories[0]!.value : ALL_CATEGORIES);
+    // One category at a time (user decision 2026-12-02, no "Semua kategori"). The route redirects a URL without one;
+    // until then the first readable category applies, in the same order as the route guard.
+    const activeOption = readableCategories.find((option) => option.value === search.category) ?? readableCategories[0];
+    const category = activeOption?.value;
     const scopedSearch: PurchaseOrderListSearchDTO = { ...search, category };
     const tab = purchaseOrderListTab(search);
-    const isDraftTab = tab === "draft-wo";
+    const isWorkOrderTab = tab === "wo";
     const lineStatus = lineStatusOf(tab, search);
 
     // Infinite lists keep only filters and sort in the URL (FD04 mode 2): drop page and take from every patch.
@@ -110,57 +103,28 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
         searchValues: { ...queryPart, status: lineStatus ?? "ORDERED" },
         onPatch: patchSearch,
     });
-    const table = isDraftTab ? draftTable : lifecycleTable;
+    const table = tab === "draft" ? draftTable : lifecycleTable;
     const tabLabel = PO_LIST_TABS.find((option) => option.value === tab)?.label ?? "";
 
     const [viewMode, setViewMode] = usePurchaseOrderViewMode();
     const itemView = lineStatus !== null && viewMode === "item";
-    // A concrete filter the user can draft in decides the category. Otherwise the buyer names it; with only one choice there is nothing to ask.
-    const filterDraftCategory = category !== undefined && draftCategories.some((option) => option.value === category) ? category : undefined;
+    // The active category decides when the user can draft in it. A category the user may only read never picks another one silently.
+    const activeDraftCategory = category !== undefined && draftCategories.some((option) => option.value === category) ? category : undefined;
     const [pickingCategory, setPickingCategory] = useState(false);
-
-    // Focus a section of the Draf & WO tab. From another tab, return to it first and focus once it is shown.
-    const [pendingFocus, setPendingFocus] = useState<string | null>(null);
-    // The menu returns focus to its trigger when it closes. Run the shortcut after that, so the section keeps focus.
-    const menuTarget = useRef<string | null>(null);
-    const focusSection = (id: string): boolean => {
-        const element = document.getElementById(id);
-        if (!element) return false;
-        element.scrollIntoView({ behavior: "smooth", block: "start" });
-        element.focus({ preventScroll: true });
-        return true;
-    };
-    useEffect(() => {
-        if (pendingFocus !== null && isDraftTab && focusSection(pendingFocus)) setPendingFocus(null);
-    }, [pendingFocus, isDraftTab]);
-    const goToSection = (id: string) => {
-        if (isDraftTab) {
-            focusSection(id);
-            return;
-        }
-        setPendingFocus(id);
-        patchSearch(purchaseOrderTabPatch("draft-wo"));
-    };
 
     const openManual = (target: PurchaseOrderCategory) => void navigate({ to: "/purchase/po/new", search: { category: target } });
     const createManual = () => {
-        // No filter and one choice: nothing to ask. A filter the user cannot draft in never decides the category.
-        const only = category === undefined && draftCategories.length === 1 ? draftCategories[0]?.value : undefined;
-        const target = filterDraftCategory ?? only;
-        if (target !== undefined) openManual(target);
+        if (activeDraftCategory !== undefined) openManual(activeDraftCategory);
         else setPickingCategory(true);
     };
     const feedQuery = purchaseOrderFeedQuery(scopedSearch);
-    // WOs not yet in a draft, DRAFT and APPROVED: one card per category in scope, all on one period.
-    const candidateCategories = category === undefined ? readableCategories : readableCategories.filter((option) => option.value === category);
-    const woPeriod = workOrderPeriod(scopedSearch);
 
     return (
         <div className="flex w-full flex-col gap-5">
             <PurchaseOrderListHeader
-                category={categoryValue}
-                categories={categoryOptions}
-                onCategoryChange={(value) => patchSearch({ category: value === ALL_CATEGORIES ? undefined : (value as PurchaseOrderCategory) })}
+                category={category ?? ""}
+                categories={readableCategories}
+                onCategoryChange={(value) => patchSearch({ category: value as PurchaseOrderCategory })}
                 status={tab}
                 statuses={PO_LIST_TABS}
                 onStatusChange={(value) => patchSearch(purchaseOrderTabPatch(value as PurchaseOrderListTab))}
@@ -172,54 +136,29 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
                                 Buat PO
                             </Button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent
-                            align="end"
-                            onCloseAutoFocus={(event) => {
-                                const target = menuTarget.current;
-                                if (target === null) return;
-                                event.preventDefault();
-                                menuTarget.current = null;
-                                goToSection(target);
-                            }}
-                        >
-                            <DropdownMenuItem onSelect={() => { menuTarget.current = NEED_SECTION_ID; }}>Buat PO dari WO</DropdownMenuItem>
+                        <DropdownMenuContent align="end">
+                            <DropdownMenuItem onSelect={() => patchSearch(purchaseOrderTabPatch("wo"))}>Buat PO dari WO</DropdownMenuItem>
                             <DropdownMenuItem onSelect={createManual}>Buat PO Manual</DropdownMenuItem>
                         </DropdownMenuContent>
                     </DropdownMenu>
                 )}
             />
 
-            {isDraftTab ? (
-                <>
-                    <div className="flex justify-end">
-                        <Button variant="link" size="sm" onClick={() => goToSection(DRAFT_SECTION_ID)}>Ke Draf PO</Button>
-                    </div>
-                    <section id={NEED_SECTION_ID} aria-label="Kebutuhan dari WO" tabIndex={-1} className="flex flex-col gap-5 outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                        {candidateCategories.map((option) => (
-                            <PurchaseOrderCandidatesCard
-                                key={option.value}
-                                category={option.value}
-                                categoryLabel={option.label}
-                                period={woPeriod}
-                                onPeriodChange={(month, year) => patchSearch({ wo_month: month, wo_year: year })}
-                            />
-                        ))}
-                    </section>
-                    <section id={DRAFT_SECTION_ID} aria-label="Draf PO" tabIndex={-1} className="flex flex-col gap-3 outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                        <h2 className="text-base font-bold text-foreground">Draf PO</h2>
-                        <Card className="rounded-md border-border shadow-none">
-                            <CardHeader className="space-y-4 p-4 md:p-6">
-                                <PurchaseOrderFilters table={table} scopeLabel="Hanya draf" />
-                            </CardHeader>
-                            <CardContent className="border-t border-border p-6">
-                                <PurchaseOrderInfiniteDocumentList query={feedQuery} emptyTitle="Belum ada draf PO" />
-                            </CardContent>
-                        </Card>
-                    </section>
-                </>
+            {isWorkOrderTab ? (
+                // WOs not yet fully in a draft, DRAFT and APPROVED, of the active category only.
+                activeOption && (
+                    <PurchaseOrderCandidatesCard
+                        key={activeOption.value}
+                        category={activeOption.value}
+                        categoryLabel={activeOption.label}
+                        period={workOrderPeriod(scopedSearch)}
+                        onPeriodChange={(month, year) => patchSearch({ wo_month: month, wo_year: year })}
+                    />
+                )
             ) : (
-                <Card className="rounded-md border-border shadow-none">
-                    <CardHeader className="space-y-4 p-4 md:p-6">
+                <Card className="gap-0 rounded-md border-border py-0 shadow-none">
+                    <CardHeader className="border-b border-border bg-muted/50 p-4">
+                        <PurchaseOrderFilters table={table}>
                         {lineStatus !== null && (
                             <div className="flex flex-wrap items-center gap-3">
                                 <PurchaseOrderViewModeToggle
@@ -237,13 +176,16 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
                                 )}
                             </div>
                         )}
-                        <PurchaseOrderFilters table={table} scopeLabel={tabLabel} />
+                        </PurchaseOrderFilters>
                     </CardHeader>
-                    <CardContent className="border-t border-border p-6">
+                    <CardContent className="p-6">
                         {itemView && lineStatus !== null ? (
                             <PurchaseOrderInfiniteLineList status={lineStatus} query={feedQuery} />
                         ) : (
-                            <PurchaseOrderInfiniteDocumentList query={feedQuery} emptyTitle={`Belum ada Pesanan Pembelian (PO) pada tab ${tabLabel}`} />
+                            <PurchaseOrderInfiniteDocumentList
+                                query={feedQuery}
+                                emptyTitle={tab === "draft" ? "Belum ada draf PO" : `Belum ada Pesanan Pembelian (PO) pada tab ${tabLabel}`}
+                            />
                         )}
                     </CardContent>
                 </Card>

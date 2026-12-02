@@ -136,10 +136,10 @@ describe("saving and leaving", () => {
         expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/$slug", params: { slug: "po-a" } });
     });
 
-    test("manual entry leaves to the PO list of its category", () => {
+    test("manual entry leaves to the Draf tab of its category (bugfix 2026-12-02)", () => {
         render(<PurchaseOrderWizardPage category="LOCAL" />);
         fireEvent.click(screen.getByRole("button", { name: "leave" }));
-        expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po", search: { category: "LOCAL" } });
+        expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po", search: { category: "LOCAL", status: "DRAFT" } });
     });
 
     test("with unsaved edits, Kembali asks before leaving, and Batal keeps the buyer here", () => {

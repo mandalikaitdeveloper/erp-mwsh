@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 interface PurchaseOrderListHeaderProps {
-    /** A category value, or `ALL` for Semua kategori. */
+    /** The active category value. The list shows one category at a time; there is no "Semua kategori". */
     category: string;
     categories: readonly { value: string; label: string }[];
     onCategoryChange: (value: string) => void;
@@ -35,7 +35,8 @@ export function PurchaseOrderListHeader({
                 {actions && <div className="flex shrink-0 items-center self-start">{actions}</div>}
             </div>
 
-            {categories.length > 0 && (
+            {/* A tab row with one tab says nothing (list-and-table.md → Views and tabs). */}
+            {categories.length > 1 && (
                 <div className="flex min-w-0 flex-wrap items-center gap-3">
                     <span className="text-xs font-medium text-muted-foreground">Kategori</span>
                     <Tabs value={category} onValueChange={onCategoryChange} className="min-w-0 max-w-full">
