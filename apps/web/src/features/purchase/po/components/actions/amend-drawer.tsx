@@ -11,7 +11,8 @@ import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { SelectForm } from "@/components/ui/form/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { notificationAtom } from "@/shared/store";
-import { ApiClientError, ApiOutcomeUnknownError, apiErrorCode } from "@/lib/api";
+import { ApiClientError, apiErrorCode } from "@/lib/api";
+import { poOutcomeDescription } from "../../po-command-outcome";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
@@ -193,10 +194,7 @@ export function AmendDrawer({ open, onOpenChange, po, slot: suppliedSlot, onRefr
         amend.discard();
         onOpenChange(false);
     };
-    const uncertainDescription = amend.reloadError instanceof Error ? amend.reloadError.message
-        : amend.error instanceof ApiOutcomeUnknownError && amend.error.reason === "identity" ? "Sesi berubah. Muat ulang halaman."
-        : amend.error instanceof ApiClientError && [401, 403, 404].includes(amend.error.status) ? amend.error.message
-        : "Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali.";
+    const uncertainDescription = poOutcomeDescription(amend.reloadError, amend.error);
 
     return <><Sheet open={open} onOpenChange={requestClose}>
         <SheetContent className="flex h-dvh w-full flex-col gap-0 overflow-hidden border-border bg-background p-0 shadow-elevated sm:max-w-3xl">

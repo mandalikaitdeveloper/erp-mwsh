@@ -25,9 +25,9 @@ export function PoDetailHeader({ po, listRoute, actions, sections = [], onEditNu
     return (
         <ObjectPageHeader
             backLink={<Link to={listRoute}><ObjectPageBackLink>Kembali ke Daftar</ObjectPageBackLink></Link>}
-            title={<>{formatPoNumberLabel(po)} {onEditNumber && <Tooltip><TooltipTrigger asChild><Button type="button" variant="ghost" size="icon" aria-label="Ubah tanggal dan nomor PO" onClick={onEditNumber}><SquarePen aria-hidden="true" /></Button></TooltipTrigger><TooltipContent>Ubah tanggal dan nomor PO</TooltipContent></Tooltip>}</>}
+            title={formatPoNumberLabel(po)}
             titleClassName="uppercase"
-            statuses={<><PurchaseOrderStatusBadge status={po.status} /><PurchaseOrderPaymentStatusBadge status={po.payment_status} /></>}
+            statuses={<>{onEditNumber && <Tooltip><TooltipTrigger asChild><Button type="button" variant="ghost" size="icon" aria-label="Ubah tanggal dan nomor PO" onClick={onEditNumber}><SquarePen aria-hidden="true" /></Button></TooltipTrigger><TooltipContent>Ubah tanggal dan nomor PO</TooltipContent></Tooltip>}<PurchaseOrderStatusBadge status={po.status} /><PurchaseOrderPaymentStatusBadge status={po.payment_status} /></>}
             subtitle={<>
                 <span className="font-bold text-foreground">{po.supplier.name}</span> · {po.supplier.code} · {new Date(po.po_date).toLocaleDateString("id-ID")}
                 {/* BR11: the numbers this PO had before, oldest first. */}

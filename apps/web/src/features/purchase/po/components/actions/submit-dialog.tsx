@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, Circle, Send } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -7,11 +7,14 @@ import { cn } from "@/lib/utils";
 import { usePermissions } from "@/features/auth/use.permissions";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { useActionPurchaseOrder, usePurchaseApprovalPolicy } from "../../use.po";
+import { useQueryClient } from "@tanstack/react-query";
+import { purchasePoKeys } from "../../po.queries";
 import { useActionPurchaseOrderCommand, type PurchaseOrderCommand, type PurchaseOrderCommandSlot, type PurchaseOrderCommandTarget } from "../../use.po-command";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
-import { ApiClientError, ApiOutcomeUnknownError, apiErrorCode } from "@/lib/api";
+import { apiErrorCode } from "@/lib/api";
+import { poOutcomeDescription, poFailureMessage } from "../../po-command-outcome";
 import { useSetAtom } from "jotai";
 import { notificationAtom } from "@/shared/store";
 import { isApprovalPolicyConflict } from "../../po-approval-policy";
@@ -33,7 +36,17 @@ export function SubmitDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
     onRefreshResult?: (fresh: boolean) => void;
 }) {
     const localSlot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
-    const submitPurchaseOrder = useActionPurchaseOrderCommand({ slug: po.slug, kind: "submit", slot: suppliedSlot ?? localSlot, onRefreshResult });
+    const queryClient = useQueryClient();
+    const slot = suppliedSlot ?? localSlot;
+    const submitPurchaseOrder = useActionPurchaseOrderCommand({ slug: po.slug, kind: "submit", slot, onRefreshResult });
+    const restoredKey = useRef(submitPurchaseOrder.attempt?.key ?? null);
+    useEffect(() => {
+        if (restoredKey.current !== null && slot.committedKey === restoredKey.current) {
+            restoredKey.current = null;
+            onOpenChange(false);
+        }
+    }, [slot.committedKey, onOpenChange]);
+    const uncertain = submitPurchaseOrder.status === "uncertain" || submitPurchaseOrder.resending;
     const { refreshAfterConflict } = useActionPurchaseOrder();
     const { currentVersion, isStale, isReloading, markStale, reload } = useConflictReload({ open, slug: po.slug, version: po.version, refreshAfterConflict });
     const notify = useSetAtom(notificationAtom);
@@ -43,7 +56,7 @@ export function SubmitDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
     // Submit or publish depends on the saved policy. The buyer confirms one policy revision: the one on screen when the dialog
     // opened. If the mode changes meanwhile, the server rejects that confirmation (BR19); the dialog then shows the
     // refreshed action and the buyer confirms it again, so an old confirmation never has an effect.
-    const policyQuery = usePurchaseApprovalPolicy(open);
+    const policyQuery = usePurchaseApprovalPolicy(open && !uncertain);
     const current = policyQuery.policy;
     const [confirmed, setConfirmed] = useState<{ enabled: boolean; revision: string } | null>(null);
     const [rejectedRevision, setRejectedRevision] = useState<string | null>(null);
@@ -86,7 +99,6 @@ export function SubmitDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
     const policyErrored = policyQuery.isError && current !== undefined;
     const policyReloadFailed = (waitingForNewRevision && !policyQuery.isFetching) || policyErrored;
 
-    const uncertain = submitPurchaseOrder.status === "uncertain" || submitPurchaseOrder.resending;
     const rejection = submitPurchaseOrder.postReplayRejection ?? submitPurchaseOrder.firstSendFailure;
     useEffect(() => {
         if (!rejection) return;
@@ -102,21 +114,22 @@ export function SubmitDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
             setConfirmed(null);
             setModeChanged(true);
             void policyQuery.refetch();
+            void queryClient.invalidateQueries({ queryKey: purchasePoKeys.settings() });
         } else if (apiErrorCode(error) === "STALE_PURCHASE_ORDER_VERSION") markStale();
         else setErrorMessage(error.message);
         submitPurchaseOrder.acknowledge(rejection.key);
-    });
-    const finish = () => { onOpenChange(false); notify({ title: "Purchase Order", message: "PO berhasil disimpan." }); };
+    }, [rejection?.key]);
+    const finish = (data: ResponsePurchaseOrderDTO) => { onOpenChange(false); notify({ title: "Purchase Order", message: publishing ? `PO ${data.po_number ?? ""} diterbitkan.`.replace("  ", " ") : "PO diajukan untuk persetujuan." }); };
     const submit = async () => {
         if (confirmed === null) return;
         setErrorMessage(null);
         const command = { kind: "submit" as const, body: { expected_version: currentVersion, expected_policy_revision: confirmed.revision } };
         // The slot keeps the displayed mode without changing the wire-body key fingerprint.
         Object.defineProperty(command, "policyEnabled", { value: confirmed.enabled, enumerable: false });
-        try { const result = await submitPurchaseOrder.submit(command); if (result.sent) finish(); } catch { /* The slot holds the outcome. */ }
+        try { const result = await submitPurchaseOrder.submit(command); if (result.sent) finish(result.response); } catch { /* The slot holds the outcome. */ }
     };
     const resend = async () => {
-        try { const result = await submitPurchaseOrder.resend(); if (result.sent) finish(); } catch { /* The slot holds the outcome. */ }
+        try { const result = await submitPurchaseOrder.resend(); if (result.sent) finish(result.response); } catch { /* The slot holds the outcome. */ }
     };
     const requestClose = (next: boolean) => {
         if (next) return onOpenChange(true);
@@ -125,10 +138,8 @@ export function SubmitDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
         submitPurchaseOrder.discard();
         onOpenChange(false);
     };
-    const description = submitPurchaseOrder.reloadError instanceof Error ? submitPurchaseOrder.reloadError.message
-        : submitPurchaseOrder.error instanceof ApiOutcomeUnknownError && submitPurchaseOrder.error.reason === "identity" ? "Sesi berubah. Muat ulang halaman."
-        : submitPurchaseOrder.error instanceof ApiClientError && [401, 403, 404].includes(submitPurchaseOrder.error.status) ? submitPurchaseOrder.error.message
-        : "Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali.";
+    const description = poOutcomeDescription(submitPurchaseOrder.reloadError, submitPurchaseOrder.error);
+    const failureMessage = submitPurchaseOrder.status === "failure" ? poFailureMessage(submitPurchaseOrder.error) : null;
 
     return (
         <><Dialog open={open} onOpenChange={requestClose}>
@@ -149,7 +160,7 @@ export function SubmitDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
                     </div>
                 </DialogHeader>
                 {uncertain && <MutationOutcomeNotice title="Status penyimpanan belum pasti" description={description} actionLabel="Periksa Data" onAction={() => void submitPurchaseOrder.checkData()} disabled={submitPurchaseOrder.isSaving} />}
-                {modeChanged && confirmed !== null && (
+                {!uncertain && modeChanged && confirmed !== null && (
                     <Alert role="status" className="py-2.5">
                         <AlertCircle className="size-4" aria-hidden />
                         <AlertDescription className="text-xs">
@@ -157,8 +168,8 @@ export function SubmitDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
                         </AlertDescription>
                     </Alert>
                 )}
-                {isStale && <PoConflictNotice reloading={isReloading} onReload={() => void reload().catch(() => undefined)} />}
-                <section aria-label="Kelengkapan PO" className="flex flex-col gap-1.5 rounded-md border border-border p-3">
+                {!uncertain && isStale && <PoConflictNotice reloading={isReloading} onReload={() => void reload().catch(() => undefined)} />}
+                {!uncertain && <section aria-label="Kelengkapan PO" className="flex flex-col gap-1.5 rounded-md border border-border p-3">
                     <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Kelengkapan PO</p>
                     <ul className="flex flex-col gap-1">
                         {checklist.map((row) => (
@@ -174,24 +185,24 @@ export function SubmitDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
                             {[...new Set(missing.map((key) => incompleteKeyMessage(key)))].map((message) => <li key={message}>{message}</li>)}
                         </ul>
                     )}
-                </section>
-                {publishing && canPublish && (
+                </section>}
+                {!uncertain && publishing && canPublish && (
                     <p className="text-[11px] text-muted-foreground">Setelah terbit, PO hanya dapat diubah oleh pengguna dengan akses "Ubah PO".</p>
                 )}
-                {blockedByPublishKey && (
+                {!uncertain && blockedByPublishKey && (
                     <Alert variant="destructive" className="py-2.5">
                         <AlertCircle className="size-4" aria-hidden />
                         <AlertDescription className="text-xs">Anda tidak punya akses menerbitkan PO</AlertDescription>
                     </Alert>
                 )}
-                {errorMessage && <Alert variant="destructive"><AlertDescription>{errorMessage}</AlertDescription></Alert>}
-                {policyReloadFailed && (
+                {!uncertain && (errorMessage || failureMessage) && <Alert variant="destructive"><AlertDescription>{errorMessage ?? failureMessage}</AlertDescription></Alert>}
+                {!uncertain && policyReloadFailed && (
                     <Alert variant="destructive" className="py-2.5">
                         <AlertCircle className="size-4" aria-hidden />
                         <AlertDescription className="text-xs">Pengaturan terbaru belum berhasil dimuat. Konfirmasi ditahan sampai pengaturan yang baru berhasil dimuat.</AlertDescription>
                     </Alert>
                 )}
-                {policyLoadFailed && (
+                {!uncertain && policyLoadFailed && (
                     <Alert variant="destructive" className="py-2.5">
                         <AlertCircle className="size-4" aria-hidden />
                         <AlertDescription className="text-xs">Pengaturan PO gagal dimuat. Aksi belum bisa dijalankan.</AlertDescription>

@@ -32,7 +32,7 @@ vi.mock("jotai", async () => {
 });
 
 import { SubmitDialog } from "@/features/purchase/po/components/actions/submit-dialog";
-import { poQueries } from "@/features/purchase/po/po.queries";
+import { poQueries, purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { buildPurchaseOrder } from "../fixtures";
 
 const STALE = new ApiClientError(409, "Kebijakan berubah", { success: false, code: "STALE_PURCHASE_APPROVAL_POLICY_REVISION" });
@@ -86,6 +86,23 @@ describe("submit carries the policy revision the buyer saw", () => {
         expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
         expect(screen.getByRole("heading", { name: "Terbitkan PO" })).toBeDefined();
     });
+    test("a restored submit dialog closes when its own attempt commits", async () => {
+        const close = vi.fn();
+        function Harness() {
+            const slot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
+            if (!slot.get() && !slot.committedKey) {
+                const payload = { kind: "submit" as const, body: { expected_version: 1, expected_policy_revision: "persisted:2" } };
+                Object.defineProperty(payload, "policyEnabled", { value: false });
+                slot.claim({ key: "key", payload, identity: purchaseOrderCommandIdentity("", "po-new"), target: { slug: "po-new", kind: "submit" }, postReplayCodes: [] });
+                slot.markUncertain("key", new ApiOutcomeUnknownError("network", new TypeError("offline")));
+            }
+            return <><button type="button" onClick={() => slot.release("key", true)}>Commit attempt</button><SubmitDialog open onOpenChange={close} po={po()} slot={slot} /></>;
+        }
+        render(<Harness />, { wrapper });
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+        fireEvent.click(screen.getByText("Commit attempt"));
+        await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+    });
     test("a confirmed submit reports success even when the detail refresh fails", async () => {
         policyMock.mockResolvedValue(DISABLED_2);
         submitMock.mockResolvedValueOnce(po());
@@ -94,7 +111,7 @@ describe("submit carries the policy revision the buyer saw", () => {
         render(<SubmitDialog open onOpenChange={close} po={po()} onRefreshResult={refresh} />, { wrapper });
         fireEvent.click(await screen.findByRole("button", { name: "Terbitkan PO" }));
         await waitFor(() => expect(close).toHaveBeenCalledWith(false));
-        expect(notifyMock).toHaveBeenCalledWith(expect.objectContaining({ message: "PO berhasil disimpan." }));
+        expect(notifyMock).toHaveBeenCalledWith(expect.objectContaining({ message: "PO diterbitkan." }));
         await waitFor(() => expect(refresh).toHaveBeenCalledWith(false));
     });
     test("Ajukan sends the revision of the enabled policy", async () => {
@@ -117,6 +134,15 @@ describe("submit carries the policy revision the buyer saw", () => {
 });
 
 describe("a mode change after the buyer opened the action (BR19)", () => {
+    test("a stale policy refresh also invalidates purchase settings", async () => {
+        policyMock.mockResolvedValueOnce(ENABLED_3).mockResolvedValue(DISABLED_4);
+        submitMock.mockRejectedValueOnce(STALE);
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+        render(<QueryClientProvider client={client}><SubmitDialog open onOpenChange={vi.fn()} po={po()} /></QueryClientProvider>);
+        fireEvent.click(await screen.findByRole("button", { name: "Ajukan approval" }));
+        await waitFor(() => expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: purchasePoKeys.settings() })));
+    });
     test("AC24: saw Ajukan, approval is now off: the draft stays, the view reloads, and Terbitkan needs a new confirmation", async () => {
         policyMock.mockResolvedValueOnce(ENABLED_3).mockResolvedValue(DISABLED_4);
         submitMock.mockRejectedValueOnce(STALE);

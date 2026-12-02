@@ -2,9 +2,11 @@
 // Integration proof (FS10, AC18, BR5): this file mocks the SERVICE below the hooks on purpose, so the real
 // useActionPurchaseOrderCommand runs and the key that reaches the service call is the one
 // asserted. The component behaviour (checklist, gating) is in submit-dialog.test.tsx, which mocks the hooks (FQ03).
-import { beforeEach, describe, expect, test, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createStore, Provider } from "jotai";
+import { currentUserAtom } from "@/features/auth/auth.store";
 import type { ReactNode } from "react";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import type { PermissionKey } from "@/shared/permissions";
@@ -30,6 +32,7 @@ vi.mock("jotai", async () => {
 
 import { SubmitDialog } from "@/features/purchase/po/components/actions/submit-dialog";
 import { buildPurchaseOrder } from "../fixtures";
+import { poQueries } from "@/features/purchase/po/po.queries";
 
 const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>{children}</QueryClientProvider>
@@ -54,11 +57,52 @@ beforeEach(() => {
     held.keys = new Set(["purchase:po:local:order", "purchase:po:local:publish"]);
     policyMock.mockResolvedValue({ po_approval_enabled: false, revision: "inherited:disabled" });
 });
+afterEach(() => onlineManager.setOnline(true));
 
 // FS10, AC18: the key lives per dialog open and per payload, read from the service calls (s3-F3).
 describe("SubmitDialog idempotency key lifecycle", () => {
     const keyOf = (call: number) => (submitMock.mock.calls[call] as [string, { idempotency_key: string }])[1].idempotency_key;
     const publish = async () => fireEvent.click(await screen.findByRole("button", { name: "Terbitkan PO" }));
+
+    test("uncertainty disables the policy query and hides the checklist", async () => {
+        submitMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")));
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        render(<QueryClientProvider client={client}><SubmitDialog open onOpenChange={vi.fn()} po={draft()} /></QueryClientProvider>);
+        await publish();
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+        expect(screen.queryByRole("region", { name: "Kelengkapan PO" })).toBeNull();
+        const calls = policyMock.mock.calls.length;
+        await client.invalidateQueries({ queryKey: poQueries.approvalPolicy().queryKey });
+        expect(policyMock).toHaveBeenCalledTimes(calls);
+    });
+
+    test("an uncertain resend displays a readable 429 rejection", async () => {
+        submitMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")))
+            .mockRejectedValueOnce(new ApiClientError(429, "Terlalu banyak permintaan", { code: "TOO_MANY_REQUESTS" }));
+        renderDialog();
+        await publish();
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        expect(await screen.findByText("Terlalu banyak permintaan")).toBeDefined();
+        expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeDefined();
+    });
+
+    test("a pre-send identity change shows a failure without sending", async () => {
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const store = createStore();
+        const user = { id: "a", email: "a@test.local", status: "ACTIVE" as const, role: "STAFF" as const, permissions: [], profile: { first_name: "A", last_name: null, photo: null } };
+        store.set(currentUserAtom, user);
+        render(<Provider store={store}><QueryClientProvider client={client}><SubmitDialog open onOpenChange={vi.fn()} po={draft()} /></QueryClientProvider></Provider>);
+        await screen.findByRole("button", { name: "Terbitkan PO" });
+        onlineManager.setOnline(false);
+        await publish();
+        await waitFor(() => expect(client.getMutationCache().getAll().at(-1)?.state.isPaused).toBe(true));
+        act(() => store.set(currentUserAtom, { ...user, id: "b" }));
+        onlineManager.setOnline(true);
+        await waitFor(() => expect(client.getMutationCache().getAll().at(-1)?.state.status).toBe("error"));
+        expect(await screen.findByText("Sesi berubah. Muat ulang halaman.")).toBeDefined();
+        expect(submitMock).not.toHaveBeenCalled();
+    });
 
     test("a network-error retry of the same payload sends the same key", async () => {
         submitMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline"))).mockResolvedValueOnce({ slug: "po-new" });

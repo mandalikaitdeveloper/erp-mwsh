@@ -101,7 +101,10 @@ describe.each(commands)("$command.kind command outcome", ({ command, mock }) => 
         expect(result.current.outcome.status).toBe("uncertain");
         expect(result.current.outcome.postReplayRejection).toBeNull();
         expect(result.current.outcome.canResend).toBe(status !== 403);
-        const changed = { ...command, body: { ...command.body, expected_version: 2 } };
+        const changed: PurchaseOrderCommand = command.kind === "amend"
+            ? { kind: "amend", body: { ...command.body, expected_version: 2 } }
+            : command.kind === "approve" ? { kind: "approve", body: { ...command.body, expected_version: 2 } }
+                : { kind: "submit", body: { ...command.body, expected_version: 2 } };
         await act(async () => { expect(await result.current.outcome.submit(changed)).toMatchObject({ sent: false }); });
         expect(mock).toHaveBeenCalledTimes(2);
     });
