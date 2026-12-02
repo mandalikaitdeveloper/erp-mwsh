@@ -43,7 +43,7 @@ export async function seedBulkFgItems(prefix: string, tag: string, count: number
 }
 
 // Add only enough fixture rows to reach the requested live FG total, including the template item.
-export async function seedBulkFgItemsToLiveTotal(prefix: string, tag: string, targetLiveCount: number): Promise<void> {
+export async function fillLiveFgItems(prefix: string, tag: string, targetLiveCount: number): Promise<void> {
     const existingCount = await prisma.item.count({ where: { type: "FG", deleted_at: null } });
     const fixtureCount = targetLiveCount - existingCount;
     if (fixtureCount < 1) throw new Error("Cannot seed the requested FG total from the existing live rows");

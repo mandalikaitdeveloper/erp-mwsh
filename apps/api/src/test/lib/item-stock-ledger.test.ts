@@ -33,6 +33,7 @@ type Tx = Prisma.TransactionClient;
 async function cleanup(): Promise<void> {
     await prisma.itemStockMovement.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     await prisma.itemStockBalance.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
+    await prisma.itemStockConditionDocument.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
     await prisma.itemStockMovement.deleteMany({ where: { warehouse: { slug: { startsWith: PREFIX } } } });
     await prisma.itemStockBalance.deleteMany({ where: { warehouse: { slug: { startsWith: PREFIX } } } });
@@ -693,5 +694,92 @@ describe("ledger refusals: targets, range, replay, and conflicts", () => {
         await expect(pending).rejects.toMatchObject({ code: "P2002" });
 
         expect(await movementsOf(second)).toEqual([]);
+    });
+});
+
+// A reject document is an FG row, so its movements link to it through condition_document_id (data.md → Data rules 11).
+async function createDocument(itemId: string, documentId: string): Promise<void> {
+    await prisma.itemStockConditionDocument.create({
+        data: {
+            id: documentId,
+            slug: `${PREFIX}cd-${documentId}`,
+            document_number: `IRJ-TEST-${documentId.slice(0, 8)}`,
+            operation: "RECLASSIFY",
+            item_id: itemId,
+            item_type: "FG",
+            warehouse_id: warehouse.id,
+            from_condition: "GOOD",
+            to_condition: "REJECT",
+            qty: 2,
+            occurred_on: new Date("2026-12-02T00:00:00.000Z"),
+            reason: "Test reject",
+            idempotency_scope: "ist-reject",
+            idempotency_key: randomUUID(),
+            request_hash: "9".repeat(64),
+            created_by: ACTOR,
+        },
+    });
+}
+
+// The reject shape of one document: GOOD goes down, REJECT goes up, both in one posting.
+const rejectEntries = (itemId: string): ItemStockEntry[] => [
+    entry(itemId, "FG", -2, { condition: "GOOD" }),
+    entry(itemId, "FG", 2, { condition: "REJECT" }),
+];
+
+describe("S7b: a document posting links its movements to the document (Data rules 11)", () => {
+    test("S7b (a): a context whose condition_document_id equals posting_group_id writes that id into both movements", async () => {
+        const fg = await newItem("FG");
+        await post([entry(fg, "FG", 5)], ctx("Setup"));
+        const documentId = randomUUID();
+        await createDocument(fg, documentId);
+
+        await post(rejectEntries(fg), ctx("Reject", { posting_group_id: documentId, condition_document_id: documentId }));
+
+        const linked = await prisma.itemStockMovement.findMany({ where: { item_id: fg, posting_group_id: documentId }, orderBy: { id: "asc" } });
+        expect(linked.map((row) => [row.stock_condition, row.condition_document_id, row.posting_group_id])).toEqual([
+            ["GOOD", documentId, documentId],
+            ["REJECT", documentId, documentId],
+        ]);
+        expect(await balances(fg)).toEqual([3]);
+    });
+
+    test("S7b (b): a context whose two ids differ throws RangeError before any write", async () => {
+        const fg = await newItem("FG");
+        await post([entry(fg, "FG", 5)], ctx("Setup"));
+
+        await expect(post(rejectEntries(fg), ctx("Reject", { posting_group_id: randomUUID(), condition_document_id: randomUUID() })))
+            .rejects.toBeInstanceOf(RangeError);
+
+        expect(await movementsOf(fg)).toHaveLength(1);
+        expect(await balances(fg)).toEqual([5]);
+        expect(await prisma.itemStockBalance.count({ where: { item_id: fg, stock_condition: "REJECT" } })).toBe(0);
+    });
+
+    test("S7b (c): a posting without condition_document_id leaves the column null on every movement", async () => {
+        const rm = await newItem("RM");
+
+        await post([entry(rm, "RM", 5)], ctx("Setup"));
+
+        const rows = await prisma.itemStockMovement.findMany({ where: { item_id: rm } });
+        expect(rows).toHaveLength(1);
+        expect(rows.map((row) => row.condition_document_id)).toEqual([null]);
+    });
+
+    test("S7b (d): a posting with a document id and no idempotency pair is accepted", async () => {
+        const fg = await newItem("FG");
+        await post([entry(fg, "FG", 5)], ctx("Setup"));
+        const documentId = randomUUID();
+        await createDocument(fg, documentId);
+
+        await post(rejectEntries(fg), ctx("Reject", { posting_group_id: documentId, condition_document_id: documentId }));
+
+        const linked = await prisma.itemStockMovement.findMany({ where: { condition_document_id: documentId } });
+        expect(linked).toHaveLength(2);
+        expect(linked.map((row) => [row.idempotency_scope, row.idempotency_key, row.request_hash])).toEqual([
+            [null, null, null],
+            [null, null, null],
+        ]);
+        expect(await balances(fg)).toEqual([3]);
     });
 });

@@ -20,7 +20,7 @@ import {
     IMPORT_OWNER,
     newImportId,
     OTHER_OWNER,
-    seedBulkFgItemsToLiveTotal,
+    fillLiveFgItems,
     seedItems,
     seedWarehouse,
 } from "./import.fixture.js";
@@ -140,7 +140,7 @@ describe("template (AC64, AC87)", () => {
 
     test("AC87: 10,001 live items answer 400 IMPORT_TEMPLATE_TOO_LARGE and send no file", async () => {
         await newItem("FG", `${OUTSIDE}existing-big`, "Existing live FG outside import fixture");
-        await seedBulkFgItemsToLiveTotal(P, "big", ITEM_STOCK_IMPORT_TEMPLATE_MAX_ROWS + 1);
+        await fillLiveFgItems(P, "big", ITEM_STOCK_IMPORT_TEMPLATE_MAX_ROWS + 1);
         const liveFgCount = await prisma.item.count({ where: { type: "FG", deleted_at: null } });
 
         const res = await getRoute("fg", "/template", await tokenFor(["warehouse:item-stock:fg:write"]));
@@ -155,7 +155,7 @@ describe("template (AC64, AC87)", () => {
         await cleanupItemStock(P);
         await cleanupItemStock(OUTSIDE);
         await newItem("FG", `${OUTSIDE}existing-ok`, "Existing live FG outside import fixture");
-        await seedBulkFgItemsToLiveTotal(P, "ok", ITEM_STOCK_IMPORT_TEMPLATE_MAX_ROWS);
+        await fillLiveFgItems(P, "ok", ITEM_STOCK_IMPORT_TEMPLATE_MAX_ROWS);
         const liveFgCount = await prisma.item.count({ where: { type: "FG", deleted_at: null } });
 
         const res = await getRoute("fg", "/template", await tokenFor(["warehouse:item-stock:fg:write"]));

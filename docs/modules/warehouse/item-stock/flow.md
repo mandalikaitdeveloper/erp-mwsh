@@ -1,10 +1,12 @@
 # Item stock — Flows
 
-Status: designed (ARC, 2026-11-30) for S7a, S7b, and S7d. S7a is implemented (the ledger, adjust, the reads, the reports, the tab, and the guards). The S7d flow (import) is implemented on branch `feature/item-stock-opening-import` (records written 2026-12-02, status `qa`). The S7b flows (reject, reverse, attachments) stay planned. S7c is out (Notes for S7c).
+Status: designed (ARC, 2026-11-30) for S7a, S7b, and S7d. S7a is implemented (the ledger, adjust, the reads, the reports, the tab, and the guards). The S7d flow (import) is implemented on branch `feature/item-stock-opening-import` (records written 2026-12-02, status `qa`). The S7b flows (reject, reverse, attachments) are implemented on branch `feature/item-stock-fg-reject` (records written 2026-12-02, status `qa`; QA pending; plan [S7b](../../../plans/2026-12-02-item-stock-fg-reject.md)). S7c is out (Notes for S7c).
 
 Changed on 2026-12-02 for S7d by [ADR 0024](../../../architecture/0024-csv-import-excel-sheets.md) (Accepted; merged into main in #672, into staging by the back-merge of #672) (ARC, user decision of the same day): the sequence "Import "Saldo Awal" (S7d)" (the upload gate and the decode), "Import (S7d)" → Delimiter and QTY text, and the new section "CSV rules of ADR 0024". Only the S7d import uses the rules in this branch.
 
 Changed on 2026-12-02 for S7d on the live model (ARC, branch `feature/item-stock-opening-import`): the sequence "Import "Saldo Awal" (S7d)", the section "Import (S7d)" (posting time, no month, the retry order, the lock, the queue, the delimiter, the QTY text, the request hash), the import rows of "Lock order" and "Checks before a side effect", the job row, and the L-rule results of the import. The ledger, the month text of the other flows, and the old-code changes keep the S7a text; [item stock live flow.md](../item-stock-live/flow.md) is the current design for the ledger and its lock order, and the import runs on it.
+
+Changed on 2026-12-02 for S7b on the live model (ARC, `feature-design` step 6 part B; branch `feature/item-stock-fg-reject`): the status lifecycle rows, the ledger row for `postItemStockEntries`, the lock order and the checks of the reject routes, the section "Reject and reverse (S7b)" (checks in order, the document number, the attachment flow, the reversal on a Trash Warehouse or item), the changes to old code, the rollout, and the L-rule results of S7b. Each changed row says "changed for S7b on the live model (2026-12-02)". The ledger steps (month rows) and the month text of the other flows keep the S7a text; [item stock live flow.md](../item-stock-live/flow.md) is the current design for the ledger and its lock order, and S7b runs on it. No S7b step takes a month or a time from the request (README BR15, ADR 0023 decision 3).
 
 Item stock has its own ledger code and tables (BR21). This file holds the status lifecycle, the item ledger
 and its lock order, the main flows, the import job, the changes to old code, the rollout order, and the
@@ -27,8 +29,8 @@ stateDiagram-v2
 
 | Transition | Who | Guard | Side effects | Status |
 |---|---|---|---|---|
-| (new) → POSTED, operation RECLASSIFY | holder of `warehouse:item-stock:fg:reject` | live FG item; live Warehouse, not QC, not in transit; `occurred_on` not after today; GOOD at the Warehouse covers `qty` in the month and every later month | document number `IRJ`; one document row; two movements (GOOD out, REJECT in) with one `posting_group_id`; activity log | planned (S7b) |
-| POSTED → REVERSED | holder of `warehouse:item-stock:fg:reverse-reject` | `expected_version` equals the document; the document is RECLASSIFY and not yet reversed; REJECT covers `qty` | document number `IRR`; reversal document (`reversal_of_id` = original); original `status = REVERSED`, `version + 1`, in the same transaction; two movements back; activity log | planned (S7b) |
+| (new) → POSTED, operation RECLASSIFY | holder of `warehouse:item-stock:fg:reject` | live FG item; live STANDARD Warehouse (not QC, not "Dalam Perjalanan", not in Trash, A26); `occurred_on` not after today and not older than the first day of the month six months before the current month, in Asia/Jakarta (AC98); the live GOOD balance at the Warehouse covers `qty` | document number `IRJ`; one document row; two movements (GOOD out, REJECT in) with one posting group, the document id, at the posting time; activity log. Changed for S7b on the live model (2026-12-02) | planned (S7b) |
+| POSTED → REVERSED | holder of `warehouse:item-stock:fg:reverse-reject` | `expected_version` equals the document; the document is RECLASSIFY and not yet reversed; the live REJECT balance covers `qty`; the Warehouse and the item are not in Trash (AC96) | document number `IRR`; reversal document (`reversal_of_id` = original, document date = the Jakarta date of the posting); original `status = REVERSED`, `version + 1`, in the same transaction; two movements back at the posting time of the reversal; activity log. Changed for S7b on the live model (2026-12-02) | planned (S7b) |
 
 The import state has its own small lifecycle in Redis: `QUEUED → RUNNING → DONE`, or `FAILED` after the last retry.
 A repeated execute of one `import_id` never changes `DONE`. Changed for S7d on the live model (2026-12-02): between two
@@ -46,7 +48,7 @@ writer (README → Recommendation).  The old code selects its table from a const
 |---|---|
 | `lockItemStockWarehouse(tx, warehouseId)` | `SELECT stock_role, deleted_at FROM warehouses WHERE id = $1 FOR SHARE`. Returns the committed row, or null. The caller refuses a null, a trashed, a non-STANDARD, or a system Warehouse (L354: `deleted_at` is read after the lock) |
 | `lockItemStockItems(tx, ids)` | one statement `SELECT id, type, deleted_at FROM items WHERE id = ANY($1) ORDER BY id FOR UPDATE`. Returns the committed rows. The caller answers 404 `STOCK_ITEM_NOT_FOUND` for a missing, trashed, or other-type item (L354) |
-| `postItemStockEntries(tx, entries, options)` | the single write path (BR4). An entry is `{ item_id, item_type, warehouse_id, stock_condition, period_month, delta }`. Options: `posting_group_id`, `actor`, `reason`, `condition_document_id?`, and a key per entry or a scope with a key per entry |
+| `postItemStockEntries(tx, entries, context)` | the single write path (BR4). Changed for S7b on the live model (2026-12-02): an entry is `{ item_id, item_type, warehouse_id, stock_condition, delta, idempotency_key? }` with no month (`item-stock-ledger.ts:17-23`). The context is `{ posting_group_id, actor, reason, idempotency? }` (`:25-31`) and gains one optional field, `condition_document_id`. When it is set, the ledger refuses (`RangeError`) a context whose `posting_group_id` differs from it, and it writes the id into every movement of the posting, in the one `createManyAndReturn` of `insertMovements` (`:329-348`). Adjust and import do not send it, so they do not change. A reject or a reversal sends no idempotency pair: the document holds the key (`data.md` → Link from a movement to its document) |
 | `readItemStockBalances(client, keys, period_month)` | the exact-month read for a batch of item and Warehouse keys (BR7, BR20). One query per call (D09) |
 | `assertItemStockCovers(client, entries)` | the read-only pre-check of the service before it burns a document number. It is not a guard: the ledger re-checks under the locks |
 
@@ -78,7 +80,7 @@ Every item stock writer takes the locks in this order (L346). A step that does n
 | Level | Lock | Held by |
 |---|---|---|
 | 0 | Redis lock `item-stock-import:lock:<type>:<warehouse_id>` | the import execute (takes it) and its worker (confirms and renews it at each attempt and each chunk). It is outside the database, and no worker transaction waits for it. Unchanged by the live model (`item-stock-live/flow.md` → Lock order). It limits two imports of one Warehouse and type to one at a time, and it is not the guard of correctness: the DB locks and the keys of the chunk are (Import (S7d) → Lock) |
-| 1 | the condition document row `FOR UPDATE` | reverse only (document first, as the old reversal) |
+| 1 | the condition document row `FOR UPDATE` | reverse (document first, as the old reversal), and the cap check of an attachment upload (changed for S7b on the live model (2026-12-02): the upload takes only this lock, then ends; it takes no Warehouse or item lock) |
 | 2 | the Warehouse row `FOR SHARE` | adjust, reject, reverse, import chunk. `FOR UPDATE` and `FOR NO KEY UPDATE` writers of a Warehouse wait for it |
 | 3 | the `items` rows `FOR UPDATE`, one sorted statement | adjust, reject, reverse (one item), import chunk (up to 500 items) |
 | 4 | the balance rows `FOR UPDATE` in key order | `postItemStockEntries` |
@@ -112,14 +114,18 @@ the check and the write.
 | the Warehouse is live, STANDARD, not QC, not in transit | Warehouse `FOR SHARE`, then read the committed row |
 | the item is live and has the type of the route | `items` row `FOR UPDATE`, then read `deleted_at` and `type` |
 | the balance covers an OUT or a reject | balance rows `FOR UPDATE` |
-| the month is the current month or one of the 6 before (BR14) | none needed: it depends on the request and the clock only |
+| the month is the current month or one of the 6 before (BR14) | none needed: it depends on the request and the clock only. Changed for the live model (2026-12-02): the adjust has no month any more (item stock live BR4); this row is the S7a text |
 | the document is reversible and the version matches | the document row `FOR UPDATE` (level 1), then `UPDATE … WHERE version = $expected AND status = 'POSTED'` (D12) |
 | the row has a stored movement of this import (the retry order) | none for the first lookup: a stored movement is never changed or deleted (Retry order). The lookup repeats under the Warehouse and item locks (Chunk d) before BR43 |
 | the item has no balance or movement at the Warehouse (BR43) | Warehouse `FOR SHARE` and the items `FOR UPDATE`; the BR43 query reads `item_stock_movements` and `item_stock_balances` after both locks. A parallel adjust of the same item waits for the item lock, so no stock appears between the check and the post (changed for S7d on the live model (2026-12-02)) |
 | the Warehouse is usable and the items are live and of the type, in the import chunk | Warehouse `FOR SHARE` then the items `FOR UPDATE`, read after the locks (S7d-10, S7d-11, L354) |
 | the role of a Warehouse can change (BR18) | Warehouse `FOR UPDATE` of the role change, then the stock history query |
 | a trashed Warehouse has item stock history (BR48) | the trashed Warehouse rows `FOR UPDATE` in one sorted statement (existing), then one query on `item_stock_balances` and `item_stock_movements`; a posting needs `FOR SHARE` on the row and refuses a trashed Warehouse, so no history appears after the check; the Restrict FK is the backstop |
-| the attachment: no lock, because the upload writes S3 first | cleanup: the service deletes the S3 object when the row insert fails. The plan adds a test that fails the insert |
+| the attachment object: no lock, because the upload writes S3 first (changed for S7b on the live model (2026-12-02)) | cleanup: the service deletes the S3 object when the row insert, the cap check, or the key check fails. The plan adds a test that fails the insert and asserts the delete (L233) |
+| the cap of 30 files of a document (S7b) | the document row `FOR UPDATE` (level 1). The check is a count, so it needs the lock (D14); a pre-check before S3 is advice only. Changed for S7b on the live model (2026-12-02) |
+| the document date window of a reject (S7b) | none needed: it depends on the request and the clock only (as the month window of BR14 did) |
+| the replay lookup of a reject, a reversal, or an upload (S7b) | none for the first lookup (a stored document or attachment key is never changed or deleted). The lookup repeats after the Warehouse and item locks (reject, reverse) or the document lock (upload), because a held lock may have let an identical request commit |
+| the reversal on a Warehouse or an item in Trash (AC96, S7b) | the ledger reads `deleted_at` after the Warehouse `FOR SHARE` and the items `FOR UPDATE` (`assertLiveTargets`, `item-stock-ledger.ts:191-207`, L354); the service reads the same rows in its pre-check, before a number is used |
 | import preview checks (SKU, quantity, BR43) | none. The preview is advice. The worker repeats every check under the locks (AB17) |
 
 ## Main flows
@@ -146,6 +152,8 @@ sequenceDiagram
 
 ### Reject and reverse (S7b)
 
+Changed for S7b on the live model (2026-12-02). The movements post at the posting time, with no month and no date from the request. The document date `occurred_on` is a document date only.
+
 ```mermaid
 sequenceDiagram
     actor U as User
@@ -155,18 +163,49 @@ sequenceDiagram
     participant S as S3
     U->>W: Simpan (Reject panel)
     W->>A: POST /fg/reject
-    A->>D: replay lookup on the document key; read-only pre-check (item, Warehouse, balance)
-    A->>D: allocate IRJ number (own statement)
-    A->>D: BEGIN; Warehouse FOR SHARE; items FOR UPDATE; document row; two movements; COMMIT
-    A-->>W: 201 document
-    U->>W: add a file (optional)
+    A->>A: requirePerm, write limiter, body limit 16 KB, validate (strict body)
+    A->>D: replay lookup on (scope, key); the date window; read-only pre-check (item, STANDARD Warehouse, live GOOD balance)
+    A->>D: allocate the IRJ number with the Jakarta month key (own statement)
+    A->>D: BEGIN; Warehouse FOR SHARE; items FOR UPDATE; replay again; state checks; document row; the ledger posts GOOD out and REJECT in; COMMIT
+    A->>D: read the document in one read-only snapshot
+    A-->>W: 201 document (200 and replayed for a replay)
+    U->>W: add a file (optional, chosen in the panel)
     W->>A: POST /fg/reject/:slug/attachments
-    A->>S: put object
-    A->>D: insert the attachment row (on failure: delete the object)
+    A->>A: requirePerm, upload limiter, body limit 51 MiB, then read the body
+    A->>S: put object (after replay lookup and file checks)
+    A->>D: BEGIN; document FOR UPDATE; replay again; cap check; insert the attachment row; COMMIT (on any failure: delete the object)
     U->>W: Balik Dokumen (reason, confirm)
     W->>A: POST /fg/reject/:slug/reverse
-    A->>D: BEGIN; document FOR UPDATE; Warehouse FOR SHARE; items FOR UPDATE; version check; reversal document and movements; original REVERSED; COMMIT
+    A->>D: replay lookup; read-only pre-check (reversible, version, Warehouse and item not in Trash, live REJECT balance); allocate the IRR number
+    A->>D: BEGIN; document FOR UPDATE; Warehouse FOR SHARE; items FOR UPDATE; replay again; reversible and version again; reversal document; the ledger posts REJECT out and GOOD in; original REVERSED; COMMIT
 ```
+
+**Reject, checks in order** (the first failure answers; the table "Checks before a side effect" gives the lock of each):
+
+1. The route: `requirePerm(fg:reject)`, the write limiter, the 16 KB body limit, and the strict body (`api.md` → Request rules). A body with `period_month` or another unknown field answers 422 here (AC98).
+2. The replay lookup by `(scope, key)` with `scope = ITEM_STOCK_REJECT:<actor id>`: a stored document with the same request hash answers 200 with `replayed: true`; another hash answers 409 `IDEMPOTENCY_CONFLICT`. It runs before every check below, so a retry gets its first answer also after the date left the window or the Warehouse went to Trash (S11, L232).
+3. The date window: `occurred_on` is not after the Jakarta today (`STOCK_DATE_INVALID`), and its calendar month is at most 6 months before the current Jakarta month (`STOCK_DATE_INVALID`, second message). The month arithmetic copies `reject.service.ts:64-78` without its "next month" branch (a date after today already failed). On 2026-12-02 the oldest date is 2026-06-01 and 2026-05-31 fails (AC98). The rule is the pure function `rejectDateBounds` of `@erp/shared`, so the date picker uses the same bounds.
+4. The read-only pre-check, no lock, advice only: the item is live and FG (404 `STOCK_ITEM_NOT_FOUND`); the Warehouse exists (404 `STOCK_LOCATION_NOT_FOUND`) and is live and STANDARD (400 `STOCK_LOCATION_INVALID`, A26, S7b-1); `assertItemStockCovers` says that the live GOOD balance covers `qty` (400 `STOCK_INSUFFICIENT`, `item-stock-ledger.ts:113-125`). A request refused here uses no number.
+5. The number: `nextStockDocumentNumber("IRJ", prisma, <Jakarta YYYYMM>)` (Document number below).
+6. One transaction (`{ maxWait: 10_000, timeout: 30_000 }`, as the adjust, `stock.service.ts:395`): the Warehouse `FOR SHARE` (`lockItemStockWarehouse`), the item `FOR UPDATE` (`lockItemStockItems`), the replay lookup again, then the state checks on the committed rows (the Warehouse is not in Trash and is STANDARD, `stock.service.ts:424-430`; the item is live and FG), the insert of the document row (status POSTED, version 1, operation RECLASSIFY, GOOD to REJECT, the idempotency trio, the actor email), and `postItemStockEntries` with the entries GOOD `−qty` and REJECT `+qty` and the context `{ posting_group_id: <document id>, condition_document_id: <document id>, actor, reason: "Reject FG <number>" }`. The ledger locks the two balance rows `FOR UPDATE` in key order and refuses `STOCK_INSUFFICIENT` on the live balance. A unique violation on the document key means that an identical request won: the service re-reads by scope and key and returns the winner, or 409 `IDEMPOTENCY_CONFLICT` when the hash differs.
+7. After the commit: the controller writes the activity log (`CREATE`, only when not replayed) and answers 201. The response document is read in one read-only snapshot (L389).
+
+**Reverse, checks in order:**
+
+1. The route: `requirePerm(fg:reverse-reject)`, the write limiter, the 16 KB body limit, the param `:slug`, and the strict body.
+2. The replay lookup with `scope = ITEM_STOCK_REVERSE:<actor id>`, before the version check: a retry after a success returns the first reversal with 200, never 409 (L363).
+3. The read-only pre-check, no lock: the document exists (404 `STOCK_DOCUMENT_NOT_FOUND`); it is a RECLASSIFY document (400 `STOCK_DOCUMENT_STATE_INVALID`); `version` equals `expected_version` (409 `STALE_VERSION`); it is not reversed (409 `STOCK_DOCUMENT_REVERSED`); its Warehouse is not in Trash (400 `STOCK_LOCATION_INVALID`) and its item is not in Trash (404 `STOCK_ITEM_NOT_FOUND`) (AC96); the live REJECT balance covers `qty` (400 `STOCK_INSUFFICIENT`).
+4. The number `IRR` (Document number below).
+5. One transaction: the document row `FOR UPDATE` (level 1); the Warehouse `FOR SHARE`; the item `FOR UPDATE`; the replay lookup again; the reversible and version checks again on the locked row (D12); the reversal document (operation REVERSAL, REJECT to GOOD, the same `qty`, `occurred_on` = the Jakarta date of the posting, `reversal_of_id`, its own idempotency trio); `postItemStockEntries` with REJECT `−qty` and GOOD `+qty` and the context `{ posting_group_id: <reversal id>, condition_document_id: <reversal id>, actor, reason: "Pembalik reject FG <number>" }`; then `updateMany where id and version = expected and status = POSTED` sets `REVERSED` and `version + 1`, and a count other than 1 raises 409 `STALE_VERSION`. The ledger repeats the Trash checks after the locks, so a Warehouse or an item that went to Trash after the pre-check fails the whole transaction with the same two codes. A restore of the Warehouse or the item makes the reversal possible again (AC96).
+6. After the commit: the activity log (`CREATE`, only when not replayed), 201, and the response document read in one snapshot.
+
+**Document number.** `nextStockDocumentNumber` allocates in its own statement, outside the posting transaction, as the old reject did (`reject.service.ts:241`, `:296`; `stock-document-number.ts:5-12`). Reason: a slow posting never holds the sequence row for other documents (#135). The caller passes the Jakarta month key, `jakartaToday(now).slice(0, 7)` without the dash (`lib/outlet-safety-stock.ts:76`; the transfer does the same, `transfer.shared.ts:68-72`), because the default is the UTC month and a reject at 2026-12-01 03:00 Jakarta would get `IRJ-202611-…` (README S7b-4). Cost of a refused request: a request refused by the replay lookup, the date window, or the read-only pre-check uses no number. A request that passes the pre-check and then loses a race inside the transaction (a concurrent oversell, `STALE_VERSION`, an identical request that wins the key, an item or a Warehouse that went to Trash after the pre-check) leaves one gap in the sequence. The number is unique (`document_number` is `@unique`) but not gapless, like every stock document number of this repo (`stock-document-number.ts:8-9`); QA and the user must not read a gap as a lost document.
+
+**Attachment flow.** Steps in order: (1) the route runs `requirePerm(fg:reject)`, the upload limiter, the param validation, and the body limit (51 MiB), before any body read (L404); (2) the handler reads one `file`, `title`, and `idempotency_key` with `parseBody`; (3) the service finds the document by slug (404 `STOCK_DOCUMENT_NOT_FOUND`), reads the bytes, builds the request hash, and looks up `(document_id, idempotency_key)`: the same hash answers 200 with the stored attachment and no second object, another hash answers 409 `IDEMPOTENCY_CONFLICT`; (4) `assertDocumentFile(buffer, file.type, file.size)` checks the size (413 `DOCUMENT_FILE_TOO_LARGE`) and that the magic bytes match the type that Bun took from the extension (400 `DOCUMENT_FILE_INVALID`, L402); (5) the cap pre-check (advice); (6) S3 first: `putObject(generateKey("item-stock/reject", <document id>, <ext>), buffer, <mime>)`; (7) one transaction: the document row `FOR UPDATE`, the replay lookup again, the cap check (400 `DOCUMENT_LIMIT_REACHED`), the insert of the row; (8) on any failure after the put, delete the object; when that delete fails, log a warning with the key (`logger.warn`, no user text) and leave the object: it is private, unreferenced, and has an unguessable key, and S7b adds no purge job (README → old behaviors, row 14). A parallel identical upload that loses the unique key re-reads and returns the winner, and deletes its own object. The row has no version bump and no tombstone. The controller writes the activity log (`UPDATE`) after success only.
+
+**Reversal on a Warehouse or an item in Trash (AC96).** The pre-check reads both rows and refuses before a number is used; the ledger repeats the check after the locks (L354). The document page and the list still show the document: the reads join the Warehouse and the item without a `deleted_at` filter (README S7b-8, the stock lists hide a trashed item by BR40, and the history does not). Restore the Warehouse (`warehouse:restore`) or the item, then reverse.
+
+**Reads.** The list and the detail run in one read-only `RepeatableRead` snapshot opened with `beginItemStockRead` (`stock-read.shared.ts:233-237`), so a document never shows `REVERSED` without its `reversed_by` (L389; `api.md` → Behavior rules). The search joins `items` and uses `ILIKE` with the trigram indexes of `items` and of `document_number` (S22). `posted_at` is `MIN(created_at)` of the movements with `condition_document_id` = the document id.
 
 ### Import "Saldo Awal" (S7d)
 
@@ -389,8 +428,11 @@ add no carry job and no repeatable job (L238).
 | `packages/shared/src/rbac/permissions.ts`, `permission-levels.ts`, `permission-dependencies.ts` | six keys, levels (read view, write manage, reject and reverse-reject full), dependencies (A3) | A3 |
 | `apps/web/src/features/rbac/permission/permission-scopes.ts` | one scope "Gudang — Stok Item" with the prefix `warehouse:item-stock:` before the catch-all `warehouse` scope (`:73`) | L202 below |
 | `apps/web/src/components/layout/sidebar.config.ts` (`:681-683`) | two entries in the group "Gudang" with the keys `…:fg:read` and `…:rm:read`; add `item-stock` to the active-menu exclusion of "Daftar Gudang" | BR33 |
-| `apps/api/src/test/setup.ts` (`:137`, `:151`) | delete item stock rows before `items` and `warehouses` (attachments, movements with a document, reversals, documents, movements, balances) | L290 |
-| a new migration | tables, CHECKs, foreign keys, the two enum values, the six keys granted to roles | `data.md` |
+| `apps/api/src/test/setup.ts` (`:137-138`, `:151`) | delete item stock rows before `items` and `warehouses`. Changed for S7b on the live model (2026-12-02): the order is the attachments, all movements, the reversal documents, all documents, then the balances (a movement points to its document with a Restrict key, and a reversal points to its original). The live reset already deletes movements then balances (`:137-138`) | L290 |
+| a new migration | tables, CHECKs, foreign keys, the two enum values, the six keys granted to roles (S7a). Changed for S7b on the live model (2026-12-02): the S7b migration adds the two tables, the nullable column `condition_document_id` with its foreign key, index, and CHECK on `item_stock_movements`, and the enum values `IRJ` and `IRR`. The keys exist already | `data.md` |
+| `apps/api/src/lib/item-stock-ledger.ts` (S7b, changed for S7b on the live model (2026-12-02)) | `ItemStockContext` gains the optional `condition_document_id`; `insertMovements` writes it; a context whose `condition_document_id` differs from its `posting_group_id` throws `RangeError`. Adjust and import send nothing new | `data.md` → Link from a movement to its document |
+| `apps/api/src/modules/application/warehouse/item-stock/item-stock.route.ts` (S7b, new routes) | mount the reject routes before any parameter route (`/fg/reject` is a static path, `api.md` → Route order) | new routes |
+| `apps/api/prisma/schema.prisma` | add `ItemStockConditionDocument`, `ItemStockDocumentAttachment`, the relation fields on `Item` and `Warehouse`, the enum values, and the column and relation on `ItemStockMovement` (`schema.prisma:4015` says the column belongs to S7b) | `data.md` |
 | `apps/api/src/lib/csv.ts` (T31, ADR 0024; changed for S7d: ADR 0024 rules (2026-12-02)) | add `DecodeCsv`; change `DetectCsvDelimiter` to `(text)` returning a comma or a semicolon. `ParseCSV` does not change, so its other callers do not change | BR46, A25 |
 | `apps/api/src/lib/get.file.ts` (T31, ADR 0024; changed for S7d: ADR 0024 rules (2026-12-02)) | superseded by the back-merge of #672: the option was removed and the gate is always on (ADR 0024 §8). As built in S7d: a third argument `options: { excelCompat?: boolean }` with the default `false`: the MIME type `application/vnd.ms-excel` and the ZIP signature check (`XLSX_NOT_SUPPORTED`) apply only when it is `true`. The S7d import controller passes `true`; every other caller passes nothing and does not change | BR46, A25 |
 
@@ -408,7 +450,11 @@ as `20261127120000_item_module/migration.sql:117-133` did for the item keys. `fg
    choice at the start bundle. The backend tasks do not depend on it and may start first.
 3. **Migration.** One migration file per slice: S7a (balances, movements, CHECKs, keys), S7b (documents, attachments, the two
    enum values), S7d (none). It adds tables and rows only. It changes no old table and no old row, and it deletes nothing, so
-   it needs no production rehearsal beyond the clone check (memory rule: production data is never reset).
+   it needs no production rehearsal beyond the clone check (memory rule: production data is never reset). Changed for S7b on the live model (2026-12-02): the S7b file
+   is additive and starts with the two `ALTER TYPE … ADD VALUE` statements (precedent `20261122160000_stock_opname/migration.sql:8`), then the two tables, then one nullable column, one foreign key,
+   one index, and one CHECK on the live `item_stock_movements` (all existing rows keep `condition_document_id` null, so the CHECK holds for them). The rehearsal on a clone of the
+   staging database records the row counts of the movement table before and after and that no row changed; the `test:migration` suite gets a case for the CHECK and the foreign key
+   (AC17, AC96). The S7b migration runs after `20261201110538_item_stock_live`, which dropped `period_month` from the movements.
 4. **Production.** Item stock is empty on release (BR38, BR22). No script fills it. Production stock enters through the
    import (S7d) or adjust, by the user.
 5. **Scripts and fixtures (L137).** The plan adds `item_stock_*` to no seed. `scripts/benchmark/fixtures.ts`
@@ -441,6 +487,24 @@ as `20261127120000_item_module/migration.sql:117-133` did for the item keys. `fg
 | L233 | state the lock of each check | the table "Checks before a side effect" above |
 | L267 | a content fingerprint for a sign-off screen | Not used. No screen of this module signs off on a view: a report exports the rows of the current query, and the import preview is bound to an `import_id` that the owner confirms. No stale-content check exists to fingerprint |
 | L267 (S7d import, design review r1 F1) | a content fingerprint built from JSON tuples, never a text delimiter | The import fingerprint is the SHA-256 of the JSON array of `[item_id, qty text]` tuples of the valid rows, sorted by `item_id`. A delimiter on free text cannot tell `null` from the text "null", and a tuple array has no such case. The sign-off screen row above stays: this fingerprint guards a stored key, not a screen |
+
+### L-rule results of S7b (ARC, 2026-12-02)
+
+| Rule | Check | Result |
+|---|---|---|
+| L137 | grep the new columns in `scripts/`, seeds, and fixtures | `condition_document_id` on item stock and the new table names appear in no script, seed, or fixture (`data.md` → Link from a movement to its document, grep results). The benchmark fixtures list four old tables only (`scripts/benchmark/fixtures.ts`) |
+| L223, D13 | name the constraint of each new invariant | `data.md` → Data rules 8, 11, 12, 13. One named deviation: the cap of 30 files has no constraint (a resource bound, S22) and is checked under the document lock |
+| L233 | the lock of each check before a side effect | the table "Checks before a side effect" above: the document row for the cap and for the reversal, the Warehouse and item locks for the state checks, and the cleanup of the S3 object with a planned test that fails the row insert |
+| L261 | grep the migrations for CHECKs on the touched columns | the touched existing table is `item_stock_movements`: its five CHECKs read `qty`, `qty_before`, `qty_after`, `movement_type`, and the idempotency columns, and none reads `condition_document_id` or `posting_group_id` (`20261130215634_item_stock_s7a/migration.sql:86-102`). The other columns are new |
+| L290 | grep test and script deletes before a Restrict FK on an existing table | `setup.ts:137-138` and `:110-114`; the new deletes are in "Changes to old code". No script deletes an item stock table |
+| L346 | list every writer's locks | the writers table above stays valid. The reject routes add no other writer of `items` or `warehouses`; the document and attachment tables are written by the reject service only |
+| L360 | restate an existing rule with its path:line and check its polarity | The Warehouse gate of a reject is `warehouse.deleted_at || warehouse.stock_role !== "STANDARD"` → refuse (`stock.service.ts:424-425`). The ledger refuses a trashed Warehouse with `row.deleted_at` and a missing or trashed or other-type item with `!row || row.deleted_at || row.type !== entry.item_type` (`item-stock-ledger.ts:200`, `:205`). The window of the date is `monthsBack > 6` → refuse, with `monthsBack = (currentYear − dateYear) × 12 + (currentMonth − dateMonth)` (`reject.service.ts:71-76`); a date after today fails first (`reject.service.ts:66-68`). The old guard `monthsBack < 0` can never fire after that check, so S7b drops it |
+| L380 | compare the input bound of a copied limit | the upload: 50 MiB plus 1 MiB buffered per request, so its limit is 10 per minute, not the 30 of the write budget; the reject and reverse bodies are under 16 KB, so they take the adjust bound and its budget (`api.md` → Rate limits) |
+| L394 | validate a hand-written FK in a scratch Prisma schema | not needed: the new foreign keys are Prisma relations (`ItemStockMovement.condition_document`), so `schema.prisma` shows them; the CHECKs are hand-written SQL |
+| L402, L404 | probe `File.type`; body limit before the body is read | the upload checks magic bytes against the type that Bun takes from the extension, and the route sets its `bodyLimit` before `parseBody` (`api.md` → Request rules) |
+| L389 | one snapshot for a read of several statements | the detail and the list run in one read-only `RepeatableRead` transaction (`flow.md` → Reads) |
+| L363 | a write that bumps a version documents its replay as a stale 409 | the reversal replays through its stored key before the version check; a retry after the version changed returns the first reversal. The upload does not bump the version |
+| L226 | read each cited rule row and cover each clause | S11 (reject, reverse, upload: scope with actor, hash, unique key, same transaction as the effect, replay 200, other hash 409), D12 (`updateMany` with `version` and `status`), D14 (lock order of the table above), S06 (body limits), S15 (limits), S19 (magic bytes, random key, presigned download), S13 (a posted condition document is not edited; a correction is a reversal that references the original), S02 (activity log after success). The flip of `status` and `version` on the original, in the reversal transaction, is the one update of a posted document. It is carried from the old behavior and named in SOP 6 |
 
 ### L-rule results of the S7d import (ARC, 2026-12-02)
 

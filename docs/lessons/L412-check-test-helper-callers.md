@@ -1,4 +1,4 @@
-# L406 — Check every test helper caller
+# L412 — Check every test helper caller
 
 Date: 2026-12-02 · Area: backend · Source: verify · Status: active
 Keywords: test helper, fixture, caller, contract, seedBulkFgItems, import worker
@@ -21,4 +21,4 @@ Before changing a shared fixture helper, inspect all callers and preserve their 
 
 ## Evidence
 
-CI run 46900521757; local RED `ci-686-r2-red-local.log` reproduced eight failures among 241 tests. The fixed import-directory suite passes all 241 tests, including chunk, retry, final-status, and AC87 cases.
+CI run 46900521757; local RED reproduced eight failures among 241 tests. The fixed import-directory suite passes all 241 tests, including chunk, retry, final-status, and AC87 cases.
