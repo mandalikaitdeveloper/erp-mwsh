@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSetAtom } from "jotai";
 import { SquarePen, Save, Loader2, Info, TriangleAlert } from "lucide-react";
 import { useForm } from "react-hook-form";
@@ -10,7 +10,11 @@ import { TextareaForm } from "@/components/ui/form/text.area";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { SelectForm } from "@/components/ui/form/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { errorAtom } from "@/shared/store";
+import { notificationAtom } from "@/shared/store";
+import { ApiClientError, ApiOutcomeUnknownError, apiErrorCode } from "@/lib/api";
+import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
+import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
+import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { handleApiFormError } from "@/lib/utils/error";
 import { SupplierCurrency } from "@erp/shared/enums";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
@@ -24,8 +28,9 @@ import { DISCOUNT_EXCEEDS_MESSAGE, isDiscountExceedsError } from "../../po-disco
 import { hasInactiveChargeCategory } from "../../po-charge-preview";
 import { PoConflictNotice } from "../form/po-conflict-notice";
 import { useConflictReload } from "./use-conflict-reload";
-import { amendFieldPath, amendSnapshotId, amendStateFromDetail, poNumberChange, snapshotFromState, type AmendFormValues } from "./amend-form";
-import { isPoNumberTakenError, PO_NUMBER_TAKEN } from "../../po-amend-payload";
+import { amendFieldPath, amendSnapshotId, amendStateFromDetail, poNumberChange, snapshotFromState, type AmendFormValues, type AmendState } from "./amend-form";
+import { usePurchaseOrderCommand, type PurchaseOrderCommand, type PurchaseOrderCommandSlot, type PurchaseOrderCommandTarget } from "../../use.po-command";
+import { PO_NUMBER_TAKEN } from "../../po-amend-payload";
 import { AmendPoNumber } from "./amend-po-number";
 import { hintForRule } from "../../po-date-rule-hint";
 import { useAmendDrawerState } from "./use-amend-drawer-state";
@@ -41,17 +46,25 @@ import { reconcileChargeFlags } from "../../po-flags";
 const CURRENCIES: readonly SupplierCurrencyDTO[] = SupplierCurrency;
 const CURRENCY_OPTIONS = CURRENCIES.map((value) => ({ value, label: value }));
 
-export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenChange: (open: boolean) => void; po: ResponsePurchaseOrderDTO }) {
-    const { amend, refreshAfterConflict } = useActionPurchaseOrder();
-    const setError = useSetAtom(errorAtom);
+type SavedForm = { source: ResponsePurchaseOrderDTO; state: AmendState; reason: string };
+
+export function AmendDrawer({ open, onOpenChange, po, slot: suppliedSlot, onRefreshResult }: { open: boolean; onOpenChange: (open: boolean) => void; po: ResponsePurchaseOrderDTO; slot?: PurchaseOrderCommandSlot; onRefreshResult?: (fresh: boolean) => void }) {
+    const localSlot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
+    const slot = suppliedSlot ?? localSlot;
+    const amend = usePurchaseOrderCommand({ slug: po.slug, kind: "amend", slot, onRefreshResult });
+    const { refreshAfterConflict } = useActionPurchaseOrder();
+    const notify = useSetAtom(notificationAtom);
+    const [closeConfirm, setCloseConfirm] = useState(false);
+    const restoredKey = useRef<string | null>(null);
+    const uncertain = amend.status === "uncertain" || amend.resending;
     const { currentVersion, isStale, isReloading, markStale, reload } = useConflictReload({ open, slug: po.slug, version: po.version, refreshAfterConflict });
     const { rates, isLoading: ratesLoading } = useExchangeRates();
     // Active masters feed the preview of a discount (po-discount BR8); the picker below adds the PO's own categories.
     const { bySlug: masters, isLoading: mastersLoading, error: mastersError } = useChargeCategorySelector();
     const {
-        source, initial, state, patch, changeCurrency, updateTerms, reset, currencyChanged, rateChanged, rateUnavailable, masterRate,
+        source, initial, state, patch, changeCurrency, updateTerms, reset, restore, currencyChanged, rateChanged, rateUnavailable, masterRate,
         before, after, chargeRows, supplierPayableChanged, termSummary, pricesMissing, qtyErrors, categoriesMissing, hasPaid, newTermDueDate, syncHint,
-    } = useAmendDrawerState({ open, po, rates, masters });
+    } = useAmendDrawerState({ open, po, rates, masters, locked: amend.attempt !== null });
     const knownCategories = useMemo(() => (source.charges ?? []).map((charge) => ({ slug: charge.category.slug, name: charge.category.name, treatment: charge.treatment, billed_by: charge.billed_by })), [source.charges]);
     const picker = useChargeCategorySelector({ extraOptions: knownCategories });
     const form = useForm<AmendFormValues>({ defaultValues: { ...initial, reason: "" } });
@@ -60,7 +73,7 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
     // 422 PO_DISCOUNT_EXCEEDS_SUBTOTAL from the server: shown on the charge section (po-discount BR3, ui.md).
     const [chargeError, setChargeError] = useState<string | null>(null);
     useEffect(() => {
-        if (open) {
+        if (open && !amend.attempt) {
             form.reset({ ...amendStateFromDetail(source), reason: "" });
             setFormError(null);
             setFieldErrors({});
@@ -73,7 +86,8 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
     useEffect(() => {
         form.setValue("expectedDeliveryDate", state.expectedDeliveryDate);
         form.setValue("poDate", state.poDate);
-        form.setValue("manualDigits", state.manualDigits);
+        form.setValue("numberMode", state.numberMode);
+        form.setValue("sequence", state.sequence);
         form.setValue("currency", state.currency);
         form.setValue("exchangeRate", state.exchangeRate);
         form.setValue("lines", state.lines);
@@ -87,15 +101,50 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
         })));
     }, [form, state]);
 
-    const submit = ({ reason }: AmendFormValues) => {
-        if (amend.isPending || isReloading) return;
+    useEffect(() => {
+        const attempt = amend.attempt;
+        if (!attempt || attempt.key === restoredKey.current || !("formSnapshot" in attempt.payload)) return;
+        const saved = attempt.payload.formSnapshot as SavedForm;
+        restoredKey.current = attempt.key;
+        restore(saved.source, saved.state);
+        form.reset({ ...saved.state, reason: saved.reason });
+    }, [amend.attempt, form, restore]);
+
+    const handleFailure = (error: ApiClientError, body: PurchaseOrderCommand & { kind: "amend" }) => {
+        const code = apiErrorCode(error);
+        if (code === "STALE_PURCHASE_ORDER_VERSION") return markStale();
+        if (code === "PURCHASE_ORDER_NUMBER_TAKEN") {
+            const details = typeof error.body === "object" && error.body !== null && "details" in error.body ? error.body.details : undefined;
+            const field = Array.isArray(details) && details.some((item) => item && typeof item === "object" && "path" in item && Array.isArray(item.path) && item.path[0] === "po_number_change");
+            if (field) setFieldErrors((current) => ({ ...current, "po_number_change.sequence": PO_NUMBER_TAKEN }));
+            else setFormError(error.message);
+            return;
+        }
+        if (isDiscountExceedsError(error)) return setChargeError(DISCOUNT_EXCEEDS_MESSAGE);
+        const handled = handleApiFormError<Record<string, string>>(error, (name, issue) => {
+            const field = amendFieldPath(name, { payload: body.body.items?.map((item) => item.item_slug) ?? [], lines: state.lines.map((line) => line.slug) });
+            if (field === "reason") form.setError("reason", { type: "server", message: issue.message ?? "" });
+            else if (field) setFieldErrors((current) => ({ ...current, [field]: issue.message ?? "" }));
+            else setFormError(issue.message ?? error.message);
+        }, { onUnmappedIssue: (message) => setFormError(message) });
+        if (!handled) setFormError(error.message);
+    };
+    const rejection = amend.postReplayRejection ?? amend.firstSendFailure;
+    useEffect(() => {
+        if (!rejection || rejection.attempt.payload.kind !== "amend") return;
+        handleFailure(rejection.error, rejection.attempt.payload);
+        amend.acknowledge(rejection.key);
+    });
+
+    const submit = async ({ reason }: AmendFormValues) => {
+        if (amend.isSaving || uncertain || isReloading) return;
         setFormError(null);
         setFieldErrors({});
         setChargeError(null);
         form.clearErrors();
         if (!reason.trim()) return form.setError("reason", { type: "required", message: "Catatan amend wajib diisi" });
-        // BR6 (AC13): a manual number needs exactly six digits; the message goes on the field, not in the generic error.
-        if (state.manualDigits !== null && !/^\d{6}$/.test(state.manualDigits)) return setFieldErrors({ po_number: "Isi 6 digit nomor PO" });
+        // A manual sequence must be three digits from 001 to 999.
+        if (state.numberMode === "MANUAL" && !/^(?!000$)\d{3}$/.test(state.sequence)) return setFieldErrors({ "po_number_change.sequence": "Isi 3 digit urutan (001–999)" });
         if (pricesMissing) return setFormError("Semua harga wajib diisi");
         if (qtyErrors.some((error) => error !== null)) return setFormError("Periksa qty item");
         if (categoriesMissing) return setFormError("Semua biaya wajib memilih jenis");
@@ -115,30 +164,34 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
         } catch (error) {
             return setFormError(error instanceof Error ? error.message : "Periksa data amend");
         }
-        amend.mutate({ slug: po.slug, body }, {
-            onSuccess: () => onOpenChange(false),
-            onError: (error) => {
-                // A taken manual number is a field error (BR10, AC22); any other 409 is a stale version (BR14).
-                if (error.status === 409 && isPoNumberTakenError(error)) return setFieldErrors((current) => ({ ...current, po_number: PO_NUMBER_TAKEN }));
-                if (error.status === 409) return markStale();
-                if (isDiscountExceedsError(error)) return setChargeError(DISCOUNT_EXCEEDS_MESSAGE);
-                const handled = handleApiFormError<Record<string, string>>(
-                    error,
-                    // Paths the drawer does not render must not disappear into fieldErrors.
-                    (name, issue) => {
-                        const field = amendFieldPath(name, { payload: body.items?.map((item) => item.item_slug) ?? [], lines: state.lines.map((line) => line.slug) });
-                        if (field === "reason") form.setError("reason", { type: "server", message: issue.message ?? "" });
-                        else if (field) setFieldErrors((current) => ({ ...current, [field]: issue.message ?? "" }));
-                        else setError({ message: issue.message ?? error.message });
-                    },
-                    { onUnmappedIssue: (message) => setError({ message }) },
-                );
-                if (!handled) setError({ message: error.message });
-            },
-        });
+        const command = { kind: "amend" as const, body };
+        // The slot keeps this view state in memory. The key fingerprint must cover only the wire body.
+        Object.defineProperty(command, "formSnapshot", { value: { source, state, reason }, enumerable: false });
+        try {
+            const result = await amend.submit(command);
+            if (result.sent) { notify({ title: "Purchase Order", message: "PO berhasil disimpan." }); onOpenChange(false); }
+        } catch { /* The outcome and rejection stay in the slot. */ }
     };
 
-    return <Sheet open={open} onOpenChange={onOpenChange}>
+    const resend = async () => {
+        try {
+            const result = await amend.resend();
+            if (result.sent) { notify({ title: "Purchase Order", message: "PO berhasil disimpan." }); onOpenChange(false); }
+        } catch { /* The outcome and rejection stay in the slot. */ }
+    };
+    const requestClose = (next: boolean) => {
+        if (next) return onOpenChange(true);
+        if (amend.isSaving) return;
+        if (uncertain) return setCloseConfirm(true);
+        amend.discard();
+        onOpenChange(false);
+    };
+    const uncertainDescription = amend.reloadError instanceof Error ? amend.reloadError.message
+        : amend.error instanceof ApiOutcomeUnknownError && amend.error.reason === "identity" ? "Sesi berubah. Muat ulang halaman."
+        : amend.error instanceof ApiClientError && [401, 403, 404].includes(amend.error.status) ? amend.error.message
+        : "Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali.";
+
+    return <><Sheet open={open} onOpenChange={requestClose}>
         <SheetContent className="flex h-dvh w-full flex-col gap-0 overflow-hidden border-border bg-background p-0 shadow-elevated sm:max-w-3xl">
             <SheetHeader className="shrink-0 flex-row items-center gap-3 border-b border-border p-4 pr-12 text-left md:p-6 md:pr-14">
                 <div className="shrink-0 rounded-md bg-primary/10 p-2.5"><SquarePen className="size-5 text-primary" /></div>
@@ -149,10 +202,12 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
             </SheetHeader>
             <Form methods={form} onSubmit={form.handleSubmit(submit)} className="flex min-h-0 flex-1 flex-col">
                 <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4 md:p-6">
+                    {uncertain && <MutationOutcomeNotice title="Status penyimpanan belum pasti" description={uncertainDescription} actionLabel="Periksa Data" onAction={() => { void amend.checkData(); }} disabled={amend.isSaving} />}
+                    <fieldset disabled={uncertain || amend.isSaving} className="flex min-w-0 flex-col gap-5 border-0 p-0">
                     {isStale && <PoConflictNotice reloading={isReloading} onReload={() => void reload().then((fresh) => { if (fresh) reset(fresh); }).catch(() => undefined)} />}
                     <AmendPoNumber control={form.control} block={source.number_change_block} rule={source.po_date_rule ? hintForRule(source.po_date_rule) : undefined}
-                        poDate={state.poDate} poNumber={state.poNumber} manualDigits={state.manualDigits} fieldErrors={fieldErrors}
-                        onPoDate={(poDate) => patch({ poDate })} onManualDigits={(manualDigits) => patch({ manualDigits })} />
+                        state={state} fieldErrors={fieldErrors}
+                        onPoDate={(poDate) => patch({ poDate })} onMode={(numberMode) => patch({ numberMode })} onSequence={(sequence) => patch({ sequence })} />
                     <Alert role="note" className="rounded-md border-info/25 bg-info/10 text-info">
                         <Info aria-hidden="true" />
                         <AlertDescription className="text-xs text-info">Qty tidak bisa diubah — gunakan Batalkan Sisa untuk pengurangan.</AlertDescription>
@@ -193,14 +248,16 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
                     {formError && <Alert variant="destructive" className="rounded-md border-destructive/25 bg-destructive/10">
                         <TriangleAlert aria-hidden="true" /><AlertDescription className="text-xs text-destructive">{formError}</AlertDescription>
                     </Alert>}
+                    </fieldset>
                 </div>
                 <SheetFooter className="mt-0 shrink-0 flex-col-reverse border-t border-border bg-card sm:flex-row sm:justify-end md:px-6">
-                    <Button type="button" variant="outline" className="rounded-md shadow-none" onClick={() => onOpenChange(false)}>Batal</Button>
-                    <Button type="submit" variant="success" className="rounded-md shadow-none" disabled={amend.isPending || isReloading}>
-                        {amend.isPending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}{amend.isPending ? "Memproses..." : "Simpan Perubahan"}
-                    </Button>
+                    <Button type="button" variant="outline" className="rounded-md shadow-none" onClick={() => requestClose(false)} disabled={amend.isSaving}>{uncertain ? "Tutup" : "Batal"}</Button>
+                    {uncertain ? amend.canResend && <Button type="button" variant="success" disabled={amend.isSaving} onClick={() => void resend()}>Kirim Ulang</Button> :
+                        <Button type="submit" variant="success" className="rounded-md shadow-none" disabled={amend.isSaving || isReloading}>
+                            {amend.isSaving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}{amend.isSaving ? "Memproses..." : "Simpan Perubahan"}
+                        </Button>}
                 </SheetFooter>
             </Form>
         </SheetContent>
-    </Sheet>;
+    </Sheet><ConfirmDialog open={closeConfirm} onOpenChange={setCloseConfirm} title="Tutup tanpa memastikan status?" description="Status penyimpanan belum pasti." confirmLabel="Tutup" onConfirm={() => { if (amend.discard()) onOpenChange(false); }} /></>;
 }

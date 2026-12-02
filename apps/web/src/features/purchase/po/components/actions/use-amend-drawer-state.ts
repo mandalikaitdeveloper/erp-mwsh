@@ -24,7 +24,7 @@ const masterRateFor = (rates: ResponseExchangeRateDTO | undefined, currency: Sup
 const NO_MASTERS: ChargeMasterLookup = new Map();
 
 // `masters` are the active charge categories: they let the preview follow the master pair of a discount (po-discount BR8).
-export function useAmendDrawerState({ open, po, rates, masters = NO_MASTERS }: { open: boolean; po: ResponsePurchaseOrderDTO; rates: ResponseExchangeRateDTO | undefined; masters?: ChargeMasterLookup }) {
+export function useAmendDrawerState({ open, po, rates, locked = false, masters = NO_MASTERS }: { open: boolean; po: ResponsePurchaseOrderDTO; rates: ResponseExchangeRateDTO | undefined; locked?: boolean; masters?: ChargeMasterLookup }) {
     const [source, setSource] = useState(po);
     const initial = useMemo(() => amendStateFromDetail(source), [source]);
     const [state, setState] = useState<AmendState>(initial);
@@ -34,7 +34,7 @@ export function useAmendDrawerState({ open, po, rates, masters = NO_MASTERS }: {
     // Reset when the drawer opens or the PO data changes; TanStack Query structural sharing keeps `po`
     // referentially stable across refetches that return identical data, so in-progress edits survive them.
     useEffect(() => {
-        if (!open) return;
+        if (!open || locked) return;
         setSource(po);
         setState(amendStateFromDetail(po));
         setTermsTouched(false);
@@ -60,15 +60,18 @@ export function useAmendDrawerState({ open, po, rates, masters = NO_MASTERS }: {
     const beforeTotal = before.supplierPayable;
     const afterTotal = after.supplierPayable;
     useEffect(() => {
+        if (locked) return;
         setState((current) => ({
             ...current,
             terms: currencyChanged && !termsTouched
                 ? rescaleAmendTerms(initialTerms, beforeTotal, afterTotal)
                 : rebalanceAmendTerms(current.terms, afterTotal, current.expectedDeliveryDate || today()),
         }));
-    }, [afterTotal, beforeTotal, currencyChanged, initialTerms, termsTouched]);
+    }, [afterTotal, beforeTotal, currencyChanged, initialTerms, termsTouched, locked]);
 
-    const patch = (next: Partial<AmendState>) => setState((current) => ({ ...current, ...next }));
+    const patch = (next: Partial<AmendState>) => setState((current) => ({ ...current, ...next,
+        ...(next.poDate !== undefined && next.poDate !== current.storedPoDate && current.numberMode === "AUTOMATIC" ? { numberMode: "KEEP" as const } : {}),
+    }));
     const changeCurrency = (currency: SupplierCurrencyDTO) => {
         setTermsTouched(false);
         setState((current) => {
@@ -95,9 +98,14 @@ export function useAmendDrawerState({ open, po, rates, masters = NO_MASTERS }: {
         setState(amendStateFromDetail(fresh));
         setTermsTouched(false);
     };
+    const restore = (original: ResponsePurchaseOrderDTO, saved: AmendState) => {
+        setSource(original);
+        setState(saved);
+        setTermsTouched(true);
+    };
 
     return {
-        source, initial, state, patch, changeCurrency, updateTerms, reset,
+        source, initial, state, patch, changeCurrency, updateTerms, reset, restore,
         currencyChanged, rate, rateChanged, rateUnavailable, masterRate: masterRateFor(rates, state.currency), before, after, chargeRows,
         // A currency switch always changes the IDR total, even when the numeric total happens to match.
         // The server compares both totals; IDR rounds per part, so it can move while the PO-currency total does not.

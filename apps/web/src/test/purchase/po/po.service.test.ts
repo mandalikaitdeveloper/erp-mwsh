@@ -295,6 +295,7 @@ describe("purchasePoService", () => {
         await poService.amendPurchaseOrder("po-a", {
             expected_version: 2,
             reason: "Tambah",
+            idempotency_key: KEY,
         });
         expect(apiFetchMock).toHaveBeenCalledWith(
             "/purchase/po/po-a/amend",
@@ -307,6 +308,7 @@ describe("purchasePoService", () => {
         await poService.amendPurchaseOrder("po/a", {
             expected_version: 2,
             reason: "Tambah",
+            idempotency_key: KEY,
             expected_delivery_date: null,
             payment_terms: [],
         });
@@ -321,6 +323,7 @@ describe("purchasePoService", () => {
         const body: RequestPurchaseOrderAmendDTO = {
             expected_version: 4,
             reason: "Harga baru",
+            idempotency_key: KEY,
             items: [{ item_slug: "poi-1", unit_price: 1200 }],
             payment_terms: [{ slug: "pot-1", amount: 24200, due_date: "2026-12-01" }],
         };

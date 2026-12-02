@@ -99,18 +99,22 @@ describe("buildPurchaseOrderAmendPayload PO date and number", () => {
         expect(payload).toEqual({ expected_version: 4, reason: "PO Open Oktober", expected_delivery_date: "2026-11-05" });
         expect("po_date" in payload).toBe(false);
     });
-    it("sends the manual po_number with the changed date when the toggle is on", () => {
-        expect(buildDated({ poDate: "2026-10-15", manualPoNumber: "PO-202610-000050" })).toEqual({
-            expected_version: 4, reason: "PO Open Oktober", po_date: "2026-10-15", po_number: "PO-202610-000050",
+    it("sends the manual sequence with the changed date", () => {
+        expect(buildDated({ poDate: "2026-10-15", numberMode: "MANUAL", sequence: "050" })).toEqual({
+            expected_version: 4, reason: "PO Open Oktober", po_date: "2026-10-15", po_number_change: { mode: "MANUAL", sequence: "050" },
         });
     });
+    it("sends Format baru only when the date is unchanged", () => {
+        expect(buildDated({ numberMode: "AUTOMATIC" })).toMatchObject({ po_number_change: { mode: "AUTOMATIC" } });
+        expect(buildDated({ numberMode: "AUTOMATIC", poDate: "2026-10-15" })).toEqual({ expected_version: 4, reason: "PO Open Oktober", po_date: "2026-10-15" });
+    });
     it("omits po_number when the toggle is off, even when the date moved", () => {
-        const payload = buildDated({ poDate: "2026-10-15", manualPoNumber: null });
+        const payload = buildDated({ poDate: "2026-10-15", numberMode: "KEEP" });
         expect(payload).toEqual({ expected_version: 4, reason: "PO Open Oktober", po_date: "2026-10-15" });
         expect("po_number" in payload).toBe(false);
     });
-    it("omits po_number when the manual value equals the stored number", () => {
-        expect(() => buildDated({ manualPoNumber: "PO-202611-0007" })).toThrow("Tidak ada perubahan pada PO");
+    it("sends the manual sequence even when it may equal the current number", () => {
+        expect(buildDated({ numberMode: "MANUAL", sequence: "007" })).toMatchObject({ po_number_change: { mode: "MANUAL", sequence: "007" } });
     });
     it("sends neither po_date nor po_number when both are unchanged", () => {
         expect(() => buildDated({})).toThrow("Tidak ada perubahan pada PO");

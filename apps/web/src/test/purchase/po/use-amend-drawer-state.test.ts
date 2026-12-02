@@ -41,6 +41,18 @@ describe("useAmendDrawerState master sync (BR7, AC9)", () => {
 });
 
 describe("useAmendDrawerState", () => {
+    it("restores the submitted terms exactly while an attempt is locked", () => {
+        const { result } = renderHook(() => useAmendDrawerState({ open: true, po, rates, locked: true }));
+        const saved = { ...result.current.state, lines: result.current.state.lines.map((line) => ({ ...line, price: "2" })), terms: result.current.state.terms.map((term, index) => ({ ...term, amount: index === 0 ? 4 : 6 })) };
+        act(() => result.current.restore(po, saved));
+        expect(result.current.state.terms.map((term) => term.amount)).toEqual([4, 6]);
+    });
+    it("resets Format baru when the date changes (AC62)", () => {
+        const { result } = setup();
+        act(() => result.current.patch({ numberMode: "AUTOMATIC" }));
+        act(() => result.current.patch({ poDate: "2026-10-31" }));
+        expect(result.current.state.numberMode).toBe("KEEP");
+    });
     it("treats a currency change as a total change even when the numeric total is equal", () => {
         const { result } = setup();
         act(() => result.current.changeCurrency("USD"));
