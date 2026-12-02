@@ -42,3 +42,27 @@ it.each([
     render(<ReverseRejectDialog documentNumber="IRJ-1" version={3} outcome={outcome as unknown as ReturnType<typeof useActionReverseReject>} onClose={vi.fn()} onCheck={vi.fn()} />);
     expect(await screen.findByText(expected)).toBeTruthy();
 });
+
+it("resends the original body, key, and expected version after a lost answer", async () => {
+    const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+    const { Provider, createStore } = await import("jotai");
+    const { useActionReverseReject } = await import("@/features/warehouse/item-stock/reject/use.reject");
+    const service = await import("@/features/warehouse/item-stock/reject/reject.service");
+    const { ApiOutcomeUnknownError } = await import("@/lib/api");
+    const { ResponseItemStockRejectSchema } = await import("@erp/shared/warehouse/item-stock/reject/reject.schema");
+    const answer = ResponseItemStockRejectSchema.parse({ document: { slug: "reject-1", document_number: "IRJ-1", status: "POSTED", operation: "RECLASSIFY", version: 3, item: { id: "item-1", sku: "FG-1", name: "Item" }, location: { slug: "gudang", name: "Gudang" }, occurred_on: "2026-12-01", posted_at: "2026-12-02T01:00:00Z", qty: 4, reason: "Salah", notes: null, created_by: "Operator", balances: { good: { before: 10, after: 6 }, reject: { before: 0, after: 4 } }, reversal_of: null, reversed_by: null, attachments: [] }, replayed: true });
+    const reverse = vi.spyOn(service, "reverse").mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new Error("lost"))).mockResolvedValueOnce(answer);
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } });
+    function Harness() {
+        const outcome = useActionReverseReject("reject-1");
+        return <ReverseRejectDialog documentNumber="IRJ-1" version={3} outcome={outcome} onClose={vi.fn()} onCheck={vi.fn()} />;
+    }
+    render(<Provider store={createStore()}><QueryClientProvider client={client}><Harness /></QueryClientProvider></Provider>);
+    fireEvent.change(screen.getByLabelText(/Alasan/), { target: { value: "Salah" } });
+    fireEvent.click(screen.getByRole("button", { name: "Balik Dokumen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
+    await waitFor(() => expect(reverse).toHaveBeenCalledTimes(2));
+    expect(reverse.mock.calls[0][1]).toEqual(reverse.mock.calls[1][1]);
+    expect(reverse.mock.calls[0][1]).toMatchObject({ reason: "Salah", expected_version: 3, idempotency_key: expect.any(String) });
+    reverse.mockRestore();
+});

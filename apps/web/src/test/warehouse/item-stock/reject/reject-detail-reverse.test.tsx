@@ -23,3 +23,19 @@ it("shows the action only for an eligible document and permission", () => {
     view.rerender(<RejectDetailScreen slug="reject-1" />);
     expect(screen.queryByRole("button", { name: "Balik Dokumen" })).toBeNull();
 });
+
+it("keeps the uncertain notice above the facts after the dialog closes", async () => {
+    const { fireEvent, within } = await import("@testing-library/react");
+    const document = { slug: "reject-1", document_number: "IRJ-1", status: "POSTED", operation: "RECLASSIFY", version: 1, item: { sku: "FG-1", name: "Item" }, location: { name: "Gudang" }, occurred_on: "2026-12-01", posted_at: new Date(), qty: 4, created_by: "Operator", reason: "Rusak", notes: null, balances: { good: { before: 10, after: 6 }, reject: { before: 0, after: 4 } }, reversal_of: null, reversed_by: null, attachments: [] };
+    mocks.useRejectDetail.mockReturnValue({ data: { document }, refetch: vi.fn() });
+    mocks.useActionReverseReject.mockReturnValue({ status: "uncertain", isSaving: false, resending: false, canResend: true, attempt: { payload: { reason: "Salah", expected_version: 1 } }, firstSendFailure: null, postReplayRejection: null });
+    mocks.has.mockReturnValue(true);
+    render(<RejectDetailScreen slug="reject-1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Balik Dokumen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+    const confirmation = await screen.findByRole("dialog", { name: "Tutup tanpa memastikan status?" });
+    fireEvent.click(within(confirmation).getByRole("button", { name: "Tutup" }));
+    const notice = await screen.findByText("Pembalikan IRJ-1 belum dipastikan. Muat ulang halaman untuk memastikan.");
+    expect(notice.compareDocumentPosition(screen.getByText("Tanggal Kejadian")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Muat Ulang" })).toBeTruthy();
+});
