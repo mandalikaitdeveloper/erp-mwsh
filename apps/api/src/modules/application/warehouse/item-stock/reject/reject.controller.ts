@@ -45,9 +45,9 @@ export const createRejectHandler = async (c: Context) => {
     const { document, replayed } = await rejectService.create(body, actorOf(c));
     // An identical retry returns the first document without a second activity row (BR23).
     if (!replayed) {
-        // S26, L139: the reason is user text; the log line keeps none of its control characters.
+        // S26, L139: the reason, the SKU, and the Warehouse slug are user text; the log line keeps none of their control characters.
         await logActivity(c, "CREATE",
-            `Reject FG ${document.document_number} (${document.slug}) ${document.item.sku} @${document.location.slug}: ${document.qty} (${withoutControlChars(document.reason)})`);
+            `Reject FG ${document.document_number} (${document.slug}) ${withoutControlChars(document.item.sku)} @${withoutControlChars(document.location.slug)}: ${document.qty} (${withoutControlChars(document.reason)})`);
     }
     return sendSuccess(c, { document, replayed }, replayed ? 200 : 201);
 };

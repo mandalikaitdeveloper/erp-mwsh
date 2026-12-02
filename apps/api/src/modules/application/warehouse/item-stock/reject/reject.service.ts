@@ -71,24 +71,36 @@ function assertDateWindow(occurredOn: string, now: Date): void {
     }
 }
 
-// Read-only pre-check before a number is used (flow.md → Reject and reverse, check 4). It takes no lock and is advice only:
-// the posting checks again under its locks.
-async function precheck(body: RequestItemStockRejectDTO): Promise<void> {
-    const item = await prisma.item.findUnique({ where: { id: body.item_id }, select: { type: true, deleted_at: true } });
-    if (!item || item.deleted_at || item.type !== "FG") throw itemNotFound();
-    const warehouse = await prisma.warehouse.findUnique({
-        where: { slug: body.location_slug },
-        select: { id: true, stock_role: true, deleted_at: true },
-    });
-    if (!warehouse) throw locationNotFound();
-    if (warehouse.deleted_at || warehouse.stock_role !== "STANDARD") throw locationInvalid();
-    await assertItemStockCovers(prisma, [{
-        item_id: body.item_id,
-        item_type: "FG",
-        warehouse_id: warehouse.id,
-        stock_condition: "GOOD",
-        delta: -body.qty,
-    }]);
+// Read-only pre-check before a number is used (flow.md → Reject and reverse, check 4). It runs in one RepeatableRead snapshot
+// (L389) that starts with the replay: an identical request that committed after the first replay check answers its first
+// document (S11). The other checks are advice only: the posting checks again under its locks.
+async function precheck(
+    body: RequestItemStockRejectDTO,
+    scope: string,
+    key: string,
+    requestHash: string,
+): Promise<ResponseItemStockRejectDocumentDTO | null> {
+    return prisma.$transaction(async (tx): Promise<ResponseItemStockRejectDocumentDTO | null> => {
+        await beginItemStockRead(tx, "page");
+        const committed = await findRejectReplay(tx, scope, key, requestHash);
+        if (committed) return committed;
+        const item = await tx.item.findUnique({ where: { id: body.item_id }, select: { type: true, deleted_at: true } });
+        if (!item || item.deleted_at || item.type !== "FG") throw itemNotFound();
+        const warehouse = await tx.warehouse.findUnique({
+            where: { slug: body.location_slug },
+            select: { id: true, stock_role: true, deleted_at: true },
+        });
+        if (!warehouse) throw locationNotFound();
+        if (warehouse.deleted_at || warehouse.stock_role !== "STANDARD") throw locationInvalid();
+        await assertItemStockCovers(tx, [{
+            item_id: body.item_id,
+            item_type: "FG",
+            warehouse_id: warehouse.id,
+            stock_condition: "GOOD",
+            delta: -body.qty,
+        }]);
+        return null;
+    }, ITEM_STOCK_READ_TX);
 }
 
 // The month key of the document number: the Asia/Jakarta month, `YYYYMM` (flow.md → Document number, SOP 36).
@@ -104,7 +116,8 @@ export async function create(body: RequestItemStockRejectDTO, actor: RejectActor
     if (replay) return { document: replay, replayed: true };
 
     assertDateWindow(body.occurred_on, now);
-    await precheck(body);
+    const committed = await precheck(body, scope, key, requestHash);
+    if (committed) return { document: committed, replayed: true };
     // Allocated outside the posting transaction (SOP 36): a race inside the transaction leaves a gap, as in every stock document.
     const documentNumber = await nextStockDocumentNumber("IRJ", prisma, jakartaMonthKey(now));
 
@@ -186,9 +199,12 @@ export async function reverse(slug: string, body: RequestItemStockRejectReverseD
     if (replay) return { document: replay, replayed: true };
 
     // Read-only pre-check, no lock: advice only, so a refused request uses no number (flow.md → Document number).
-    // One RepeatableRead snapshot for its reads: a commit between them cannot split the answer (L389, README AB21).
-    await prisma.$transaction(async (tx) => {
+    // One RepeatableRead snapshot for its reads: a commit between them cannot split the answer (L389, README AB21). The snapshot
+    // starts with the replay, so an identical reverse that committed after the first replay check answers its first reversal (S11).
+    const committed = await prisma.$transaction(async (tx): Promise<ResponseItemStockRejectDocumentDTO | null> => {
         await beginItemStockRead(tx, "page");
+        const replayNow = await findRejectReplay(tx, scope, key, requestHash);
+        if (replayNow) return replayNow;
         const target = await tx.itemStockConditionDocument.findFirst({
             where: { slug, item_type: "FG" },
             include: {
@@ -208,7 +224,9 @@ export async function reverse(slug: string, body: RequestItemStockRejectReverseD
             stock_condition: "REJECT",
             delta: target.qty.negated(),
         }]);
+        return null;
     }, ITEM_STOCK_READ_TX);
+    if (committed) return { document: committed, replayed: true };
     // Allocated outside the posting transaction (SOP 36): the Jakarta month key, as in the reject create.
     const documentNumber = await nextStockDocumentNumber("IRR", prisma, jakartaMonthKey(now));
     const postingDay = jakartaToday(now);
@@ -347,6 +365,9 @@ export async function uploadAttachment(
     if (replay) return replay;
     // Checks before S3 (api.md → Attachments, advice): a refused file or a full document uses no object.
     const detected = assertDocumentFile(buffer, file.type, file.size);
+    // An identical upload that committed while the checks ran answers first (S11). Only then the cap pre-check counts the files.
+    const committed = await findRejectAttachmentReplay(prisma, document.id, key, requestHash);
+    if (committed) return committed;
     await assertRejectAttachmentCap(prisma, document.id);
 
     // S3 first, outside the document lock: the row never points to a missing object (N8).

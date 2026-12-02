@@ -1,4 +1,5 @@
 import type { ConditionDocumentOperation, ConditionDocumentStatus, Prisma } from "@prisma/client";
+import { escapeLike } from "../../../../../lib/sql-like.js";
 import type { QueryItemStockRejectDTO, ResponseItemStockRejectDocumentDTO, ResponseItemStockRejectListItemDTO } from "./reject.schema.js";
 
 // Read helpers of the FG reject (api.md → Response shapes; flow.md → Reads; S7b). The module client is passed in, so the
@@ -17,14 +18,16 @@ const REJECT_LIST_ORDER: Record<QueryItemStockRejectDTO["sortBy"], (order: "asc"
 // Riwayat Reject lists the FG documents. The search matches a part of the number, or the SKU or the name, ignoring case
 // (A28). It uses Prisma filters, so no raw SQL carries the text (D05).
 export function rejectListWhere(search: string | undefined): Prisma.ItemStockConditionDocumentWhereInput {
+    // Prisma does not escape `%` and `_` in `contains`, so the text is escaped here and matches literally (lib/sql-like.ts).
+    const term = search ? escapeLike(search) : undefined;
     return {
         item_type: "FG",
-        ...(search
+        ...(term
             ? {
                   OR: [
-                      { document_number: { contains: search, mode: "insensitive" } },
-                      { item: { sku: { contains: search, mode: "insensitive" } } },
-                      { item: { name: { contains: search, mode: "insensitive" } } },
+                      { document_number: { contains: term, mode: "insensitive" } },
+                      { item: { sku: { contains: term, mode: "insensitive" } } },
+                      { item: { name: { contains: term, mode: "insensitive" } } },
                   ],
               }
             : {}),
