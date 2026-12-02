@@ -3,7 +3,7 @@
 - Branch: `bugfix/stock-opname-csv`
 - Implementation: `2a37876f2`, `b8a65e7da`
 - Plan: [Stock Opname SKU CSV](../plans/2026-12-02-stock-opname-sku-csv.md)
-- Result: CODE review approved. Manual sign-off pending.
+- Result: CODE review approved. Local browser QA passed through preview. User sign-off pending.
 
 ## Black box
 
@@ -16,7 +16,16 @@
 | BB5 | AC5 | Preview a valid SKU with an unknown SKU. | Automated preview checks passed. Preview writes nothing. |
 | BB6 | AC6 | Preview the legacy header with the literal `ï»¿` prefix. | Automated parser regression passed. Local parsing of the production attachment read 451 rows. Three filled counts passed format checks. |
 
-Production browser verification is pending. The local browser did not have a valid session and document for the production CSV.
+### Local browser QA
+
+Luna tested commit `3c3dcc642` in Orca Browser with an isolated development database.
+FG and RM templates used `sku,counted_qty`. Preview returned HTTP 200 for both SKU files.
+Both legacy layouts with the literal BOM returned one valid row and zero rejected rows.
+An RM without a barcode stayed on the Stock Opname screen and accepted an unsaved manual count.
+The database showed zero saved counts after preview. Luna removed the test fixtures.
+
+Local evidence and screenshots are in `.design-board/qa/stock-opname-sku-csv/`.
+The browser run used local fixtures. The production attachment was verified separately by the local parser.
 
 ## White box
 
