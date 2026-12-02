@@ -78,7 +78,7 @@ Carry forward the approved parser fix from the [BOM plan](2026-12-02-stock-opnam
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
 |---|---|---|---|---|---|---|---|---|
 | T1 | be | BE | CSV | `count/count-csv.utils.ts`, `count-csv.test.ts` | `export-csv`, `import-pipeline`, `backend-testing` | S18, T03 | Test the two-column header, legacy headers, BOM variants, and formula escaping. Run RED first. | – |
-| T2 | be | BE | Service | `count/count.service.ts`, `count.service.test.ts`, `count.races.test.ts` if needed | `backend-endpoint`, `backend-testing`, `backend-security-review` | S05, S12, D09 | Test AC1–AC5 with isolated Postgres and Redis. Run the scoped Stock Opname suite and API typecheck. Record security evidence. | T1 |
+| T2 | be | BE | Service | `count/count.service.ts`, `count.service.test.ts`, `stock-opname.routes.test.ts` | `backend-endpoint`, `backend-testing`, `backend-security-review` | S05, S12, D09 | Verify download and re-import for FG and RM with isolated Postgres and Redis. Test AC1–AC5, then run the scoped Stock Opname suite and API typecheck. Record security evidence. | T1 |
 | T3 | qa | QA | Review and records | Stock Opname API docs and review evidence | `backend-code-review`, `backend-verify`, `module-documentation` | H06, S18 | Record CODE review and verification. Mark the API delta implemented after verification. | T2 |
 
 ## Execution Context
@@ -103,3 +103,4 @@ Carry forward the approved parser fix from the [BOM plan](2026-12-02-stock-opnam
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | Discovery | Ready | Codex | – | User approval | – | 2026-12-02 |
+| Review | DESIGN+PLAN | AGY Neon High | dd8bbdeed | AGY 1.5.22 read-only review | 3 | Timed out without a verdict. Both isolation probes passed. |
