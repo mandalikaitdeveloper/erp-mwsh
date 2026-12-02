@@ -191,6 +191,7 @@ T7 and T8 in one track, in order.
 - Main executor (contract; solo: also `be`): `claude:opus` (user, 2026-12-01)
 - Parallel executors: `be = claude:opus (Main executor, solo); fe = codex:gpt-6.1-terra, effort xhigh` (user, 2026-12-01)
 - Code reviewer: `agy:gemini-4-neon-xhigh`; fallback code reviewer: none (user, 2026-12-01)
+- Fallback code reviewer (user, 2026-12-02, after the agy quota stop): `fe` code → `claude:opus` in a new session; `be` code → `codex:gpt-6.2-sol` (high). Each differs from the family of the code it reviews
 - Review cap: 5 per stage
 - Finish: push + draft PR + CI check
 - GitHub tracking: `no`
@@ -261,3 +262,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | launch | review-CODE fe r2 | agy:gemini-4-neon-xhigh, 2 slices | `8847c3f03` | delta `b517039c6..8847c3f03`; dispatches `ctx_866ae13beea7` (findings FA, FD, FC-1, FC-7), `ctx_6dfe745c9b0b` (FB, FC-2 to FC-6, FC-8 to FC-10) | – | running; every delta file lies in one slice |
 | review-CODE be | r1 (B, C) | agy:gemini-4-neon-xhigh | `8878c33ba` | slices B and C of `950ab91f8..8878c33ba` | REVISE | B: 1 medium (BB-1 own current number counted as held, BR10), 2 low; C: 1 medium (BC-1 same-day timestamp renumbers, BR9 to BR12), 3 low; all accepted; `docs/reviews/2026-12-02-po-number-format-code-be-r1-{b,c}.md`; slice A still running |
 | incident | review-CODE fe r2 slice 2 | agy:gemini-4-neon-xhigh (dispatch `ctx_6dfe745c9b0b`) | `8847c3f03` | Orca escalation `msg_rest_20faa41725d33c57ffb7988c` | errored | "Individual quota reached", reset in about 1 h 42 min; no reply; the roster has no fallback code reviewer |
+| incident | review-CODE fe r2 slice 1 | agy:gemini-4-neon-xhigh (dispatch `ctx_866ae13beea7`) | `8847c3f03` | Orca escalation `msg_rest_73b9930d4ec37ce92e1b2467` | errored | same quota stop; both fe r2 dispatches stopped with `worker-stop` |
+| roster | fallback reviewer | user | – | AskUserQuestion, 2026-12-02 13:52 WIB | – | "Cadangan beda keluarga": fe code → `claude:opus` (new session), be code → `codex:gpt-6.2-sol` (high) |
+| launch | T9 fix batch | orchestrator | `8878c33ba` | CODE be r1 fixes BA-1, BB-1 to BB-3, BC-1 to BC-4; Orca dispatch `ctx_5c6c7e48c7c1` | – | running; BA-2 goes to T19 |
