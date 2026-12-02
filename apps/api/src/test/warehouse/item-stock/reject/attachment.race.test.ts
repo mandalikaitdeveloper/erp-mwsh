@@ -49,6 +49,31 @@ afterAll(async () => {
 });
 
 describe("reject attachment cap race (L381, AB23)", () => {
+    test("identical uploads replay under the document lock and delete the losing object", async () => {
+        const lock = await holdDocumentLock(documentId);
+        const body = { title: "Berkas sama", idempotency_key: randomUUID() };
+        const first = settle(uploadAttachment(documentSlug, body, attachmentFile("same.pdf", PDF_BYTES), REJECT_ACTOR));
+        const second = settle(uploadAttachment(documentSlug, body, attachmentFile("same.pdf", PDF_BYTES), REJECT_ACTOR));
+        try {
+            await waitUntilLockWaiters(2);
+        } finally {
+            lock.release();
+            await lock.done;
+        }
+        const outcomes = [await first, await second];
+        expect(outcomes.every((outcome) => outcome.ok)).toBe(true);
+        const values = outcomes.flatMap((outcome) => outcome.ok ? [outcome.value] : []);
+        expect(values.filter((value) => value.replayed)).toHaveLength(1);
+        expect(new Set(values.map((value) => value.attachment.slug)).size).toBe(1);
+        const rows = await attachmentsOf(documentId);
+        expect(rows).toHaveLength(30);
+        const winner = rows.find((row) => row.slug === values[0]!.attachment.slug)!;
+        expect(putSpy).toHaveBeenCalledTimes(2);
+        const loserKey = putSpy.mock.calls.map((call) => call[0]).find((key) => key !== winner.file_key);
+        if (!loserKey) throw new Error("Missing losing object key");
+        expect(deleteSpy).toHaveBeenCalledTimes(1);
+        expect(deleteSpy.mock.calls[0]![0]).toBe(loserKey);
+    });
     test("two uploads at 29 files with the document lock held: exactly one succeeds, the other deletes its object", async () => {
         const lock = await holdDocumentLock(documentId);
         const first = settle(uploadAttachment(documentSlug, { title: "Berkas A", idempotency_key: randomUUID() }, attachmentFile("a.pdf", PDF_BYTES), REJECT_ACTOR));

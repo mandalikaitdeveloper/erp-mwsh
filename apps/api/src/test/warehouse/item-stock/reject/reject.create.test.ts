@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { ResponseItemStockRejectDocumentSchema } from "@erp/shared/warehouse/item-stock/reject/reject.schema";
+import prisma from "../../../../config/prisma.js";
 import { create } from "../../../../modules/application/warehouse/item-stock/reject/reject.service.js";
 import {
     GFG_SLUG,
@@ -13,6 +14,7 @@ import {
     movementsOf,
     newRejectFixture,
     rejectBody,
+    sequenceNext,
     type RejectFixture,
 } from "./reject.fixture.js";
 
@@ -36,6 +38,29 @@ afterAll(async () => {
 });
 
 describe("reject create: posting (AC17, service part)", () => {
+    test("an unknown Warehouse returns STOCK_LOCATION_NOT_FOUND and uses no number", async () => {
+        const before = await sequenceNext("IRJ", "202612");
+        await expect(create(rejectBody(fixture, { location_slug: "irj-unknown" }), REJECT_ACTOR)).rejects.toMatchObject({
+            statusCode: 404, code: "STOCK_LOCATION_NOT_FOUND",
+        });
+        expect(await sequenceNext("IRJ", "202612")).toBe(before);
+        expect(await documentsOf(fixture.fgId)).toHaveLength(0);
+        expect(await balanceQty(fixture.fgId, GFG_SLUG, "GOOD")).toBe(10);
+        expect(await balanceQty(fixture.fgId, GFG_SLUG, "REJECT")).toBe(0);
+    });
+
+    test.each(["trashed", "unknown"] as const)("a %s FG item returns STOCK_ITEM_NOT_FOUND and uses no number", async (kind) => {
+        if (kind === "trashed") await prisma.item.update({ where: { id: fixture.fgId }, data: { deleted_at: new Date() } });
+        const before = await sequenceNext("IRJ", "202612");
+        const item_id = kind === "trashed" ? fixture.fgId : "00000000-0000-4000-8000-000000000000";
+        await expect(create(rejectBody(fixture, { item_id }), REJECT_ACTOR)).rejects.toMatchObject({
+            statusCode: 404, code: "STOCK_ITEM_NOT_FOUND",
+        });
+        expect(await sequenceNext("IRJ", "202612")).toBe(before);
+        expect(await documentsOf(fixture.fgId)).toHaveLength(0);
+        expect(await balanceQty(fixture.fgId, GFG_SLUG, "GOOD")).toBe(10);
+        expect(await balanceQty(fixture.fgId, GFG_SLUG, "REJECT")).toBe(0);
+    });
     test("AC17: rejecting 4 of GOOD 10 leaves GOOD 6 and REJECT 4 with one document", async () => {
         const result = await create(rejectBody(fixture), REJECT_ACTOR);
 

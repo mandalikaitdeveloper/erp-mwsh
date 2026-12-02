@@ -55,6 +55,12 @@ const logRows = (prefix: string, slug: string) =>
     prisma.loggingActivity.count({ where: { description: { startsWith: prefix, contains: slug } } });
 
 describe("POST /fg/reject (AC17, AC98, BR23)", () => {
+    test("404 STOCK_LOCATION_NOT_FOUND for an unknown Warehouse", async () => {
+        const res = await post(BASE, rejectBody(fixture, { location_slug: "irj-unknown" }), await tokenWith([REJECT]));
+        expect(res.status).toBe(404);
+        expect((await res.json()).code).toBe("STOCK_LOCATION_NOT_FOUND");
+        expect(await documentsOf(fixture.fgId)).toHaveLength(0);
+    });
     test("401 without a token and posts nothing", async () => {
         const res = await post(BASE, rejectBody(fixture));
 
