@@ -64,12 +64,12 @@ const canonical = (value: unknown): unknown => {
 
 /**
  * BR17 (api.md → Request): the change action key. The scope is the PO, the action `amend`, and the actor
- * (82 characters with UUID ids, data.md). The hash covers every other field of the body. Null without a key:
- * the key stays optional in the contract until T16 (L212, L246).
+ * (82 characters with UUID ids, data.md). The hash covers every other field of the body. The contract requires
+ * the key since po-number-format T16, so every amend has a replay key.
  */
-export const amendRequestKey = (poId: string, actor: RequestUser, body: RequestPurchaseOrderAmendDTO): DecisionRequestKey | null => {
+export const amendRequestKey = (poId: string, actor: RequestUser, body: RequestPurchaseOrderAmendDTO): DecisionRequestKey => {
     const { idempotency_key: key, ...request } = body;
-    return key === undefined ? null : { scope: `po:${poId}:amend:${actor.id}`, key, hash: hashRequest(canonical(request)) };
+    return { scope: `po:${poId}:amend:${actor.id}`, key, hash: hashRequest(canonical(request)) };
 };
 
 /**
