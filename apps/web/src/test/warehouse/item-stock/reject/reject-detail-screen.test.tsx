@@ -3,7 +3,15 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { RejectDetailScreen } from "@/features/warehouse/item-stock/reject/components/reject-detail-screen";
 
-const hooks = vi.hoisted(() => ({ useRejectDetail: vi.fn(), downloadRejectAttachment: vi.fn() }));
+const hooks = vi.hoisted(() => ({
+    useRejectDetail: vi.fn(),
+    downloadRejectAttachment: vi.fn(),
+    useActionReverseReject: vi.fn(() => ({
+        status: "idle", isSaving: false, resending: false, canResend: false,
+        submit: vi.fn(), resend: vi.fn(), error: null, attempt: null,
+        firstSendFailure: null, postReplayRejection: null, acknowledge: vi.fn(),
+    })),
+}));
 vi.mock("@/features/warehouse/item-stock/reject/use.reject", () => hooks);
 vi.mock("@tanstack/react-router", async (original) => ({ ...(await original<object>()), Link: (await import("../card/link-mock")).MockLink }));
 
