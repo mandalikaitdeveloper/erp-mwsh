@@ -2,7 +2,7 @@ Scope: apps/api (warehouse/stock-opname count template and preview)
 Skill: backend-security-review
 Findings: none
 Remediation: none needed
-Re-review: Pending committed-diff security scan.
+Re-review: `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` passed with `security-quality: PASS (9 changed files, 1 security scope(s))` at `b8a65e7da`; rerun after this evidence commit.
 Status: PASS
 
 ## Security Review — Stock Opname SKU CSV

@@ -126,3 +126,5 @@ The web client uploads the file and uses the current preview DTO. No web change 
 | Review | DESIGN+PLAN | AGY Neon High | dd8bbdeed | AGY 1.5.22 read-only review | 3 | Timed out without a verdict. Both isolation probes passed. |
 | Review | DESIGN+PLAN | Claude Sonnet Low | 31b56613e | Read-only review | 0 | Changes requested. Five medium and four low findings. See the [round one record](../reviews/2026-12-02-stock-opname-sku-design-plan-r1.md). |
 | Review | DESIGN+PLAN r2 | Claude Sonnet Low | 310373e5f | Read-only delta review | 0 | Approved. Five medium findings closed. Four low findings addressed in the docs. |
+| Build | T1 | codex:gpt-6-luna | 8163fcaeec67297d48400bbe7b1497a657523f6b → 2a37876f2 | CSV parser RED/GREEN; focused test and API typecheck | 0 | 10 parser tests pass; literal `ï»¿` normalized only in first header cell. |
+| Build | T2 | codex:gpt-6-luna | 2a37876f2 → b8a65e7da | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck`; `bun run --cwd apps/api test src/test/warehouse/stock-opname` | 0 | Typecheck passed; 186 tests / 591 expectations passed; security scan first pass recorded in evidence. |
