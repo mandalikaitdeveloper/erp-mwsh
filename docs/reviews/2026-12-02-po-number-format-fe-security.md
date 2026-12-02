@@ -3,16 +3,16 @@
 Skill: frontend-security-review
 Scope: apps/web
 Findings:
-1. **Verification blocked — `apps/web/src/test/purchase/po/components/po-actions.test.tsx`**: the affected UI suite reports seven failures. Five submit tests still expect the old two-argument service call or use plain errors without a server response body. Two unmount tests see an undefined exchange-rate mock response in `console.error`. These failures leave the affected UI gate open.
+1. **Verification blocked, resolved in `01c27a6c1`**: the full PO UI suite reported eleven failures from outdated outcome expectations and an undefined exchange-rate fixture. The FE gate also found three outdated service call expectations.
 
-Remediation: Pending. Update the submit tests to assert the identity guard and use server-shaped `ApiClientError` bodies. Give the exchange-rate mock a valid response and rerun the affected UI suite. Do not weaken the assertions. No fixes were made in this review launch.
+Remediation: Updated the affected tests to use server-shaped errors, the identity guard, the amend key, and confirmed-close and resend behavior. Supplied a valid exchange-rate fixture. Added a regression test that checks the saved body when the version changes during an uncertain attempt. Preserved the existing recovery and unmount assertions.
 
-Re-review: Not yet performed. The T11–T13 logic selection passed 189 tests. The affected UI selection failed with 7 failures and 177 passes. The web typecheck passed. The backend track and the post-merge replay-order audit remain pending.
-Status: REVISE
+Re-review: `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` exited 0, with 4,241 logic tests passed and two unrelated convention warnings. `bun run --cwd apps/web test:ui src/test/purchase/po` exited 0, with 707 tests passed. `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` exited 0, with no hits. `bun run check:parity` exited 0, with no errors or warnings. The backend track and post-merge replay-order audit remain pending.
+Status: PASS
 
 ## Security review
 
-No additional frontend security finding was identified in the reviewed diff. The verification failure above prevents a PASS.
+No additional frontend security finding was identified in the reviewed diff. The verification failure above is resolved.
 
 Entry points: PO detail → amend, approve, or submit dialog → `usePurchaseOrderCommand` → PO service → the corresponding planned backend route. The route permission keys match the existing amend, order, and approve route declarations. Confirm the built service order and category checks after the BE merge.
 
