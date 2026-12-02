@@ -256,10 +256,12 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
         let reject: ((error: Error) => void) | undefined;
         amendMock.mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; }));
         const original = numberedPo();
+        const changed = { ...original, version: 4 };
         function Harness() {
             const slot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
             const [shown, setShown] = useState(true);
-            return <><button type="button" onClick={() => setShown(!shown)}>Toggle test sheet</button>{shown && <AmendDrawer open onOpenChange={setShown} po={slot.attempt ? { ...original, version: 4 } : original} slot={slot} />}</>;
+            const [detail, setDetail] = useState(original);
+            return <><button type="button" onClick={() => { setDetail(changed); setShown(!shown); }}>Toggle test sheet</button>{shown && <AmendDrawer open onOpenChange={setShown} po={detail} slot={slot} />}</>;
         }
         render(<Harness />, { wrapper });
         fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Alasan asli" } });
@@ -271,6 +273,8 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
         fireEvent.click(screen.getByText("Toggle test sheet"));
         expect(await screen.findByText("Alasan ditolak")).toBeDefined();
         expect((screen.getByLabelText("Catatan perubahan") as HTMLTextAreaElement).value).toBe("Alasan asli");
+        expect(screen.getByRole("button", { name: "Tanggal PO" }).textContent).toContain("31 Oktober 2026");
+        expect(screen.getByText(/Versi 3/)).toBeDefined();
     });
 
     test("puts the section first in the sheet, before Detail perubahan", () => {
