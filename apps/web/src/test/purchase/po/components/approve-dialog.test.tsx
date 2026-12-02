@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import { currentUserAtom } from "@/features/auth/auth.store";
@@ -69,7 +69,8 @@ describe("ApproveDialog", () => {
         act(() => store.set(currentUserAtom, { ...user, id: "b" }));
         onlineManager.setOnline(true);
         await waitFor(() => expect(client.getMutationCache().getAll().at(-1)?.state.status).toBe("error"));
-        expect(await screen.findByText("Sesi berubah. Muat ulang halaman.")).toBeDefined();
+        expect(within(await screen.findByRole("alert")).getByText("Sesi berubah. Muat ulang halaman.")).toBeDefined();
+        expect(screen.queryByText("Status penyimpanan belum pasti")).toBeNull();
         expect(approveMock).not.toHaveBeenCalled();
     });
 

@@ -113,7 +113,8 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
         act(() => store.set(currentUserAtom, { ...user, id: "b" }));
         onlineManager.setOnline(true);
         await waitFor(() => expect(client.getMutationCache().getAll().at(-1)?.state.status).toBe("error"));
-        expect(await screen.findByText("Sesi berubah. Muat ulang halaman.")).toBeDefined();
+        expect(within(await screen.findByRole("alert")).getByText("Sesi berubah. Muat ulang halaman.")).toBeDefined();
+        expect(screen.queryByText("Status penyimpanan belum pasti")).toBeNull();
         expect(amendMock).not.toHaveBeenCalled();
     });
 
