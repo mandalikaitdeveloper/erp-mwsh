@@ -19,6 +19,7 @@ const uploadApp = (sizeErrorStatus?: 400 | 413) => {
 // ADR 0024 §5 (S7d opt-in): `excelCompat` accepts the Excel CSV type and refuses a renamed .xlsx. The default keeps the
 // old gate for the other eleven CSV imports (AC91, AC92).
 const XLSX_BYTES = [0x50, 0x4b, 0x03, 0x04];
+const OLE2_BYTES = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
 const XLSX_TEXT = "File Excel (.xlsx) tidak didukung. Simpan sebagai CSV.";
 
 const compatApp = (options?: { excelCompat?: boolean }) => {
@@ -48,6 +49,7 @@ const send = (app: Hono, content: BlobPart, type: string) => {
   return app.request("/", { method: "POST", body: data });
 };
 const zipFile = () => new Uint8Array([...XLSX_BYTES, 0x14, 0x00, 0x06, 0x00]);
+const ole2File = () => new Uint8Array([...OLE2_BYTES, 0x00, 0x00, 0x00, 0x00]);
 
 describe("GetUploadedFile excelCompat option (ADR 0024 §5; AC91, AC92)", () => {
   test("accepts application/vnd.ms-excel for a real CSV when excelCompat is true", async () => {
@@ -65,6 +67,22 @@ describe("GetUploadedFile excelCompat option (ADR 0024 §5; AC91, AC92)", () => 
       expect(await res.json()).toEqual({ code: "XLSX_NOT_SUPPORTED", message: XLSX_TEXT });
     },
   );
+
+  test.each(["application/vnd.ms-excel", "text/csv", "application/octet-stream"])(
+    "refuses the OLE2 bytes D0 CF 11 E0 A1 B1 1A E1 (legacy .xls) sent as %s with 400 XLSX_NOT_SUPPORTED when excelCompat is true",
+    async (type) => {
+      const res = await send(compatApp({ excelCompat: true }), ole2File(), type);
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ code: "XLSX_NOT_SUPPORTED", message: XLSX_TEXT });
+    },
+  );
+
+  test("a CSV that starts with a partial OLE2 signature passes the byte check", async () => {
+    const res = await send(compatApp({ excelCompat: true }), new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0x41, 0x0a]), "text/csv");
+
+    expect(res.status).toBe(200);
+  });
 
   test("still refuses a PDF type with the old message when excelCompat is true", async () => {
     const res = await send(compatApp({ excelCompat: true }), "%PDF-1.4", "application/pdf");
@@ -97,6 +115,12 @@ describe("GetUploadedFile excelCompat option (ADR 0024 §5; AC91, AC92)", () => 
 
   test("the default lets a ZIP file pass the gate, as before", async () => {
     const res = await send(compatApp(), zipFile(), "text/csv");
+
+    expect(res.status).toBe(200);
+  });
+
+  test("the default lets OLE2 bytes pass the gate, as before", async () => {
+    const res = await send(compatApp(), ole2File(), "text/csv");
 
     expect(res.status).toBe(200);
   });

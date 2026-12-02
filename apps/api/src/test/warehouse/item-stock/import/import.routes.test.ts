@@ -234,6 +234,25 @@ describe("preview: file checks (AC71, AB18)", () => {
         },
     );
 
+    // The OLE2 signature is D0 CF 11 E0 A1 B1 1A E1: every legacy .xls file starts with it.
+    test.each([
+        ["application/vnd.ms-excel", "stock.xls"],
+        ["text/csv", "stock.csv"],
+        ["application/octet-stream", "stock.bin"],
+    ])(
+        "AC91: a legacy .xls (OLE2) renamed to a CSV name and sent as %s answers 400 XLSX_NOT_SUPPORTED and stores no preview",
+        async (mime, name) => {
+            const ole2 = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0x00, 0x00, 0x00, 0x00]);
+
+            const res = await upload("fg", ole2, await writeToken(), { name, mime });
+
+            expect(res.status).toBe(400);
+            expect(await errorOf(res)).toMatchObject({ code: "XLSX_NOT_SUPPORTED", message: "File Excel (.xlsx) tidak didukung. Simpan sebagai CSV." });
+            expect(await redisClient.keys("item-stock-import:preview:*")).toEqual([]);
+            expect(await logCount()).toBe(0);
+        },
+    );
+
     test("AC91: a .pdf sent as application/pdf answers the old 400 'Format file tidak valid. Hanya .csv yang diterima'", async () => {
         const res = await upload("fg", "%PDF-1.4", await writeToken(), { name: "stock.pdf", mime: "application/pdf" });
 

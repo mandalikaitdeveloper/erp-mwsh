@@ -13,13 +13,15 @@ const ALLOWED_CSV_MIME = [
 
 // ADR 0024 §5. Excel on Windows can send a plain .csv as `application/vnd.ms-excel`.
 const EXCEL_CSV_MIME = "application/vnd.ms-excel";
-// The first bytes of a ZIP container: an .xlsx file renamed to .csv.
-const XLSX_SIGNATURE = [0x50, 0x4b, 0x03, 0x04];
+// ZIP local file header. Every .xlsx file starts with it.
+const XLSX_ZIP_SIGNATURE = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
+// OLE2 compound file header. Every legacy .xls file starts with it.
+const XLS_OLE2_SIGNATURE = Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
 
 export type GetUploadedFileOptions = {
     /**
      * Opt in to the upload gate of ADR 0024 §5: accept the type `application/vnd.ms-excel` and refuse a file that starts
-     * with the ZIP signature (400 `XLSX_NOT_SUPPORTED`) after the size check. The default is false: the other CSV
+     * with the ZIP (.xlsx) or OLE2 (.xls) signature (400 `XLSX_NOT_SUPPORTED`) after the size check. The default is false: the other CSV
      * imports keep the old gate.
      */
     excelCompat?: boolean;
@@ -54,11 +56,15 @@ export async function GetUploadedFile(
     if (file.size > MAX_FILE_BYTES) {
         throwSizeError("Ukuran file melebihi batas 10 MB");
     }
-    const buffer = Buffer.from(await file.arrayBuffer());
-    if (excelCompat && XLSX_SIGNATURE.every((byte, index) => buffer[index] === byte)) {
-        throw new BadRequestError("File Excel (.xlsx) tidak didukung. Simpan sebagai CSV.", "XLSX_NOT_SUPPORTED");
+    const bytes = Buffer.from(await file.arrayBuffer());
+    if (excelCompat) {
+        const isZip = bytes.subarray(0, XLSX_ZIP_SIGNATURE.length).equals(XLSX_ZIP_SIGNATURE);
+        const isOle2 = bytes.subarray(0, XLS_OLE2_SIGNATURE.length).equals(XLS_OLE2_SIGNATURE);
+        if (isZip || isOle2) {
+            throw new BadRequestError("File Excel (.xlsx) tidak didukung. Simpan sebagai CSV.", "XLSX_NOT_SUPPORTED");
+        }
     }
-    return buffer;
+    return bytes;
 }
 
 const ALLOWED_JSON_MIME = [
