@@ -433,3 +433,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L403 | 2026-12-02 | review | Give an Orca CODE reviewer only ADR sections and rule rows by grep; whole skill files exhaust its context. | codex, orca, reviewer, context, BLOCKED, verdict, slice, reading-list | active |
 | L404 | 2026-12-02 | security | Put bodyLimit on every route that calls GetUploadedFile; formData buffers the whole body before its size check. | bodyLimit, GetUploadedFile, formData, multipart, S06, chunked, upload, import | active |
 | L405 | 2026-12-02 | backend | Number import rows by the parser source line, never by the index of the filtered records. | row_number, source-row, skip_empty_lines, csv-parse, import, TrackCsvSourceRows | active |
+| L406 | 2026-12-02 | backend | Before changing a shared test helper contract, check every caller and preserve its existing semantics. | test helper, fixture, caller, contract, seedBulkFgItems, import worker | active |

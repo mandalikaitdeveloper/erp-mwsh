@@ -27,24 +27,27 @@ export async function seedWarehouse(prefix: string, suffix: string): Promise<str
     return newWarehouse({ slug: `${prefix}${suffix}`, name: `${prefix}${suffix} gudang`, types: ["FINISH_GOODS", "RAW_MATERIAL"] });
 }
 
-// Seed the exact live FG total, including existing rows and the template item used by the set-based insert.
-// Every generated row stays under `prefix`, so its caller can clean up only its own fixture.
-export async function seedBulkFgItems(prefix: string, tag: string, targetLiveCount: number): Promise<void> {
-    const existingCount = await prisma.item.count({ where: { type: "FG", deleted_at: null } });
-    const fixtureCount = targetLiveCount - existingCount;
-    if (fixtureCount < 1) throw new Error("Cannot seed the requested FG total from the existing live rows");
-
+// `count` extra live FG items in one set-based statement (S18, D09). The template item gives the category, unit,
+// and size. A test fixture may write the test database.
+export async function seedBulkFgItems(prefix: string, tag: string, count: number): Promise<void> {
     const template = `${prefix}tpl-${tag}`;
     await newItem("FG", template, `${prefix}Tpl ${tag}`);
-    const bulkCount = fixtureCount - 1;
-    if (bulkCount === 0) return;
+    if (count === 0) return;
     await prisma.$executeRaw`
         INSERT INTO items (id, sku, type, name, category_id, unit_id, status, size_id, gender, is_others, plan_purchase, version, created_at, updated_at)
         SELECT gen_random_uuid()::text, ${`${prefix}${tag}-`}::text || lpad(g::text, 6, '0'), 'FG'::"ItemType", ${`${prefix}${tag} `}::text || g::text,
                t.category_id, t.unit_id, 'ACTIVE'::"ItemStatus", t.size_id, t.gender, false, false, 1, now(), now()
-        FROM generate_series(1, ${bulkCount}::int) AS g
+        FROM generate_series(1, ${count}::int) AS g
         CROSS JOIN (SELECT category_id, unit_id, size_id, gender FROM items WHERE sku = ${template}) AS t`;
     await prisma.$executeRaw`ANALYZE items`;
+}
+
+// Add only enough fixture rows to reach the requested live FG total, including the template item.
+export async function seedBulkFgItemsToLiveTotal(prefix: string, tag: string, targetLiveCount: number): Promise<void> {
+    const existingCount = await prisma.item.count({ where: { type: "FG", deleted_at: null } });
+    const fixtureCount = targetLiveCount - existingCount;
+    if (fixtureCount < 1) throw new Error("Cannot seed the requested FG total from the existing live rows");
+    await seedBulkFgItems(prefix, tag, fixtureCount - 1);
 }
 
 // Stock of one item in one Warehouse through the ledger: GOOD 10 (an adjust), an IN 5 then an OUT 5 (a live row 0
