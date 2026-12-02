@@ -125,3 +125,35 @@ export async function postNovemberReject(fixture: RejectFixture, qty = 4): Promi
     });
     return { slug: result.document.slug, id: row.id };
 }
+
+// Holds the GOOD balance row of one item at one Warehouse until `release` runs. A posting that writes that row waits
+// behind it, so the posting time comes after the document time (A27). `done` settles when the holder transaction ends.
+export async function holdGoodBalance(itemId: string, warehouseId: string): Promise<{ release: () => void; done: Promise<void> }> {
+    let release: () => void = () => undefined;
+    const released = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    let locked: () => void = () => undefined;
+    const isLocked = new Promise<void>((resolve) => {
+        locked = resolve;
+    });
+    const done = prisma
+        .$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM item_stock_balances WHERE item_id = ${itemId} AND warehouse_id = ${warehouseId} AND stock_condition = 'GOOD'::"StockCondition" FOR UPDATE`;
+            locked();
+            await released;
+        })
+        .then(() => undefined);
+    await Promise.race([isLocked, done]);
+    return { release, done };
+}
+
+// Waits until one session waits on a lock. The test then knows that the posting is held behind the balance row.
+export async function waitUntilLockWaits(): Promise<void> {
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+        const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`SELECT COUNT(*)::int AS waiting FROM pg_stat_activity WHERE wait_event_type = 'Lock'`;
+        if (row && row.waiting > 0) return;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    throw new Error("Posting tidak menunggu kunci");
+}

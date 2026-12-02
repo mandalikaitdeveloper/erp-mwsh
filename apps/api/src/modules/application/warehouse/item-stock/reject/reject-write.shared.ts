@@ -1,5 +1,5 @@
-import type { Prisma } from "@prisma/client";
 import type { RequestItemStockRejectDTO, RequestItemStockRejectReverseDTO, ResponseItemStockRejectDocumentDTO } from "./reject.schema.js";
+import { readRejectDocument, type RejectReadClient } from "./reject-read.shared.js";
 import { BadRequestError, ConflictError } from "../../../../../lib/errors.js";
 import { hashRequest } from "../../../../../lib/idempotency.js";
 
@@ -7,9 +7,6 @@ import { hashRequest } from "../../../../../lib/idempotency.js";
 // passed in, so the service stays the only file that imports config/prisma.
 
 export type RejectActor = { id: string; email: string };
-
-// Reads the document with its movements in the caller's client (a snapshot when the caller opens one).
-export type RejectReadClient = Pick<Prisma.TransactionClient, "itemStockConditionDocument" | "itemStockMovement">;
 
 // Idempotency scope per actor (api.md → Behavior rules): the same key from another actor is a new request.
 export const rejectCreateScope = (actorId: string): string => `ITEM_STOCK_REJECT:${actorId}`;
@@ -58,56 +55,4 @@ export async function findRejectReplay(
         throw new ConflictError("Kunci idempotensi sudah dipakai untuk permintaan lain", "IDEMPOTENCY_CONFLICT");
     }
     return readRejectDocument(client, row.id);
-}
-
-// The document of the response (api.md → Response shapes). The balances are the GOOD and REJECT movements of the document.
-// `posted_at` is the earliest movement time (A27); the date `occurred_on` is a plain calendar date.
-export async function readRejectDocument(client: RejectReadClient, documentId: string): Promise<ResponseItemStockRejectDocumentDTO> {
-    const row = await client.itemStockConditionDocument.findUniqueOrThrow({
-        where: { id: documentId },
-        include: {
-            item: { select: { id: true, sku: true, name: true } },
-            warehouse: { select: { slug: true, name: true } },
-            reversal_of: { select: { slug: true, document_number: true } },
-            reversed_by: { select: { slug: true, document_number: true } },
-            attachments: { orderBy: { created_at: "asc" } },
-        },
-    });
-    const movements = await client.itemStockMovement.findMany({
-        where: { condition_document_id: documentId },
-        select: { stock_condition: true, qty_before: true, qty_after: true, created_at: true },
-        orderBy: { id: "asc" },
-    });
-    const good = movements.find((movement) => movement.stock_condition === "GOOD")!;
-    const reject = movements.find((movement) => movement.stock_condition === "REJECT")!;
-    const postedAt = new Date(Math.min(...movements.map((movement) => movement.created_at.getTime())));
-
-    return {
-        slug: row.slug,
-        document_number: row.document_number,
-        status: row.status,
-        operation: row.operation,
-        version: row.version,
-        item: { id: row.item.id, sku: row.item.sku, name: row.item.name },
-        location: { slug: row.warehouse.slug, name: row.warehouse.name },
-        occurred_on: row.occurred_on.toISOString().slice(0, 10),
-        qty: Number(row.qty),
-        reason: row.reason,
-        notes: row.notes,
-        created_by: row.created_by,
-        posted_at: postedAt,
-        balances: {
-            good: { before: Number(good.qty_before), after: Number(good.qty_after) },
-            reject: { before: Number(reject.qty_before), after: Number(reject.qty_after) },
-        },
-        reversal_of: row.reversal_of,
-        reversed_by: row.reversed_by,
-        attachments: row.attachments.map((attachment) => ({
-            slug: attachment.slug,
-            title: attachment.title,
-            original_name: attachment.original_name,
-            mime_type: attachment.mime_type as ResponseItemStockRejectDocumentDTO["attachments"][number]["mime_type"],
-            size_bytes: attachment.size_bytes,
-        })),
-    };
 }

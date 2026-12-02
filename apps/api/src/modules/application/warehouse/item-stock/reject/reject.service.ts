@@ -7,12 +7,19 @@ import { assertItemStockCovers, lockItemStockItems, lockItemStockWarehouse, post
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
 import { jakartaToday } from "../../../../../lib/outlet-safety-stock.js";
 import { nextStockDocumentNumber } from "../../../../../lib/stock-document-number.js";
-import { beginItemStockRead } from "../stock/stock-read.shared.js";
-import type { RequestItemStockRejectDTO, RequestItemStockRejectReverseDTO, ResponseItemStockRejectDocumentDTO } from "./reject.schema.js";
+import { beginItemStockRead, ITEM_STOCK_READ_TX, type ItemStockSnapshotClient } from "../stock/stock-read.shared.js";
+import { GetPagination } from "../../../../../lib/utils/pagination.js";
+import type {
+    QueryItemStockRejectDTO,
+    RequestItemStockRejectDTO,
+    RequestItemStockRejectReverseDTO,
+    ResponseItemStockRejectDocumentDTO,
+    ResponseItemStockRejectListDTO,
+} from "./reject.schema.js";
+import { readRejectDocument, rejectListItemOf, rejectListOrderBy, rejectListSelect, rejectListWhere } from "./reject-read.shared.js";
 import {
     assertReversible,
     findRejectReplay,
-    readRejectDocument,
     rejectCreateRequestHash,
     rejectCreateScope,
     rejectReverseRequestHash,
@@ -263,4 +270,33 @@ async function resolveConcurrent(err: unknown, scope: string, key: string, reque
         throw new ConflictError("Posting stok bentrok, coba lagi", "STOCK_POSTING_CONFLICT");
     }
     throw err;
+}
+
+// Riwayat Reject (api.md → Response shapes; flow.md → Reads; README AC56, A27–A29, S7b-8). The list and the page run in one
+// read-only RepeatableRead snapshot (L389, ITEM_STOCK_READ_TX). The list counts and pages in the same snapshot.
+export async function list(query: QueryItemStockRejectDTO, db: ItemStockSnapshotClient = prisma): Promise<ResponseItemStockRejectListDTO> {
+    const where = rejectListWhere(query.search);
+    const { skip, take } = GetPagination(query.page, query.take);
+    return db.$transaction(async (tx) => {
+        await beginItemStockRead(tx, "page");
+        const total = await tx.itemStockConditionDocument.count({ where });
+        const rows = await tx.itemStockConditionDocument.findMany({
+            where,
+            select: rejectListSelect,
+            orderBy: rejectListOrderBy(query.sortBy, query.sortOrder),
+            skip,
+            take,
+        });
+        return { items: rows.map(rejectListItemOf), total, page: query.page, take };
+    }, ITEM_STOCK_READ_TX);
+}
+
+// One FG reject document by its slug. The check of the item type keeps other documents out of the page (api.md → Behavior rules).
+export async function detail(slug: string, db: ItemStockSnapshotClient = prisma): Promise<ResponseItemStockRejectDocumentDTO> {
+    return db.$transaction(async (tx) => {
+        await beginItemStockRead(tx, "page");
+        const found = await tx.itemStockConditionDocument.findFirst({ where: { slug, item_type: "FG" }, select: { id: true } });
+        if (!found) throw documentNotFound();
+        return readRejectDocument(tx, found.id);
+    }, ITEM_STOCK_READ_TX);
 }
