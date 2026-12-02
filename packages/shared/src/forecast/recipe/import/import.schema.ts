@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { csvNumberMessage, parseCsvNumber } from "../../../lib/csv-number.js";
 import { RequestFGRecipeSchema } from "../recipe.schema.js";
 
 export const RECIPE_CSV_TEXT_MARKER = "'ERP-TEXT:";
@@ -38,10 +39,18 @@ export const RecipeImportStateSchema = z.enum(["queued", "active", "completed", 
 export type RecipeImportStateDTO = z.infer<typeof RecipeImportStateSchema>;
 
 const csvText = z.string().transform(decodeRecipeCsvText).pipe(z.string().trim());
-const quantity = z.string().trim()
-  .regex(/^\d+(?:\.\d{1,6})?$/, "Kuantitas harus berupa angka dengan maksimal 6 desimal")
-  .transform(Number)
-  .pipe(RequestFGRecipeSchema.shape.items.element.shape.quantity);
+const quantity = z.string().transform((text, ctx) => {
+  const parsed = parseCsvNumber(text);
+  if (!parsed.ok) {
+    ctx.addIssue({ code: "custom", message: csvNumberMessage(text, parsed.reason) });
+    return z.NEVER;
+  }
+  if (parsed.value === undefined) {
+    ctx.addIssue({ code: "custom", message: "Kuantitas wajib diisi" });
+    return z.NEVER;
+  }
+  return parsed.value;
+}).pipe(RequestFGRecipeSchema.shape.items.element.shape.quantity);
 
 export const FGRecipeImportRowSchema = z.object({
   "FG CODE": csvText.pipe(z.string().min(1).max(255)),

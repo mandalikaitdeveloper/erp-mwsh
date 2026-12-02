@@ -1,4 +1,4 @@
-# L371 — Ask what an unexplained stored form means before a default
+# L375 — Ask what an unexplained stored form means before a default
 
 Date: 2026-12-01 · Area: process · Source: user · Status: active
 Keywords: discovery, legacy, prefix, default, guessing, question, format, feature-discovery

@@ -1,3 +1,4 @@
+import { CsvRulesAlert } from "@/components/import/csv-rules-alert";
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, FileSpreadsheet, Loader2, Upload } from "lucide-react";
 import {
@@ -113,6 +114,7 @@ export function StockOpnameUploadDialog({ slug, open, onOpenChange, onApplied }:
 
                 <div className="flex flex-col gap-4">
                     <div className="flex flex-wrap items-center gap-3 rounded-md border border-border bg-muted/50 p-3">
+                        <CsvRulesAlert />
                         <input
                             ref={fileInputRef}
                             type="file"

@@ -84,6 +84,11 @@ describe("IssuanceImport", () => {
         });
     });
 
+    test("shows CSV rules before file selection", () => {
+        render(<IssuanceImport />);
+        expect(getComputedStyle(screen.getByText("Aturan file CSV")).visibility).toBe("visible");
+    });
+
     test("exposes an accessible CSV input", () => {
         render(<IssuanceImport />);
 
@@ -106,7 +111,7 @@ describe("IssuanceImport", () => {
         });
 
         expect(mutate).not.toHaveBeenCalled();
-        expect(screen.getByRole("alert").textContent).toContain("Unggah file CSV");
+        expect(screen.getAllByRole("alert").at(-1)?.textContent).toContain("Unggah file CSV");
     });
 
     test("rejects a file larger than 10 MB without requesting preview", () => {
@@ -126,7 +131,7 @@ describe("IssuanceImport", () => {
         });
 
         expect(mutate).not.toHaveBeenCalled();
-        expect(screen.getByRole("alert").textContent).toContain("Ukuran file melebihi batas 10 MB");
+        expect(screen.getAllByRole("alert").at(-1)?.textContent).toContain("Ukuran file melebihi batas 10 MB");
     });
 
     test("ignores dropped files while preview upload is pending", () => {
@@ -158,7 +163,7 @@ describe("IssuanceImport", () => {
 
         render(<IssuanceImport />);
 
-        expect(screen.getByRole("alert").textContent).toContain("Format CSV tidak valid");
+        expect(screen.getAllByRole("alert").at(-1)?.textContent).toContain("Format CSV tidak valid");
         expect(screen.getByLabelText("File CSV Pengeluaran FG")).toBeTruthy();
     });
 

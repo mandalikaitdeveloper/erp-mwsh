@@ -1,4 +1,4 @@
-# L377 — The full API suite needs a Redis on 6379
+# L381 — The full API suite needs a Redis on 6379
 
 Retired: 2026-12-02. Duplicate of L367 (same rule, added on main the day before); merged at the main merge of po-number-format.
 

@@ -9,7 +9,13 @@ const ALLOWED_CSV_MIME = [
     "application/csv",
     "text/plain",
     "application/octet-stream", // some OS/browsers send this for .csv
+    "application/vnd.ms-excel", // Windows browsers send this for .csv
 ];
+
+// ZIP local file header. Every .xlsx file starts with it.
+const XLSX_ZIP_SIGNATURE = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
+// OLE2 compound file header. Every legacy .xls file starts with it.
+const XLS_OLE2_SIGNATURE = Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
 
 export async function GetUploadedFile(c: Context, sizeErrorStatus: 400 | 413 = 400): Promise<Buffer> {
     const throwSizeError = (message: string): never => {
@@ -35,7 +41,13 @@ export async function GetUploadedFile(c: Context, sizeErrorStatus: 400 | 413 = 4
     if (file.size > MAX_FILE_BYTES) {
         throwSizeError("Ukuran file melebihi batas 10 MB");
     }
-    return Buffer.from(await file.arrayBuffer());
+    const bytes = Buffer.from(await file.arrayBuffer());
+    const isZip = bytes.subarray(0, XLSX_ZIP_SIGNATURE.length).equals(XLSX_ZIP_SIGNATURE);
+    const isOle2 = bytes.subarray(0, XLS_OLE2_SIGNATURE.length).equals(XLS_OLE2_SIGNATURE);
+    if (isZip || isOle2) {
+        throw new BadRequestError("File Excel (.xlsx) tidak didukung. Simpan sebagai CSV.", "XLSX_NOT_SUPPORTED");
+    }
+    return bytes;
 }
 
 const ALLOWED_JSON_MIME = [

@@ -44,6 +44,59 @@ describe("recipe import contract", () => {
     }
   });
 
+  describe("QUANTITY number cell", () => {
+    const row = (quantity: string) => FGRecipeImportRowSchema.safeParse({
+      "FG CODE": "FG-A", DESCRIPTION: "", "RM BARCODE": "001", QUANTITY: quantity, "USE SIZE CALC": "FALSE",
+    });
+    const messages = (quantity: string): string[] => {
+      const result = row(quantity);
+      return result.success ? [] : result.error.issues.map((issue) => issue.message);
+    };
+
+    test("0,125 reads as 0.125 (AC14)", () => {
+      const result = row("0,125");
+      expect(result.success && result.data.QUANTITY).toBe(0.125);
+    });
+
+    test("1,5 and 1.5 read as 1.5 (BR4)", () => {
+      for (const quantity of ["1,5", "1.5", " 1,5 "]) {
+        const result = row(quantity);
+        expect(result.success && result.data.QUANTITY).toBe(1.5);
+      }
+    });
+
+    test("1,500 is ambiguous and names both readings (BR8)", () => {
+      expect(messages("1,500")).toEqual(["Angka '1,500' ambigu. Tulis 1500 atau 1,5."]);
+    });
+
+    test("1.500,25 is refused with a message that states BR4 (BR5)", () => {
+      expect(messages("1.500,25")).toEqual([
+        "Angka '1.500,25' tidak valid. Pakai koma atau titik untuk desimal, tanpa pemisah ribuan (contoh: 10000 atau 1,5).",
+      ]);
+    });
+
+    test("400 digits is refused because the value is not finite", () => {
+      const cell = "9".repeat(400);
+      expect(messages(cell)).toEqual([
+        `Angka '${cell}' tidak valid. Pakai koma atau titik untuk desimal, tanpa pemisah ribuan (contoh: 10000 atau 1,5).`,
+      ]);
+    });
+
+    test("an empty QUANTITY is refused", () => {
+      expect(row("").success).toBe(false);
+      expect(row("  ").success).toBe(false);
+    });
+
+    test("more than 6 decimals is refused", () => {
+      expect(row("0,1234567").success).toBe(false);
+    });
+
+    test("keeps the range check", () => {
+      expect(row("0").success).toBe(false);
+      expect(row("1000000000000").success).toBe(false);
+    });
+  });
+
   test("declares exact round-trip headers", () => {
     expect(Object.values(FG_RECIPE_IMPORT_HEADERS)).toEqual([
       "FG CODE", "FG NAME", "FG UNIT", "DESCRIPTION", "RM BARCODE", "RM NAME", "RM UNIT", "QUANTITY", "USE SIZE CALC",
