@@ -262,7 +262,9 @@ describe("Migration: item stock, the own-tables rule (BR21, AC59)", () => {
        FROM pg_constraint
        WHERE contype = 'f' AND conrelid IN ('item_stock_balances'::regclass, 'item_stock_movements'::regclass)
        ORDER BY 1`);
-    expect(rows.rows.map((r) => r.referenced)).toEqual(["item_stock_condition_documents", "items", "warehouses"]);
+    // Sort in JavaScript (code unit order): the SQL order depends on the database locale. glibc en_US ignores "_", so
+    // "items" sorts before "item_stock_condition_documents" in CI, and macOS sorts it after.
+    expect(rows.rows.map((r) => r.referenced).sort()).toEqual(["item_stock_condition_documents", "items", "warehouses"]);
   });
 });
 
