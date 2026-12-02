@@ -44,6 +44,6 @@ Checked, no issue:
 - API9 Inventory: n/a: no endpoint change.
 - API10 Third-party APIs: n/a.
 
-Re-review: PENDING
+Re-review: `bun run check:security -- --base 5ce609929 --head HEAD` → security-quality: PASS (21 changed files, 1 security scope(s))
 
 Status: PASS
