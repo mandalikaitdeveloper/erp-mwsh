@@ -4,7 +4,7 @@ Skill: frontend-security-review
 Scope: apps/web/src/features/warehouse/item-stock, apps/web/src/app/(application)/warehouse/item-stock, apps/web/src/components/import/csv-rules-alert.tsx; diff e29d616db..2a6f84f2f and T32 325d9839f..HEAD
 Findings: none.
 Remediation: not needed.
-Re-review: Reviewed the changed routes, components, hooks, services, shared authentication, and documented API contract. UI tests: 5 files and 39 tests passed; exit 0. Typecheck: exit 0. The orchestrator runs the committed-ref security scan after integration.
+Re-review: Reviewed the changed routes, components, hooks, services, shared authentication, documented API contract, and T32 delta. At commit 8a61671fb, UI tests passed (67 tests); web gate and typecheck exited 0. The orchestrator runs the committed-ref security scan after integration.
 
 The FG and RM routes require their respective write keys. Both list entry points check the same keys. The existing sidebar entries require the corresponding read keys. There is no separate import sidebar entry. The documented five import endpoints require the corresponding write key. The backend import routes are absent in this worktree; verify their permissions, ownership, file limits, and idempotency after merge.
 
