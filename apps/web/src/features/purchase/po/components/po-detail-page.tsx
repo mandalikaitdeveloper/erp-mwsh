@@ -97,7 +97,9 @@ export function PurchaseOrderDetailPage() {
             <div className="flex w-full flex-col gap-5">
                 {savedRefreshFailed && <MutationOutcomeNotice title="PO tersimpan. Data terbaru gagal dimuat." actionLabel="Muat Ulang" disabled={isFetching} onAction={() => void retrySaved()} />}
                 {current && editor === null && <MutationOutcomeNotice title={attemptTitle(current.phase)} actionLabel="Buka Form" disabled={!has(poPermission(data.category, current.target.kind === "submit" ? "order" : current.target.kind))} onAction={() => setEditor(current.target.kind)} />}
-                <PurchaseOrderDetail po={data} slot={slot} editor={editor} onEditorChange={setEditor} onRefreshResult={(fresh) => {
+                <PurchaseOrderDetail po={data} slot={slot} editor={editor} onEditorChange={(next, closing) => {
+                    if (currentIdentity.current === identity) setEditor((previous) => next === null && closing !== undefined && previous !== closing ? previous : next);
+                }} onRefreshResult={(fresh) => {
                     if (currentIdentity.current === identity) setSavedRefreshIdentity((previous) => fresh ? (previous === identity ? null : previous) : identity);
                 }} />
             </div>

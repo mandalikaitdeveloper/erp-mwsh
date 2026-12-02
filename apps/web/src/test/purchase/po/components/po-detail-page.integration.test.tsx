@@ -94,3 +94,22 @@ test("an earlier allowed access check does not mark a later denial as checked", 
     expect(await screen.findByRole("button", { name: "Periksa Akses" })).toBeDefined();
     expect(screen.queryByText("Akses Anda berubah. Muat ulang halaman untuk melihat PO ini.")).toBeNull();
 });
+
+test("a late save of another PO cannot close the current PO editor", async () => {
+    let finishOld: ((value: typeof po) => void) | undefined;
+    amend.mockImplementationOnce(() => new Promise((resolve) => { finishOld = resolve; }));
+    const nextPo = { ...po, slug: "po-other" };
+    detail.mockImplementation(async (slug: string) => slug === "po-other" ? nextPo : po);
+    const { router } = renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Ubah PO" }));
+    fireEvent.change(await screen.findByLabelText("Catatan perubahan"), { target: { value: "Ubah harga" } });
+    fireEvent.change(screen.getByLabelText(/^Harga baru /), { target: { value: "6" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+    await waitFor(() => expect(amend).toHaveBeenCalledTimes(1));
+    act(() => { router.history.push("/purchase/po/po-other/"); });
+    await waitFor(() => expect(detail).toHaveBeenCalledWith("po-other"));
+    fireEvent.click(await screen.findByRole("button", { name: "Ubah PO" }));
+    expect(await screen.findByLabelText("Catatan perubahan")).toBeDefined();
+    await act(async () => { finishOld?.(po); });
+    expect(screen.getByLabelText("Catatan perubahan")).toBeDefined();
+});
