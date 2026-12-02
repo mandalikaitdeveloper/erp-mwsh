@@ -10,8 +10,8 @@ import { createDraft } from "../../../../modules/application/purchase/po/po.serv
 import type { RequestUser } from "../../../../types/index.js";
 
 // po-number-format T8: PATCH /:slug/amend with the number change (api.md → Request, Error cases). 401,
-// 403, AB5 (S05), AC23, AC26, AC29–AC35, AC41–AC43, AC50, AC53, AC56, AB4, the interim root po_number
-// refusal (N4), and the stale race. The clock is fixed to December 2026 (plan N5).
+// 403, AB5 (S05), AC23, AC26, AC29–AC35, AC41–AC43, AC50, AC53, AC56, AB4, the route refusal of a root
+// po_number and of a missing idempotency key (T16), and the stale race. The clock is fixed to December 2026 (plan N5).
 
 const RUN = Date.now().toString(36).slice(-6);
 const PREFIX = `anr-${RUN}-`;
@@ -163,8 +163,9 @@ describe("PATCH /:slug/amend — auth and scope", () => {
     });
 });
 
-describe("PATCH /:slug/amend — request validation (AC29, AC30, N4)", () => {
-    test("AC29, AB7, N4: a root po_number is 400 on po_number, alone or with another field, and nothing is saved", async () => {
+describe("PATCH /:slug/amend — request validation (AC29, AC30, T16)", () => {
+    // T16 (S10, L216): the route schema answers a root po_number as an unknown field, before the service.
+    test("AC29, AB7: a root po_number is 400 from the route, alone or with another field, and nothing is saved", async () => {
         const po = await numberedPo("IMPORT", "POI20261203001", "2026-12-03");
         const importAmend = await staff(["purchase:po:import:amend", "purchase:po:import:read"], AMENDER);
 
@@ -174,11 +175,28 @@ describe("PATCH /:slug/amend — request validation (AC29, AC30, N4)", () => {
             expect(res.status).toBe(400);
             const body = await errorOf(res);
             expect(body.code).toBe("VALIDATION_ERROR");
-            expect(body.details?.[0]?.path).toEqual(["po_number"]);
+            expect(body.details).toContainEqual(expect.objectContaining({ code: "unrecognized_keys", keys: ["po_number"], path: [] }));
         }
         const stored = await storedOf(po.slug);
         expect([stored.po_number, stored.version, stored.expected_delivery_date]).toEqual(["POI20261203001", po.version, null]);
         expect(await prisma.loggingActivity.count({ where: { email: AMENDER } })).toBe(0);
+    });
+
+    // T16 (BR17, S11, L121): every amend carries one idempotency key; without it the route answers 400.
+    test("BR17: an amend without idempotency_key is 400 on idempotency_key and nothing is saved", async () => {
+        const po = await numberedPo("IMPORT", "POI20261203001", "2026-12-03");
+        const importAmend = await staff(["purchase:po:import:amend", "purchase:po:import:read"], AMENDER);
+
+        const res = await amendRequest(importAmend, po.slug, { expected_version: po.version, reason: "Tanpa kunci", expected_delivery_date: "2026-12-20" });
+
+        expect(res.status).toBe(400);
+        const body = await errorOf(res);
+        expect(body.code).toBe("VALIDATION_ERROR");
+        expect(body.details).toEqual([expect.objectContaining({ path: ["idempotency_key"] })]);
+        const stored = await storedOf(po.slug);
+        expect([stored.po_number, stored.version, stored.expected_delivery_date]).toEqual(["POI20261203001", po.version, null]);
+        expect(await prisma.loggingActivity.count({ where: { email: AMENDER } })).toBe(0);
+        expect(await prisma.purchaseOrderDecisionRequest.count({ where: { idempotency_scope: { startsWith: `po:${po.id}:amend:` } } })).toBe(0);
     });
 
     test("AC29: a MANUAL sequence 000, 0050, or 05 is 400 on po_number_change.sequence", async () => {
@@ -419,7 +437,7 @@ describe("PATCH /:slug/amend — error bodies of the number codes (E04)", () => 
     const LEAK = /purchase_order|constraint|trigger|series_guard|SELECT |INSERT |UPDATE |stack|Prisma|P20\d\d|23505|\bat \S+ \(/;
     const envelopeKeys = (body: Record<string, unknown>) => Object.keys(body).sort();
 
-    test("409 TAKEN, 409 EXHAUSTED, 409 PREFIX_NOT_SET, and the N4 400 render only the fixed envelope", async () => {
+    test("409 TAKEN, 409 EXHAUSTED, 409 PREFIX_NOT_SET, and the root po_number 400 render only the fixed envelope", async () => {
         await numberedPo("IMPORT", "POI20261203002", "2026-12-03");
         const taken = await numberedPo("IMPORT", "POI20261203001", "2026-12-03");
         await holdRetired((await numberedPo("LOCAL", null, "2026-12-01")).id, values(1, 999).map((value) => `POL20261201${value}`));

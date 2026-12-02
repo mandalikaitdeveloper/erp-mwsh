@@ -81,8 +81,8 @@ async function ordered(opts: { terms?: Array<{ percent_of_total: number; due_dat
     return { slug: draft.slug, version: approved.version, items, terms };
 }
 
-// po-number-format N6 (BR17): every amend call sends an idempotency key.
-const amend = (slug: string, body: Parameters<typeof amendPurchaseOrder>[1]) => amendPurchaseOrder(slug, { idempotency_key: crypto.randomUUID(), ...body }, system, ACTOR);
+// po-number-format N6 (BR17): every amend call sends an idempotency key; the helper adds it (T16: required).
+const amend = (slug: string, body: Omit<Parameters<typeof amendPurchaseOrder>[1], "idempotency_key">) => amendPurchaseOrder(slug, { idempotency_key: crypto.randomUUID(), ...body }, system, ACTOR);
 const due = (v: string) => new Date(`${v}T00:00:00.000Z`);
 
 describe("amendPurchaseOrder — ETA", () => {

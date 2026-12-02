@@ -8,7 +8,6 @@ import {
   PurchasePositiveMoneySchema,
   PurchaseQuantitySchema,
 } from "../po.schema.js";
-import { ManualPurchaseOrderNumberSchema } from "../po-date-rule.js";
 import { RequestPurchaseOrderNumberChangeSchema } from "../po-number-series.js";
 
 const uniqueBy = <T>(key: (row: T) => string | undefined, field: string, message: string) =>
@@ -49,12 +48,11 @@ export const RequestPurchaseOrderAmendSchema = z.object({
   expected_delivery_date: zDate.nullable().optional(),
   // PO number edit (BR2, BR3, BR10): the service checks the date rule, the number month, and uniqueness.
   po_date: zDate.optional(),
-  // A manual number takes exactly six sequence digits (BR6). po-number-format T16 removes it (L212, L246).
-  po_number: ManualPurchaseOrderNumberSchema.optional(),
-  // po-number-format (BR12, BR13): the number choice; the server builds the number (S10).
+  // po-number-format (BR12, BR13): the number choice; the server builds the number (S10). The request has
+  // no root po_number: `.strict()` refuses it as an unknown key (T16, AC29).
   po_number_change: RequestPurchaseOrderNumberChangeSchema.optional(),
-  // po-number-format (BR17): one effect per key. Optional until T16 makes it required (L212, L246).
-  idempotency_key: z.string().uuid().optional(),
+  // po-number-format (BR17, S11): one effect per key; every amend sends one (T16).
+  idempotency_key: z.string().uuid(),
   currency: z.enum(SupplierCurrency).optional(),
   // Negotiated rate; without it a currency change takes the master rate it previewed.
   exchange_rate: PurchaseExchangeRateSchema.optional(),
@@ -68,7 +66,7 @@ export const RequestPurchaseOrderAmendSchema = z.object({
   no_additional_charges: z.boolean().optional(),
   vat_exempt: z.boolean().optional(),
 }).strict().superRefine((value, ctx) => {
-  const touched = value.expected_delivery_date !== undefined || value.po_date !== undefined || value.po_number !== undefined
+  const touched = value.expected_delivery_date !== undefined || value.po_date !== undefined
     || value.po_number_change !== undefined || value.currency !== undefined || value.exchange_rate !== undefined
     || value.items !== undefined || value.charges !== undefined || value.payment_terms !== undefined
     || value.no_additional_charges !== undefined || value.vat_exempt !== undefined;

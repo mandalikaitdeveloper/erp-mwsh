@@ -46,8 +46,6 @@ const requestDay = (field: "po_date" | "expected_delivery_date", value: Date | s
     }
     return day;
 };
-// N4 (L212, L246): until T16 removes the root field from the request schema, the service refuses it.
-const ROOT_PO_NUMBER_MESSAGE = "Nomor PO dibuat oleh sistem; gunakan po_number_change";
 const numberChangeError = (message: string): ValidationError => new ValidationError(message, [{ path: ["po_number_change"], message }]);
 
 /** `MANUAL`: the user gave the sequence value (BR13). `SERVER`: the server chose the number. `NONE`: no change. */
@@ -116,10 +114,6 @@ export const amendPurchaseOrder = async (
     actor: RequestUser,
     actorEmail: string,
 ): Promise<AmendPurchaseOrderResult> => {
-    // N4: a root po_number is refused before any read or write, alone or with other fields (S10, AB7).
-    if (body.po_number !== undefined) {
-        throw new ValidationError(ROOT_PO_NUMBER_MESSAGE, [{ path: ["po_number"], message: ROOT_PO_NUMBER_MESSAGE }], 400);
-    }
     return prisma.$transaction(async (tx): Promise<AmendPurchaseOrderResult> => {
         const po = await lockPurchaseOrder(tx, slug);
         assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "amend");

@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { RequestPurchaseOrderAmendSchema } from "./amend.schema.js";
 
-const base = { expected_version: 3, reason: "Supplier revisi harga" };
+// po-number-format T16 (BR17): every amend sends one idempotency key.
+const base = { expected_version: 3, reason: "Supplier revisi harga", idempotency_key: "4c1e0b3a-9d2f-4a7b-8e6c-5f0a1b2c3d4e" };
 
 describe("RequestPurchaseOrderAmendSchema", () => {
   test("accepts an ETA-only amend", () => {
@@ -76,7 +77,7 @@ describe("RequestPurchaseOrderAmendSchema", () => {
 });
 
 test("rejects amend charges without category_slug", () => {
-  const result = RequestPurchaseOrderAmendSchema.safeParse({ expected_version: 1, reason: "x", charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 11 }] });
+  const result = RequestPurchaseOrderAmendSchema.safeParse({ ...base, charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 11 }] });
   expect(result.success).toBe(false);
   expect(result.error?.issues[0]?.path).toEqual(["charges", 0, "category_slug"]);
 });
@@ -143,34 +144,18 @@ describe("PO date and PO number amend fields (T4: BR2, BR3, BR10, BR14)", () => 
     expect(parsed.data.po_date).toEqual(new Date("2026-10-15"));
   });
 
-  test("accepts a request with only po_number", () => {
-    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, po_number: "PO-202610-000050" }).success).toBe(true);
-  });
+  // po-number-format T16 (AC29, S10): the server builds the number; a root po_number is an unknown field.
+  test("AC29: refuses a root po_number, alone or with po_date or po_number_change", () => {
+    const rootIssue = expect.objectContaining({ code: "unrecognized_keys", keys: ["po_number"], path: [] });
 
-  test("accepts po_date and po_number together", () => {
-    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, po_date: "2026-10-15", po_number: "PO-202610-000050" }).success).toBe(true);
-  });
-
-  test("rejects a manual number in the wrong format", () => {
-    const parsed = RequestPurchaseOrderAmendSchema.safeParse({ ...base, po_number: "PO-2026-10-50" });
-
-    expect(parsed.success).toBe(false);
-    expect(parsed.error?.issues[0]).toMatchObject({ path: ["po_number"], message: "Format nomor PO: PO-YYYYMM-NNNNNN" });
-  });
-
-  test("AC11: rejects a four-digit manual number", () => {
-    const parsed = RequestPurchaseOrderAmendSchema.safeParse({ ...base, po_number: "PO-202611-0200" });
-
-    expect(parsed.success).toBe(false);
-    expect(parsed.error?.issues[0]).toMatchObject({ path: ["po_number"], message: "Format nomor PO: PO-YYYYMM-NNNNNN" });
-  });
-
-  test("AC12: rejects an all-zero and a seven-digit sequence", () => {
-    for (const po_number of ["PO-202611-000000", "PO-202611-1000000"]) {
-      const parsed = RequestPurchaseOrderAmendSchema.safeParse({ ...base, po_number });
+    // Alone, the request also has no change.
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, po_number: "PO-202610-000050" }).error?.issues)
+      .toEqual([rootIssue, expect.objectContaining({ path: [], message: "Minimal satu perubahan wajib diisi" })]);
+    for (const extra of [{ po_date: "2026-10-15" }, { po_number_change: { mode: "AUTOMATIC" } }]) {
+      const parsed = RequestPurchaseOrderAmendSchema.safeParse({ ...base, po_number: "PO-202610-000050", ...extra });
 
       expect(parsed.success).toBe(false);
-      expect(parsed.error?.issues[0]).toMatchObject({ path: ["po_number"], message: "Format nomor PO: PO-YYYYMM-NNNNNN" });
+      expect(parsed.error?.issues).toEqual([rootIssue]);
     }
   });
 
@@ -179,13 +164,13 @@ describe("PO date and PO number amend fields (T4: BR2, BR3, BR10, BR14)", () => 
     expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, po_date: null }).success).toBe(false);
   });
 
-  test("still requires one change when po_date and po_number are absent", () => {
+  test("still requires one change when po_date is absent", () => {
     expect(RequestPurchaseOrderAmendSchema.safeParse(base).error?.issues[0]?.message).toBe("Minimal satu perubahan wajib diisi");
   });
 });
 
-// po-number-format T4 (additive, L212): po_number stays until T16 removes it (L246).
-describe("po_number_change and idempotency_key (T4: BR12, BR13, BR17, AC29, AC30)", () => {
+// po-number-format T4 added both fields (L212); T16 made the key required (L121, L246).
+describe("po_number_change and idempotency_key (T4, T16: BR12, BR13, BR17, AC29, AC30)", () => {
   const key = "7b3f2a4e-1c5d-4e8f-9a0b-2c3d4e5f6a7b";
 
   test("counts po_number_change as a change", () => {
@@ -238,7 +223,15 @@ describe("po_number_change and idempotency_key (T4: BR12, BR13, BR17, AC29, AC30
     expect(parsed.error?.issues).toEqual([expect.objectContaining({ code: "invalid_union", path: ["po_number_change", "mode"] })]);
   });
 
-  test("idempotency_key is an optional UUID and is not a change by itself", () => {
+  test("T16: refuses a request without idempotency_key on idempotency_key", () => {
+    const { idempotency_key: _key, ...withoutKey } = base;
+    const parsed = RequestPurchaseOrderAmendSchema.safeParse({ ...withoutKey, po_date: "2026-11-27" });
+
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues).toEqual([expect.objectContaining({ path: ["idempotency_key"] })]);
+  });
+
+  test("idempotency_key is a UUID and is not a change by itself", () => {
     expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, po_date: "2026-11-27" }).success).toBe(true);
     expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, po_date: "2026-11-27", idempotency_key: "not-a-uuid" }).error?.issues)
       .toEqual([expect.objectContaining({ path: ["idempotency_key"] })]);

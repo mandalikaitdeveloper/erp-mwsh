@@ -613,22 +613,8 @@ describe("amendPurchaseOrder — a timestamp on the stored UTC day is the same d
     });
 });
 
-describe("amendPurchaseOrder — request and audit (N4, BR17)", () => {
-    test("N4: a root po_number is 400 on po_number, alone or with another field, and nothing is saved", async () => {
-        const po = await numberedPo("LOCAL", "POL20261203001", "2026-12-03");
-
-        const alone = await amendError(po.slug, { expected_version: po.version, reason: "Nomor lama", po_number: "PO-202612-000050" });
-        const withEta = await amendError(po.slug, { expected_version: po.version, reason: "Nomor lama", po_number: "PO-202612-000050", expected_delivery_date: "2026-12-20" });
-
-        for (const error of [alone, withEta]) {
-            expect(error).toMatchObject({ statusCode: 400, code: "VALIDATION_ERROR" });
-            expect((error?.details as Array<{ path: unknown }>)[0]?.path).toEqual(["po_number"]);
-        }
-        const stored = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug }, select: { po_number: true, version: true, expected_delivery_date: true } });
-        expect(stored).toEqual({ po_number: "POL20261203001", version: po.version, expected_delivery_date: null });
-        expect(await prisma.purchaseOrderChange.count({ where: { po_id: po.id } })).toBe(0);
-    });
-
+// T16: the route schema refuses a root po_number (amend.number.routes.test.ts, AC29); the service has no check.
+describe("amendPurchaseOrder — request and audit (BR17)", () => {
     test("BR17: the service writes the activity log in the amend transaction and reports it", async () => {
         const po = await numberedPo("LOCAL", "POL20261203001", "2026-12-03");
 
