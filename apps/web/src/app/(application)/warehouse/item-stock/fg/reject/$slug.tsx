@@ -15,5 +15,5 @@ export const Route = createFileRoute("/(application)/warehouse/item-stock/fg/rej
 
 function RejectDocumentPage() {
     const { slug } = Route.useParams();
-    return <RejectDetailScreen slug={slug} />;
+    return <RejectDetailScreen key={slug} slug={slug} />;
 }

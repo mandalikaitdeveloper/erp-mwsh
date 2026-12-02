@@ -10,7 +10,7 @@ export function useRejectSearch() {
     const patch = useCallback((next: Partial<QueryItemStockRejectDTO>) => {
         void navigate({ search: (prev) => applyRejectSearchPatch(prev, next) });
     }, [navigate]);
-    const commit = useCallback((value: string) => patch({ search: value || undefined }), [patch]);
+    const commit = useCallback((value: string) => patch({ search: value.trim() || undefined }), [patch]);
     const input = useDebouncedUrlInput(search.search ?? "", commit);
     return { search, patch, input };
 }

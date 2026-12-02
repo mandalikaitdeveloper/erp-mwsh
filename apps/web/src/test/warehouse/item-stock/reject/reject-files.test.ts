@@ -11,3 +11,5 @@ describe("reject attachment", () => {
   expect(validateRejectFile(oversized)).toBe("File terlalu besar. Maksimal 50 MB.");
  });
 });
+
+it("rejects an empty file", () => { expect(validateRejectFile(new File([], "a.pdf", { type: "application/pdf" }))).toBe("File kosong."); });

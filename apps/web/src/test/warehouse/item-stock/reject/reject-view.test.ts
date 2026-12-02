@@ -5,3 +5,5 @@ it("rejects insecure downloads on HTTPS", () => {
  expect(() => safeRejectDownloadUrl("http://example.com/a", "https:")).toThrow();
  expect(safeRejectDownloadUrl("http://localhost/a", "http:")).toBe("http://localhost/a");
 });
+
+it.each(["javascript:alert(1)", "data:text/html,hello"])("rejects unsafe URL %s", (url) => { expect(() => safeRejectDownloadUrl(url, "https:")).toThrow(); });

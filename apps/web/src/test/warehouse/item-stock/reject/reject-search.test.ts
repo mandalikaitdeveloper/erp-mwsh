@@ -9,3 +9,9 @@ describe("reject search", () => {
         expect(applyRejectSearchPatch({ ...search, page: 3 }, { search: "other" }).page).toBe(1);
     });
 });
+
+it("drops an overlong search and resets pagination for sort and take", () => {
+    expect(validateRejectSearch({ search: "x".repeat(101) })).toHaveProperty("search", undefined);
+    const prev = validateRejectSearch({ page: 3 });
+    for (const patch of [{ sortBy: "qty" }, { sortOrder: "asc" }, { take: 50 }]) expect(applyRejectSearchPatch(prev, patch as never).page).toBe(1);
+});

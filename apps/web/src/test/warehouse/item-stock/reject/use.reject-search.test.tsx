@@ -13,7 +13,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
 it("debounces search and resets the page in the URL", () => {
     vi.useFakeTimers();
     const { result, unmount } = renderHook(() => useRejectSearch());
-    act(() => result.current.input.setValue("new"));
+    act(() => result.current.input.setValue("  new  "));
     expect(router.navigate).not.toHaveBeenCalled();
     act(() => vi.advanceTimersByTime(500));
     expect(router.navigate).toHaveBeenCalledOnce();
