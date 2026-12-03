@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { createPortal } from "react-dom";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -88,6 +88,28 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
     const category = activeOption?.value;
     const scopedSearch: PurchaseOrderListSearchDTO = { ...search, category };
     const tab = purchaseOrderListTab(search);
+    const stageStrip = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        const strip = stageStrip.current;
+        const list = strip?.querySelector<HTMLElement>('[role="tablist"]');
+        const selected = list?.querySelector<HTMLElement>('[aria-selected="true"]');
+        if (!strip || !list || !selected) return;
+
+        // Scroll only the tab strip when a deep link or a narrower viewport hides the active stage.
+        const revealStage = () => {
+            const bounds = strip.getBoundingClientRect();
+            const active = selected.getBoundingClientRect();
+            if (active.left < bounds.left || active.right > bounds.right) {
+                strip.scrollLeft += active.left - bounds.left - (bounds.width - active.width) / 2;
+            }
+        };
+        revealStage();
+        if (typeof ResizeObserver === "undefined") return;
+        const observer = new ResizeObserver(revealStage);
+        observer.observe(strip);
+        observer.observe(list);
+        return () => observer.disconnect();
+    }, [tab]);
     const isWorkOrderTab = tab === "wo";
     const lineStatus = lineStatusOf(tab, search);
 
@@ -147,7 +169,7 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
 
             <Card className="min-w-0 gap-0 py-0 shadow-none">
                 <Tabs value={tab} onValueChange={(value) => patchSearch(purchaseOrderTabPatch(value as PurchaseOrderListTab))} className="min-w-0 gap-0">
-                    <div className="overflow-x-auto border-b border-border px-3 sm:px-4">
+                    <div ref={stageStrip} className="overflow-x-auto border-b border-border px-3 sm:px-4">
                         <TabsList aria-label="Status pesanan pembelian" className="h-auto justify-start gap-4 rounded-none bg-transparent p-0">
                             {PO_LIST_TABS.map((option) => (
                                 <TabsTrigger key={option.value} value={option.value}

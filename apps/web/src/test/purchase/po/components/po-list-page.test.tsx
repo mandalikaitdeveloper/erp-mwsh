@@ -217,7 +217,7 @@ describe("one category at a time (AC30, bugfix 2026-12-02)", () => {
         heldPermissions.add(PERMISSIONS.purchase.importRead);
         renderList({});
         expect(screen.queryByRole("radio", { name: "Semua kategori" })).toBeNull();
-        expect(screen.getByRole("radio", { name: "Impor" }).getAttribute("aria-checked")).toBe("true");
+        expect(screen.getByRole("radio", { name: "Impor", checked: true })).toBeDefined();
         fireEvent.click(screen.getByRole("radio", { name: "Lokal" }));
         expect(patchSearchMock).toHaveBeenCalledWith({ category: "LOCAL" });
     });
