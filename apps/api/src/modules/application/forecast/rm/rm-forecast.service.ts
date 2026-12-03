@@ -85,6 +85,18 @@ export const get = async (
     return withRmPlanningSnapshot(prisma, (db) => getForecastRm(db, query));
 };
 
+/** Internal batched read used by Forecast FG Recommendation. */
+export const getBySlugs = async (
+    request: QueryForecastRmDTO,
+    selected: readonly string[],
+): Promise<ResponseForecastRmDTO[]> => {
+    const query = await applyRecommendationSettings(prisma, request);
+    const result = await withRmPlanningSnapshot(prisma, (db) =>
+        getForecastRm(db, query, { selected, maxRows: 500 }),
+    );
+    return result.items;
+};
+
 export const exportCsv = async (request: QueryForecastRmDTO): Promise<Buffer> => {
     const query = await applyRecommendationSettings(prisma, request);
     // Explicit table mode: honor filters, selection and exported columns. The

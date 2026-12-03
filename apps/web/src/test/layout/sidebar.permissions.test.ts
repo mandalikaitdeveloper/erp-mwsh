@@ -138,7 +138,7 @@ describe("sidebar permission filtering", () => {
     it("places every menu in the group of its workflow step", () => {
         const topLevel: Record<string, string[]> = {
             "Data master": ["Daftar Produk", "Daftar RM", "Gudang", "Daftar Outlet", "Suppliers", "Satuan UOM", "Jenis Biaya PO", "Kurs Valuta"],
-            PPIC: ["Forecast FG", "Forecast RM", "Discontinue", "Pengaturan Forecast"],
+            PPIC: ["Forecast FG", "Forecast RM", "Discontinue", "Rekomendasi FG", "Pengaturan Forecast"],
             Prodev: ["Proyeksi New Launching"],
             Purchasing: ["Approval PO", "Pesanan Pembelian", "Pelacakan PO", "Draft Logs"],
             "QC Incoming": ["Incoming", "Goods Issue & Pinjaman", "Penyerahan RM"],

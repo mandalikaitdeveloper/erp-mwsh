@@ -73,6 +73,7 @@ export const PERMISSION_PREREQUISITES = {
   "forecast:acuan-manage": [],
   "forecast:edar-manage": [],
   "forecast:history-clear": [],
+  "forecast:fg-recommendation:read": [],
   "forecast:rm:read": [],
   "forecast:rm:run": ["forecast:rm:read"],
   "forecast:rm:adjust": ["forecast:rm:read"],

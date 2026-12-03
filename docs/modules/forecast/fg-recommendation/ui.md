@@ -15,7 +15,7 @@ flowchart LR
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/forecast/fg-recommendation` | List Report of forecast-derived RM needs attributed to each eligible FG/RM pair | `forecast:fg-recommendation:read` | open correction dialog (server-resolved purchase-category correction permission) | planned (plan path pending) |
+| `/forecast/fg-recommendation` | List Report of forecast-derived RM needs attributed to each eligible FG/RM pair | `forecast:fg-recommendation:read` | open correction dialog (server-resolved purchase-category correction permission) | implemented; visual browser check not run |
 
 ## Elements
 

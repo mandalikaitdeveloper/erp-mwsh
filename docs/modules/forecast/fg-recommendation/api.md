@@ -1,6 +1,6 @@
 # FG Recommendation — API
 
-Wire schemas belong in `packages/shared/src/forecast/fg-recommendation/`; backend routes in `apps/api/src/modules/application/forecast/fg-recommendation/`. This is a new read/report surface. Correction stays on canonical RM and Purchase correction resources. All endpoints are planned (plan path pending).
+Wire schemas belong in `packages/shared/src/forecast/fg-recommendation/`; backend routes in `apps/api/src/modules/application/forecast/fg-recommendation/`. This is a new read/report surface. Correction stays on canonical RM and Purchase correction resources. New endpoints are implemented; test coverage remains a gap.
 
 | Method | Path | Purpose / UI consumer | Permission | Success | Errors |
 |---|---|---|---|---|---|

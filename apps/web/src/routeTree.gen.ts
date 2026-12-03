@@ -16,6 +16,7 @@ import { Route as authLoginRouteImport } from './app/(auth)/login'
 import { Route as applicationActivityLogIndexRouteImport } from './app/(application)/activity-log/index'
 import { Route as applicationForecastIndexRouteImport } from './app/(application)/forecast/index'
 import { Route as applicationForecastDiscontinueRouteImport } from './app/(application)/forecast/discontinue'
+import { Route as applicationForecastFgRecommendationRouteImport } from './app/(application)/forecast/fg-recommendation'
 import { Route as applicationForecastOthersRouteImport } from './app/(application)/forecast/others'
 import { Route as applicationForecastRecipeRouteImport } from './app/(application)/forecast/recipe'
 import { Route as applicationForecastRmRouteImport } from './app/(application)/forecast/rm'
@@ -138,6 +139,12 @@ const applicationForecastDiscontinueRoute =
   applicationForecastDiscontinueRouteImport.update({
     id: '/forecast/discontinue',
     path: '/forecast/discontinue',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationForecastFgRecommendationRoute =
+  applicationForecastFgRecommendationRouteImport.update({
+    id: '/forecast/fg-recommendation',
+    path: '/forecast/fg-recommendation',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationForecastOthersRoute =
@@ -650,6 +657,7 @@ export interface FileRoutesByFullPath {
   '/': typeof applicationIndexRoute
   '/purchase/tracking': typeof applicationPurchaseTrackingRouteRouteWithChildren
   '/forecast/discontinue': typeof applicationForecastDiscontinueRoute
+  '/forecast/fg-recommendation': typeof applicationForecastFgRecommendationRoute
   '/forecast/others': typeof applicationForecastOthersRoute
   '/forecast/recipe': typeof applicationForecastRecipeRouteWithChildren
   '/forecast/rm': typeof applicationForecastRmRoute
@@ -742,6 +750,7 @@ export interface FileRoutesByTo {
   '/login': typeof authLoginRoute
   '/': typeof applicationIndexRoute
   '/forecast/discontinue': typeof applicationForecastDiscontinueRoute
+  '/forecast/fg-recommendation': typeof applicationForecastFgRecommendationRoute
   '/forecast/others': typeof applicationForecastOthersRoute
   '/forecast/rm': typeof applicationForecastRmRoute
   '/forecast/sales-analytics': typeof applicationForecastSalesAnalyticsRoute
@@ -836,6 +845,7 @@ export interface FileRoutesById {
   '/(application)/': typeof applicationIndexRoute
   '/(application)/purchase/tracking': typeof applicationPurchaseTrackingRouteRouteWithChildren
   '/(application)/forecast/discontinue': typeof applicationForecastDiscontinueRoute
+  '/(application)/forecast/fg-recommendation': typeof applicationForecastFgRecommendationRoute
   '/(application)/forecast/others': typeof applicationForecastOthersRoute
   '/(application)/forecast/recipe': typeof applicationForecastRecipeRouteWithChildren
   '/(application)/forecast/rm': typeof applicationForecastRmRoute
@@ -931,6 +941,7 @@ export interface FileRouteTypes {
     | '/'
     | '/purchase/tracking'
     | '/forecast/discontinue'
+    | '/forecast/fg-recommendation'
     | '/forecast/others'
     | '/forecast/recipe'
     | '/forecast/rm'
@@ -1023,6 +1034,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/'
     | '/forecast/discontinue'
+    | '/forecast/fg-recommendation'
     | '/forecast/others'
     | '/forecast/rm'
     | '/forecast/sales-analytics'
@@ -1116,6 +1128,7 @@ export interface FileRouteTypes {
     | '/(application)/'
     | '/(application)/purchase/tracking'
     | '/(application)/forecast/discontinue'
+    | '/(application)/forecast/fg-recommendation'
     | '/(application)/forecast/others'
     | '/(application)/forecast/recipe'
     | '/(application)/forecast/rm'
@@ -1258,6 +1271,13 @@ declare module '@tanstack/react-router' {
       path: '/forecast/discontinue'
       fullPath: '/forecast/discontinue'
       preLoaderRoute: typeof applicationForecastDiscontinueRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/forecast/fg-recommendation': {
+      id: '/(application)/forecast/fg-recommendation'
+      path: '/forecast/fg-recommendation'
+      fullPath: '/forecast/fg-recommendation'
+      preLoaderRoute: typeof applicationForecastFgRecommendationRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/forecast/others': {
@@ -1900,6 +1920,7 @@ interface applicationRouteRouteChildren {
   applicationIndexRoute: typeof applicationIndexRoute
   applicationPurchaseTrackingRouteRoute: typeof applicationPurchaseTrackingRouteRouteWithChildren
   applicationForecastDiscontinueRoute: typeof applicationForecastDiscontinueRoute
+  applicationForecastFgRecommendationRoute: typeof applicationForecastFgRecommendationRoute
   applicationForecastOthersRoute: typeof applicationForecastOthersRoute
   applicationForecastRecipeRoute: typeof applicationForecastRecipeRouteWithChildren
   applicationForecastRmRoute: typeof applicationForecastRmRoute
@@ -1989,6 +2010,8 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationPurchaseTrackingRouteRoute:
     applicationPurchaseTrackingRouteRouteWithChildren,
   applicationForecastDiscontinueRoute: applicationForecastDiscontinueRoute,
+  applicationForecastFgRecommendationRoute:
+    applicationForecastFgRecommendationRoute,
   applicationForecastOthersRoute: applicationForecastOthersRoute,
   applicationForecastRecipeRoute: applicationForecastRecipeRouteWithChildren,
   applicationForecastRmRoute: applicationForecastRmRoute,

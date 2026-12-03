@@ -1,9 +1,9 @@
 # FG Recommendation
 
-Status: ready
+Status: implemented (API integration tests and browser visual review pending)
 Owner modules: backend `apps/api/src/modules/application/forecast/`, contract `packages/shared/src/forecast/`, frontend `apps/web/src/features/forecast/`
-Base path: TBD <!-- verify -->
-Plans: TBD <!-- created after Ready -->
+Base path: `/api/app/forecast/fg-recommendation`
+Plans: no execution plan; user requested a direct implementation for a temporary feature.
 
 ## Purpose
 
@@ -58,18 +58,18 @@ Out of scope:
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | Include live `ACTIVE` and `FAVOURITE` FG under current BOM eligibility; display one row per FG/RM pair, or one `Belum ada resep` row when an eligible FG has no recipe. | User decision; `recipe-bom.shared.ts:58-59` | read model | planned |
-| BR2 | Calculate each pair's contribution with current BOM conversion, units, and rounding for its FG; sum duplicate recipe lines under existing allocation rules. `FGRecipeItem` has no effective-date field. | `FGRecipeItem` schema; `materials.service.ts:48-70`; `recipe-bom.shared.ts:89+` | read model | planned |
-| BR3 | Order pairs by FG code then RM code, paginate by FG group, and keep all pair rows for one FG together on a page. | User decision; `fg-tab.tsx:67-77` supports page-size precedent | list query | planned |
-| BR4 | Show each shared RM's other eligible FG users across filters and pages; show known subtotal with `Total belum lengkap` when a contributor's forecast is missing, and distinguish missing from zero demand. | User decision; Oracle pegging practice | read model | planned |
-| BR5 | Treat shared RM totals as context, not additive pair contribution. For same-horizon contributions A=10 kg and B=15 kg, show 25 kg shared context on each relevant pair and never sum that repeated 25 kg again. | User decision | read model and reports | planned |
-| BR6 | Show this view in both FG Forecast modes and use existing BOM calculations in each mode; active mode changes the safety source, while an existing RM recommendation may use an independent RM engine source. | User decision; `recipe-bom.shared.ts:46-55`; `rm-forecast.read.shared.ts:555-566` | read model | planned |
-| BR7 | Use one start period, default four need months and three Open PO months; shared RM context comes from Recommendation RM and is labeled separately from BOM contribution. | User decision; `use.rm.ts:157-175`; `index.tsx:221` | query and read model | planned |
-| BR8 | Read and export require dedicated `forecast:fg-recommendation:read` at proposed `view` level, following existing forecast read keys. Corrections use the server-resolved existing RM purchase category and its `purchase:*:candidate-correction` key and scope guards; hide the action when unauthorized. | Coordinator-derived default; `permissions.ts`; existing candidate routes and correction service | route and service | planned |
-| BR9 | Corrections use the existing Work Order correction proposal workflow, expected-version concurrency, transaction/audit behavior, sign-off gates, and Work Order state restrictions. Do not add correction powers or write Work Orders from this page; updates remain one shared RM-period correction visible from every FG using that RM. | `rm-work-order.shared.ts:132-155`; `candidates.service.ts:276-299`; `wo-signature/flow.md:18,23-24` | correction service | planned |
-| BR10 | Provide CSV and print for ALL filtered rows across pages and SELECTED visible data rows, identified by stable FG/RM pair identity; preserve selection across pages and clear it when filters change. Every visible data row is selectable, including `Belum ada resep` placeholders, each with a distinct stable FG placeholder identity; placeholder exports leave RM and amount fields blank. Repeated valid selected IDs are deduplicated; unknown/out-of-scope IDs fail. | Coordinator-derived default; RM report pattern `use.planning-report.ts:13-26,23` | report service and UI | planned |
-| BR11 | Reports include visible data columns and FG/RM attribution plus the shared-total label; print keeps physical stock beside Net Stock when applicable, omits procurement correction, and uses neutral grayscale. | User decision; `index.tsx:192-208` | report builder | planned |
-| BR12 | Apply the standard 50,000-row cap and validate selected pair membership; unknown/out-of-scope identities cannot broaden or alter report results. Repeated valid selection IDs are deduplicated like RM Recommendation. | `use.planning-report.ts:23`; `rm-forecast.read.shared.ts:328-329` | report service | planned |
+| BR1 | Include live `ACTIVE` and `FAVOURITE` FG under current BOM eligibility; display one row per FG/RM pair, or one `Belum ada resep` row when an eligible FG has no recipe. | User decision; `recipe-bom.shared.ts:58-59` | read model | implemented |
+| BR2 | Calculate each pair's contribution with current BOM conversion, units, and rounding for its FG; sum duplicate recipe lines under existing allocation rules. `FGRecipeItem` has no effective-date field. | `FGRecipeItem` schema; `materials.service.ts:48-70`; `recipe-bom.shared.ts:89+` | read model | implemented |
+| BR3 | Order pairs by FG code then RM code, paginate by FG group, and keep all pair rows for one FG together on a page. | User decision; `fg-tab.tsx:67-77` supports page-size precedent | list query | implemented |
+| BR4 | Show each shared RM's other eligible FG users across filters and pages; show known subtotal with `Total belum lengkap` when a contributor's forecast is missing, and distinguish missing from zero demand. | User decision; Oracle pegging practice | read model | implemented |
+| BR5 | Treat shared RM totals as context, not additive pair contribution. For same-horizon contributions A=10 kg and B=15 kg, show 25 kg shared context on each relevant pair and never sum that repeated 25 kg again. | User decision | read model and reports | implemented |
+| BR6 | Show this view in both FG Forecast modes and use existing BOM calculations in each mode; active mode changes the safety source, while an existing RM recommendation may use an independent RM engine source. | User decision; `recipe-bom.shared.ts:46-55`; `rm-forecast.read.shared.ts:555-566` | read model | implemented |
+| BR7 | Use one start period, default four need months and three Open PO months; shared RM context comes from Recommendation RM and is labeled separately from BOM contribution. | User decision; `use.rm.ts:157-175`; `index.tsx:221` | query and read model | implemented |
+| BR8 | Read and export require dedicated `forecast:fg-recommendation:read` at proposed `view` level, following existing forecast read keys. Corrections use the server-resolved existing RM purchase category and its `purchase:*:candidate-correction` key and scope guards; hide the action when unauthorized. | Coordinator-derived default; `permissions.ts`; existing candidate routes and correction service | route and service | implemented |
+| BR9 | Corrections use the existing Work Order correction proposal workflow, expected-version concurrency, transaction/audit behavior, sign-off gates, and Work Order state restrictions. Do not add correction powers or write Work Orders from this page; updates remain one shared RM-period correction visible from every FG using that RM. | `rm-work-order.shared.ts:132-155`; `candidates.service.ts:276-299`; `wo-signature/flow.md:18,23-24` | correction service | implemented |
+| BR10 | Provide CSV and print for ALL filtered rows across pages and SELECTED visible data rows, identified by stable FG/RM pair identity; preserve selection across pages and clear it when filters change. Every visible data row is selectable, including `Belum ada resep` placeholders, each with a distinct stable FG placeholder identity; placeholder exports leave RM and amount fields blank. Repeated valid selected IDs are deduplicated; unknown/out-of-scope IDs fail. | Coordinator-derived default; RM report pattern `use.planning-report.ts:13-26,23` | report service and UI | implemented |
+| BR11 | Reports include visible data columns and FG/RM attribution plus the shared-total label; print keeps physical stock beside Net Stock when applicable, omits procurement correction, and uses neutral grayscale. | User decision; `index.tsx:192-208` | report builder | implemented |
+| BR12 | Apply the standard 50,000-row cap and validate selected pair membership; unknown/out-of-scope identities cannot broaden or alter report results. Repeated valid selection IDs are deduplicated like RM Recommendation. | `use.planning-report.ts:23`; `rm-forecast.read.shared.ts:328-329` | report service | implemented |
 
 ## Acceptance criteria
 
@@ -144,6 +144,14 @@ QA scope: report needed: black box AC1–AC13, white box BR1–BR12.
 Ready: 2026-12-03, user
 
 Next: SA
+
+## Implementation
+
+Implemented on `feature/fg-recommendation` without an execution plan under the user's direct request for this temporary feature. The table, read and report endpoints, and canonical correction dialog are present. Service and route test coverage remains a review gap before merge.
+
+## Implementation note
+
+Implementation is on `feature/fg-recommendation`. The Full design is implemented without a plan because the user explicitly requested a direct temporary-feature execution. See `ui.md`, `api.md`, `flow.md`, and `data.md` for the design and implementation contract.
 
 ## Design notes
 

@@ -96,6 +96,7 @@ export const PERMISSION_LEVELS = {
   "forecast:acuan-manage": "full",
   "forecast:edar-manage": "full",
   "forecast:history-clear": "full",
+  "forecast:fg-recommendation:read": "view",
   "forecast:rm:read": "view",
   "forecast:rm:run": "full",
   "forecast:rm:adjust": "manage",
