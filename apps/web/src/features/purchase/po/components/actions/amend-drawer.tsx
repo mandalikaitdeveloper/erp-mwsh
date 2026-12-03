@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSetAtom } from "jotai";
-import { SquarePen, Save, Loader2, Info, TriangleAlert } from "lucide-react";
+import { SquarePen, Loader2, Info, TriangleAlert } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -47,6 +47,8 @@ import { reconcileChargeFlags } from "../../po-flags";
 
 const CURRENCIES: readonly SupplierCurrencyDTO[] = SupplierCurrency;
 const CURRENCY_OPTIONS = CURRENCIES.map((value) => ({ value, label: value }));
+const SEQUENCE_FIELD = "po_number_change.sequence";
+const INVALID_SEQUENCE = "Isi 3 digit urutan (001–999)";
 
 type SavedForm = { source: ResponsePurchaseOrderDTO; state: AmendState; reason: string; termsTouched: boolean };
 
@@ -150,6 +152,25 @@ export function AmendDrawer({ open, onOpenChange, po, slot: suppliedSlot, onRefr
         amend.acknowledge(rejection.key);
     }, [rejection?.key]);
 
+    const editNumber = (next: Partial<Pick<AmendState, "poDate" | "numberMode" | "sequence">>, ...clearErrors: string[]) => {
+        patch(next);
+        setFieldErrors((current) => {
+            if (clearErrors.every((field) => !current[field])) return current;
+            const remaining = { ...current };
+            for (const field of clearErrors) delete remaining[field];
+            return remaining;
+        });
+    };
+
+    const editSequence = (sequence: string) => {
+        if (sequence === state.sequence) return;
+        if (fieldErrors[SEQUENCE_FIELD] === INVALID_SEQUENCE && !PurchaseOrderNumberSequenceSchema.safeParse(sequence).success) {
+            patch({ sequence });
+            return;
+        }
+        editNumber({ sequence }, SEQUENCE_FIELD);
+    };
+
     const submit = async ({ reason }: AmendFormValues) => {
         if (amend.isSaving || uncertain || isReloading || isStale) return;
         setFormError(null);
@@ -158,7 +179,7 @@ export function AmendDrawer({ open, onOpenChange, po, slot: suppliedSlot, onRefr
         form.clearErrors();
         if (!reason.trim()) return form.setError("reason", { type: "required", message: "Catatan amend wajib diisi" });
         // A manual sequence must be three digits from 001 to 999.
-        if (state.numberMode === "MANUAL" && !PurchaseOrderNumberSequenceSchema.safeParse(state.sequence).success) return setFieldErrors({ "po_number_change.sequence": "Isi 3 digit urutan (001–999)" });
+        if (state.numberMode === "MANUAL" && !PurchaseOrderNumberSequenceSchema.safeParse(state.sequence).success) return setFieldErrors({ [SEQUENCE_FIELD]: INVALID_SEQUENCE });
         if (pricesMissing) return setFormError("Semua harga wajib diisi");
         if (qtyErrors.some((error) => error !== null)) return setFormError("Periksa qty item");
         if (categoriesMissing) return setFormError("Semua biaya wajib memilih jenis");
@@ -228,8 +249,10 @@ export function AmendDrawer({ open, onOpenChange, po, slot: suppliedSlot, onRefr
                         }
                     }).catch(() => undefined)} />}
                     <AmendPoNumber control={form.control} block={source.number_change_block} rule={source.po_date_rule ? hintForRule(source.po_date_rule) : undefined}
-                        state={state} fieldErrors={fieldErrors}
-                        onPoDate={(poDate) => patch({ poDate })} onMode={(numberMode) => patch({ numberMode })} onSequence={(sequence) => patch({ sequence })} />
+                        state={state} fieldErrors={fieldErrors} disabled={uncertain || amend.isSaving}
+                        onPoDate={(poDate) => editNumber({ poDate }, "po_date", "po_number_change", SEQUENCE_FIELD)}
+                        onMode={(numberMode) => editNumber({ numberMode }, "po_number_change", SEQUENCE_FIELD)}
+                        onSequence={editSequence} />
                     <Alert role="note" className="rounded-md border-info/25 bg-info/10 text-info">
                         <Info aria-hidden="true" />
                         <AlertDescription className="text-xs text-info">Qty tidak bisa diubah — gunakan Batalkan Sisa untuk pengurangan.</AlertDescription>
@@ -276,8 +299,9 @@ export function AmendDrawer({ open, onOpenChange, po, slot: suppliedSlot, onRefr
                 <SheetFooter className="mt-0 shrink-0 flex-col-reverse border-t border-border bg-card sm:flex-row sm:justify-end md:px-6">
                     <Button type="button" variant="outline" className="rounded-md shadow-none" onClick={() => requestClose(false)} disabled={amend.isSaving}>{uncertain ? "Tutup" : "Batal"}</Button>
                     {uncertain ? amend.canResend && <Button type="button" variant="success" disabled={amend.isSaving} onClick={() => void resend()}>Kirim Ulang</Button> :
-                        <Button type="submit" variant="success" className="rounded-md shadow-none" disabled={amend.isSaving || isReloading || isStale}>
-                            {amend.isSaving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}{amend.isSaving ? "Memproses..." : "Simpan Perubahan"}
+                        <Button type="submit" className="rounded-md shadow-none" disabled={amend.isSaving || isReloading || isStale}>
+                            {amend.isSaving && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+                            {amend.isSaving ? "Memproses..." : "Simpan Perubahan"}
                         </Button>}
                 </SheetFooter>
             </Form>
