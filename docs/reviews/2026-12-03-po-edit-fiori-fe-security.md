@@ -4,7 +4,7 @@ Skill: frontend-security-review
 Scope: apps/web/src/features/purchase/po, apps/web/src/components/ui/radio-group.tsx
 Findings: none in the changed scope
 Remediation: not needed
-Re-review: `security-quality: PASS (9 changed files, 1 security scope(s))` on `362d927e8`. The contrast follow-up changes only styling and documentation.
+Re-review: `security-quality: PASS (10 changed files, 1 security scope(s))` on `ddf5536d4`.
 Status: PASS
 
 Entry point: `AmendPoNumber` → `AmendDrawer` → `useActionPurchaseOrderCommand` → `amendPurchaseOrder` → `PATCH /:slug/amend`.
