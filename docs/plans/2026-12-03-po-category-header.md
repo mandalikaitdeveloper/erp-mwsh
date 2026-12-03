@@ -52,3 +52,14 @@ The page already scopes WO candidates and PO lists by the active category. The h
 The category patch changes only `category`. [PO page](../../apps/web/src/features/purchase/po/components/index.tsx)
 
 The Fiori list report supports status-specific views. The page header shows readable categories because the selected category also applies to WO candidates and manual draft creation. [SAP list report](https://www.sap.com/design-system/fiori-design-web/v1-96/page-types/floorplans/list-report-floorplan-sap-fiori-element/) · [SAP table toolbar](https://www.sap.com/design-system/fiori-design-web/v1-84/ui-elements/table-bar)
+
+### Verification
+
+- Baseline page suite passed 56 tests. Four updated checks failed before implementation.
+- Chrome exercised the application route with local API fixtures at 1440 × 900 and 390 × 844.
+- Category clicks and keyboard navigation preserved the open stage. The narrow screen showed three 44 px targets and the selected stage.
+- The desktop column menu opened from the filter row. The page had no horizontal overflow at either width.
+- The frontend gate passed 10 architecture tests, type checking, and 4,266 logic tests. The conventions check reported one existing warning in integration-client.
+- The UI suite passed 3,288 tests across 324 files.
+- Bun version, strict parity, frontend verification greps, and the security scan passed.
+- QA report: n/a for this Fast change. Browser checks used sample data.

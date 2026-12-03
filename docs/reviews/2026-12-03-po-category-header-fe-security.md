@@ -4,7 +4,7 @@ Skill: frontend-security-review
 Scope: apps/web/src/features/purchase/po/components and the purchase order list page tests
 Findings: none
 Remediation: not needed
-Re-review: Checked category grants, URL patches, list queries, draft capabilities, and column settings.
+Re-review: `security-quality: PASS (9 changed files, 1 security scope(s))` on `02a09fb37`.
 Status: PASS
 
 ## Coverage
