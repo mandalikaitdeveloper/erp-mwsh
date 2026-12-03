@@ -1,7 +1,12 @@
 import { afterAll, afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
+import { randomUUID } from "node:crypto";
+import { Pool } from "pg";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "@prisma/client";
 import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 import prisma from "../../../config/prisma.js";
-import { createDraft, detail } from "../../../modules/application/purchase/po/po.service.js";
+import { env } from "../../../config/env.js";
+import { createDraft, detail, list, resolveDetail } from "../../../modules/application/purchase/po/po.service.js";
 import { amendPurchaseOrder } from "../../../modules/application/purchase/po/amend/amend.service.js";
 import { approvePurchaseOrderData, completeDraftForGate, submitPurchaseOrderData } from "./po-gate.fixture.js";
 import type { RequestUser } from "../../../types/index.js";
@@ -34,7 +39,7 @@ const isoDate = (value: string): Date => new Date(`${value}T00:00:00.000Z`);
 const dayOf = (value: Date | null | undefined): string | null => (value ? value.toISOString().slice(0, 10) : null);
 
 async function cleanup(): Promise<void> {
-    const poIds = (await prisma.purchaseOrder.findMany({ where: { supplier: { code: CODE } }, select: { id: true } })).map((po) => po.id);
+    const poIds = (await prisma.purchaseOrder.findMany({ where: { supplier: { code: { startsWith: CODE } } }, select: { id: true } })).map((po) => po.id);
     await prisma.qCIncoming.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseReceiptItem.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseReceipt.deleteMany({ where: { po_id: { in: poIds } } });
@@ -49,13 +54,13 @@ async function cleanup(): Promise<void> {
     await prisma.rMWorkOrder.deleteMany({ where: { rm_id: { startsWith: PREFIX } } });
     await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: { startsWith: PREFIX } } });
     await prisma.rawMaterial.deleteMany({ where: { id: { startsWith: PREFIX } } });
-    await prisma.supplier.deleteMany({ where: { code: CODE } });
+    await prisma.supplier.deleteMany({ where: { code: { startsWith: CODE } } });
     if (warehouseId) {
         await prisma.warehouse.deleteMany({ where: { id: warehouseId } });
         warehouseId = "";
     }
     await prisma.loggingActivity.deleteMany({ where: { email: { in: [ACTOR, EDITOR, SUBMITTER, APPROVER] } } });
-    await prisma.purchaseDocumentSequence.deleteMany({ where: { document_type: "PO", period_key: { in: ["202609", "202610", "202611", "202612"] } } });
+    await prisma.purchaseOrderNumberSequence.deleteMany({ where: { prefix: "POL", period_key: { startsWith: "2026" } } });
 }
 
 beforeEach(async () => {
@@ -107,7 +112,9 @@ async function orderedPo(poDate: Date, items: DraftLine[]): Promise<{ id: string
     return { slug: draft.slug, ...stored };
 }
 
-const amend = (slug: string, body: Parameters<typeof amendPurchaseOrder>[1]) => amendPurchaseOrder(slug, body, system, EDITOR);
+// BR17, N6: one sheet open sends one idempotency key.
+const amend = (slug: string, body: Omit<Parameters<typeof amendPurchaseOrder>[1], "idempotency_key">) =>
+    amendPurchaseOrder(slug, { ...body, idempotency_key: randomUUID() }, system, EDITOR);
 
 async function addQcIncoming(poId: string, status: "AWAITING_RECEIPT" | "CANCELLED" = "AWAITING_RECEIPT"): Promise<void> {
     await prisma.qCIncoming.create({ data: {
@@ -192,17 +199,17 @@ describe("detail — po_date_rule (BR2, BR3)", () => {
 describe("detail — retired_po_numbers (BR11)", () => {
     test("every replaced number is kept, oldest first, and the current number is not listed", async () => {
         const po = await orderedPo(isoDate("2026-11-03"), [manualLine(RM_FREE)]);
-        expect(po.po_number).toBe("PO-202611-000001");
+        expect(po.po_number).toBe("POL20261103001");
         const october = await amend(po.slug, { expected_version: po.version, reason: "PO Open Oktober", po_date: "2026-10-15" });
-        expect(october.data.po_number).toBe("PO-202610-000001");
+        expect(october.data.po_number).toBe("POL20261015001");
         const september = await amend(po.slug, { expected_version: october.data.version, reason: "PO Open September", po_date: "2026-09-20" });
-        expect(september.data.po_number).toBe("PO-202609-000001");
+        expect(september.data.po_number).toBe("POL20260920001");
 
         const data = await detail(po.slug, system);
 
-        expect(data.po_number).toBe("PO-202609-000001");
-        expect(data.retired_po_numbers).toEqual(["PO-202611-000001", "PO-202610-000001"]);
-        expect(ResponsePurchaseOrderSchema.parse(data).retired_po_numbers).toEqual(["PO-202611-000001", "PO-202610-000001"]);
+        expect(data.po_number).toBe("POL20260920001");
+        expect(data.retired_po_numbers).toEqual(["POL20261103001", "POL20261015001"]);
+        expect(ResponsePurchaseOrderSchema.parse(data).retired_po_numbers).toEqual(["POL20261103001", "POL20261015001"]);
     });
 
     test("a PO that was never renumbered has an empty list", async () => {
@@ -221,7 +228,87 @@ describe("detail — retired_po_numbers (BR11)", () => {
         if (!amended || amended.type !== "AMENDED") throw new Error("Expected an AMENDED timeline entry");
         expect([amended.reason, amended.actor]).toEqual(["PO Open Oktober", EDITOR]);
         expect([dayOf(amended.before.po_date), dayOf(amended.after.po_date)]).toEqual(["2026-11-03", "2026-10-15"]);
-        expect([amended.before.po_number, amended.after.po_number]).toEqual(["PO-202611-000001", "PO-202610-000001"]);
+        expect([amended.before.po_number, amended.after.po_number]).toEqual(["POL20261103001", "POL20261015001"]);
         expect(dayOf(data.po_date)).toBe("2026-10-15");
+    });
+});
+
+// po-number-format BR2, BR7, BR8 (api.md → Response addition): the detail carries the number series of
+// the PO; the list rows never carry it.
+describe("detail — number_series (BR2, BR7, BR8)", () => {
+    const setFragrancePrefix = (prefix: string): void => {
+        (env as { PURCHASE_FRAGRANCE_PO_PREFIX: string }).PURCHASE_FRAGRANCE_PO_PREFIX = prefix;
+    };
+    let numbered = 0;
+    async function numberedPo(source: "LOCAL" | "IMPORT", isFragrance: boolean): Promise<string> {
+        numbered += 1;
+        const supplier = await prisma.supplier.create({ data: { code: `${CODE}S${numbered}`, slug: `${PREFIX}series-${numbered}`, name: `PN S ${numbered}`, source, currency: "IDR", is_fragrance: isFragrance } });
+        const po = await prisma.purchaseOrder.create({
+            data: {
+                slug: `${PREFIX}series-po-${numbered}`, po_number: null, supplier_id: supplier.id, source: "MANUAL",
+                status: "ORDERED", currency: "IDR", exchange_rate: 1, po_date: isoDate("2026-11-03"),
+                total_amount: 0, total_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0,
+                created_by: ACTOR, updated_by: ACTOR,
+            },
+            select: { slug: true },
+        });
+        return po.slug;
+    }
+    afterEach(() => { setFragrancePrefix(""); });
+
+    test("a local PO has POL, an import PO has POI, both in the general format", async () => {
+        const local = await numberedPo("LOCAL", false);
+        const imported = await numberedPo("IMPORT", false);
+
+        expect((await detail(local, system)).number_series).toEqual({ prefix: "POL", format: "GENERAL" });
+        expect((await detail(imported, system)).number_series).toEqual({ prefix: "POI", format: "GENERAL" });
+    });
+
+    test("a fragrance PO has the configured prefix in the fragrance format, or null without a prefix (BR8)", async () => {
+        const fragrance = await numberedPo("IMPORT", true);
+
+        setFragrancePrefix("FOM");
+        expect((await detail(fragrance, system)).number_series).toEqual({ prefix: "FOM", format: "FRAGRANCE" });
+        setFragrancePrefix("");
+        expect((await detail(fragrance, system)).number_series).toBeNull();
+    });
+
+    test("the list rows carry no number_series", async () => {
+        const slugs = [await numberedPo("LOCAL", false), (await orderedPo(isoDate("2026-11-03"), [manualLine(RM_FREE)])).slug];
+
+        const rows = (await list({ scope: "all", take: 100 } as Parameters<typeof list>[0], system)).items.filter((row) => slugs.includes(row.slug));
+
+        expect(rows).toHaveLength(2);
+        for (const row of rows) expect(row).not.toHaveProperty("number_series");
+    });
+
+    // D09 (plan N4): the detail runs the same queries for one line and for many, and number_series costs
+    // no query on suppliers beyond the existing detail read (measured before number_series existed).
+    test("D09: one line and three lines run the same query count; number_series adds no supplier query", async () => {
+        const SUPPLIER_QUERIES_OF_DETAIL = 1;
+        const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+        const logged = new PrismaClient({ adapter: new PrismaPg(pool), log: [{ emit: "event", level: "query" }] });
+        const queries: string[] = [];
+        logged.$on("query", (event) => { queries.push(event.query); });
+        try {
+            const oneLine = await orderedPo(isoDate("2026-11-03"), [manualLine(RM_FREE)]);
+            const threeLines = await orderedPo(isoDate("2026-11-04"), [manualLine(RM_FREE), manualLine(RM_OCT), manualLine(RM_MIX)]);
+            const run = async (slug: string) => {
+                queries.length = 0;
+                const data = await resolveDetail(slug, system, false, logged);
+                return { data, statements: [...queries] };
+            };
+
+            const one = await run(oneLine.slug);
+            const three = await run(threeLines.slug);
+
+            expect(three.data.items).toHaveLength(3);
+            expect(three.statements.length).toBe(one.statements.length);
+            expect(one.statements.filter((sql) => sql.includes(`"suppliers"`))).toHaveLength(SUPPLIER_QUERIES_OF_DETAIL);
+            expect(one.data.number_series).toEqual({ prefix: "POL", format: "GENERAL" });
+        } finally {
+            await logged.$disconnect();
+            await pool.end();
+        }
     });
 });

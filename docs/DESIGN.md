@@ -928,7 +928,7 @@ jangan menambah yang baru.
 | DS-O05 no unsaved-change guard | Long page forms other than the PO form (`features/purchase/po/use.po-unsaved-guard.ts`) and the item module drop changes silently |
 | DS-O02 mass edit in a `Dialog` (rule changed 2026-11-28) | `components/ui/dialog/bulk-others-dialog.tsx` and its callers (for example `features/inventory/fg/components/index.tsx`). Move it to a side panel when touched |
 | DS-F04 create or edit in a `Dialog` (rule changed 2026-11-28) | Every create and edit dialog built before 2026-11-28 (for example `features/inventory/rm/components/rm-form-dialog.tsx`, `features/inventory/fg/components/fg-form-dialog.tsx`). Move it to a side panel when its file is touched |
-| DS-M07 lost answer shown as a failure (added 2026-11-25) | Every write dialog except the tracking shipment sheet; the list is the Backlog of `docs/plans/2026-11-25-mutation-outcome-states.md` (B1–B6). Adopt DS-M07 and FS12 when such a dialog is touched |
+| DS-M07 lost answer shown as a failure (added 2026-11-25) | Every write dialog except the tracking shipment sheet and the PO sheet "Ubah PO" and the PO approve and submit dialogs (`docs/modules/purchase/po-number-format/ui.md`); the list is the Backlog of `docs/plans/2026-11-25-mutation-outcome-states.md` (B1–B6). Adopt DS-M07 and FS12 when such a dialog is touched |
 
 ## Change Process
 

@@ -4,6 +4,7 @@ import { hasMaxDecimals } from "../../lib/decimal.js";
 import { UnitPriceSchema } from "../../lib/unit-price.js";
 import { ResponsePurchaseApprovalSchema } from "../approval/approval.schema.js";
 import { PurchaseOrderDateRuleSchema, PurchaseOrderNumberSchema } from "./po-date-rule.js";
+import { PurchaseOrderNumberSeriesSchema } from "./po-number-series.js";
 import {
   PurchaseOrderCategory,
   PurchaseOrderSource,
@@ -257,6 +258,12 @@ export const PURCHASE_ORDER_ERROR_CODE = {
   PO_DISCOUNT_EXCEEDS_SUBTOTAL: "PO_DISCOUNT_EXCEEDS_SUBTOTAL",
   // po-draft-idempotency BR11: 409 when an allocation is more than the open Work Order quantity.
   WORK_ORDER_ALLOCATION_OVERFLOW: "WORK_ORDER_ALLOCATION_OVERFLOW",
+  // po-number-format (api.md → Error cases): 409 when another PO holds the number or its sequence value.
+  PURCHASE_ORDER_NUMBER_TAKEN: "PURCHASE_ORDER_NUMBER_TAKEN",
+  // po-number-format BR6: 409 when no sequence value from the last automatic value plus 1 to 999 is free.
+  PURCHASE_ORDER_NUMBER_EXHAUSTED: "PURCHASE_ORDER_NUMBER_EXHAUSTED",
+  // po-number-format BR8: 409 when a FRAGRANCE PO needs a number and the deployment has no fragrance prefix.
+  PURCHASE_FRAGRANCE_PREFIX_NOT_SET: "PURCHASE_FRAGRANCE_PREFIX_NOT_SET",
 } as const;
 export type PurchaseOrderErrorCode = (typeof PURCHASE_ORDER_ERROR_CODE)[keyof typeof PURCHASE_ORDER_ERROR_CODE];
 
@@ -619,6 +626,10 @@ export const ResponsePurchaseOrderSchema = z.object({
   po_date_rule: PurchaseOrderDateRuleSchema.optional(),
   // Retired numbers of this PO, oldest first (BR11).
   retired_po_numbers: z.array(z.string()).optional(),
+  // po-number-format (T4), detail-only, additive for good (H06, AC69): list rows and replay snapshots
+  // stored before the release do not carry it. The number prefix and its format; null when a FRAGRANCE
+  // PO has no fragrance prefix on this deployment (BR8). UX only; the server builds the number.
+  number_series: PurchaseOrderNumberSeriesSchema.nullable().optional(),
 });
 export type ResponsePurchaseOrderDTO = z.infer<
   typeof ResponsePurchaseOrderSchema

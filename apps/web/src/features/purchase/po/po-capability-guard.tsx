@@ -17,6 +17,11 @@ export type PurchaseOrderCapabilityAuthSnapshot = {
     isSuperAdmin: boolean;
 };
 
+export function purchaseOrderCapabilityAuth(store: typeof jotaiStore): PurchaseOrderCapabilityAuthSnapshot | null {
+    const user = store.get(currentUserAtom);
+    return user ? { permissions: user.permissions ?? [], isSuperAdmin: store.get(isSuperAdminAtom) } : null;
+}
+
 export type PurchaseOrderCapabilityResolution =
     | { status: "pending" }
     | { status: "allowed"; missing: [] }
@@ -63,12 +68,9 @@ export function requirePurchaseOrderCapability(
     category: PurchaseOrderCategoryDTO,
     capability: PurchaseCapability,
 ): boolean {
-    const user = store.get(currentUserAtom);
-    if (!user) return false;
-    const result = resolvePurchaseOrderCapability(category, capability, {
-        permissions: user.permissions ?? [],
-        isSuperAdmin: store.get(isSuperAdminAtom),
-    });
+    const auth = purchaseOrderCapabilityAuth(store);
+    if (!auth) return false;
+    const result = resolvePurchaseOrderCapability(category, capability, auth);
     if (result.status === "denied") {
         throw new ApiClientError(403, `Permission required: ${result.missing.join(", ")}`);
     }
@@ -79,12 +81,8 @@ export function requireAnyPurchaseOrderCapability(
     store: typeof jotaiStore,
     capability: PurchaseCapability,
 ): boolean {
-    const user = store.get(currentUserAtom);
-    if (!user) return false;
-    const auth = {
-        permissions: user.permissions ?? [],
-        isSuperAdmin: store.get(isSuperAdminAtom),
-    };
+    const auth = purchaseOrderCapabilityAuth(store);
+    if (!auth) return false;
     if (CATEGORY_PRIORITY.some((category) =>
         resolvePurchaseOrderCapability(category, capability, auth).status === "allowed",
     )) return true;
@@ -108,9 +106,9 @@ export function requireManualDraftCategory(
         requirePurchaseOrderCapability(store, search.category, "draft");
         return;
     }
-    const user = store.get(currentUserAtom);
-    if (!user) return;
-    const first = firstDraftPurchaseOrderCategory({ permissions: user.permissions ?? [], isSuperAdmin: store.get(isSuperAdminAtom) });
+    const auth = purchaseOrderCapabilityAuth(store);
+    if (!auth) return;
+    const first = firstDraftPurchaseOrderCategory(auth);
     if (first === null) throw new ApiClientError(403, "Permission required: draft capability of a Purchase category");
     throw redirect({ to: "/purchase/po/new", search: { ...search, category: first } });
 }
@@ -136,6 +134,12 @@ export function requirePurchaseOrderListCategory(
 }
 
 /** Fail closed during auth bootstrap and never mount protected lookup children before permission checks pass. */
+export function usePurchaseOrderCapability(category: PurchaseOrderCategoryDTO, capability: PurchaseCapability): PurchaseOrderCapabilityResolution {
+    const user = useAtomValue(currentUserAtom);
+    const isSuperAdmin = useAtomValue(isSuperAdminAtom);
+    return resolvePurchaseOrderCapability(category, capability, user ? { permissions: user.permissions ?? [], isSuperAdmin } : null);
+}
+
 export function PurchaseOrderCapabilityGuard({
     category,
     capability,
@@ -145,12 +149,7 @@ export function PurchaseOrderCapabilityGuard({
     capability: PurchaseCapability;
     children: ReactNode;
 }) {
-    const user = useAtomValue(currentUserAtom);
-    const isSuperAdmin = useAtomValue(isSuperAdminAtom);
-    const result = resolvePurchaseOrderCapability(category, capability, user ? {
-        permissions: user.permissions ?? [],
-        isSuperAdmin,
-    } : null);
+    const result = usePurchaseOrderCapability(category, capability);
 
     if (result.status === "pending") return <PurchaseOrderRoutePending />;
     if (result.status === "denied") {

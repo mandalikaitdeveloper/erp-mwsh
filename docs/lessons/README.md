@@ -440,3 +440,13 @@ Historical menu search review replies and ledger rows retain their original iden
 | L410 | 2026-12-02 | database | Sort text values in JavaScript before you compare a list; never assert the SQL text order. | collation, locale, ORDER BY, glibc, macOS, en_US, sort, migration-test, CI | active |
 | L411 | 2026-12-02 | backend | Count only your own rows and calls: subtract foreign rows, and clear a spy after you create it. | parallel, worker, ADR 0011, leftover, live items, spyOn, mockClear, count, CI, AC87 | active |
 | L412 | 2026-12-02 | backend | Before changing a shared test helper contract, check every caller and preserve its existing semantics. | test helper, fixture, caller, contract, seedBulkFgItems, import worker | active |
+| L413 | 2026-12-01 | process | Before a default for a value form, ask the user what each unexplained stored form means. | discovery, legacy, prefix, default, guessing, question, format, feature-discovery | active |
+| L414 | 2026-12-02 | backend | Before a response field becomes required, list every stored snapshot and list row that its schema parses. | response, schema, required, snapshot, replay, idempotency, H06, parse | active |
+| L415 | 2026-12-02 | process | Scope a ban check in a fix spec to the finding's lines; exclude imports that already exist on the base. | fix-dispatch, worker-spec, rg, ban, import, scope-creep, base, orchestrator | active |
+| L416 | 2026-12-02 | backend | Read a zDate request value as its UTC day; check that day with zDate before any write. | zDate, db.Date, UTC, timestamp, sameDay, date-compare, amend, po_date | active |
+| L417 | 2026-12-02 | backend | Spawn every env.ts child test with --no-env-file; give it safe values for unrelated required variables. | env, no-env-file, Bun.spawn, child, env.test, default, envalid | active |
+| L418 | 2026-12-02 | process | Match a code list against every code the audit names, its notes included, not only its main list. | N8, resend, code-list, audit, match, orchestrator, ADR-0015, uncertain | active |
+| L419 | 2026-12-02 | tooling | Before the full API suite, check that a Redis answers on 6379; the AC5 isolation test connects there. | redis, 6379, isolation, AC5, full-suite, docker, test-parallel, parallel-redis-isolation | retired |
+
+On staging, the PO number format lessons L375–L381 from main are L413–L419.
+The Redis owner rule L367 from main is already folded as L378 on staging.

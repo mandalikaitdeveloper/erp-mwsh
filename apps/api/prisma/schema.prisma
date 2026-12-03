@@ -2409,11 +2409,30 @@ model PurchaseOrderNumber {
   assigned_by   String    @db.VarChar(100)
   retired_at    DateTime?
   retired_by    String?   @db.VarChar(100)
+  // Series key and sequence value of po_number. The trigger purchase_order_numbers_series_guard
+  // (migration SQL) sets both on every write; the CHECK "both null or both set" lives there too.
+  series_key    String?   @db.VarChar(12)
+  series_value  Int?
 
   po PurchaseOrder @relation(fields: [po_id], references: [id], onDelete: Cascade)
 
   @@index([po_id])
+  @@index([series_key, series_value])
   @@map("purchase_order_numbers")
+}
+
+/// Sequence of the PO number formats per PO category: one row per series (prefix, period_key).
+/// period_key is YYYYMMDD for POI and POL, and YYYY for a fragrance prefix. last_value is the last
+/// automatic value, 0 before the first. The CHECKs on last_value (0 to 999), prefix (3 uppercase
+/// letters), and period_key (4 or 8 digits) live in the migration SQL. Never deleted (D11).
+model PurchaseOrderNumberSequence {
+  prefix     String   @db.VarChar(3)
+  period_key String   @db.VarChar(8)
+  last_value Int
+  updated_at DateTime @updatedAt
+
+  @@id([prefix, period_key])
+  @@map("purchase_order_number_sequences")
 }
 
 model IssuanceChannel {

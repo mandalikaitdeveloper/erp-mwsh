@@ -1280,6 +1280,29 @@ describe("PO number edit additions (T4: BR2, BR3, BR6, BR11, BR12)", () => {
   });
 });
 
+describe("PO number format additions (T4: BR2, BR6, BR8, BR14)", () => {
+  test("number_series accepts a general and a fragrance series, null, and absence (H06, AC69)", () => {
+    const field = ResponsePurchaseOrderSchema.shape.number_series;
+    for (const value of [{ prefix: "POL", format: "GENERAL" }, { prefix: "FOM", format: "FRAGRANCE" }, null, undefined]) {
+      expect(field.safeParse(value).success).toBe(true);
+    }
+  });
+
+  test("number_series refuses another format and a missing format", () => {
+    const field = ResponsePurchaseOrderSchema.shape.number_series;
+    expect(field.safeParse({ prefix: "POL", format: "DAILY" }).success).toBe(false);
+    expect(field.safeParse({ prefix: "POL" }).success).toBe(false);
+  });
+
+  test("adds the three number codes to the PO lifecycle codes (api.md → Error cases)", () => {
+    expect(PURCHASE_ORDER_ERROR_CODE).toMatchObject({
+      PURCHASE_ORDER_NUMBER_TAKEN: "PURCHASE_ORDER_NUMBER_TAKEN",
+      PURCHASE_ORDER_NUMBER_EXHAUSTED: "PURCHASE_ORDER_NUMBER_EXHAUSTED",
+      PURCHASE_FRAGRANCE_PREFIX_NOT_SET: "PURCHASE_FRAGRANCE_PREFIX_NOT_SET",
+    });
+  });
+});
+
 describe("PO decimal messages (BR10, AC16)", () => {
   test("quantity, rate, money, percent, and coverage refuse one decimal too many with the same messages", () => {
     const messagesOf = (result: { error?: { issues: { message: string }[] } }): string[] => result.error?.issues.map((issue) => issue.message) ?? [];

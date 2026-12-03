@@ -7,6 +7,8 @@ Plans: [2026-11-25-po-number-edit](../../../plans/2026-11-25-po-number-edit.md)
 
 Other files: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md).
 
+Replaced rules: [po-number-format](../po-number-format/README.md) (implemented) replaces BR1, BR8, BR9, and BR10 (the number form, the number after a date change, and the manual number). Their Status cells say so; the other rules stay.
+
 ## Purpose
 
 A Purchase Order can be worked on in one month for the needs of an earlier month. For example, a
@@ -138,16 +140,16 @@ two or more months.
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | At `ORDERED`, the PO number is `PO-<YYYYMM of po_date>-<next sequence of that month>`. | `approval.service.ts:68-72`; request | service | implemented |
+| BR1 | At `ORDERED`, the PO number is `PO-<YYYYMM of po_date>-<next sequence of that month>`. | `approval.service.ts:68-72`; request | service | replaced by [po-number-format](../po-number-format/README.md) (implemented) |
 | BR2 | The PO date of a WO-locked PO must be in its WO month. This holds at draft save, at submit or publish, and in the change action. | user 2026-11-25 ("dari WO sesuaikan dengan WO bulan apa itu"; Q-lock) | service + form | implemented |
 | BR3 | The PO date of a free PO must be in a past month or the current business month; a later month is rejected. This holds at draft save, at submit or publish, and in the change action. | user Q12, Q-manual, Q-mixed | service + form | implemented |
 | BR4 | A new draft from Add To PO gets the PO date from the WO month: the current business day when the WO month is the current business month, the last day of the WO month when it is earlier, and day 1 of the WO month when it is later. | user Q5, Q9, Q-future | service | implemented |
 | BR5 | Add To PO merges a WO only into a draft of the same supplier and currency whose PO date month equals the date that BR4 gives; otherwise it creates a new draft. | user Q10 | service | implemented |
 | BR6 | The change action runs only on a PO with status `ORDERED` that has no purchase receipt and no QC incoming. | user Q3 | service | implemented |
 | BR7 | The actor of the change action needs the `amend` key of the PO category. | user Q6 | route + service | implemented |
-| BR8 | When the change action moves the PO date to another month and no manual number is given, the PO gets the next sequence number of the new month. | user Q1 | service | implemented |
-| BR9 | When the PO date month does not change and no manual number is given, the PO number does not change. | derived from Q1 | service | implemented |
-| BR10 | A manual PO number matches `PO-YYYYMM-NNNN`, its `YYYYMM` equals the new PO date month, `NNNN` is 0001–9999, and no current or retired PO number has the same value. After the save, the sequence of that month is at least `NNNN + 1`. | user Q2; weak point 2 | service + DB unique | implemented; superseded for the format: the manual number is `PO-YYYYMM-NNNNNN` ([po-number-six-digits](../po-number-six-digits/README.md) BR6, BR8) |
+| BR8 | When the change action moves the PO date to another month and no manual number is given, the PO gets the next sequence number of the new month. | user Q1 | service | replaced by [po-number-format](../po-number-format/README.md) (implemented) |
+| BR9 | When the PO date month does not change and no manual number is given, the PO number does not change. | derived from Q1 | service | replaced by [po-number-format](../po-number-format/README.md) (implemented) |
+| BR10 | A manual PO number matches `PO-YYYYMM-NNNN`, its `YYYYMM` equals the new PO date month, `NNNN` is 0001–9999, and no current or retired PO number has the same value. After the save, the sequence of that month is at least `NNNN + 1`. | user Q2; weak point 2 | service + DB unique | replaced by [po-number-format](../po-number-format/README.md) (implemented) |
 | BR11 | A replaced PO number is retired: it is never given again, and the integration API returns the PO with its current number for a retired number, with the v1 response shape unchanged. | user Q4, design r1 F2; Oracle practice | registry primary key + service | implemented |
 | BR12 | The change action needs a reason (the amend reason, max 500). The history stores the old and new PO date, the old and new PO number, the reason, the actor, and the time; the activity log records the change. | user Q7; S02 | service + controller | implemented |
 | BR13 | A free PO with WO lines that moves to another month passes the one-active-PO-per-RM check of the new month (BR-1 of the PO module); a manual PO skips it, as today. | user Q8; `po.service.ts:1273-1288` | service | implemented |

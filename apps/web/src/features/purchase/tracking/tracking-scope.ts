@@ -1,8 +1,7 @@
 import { useEffect } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useAtomValue } from "jotai";
 import { actAsGenerationAtom, actAsTokenAtom, currentUserAtom } from "@/features/auth/auth.store";
-import type { AuthUser } from "@/features/auth/auth.schema";
+import { authScope, authScopeFromStore, useAuthScope, type AuthScopeInput } from "@/features/auth/auth-scope";
 import type { jotaiStore } from "@/lib/store";
 
 /**
@@ -13,29 +12,12 @@ import type { jotaiStore } from "@/lib/store";
  * that tuple, which decodes without ambiguity and cannot collide. No token is part of it. An empty scope means no
  * session: no tracking query may run.
  */
-export type TrackingScopeInput = { user: AuthUser | null; actAsActive: boolean; generation: number };
-
-export function trackingAuthScope({ user, actAsActive, generation }: TrackingScopeInput): string {
-    if (user === null) return "";
-    const grants = [...(user.permissions ?? [])].sort();
-    return JSON.stringify([user.id, actAsActive, generation, user.role, user.is_system === true, grants]);
-}
-
-export function trackingAuthScopeFromStore(store: typeof jotaiStore): string {
-    return trackingAuthScope({
-        user: store.get(currentUserAtom),
-        actAsActive: store.get(actAsTokenAtom) !== null,
-        generation: store.get(actAsGenerationAtom),
-    });
-}
+export type TrackingScopeInput = AuthScopeInput;
+export const trackingAuthScope = authScope;
+export const trackingAuthScopeFromStore = authScopeFromStore;
 
 /** Scope of the current effective identity. Re-renders the caller when the account, act-as state or grants change. */
-export function useTrackingAuthScope(): string {
-    const user = useAtomValue(currentUserAtom);
-    const actAsActive = useAtomValue(actAsTokenAtom) !== null;
-    const generation = useAtomValue(actAsGenerationAtom);
-    return trackingAuthScope({ user, actAsActive, generation });
-}
+export const useTrackingAuthScope = useAuthScope;
 
 const ROOT = "purchase-tracking";
 

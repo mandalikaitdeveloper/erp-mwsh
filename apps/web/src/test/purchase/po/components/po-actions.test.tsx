@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
@@ -158,6 +158,8 @@ describe("PO lifecycle dialogs", () => {
         amendMock.mockReset();
         cancelMock.mockReset();
         detailMock.mockReset();
+        getRatesMock.mockReset();
+        getRatesMock.mockResolvedValue({ id: "a4d25d16-9fd5-497f-8cd2-560291cdfb55", base: "IDR", rates: {}, fetched_at: new Date("2026-11-25T00:00:00Z"), stale: false });
         setOpen.mockReset();
         setAtomMock.mockReset();
     });
@@ -169,12 +171,13 @@ describe("PO lifecycle dialogs", () => {
         await waitFor(() => expect(orderMock).toHaveBeenCalledWith(
             "po-a",
             { expected_version: 3, idempotency_key: expect.stringMatching(UUID_PATTERN), expected_policy_revision: "persisted:3" },
+            expect.any(Function),
         ));
         expect(setOpen).toHaveBeenCalledWith(false);
     });
 
     test("order conflict keeps the dialog open and reload uses the refreshed version", async () => {
-        const conflict = Object.assign(new Error("Versi PO sudah berubah"), { status: 409 });
+        const conflict = new ApiClientError(409, "Versi PO sudah berubah", { code: "STALE_PURCHASE_ORDER_VERSION" });
         orderMock.mockRejectedValueOnce(conflict).mockResolvedValueOnce({ slug: "po-a" });
         detailMock.mockResolvedValue({ ...po, version: 4 });
         render(<SubmitDialog open={open} onOpenChange={setOpen} po={submittable} />, { wrapper });
@@ -187,11 +190,11 @@ describe("PO lifecycle dialogs", () => {
         fireEvent.click(screen.getByRole("button", { name: "Muat Ulang Data" }));
         await waitFor(() => expect(detailMock).toHaveBeenCalled());
         fireEvent.click(screen.getByRole("button", { name: "Ajukan approval" }));
-        await waitFor(() => expect(orderMock).toHaveBeenLastCalledWith("po-a", { expected_version: 4, idempotency_key: expect.stringMatching(UUID_PATTERN), expected_policy_revision: "persisted:3" }));
+        await waitFor(() => expect(orderMock).toHaveBeenLastCalledWith("po-a", { expected_version: 4, idempotency_key: expect.stringMatching(UUID_PATTERN), expected_policy_revision: "persisted:3" }, expect.any(Function)));
     });
 
     test("order reload disables both actions while latest data is loading", async () => {
-        const conflict = Object.assign(new Error("Versi PO sudah berubah"), { status: 409 });
+        const conflict = new ApiClientError(409, "Versi PO sudah berubah", { code: "STALE_PURCHASE_ORDER_VERSION" });
         const latest = deferred<ResponsePurchaseOrderDTO>();
         orderMock.mockRejectedValueOnce(conflict);
         detailMock.mockReturnValue(latest.promise);
@@ -208,7 +211,7 @@ describe("PO lifecycle dialogs", () => {
     });
 
     test("order ignores a reload completion after unmount", async () => {
-        const conflict = Object.assign(new Error("Versi PO sudah berubah"), { status: 409 });
+        const conflict = new ApiClientError(409, "Versi PO sudah berubah", { code: "STALE_PURCHASE_ORDER_VERSION" });
         const latest = deferred<ResponsePurchaseOrderDTO>();
         const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
         orderMock.mockRejectedValueOnce(conflict);
@@ -226,7 +229,7 @@ describe("PO lifecycle dialogs", () => {
     });
 
     test("order 422 shows buyer feedback without stale recovery UI", async () => {
-        orderMock.mockRejectedValueOnce(Object.assign(new Error("PO belum lengkap"), { status: 422 }));
+        orderMock.mockRejectedValueOnce(new ApiClientError(422, "PO belum lengkap", { code: "PO_INCOMPLETE", details: { missing: [] } }));
         render(<SubmitDialog open={open} onOpenChange={setOpen} po={submittable} />, { wrapper });
 
         fireEvent.click(await screen.findByRole("button", { name: "Ajukan approval" }));
@@ -256,7 +259,7 @@ describe("PO lifecycle dialogs", () => {
         await waitFor(() => expect(amendMock).toHaveBeenCalled());
 
         const [, body] = amendMock.mock.calls[0] as [string, AmendPurchaseOrderPayload];
-        expect(body).toEqual({ expected_version: 3, reason: "Tambah lead time", expected_delivery_date: "2026-09-20" });
+        expect(body).toEqual({ expected_version: 3, reason: "Tambah lead time", expected_delivery_date: "2026-09-20", idempotency_key: expect.any(String) });
         expect("notes" in body).toBe(false);
     });
 
@@ -281,6 +284,24 @@ describe("PO lifecycle dialogs", () => {
         fireEvent.click(screen.getByRole("combobox", { name: "Mata uang" }));
         fireEvent.click(await screen.findByRole("option", { name: "IDR" }));
         await waitFor(() => expect((screen.getByLabelText("Harga baru RM-A RM A") as HTMLInputElement).value).toBe("100"));
+    });
+
+    test("a rejected currency amend keeps untouched term shares while prices change", async () => {
+        getRatesMock.mockResolvedValue({ id: "a4d25d16-9fd5-497f-8cd2-560291cdfb55", base: "IDR", rates: { USD: 16000 }, fetched_at: new Date("2026-11-25T00:00:00Z"), stale: false });
+        amendMock.mockRejectedValueOnce(new ApiClientError(422, "Periksa perubahan", { code: "VALIDATION_ERROR" }));
+        const withTerms = { ...po, payment_terms: [1, 2].map((index) => ({ slug: `term-${index}`, percent_of_total: 50, due_date: new Date("2026-12-01"), amount: 500, amount_idr: 500, status: "UNPAID" as const, paid_at: null })) };
+        render(<AmendDrawer open={open} onOpenChange={setOpen} po={withTerms} />, { wrapper });
+        fireEvent.click(screen.getByRole("combobox", { name: "Mata uang" }));
+        fireEvent.click(await screen.findByRole("option", { name: "USD" }));
+        fireEvent.change(screen.getByLabelText("Kurs kesepakatan"), { target: { value: "16000" } });
+        fireEvent.change(screen.getByLabelText("Harga baru RM-A RM A"), { target: { value: "0.5" } });
+        fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Ganti mata uang" } });
+        await waitFor(() => expect((screen.getByLabelText("Nominal termin 1") as HTMLInputElement).value).toBe("2.5"));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        expect(await screen.findByText("Periksa perubahan")).toBeDefined();
+        fireEvent.change(screen.getByLabelText("Harga baru RM-A RM A"), { target: { value: "0.6" } });
+        await waitFor(() => expect((screen.getByLabelText("Nominal termin 1") as HTMLInputElement).value).toBe("3"));
+        expect((screen.getByLabelText("Nominal termin 2") as HTMLInputElement).value).toBe("$3,00");
     });
 
     test("a USD PO amends only its negotiated rate and resends terms rebalanced in IDR", async () => {
@@ -374,7 +395,7 @@ describe("PO lifecycle dialogs", () => {
     });
 
     test("amend conflict keeps the drawer open and reload resets the form with the refreshed version", async () => {
-        const conflict = Object.assign(new ApiClientError(409, "Versi PO sudah berubah"), {});
+        const conflict = new ApiClientError(409, "Versi PO sudah berubah", { code: "STALE_PURCHASE_ORDER_VERSION" });
         amendMock.mockRejectedValueOnce(conflict).mockResolvedValueOnce({ slug: "po-a" });
         detailMock.mockResolvedValue({ ...po, version: 4 });
         render(<AmendDrawer open={open} onOpenChange={setOpen} po={po} />, { wrapper });
@@ -391,11 +412,23 @@ describe("PO lifecycle dialogs", () => {
         fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Baru" } });
         await selectAmendDate("Perkiraan Pengiriman", "2026-09-21");
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
-        await waitFor(() => expect(amendMock).toHaveBeenLastCalledWith("po-a", expect.objectContaining({ expected_version: 4, reason: "Baru", expected_delivery_date: "2026-09-21" })));
+        await waitFor(() => expect(amendMock).toHaveBeenLastCalledWith("po-a", expect.objectContaining({ expected_version: 4, reason: "Baru", expected_delivery_date: "2026-09-21", idempotency_key: expect.any(String) }), expect.any(Function)));
+    });
+
+    test("a stale amend cannot be sent again before the conflict is reloaded", async () => {
+        amendMock.mockRejectedValueOnce(new ApiClientError(409, "Versi berubah", { code: "STALE_PURCHASE_ORDER_VERSION" }));
+        render(<AmendDrawer open={open} onOpenChange={setOpen} po={po} />, { wrapper });
+        fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Revisi" } });
+        fireEvent.change(screen.getByLabelText("Harga baru RM-A RM A"), { target: { value: "110" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        expect(await screen.findByText("Versi PO ini sudah berubah oleh pengguna lain.")).toBeDefined();
+        expect(screen.getByRole("button", { name: "Simpan Perubahan" })).toHaveProperty("disabled", true);
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        expect(amendMock).toHaveBeenCalledTimes(1);
     });
 
     test("amend ignores a reload completion after unmount", async () => {
-        const conflict = new ApiClientError(409, "Versi PO sudah berubah");
+        const conflict = new ApiClientError(409, "Versi PO sudah berubah", { code: "STALE_PURCHASE_ORDER_VERSION" });
         const latest = deferred<ResponsePurchaseOrderDTO>();
         const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
         amendMock.mockRejectedValueOnce(conflict);
@@ -414,6 +447,21 @@ describe("PO lifecycle dialogs", () => {
         consoleError.mockRestore();
     });
 
+    test("amend 422 shows the expected delivery date error at its field", async () => {
+        amendMock.mockRejectedValueOnce(new ApiClientError(422, "Validasi gagal", {
+            details: [{ path: ["expected_delivery_date"], message: "Tanggal tidak valid" }],
+        }));
+        render(<AmendDrawer open={open} onOpenChange={setOpen} po={po} />, { wrapper });
+        fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Revisi" } });
+        fireEvent.change(screen.getByLabelText("Harga baru RM-A RM A"), { target: { value: "110" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+
+        const field = screen.getByText("Perkiraan Pengiriman", { selector: "label" }).parentElement;
+        expect(field).not.toBeNull();
+        expect(await within(field!).findByText("Tanggal tidak valid")).toBeDefined();
+        expect(screen.queryByRole("alert")).toBeNull();
+    });
+
     test("amend 422 with a mixed mappable/unmappable issue surfaces both the field error and the global message", async () => {
         amendMock.mockRejectedValueOnce(new ApiClientError(422, "Validasi gagal", {
             details: [
@@ -428,7 +476,7 @@ describe("PO lifecycle dialogs", () => {
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
 
         expect(await screen.findByText("Catatan tidak valid")).toBeDefined();
-        await waitFor(() => expect(setAtomMock).toHaveBeenCalledWith({ message: "PO tidak dapat diamend saat ini" }));
+        expect(await screen.findByText("PO tidak dapat diamend saat ini")).toBeDefined();
     });
 
     test("amend 422 on a charge category shows the message under that charge", async () => {
@@ -458,7 +506,7 @@ describe("PO lifecycle dialogs", () => {
         await selectAmendDate("Perkiraan Pengiriman", "2026-09-20");
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
 
-        await waitFor(() => expect(setAtomMock).toHaveBeenCalledWith({ message: "Identitas termin pembayaran tidak boleh duplikat" }));
+        expect(await screen.findByText("Identitas termin pembayaran tidak boleh duplikat")).toBeDefined();
     });
 
     test("cancel dialog requires a reason", async () => {

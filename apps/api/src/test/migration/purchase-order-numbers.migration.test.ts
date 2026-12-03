@@ -111,6 +111,14 @@ describe(MIGRATION, () => {
       const ordered = await insertPo("PO-202610-0001", { orderedAt: "2026-10-05 03:00:00", orderedBy: "buyer@example.test" });
       const noOrderedBy = await insertPo("PO-202610-0002", { updatedBy: "fallback@example.test" });
       const draft = await insertPo(null);
+      // po-number-format (data.md → Reference check): the delete guard refuses this DELETE while the
+      // POs exist, and the series guard refuses a legacy pair that the backfill inserts again. Both
+      // are off only inside this rolled-back transaction; the rollback restores them.
+      await client.query(
+        `ALTER TABLE "purchase_order_numbers"
+           DISABLE TRIGGER "purchase_order_numbers_delete_guard",
+           DISABLE TRIGGER "purchase_order_numbers_series_guard"`,
+      );
       await client.query(`DELETE FROM "purchase_order_numbers"`);
 
       await client.query(section("backfill"));

@@ -53,6 +53,7 @@ export interface PurchaseOrderDetailActionsProps {
     onCancel: () => void;
     onDeleteDraft: () => void;
     isDeletePending: boolean;
+    attemptKind?: "amend" | "approve" | "submit" | null;
 }
 
 export function PurchaseOrderDetailActions({
@@ -76,6 +77,7 @@ export function PurchaseOrderDetailActions({
     onCancel,
     onDeleteDraft,
     isDeletePending,
+    attemptKind = null,
 }: PurchaseOrderDetailActionsProps) {
     const [deleteOpen, setDeleteOpen] = useState(false);
 
@@ -87,12 +89,12 @@ export function PurchaseOrderDetailActions({
     const showPrimaryPrint = isReceivedOrCancelled;
     // Flag off: "Terbitkan PO" needs `order` and `publish`; with `order` only, an access note replaces it (AC21, AC22).
     const publishing = settingsReady && !approvalEnabled;
-    const showDraftOrder = isDraft && canOrder && (!publishing || canPublish);
+    const showDraftOrder = isDraft && canOrder && (!publishing || canPublish) && (attemptKind === null || attemptKind === "submit");
     const showPublishNote = isDraft && canOrder && publishing && !canPublish;
     const showDraftEdit = isDraft && canEdit;
-    const showApprove = isPendingApproval && showApprovalControls;
+    const showApprove = isPendingApproval && showApprovalControls && (attemptKind === null || attemptKind === "approve");
     const showRequestCorrection = isPendingApproval && showApprovalControls;
-    const showAmend = isOrderedOrPartiallyReceived && canAmend;
+    const showAmend = isOrderedOrPartiallyReceived && canAmend && (attemptKind === null || attemptKind === "amend");
 
     const showMorePrint = !showPrimaryPrint;
     const showMoreCharges = isDraft && canEdit;

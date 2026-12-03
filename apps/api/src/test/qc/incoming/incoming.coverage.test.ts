@@ -178,7 +178,7 @@ describe("AC6: the arrival room subtracts received but uncounted quantities", ()
         const item = await prisma.purchaseOrderItem.findFirstOrThrow({ where: { po_id: po.po_id }, select: { slug: true, unit_price: true } });
 
         await expect(amendPurchaseOrder(po.po_slug, {
-            expected_version: stored.version, reason: "Kurangi qty",
+            expected_version: stored.version, reason: "Kurangi qty", idempotency_key: crypto.randomUUID(),
             items: [{ item_slug: item.slug, ordered_qty: 599 }],
         } as never, SYSTEM_ACTOR, "cov5@test.local")).rejects.toMatchObject({ message: expect.stringContaining("Qty minimal 600.00") });
     });
