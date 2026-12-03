@@ -95,7 +95,7 @@ export function AmendPoNumber({ control, block, rule, state, fieldErrors, disabl
                         {manual && (
                             <div className="grid gap-1.5">
                                 <Label htmlFor={`${id}-sequence`} className="text-muted-foreground">Urutan PO</Label>
-                                <InputGroup className="max-w-60 border-muted-foreground/75 shadow-none">
+                                <InputGroup className="w-fit max-w-full border-muted-foreground/75 shadow-none">
                                     <InputGroupAddon className="h-full shrink-0 border-r border-border bg-background px-2.5">
                                         <InputGroupText id={`${id}-prefix`} className="tabular-nums">
                                             {purchaseOrderNumberPreview(series, state.poDate)}
@@ -110,7 +110,7 @@ export function AmendPoNumber({ control, block, rule, state, fieldErrors, disabl
                                         disabled={disabled}
                                         inputMode="numeric"
                                         maxLength={3}
-                                        className="min-w-0 text-right tabular-nums"
+                                        className="w-16 flex-none text-right tabular-nums"
                                         value={state.sequence}
                                         onChange={(event) => onSequence(event.target.value.replace(/\D/g, "").slice(0, 3))}
                                     />

@@ -69,7 +69,9 @@ Presentation follow-up: The manual input border reached 3.31:1 on the card. The 
 
 Dependency audit: exit 1 on both branch and base. Both report the same three advisories in `cross-spawn`, `minimatch`, and `ws`.
 
-Browser verification: skipped — not requested.
+Browser verification: 11 cases passed on the production build with simulated API responses. Chrome covered five widths from 320 to 1440 pixels.
+
+Width follow-up: The three-digit input narrowed from 137px to 64px. The focused UI suite, production build, and all 11 browser cases passed again.
 
 QA report: n/a for the Fast presentation change in solo mode.
 
