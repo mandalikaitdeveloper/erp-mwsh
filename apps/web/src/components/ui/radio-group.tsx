@@ -12,7 +12,7 @@ function RadioGroupItem({ className, ...props }: ComponentProps<typeof RadixRadi
             data-slot="radio-group-item"
             className={cn(
                 "grid size-4 shrink-0 place-items-center rounded-full border border-muted-foreground text-primary outline-none",
-                "data-[state=checked]:border-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                "data-[state=checked]:border-primary focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
                 "aria-invalid:border-destructive disabled:cursor-not-allowed disabled:opacity-50",
                 className,
             )}

@@ -176,6 +176,7 @@ Tutup @muted | Kirim Ulang @primary
 | Radio group label | "Penomoran PO" |
 | Options | "Pertahankan nomor", "Buat nomor otomatis", "Pakai format baru", "Isi urutan manual" |
 | Manual input label | "Urutan PO" |
+| Manual input helper | "Masukkan 3 digit dari 001 sampai 999." |
 | Manual input error (form) | "Isi 3 digit urutan (001–999)" |
 | Missing-prefix note | "Prefix nomor PO fragrance belum diatur. Hubungi administrator sistem." |
 | Reload note | "Muat ulang halaman untuk mengubah tanggal dan nomor PO." |

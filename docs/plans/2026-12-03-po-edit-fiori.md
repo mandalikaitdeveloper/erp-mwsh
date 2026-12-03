@@ -61,6 +61,14 @@ Baseline: The focused amend UI suite passed all 31 tests on `2e7f4cefd`.
 
 Focused verification: The amend UI suite passed all 32 tests. It covers keyboard selection, preview, error correction, and request payloads.
 
+Frontend gate: 10 architecture tests and 4,266 logic tests passed. Typecheck passed. Conventions reported one existing F005 warning in the integration client.
+
+Frontend UI suite: 3,288 tests passed. The production build passed. The route tree stayed unchanged.
+
+Presentation follow-up: The manual input border reached 3.31:1 on the card. The focused suite and build passed again. The full suites cover the prior implementation. The follow-up changes only styling and documentation.
+
+Dependency audit: exit 1 on both branch and base. Both report the same three advisories in `cross-spawn`, `minimatch`, and `ws`.
+
 Browser verification: skipped — not requested.
 
 QA report: n/a for the Fast presentation change in solo mode.
