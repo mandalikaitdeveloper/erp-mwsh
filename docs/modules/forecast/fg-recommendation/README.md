@@ -35,7 +35,7 @@ PPIC needs to compare each eligible FG's forecast-derived material contribution 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
 | Forecast reader | Read FG Recommendation and export reports | Dedicated `forecast:fg-recommendation:read`, proposed at `view` level like existing forecast read keys | all eligible FG/RM pairs | coordinator-derived default |
-| RM correction actor | Correct or clear a shared RM-period recommendation through the existing RM correction proposal workflow | Existing RM purchase-category permission and guards; category is resolved by the server from the RM, with no category chooser | existing RM purchase category and sign-off scope | coordinator-derived default |
+| RM correction actor | Correct or clear a shared RM-period recommendation through the existing Purchase candidate correction panel | Existing `purchase:*:candidate-correction` permission and guards; category is resolved from canonical RM context, with no category chooser | existing RM purchase category and sign-off scope | coordinator-derived default |
 
 ## Scope
 
@@ -65,7 +65,7 @@ Out of scope:
 | BR5 | Treat shared RM totals as context, not additive pair contribution. For same-horizon contributions A=10 kg and B=15 kg, show 25 kg shared context on each relevant pair and never sum that repeated 25 kg again. | User decision | read model and reports | planned |
 | BR6 | Show this view in both FG Forecast modes and use existing BOM calculations in each mode; active mode changes the safety source, while an existing RM recommendation may use an independent RM engine source. | User decision; `recipe-bom.shared.ts:46-55`; `rm-forecast.read.shared.ts:555-566` | read model | planned |
 | BR7 | Use one start period, default four need months and three Open PO months; shared RM context comes from Recommendation RM and is labeled separately from BOM contribution. | User decision; `use.rm.ts:157-175`; `index.tsx:221` | query and read model | planned |
-| BR8 | Read and export require dedicated `forecast:fg-recommendation:read` at proposed `view` level, following existing forecast read keys. Corrections use server-resolved existing RM purchase category and retain its permission and scope guards; hide the action when unauthorized. | Coordinator-derived default; `permissions.ts:91,102`; existing routes and correction service | route and service | planned |
+| BR8 | Read and export require dedicated `forecast:fg-recommendation:read` at proposed `view` level, following existing forecast read keys. Corrections use the server-resolved existing RM purchase category and its `purchase:*:candidate-correction` key and scope guards; hide the action when unauthorized. | Coordinator-derived default; `permissions.ts`; existing candidate routes and correction service | route and service | planned |
 | BR9 | Corrections use the existing Work Order correction proposal workflow, expected-version concurrency, transaction/audit behavior, sign-off gates, and Work Order state restrictions. Do not add correction powers or write Work Orders from this page; updates remain one shared RM-period correction visible from every FG using that RM. | `rm-work-order.shared.ts:132-155`; `candidates.service.ts:276-299`; `wo-signature/flow.md:18,23-24` | correction service | planned |
 | BR10 | Provide CSV and print for ALL filtered rows across pages and SELECTED visible data rows, identified by stable FG/RM pair identity; preserve selection across pages and clear it when filters change. Every visible data row is selectable, including `Belum ada resep` placeholders, each with a distinct stable FG placeholder identity; placeholder exports leave RM and amount fields blank. Repeated valid selected IDs are deduplicated; unknown/out-of-scope IDs fail. | Coordinator-derived default; RM report pattern `use.planning-report.ts:13-26,23` | report service and UI | planned |
 | BR11 | Reports include visible data columns and FG/RM attribution plus the shared-total label; print keeps physical stock beside Net Stock when applicable, omits procurement correction, and uses neutral grayscale. | User decision; `index.tsx:192-208` | report builder | planned |
@@ -108,7 +108,7 @@ QA scope: report needed: black box AC1–AC13, white box BR1–BR12.
 | Rule | Decision | Reason |
 |---|---|---|
 | D10, FD04 | Default to 20 FG groups per page | Coordinator-derived default; keeps each FG's RM rows together and matches Discontinue FG page size |
-| S01 | Use dedicated `forecast:fg-recommendation:read` at `view` level; retain existing category-based correction permission | Coordinator-derived default; category-free display must not broaden correction scope |
+| S01 | Use dedicated `forecast:fg-recommendation:read` at `view` level; retain existing category-based `purchase:*:candidate-correction` permissions | Coordinator-derived default; category-free display must not broaden correction scope |
 | S11 | Use the existing Work Order correction proposal workflow for one shared RM-period correction; no new correction capability or Work Order write | Coordinator-derived default; a pair is attribution context, not a separate purchasing decision |
 | S18 | Support ALL and SELECTED scopes; select all visible rows including recipe placeholders, deduplicate repeated valid IDs, reject unknown/out-of-scope IDs, and apply the shared 50,000-row cap | Coordinator-derived default; match RM Recommendation report behavior while preserving stable pair and placeholder identities |
 
@@ -134,7 +134,7 @@ QA scope: report needed: black box AC1–AC13, white box BR1–BR12.
 
 ### Session 2026-12-03
 
-- Coordinator-derived defaults (2026-12-03): use `forecast:fg-recommendation:read` at `view` level; resolve existing RM purchase category on the server and hide correction when unauthorized; use existing Work Order correction proposal workflow only.
+- Coordinator-derived defaults (2026-12-03): use `forecast:fg-recommendation:read` at `view` level; resolve existing RM purchase category from canonical RM context and hide correction without its `purchase:po:<category>:candidate-correction` permission; reuse the existing correction proposal flow only.
 - Coordinator-derived defaults (2026-12-03): all visible data rows, including placeholders, are selectable; use stable FG/RM pair identity and a distinct FG placeholder identity; export blank RM and amount fields for placeholders. Encoding remains a design decision.
 - Verified layout acceptance (2026-12-03): List Report as a flat table; stable FG/RM ordering; repeat FG code/name; alternate and separate FG groups; no expand interaction. Evidence: existing screen and `.design-board/fg-recommendation-fiori.html`.
 - Confirmed state behavior: cite existing sign-off and approval guards only; correction proposals do not add correction powers or write Work Orders.
@@ -145,6 +145,7 @@ Ready: 2026-12-03, user
 
 Next: SA
 
-## Open questions
+## Design notes
 
-- No material product questions remain. Design must confirm exact contract spelling and placeholder identity encoding against the existing report request schema.
+- Full design proposes a typed stable pair/placeholder identity. Contract lock confirms its encoding against the shared report request schema.
+- Permission matrix and technical details are in `ui.md` and `api.md`.
