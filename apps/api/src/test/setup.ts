@@ -63,12 +63,13 @@ export async function resetDatabase(): Promise<void> {
   await prisma.purchaseOrderPaymentTermDocument.deleteMany();
   await prisma.pOWorkOrderAllocation.deleteMany();
   await prisma.purchaseOrderItem.deleteMany();
-  // The number registry restricts its PO (N3, design r2 F5): rows first.
-  await prisma.purchaseOrderNumber.deleteMany();
+  // The number registry rows go with their PO (ON DELETE CASCADE); the delete guard refuses a direct
+  // delete while the PO exists (po-number-format N1).
   await prisma.purchaseOrder.deleteMany();
   // Charges cascade with their PO; drop test-created categories but keep the migration's system row.
   await prisma.purchaseChargeCategory.deleteMany({ where: { is_system: false } });
   await prisma.purchaseDocumentSequence.deleteMany();
+  await prisma.purchaseOrderNumberSequence.deleteMany();
   await prisma.stockDocumentSequence.deleteMany();
   // Transfer rows restrict their Warehouses and RM/FG items (RESTRICT FKs): children first.
   await prisma.stockTransferEvent.deleteMany();

@@ -901,7 +901,7 @@ jangan menambah yang baru.
 | DS-G06 generic "Tidak ada data" | About 9 strings under `features/**` and `components/**` |
 | DS-F04 dialog with line items | QC Incoming `Hitung Kuantitas` and `Keputusan Kualitas` dialogs hold several lot rows (`features/qc/incoming/components/incoming-{count,decision}-dialog.tsx`); kept by `docs/modules/qc/count-decision-ux/ui.md` → Known deviations kept |
 | DS-O05 no unsaved-change guard | No screen has a guard yet; long page forms drop changes silently |
-| DS-M07 lost answer shown as a failure (added 2026-11-25) | Every write dialog except the tracking shipment sheet; the list is the Backlog of `docs/plans/2026-11-25-mutation-outcome-states.md` (B1–B6). Adopt DS-M07 and FS12 when such a dialog is touched |
+| DS-M07 lost answer shown as a failure (added 2026-11-25) | Every write dialog except the tracking shipment sheet and the PO sheet "Ubah PO" and the PO approve and submit dialogs (`docs/modules/purchase/po-number-format/ui.md`); the list is the Backlog of `docs/plans/2026-11-25-mutation-outcome-states.md` (B1–B6). Adopt DS-M07 and FS12 when such a dialog is touched |
 
 ## Change Process
 

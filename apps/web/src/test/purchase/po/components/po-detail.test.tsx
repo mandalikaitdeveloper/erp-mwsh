@@ -2,10 +2,13 @@
 import { beforeEach, describe, test, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { QueryPurchaseTrackingSchema } from "@erp/shared/purchase/tracking/tracking.schema";
+import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
+import { ApiClientError } from "@/lib/api";
+import { purchaseOrderCommandIdentity, type PurchaseOrderCommand, type PurchaseOrderCommandTarget } from "@/features/purchase/po/use.po-command";
 
 // Radix measures the amend drawer controls; jsdom has no ResizeObserver.
 class ResizeObserverMock {
@@ -17,6 +20,8 @@ globalThis.ResizeObserver = ResizeObserverMock;
 
 const navigateMock = vi.fn();
 const detailMock = vi.fn();
+const amendMock = vi.fn();
+const notificationMock = vi.fn();
 const deleteDraftMock = vi.fn();
 const createReceiptMock = vi.fn();
 const reverseReceiptMock = vi.fn();
@@ -25,6 +30,7 @@ const heldPermissions = new Set<string>();
 
 vi.mock("@/features/purchase/po/po.service", () => ({
     detail: (...args: unknown[]) => detailMock(...args),
+    amendPurchaseOrder: (...args: unknown[]) => amendMock(...args),
     deleteDraft: (...args: unknown[]) => deleteDraftMock(...args),
     list: vi.fn(),
     // The DRAFT detail reads the approval flag; without an answer its settings error alert shows too (fe r2 F2).
@@ -60,7 +66,7 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 vi.mock("jotai", async (importOriginal) => {
     const actual = await importOriginal<typeof import("jotai")>();
-    return { ...actual, useSetAtom: () => vi.fn() };
+    return { ...actual, useSetAtom: () => notificationMock };
 });
 const printMock = vi.fn();
 vi.mock("@/features/purchase/po/components/po-print", () => ({
@@ -176,8 +182,111 @@ describe("PurchaseOrderDetail", () => {
         deleteDraftMock.mockReset();
         navigateMock.mockReset();
         printMock.mockReset();
+        amendMock.mockReset();
+        detailMock.mockReset();
+        notificationMock.mockReset();
         incomingListMock.mockReset();
         incomingListMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 10, query: {} });
+    });
+
+    test("shows the number pencil only for an unblocked ordered PO with a series", () => {
+        const allowed = { ...po, status: "ORDERED" as const, number_change_block: null, number_series: { prefix: "POL", format: "GENERAL" as const } };
+        const view = render(<PurchaseOrderDetail po={allowed} />, { wrapper });
+        expect(screen.getByRole("button", { name: "Ubah tanggal dan nomor PO" })).toBeDefined();
+        view.rerender(<PurchaseOrderDetail po={{ ...allowed, number_series: null }} />);
+        expect(screen.queryByRole("button", { name: "Ubah tanggal dan nomor PO" })).toBeNull();
+    });
+
+    test("a fragrance PO without a prefix keeps other amend fields editable", async () => {
+        heldPermissions.add("purchase:po:fragrance:amend");
+        render(<PurchaseOrderDetail po={{ ...po, category: "FRAGRANCE", status: "ORDERED", number_change_block: null, number_series: null }} />, { wrapper });
+        expect(screen.queryByRole("button", { name: "Ubah tanggal dan nomor PO" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Ubah PO" }));
+        expect(await screen.findByText("Prefix nomor PO fragrance belum diatur. Hubungi administrator sistem.")).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Tanggal PO" })).toBeNull();
+        expect(screen.queryByRole("combobox", { name: "Nomor PO" })).toBeNull();
+        expect(screen.getByLabelText("Catatan perubahan")).toHaveProperty("disabled", false);
+    });
+
+    test("the pencil requires the amend key of the PO category", () => {
+        heldPermissions.delete("purchase:po:local:amend");
+        heldPermissions.add("purchase:po:import:amend");
+        render(<PurchaseOrderDetail po={{ ...po, status: "ORDERED", number_change_block: null, number_series: { prefix: "POL", format: "GENERAL" } }} />, { wrapper });
+        expect(screen.queryByRole("button", { name: "Ubah tanggal dan nomor PO" })).toBeNull();
+    });
+
+    test.each(["HAS_RECEIPT", "HAS_QC_INCOMING"] as const)("the %s block hides the pencil even for an ordered PO", (block) => {
+        render(<PurchaseOrderDetail po={{ ...po, status: "ORDERED", number_change_block: block, number_series: { prefix: "POL", format: "GENERAL" } }} />, { wrapper });
+        expect(screen.queryByRole("button", { name: "Ubah tanggal dan nomor PO" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Ubah PO" })).toBeDefined();
+    });
+
+    test("an approve attempt hides the amend actions", () => {
+        function Harness() {
+            const slot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
+            return <><button type="button" onClick={() => slot.claim({ key: "key", payload: { kind: "approve", body: { expected_version: 3 } }, identity: purchaseOrderCommandIdentity("", po.slug), target: { slug: po.slug, kind: "approve" }, postReplayCodes: [] })}>Start approve</button><PurchaseOrderDetail po={{ ...po, status: "ORDERED", number_change_block: null, number_series: { prefix: "POL", format: "GENERAL" } }} slot={slot} /></>;
+        }
+        render(<Harness />, { wrapper });
+        expect(screen.getByRole("button", { name: "Ubah tanggal dan nomor PO" })).toBeDefined();
+        fireEvent.click(screen.getByText("Start approve"));
+        expect(screen.queryByRole("button", { name: "Ubah tanggal dan nomor PO" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Ubah PO" })).toBeNull();
+    });
+
+    test("the pencil opens the amend sheet with focus on Tanggal PO", async () => {
+        render(<PurchaseOrderDetail po={{ ...po, status: "ORDERED", number_change_block: null, number_series: { prefix: "POL", format: "GENERAL" } }} />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Ubah tanggal dan nomor PO" }));
+        const date = await screen.findByRole("button", { name: "Tanggal PO" });
+        await waitFor(() => expect(document.activeElement).toBe(date));
+    });
+    test.each(["PO-202610-000050", "PRO20260827001", "FOM22092026-026"])("renders the stored PO number %s", (number) => {
+        render(<PurchaseOrderDetail po={{ ...po, status: "RECEIVED", po_number: number }} />, { wrapper });
+        expect(screen.getByRole("heading", { level: 1 }).textContent).toContain(number);
+    });
+    test.each([
+        { status: "PARTIALLY_RECEIVED" as const, number_change_block: "HAS_RECEIPT" as const, number_series: { prefix: "POL", format: "GENERAL" as const } },
+        { status: "ORDERED" as const, number_change_block: null, number_series: null },
+        { status: "ORDERED" as const, number_change_block: null, number_series: undefined },
+    ])("hides the pencil when the PO cannot change its number", (patch) => {
+        render(<PurchaseOrderDetail po={{ ...po, ...patch }} />, { wrapper });
+        expect(screen.queryByRole("button", { name: "Ubah tanggal dan nomor PO" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Ubah PO" })).toBeDefined();
+    });
+    test("renders retired numbers in the detail header", () => {
+        render(<PurchaseOrderDetail po={{ ...po, po_number: "POL20261126001", retired_po_numbers: ["PO-202611-000124"] }} />, { wrapper });
+        expect(screen.getByText("Nomor lama: PO-202611-000124")).toBeDefined();
+    });
+    test("keeps an unseen first-send rejection in the page slot", () => {
+        function Harness() {
+            const slot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
+            return <><button type="button" onClick={() => { slot.claim({ key: "key", payload: { kind: "amend", body: { expected_version: 1, reason: "x", po_date: "2026-12-01" } }, identity: purchaseOrderCommandIdentity("", po.slug), target: { slug: po.slug, kind: "amend" }, postReplayCodes: [] }); slot.recordFirstSendFailure("key", new ApiClientError(422, "Ditolak", { code: "VALIDATION_ERROR" })); }}>Record failure</button><span>{slot.attempt?.phase ?? "empty"}</span><PurchaseOrderDetail po={{ ...po, status: "ORDERED" }} slot={slot} editor={null} onEditorChange={() => undefined} /></>;
+        }
+        render(<Harness />, { wrapper });
+        fireEvent.click(screen.getByText("Record failure"));
+        expect(screen.getByText("failed")).toBeDefined();
+    });
+    test("a confirmed amend closes and reports a failed detail refresh", async () => {
+        amendMock.mockResolvedValue({ ...po, status: "ORDERED" });
+        detailMock.mockRejectedValue(new Error("Detail unavailable"));
+        const report = vi.fn();
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        qc.setQueryDefaults(["purchase-po", "detail", po.slug], { queryFn: () => detailMock(po.slug) });
+        qc.setQueryData(["purchase-po", "detail", po.slug], po);
+        function Harness() {
+            const [editor, setEditor] = useState<PurchaseOrderCommand["kind"] | null>("amend");
+            const slot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
+            return <PurchaseOrderDetail po={{ ...po, status: "ORDERED" }} slot={slot} editor={editor} onEditorChange={setEditor} onRefreshResult={report} />;
+        }
+        render(<QueryClientProvider client={qc}><Harness /></QueryClientProvider>);
+        fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Ubah harga" } });
+        const price = screen.getByLabelText("Harga baru RM-A RM A");
+        fireEvent.change(price, { target: { value: "110" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        await waitFor(() => expect(amendMock).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(notificationMock).toHaveBeenCalledWith(expect.objectContaining({ message: "PO disimpan." }));
+        await waitFor(() => expect(report).toHaveBeenCalledWith(false));
+        expect(detailMock).toHaveBeenCalledWith(po.slug);
     });
 
     test("renders header, line balances, and typed timeline", () => {

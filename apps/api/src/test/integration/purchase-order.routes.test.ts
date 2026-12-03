@@ -217,35 +217,57 @@ describe("GET /purchase-orders/{po_number} — retired numbers (AC23)", () => {
     });
 });
 
-describe("GET /purchase-orders/{po_number} — the amend number change (AC14)", () => {
-    test("the amend retires PO-202611-0123 and the old number still returns the PO", async () => {
-        // The fixture month comes from the real clock; freeze it to November 2026 for a stable number.
-        setSystemTime(new Date("2026-11-25T03:00:00Z"));
+// po-number-format BR9, BR16: the change action retires the old number, and every stored form stays
+// readable through the detail and the integration lookup.
+describe("GET /purchase-orders/{po_number} — po-number-format (AC18, AC37)", () => {
+    const superToken = () => encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: [], is_system: true, email: "pnf-integration@test.local" });
+
+    test("AC18: after AC17 the old number POL20261203001 returns the PO with POL20261201001", async () => {
+        setSystemTime(new Date("2026-12-10T03:00:00Z"));
         try {
+            await prisma.purchaseOrderNumberSequence.deleteMany({ where: { prefix: "POL", period_key: "20261201" } });
             const fixture = await seedPo("LOCAL");
-            await prisma.purchaseOrder.update({ where: { id: fixture.po_id }, data: { po_number: "PO-202611-0123" } });
-            const token = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: [], is_system: true, email: "po6-amend@test.local" });
+            await prisma.purchaseOrder.update({ where: { id: fixture.po_id }, data: { po_number: "POL20261203001", po_date: new Date("2026-12-03T00:00:00.000Z") } });
 
             const amend = await app.request(`/api/app/purchase/po/${fixture.po_slug}/amend`, {
                 method: "PATCH",
-                headers: { "content-type": "application/json", Authorization: `Bearer ${token}` },
-                body: JSON.stringify({ expected_version: fixture.version, reason: "Nomor enam digit", po_number: "PO-202611-000123" }),
+                headers: { "content-type": "application/json", Authorization: `Bearer ${await superToken()}` },
+                body: JSON.stringify({ expected_version: fixture.version, reason: "Salah tanggal", po_date: "2026-12-01", idempotency_key: crypto.randomUUID() }),
             });
 
             expect(amend.status).toBe(200);
-            expect(((await amend.json()) as { data: { po_number: string } }).data.po_number).toBe("PO-202611-000123");
-            const oldNumber = await prisma.purchaseOrderNumber.findUniqueOrThrow({ where: { po_number: "PO-202611-0123" } });
-            expect(oldNumber.current_po_id).toBeNull();
-            expect(oldNumber.retired_at).not.toBeNull();
-
-            const res = await call(`/${encodeURIComponent("PO-202611-0123")}`, auth.all);
-
+            expect(((await amend.json()) as { data: { po_number: string } }).data.po_number).toBe("POL20261201001");
+            const res = await call(`/${encodeURIComponent("POL20261203001")}`, auth.all);
             expect(res.status).toBe(200);
             expect(ResponseIntegrationPurchaseOrderSchema.parse(res.body.data)).toMatchObject({
-                slug: fixture.po_slug, po_number: "PO-202611-000123", category: "LOCAL",
+                slug: fixture.po_slug, po_number: "POL20261201001", category: "LOCAL",
             });
         } finally {
             setSystemTime();
+        }
+    });
+
+    test("AC37: an old, a legacy, and a fragrance number each answer 200 in the detail and the integration lookup", async () => {
+        const received = await seedPo("LOCAL", "RECEIVED");
+        const legacy = await seedPo("LOCAL");
+        const fragrance = await seedPo("FRAGRANCE");
+        const cases = [
+            { fixture: received, number: "PO-202610-000050", series: { prefix: "POL", format: "GENERAL" } },
+            { fixture: legacy, number: "PRO20260827001", series: { prefix: "POL", format: "GENERAL" } },
+            { fixture: fragrance, number: "FOM22092026-026", series: null },
+        ];
+        for (const row of cases) await prisma.purchaseOrder.update({ where: { id: row.fixture.po_id }, data: { po_number: row.number } });
+        const token = await superToken();
+
+        for (const row of cases) {
+            const detail = await app.request(`/api/app/purchase/po/${row.fixture.po_slug}`, { headers: { Authorization: `Bearer ${token}` } });
+            const lookup = await call(`/${encodeURIComponent(row.number)}`, auth.all);
+
+            expect(detail.status).toBe(200);
+            // The test deployment has no fragrance prefix (BR8), so a fragrance PO has no series.
+            expect(((await detail.json()) as { data: unknown }).data).toMatchObject({ po_number: row.number, number_series: row.series });
+            expect(lookup.status).toBe(200);
+            expect(ResponseIntegrationPurchaseOrderSchema.parse(lookup.body.data)).toMatchObject({ slug: row.fixture.po_slug, po_number: row.number });
         }
     });
 });

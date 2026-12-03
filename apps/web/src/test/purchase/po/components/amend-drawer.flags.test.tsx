@@ -79,7 +79,7 @@ describe("AmendDrawer charge flags (AC45 UI)", () => {
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
         await waitFor(() => expect(amendMock).toHaveBeenCalledTimes(1));
         const [, body] = amendMock.mock.calls[0] as [string, Record<string, unknown>];
-        expect(body).toEqual({ expected_version: 3, reason: "Supplier non-PKP", vat_exempt: true });
+        expect(body).toEqual({ expected_version: 3, reason: "Supplier non-PKP", vat_exempt: true, idempotency_key: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/) });
         expect(body).not.toHaveProperty("no_additional_charges");
     });
 

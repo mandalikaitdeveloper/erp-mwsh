@@ -267,6 +267,21 @@ describe("purchasePoService", () => {
         );
     });
 
+    test("amend, approve and submit opt into lost-answer handling with the identity guard", async () => {
+        apiFetchMock.mockResolvedValue(po() as never);
+        const guard = () => true;
+        const amendBody = { expected_version: 1, reason: "Update", po_date: "2026-12-01", idempotency_key: KEY };
+        const decisionBody = { expected_version: 1, idempotency_key: KEY };
+        await poService.amendPurchaseOrder("po/a", amendBody, guard);
+        await poService.approvePurchaseOrder("po/a", decisionBody, guard);
+        await poService.submitPurchaseOrder("po/a", decisionBody, guard);
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/purchase/po/po%2Fa/amend", { method: "PATCH", json: amendBody, isCurrent: guard, throwOnUnknownOutcome: true }],
+            ["/purchase/po/po%2Fa/approve", { method: "POST", json: decisionBody, isCurrent: guard, throwOnUnknownOutcome: true }],
+            ["/purchase/po/po%2Fa/submit", { method: "POST", json: decisionBody, isCurrent: guard, throwOnUnknownOutcome: true }],
+        ]);
+    });
+
     test("requestPurchaseOrderCorrection() POSTs the body with idempotency_key to /purchase/po/:slug/request-correction", async () => {
         apiFetchMock.mockResolvedValue(po() as never);
         await poService.requestPurchaseOrderCorrection("po-a", { expected_version: 2, reason: "Cek harga", idempotency_key: KEY });
@@ -280,6 +295,7 @@ describe("purchasePoService", () => {
         await poService.amendPurchaseOrder("po-a", {
             expected_version: 2,
             reason: "Tambah",
+            idempotency_key: KEY,
         });
         expect(apiFetchMock).toHaveBeenCalledWith(
             "/purchase/po/po-a/amend",
@@ -292,6 +308,7 @@ describe("purchasePoService", () => {
         await poService.amendPurchaseOrder("po/a", {
             expected_version: 2,
             reason: "Tambah",
+            idempotency_key: KEY,
             expected_delivery_date: null,
             payment_terms: [],
         });
@@ -306,11 +323,12 @@ describe("purchasePoService", () => {
         const body: RequestPurchaseOrderAmendDTO = {
             expected_version: 4,
             reason: "Harga baru",
+            idempotency_key: KEY,
             items: [{ item_slug: "poi-1", unit_price: 1200 }],
             payment_terms: [{ slug: "pot-1", amount: 24200, due_date: "2026-12-01" }],
         };
         await poService.amendPurchaseOrder("po-a", body);
-        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/po-a/amend", { method: "PATCH", json: body });
+        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/po-a/amend", { method: "PATCH", json: body, isCurrent: undefined, throwOnUnknownOutcome: true });
     });
 
     test("cancelPurchaseOrder() PATCHes /purchase/po/:slug/cancel", async () => {

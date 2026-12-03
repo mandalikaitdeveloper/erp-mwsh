@@ -30,3 +30,4 @@ managed test Redis, like the integration run (plan ledger, row `env O7 disposabl
 
 Plan ledger, rows `cleanup T17 browser slot`, `verify backend test run 2`, `env final verify slot`
 and `verify control Redis`. `apps/api/src/test/isolation/parallel-redis-isolation.test.ts:62`.
+The po-number-format O7 baseline met it again on 2026-12-02 (plan `2026-12-02-po-number-format.md`, row "baseline O7"); its twin lesson merged here.

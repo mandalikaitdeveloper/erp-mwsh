@@ -194,7 +194,7 @@ describe("AC34 / BR17: amend_choice_changes", () => {
         const ordered = await approvePurchaseOrderData(draft.slug, { expected_version: pending.version }, system, APPROVER);
         await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { vat_exempt: false } });
 
-        await amendPurchaseOrder(draft.slug, { expected_version: ordered.version, reason: "Non-PPN", vat_exempt: true } as never, system, ACTOR);
+        await amendPurchaseOrder(draft.slug, { expected_version: ordered.version, reason: "Non-PPN", vat_exempt: true, idempotency_key: crypto.randomUUID() } as never, system, ACTOR);
 
         const response = await detail(draft.slug, system);
         const change = await prisma.purchaseOrderChange.findFirstOrThrow({ where: { po: { slug: draft.slug }, type: "AMENDED" } });

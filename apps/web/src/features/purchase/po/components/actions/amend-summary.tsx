@@ -30,7 +30,7 @@ export function AmendSummary({ before, after, beforeCurrency, afterCurrency, dat
                 <span className="break-words tabular-nums"><span className="font-normal text-muted-foreground">{formatDay(dateChange.from)} → </span>{formatDay(dateChange.to)}</span>
             </InfoField>}
             {numberChange && <InfoField label="Nomor PO" className="min-w-0">
-                <span className="break-words tabular-nums"><span className="font-normal text-muted-foreground">{numberChange.from} → </span>{numberChange.to}{numberChange.automatic ? " (otomatis)" : ""}</span>
+                <span className="break-words tabular-nums"><span className="font-normal text-muted-foreground">{numberChange.from} → </span>{numberChange.to}</span>
             </InfoField>}
             {row("Subtotal", before.subtotal, after.subtotal)}
             {(before.discount > 0 || after.discount > 0) && row("Diskon", before.discount, after.discount, beforeCurrency, afterCurrency, true)}

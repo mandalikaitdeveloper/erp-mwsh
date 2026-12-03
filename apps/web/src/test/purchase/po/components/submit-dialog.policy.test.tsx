@@ -5,12 +5,15 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { ApiClientError } from "@/lib/api";
+import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
+import { purchaseOrderCommandIdentity, type PurchaseOrderCommand, type PurchaseOrderCommandTarget } from "@/features/purchase/po/use.po-command";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import type { PermissionKey } from "@/shared/permissions";
 
 const submitMock = vi.fn();
 const detailMock = vi.fn();
 const policyMock = vi.fn();
+const notifyMock = vi.fn();
 const held = vi.hoisted(() => ({ keys: new Set<string>() }));
 
 vi.mock("@/features/purchase/po/po.service", () => ({
@@ -25,11 +28,11 @@ vi.mock("@/features/auth/use.permissions", () => {
 });
 vi.mock("jotai", async () => {
     const actual = await vi.importActual<typeof import("jotai")>("jotai");
-    return { ...actual, useSetAtom: () => vi.fn() };
+    return { ...actual, useSetAtom: () => notifyMock };
 });
 
 import { SubmitDialog } from "@/features/purchase/po/components/actions/submit-dialog";
-import { poQueries } from "@/features/purchase/po/po.queries";
+import { poQueries, purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { buildPurchaseOrder } from "../fixtures";
 
 const STALE = new ApiClientError(409, "Kebijakan berubah", { success: false, code: "STALE_PURCHASE_APPROVAL_POLICY_REVISION" });
@@ -53,9 +56,64 @@ function renderDialog() {
 beforeEach(() => {
     for (const mock of [submitMock, detailMock, policyMock]) mock.mockReset();
     held.keys = new Set(["purchase:po:local:order", "purchase:po:local:publish"]);
+    notifyMock.mockReset();
 });
 
 describe("submit carries the policy revision the buyer saw", () => {
+    test("a lost publish answer keeps the dialog open and reuses the same key", async () => {
+        policyMock.mockResolvedValue(DISABLED_2);
+        submitMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline"))).mockResolvedValueOnce(po());
+        renderDialog();
+        fireEvent.click(await screen.findByRole("button", { name: "Terbitkan PO" }));
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(2));
+        expect(submitMock.mock.calls[0]?.[1]).toEqual(submitMock.mock.calls[1]?.[1]);
+    });
+    test("a restored uncertain publish keeps its title when policy is unavailable", async () => {
+        policyMock.mockRejectedValue(new Error("offline"));
+        function Harness() {
+            const slot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
+            if (!slot.get()) {
+                const payload = { kind: "submit" as const, body: { expected_version: 1, expected_policy_revision: "persisted:2" } };
+                Object.defineProperty(payload, "policyEnabled", { value: false });
+                slot.claim({ key: "key", payload, identity: purchaseOrderCommandIdentity("", "po-new"), target: { slug: "po-new", kind: "submit" }, postReplayCodes: [] });
+                slot.markUncertain("key", new ApiOutcomeUnknownError("network", new TypeError("offline")));
+            }
+            return <SubmitDialog open onOpenChange={vi.fn()} po={po()} slot={slot} />;
+        }
+        render(<Harness />, { wrapper });
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+        expect(screen.getByRole("heading", { name: "Terbitkan PO" })).toBeDefined();
+    });
+    test("a restored submit dialog closes when its own attempt commits", async () => {
+        const close = vi.fn();
+        function Harness() {
+            const slot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
+            if (!slot.get() && !slot.committedKey) {
+                const payload = { kind: "submit" as const, body: { expected_version: 1, expected_policy_revision: "persisted:2" } };
+                Object.defineProperty(payload, "policyEnabled", { value: false });
+                slot.claim({ key: "key", payload, identity: purchaseOrderCommandIdentity("", "po-new"), target: { slug: "po-new", kind: "submit" }, postReplayCodes: [] });
+                slot.markUncertain("key", new ApiOutcomeUnknownError("network", new TypeError("offline")));
+            }
+            return <><button type="button" onClick={() => slot.release("key", true)}>Commit attempt</button><SubmitDialog open onOpenChange={close} po={po()} slot={slot} /></>;
+        }
+        render(<Harness />, { wrapper });
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+        fireEvent.click(screen.getByText("Commit attempt"));
+        await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+    });
+    test("a confirmed submit reports success even when the detail refresh fails", async () => {
+        policyMock.mockResolvedValue(DISABLED_2);
+        submitMock.mockResolvedValueOnce(po());
+        const close = vi.fn();
+        const refresh = vi.fn();
+        render(<SubmitDialog open onOpenChange={close} po={po()} onRefreshResult={refresh} />, { wrapper });
+        fireEvent.click(await screen.findByRole("button", { name: "Terbitkan PO" }));
+        await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+        expect(notifyMock).toHaveBeenCalledWith(expect.objectContaining({ message: "PO diterbitkan." }));
+        await waitFor(() => expect(refresh).toHaveBeenCalledWith(false));
+    });
     test("Ajukan sends the revision of the enabled policy", async () => {
         policyMock.mockResolvedValue(ENABLED_3);
         submitMock.mockResolvedValue(po());
@@ -76,6 +134,15 @@ describe("submit carries the policy revision the buyer saw", () => {
 });
 
 describe("a mode change after the buyer opened the action (BR19)", () => {
+    test("a stale policy refresh also invalidates purchase settings", async () => {
+        policyMock.mockResolvedValueOnce(ENABLED_3).mockResolvedValue(DISABLED_4);
+        submitMock.mockRejectedValueOnce(STALE);
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+        render(<QueryClientProvider client={client}><SubmitDialog open onOpenChange={vi.fn()} po={po()} /></QueryClientProvider>);
+        fireEvent.click(await screen.findByRole("button", { name: "Ajukan approval" }));
+        await waitFor(() => expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: purchasePoKeys.settings() })));
+    });
     test("AC24: saw Ajukan, approval is now off: the draft stays, the view reloads, and Terbitkan needs a new confirmation", async () => {
         policyMock.mockResolvedValueOnce(ENABLED_3).mockResolvedValue(DISABLED_4);
         submitMock.mockRejectedValueOnce(STALE);
@@ -139,6 +206,14 @@ describe("a mode change after the buyer opened the action (BR19)", () => {
         await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(1));
         expect(screen.queryByText(/Pengaturan persetujuan PO berubah/)).toBeNull();
     });
+    test("a stale version holds submit until the detail is reloaded", async () => {
+        policyMock.mockResolvedValue(ENABLED_3);
+        submitMock.mockRejectedValueOnce(new ApiClientError(409, "Versi berubah", { code: "STALE_PURCHASE_ORDER_VERSION" }));
+        renderDialog();
+        fireEvent.click(await screen.findByRole("button", { name: "Ajukan approval" }));
+        expect(await screen.findByRole("button", { name: "Muat Ulang Data" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Ajukan approval" }).hasAttribute("disabled")).toBe(true);
+    });
 });
 
 describe("the policy reload after a stale revision fails (F)", () => {
@@ -190,7 +265,7 @@ describe("the key survives an unknown response", () => {
         fireEvent.click(await screen.findByRole("button", { name: "Ajukan approval" }));
         await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(1));
         submitMock.mockResolvedValue(po());
-        fireEvent.click(await screen.findByRole("button", { name: "Ajukan approval" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
         await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(2));
         expect(keyOf(1)).toBe(keyOf(0));
         expect(revisionOf(1)).toBe(revisionOf(0));

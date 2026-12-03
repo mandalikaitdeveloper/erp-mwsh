@@ -120,6 +120,8 @@ async function orderedPo() {
     const item = await prisma.purchaseOrderItem.findFirstOrThrow({ where: { po: { slug: draft.slug } } });
     return () => amendPurchaseOrder(draft.slug, {
         expected_version: approved.version, reason: "Harga baru", items: [{ item_slug: item.slug, unit_price: 1300, sync_master_price: true }],
+        // po-number-format N6 (BR17): every amend call sends an idempotency key.
+        idempotency_key: crypto.randomUUID(),
     }, system, ACTOR);
 }
 

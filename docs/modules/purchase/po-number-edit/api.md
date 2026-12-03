@@ -24,10 +24,10 @@ purchase order. Every change is additive (H06): no field is removed or renamed.
 | Field | Type | Rule |
 |---|---|---|
 | `po_date` | `zDate`, optional | The new PO date. Counts as a change for "Minimal satu perubahan wajib diisi" |
-| `po_number` | string, optional | Manual number. Shared schema `ManualPurchaseOrderNumberSchema` checks the format `PO-YYYYMM-NNNNNN`, `NNNNNN` 000001–999999 ([po-number-six-digits](../po-number-six-digits/api.md)); a wrong format is 400 at the route. The service checks that `YYYYMM` equals the month of the new (or current) PO date, and that no current or retired number has the value |
+| `po_number` | removed | Removed by [po-number-format](../po-number-format/api.md) (T16): the route answers 400 for the root field, and `ManualPurchaseOrderNumberSchema` no longer exists. The number choice is `po_number_change` there |
 
 Existing fields stay: `expected_version` (BR14) and `reason` (BR12, max 500). A request with only
-`po_date` or only `po_number` is valid.
+`po_date` is valid; the root `po_number` is removed (row above).
 
 Behavior:
 
