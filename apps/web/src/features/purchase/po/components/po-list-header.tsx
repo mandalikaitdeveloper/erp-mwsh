@@ -15,8 +15,8 @@ export function PurchaseOrderListHeader({ category, categories, onCategoryChange
     const labelId = useId();
     return (
         <header className="flex min-w-0 flex-col gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-                <h1 className="text-2xl font-bold tracking-tight text-primary">Pesanan Pembelian (PO)</h1>
+            <div className="flex items-center justify-between gap-2">
+                <h1 className="min-w-0 text-balance text-2xl font-bold tracking-tight text-primary">Pesanan Pembelian (PO)</h1>
                 {actions}
             </div>
             {categories.length > 0 && (

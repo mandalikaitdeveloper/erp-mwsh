@@ -63,3 +63,8 @@ The Fiori list report supports status-specific views. The page header shows read
 - The UI suite passed 3,288 tests across 324 files.
 - Bun version, strict parity, frontend verification greps, and the security scan passed.
 - QA report: n/a for this Fast change. Browser checks used sample data.
+
+### Mobile action alignment
+
+The user requested right alignment for Buat PO on mobile. Keep the action beside the title and allow the title to wrap.
+Chrome verified the right edge and both creation menu options at 320, 390, and 1440 px. All 56 page tests passed.
