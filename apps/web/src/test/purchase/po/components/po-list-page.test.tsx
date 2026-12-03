@@ -123,6 +123,8 @@ describe("Kebutuhan WO and Draf are separate tabs (bugfix 2026-12-02)", () => {
         renderList({ scope: "open" });
         const bar = screen.getByLabelText("Cari Pesanan Pembelian (PO)").closest("[data-filter-bar]");
         expect(bar?.contains(screen.getByRole("group", { name: /tampilan daftar/i }))).toBe(true);
+        expect(bar?.contains(screen.getByRole("button", { name: "Kolom" }))).toBe(true);
+        expect(screen.getByRole("tabpanel", { name: "Terbuka" }).contains(bar)).toBe(true);
     });
 
     test("filter controls share compact and touch heights with a primary active view", () => {
@@ -209,13 +211,14 @@ describe("Kebutuhan dari WO: one card for the active category (bugfix 2026-12-02
 describe("one category at a time (AC30, bugfix 2026-12-02)", () => {
     test("there is no Semua kategori; the switch shows only with several readable categories", () => {
         renderList({});
-        expect(screen.queryByRole("tablist", { name: "Kategori pesanan pembelian" })).toBeNull();
+        expect(screen.queryByRole("radiogroup", { name: "Kategori PO" })).toBeNull();
+        expect(screen.getByText("Lokal")).toBeDefined();
         cleanup();
         heldPermissions.add(PERMISSIONS.purchase.importRead);
         renderList({});
-        expect(screen.queryByRole("tab", { name: "Semua kategori" })).toBeNull();
-        expect(screen.getByRole("tab", { name: "Impor" }).getAttribute("aria-selected")).toBe("true");
-        fireEvent.mouseDown(screen.getByRole("tab", { name: "Lokal" }));
+        expect(screen.queryByRole("radio", { name: "Semua kategori" })).toBeNull();
+        expect(screen.getByRole("radio", { name: "Impor" }).getAttribute("aria-checked")).toBe("true");
+        fireEvent.click(screen.getByRole("radio", { name: "Lokal" }));
         expect(patchSearchMock).toHaveBeenCalledWith({ category: "LOCAL" });
     });
 
@@ -234,17 +237,18 @@ describe("one category at a time (AC30, bugfix 2026-12-02)", () => {
     test("category tabs show only readable categories", () => {
         heldPermissions.add(PERMISSIONS.purchase.importRead);
         renderList({ category: "LOCAL" });
-        expect(screen.getByRole("tab", { name: "Lokal" })).toBeDefined();
-        expect(screen.getByRole("tab", { name: "Impor" })).toBeDefined();
-        expect(screen.queryByRole("tab", { name: "Fragrance" })).toBeNull();
+        expect(screen.getByRole("radio", { name: "Lokal" })).toBeDefined();
+        expect(screen.getByRole("radio", { name: "Impor" })).toBeDefined();
+        expect(screen.queryByRole("radio", { name: "Fragrance" })).toBeNull();
     });
 });
 
 describe("category and tab patches carry only their own keys (D)", () => {
     test("changing the category patches only the category", () => {
         heldPermissions.add(PERMISSIONS.purchase.importRead);
-        renderList({ category: "IMPORT" });
-        fireEvent.mouseDown(screen.getByRole("tab", { name: "Lokal" }));
+        renderList({ category: "IMPORT", scope: "open", search: "bahan" });
+        expect(screen.getByRole("tab", { name: "Terbuka" }).getAttribute("aria-selected")).toBe("true");
+        fireEvent.click(screen.getByRole("radio", { name: "Lokal" }));
         expect(patchSearchMock).toHaveBeenCalledTimes(1);
         expect(patchSearchMock.mock.calls[0]?.[0]).toEqual({ category: "LOCAL" });
     });
