@@ -180,12 +180,13 @@ export const deleteDraft = (
 export const submitPurchaseOrder = (
     slug: string,
     body: RequestPurchaseOrderSubmitDTO,
+    isCurrent?: () => boolean,
 ): Promise<ResponsePurchaseOrderDTO> =>
-    apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/submit`, { method: "POST", json: body })
+    apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/submit`, { method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true })
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
 
-export const approvePurchaseOrder = (slug: string, body: RequestPurchaseOrderApproveDTO): Promise<ResponsePurchaseOrderDTO> =>
-    apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/approve`, { method: "POST", json: body })
+export const approvePurchaseOrder = (slug: string, body: RequestPurchaseOrderApproveDTO, isCurrent?: () => boolean): Promise<ResponsePurchaseOrderDTO> =>
+    apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/approve`, { method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true })
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
 
 export const getPurchaseOrderApprovalPreview = (slug: string): Promise<ResponsePurchaseOrderApprovalPreviewDTO> =>
@@ -196,8 +197,8 @@ export const requestPurchaseOrderCorrection = (slug: string, body: RequestPurcha
     apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/request-correction`, { method: "POST", json: body })
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
 
-export const amendPurchaseOrder = (slug: string, body: RequestPurchaseOrderAmendDTO): Promise<ResponsePurchaseOrderDTO> =>
-    apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/amend`, { method: "PATCH", json: body })
+export const amendPurchaseOrder = (slug: string, body: RequestPurchaseOrderAmendDTO, isCurrent?: () => boolean): Promise<ResponsePurchaseOrderDTO> =>
+    apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/amend`, { method: "PATCH", json: body, isCurrent, throwOnUnknownOutcome: true })
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
 
 export const cancelPurchaseOrder = (

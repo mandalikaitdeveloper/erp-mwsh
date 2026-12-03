@@ -1,6 +1,9 @@
 import { Prisma, type PurchaseChargeBilledBy, type PurchaseChargeTreatment } from "@prisma/client";
 import { UNIT_PRICE_DECIMALS } from "@erp/shared/lib/unit-price";
+import { zDate } from "@erp/shared/lib/boundary";
+import { buildPurchaseOrderNumber, isConformingPurchaseOrderNumber, parsePurchaseOrderNumber, type RequestPurchaseOrderNumberChangeDTO } from "@erp/shared/purchase/po/po-number-series";
 import { prisma } from "../../../../../config/prisma.js";
+import { auditIdentityOf, logActivityForTransaction } from "../../../../../lib/activity-logger.js";
 import { BadRequestError, ConflictError, ValidationError } from "../../../../../lib/errors.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import type { ResponsePurchaseOrderDTO } from "../po.schema.js";
@@ -9,18 +12,101 @@ import { jakartaDay, findMasterRate, resolveApprovalRate } from "../../internal/
 import { makeSlug } from "../../internal/purchase-order.shared.js";
 import { resolveDetail, storedChargeChoices } from "../po.service.js";
 import { assertChargeChoices, resolveChargeChoices, type ChargeChoices } from "../../internal/purchase-order.shared.js";
-import { assertPurchaseOrderPermission, assertPurchaseTotalsWithinBounds, calculatePurchaseOrderTotals, chargeInputsFromRows, isNumberTakenError, lineSnapshot, lockPurchaseOrder, lockPurchaseOrderItems, numberTakenError, recalculatePaymentStatus, resolveChargeCategories, stalePurchaseOrder, supplierFromLockedPo, type ChargeInput } from "../../internal/purchase-order.shared.js";
+import { assertPurchaseOrderPermission, assertPurchaseTotalsWithinBounds, calculatePurchaseOrderTotals, chargeInputsFromRows, isNumberTakenError, isPurchaseOrderNumberHeld, lineSnapshot, lockPurchaseOrder, lockPurchaseOrderItems, lockPurchaseOrderNumberSequence, manualNumberTakenError, recalculatePaymentStatus, resolveChargeCategories, stalePurchaseOrder, supplierFromLockedPo, type ChargeInput, type LockedPurchaseOrderRow } from "../../internal/purchase-order.shared.js";
 import { planAmendLineQuantity, resolveAmendPaymentTerms, type AmendQtyPlan, type ResolvedAmendTerm } from "./amend.utils.js";
 import { loadSupplierCoverageForItems, purchasePeriodKey } from "../../internal/purchase.coverage.shared.js";
-import { derivePurchaseOrderStatusFromDb, lockAllocatedWorkOrders, assertPurchaseOrderDateAllowed, findNumberChangeBlock, lockPurchaseDocumentSequences, NUMBER_CHANGE_BLOCK_MESSAGE, raisePurchaseDocumentSequence, takePurchaseDocumentNumber, workOrderMonthKey } from "../../internal/purchase-order.shared.js";
-import { assertManualNumberMonth, fourDigitPoNumber, manualNumberSequence } from "./amend.utils.js";
+import { derivePurchaseOrderStatusFromDb, lockAllocatedWorkOrders, assertPurchaseOrderDateAllowed, findNumberChangeBlock, NUMBER_CHANGE_BLOCK_MESSAGE, workOrderMonthKey } from "../../internal/purchase-order.shared.js";
+import { allocatePurchaseOrderNumber, automaticNumberTakenError, purchaseOrderNumberSeries } from "../../internal/purchase-order-number.shared.js";
+import { amendRequestKey, findDecisionReplay, storeDecisionRequest } from "../../internal/purchase-request-replay.shared.js";
 import { assertNoActivePoLineForRm } from "../po.service.js";
 
-export type AmendPurchaseOrderResult = { data: ResponsePurchaseOrderDTO; activity: string };
+/** `replayed`: the stored first response of the key (BR17). `auditLogged`: the service wrote the activity log. */
+export type AmendPurchaseOrderResult = { data: ResponsePurchaseOrderDTO; activity: string; replayed: boolean; auditLogged: boolean };
 
 const CHOICE_LABELS = { no_additional_charges: "Tanpa biaya tambahan", vat_exempt: "Non-PPN" } as const;
 const iso = (value: Date | null): string | null => value?.toISOString() ?? null;
-const sameDay = (left: Date | null, right: Date | null): boolean => (left?.getTime() ?? null) === (right?.getTime() ?? null);
+// CODE be r1 BC-1: `zDate` accepts a timestamp, and `@db.Date` stores its UTC day. A request date is read as that
+// day, so a timestamp on the stored day is the same date; the number and the series period come from the day.
+// CODE be r2 R2B-1: a copy with the UTC time cleared keeps the years 0 to 99, which `Date.UTC` maps to 1900 to 1999.
+const utcDay = (value: Date): Date => {
+    const day = new Date(value.getTime());
+    day.setUTCHours(0, 0, 0, 0);
+    return day;
+};
+const sameDay = (left: Date | null, right: Date | null): boolean =>
+    (left === null ? null : utcDay(left).getTime()) === (right === null ? null : utcDay(right).getTime());
+// CODE be r2 R2B-1: a timestamp can pass the wire check of its local calendar day while its UTC day cannot be read
+// back by the shared wire date (`zDate`, for example the year 99). The change row and the replay would then fail to
+// parse, so the amend refuses such a day on its field before any write.
+const DATE_NOT_HOLDABLE_MESSAGE = "Tanggal tidak valid";
+const requestDay = (field: "po_date" | "expected_delivery_date", value: Date | string): Date => {
+    const day = utcDay(new Date(value));
+    if (!zDate.safeParse(day.toISOString().slice(0, 10)).success) {
+        throw new ValidationError(DATE_NOT_HOLDABLE_MESSAGE, [{ path: [field], message: DATE_NOT_HOLDABLE_MESSAGE }]);
+    }
+    return day;
+};
+const numberChangeError = (message: string): ValidationError => new ValidationError(message, [{ path: ["po_number_change"], message }]);
+
+/** `MANUAL`: the user gave the sequence value (BR13). `SERVER`: the server chose the number. `NONE`: no change. */
+type AmendNumber = { poNumber: string | null; source: "NONE" | "MANUAL" | "SERVER" };
+
+/** The series of a number that the server built, read back with the shared grammar (data.md → Number grammar). */
+function seriesOfBuiltNumber(poNumber: string): { seriesKey: string; sequenceValue: number } {
+    const parsed = parsePurchaseOrderNumber(poNumber);
+    // A built number always follows the grammar; the check only narrows the type.
+    if (parsed === null) throw new ValidationError("Nomor PO tidak valid");
+    return parsed;
+}
+
+/**
+ * flow.md → Change action, number step (BR9–BR14). The caller runs it after every other lock of the amend,
+ * so the sequence row is the last row lock (D14, AB10). The target series is the series of the PO with the
+ * period of the new PO date. A PO without a series (BR8) gets 409 in every branch that changes the number.
+ */
+async function resolveAmendNumber(
+    tx: Prisma.TransactionClient,
+    po: LockedPurchaseOrderRow,
+    nextPoDate: Date,
+    poDateChanged: boolean,
+    change: RequestPurchaseOrderNumberChangeDTO | undefined,
+): Promise<AmendNumber> {
+    // BR11: no number choice and no move to another day keep the number.
+    if (change === undefined && !poDateChanged) return { poNumber: po.po_number, source: "NONE" };
+    const series = purchaseOrderNumberSeries(supplierFromLockedPo(po));
+    // BR8: the allocation answers 409 PURCHASE_FRAGRANCE_PREFIX_NOT_SET before any read.
+    if (series === null) return { poNumber: await allocatePurchaseOrderNumber(tx, series, nextPoDate), source: "SERVER" };
+    if (change?.mode === "MANUAL") {
+        // BR13, S10: the server builds the number from the PO prefix, the new PO date, and the 3 digits.
+        const built = buildPurchaseOrderNumber(series, nextPoDate, Number(change.sequence));
+        if (built === po.po_number) return { poNumber: po.po_number, source: "NONE" };
+        const { seriesKey, sequenceValue } = seriesOfBuiltNumber(built);
+        await lockPurchaseOrderNumberSequence(tx, seriesKey);
+        // BR14: another PO holds the value, or the text is a retired number of this PO. last_value stays (BR5).
+        if (await isPurchaseOrderNumberHeld(tx, { seriesKey, sequenceValue, poNumber: built, poId: po.id })) throw manualNumberTakenError();
+        return { poNumber: built, source: "MANUAL" };
+    }
+    if (change?.mode === "AUTOMATIC") {
+        // BR12: the stored number against the stored PO date; AUTOMATIC never moves the date (AC41).
+        if (isConformingPurchaseOrderNumber(po.po_number, series, po.po_date)) throw numberChangeError("Nomor PO sudah sesuai format");
+        return { poNumber: await allocatePurchaseOrderNumber(tx, series, po.po_date), source: "SERVER" };
+    }
+    // BR10: a fragrance number in the format of its prefix keeps its value inside the year, unless another
+    // PO holds that value in the year or the new text is a retired number of this PO.
+    const stored = po.po_number === null ? null : parsePurchaseOrderNumber(po.po_number);
+    if (series.format === "FRAGRANCE" && stored?.format === "FRAGRANCE") {
+        const kept = buildPurchaseOrderNumber(series, nextPoDate, stored.sequenceValue);
+        const { seriesKey } = seriesOfBuiltNumber(kept);
+        if (seriesKey === stored.seriesKey) {
+            await lockPurchaseOrderNumberSequence(tx, seriesKey);
+            if (!(await isPurchaseOrderNumberHeld(tx, { seriesKey, sequenceValue: stored.sequenceValue, poNumber: kept, poId: po.id }))) {
+                return { poNumber: kept, source: "SERVER" };
+            }
+        }
+    }
+    // BR9, BR10: the next automatic number of the prefix on the new PO date; last_value moves.
+    return { poNumber: await allocatePurchaseOrderNumber(tx, series, nextPoDate), source: "SERVER" };
+}
 
 export const amendPurchaseOrder = async (
     slug: string,
@@ -28,14 +114,19 @@ export const amendPurchaseOrder = async (
     actor: RequestUser,
     actorEmail: string,
 ): Promise<AmendPurchaseOrderResult> => {
-    const result = await prisma.$transaction(async (tx) => {
+    return prisma.$transaction(async (tx): Promise<AmendPurchaseOrderResult> => {
         const po = await lockPurchaseOrder(tx, slug);
         assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "amend");
+        // BR17, S11 (flow.md step 2): the replay lookup comes right after the permission check, before any state rule.
+        const key = amendRequestKey(po.id, actor, body);
+        const replay = await findDecisionReplay(tx, key);
+        if (replay) return { data: replay, activity: "", replayed: true, auditLogged: false };
+        const numberChange = body.po_number_change;
         if (po.status !== "ORDERED" && po.status !== "PARTIALLY_RECEIVED") {
-            // BR6: a date or number change on a PO outside the amendable statuses reports the
+            // BR15: a date or number change on a PO outside the amendable statuses reports the
             // number-change block on its field (AC15), not the general amend gate.
-            if (body.po_date !== undefined || body.po_number !== undefined) {
-                const path = body.po_number !== undefined ? "po_number" : "po_date";
+            if (body.po_date !== undefined || numberChange !== undefined) {
+                const path = numberChange !== undefined ? "po_number_change" : "po_date";
                 const message = NUMBER_CHANGE_BLOCK_MESSAGE.STATUS;
                 throw new ValidationError(message, [{ path: [path], message }]);
             }
@@ -44,23 +135,21 @@ export const amendPurchaseOrder = async (
         if (po.version !== body.expected_version) stalePurchaseOrder();
 
         const items = await lockPurchaseOrderItems(tx, po.id);
-        // BR6, BR8-BR14: the date and number change (the "Tanggal & Nomor PO" section of Ubah PO).
-        const requestedPoDate = body.po_date === undefined ? null : new Date(body.po_date);
+        // flow.md step 5 (BR15, BR2, BR3): the change block, AUTOMATIC without a date change, and the date rule.
+        const requestedPoDate = body.po_date === undefined ? null : requestDay("po_date", body.po_date);
         const poDateChanged = requestedPoDate !== null && !sameDay(po.po_date, requestedPoDate);
-        // A supplied number is validated even when it equals the stored one (CODE be r1 F2); a change is separate.
-        const suppliedNumber = body.po_number;
-        const requestedNumber = suppliedNumber !== undefined && suppliedNumber !== po.po_number ? suppliedNumber : null;
-        let nextPoDate = po.po_date;
-        let nextPoNumber: string | null = po.po_number;
-        if (poDateChanged || requestedNumber !== null) {
-            // BR6: only an ORDERED PO without a receipt or a QC incoming may change them.
+        const nextPoDate = poDateChanged && requestedPoDate !== null ? requestedPoDate : po.po_date;
+        if (poDateChanged || numberChange !== undefined) {
+            // BR15: only an ORDERED PO without a receipt or a QC incoming may change them.
             const block = await findNumberChangeBlock(tx, po);
             if (block !== null) {
                 const message = NUMBER_CHANGE_BLOCK_MESSAGE[block];
-                throw new ValidationError(message, [{ path: [poDateChanged ? "po_date" : "po_number"], message }]);
+                throw new ValidationError(message, [{ path: [poDateChanged ? "po_date" : "po_number_change"], message }]);
             }
-            const previousPeriodKey = purchasePeriodKey(po.po_date);
-            if (requestedPoDate !== null) nextPoDate = requestedPoDate;
+            // AC41: "Format baru" replaces the number on the stored PO date only.
+            if (numberChange?.mode === "AUTOMATIC" && poDateChanged) {
+                throw numberChangeError("Format baru hanya bisa dipilih tanpa mengubah Tanggal PO");
+            }
             // BR2, BR3: the date rule runs whenever this section runs, so a number-only change cannot
             // skip it on legacy data (CODE be r1 F3).
             const woMonths = (await tx.pOWorkOrderAllocation.findMany({
@@ -68,9 +157,8 @@ export const amendPurchaseOrder = async (
                 select: { work_order: { select: { month: true, year: true } } },
             })).map((row) => workOrderMonthKey(row.work_order.month, row.work_order.year));
             assertPurchaseOrderDateAllowed(woMonths, nextPoDate);
-            const targetPeriodKey = purchasePeriodKey(nextPoDate);
-            if (targetPeriodKey !== previousPeriodKey && po.source !== "MANUAL") {
-                // BR13: a moved free PO still passes the one-active-PO rule of the new month.
+            if (purchasePeriodKey(nextPoDate) !== purchasePeriodKey(po.po_date) && po.source !== "MANUAL") {
+                // po-number-edit BR13: a moved free PO still passes the one-active-PO rule of the new month.
                 try {
                     await assertNoActivePoLineForRm(tx, items.map((item) => item.rm_id), nextPoDate, po.id);
                 } catch (error) {
@@ -80,40 +168,7 @@ export const amendPurchaseOrder = async (
                     throw error;
                 }
             }
-            const numberWillChange = requestedNumber !== null
-                || (suppliedNumber === undefined && targetPeriodKey !== previousPeriodKey);
-            if (suppliedNumber !== undefined) {
-                // BR10 (CODE be r1 F2): a supplied number always matches the final PO date month,
-                // even when it equals the stored number. Equal to the stored number stays a no-op (BR9).
-                assertManualNumberMonth(suppliedNumber, nextPoDate);
-                if (requestedNumber !== null
-                    && await tx.purchaseOrderNumber.findUnique({ where: { po_number: requestedNumber }, select: { po_number: true } })) {
-                    throw numberTakenError();
-                }
-            }
-            if (numberWillChange) {
-                // D13: lock the sequence rows of the old and the new month in period_key order, then write.
-                const lockedSequence = await lockPurchaseDocumentSequences(tx, "PO", [previousPeriodKey, targetPeriodKey]);
-                if (requestedNumber !== null) {
-                    // BR8: one sequence value per month in either width. The sequence lock serializes the
-                    // writers, so a concurrent commit is visible here and the legacy four-digit number of
-                    // the same value is refused before the write; the registry trigger repeats the guard.
-                    const fourDigit = fourDigitPoNumber(requestedNumber);
-                    if (fourDigit !== null
-                        && await tx.purchaseOrderNumber.findFirst({ where: { po_number: fourDigit, po_id: { not: po.id } }, select: { po_number: true } })) {
-                        throw numberTakenError();
-                    }
-                    await raisePurchaseDocumentSequence(tx, "PO", targetPeriodKey, manualNumberSequence(requestedNumber) + 1);
-                    nextPoNumber = requestedNumber;
-                } else {
-                    const nextValue = lockedSequence.get(targetPeriodKey);
-                    if (nextValue === undefined) throw new ValidationError("Gagal mengalokasikan nomor dokumen");
-                    nextPoNumber = await takePurchaseDocumentNumber(tx, "PO", targetPeriodKey, nextValue);
-                }
-            }
         }
-        const poNumberChanged = nextPoNumber !== po.po_number;
-        const poDateOrNumberChanged = poDateChanged || poNumberChanged;
         const existingTerms = await tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } });
         const nextCurrency = body.currency ?? po.currency;
         const currencyChanged = nextCurrency !== po.currency;
@@ -295,9 +350,14 @@ export const amendPurchaseOrder = async (
             && (resolvedTerms.length !== existingTerms.length || resolvedTerms.some((term) => !isUnchangedTerm(term)));
 
         const nextEta = body.expected_delivery_date === undefined ? po.expected_delivery_date
-            : body.expected_delivery_date === null ? null : new Date(body.expected_delivery_date);
+            : body.expected_delivery_date === null ? null : requestDay("expected_delivery_date", body.expected_delivery_date);
         const etaChanged = !sameDay(po.expected_delivery_date, nextEta);
 
+        // flow.md step 7 (D14, AB10): the number step takes the sequence row, the last row lock of the amend.
+        const nextNumber = await resolveAmendNumber(tx, po, nextPoDate, poDateChanged, numberChange);
+        const nextPoNumber = nextNumber.poNumber;
+        const poNumberChanged = nextPoNumber !== po.po_number;
+        const poDateOrNumberChanged = poDateChanged || poNumberChanged;
         if (!etaChanged && !rateChanged && pricedLines.length === 0 && qtyLines.length === 0 && !chargesChanged && !termsChanged
             && choiceChanges.length === 0 && !poDateOrNumberChanged) {
             throw new ValidationError("Tidak ada perubahan pada PO");
@@ -397,7 +457,9 @@ export const amendPurchaseOrder = async (
             });
             if (updated.count !== 1) stalePurchaseOrder();
         } catch (error) {
-            if (isNumberTakenError(error)) throw numberTakenError();
+            // D13 (api.md → Error cases): the registry guards are the last guards. A manual value answers at its
+            // field; a server-chosen number answers without a field, and a retry takes the next value.
+            if (isNumberTakenError(error)) throw nextNumber.source === "MANUAL" ? manualNumberTakenError() : automaticNumberTakenError();
             throw error;
         }
 
@@ -481,7 +543,12 @@ export const amendPurchaseOrder = async (
             termsChanged ? "termin" : null,
             ...choiceChanges.map((field) => `${CHOICE_LABELS[field]} ${storedChoices[field]}→${choices[field]}`),
         ].filter((part): part is string => part !== null);
-        return { slug: po.slug, activity: `Purchase Order di-amend ${po.slug}: ${parts.join(", ")}` };
+        const activity = `Purchase Order di-amend ${po.slug}: ${parts.join(", ")}`;
+        // flow.md step 9 (BR17, S02): the activity log, the response, and the replay row are written in the
+        // amend transaction, so a replay returns the first response and writes no second log.
+        await logActivityForTransaction(tx, auditIdentityOf(actor), "UPDATE", activity);
+        const data = await resolveDetail(po.slug, actor, false, tx);
+        await storeDecisionRequest(tx, key, po.id, data);
+        return { data, activity, replayed: false, auditLogged: true };
     });
-    return { data: await resolveDetail(result.slug, actor, false), activity: result.activity };
 };

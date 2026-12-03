@@ -5,6 +5,8 @@ Owner modules: backend `apps/api/src/modules/application/purchase/`, contract `p
 Base path: `/api/app/purchase` (no new endpoint)
 Plans: [2026-11-26-po-number-six-digits](../../../plans/2026-11-26-po-number-six-digits.md)
 
+Replaced rules: [po-number-format](../po-number-format/README.md) (implemented) replaces BR1, BR6, BR7, and BR3 for PO numbers. The Purchase receipt rules (BR2, BR3) stay. The Status cells of the replaced rows say so.
+
 ## Purpose
 
 The monthly sequence part of the purchase order (PO) number and the Purchase receipt number
@@ -119,13 +121,13 @@ Out of scope:
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | A new PO number has the form `PO-YYYYMM-NNNNNN`, with `NNNNNN` from `000001` to `999999`. This covers the approval number and the automatic number of an amend to another month. | user Q1, Q2 | service | implemented |
+| BR1 | A new PO number has the form `PO-YYYYMM-NNNNNN`, with `NNNNNN` from `000001` to `999999`. This covers the approval number and the automatic number of an amend to another month. | user Q1, Q2 | service | replaced by [po-number-format](../po-number-format/README.md) (implemented) |
 | BR2 | A new Purchase receipt number has the form `RCV-YYYYMM-NNNNNN`, with `NNNNNN` from `000001` to `999999`. | user Q3 | service | implemented |
-| BR3 | The monthly sequence of each document type stops at 999999. The next request gets 409 and changes nothing. The PO message becomes "Nomor dokumen bulan ini sudah melebihi batas (999999)"; the RCV message stays "Nomor receipt bulanan sudah habis" (`purchase.coverage.shared.ts:291`). | user Q1 | service + DB CHECK | implemented |
+| BR3 | The monthly sequence of each document type stops at 999999. The next request gets 409 and changes nothing. The PO message becomes "Nomor dokumen bulan ini sudah melebihi batas (999999)"; the RCV message stays "Nomor receipt bulanan sudah habis" (`purchase.coverage.shared.ts:291`). | user Q1 | service + DB CHECK | implemented for the Purchase receipt number; replaced for the PO number by [po-number-format](../po-number-format/README.md) |
 | BR4 | The sequence continues across the width change: the next number of a month is the current `next_value`, with no reset. | `schema.prisma:2355-2371` | service | implemented |
 | BR5 | Existing PO and RCV numbers stay unchanged and stay readable in detail, list, search, print, amend audit, and the integration API. This covers the 4-digit `PO-YYYYMM-NNNN` numbers and every legacy format the data holds (for example `POI…`, `POL…`, `PRO…`, `FOM…`, `OFM…`). | user Q2; live QA 2026-11-26 (Q2 finding) | contract + service | implemented |
-| BR6 | A manual PO number in the amend has exactly 6 sequence digits: `PO-YYYYMM-NNNNNN`, `NNNNNN` from `000001` to `999999`. Its `YYYYMM` equals the month of the PO date (po-number-edit BR10). | user Q7 | contract + form | implemented |
-| BR7 | An old 4-digit PO number changes to 6 digits only through the existing amend number change, under the existing block (status `ORDERED`, no Purchase receipt, no non-cancelled QC incoming). The old number becomes a retired number. | user Q4; `purchase-order.shared.ts:843-856` | service | implemented |
+| BR6 | A manual PO number in the amend has exactly 6 sequence digits: `PO-YYYYMM-NNNNNN`, `NNNNNN` from `000001` to `999999`. Its `YYYYMM` equals the month of the PO date (po-number-edit BR10). | user Q7 | contract + form | replaced by [po-number-format](../po-number-format/README.md) (implemented) |
+| BR7 | An old 4-digit PO number changes to 6 digits only through the existing amend number change, under the existing block (status `ORDERED`, no Purchase receipt, no non-cancelled QC incoming). The old number becomes a retired number. | user Q4; `purchase-order.shared.ts:843-856` | service | replaced by [po-number-format](../po-number-format/README.md) (implemented) |
 | BR8 | A manual PO number is rejected when its month and sequence value equal a current or retired number of another PO, in either width. The same PO may take its own number in the other width. | user Q5 | service + DB trigger | implemented |
 | BR9 | A sort by PO number orders by month, then by the numeric sequence value, for both widths. | user Q6 | service | implemented |
 

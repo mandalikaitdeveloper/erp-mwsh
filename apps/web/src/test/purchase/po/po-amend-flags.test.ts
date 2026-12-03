@@ -9,6 +9,7 @@ const initial: AmendSnapshot = {
     charges: [], terms: [],
     flags: { noAdditionalCharges: false, vatExempt: false },
 };
+const KEY = "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f";
 const build = (current: Partial<AmendSnapshot>) =>
     buildPurchaseOrderAmendPayload({ expectedVersion: 4, reason: "Revisi", initial, current: { ...initial, ...current } });
 
@@ -18,6 +19,12 @@ describe("amend payload flags (AC45)", () => {
             .toEqual({ expected_version: 4, reason: "Revisi", no_additional_charges: true });
         expect(build({ flags: { noAdditionalCharges: false, vatExempt: true } }))
             .toEqual({ expected_version: 4, reason: "Revisi", vat_exempt: true });
+    });
+
+    it("sends the attempt key with a flags-only change", () => {
+        const current = { ...initial, flags: { noAdditionalCharges: true, vatExempt: false } };
+        expect({ ...buildPurchaseOrderAmendPayload({ expectedVersion: 4, reason: "Revisi", initial, current }), idempotency_key: KEY })
+            .toEqual({ expected_version: 4, reason: "Revisi", idempotency_key: KEY, no_additional_charges: true });
     });
 
     it("a flag sent with its stored value is not a change", () => {

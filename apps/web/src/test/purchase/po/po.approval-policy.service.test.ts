@@ -52,6 +52,6 @@ describe("approval policy client", () => {
         apiFetchMock.mockRejectedValueOnce(new Error("stop"));
         const body = { expected_version: 2, idempotency_key: "8b3c1d2e-0f6a-4b7c-9d8e-1a2b3c4d5e6f", expected_policy_revision: "persisted:3" };
         await poService.submitPurchaseOrder("po-a", body).catch(() => undefined);
-        expect(apiFetchMock.mock.calls).toEqual([["/purchase/po/po-a/submit", { method: "POST", json: body }]]);
+        expect(apiFetchMock.mock.calls).toEqual([["/purchase/po/po-a/submit", { method: "POST", json: body, throwOnUnknownOutcome: true, isCurrent: undefined }]]);
     });
 });

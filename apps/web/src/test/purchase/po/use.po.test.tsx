@@ -339,7 +339,7 @@ describe("useActionPurchaseOrder", () => {
         const fetchQuerySpy = vi.spyOn(qc, "fetchQuery");
 
         const { result } = renderHook(() => useActionPurchaseOrder(), { wrapper: qcWrapper });
-        result.current.amend.mutate({ slug: "po-a", body: { expected_version: 1, reason: "Perbarui" } });
+        result.current.amend.mutate({ slug: "po-a", body: { expected_version: 1, reason: "Perbarui", idempotency_key: KEY } });
         await waitFor(() => expect(fetchQuerySpy).toHaveBeenCalledWith(expect.objectContaining({ queryKey: poQueries.detail("po-a").queryKey })));
 
         expect(invalidateSpy).toHaveBeenCalledWith(expect.objectContaining({ queryKey: purchasePoKeys.detail("po-a") }));

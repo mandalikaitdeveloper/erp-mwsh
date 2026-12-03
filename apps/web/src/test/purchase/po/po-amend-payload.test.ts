@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+import { RequestPurchaseOrderAmendSchema } from "@erp/shared/purchase/po/amend/amend.schema";
 import { buildPurchaseOrderAmendPayload, type AmendSnapshot } from "@/features/purchase/po/po-amend-payload";
 
 const initial: AmendSnapshot = {
@@ -11,6 +13,21 @@ const build = (current: Partial<AmendSnapshot>) =>
     buildPurchaseOrderAmendPayload({ expectedVersion: 4, reason: "  Revisi  ", initial, current: { ...initial, ...current } });
 
 describe("buildPurchaseOrderAmendPayload", () => {
+    it("builds a keyless body that accepts a key under the required-key contract", () => {
+        const key = "8b3c1d2e-0f6a-4b7c-9d8e-1a2b3c4d5e6f";
+        const input = { expectedVersion: 4, reason: "Revisi", initial, current: { ...initial, expectedDeliveryDate: "2026-11-05" } };
+        const parse = vi.spyOn(RequestPurchaseOrderAmendSchema, "parse");
+        const body = buildPurchaseOrderAmendPayload(input);
+        expect(body).not.toHaveProperty("idempotency_key");
+        expect(parse).toHaveBeenCalledWith(expect.objectContaining({ idempotency_key: expect.any(String) }));
+        parse.mockRestore();
+        const shape: Record<string, z.ZodType> = { ...RequestPurchaseOrderAmendSchema.shape };
+        delete shape.po_number;
+        const requiredKeySchema = z.strictObject({ ...shape, idempotency_key: z.string().uuid() });
+        expect(requiredKeySchema.safeParse({ ...body, idempotency_key: key }).success).toBe(true);
+        expect(requiredKeySchema.safeParse(body).success).toBe(false);
+        expect(requiredKeySchema.safeParse({ ...body, idempotency_key: key, po_number: "PO-202611-000007" }).success).toBe(false);
+    });
     it("sends only ETA when only ETA changed", () => {
         expect(build({ expectedDeliveryDate: "2026-11-05" })).toEqual({ expected_version: 4, reason: "Revisi", expected_delivery_date: "2026-11-05" });
     });
@@ -87,7 +104,7 @@ describe("buildPurchaseOrderAmendPayload ordered quantity", () => {
 
 // PO number edit (BR8, BR9, BR10): po_date and po_number travel only when they change.
 describe("buildPurchaseOrderAmendPayload PO date and number", () => {
-    const dated: AmendSnapshot = { ...initial, poDate: "2026-11-03", poNumber: "PO-202611-0007" };
+    const dated: AmendSnapshot = { ...initial, poDate: "2026-11-03" };
     const buildDated = (current: Partial<AmendSnapshot>) =>
         buildPurchaseOrderAmendPayload({ expectedVersion: 4, reason: "PO Open Oktober", initial: dated, current: { ...dated, ...current } });
 
@@ -99,18 +116,22 @@ describe("buildPurchaseOrderAmendPayload PO date and number", () => {
         expect(payload).toEqual({ expected_version: 4, reason: "PO Open Oktober", expected_delivery_date: "2026-11-05" });
         expect("po_date" in payload).toBe(false);
     });
-    it("sends the manual po_number with the changed date when the toggle is on", () => {
-        expect(buildDated({ poDate: "2026-10-15", manualPoNumber: "PO-202610-000050" })).toEqual({
-            expected_version: 4, reason: "PO Open Oktober", po_date: "2026-10-15", po_number: "PO-202610-000050",
+    it("sends the manual sequence with the changed date", () => {
+        expect(buildDated({ poDate: "2026-10-15", numberMode: "MANUAL", sequence: "050" })).toEqual({
+            expected_version: 4, reason: "PO Open Oktober", po_date: "2026-10-15", po_number_change: { mode: "MANUAL", sequence: "050" },
         });
     });
+    it("sends Format baru only when the date is unchanged", () => {
+        expect(buildDated({ numberMode: "AUTOMATIC" })).toMatchObject({ po_number_change: { mode: "AUTOMATIC" } });
+        expect(buildDated({ numberMode: "AUTOMATIC", poDate: "2026-10-15" })).toEqual({ expected_version: 4, reason: "PO Open Oktober", po_date: "2026-10-15" });
+    });
     it("omits po_number when the toggle is off, even when the date moved", () => {
-        const payload = buildDated({ poDate: "2026-10-15", manualPoNumber: null });
+        const payload = buildDated({ poDate: "2026-10-15", numberMode: "KEEP" });
         expect(payload).toEqual({ expected_version: 4, reason: "PO Open Oktober", po_date: "2026-10-15" });
         expect("po_number" in payload).toBe(false);
     });
-    it("omits po_number when the manual value equals the stored number", () => {
-        expect(() => buildDated({ manualPoNumber: "PO-202611-0007" })).toThrow("Tidak ada perubahan pada PO");
+    it("sends the manual sequence even when it may equal the current number", () => {
+        expect(buildDated({ numberMode: "MANUAL", sequence: "007" })).toMatchObject({ po_number_change: { mode: "MANUAL", sequence: "007" } });
     });
     it("sends neither po_date nor po_number when both are unchanged", () => {
         expect(() => buildDated({})).toThrow("Tidak ada perubahan pada PO");

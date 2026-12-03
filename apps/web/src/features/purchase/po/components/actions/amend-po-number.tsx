@@ -2,13 +2,13 @@ import type { Control } from "react-hook-form";
 import { Info } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { Input } from "@/components/ui/input";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { isOutsidePoDateRange, type PoDateRuleHint } from "../../po-date-rule-hint";
-import { poNumberChange, poNumberPrefix, type PoNumberChange } from "./amend-form";
-import type { AmendFormValues } from "./amend-form";
+import { isConformingPurchaseOrderNumber, purchaseOrderNumberPreview } from "@erp/shared/purchase/po/po-number-series";
+import { poNumberChange, type AmendFormValues, type AmendState } from "./amend-form";
 
 type NumberChangeBlock = NonNullable<ResponsePurchaseOrderDTO["number_change_block"]>;
 
@@ -24,25 +24,26 @@ type AmendPoNumberProps = {
     block: NumberChangeBlock | null | undefined;
     // Range and helper of the PO date from the server rule (BR2, BR3); undefined when the server sends none.
     rule: PoDateRuleHint | undefined;
-    poDate: string;
-    poNumber: string;
-    manualDigits: string | null;
+    state: AmendState;
     fieldErrors: Record<string, string>;
     onPoDate: (date: string) => void;
-    onManualDigits: (digits: string | null) => void;
+    onMode: (mode: AmendState["numberMode"]) => void;
+    onSequence: (sequence: string) => void;
 };
 
 /** The first section of the "Ubah PO" sheet: PO date and PO number (D1, D5). */
-export function AmendPoNumber({ control, block, rule, poDate, poNumber, manualDigits, fieldErrors, onPoDate, onManualDigits }: AmendPoNumberProps) {
-    const change: PoNumberChange = poNumberChange({ poDate, poNumber, manualDigits });
+export function AmendPoNumber({ control, block, rule, state, fieldErrors, onPoDate, onMode, onSequence }: AmendPoNumberProps) {
+    const change = poNumberChange(state);
+    const series = state.numberSeries;
+    const sameDay = state.poDate === state.storedPoDate;
     return (
         <Card className="py-0 rounded-md border-border shadow-none">
             <CardContent className="flex flex-col gap-4 p-4">
                 <h3 className="text-[10px] font-extrabold uppercase text-muted-foreground">Tanggal &amp; Nomor PO</h3>
-                {block ? (
+                {block || !series ? (
                     <Alert role="note" className="rounded-md border-info/25 bg-info/10 text-info">
                         <Info aria-hidden="true" />
-                        <AlertDescription className="text-xs text-info">{BLOCKED_TEXT[block]}</AlertDescription>
+                        <AlertDescription className="text-xs text-info">{block ? BLOCKED_TEXT[block] : series === null ? "Prefix nomor PO fragrance belum diatur. Hubungi administrator sistem." : "Muat ulang halaman untuk mengubah tanggal dan nomor PO."}</AlertDescription>
                     </Alert>
                 ) : (
                     <>
@@ -54,35 +55,32 @@ export function AmendPoNumber({ control, block, rule, poDate, poNumber, manualDi
                             onChange={onPoDate} className="min-w-0"
                         />
                         <div className="flex flex-col gap-1.5">
-                            <span className="text-[10px] font-extrabold uppercase text-muted-foreground">Nomor PO</span>
-                            {manualDigits === null ? (
-                                <p className="text-sm font-medium tabular-nums">
-                                    {change ? `${change.to} (nomor baru otomatis saat disimpan)` : poNumber}
-                                </p>
-                            ) : null}
+                            <label htmlFor="amend-number-mode" className="text-[10px] font-extrabold uppercase text-muted-foreground">Nomor PO</label>
+                            <Select value={state.numberMode} onValueChange={(value) => { if (value === "KEEP" || value === "AUTOMATIC" || value === "MANUAL") onMode(value); }}>
+                                <SelectTrigger id="amend-number-mode" aria-label="Nomor PO" aria-invalid={fieldErrors.po_number_change ? true : undefined}><SelectValue /></SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="KEEP">{sameDay ? "Tetap" : "Otomatis"}</SelectItem>
+                                    {sameDay && !isConformingPurchaseOrderNumber(state.poNumber, series, state.storedPoDate) && <SelectItem value="AUTOMATIC">Format baru</SelectItem>}
+                                    <SelectItem value="MANUAL">Urutan manual</SelectItem>
+                                </SelectContent>
+                            </Select>
+                            {fieldErrors.po_number_change && <p className="text-destructive text-xs">{fieldErrors.po_number_change}</p>}
+                            <p className="text-sm font-medium tabular-nums">Nomor setelah disimpan: {change?.to ?? state.poNumber}</p>
                         </div>
-                        <div className="flex items-center gap-2">
-                            <Checkbox
-                                id="amend-manual-number"
-                                checked={manualDigits !== null}
-                                onCheckedChange={(checked) => onManualDigits(checked === true ? "" : null)}
-                            />
-                            <label htmlFor="amend-manual-number" className="text-sm text-foreground">Isi nomor manual</label>
-                        </div>
-                        {manualDigits !== null && (
+                        {state.numberMode === "MANUAL" && (
                             <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-mono text-sm tabular-nums">{poNumberPrefix(poDate)}</span>
+                                <span className="font-mono text-sm tabular-nums">{purchaseOrderNumberPreview(series, state.poDate)}</span>
                                 <Input
-                                    aria-label="Enam digit nomor PO"
+                                    aria-label="Tiga digit urutan nomor PO"
                                     inputMode="numeric"
-                                    maxLength={6}
+                                    maxLength={3}
                                     className="w-24"
-                                    value={manualDigits}
-                                    aria-invalid={fieldErrors.po_number ? true : undefined}
-                                    onChange={(event) => onManualDigits(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                                    value={state.sequence}
+                                    aria-invalid={fieldErrors["po_number_change.sequence"] ? true : undefined}
+                                    onChange={(event) => onSequence(event.target.value.replace(/\D/g, "").slice(0, 3))}
                                 />
-                                {fieldErrors.po_number && (
-                                    <p className="w-full text-[0.8rem] font-medium text-destructive">{fieldErrors.po_number}</p>
+                                {fieldErrors["po_number_change.sequence"] && (
+                                    <p className="w-full text-[0.8rem] font-medium text-destructive">{fieldErrors["po_number_change.sequence"]}</p>
                                 )}
                             </div>
                         )}

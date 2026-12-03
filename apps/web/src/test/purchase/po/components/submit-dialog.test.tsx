@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { PermissionKey } from "@/shared/permissions";
 
 const held = vi.hoisted(() => ({ keys: new Set<string>() }));
@@ -27,6 +28,13 @@ vi.mock("@/features/purchase/po/use.po", () => ({
     },
     useDecisionIdempotencyKey: () => ({ keyFor: (payload: string) => hookState.keyFor(payload), reset: () => undefined }),
 }));
+vi.mock("@/features/purchase/po/use.po-command", () => ({
+    useActionPurchaseOrderCommand: () => ({
+        status: "idle", resending: false, isSaving: false, canResend: false, error: null, reloadError: null,
+        postReplayRejection: null, firstSendFailure: null, acknowledge: () => true, discard: () => true, checkData: vi.fn(), resend: vi.fn(),
+        submit: (command: unknown) => { hookState.mutate(command); return Promise.resolve({ sent: false }); },
+    }),
+}));
 vi.mock("@/features/auth/use.permissions", () => {
     const has = (key: PermissionKey) => held.keys.has(key);
     return { usePermissions: () => ({ has, hasAny: (keys: PermissionKey[]) => keys.some(has), hasAll: (keys: PermissionKey[]) => keys.every(has) }) };
@@ -50,7 +58,8 @@ const settings = (patch: Partial<HookSettings> = {}): HookSettings =>
     ({ poApprovalEnabled: false, revision: "persisted:3", isReady: true, isLoading: false, isError: false, isFetching: false, refetch: () => undefined, ...patch });
 
 function renderDialog(po = draft()) {
-    return render(<SubmitDialog open onOpenChange={vi.fn()} po={po} />);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(<QueryClientProvider client={client}><SubmitDialog open onOpenChange={vi.fn()} po={po} /></QueryClientProvider>);
 }
 
 beforeEach(() => {
@@ -122,7 +131,7 @@ describe("SubmitDialog flag and publish gating (AC22)", () => {
         renderDialog();
         fireEvent.click(screen.getByRole("button", { name: "Terbitkan PO" }));
         expect(mutate).toHaveBeenCalledTimes(1);
-        expect(mutate.mock.calls[0]?.[0]).toEqual({ slug: "po-new", body: { expected_version: 1, idempotency_key: "key:po-new:1:persisted:3", expected_policy_revision: "persisted:3" } });
+        expect(mutate.mock.calls[0]?.[0]).toEqual({ kind: "submit", body: { expected_version: 1, expected_policy_revision: "persisted:3" } });
     });
 });
 
