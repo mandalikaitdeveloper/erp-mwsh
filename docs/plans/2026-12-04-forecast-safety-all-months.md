@@ -113,9 +113,10 @@ Notes:
 - Positions: `SA=solo; ARC=solo; BE=solo; FE=solo; QA=solo`
 - QA report: `docs/qa/2026-12-04-forecast-safety-all-months.md`
 - Contract SHA: `n/a` (no contract lock)
-- Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Fork SHA (track worktrees start here): `6834794bb`
+- Base commit: `c668a9b10` (`origin/main`)
+- Environment per track: be = worktree `../forecast-safety-all-months-be`, dev DB `flamboyan_fsam_be`, test DB `flamboyan_fsam_be_test`, test Redis `127.0.0.1:6380` index 15 (every 6379 index was in use), no API or Vite port; fe = worktree `../forecast-safety-all-months-fe`, Vitest only, no database
+- Orca run: `run_703252719a5f`
 
 ## Ledger
 
@@ -125,3 +126,5 @@ Notes:
 | review PLAN r1 | T4 | codex:gpt-6-luna (medium) | `ea634106e` | `codex exec -s read-only` | 0 | REVISE: F1, F3 medium, F2 low; all accepted (`docs/reviews/2026-12-04-forecast-safety-all-months-plan-r1.md`) |
 | review PLAN r2 | T4 | codex:gpt-6-luna (medium) | `d6fe88204` | `codex exec -s read-only` | 0 | APPROVED (`docs/reviews/2026-12-04-forecast-safety-all-months-plan-r2.md`) |
 | self-review ARC | – | claude:opus | `d6fe88204` | plan checklist | 0 | Every task has Owner, REQUIRED SKILL, Rules, Verification; be and fe share no path; BR24–BR27 and AC23–AC30 map to T7–T10, T13, T18; no schema or permission change |
+| smoke O3 | – | claude:haiku (Orca 1.4.288, claude 2.1.332) | `6834794bb` | `worker-start --agent claude --model haiku` (dispatch `ctx_d53bfdc14345`) | 0 | worker_done succeeded; HEAD 6834794bb, clean tree |
+| baseline be | – | claude:opus | `6834794bb` | scoped `bun run --cwd apps/api test` on the 8 be test files | 0 | 269 pass, 0 fail |
