@@ -146,7 +146,7 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
         if (Array.isArray(firstPath) && firstPath[0] === "items") setStep(1);
       }
       const mapped = handleApiFormError(error, form.setError, { onUnmappedIssue: (message) => form.setError("root.server", { message }) });
-      if (!mapped) form.setError("root.server", { message: error instanceof Error ? error.message : "Gagal menyimpan transfer" });
+      if (!mapped) form.setError("root.server", { message: error instanceof ApiClientError ? error.message : "Gagal menyimpan. Coba lagi." });
     }
   };
   const busy = create.isPending || edit.isPending || submit.isPending || submitCreated.isPending;

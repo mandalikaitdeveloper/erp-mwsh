@@ -1,3 +1,4 @@
+import { ApiClientError } from "@/lib/api";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { useSetAtom } from "jotai";
@@ -30,7 +31,7 @@ export function TransferReduceDialog({ open, slug, version, documentNumber, item
     if (!lines.length) { form.setError("root.server", { message: "Isi minimal satu Dipesan baru yang lebih kecil" }); valid = false; }
     if (!valid) return;
     try { await action.mutateAsync({ ...values, lines }); notify({ title: "Transfer Stok", message: "Reservasi dikurangi" }); onOpenChange(false); }
-    catch (error) { if (!handleApiFormError(error, form.setError, { onUnmappedIssue: (message) => form.setError("root.server", { message }) })) form.setError("root.server", { message: error instanceof Error ? error.message : "Gagal mengurangi reservasi" }); }
+    catch (error) { if (!handleApiFormError(error, form.setError, { onUnmappedIssue: (message) => form.setError("root.server", { message }) })) form.setError("root.server", { message: error instanceof ApiClientError ? error.message : "Gagal menyimpan. Coba lagi." }); }
   });
   return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent><DialogHeader><DialogTitle>Kurangi reservasi — {documentNumber}</DialogTitle></DialogHeader><Form methods={form} noValidate onSubmit={submit}>
     <Table><TableHeader><TableRow><TableHead>Barang</TableHead><TableHead>Dipesan</TableHead><TableHead>Disiapkan</TableHead><TableHead>Dipesan baru</TableHead></TableRow></TableHeader><TableBody>{items.map((item, index) => <TableRow key={item.id}><TableCell>{item.item.name}</TableCell><TableCell>{item.reserved_qty ?? 0}</TableCell><TableCell>{item.prepared_qty}</TableCell><TableCell><InputForm control={form.control} name={`lines.${index}.reserved_qty`} aria-label={`Dipesan baru ${item.item.name}`} type="number" min={0} max={item.reserved_qty ?? 0} step="0.01" disabled={action.isPending} error={form.formState.errors.lines?.[index]?.reserved_qty} /></TableCell></TableRow>)}</TableBody></Table>

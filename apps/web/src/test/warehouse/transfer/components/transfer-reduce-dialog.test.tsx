@@ -19,4 +19,14 @@ describe("TransferReduceDialog", () => {
     expect(screen.getByText("Tidak boleh kurang dari jumlah disiapkan (5)")).toBeDefined();
     expect(mutate).not.toHaveBeenCalled();
   });
+  it("does not expose unknown error details", async () => {
+    mutate.mockRejectedValueOnce(new Error("internal secret"));
+    render(<Provider><TransferReduceDialog open slug="transfer" version={1} documentNumber="TRF-1" items={[{ id: "00000000-0000-4000-8000-000000000001", item: { name: "Barang" }, reserved_qty: 8, prepared_qty: 5 }]} onOpenChange={() => undefined} /></Provider>);
+    fireEvent.change(screen.getByLabelText("Dipesan baru Barang"), { target: { value: "6" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Alasan*" }), { target: { value: "Perubahan" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    expect(await screen.findByText("Gagal menyimpan. Coba lagi.")).toBeDefined();
+    expect(screen.queryByText("internal secret")).toBeNull();
+  });
+
 });

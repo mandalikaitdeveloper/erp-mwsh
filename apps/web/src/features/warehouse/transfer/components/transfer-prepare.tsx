@@ -1,3 +1,4 @@
+import { ApiClientError } from "@/lib/api";
 import { useEffect, useMemo } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -63,7 +64,7 @@ export function TransferPrepare({ slug }: Props) {
       await navigate({ to: "/warehouse/transfer/$slug", params: { slug: result.slug } });
     } catch (error) {
       const mapped = handleApiFormError(error, form.setError, { onUnmappedIssue: (message) => form.setError("root.server", { message }) });
-      if (!mapped) form.setError("root.server", { message: error instanceof Error ? error.message : "Gagal menyimpan persiapan" });
+      if (!mapped) form.setError("root.server", { message: error instanceof ApiClientError ? error.message : "Gagal menyimpan. Coba lagi." });
     }
   };
 
