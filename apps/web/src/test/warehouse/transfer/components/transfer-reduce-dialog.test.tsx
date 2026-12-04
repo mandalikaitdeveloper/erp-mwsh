@@ -38,4 +38,17 @@ describe("TransferReduceDialog", () => {
     outcome.status = "idle"; outcome.canResend = false;
   });
 
+  it("restores the held reduction after the dialog reopens", () => {
+    outcome.status = "uncertain"; outcome.canResend = true;
+    Object.assign(outcome, { attempt: { payload: { lines: [{ line_id: "00000000-0000-4000-8000-000000000001", reserved_qty: 6 }], reason: "Perubahan", expected_version: 1 } } });
+    const props = { open: true, slug: "transfer", version: 1, documentNumber: "TRF-1", items: [{ id: "00000000-0000-4000-8000-000000000001", item: { name: "Barang" }, reserved_qty: 8, prepared_qty: 5 }], onOpenChange: vi.fn() };
+    const view = render(<Provider><TransferReduceDialog {...props} /></Provider>);
+    expect(screen.getByLabelText("Dipesan baru Barang")).toHaveProperty("value", "6");
+    view.unmount();
+    render(<Provider><TransferReduceDialog {...props} /></Provider>);
+    expect(screen.getByLabelText("Dipesan baru Barang")).toHaveProperty("value", "6");
+    expect(screen.getByRole("textbox", { name: "Alasan*" })).toHaveProperty("value", "Perubahan");
+    Object.assign(outcome, { attempt: null }); outcome.status = "idle"; outcome.canResend = false;
+  });
+
 });

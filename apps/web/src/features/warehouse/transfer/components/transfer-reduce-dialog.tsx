@@ -1,5 +1,5 @@
 import { ApiClientError, apiErrorCode } from "@/lib/api";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import type { CommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { useForm } from "react-hook-form";
@@ -24,11 +24,12 @@ type Values = { lines: { line_id: string; reserved_qty: number }[]; reason: stri
 export function TransferReduceDialog({ open, slug, version, documentNumber, items, onOpenChange, slot }: Props) {
   const action = useActionReduceTransferReservation(slug, slot);
   const [askClose, setAskClose] = useState(false);
+  const initialized = useRef(false);
   const uncertain = action.status === "uncertain" || action.resending;
   const notify = useSetAtom(notificationAtom);
   const form = useForm<Values>({ resolver: zodResolver(schema.superRefine((values, ctx) => { values.lines.forEach((line, index) => { const item = items[index]; if (item && line.reserved_qty > (item.reserved_qty ?? 0)) ctx.addIssue({ code: "custom", path: ["lines", index, "reserved_qty"], message: `Tidak boleh melebihi jumlah dipesan (${item.reserved_qty ?? 0})` }); if (item && line.reserved_qty < item.prepared_qty) ctx.addIssue({ code: "custom", path: ["lines", index, "reserved_qty"], message: `Tidak boleh kurang dari jumlah disiapkan (${item.prepared_qty})` }); }); })), defaultValues: { lines: [], reason: "", expected_version: version } });
-  useEffect(() => { if (open) form.reset({ lines: items.map((item) => ({ line_id: item.id, reserved_qty: action.attempt?.payload.lines.find((line) => line.line_id === item.id)?.reserved_qty ?? item.reserved_qty ?? 0 })), reason: action.attempt?.payload.reason ?? "", expected_version: action.attempt?.payload.expected_version ?? version }); }, [open, version, items, form, action.attempt]);
-  useEffect(() => { const failure = action.firstSendFailure ?? action.postReplayRejection; if (failure) action.acknowledge(failure.key); }, [action.firstSendFailure, action.postReplayRejection, action.acknowledge]);
+  useEffect(() => { if (!open) { initialized.current = false; return; } if (initialized.current) return; initialized.current = true; form.reset({ lines: items.map((item) => ({ line_id: item.id, reserved_qty: action.attempt?.payload.lines.find((line) => line.line_id === item.id)?.reserved_qty ?? item.reserved_qty ?? 0 })), reason: action.attempt?.payload.reason ?? "", expected_version: action.attempt?.payload.expected_version ?? version }); }, [open, version, items, form, action.attempt]);
+  useEffect(() => { const failure = action.firstSendFailure ?? action.postReplayRejection; if (!failure) return; if (!handleApiFormError(failure.error, form.setError, { onUnmappedIssue: (message) => form.setError("root.server", { message }) })) form.setError("root.server", { message: failure.error.message }); action.acknowledge(failure.key); }, [action.firstSendFailure, action.postReplayRejection, action.acknowledge, form]);
   const submit = form.handleSubmit(async (values) => {
     let valid = true;
     values.lines.forEach((line, index) => { const item = items[index]; if (item && line.reserved_qty < item.prepared_qty) { form.setError(`lines.${index}.reserved_qty`, { message: `Tidak boleh kurang dari jumlah disiapkan (${item.prepared_qty})` }); valid = false; } });
