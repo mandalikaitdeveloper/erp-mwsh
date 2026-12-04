@@ -1,6 +1,6 @@
 # QC sampling standard — Flows
 
-Status of every item in this file: planned (plan path comes from `feature-plan`).
+Status of every item in this file: planned (`docs/plans/2026-12-04-qc-sampling-standard.md`).
 
 ## Status lifecycle
 

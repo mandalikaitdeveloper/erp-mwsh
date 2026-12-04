@@ -4,7 +4,7 @@ Source of truth after migration: `apps/api/prisma/schema.prisma` and
 `apps/api/prisma/migrations/`. This file shows the model and the decisions, not every column
 type. Global ERD: `apps/api/docs/DATABASE.md`.
 
-Status of every item in this file: planned (plan path comes from `feature-plan`).
+Status of every item in this file: planned (`docs/plans/2026-12-04-qc-sampling-standard.md`).
 
 ## Model
 

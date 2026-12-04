@@ -83,7 +83,7 @@ review records, or ledger rows. A fix commit after T36 needs a new baseline for 
   `git merge-base --is-ancestor <SHA> origin/feature/qc-aql-engine` with exit 0 for each
   handed-off SHA.
 - Each push, each PR, and each merge needs the user's go-ahead for that branch (L173).
-- `ASSUMPTION`: the user accepts this path in the start bundle. The other path is a signed
+- The user accepted this path in the start bundle (2026-12-04). The other path is a signed
   commit, and it needs new commits for the unsigned work.
 
 ## Tasks
@@ -1343,7 +1343,8 @@ table per writer group (N14).
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; start bundle, user 2026-12-04)
+- Start bundle: approved by the user on 2026-12-04. The bundle asked six questions; the answer was "ya lanjutkan". The orchestrator reads it as a yes to each question with its recommended value. Module docs and plan: approved. Executors: unchanged. `ARC` commit path: the four ARC PRs. Golden table T10.6: approved. `ASSUMPTION` rows: accepted as written. Each push, PR, merge, and `prisma migrate` still needs its own go-ahead
 - Transport: `orca`
 - Orchestrator: `claude:fable` (the session of Kujangga)
 - Doc author: `claude:fable` (the orchestrator session)
@@ -1361,7 +1362,7 @@ table per writer group (N14).
 - Contract SHA, which is the fork SHA (T6; the track worktrees start here): `PENDING`
 - Test reset SHA (T7; each track worktree fast-forwards to it before its first test): `PENDING`
 - ARC PR 1 to ARC PR 4 (number, merge SHA): `PENDING`
-- Golden fixture approval (T10.6; name, date, table commit): `PENDING` (start bundle)
+- Golden fixture approval (T10.6; name, date, table commit): the user (Kujangga), 2026-12-04, the table of `1359945ae` (G1–G18)
 - Base commit: `4199180f1` (`origin/staging`)
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (orchestrator O3)
 
@@ -1396,6 +1397,7 @@ one table per track. A track branch adds rows only to its own table.
 | review-PLAN | r7 | codex:gpt-6.2-sol (high) | `9d2fc05c5` | Orca worker `ctx_89f5f70372fa`, detached review worktree | APPROVED; 4 low | `docs/reviews/2026-12-04-qc-sampling-standard-plan-r7.md`; 4 accepted. The plan fixes are in `537fc315f`; the `ui.md` wording of F4 is in the `SA` follow-up `60c984127`. Low findings start no new round (`review-loop.md`). The PLAN review loop is closed. L440 extended |
 | sa-follow-up | r7 | claude:fable | `537fc315f` → `60c984127` | `ui.md` → States and README → Clarifications after PLAN review r7 (F4) | pass | Boundary question answered by the user on 2026-12-04: the `SA` holder continues, then hands back to `ARC`. Hand-off: `SA` → `ARC` (Kujangga) at `60c984127` |
 | self-review ARC | T5 | claude:fable | `9cfa1b2e2` → `60c984127` | `feature-plan` checklist; `feature-design` step 6 part B | pass | Final run, after PLAN review r7 `APPROVED`. Checked by script on `60c984127`: 40 task rows with Owner, skill, rules, and Verification; each position group has its `self-review` and `hand-off` row; each `be` and `fe` task depends on T6; `Coverage` names AC1–AC40, BR1–BR16, and AB1–AB15; `## Ledger` is the last section; no code block in the plan. Checked by reading: `Per position`, `Ownership` (one owner per §6.3 file, no path in two tracks), `Execution Context` (mode `PENDING`, QA report scope, positions). Part B: the permission keys and status names agree in the module folder and the plan (L224). Open for the start bundle: the `ASSUMPTION` rows, the golden table of T10.6, and the ARC PR path |
+| approval | T34 | claude:fable | `1359945ae` → the commit of this row | start bundle; `bun run check:plan-gate`; `rg -n "plan path comes from" docs/modules/qc/sampling-standard` | 0; no output | The user approved the start bundle on 2026-12-04 (`Execution Context` → Start bundle). Mode `1`. PRD row `planned`, `Next: ARC`. The three `planned` placeholders name this plan |
 
 ### be track (BE)
 

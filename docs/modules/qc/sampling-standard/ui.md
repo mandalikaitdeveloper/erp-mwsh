@@ -5,7 +5,7 @@ and `apps/web/src/features/qc/incoming/` (delta). Routes:
 `apps/web/src/app/(application)/qc/sampling-standard/` (new). QA report (black box per AC):
 `docs/qa/<YYYY-MM-DD>-qc-sampling-standard.md`.
 
-Status of every item in this file: planned (plan path comes from `feature-plan`).
+Status of every item in this file: planned (`docs/plans/2026-12-04-qc-sampling-standard.md`).
 
 Pattern source: SAP Fiori for Web v1.154 (skill `sap-fiori`), applied through `frontend-design`.
 The ERP keeps Poppins, its palette, and shadcn/ui (`AGENTS.md` → Frontend rules).
