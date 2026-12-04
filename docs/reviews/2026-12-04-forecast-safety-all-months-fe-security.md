@@ -4,7 +4,7 @@ Skill: frontend-security-review
 Scope: apps/web/src/features/forecast
 Findings: none in the changed scope
 Remediation: not needed
-Re-review: pending orchestrator check:security run
+Re-review: `security-quality: PASS (38 changed files, 2 security scope(s))` on `004d6be5b`.
 Status: PASS
 
 Entry point: `ForecastList` → `getForecastColumns` → `ForecastMonthCell` and `ForecastPeriodsHeader`, plus `forecast-print.ts` (print header labels) and `operational-settings-section.tsx` (help text). The change adds display text, one boolean prop (`isFirstMonth`), a constant rename (`M1_SAFETY_LEGEND` → `SAFETY_ADDITION_LEGEND`), and print header labels. It adds no route, service, hook, mutation, request field, or permission key.
