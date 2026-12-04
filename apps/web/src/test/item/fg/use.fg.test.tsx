@@ -303,6 +303,37 @@ describe("useActionFgItem", () => {
         expectFgKeysInvalidated(invalidate);
     });
 
+    it.each([
+        ["ITEM_HAS_ACTIVE_OPNAME", "Item masih dipakai stock opname yang belum selesai"],
+        ["ITEM_HAS_ACTIVE_TRANSFER", "Item masih dipakai transfer stok yang belum selesai"],
+    ])("a refused trash with %s shows the server reason without Coba lagi (W4-F1)", async (code, message) => {
+        vi.mocked(fgService.trash).mockRejectedValueOnce(new ApiClientError(409, message, { success: false, code, message }));
+        const { result, store } = setup(() => useActionFgItem());
+
+        await act(async () => { await expect(result.current.trash.mutateAsync({ id: ITEM_ID, sku: "GOR-30" })).rejects.toThrow(); });
+
+        expect(store.get(errorAtom).message).toBe(message);
+    });
+
+    it("a refused trash with the recipe and ITEM_HAS_ACTIVE_OPNAME shows the server reason (W4-F1)", async () => {
+        const message = "Item masih dipakai stock opname yang belum selesai";
+        vi.mocked(fgService.trash).mockRejectedValueOnce(new ApiClientError(409, message, { success: false, code: "ITEM_HAS_ACTIVE_OPNAME", message }));
+        const { result, store } = setup(() => useActionFgItem());
+
+        await act(async () => { await expect(result.current.trash.mutateAsync({ id: ITEM_ID, sku: "GOR-30", recipe: { version: 3 } })).rejects.toThrow(); });
+
+        expect(store.get(errorAtom).message).toBe(message);
+    });
+
+    it("a trash that fails for another reason keeps the generic Coba lagi text (W4-F1)", async () => {
+        vi.mocked(fgService.trash).mockRejectedValueOnce(new ApiClientError(409, "Item sudah ada di Trash", { success: false, code: "CONFLICT" }));
+        const { result, store } = setup(() => useActionFgItem());
+
+        await act(async () => { await expect(result.current.trash.mutateAsync({ id: ITEM_ID, sku: "GOR-30" })).rejects.toThrow(); });
+
+        expect(store.get(errorAtom).message).toBe("Produk belum dipindah ke Sampah. Coba lagi.");
+    });
+
     it("a refused trash with the recipe (403) raises no toast, because the dialog shows the Alert (AC79)", async () => {
         const error = new ApiClientError(403, "Forbidden", { code: "FORBIDDEN" });
         vi.mocked(fgService.trash).mockRejectedValueOnce(error);
