@@ -151,9 +151,7 @@ After a yes:
    The Vite `/api` proxy does not serve browser calls (L053).
    Before the check, read the cwd of each dev port process (`lsof -p <pid> | grep cwd`); use this worktree's own port when it differs (L252).
 5. After a scripted API QA run, clear the `login_attempts:*` keys in this worktree's dev `REDIS_DB` before browser login (L269).
-   Log in with `scripts/browser_session.py` (`login()` and `shot()`). Before you judge a
-   page, wait for one of its elements (`page.wait_for_selector(...)`). Do not wait for
-   `networkidle`: it never settles on the Vite dev server.
+   Log in with the helper script (`references/patterns.md` → Browser script).
 6. Run the matrix in one server and browser lifecycle. On failure, capture URL, screenshot,
    console and page errors, and the request status. Fix the cause and rerun only the affected
    cases. Report a partial run as partial.
@@ -163,9 +161,8 @@ After a yes:
 7. Landing on `/` instead of the module means the account lacks the permission
    (`requirePermission` redirects). Use a lower-privileged seeded account to check a denial.
    A limited-permission case stays browser-not-run when only a super-admin session ran (L054).
-8. Record evidence with the format in `docs/testing/browser-ui.md`. Store screenshots, the
+8. Record evidence with the matrix and format in `docs/testing/browser-ui.md`. Store screenshots, the
    harness and its state under `.design-board/qa/<topic>/`, never `/tmp`: a restart deletes `/tmp` (L208).
-   For `scripts/browser_session.py`, set `E2E_SHOT_DIR` to that folder; its default is `.design-board/qa/browser-evidence/`.
    `.design-board/` is gitignored; never commit the evidence. Never delete under `apps/` (flow §8.1).
 
 Optional TestSprite: never a replacement for Vitest or browser evidence. Ask exactly
@@ -191,6 +188,6 @@ confirmed environment, account, scope, and data boundary. Otherwise record
 | File | Read when |
 |---|---|
 | `references/patterns.md` | Writing any test: service, query factory, hook, idempotency key, schema, permission guard, component, arch and convention tests, browser script |
-| `scripts/browser_session.py` | Browser verification after the gate |
+| `scripts/browser_session.py` (in this skill folder) | Browser verification after the gate |
 | `docs/conventions/testing-policy.md` | Deciding whether a change needs a test, and how much to rerun |
 | `docs/testing/browser-ui.md` | Visual or browser verification: matrix and evidence format |

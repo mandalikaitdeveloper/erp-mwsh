@@ -50,7 +50,7 @@ a UI5 control (DS-N04). Paths are under `apps/web/src/`. `frontend-ui` →
 | Combo box | `Command` + `Popover` | |
 | Multi-combo box, multi-input | `MultiSelectForm` | |
 | Value help dialog | Combobox with server search; `EnhancedCreatableCombobox` when the user may create | No table-style help dialog |
-| Radio button | `RadioGroup` | Not installed: DS-N04 |
+| Radio button | `RadioGroup` | `components/ui/radio-group.tsx` |
 | Checkbox / switch | `CheckboxForm` / `Switch` | |
 | Date picker, date range | `DatePickerForm`, `DateRangePickerFilter`, `MonthPicker`, `MonthRangePicker` | |
 | Step input, slider | `InputForm` (number) / `SliderForm`, `RangeSliderForm` | |

@@ -8,24 +8,9 @@ Reference implementation: `apps/api/src/modules/application/suppliers/` (`suppli
 A synchronous export runs in the request: count, read, render, return a file. A large or slow
 export that must run in the background is a job (`backend-jobs` → long-running).
 
-## Route
+Shared parts (route, `reportRows`, print controller, tests): `table-report-core.md`.
 
-```ts
-supplierRoute.post("/report/csv",
-    requirePerm("supplier:read"),                     // or the module *:export key
-    bodyLimit({ maxSize: REPORT_MAX_BODY_BYTES, onError: () => { throw new PayloadTooLargeError("Report body exceeds 16 MiB."); } }),
-    validate("json", RequestSupplierReportSchema),
-    reportCsvHandler,
-);
-supplierRoute.post("/report/print", /* same middleware */ reportPrintHandler);
-```
-
-- Register both before any `/:slug` route.
-- New code uses `requirePerm(PERMISSIONS.<group>.<key>)` from `@erp/shared/rbac/permissions`.
-- Use a dedicated `*:export` key when the business wants CSV separate from screen read
-  (issuance: `inventory:fg-issuance:export`). Print keeps the read key.
-
-## Controller
+## CSV controller
 
 ```ts
 export const reportCsvHandler = async (c: Context) => {
@@ -38,29 +23,6 @@ export const reportCsvHandler = async (c: Context) => {
 
 `csvResponse` sets status 200, `Content-Type: text/csv; charset=utf-8`, and
 `Content-Disposition: attachment; filename="…"` (H05). Log metadata only, never row data.
-The print handler logs `…: print, …` and returns `sendSuccess(c, data, 200)`.
-
-## Service: rows
-
-```ts
-export const reportRows = async (request: Request<X>ReportDTO): Promise<Response<X>ReportDTO> =>
-    prisma.$transaction(async (tx) => {
-        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
-        // one where builder for list, export, and print, so they never disagree
-        // SELECTED: split ids into batches of 1,000 (C05); count per batch; sum
-        // assertReportSize(total)                      src/lib/table-report.ts → 400 above 50,000
-        // SELECTED and total !== ids.length → assertSelectedMembership → 409
-        // read rows per batch; order with a whitelisted column + id tie-break (D05)
-        // trim each row to the allowed column keys; reject an empty column set (400)
-        return { title, columns, rows, total: rows.length };
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 10_000, timeout: 120_000 });
-```
-
-- Check `count()` before you read rows. Never read 200,000 rows and then refuse (S18).
-- One snapshot: the count and the rows run in the same read-only `RepeatableRead` transaction.
-- Raw SQL only through `Prisma.sql` / `Prisma.join` / `ANY(${ids}::text[])` (D04).
-- Strip columns the actor may not read (FG and RM strip forecast columns without
-  `inventory:fg-forecast:read` / `inventory:rm-forecast:read`).
 
 ## Service: CSV writer (standard)
 
@@ -111,14 +73,9 @@ export const SUPPLIER_EXPORT_ALL_HEADERS = { ...SUPPLIER_IMPORT_HEADERS, ...SUPP
 
 ## Limits
 
-| Limit | Value | Source |
-|---|---|---|
-| Rows per report | 50,000 | `REPORT_MAX_ROWS` (`@erp/shared/report/report.schema`) |
-| Selected ids | 50,000 | `createReportRequestSchema` |
-| Request body | 16 MiB | `REPORT_MAX_BODY_BYTES` + `bodyLimit` |
-| Module constants | 50,000 | `EXPORT_MAX_ROWS` (FG, issuance, forecast, recipe), `SUPPLIER_EXPORT_MAX_ROWS`, `RM_EXPORT_MAX_ROWS` |
-
-New code uses `REPORT_MAX_ROWS` through `assertReportSize`. Do not add a module constant.
+Shared limits (rows, selected ids, body): `table-report-core.md` → Contract. Legacy module
+constants of 50,000: `EXPORT_MAX_ROWS` (FG, issuance, forecast, recipe), `SUPPLIER_EXPORT_MAX_ROWS`,
+`RM_EXPORT_MAX_ROWS`. New code uses `REPORT_MAX_ROWS` through `assertReportSize`. Do not add a module constant.
 
 ## Legacy `GET /export` and `GET /export/print`
 
@@ -139,7 +96,8 @@ escaping and the log in the same task.
 
 ## Rate limit (S15)
 
-S15 asks for a rate limit on export endpoints. No report or export route has one today
-(`rateLimiter` in `src/middleware/rate.limit.ts` is used by auth, integration, and outlet
-routes). Add `rateLimiter({ namespace: "<x>-report", … })` to a new report route, or record the
-gap in the plan.
+S15 asks for a rate limit on export endpoints. Put the module report limiter on every new report route.
+Copy `limitReports` of `forecast/sales-analytics/sales-analytics.route.ts` (`rateLimiter`,
+namespace `<x>-report`). One limiter can cover the CSV and print routes of one module. An older report
+route without its own limiter has only the global limiter of `src/app.ts`. Record that gap in the
+plan when you touch one.

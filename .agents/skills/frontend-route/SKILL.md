@@ -49,21 +49,7 @@ Templates: `templates/list-route.md` (list, three modes) and `templates/form-rou
 
 ## Route anatomy
 
-```tsx
-export const Route = createFileRoute("/(application)/master/charge-category/")({
-    beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.master.chargeCategoryRead),
-    validateSearch: (search) => QueryChargeCategorySchema.parse(search),      // shared schema (FD04)
-    loaderDeps: ({ search }) => ({ search }),                                  // the loader key
-    loader: ({ context, deps }) =>
-        context.queryClient.query({ ...chargeCategoryQueries.list(deps.search), staleTime: "static" }),
-    pendingComponent: () => <TableSkeleton />,
-    component: ChargeCategoryListPage,
-});
-
-function ChargeCategoryListPage() {
-    return <ChargeCategoryList />;
-}
-```
+The full route file is `templates/list-route.md` → Mode 1 `paged` — route file. Each option:
 
 | Option | Rule |
 |---|---|
@@ -108,8 +94,7 @@ staleTime: "static" })` (FD05). `frontend-verify` step 6d flags `ensureQueryData
 - A filter, sort, or search change resets `page: 1`.
 - The search input debounces 500 ms with `useDebouncedUrlInput` from `@/shared/hooks`. Never
   `useState(search.search)` + `useDebounce` + an effect: the input does not follow back and
-  forward navigation, and the mount commit resets `page`. `use.charge-category.ts` still has
-  that bug. Source and rules: `references/search-state.md`.
+  forward navigation, and the mount commit resets `page`. Source and rules: `references/search-state.md`.
 - Sort and pagination go to the API. Never sort or filter page data in the browser (FU06).
 - Before you claim a derived key covers a new field, read the key function and extend its test (L162).
 - Toggle a URL list inside the navigate search updater (`prev`), never from the rendered search value (L163).
@@ -125,15 +110,9 @@ record the mode, ask exactly:
 Never pick one silently. Record the answer, the page size, and the page cap in the `ui.md`
 "List loading mode" table (`module-documentation`).
 
-| Mode | URL state | Loader | Component | UI (`frontend-ui`) |
-|---|---|---|---|---|
-| 1 `paged` (default) | filters, sort, `page`, `take` | `query(...)` + `xQueries.list(search)` | `use<X>Query` | `DataTable` with `page`, `pageSize`, `total` |
-| 2 `infinite` | filters, sort | `infiniteQuery(...)` + `xQueries.feed(filters)` | `useInfiniteQuery` | `DataTable` + "Muat lagi" footer |
-| 3 `infinite-virtual` | filters, sort | same as mode 2 | same as mode 2 | `DataTable` with `virtualize` + "Muat lagi" footer |
-
-The API serves all modes with one offset endpoint: `PaginatedResponse` (`items`, `total`,
-`page`, `take`). No ERP list screen uses mode 2 or 3 yet. Code for each mode:
-`templates/list-route.md`. Details: `references/list-modes.md`.
+Modes: 1 `paged` (default), 2 `infinite`, 3 `infinite-virtual`. Route side (URL keys, loader):
+`references/list-modes.md`. Table and query side: `frontend-ui/references/data-table.md` → One core,
+three modes. Code: `templates/list-route.md`.
 
 ## Refreshing data (FD05)
 
@@ -177,8 +156,9 @@ state, and an error state (FU04).
 - [ ] `loaderDeps` returns the search; the loader and the hook use the same factory call.
 - [ ] New or changed loader lines use `context.queryClient.query` / `infiniteQuery` (FD05, FD07).
 - [ ] Independent queries run in `Promise.all` (FD06).
-- [ ] The list mode is recorded in `ui.md`. Mode 2/3 has no `page` in the URL, a "Muat lagi"
-      button, and a page cap (FD04, FU04).
+- [ ] The list mode is recorded in `ui.md`. Mode 2/3 strips `page` and `take` from the URL
+      (`stripSearchParams`), and records the `maxPages` choice. A table uses the `DataTable` `loadMore` prop. A card list uses
+      `LoadMoreStatus` with `useLoadMoreSentinel` (FD04, FU04).
 - [ ] Filter changes reset `page: 1`; the search input debounces.
 - [ ] Mutations invalidate the feature root key, then navigate or close the dialog (FD05, FF07).
 - [ ] Pending, empty, and error states exist (FU04).
@@ -192,5 +172,5 @@ state, and an error state (FU04).
 | `templates/list-route.md` | Full code of a list route in each mode |
 | `templates/form-routes.md` | Detail and edit pages, form dialogs, destructive actions |
 | `references/search-state.md` | Table state hook, search input, debounce, URL commit |
-| `references/list-modes.md` | Paged footer, infinite lists, page cap, virtual rows |
+| `references/list-modes.md` | Route side of the list modes: URL keys, loader, the owners of the table and query sides |
 | `references/errors-and-pending.md` | `RouteError`, `NotFound`, route error overrides, pending components |

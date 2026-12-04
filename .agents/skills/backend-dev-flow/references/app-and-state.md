@@ -37,7 +37,7 @@ export default app;
 
 - Never mount an application module in `app.ts`. Add it to `app.routes.ts`.
 - `app.ts` sets no global body limit. Routes set `bodyLimit` themselves (S06).
-- Importing `app.ts` must not open a BullMQ connection: queues are created lazily (J01).
+- Importing `app.ts` must not open a BullMQ connection. A new queue file creates its queue lazily (J01). Some older queue files do not yet.
   Route tests import `app` and call `app.request(...)`.
 
 ## `src/modules/application/app.routes.ts` — the application mount

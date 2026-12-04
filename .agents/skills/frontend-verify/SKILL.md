@@ -14,24 +14,25 @@ The script names come from `apps/web/package.json` and the root `package.json` (
 
 ## Bounded verification
 
-- While working: run only the affected tests
-  (`bun run --cwd apps/web test:logic src/test/<module>`).
-- At the end: run the full gate below once.
-- After a small follow-up fix: rerun the steps whose inputs changed. Reuse valid evidence for
-  the rest and say which evidence you reused.
-- Documentation-only or skill-only changes: no build or tests. Check the links and the diff.
-- Never label old output as a fresh pass on the final code (`docs/conventions/testing-policy.md`).
+`docs/conventions/testing-policy.md` → Bounded execution and verification owns the rules. They
+cover affected tests while working, the full gate once at the end, evidence reuse, and doc-only changes.
+
+- Affected frontend tests: `bun run --cwd apps/web test:logic src/test/<module>`.
 
 ## Full gate (stop at the first failure and fix it)
 
 Run every command from the repo root. Shell state does not persist between tool calls, so name
 the package with `--cwd` instead of changing directory.
 
+Parity in step 0: a Full `fe` worktree can run before the `be` track merges. There, run
+`bun run check:parity` instead of the strict line (feature-plan rule 2). Enum mismatches still
+fail there; only module parity warns. Run the strict line after the merge.
+
 ```bash
 # 0. Contract — required when packages/shared changed (flow §6.2).
 bun run --cwd packages/shared gate
-NODE_OPTIONS=--max-old-space-size=8192 bunx turbo run typecheck --filter=@erp/api --filter=@erp/web   # turbo builds @erp/api (dist/rpc.d.ts) first
-bun run check:parity                     # Prisma enums ↔ @erp/shared, BE ↔ FE module parity
+NODE_OPTIONS=--max-old-space-size=8192 bunx turbo run typecheck --filter=@erp/api --filter=@erp/web   # flow §6.2 step 4; turbo builds @erp/api (dist/rpc.d.ts) first
+bun scripts/check-parity.ts --strict     # Prisma enums ↔ @erp/shared, BE ↔ FE module parity (as CI)
 
 # 1. Conventions, architecture, types. `check` = check:conventions (ts-morph F001-F008, FS1)
 #    + check:arch (Vitest + archunit: FL1-FL3, FN1, F005 contract, palette DS-C01/C03/C04/T01)
@@ -62,9 +63,7 @@ bun .agents/skills/frontend-verify/scripts/verify-greps.ts
 #    The scan reads committed refs only. Commit source and evidence before running it (L158).
 git fetch origin main
 bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD
-#    If Re-review: already matches the output, stop. Otherwise update it, commit, and rerun.
-#    If the rerun prints the same PASS line, stop. If it fails or differs, fix, commit, and repeat.
-#    Under the orchestrator, record it in the ledger and follow orchestrator O7 for differences.
+#    Then follow the scan loop of backend-code-review/references/gate-protocol.md.
 
 # 8. Dependencies — required when a package.json or bun.lock changed.
 #    bun audit with the ignores recorded in backend-dev-flow/references/dependencies.md.
@@ -86,14 +85,10 @@ Notes:
 - **Step 5.** A modified `routeTree.gen.ts` means the routes changed. Keep it in the same commit
   as the route change. On a fully committed branch (`branch-finish`), the status line must be
   empty. Never edit the file by hand.
-- **Step 6.** The script holds checks 6a–6i. It reads only lines added since the merge base
-  (committed, uncommitted, and untracked files), because `apps/web` has legacy deviations
-  (`docs/DESIGN.md` → Known Deviations, `ensureQueryData` in existing routes). A legacy line
-  that you edit becomes an added line: fix it in the same change. `--base <ref>` changes the
-  base. `--all` audits every line (legacy hits expected; report only). `--include-ui` adds
-  `src/components/ui/**` to 6g; it is required when the diff touches `src/components/ui/**`
-  (DS-S01 is gated for all of `src/components/**`). The script test runs with
-  `bun test ./.agents/skills/frontend-verify/scripts/verify-greps.test.ts`.
+- **Step 6.** The script header documents the scope and the flags (`--base`, `--all`,
+  `--include-ui`). `--all` audits every line; legacy hits are expected, so report them only. A legacy line that you edit becomes an added line: fix it in the same change.
+  `--include-ui` is required when the diff touches `src/components/ui/**` (DS-S01). The script
+  test runs with `bun test ./.agents/skills/frontend-verify/scripts/verify-greps.test.ts`.
 - **Checks 6a–6i.** 6a FU02/DS-C01 palettes. 6b FU02/DS-C02 hex, `rgb()`, `hsl()`, `oklch()`
   literals. 6c FU01/FF08/DS-N01–N02 native controls, raw `<button>` / `<table>`, `confirm()`,
   `title=` tooltips in features and routes. 6d FD05 deprecated Query methods
@@ -137,10 +132,8 @@ skip reason.
 | typecheck: property does not exist on a shared DTO | Contract changed | Follow the new shared field names; never loosen the type (FT02) |
 | typecheck: `labels.ts` misses a key | New enum value in `@erp/shared` | Add the Indonesian label (FU07) |
 | typecheck: cannot find `./routeTree.gen` | Route tree not generated | Run `bun run --cwd apps/web build` or `dev` once; commit the file (step 5) |
-| test: `No "x" export is defined on the mock` | `vi.mock` factory misses an export | Add the export to the factory (`frontend-testing`) |
-| test: query error after a long wait | Test `QueryClient` with retries | `retry: false` in the test client (`frontend-testing`) |
+| test:logic or test:ui | Mock, query client, jsdom, or wait problem | `frontend-testing` → Flaky or failing tests |
 | API build `externref` error, or Vitest fails on a Zod import | Bun does not override a Node shebang; the child runs under a wrong runtime | Run the tool under a Node version from its `engines`. Do not add `--bun` without a check (L079) |
-| test:ui: element not found | Assertion did not wait | `await waitFor(...)` or `findBy*` |
 | build: nitro error | `nitro` is a pinned nightly | Check the pinned version in `apps/web/package.json`; update it on purpose only |
 | build: stale output after an env change | Turbo cache misses a gitignored env file | List the env file as a Turbo task input and its vars as `env` in `turbo.json` (L028) |
 | step 5 prints `error: pathspec` | Route tree untracked | `git add apps/web/src/routeTree.gen.ts` |
@@ -174,9 +167,7 @@ Frontend verification:
 Lessons: L033 written (lessons.ts check ✅)
 ```
 
-The `Lessons:` line reports lessons written during this gate run. The close-out runs once per
-job, in `branch-finish` §3 or `bug-fix` §8 (`lessons-learned` → Close-out), not after each gate
-run. Add `Fold due: N active lessons` when the check warns.
+`Lessons:` line: `../backend-code-review/references/gate-protocol.md` → Report rules.
 
 Copy counts and messages from the real output. If any step failed or could not run
 (dependencies not installed, no `apps/web/.env`, contract not built), put that in the first

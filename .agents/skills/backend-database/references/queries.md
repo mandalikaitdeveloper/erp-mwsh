@@ -43,21 +43,8 @@ source: z.enum(SupplierSource).default("LOCAL"),
 
 ## Optional filters
 
-Build the `where` object with conditional spreads. Prisma skips `undefined`.
-
-```ts
-const buildReportWhere = (query: QuerySupplierDTO): Prisma.SupplierWhereInput => ({
-    is_fragrance: false,
-    deleted_at: query.trash ? { not: null } : null,
-    ...(query.source === undefined ? {} : { source: query.source }),
-    ...(query.search && {
-        OR: [
-            { code: { contains: query.search, mode: "insensitive" } },
-            { name: { contains: query.search, mode: "insensitive" } },
-        ],
-    }),
-});
-```
+Build the `where` object with conditional spreads; Prisma skips `undefined`. Code:
+`buildListWhere` in `backend-module/templates/03-repository.md`.
 
 Never pass a request field straight into a Prisma `where`: an undefined value drops the filter and matches any row (L049).
 
@@ -67,28 +54,16 @@ tables (D02). Updates: pass `data` straight through; Prisma skips `undefined` fi
 
 ## Sort whitelist (D05)
 
-```ts
-const SUPPLIER_SORT_KEYS = new Set(["updated_at", "created_at", "code", "name", "country"]);
-const sortKey = SUPPLIER_SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "updated_at";
-const sortDir = query.sortOrder === "asc" ? "asc" : "desc";
-const orderBy: Prisma.SupplierOrderByWithRelationInput[] = [{ [sortKey]: sortDir }, { slug: "asc" }];
-```
-
-The schema already limits `sortBy` to `z.enum(SUPPLIER_SORT_KEYS)`; the code-side set is a second
-guard. The final `{ slug: "asc" }` keeps the order stable for pagination (D10).
+The `sortBy` enum of the shared Query schema is the contract. The service repeats the same keys
+in a `Set` as a second guard, and adds `{ slug: "asc" }` last for a stable order (D10). Code:
+`buildOrderBy` in `backend-module/templates/03-repository.md`.
 
 - Order history rows by a key that cannot tie, never by a random UUID tie-breaker (L140).
 
 ## Pagination (D10)
 
-```ts
-const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 25));
-const [items, total] = await Promise.all([
-    prisma.supplier.findMany({ where, skip, take, orderBy }),
-    prisma.supplier.count({ where }),
-]);
-return { items: items.map(mapResponse), total, page: Number(query.page ?? 1), take, query };
-```
+`GetPagination` plus `findMany` and `count` in one `Promise.all`. Code: the list function in
+`backend-module/templates/04-service.md`.
 
 ## Raw SQL (D04)
 

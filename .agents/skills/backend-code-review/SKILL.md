@@ -5,24 +5,8 @@ description: Review backend TypeScript (apps/api, and the wire contract in packa
 
 # Backend Code Review (Gate)
 
-On the Standard, Full, and Bug tiers this is a **fixed gate** at the end of a backend feature. The
-reviewer is another model family than the builder. The loop runs until the first `APPROVED`
-verdict closes the gate: the author fixes the accepted findings and sends the next round. The gate
-does not wait for the user. It stops only for a blocker of `docs/ai-development-flow.md` §5 (a
-review cap reached with high or medium findings open, `BLOCKED`, a reviewer failure twice).
-Team mode: the builder of each position reviews its own work first, a peer position runs this
-CODE review, and the QA position runs the final review of the whole branch (`docs/team.md`).
-The Fast tier has no code review gate (flow §2.1); use this skill there only when the user asks.
-
-## Modes
-
-- **Pending change** — `git diff` and `git diff --staged` (or `git diff <base>...HEAD` for a branch).
-- **Files** — the files the user names, plus the module files they depend on.
-- **Snippet** — only the pasted code; say which rules could not be checked without context.
-
-The gate review of a feature runs in the plan's `Code reviewer`, a different model family
-(`.agents/prompt-review.md`). A self-review never closes the gate. If you review code you wrote,
-say that it is a self-review, and be stricter, not looser.
+Gate position, reviewer, modes, severity, and report rules:
+`references/gate-protocol.md`. Use this skill for backend (`apps/api`, `packages/shared`) code only.
 
 ## Procedure
 
@@ -30,7 +14,7 @@ say that it is a self-review, and be stricter, not looser.
    detail file in `../backend-dev-flow/references/rules/` only for rules you need to confirm.
 2. Confirm the earlier gates actually ran. Flag as 🔴 if visibly skipped:
    - `backend-security-review` for route, SQL, upload, import, or job changes (and its evidence file);
-   - `backend-auth` checklist B: every route gated explicitly, no inherited auth (S01 exceptions: `me/`, global lookup read);
+   - `backend-auth` checklist B: every route gated explicitly, no inherited auth (S01 exceptions);
    - tests for each changed service function and endpoint (T01, T02);
    - race, idempotency, and abuse-case tests where they apply (T07, T08, T11).
 3. Check the diff against the high-miss table below, then against the rest of the catalog.
@@ -40,18 +24,15 @@ say that it is a self-review, and be stricter, not looser.
    moved into `src/lib/` (A08); names that do not match the domain terms in
    `docs/product-context.md`. Search for an existing version with CodeGraph or Grep
    (`docs/conventions/discovery.md` §1, §4).
-4. Run the tool checks that are cheap and decisive.
-   A read-only cross-family reviewer (the code review gate, flow §7) does not run them
-   (`.agents/prompt-review.md` rule 6): the author runs them and puts the output in the review
-   spec. The reviewer reads that evidence.
+4. Run the tool checks that are cheap and decisive. A read-only reviewer reads the author's output
+   instead (`references/gate-protocol.md`).
    ```bash
    bun run --cwd apps/api check:conventions        # R001–R013 (G01, S02, D03, H05, H01, A01, E03, G02, H02, D04, D03/A05, G06, D07)
    bun run --cwd apps/api check:arch               # L1–L3, D1, B1, C1, C2, N1, N2, N2b, S1, Q1–Q4 (A01–A08, J07)
    bun run --cwd apps/api typecheck                # G13
    # Scans the whole package: skip in Snippet mode; in Pending-change mode keep only hits in changed files.
    ```
-   Read the security evidence in the review spec. The author scans the merge-base range before
-   review (L158); the read-only reviewer does not run a security scan.
+   Read the security evidence in the review spec (L158).
 5. Write the report in the format below. Cite the rule ID in every finding, plus the checker
    code when one fired (`D03 (conv:R003)`).
 
@@ -62,7 +43,7 @@ say that it is a self-review, and be stricter, not looser.
 | H01 | Wire schemas only in `@erp/shared`; BE `<feature>.schema.ts` re-exports; base pairs only. Export a base schema/DTO pair for different update bounds; derive the update body inline in the route (L155) | A local wire `z.object`, a `RequestCreate*`/`RequestUpdate*` export, or an exported `Partial<…>` DTO |
 | H02 | `validate("json", Schema)` + `getValidated`; no `z.coerce.*` | `c.req.json()` in a controller, a mutating route without `validate`, or any `z.coerce` |
 | H03 | `validate("param"\|"query", …)` with `zQueryNumber`/`zQueryBool` | Raw `c.req.param()`/`c.req.query()`, or a hand-written `transform(Number)` |
-| S01 | Every route registration starts with `requirePerm`/`requireAnyPerm`, except the S01 exceptions (authenticated-only under `me/`; the `GET /` list of a file in `GLOBAL_LOOKUP_READ_ROUTES`) | A route without it (BSEC001), a sub-route relying on the parent, or a new global lookup entry without an owner decision |
+| S01 | Every route registration starts with `requirePerm`/`requireAnyPerm`; S01 exceptions per `../backend-dev-flow/references/rules/security.md` → S01 | A route without it (BSEC001), a sub-route relying on the parent, or a new global lookup entry without an owner decision |
 | S02 | Every POST/PUT/PATCH/DELETE handler calls `logActivity` after success | Mutating handler without it (R002), or a new R002 exemption without a reason |
 | H05 | Controllers return `sendSuccess(c, data, status)` / `csvResponse` | Raw `c.json` (R004), or a wrong status (201 create, 202 job) |
 | A01 | Approved suffixes; route `export default` | Missing default export (R006), a rogue file type (N1) |
@@ -78,7 +59,7 @@ say that it is a self-review, and be stricter, not looser.
 | D09 | No `await` inside a loop over rows; bulk upsert per chunk | Present |
 | D08 | Atomic counters | Read-modify-write of stock or counters |
 | D10 | `GetPagination`, `take` max, stable tie-break | Manual `skip`, no max, or no unique last `orderBy` |
-| D11 | Delete strategy per model; soft-delete reads filter `deleted_at`; a NEW soft-delete table has a partial index `WHERE deleted_at IS NULL`, `<table>_archive`, and a retention job (90 days archive, FK-referenced rows kept; 365 days purge) | Missing filter, missing restore or clean-trash gate; a new soft-delete table without the partial index, archive, or retention job; a retention `NOT EXISTS` list that misses an inbound FK |
+| D11 | Delete strategy per model; soft-delete reads filter `deleted_at`; a new soft-delete table meets D11 (partial index, archive, retention job) | Missing filter, missing restore or clean-trash gate; a new soft-delete table without the partial index, archive, or retention job; a retention `NOT EXISTS` list that misses an inbound FK |
 | D01 | Every `migration.sql` drops only what the change intends | An unintended `DROP INDEX`/`DROP CONSTRAINT`, for example `supplier_materials_one_preferred_per_rm` or `units_name_trgm_idx` (raw-SQL indexes that `schema.prisma` does not declare) |
 | D02 | Index for every new `where`/`orderBy`/FK column | Missing `@@index` |
 | D06 | Prisma enums equal `@erp/shared/enums` | Parity error |
@@ -99,7 +80,7 @@ say that it is a self-review, and be stricter, not looser.
 | D12 | Conditional write with `count` check, or locked check-then-act; `expected_version` | Read status without a lock then a plain update; `count` ignored |
 | D13 | Each invariant has `@unique`, partial unique, or `CHECK` | Service-only check |
 | D14 | Check-then-act in one transaction with `FOR UPDATE` or an advisory lock; fixed lock order | Read and write in separate transactions, or a new lock outside the documented order |
-| T01/T02 | Tests per function and per endpoint incl. 401/403 (`is_system: false`; an authenticated-only route under `me/` (S01 exception) tests 401 and own-row scope, no 403; a global lookup read list tests 401 and 200 without a permission, no 403) | Missing |
+| T01/T02 | Tests per function, and per endpoint as `../backend-dev-flow/references/rules/testing.md` → T02 lists (S01 exception cases included) | Missing |
 | T04 | Real test database; `spyOn` only for external IO | Prisma mocked, or `mock.module` on a shared module |
 | T07 | Race test for stock, money, status | Missing |
 | T08 | Idempotency tests: replay, conflict, parallel, per actor | Missing for an S11 endpoint |
@@ -142,8 +123,4 @@ Coverage: the full report block of `../backend-dev-flow/references/rules/owasp.m
 found, not found, or n/a, with what you checked or why.
 ````
 
-- Omit empty sections. More than 10 findings in one section: list the first 10 and say "10+".
-- No findings → write "No issues found", list the rules checked, and the gate status line.
-- Keep findings actionable: each one has a location, a rule, a consequence, and a fix.
-- As a gate reviewer, give the verdict; the author applies the fixes. Outside a gate (the user
-  asked for a review), end with "Saya terapkan perbaikannya?" and wait.
+Follow the report rules of `references/gate-protocol.md`.

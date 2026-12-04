@@ -106,9 +106,9 @@ Use the label for its meaning only. Do not use two labels for one meaning.
 
 - Avoid "berhasil" in a success toast. The passive verb already says it. Existing uses are old debt.
 - Never write "Apakah Anda yakin". Ask the action as the question.
-- Confirmation buttons are the action verb and "Batal": `[Hapus] [Batal]`. With `ConfirmDialog`,
+- Confirmation buttons are "Batal" and the action verb: `[Batal] [Hapus]`. With `ConfirmDialog`,
   set `confirmLabel` to the verb alone: "Hapus", not "Ya, Hapus".
-- Exception: a business cancellation uses `[Batalkan PO] [Kembali]`. "Batal" there would read
+- Exception: a business cancellation uses `[Kembali] [Batalkan PO]`. "Batal" there would read
   as the action itself.
 - Never show an error code, a stack trace, or a field name from the API in the short text (FS06).
 - Never write "Input tidak valid". Say what a valid value is.

@@ -129,11 +129,13 @@ export const Route = createFileRoute("/(application)/<module>/<scope>/import/")(
 
 - Root: `flex w-full flex-col gap-5` (FU03), title, "Kembali" button, a four-step `<ol>`, one
   `Card` with the active section.
-- Upload: `@/components/ui/input` `type="file"` with `accept=".csv,text/csv"`, drop zone,
-  required headers from `<X>_IMPORT_REQUIRED_HEADERS`, limits text.
-- Preview: counts with `StatusPill` or `Badge`, a `DataTable` or a bounded scroll list of rows
-  with errors, mode choice as option cards built on `Button` with `aria-pressed`, or
-  `@/components/ui/select` (FU01). The repo has no `RadioGroup` primitive. The recipe wizard
+- Upload: a hidden `<input type="file" accept=".csv,text/csv">` opened by a shadcn `Button`, and a drop
+  zone (DS-N03; pattern: `file-upload` → `references/frontend.md` → Dropzone). Show the required
+  headers from `<X>_IMPORT_REQUIRED_HEADERS` and the limits text.
+- Preview: show counts with `StatusPill` or `Badge`. Show the rows with errors in a `DataTable` or a
+  bounded scroll list.
+- Mode choice: option cards built on `Button` with `aria-pressed`, `@/components/ui/select`, or
+  `RadioGroup` (`components/ui/radio-group.tsx`) (FU01). The recipe wizard
   uses raw `<button>` option cards; do not copy that.
 - Execute: `@/components/ui/progress` (not native `<progress>`), state text, "Periksa Status"
   button when the status query errors.

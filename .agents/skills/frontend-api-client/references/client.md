@@ -184,15 +184,11 @@ export function useChargeCategory(params?: QueryChargeCategoryDTO, id?: number) 
 }
 ```
 
-**Known bug in the real source — do not copy.** `use.charge-category.ts:33-35` returns (the
-`use.<feature>.ts` hooks of `master/unit`, `suppliers`, `suppliers/fragrance`, `outlet`,
-`forecast/recipe`, `inventory/fg`, and `inventory/fg/stock/reject` have the same code)
-`refetch: async () => { await Promise.all([list.refetch(), detail.refetch()]); }`. One of the
-two queries is always on `skipToken`. A `refetch()` on a `skipToken` query sends no request,
-but the query goes to the `error` state with `Missing queryFn`
-(`@tanstack/query-core` 5.104 `utils.ts` `ensureQueryFn`; probe 2026-10-20). The combined
-`isError` becomes true, so a "Refresh" click shows the error state. These files are not fixed
-yet; a change to one of them fixes its hook test-first.
+**Combined hook `refetch`.** At most one of the two queries is active (`isListActive`,
+`isDetailActive` in `use.charge-category.ts`). A `refetch()` on a `skipToken` query sends no request.
+The query then goes to the `error` state with `Missing queryFn` (`ensureQueryFn`). The combined
+`isError` turns true. Refetch only the active query:
+`refetch: async () => { if (isListActive) await list.refetch(); if (isDetailActive) await detail.refetch(); }`.
 
 **Gotcha — `enabled: false` does not stop a manual `.refetch()`.** In TanStack Query v5,
 `enabled` blocks only automatic fetches (mount, focus, interval). A combined hook exposes
@@ -207,6 +203,8 @@ refetch of that query still sets its `error` state (bug above). So gate the quer
 
 WRITE — create and update:
 
+Adapted from `use.charge-category.ts`: the toast text follows DS-W03, the source still says "berhasil".
+
 ```ts
 export function useFormChargeCategory() {
     const setNotif = useSetAtom(notificationAtom);
@@ -217,14 +215,14 @@ export function useFormChargeCategory() {
         mutationKey: [CHARGE_CATEGORY_KEY, "create"],
         mutationFn: (body) => chargeCategoryService.create(body),
         onSuccess: () => {
-            setNotif({ title: "Jenis Biaya PO", message: "Jenis biaya berhasil ditambahkan" });
+            setNotif({ title: "Jenis Biaya PO", message: "Jenis biaya ditambahkan" });
             void invalidate();
         },
     });
     const update = useMutation<ResponseChargeCategoryDTO, ApiClientError, { id: number; body: Partial<RequestChargeCategoryDTO> }>({
         mutationKey: [CHARGE_CATEGORY_KEY, "update"],
         mutationFn: ({ id, body }) => chargeCategoryService.update(id, body),
-        onSuccess: () => { setNotif({ title: "Jenis Biaya PO", message: "Jenis biaya berhasil diperbarui" }); void invalidate(); },
+        onSuccess: () => { setNotif({ title: "Jenis Biaya PO", message: "Jenis biaya diperbarui" }); void invalidate(); },
     });
     return { create, update };
 }
@@ -290,12 +288,17 @@ const query = useQuery({ ...chargeCategoryQueries.list({ is_active: true, sortBy
 
 - Explain in a comment why one page is complete (here: the server caps active categories at 200).
 - Merge the options the record already carries, so a retired option never blocks an edit.
+- `useActiveChannels` (`inventory/issuance/fg/use.issuance.ts`) is the existing small-catalog case. It loads
+  active channels through the `channelQueries.all` infinite query of § Infinite query. `nextListPage` still bounds its pages.
+  A screen may use it for a filter.
+- A picker over a large list searches on the server and shows the first page (`rm-picker.tsx`).
+- For list pagination, see `frontend-ui/references/data-table.md` → One core, three modes.
 - A deliberate projection (selector fields only) uses the shared `ResponseXOptionDTO`. Parse
   `ResponseXOptionSchema.array()` at the service or query boundary.
 
 ## Infinite query
 
-ERP pagination is `page` / `take` with a `total`. An infinite list derives the next page from it
+ERP pagination is `page` / `take` with a `total`. An infinite list derives the next page with `nextListPage`
 (`inventory/issuance/channel/channel.queries.ts`):
 
 ```ts
@@ -304,12 +307,26 @@ all: (params: Omit<QueryIssuanceChannelDTO, "page"> = {}) =>
         queryKey: ["inventory.fg.issuance.channel", "all", params],
         initialPageParam: 1,
         queryFn: ({ pageParam }) => channelService.list({ ...params, page: pageParam, take: 100 }),
-        getNextPageParam: (lastPage) => (lastPage.page * lastPage.take < lastPage.total ? lastPage.page + 1 : undefined),
+        getNextPageParam: (lastPage) => nextListPage(lastPage),   // @erp/shared/lib/boundary (ADR 0013)
     }),
 ```
 
-Read pages with `q.data?.pages.flatMap((page) => page.items)`. A list screen in mode 2 or 3
-fetches the next page from a "Muat lagi" button (`frontend-route` `references/list-modes.md`).
+A list screen `feed` takes the query without `page` and `take`, and sets `take` itself
+(`purchase/po/po.queries.ts`):
+
+```ts
+feed: (query: Omit<QueryPurchaseOrderDTO, "page" | "take"> = {}) =>
+    infiniteQueryOptions({
+        queryKey: purchasePoKeys.feed(query),   // nests under the feature root key (FD05)
+        initialPageParam: 1,
+        queryFn: ({ pageParam }) => poService.list({ ...query, page: pageParam as number, take: 25 }),
+        getNextPageParam: (lastPage) => nextListPage(lastPage),
+    }),
+```
+
+Read pages with `q.data?.pages.flatMap((page) => page.items)`. A table in mode 2 or 3
+loads the next page through the `DataTable` `loadMore` prop. A card list (PO lists on mobile) uses
+`LoadMoreStatus` and `useLoadMoreSentinel` (`frontend-ui` `references/data-table.md`).
 
 ## Idempotency key (FS10)
 
@@ -342,8 +359,9 @@ implementation: `useFormTrackingShipment` and the tracking shipment sheet.
   and passes `isCurrent`. A mutation that waited offline (`networkMode` `online`) must not go out as another account:
   the backend scopes the key per actor, so it would run as a new command.
 - **Resend rejections.** List per command the error codes that the server raises after its replay check and nothing
-  before it. Only those unlock the form (L305). A 429, a 401/403/404, the generic 422 `VALIDATION_ERROR` (the route validator
-  raises it too), a 409 `IDEMPOTENCY_CONFLICT`, and a 5xx keep the outcome uncertain. Prove each listed code by its
+  before it. Only those unlock the form (L305). These keep the outcome uncertain: a 429, a 401/403/404, a 409 `IDEMPOTENCY_CONFLICT`, and a 5xx.
+  The generic 422 `VALIDATION_ERROR` also keeps it uncertain, because the route validator raises it too.
+  So does a 400 outside the post-replay list. Prove each listed code by its
   throw sites, not by a module-wide grep (review r3 F10 of the reference plan).
 - **Refresh after the commit.** Never return or await a refresh in `onSuccess`: a rejected `onSuccess` promise turns
   the committed mutation into `error`. Refresh after `mutateAsync` resolves. A refresh is fresh only when each target
@@ -371,9 +389,7 @@ Use this pattern when a loaded list must show a confirmed change immediately.
 - Revalidate ambiguous bulk results. Let the server supply the order, page boundaries, and total.
 - Respect each cached query's filters. Remove a cached row when its confirmed value excludes it.
 - Let revalidation insert rows into filtered pages.
-- Keep the table visible and controls usable during background revalidation (DS-M04).
-- Show the refresh indicator on a loaded list only during a user-requested refresh.
-- Use a skeleton when the list has no cached result and its initial query is pending.
+- Table visibility during revalidation: `frontend-route/references/errors-and-pending.md` → Pending (DS-M04).
 - Hold the list response in a regression test. Assert the new value, the mounted table, and the idle refresh indicator.
 
 ## Cross-feature invalidation

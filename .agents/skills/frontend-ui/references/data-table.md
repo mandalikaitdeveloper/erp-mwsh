@@ -63,7 +63,7 @@ and pages (FU06).
 | 3 `infinite-virtual` | filters, sort | same as mode 2 | `DataTable` (virtualize on) + the `loadMore` prop |
 
 Modes 2 and 3 use the `loadMore` prop of `DataTable`. Build them from these parts:
-- Flatten `data.pages.flatMap((page) => page.items)` in the feature hook, and wrap it in `useMemo`.
+- Flatten `data.pages.flatMap((page) => page.items)` in `useMemo`, in the feature hook or the component that uses the rows.
 - Hide the paging footer: pass `showPagination={false}`, and `page={1}`, `pageSize={rows.length}`,
   `total={rows.length}`.
 - Pass `loadMore={{ total, hasNextPage, isFetchingNextPage, onLoadMore: fetchNextPage }}`. `DataTable`
@@ -73,9 +73,12 @@ Modes 2 and 3 use the `loadMore` prop of `DataTable`. Build them from these part
   watches it with an `IntersectionObserver` (root = the scroll container, `rootMargin` 200px) and loads one
   page per intersection while `hasNextPage && !isFetchingNextPage`. A card list outside `DataTable` uses
   `LoadMoreStatus` and the same hook with the viewport as root.
-- Set no `maxPages` on the query: a cap drops the first pages from the list.
-- Never auto-fetch every page in an effect for a list screen. The picker hooks in
-  `features/inventory/issuance/*` do that only to load a full option list.
+- `maxPages` is optional. A cap drops the first pages from the list.
+- With cached pages, a refetch reloads at most those pages. With an empty cache, it starts at the first page.
+- Set `maxPages` only for a list that keeps many pages in memory. Stock opname items set 10; the PO lists set none.
+- Record the `maxPages` choice in `ui.md`.
+- Never auto-fetch every page in an effect for a list screen. `useAllChannels` in
+  `features/inventory/issuance/*` does that only to load the small channel catalog for the rekap pivot columns.
 - Record the mode, page size, and the reason in `docs/modules/<module>/ui.md`.
 
 ## Table toolbar
@@ -138,7 +141,7 @@ export const ChargeCategoryColumns = ({ sortBy, sortOrder, onSort, onEdit, onDel
         header: () => <span className="text-[9px] font-black uppercase">Aksi</span>,
         cell: ({ row }) => (
             <Can perm={PERMISSIONS.master.chargeCategoryUpdate}>
-                <Button variant="outline" size="sm" onClick={() => onEdit(row.original.id)}>Edit</Button>
+                <Button variant="outline" size="sm" onClick={() => onEdit(row.original.id)}>Ubah</Button>  {/* adapted: the source still says "Edit" (DS-W01) */}
             </Can>
         ),
     },
@@ -181,33 +184,8 @@ A new enum value in `@erp/shared` fails `typecheck` here (FU07). Select options 
 
 ## List component wiring
 
-```tsx
-const table = useChargeCategoryTableState();
-const { data, meta, isLoading, isFetching } = useChargeCategoryQuery(table.queryParams);
-const columns = useMemo(
-    () => ChargeCategoryColumns({ sortBy: table.sortBy, sortOrder: table.sortOrder, onSort: table.onSort, onEdit, onDelete }),
-    [table.sortBy, table.sortOrder, table.onSort, onEdit, onDelete],
-);
-
-{isLoading || isFetching ? (
-    <TableSkeleton />
-) : (
-    <DataTable
-        tableId="charge-category-table"
-        columns={columns}
-        data={data}
-        page={table.queryParams.page || 1}
-        pageSize={table.queryParams.take || 25}
-        total={meta?.total ?? 0}
-        onPageChange={table.setPage}
-        onPageSizeChange={table.setPageSize}
-        getRowId={(row: ResponseChargeCategoryDTO) => String(row.id)}
-    />
-)}
-```
-
-The TableState and Query hooks come from `frontend-api-client` (FD10). The route side is in
-`frontend-route/templates/list-route.md`.
+The one list example is `frontend-route/templates/list-route.md` → Mode 1 `paged` — list component.
+The TableState and Query hooks come from `frontend-api-client` (FD10).
 
 ## Row selection and table reports (CSV / print)
 
@@ -257,4 +235,5 @@ virtualization library.
 - [ ] `meta.label` on every column with a renderer `header` (FU09, F008).
 - [ ] Check sticky table dividers at fractional display scales after resetting filters and scrolling the table (L127).
 - [ ] `TableSkeleton` while loading; an empty message; errors through toasts or `RouteError` (FU04).
-- [ ] Mode recorded in `ui.md`; modes 2 and 3 pass `loadMore` (auto-load, in-table "Muat lagi", live count) and set no `maxPages`.
+- [ ] Mode recorded in `ui.md`; modes 2 and 3 pass `loadMore` (auto-load, in-table "Muat lagi", live count).
+- [ ] `ui.md` records the `maxPages` choice, also "none".

@@ -53,7 +53,7 @@ Detected: transport <orca|cli>; CLIs <claude x.y, codex x.y, agy x.y, opencode x
    fe = <agent:model>[, be-<module> = <agent:model>]
 6. Code reviewer (CODE; Full: per track and whole branch; Standard: whole branch only): <agent:model> — family must differ from
    lines 4 and 5
-7. Review cap per stage: 5 (Full); Standard: PLAN 2, whole-branch CODE 2, no DESIGN or per-track CODE review (flow §7)
+7. Review cap per stage: 5 (Full); Standard: one combined DESIGN+PLAN review 2, whole-branch CODE 2, no per-track CODE review (flow §7)
 7b. Cost cap per Claude worker launch (USD, `--max-budget-usd`; `cli` transport only): <proposal>
 8. Finish: stop before push | push + draft PR + CI check
 9. GitHub tracking: perlu buat issue dan milestone di GitHub, lalu update otomatis saat task
@@ -88,29 +88,18 @@ then the agent under them:
   under them. When the peer position is `n/a`, or its holder built the track, the agent
   reviewer is the code reviewer alone (`docs/team.md` → Review rules). `QA` runs the final
   review in O7b.
-- Position boundary (flow §5): each worker spec names the positions its holder holds. A worker
-  that reaches a task of another position stops with `Outcome: checkpoint` and reports the
-  hand-off.
+- Position boundary: `orchestrator` → Rules. A worker that reaches a task of another position
+  stops with `Outcome: checkpoint`.
 
 Show the model list per CLI under the question, shortened to the listed models.
 
-Model fit, from the ERP QC incoming pipeline (2026-10-19). Say it under the question when the
-user proposes the same model:
-- `claude:claude-haiku-4-5` as the FE executor wrote placeholder tests (`typeof` checks only),
-  dropped endpoint cases, and left 17 TypeScript errors. The user moved the FE track to
-  `claude:claude-opus-5-5`. Haiku is acceptable only for presentation-only UI tasks, with the
-  orchestrator reading every test file it writes.
-- `claude:claude-opus-5-5` as the BE and FE executor under `orca`: every launch succeeded.
-- `codex:gpt-6.1-sol` and `codex:gpt-6-luna` (effort medium) as the read-only code reviewer:
-  every round returned a parsable verdict.
-- `codex:gpt-6-luna` as the fe executor (2026-11-06, `prodev-fg-from-reference`): it stopped itself in
-  the first task with red tests and no commit. The user moved fe to `claude:opus`. Propose a Claude model for
-  an executor; a Codex worker also needs the sandbox bypass to commit in a linked worktree (L092, L093).
-- Doc reviewer, 2026-11-05 Prodev DESIGN loop: `codex:gpt-6-luna` (high) found 3–7 findings per
-  round for 4 rounds; `codex:gpt-6.1-sol` (medium) found 16 in one reply. Propose `gpt-6.1-sol` (L083).
-- Doc reviewer (line 3): propose effort `high`. In the 2026-10-20 flow trial, the PLAN
-  reviewer at effort `medium` found one new medium finding per round for 6 rounds, so the
-  loop hit the cap. Record the effort in `Execution Context` (§6).
+Model fit. Say it under the question when the user proposes the same model. The runs behind
+each line are in `docs/testing/agent-transport-probes.md` → Model fit.
+- Propose a Claude model (`claude-opus-5-5`) for an executor. Haiku only for presentation-only UI,
+  with the orchestrator reading every test file it writes.
+- A Codex worker needs the sandbox bypass to commit in a linked worktree (L092, L093).
+- Propose `codex:gpt-6.1-sol` as the doc reviewer (L083).
+- Propose effort `high` for the doc reviewer (line 3). Record the effort in `Execution Context` (§6).
 
 ## 3. Validate the answers
 
@@ -119,10 +108,10 @@ user proposes the same model:
 | Installed | The agent CLI is missing | Ask again for that line |
 | Model exists | The model is not in that CLI's list | Ask again for that line |
 | Reviewer independence | Doc reviewer family = doc author family; code reviewer family = any executor family whose code it reviews | Ask again; explain the clash |
-| Smoke test | No passing row in `transports.md` for this agent, transport, and CLI version | Run the probe in O3 |
+| Smoke test | The row fails the pass rule of `transports.md` §4 | Run the probe in O3 |
 | Orca agent id | Transport `orca` and the agent has no Orca id | Use `cli` for that row; record it |
 | Reviewer agent | OpenCode as a reviewer (its plan agent still writes files) | Ask again; offer Codex, Claude, or AGY |
-| Probe failed | The row's latest smoke test in `transports.md` is `fail` | Ask again, or fix per `transports.md` §5 first |
+| Probe failed | The latest run for this combination in `docs/testing/agent-transport-probes.md` is `fail` | Ask again, or fix per `transports.md` §5 first |
 
 ## 4. Model families
 

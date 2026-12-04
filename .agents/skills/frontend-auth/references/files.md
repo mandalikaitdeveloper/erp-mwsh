@@ -59,39 +59,20 @@ The API sets the cookie with `httpOnly: true`, `sameSite: "Strict"`, `path: "/ap
 `@/lib/api` never imports `features/`. The bridge injects the store instead. `getRouter()`
 calls `registerAuthBridge()` once (idempotent).
 
-```ts
-setAuthBridge({
-    getToken: () => jotaiStore.get(accessTokenAtom),
-    refresh: async () => {
-        const tokens = await dedupRefresh(() => authService.refresh());
-        jotaiStore.set(setTokensAtom, tokens);
-    },
-    onAuthFail: () => jotaiStore.set(clearSessionAtom),
-    onAccountInactive: () => {
-        jotaiStore.set(clearSessionAtom);
-        if (typeof window !== "undefined") window.location.assign("/login?notice=inactive");
-    },
-});
-```
+Read the source, not an older excerpt. The bridge passes these callbacks:
+- `getToken` reads `effectiveTokenAtom` (the act-as token during act-as).
+- `refresh` calls `dedupRefresh(run, currentRefreshSession(store))`, bound to the session that asked.
+  `assertRefreshForOwnAccount` refuses tokens of another account. A stale caller applies nothing.
+- `onActAsEnded` and `onActAsBlocked` handle the act-as 401 and the blocked message.
+- `onAuthFail` clears the session. `onAccountInactive` clears the session, then sends the tab to
+  `/login?notice=inactive`.
 
 ## `src/features/auth/auth.guard.ts` — `resolveAuthToken`
 
-```ts
-export async function resolveAuthToken(store: Store): Promise<string | null> {
-    if (!isServer) {
-        const existing = store.get(accessTokenAtom);
-        if (existing) return existing;
-    }
-    try {
-        const tokens = await dedupRefresh(() => authService.refresh());
-        if (!isServer) store.set(setTokensAtom, tokens);   // never persist on the server (FA07)
-        return tokens.accessToken;
-    } catch (err) {
-        if (err instanceof ApiClientError && err.status === 429) throw err; // rate limit ≠ no session
-        return null;
-    }
-}
-```
+Rule: use `resolveAuthToken` for the route session bootstrap. Details are in its source.
+- Browser, on refresh: it checks the account (`assertRefreshForOwnAccount`), then stores the tokens.
+- Server: it returns the refreshed access token and stores nothing.
+- A 429 throws: a rate limit is not "no session". Other failures can return null.
 
 Both the shell guard and the login route use it, so both behave the same.
 
@@ -106,34 +87,22 @@ runs each call on its own, because a shared promise would leak one user's tokens
 export const Route = createFileRoute("/(application)")({
     ssr: false, // the REFRESH-TOKEN cookie (path /api/auth) does not reach page requests
     beforeLoad: async ({ context, location }) => {
-        let token: string | null;
-        try {
-            token = await resolveAuthToken(context.store);
-        } catch (err) {
-            if (err instanceof ApiClientError && err.status === 429) {
-                throw redirect({ to: "/login", search: { notice: "rate_limited" } });
-            }
-            throw err;
-        }
-        if (!token) throw redirect({ to: "/login", search: { next: location.href } });
-        try {
-            const me = await context.queryClient.ensureQueryData(authQueries.me(token));
-            context.store.set(currentUserAtom, me.account); // without this a reload hides every gated surface
-        } catch (err) {
-            context.store.set(clearSessionAtom);
-            if (isInactiveSessionError(err)) {
-                void authService.logout().catch(() => {}); // revoke the cookie, or refresh re-auths
-                throw redirect({ to: "/login", search: { notice: "inactive" } });
-            }
-            throw redirect({ to: "/login", search: { next: location.href } });
-        }
+        const decision = await decideShell(context.store, context.queryClient); // token + /me bootstrap
+        const outcome = decision.settle(); // last check, in the same step as the redirect
+        if (outcome === "rate_limited") throw redirect({ to: "/login", search: { notice: "rate_limited" } });
+        if (outcome === "account_changed") throw redirect({ to: "/login", search: { notice: "account_changed" } });
+        if (outcome === "inactive") throw redirect({ to: "/login", search: { notice: "inactive" } });
+        if (outcome === "login") throw redirect({ to: "/login", search: { next: location.href } });
     },
     component: AppLayout,
 });
 ```
 
-`isInactiveSessionError`: `/me` 401 `Invalid credentials` or API 403 `Account is not active`.
-The guard uses `ensureQueryData` today; new code uses `queryClient.query({ ...opts, staleTime: "static" })` (FD05).
+`src/features/auth/auth.shell.ts` owns the bootstrap: `bootstrapShell` and `decideShell` resolve the
+token, read `/me`, and set `currentUserAtom`. A `/me` answer applies only to the session that asked;
+a newer login, sign-out, or act-as change wins. `isInactiveSessionError`: `/me` 401
+`Invalid credentials` or API 403 `Account is not active`. `ShellOutcome` is `ready`, `login`,
+`inactive`, `rate_limited`, or `account_changed`.
 
 ## `src/features/auth/require-permission.ts` — route guard
 
@@ -195,13 +164,14 @@ never use; do not render a disabled button for a missing permission.
 ```ts
 const LoginSearchSchema = z.object({
     next: z.string().optional(),
-    notice: z.enum(["inactive", "rate_limited"]).optional(),
+    notice: z.enum(["inactive", "rate_limited", "account_changed"]).optional(),
 });
 ```
 
-- `ssr: false`. `beforeLoad` returns early for `notice=inactive` (else `/login` ↔ `/` loops,
-  because refresh does not check the account status). A 429 keeps the user on the page. A
-  token redirects to `/`.
+- `ssr: false`. `beforeLoad` returns early for `notice=inactive`: no refresh and no redirect.
+- It also returns early for `notice=account_changed` or `hasAccountChanged(context.store)`: no refresh
+  and no redirect, so this tab does not become another tab's account.
+- Otherwise a 429 keeps the user on the page, and a token redirects to `/`.
 - `LoginForm` submit: `login.mutateAsync(data)` → safe `next` check → `await router.invalidate()`
   → `navigate({ to: safeNext })`. Errors: `handleApiFormError(error, form.setError)`; a non-400
   error shows as a form-level `Alert`.

@@ -83,28 +83,7 @@ a `$transaction` after `takeLock(tx, RBAC_GRANT)`:
 `PUT /rbac/roles/:id/permissions`: adding keys you do not hold → 403; removing keys is free.
 The actor's access is read from the database in the transaction, never from token claims.
 
-## Checklist for a new gated feature (backend side)
-
-- [ ] Keys in `CATALOG` (read, create/update or write, delete, restore, and a key per sensitive action).
-- [ ] `requirePerm` on every route, sub-routes included (preview, status, export, report, sheet, actions).
-      S01 exceptions: authenticated-only under `me/`, global lookup read (`../SKILL.md`).
-- [ ] Keys written in `docs/modules/<module>/api.md` before the BE and FE tracks start.
-- [ ] Route tests: 401, 403 (`is_system: false`), success with the exact key. An authenticated-only
-      route under `me/` (S01 exception): 401 and own-row scope, no 403. A global lookup read list
-      (S01 exception): 401 and 200 for a token without a permission, no 403.
-- [ ] The frontend gates the route, the write actions, and the sidebar entry (`frontend-auth`).
-- [ ] An `fe` task classifies each new key in `apps/web/src/features/rbac/permission/permission-scopes.ts`;
-      otherwise `src/test/rbac/permission-scopes.test.ts` fails (`SKILL.md` → checklist A, step 7).
-
-## Common mistakes (each one shipped once)
-
-| Mistake | Consequence | Fix |
-|---|---|---|
-| Backend gated, no frontend layer | Read-only users see pages and buttons that always 403 | `frontend-auth` checklist |
-| Gating navigation on a key not in the registry | Users with the real keys lose the whole menu group | Only `PERMISSIONS.*`; the type blocks raw strings |
-| 403 fixture minted with `is_system: true` | The test gets 200 after the bypass | 403 fixtures are always `is_system: false` |
-| New sub-route (preview, status) without `requirePerm` | Data leak past authorization | Gate every route (BSEC001) |
-| Frontend route guard treated as security | The guard is best-effort UX | The backend 403 is the boundary |
+Checklists A–C and the common mistakes: `../SKILL.md`.
 
 ## Known gaps (accepted; do not "fix" silently)
 

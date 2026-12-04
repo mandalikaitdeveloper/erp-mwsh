@@ -39,11 +39,11 @@ and `pr view` are safe to pre-approve.
 | Plan approved | `feature-plan` step 9 | `labels ensure`; `milestone create` (title = plan file name without the date); one `issue create` per track from `templates/issue-track.md`, body written to a temp file outside the repo; write the numbers into the plan's `## GitHub` section. If the plan already has a `## GitHub` block with numbers, do not create again |
 | Task committed | `feature-execute` step 3.9 | `issue tick --number <track issue> --task <T#>` |
 | Gates closed | `branch-finish` step 2 | `issue tick --task G1` (security) and `--task G2` (code review) per track issue |
-| PR opened | `branch-finish` step 5 | PR body gets `Closes #<issue>` per track issue it completes, and `Milestone: #<n>`. Split mode track PR: `--base <feature branch>` |
+| PR opened | `branch-finish` step 5 | PR body gets `Closes #<issue>` per track issue it completes, and `Milestone: #<n>`. A track PR into a feature branch (not `main`): `--base <feature branch>` |
 | PR merged | `branch-finish` step 6 | `issue close` for any track issue still open; `milestone close` when every track issue is closed |
-| Branch cleanup | `branch-finish` step 6 | see below |
+| Branch cleanup | `branch-finish` §6. Auto-delete on: ask before the §5 push. Off (`POLICY.md`): ask `hapus branch?` after the merge | see below |
 
-A Standard-tier plan has one track: one issue. A Bug-tier fix has no plan and no milestone;
+A Standard-tier plan has one track: one issue. A Bug-tier fix has a plan mini and no milestone;
 the bug report is the record. Do not create issues for it unless the user asks.
 
 ## Issue content
@@ -68,8 +68,8 @@ is the only part that changes later.
 
 ## Branch cleanup
 
-The value of the repo setting `delete_branch_on_merge` is not recorded yet. Ask the user once,
-or read it in the GitHub repo settings, and record it in `POLICY.md`. When it is on, at
+`POLICY.md` records the repo setting `delete_branch_on_merge` as off. If it changes, update
+`POLICY.md` first. When it is on, at
 `branch-finish` step 6, before the user merges, ask once:
 
 ```text

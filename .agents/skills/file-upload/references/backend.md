@@ -101,7 +101,7 @@ A download changes no data: no activity log, no transaction.
 - One transaction: lock the owner → find the row → delete replay check
   (`delete_idempotency_key`, `delete_request_hash`) → version check → `deleted_at` already set →
   404 → tombstone update with `deleted_by`, `delete_reason` → version bump → audit or history row.
-- Keep the S3 object. The metadata stays for audit; the object follows the retention policy.
+- Keep the S3 object. The metadata stays for audit; the object follows the retention policy. No bucket retention policy file exists in the repo; it is not verified.
 
 ## Images (photo, signature)
 
