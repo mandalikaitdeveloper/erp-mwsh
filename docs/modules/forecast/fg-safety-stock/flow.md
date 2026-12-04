@@ -10,8 +10,8 @@ Each demand source has one home, so nothing counts twice (L026):
 | Value | Source | Where it is added | Counted in |
 |---|---|---|---|
 | Stored gross M1 | `forecasts` (MODEL `final_forecast`, PERCENTAGE `base_forecast`) or the preview | Forecast M1 gross | M1 |
-| Safety Stock Toko | Outlet Sales file of M−1 | Forecast M1 gross (BR4); proposed 2026-12-04: the gross of every PERCENTAGE month (BR24) | M1 only; proposed: every PERCENTAGE month, the same M1 value |
-| Safety Stock Gudang | `fg_issuances` of M−1 × p | Forecast M1 gross (BR4); proposed 2026-12-04: the gross of every PERCENTAGE month (BR24) | M1 only; proposed: every PERCENTAGE month, the same M1 value |
+| Safety Stock Toko | Outlet Sales file of M−1 | The gross of every PERCENTAGE month (BR4, BR24) | Every PERCENTAGE month, the same M1 value |
+| Safety Stock Gudang | `fg_issuances` of M−1 × p | The gross of every PERCENTAGE month (BR4, BR24) | Every PERCENTAGE month, the same M1 value |
 | FC Safety | M1 forecast and `fg_safety_stocks` | Forecast FG uses BR7. With FG Forecast active, the BOM uses BR8a. | The Model FG total includes first-month safety in M1. The BOM separates that safety for a regular Model FG. |
 | Mean issuance of N months | `fg_issuances`, the N months to M−1 | BOM safety line when FG Forecast is inactive (BR8b) | Recipe BOM, materials, anchor RM |
 | Opening FG stock | `loadOpeningFgStock` | Stock allocation | Allocation only |
@@ -85,7 +85,7 @@ sequenceDiagram
     S-->>R: month need and one Safety Stock
 ```
 
-## Toko and Gudang per month (proposed 2026-12-04, BR24–BR27)
+## Toko and Gudang per month (BR24–BR27, implemented 2026-12-04)
 
 One FG-level decision gives the values. One month-level check decides where they go. Need Produce
 stays the M1 final, so the Need Produce sort keeps its M1-only path.

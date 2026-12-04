@@ -1,6 +1,6 @@
 # Forecast — FG safety stock
 
-Status: implemented (2026-11-10); run horizon on the table implemented 2026-11-17 (`docs/plans/2026-11-17-forecast-run-horizon-display.md`)
+Status: implemented (2026-11-10); Toko and Gudang in every PERCENTAGE month implemented 2026-12-04 (`docs/plans/2026-12-04-forecast-safety-all-months.md`); run horizon on the table implemented 2026-11-17 (`docs/plans/2026-11-17-forecast-run-horizon-display.md`)
 Owner modules: backend `apps/api/src/modules/application/forecast/` (Forecast FG read, settings, recipe BOM, RM planning), contract `packages/shared/src/forecast/`, frontend `apps/web/src/features/forecast/` (Forecast FG, Others, settings, recipe, RM)
 Base path: `/api/app/forecast`
 Files: [data](data.md) · [flow](flow.md) · [api](api.md) · [ui](ui.md)
@@ -71,7 +71,7 @@ finalize; MoM on RM screens and in reports; a shared horizon for Forecast Others
 | BR1 | Safety Stock Gudang = ROUND(Sales M−1 × p ÷ 100), half up, whole FG units. p is 0 (Nonaktif), 10, 20, 30, 40, 50, 60, or 70. | `warehouseSafetyStock`; shared schema; DB CHECK | implemented |
 | BR2 | Sales M−1 = the FG issuance of the month before M1 of the opened period. The period decides it, not the wall clock. No issuance gives 0. | read service | implemented |
 | BR3 | Safety Stock Toko does not change: per outlet and FG, ROUND(sample SD of the weekly Outlet Sales of M−1 × Z), summed over the valid outlets. Z comes from `outlet_service_level`. | `forecast.outlet-safety-stock.shared.ts` | implemented |
-| BR4 | Forecast M1 gross = stored gross M1 + Toko + Gudang. A negative stored gross M1 starts from 0 when the addition is above 0. The stock allocation runs after the addition. The gross of M2–Mn gets no addition; their final values can change, because M1 uses more of the opening stock (AC2). | mapper | implemented; M2–Mn part replaced by BR24 (proposed 2026-12-04) |
+| BR4 | Forecast M1 gross = stored gross M1 + Toko + Gudang. A negative stored gross M1 starts from 0 when the addition is above 0. The stock allocation runs after the addition. The gross of M2–Mn gets no addition; their final values can change, because M1 uses more of the opening stock (AC2). | mapper | implemented; M2–Mn part replaced by BR24 (2026-12-04) |
 | BR5 | Toko and Gudang are computed on every read and never stored. | mapper; read service | implemented |
 | BR6 | BR4 applies to every period, FINALIZED included. A change of p shows at once, with no run. | read service | implemented |
 | BR7 | The FG `safety_stock` is FC Safety only. Toko and Gudang count once, inside Total Fc. Total Demand = Total Fc + FC Safety for PERCENTAGE and a period without an M1 row. A regular FG whose M1 row is MODEL has FC Safety inside M1, so its Total Demand = Total Fc (user decision 2026-11-10, issue #230). A PURE report adds the same FC Safety part to the gross total. An Others FG has FC Safety 0, so its Total Demand = Total Fc ([method-scope](../method-scope/README.md) BR4). | mapper, `forecast-report.ts` | implemented |
@@ -92,10 +92,10 @@ finalize; MoM on RM screens and in reports; a shared horizon for Forecast Others
 | BR21 | A global run (submitted without an FG) that completes while the Forecast FG page is open sets the URL `horizon`, `start_month`, and `start_year` to the submitted values, page 1, once per run. This holds also when the dialog was closed or its polling failed and recovered. A per-FG run, a failed run, and a run that completes after the user left the page change none of them. | web | implemented (`docs/plans/2026-11-17-forecast-run-horizon-display.md`) |
 | BR22 | The Run dialog fills Horizon with the horizon that the table shows (BR18), not 12. | web | implemented (`docs/plans/2026-11-17-forecast-run-horizon-display.md`) |
 | BR23 | The Horizon select shows the table horizon. A holder of `forecast:horizon-settings` who picks a value saves the shared horizon (BR19) and removes the URL `horizon`. The sidebar menu opens the page without a URL horizon. | web | implemented (`docs/plans/2026-11-17-forecast-run-horizon-display.md`) |
-| BR24 | Each month of the opened window whose forecast row is PERCENTAGE, for a regular FG, gets gross = stored gross + Toko + Gudang. Toko and Gudang are the M1 values of BR1–BR3 (Sales M−1 and the Outlet Sales file of the month before M1). A month without a row or with a MODEL row gets 0. An FG Others gets 0 in every month. A negative stored gross starts from 0 when the addition is above 0. The stock allocation runs after the addition. | mapper; read service | proposed (2026-12-04) |
-| BR25 | BR5 and BR6 hold for every month: the addition is live on read, never stored. A change of p shows in every month at once, FINALIZED included. | mapper; read service | proposed (2026-12-04) |
-| BR26 | The BOM projection uses the BR24 gross for every month. Recipe BOM, materials, Forecast RM, and Recommendation of an `FG_BOM` RM read it. An anchor member gets none in any month (BR9). An `RM_ENGINE` RM gets none (BR11). The BOM safety line does not change (BR8a–BR8c). | BOM projection | proposed (2026-12-04) |
-| BR27 | Every month cell with an addition above 0 shows "+Toko" and "+Gudang", with no hover (AC12 applies per month). Total Fc counts the addition of every month; Total Demand follows BR7. | web; mapper | proposed (2026-12-04) |
+| BR24 | Each month of the opened window whose forecast row is PERCENTAGE, for a regular FG, gets gross = stored gross + Toko + Gudang. Toko and Gudang are the M1 values of BR1–BR3 (Sales M−1 and the Outlet Sales file of the month before M1). A month without a row or with a MODEL row gets 0. An FG Others gets 0 in every month. A negative stored gross starts from 0 when the addition is above 0. The stock allocation runs after the addition. | mapper; read service | implemented (`docs/plans/2026-12-04-forecast-safety-all-months.md`) |
+| BR25 | BR5 and BR6 hold for every month: the addition is live on read, never stored. A change of p shows in every month at once, FINALIZED included. | mapper; read service | implemented (`docs/plans/2026-12-04-forecast-safety-all-months.md`) |
+| BR26 | The BOM projection uses the BR24 gross for every month. Recipe BOM, materials, Forecast RM, and Recommendation of an `FG_BOM` RM read it. An anchor member gets none in any month (BR9). An `RM_ENGINE` RM gets none (BR11). The BOM safety line does not change (BR8a–BR8c). | BOM projection | implemented (`docs/plans/2026-12-04-forecast-safety-all-months.md`) |
+| BR27 | Every month cell with an addition above 0 shows "+Toko" and "+Gudang", with no hover (AC12 applies per month). Total Fc counts the addition of every month; Total Demand follows BR7. | web; mapper | implemented (`docs/plans/2026-12-04-forecast-safety-all-months.md`) |
 | BR20 | RM, Recommendation, Recipe BOM, and materials show one Safety Stock column. No default report column list names the outlet or the total. | web; report services | implemented |
 
 ## Acceptance criteria
@@ -116,7 +116,7 @@ Common data for AC1–AC2: stored gross M1 1,000 and M2 900 (PERCENTAGE); Sales 
 | AC9 | Stored `need_produce` says LOW > HIGH; the shown values say the opposite. Then the sort follows the shown values. 50,001 candidates give 400. | `forecast.safety-addition.test.ts` (2 sort tests) |
 | AC10 | No stored filter. Then 3 months show. Pick 6: 6 months show after a reload. A stored "99" gives 3. | `sales-history-view.test.ts`; browser check |
 | AC11 | Sales 0, 400, 380, 380, filter 3. Then MoM shows "—", "▼ −5,0%", "0,0%". | `components/columns.test.tsx` → "shows the last months of the display filter…" |
-| AC12 | M1 with Toko 120 and Gudang 160. Then "+Toko 120" and "+Gudang 160" show under the M1 cell with no hover. The Safety Stock FC cell shows FC Safety only. | `components/columns.test.tsx` → "Safety Stock column shows FC Safety only…" |
+| AC12 | M1 with Toko 120 and Gudang 160. Then "+Toko 120" and "+Gudang 160" show under the M1 cell, and under every other month with an addition (BR27), with no hover. The Safety Stock FC cell shows FC Safety only. | `components/columns.test.tsx` → "Safety Stock column shows FC Safety only…" |
 | AC13 | PUT settings with p 35 → 422; without `forecast:settings` → 403; an old body keeps p 0. | `settings/settings.routes.test.ts` → "Safety Stock Gudang percentage…" |
 | AC14 | A report with `sales_history_view` 6 while the setting is 3. Then 6 ACT columns. Without the field: 3. | `forecast.safety-addition.test.ts` → "reports and exports show the months…"; `rm/rm-forecast.routes.test.ts` |
 | AC15 | Horizon 4 → 6 by a holder of the key. Then every reader without a URL `horizon` gets 6; the activity log names 6; `forecast:settings` alone gets 403. | `settings/settings.routes.test.ts` → "Forecast FG horizon…" |
@@ -223,7 +223,7 @@ Change of 2026-11-17 (run horizon on the table, BR18, BR21–BR23).
 
 ## Ready
 
-Change 2026-12-04 (Toko and Gudang in M2–Mn, BR24–BR27): Ready: 2026-12-04, user (solo). Next: SA (`ui.md` delta, `feature-design` step 6 part A).
+Change 2026-12-04 (Toko and Gudang in M2–Mn, BR24–BR27): Ready: 2026-12-04, user (solo). Implemented by `docs/plans/2026-12-04-forecast-safety-all-months.md`; next QA.
 
 
 Ready: 2026-11-17, user (solo). Change: run horizon on the table (BR18, BR21–BR23).

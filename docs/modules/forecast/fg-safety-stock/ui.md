@@ -44,7 +44,7 @@ Tooltip M1: Base Forecast 3.009 | Safety Stock Toko +0 | Safety Stock Gudang (20
 
 ### Safety Stock Toko and Gudang in every month (BR24–BR27)
 
-Status: proposed (2026-12-04). No new control, no new column, no new endpoint. The same
+Status: implemented (2026-12-04, `docs/plans/2026-12-04-forecast-safety-all-months.md`). No new control, no new column, no new endpoint. The same
 `safety_addition` field now has a value in every PERCENTAGE month. Every number below follows
 README → BR24–BR27 and `allocateStock` (`apps/api/src/lib/planning/forecast.stock-allocation.utils.ts`).
 
