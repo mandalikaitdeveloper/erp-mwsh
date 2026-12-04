@@ -247,3 +247,13 @@ describe("tab Stok: states (AC25)", () => {
         expect(screen.getByRole("button", { name: "Coba lagi" })).toBeDefined();
     });
 });
+
+
+it("renders GOOD balance, reserved, and available in Detail Gudang", () => {
+    state({ data: answer([{ ...FG_ROW, good_reserved_qty: 8, good_available_qty: 2, good_shortage_qty: 0 }]) });
+    renderSection();
+    const row = screen.getByRole("row", { name: /FG-001/ });
+    const cells = Array.from(row.querySelectorAll("td")).map((cell) => cell.textContent?.trim());
+    expect(cells.slice(2, 5)).toEqual(["10", "8", "2"]);
+    expect(screen.getByRole("columnheader", { name: "Good" })).toBeTruthy();
+});

@@ -865,3 +865,23 @@ describe("Ringkasan: the range limit at the picker (DS-M02, ui.md → Messages)"
         expect(screen.getByRole("button", { name: /Jun 2026 - Jun 2026/i })).toBeTruthy();
     });
 });
+
+
+describe("S7c1 rendered quantities", () => {
+    it.each([0, 2])("renders GOOD and shortage %s in Daftar", (shortage) => {
+        api.items = [{ ...stockRow(GOR_30, [{ slug: SBY.slug, good: 10, reject: 3 }]), good_reserved_qty: 8, good_available_qty: 2, good_shortage_qty: shortage }];
+        render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
+        expect(screen.getByRole("columnheader", { name: "Good" })).toBeTruthy();
+        const cells = within(screen.getByRole("row", { name: /GOR-30/ })).getAllByRole("cell");
+        for (const label of ["Saldo", "Dipesan", "Tersedia", "REJECT"]) expect(screen.getByRole("columnheader", { name: label })).toBeTruthy();
+        expect(cells.slice(4, 8).map((cell) => cell.textContent)).toEqual(["10", "8", shortage ? "2Kurang 2" : "2", "3"]);
+        const warning = within(screen.getByRole("row", { name: /GOR-30/ })).queryByText("Kurang 2");
+        if (shortage) expect(warning?.classList.contains("text-destructive")).toBe(true);
+        else expect(warning).toBeNull();
+    });
+    it("renders a dash for null Ringkasan availability", () => {
+        api.summaryItems = [{ item_id: "id", sku: "SKU", name: "Item", opening_qty: 0, in_qty: 0, out_qty: 0, closing_qty: 0, available_qty: null }];
+        render(<Harness type="fg" initial={{ tab: "ringkasan" }} onSearch={vi.fn()} />);
+        expect(screen.getByTestId("ringkasan-available").textContent).toBe("–");
+    });
+});

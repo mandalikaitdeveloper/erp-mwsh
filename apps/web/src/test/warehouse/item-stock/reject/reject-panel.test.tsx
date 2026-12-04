@@ -256,3 +256,12 @@ it("does not repeat the reject rate toast on remount", async () => {
     render(panel(error));
     expect(store.get(errorAtom).message).toBe("");
 });
+
+
+it("shows GOOD availability for the selected Warehouse", async () => {
+    const item = { ...row, balances: [{ location_slug: "wh-1", good_qty: 10, hold_qty: 0, reject_qty: 3, total_qty: 13, good_available_qty: 2 }] };
+    render(<RejectPanel row={item} outcome={outcome} onClose={vi.fn()} onSaved={vi.fn()} />);
+    fireEvent.click(screen.getByRole("combobox", { name: /Lokasi/ }));
+    fireEvent.click(await screen.findByText("Gudang Satu"));
+    expect(screen.getByText("Tersedia: 2")).toBeTruthy();
+});

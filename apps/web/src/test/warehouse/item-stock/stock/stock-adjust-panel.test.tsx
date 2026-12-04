@@ -667,3 +667,15 @@ describe("stock adjust panel: a resend and a commit after a lost answer (FQ08, F
         expect(onClose).toHaveBeenCalledTimes(1);
     });
 });
+
+
+it("shows selected GOOD availability only for OUT", () => {
+    const row = { ...FG, balances: [{ location_slug: SBY.slug, good_qty: 10, hold_qty: 0, reject_qty: 3, total_qty: 13, good_available_qty: 2 }] };
+    renderPanel(row, "fg");
+    choose("location_slug", SBY.name);
+    expect(screen.queryByText("Tersedia: 2")).toBeNull();
+    choose("mode", "OUT");
+    expect(screen.getByText("Tersedia: 2")).toBeTruthy();
+    choose("mode", "IN");
+    expect(screen.queryByText("Tersedia: 2")).toBeNull();
+});
