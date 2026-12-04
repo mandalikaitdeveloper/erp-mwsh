@@ -72,7 +72,7 @@ const transferCalls = [
   {
     name: "edit uses PUT",
     call: () => transferService.edit(slug, { ...transferBody, expected_version: 4 }),
-    expected: [["/warehouse/transfer/trf%2F1", { method: "PUT", json: { ...transferBody, expected_version: 4 } }]],
+    expected: [["/warehouse/transfer/trf%2F1", { method: "PUT", json: { ...transferBody, expected_version: 4 }, throwOnUnknownOutcome: true }]],
   },
   {
     name: "reduce reservation",

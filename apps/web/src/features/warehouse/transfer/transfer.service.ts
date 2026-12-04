@@ -37,8 +37,8 @@ export const printData = (slug: string, query: QueryStockTransferPrintDTO): Prom
   apiFetch<ResponseStockTransferPrintDataDTO>(slugPath(slug, "/print"), { searchParams: query });
 
 export const create = (body: RequestStockTransferDTO, isCurrent?: () => boolean): Promise<ResponseStockTransferDTO> => apiFetch(BASE, { method: "POST", json: body, throwOnUnknownOutcome: true, ...(isCurrent ? { isCurrent } : {}) });
-export const edit = (slug: string, body: RequestStockTransferDTO): Promise<ResponseStockTransferDTO> =>
-  apiFetch<ResponseStockTransferDTO>(slugPath(slug), { method: "PUT", json: body });
+export const edit = (slug: string, body: RequestStockTransferDTO, isCurrent?: () => boolean): Promise<ResponseStockTransferDTO> =>
+  apiFetch<ResponseStockTransferDTO>(slugPath(slug), { method: "PUT", json: body, throwOnUnknownOutcome: true, ...(isCurrent ? { isCurrent } : {}) });
 
 export const submit = (slug: string, body: RequestStockTransferActionDTO): Promise<ResponseStockTransferDTO> => post(slugPath(slug, "/submit"), body);
 export const requestSend = (slug: string, body: RequestStockTransferPrepareDTO): Promise<ResponseStockTransferDTO> => post(slugPath(slug, "/request-send"), body);

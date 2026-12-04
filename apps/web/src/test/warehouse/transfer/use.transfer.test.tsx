@@ -305,7 +305,6 @@ describe("transfer mutation hook wiring", () => {
     for (const service of Object.values(serviceMock)) service.mockResolvedValue(response);
     const body = { expected_version: 1, reason: "Alasan", items: [], entity_type: "RM", source_warehouse_slug: "wh-a", destination_warehouse_slug: "wh-b", line_id: "line-a", kind: "RETURN", qty: 1 };
     const cases = [
-      ["edit", () => transferHooks.useFormTransferEdit("trf-a"), (m: MutationHandle) => m.mutateAsync(body)],
       ["submit", () => transferHooks.useActionTransferSubmit("trf-a"), (m: MutationHandle) => m.mutateAsync(body)],
       ["submit", () => transferHooks.useActionTransferSubmitCreated(), (m: MutationHandle) => m.mutateAsync({ slug: "trf-a", ...body })],
       ["requestSend", () => transferHooks.useActionTransferRequestSend("trf-a"), (m: MutationHandle) => m.mutateAsync(body)],
@@ -428,6 +427,47 @@ describe("create outcome", () => {
   it("keeps success after refresh failure", async () => {
     const { wrapper } = makeWrapper(); serviceMock.create.mockResolvedValueOnce({ slug: "trf-a" });
     const { result } = renderHook(() => transferHooks.useFormTransferCreate(), { wrapper });
+    await act(async () => { expect((await result.current.submit(payload)).sent).toBe(true); });
+    await waitFor(() => expect(result.current.status).toBe("refresh-failed"));
+  });
+});
+
+describe("edit outcome", () => {
+  const payload = { expected_version: 1, entity_type: "FG" as const, source_warehouse_slug: "a", destination_warehouse_slug: "b", items: [{ item_id: "00000000-0000-4000-8000-000000000001", stock_condition: "GOOD" as const, qty: 1 }] };
+  const lost = () => new ApiOutcomeUnknownError("network", new Error("lost"));
+  const user = { id: "user-a", email: "a@example.com", status: "ACTIVE" as const, role: "STAFF", permissions: [], profile: { first_name: "A", last_name: null, photo: null } };
+  it("unlocks a confirmed rejection", async () => {
+    const { wrapper } = makeWrapper(); serviceMock.edit.mockRejectedValueOnce(new ApiClientError(400, "Invalid", {})).mockResolvedValueOnce({ slug: "trf-a" });
+    const { result } = renderHook(() => transferHooks.useFormTransferEdit("trf-a"), { wrapper });
+    await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiClientError); });
+    act(() => { if (result.current.firstSendFailure) result.current.acknowledge(result.current.firstSendFailure.key); });
+    await act(async () => { await result.current.submit(payload); });
+    expect(serviceMock.edit.mock.calls[0][1]).toEqual(serviceMock.edit.mock.calls[1][1]);
+  });
+  it("resends the same key and payload", async () => {
+    const { wrapper } = makeWrapper(); serviceMock.edit.mockRejectedValueOnce(lost()).mockResolvedValueOnce({ slug: "trf-a" });
+    const { result } = renderHook(() => transferHooks.useFormTransferEdit("trf-a"), { wrapper });
+    await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
+    expect(result.current.status).toBe("uncertain"); await act(async () => { await result.current.resend(); });
+    expect(serviceMock.edit.mock.calls[0][1]).toEqual(serviceMock.edit.mock.calls[1][1]);
+  });
+  it.each([429, 422])("remains uncertain after resend rejection %s", async (status) => {
+    const { wrapper } = makeWrapper(); serviceMock.edit.mockRejectedValueOnce(lost()).mockRejectedValueOnce(new ApiClientError(status, "Invalid", {}));
+    const { result } = renderHook(() => transferHooks.useFormTransferEdit("trf-a"), { wrapper });
+    await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
+    await act(async () => { await expect(result.current.resend()).rejects.toBeInstanceOf(ApiClientError); });
+    expect(result.current.status).toBe("uncertain");
+  });
+  it("does not resend after identity change", async () => {
+    const { wrapper, store } = makeWrapper(); store.set(currentUserAtom, user); serviceMock.edit.mockRejectedValueOnce(lost());
+    const { result } = renderHook(() => transferHooks.useFormTransferEdit("trf-a"), { wrapper });
+    await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
+    act(() => store.set(currentUserAtom, { ...user, id: "user-b" })); await act(async () => { await result.current.resend(); });
+    expect(serviceMock.edit).toHaveBeenCalledTimes(1);
+  });
+  it("keeps success after refresh failure", async () => {
+    const { wrapper } = makeWrapper(); serviceMock.edit.mockResolvedValueOnce({ slug: "trf-a" });
+    const { result } = renderHook(() => transferHooks.useFormTransferEdit("trf-a"), { wrapper });
     await act(async () => { expect((await result.current.submit(payload)).sent).toBe(true); });
     await waitFor(() => expect(result.current.status).toBe("refresh-failed"));
   });

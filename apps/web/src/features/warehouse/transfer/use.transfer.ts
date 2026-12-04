@@ -152,7 +152,19 @@ export function useFormTransferCreate() {
     refreshQueryKeys: [warehouseTransferKeys.lists()],
   });
 }
-export function useFormTransferEdit(slug: string) { return useTransferAction<RequestStockTransferDTO>((body) => transferService.edit(slug, body), slug, true, false, true); }
+export function useFormTransferEdit(slug: string) {
+  const slot = useCommandAttemptSlot<ActionVariables<RequestStockTransferDTO>, string | null, string>();
+  const store = useStore(); useAtomValue(currentUserAtom);
+  const client = useQueryClient();
+  return useCommandOutcome<ActionVariables<RequestStockTransferDTO>, ResponseStockTransferDTO, string | null, string>({
+    slot, readIdentity: () => store.get(currentUserAtom)?.id ?? null, target: slug,
+    ownsAttempt: (attempt) => attempt.target === slug,
+    postReplayCodes: TRANSFER_POST_REPLAY_CODES,
+    execute: (body, key, isCurrent, target) => transferService.edit(target, { ...body, idempotency_key: key }, isCurrent),
+    onCommit: () => { void client.invalidateQueries({ queryKey: warehouseTransferKeys.all, refetchType: "none" }); void client.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" }); },
+    refreshQueryKeys: [warehouseTransferKeys.detail(slug)],
+  });
+}
 export function useActionTransferSubmit(slug: string, inlineErrors = false) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.submit(slug, body), slug, true, false, inlineErrors); }
 export function useActionTransferSubmitCreated() {
   const queryClient = useQueryClient();
