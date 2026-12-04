@@ -52,6 +52,7 @@ invalid.
 | 2026-11-10 | RM, planning, Recipe BOM, and materials: `safety_stock` follows BR8a or BR8b | value meaning | none |
 | 2026-11-10 | Removed from the RM, planning, Recipe BOM, and materials responses: `safety_stock_outlet` and `total_safety_stock`. Removed report keys: `safety_stock_outlet`, `total_safety_stock` (RM), `bom-safety-stock-outlet`, `bom-total-safety-stock` (Recipe). A request that names one gets 422 (report POST) or 400 (RM export query). The web drops an old id before the request. The FG field `safety_stock_outlet` (Safety Stock Toko) stays | yes, for an explicit old key (issue #229) | `docs/plans/2026-11-10-forecast-remove-deprecated-safety-fields.md` |
 | 2026-11-10 | New permission key `forecast:horizon-settings` in `packages/shared/src/rbac/` | no | none |
+| 2026-12-04 (proposed) | Month `safety_addition` and `gross_forecast` hold Toko and Gudang in every PERCENTAGE month, not only M1 (BR24). `safety_stock_outlet` and `safety_stock_warehouse` are above 0 when any window month is PERCENTAGE. No schema change. FG report labels `SS TOKO (DI M1)` and `SS GUDANG (DI M1)` become `SS TOKO (PER BULAN)` and `SS GUDANG (PER BULAN)` | value meaning | `docs/plans/2026-12-04-forecast-safety-all-months.md` |
 
 ## Report columns
 
@@ -60,10 +61,10 @@ FG report (`packages/shared/src/forecast/forecast-report.ts`), Forecast FG and O
 | Column id | Label | Value |
 |---|---|---|
 | `safety_stock` | SAFETY STOCK FC | FC Safety only |
-| `safety_stock_outlet` | SS TOKO (DI M1) | Toko, a part of M1 |
-| `safety_stock_warehouse` | SS GUDANG (DI M1) | Gudang, a part of M1 |
+| `safety_stock_outlet` | SS TOKO (DI M1); proposed: SS TOKO (PER BULAN) | Toko, a part of M1; proposed: a part of every PERCENTAGE month |
+| `safety_stock_warehouse` | SS GUDANG (DI M1); proposed: SS GUDANG (PER BULAN) | Gudang, a part of M1; proposed: a part of every PERCENTAGE month |
 | `sales-history` | ACT <month> | The months of `sales_history_view`, else of `sales_history_months` |
-| `forecast-values` | FC <month> | Final forecast; M1 after the addition. PURE: gross |
+| `forecast-values` | FC <month> | Final forecast; M1 after the addition (proposed: every PERCENTAGE month). PURE: gross |
 
 The web adds the Toko and Gudang columns after Safety Stock FC (`withSafetyAdditionColumns`).
 

@@ -146,6 +146,7 @@ An anchor member FG and an `RM_ENGINE` RM show no change (AC28).
 | `columns.tsx:366` Total Demand | "… sudah di dalam Total Fc lewat Forecast M1, jadi dihitung satu kali." | "… sudah di dalam Total Fc lewat setiap bulan Forecast Percentage." |
 | `columns.tsx:387` Need Prod. | unchanged (Need Prod. is still M1) | unchanged |
 | `forecast-safety-hints.ts:11` | "… keduanya sudah di dalam Forecast M1." | "… keduanya sudah di dalam setiap bulan Forecast Percentage." |
+| `forecast-print.ts:247` print header; `@erp/shared` `forecast-report.ts:52-53` CSV header | "SS TOKO (DI M1)", "SS GUDANG (DI M1)" | "SS TOKO (PER BULAN)", "SS GUDANG (PER BULAN)" |
 | `operational-settings-section.tsx:95` | "Safety Stock Toko dan Gudang hanya ditambahkan ke Forecast M1 metode Percentage." | "Safety Stock Toko dan Gudang ditambahkan ke setiap bulan Forecast metode Percentage, dengan nilai M1." |
 
 ### Run horizon on the table (BR18, BR21–BR23)
