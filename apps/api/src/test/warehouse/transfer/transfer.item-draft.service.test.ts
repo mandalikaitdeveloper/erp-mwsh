@@ -3,7 +3,7 @@ import prisma from "../../../config/prisma.js";
 import * as ledger from "../../../lib/item-stock-ledger.js";
 import { transfers as transferService } from "../../fixtures/transfer-api.js";
 import { RequestStockTransferSchema, ResponseStockTransferItemOptionSchema, ResponseStockTransferSchema, type RequestStockTransferDTO } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
-import { MAKER, actorOf, cleanupTransferFixtures, itemBalance, newTransferItem, seedItemStock, seedRmStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
+import { MAKER, OTHER, actorOf, cleanupTransferFixtures, itemBalance, newTransferItem, seedItemStock, seedRmStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
 
 // S7c1 item transfer drafts (docs/modules/warehouse/transfer/flow.md → S7c1: item transfer delta; item-stock README
 // BR12, BR50, BR56). A draft holds item lines and reserves its GOOD quantity at the source (Dipesan, BR50).
@@ -248,6 +248,7 @@ describe("AC111: the picker reads item stock (BR56)", () => {
     test("F5: the balance read runs once for 1 item and once for 25 items (D09, T09)", async () => {
         await seedItemStock(fx.itemRm, "RM", fx.source.id, 5);
         const spy = spyOn(ledger, "readItemStockBalances");
+        spy.mockClear();
         try {
             const query = { source_warehouse_slug: fx.source.slug, entity_type: "RM" as const, take: 25 };
             expect(await transferService.itemOptions(query, MAKER)).toHaveLength(1);
@@ -308,6 +309,12 @@ describe("F3: a replay returns the stored response and reserves nothing twice (S
         expect(results.filter((result) => !result.replayed)).toHaveLength(1);
         expect(await count()).toBe(2);
         expect(await rmBalance()).toEqual({ qty: 10, reserved: 8 });
+
+        // The key is scoped per actor: another actor with the same key is no replay and books its own quantity.
+        const other = await transferService.create(parallel, OTHER);
+        expect(other.replayed).toBeUndefined();
+        expect(other.slug).not.toBe(results[0]?.slug);
+        expect(await rmBalance()).toEqual({ qty: 10, reserved: 10 });
     });
 
     test("edit: a replay returns the stored response, the same key with another payload is 409, parallel edits apply once", async () => {
@@ -328,5 +335,84 @@ describe("F3: a replay returns the stored response and reserves nothing twice (S
         expect(results.filter((result) => !result.replayed)).toHaveLength(1);
         expect(await rmBalance()).toEqual({ qty: 10, reserved: 9 });
         expect((await events(draft.slug)).map((event) => event.action)).toEqual(["CREATE", "EDIT", "EDIT", "EDIT"]);
+    });
+});
+
+describe("S10: the server sets the authority fields of the lines and the header", () => {
+    test("a stranger status, version, or counter in the lines of a create or an edit never reaches the rows", async () => {
+        await seedItemStock(fx.itemRm, "RM", fx.source.id, 10);
+        const line = { item_id: fx.itemRm.id, qty: 4, reserved_qty: 99, prepared_qty: 3, sent_qty: 2, stock_domain: "LEGACY", item_type: "FG" };
+        const created = await transferService.create({ ...itemDraft({ items: [line] }), status: "IN_TRANSIT", version: 7 } as RequestStockTransferDTO, MAKER);
+        expect(created).toMatchObject({ status: "DRAFT", version: 1, stock_domain: "ITEM" });
+        expect(created.items?.[0]).toMatchObject({ requested_qty: 4, reserved_qty: 4, prepared_qty: 0, sent_qty: 0 });
+        expect(await rmBalance()).toEqual({ qty: 10, reserved: 4 });
+
+        const edited = await transferService.edit(created.slug, { ...itemEdit(1, { items: [{ ...line, qty: 5 }] }), status: "CANCELLED" } as RequestStockTransferDTO, MAKER);
+        expect(edited).toMatchObject({ status: "DRAFT", version: 2 });
+        expect(edited.items?.[0]).toMatchObject({ requested_qty: 5, reserved_qty: 5, prepared_qty: 0, sent_qty: 0 });
+        const stored = await prisma.stockTransferItem.findMany({ where: { transfer: { slug: created.slug } } });
+        expect(stored).toHaveLength(1);
+        expect(stored[0]).toMatchObject({ stock_domain: "ITEM", item_type: "RM", item_id: fx.itemRm.id });
+        expect(await rmBalance()).toEqual({ qty: 10, reserved: 5 });
+    });
+});
+
+describe("T07, T08: races and keys on the reservation of drafts", () => {
+    const settled = <T,>(calls: Array<Promise<T>>) => Promise.allSettled(calls);
+    const bookedByLines = async (): Promise<number> => {
+        const sum = await prisma.stockTransferItem.aggregate({ where: { item_id: fx.itemRm.id, transfer: { source_warehouse_id: fx.source.id } }, _sum: { reserved_qty: true } });
+        return Number(sum._sum.reserved_qty ?? 0);
+    };
+
+    test("T07: 10 parallel creates of 3 against Tersedia 10 book exactly 3 drafts and Dipesan never passes the stock", async () => {
+        await seedItemStock(fx.itemRm, "RM", fx.source.id, 10);
+        const results = await settled(Array.from({ length: 10 }, () => transferService.create(itemDraft({ items: [{ item_id: fx.itemRm.id, qty: 3 }] }), MAKER)));
+
+        expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(3);
+        for (const result of results) if (result.status === "rejected") expect(result.reason).toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT" });
+        expect(await rmBalance()).toEqual({ qty: 10, reserved: 9 });
+        expect(await count()).toBe(3);
+        expect(await bookedByLines()).toBe(9);
+    });
+
+    test("T07: parallel edits of one version with different keys apply once; the others are STALE_VERSION and the reservation follows the winner", async () => {
+        await seedItemStock(fx.itemRm, "RM", fx.source.id, 10);
+        const draft = await transferService.create(itemDraft({ items: [{ item_id: fx.itemRm.id, qty: 2 }] }), MAKER);
+        const quantities = [3, 4, 5, 6, 7];
+        const results = await settled(quantities.map((qty) => transferService.edit(draft.slug, itemEdit(1, { items: [{ item_id: fx.itemRm.id, qty }] }), MAKER)));
+
+        const winners = results.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
+        expect(winners).toHaveLength(1);
+        for (const result of results) if (result.status === "rejected") expect(result.reason).toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
+        const won = winners[0]?.items?.[0]?.requested_qty ?? 0;
+        expect(quantities).toContain(won);
+        expect(await rmBalance()).toEqual({ qty: 10, reserved: won });
+        expect(await bookedByLines()).toBe(won);
+    });
+
+    test("T07: an edit that raises a draft and a create race for the last stock; one wins and Dipesan equals the lines", async () => {
+        await seedItemStock(fx.itemRm, "RM", fx.source.id, 10);
+        const draft = await transferService.create(itemDraft({ items: [{ item_id: fx.itemRm.id, qty: 5 }] }), MAKER);
+        const results = await settled([
+            transferService.edit(draft.slug, itemEdit(1, { items: [{ item_id: fx.itemRm.id, qty: 10 }] }), MAKER),
+            transferService.create(itemDraft({ items: [{ item_id: fx.itemRm.id, qty: 5 }] }), MAKER),
+        ]);
+
+        expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+        for (const result of results) if (result.status === "rejected") expect(result.reason).toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT" });
+        const balance = await rmBalance();
+        expect(balance.reserved).toBe(10);
+        expect(await bookedByLines()).toBe(balance.reserved);
+    });
+
+    test("T08: the edit key is scoped per actor; another actor with the same key is no replay", async () => {
+        await seedItemStock(fx.itemRm, "RM", fx.source.id, 10);
+        const draft = await transferService.create(itemDraft({ items: [{ item_id: fx.itemRm.id, qty: 2 }] }), MAKER);
+        const input = itemEdit(1, { items: [{ item_id: fx.itemRm.id, qty: 5 }] });
+        await transferService.edit(draft.slug, input, MAKER);
+
+        await expect(transferService.edit(draft.slug, input, OTHER)).rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
+        expect(await rmBalance()).toEqual({ qty: 10, reserved: 5 });
+        expect(await events(draft.slug)).toHaveLength(2);
     });
 });
