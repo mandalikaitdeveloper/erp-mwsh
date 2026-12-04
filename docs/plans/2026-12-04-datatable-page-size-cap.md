@@ -10,6 +10,86 @@ It changes the `@erp/shared` take cap of 7 list queries (contract), their backen
 review at take 500), and the web screens. No migration or permission change is planned; an index
 migration is possible after the query review.
 
+## Change brief
+
+Every paged list of ADR 0026 §2 takes `take` 1–500 with default 25, like the Forecast lists, and
+its query stays cheap at 500 rows. One `zListTake` field in `@erp/shared` sets the cap. The web
+keeps the `DataTable` default 10–500 and a shared `parseListSearch` gives a bad URL key its
+default. Design: `docs/architecture/0026-paged-list-take-500.md` (approved DESIGN review r2,
+`docs/reviews/2026-12-04-datatable-page-size-cap-design-r2.md`); requirements: `## Discovery` below.
+Earlier work on this branch: plan mini `docs/plans/2026-12-04-warehouse-stock-page-size.md`
+(d54be8f4c). T10 reverts its 10–100 page sizes. Non-goals: list modes, Prodev option lookups,
+the Stock Opname item query, integration API v1 cursor lists.
+
+## Per position
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| ARC | Mikael Aditya N | T1, T2, T12 | Contract SHA committed; records set at the end | BE, FE (contract SHA) |
+| BE | Mikael Aditya N | T3–T8 | API tests green, EXPLAIN in the ledger, BE CODE review APPROVED | ARC (records) |
+| FE | Mikael Aditya N | T9–T11 | Web gate and UI tests green, FE CODE review APPROVED | ARC (records) |
+| QA | Mikael Aditya N | T13–T16 | QA report PASS, user black box sign-off | user (end stop) |
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | contract | ARC | shared contract | `packages/shared/src/lib/boundary.ts` (+ `boundary.test.ts`); the query and response schemas of ADR 0026 §2 and their `.schema.test.ts`: `warehouse/stock/`, `outlet/stock/`, `warehouse/stock-opname/stock-opname.schema.ts`, `qc/incoming/`, `qc/issue/`, `qc/handover/`, `forecast/settings/history.schema.ts`, `forecast/rm/anchor-group.schema.ts`, `forecast/rm/buffer.schema.ts`, `prodev/prodev.fields.ts` + `projection.schema.ts` + `recommendation.schema.ts`, `integration/client/client.schema.ts`, `me/act-as/act-as.schema.ts`, `user/user.schema.ts` (default 25) | `backend-dev-flow`, `backend-testing` | D10, H06, B04 | New schema tests fail first (500 accepted, 501 rejected, default 25); then `bun run --cwd packages/shared gate` green; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (errors only in the callers listed in N1) | – |
+| T2 | contract | ARC | hand-off | contract SHA in the ledger | none (hand-off) | – | ledger row with the SHA; self-review ARC row | T1 |
+| T3 | be | BE | tests | `apps/api/src/test/warehouse/stock/stock.routes.test.ts`, `apps/api/src/test/outlet/stock/stock.routes.test.ts`, `apps/api/src/test/me/act-as/act-as.route.test.ts`, `apps/api/src/test/prodev/prodev.routes.test.ts`, route tests of stock-opname list, QC incoming/issue/handover, forecast settings history, anchor group, buffer, integration client (see N1) | `backend-testing`, `backend-endpoint` | T02, D10 | Per list: `take=500` → 200 with `take: 500`, `take=501` → 422, no `take` → 25 (AC3, AC4, AC5); `bun run --cwd apps/api test <files>`; API typecheck | T2 |
+| T4 | be | BE | endpoint (service) | `apps/api/src/modules/application/qc/handover/handover.service.ts`, `qc/issue/issue.service.ts`, their service tests in `apps/api/src/test/qc/` | `backend-database`, `backend-testing` | D09, D10, S22, H06 | Test first: the list response of a seeded handover and issue (every aggregate, status and type cases) equals today's output; then the slim list read (N2); `bun run --cwd apps/api test apps/api/src/test/qc`; API typecheck | T3 |
+| T5 | be | BE | endpoint (service) | `apps/api/src/modules/application/qc/incoming/incoming.service.ts`, `apps/api/src/modules/application/purchase/internal/purchase.coverage.shared.ts`, tests in `apps/api/src/test/qc/incoming/` and `apps/api/src/test/purchase/` | `backend-database`, `backend-testing` | D09, L132, H06 | Test first: list output and coverage of a seeded page equal today's; then the slim list read and the array bind (N3); `bun run --cwd apps/api test apps/api/src/test/qc/incoming apps/api/src/test/purchase`; API typecheck | T3 |
+| T6 | be | BE | endpoint (service) | `apps/api/src/modules/application/prodev/recommendation/recommendation.service.ts`, `apps/api/src/test/prodev/` | `backend-dev-flow`, `backend-testing` | D09 | Existing recommendation tests stay green after `groupByRm` appends in place (N4); `bun run --cwd apps/api test apps/api/src/test/prodev`; API typecheck | T3 |
+| T7 | be | BE | migration | EXPLAIN notes in the ledger; `apps/api/prisma/schema.prisma` + `apps/api/prisma/migrations/<ts>_paged_list_indexes/` only when N5 needs one | `backend-database` | D02, L302, ADR 0026 §3 | EXPLAIN (ANALYZE, BUFFERS) of page and count query per list at take 500 in the ledger (AC8); when a migration exists: `bun run --cwd apps/api test:migration` and `bunx prisma validate` | T4, T5, T6 |
+| T8 | be | BE | self-review + hand-off | ledger rows | `backend-security-review`, `backend-code-review` | – | `self-review BE` ledger row; BE security evidence `docs/reviews/2026-12-04-datatable-page-size-cap-be-security.md`; BE CODE review APPROVED | T7 |
+| T9 | fe | FE | route | `apps/web/src/lib/list-search.ts` (new) + `apps/web/src/test/lib/list-search.test.ts`; routes: `warehouse/$slug/index.tsx`, `warehouse/stock-opname/index.tsx`, `forecast/settings.tsx`, `prodev/index.tsx`, `integration-client/index.tsx`, `outlet/stock/index.tsx`, `outlet/$slug/index.tsx`, `qc/incoming/index.tsx`, `qc/issue/index.tsx`, `qc/handover/index.tsx`; route tests (`apps/web/src/test/warehouse/warehouse-detail-route.test.ts` 500 → 501) | `frontend-route`, `frontend-testing` | FD04, F002 | Test first: `parseListSearch` keeps valid keys and defaults a bad key (AC6, AC7); `bun run --cwd apps/web test:logic -- src/test/lib/list-search.test.ts src/test/warehouse`; web typecheck | T2 |
+| T10 | fe | FE | ui | `stock-section.tsx` (drop `STOCK_PAGE_SIZES`), `anchor-group-section.tsx`, `buffer-section.tsx`, `prodev/components/recommendation/index.tsx` (drop capped `pageLength`); default 20 → 25 in `prodev/use.projection.ts`, `prodev/detail-search.schema.ts`, `prodev/components/recommendation/index.tsx`; `forecast/settings/settings.service.ts` `parsePage` 500; tests: `stock-section.test.tsx`, `anchor-group-section.test.tsx`, `settings.service.test.ts`, prodev tests | `frontend-ui`, `frontend-testing` | L129, FU06 | UI tests: page-size options 10–500 on warehouse stock and anchor group (AC2, AC9); `bun run --cwd apps/web test:ui -- <files>`; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`; `bun scripts/check-parity.ts --strict` | T9 |
+| T11 | fe | FE | self-review + hand-off | ledger rows | `frontend-security-review`, `frontend-code-review` | – | `self-review FE` ledger row; FE security evidence `docs/reviews/2026-12-04-datatable-page-size-cap-fe-security.md`; FE CODE review APPROVED | T10 |
+| T12 | docs | ARC | docs | `docs/modules/**` lines marked `ADR 0026, planned` → implemented; ADR 0026 → Accepted; ledger | `module-documentation` | – | `rg -n "ADR 0026, planned" docs/modules` returns nothing; hand-off to QA | T8, T11 |
+| T13 | qa | QA | tests | `docs/qa/2026-12-04-datatable-page-size-cap.md` black box: live browser per AC (Haiku, user's Orca split pane) | `frontend-testing` | – | Each AC row PASS with a screenshot path | T12 |
+| T14 | qa | QA | tests | same QA report, white box per BR1–BR6 | `backend-security-review`, `frontend-security-review` | – | Each BR row cites its test or EXPLAIN | T13 |
+| T15 | qa | QA | self-review | ledger | none (QA checklist: docs/qa/README.md) | – | `self-review QA` row | T14 |
+| T16 | qa | QA | hand-off | end stop | none (hand-off) | – | user black box sign-off, then `branch-finish` | T15 |
+
+Notes:
+
+- N1: Callers of the shared caps. Contract tests that assert 101 → error move to 501: `packages/shared/src/outlet/stock/stock.schema.test.ts:20,59`, `warehouse/stock/stock.schema.test.ts:67,138-141`, `warehouse/stock-opname/stock-opname.schema.test.ts:125-128`, `qc/incoming/incoming.schema.test.ts:335`, `me/act-as/act-as.schema.test.ts:46-48`, `prodev/projection.schema.test.ts:179-180`, `prodev/recommendation.schema.test.ts:16-17`. API tests: `apps/api/src/test/warehouse/stock/stock.routes.test.ts:113`, `outlet/stock/stock.routes.test.ts:95`, `me/act-as/act-as.route.test.ts:305`, `prodev/prodev.routes.test.ts:202` (T3). Prodev option schemas keep `prodevPageFields` 1–100 (`options.schema.test.ts` unchanged); the projection list and recommendation use the new list field.
+- N2: Present code: `handover.service.ts:354` and `issue.service.ts:297` read `findMany` with the detail include (`handoverInclude` `:97-107`, `issueInclude` `:73-92`). Change (T4): the list reads a `select` of the list columns plus the item rows needed for the aggregates (or a grouped aggregate), with no lot chain, approvals, audit events, or attachments. The mapper output stays equal (`issue.service.ts:122` aggregates).
+- N3: Present code: `incoming.service.ts:501` list with `incomingListInclude` (`:150-165`); `purchase.coverage.shared.ts:116` binds `IN (${Prisma.join(ids)})`. Change (T5): slim list select; coverage binds one array (`= ANY(${ids}::<column type>[])`, L132). Other callers of `loadSupplierCoverageForItems` keep their output (grep them in T5).
+- N4: Present code: `recommendation.service.ts:38-42` copies the array per push. Change (T6): push into the existing array.
+- N5: EXPLAIN every list of ADR 0026 §2 at take 500 with each filter, search, and sort, on the test database. Known candidates: Stock Opname default sort `updated_at desc` (only `(status, updated_at)` exists) and `document_number` search (no trigram). An index migration is add-only. A worker cannot run `bunx prisma migrate dev`: the main session runs `--create-only`, then the worker reviews and applies it (flow §6.2, `orchestrator` O4).
+
+## Ownership
+
+| Track | May write | Never writes |
+|---|---|---|
+| contract | `packages/shared/src/lib/boundary.ts` and its test; the schemas and tests named in T1 | `apps/api/src/`, `apps/web/src/` |
+| be | `apps/api/src/modules/application/{qc,prodev,purchase/internal}/` files named in T4–T6, `apps/api/src/test/**` files named in T3–T6, `apps/api/prisma/` (T7 only), the BE security evidence | `packages/shared/`, `apps/web/` |
+| fe | `apps/web/src/lib/list-search.ts`, the route and feature files named in T9–T10, `apps/web/src/test/**` files named there, `apps/web/src/routeTree.gen.ts`, the FE security evidence | `packages/shared/`, `apps/api/` |
+| docs | `docs/modules/**`, `docs/architecture/0026-*`, `docs/architecture/README.md`, this plan | code |
+| qa | `docs/qa/2026-12-04-datatable-page-size-cap.md` | code |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `inline` (subagents for Claude; `codex exec` for terra)
+- Orchestrator: none
+- Doc author: claude:opus (this session)
+- Doc reviewer: codex:gpt-6-luna high
+- Main executor (contract and be): claude:sonnet (user, 2026-12-04)
+- Parallel executors: be = claude:sonnet (with contract); fe = codex:gpt-6.1-terra (user, 2026-12-04; short path-only spec, L391)
+- Code reviewer: be = codex:gpt-6-luna medium; fe = claude:sonnet medium, read-only (user, 2026-12-04)
+- Review cap: 5 per stage
+- Finish: push + PR to `main` + CI check (user, 2026-12-04)
+- GitHub tracking: no (user, 2026-12-04)
+- Team mode: solo
+- Positions: SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N
+- QA report: `docs/qa/2026-12-04-datatable-page-size-cap.md` (endpoints and screens change)
+- Contract SHA: `PENDING`
+- Fork SHA: `PENDING`
+- Base commit: `PENDING`
+- Environment per track: `PENDING`
+
 ## Discovery
 
 ### Problem and impact
@@ -120,3 +200,9 @@ migration is possible after the query review.
 ### Ready
 
 Ready: 2026-12-04, user
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review ARC | plan | claude:opus | 3dc4271ad | plan checklist (`feature-plan`) | 0 | every task has Owner, skill, rules, Verification; AC1–AC9 map to T3, T9, T10, T7, T13; no shared path between tracks |
