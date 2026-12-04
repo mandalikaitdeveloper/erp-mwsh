@@ -73,7 +73,7 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
   const itemOptions = useTransferItemOptions(source && entity ? { entity_type: entity, source_warehouse_slug: source, take: 50, search: itemSearch || undefined } : undefined);
   const rows = form.watch("items") ?? [];
   const [selectedOptions, setSelectedOptions] = useState(new Map<string, NonNullable<typeof itemOptions.data>[number]>());
-  const sourceOptions = (entity ? sourceWarehouses.data ?? [] : []).filter((warehouse) => warehouse.type.includes(entity === "FG" ? "FINISH_GOODS" : "RAW_MATERIAL"));
+  const sourceOptions = entity ? sourceWarehouses.data ?? [] : [];
   useEffect(() => {
     if (entity && !transfer && !source && !sourceWarehouses.isError && sourceOptions.length === 1) form.setValue("source_warehouse_slug", sourceOptions[0].slug);
   }, [entity, form, source, sourceOptions.length, sourceOptions[0]?.slug, sourceWarehouses.isError, transfer]);
