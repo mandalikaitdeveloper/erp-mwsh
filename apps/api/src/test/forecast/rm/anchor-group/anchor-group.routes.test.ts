@@ -181,6 +181,18 @@ describe("anchor groups: CRUD", () => {
         expect(data.items).toHaveLength(1);
     });
 
+    test("list take: 500 is accepted, 501 is 400 VALIDATION_ERROR, and no take answers 25 (ADR 0026)", async () => {
+        const take = async (search: string) => app.request(`${BASE}${search}`, { headers: auth(rmReadToken) });
+        const max = await take("?take=500");
+        expect(max.status).toBe(200);
+        expect(((await max.json()) as { data: { take: number } }).data.take).toBe(500);
+        const over = await take("?take=501");
+        // This route validates its query with status 400 (anchor-group.route.ts), not the default 422.
+        expect(over.status).toBe(400);
+        expect(((await over.json()) as { code: string }).code).toBe("VALIDATION_ERROR");
+        expect(((await (await take("")).json()) as { data: { take: number } }).data.take).toBe(25);
+    });
+
     test("409 for a member without paired_fg_id and nothing is stored", async () => {
         const { anchor } = await fixture();
         const unpaired = await prisma.rawMaterial.create({

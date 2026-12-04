@@ -83,6 +83,19 @@ describe("draft routes /qc/handover", () => {
     });
 });
 
+describe("list take /qc/handover", () => {
+    test("500 is accepted, 501 is 422 VALIDATION_ERROR, and no take answers 25 (ADR 0026)", async () => {
+        const take = (search: string) => app.request(`${BASE}${search}`, { headers: auth(tokens.readOnly) });
+        const max = await take("?take=500");
+        expect(max.status).toBe(200);
+        expect(((await max.json()) as { data: { take: number } }).data.take).toBe(500);
+        const over = await take("?take=501");
+        expect(over.status).toBe(422);
+        expect(((await over.json()) as { code: string }).code).toBe("VALIDATION_ERROR");
+        expect(((await (await take("")).json()) as { data: { take: number } }).data.take).toBe(25);
+    });
+});
+
 describe("approval routes /qc/handover", () => {
     test("approve-qc, approve-rm, and reject need the stage keys; 422 without expected_revision or reason", async () => {
         const created = await (await send(tokens.writer, "POST", BASE, draftBody())).json() as HandoverBody;

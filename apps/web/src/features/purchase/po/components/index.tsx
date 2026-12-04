@@ -1,8 +1,10 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
+import { createPortal } from "react-dom";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Plus } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { PurchaseOrderListHeader } from "./po-list-header";
 import { usePurchaseOrderTableState, usePurchaseOrderViewMode } from "../use.po";
@@ -86,6 +88,28 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
     const category = activeOption?.value;
     const scopedSearch: PurchaseOrderListSearchDTO = { ...search, category };
     const tab = purchaseOrderListTab(search);
+    const stageStrip = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        const strip = stageStrip.current;
+        const list = strip?.querySelector<HTMLElement>('[role="tablist"]');
+        const selected = list?.querySelector<HTMLElement>('[aria-selected="true"]');
+        if (!strip || !list || !selected) return;
+
+        // Scroll only the tab strip when a deep link or a narrower viewport hides the active stage.
+        const revealStage = () => {
+            const bounds = strip.getBoundingClientRect();
+            const active = selected.getBoundingClientRect();
+            if (active.left < bounds.left || active.right > bounds.right) {
+                strip.scrollLeft += active.left - bounds.left - (bounds.width - active.width) / 2;
+            }
+        };
+        revealStage();
+        if (typeof ResizeObserver === "undefined") return;
+        const observer = new ResizeObserver(revealStage);
+        observer.observe(strip);
+        observer.observe(list);
+        return () => observer.disconnect();
+    }, [tab]);
     const isWorkOrderTab = tab === "wo";
     const lineStatus = lineStatusOf(tab, search);
 
@@ -117,17 +141,16 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
         if (activeDraftCategory !== undefined) openManual(activeDraftCategory);
         else setPickingCategory(true);
     };
+    const [columnSlot, setColumnSlot] = useState<HTMLDivElement | null>(null);
+    const renderColumns = (settings: ReactNode) => columnSlot && createPortal(settings, columnSlot);
     const feedQuery = purchaseOrderFeedQuery(scopedSearch);
 
     return (
-        <div className="flex w-full flex-col gap-5">
+        <div className="flex w-full min-w-0 flex-col gap-4">
             <PurchaseOrderListHeader
-                category={category ?? ""}
+                category={category}
                 categories={readableCategories}
-                onCategoryChange={(value) => patchSearch({ category: value as PurchaseOrderCategory })}
-                status={tab}
-                statuses={PO_LIST_TABS}
-                onStatusChange={(value) => patchSearch(purchaseOrderTabPatch(value as PurchaseOrderListTab))}
+                onCategoryChange={(category) => patchSearch({ category })}
                 actions={draftCategories.length > 0 && (
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
@@ -144,52 +167,70 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
                 )}
             />
 
-            {isWorkOrderTab ? (
-                // WOs not yet fully in a draft, DRAFT and APPROVED, of the active category only.
-                activeOption && (
-                    <PurchaseOrderCandidatesCard
-                        key={activeOption.value}
-                        category={activeOption.value}
-                        categoryLabel={activeOption.label}
-                        period={workOrderPeriod(scopedSearch)}
-                        onPeriodChange={(month, year) => patchSearch({ wo_month: month, wo_year: year })}
-                    />
-                )
-            ) : (
-                <Card className="gap-0 rounded-md border-border py-0 shadow-none">
-                    <CardHeader className="border-b border-border bg-muted/50 p-4">
-                        <PurchaseOrderFilters table={table}>
-                        {lineStatus !== null && (
-                            <div className="flex flex-wrap items-center gap-3">
-                                <PurchaseOrderViewModeToggle
-                                    mode={viewMode}
-                                    onModeChange={(next) => {
-                                        if (next !== viewMode) setViewMode(next);
-                                    }}
+            <Card className="min-w-0 gap-0 py-0 shadow-none">
+                <Tabs value={tab} onValueChange={(value) => patchSearch(purchaseOrderTabPatch(value as PurchaseOrderListTab))} className="min-w-0 gap-0">
+                    <div ref={stageStrip} className="overflow-x-auto border-b border-border px-3 sm:px-4">
+                        <TabsList aria-label="Status pesanan pembelian" className="h-auto justify-start gap-4 rounded-none bg-transparent p-0">
+                            {PO_LIST_TABS.map((option) => (
+                                <TabsTrigger key={option.value} value={option.value}
+                                    className="h-11 flex-none rounded-none border-0 border-b-2 border-transparent px-1 text-muted-foreground focus-visible:ring-inset data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none">
+                                    {option.label}
+                                </TabsTrigger>
+                            ))}
+                        </TabsList>
+                    </div>
+                    <TabsContent value={tab} className="min-w-0 [&>[data-slot=card]]:border-0 [&>[data-slot=card]]:py-0">
+                        {isWorkOrderTab ? (
+                            // WOs not yet fully in a draft, DRAFT and APPROVED, of the active category only.
+                            activeOption && (
+                                <PurchaseOrderCandidatesCard
+                                    key={activeOption.value}
+                                    category={activeOption.value}
+                                    categoryLabel={activeOption.label}
+                                    period={workOrderPeriod(scopedSearch)}
+                                    onPeriodChange={(month, year) => patchSearch({ wo_month: month, wo_year: year })}
                                 />
-                                {tab === "open" && itemView && (
-                                    <PurchaseOrderStatusRadio
-                                        status={lineStatus}
-                                        statuses={OPEN_STATUSES}
-                                        onStatusChange={(status) => patchSearch({ status, scope: undefined })}
-                                    />
-                                )}
-                            </div>
-                        )}
-                        </PurchaseOrderFilters>
-                    </CardHeader>
-                    <CardContent className="p-6">
-                        {itemView && lineStatus !== null ? (
-                            <PurchaseOrderInfiniteLineList status={lineStatus} query={feedQuery} />
+                            )
                         ) : (
-                            <PurchaseOrderInfiniteDocumentList
-                                query={feedQuery}
-                                emptyTitle={tab === "draft" ? "Belum ada draf PO" : `Belum ada Pesanan Pembelian (PO) pada tab ${tabLabel}`}
-                            />
+                            <>
+                                <div className="px-3 pb-2 pt-3 sm:px-4">
+                                    <PurchaseOrderFilters table={table}>
+                                        {lineStatus !== null && (
+                                            <div className="flex flex-wrap items-center gap-3">
+                                                <PurchaseOrderViewModeToggle
+                                                    mode={viewMode}
+                                                    onModeChange={(next) => {
+                                                        if (next !== viewMode) setViewMode(next);
+                                                    }}
+                                                />
+                                                {tab === "open" && itemView && (
+                                                    <PurchaseOrderStatusRadio
+                                                        status={lineStatus}
+                                                        statuses={OPEN_STATUSES}
+                                                        onStatusChange={(status) => patchSearch({ status, scope: undefined })}
+                                                    />
+                                                )}
+                                            </div>
+                                        )}
+                                        <div ref={setColumnSlot} className={itemView ? "empty:hidden" : "hidden empty:hidden lg:block"} />
+                                    </PurchaseOrderFilters>
+                                </div>
+                                <CardContent className="px-3 pb-4 sm:px-4">
+                                    {itemView && lineStatus !== null ? (
+                                        <PurchaseOrderInfiniteLineList renderToolbar={renderColumns} status={lineStatus} query={feedQuery} />
+                                    ) : (
+                                        <PurchaseOrderInfiniteDocumentList
+                                            renderToolbar={renderColumns}
+                                            query={feedQuery}
+                                            emptyTitle={tab === "draft" ? "Belum ada draf PO" : `Belum ada Pesanan Pembelian (PO) pada tab ${tabLabel}`}
+                                        />
+                                    )}
+                                </CardContent>
+                            </>
                         )}
-                    </CardContent>
-                </Card>
-            )}
+                    </TabsContent>
+                </Tabs>
+            </Card>
 
             <PoManualCategoryDialog
                 open={pickingCategory}

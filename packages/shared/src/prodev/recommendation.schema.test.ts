@@ -10,11 +10,11 @@ import {
 describe("Recommendation list query", () => {
   test("page, take, and search only", () => {
     expect(QueryProdevRecommendationSchema.parse({ page: "2", take: "100", search: "rm" })).toEqual({ page: 2, take: 100, search: "rm" });
-    expect(QueryProdevRecommendationSchema.parse({})).toEqual({ page: 1, take: 20 });
+    expect(QueryProdevRecommendationSchema.parse({})).toEqual({ page: 1, take: 25 });
   });
 
-  test("rejects take 101, page 0, and a long search", () => {
-    for (const query of [{ take: 101 }, { take: 0 }, { page: 0 }, { search: "x".repeat(101) }]) {
+  test("rejects take 501, page 0, and a long search", () => {
+    for (const query of [{ take: 501 }, { take: 0 }, { page: 0 }, { search: "x".repeat(101) }]) {
       expect(QueryProdevRecommendationSchema.safeParse(query).success).toBe(false);
     }
   });
@@ -72,7 +72,7 @@ describe("Recommendation responses (BR5, BR6, BR7)", () => {
     approved_quantity: 30, recommendation_quantity: 120,
     work_orders: [{ id: 7, version: 2, month: 3, year: 2027, status: "DRAFT", quantity: 30 }],
   };
-  const list = { items: [item], total: 1, page: 1, take: 20, query: { page: 1, take: 20 } };
+  const list = { items: [item], total: 1, page: 1, take: 20, query: { page: 1, take: 25 } };
 
   test("parses a row with its correction and Work Orders; correction may be null", () => {
     const parsed = ResponseProdevRecommendationListSchema.parse(list);

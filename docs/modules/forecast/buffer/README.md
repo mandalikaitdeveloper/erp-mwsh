@@ -86,7 +86,7 @@ finalized months. Anchor group RM ignore it; safety stock does not grow with it.
 | Rule | Decision | Reason |
 |---|---|---|
 | D11 | Hard delete | Configuration only; no record refers to a buffer yet. The activity log keeps the trace |
-| D10, FD04 | List paged, take ≤ 100, sort by active first, then name. Mode: paged | At most 100 rows; same as the anchor group list |
+| D10, FD04 | List paged, take 1–500, default 25 (user 2026-12-04, ADR 0026), sort by active first, then name. Mode: paged | Same as the anchor group list |
 | H06 | Additive only: new endpoints, no change to existing responses (the read changes are in [apply.md](apply.md) → SOP decisions) | BR7 |
 | S05 | No row scope; permission only | Planning configuration is global |
 | J02 | n/a: no job | Single-row writes |

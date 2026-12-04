@@ -19,7 +19,7 @@ const hooks = vi.hoisted(() => ({
     onSort: vi.fn(),
     refetch: vi.fn(),
     query: { data: [] as unknown[], meta: { total: 0 } as { total: number } | undefined, isLoading: false, isFetching: false, isError: false },
-    table: { status: undefined as string | undefined, page: 1, take: 20 },
+    table: { status: undefined as string | undefined, page: 1, take: 25 },
 }));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => {
@@ -105,7 +105,7 @@ function renderList(permissions: string[], props: { onCreate?: () => void } = {}
 beforeEach(() => {
     vi.clearAllMocks();
     hooks.query = { data: [], meta: { total: 0 }, isLoading: false, isFetching: false, isError: false };
-    hooks.table = { status: undefined, page: 1, take: 20 };
+    hooks.table = { status: undefined, page: 1, take: 25 };
 });
 
 describe("prodev projection list", () => {
@@ -145,6 +145,16 @@ describe("prodev projection list", () => {
         expect(screen.getByText("45")).toBeDefined();
         expect(screen.getByText(/Menampilkan/)).toBeDefined();
         expect(screen.getByText("/").parentElement?.textContent).toMatch(/2\s*\/\s*3/);
+    });
+
+    it("offers 500 rows and requests the selected page size", () => {
+        hooks.query.data = [projection()];
+        hooks.query.meta = { total: 600 };
+        renderList([PERMISSIONS.prodev.read]);
+        fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
+        expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["10", "25", "50", "100", "250", "500"]);
+        fireEvent.click(screen.getByRole("option", { name: "500" }));
+        expect(hooks.setPageSize).toHaveBeenCalledWith(500);
     });
 
     it("sends the status filter and the search text to the table state", () => {

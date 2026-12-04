@@ -8,6 +8,7 @@ import { givePairUnit } from "../../../fixtures/pair-unit.js";
 const ACTOR = "anchor-group-read@test.local";
 const RM_PREFIX = "AGRD-";
 const FG_PREFIX = "AGRDFG-";
+const CH_PREFIX = "AGRDCH-";
 const GROUP_PREFIX = "AGRD group";
 const PERIOD = { month: 10, year: 2026, horizon: 2 };
 const monthDate = (month: number, year: number) => new Date(Date.UTC(year, month - 1, 1));
@@ -22,8 +23,10 @@ async function cleanup(): Promise<void> {
     await prisma.fGRecipe.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
     await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
     await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
+    await prisma.fGIssuance.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
     await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
     await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
+    await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CH_PREFIX } } });
 }
 beforeEach(cleanup);
 afterEach(cleanup);
@@ -446,5 +449,36 @@ describe("loadRmPlanningSource: member stock, safety, and coverage (A1)", () => 
         })) });
         const empty = await loadRmPlanningSource(prisma, [anchor.id, member.id], FOUR);
         expect(empty.get(member.id)!.anchor!.coverageMonths).toBeNull();
+    });
+
+    test("AC28: an anchor member gets no Toko and no Gudang in any PERCENTAGE month; its need and the anchor need equal the read without them (BR9, BR26)", async () => {
+        const { anchor, member, fg } = await createGroup({ yieldPerUnit: 250 });
+        for (const month of [10, 11, 12]) {
+            await prisma.forecast.create({ data: {
+                fg_id: fg.id, month, year: 2026,
+                base_forecast: new Prisma.Decimal(1000), final_forecast: new Prisma.Decimal(1000),
+                model_used: "PERCENTAGE", status: "DRAFT",
+                forecast_for: monthDate(month, 2026), generated_in: monthDate(10, 2026),
+            } });
+        }
+        // Sales M−1 (September) is 800, so Gudang = ROUND(800 × 20 ÷ 100) = 160. Toko 120 comes from the outlet map.
+        const channel = await prisma.issuanceChannel.create({ data: { code: `${CH_PREFIX}AC28`, name: "Anchor member actual", created_by: ACTOR } });
+        await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 9, qty: 800, created_by: ACTOR } });
+        const previous = await prisma.forecastSetting.findUniqueOrThrow({ where: { id: 1 }, select: { warehouse_safety_stock_percentage: true } });
+        const threeMonths = { month: 10, year: 2026, horizon: 3 };
+        try {
+            await prisma.forecastSetting.update({ where: { id: 1 }, data: { warehouse_safety_stock_percentage: 20 } });
+            const withToko = await loadRmPlanningSource(prisma, [anchor.id, member.id], threeMonths, new Map([[fg.code, 120]]));
+            await prisma.forecastSetting.update({ where: { id: 1 }, data: { warehouse_safety_stock_percentage: 0 } });
+            const without = await loadRmPlanningSource(prisma, [anchor.id, member.id], threeMonths, new Map());
+
+            // Member need 1,000 per month ÷ 250 = 4 sheets for the anchor per month.
+            expect(values(withToko.get(member.id))).toEqual([1000, 1000, 1000]);
+            expect(values(withToko.get(member.id))).toEqual(values(without.get(member.id)));
+            expect(values(withToko.get(anchor.id))).toEqual([4, 4, 4]);
+            expect(values(withToko.get(anchor.id))).toEqual(values(without.get(anchor.id)));
+        } finally {
+            await prisma.forecastSetting.update({ where: { id: 1 }, data: previous });
+        }
     });
 });

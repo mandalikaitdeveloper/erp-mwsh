@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
 import {
+  LIST_TAKE_DEFAULT,
+  LIST_TAKE_MAX,
   LIST_WINDOW_MESSAGE,
   MAX_LIST_WINDOW,
   hasListWindow,
@@ -10,6 +12,7 @@ import {
   nextListPage,
   withListWindow,
   zDate,
+  zListTake,
   zQueryBool,
   zQueryNumber,
 } from "./boundary.js";
@@ -151,5 +154,27 @@ describe("list window (end row page × take, ADR 0013)", () => {
     expect(nextListPage({ page: 99, take: 100, total: 10_050 })).toBe(100);
     expect(nextListPage({ page: 100, take: 100, total: 10_050 })).toBeUndefined();
     expect(nextListPage({ page: 1, take: 25, total: 20 })).toBeUndefined();
+  });
+});
+
+describe("zListTake (ADR 0026)", () => {
+  test("exports the cap and the default", () => {
+    expect(LIST_TAKE_MAX).toBe(500);
+    expect(LIST_TAKE_DEFAULT).toBe(25);
+  });
+
+  test("accepts 1 to 500 as numbers or strings and defaults to 25", () => {
+    expect(zListTake.parse("1")).toBe(1);
+    expect(zListTake.parse("500")).toBe(500);
+    expect(zListTake.parse(250)).toBe(250);
+    expect(zListTake.parse(undefined)).toBe(25);
+  });
+
+  test("rejects 0, 501, decimals, and text with an Indonesian message", () => {
+    for (const bad of ["0", "501", 501, "1.5", "abc", -1]) {
+      expect(zListTake.safeParse(bad).success, String(bad)).toBe(false);
+    }
+    const over = zListTake.safeParse("501");
+    expect(over.success ? "" : over.error.issues[0]?.message).toBe("Jumlah per halaman maksimal 500");
   });
 });

@@ -147,7 +147,7 @@ const TX_OPTIONS = { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommit
 // ─── Response projection (list rows and detail) ──────────────────────────────
 // The list projection loads only the header and the lot balances of the summary. The detail adds the item
 // references, counts, decisions, corrections, audit events, and attachments.
-const incomingListInclude = {
+const incomingHeaderInclude = {
     po: {
         select: {
             slug: true, po_number: true, status: true, version: true,
@@ -158,14 +158,30 @@ const incomingListInclude = {
     destination_warehouse: { select: { slug: true, name: true } },
     tracking_shipment: { select: { slug: true, reference: true } },
     receipt: { select: { slug: true, receipt_number: true } },
-    items: {
-        orderBy: [{ created_at: "asc" }, { id: "asc" }],
-        include: { lots: { orderBy: { lot_code: "asc" }, include: { receive_corrections: { select: { id: true } } } } },
-    },
 } satisfies Prisma.QCIncomingInclude;
 
+// The list row reads the header columns, the item quantity, and the lot balances of its summary; nothing else (ADR 0026 §3).
+const incomingListSelect = {
+    slug: true, incoming_number: true, version: true, status: true, sj_number: true, sj_date: true, received_on: true,
+    coverage_rule: true, destination_kind: true, notes: true, cancel_reason: true, cancelled_by: true, cancelled_at: true,
+    created_by: true, created_at: true, updated_at: true,
+    ...incomingHeaderInclude,
+    items: {
+        select: {
+            po_item_id: true, sj_qty: true,
+            lots: {
+                select: {
+                    received_qty: true, accepted_qty: true, good_qty: true, hold_qty: true, reject_qty: true, allocated_good_qty: true,
+                    issued_permanent_qty: true, loan_outstanding_qty: true, handed_over_qty: true, counted_at: true,
+                    receive_corrections: { select: { id: true } },
+                },
+            },
+        },
+    },
+} satisfies Prisma.QCIncomingSelect;
+
 const incomingInclude = {
-    ...incomingListInclude,
+    ...incomingHeaderInclude,
     items: {
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
         include: {
@@ -201,7 +217,7 @@ const incomingInclude = {
     attachments: { orderBy: [{ created_at: "asc" }, { id: "asc" }] },
 } satisfies Prisma.QCIncomingInclude;
 
-type IncomingListRow = Prisma.QCIncomingGetPayload<{ include: typeof incomingListInclude }>;
+type IncomingListRow = Prisma.QCIncomingGetPayload<{ select: typeof incomingListSelect }>;
 type IncomingRow = Prisma.QCIncomingGetPayload<{ include: typeof incomingInclude }>;
 type LotRow = IncomingRow["items"][number]["lots"][number];
 
@@ -520,7 +536,7 @@ export const list = async (query: QueryQCIncomingDTO, actor: QCActor): Promise<P
     const where: Prisma.QCIncomingWhereInput = { AND: and };
     const [rows, total] = await Promise.all([
         prisma.qCIncoming.findMany({
-            where, include: incomingListInclude, skip, take, orderBy: [{ [query.sortBy]: query.sortOrder }, { id: "asc" }],
+            where, select: incomingListSelect, skip, take, orderBy: [{ [query.sortBy]: query.sortOrder }, { id: "asc" }],
         }),
         prisma.qCIncoming.count({ where }),
     ]);

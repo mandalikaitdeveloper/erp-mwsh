@@ -37,7 +37,7 @@ export function parseProdevDetailSearch(raw: Record<string, unknown>): ProdevDet
     return {
         tab: parseDetailTab(raw.tab),
         page: readField(shape.page, raw.page) ?? 1,
-        take: readField(shape.take, raw.take) ?? 20,
+        take: readField(shape.take, raw.take) ?? 25,
         ...(search ? { search } : {}),
         ...(month !== undefined && year !== undefined ? { month, year } : {}),
     };

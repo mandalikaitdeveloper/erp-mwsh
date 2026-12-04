@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Link } from "@tanstack/react-router";
 import { Eye } from "lucide-react";
@@ -30,6 +30,7 @@ export function PurchaseOrderItemViewTable({
     onPageChange,
     onPageSizeChange,
     loadMore,
+    renderToolbar,
 }: {
     rows: Row[];
     total: number;
@@ -38,6 +39,7 @@ export function PurchaseOrderItemViewTable({
     onPageChange: (page: number) => void;
     onPageSizeChange: (size: number) => void;
     loadMore?: LoadMoreState;
+    renderToolbar?: (settings: ReactNode) => ReactNode;
 }) {
     const { hasAll } = usePermissions();
     const groups = useMemo(() => getPurchaseOrderLineGroups(rows), [rows]);
@@ -186,6 +188,7 @@ export function PurchaseOrderItemViewTable({
         <div className="space-y-2">
             <DataTable
                 tableId="purchase-po-item-view"
+                renderToolbar={renderToolbar}
                 showPagination={false}
                 columns={columns}
                 data={rows}

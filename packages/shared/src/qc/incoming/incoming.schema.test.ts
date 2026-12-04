@@ -332,7 +332,7 @@ describe("QueryQCIncomingSchema and ParamQCIncomingSchema", () => {
     expect(QueryQCIncomingSchema.parse({ page: "2", take: "50", status: "QUANTITY_CHECK" }))
       .toMatchObject({ page: 2, take: 50, status: "QUANTITY_CHECK", sortBy: "created_at", sortOrder: "desc" });
     expect(QueryQCIncomingSchema.parse({}).take).toBe(25);
-    expect(QueryQCIncomingSchema.safeParse({ take: "101" }).success).toBe(false);
+    expect(QueryQCIncomingSchema.safeParse({ take: "501" }).success).toBe(false);
     expect(QueryQCIncomingSchema.safeParse({ sortBy: "supplier.name" }).success).toBe(false);
     expect(QueryQCIncomingSchema.safeParse({ date_from: "2026-13-01" }).success).toBe(false);
     expect(QueryQCIncomingSchema.parse({ search: "  " }).search).toBeUndefined();
