@@ -14,21 +14,26 @@ import {
     DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
+import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Form } from "@/components/ui/form/main";
 import { SelectForm, type Option } from "@/components/ui/form/select";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
+import { classifyMutationOutcome } from "@/lib/mutation-outcome";
 import { handleApiFormError } from "@/lib/utils/error";
-import { cn, formatQuantity } from "@/lib/utils";
-import { errorAtom } from "@/shared/store";
+import { formatQuantity } from "@/lib/utils";
+import { errorAtom, notificationAtom } from "@/shared/store";
 import { useWarehouse } from "@/features/warehouse/use.warehouse";
+import type { ResponseStockOpnameDTO } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 import {
-    RequestCreateStockOpnameSchema,
-    type RequestCreateStockOpnameDTO,
-    type ResponseStockOpnameDTO,
-} from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
-import { useFormStockOpname, useStockOpnamePjOptions } from "../../use.stock-opname";
-import { buildStockPeriodChoices, toUpdateStockOpnameRequest } from "../../stock-opname.schema";
+    useActionCreateStockOpnamePlan,
+    useActionUpdateStockOpnamePlan,
+    useStockOpnamePjOptions,
+    type StockOpnamePlanCreateSlot,
+    type StockOpnamePlanUpdateSlot,
+} from "../../use.stock-opname";
+import { StockOpnamePlanFormSchema, toUpdateStockOpnameRequest, type StockOpnamePlanFormValues } from "../../stock-opname.schema";
 
 interface Props {
     open: boolean;
@@ -36,20 +41,27 @@ interface Props {
     opname?: ResponseStockOpnameDTO | null;
     /** Warehouse of the Detail Gudang page: sets the Gudang and disables its select (N9). */
     fixedWarehouse?: { slug: string; name: string } | null;
+    /** A page that owns the attempt slot keeps an uncertain attempt after this dialog unmounts (FS12). Default: the dialog owns it. */
+    createSlot?: StockOpnamePlanCreateSlot;
+    updateSlot?: StockOpnamePlanUpdateSlot;
 }
 
 function todayYmd(): string {
     return format(new Date(), "yyyy-MM-dd");
 }
 
-export function StockOpnamePlanDialog({ open, onOpenChange, opname = null, fixedWarehouse = null }: Props) {
+export function StockOpnamePlanDialog({ open, onOpenChange, opname = null, fixedWarehouse = null, createSlot, updateSlot }: Props) {
     const isEdit = opname !== null;
     const navigate = useNavigate();
     const setError = useSetAtom(errorAtom);
+    const notify = useSetAtom(notificationAtom);
     const [pjSearch, setPjSearch] = useState("");
     const [serverError, setServerError] = useState<string | null>(null);
+    const [askClose, setAskClose] = useState(false);
 
-    const { create, update, idempotencyKey } = useFormStockOpname(open);
+    const createAction = useActionCreateStockOpnamePlan(createSlot);
+    const updateAction = useActionUpdateStockOpnamePlan(opname?.slug ?? "", updateSlot);
+    const action = isEdit ? updateAction : createAction;
     const { warehouses, isLoading: warehousesLoading } = useWarehouse(
         open
             ? {
@@ -62,43 +74,38 @@ export function StockOpnamePlanDialog({ open, onOpenChange, opname = null, fixed
     );
 
     const initialDate = opname?.scheduled_on ?? todayYmd();
-    const initialPeriod = opname?.stock_period ?? initialDate.slice(0, 7);
 
     const presetWarehouseSlug = opname?.warehouse.slug ?? fixedWarehouse?.slug ?? "";
 
-    const form = useForm<RequestCreateStockOpnameDTO>({
-        resolver: zodResolver(RequestCreateStockOpnameSchema),
+    const form = useForm<StockOpnamePlanFormValues>({
+        resolver: zodResolver(StockOpnamePlanFormSchema),
         defaultValues: {
             warehouse_slug: presetWarehouseSlug,
             scheduled_on: initialDate,
-            stock_period: initialPeriod,
             pj_account_id: opname?.pj.id ?? "",
-            idempotency_key: idempotencyKey,
         },
     });
 
+    const held = action.attempt?.payload;
     useEffect(() => {
         if (!open) return;
-        const date = opname?.scheduled_on ?? todayYmd();
         setServerError(null);
         setPjSearch("");
+        // A reopened dialog shows the held attempt, which only a resend may send again (FS10, FS12).
         form.reset({
-            warehouse_slug: presetWarehouseSlug,
-            scheduled_on: date,
-            stock_period: opname?.stock_period ?? date.slice(0, 7),
-            pj_account_id: opname?.pj.id ?? "",
-            idempotency_key: form.getValues("idempotency_key"),
+            warehouse_slug: held && "warehouse_slug" in held ? held.warehouse_slug : presetWarehouseSlug,
+            scheduled_on: held?.scheduled_on ?? opname?.scheduled_on ?? todayYmd(),
+            pj_account_id: held?.pj_account_id ?? opname?.pj.id ?? "",
         });
     }, [open, opname, form, presetWarehouseSlug]);
 
+    // The dialog shows a rejection by field or message, then lets the slot go (the next send gets a fresh key).
     useEffect(() => {
-        if (!open) return;
-        form.setValue("idempotency_key", idempotencyKey);
-    }, [open, idempotencyKey, form]);
+        const failure = action.firstSendFailure ?? action.postReplayRejection;
+        if (failure) action.acknowledge(failure.key);
+    }, [action.firstSendFailure, action.postReplayRejection, action.acknowledge]);
 
     const selectedWarehouseSlug = useWatch({ control: form.control, name: "warehouse_slug" });
-    const selectedScheduledOn = useWatch({ control: form.control, name: "scheduled_on" });
-    const selectedStockPeriod = useWatch({ control: form.control, name: "stock_period" });
 
     const pjOptionsQuery = useStockOpnamePjOptions(
         open ? selectedWarehouseSlug : "",
@@ -137,210 +144,187 @@ export function StockOpnamePlanDialog({ open, onOpenChange, opname = null, fixed
         return list;
     }, [pjOptionsQuery.data, opname]);
 
-    const periodChoices = useMemo(
-        () => buildStockPeriodChoices(selectedScheduledOn || todayYmd()),
-        [selectedScheduledOn],
-    );
-
     const selectedWarehouse = standardWarehouses.find((w) => w.slug === selectedWarehouseSlug);
     const tolerancePct = isEdit ? opname.tolerance_pct : selectedWarehouse?.opname_tolerance_pct;
 
-    const isPending = create.isPending || update.isPending;
+    // An uncertain attempt freezes the form: only "Kirim Ulang" may send it again (FS12).
+    const uncertain = action.status === "uncertain" || action.resending;
+    const locked = uncertain || action.isSaving;
 
-    const onSubmit = async (values: RequestCreateStockOpnameDTO) => {
-        setServerError(null);
-        try {
-            if (isEdit) {
-                await update.mutateAsync({
-                    slug: opname.slug,
-                    body: toUpdateStockOpnameRequest(values),
-                });
-                onOpenChange(false);
-            } else {
-                const created = await create.mutateAsync({
-                    warehouse_slug: values.warehouse_slug,
-                    scheduled_on: values.scheduled_on,
-                    stock_period: values.stock_period,
-                    pj_account_id: values.pj_account_id,
-                    idempotency_key: idempotencyKey,
-                });
-                onOpenChange(false);
-                void navigate({ to: "/warehouse/stock-opname/$slug", params: { slug: created.slug } });
-            }
-        } catch (err: unknown) {
-            const handled = handleApiFormError(err, form.setError, {
-                onUnmappedIssue: (message) => setError({ message }),
-            });
-            if (handled) return;
+    const close = (next: boolean) => {
+        // A send that is running cannot be dropped: its answer must show here (FS12).
+        if (!next && action.isSaving) return;
+        if (!next && uncertain) setAskClose(true);
+        else onOpenChange(next);
+    };
 
-            if (err instanceof ApiClientError) {
-                if (err.status === 422 && apiErrorCode(err) === "STOCK_OPNAME_PJ_INVALID") {
-                    form.setError("pj_account_id", { type: "server", message: err.message });
-                    return;
-                }
-                if (err.status === 409) {
-                    setError({ message: err.message });
-                    return;
-                }
-                setServerError(err.message);
+    const saved = (response: ResponseStockOpnameDTO) => {
+        notify({ title: "Plan Stock Opname", message: isEdit ? "Plan stock opname diperbarui" : "Plan stock opname dibuat" });
+        onOpenChange(false);
+        if (!isEdit) void navigate({ to: "/warehouse/stock-opname/$slug", params: { slug: response.slug } });
+    };
+
+    const showFailure = (err: unknown) => {
+        // An uncertain answer shows the outcome notice; an error message would only repeat it.
+        if (classifyMutationOutcome(err) === "uncertain") return;
+        const handled = handleApiFormError(err, form.setError, {
+            onUnmappedIssue: (message) => setError({ message }),
+        });
+        if (handled) return;
+
+        if (err instanceof ApiClientError) {
+            if (err.status === 422 && apiErrorCode(err) === "STOCK_OPNAME_PJ_INVALID") {
+                form.setError("pj_account_id", { type: "server", message: err.message });
                 return;
             }
-            setError({ message: "Gagal menyimpan plan stock opname" });
+            if (err.status === 409) {
+                setError({ message: err.message });
+                return;
+            }
+            setServerError(err.message);
+            return;
+        }
+        setError({ message: "Gagal menyimpan plan stock opname" });
+    };
+
+    const onSubmit = async (values: StockOpnamePlanFormValues) => {
+        setServerError(null);
+        try {
+            const result = isEdit
+                ? await updateAction.submit(toUpdateStockOpnameRequest(values))
+                : await createAction.submit(values);
+            if (result.sent) saved(result.response);
+        } catch (err: unknown) {
+            showFailure(err);
+        }
+    };
+
+    const resend = async () => {
+        setServerError(null);
+        try {
+            const result = await action.resend();
+            if (result.sent) saved(result.response);
+        } catch (err: unknown) {
+            showFailure(err);
         }
     };
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-lg">
-                <DialogHeader className="flex flex-row items-center gap-3">
-                    <div className="rounded-md bg-primary/10 p-2.5">
-                        <ClipboardList className="size-5 text-primary" aria-hidden="true" />
-                    </div>
-                    <div>
-                        <DialogTitle className="text-base font-bold text-foreground">
-                            {isEdit ? "Edit plan stock opname" : "Buat plan stock opname"}
-                        </DialogTitle>
-                        <DialogDescription className="text-xs text-muted-foreground">
-                            Tentukan gudang, tanggal jadwal, periode stok, dan PJ SO.
-                        </DialogDescription>
-                    </div>
-                </DialogHeader>
-
-                <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
-                    <SelectForm
-                        name="warehouse_slug"
-                        control={form.control}
-                        label="Gudang"
-                        placeholder="Pilih gudang"
-                        options={warehouseOptions}
-                        isLoading={warehousesLoading}
-                        canSearching
-                        disabled={isEdit || fixedWarehouse !== null || isPending}
-                        required
-                        error={form.formState.errors.warehouse_slug}
-                        onValueChange={() => {
-                            form.setValue("pj_account_id", "");
-                            setPjSearch("");
-                        }}
-                    />
-
-                    <DatePickerForm
-                        name="scheduled_on"
-                        control={form.control}
-                        label="Tanggal jadwal"
-                        placeholder="Pilih tanggal jadwal"
-                        disabled={isPending}
-                        required
-                        error={form.formState.errors.scheduled_on}
-                        onChange={(nextDate) => {
-                            const choices = buildStockPeriodChoices(nextDate);
-                            const current = form.getValues("stock_period");
-                            if (!choices.some((c) => c.value === current)) {
-                                form.setValue("stock_period", choices[0].value, { shouldValidate: true });
-                            }
-                        }}
-                    />
-
-                    <div className="flex flex-col gap-1.5">
-                        <span className="block uppercase text-[10px] font-extrabold text-muted-foreground">
-                            Periode stok <span className="text-destructive ml-1">*</span>
-                        </span>
-                        <div
-                            role="radiogroup"
-                            aria-label="Periode stok"
-                            className="grid grid-cols-1 sm:grid-cols-2 gap-2"
-                        >
-                            {periodChoices.map((choice) => {
-                                const checked = selectedStockPeriod === choice.value;
-                                return (
-                                    <Button
-                                        key={choice.value}
-                                        type="button"
-                                        role="radio"
-                                        aria-checked={checked}
-                                        variant={checked ? "default" : "outline"}
-                                        disabled={isPending}
-                                        className={cn(
-                                            "h-auto flex-col items-start py-2 px-3 text-left shadow-none",
-                                            !checked && "border-border bg-card text-foreground",
-                                        )}
-                                        onClick={() =>
-                                            form.setValue("stock_period", choice.value, {
-                                                shouldValidate: true,
-                                                shouldDirty: true,
-                                            })
-                                        }
-                                    >
-                                        <span className="text-xs font-bold">{choice.kind}</span>
-                                        <span
-                                            className={cn(
-                                                "text-[11px] capitalize",
-                                                checked ? "text-primary-foreground/85" : "text-muted-foreground",
-                                            )}
-                                        >
-                                            {choice.monthLabel}
-                                        </span>
-                                    </Button>
-                                );
-                            })}
+        <>
+            <Dialog open={open} onOpenChange={close}>
+                <DialogContent className="sm:max-w-lg">
+                    <DialogHeader className="flex flex-row items-center gap-3">
+                        <div className="rounded-md bg-primary/10 p-2.5">
+                            <ClipboardList className="size-5 text-primary" aria-hidden="true" />
                         </div>
-                        {form.formState.errors.stock_period?.message && (
-                            <p role="alert" className="text-xs text-destructive">
-                                {form.formState.errors.stock_period.message}
+                        <div>
+                            <DialogTitle className="text-base font-bold text-foreground">
+                                {isEdit ? "Edit plan stock opname" : "Buat plan stock opname"}
+                            </DialogTitle>
+                            <DialogDescription className="text-xs text-muted-foreground">
+                                Tentukan gudang, tanggal jadwal dan PJ SO.
+                            </DialogDescription>
+                        </div>
+                    </DialogHeader>
+
+                    <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
+                        {uncertain && (
+                            <MutationOutcomeNotice
+                                title="Status penyimpanan belum pasti"
+                                description="Kirim ulang untuk memastikan status."
+                                actionLabel="Periksa Data"
+                                disabled={action.isSaving}
+                                onAction={() => void action.checkData()}
+                            />
+                        )}
+
+                        <SelectForm
+                            name="warehouse_slug"
+                            control={form.control}
+                            label="Gudang"
+                            placeholder="Pilih gudang"
+                            options={warehouseOptions}
+                            isLoading={warehousesLoading}
+                            canSearching
+                            disabled={isEdit || fixedWarehouse !== null || locked}
+                            required
+                            error={form.formState.errors.warehouse_slug}
+                            onValueChange={() => {
+                                form.setValue("pj_account_id", "");
+                                setPjSearch("");
+                            }}
+                        />
+
+                        <DatePickerForm
+                            name="scheduled_on"
+                            control={form.control}
+                            label="Tanggal jadwal"
+                            placeholder="Pilih tanggal jadwal"
+                            disabled={locked}
+                            required
+                            error={form.formState.errors.scheduled_on}
+                        />
+
+                        <SelectForm
+                            name="pj_account_id"
+                            control={form.control}
+                            label="PJ SO"
+                            placeholder={selectedWarehouseSlug ? "Pilih PJ SO" : "Pilih gudang terlebih dahulu"}
+                            options={pjOptions}
+                            isLoading={pjOptionsQuery.isLoading}
+                            canSearching
+                            onSearchChange={setPjSearch}
+                            disabled={!selectedWarehouseSlug || locked}
+                            required
+                            error={form.formState.errors.pj_account_id}
+                        />
+
+                        <p className="text-xs text-muted-foreground tabular-nums">
+                            {tolerancePct !== undefined
+                                ? isEdit
+                                    ? `Toleransi: ${formatQuantity(tolerancePct, 2)} %`
+                                    : `Toleransi: ${formatQuantity(tolerancePct, 2)} % (dari pengaturan gudang)`
+                                : "Toleransi: — (pilih gudang untuk melihat pengaturan gudang)"}
+                        </p>
+
+                        {serverError && (
+                            <p role="alert" className="text-xs font-medium text-destructive">
+                                {serverError}
                             </p>
                         )}
-                    </div>
 
-                    <SelectForm
-                        name="pj_account_id"
-                        control={form.control}
-                        label="PJ SO"
-                        placeholder={selectedWarehouseSlug ? "Pilih PJ SO" : "Pilih gudang terlebih dahulu"}
-                        options={pjOptions}
-                        isLoading={pjOptionsQuery.isLoading}
-                        canSearching
-                        onSearchChange={setPjSearch}
-                        disabled={!selectedWarehouseSlug || isPending}
-                        required
-                        error={form.formState.errors.pj_account_id}
-                    />
-
-                    <p className="text-xs text-muted-foreground tabular-nums">
-                        {tolerancePct !== undefined
-                            ? isEdit
-                                ? `Toleransi: ${formatQuantity(tolerancePct, 2)} %`
-                                : `Toleransi: ${formatQuantity(tolerancePct, 2)} % (dari pengaturan gudang)`
-                            : "Toleransi: — (pilih gudang untuk melihat pengaturan gudang)"}
-                    </p>
-
-                    {serverError && (
-                        <p role="alert" className="text-xs font-medium text-destructive">
-                            {serverError}
-                        </p>
-                    )}
-
-                    <DialogFooter>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => onOpenChange(false)}
-                            disabled={isPending}
-                        >
-                            Batal
-                        </Button>
-                        <Button type="submit" variant="success" disabled={isPending}>
-                            {isPending ? (
-                                <>
-                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
-                                    Menyimpan...
-                                </>
+                        <DialogFooter>
+                            <Button type="button" variant="outline" onClick={() => close(false)} disabled={action.isSaving}>
+                                Batal
+                            </Button>
+                            {uncertain ? (
+                                <Button type="button" variant="success" disabled={!action.canResend || action.isSaving} onClick={() => void resend()}>
+                                    Kirim Ulang
+                                </Button>
                             ) : (
-                                "Simpan"
+                                <Button type="submit" variant="success" disabled={action.isSaving}>
+                                    {action.isSaving ? (
+                                        <>
+                                            <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                                            Menyimpan...
+                                        </>
+                                    ) : (
+                                        "Simpan"
+                                    )}
+                                </Button>
                             )}
-                        </Button>
-                    </DialogFooter>
-                </Form>
-            </DialogContent>
-        </Dialog>
+                        </DialogFooter>
+                    </Form>
+                </DialogContent>
+            </Dialog>
+            <ConfirmDialog
+                open={askClose}
+                onOpenChange={setAskClose}
+                title="Tutup tanpa memastikan status?"
+                description="Periksa status plan sebelum mencoba lagi."
+                confirmLabel="Tutup"
+                onConfirm={() => onOpenChange(false)}
+            />
+        </>
     );
 }

@@ -233,8 +233,9 @@ describe("AC109: a draft with Dipesan 0 cannot be submitted (BR54)", () => {
         await expect(transfers.submit(t.slug, act({ expected_version: t.version }), U.maker)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_TRANSFER_NOTHING_RESERVED" });
         expect(await statusOf(t.slug)).toBe("DRAFT");
 
-        const edited = await transfers.edit(t.slug, { ...draftBody([{ item: fx.itemRm, qty: 3 }]), expected_version: t.version }, U.maker);
-        expect(edited.items?.[0]).toMatchObject({ reserved_qty: 3 });
+        // ARC decision 1: an unchanged line keeps its Dipesan 0, so the edit changes the request to book stock again.
+        const edited = await transfers.edit(t.slug, { ...draftBody([{ item: fx.itemRm, qty: 4 }]), expected_version: t.version }, U.maker);
+        expect(edited.items?.[0]).toMatchObject({ reserved_qty: 4 });
         await lowerToZero(edited, fx.itemRm);
         const cancelled = await transfers.cancel(edited.slug, act({ reason: "Batal", expected_version: edited.version }), U.maker);
         expect(cancelled).toMatchObject({ status: "CANCELLED" });

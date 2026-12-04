@@ -6,7 +6,7 @@ import {
 } from "../../../../../lib/item-stock-ledger.js";
 import type { ResponseStockTransferItemOptionDTO, StockTransferLineInputDTO } from "../transfer.schema.js";
 import {
-    assertSupplyRoute, dec, loadLines, lockWarehouses, quantityInvalid, toQty, transferInvalid,
+    UNSENT_STATUSES, assertSupplyRoute, dec, loadLines, lockWarehouses, quantityInvalid, toQty, transferHeld, transferInvalid,
     type LineRow, type LockedTransfer, type StockMove, type TransferClient, type WarehouseCheck,
 } from "./transfer.shared.js";
 
@@ -55,7 +55,8 @@ export async function lockAndCheckItemWarehouses(
     return { source_id: source.id, destination_id: destination.id };
 }
 
-export type ResolvedItemLine = { item_id: string; qty: number };
+/** `qty` is the request of the line. `reserved_qty` is what the line holds: the request, or the kept reduction of an edit (N6). */
+export type ResolvedItemLine = { item_id: string; qty: number; reserved_qty: number };
 
 /**
  * The lines of a draft request, checked against the item master: GOOD only (BR50), one line per item, FG whole numbers (A2),
@@ -77,15 +78,31 @@ export async function resolveItemLines(
         if (!row || row.deleted_at !== null) throw transferInvalid("Item tidak ditemukan");
         if (row.type !== entity) throw transferInvalid(`Item harus bertipe ${entity} sesuai jenis dokumen`);
         if (entity === "FG" && !Number.isInteger(line.qty)) throw quantityInvalid("Qty FG harus bilangan bulat");
-        return { item_id: line.item_id, qty: line.qty };
+        // A new draft reserves its whole request (BR50). An edit then keeps a reduction of an unchanged line (`keepReducedReservations`).
+        return { item_id: line.item_id, qty: line.qty, reserved_qty: line.qty };
     });
 }
 
-/** The rows of the new lines. The draft reserves its whole requested quantity (BR50), so `reserved_qty` equals `requested_qty`. */
+/**
+ * N6, ARC decision 1 (ADR 0025 line 105, L415): an edit keeps `reserved_qty` of a line with the same item and the same request.
+ * A changed or new line targets its new request. A line that a user reduced before is therefore not restored by an edit.
+ */
+export function keepReducedReservations(
+    lines: readonly ResolvedItemLine[],
+    previous: readonly { item_id: string; requested_qty: Prisma.Decimal; reserved_qty: Prisma.Decimal }[],
+): ResolvedItemLine[] {
+    const byItem = new Map(previous.map((line) => [line.item_id, line]));
+    return lines.map((line) => {
+        const before = byItem.get(line.item_id);
+        return before && before.requested_qty.equals(line.qty) ? { ...line, reserved_qty: before.reserved_qty.toNumber() } : line;
+    });
+}
+
+/** The rows of the new lines. A draft reserves its whole requested quantity (BR50); an edit can keep a lower reservation (N6). */
 export const itemLineRows = (transferId: string, entity: MovementEntityType, lines: readonly ResolvedItemLine[]): Prisma.StockTransferItemCreateManyInput[] =>
     lines.map((line) => ({
         transfer_id: transferId, stock_domain: "ITEM", item_id: line.item_id, item_type: entity,
-        stock_condition: "GOOD", requested_qty: line.qty, reserved_qty: line.qty,
+        stock_condition: "GOOD", requested_qty: line.qty, reserved_qty: line.reserved_qty,
     }));
 
 /** One statement removes the old lines and one inserts the new ones, in the caller's transaction (D03). */
@@ -111,7 +128,7 @@ export function reservationEntries(
             warehouse_id: previous!.warehouse_id, item_id: line.item_id, item_type: previous!.entity_type, qty: line.reserved_qty.negated(),
         })),
         ...next.lines.map((line, index) => ({
-            warehouse_id: next.warehouse_id, item_id: line.item_id, item_type: next.entity_type, qty: dec(line.qty), path: ["items", index, "qty"],
+            warehouse_id: next.warehouse_id, item_id: line.item_id, item_type: next.entity_type, qty: dec(line.reserved_qty), path: ["items", index, "qty"],
         })),
     ];
     const byKey = new Map<string, Booking>();
@@ -221,7 +238,7 @@ const keySql = (key: ItemStockKey) => Prisma.sql`(${key.item_id}, ${key.warehous
  * Locks the balance rows of the keys in one statement, in key order (item_id, warehouse_id, condition: the order of the
  * ledger). A Send makes two ledger calls, so this lock keeps one total order for both of them (D14).
  */
-async function lockBalanceRows(tx: TransferClient, keys: readonly ItemStockKey[]): Promise<void> {
+export async function lockBalanceRows(tx: TransferClient, keys: readonly ItemStockKey[]): Promise<void> {
     if (keys.length === 0) return;
     const unique = [...new Map(keys.map((key) => [`${key.item_id}|${key.warehouse_id}|${key.stock_condition}`, keySql(key)])).values()];
     await tx.$queryRaw`
@@ -236,25 +253,30 @@ async function lockBalanceRows(tx: TransferClient, keys: readonly ItemStockKey[]
  * "Dalam Perjalanan" rises, and the source entry releases the whole line reservation in the same entry (`consumes_reservation`).
  * A line prepared at 0 releases its reservation without a movement. Every line ends at Dipesan 0. The movements carry the
  * transfer. The caller holds the Warehouses (FOR SHARE); this function locks the items, then the balances.
+ * `locked: true` means the hold check (`assertNotHeld` with the transit Warehouse) already locked both in key order, so this function
+ * does not lock them again and the transaction never goes back to an earlier lock level (WB24).
  */
 export async function postItemSend(
     tx: TransferClient,
     transfer: { id: string; source_id: string; transit_id: string },
     context: { actor: string; reason: string },
+    options: { locked?: boolean } = {},
 ): Promise<string> {
     const lines = await loadLines(tx, transfer.id);
     assertPreparedWithinReserved(lines.map((line) => ({ line, qty: line.prepared_qty })));
     const sent = lines.filter((line) => line.prepared_qty.greaterThan(0));
     if (sent.length === 0) throw quantityInvalid("Belum ada qty yang disiapkan untuk dikirim");
     const released = lines.filter((line) => line.prepared_qty.isZero() && line.reserved_qty.greaterThan(0));
-    await lockItemStockItems(tx, lines.map((line) => itemOf(line).item_id));
-    await lockBalanceRows(tx, [
-        ...sent.flatMap((line) => [
-            { item_id: itemOf(line).item_id, warehouse_id: transfer.source_id, stock_condition: "GOOD" as const },
-            { item_id: itemOf(line).item_id, warehouse_id: transfer.transit_id, stock_condition: "GOOD" as const },
-        ]),
-        ...released.map((line) => ({ item_id: itemOf(line).item_id, warehouse_id: transfer.source_id, stock_condition: "GOOD" as const })),
-    ]);
+    if (options.locked !== true) {
+        await lockItemStockItems(tx, lines.map((line) => itemOf(line).item_id));
+        await lockBalanceRows(tx, [
+            ...sent.flatMap((line) => [
+                { item_id: itemOf(line).item_id, warehouse_id: transfer.source_id, stock_condition: "GOOD" as const },
+                { item_id: itemOf(line).item_id, warehouse_id: transfer.transit_id, stock_condition: "GOOD" as const },
+            ]),
+            ...released.map((line) => ({ item_id: itemOf(line).item_id, warehouse_id: transfer.source_id, stock_condition: "GOOD" as const })),
+        ]);
+    }
     const entries = sent.flatMap((line): ItemStockEntry[] => {
         const identity = { ...itemOf(line), stock_condition: "GOOD" as const };
         const keeps = line.reserved_qty.greaterThan(0);
@@ -293,4 +315,91 @@ export async function postItemMoves(tx: TransferClient, transferId: string, move
     const group = crypto.randomUUID();
     await postItemStockEntries(tx, entries, { posting_group_id: group, actor: context.actor, reason: context.reason.slice(0, 255), stock_transfer_id: transferId });
     return group;
+}
+
+// ─── Shortage hold (BR61; transfer flow.md → S7c2 Hold derivation) ───────────────────────────────────────────────
+// The hold is derived, never stored: an unsent ITEM transfer is held when a line with Dipesan above 0 sits on a GOOD key of
+// its source whose reserved_qty is above its qty (Kurang = reserved − qty). An opname post makes the shortage; nothing is written then.
+
+type ShortKey = { item_id: string; warehouse_id: string; sku: string; shortage: Prisma.Decimal };
+
+/** The keys among `keys` whose Dipesan is above on hand, with the item sku and the Kurang. One query (D09). */
+async function readShortKeys(client: TransferClient | Prisma.DefaultPrismaClient, keys: readonly ItemStockKey[]): Promise<ShortKey[]> {
+    if (keys.length === 0) return [];
+    const unique = [...new Map(keys.map((key) => [`${key.item_id}|${key.warehouse_id}|${key.stock_condition}`, keySql(key)])).values()];
+    return client.$queryRaw<ShortKey[]>`
+        SELECT b.item_id, b.warehouse_id, i.sku, b.reserved_qty - b.qty AS shortage
+        FROM item_stock_balances b
+        JOIN items i ON i.id = b.item_id
+        WHERE (b.item_id, b.warehouse_id, b.stock_condition) IN (${Prisma.join(unique)}) AND b.reserved_qty > b.qty
+        ORDER BY i.sku, b.item_id
+    `;
+}
+
+const sourceKey = (line: LineRow, warehouseId: string): ItemStockKey => ({ item_id: itemOf(line).item_id, warehouse_id: warehouseId, stock_condition: "GOOD" });
+const heldDetails = (short: readonly ShortKey[]) => short.map((row) => ({ sku: row.sku, shortage_qty: toQty(row.shortage) }));
+
+/**
+ * Hold check of a progression (submit, prepare, request send, approve send, send) of an ITEM transfer: 409 STOCK_TRANSFER_HELD with
+ * one entry per short key. It runs under the locks of N5: items FOR UPDATE, then the balance rows of the keys in key order, so a
+ * posting in flight is seen or waits. `alsoWarehouseIds` (Send: Dalam Perjalanan) adds keys to the same ordered lock, because the
+ * ledger locks them next and a second ordered statement could deadlock with another Send (D14). Call it after the freeze check.
+ */
+export async function assertNotHeld(
+    tx: TransferClient,
+    transfer: Pick<LockedTransfer, "id" | "source_warehouse_id">,
+    options: { alsoWarehouseIds?: readonly string[] } = {},
+): Promise<void> {
+    const booked = (await loadLines(tx, transfer.id)).filter((line) => line.item_id !== null && line.reserved_qty.greaterThan(0));
+    if (booked.length === 0) return;
+    await lockItemStockItems(tx, booked.map((line) => itemOf(line).item_id));
+    const keys = booked.map((line) => sourceKey(line, transfer.source_warehouse_id));
+    await lockBalanceRows(tx, [...keys, ...(options.alsoWarehouseIds ?? []).flatMap((warehouseId) => booked.map((line) => sourceKey(line, warehouseId)))]);
+    const short = await readShortKeys(tx, keys);
+    if (short.length > 0) throw transferHeld(heldDetails(short));
+}
+
+/**
+ * Edit of a held draft (flow.md → Edit of a held draft, ARC decision 7): a line that raises its reservation on a short key answers
+ * 409 STOCK_TRANSFER_HELD before the ledger runs. A keep or a lower passes. All entry keys are locked in one ordered statement,
+ * so the ledger lock that follows only repeats held locks (D14). The caller holds the Warehouses and the items.
+ */
+export async function assertNoRaiseOnShortKey(tx: TransferClient, entries: readonly ItemStockReservationEntry[]): Promise<void> {
+    const raising = entries.filter((entry) => dec(entry.reserve_delta).greaterThan(0));
+    if (raising.length === 0) return;
+    await lockBalanceRows(tx, entries);
+    const short = await readShortKeys(tx, raising);
+    if (short.length > 0) throw transferHeld(heldDetails(short));
+}
+
+/** The Kurang of the short key of each line with Dipesan above 0, by line id; a line that is not on a short key is absent. One query. */
+export async function lineShortages(
+    client: TransferClient | Prisma.DefaultPrismaClient,
+    transfer: { source_warehouse_id: string },
+    lines: readonly Pick<LineRow, "id" | "item_id" | "reserved_qty">[],
+): Promise<Map<string, number>> {
+    const booked = lines.filter((line) => line.item_id !== null && line.reserved_qty.greaterThan(0));
+    const short = await readShortKeys(client, booked.map((line) => ({ item_id: line.item_id!, warehouse_id: transfer.source_warehouse_id, stock_condition: "GOOD" as const })));
+    const byItem = new Map(short.map((row) => [row.item_id, toQty(row.shortage)]));
+    return new Map(booked.flatMap((line) => (byItem.has(line.item_id!) ? [[line.id, byItem.get(line.item_id!)!] as const] : [])));
+}
+
+/**
+ * The ids of the held transfers among `ids`, or of every held transfer when `ids` is absent. One join of the lines to their source
+ * balance keys, never a query per row (D09, N5). Prisma cannot compare two columns of a joined table, so the hold filter of
+ * `my_tasks` takes this set whole: it has no cap and no limit, so no held transfer can hide (ARC decision 6).
+ */
+export async function heldTransferIds(client: TransferClient | Prisma.DefaultPrismaClient, ids?: readonly string[]): Promise<string[]> {
+    if (ids !== undefined && ids.length === 0) return [];
+    const page = ids === undefined ? Prisma.empty : Prisma.sql`AND t.id = ANY(${[...ids]}::uuid[])`;
+    const rows = await client.$queryRaw<Array<{ id: string }>>`
+        SELECT DISTINCT t.id
+        FROM stock_transfers t
+        JOIN stock_transfer_items i ON i.transfer_id = t.id
+        JOIN item_stock_balances b ON b.item_id = i.item_id AND b.warehouse_id = t.source_warehouse_id AND b.stock_condition = 'GOOD'
+        WHERE t.stock_domain = 'ITEM' AND t.status::text = ANY(${[...UNSENT_STATUSES]}::text[])
+          AND i.reserved_qty > 0 AND b.reserved_qty > b.qty
+          ${page}
+    `;
+    return rows.map((row) => row.id);
 }

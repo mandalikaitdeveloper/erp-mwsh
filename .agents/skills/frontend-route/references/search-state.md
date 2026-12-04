@@ -1,15 +1,13 @@
 # Frontend routes — search state in the URL
 
-Moved from `SKILL.md` to keep the skill short. The rules it applies are listed in the skill;
-this file holds the code. Rules: FD04, FU06, FT05.
+Rules: FD04, FU06, FT05.
 
 ### Table state hook
 
 `use<X>TableState` in `use.<feature>.ts` is the only place that reads and writes list search
 params. The list component calls it; the route file only declares `validateSearch`. Source:
 `features/master/charge-category/use.charge-category.ts`, with the search input of
-`features/integration-client/use.integration-client.ts:90-94`. The charge-category file still
-has the search input bug below; do not copy its lines 91-95.
+`features/integration-client/use.integration-client.ts` (both use `useDebouncedUrlInput`).
 
 ```ts
 const ROUTE_ID = "/(application)/master/charge-category/";   // route id: keeps the group
@@ -67,7 +65,7 @@ Two helpers live in `@/shared/hooks`:
 
 | Helper | Use |
 |---|---|
-| `useDebouncedUrlInput(urlValue, onCommit)` | Keeps local text, commits after 500 ms, and follows URL changes from outside (back button, reset) without a second commit (`src/shared/hooks.ts:20`). Use it for every search input that mirrors a URL param |
+| `useDebouncedUrlInput(urlValue, onCommit)` | Keeps local text, commits after 500 ms, and follows URL changes from outside (back button, reset) without a second commit (`src/shared/hooks.ts`). Use it for every search input that mirrors a URL param |
 | `useDebounce(value, delay = 500)` | Plain timer hook. Not for a URL-backed search input |
 
 **Anti-pattern — search input initialised once from the URL.** Do not write this:
@@ -82,9 +80,10 @@ useEffect(() => { patch({ search: debouncedSearch || undefined, page: 1 }); }, [
   changes, but the input keeps the old text.
 - The effect also runs on mount and patches `page: 1`, so a deep link to page 2 or later
   loses its page.
-- `use.charge-category.ts:91-95` still has this code, and so do 21 other lines in
-  `apps/web/src` (`grep -rn 'useState(search.search' apps/web/src`). They are not
-  fixed yet. A change to one of them moves it to `useDebouncedUrlInput`, test-first.
+- `forecast/recipe/use.recipe.ts` keeps a guarded manual debounce. It follows the URL and patches only
+  after user input. Move it to `useDebouncedUrlInput` when you touch it.
+- `purchase/po/components/po-deletion-audit-page.tsx` commits the search on a "Cari" button. Its input
+  reads the URL only on mount, so back or forward navigation can leave stale text in it.
 - `useQueryParams()` (`get`, `set`, `batchSet` with `replace: true`) is route-agnostic. Use it
   only in shared components that cannot name a route id; feature screens use the typed
   `useSearch({ from })`.

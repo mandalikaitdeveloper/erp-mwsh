@@ -10,6 +10,7 @@ import {
     QueryStockOpnameItemSchema,
     QueryStockOpnamePjOptionSchema,
     QueryStockOpnameSchema,
+    RequestAddStockOpnameItemSchema,
     RequestApproveStockOpnameSchema,
     RequestCancelStockOpnameSchema,
     RequestCreateStockOpnameSchema,
@@ -17,10 +18,19 @@ import {
     RequestPostStockOpnameSchema,
     RequestReturnStockOpnameSchema,
     RequestSaveStockOpnameCountsSchema,
+    RequestSaveStockOpnameItemCountsSchema,
+    RequestSaveStockOpnameLegacyCountsSchema,
+    RequestStockOpnameCorrectionsSchema,
     RequestStartStockOpnameSchema,
     RequestStockOpnameToleranceSchema,
     RequestUpdateStockOpnameSchema,
+    QueryStockOpnameCorrectionSchema,
+    QueryStockOpnameItemOptionSchema,
+    ResponseAddStockOpnameItemSchema,
+    ResponseStockOpnameCorrectionListSchema,
+    ResponseStockOpnameCorrectionsSchema,
     ResponseStockOpnameCountsPreviewSchema,
+    ResponseStockOpnameItemOptionSchema,
     ResponseStockOpnameItemSchema,
     ResponseStockOpnameListItemSchema,
     ResponseStockOpnameListSchema,
@@ -40,7 +50,6 @@ const ITEM_B = "7d2b8b77-5b40-4cae-9c60-2f8f9e8bafa3";
 const create = {
     warehouse_slug: "gfg-sby",
     scheduled_on: "2026-12-05",
-    stock_period: "2026-12",
     pj_account_id: "8e3c9c88-6c51-4dbf-8d71-3a9a0f9cb0b4",
     idempotency_key: KEY,
 };
@@ -56,22 +65,19 @@ describe("stock opname enums", () => {
     });
 });
 
-describe("RequestCreateStockOpnameSchema (BR2, BR3, AB1, S11)", () => {
-    test("accepts a plan whose period is the scheduled month or the next one", () => {
+describe("RequestCreateStockOpnameSchema (BR2, AB1, S11, S7c2 rules 1 and 2)", () => {
+    test("accepts a plan with a Warehouse, a date, a PJ, and a key", () => {
         expect(ok(RequestCreateStockOpnameSchema, create)).toBe(true);
-        expect(ok(RequestCreateStockOpnameSchema, { ...create, stock_period: "2027-01" })).toBe(true);
-        expect(ok(RequestCreateStockOpnameSchema, { ...create, scheduled_on: "2026-12-31", stock_period: "2027-01" })).toBe(true);
+        expect(ok(RequestCreateStockOpnameSchema, { ...create, scheduled_on: "2026-12-31" })).toBe(true);
     });
 
-    test("refuses a period outside the scheduled month and the next one (AC4)", () => {
-        expect(ok(RequestCreateStockOpnameSchema, { ...create, stock_period: "2026-11" })).toBe(false);
-        expect(ok(RequestCreateStockOpnameSchema, { ...create, stock_period: "2027-02" })).toBe(false);
-        expect(ok(RequestCreateStockOpnameSchema, { ...create, stock_period: "2025-12" })).toBe(false);
+    test("refuses stock_period and stock_domain: every new opname is an ITEM opname", () => {
+        expect(ok(RequestCreateStockOpnameSchema, { ...create, stock_period: "2026-12" })).toBe(false);
+        expect(ok(RequestCreateStockOpnameSchema, { ...create, stock_domain: "ITEM" })).toBe(false);
+        expect(ok(RequestCreateStockOpnameSchema, { ...create, stock_domain: "LEGACY" })).toBe(false);
     });
 
-    test("refuses a malformed period or date", () => {
-        expect(ok(RequestCreateStockOpnameSchema, { ...create, stock_period: "2026-13" })).toBe(false);
-        expect(ok(RequestCreateStockOpnameSchema, { ...create, stock_period: "2026-12-01" })).toBe(false);
+    test("refuses a malformed date", () => {
         expect(ok(RequestCreateStockOpnameSchema, { ...create, scheduled_on: "2026-02-30" })).toBe(false);
     });
 
@@ -97,9 +103,10 @@ describe("RequestUpdateStockOpnameSchema (BR5)", () => {
         expect(ok(RequestUpdateStockOpnameSchema, { tolerance_pct: 5 })).toBe(false);
     });
 
-    test("checks the period against the date when both are sent", () => {
-        expect(ok(RequestUpdateStockOpnameSchema, { scheduled_on: "2026-12-06", stock_period: "2027-01" })).toBe(true);
-        expect(ok(RequestUpdateStockOpnameSchema, { scheduled_on: "2026-12-06", stock_period: "2027-03" })).toBe(false);
+    test("refuses stock_period and stock_domain (S7c2 rules 1 and 2)", () => {
+        expect(ok(RequestUpdateStockOpnameSchema, { scheduled_on: "2026-12-06", stock_period: "2027-01" })).toBe(false);
+        expect(ok(RequestUpdateStockOpnameSchema, { stock_period: "2027-01" })).toBe(false);
+        expect(ok(RequestUpdateStockOpnameSchema, { scheduled_on: "2026-12-06", stock_domain: "ITEM" })).toBe(false);
     });
 });
 
@@ -155,13 +162,12 @@ describe("QueryStockOpnamePjOptionSchema", () => {
 });
 
 describe("QueryStockOpnameItemSchema", () => {
-    test("applies the defaults and parses booleans", () => {
+    test("applies the defaults and parses booleans; sortBy has no default (the service picks it by domain, ARC decision 4)", () => {
         expect(QueryStockOpnameItemSchema.parse({})).toEqual({
             uncounted_only: false,
             outside_only: false,
             page: 1,
             take: 100,
-            sortBy: "code",
             sortOrder: "asc",
         });
         expect(QueryStockOpnameItemSchema.parse({ uncounted_only: "true", outside_only: "false" })).toMatchObject({
@@ -170,8 +176,8 @@ describe("QueryStockOpnameItemSchema", () => {
         });
     });
 
-    test("accepts the three sort keys and refuses others", () => {
-        for (const sortBy of ["code", "name", "difference_pct"]) expect(ok(QueryStockOpnameItemSchema, { sortBy })).toBe(true);
+    test("accepts the sort keys, group and sku included (S7c2), and refuses others", () => {
+        for (const sortBy of ["code", "name", "difference_pct", "group", "sku"]) expect(ok(QueryStockOpnameItemSchema, { sortBy })).toBe(true);
         expect(ok(QueryStockOpnameItemSchema, { sortBy: "system_qty" })).toBe(false);
         expect(ok(QueryStockOpnameItemSchema, { take: "101" })).toBe(false);
         expect(ok(QueryStockOpnameItemSchema, { search: "x".repeat(101) })).toBe(false);
@@ -446,4 +452,262 @@ describe("RequestStockOpnameToleranceSchema decimal message (BR10, AC16)", () =>
     expect(tooLong.error?.issues.map((issue) => issue.message)).toContain("Maksimal 2 angka desimal");
     expect(RequestStockOpnameToleranceSchema.safeParse({ opname_tolerance_pct: 2.55 }).success).toBe(true);
   });
+});
+
+// ─── S7c2: item opname (stock-opname api.md → S7c2) ─────────────────────────────────────────────────
+const LINE_A = "a1b2c3d4-0000-4000-8000-000000000001";
+const LINE_B = "a1b2c3d4-0000-4000-8000-000000000002";
+
+describe("S7c2 header: stock_domain and a null stock_period", () => {
+    const detail = { ...header, summary: { item_count: 1, counted_count: 0, outside_count: null, accuracy_pct: null }, decisions: [] };
+
+    test("stock_domain is optional and takes LEGACY or ITEM", () => {
+        expect(ResponseStockOpnameSchema.parse(detail).stock_domain).toBeUndefined();
+        expect(ResponseStockOpnameSchema.parse({ ...detail, stock_domain: "ITEM" }).stock_domain).toBe("ITEM");
+        expect(ResponseStockOpnameListItemSchema.parse({ ...header, accuracy_pct: null, stock_domain: "LEGACY" }).stock_domain).toBe("LEGACY");
+        expect(ok(ResponseStockOpnameSchema, { ...detail, stock_domain: "OTHER" })).toBe(false);
+    });
+
+    test("an ITEM opname has null stock_period and null count_month", () => {
+        expect(ok(ResponseStockOpnameSchema, { ...detail, stock_domain: "ITEM", stock_period: null, count_month: null })).toBe(true);
+        expect(ok(ResponseStockOpnameListItemSchema, { ...header, accuracy_pct: null, stock_domain: "ITEM", stock_period: null, count_month: null })).toBe(true);
+        expect(ok(ResponseStockOpnameSchema, { ...detail, stock_period: "2026-1" })).toBe(false);
+    });
+});
+
+describe("S7c2 ResponseStockOpnameItemSchema: ITEM identity and initial_counted_qty", () => {
+    const itemLine = {
+        id: LINE_A,
+        item_id: ITEM_A,
+        item_type: "FG",
+        sku: "ALP-30",
+        name: "Alpha 30 ml",
+        counted_qty: 8,
+        counted_at: "2026-12-05T01:00:00.000Z",
+        system_qty: 10,
+        difference: -2,
+        difference_pct: -20,
+        within_tolerance: false,
+        initial_counted_qty: 8,
+    };
+
+    test("accepts an ITEM line with no legacy identity", () => {
+        expect(ok(ResponseStockOpnameItemSchema, itemLine)).toBe(true);
+        expect(ResponseStockOpnameItemSchema.parse(itemLine).entity_type).toBeUndefined();
+        expect(ResponseStockOpnameItemSchema.parse(itemLine).code).toBeUndefined();
+    });
+
+    test("initial_counted_qty is optional and nullable: null while hidden or before the first finish", () => {
+        const { initial_counted_qty: _initial, ...withoutInitial } = itemLine;
+        expect(ok(ResponseStockOpnameItemSchema, withoutInitial)).toBe(true);
+        expect(ok(ResponseStockOpnameItemSchema, { ...itemLine, initial_counted_qty: null })).toBe(true);
+        expect(ok(ResponseStockOpnameItemSchema, { ...itemLine, initial_counted_qty: -1 })).toBe(false);
+        expect(ok(ResponseStockOpnameItemSchema, { ...itemLine, initial_counted_qty: 1.005 })).toBe(false);
+    });
+
+    test("refuses an unknown item_type and keeps the blind-count null fields", () => {
+        expect(ok(ResponseStockOpnameItemSchema, { ...itemLine, item_type: "XX" })).toBe(false);
+        expect(ok(ResponseStockOpnameItemSchema, { ...itemLine, system_qty: null, difference: null, difference_pct: null, within_tolerance: null, initial_counted_qty: null })).toBe(true);
+    });
+
+    test("a LEGACY line parses as before", () => {
+        expect(ok(ResponseStockOpnameItemSchema, { id: ITEM_A, entity_type: "RM", code: "RM-001", name: "Alkohol", counted_qty: null, counted_at: null, system_qty: 1, difference: null, difference_pct: null, within_tolerance: null })).toBe(true);
+    });
+});
+
+describe("S7c2 RequestSaveStockOpnameCountsSchema: LEGACY and ITEM branches (ARC decisions 3 and 5)", () => {
+    const legacyRow = { item_id: ITEM_A, entity_type: "FG", counted_qty: 3 };
+
+    test("the LEGACY branch is unchanged and takes no reason and no key", () => {
+        expect(ok(RequestSaveStockOpnameLegacyCountsSchema, { items: [legacyRow] })).toBe(true);
+        expect(ok(RequestSaveStockOpnameLegacyCountsSchema, { items: [legacyRow], reason: "Salah hitung" })).toBe(false);
+        expect(ok(RequestSaveStockOpnameLegacyCountsSchema, { items: [legacyRow], idempotency_key: KEY })).toBe(false);
+        expect(ok(RequestSaveStockOpnameCountsSchema, { items: [legacyRow] })).toBe(true);
+        expect(ok(RequestSaveStockOpnameCountsSchema, { items: [legacyRow], reason: "Salah hitung" })).toBe(false);
+    });
+
+    test("the ITEM branch names lines by line_id and takes an optional reason and key", () => {
+        expect(ok(RequestSaveStockOpnameItemCountsSchema, { items: [{ line_id: LINE_A, counted_qty: 4 }] })).toBe(true);
+        expect(ok(RequestSaveStockOpnameItemCountsSchema, { items: [{ line_id: LINE_A, counted_qty: 4 }], reason: " Salah hitung ", idempotency_key: KEY })).toBe(true);
+        expect(RequestSaveStockOpnameItemCountsSchema.parse({ items: [{ line_id: LINE_A, counted_qty: 4 }], reason: " Salah hitung " }).reason).toBe("Salah hitung");
+        expect(ok(RequestSaveStockOpnameCountsSchema, { items: [{ line_id: LINE_A, counted_qty: 4 }], reason: "Salah hitung", idempotency_key: KEY })).toBe(true);
+    });
+
+    test("the ITEM branch refuses a blank or long reason, a bad key, and a legacy-shaped row", () => {
+        const items = [{ line_id: LINE_A, counted_qty: 4 }];
+        expect(ok(RequestSaveStockOpnameItemCountsSchema, { items, reason: "   " })).toBe(false);
+        expect(ok(RequestSaveStockOpnameItemCountsSchema, { items, reason: "x".repeat(501) })).toBe(false);
+        expect(ok(RequestSaveStockOpnameItemCountsSchema, { items, idempotency_key: "abc" })).toBe(false);
+        expect(ok(RequestSaveStockOpnameItemCountsSchema, { items: [{ ...legacyRow }] })).toBe(false);
+        expect(ok(RequestSaveStockOpnameItemCountsSchema, { items: [{ line_id: LINE_A, item_id: ITEM_A, counted_qty: 4 }] })).toBe(false);
+        expect(ok(RequestSaveStockOpnameItemCountsSchema, { items, status: "COUNTED" })).toBe(false);
+    });
+
+    test("the ITEM branch takes up to 1,000 unique lines and quantities with at most two decimals", () => {
+        const many = (n: number) => Array.from({ length: n }, (_, i) => ({ line_id: `a1b2c3d4-0000-4000-8000-${String(i).padStart(12, "0")}`, counted_qty: 1 }));
+        expect(ok(RequestSaveStockOpnameItemCountsSchema, { items: [] })).toBe(false);
+        expect(ok(RequestSaveStockOpnameItemCountsSchema, { items: many(1000) })).toBe(true);
+        expect(ok(RequestSaveStockOpnameItemCountsSchema, { items: many(1001) })).toBe(false);
+        expect(ok(RequestSaveStockOpnameItemCountsSchema, { items: [{ line_id: LINE_A, counted_qty: 1 }, { line_id: LINE_A, counted_qty: 2 }] })).toBe(false);
+        expect(ok(RequestSaveStockOpnameItemCountsSchema, { items: [{ line_id: LINE_A, counted_qty: 12.55 }] })).toBe(true);
+        expect(ok(RequestSaveStockOpnameItemCountsSchema, { items: [{ line_id: LINE_A, counted_qty: 12.555 }] })).toBe(false);
+        expect(ok(RequestSaveStockOpnameItemCountsSchema, { items: [{ line_id: LINE_A, counted_qty: -1 }] })).toBe(false);
+        expect(ok(RequestSaveStockOpnameItemCountsSchema, { items: [{ line_id: LINE_A, counted_qty: "4" }] })).toBe(false);
+    });
+});
+
+describe("S7c2 RequestAddStockOpnameItemSchema (S11)", () => {
+    const add = { idempotency_key: KEY, item_id: ITEM_A, counted_qty: 20 };
+
+    test("needs the key, the Item identity, and a count", () => {
+        expect(ok(RequestAddStockOpnameItemSchema, add)).toBe(true);
+        expect(ok(RequestAddStockOpnameItemSchema, { ...add, counted_qty: 0 })).toBe(true);
+        for (const field of ["idempotency_key", "item_id", "counted_qty"]) {
+            expect(ok(RequestAddStockOpnameItemSchema, { ...add, [field]: undefined })).toBe(false);
+        }
+    });
+
+    test("refuses a bad key, a bad item, a negative or three-decimal count, and an extra field", () => {
+        expect(ok(RequestAddStockOpnameItemSchema, { ...add, idempotency_key: "abc" })).toBe(false);
+        expect(ok(RequestAddStockOpnameItemSchema, { ...add, item_id: "abc" })).toBe(false);
+        expect(ok(RequestAddStockOpnameItemSchema, { ...add, counted_qty: -1 })).toBe(false);
+        expect(ok(RequestAddStockOpnameItemSchema, { ...add, counted_qty: 1.555 })).toBe(false);
+        expect(ok(RequestAddStockOpnameItemSchema, { ...add, counted_qty: null })).toBe(false);
+        expect(ok(RequestAddStockOpnameItemSchema, { ...add, line_id: LINE_A })).toBe(false);
+        expect(ok(RequestAddStockOpnameItemSchema, { ...add, system_qty: 0 })).toBe(false);
+    });
+});
+
+describe("S7c2 RequestStockOpnameCorrectionsSchema (BR59, S11)", () => {
+    const body = { idempotency_key: KEY, reason: "Salah hitung rak B", items: [{ line_id: LINE_A, counted_qty: 10 }] };
+
+    test("accepts 1 to 500 unique lines with one reason and one key", () => {
+        expect(ok(RequestStockOpnameCorrectionsSchema, body)).toBe(true);
+        const many = (n: number) => Array.from({ length: n }, (_, i) => ({ line_id: `a1b2c3d4-0000-4000-8000-${String(i).padStart(12, "0")}`, counted_qty: 1 }));
+        expect(ok(RequestStockOpnameCorrectionsSchema, { ...body, items: many(500) })).toBe(true);
+        expect(ok(RequestStockOpnameCorrectionsSchema, { ...body, items: many(501) })).toBe(false);
+        expect(ok(RequestStockOpnameCorrectionsSchema, { ...body, items: [] })).toBe(false);
+    });
+
+    test("refuses a repeated line_id and a legacy-shaped row", () => {
+        expect(ok(RequestStockOpnameCorrectionsSchema, { ...body, items: [{ line_id: LINE_A, counted_qty: 1 }, { line_id: LINE_A, counted_qty: 2 }] })).toBe(false);
+        expect(ok(RequestStockOpnameCorrectionsSchema, { ...body, items: [{ line_id: LINE_A, counted_qty: 1 }, { line_id: LINE_B, counted_qty: 2 }] })).toBe(true);
+        expect(ok(RequestStockOpnameCorrectionsSchema, { ...body, items: [{ item_id: ITEM_A, entity_type: "FG", counted_qty: 1 }] })).toBe(false);
+    });
+
+    test("the reason is required, trimmed, not blank, and at most 500 characters", () => {
+        const { reason: _reason, ...withoutReason } = body;
+        expect(ok(RequestStockOpnameCorrectionsSchema, withoutReason)).toBe(false);
+        expect(ok(RequestStockOpnameCorrectionsSchema, { ...body, reason: "   " })).toBe(false);
+        expect(ok(RequestStockOpnameCorrectionsSchema, { ...body, reason: "x".repeat(501) })).toBe(false);
+        expect(ok(RequestStockOpnameCorrectionsSchema, { ...body, reason: "x".repeat(500) })).toBe(true);
+        expect(RequestStockOpnameCorrectionsSchema.parse({ ...body, reason: "  Salah hitung  " }).reason).toBe("Salah hitung");
+    });
+
+    test("the key is a required UUID and an unknown field is refused", () => {
+        const { idempotency_key: _key, ...withoutKey } = body;
+        expect(ok(RequestStockOpnameCorrectionsSchema, withoutKey)).toBe(false);
+        expect(ok(RequestStockOpnameCorrectionsSchema, { ...body, idempotency_key: "abc" })).toBe(false);
+        expect(ok(RequestStockOpnameCorrectionsSchema, { ...body, status: "COUNTED" })).toBe(false);
+    });
+});
+
+describe("S7c2 item options and corrections queries", () => {
+    test("item options: search at most 100 characters, take 1 to 100, default 25", () => {
+        expect(QueryStockOpnameItemOptionSchema.parse({})).toEqual({ take: 25 });
+        expect(QueryStockOpnameItemOptionSchema.parse({ search: " alp ", take: "50" })).toEqual({ search: "alp", take: 50 });
+        expect(ok(QueryStockOpnameItemOptionSchema, { take: "0" })).toBe(false);
+        expect(ok(QueryStockOpnameItemOptionSchema, { take: "101" })).toBe(false);
+        expect(ok(QueryStockOpnameItemOptionSchema, { search: "x".repeat(101) })).toBe(false);
+    });
+
+    test("corrections: page from 1, take by zListTake (default 25, at most 500), list window applies", () => {
+        expect(QueryStockOpnameCorrectionSchema.parse({})).toEqual({ page: 1, take: 25 });
+        expect(QueryStockOpnameCorrectionSchema.parse({ page: "2", take: "100" })).toEqual({ page: 2, take: 100 });
+        expect(ok(QueryStockOpnameCorrectionSchema, { page: "0" })).toBe(false);
+        expect(ok(QueryStockOpnameCorrectionSchema, { take: "501" })).toBe(false);
+        expect(ok(QueryStockOpnameCorrectionSchema, { page: "10000", take: "500" })).toBe(false);
+    });
+});
+
+describe("S7c2 responses: item option, add item, corrections", () => {
+    const line = {
+        id: LINE_A,
+        item_id: ITEM_A,
+        item_type: "RM",
+        sku: "SAK-50",
+        name: "Alkohol 50",
+        counted_qty: 20,
+        counted_at: "2026-12-05T01:00:00.000Z",
+        system_qty: 0,
+        difference: 20,
+        difference_pct: null,
+        within_tolerance: false,
+        initial_counted_qty: null,
+    };
+    const correction = {
+        id: LINE_B,
+        line_id: LINE_A,
+        sku: "SAK-50",
+        name: "Alkohol 50",
+        before_qty: 8,
+        corrected_qty: 10,
+        reason: "Salah hitung",
+        actor: { id: "9f4dad99-7d62-4ec0-9e82-4bab1a0dc1c5", name: "Andi" },
+        created_at: "2026-12-05T03:00:00.000Z",
+    };
+
+    test("an item option has cutoff_good_qty that is null while the result is hidden", () => {
+        const option = { id: ITEM_A, sku: "SAK-50", name: "Alkohol 50", item_type: "RM", cutoff_good_qty: 12.5 };
+        expect(ok(ResponseStockOpnameItemOptionSchema, option)).toBe(true);
+        expect(ok(ResponseStockOpnameItemOptionSchema, { ...option, cutoff_good_qty: null })).toBe(true);
+        const { cutoff_good_qty: _qty, ...withoutQty } = option;
+        expect(ok(ResponseStockOpnameItemOptionSchema, withoutQty)).toBe(false);
+        expect(ok(ResponseStockOpnameItemOptionSchema, { ...option, item_type: "XX" })).toBe(false);
+    });
+
+    test("add item answers the line, the status, and the replay flag", () => {
+        expect(ok(ResponseAddStockOpnameItemSchema, { item: line, status: "WAITING_APPROVAL", replayed: false })).toBe(true);
+        expect(ok(ResponseAddStockOpnameItemSchema, { item: line, status: "WAITING_APPROVAL" })).toBe(false);
+        expect(ok(ResponseAddStockOpnameItemSchema, { item: line, status: "DONE", replayed: true })).toBe(false);
+    });
+
+    test("corrections answer the rows of the request; the rows are empty while hidden", () => {
+        expect(ok(ResponseStockOpnameCorrectionsSchema, { status: "COUNTED", corrections: [correction], replayed: false })).toBe(true);
+        expect(ok(ResponseStockOpnameCorrectionsSchema, { status: "COUNTED", corrections: [], replayed: true })).toBe(true);
+        expect(ok(ResponseStockOpnameCorrectionsSchema, { status: "COUNTED", corrections: [{ ...correction, reason: undefined }], replayed: false })).toBe(false);
+        expect(ok(ResponseStockOpnameCorrectionsSchema, { status: "COUNTED", corrections: [{ ...correction, before_qty: -1 }], replayed: false })).toBe(false);
+    });
+
+    test("the correction history is a paged list with the query echo", () => {
+        const list = { items: [correction], total: 1, page: 1, take: 25, query: QueryStockOpnameCorrectionSchema.parse({}) };
+        expect(ok(ResponseStockOpnameCorrectionListSchema, list)).toBe(true);
+        expect(ok(ResponseStockOpnameCorrectionListSchema, { ...list, items: [] , total: 0 })).toBe(true);
+        const { total: _total, ...withoutTotal } = list;
+        expect(ok(ResponseStockOpnameCorrectionListSchema, withoutTotal)).toBe(false);
+    });
+});
+
+describe("S7c2 ResponseStockOpnameCountsPreviewSchema: ITEM branch", () => {
+    test("an ITEM valid row has line_id and sku; an ITEM rejected row has sku", () => {
+        expect(
+            ok(ResponseStockOpnameCountsPreviewSchema, {
+                valid: [{ line_id: LINE_A, sku: "ALP-30", counted_qty: 3 }],
+                valid_count: 1,
+                rejected: [{ line: 4, sku: "ZZ-1", reason: "SKU tidak ada di opname ini" }],
+            }),
+        ).toBe(true);
+    });
+
+    test("a LEGACY preview and a row of neither shape", () => {
+        expect(
+            ok(ResponseStockOpnameCountsPreviewSchema, {
+                valid: [{ item_id: ITEM_A, entity_type: "FG", code: "FG-001", counted_qty: 3 }],
+                valid_count: 1,
+                rejected: [{ line: 3, code: "ZZ", reason: "Kode tidak ada" }],
+            }),
+        ).toBe(true);
+        expect(ok(ResponseStockOpnameCountsPreviewSchema, { valid: [{ counted_qty: 3 }], valid_count: 1, rejected: [] })).toBe(false);
+        expect(ok(ResponseStockOpnameCountsPreviewSchema, { valid: [], valid_count: 0, rejected: [{ line: 1, reason: "x" }] })).toBe(false);
+    });
 });

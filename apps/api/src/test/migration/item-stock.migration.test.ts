@@ -257,6 +257,7 @@ describe("Migration: item stock, the own-tables rule (BR21, AC59)", () => {
 
   // S7b: the movement points to its own document table (item_stock_condition_documents), never to an old stock table.
   // S7c1: the movement also points to the transfer header (stock_transfers). That is a document table, not an old stock table.
+  // S7c2: the movement also points to the opname header (stock_opnames), the same kind of document table.
   test("BR21: the new tables have foreign keys to items, warehouses, and the own document tables only", async () => {
     const rows = await client.query<{ referenced: string }>(
       `SELECT DISTINCT confrelid::regclass::text AS referenced
@@ -265,7 +266,7 @@ describe("Migration: item stock, the own-tables rule (BR21, AC59)", () => {
        ORDER BY 1`);
     // Sort in JavaScript (code unit order): the SQL order depends on the database locale. glibc en_US ignores "_", so
     // "items" sorts before "item_stock_condition_documents" in CI, and macOS sorts it after.
-    expect(rows.rows.map((r) => r.referenced).sort()).toEqual(["item_stock_condition_documents", "items", "stock_transfers", "warehouses"]);
+    expect(rows.rows.map((r) => r.referenced).sort()).toEqual(["item_stock_condition_documents", "items", "stock_opnames", "stock_transfers", "warehouses"]);
   });
 });
 

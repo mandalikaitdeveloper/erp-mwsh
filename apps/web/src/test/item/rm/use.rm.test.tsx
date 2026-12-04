@@ -157,6 +157,27 @@ describe("useActionRmItem", () => {
         ]);
     });
 
+    it.each([
+        ["ITEM_HAS_ACTIVE_OPNAME", "Item masih dipakai stock opname yang belum selesai"],
+        ["ITEM_HAS_ACTIVE_TRANSFER", "Item masih dipakai transfer stok yang belum selesai"],
+    ])("a refused trash with %s shows the server reason without Coba lagi (W4-F1)", async (code, message) => {
+        vi.mocked(rmService.trash).mockRejectedValueOnce(new ApiClientError(409, message, { success: false, code, message }));
+        const { result, store } = setup(() => useActionRmItem());
+
+        await act(async () => { await expect(result.current.trash.mutateAsync({ id: ITEM_ID, sku: "FO-NEW" })).rejects.toThrow(); });
+
+        expect(store.get(errorAtom).message).toBe(message);
+    });
+
+    it("a trash that fails for another reason keeps the generic Coba lagi text (W4-F1)", async () => {
+        vi.mocked(rmService.trash).mockRejectedValueOnce(new ApiClientError(409, "Item sudah ada di Trash", { success: false, code: "CONFLICT" }));
+        const { result, store } = setup(() => useActionRmItem());
+
+        await act(async () => { await expect(result.current.trash.mutateAsync({ id: ITEM_ID, sku: "FO-NEW" })).rejects.toThrow(); });
+
+        expect(store.get(errorAtom).message).toBe("Bahan baku belum dipindah ke Sampah. Coba lagi.");
+    });
+
     it("restore calls the service once with the id and toasts the SKU", async () => {
         vi.mocked(rmService.restore).mockResolvedValueOnce(itemRow());
         const { result, store } = setup(() => useActionRmItem());

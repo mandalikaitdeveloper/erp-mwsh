@@ -52,7 +52,7 @@ describe("Discontinue print (AC34)", () => {
         expect(titles).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:"]);
         expect(html).toContain("Nama C");
         expect(html).not.toContain("( Head Dept / Manager )");
-        expect(html).toContain("( Direktur / COO )");
+        expect(html).toContain("( Direktur / CSCO )");
     });
 
     it("shows the Head Dept caption and no name without an approver", () => {
@@ -61,12 +61,12 @@ describe("Discontinue print (AC34)", () => {
 
         expect(titles).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:"]);
         expect(html).toContain("( Head Dept / Manager )");
-        expect(html).toContain("( Direktur / COO )");
+        expect(html).toContain("( Direktur / CSCO )");
     });
 
     it("never double-wraps the captions, with and without an approver", () => {
         for (const html of [renderDiscontinuePrintHtml([materialRow()], period, signOff), renderDiscontinuePrintHtml([materialRow()], period, { ...signOff, approver_sign_off: null })]) {
-            expect(html.match(/\( Direktur \/ COO \)/g)).toHaveLength(1);
+            expect(html.match(/\( Direktur \/ CSCO \)/g)).toHaveLength(1);
             expect(html).not.toContain("( (");
         }
     });

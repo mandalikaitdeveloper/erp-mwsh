@@ -44,7 +44,7 @@ describe("printSupplierList (Supplier canonical print)", () => {
         expect(writtenHtml).toContain("Dibuat Oleh:");
         expect(writtenHtml).toContain("( PPIC )");
         expect(writtenHtml).toContain("Disetujui Oleh:");
-        expect(writtenHtml).toContain("( Direktur / COO )");
+        expect(writtenHtml).toContain("( Direktur / CSCO )");
 
         if (originalOpen) globalThis.window.open = originalOpen;
     });

@@ -274,6 +274,7 @@ model Account {
   stock_opnames_cancelled    StockOpname[]         @relation("StockOpnameCancelledBy")
   stock_opname_items_counted StockOpnameItem[]     @relation("StockOpnameItemCountedBy")
   stock_opname_decisions     StockOpnameDecision[] @relation("StockOpnameDecisionDecidedBy")
+  stock_opname_count_corrections StockOpnameCountCorrection[] @relation("StockOpnameCountCorrectionActor")
 
   @@index([role_id])
   @@index([email, status])
@@ -3897,15 +3898,20 @@ model QCSamplingStandardEvent {
 // One stock opname plan and its count document per Warehouse. Never deleted; ends POSTED or CANCELLED.
 // Partial unique index stock_opnames_one_active_per_warehouse (warehouse_id, status COUNTING, COUNTED, or
 // WAITING_APPROVAL) lives in migration SQL, because Prisma cannot declare it (BR6).
+// stock_domain (S7c2): every row before S7c2 is LEGACY; a new create is ITEM (stock-opname data.md → S7c2).
+// @@unique([id, stock_domain]) is the target of the composite key of each line.
+// CHECK stock_opnames_period_domain_check ((stock_domain = 'LEGACY') = (stock_period IS NOT NULL)) is hand-written SQL (D13).
 model StockOpname {
   id                     String            @id @default(uuid()) @db.Uuid
   slug                   String            @unique @db.VarChar(255)
   document_number        String            @unique @db.VarChar(30)
   warehouse_id           String
+  stock_domain           StockDomain       @default(LEGACY)
   status                 StockOpnameStatus @default(PLANNED)
   scheduled_on           DateTime          @db.Date
-  stock_period           DateTime          @db.Date
-  // Set at "Mulai hitung": the Asia/Jakarta month of the count. Stored, not derived from started_at.
+  // Null for an ITEM opname: item stock has no month key (ADR 0023).
+  stock_period           DateTime?         @db.Date
+  // Set at "Mulai hitung": the Asia/Jakarta month of the count. Stored, not derived from started_at. Null for ITEM.
   count_month            DateTime?         @db.Date
   count_round            Int               @default(1)
   // Snapshot of Warehouse.opname_tolerance_pct at plan create; a later setting change does not reach it (BR4).
@@ -3929,15 +3935,18 @@ model StockOpname {
   created_at             DateTime          @default(now())
   updated_at             DateTime          @updatedAt
 
-  warehouse    Warehouse             @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
-  pj           Account               @relation("StockOpnamePj", fields: [pj_account_id], references: [id], onDelete: Restrict)
-  created_by   Account               @relation("StockOpnameCreatedBy", fields: [created_by_id], references: [id], onDelete: Restrict)
-  started_by   Account?              @relation("StockOpnameStartedBy", fields: [started_by_id], references: [id], onDelete: Restrict)
-  posted_by    Account?              @relation("StockOpnamePostedBy", fields: [posted_by_id], references: [id], onDelete: Restrict)
-  cancelled_by Account?              @relation("StockOpnameCancelledBy", fields: [cancelled_by_id], references: [id], onDelete: Restrict)
-  items        StockOpnameItem[]
-  decisions    StockOpnameDecision[]
+  warehouse            Warehouse                    @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
+  pj                   Account                      @relation("StockOpnamePj", fields: [pj_account_id], references: [id], onDelete: Restrict)
+  created_by           Account                      @relation("StockOpnameCreatedBy", fields: [created_by_id], references: [id], onDelete: Restrict)
+  started_by           Account?                     @relation("StockOpnameStartedBy", fields: [started_by_id], references: [id], onDelete: Restrict)
+  posted_by            Account?                     @relation("StockOpnamePostedBy", fields: [posted_by_id], references: [id], onDelete: Restrict)
+  cancelled_by         Account?                     @relation("StockOpnameCancelledBy", fields: [cancelled_by_id], references: [id], onDelete: Restrict)
+  items                StockOpnameItem[]
+  decisions            StockOpnameDecision[]
+  count_corrections    StockOpnameCountCorrection[]
+  item_stock_movements ItemStockMovement[]
 
+  @@unique([id, stock_domain])
   @@index([warehouse_id, status])
   @@index([status, updated_at])
   @@index([updated_at])
@@ -3951,29 +3960,77 @@ model StockOpname {
   @@map("stock_opnames")
 }
 
-// Snapshot of one item at "Mulai hitung" and its count. entity_id has no FK: it points to finish_goods or
-// raw_materials by entity_type, as stock_movements.entity_id does.
-// CHECK stock_opname_items_system_qty_check and stock_opname_items_counted_qty_check: not negative, FG whole, RM two decimals.
+// Snapshot of one item at "Mulai hitung" and its count.
+// LEGACY identity: entity_type and entity_id (no FK: they point to finish_goods or raw_materials by entity_type,
+// as stock_movements.entity_id does). ITEM identity (S7c2): item_id and item_type.
+// CHECK stock_opname_items_identity_check (a LEGACY line has the legacy identity only, an ITEM line has the item identity only)
+// is hand-written SQL (D13).
+// CHECK stock_opname_items_system_qty_check, stock_opname_items_counted_qty_check, and stock_opname_items_initial_counted_qty_check:
+// not negative, FG whole, RM two decimals, with COALESCE(entity_type::text, item_type::text) = 'RM' (hand-written SQL, D13).
 model StockOpnameItem {
-  id              String             @id @default(uuid()) @db.Uuid
-  stock_opname_id String             @db.Uuid
-  entity_type     MovementEntityType
-  entity_id       String             @db.VarChar(36)
+  id                  String              @id @default(uuid()) @db.Uuid
+  stock_opname_id     String              @db.Uuid
+  stock_domain        StockDomain         @default(LEGACY)
+  entity_type         MovementEntityType?
+  entity_id           String?             @db.VarChar(36)
+  item_id             String?
+  item_type           ItemType?
   // Snapshot: the balance moves later, so the value cannot be derived again.
-  system_qty      Decimal            @db.Decimal(18, 2)
-  counted_qty     Decimal?           @db.Decimal(18, 2)
-  counted_by_id   String?
-  counted_at      DateTime?
-  created_at      DateTime           @default(now())
-  updated_at      DateTime           @updatedAt
+  system_qty          Decimal             @db.Decimal(18, 2)
+  counted_qty         Decimal?            @db.Decimal(18, 2)
+  // Set once at the first finish (BR59); never overwritten. Null until then and for LEGACY lines.
+  initial_counted_qty Decimal?            @db.Decimal(18, 2)
+  counted_by_id       String?
+  counted_at          DateTime?
+  // Replay of "add item" (S11, ARC decision 2).
+  add_idempotency_key String?             @unique @db.Uuid
+  add_request_hash    String?             @db.VarChar(64)
+  created_at          DateTime            @default(now())
+  updated_at          DateTime            @updatedAt
 
-  stock_opname StockOpname @relation(fields: [stock_opname_id], references: [id], onDelete: Restrict)
-  counted_by   Account?    @relation("StockOpnameItemCountedBy", fields: [counted_by_id], references: [id], onDelete: Restrict)
+  // Composite key (stock_opname_id, stock_domain): a line has the domain of its header (S7c2).
+  stock_opname StockOpname                  @relation(fields: [stock_opname_id, stock_domain], references: [id, stock_domain], onDelete: Restrict, onUpdate: Restrict)
+  // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (S7c2).
+  item         Item?                        @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
+  counted_by   Account?                     @relation("StockOpnameItemCountedBy", fields: [counted_by_id], references: [id], onDelete: Restrict)
+  corrections  StockOpnameCountCorrection[]
 
   @@unique([stock_opname_id, entity_type, entity_id])
+  // NULL item_id values stay distinct, so legacy lines do not collide (S7c2).
+  @@unique([stock_opname_id, item_id])
   @@index([stock_opname_id, counted_qty])
   @@index([counted_by_id])
+  @@index([item_id])
   @@map("stock_opname_items")
+}
+
+// One correction of a counted line after the first finish (BR59). Append-only: never updated, never deleted.
+// One request writes one row per changed line; the shared reason and idempotency_key go on every row.
+// CHECKs (hand-written SQL, D13): corrected_qty differs from before_qty; both are not negative with two decimals.
+model StockOpnameCountCorrection {
+  id                   String   @id @default(uuid()) @db.Uuid
+  stock_opname_id      String   @db.Uuid
+  stock_opname_item_id String   @db.Uuid
+  before_qty           Decimal  @db.Decimal(18, 2)
+  corrected_qty        Decimal  @db.Decimal(18, 2)
+  reason               String   @db.VarChar(500)
+  // Actor snapshot: history must not change with an account rename.
+  actor_id             String
+  actor_email          String   @db.VarChar(100)
+  actor_name           String   @db.VarChar(255)
+  idempotency_key      String   @db.Uuid
+  request_hash         String   @db.VarChar(64)
+  created_at           DateTime @default(now())
+
+  stock_opname      StockOpname     @relation(fields: [stock_opname_id], references: [id], onDelete: Restrict)
+  stock_opname_item StockOpnameItem @relation(fields: [stock_opname_item_id], references: [id], onDelete: Restrict)
+  actor             Account         @relation("StockOpnameCountCorrectionActor", fields: [actor_id], references: [id], onDelete: Restrict)
+
+  @@unique([idempotency_key, stock_opname_item_id])
+  @@index([stock_opname_id, created_at, id])
+  @@index([stock_opname_item_id, created_at])
+  @@index([actor_id])
+  @@map("stock_opname_count_corrections")
 }
 
 // One approve or return of an opname. Never updated, never deleted.
@@ -4051,6 +4108,7 @@ model Item {
   stock_movements      ItemStockMovement[]
   stock_condition_documents ItemStockConditionDocument[]
   stock_transfer_items      StockTransferItem[]
+  stock_opname_items        StockOpnameItem[]
 
   @@unique([id, type])
   @@index([type, deleted_at, status, updated_at])
@@ -4205,6 +4263,8 @@ model ItemStockBalance {
 // CHECK item_stock_movements_document_group_check (condition_document_id IS NULL OR = posting_group_id) is hand-written SQL (D13).
 // stock_transfer_id (S7c1) is set by the send, receipt, return, and loss movements of an ITEM transfer.
 // CHECK item_stock_movements_transfer_document_check (not both condition_document_id and stock_transfer_id) is hand-written SQL (D13).
+// stock_opname_id (S7c2) is set by every movement of an ITEM opname post. The S7c2 migration replaces the CHECK above with
+// item_stock_movements_one_document_check (at most one of condition_document_id, stock_transfer_id, stock_opname_id), hand-written SQL (D13).
 // The idempotency columns are set together or not at all.
 model ItemStockMovement {
   id                Int            @id @default(autoincrement())
@@ -4222,6 +4282,7 @@ model ItemStockMovement {
   posting_group_id  String         @db.Uuid
   condition_document_id String?    @db.Uuid
   stock_transfer_id String?        @db.Uuid
+  stock_opname_id   String?        @db.Uuid
   idempotency_scope String?        @db.VarChar(64)
   idempotency_key   String?        @db.Uuid
   request_hash      String?        @db.VarChar(64)
@@ -4232,6 +4293,7 @@ model ItemStockMovement {
   warehouse Warehouse @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
   condition_document ItemStockConditionDocument? @relation(fields: [condition_document_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
   stock_transfer     StockTransfer?              @relation(fields: [stock_transfer_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  stock_opname       StockOpname?                @relation(fields: [stock_opname_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([posting_group_id, item_id, warehouse_id, stock_condition])
   @@unique([idempotency_scope, idempotency_key])
@@ -4241,6 +4303,7 @@ model ItemStockMovement {
   @@index([created_at])
   @@index([condition_document_id])
   @@index([stock_transfer_id])
+  @@index([stock_opname_id])
   @@map("item_stock_movements")
 }
 

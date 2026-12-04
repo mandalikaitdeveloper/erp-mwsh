@@ -9,7 +9,7 @@
 //   labels ensure                                        create the track, job, and position labels
 //   milestone create --title <t> [--description <d>]     print the milestone number (reuses one with that title)
 //   milestone close --number <n>
-//   issue create --title <t> --body-file <f> [--milestone <n>] [--labels a,b] [--assignees a,b]   print the number (reuses one with that title in the milestone, or among all issues without one)
+//   issue create --title <t> --body-file <f> [--milestone <n>] [--labels a,b] [--assignees a,b]   print the number (reuses one with that title in the milestone, or among the issues without a milestone)
 //   issue assign --number <n> --logins a,b               add assignees to an issue
 //   issue comment --number <n> --body-file <f>           add a comment to an issue
 //   issue tick --number <n> --task <T3>                  check "- [ ] T3 ..." in the body
@@ -23,13 +23,13 @@
 //
 // Every command except `help` needs the origin remote and a token. Track PRs in split mode pass
 // --base <feature branch>. Without --base, a PR targets the PR base of its head branch:
-// hotfix/* and staging → main, every other branch → staging (docs/ai-development-flow.md §2.0.1).
+// hotfix/* and staging → main, main → staging (back-merge), every other branch → staging (flow §2.0.1).
 
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 
 import { validatePrBase } from "../../../../scripts/check-protected-branch";
-import { prBase } from "../../../../scripts/base-branch";
+import { INTEGRATION_BRANCH, RELEASE_BRANCH, prBase } from "../../../../scripts/base-branch";
 
 const API = "https://api.github.com";
 
@@ -164,9 +164,12 @@ export const parseLogins = (value: string): string[] => {
     return logins;
 };
 
-/** The list path that `issue create` reads to find a duplicate title. */
+/**
+ * The list path that `issue create` reads to find a duplicate title. Without a milestone it reads
+ * only the issues without one (`milestone=none`), so a Fast or Bug issue never matches a plan issue.
+ */
 export const issueListPath = (r: string, milestone?: string): string =>
-    `/repos/${r}/issues?${milestone ? `milestone=${milestone}&` : ""}state=all&per_page=100`;
+    `/repos/${r}/issues?milestone=${milestone ?? "none"}&state=all&per_page=100`;
 
 /** The body of `POST /repos/{r}/issues`. Milestone and assignees are left out when absent. */
 export const issueCreatePayload = (input: {
@@ -203,9 +206,12 @@ export const commentIssue = async (
 };
 
 /** The usage text: the comment block at the top of the file, without later internal comments. */
-/** The base of a new PR from `head`: `base` when given, else the PR base of `head` (flow §2.0.1). */
+/**
+ * The base of a new PR from `head`: `base` when given, else the PR base of `head` (flow §2.0.1).
+ * A head of `main` is a back-merge: its default base is `staging` (flow §2.0.1 item 3).
+ */
 export const prCreateBase = (head: string, base?: string): string => {
-    const target = base ?? prBase(head);
+    const target = base ?? (head === RELEASE_BRANCH ? INTEGRATION_BRANCH : prBase(head));
     const errors = validatePrBase(head, target);
     if (errors.length > 0) throw new Error(errors.join("\n"));
     return target;

@@ -84,3 +84,5 @@ describe("WarehouseDetailHeader", () => {
         expect(screen.queryByRole("button", { name: /ubah toleransi/i })).toBeNull();
     });
 });
+
+it("shows the active opname and its link", () => { renderHeader({ ...BASE_WAREHOUSE, active_opname: { slug: "so-1", document_number: "SO-001", status: "COUNTING", stock_domain: "ITEM" } }); expect(screen.getByRole("alert").textContent).toContain("Gudang ini sedang stock opname SO-001. Posting stok ditolak sampai opname diposting atau dibatalkan."); expect(screen.getByRole("link", { name: "Lihat opname" }).getAttribute("href")).toBe("/warehouse/stock-opname/$slug"); });

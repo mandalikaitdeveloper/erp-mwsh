@@ -28,7 +28,8 @@ const UNKNOWN_TEXT = "SKU tidak dikenal.";
 
 let warehouseId = "";
 
-const jobOf = (importId: string) => ({ data: { import_id: importId, type: "FG", actor_email: IMPORT_OWNER } });
+// A non-final attempt of three: a retryable error keeps the lock (Q8, BR45). Without attempt data the job counts as one attempt.
+const jobOf = (importId: string) => ({ data: { import_id: importId, type: "FG", actor_email: IMPORT_OWNER }, attemptsMade: 0, opts: { attempts: 3 } });
 const sku = (tag: string, n: number): string => `${P}${tag}-${String(n).padStart(6, "0")}`;
 const movementCount = (importId: string) => prisma.itemStockMovement.count({ where: { posting_group_id: importId } });
 

@@ -13,15 +13,16 @@ const cutoffOf = (now: Date, days: number): Date => new Date(now.getTime() - day
 
 type Tx = Prisma.TransactionClient;
 
-// BR13, BR19, BR26, D11: an item with issuance, item stock history (balance, movement, or transfer line), a recipe,
-// or a use as component is never a retention candidate. The checks are in one fragment, so the candidate read and the
-// re-check read the same rule. BR19 / item-stock data.md → Delete strategy (S7c1): `stock_transfer_items.item_id` is a
-// Restrict key, so an item with a transfer line must be skipped, or the batch fails on that key.
+// BR13, BR19, BR26, D11: an item with issuance, item stock history (balance, movement, transfer line, or opname line), a
+// recipe, or a use as component is never a retention candidate. The checks are in one fragment, so the candidate read and
+// the re-check read the same rule. BR19 / item-stock data.md → Delete strategy (S7c1, S7c2): `stock_transfer_items.item_id`
+// and `stock_opname_items.item_id` are Restrict keys, so an item with such a line must be skipped, or the batch fails on that key.
 const UNREFERENCED = Prisma.sql`
           AND NOT EXISTS (SELECT 1 FROM item_issuances WHERE item_issuances.item_id = items.id)
           AND NOT EXISTS (SELECT 1 FROM item_stock_balances WHERE item_stock_balances.item_id = items.id)
           AND NOT EXISTS (SELECT 1 FROM item_stock_movements WHERE item_stock_movements.item_id = items.id)
           AND NOT EXISTS (SELECT 1 FROM stock_transfer_items WHERE stock_transfer_items.item_id = items.id)
+          AND NOT EXISTS (SELECT 1 FROM stock_opname_items WHERE stock_opname_items.item_id = items.id)
           AND NOT EXISTS (SELECT 1 FROM production_recipes WHERE production_recipes.item_id = items.id)
           AND NOT EXISTS (SELECT 1 FROM production_recipe_lines WHERE production_recipe_lines.component_item_id = items.id)`;
 

@@ -1,7 +1,6 @@
 # Frontend forms — form wrapper and field components
 
-Moved from `SKILL.md` to keep the skill short. The rules it applies are listed in the skill;
-this file holds the details. Rules: FF01, FF04, FU01, FU05, FT01.
+Rules: FF01, FF04, FU01, FU05, FT01.
 
 ## 2. Form wrapper and field components — `src/components/ui/form/`
 

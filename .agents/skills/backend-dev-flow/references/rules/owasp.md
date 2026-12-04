@@ -32,7 +32,7 @@ not report tenant isolation as checked; report it as n/a with S09.
 | A06 Insecure Design | T11, S10, S12–S14 | Abuse-case walk done; server-computed money, status, and actor; invariants with constraints; separation of duties |
 | A07 Authentication Failures | S15, S20, S25, FS02 | Login and refresh rate limits; equal response for an unknown account; one credential type per route group; refresh rotation and revocation |
 | A08 Software or Data Integrity Failures | S02, S13, S16, S17, J02 | Activity log on every mutation; posted records immutable; history tables append-only; inbound callbacks verified (none today). Gap: no outbox, so a job after a commit can be lost (J02) |
-| A09 Security Logging and Alerting Failures | S02, S03, S26 (logging); no rule for alerting | Activity log; no secrets in logs (`SENSITIVE_KEY`); request id; user values in metadata. Alerting on 5xx and auth failures has no rule; report what exists |
+| A09 Security Logging and Alerting Failures | S02, S03, S26 (logging); no rule for alerting | Activity log; no secrets in logs (`SENSITIVE_WORDS`); request id; user values in metadata. Alerting on 5xx and auth failures has no rule; report what exists |
 | A10 Mishandling of Exceptional Conditions | E01–E05, C03, FS06 | `AppError` subclasses; only `errorHandler` renders; no internal text to the client; no fire-and-forget of required work; no stack trace in the web app |
 
 ## OWASP API Security Top 10:2023
@@ -47,7 +47,7 @@ not report tenant isolation as checked; report it as n/a with S09.
 | API6 Unrestricted Access to Sensitive Business Flows | S15, S14, T11 | Rate limit on flows a script can abuse (login, export, integration, message send) |
 | API7 Server Side Request Forgery | S21 | No user-supplied URL today; a new one needs the allowlist and the private-address block |
 | API8 Security Misconfiguration | As A02 | As A02 |
-| API9 Improper Inventory Management | S24 | Public routes only `/health` and `modules/auth/`; every integration route in `docs/integration/openapi.v1.json`; Postman collection updated |
+| API9 Improper Inventory Management | S24 | Public routes: the S24 list; every integration route in `docs/integration/openapi.v1.json`; Postman collection updated |
 | API10 Unsafe Consumption of APIs | S23, C04 | BI exchange-rate and Google Sheets responses parsed, validated, timed out, and size-capped |
 
 ## Report block

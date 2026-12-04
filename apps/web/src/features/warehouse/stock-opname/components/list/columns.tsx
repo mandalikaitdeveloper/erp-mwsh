@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
+import { StatusPill } from "@/components/ui/status-pill";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { cn, formatQuantity, formatWib } from "@/lib/utils";
 import type {
@@ -36,13 +37,18 @@ export function getStockOpnameListColumns({
                 />
             ),
             cell: ({ row }) => (
-                <Link
-                    to="/warehouse/stock-opname/$slug"
-                    params={{ slug: row.original.slug }}
-                    className="font-mono text-sm font-bold text-primary hover:underline"
-                >
-                    {row.original.document_number}
-                </Link>
+                <div className="flex items-center gap-2">
+                    <Link
+                        to="/warehouse/stock-opname/$slug"
+                        params={{ slug: row.original.slug }}
+                        className="font-mono text-sm font-bold text-primary hover:underline"
+                    >
+                        {row.original.document_number}
+                    </Link>
+                    {row.original.stock_domain === "LEGACY" && (
+                        <StatusPill className="border-border bg-muted text-muted-foreground">Stok lama</StatusPill>
+                    )}
+                </div>
             ),
         },
         {
@@ -118,7 +124,7 @@ export function getStockOpnameListColumns({
             ),
             cell: ({ row }) => (
                 <span className="text-xs font-medium text-foreground capitalize">
-                    {formatYearMonthLabel(row.original.stock_period)}
+                    {row.original.stock_period ? formatYearMonthLabel(row.original.stock_period) : "–"}
                 </span>
             ),
         },

@@ -9242,7 +9242,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"warehouse_slug\": \"{{warehouse_slug}}\",\n  \"scheduled_on\": \"2026-11-28\",\n  \"stock_period\": \"2026-11\",\n  \"pj_account_id\": \"{{account_id}}\",\n  \"idempotency_key\": \"{{$guid}}\"\n}"
+                  "raw": "{\n  \"warehouse_slug\": \"{{warehouse_slug}}\",\n  \"scheduled_on\": \"2026-11-28\",\n  \"pj_account_id\": \"{{account_id}}\",\n  \"idempotency_key\": \"{{$guid}}\"\n}"
                 },
                 "description": "warehouse:opname:write. 201. Copies the Warehouse tolerance (BR4). S11 idempotency key."
               }
@@ -9318,7 +9318,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/stock-opname/{{stock_opname_slug}}/items?page=1&take=100&sortBy=code&sortOrder=asc",
+                  "raw": "{{base_url}}/api/app/warehouse/stock-opname/{{stock_opname_slug}}/items?page=1&take=100&sortBy=group&sortOrder=asc",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -9341,7 +9341,7 @@
                     },
                     {
                       "key": "sortBy",
-                      "value": "code"
+                      "value": "group"
                     },
                     {
                       "key": "sortOrder",
@@ -9486,6 +9486,172 @@
                 },
                 "description": "warehouse:opname:write, PJ. Parses the file, writes nothing. 1 MB, 2,000 lines. Rate limited."
               }
+            },
+            {
+              "name": "Item Options (ITEM)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/stock-opname/{{stock_opname_slug}}/item-options?search=&take=25",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "stock-opname",
+                    "{{stock_opname_slug}}",
+                    "item-options"
+                  ],
+                  "query": [
+                    {
+                      "key": "search",
+                      "value": ""
+                    },
+                    {
+                      "key": "take",
+                      "value": "25"
+                    }
+                  ]
+                },
+                "description": "S7c2: active items not on the opname; cutoff_good_qty is null while the result is hidden. warehouse:opname:write."
+              },
+              "response": []
+            },
+            {
+              "name": "Add Item (ITEM)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/stock-opname/{{stock_opname_slug}}/items",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "stock-opname",
+                    "{{stock_opname_slug}}",
+                    "items"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"item_id\": \"{{item_id}}\",\n  \"counted_qty\": 20\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "S7c2: add an active item with its count (BR13). 201 first, 200 replay. warehouse:opname:write, PJ."
+              },
+              "response": []
+            },
+            {
+              "name": "Corrections (ITEM)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/stock-opname/{{stock_opname_slug}}/corrections",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "stock-opname",
+                    "{{stock_opname_slug}}",
+                    "corrections"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"reason\": \"Hitung ulang rak A\",\n  \"items\": [\n    {\n      \"line_id\": \"{{stock_opname_line_id}}\",\n      \"counted_qty\": 10\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "S7c2: bulk correction with one reason (BR59) in COUNTED or WAITING_APPROVAL. 201 first, 200 replay. warehouse:opname:write, PJ."
+              },
+              "response": []
+            },
+            {
+              "name": "Corrections History (ITEM)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/stock-opname/{{stock_opname_slug}}/corrections?page=1&take=25",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "stock-opname",
+                    "{{stock_opname_slug}}",
+                    "corrections"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "25"
+                    }
+                  ]
+                },
+                "description": "S7c2: paged correction log; empty while the result is hidden. warehouse:opname:read."
+              },
+              "response": []
             },
             {
               "name": "Finish (Selesai hitung)",

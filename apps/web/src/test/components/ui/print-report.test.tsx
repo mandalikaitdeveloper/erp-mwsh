@@ -34,6 +34,6 @@ describe("PrintReport Component (Canonical Print Design)", () => {
         expect(screen.getByText("Dibuat Oleh:")).not.toBeNull();
         expect(screen.getByText("( PPIC )")).not.toBeNull();
         expect(screen.getByText("Disetujui Oleh:")).not.toBeNull();
-        expect(screen.getByText("( Direktur / COO )")).not.toBeNull();
+        expect(screen.getByText("( Direktur / CSCO )")).not.toBeNull();
     });
 });

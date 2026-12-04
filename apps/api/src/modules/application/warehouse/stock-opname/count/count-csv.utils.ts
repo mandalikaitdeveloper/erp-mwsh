@@ -92,6 +92,13 @@ export function parseCountCsv(buffer: Buffer): ParsedCountRow[] {
     });
 }
 
+/** An ITEM opname takes the SKU header only: the old code, name, entity_type header has no meaning there (BR62). */
+export function parseItemCountCsv(buffer: Buffer): ParsedCountRow[] {
+    const rows = parseCountCsv(buffer);
+    if (rows.some((row) => row.format !== "sku")) throw badFile(`Header harus ${COUNT_CSV_HEADERS.join(", ")}`);
+    return rows;
+}
+
 /** Validates one counted cell by its entity type (BR12). Returns the number or the reason it is refused. */
 export function parseCountedQty(entityType: "FG" | "RM", cell: string): { qty: number } | { reason: string } {
     const counted = parseCsvNumber(cell);

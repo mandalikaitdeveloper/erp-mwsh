@@ -316,7 +316,7 @@ render `RouterProvider` inside `QueryClientProvider`, and assert `router.state.l
 
 ## Browser script (after the gate)
 
-`scripts/browser_session.py` logs in and yields a page. Keep your own script, its state, and
+`.agents/skills/frontend-testing/scripts/browser_session.py` logs in and yields a page. Keep your own script, its state, and
 its screenshots under `.design-board/qa/<topic>/`, never `/tmp` (L208). Put the helper directory
 on `PYTHONPATH`:
 
@@ -338,6 +338,7 @@ with login() as (browser, page):
     shot(page, "charge-category-mobile")
 ```
 
+- Set `E2E_SHOT_DIR` to the evidence folder. Its default is `.design-board/qa/browser-evidence/`.
 - The helper fills `input[name="email"]` and `input[name="password"]` (react-hook-form registers
   by `name`), waits for the URL to leave `/login`, and prints `console` and `pageerror` events.
 - Never wait for `networkidle` (L015). On the Vite dev server it did not settle (flow trial,

@@ -6,7 +6,7 @@ import { renderItemReport } from "@/features/item/item-print";
 import type { ApiClientError } from "@/lib/api";
 import { cleanTrashResultMessage } from "@/lib/clean-trash-message";
 import {
-  componentUsedRefusal, itemHasSuppliersSkus, permanentDeleteRefusalText, trashRecipeOutcomeText,
+  componentUsedRefusal, itemHasSuppliersSkus, permanentDeleteRefusalText, trashActiveWorkText, trashRecipeOutcomeText,
 } from "../item-messages";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type {
@@ -116,7 +116,7 @@ export function useActionFgItem() {
     },
     onError: (error, { recipe }) => {
       if (recipe && trashRecipeOutcomeText(error) !== undefined) return;
-      setError({ message: "Produk belum dipindah ke Sampah. Coba lagi." });
+      setError({ message: trashActiveWorkText(error) ?? "Produk belum dipindah ke Sampah. Coba lagi." });
     },
   });
 

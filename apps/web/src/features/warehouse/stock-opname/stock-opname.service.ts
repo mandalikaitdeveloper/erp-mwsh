@@ -3,6 +3,14 @@ import type { PaginatedResponse } from "@erp/shared";
 import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 import type {
     QueryStockOpnameDTO,
+    QueryStockOpnameCorrectionDTO,
+    QueryStockOpnameItemOptionDTO,
+    RequestAddStockOpnameItemDTO,
+    RequestStockOpnameCorrectionsDTO,
+    ResponseAddStockOpnameItemDTO,
+    ResponseStockOpnameCorrectionsDTO,
+    ResponseStockOpnameCorrectionListDTO,
+    ResponseStockOpnameItemOptionDTO,
     QueryStockOpnameItemDTO,
     QueryStockOpnamePjOptionDTO,
     RequestApproveStockOpnameDTO,
@@ -37,14 +45,15 @@ export const pjOptions = (
         searchParams: { warehouse: params.warehouse, search: params.search },
     });
 
-export const create = (body: RequestCreateStockOpnameDTO): Promise<ResponseStockOpnameDTO> =>
-    apiFetch<ResponseStockOpnameDTO>(BASE, { method: "POST", json: body });
+export const create = (body: RequestCreateStockOpnameDTO, isCurrent?: () => boolean): Promise<ResponseStockOpnameDTO> =>
+    apiFetch<ResponseStockOpnameDTO>(BASE, { method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true });
 
 export const update = (
     slug: string,
     body: RequestUpdateStockOpnameDTO,
+    isCurrent?: () => boolean,
 ): Promise<ResponseStockOpnameDTO> =>
-    apiFetch<ResponseStockOpnameDTO>(`${BASE}/${encodeURIComponent(slug)}`, { method: "PUT", json: body });
+    apiFetch<ResponseStockOpnameDTO>(`${BASE}/${encodeURIComponent(slug)}`, { method: "PUT", json: body, isCurrent, throwOnUnknownOutcome: true });
 
 export const detail = (slug: string): Promise<ResponseStockOpnameDTO> =>
     apiFetch<ResponseStockOpnameDTO>(`${BASE}/${encodeURIComponent(slug)}`);
@@ -67,10 +76,12 @@ export const start = (slug: string): Promise<ResponseStockOpnameDTO> =>
 export const saveCounts = (
     slug: string,
     body: RequestSaveStockOpnameCountsDTO,
+    isCurrent?: () => boolean,
 ): Promise<ResponseStockOpnameDTO> =>
     apiFetch<ResponseStockOpnameDTO>(`${BASE}/${encodeURIComponent(slug)}/counts`, {
         method: "PUT",
         json: body,
+        ...(isCurrent ? { isCurrent, throwOnUnknownOutcome: true } : {}),
     });
 
 export const downloadTemplate = (slug: string): Promise<Blob> =>
@@ -138,3 +149,15 @@ export const updateTolerance = (
         method: "PUT",
         json: body,
     });
+
+export const itemOptions = (slug: string, params: Partial<QueryStockOpnameItemOptionDTO> = {}): Promise<ResponseStockOpnameItemOptionDTO[]> =>
+    apiFetch(`${BASE}/${encodeURIComponent(slug)}/item-options`, { searchParams: params });
+
+export const corrections = (slug: string, params: Partial<QueryStockOpnameCorrectionDTO> = {}): Promise<ResponseStockOpnameCorrectionListDTO> =>
+    apiFetch(`${BASE}/${encodeURIComponent(slug)}/corrections`, { searchParams: params });
+
+export const addItem = (slug: string, body: RequestAddStockOpnameItemDTO, isCurrent?: () => boolean): Promise<ResponseAddStockOpnameItemDTO> =>
+    apiFetch(`${BASE}/${encodeURIComponent(slug)}/items`, { method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true });
+
+export const correctCounts = (slug: string, body: RequestStockOpnameCorrectionsDTO, isCurrent?: () => boolean): Promise<ResponseStockOpnameCorrectionsDTO> =>
+    apiFetch(`${BASE}/${encodeURIComponent(slug)}/corrections`, { method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true });

@@ -94,7 +94,7 @@ export function buildForecastResponse(
 ): ResponseForecastDTO {
     // Live on read, never stored (BR25): the engines and the write paths keep base and final without it.
     const addition = safetyAddition.outlet + safetyAddition.warehouse;
-    const grossByMonth = monthsWindow.map((m, index) => {
+    const grossByMonth = monthsWindow.map((m) => {
         const f = fgForecasts.find(
             (x) => x.month === m.month && x.year === m.year,
         );

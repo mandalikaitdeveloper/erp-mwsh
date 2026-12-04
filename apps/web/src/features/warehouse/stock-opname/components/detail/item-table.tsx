@@ -32,6 +32,8 @@ interface Props {
     isLoading: boolean;
     isError: boolean;
     onRetry: () => void;
+    isItem: boolean;
+    showInitialCount: boolean;
     showEntityType: boolean;
     showResults: boolean;
     canEditCount: boolean;
@@ -53,6 +55,10 @@ interface Props {
     onDownloadTemplate: () => void;
     isDownloadingTemplate: boolean;
     onOpenUpload: () => void;
+    onOpenAdd?: () => void;
+    returnedRound?: boolean;
+    correctionMode?: boolean;
+    countReadOnly?: boolean;
 }
 
 export function StockOpnameItemTable({
@@ -66,6 +72,8 @@ export function StockOpnameItemTable({
     isLoading,
     isError,
     onRetry,
+    isItem,
+    showInitialCount,
     showEntityType,
     showResults,
     canEditCount,
@@ -87,32 +95,40 @@ export function StockOpnameItemTable({
     onDownloadTemplate,
     isDownloadingTemplate,
     onOpenUpload,
+    onOpenAdd,
+    returnedRound,
+    correctionMode,
+    countReadOnly,
 }: Props) {
     const dirtyCount = Object.keys(drafts).length;
 
     const columns = useMemo(
         () =>
             getStockOpnameItemColumns({
+                isItem,
+                showInitialCount,
                 showEntityType,
                 showResults,
                 sortBy,
                 sortOrder,
                 onSort,
             }),
-        [showEntityType, showResults, sortBy, sortOrder, onSort],
+        [isItem, showInitialCount, showEntityType, showResults, sortBy, sortOrder, onSort],
     );
 
     const countContextValue = useMemo(
         () => ({
             canEditCount,
+            readOnly: countReadOnly,
             drafts,
             rowErrors,
             onCountChange,
         }),
-        [canEditCount, drafts, rowErrors, onCountChange],
+        [canEditCount, countReadOnly, drafts, rowErrors, onCountChange],
     );
 
     const hitPageCap = loadedPages >= STOCK_OPNAME_ITEMS_MAX_PAGES && items.length < total;
+    const searchLabel = isItem ? "Cari SKU atau nama" : "Cari kode atau nama";
 
     return (
         <Card className="rounded-md border-border shadow-none">
@@ -124,8 +140,8 @@ export function StockOpnameItemTable({
                                 <Search className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                             </InputGroupAddon>
                             <InputGroupInput
-                                aria-label="Cari kode atau nama"
-                                placeholder="Cari kode atau nama"
+                                aria-label={searchLabel}
+                                placeholder={searchLabel}
                                 value={search}
                                 onChange={(e) => onSearchChange(e.target.value)}
                                 className="h-9 text-xs font-medium"
@@ -158,6 +174,7 @@ export function StockOpnameItemTable({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                        {onOpenAdd && <Button type="button" variant="outline" size="sm" onClick={onOpenAdd}>Tambah barang</Button>}
                         <Can perm={PERMISSIONS.warehouse.opnameWrite}>
                             {canDownloadTemplate && (
                                 <Button
@@ -178,7 +195,7 @@ export function StockOpnameItemTable({
                             )}
                         </Can>
                         <Can perm={PERMISSIONS.warehouse.opnameWrite}>
-                            {canEditCount && (
+                            {canEditCount && !correctionMode && (
                                 <>
                                     <Button
                                         type="button"
@@ -190,7 +207,7 @@ export function StockOpnameItemTable({
                                         <Upload className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
                                         Upload CSV
                                     </Button>
-                                    <Button
+                                    {!returnedRound && <Button
                                         type="button"
                                         variant="success"
                                         size="sm"
@@ -208,7 +225,7 @@ export function StockOpnameItemTable({
                                             : dirtyCount > 0
                                               ? `Simpan hitungan (${dirtyCount})`
                                               : "Simpan hitungan"}
-                                    </Button>
+                                    </Button>}
                                 </>
                             )}
                         </Can>
@@ -234,7 +251,7 @@ export function StockOpnameItemTable({
                     <p className="py-10 text-center text-sm font-medium text-muted-foreground">
                         {search || outsideOnly || uncountedOnly
                             ? "Tidak ada item yang cocok dengan filter."
-                            : "Belum ada item pada stock opname ini."}
+                            : isItem ? "Belum ada barang di opname ini." : "Belum ada item pada stock opname ini."}
                     </p>
                 ) : (
                     <div className="flex flex-col gap-3">

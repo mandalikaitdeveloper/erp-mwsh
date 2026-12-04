@@ -153,3 +153,140 @@ changes nothing (ledger rule). The PJ or the approver then cancels and plans a r
 
 Rollout note: before the deploy that removes the import queues, the stock import queues must be
 empty. A job left in `FG_STOCK_IMPORT` or `RM_STOCK_IMPORT` finds no worker.
+
+## S7c2: item opname flow (implemented)
+
+Plan: [2026-12-04-item-stock-s7c2](../../../plans/2026-12-04-item-stock-s7c2.md) (approved 2026-12-04, start bundle, mode 1; implemented on `feature/item-stock-s7c2`, tracks merged at `b11b5be3f`).
+
+Status of every item in this section: implemented. The opname status graph is the same for both domains. The guards and the side effects differ by `stock_domain`. The API routes are in [api.md](api.md#s7c2-item-opname-delta-implemented).
+
+### Branch rule by `stock_domain`
+
+The header decides the branch. No request chooses it (BR49). A LEGACY opname keeps its paths (A30).
+
+| Step | LEGACY | ITEM |
+|---|---|---|
+| Create | Not possible. No new LEGACY opname is created | Creates a plan without a period |
+| Edit plan | 409 `STOCK_OPNAME_DOMAIN_INVALID` | Edits the PJ and the scheduled date |
+| Start | Unchanged: monthly snapshot from the ledger of the count month | Item snapshot at the cutoff (below) |
+| Count entry | Unchanged | Blind first round. Corrections in a returned round |
+| Add item | Not possible | Allowed in the count statuses (below) |
+| Finish | Unchanged | Also sets `initial_counted_qty` where it is null |
+| Post | Unchanged: monthly GOOD entries and open periods | Opname-only item ledger entry point (below) |
+| Approve | Approver who is not the PJ | Approver, the PJ included when the PJ holds the approve key |
+| Return | Approver who is not the PJ | Same. The PJ may not return an opname in any domain (BR60) |
+| Cancel | Unchanged | Unchanged. No balance changes |
+
+### Status flow of an ITEM opname
+
+| Transition | Who | Guard | Side effects |
+|---|---|---|---|
+| create → `PLANNED` | `warehouse:opname:write`, scope | Warehouse `STANDARD`, not deleted (BR1). PJ valid (BR2). No period | Number `SO-YYYYMM-NNNNN`. Tolerance copied (BR4). Activity log |
+| `PLANNED` → `COUNTING` (start) | The PJ | Scheduled date reached in Asia/Jakarta (BR7). No other active opname at the Warehouse (BR6) | Cutoff `started_at` set in the same transaction. Snapshot (below). `count_round` 1. `count_month` stays null. The freeze starts. Activity log |
+| `COUNTING` round 1 (count save) | The PJ | Status `COUNTING` | Counts are blind. A save changes no history. Activity log |
+| `COUNTING` → `COUNTED` or `WAITING_APPROVAL` (finish) | The PJ | Every line has a count (BR13) | `initial_counted_qty` set where null. Status from the tolerance (BR17): `COUNTED` when every line is within it, else `WAITING_APPROVAL`. `finished_at` set. Activity log |
+| `COUNTED` or `WAITING_APPROVAL` (correction) | The PJ with write | Status is one of these two. Reason required (BR59) | Correction rows written. Tolerance and status recalculated in one transaction. Activity log |
+| `WAITING_APPROVAL` → `COUNTING` (return) | Approver, not the PJ | Note required (BR19) | `StockOpnameDecision` `RETURN`. `count_round` plus 1. The freeze stays. Activity log |
+| `COUNTING` round 2 (count save) | The PJ | Status `COUNTING`, `count_round` greater than 1 | A changed line that has an initial count needs a reason. Correction rows are written. Status stays `COUNTING` until the next finish |
+| `COUNTED` → `POSTED` (post) | The PJ with write | Status `COUNTED` | Posting (below). Activity log |
+| `WAITING_APPROVAL` → `POSTED` (approve) | Holder of the approve key. The PJ may approve | Status `WAITING_APPROVAL`. Approve key re-read in the transaction | `StockOpnameDecision` `APPROVE`. Posting (below). Activity log |
+| Active → `CANCELLED` (cancel) | The PJ with write, or the approve key with scope | Reason required (BR23) | The freeze ends. No balance changes. Activity log |
+
+A wrong status answers 409 `STOCK_OPNAME_STATUS_CONFLICT`. A correction changes the status only in `COUNTED` and `WAITING_APPROVAL`. In `COUNTING`, the next finish sets the status.
+
+### Cutoff and snapshot (BR13, BR58)
+
+Inside the start transaction, after the Warehouse lock (see Lock order):
+
+1. Select every active item of the Warehouse type: FG for `FINISH_GOODS`, RM for `RAW_MATERIAL`.
+2. Add every other active item that has a nonzero balance in any condition at the Warehouse.
+3. Set each line's `system_qty` to the GOOD on-hand balance at the Warehouse. Include reserved quantity. Use 0 when no GOOD row exists.
+4. Set `started_at` to the cutoff time, in the same transaction.
+
+The balance is read from the item stock balance table. ITEM uses no month key, so no month rows are read.
+
+The Warehouse stays frozen from start until post or cancel. The item ledger refuses every entry that changes `qty` or raises `reserved_qty` at this Warehouse. So the GOOD on-hand balance at any later time equals the cutoff value. The add-item rule depends on this fact.
+
+### Add item
+
+1. Lock the opname row (`FOR UPDATE`). Check the status and the PJ.
+2. Check that the item is active and not in the trash. Otherwise answer 400 `STOCK_OPNAME_ITEM_INVALID`.
+3. Check that the item is not already a line. Otherwise answer 409 `STOCK_OPNAME_ITEM_EXISTS`.
+4. Read the GOOD on-hand balance at the Warehouse. Use 0 when no row exists. It equals the cutoff value (above).
+5. Insert the line. Set `initial_counted_qty` to the count when `finished_at` is set. Otherwise leave it null until the first finish.
+6. In `COUNTED` or `WAITING_APPROVAL`, recalculate the tolerance and the status in the same transaction.
+7. Write the activity log and the replay key of the add.
+
+While the result is hidden, the response masks the system quantity and the tolerance fields.
+
+### Corrections (BR59)
+
+- In `COUNTED` or `WAITING_APPROVAL`, the PJ sends the bulk correction request. The server reads each line's current count as the before value. A line without a change answers 422 for that line. The request is all or nothing.
+- The server writes one correction row for each changed line. It sets the new count and recalculates the tolerance and the status in one transaction.
+- In a returned round, the count save carries the reason. A changed line that has an initial count writes a correction row. A line without an initial count changes without history.
+- A correction never changes `initial_counted_qty`.
+- After approval or posting, no correction runs (BR59).
+
+### Posting and approval of an ITEM opname (BR20, BR21)
+
+```mermaid
+sequenceDiagram
+    actor U as PJ or approver
+    participant A as apps/api
+    participant L as lib/item-stock-ledger
+    U->>A: Posting or Approve (confirm)
+    A->>A: lock opname FOR UPDATE, check status, actor, and key
+    A->>L: lock Warehouse FOR SHARE
+    A->>L: lock item rows, then balance rows, in sorted order
+    A->>L: opname-only entry point (one entry per line with a difference)
+    A->>A: status POSTED, posting_group_id, decision APPROVE when approved
+    A->>A: logActivity in the same transaction
+    A-->>U: 200 detail
+```
+
+1. One GOOD entry for each line whose `counted_qty` differs from `system_qty`. The delta is `counted_qty` minus `system_qty`. The reason is `Stock Opname <document_number>`.
+2. The entry point checks that this opname is the active opname of the Warehouse, under the Warehouse lock. Another opname or no opname refuses the posting.
+3. The entry point may leave GOOD on hand below GOOD reserved. This is the only writer that may do so (ADR 0025). Every movement stores `stock_opname_id`.
+4. No month row opens. ITEM has no period.
+5. The status becomes `POSTED` in the same transaction. The freeze ends at the commit (BR22).
+6. A posting that leaves a reservation above on hand holds the unsent transfers on that key (BR61). The transfer docs own the hold rule.
+
+A line with no difference writes no movement. An opname with no difference still ends `POSTED`.
+
+Post is for the PJ from `COUNTED`. Approve is for an approve holder from `WAITING_APPROVAL`. The PJ may approve an ITEM opname only when the PJ holds the approve key. The check reads the key from the database inside the transaction.
+
+### Freeze (BR8, BR30)
+
+| Writer | Check | Result |
+|---|---|---|
+| Item ledger, every writer (transfer, adjust, reject, and others) | After the Warehouse `FOR SHARE` lock, reads any active opname at the Warehouse, of either domain | 409 `STOCK_WAREHOUSE_FROZEN` for an entry that changes `qty` or raises `reserved_qty`. A release-only reservation entry passes (BR57 exceptions) |
+| Legacy writers (`postStockEntries` and the receipt reversal) | `assertWarehouseNotFrozen` (`apps/api/src/lib/stock-ledger.ts:187`) reads any active opname, with no domain filter | An ITEM opname freezes the legacy writers too (BR30, limited S7c2 exception) |
+| The own opname posting | Passes its own opname id to the entry point | Passes. Another active opname still refuses |
+
+The item ledger has no freeze check today. The check is new in S7c2.
+
+### Lock order (ITEM)
+
+1. The opname row `FOR UPDATE`.
+2. The Warehouse row: `FOR NO KEY UPDATE` at start. `FOR SHARE` at post, approve, and every other stock writer.
+3. Item rows, then balance rows, in sorted order.
+
+Add item and corrections take the first lock only, plus the item row for an add. Neither writes a balance.
+
+As built (be r1 review fix `119776ba7`): a correction, and a returned-round count save with a key, take a transaction advisory lock on the idempotency key right after the opname row lock (`lockCorrectionKey`). It serializes one key across opnames, so a replay with another payload answers 409 `IDEMPOTENCY_CONFLICT` (S11).
+
+### Guards around ITEM opnames
+
+| Action | Guard | Result |
+|---|---|---|
+| Warehouse type change | An active opname of either domain exists at the Warehouse | Refused. Code `WAREHOUSE_STOCK_OPNAME_ACTIVE` (ARC decision 2) |
+| Warehouse Clean Trash | Any opname reference (either domain) | Precheck refuses the Warehouse with 409 `WAREHOUSE_REFERENCED`. A reference never reaches the database as an unhandled foreign key error |
+| Warehouse delete or `stock_role` change | Any active opname | Refused, as today (security review L5) |
+
+The item trash and item cleanup guards are in the item docs.
+
+### ARC decisions on the draft open points (2026-12-04, ARC)
+
+1. The cross-type snapshot lists active items only. A trashed item is not listed (README AC15, item E).
+2. A Warehouse type change answers 409 `WAREHOUSE_STOCK_OPNAME_ACTIVE` while ANY opname is active at the Warehouse, in either domain. This matches the role branch (`warehouse.service.ts:107-115`) and the Warehouse-wide freeze.
+3. The plan names the ledger entry point that writes `stock_opname_id` on a movement.

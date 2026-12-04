@@ -95,6 +95,27 @@ test("registry has only category-scoped PO lifecycle permissions", () => {
   }
 });
 
+// BR63: S7c adds no permission key. A new opname or transfer key must fail this test.
+test("registry holds exactly the known warehouse opname and transfer permission keys (BR63)", () => {
+  const keys = getAllPermissionKeys();
+  expect(keys.filter((key) => key.startsWith("warehouse:opname:")).sort()).toEqual([
+    "warehouse:opname:approve",
+    "warehouse:opname:read",
+    "warehouse:opname:tolerance",
+    "warehouse:opname:write",
+  ]);
+  expect(keys.filter((key) => key.startsWith("warehouse:transfer:")).sort()).toEqual([
+    "warehouse:transfer:approve-loss",
+    "warehouse:transfer:approve-receive",
+    "warehouse:transfer:approve-send",
+    "warehouse:transfer:prepare",
+    "warehouse:transfer:read",
+    "warehouse:transfer:receive",
+    "warehouse:transfer:send",
+    "warehouse:transfer:write",
+  ]);
+});
+
 test("PERMISSIONS exposes every forecast permission leaf", () => {
   expect(PERMISSIONS.forecast.read).toBe("forecast:read");
   expect(PERMISSIONS.forecast.run).toBe("forecast:run");

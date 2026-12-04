@@ -8,10 +8,11 @@ import type {
     ResponseStockOpnameItemDTO,
 } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 
-export type CountDraftMap = Record<string, { raw: string; entity_type: "FG" | "RM" }>;
+export type CountDraftMap = Record<string, { raw: string; entity_type: "FG" | "RM"; itemLine?: boolean; previouslyCounted?: boolean }>;
 
 export interface StockOpnameCountContextValue {
     canEditCount: boolean;
+    readOnly?: boolean;
     drafts: CountDraftMap;
     rowErrors: Record<string, string>;
     onCountChange: (row: ResponseStockOpnameItemDTO, raw: string) => void;
@@ -25,6 +26,8 @@ export const StockOpnameCountContext = createContext<StockOpnameCountContextValu
 });
 
 interface ItemColumnOptions {
+    isItem: boolean;
+    showInitialCount: boolean;
     showEntityType: boolean;
     showResults: boolean;
     sortBy: QueryStockOpnameItemDTO["sortBy"];
@@ -57,7 +60,7 @@ function formatDiffPct(value: number | null): string {
 }
 
 function StockOpnameCountCell({ row }: CellContext<ResponseStockOpnameItemDTO, unknown>) {
-    const { canEditCount, drafts, rowErrors, onCountChange } = useContext(StockOpnameCountContext);
+    const { canEditCount, readOnly, drafts, rowErrors, onCountChange } = useContext(StockOpnameCountContext);
     const item = row.original;
     const draft = drafts[item.id];
     const rowError = rowErrors[item.id];
@@ -65,7 +68,7 @@ function StockOpnameCountCell({ row }: CellContext<ResponseStockOpnameItemDTO, u
     if (!canEditCount) {
         return (
             <div className="text-right font-mono text-sm tabular-nums text-foreground">
-                {formatItemQty(item.counted_qty, item.entity_type)}
+                {formatItemQty(item.counted_qty, item.entity_type ?? item.item_type ?? "RM")}
             </div>
         );
     }
@@ -86,7 +89,8 @@ function StockOpnameCountCell({ row }: CellContext<ResponseStockOpnameItemDTO, u
                     </span>
                 )}
                 <Input
-                    aria-label={`Hitungan ${item.code}`}
+                    disabled={readOnly}
+                    aria-label={`Hitungan ${item.sku ?? item.code}`}
                     inputMode="decimal"
                     value={value}
                     onChange={(e) => onCountChange(item, e.target.value)}
@@ -108,6 +112,8 @@ function StockOpnameCountCell({ row }: CellContext<ResponseStockOpnameItemDTO, u
 }
 
 export function getStockOpnameItemColumns({
+    isItem,
+    showInitialCount,
     showEntityType,
     showResults,
     sortBy,
@@ -116,20 +122,20 @@ export function getStockOpnameItemColumns({
 }: ItemColumnOptions): ColumnDef<ResponseStockOpnameItemDTO>[] {
     const columns: ColumnDef<ResponseStockOpnameItemDTO>[] = [
         {
-            accessorKey: "code",
+            accessorKey: isItem ? "sku" : "code",
             enableHiding: false,
-            meta: { label: "Kode" },
+            meta: { label: isItem ? "SKU" : "Kode" },
             header: () => (
                 <SortableHeader
-                    label="Kode"
-                    sortKey="code"
+                    label={isItem ? "SKU" : "Kode"}
+                    sortKey={isItem ? "sku" : "code"}
                     activeSortBy={sortBy}
                     activeSortOrder={sortOrder}
                     onSort={(key) => onSort(key as QueryStockOpnameItemDTO["sortBy"])}
                 />
             ),
             cell: ({ row }) => (
-                <span className="font-mono text-sm font-bold text-foreground">{row.original.code}</span>
+                <span className="font-mono text-sm font-bold text-foreground">{isItem ? row.original.sku : row.original.code}</span>
             ),
         },
         {
@@ -153,18 +159,18 @@ export function getStockOpnameItemColumns({
     if (showEntityType) {
         columns.push({
             accessorKey: "entity_type",
-            header: "Tipe",
-            meta: { label: "Tipe" },
+            header: isItem ? "Jenis" : "Tipe",
+            meta: { label: isItem ? "Jenis" : "Tipe" },
             cell: ({ row }) => (
                 <span
                     className={cn(
                         "inline-flex items-center rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest",
-                        row.original.entity_type === "FG"
+                        (row.original.entity_type ?? row.original.item_type) === "FG"
                             ? "border-primary/20 bg-primary/10 text-primary"
                             : "border-info/25 bg-info/10 text-info",
                     )}
                 >
-                    {row.original.entity_type}
+                    {row.original.entity_type ?? row.original.item_type}
                 </span>
             ),
         });
@@ -185,7 +191,7 @@ export function getStockOpnameItemColumns({
                 header: () => <div className="text-right">Saldo sistem</div>,
                 cell: ({ row }) => (
                     <div className="text-right font-mono text-sm tabular-nums text-foreground">
-                        {formatItemQty(row.original.system_qty, row.original.entity_type)}
+                        {formatItemQty(row.original.system_qty, row.original.entity_type ?? row.original.item_type ?? "RM")}
                     </div>
                 ),
             },
@@ -206,7 +212,7 @@ export function getStockOpnameItemColumns({
                                       : "text-foreground",
                             )}
                         >
-                            {formatSignedDiff(diff, row.original.entity_type)}
+                            {formatSignedDiff(diff, row.original.entity_type ?? row.original.item_type ?? "RM")}
                         </div>
                     );
                 },
@@ -255,5 +261,20 @@ export function getStockOpnameItemColumns({
         );
     }
 
+    if (isItem && showResults && showInitialCount) {
+        columns.push({
+            accessorKey: "initial_counted_qty",
+            meta: { label: "Hitungan awal" },
+            header: () => <div className="text-right">Hitungan awal</div>,
+            cell: ({ row }) => (
+                <div className="text-right tabular-nums">
+                    {formatItemQty(
+                        row.original.initial_counted_qty !== row.original.counted_qty ? row.original.initial_counted_qty ?? null : null,
+                        row.original.item_type ?? "RM",
+                    )}
+                </div>
+            ),
+        });
+    }
     return columns;
 }

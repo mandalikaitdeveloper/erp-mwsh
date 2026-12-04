@@ -38,13 +38,8 @@ Rules for scheduled work:
 
 ## Retention job (soft-delete tables, D11)
 
-Every NEW soft-delete table has a retention job (user decision 2026-10-20). No table has one yet;
-the existing soft-delete tables are backlog (`backend-database` → `references/soft-delete.md` → Gap).
-
-| Step | Service function | Rows |
-|---|---|---|
-| Archive | `archiveTrashed<X>(now)` | `deleted_at` older than 90 days, no FK reference → `<table>_archive`, one transaction |
-| Purge | `purge<X>Archive(now)` | `<table>_archive.archived_at` older than 365 days → hard delete |
+Rule, limits, and backlog tables: D11 (`backend-dev-flow/references/rules/data.md`). The service
+functions are `archiveTrashed<X>(now)` and `purge<X>Archive(now)`.
 
 The SQL lives in the owning feature's service (`soft-delete.md` §6). The processor only loops
 over batches and logs. A retention job belongs to one feature, so its queue and worker files live
@@ -86,13 +81,13 @@ export async function bootstrapSupplierRetention(): Promise<void> {
 
 Rules:
 - One queue per module in `QUEUES` (`<module>-retention`, J07), registered with `registerQueue` and a
-  bootstrap call in `src/worker.ts`, as `QUEUES.FX_RATE` is (`src/worker.ts:55-56`).
+  bootstrap call in `src/worker.ts`, as `QUEUES.FX_RATE` is (`registerQueue` and `bootstrapExchangeRate`).
 - Run at night, outside working hours. Each batch is its own transaction, so a run never holds a
   long lock.
 - Idempotent: a repeated tick finds no old rows and moves nothing (J03).
 - A batch that fails on a `Restrict` FK rolls back alone. Let the job fail and retry on the next tick.
 - Write the activity log entry as `system@system.local` with action `CLEAN`
-  (`src/queues/activity-log.processor.ts:27-31`).
+  (`runRetention` in `src/queues/activity-log.processor.ts`).
 - Test the service functions against the test database (`soft-delete.md` §5). The processor test
   passes a fake job `{ name: "retention" }`.
 

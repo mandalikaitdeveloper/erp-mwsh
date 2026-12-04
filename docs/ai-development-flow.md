@@ -54,8 +54,8 @@ Team: solo | team; positions SA, ARC, BE, FE, QA; QA report docs/qa/<date>-<topi
    report (`docs/qa/`). It can also add review records (`docs/reviews/`) or ledger rows. Any
    other change runs the gate again.
    Never run the same full gate twice on one commit.
-9. **Parallel only with disjoint ownership.** When a frontend track exists, parallel work starts
-   only after the contract lock (§6).
+9. **Parallel only with disjoint ownership.** On Standard and Full with a frontend track, parallel
+   work starts only after the contract lock (§6). A two-track plan mini starts after the Plan stop.
 10. **One position, one output** (team mode, `docs/team.md`). Each position self-reviews its
     output, hands it off, and stops (§5 → Position boundary). QA reviews all work last.
 
@@ -100,7 +100,15 @@ Detection rules:
    change (§2.0.2) or a normal job into `staging`.
 6. Check: `branch-finish` §1 runs `bun scripts/check-protected-branch.ts --branch <name> --base <pr-base>`.
    It refuses `main` and `staging`, a branch without a prefix from this table, a name that is
-   not kebab-case, and a wrong PR base (§2.0.1). The repo uses no Git hooks (§8.2).
+   not kebab-case, and a wrong PR base (§2.0.1). Use 2–4 lowercase words, with no personal names
+   or dates. The repo uses no Git hooks (§8.2).
+   The commit type follows the job:
+   - `feature` → `feat`.
+   - `bugfix`, and `hotfix` for a production bug → `fix`.
+   - `hotfix` for an urgent change (§2.0.2) → the type of its own job.
+   - `refactor` → `refactor` or `perf`.
+   - `chore` → `build`, `ci`, or `chore`.
+   - `docs` → `docs`.
 7. A `chore` job that touches `.claude/`, `.gemini/`, `scripts/`, or `.github/workflows/` gets a
    reviewer from another model family, as a `docs` job does. These files enforce the workflow.
 
@@ -125,8 +133,12 @@ Two long-lived branches exist. They change only through a pull request.
    2. Open the PR of that branch into `staging`.
    Without this step, the next back-merge removes the work from `staging`.
 5. `bun scripts/base-branch.ts` prints the PR base of the current branch (`origin/staging` or
-   `origin/main`). Use it as the diff base: `git merge-base "$(bun scripts/base-branch.ts)" HEAD`.
-   The repo scripts use it as their default base.
+   `origin/main`). The repo scripts use it as their default base. Without `origin/staging`,
+   the default mode prints `origin/main`.
+   For a diff base, use the strict form: `base=$(bun scripts/base-branch.ts --fetch --require) &&
+   git merge-base "$base" HEAD`. `--fetch` fetches `main` and the PR base with an explicit refspec.
+   `--require` prints the full ref (`refs/remotes/origin/<base>`). A failed fetch or a missing ref
+   exits 1. `verify-greps.ts` exits 2 and `backend-verify.ts` exits 1 on a missing base (L434).
 6. Team policy (`docs/team.md`) comes from the PR base of the job branch: `origin/staging`, or
    `origin/main` for `hotfix/*`. The released state comes from `origin/main`. A change to
    `docs/team.md` takes effect when its PR merges into the base.
@@ -145,12 +157,14 @@ An urgent change is a feature, refactor, or bugfix that must reach production be
 2. Write the line `Urgent: <reason> (user, <date>)` in the plan and in the PR body.
 3. Use the `hotfix/` prefix and start the branch from `main`. Keep the entry skill, tier, and
    gates of the change's own job type (§2.0 table).
-4. The branch holds no `staging`-only work. First run `git fetch origin main staging` and
-   `git rev-parse --verify origin/main && git rev-parse --verify origin/staging`; both must
-   exit 0. Then run `set -o pipefail` (bash and zsh), so a failed git query fails the check.
+4. The branch holds no `staging`-only work. First run `git fetch origin
+   +refs/heads/main:refs/remotes/origin/main +refs/heads/staging:refs/remotes/origin/staging`.
+   It must exit 0. Then run `git rev-parse --verify refs/remotes/origin/main && git rev-parse
+   --verify refs/remotes/origin/staging`; it must exit 0. Then run `set -o pipefail` (bash and zsh),
+   so a failed git query fails the check.
    Both checks print `0` and exit 0:
-   - same commits: `comm -12 <(git rev-list origin/main..origin/staging | sort) <(git rev-list origin/main..HEAD | sort) | wc -l`
-   - same patches (a cherry-pick): `git cherry HEAD origin/staging origin/main | awk '/^-/{n++} END{print n+0}'`
+   - same commits: `comm -12 <(git rev-list refs/remotes/origin/main..refs/remotes/origin/staging | sort) <(git rev-list refs/remotes/origin/main..HEAD | sort) | wc -l`
+   - same patches (a cherry-pick): `git cherry HEAD refs/remotes/origin/staging refs/remotes/origin/main | awk '/^-/{n++} END{print n+0}'`
 5. Work that started from `staging` moves its own commits onto `main` first. `<old base>` is the
    parent of the first commit of the change. Check that `git log --oneline <old base>..HEAD`
    lists only commits of the change. Then run `git rebase --onto origin/main <old base>`, rerun
@@ -169,7 +183,7 @@ two tiers, choose the higher one and say why.
 |---|---|---|---|---|---|
 | **Fast** | Small, reversible change in one module or feature folder, with none of the triggers in `AGENTS.md` → Fast path | The `## Design` section of the plan mini, at most 10 lines, with its `Coverage:` line | Plan mini (`templates/plan-mini.md`): brief, design, 1–3 tasks | None | Fast security check when production source changes (§2.1); `backend-verify` / `frontend-verify`; the job's reviewer (§2.0) |
 | **Standard** | One track (backend only or frontend only) and one module. Allowed triggers: Prisma migration, new endpoint, new route, form, or action, new permission key, a transaction or data-integrity change inside the module | `feature-discovery` to Ready, then the delta in the touched files of `docs/modules/<module>/` | Full plan (`templates/plan.md`) | One combined DESIGN+PLAN review | Security review of the track, one whole-branch CODE review (cap 2), then verify |
-| **Full** | Both tracks, a new module, a new or changed `@erp/shared` contract used by both apps, cross-module behavior, a destructive data operation, an unclear business rule, a breaking contract change, or an open decision from `AGENTS.md` | `feature-discovery` to Ready, then the complete `docs/modules/<module>/` | Full plan | DESIGN review, then PLAN review | Contract lock, then security and code review per track, then verify |
+| **Full** | Both tracks, a new module, a new or changed `@erp/shared` contract used by both apps, cross-module behavior, a destructive data operation, an unclear business rule, a breaking contract change, or an open decision from `AGENTS.md` | `feature-discovery` to Ready, then the complete `docs/modules/<module>/` | Full plan | DESIGN review, then PLAN review | Contract lock when the plan has a frontend track and contract tasks (§3 phase 4), then security and code review per track, then verify |
 | **Bug** | Unexpected behavior | The bug report in the plan mini: symptom, repro, expected result with its source (the user confirms it when no doc or test states it), root cause, fix | Plan mini with the failing test as T1 | None | Security and code review (`bug-fix` §7); escalate to Standard or Full when the fix hits their triggers |
 
 A plan mini with a fourth task escalates the tier (§2.0 rule 4). In solo mode a second track
@@ -183,9 +197,10 @@ above it. "Full execution" is an execution mode (§5), not a tier.
 
 ### 2.1 Fast tier finish
 
-A Fast change has a plan mini and no ledger table. Commit it on the branch of its job type
+A Fast change has a plan mini; its `## Ledger` holds the self-review rows. Commit it on the branch of its job type
 (§2.0). The verify output goes in the plan mini's `## Record` and the PR. `branch-finish` skips
-its ledger and gate checks, unless the job has a reviewer (§2.0).
+the checks that `branch-finish` §1 lists as Fast exceptions. A Fast job with a reviewer still needs an `APPROVED`
+review record that holds for HEAD (`branch-finish` §1).
 
 A Fast change that edits production source under `apps/api/src/` or `apps/web/src/` still needs
 the security evidence file that CI checks (§7, `bun run check:security`). The **Fast security
@@ -218,7 +233,7 @@ stay in `docs/superpowers/` as read-only history.
 | 1 | Design (every tier, depth per §2) | Standard, Full: `feature-design` + `module-documentation`. Fast, Bug: `feature-plan` → plan mini (`bug-fix` §2–§4 first for Bug) | Standard, Full: `docs/modules/<module>/`; with screens, `ui.md` first, then `api.md`, `data.md`, `flow.md`. Fast, Bug: the plan mini's `## Design` | Design written; doc review done (Standard, Full) |
 | 2 | Plan (every tier) | `feature-plan` | `docs/plans/YYYY-MM-DD-<topic>.md` (plan mini for Fast and Bug) | Standard, Full: the user approves the start bundle (§5). Fast, Bug: the user answers the Plan stop (§5) |
 | 3 | Context | `feature-context-load` | Context message per track | Contract found |
-| 4 | Contract lock (Full with a frontend track) | `backend-dev-flow` → layer skills | Contract commit SHA | Prisma migration applied when the schema changes (else the inspected model is recorded, §6.2 step 1), `@erp/shared` gate and the API and web type checks pass |
+| 4 | Contract lock (Full with a frontend track and contract tasks; without contract tasks the plan commit is the Fork SHA, §6.1) | `backend-dev-flow` → layer skills | Contract commit SHA | Prisma migration applied when the schema changes (else the inspected model is recorded, §6.2 step 1), `@erp/shared` gate and the API and web type checks pass |
 | 5 | Build | `feature-execute` → `backend-dev-flow` / `frontend-dev-flow` | One commit per task | Each task's `Verification` passes |
 | 6 | Gates | `backend-security-review`, `backend-code-review`, `frontend-security-review`, `frontend-code-review` | Findings with dispositions | Every finding has a disposition; CODE review `APPROVED` (§5: no user stop unless a blocker) |
 | 6.5 | QA final review (team mode; solo when `docs/qa/README.md` requires it) | `QA` position, `docs/qa/README.md`; `orchestrator` O7b | `docs/qa/<YYYY-MM-DD>-<topic>.md`: black box and white box rows, findings, sign-off | Result PASS, no high or medium finding open. Solo: `PENDING (user black box sign-off)` is allowed until the end stop (`docs/qa/README.md`) |
@@ -277,8 +292,9 @@ Plan stop and the end):
    plan when the roster names `Doc reviewer: none` (inline only, §7). In one message, the
    user approves the design and the plan as one set, chooses the execution mode, and fills any
    `PENDING` roster field. The roster itself is asked earlier, in `start-feature` step 4.
-   **Plan stop** (Fast, Bug), after the board of the plan mini. In one message, the user
-   approves the plan mini (`ya` | `revisi <apa>`) and chooses `Main executor`. The plan mini
+   **Plan stop** (Fast, Bug), after the board of the plan mini. One message holds both answers.
+   The user approves the plan mini (`ya` | `revisi <apa>`). The user also chooses one executor per
+   track: `Main executor` for one track, `be executor` and `fe executor` for two (Executor rule). The plan mini
    runs in mode 1. A `hotfix` has this stop too: keep the message short. No doc review comes
    before this stop; the reviewer of a Fast or Bug job reviews the final commit (§7).
 3. **End** (every tier): the finish report and the merge (`branch-finish`, `POLICY.md`). When a
@@ -318,8 +334,10 @@ and an `fe` track (§2.0). Each track gets its own question at the Plan stop.
 - Record each answer in the plan. On Standard and Full, a track executor that differs from the
   session makes the transport `cli` (`orchestrator`). A plan mini stays `inline`: hand it to the
   executor's session (`feature-plan/templates/plan-mini.md`).
-- **Mandatory gate:** no task runs while any track executor of the plan is `PENDING`
-  (`feature-execute` §1). A session whose `agent:model` is not the executor of the track it
+- **Mandatory gate:** a `PENDING` track executor blocks the tasks of its track (`feature-execute` §1).
+  On Standard and Full, a single-holder job asks the whole roster at the start. In team mode on
+  Standard and Full, a field of a later phase stays `PENDING` until its holder answers it
+  (`docs/team.md` → Roster per position). A plan mini asks every track executor at the Plan stop. A session whose `agent:model` is not the executor of the track it
   builds stops and asks.
 
 **Position boundary** (team mode only; `docs/team.md` → Position boundary). A position stops
@@ -327,8 +345,8 @@ when its own work is done: self-review row, commit, and PR or hand-off. It never
 the work of another position. A session acts only for the positions of its git email
 (`bun run team:whoami` reads them at the PR base of the branch; `docs/team.md` → Position guard). The
 plan's `Positions:` line must also give them to its holder. It refuses other positions' work even when the user insists. A task whose `Owner` position the session does not hold is out of
-scope: stop and report the hand-off (next position and its holder). A holder of several
-positions gets the boundary question at the end of each phase on Standard and Full. The question,
+scope: stop and report the hand-off (next position and its holder). On Standard and Full, if this holder also holds the next position, ask the boundary question at phase end.
+The rule is in `docs/team.md` → Boundary question. The question,
 the holder choice, and the parallel `be` and `fe` option are in `docs/team.md` → Position boundary.
 
 Between the stops, the gates do not wait for the user. A security finding gets its disposition
@@ -364,7 +382,8 @@ The mode question: `Execution mode? 1 = Full execution, 2 = Step-by-step.`
 | Case | Rule |
 |---|---|
 | Two features at the same time | One branch and one worktree per feature (`start-feature`). Never two agents in one checkout on different branches |
-| One feature, both tracks | Backend ‖ frontend after the contract lock (§6.2), each track in its own worktree and branch (`<branch>-be`, `<branch>-fe`, from the plan's branch), merged back by the orchestrator. In team mode the `BE` and `FE` holders own the two tracks and review each other's track PR (`docs/team.md`) |
+| One feature, both tracks (Full) | Each track runs in its own worktree and branch (`<branch>-be`, `<branch>-fe`). A plan with contract tasks starts both tracks from the contract SHA, after the lock (§6.2). Without that SHA, `fe` does not start. A plan without contract tasks starts both tracks from the plan's Fork SHA (`docs/team.md` → Worktrees). In a solo pipeline the orchestrator merges the tracks after both pass their gates (O7). Solo inline subagent tracks merge per `feature-execute` §5. In team mode the `BE` and `FE` holders own the two tracks and review each other's track PR. `ARC` merges each track PR into `<branch>` (`docs/team.md` → Hand-offs) |
+| Two-track plan mini (Fast, Bug) | No contract lock. The tracks start after the Plan stop (`docs/team.md` → Position boundary). Transport stays `inline` (§5). Parallel tracks use one worktree each, on `<branch>-be` and `<branch>-fe` from the approved plan commit (`docs/team.md` → Worktrees) |
 | Two backend modules in one feature | Parallel only when they share no file from §6.3 |
 | Review | A reviewer runs read-only and can run beside any writer |
 
@@ -383,9 +402,8 @@ The contract owner is the `ARC` position in team mode and the `Main executor` in
    `apps/api/prisma/migrations/`, and applies it to the owner's own database
    (`backend-database`). Run `bunx prisma generate` from `apps/api`. If the schema already covers
    the need, record the inspected model and the reason. Do not create an empty migration.
-   A pipeline worker cannot run `bunx prisma migrate dev`. Its migration task has two phases:
-   the worker edits the schema, the main session runs `migrate dev --create-only`, and the
-   worker reviews the SQL and commits (`orchestrator` O4).
+   A pipeline worker cannot run `bunx prisma migrate dev`: its migration task has two phases
+   (`orchestrator` O4).
 2. The same owner writes the wire contract in `packages/shared/src/<module>/` (Zod schemas, DTO
    types, enums in `packages/shared/src/enums.ts`) and its tests. New permission keys go into
    `packages/shared/src/rbac/permissions.ts`. The lock writes nothing under `apps/api/src/`:

@@ -39,7 +39,7 @@ S7-0 (the helper that moves the old stock SQL behind `lib/stock-ledger.ts`, S0.2
 | S7b | FG reject: the reject side panel, the pages "Riwayat Reject" and the reject document, the condition documents that hold the item. Re-checked on the live model (2026-12-02, "Clarifications → Session 2026-12-02 (S7b on the live model)") | S7a, item stock live (merged into `staging`, #652) | BR15, BR31 (condition document), BR37; AC17, AC41 (reject), AC56–AC58, AC96–AC98; AB21–AB23 |
 | S7d | The import "Saldo Awal" per item type and Warehouse: the wizard page (4 steps), the template, preview with row errors, execute in a worker, result. Re-checked on the live model (2026-12-02, "Clarifications → Session 2026-12-02") | S7a, item stock live (merged into `staging`, #652) | BR41–BR47; AC64–AC77, AC84–AC89; AB16–AB19 |
 | S7c1 | Transfer on items: new transfer documents are item documents only, the reservation at draft creation (GOOD only; REJECT in Follow-up 3), "Kurangi reservasi", release at Cancel and Send, Send posts the prepared quantity to "Dalam Perjalanan", Receive, return, and loss on items, the item picker reads Tersedia, Dipesan/Tersedia/Kurang on the Daftar and the Detail Gudang tab, other outbound item postings check Tersedia. Branch `feature/item-stock-s7c-v2`. Discovery 2026-12-04 | S7a, item stock live (#652) | BR11, BR12, BR30, BR31, BR49–BR56; AC12, AC14, AC33, AC99–AC111, AC122; AB9, AB25, AB27, AB28 |
-| S7c2 | Opname on items and the Warehouse freeze: one active opname per Warehouse freezes item and legacy stock writers, the freeze exceptions for transfers, the cutoff snapshot, the list rule and manual add, count correction log, self-approval, the post-opname shortage hold, the count CSV. Own branch after S7c1 is merged into `staging`. Discovery 2026-12-04 | S7c1 | BR8, BR13, BR30, BR31, BR57–BR63; AC9, AC15, AC34, AC112–AC122; AB5, AB24, AB26 |
+| S7c2 | Opname on items and the Warehouse freeze: one active opname per Warehouse freezes item and legacy stock writers, the freeze exceptions for transfers, the cutoff snapshot, the list rule and manual add, count correction log, self-approval, the post-opname shortage hold, the count CSV, the `group` row order of the opname lines. Branch `feature/item-stock-s7c2`. Discovery 2026-12-04; re-check after S7c1 2026-12-04 | S7c1 (#723) | BR8, BR13, BR30, BR31, BR57–BR64; AC9, AC15, AC34, AC112–AC123; AB5, AB24, AB26 |
 
 Order: S7a, then S7b and S7d (separate folders, two worktrees), then S7c1, then S7c2 (one PR per slice into `staging`, user 2026-12-04). BR16 (QC), BR17 (outlet and integration), and the readers of S3b, S8, S10 move in their own slices and are in no part. Production gets nothing before the last slice (BR22).
 
@@ -349,6 +349,20 @@ Weak points of S7b on the live model (2026-12-02):
 - Practice: approvers of count adjustments should not hold custody or record transactions; a variance needs research before the adjustment. [GAO-02-447G](https://www.govinfo.gov/content/pkg/GAOREPORTS-GAO-02-447G/html/GAOREPORTS-GAO-02-447G.htm)
 - Practice: count manipulation and false shipping documents conceal inventory theft. [ACFE fraud risk exposures](https://cms.acfe.com/-/media/files/acfe/pdfs/fraud-risk-tools/7_fraud-risk-exposures-and-description.pdf)
 
+### S7c2: re-check after S7c1 (staging `a997d53ae`, 2026-12-04)
+
+S7c1 (#723) is merged into `staging`. This re-check reads the code that S7c2 builds on. It changes no S7c2 rule except the new row order (BR64).
+
+- `StockOpname` and `StockOpnameItem` have no `stock_domain`, no `item_id`, no cutoff time, no initial count, and no correction log. A line still names `entity_type` + `entity_id`, keyed by `(stock_opname_id, entity_type, entity_id)` (`schema.prisma:3765-3845`). The transfer tables have `stock_domain` and the composite parent key since S7c1 (`schema.prisma:1580-1646`); S7c2 adds the same to the opname tables (ADR 0025 → Domain isolation). [Certain]
+- No item path checks the freeze. `assertWarehouseNotFrozen` has two callers only: the legacy `postStockEntries` (`lib/stock-ledger.ts:277`) and the PO receipt reversal (`receipt.service.ts`). The item ledger (`lib/item-stock-ledger.ts`) and the item transfer actions (`transfer-item.shared.ts`) never read `stock_opnames`. BR8 and BR57 are new work for every item writer and every item transfer step. [Certain]
+- The freeze query reads `stock_opnames` with no domain filter (`stock-ledger.ts:191-200`), so an item opname also freezes the legacy writers with no change there (weak point 2 of S7c v2). [Certain]
+- The item ledger already keeps `qty_after >= reserved_after`, and refuses only a change that makes the shortage grow (`item-stock-ledger.ts:423-454`, T14 F5). The opname post needs its own entry point that may lower on hand below Dipesan (ADR 0025 D7); no such path exists. [Certain]
+- Transfer progression has no shortage hold. `transfer.service.ts` and `internal/` have no hold check; S7c1 only shows Kurang (BR55, BR56). BR61 is new work. [Certain]
+- Opname start accepts a live STANDARD Warehouse only (`plan.service.ts:58-61`). The seed reads old `fg_stocks` and `rm_stocks` (`count.service.ts:47-74`). [Certain]
+- The detail item table orders by `code`, then `entity_type` (`plan.service.ts:200`); it loads infinite + virtual, 100 per page (stock-opname `ui.md:134`, `:230`). The item stock lists order by the sort key `group` since S7c1 decision k (`stock-read.shared.ts:25-79`; `packages/shared/src/warehouse/item-stock/tab/tab.schema.ts:12`, `:35`). BR64 applies that order to the item opname lines (user 2026-12-04, S7c2 round 1, Q1). [Certain]
+- Supply routes may join Warehouses of different types since S7c1 decision l. A cross-type item at a Warehouse is therefore normal, and BR13 lists it when its balance is not zero. No rule change. [Certain]
+- Development data: 0 items and 0 item stock rows (S7c v2, weak point 5). QA creates its own items, balances, and transfers. [Likely; not re-queried]
+
 ## Actors and permissions
 
 Keys follow the module `warehouse` (round 1, Q2) and the names accepted in round 3, Q4 (A3). The grant is a data migration: each role that holds an old key gets the matching new key at the same action, as item README BR15 did.
@@ -402,7 +416,7 @@ Rows carry an old behavior of the code (L327) unless the status says "decided" o
 | BR5 | A posting never makes a balance negative in the current or any later month. This slice has no exception. | `stock-ledger.ts:140-146` | service + CHECK | carried |
 | BR6 | A posting changes the one live balance of its key. A past balance is the sum of the signed movements of the key before that point (Asia/Jakarta months). | [item stock live](../item-stock-live/README.md) BR6; `stock-ledger.ts:262-269` | service | changed by item-stock-live (2026-12-01) |
 | BR7 | Daftar and the tab "Stok" show the live balance; Ringkasan is a movement report of a month range (Saldo Awal, Masuk, Keluar, Saldo Akhir, Tersedia). No screen shows "Belum SO bulan ini". | [item stock live](../item-stock-live/README.md) BR5, BR7; user, 2026-11-13; rm-stock README BR9, BR10 | read | changed by item-stock-live (2026-12-01) |
-| BR8 | One item stock opname may be active per Warehouse. From "Mulai hitung" until POSTED or CANCELLED, the Warehouse refuses every item and legacy stock posting with 409 `STOCK_WAREHOUSE_FROZEN`, except the posting of that opname. | ADR 0025 D4, D7; `stock-ledger.ts:187-207`; user 2026-12-03, re-confirmed 2026-12-04 | service + DB | decided; S7c2 |
+| BR8 | One item stock opname may be active per Warehouse. From "Mulai hitung" until POSTED or CANCELLED, the Warehouse refuses every item and legacy stock posting with 409 `STOCK_WAREHOUSE_FROZEN`, except the posting of that opname. A posting here is a change of on hand or a raise of Dipesan; a release of Dipesan ("Kurangi reservasi", Cancel, the remainder of a Send) writes no movement and passes (BR57). Wording clarified at QA, 2026-12-04 (white box WB6); the rule does not change. | ADR 0025 D4, D7; `stock-ledger.ts:187-207`; user 2026-12-03, re-confirmed 2026-12-04 | service + DB | decided; S7c2 |
 | BR9 | A posting that carries an idempotency key stores it. The same key and payload return the first result. The same key with another payload is refused. | `stock-ledger.ts:380-434` (S11) | DB unique + service | carried |
 | BR10 | "Tersedia" is the GOOD balance at Warehouses other than the QC Warehouse. HOLD and REJECT are not available. The Forecast reads this in S3b and S8, not here. | `forecast.stock.shared.ts:31-36` | read | carried |
 | BR11 | Item stock between Send and Receive sits in "Dalam Perjalanan" and counts as on hand there; it is never Tersedia. Send posts the prepared quantity from the source to "Dalam Perjalanan". Receive posts from "Dalam Perjalanan" to the destination; a return posts back to the source; an approved loss posts out of "Dalam Perjalanan". The live model has no carry job. | ADR 0023 D4, D6; ADR 0025 D2; `transfer.service.ts:577-591`; D365 and NetSuite practice | service | decided; S7c1 |
@@ -450,10 +464,11 @@ Rows carry an old behavior of the code (L327) unless the status says "decided" o
 | BR57 | During an active opname, a transfer whose source is that Warehouse refuses create, edit, submit, prepare, request to send, send approval, and Send with 409 `STOCK_WAREHOUSE_FROZEN`. Only "Kurangi reservasi" and Cancel stay allowed, each with a reason and the actor; neither changes on hand, the cutoff quantity, or the movements. A transfer whose destination is that Warehouse can progress through Send; its Receive waits until the opname ends. | ADR 0025 D7; user 2026-12-04 (round 1, Q3) | service | decided; S7c2 |
 | BR58 | At "Mulai hitung", the opname stores the cutoff time and, per listed item, the GOOD on hand at the cutoff, Dipesan included. After approval it posts counted − system as a GOOD movement that names the opname. | ADR 0025 D4; ADR 0023 D6 | service + DB | decided; S7c2 |
 | BR59 | "Selesai hitung" stores the initial count of each row. A correction before approval records the prior value, the new value, a reason, the actor, and the time, and keeps the initial count. Each correction recalculates the status: COUNTED when every row is within tolerance, otherwise WAITING_APPROVAL. A correction after approval is refused. | ADR 0025 D6; GAO-02-447G (audit trail) | service + audit | decided; S7c2 |
-| BR60 | A user with `warehouse:opname:approve` may approve or return an opname that the user plans or counts, also outside tolerance. This is an S14 exception that the user approved. | ADR 0025 D6; user re-confirmed 2026-12-04; `decision.service.ts:31-35` (old refusal) | service | decided; S7c2 |
+| BR60 | A user with `warehouse:opname:approve` may approve an item opname that the user plans or counts, also outside tolerance. This is an S14 exception that the user approved. "Kembalikan" (return) keeps the existing rule: the PJ cannot return an own opname. | ADR 0025 D6, line 72; user re-confirmed 2026-12-04; user 2026-12-04 (S7c2 design Q5, return stays not-PJ); `decision.service.ts:31-35` (old refusal) | service | decided; S7c2 |
 | BR61 | When an opname posting makes GOOD Dipesan exceed GOOD on hand for an item and Warehouse, every reservation stays. Every unsent transfer that holds a reservation on that key is held: it cannot move to the next step, and its list row and detail show a warning with the Kurang of the key to each user who can open it. The hold ends when on hand covers Dipesan again. Only a user's "Kurangi reservasi" or Cancel changes a reservation. | ADR 0025 D5; user re-confirmed 2026-12-04 | service + UI | decided; S7c2 |
 | BR62 | An item opname offers the count CSV like the old opname: template, preview, and import of counts, keyed by the item SKU, with the CSV rules of ADR 0024. | user 2026-12-04 (round 2, Q3); `count.route.ts:21-52`; ADR 0024 | service + UI | decided; S7c2 |
 | BR63 | Item transfer and item opname keep the existing resources, routes, paged lists, "Perlu Tindakan Saya" task filters, and permission keys. S7c adds no permission key. | ADR 0025 D8; user re-confirmed 2026-12-04 | route + UI | decided; S7c1, S7c2 |
+| BR64 | The lines of an item opname (the detail item table) and the rows of its count CSV template use the `group` order of the item stock lists: FG rows first, grouped by item name (A–Z, case-insensitive), then the Forecast category rank, size descending, parfum before ext, then SKU; RM rows by category name, then item name, then SKU. | user 2026-12-04 (S7c2 round 1, Q1); S7c1 decision k; `stock-read.shared.ts:25-79` | service + UI | decided; S7c2 |
 
 Removed on reopen (2026-11-30), with the reason:
 - BR25 (the old code and the map), BR28 (the sum of two old records), BR29 (the posting target by Warehouse type), and BR34 (the field "Kode Lama"): there are no old records to map or add.
@@ -555,17 +570,18 @@ Removed on reopen (2026-11-30), with the reason:
 | AC109 | BR54 | Given draft T2 with Dipesan 3 and prepared 0, when it is lowered to 0, then Dipesan is 0, Submit is refused, and Edit and Cancel stay allowed | `/warehouse/transfer/$slug` | service test (S7c1) |
 | AC110 | BR55 | Given `FO-AAA` at `grm-prd` with GOOD 10, GOOD Dipesan 8, and REJECT 3, when the Daftar opens, then the GOOD part shows Dipesan 8, Tersedia 2, Kurang 0, and Reject shows 3 with no Dipesan or Tersedia. The CSV, the Print PDF, and the Detail Gudang tab of `grm-prd` show the same numbers | `/warehouse/item-stock/rm` | service test + UI test (S7c1) |
 | AC111 | BR56 | Given `FO-AAA` at `grm-prd` with Tersedia GOOD 2 and REJECT 3 in item stock, and an old RM record with the same SKU at 100 in `rm_stocks`, when the picker of an RM transfer from `grm-prd` opens, then it shows GOOD 2, not 100, and offers no REJECT | `/warehouse/transfer/new` | service test (S7c1) |
-| AC112 | BR57 | Given an active opname at `grm-prd`, when a user creates a draft from `grm-prd`, edits one, or submits, prepares, or sends one, then each answers 409 `STOCK_WAREHOUSE_FROZEN`. "Kurangi reservasi" with a reason succeeds and Cancel with a reason succeeds; on hand, the cutoff system quantity, and the movements do not change | `/warehouse/transfer/$slug` | service test (S7c2) |
+| AC112 | BR57 | Given an active opname at `grm-prd`, when a user creates a draft from `grm-prd`, edits one, or submits, prepares, requests to send, approves the send of, or sends one, then each answers 409 `STOCK_WAREHOUSE_FROZEN` and changes no data. "Kurangi reservasi" with a reason succeeds and Cancel with a reason succeeds; on hand, the cutoff system quantity, and the movements do not change | `/warehouse/transfer/$slug` | service test (S7c2) |
 | AC113 | BR57 | Given an active opname at `grm-kdn` and a transfer `grm-prd` → `grm-kdn` in READY_TO_SEND with prepared 6, when it is sent, then `grm-prd` is −6 and "Dalam Perjalanan" is +6. Its receipt at `grm-kdn` answers 409 `STOCK_WAREHOUSE_FROZEN`; after the opname is POSTED, the same receipt succeeds | `/warehouse/transfer/$slug` | service test (S7c2) |
 | AC114 | BR58 | Given GOOD 10 at `grm-prd` with Dipesan 6 at "Mulai hitung", then the system quantity is 10, not 4. When the count is 8 and the opname is approved, then a GOOD movement of −2 names the opname, on hand is 8, and Tersedia is 2 | `/warehouse/stock-opname/$slug` | service test (S7c2) |
 | AC115 | BR59 | Given tolerance 5% and an opname whose only row has system 10 counted 8 at "Selesai hitung", then the status is WAITING_APPROVAL. When the count is corrected to 10 with a reason, then the initial count stays 8, the current count is 10, the log holds 8 → 10 with the reason, actor, and time, and the status is COUNTED. A correction without a reason is refused; a correction after POSTED is refused | `/warehouse/stock-opname/$slug` | service test (S7c2) |
-| AC116 | BR60 | Given the PJ of an opname in WAITING_APPROVAL holds `warehouse:opname:approve`, when the PJ approves it, then it posts. A user without the key gets 403. A COUNTED opname still posts directly | `/warehouse/stock-opname/$slug` | route test + service test (S7c2) |
+| AC116 | BR60 | Given the PJ of an opname in WAITING_APPROVAL holds `warehouse:opname:approve`, when the PJ approves it, then it posts. A user without the key gets 403. The same PJ who tries "Kembalikan" on the same opname is refused, and another key holder may return it. A COUNTED opname still posts directly | `/warehouse/stock-opname/$slug` | route test + service test (S7c2) |
 | AC117 | BR61 | Given GOOD 10 at `grm-prd`, T1 in PACKING_LIST with Dipesan 5, and draft T2 with Dipesan 3, when an opname counts 6 and is approved, then on hand is 6, Dipesan stays 8 (5 + 3), and Kurang is 2. T1 and T2 keep 5 and 3, and Submit, prepare, and Send of each are refused. The list row and the detail of each show a warning with Kurang 2. When T2 is lowered to 1, then Dipesan is 6, Kurang is 0, and both holds end | `/warehouse/transfer`, `/warehouse/transfer/$slug` | service test + UI test (S7c2) |
 | AC118 | BR61 | Given the state of AC117 after the posting, then no reservation changed and no transfer movement was written by the posting. A user without access to T1 does not see T1 or its warning | `/warehouse/transfer` | service test + route test (S7c2) |
 | AC119 | BR62 | Given an item opname in COUNTING, when a user downloads the template, then it lists the SKU of each listed item. When the user imports a file with three valid rows and one unknown SKU, then the preview shows the unknown SKU as a row error and the import saves the three counts | `/warehouse/stock-opname/$slug` | service test (S7c2) |
-| AC120 | BR63 | Given a user with the existing transfer and opname keys, when the user opens both lists, then they stay paged and open on "Perlu Tindakan Saya". The permission registry has no new key | `/warehouse/transfer`, `/warehouse/stock-opname` | route test + UI test (S7c1, S7c2) |
+| AC120 | BR63 | Given a user with the existing transfer and opname keys, when the user opens both lists, then they stay paged; the transfer list opens on "Perlu Tindakan Saya", and the opname list keeps its ux-flow rule (default "Semua"; the menu link adds "Perlu Tindakan Saya" while its badge shows). The permission registry has no new key. Text corrected at QA, 2026-12-04 (user: keep the opname behavior, BR63) | `/warehouse/transfer`, `/warehouse/stock-opname` | route test + UI test (S7c1, S7c2) |
 | AC121 | BR8 | Given an item opname in COUNTING at `gfg-sby`, when a second opname at `gfg-sby` starts, then it is refused with the existing one-active-opname error | `/warehouse/stock-opname/$slug` | service test (S7c2) |
 | AC122 | BR31 | Given item `FO-AAA` and an old RM record with the same SKU, when an item transfer and an item opname name `FO-AAA`, then each document line holds the item and no link to the old record; the old record and its stock do not change | `/warehouse/transfer/$slug`, `/warehouse/stock-opname/$slug` | service test (S7c1, S7c2) |
+| AC123 | BR64 | Given FG-type `gfg-sby` with FG item "Sakura" `SAK-50` (category "Parfum", size 50) at GOOD 4, FG item "Sakura" `SAK-2` (category "Parfum", size 2) at GOOD 9, FG item "Alpha" `ALP-30` (category "Parfum", size 30) at GOOD 3, and RM item "Botol 30" (category "Botol") at GOOD 7, when "Mulai hitung" runs, then the item table lists `ALP-30`, `SAK-50`, `SAK-2`, then the RM item. The count CSV template lists the same SKUs in the same order | `/warehouse/stock-opname/$slug` | service test (S7c2) |
 | AC78 | BR48 | Given trashed Warehouses `lama-a` (no item stock history) and `lama-b` (item `GOR-30` had IN 5 and OUT 5 there, balance 0, two movements), when a user with `warehouse:delete` and all-Warehouse access runs Clean Trash, then `lama-a` is deleted and `lama-b` stays in Trash. The answer is `deleted` 1 and `skipped` 1. The item stock rows of `lama-b` are unchanged | `/warehouse` Sampah | route + service test |
 | AC79 | BR48 | Given one trashed Warehouse `lama-b` with item stock history and no other, when Clean Trash runs, then the answer is 200 with `deleted` 0 and `skipped` 1 (not the 400 "Tidak ada gudang di trash"), and `lama-b` can be restored. Given no trashed Warehouse at all, then the answer is the same 400 as before | `/warehouse` Sampah | route test |
 | AC80 | BR48 | Given an active Warehouse `gfg-sby` with item stock history, when a user moves it to Trash and restores it, then both calls succeed as before and the item stock rows stay unchanged. While it is in Trash, the stock tab and every posting refuse it | `/warehouse` | route test |
@@ -573,7 +589,7 @@ Removed on reopen (2026-11-30), with the reason:
 | AC82 | BR48, BR30 | Given a trashed Warehouse that has old FG stock rows but no item stock history, when Clean Trash runs, then it is deleted as before (the old stock has no guard). Given a trashed Warehouse that an outlet, a QC document, or a transfer names, then Clean Trash answers the same 409 as before, and a protected Warehouse in the same batch does not change that answer. Given a protected Warehouse that an outlet also names, then it is skipped and the batch goes on | `/warehouse` Sampah | route test |
 | AC83 | BR48 | Given the Sampah list with one deletable and one protected Warehouse, when the user confirms "Kosongkan Sampah", then the toast reads "1 gudang dihapus permanen. 1 gudang tetap di Sampah karena punya riwayat stok item." With `skipped` 0, the toast reads "1 gudang dihapus permanen" as before. The confirmation text says that a Warehouse with item stock history stays in Sampah | `/warehouse` Sampah | UI test |
 
-QA scope: black box AC1–AC122 (removed numbers are not reused); white box BR1–BR63 (removed numbers are not reused). AC75 is a QA black box case only, like AC41 and AC54. AC41 is a QA black box case only: `rateLimiter` skips every request under `NODE_ENV=test` (L190). `feature-plan` copies this line into `Execution Context`.
+QA scope: black box AC1–AC123 (removed numbers are not reused); white box BR1–BR64 (removed numbers are not reused). AC75 is a QA black box case only, like AC41 and AC54. AC41 is a QA black box case only: `rateLimiter` skips every request under `NODE_ENV=test` (L190). `feature-plan` copies this line into `Execution Context`.
 
 Removed on reopen: AC11 (moves to S3b), AC26, AC28, AC29, AC30, AC31, AC32, AC35, AC38, AC40, AC42–AC48 (the old code, the map, the pill, and the filter "Pemetaan"). Removed for S7c v2 (2026-12-04): AC13 (carry job; the live model has none, ADR 0023).
 
@@ -734,7 +750,7 @@ State at the Ready stop (2026-12-02). Q1 and Q2 are answered, and A26–A29 are 
 | C1 | Problem and outcome | Clear | Problem and impact, S7c v2 |
 | C2 | Actors, permissions, scope | Clear | BR54 (`warehouse:transfer:write`, the cancel key, and source scope; user round 3, Q2), BR60 (approve key), BR63 (no new key); `transfer.route.ts:23-71` |
 | C3 | Scope and non-goals | Clear | Slices (S7c1, S7c2; user round 1, Q1); non-goals in Problem and impact, S7c v2; BR49 (user round 2, Q1) |
-| C4 | Rules and examples | Clear | BR8, BR11–BR13, BR30, BR31, BR49–BR63 with AC9, AC12, AC14, AC15, AC33, AC34, AC99–AC122 |
+| C4 | Rules and examples | Clear | BR8, BR11–BR13, BR30, BR31, BR49–BR64 with AC9, AC12, AC14, AC15, AC33, AC34, AC99–AC123 (BR64, AC123: S7c2 round 1, Q1) |
 | C5 | Data, lifecycle, delete strategy | Clear | BR49 (old documents stay readable), BR58 (cutoff), BR59 (correction log append-only); posted movements are never edited (S13) |
 | C6 | States and transitions | Clear | Transfer and opname statuses (`schema.prisma:154-190`); BR52, BR54, BR57, BR59, BR61 |
 | C7 | UX flow and list mode | Clear | Existing paged lists and task filters (BR63); BR55, BR56, BR61 warning; `ui.md` delta by `feature-design` |
@@ -743,7 +759,7 @@ State at the Ready stop (2026-12-02). Q1 and Q2 are answered, and A26–A29 are 
 | C10 | Non-functional, privacy, compliance | Clear | Stock invariants (BR50–BR53); audit (BR54, BR59); no new personal data |
 | C11 | Impact on modules and the contract | Clear | Problem and impact, S7c v2 → affected modules; ADR 0025 (to carry into this branch at design) |
 | C12 | Terminology | Clear | Dipesan, Tersedia, and Kurang follow ADR 0023 D4 (Reserved, Available) and ADR 0025 D3; "Kurangi reservasi" is the user's action name |
-| C13 | Completion signal | Clear | 21 S7c v2 rules (BR8, BR11–BR13, BR30, BR31, BR49–BR63) and 31 examples (AC9, AC12, AC14, AC15, AC33, AC34, AC99–AC122) |
+| C13 | Completion signal | Clear | 22 S7c v2 rules (BR8, BR11–BR13, BR30, BR31, BR49–BR64) and 32 examples (AC9, AC12, AC14, AC15, AC33, AC34, AC99–AC123). S7c2 part: 12 rules (BR8, BR13, BR30, BR31, BR57–BR64), 18 examples (AC9, AC15, AC34, AC112–AC123), 3 abuse cases (AB5, AB24, AB26) |
 
 ## Clarifications
 
@@ -879,6 +895,18 @@ The user restarted S7c on 2026-12-04. The old run on the local branch `feature/i
 |---|---|---|---|
 | A30 | FG and RM transfer and opname documents that are open when S7c1 or S7c2 merges | They keep their existing actions until they end or are cancelled; only the creation of new FG and RM documents is closed (BR49) | accepted by the user at the Ready stop (2026-12-04) |
 
+### Session 2026-12-04 (S7c2)
+
+S7c1 is merged (#723). The S7c2 rows stayed Ready; this session re-checks them against the merged code (Codebase findings → S7c2: re-check after S7c1) and asks only what S7c1 left open.
+
+- Round 1, Q1 (row order of the item opname lines and the count CSV template) → "Urutan group": the same `group` order as the item stock lists (S7c1 decision k). Applied: BR64, AC123.
+- Start, roster → the same roster as S7c1 (pipeline over Orca). GitHub tracking → yes. These are run answers; `feature-plan` copies them into `Execution Context`.
+- Design Q1 (count correction on the detail) → "Mode edit massal + 1 alasan": one action opens an edit mode over the item table; one required reason covers every changed row. Each changed row still gets its own log entry with the prior value, the new value, the shared reason, the actor, and the time (BR59 unchanged). Applied: `ui.md` → S7c2 delta.
+- Design Q2 (manual add) → "Dialog dari toolbar": the action "Tambah barang" in the table toolbar opens a dialog with an item picker and a required count. Applied: `ui.md` → S7c2 delta.
+- Design Q3 (held transfers) → "Badge + Alert detail": a badge "Ditahan" on the list row; an Alert with Kurang per item on the detail; the next step is hidden, "Kurangi reservasi" and "Batalkan" stay. Applied: `ui.md` → S7c2 delta.
+- Design Q4 (frozen Warehouse) → "Alert + sembunyikan aksi": an info Alert on the transfer detail and on Detail Gudang names the active opname; frozen transfer steps are hidden; adjust, reject, and import stay visible and show the 409 message in their panel. Applied: `ui.md` → S7c2 delta.
+- Design Q5 (conflict: BR60 said "approve or return", ADR 0025 line 72 says return stays not-PJ) → "Approve saja, return bukan-PJ". Applied: BR60, AC116. This changes a rule text, so Ready is asked again (Ready, S7c2).
+
 ## Definition of Ready check
 
 `feature-discovery/references/coverage.md` §4, checked on 2026-11-30 after round 4. The S7d re-check of 2026-12-02 follows in "Ready".
@@ -958,6 +986,32 @@ Open points for ARC (S7c1):
 4. The item ledger needs a posting to the IN_TRANSIT Warehouse; today the callers allow STANDARD only (`stock.service.ts:425`).
 5. Daftar sums: Tersedia and Kurang add the value of each Warehouse (`ui.md` → S7c1 delta, Item stock Daftar).
 
+
+### Ready, S7c2 (2026-12-04)
+
+Ready: 2026-12-04, user (S7c2: opname on items, the Warehouse freeze, the shortage hold; branch `feature/item-stock-s7c2`).
+
+The user answered "Ya, Ready" after the re-check against the merged S7c1 code (Codebase findings → S7c2: re-check after S7c1). The S7c2 part has 12 rules (BR8, BR13, BR30, BR31, BR57–BR64), 18 examples (AC9, AC15, AC34, AC112–AC123), 3 abuse cases (AB5, AB24, AB26), and 1 accepted ASSUMPTION (A30). BR64 and AC123 are new (Session 2026-12-04 (S7c2), round 1, Q1). All 13 categories of "Coverage of S7c v2" are Clear.
+
+Next: SA writes the `ui.md` requirements for S7c2 (`feature-design` step 6 part A), then hands off to ARC. ARC designs S7c2 from ADR 0025 D4–D7, with the S7c1 decisions that S7c2 reads: k (row order, now BR64), l (cross-type supply routes), and m (the FS12 outcome layer scope).
+
+Reopened on 2026-12-04 by design Q5 (BR60 text aligned with ADR 0025 line 72: return stays not-PJ). Ready again: 2026-12-04, user ("Ya, Ready"; same counts, A30 still accepted).
+
+#### SA hand-off note, S7c2 (2026-12-04)
+
+SA executor: Mikael (this session, Claude Opus 5.5 orchestrates; Claude Haiku writes the docs). GitHub: milestone #63; phase issues SA #725, ARC #726, BE #727, FE #728, QA #729.
+
+Self-review, `feature-design` step 6 part A: pass.
+- Every answer of "Session 2026-12-04 (S7c2)" is in BR, AC, or `ui.md` → S7c2 delta (round 1 Q1; design Q1–Q5).
+- No new business rule. Screen texts, toasts, and empty states are screen defaults in `ui.md`. Two draft open points are settled from existing rules (`ui.md` → S7c2 delta, settled points 1 and 2). A30 is the only ASSUMPTION (accepted).
+- Each S7c2 AC names its screen and is a test or a QA black-box case.
+- `ui.md` → S7c2 delta has the Screen design decisions table before the Elements tables (L326), a screen flow, one Elements table per changed screen, and a permission matrix with no empty cell.
+
+Open points for ARC (S7c2):
+1. Carry ADR 0025 D4–D7 into the design; S7c1 already holds the transfer `stock_domain` pattern (`schema.prisma:1580-1646`).
+2. Name every cell marked "ARC" in `ui.md` → S7c2 delta: the old-opname marker, item line fields (item type, `initial_qty`), the correction write and its log read, the add-item write and item options, the reason field of a returned-round save and CSV apply, the held flag and `shortage_qty` on transfers, and the active-opname field on the transfer detail and the Warehouse detail.
+3. Put the freeze check in every item writer (item ledger callers, transfer steps per affected side, S7d preview, execute, and worker) and the opname-only post path that may lower on hand below Dipesan (ADR 0025 D7).
+4. Decide the FS12 outcome layer scope for the new opname writes (S7c1 decision m covered transfer actions only).
 
 ### SA hand-off note (2026-11-30)
 
