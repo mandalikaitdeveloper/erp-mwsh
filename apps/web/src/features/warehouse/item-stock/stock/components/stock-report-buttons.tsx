@@ -23,7 +23,7 @@ const READ_KEY = {
 export function StockDaftarReportButtons({ type, search, visibleColumnIds }: StockReportButtonsProps) {
     const report = useActionItemStockReport(type);
     if (!visibleColumnIds) return null;
-    const columns = visibleColumnIds;
+    const columns = visibleColumnIds.flatMap((id) => id === "good_available_qty" ? [id, "good_shortage_qty"] : [id]);
     // The shared schema refuses an empty column list, so no visible reportable column disables both buttons (FS06).
     return (
         <Can perm={READ_KEY[type]}>

@@ -4,11 +4,12 @@ import * as countService from "../../../modules/application/warehouse/stock-opna
 import * as decisionService from "../../../modules/application/warehouse/stock-opname/decision/decision.service.js";
 import { transfers } from "../../fixtures/transfer-api.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
-import { actorOf, cleanupTransferFixtures, seedFgStock, seedTransferFixture, TRF_PREFIX, type TransferFixture } from "../../fixtures/transfer.js";
+import { actorOf, cleanupTransferFixtures, newLegacyTransfer, seedFgStock, seedTransferFixture, TRF_PREFIX, type TransferFixture } from "../../fixtures/transfer.js";
 import { PERM, actorOf as opnameActorOf, cleanupOpnames, cleanupRbacFixtures, createPerson, createPlanRow, type Person } from "./fixtures.js";
 
 // BR9, AB3 (stock opname) against the warehouse transfer (BR32, Lock order): every transfer step that posts takes the
 // Warehouse share lock (lockWarehouses → lockStockWarehouse), then postStockEntries runs the freeze guard.
+// The transfers are LEGACY documents written by the fixture: the freeze guard of the old ledger stays until S7c2 (A30, BR49).
 const PREFIX = "sotf";
 const maker = actorOf("dddddddd-0000-0000-0000-0000000000b1", "sotf-maker@test.local");
 const preparer = actorOf("dddddddd-0000-0000-0000-0000000000b2", "sotf-prep@test.local");
@@ -44,11 +45,10 @@ const act = (expected_version: number) => ({ expected_version, idempotency_key: 
 
 /** Moves an FG transfer to READY_TO_SEND: no step up to here posts stock. */
 async function readyToSend(qty: number) {
-    const draft = await transfers.create({
-        entity_type: "FG", source_warehouse_slug: fx.fgWarehouses.source.slug, destination_warehouse_slug: fx.fgWarehouses.destination.slug,
-        items: [{ item_slug: fx.fg.slug, stock_condition: "GOOD", qty }], idempotency_key: key(),
-    }, maker);
-    const packing = await transfers.submit(draft.slug, act(draft.version), maker);
+    const draft = await newLegacyTransfer({
+        entity_type: "FG", source: fx.fgWarehouses.source, destination: fx.fgWarehouses.destination, actor: maker, lines: [{ item_id: fx.fg.id, qty }],
+    });
+    const packing = await transfers.submit(draft.slug, act(1), maker);
     const prepared = await transfers.prepare(packing.slug, { items: [{ line_id: packing.items![0]!.id, prepared_qty: qty }], idempotency_key: key() }, preparer);
     const pending = await transfers.requestSend(packing.slug, act(prepared.version), preparer);
     return transfers.approveSend(packing.slug, act(pending.version), approver);

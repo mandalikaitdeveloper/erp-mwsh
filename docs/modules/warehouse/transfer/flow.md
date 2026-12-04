@@ -209,3 +209,77 @@ The system Warehouse has an empty `type`. Every writer and picker that filters
 | Warehouse stock view (`warehouse/stock/stock.service.ts`) | Would return a stock view for `GET /:slug/stock` of the system Warehouse | the lookup adds `NOT_SYSTEM_WAREHOUSE` from `warehouse.shared.ts`; the route answers 404 |
 | Web Warehouse screens (`apps/web/src/features/warehouse/warehouse.constants.ts`, `warehouse-form-dialog.tsx`, `components/detail.tsx:88-93`) | Role labels and the role choice | add the label; the form does not offer `IN_TRANSIT` |
 | Test reset (`apps/api/src/test/setup.ts` → `resetDatabase()`) | Deletes Warehouse rows | keeps the system row and resets the policy row (task T7) |
+
+## S7c1: item transfer delta (implemented)
+
+Every item in this section has the status `implemented (docs/plans/2026-12-04-item-stock-s7c1.md)`.
+The ledger entries of item stock are in [item-stock flow](../item-stock/flow.md).
+
+### Branch rule by stock domain (A30)
+
+1. Every reused transfer path branches on `stock_domain`.
+2. An `ITEM` document uses the item branch of this section.
+3. A `LEGACY` document keeps every current path (A30).
+4. S7c1 closes the creation of `LEGACY` documents. Existing `LEGACY` documents stay readable.
+
+### Lock order for ITEM steps
+
+The order extends [Scope and route checks](#scope-and-route-checks-inside-the-lock-order-revision-2026-11-22).
+
+Create:
+
+1. The idempotency lock.
+2. The Warehouses `FOR SHARE`, sorted by id.
+3. The items, sorted, `FOR UPDATE`.
+4. The balance rows, `FOR UPDATE`, in key order (item-stock ledger).
+
+Write on an existing transfer:
+
+1. The approval policy advisory lock, when the step takes it.
+2. The transfer row `FOR UPDATE`.
+3. The scope check, the replay check, the status, the version, and the actor rules.
+4. The Warehouses `FOR SHARE`, sorted by id.
+5. The items, sorted, `FOR UPDATE`.
+6. The balance rows, `FOR UPDATE`, in key order (item-stock ledger).
+
+### Reservation lifecycle
+
+A reservation does not expire. No job releases it.
+
+```mermaid
+stateDiagram-v2
+    [*] --> DRAFT: create, reserve each line
+    DRAFT --> DRAFT: edit, re-size each line by new − old
+    DRAFT --> PACKING_LIST: submit, at least one line reserved
+    PACKING_LIST --> PREPARED: prepare, prepared ≤ reserved
+    PREPARED --> PREPARED: prepare again, prepared ≤ reserved
+    PREPARED --> PENDING_SEND_APPROVAL: request send, prepared ≤ reserved
+    PREPARED --> READY_TO_SEND: request send, switch off
+    PENDING_SEND_APPROVAL --> READY_TO_SEND: approve
+    READY_TO_SEND --> IN_TRANSIT: send, post prepared, release rest
+    DRAFT --> CANCELLED: cancel, release all
+    PACKING_LIST --> CANCELLED: cancel, release all
+    PREPARED --> CANCELLED: cancel, release all
+    PENDING_SEND_APPROVAL --> CANCELLED: cancel, release all
+    READY_TO_SEND --> CANCELLED: cancel, release all
+    note right of READY_TO_SEND : Reduce lowers reserved in every status before Send
+```
+
+| Step | Who | Guard | Reservation change | Stock posting | Status |
+|---|---|---|---|---|---|
+| Create | `warehouse:transfer:write` | Each line is active and of type `entity_type`. A line above the available stock (Tersedia) refuses the whole create (AC101–AC103) | `reserve_delta = +qty` for each line | none | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| Edit (DRAFT) | `warehouse:transfer:write` | The resulting lines replace the old lines. Available stock excludes the own current reservation. A refusal changes no line and no reservation | `reserve_delta = new − old` for each item, in one transaction | none | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| Submit | `warehouse:transfer:write` | Refused when every line has `reserved_qty = 0` (AC109) | none | none | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| Prepare, request send | `warehouse:transfer:prepare` | Each `prepared_qty` is at most `reserved_qty` (AC105, AB27) | none | none | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| Reduce reservation | `warehouse:transfer:write`, source scope | Statuses before Send. ITEM only. Each target: `prepared_qty` ≤ target < current `reserved_qty`. Reason required (AC108, AC109, AB28) | `reserved_qty` lowered to the target. `requested_qty` and `prepared_qty` do not change | none. Event `RESERVATION_REDUCED` with `details` | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| Cancel | `warehouse:transfer:write` | Statuses before Send. Reason required (AC106, AB28) | `reserve_delta = −reserved_qty` for each line. `reserved_qty = 0` | none. No movement | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| Send | `warehouse:transfer:send` | A replay posts nothing twice (AC105, AC12) | Source entry: `reserve_delta = −reserved_qty` for the whole line, with `consumes_reservation`. Each line `reserved_qty = 0` | Source entry: qty −prepared. Transit entry: qty +prepared. Movements carry `stock_transfer_id` | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| Receipt, return, loss | Existing permissions | Existing statuses, approvals, and scope checks | none | Item ledger postings from or to "Dalam Perjalanan", with `stock_transfer_id` | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
+
+### Warehouse type change guard
+
+Every guard that reads open transfers by `entity_type` filters `stock_domain = LEGACY`.
+An `ITEM` document does not need the Warehouse type (BR12).
+A type change of a Warehouse therefore ignores open `ITEM` documents.
+
+Status: implemented (docs/plans/2026-12-04-item-stock-s7c1.md).

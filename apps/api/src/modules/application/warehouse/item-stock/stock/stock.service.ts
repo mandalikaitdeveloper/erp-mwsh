@@ -43,6 +43,7 @@ import {
     beginItemStockRead,
     countItemStock,
     countItemStockSummary,
+    goodReservationOf,
     readItemStockAsOf,
     readItemStockCardItem,
     readItemStockCardLocations,
@@ -58,6 +59,7 @@ import {
     type ItemStockItems,
     type ItemStockPageBalanceRow,
     type ItemStockPageRow,
+    type ItemStockQtyRow,
     type ItemStockReadClient,
     type ItemStockSnapshotClient,
 } from "./stock-read.shared.js";
@@ -71,7 +73,16 @@ const filterOf = (query: QueryItemStockDTO): ItemStockBalanceFilter => ({
     condition: query.stock_condition,
 });
 
-type BalanceTotals = { good: Prisma.Decimal; hold: Prisma.Decimal; reject: Prisma.Decimal };
+// `reserved`, `available`, and `shortage` are the GOOD values of BR51. Each Warehouse row gives its own values and an item
+// adds them, so Tersedia and Kurang never come from summed totals (N4).
+type BalanceTotals = {
+    good: Prisma.Decimal;
+    hold: Prisma.Decimal;
+    reject: Prisma.Decimal;
+    reserved: Prisma.Decimal;
+    available: Prisma.Decimal;
+    shortage: Prisma.Decimal;
+};
 
 // Groups the page balances by item. The item totals are sums of its Warehouse rows.
 const groupByItem = (rows: ItemStockPageBalanceRow[]): Map<string, ItemStockPageBalanceRow[]> => {
@@ -88,20 +99,40 @@ const totalsOf = (row: ItemStockPageBalanceRow): BalanceTotals => ({
     good: new Prisma.Decimal(row.good_txt),
     hold: new Prisma.Decimal(row.hold_txt),
     reject: new Prisma.Decimal(row.reject_txt),
+    ...goodReservationOf(row.good_txt, row.reserved_txt, row.standard),
 });
+
+const ZERO_TOTALS: BalanceTotals = {
+    good: new Prisma.Decimal(0),
+    hold: new Prisma.Decimal(0),
+    reject: new Prisma.Decimal(0),
+    reserved: new Prisma.Decimal(0),
+    available: new Prisma.Decimal(0),
+    shortage: new Prisma.Decimal(0),
+};
 
 const sumBalances = (rows: ItemStockPageBalanceRow[]): BalanceTotals => rows.reduce<BalanceTotals>(
     (sum, row) => {
         const next = totalsOf(row);
-        return { good: sum.good.plus(next.good), hold: sum.hold.plus(next.hold), reject: sum.reject.plus(next.reject) };
+        return {
+            good: sum.good.plus(next.good),
+            hold: sum.hold.plus(next.hold),
+            reject: sum.reject.plus(next.reject),
+            reserved: sum.reserved.plus(next.reserved),
+            available: sum.available.plus(next.available),
+            shortage: sum.shortage.plus(next.shortage),
+        };
     },
-    { good: new Prisma.Decimal(0), hold: new Prisma.Decimal(0), reject: new Prisma.Decimal(0) },
+    ZERO_TOTALS,
 );
 
 const totalOf = (totals: BalanceTotals): Prisma.Decimal => totals.good.plus(totals.hold).plus(totals.reject);
 
 const bodyOf = (totals: BalanceTotals) => ({
     good_qty: totals.good.toNumber(),
+    good_reserved_qty: totals.reserved.toNumber(),
+    good_available_qty: totals.available.toNumber(),
+    good_shortage_qty: totals.shortage.toNumber(),
     hold_qty: totals.hold.toNumber(),
     reject_qty: totals.reject.toNumber(),
     total_qty: totalOf(totals).toNumber(),
@@ -165,6 +196,7 @@ const decimalOf = (text: string | undefined): Prisma.Decimal => new Prisma.Decim
 // Ringkasan rows of the items (item-stock-live BR7, BR15; flow.md → Reads): three statements for any number of items.
 // Opening is the balance at the start of the first month. Masuk and Keluar come from the nets per posting group. Closing
 // is the live balance when the range ends in the current month, else the balance at the start of the month after it.
+// Tersedia is the current Tersedia when the range ends in the current month, else null: the reservation history is not stored (ADR 0025).
 // The statements share one snapshot, so opening + in − out = closing holds; a difference is a ledger defect (Data rules 2).
 // `source` names the items of the three statements: the ids of the page (the default), or the whole view for a report.
 async function readSummaryRows(
@@ -175,13 +207,17 @@ async function readSummaryRows(
 ): Promise<ResponseItemStockSummaryItemDTO[]> {
     if (items.length === 0) return [];
     const afterRange = addPeriodMonths(range.to, 1);
+    const endsNow = range.to === currentPeriodMonth();
     const opening = await readItemStockAsOf(db, source, range.from);
     const moves = await readItemStockRange(db, source, range.from, afterRange);
-    const closing = range.to === currentPeriodMonth() ? await readItemStockLive(db, source) : await readItemStockAsOf(db, source, afterRange);
+    // The live read has Tersedia now. The past balance has none, so `liveById` stays empty for a past range.
+    const live = endsNow ? await readItemStockLive(db, source) : [];
+    const closing: ItemStockQtyRow[] = endsNow ? live : await readItemStockAsOf(db, source, afterRange);
 
     const openingById = new Map(opening.map((row) => [row.item_id, row]));
     const movesById = new Map(moves.map((row) => [row.item_id, row]));
     const closingById = new Map(closing.map((row) => [row.item_id, row]));
+    const liveById = new Map(live.map((row) => [row.item_id, row]));
 
     return items.map((item) => {
         const open = decimalOf(openingById.get(item.item_id)?.qty_txt);
@@ -205,7 +241,7 @@ async function readSummaryRows(
             in_qty: masuk.toNumber(),
             out_qty: keluar.toNumber(),
             closing_qty: close.toNumber(),
-            available_qty: decimalOf(closingById.get(item.item_id)?.available_txt).toNumber(),
+            available_qty: endsNow ? decimalOf(liveById.get(item.item_id)?.available_txt).toNumber() : null,
         };
     });
 }
@@ -342,7 +378,7 @@ export async function reportDaftar(
         assertReportSize(total);
         const { items: itemRows, balances: balanceRows } = await readItemStockReportRows(tx, {
             ...scope,
-            sortBy: query.sortBy ?? "sku",
+            sortBy: query.sortBy ?? "group",
             sortOrder: query.sortOrder ?? "asc",
             skip: 0,
             take: total,
@@ -377,7 +413,7 @@ export async function reportRingkasan(
         const itemRows = await readItemStockSummaryPage(tx, {
             itemType,
             search: query.search,
-            sortBy: query.sortBy ?? "sku",
+            sortBy: query.sortBy ?? "group",
             sortOrder: query.sortOrder ?? "asc",
             skip: 0,
             take: total,
@@ -385,7 +421,11 @@ export async function reportRingkasan(
         const summaryRows = await readSummaryRows(tx, itemRows, range, { itemType, search: query.search });
         const rows = summaryRows.map((row) => {
             const values = summaryReportValues(row);
-            return Object.fromEntries(columns.map((column) => [column.key, values[column.key] ?? 0]));
+            // Tersedia of a past range is null and stays null: `?? 0` would show a false 0.
+            return Object.fromEntries(columns.map((column) => {
+                const cell = values[column.key];
+                return [column.key, cell === undefined ? 0 : cell];
+            }));
         });
         return reportTable(summaryReportTitle(itemType, range.from, range.to), columns, rows);
     }, REPORT_TX);

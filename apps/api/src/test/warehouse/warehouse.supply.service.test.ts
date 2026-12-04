@@ -131,16 +131,24 @@ describe("warehouse supply: BR2 refusals", () => {
         expect(await pairs()).toEqual([]);
     });
 
-    test("AC4: Warehouses with no shared type answer 400 and name both", async () => {
+    test("AC4 (decision l): an RM Warehouse may supply an FG-type Warehouse, and both details show the relation", async () => {
         const f = await seed("f", FG);
-        await seed("b", RM);
+        const b = await seed("b", RM);
 
-        const error = await update(`${PREFIX}b`, { supplies_to_warehouse_slugs: [f.slug] }).catch((e: Error) => e);
+        const saved = await update(b.slug, { supplies_to_warehouse_slugs: [f.slug] });
 
-        expect(error).toMatchObject(invalid);
-        expect((error as Error).message).toContain("WH-SUP-F");
-        expect((error as Error).message).toContain("WH-SUP-B");
-        expect(await pairs()).toEqual([]);
+        expect(saved.supplies_to?.map((w) => w.slug)).toEqual([f.slug]);
+        expect((await warehouseService.detail(f.slug, ALL)).supplied_from?.map((w) => w.slug)).toEqual([b.slug]);
+        expect(await pairs()).toEqual([`${PREFIX}b>${PREFIX}f`]);
+    });
+
+    test("AC4 (decision l): an FG-type Warehouse may supply an RM Warehouse", async () => {
+        const f = await seed("f", FG);
+        const b = await seed("b", RM);
+
+        await update(f.slug, { supplies_to_warehouse_slugs: [b.slug] });
+
+        expect(await pairs()).toEqual([`${PREFIX}f>${PREFIX}b`]);
     });
 
     test("a trashed edited Warehouse with a relation field answers 400", async () => {
@@ -152,17 +160,26 @@ describe("warehouse supply: BR2 refusals", () => {
         expect(await pairs()).toEqual([]);
     });
 
-    test("AC11: a role or type change in the same request is checked against the next state", async () => {
+    test("AC11: a role change in the same request is checked against the next state", async () => {
         const a = await seed("a", RM);
         await seed("b", RM);
 
         await expect(update(`${PREFIX}b`, { stock_role: "QC_INCOMING", supplies_to_warehouse_slugs: [a.slug] })).rejects.toMatchObject(invalid);
-        await expect(update(`${PREFIX}b`, { type: FG, supplies_to_warehouse_slugs: [a.slug] })).rejects.toMatchObject(invalid);
 
         const b = await prisma.warehouse.findFirstOrThrow({ where: { slug: `${PREFIX}b` } });
         expect(b.stock_role).toBe("STANDARD");
         expect(b.type).toEqual(RM);
         expect(await pairs()).toEqual([]);
+    });
+
+    test("AC11 (decision l): a type change in the same request keeps the relation, whatever the partner type", async () => {
+        const a = await seed("a", RM);
+        await seed("b", RM);
+
+        const saved = await update(`${PREFIX}b`, { type: FG, supplies_to_warehouse_slugs: [a.slug] });
+
+        expect(saved.type).toEqual(FG);
+        expect(await pairs()).toEqual([`${PREFIX}b>${PREFIX}a`]);
     });
 });
 
@@ -225,23 +242,19 @@ describe("warehouse supply: BR5, BR6, BR8 guards", () => {
         expect(await pairs()).toEqual([]);
     });
 
-    test("AC14: removing a type that leaves a partner with no shared type answers 409, with or without a relation field", async () => {
+    test("AC14 (decision l): removing a type succeeds with a partner, with or without a relation field, and keeps the relation", async () => {
         const a = await seed("a", RM);
         const b = await seed("b", BOTH);
         const f = await seed("f", FG);
         await link(a, b);
 
-        const bare = await update(b.slug, { type: FG }).catch((e: Error) => e);
-        expect(bare).toMatchObject(hasSupply);
-        expect((bare as Error).message).toContain("WH-SUP-A");
-        expect((bare as Error).message).toEndWith(REFUSAL_TAIL);
-        expect((bare as Error).message).not.toContain("Hapus");
-
-        await expect(update(b.slug, { type: FG, supplies_to_warehouse_slugs: [f.slug] })).rejects.toMatchObject(hasSupply);
-
-        const kept = await prisma.warehouse.findUniqueOrThrow({ where: { id: b.id } });
-        expect(kept.type).toEqual(BOTH);
+        const bare = await update(b.slug, { type: FG });
+        expect(bare.type).toEqual(FG);
         expect(await pairs()).toEqual([`${PREFIX}a>${PREFIX}b`]);
+
+        const withField = await update(b.slug, { type: RM, supplies_to_warehouse_slugs: [f.slug] });
+        expect(withField.type).toEqual(RM);
+        expect(await pairs()).toEqual([`${PREFIX}a>${PREFIX}b`, `${PREFIX}b>${PREFIX}f`]);
     });
 
     test("AC14: removing a type succeeds when the other side of the request replaces the partner", async () => {
@@ -273,7 +286,7 @@ describe("warehouse supply: held-lock races", () => {
         expect(await pairs()).toEqual([`${PREFIX}a>${PREFIX}b`]);
     });
 
-    test("AC15, AB6: two parallel narrowing updates never both commit", async () => {
+    test("AC15, AB6 (decision l): two parallel narrowing updates both commit and keep one consistent result", async () => {
         const a = await seed("a", BOTH);
         const b = await seed("b", BOTH);
         await link(a, b);
@@ -285,13 +298,14 @@ describe("warehouse supply: held-lock races", () => {
         await held.release();
         const results = await Promise.all([narrowA, narrowB]);
 
-        expect(results.filter((r) => r === "ok")).toHaveLength(1);
-        expect(results.filter((r) => r === "409:WAREHOUSE_HAS_SUPPLY")).toHaveLength(1);
+        expect(results).toEqual(["ok", "ok"]);
         const [typeA, typeB] = await Promise.all([
             prisma.warehouse.findUniqueOrThrow({ where: { id: a.id }, select: { type: true } }),
             prisma.warehouse.findUniqueOrThrow({ where: { id: b.id }, select: { type: true } }),
         ]);
-        expect(typeA.type.some((t) => typeB.type.includes(t))).toBe(true);
+        expect(typeA.type).toEqual(RM);
+        expect(typeB.type).toEqual(FG);
+        expect(await pairs()).toEqual([`${PREFIX}a>${PREFIX}b`]);
     });
 });
 
@@ -344,7 +358,7 @@ describe("warehouse supply: stale lock set and independence (review SB1-F4)", ()
         expect(await pairs()).toEqual([`${PREFIX}a>${PREFIX}b`]);
     });
 
-    test("a retry that finds a stranded partner answers 409", async () => {
+    test("a retry that finds a partner of another type still succeeds (decision l)", async () => {
         const a = await seed("a", FG);
         const b = await seed("b", BOTH);
         const held = await holdLock(async (tx) => {
@@ -356,8 +370,9 @@ describe("warehouse supply: stale lock set and independence (review SB1-F4)", ()
         await waitForLockWaiters(1);
         await held.release();
 
-        expect(await narrow).toBe("409:WAREHOUSE_HAS_SUPPLY");
-        expect((await prisma.warehouse.findUniqueOrThrow({ where: { id: b.id } })).type).toEqual(BOTH);
+        expect(await narrow).toBe("ok");
+        expect((await prisma.warehouse.findUniqueOrThrow({ where: { id: b.id } })).type).toEqual(RM);
+        expect(await pairs()).toEqual([`${PREFIX}a>${PREFIX}b`]);
     });
 
     test("BR7: clearing Gudang yang Dipasok of A keeps the Outlet supply of A", async () => {

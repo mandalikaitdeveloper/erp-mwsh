@@ -61,7 +61,8 @@ describe("report statement count does not grow with the rows (D09, S22)", () => 
 
     test("the Daftar report runs the same statements for 3 items and 1,500 items, one at a time", async () => {
         const small = await measure((db) => stockService.reportDaftar("FG", { query: { search: `${C}small-` } }, db));
-        const big = await measure((db) => stockService.reportDaftar("FG", { query: { search: `${C}big-` } }, db));
+        // The row checks below read the rows in SKU order, so the request asks for it (the default is group, decision k).
+        const big = await measure((db) => stockService.reportDaftar("FG", { query: { search: `${C}big-`, sortBy: "sku" } }, db));
 
         expect(small.report.total).toBe(3);
         expect(big.report.total).toBe(1_500);
@@ -98,7 +99,7 @@ describe("report statement count does not grow with the rows (D09, S22)", () => 
         const big = await measure((db) => stockService.reportRingkasan("FG", { query: { search: `${C}big-`, ...range } }, db));
 
         expect(big.statements).toBe(small.statements);
-        expect(big.report.rows[1_200]).toMatchObject({ opening: 0, in: 6, out: 0, closing: 6, available: 6 });
+        expect(big.report.rows[1_200]).toMatchObject({ opening: 0, in: 6, out: 0, closing: 6, available: null });
     });
 });
 

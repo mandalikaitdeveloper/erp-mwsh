@@ -145,6 +145,18 @@ describe("GET /api/app/warehouse/:slug/item-stock (Detail Gudang tab)", () => {
             expect((await get(tabPath(SBY, { item_type: "XX" }), all)).status).toBe(422);
         });
 
+        test("ADR 0026: take=500 answers 200 with take 500, take=501 answers 422 VALIDATION_ERROR, and no take answers 25", async () => {
+            const max = await get(tabPath(SBY, { take: "500" }), all);
+            expect(max.status).toBe(200);
+            expect(ResponseItemStockTabSchema.parse((await max.json()).data).take).toBe(500);
+
+            const over = await get(tabPath(SBY, { take: "501" }), all);
+            expect(over.status).toBe(422);
+            expect((await over.json()).code).toBe("VALIDATION_ERROR");
+
+            expect(ResponseItemStockTabSchema.parse((await (await get(tabPath(SBY), all)).json()).data).take).toBe(25);
+        });
+
         test("include_zero lists an item with no stock in this Warehouse", async () => {
             // The item exists before the first read, so the default read hides a row that could be shown.
             const newItemId = await newItem("FG", `${P}NEW-01`, `${P}New 01`);

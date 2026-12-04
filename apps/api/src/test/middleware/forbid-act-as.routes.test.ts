@@ -74,7 +74,7 @@ const TRANSFER_ROUTES = [
     `POST ${TRANSFER}/:slug/receipts/:receipt/approve`, `POST ${TRANSFER}/:slug/receipts/:receipt/reject`,
     `POST ${TRANSFER}/:slug/resolutions`, `POST ${TRANSFER}/:slug/resolutions/:id/confirm`,
     `POST ${TRANSFER}/:slug/resolutions/:id/approve`, `POST ${TRANSFER}/:slug/resolutions/:id/reject`,
-    `POST ${TRANSFER}/:slug/resolutions/:id/cancel`,
+    `POST ${TRANSFER}/:slug/resolutions/:id/cancel`, `POST ${TRANSFER}/:slug/reservation-reductions`,
 ];
 
 const GUARDED_ROUTES = [...BR7_ROUTES, ...BR8_ROUTES, ...SETTINGS_ROUTES, ...TRANSFER_ROUTES];

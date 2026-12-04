@@ -99,15 +99,18 @@ export function getStockDaftarColumns(props: DaftarColumnsProps): ColumnDef<Resp
     }
     columns.push(
         {
-            id: "good_qty",
-            meta: { label: "GOOD", getCellClassName: () => "text-right tabular-nums" },
-            header: rightAlignedHeader("GOOD"),
-            cell: ({ row }) => <span className="tabular-nums">{fmt(row.original.good_qty)}</span>,
+            id: "good",
+            header: "Good",
+            columns: [
+                { id: "good_qty", meta: { label: "Good Saldo", getCellClassName: () => "text-right tabular-nums" }, header: rightAlignedHeader("Saldo"), cell: ({ row }) => fmt(row.original.good_qty) },
+                { id: "good_reserved_qty", meta: { label: "Good Dipesan", getCellClassName: () => "text-right tabular-nums" }, header: rightAlignedHeader("Dipesan"), cell: ({ row }) => row.original.good_reserved_qty == null ? "–" : fmt(row.original.good_reserved_qty) },
+                { id: "good_available_qty", meta: { label: "Good Tersedia", getCellClassName: () => "text-right tabular-nums" }, header: rightAlignedHeader("Tersedia"), cell: ({ row }) => <div>{row.original.good_available_qty == null ? "–" : fmt(row.original.good_available_qty)}{(row.original.good_shortage_qty ?? 0) > 0 && <div className="text-xs text-destructive">Kurang {fmt(row.original.good_shortage_qty ?? 0)}</div>}</div> },
+            ],
         },
         {
             id: "reject_qty",
-            meta: { label: "REJECT", getCellClassName: () => "text-right tabular-nums" },
-            header: rightAlignedHeader("REJECT"),
+            meta: { label: "Reject", getCellClassName: () => "text-right tabular-nums" },
+            header: rightAlignedHeader("Reject"),
             cell: ({ row }) => <span className="tabular-nums">{fmt(row.original.reject_qty)}</span>,
         },
         {
@@ -199,7 +202,7 @@ export function getStockRingkasanColumns(props: RingkasanColumnsProps): ColumnDe
             // Saldo Akhir is the key number of the row (list-and-table → Columns, "emphasize only the key number").
             cell: ({ row }) => (
                 <span data-testid={`ringkasan-${column.id}`} className={column.id === "closing" ? "font-semibold tabular-nums" : "tabular-nums"}>
-                    {fmt(column.read(row.original))}
+                    {column.read(row.original) == null ? "–" : fmt(column.read(row.original) ?? 0)}
                 </span>
             ),
         });

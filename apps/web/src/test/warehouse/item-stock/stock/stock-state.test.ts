@@ -11,6 +11,7 @@ import {
     rangeLimitMessageOf,
     stockFilterResetPatch,
     stockTitleOf,
+    sortPatchOf,
     toDaftarQuery,
     toRingkasanQuery,
     validateItemStockSearch,
@@ -137,7 +138,7 @@ describe("toDaftarQuery", () => {
             stock_condition: "REJECT",
             page: 2,
             take: 25,
-            sortBy: "sku",
+            sortBy: "group",
             sortOrder: "asc",
         });
     });
@@ -256,4 +257,15 @@ describe("rangeLimitMessageOf (Ringkasan picker, DS-M02)", () => {
     it("gives no text when the end is before the start, which the screen handles as before", () => {
         expect(rangeLimitMessageOf("2026-11", "2026-10")).toBeUndefined();
     });
+});
+
+describe("default sort", () => {
+  it("uses group for both lists without a URL sort and toggles SKU", () => {
+    const search = validateItemStockSearch({});
+    expect(toDaftarQuery(search).sortBy).toBe("group");
+    expect(toRingkasanQuery(search).sortBy).toBe("group");
+    const first = sortPatchOf(["sku", "name"], search, "sku");
+    expect(first).toEqual({ sortBy: "sku", sortOrder: "asc", page: 1 });
+    expect(sortPatchOf(["sku", "name"], { ...search, ...first }, "sku")).toEqual({ sortBy: "sku", sortOrder: "desc", page: 1 });
+});
 });

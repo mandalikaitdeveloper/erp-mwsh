@@ -38,7 +38,6 @@ describe("RejectPanel", () => {
     });
     it.each([
         ["STOCK_DATE_INVALID", "Tanggal tidak valid", "Tanggal Kejadian"],
-        ["STOCK_INSUFFICIENT", "Saldo tidak cukup", "Jumlah Reject"],
         ["STOCK_LOCATION_INVALID", "Lokasi tidak valid", "Lokasi"],
     ])("shows the server rejection %s", async (code, message, field) => {
         const error = new ApiClientError(400, message, { code });
@@ -53,6 +52,19 @@ describe("RejectPanel", () => {
         const container = label.parentElement;
         expect(container).not.toBeNull();
         expect(await within(container!).findByText(message)).toBeTruthy();
+    });
+    it("maps available quantity from the server to the quantity field", async () => {
+        const error = new ApiClientError(400, "Stok kurang", { code: "STOCK_INSUFFICIENT", details: [{ on_hand_qty: 10, reserved_qty: 6, available_qty: 4 }] });
+        const attempt = { key: "stock", payload: { item_id: "item-1", location_slug: "wh-1", occurred_on: "2026-12-02", qty: 5, reason: "Rusak" }, identity: null, target: null, postReplayCodes: [], phase: "failed" as const, replay: false, result: { kind: "failed" as const, error } };
+        render(<RejectPanel row={row} outcome={{ ...outcome, firstSendFailure: { key: "stock", error, attempt } }} onClose={vi.fn()} onSaved={vi.fn()} />);
+        expect(await screen.findByText("Melebihi stok tersedia (Tersedia: 4)")).toBeTruthy();
+    });
+    it("falls back to the displayed available quantity when details are missing", async () => {
+        const error = new ApiClientError(400, "Stok kurang", { code: "STOCK_INSUFFICIENT" });
+        const attempt = { key: "stock", payload: { item_id: "item-1", location_slug: "wh-1", occurred_on: "2026-12-02", qty: 5, reason: "Rusak" }, identity: null, target: null, postReplayCodes: [], phase: "failed" as const, replay: false, result: { kind: "failed" as const, error } };
+        const item = { ...row, balances: [{ location_slug: "wh-1", good_qty: 10, hold_qty: 0, reject_qty: 0, total_qty: 10, good_available_qty: 2 }] };
+        render(<RejectPanel row={item} outcome={{ ...outcome, attempt, firstSendFailure: { key: "stock", error, attempt } }} onClose={vi.fn()} onSaved={vi.fn()} />);
+        expect(await screen.findByText("Melebihi stok tersedia (Tersedia: 2)")).toBeTruthy();
     });
     it.each([404, 409, 422])("shows and acknowledges a confirmed %s refusal", async (status) => {
         const error = new ApiClientError(status, "Penolakan server");
@@ -255,4 +267,13 @@ it("does not repeat the reject rate toast on remount", async () => {
     store.set(errorAtom, { message: "" });
     render(panel(error));
     expect(store.get(errorAtom).message).toBe("");
+});
+
+
+it("shows GOOD availability for the selected Warehouse", async () => {
+    const item = { ...row, balances: [{ location_slug: "wh-1", good_qty: 10, hold_qty: 0, reject_qty: 3, total_qty: 13, good_available_qty: 2 }] };
+    render(<RejectPanel row={item} outcome={outcome} onClose={vi.fn()} onSaved={vi.fn()} />);
+    fireEvent.click(screen.getByRole("combobox", { name: /Lokasi/ }));
+    fireEvent.click(await screen.findByText("Gudang Satu"));
+    expect(screen.getByText("Tersedia: 2")).toBeTruthy();
 });

@@ -144,9 +144,9 @@ export function monthRangeOf(search: MonthRangeSearch): { period_month: string; 
     return { period_month, period_month_to: rangeEndOf(period_month, search.period_month_to) };
 }
 
-/** The query of Ringkasan. Its sort has SKU and name only, so another sort key falls back to SKU. */
+/** The query of Ringkasan. Its sort also accepts group; the Daftar total quantity sort falls back to SKU. */
 export function toRingkasanQuery(search: ItemStockSearch): QueryItemStockSummaryDTO {
-    const sortBy: (typeof ITEM_STOCK_SUMMARY_SORT_KEYS)[number] = search.sortBy === "name" ? "name" : "sku";
+    const sortBy: (typeof ITEM_STOCK_SUMMARY_SORT_KEYS)[number] = search.sortBy === "total_qty" ? "sku" : search.sortBy;
     return withoutUndefined({
         search: search.search,
         ...monthRangeOf(search),

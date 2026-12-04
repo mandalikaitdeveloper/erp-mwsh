@@ -258,3 +258,82 @@ describe("item stock tab service (Detail Gudang, BR20, BR27, BR33, BR40)", () =>
         expect(after.totals.total_good).toBe(7);
     });
 });
+
+// S7c1 (BR51, BR55, AC104, AC110): Dipesan, Tersedia, and Kurang of GOOD stock on the tab, for the Warehouse of the tab.
+// The value of a reservation is set on the test database (the ledger entry point has its own tests, T7). A shortage has
+// no S7c1 writer, so the row is set directly (AC104).
+describe("item stock tab service (Dipesan, Tersedia, Kurang; BR51, BR55)", () => {
+    const R = "itr-";
+    const PRD = `${R}grm-prd`;
+    const KDN = `${R}grm-kdn`;
+    const QCW = `${R}grm-qc`;
+    const SKU = { aaa: `${R}FO-AAA`, short: `${R}FO-SHORT`, hold: `${R}FO-HOLD`, qc: `${R}FO-QC` };
+    const ids: Record<string, string> = {};
+    const warehouses: Record<string, string> = {};
+
+    const reserve = (itemId: string, warehouseId: string, qty: number) => prisma.itemStockBalance.updateMany({
+        where: { item_id: itemId, warehouse_id: warehouseId, stock_condition: "GOOD" },
+        data: { reserved_qty: qty },
+    });
+
+    beforeAll(async () => {
+        await cleanupItemStock(R);
+        warehouses.prd = await newWarehouse({ slug: PRD, name: "ITR Produksi", types: ["RAW_MATERIAL"] });
+        warehouses.kdn = await newWarehouse({ slug: KDN, name: "ITR Kedung", types: ["RAW_MATERIAL"] });
+        warehouses.qcw = await newWarehouse({ slug: QCW, name: "ITR QC", types: ["RAW_MATERIAL"], stockRole: "QC_INCOMING" });
+        for (const [key, sku] of Object.entries(SKU)) ids[key] = await newItem("RM", sku, `${R}${key}`);
+
+        // AC110: GOOD 10, Dipesan 8, REJECT 3 at the first Warehouse. The second Warehouse holds its own GOOD 6, Dipesan 1.
+        await postStock(warehouses.prd!, [
+            { itemId: ids.aaa!, itemType: "RM", delta: 10 },
+            { itemId: ids.aaa!, itemType: "RM", condition: "REJECT", delta: 3 },
+            { itemId: ids.short!, itemType: "RM", delta: 6 },
+            { itemId: ids.hold!, itemType: "RM", condition: "HOLD", delta: 5 },
+        ]);
+        await postStock(warehouses.kdn!, [{ itemId: ids.aaa!, itemType: "RM", delta: 6 }]);
+        await postStock(warehouses.qcw!, [{ itemId: ids.qc!, itemType: "RM", delta: 5 }]);
+        await reserve(ids.aaa!, warehouses.prd!, 8);
+        await reserve(ids.aaa!, warehouses.kdn!, 1);
+        await reserve(ids.short!, warehouses.prd!, 8);
+    });
+
+    afterAll(async () => {
+        await cleanupItemStock(R);
+    });
+
+    test("AC110: the tab of the Warehouse shows GOOD 10, Dipesan 8, Tersedia 2, Kurang 0, and REJECT 3 with no Dipesan", async () => {
+        const row = findRow((await tabService.readTab(PRD, tabQuery({ search: R }), ALL)).items, SKU.aaa);
+
+        expect(row).toMatchObject({ good_qty: 10, good_reserved_qty: 8, good_available_qty: 2, good_shortage_qty: 0, reject_qty: 3, total_qty: 13 });
+    });
+
+    test("the tab shows the values of its own Warehouse only", async () => {
+        const row = findRow((await tabService.readTab(KDN, tabQuery({ search: R }), ALL)).items, SKU.aaa);
+
+        expect(row).toMatchObject({ good_qty: 6, good_reserved_qty: 1, good_available_qty: 5, good_shortage_qty: 0 });
+    });
+
+    test("AC104: Dipesan above on hand gives Tersedia 0 and Kurang 2", async () => {
+        const row = findRow((await tabService.readTab(PRD, tabQuery({ search: R }), ALL)).items, SKU.short);
+
+        expect(row).toMatchObject({ good_qty: 6, good_reserved_qty: 8, good_available_qty: 0, good_shortage_qty: 2 });
+    });
+
+    test("AC104: HOLD 5 is never Tersedia", async () => {
+        const row = findRow((await tabService.readTab(PRD, tabQuery({ search: R }), ALL)).items, SKU.hold);
+
+        expect(row).toMatchObject({ good_qty: 0, hold_qty: 5, good_reserved_qty: 0, good_available_qty: 0, good_shortage_qty: 0 });
+    });
+
+    test("BR51: GOOD at a QC Warehouse is never Tersedia", async () => {
+        const row = findRow((await tabService.readTab(QCW, tabQuery({ search: R }), ALL)).items, SKU.qc);
+
+        expect(row).toMatchObject({ good_qty: 5, good_reserved_qty: 0, good_available_qty: 0, good_shortage_qty: 0 });
+    });
+
+    test("an item with no stock in the Warehouse shows 0 in the three values when include_zero lists it", async () => {
+        const row = findRow((await tabService.readTab(KDN, tabQuery({ search: SKU.hold, include_zero: "true" }), ALL)).items, SKU.hold);
+
+        expect(row).toMatchObject({ good_qty: 0, good_reserved_qty: 0, good_available_qty: 0, good_shortage_qty: 0 });
+    });
+});

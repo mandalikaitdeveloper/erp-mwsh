@@ -9,6 +9,7 @@ import type {
   RequestStockTransferPrepareDTO,
   RequestStockTransferReceiptDTO,
   RequestStockTransferResolutionDTO,
+  RequestStockTransferReservationReductionDTO,
   ResponseStockTransferDTO,
   ResponseStockTransferItemOptionDTO,
   ResponseStockTransferListDTO,
@@ -35,9 +36,9 @@ export const detail = (slug: string): Promise<ResponseStockTransferDTO> =>
 export const printData = (slug: string, query: QueryStockTransferPrintDTO): Promise<ResponseStockTransferPrintDataDTO> =>
   apiFetch<ResponseStockTransferPrintDataDTO>(slugPath(slug, "/print"), { searchParams: query });
 
-export const create = (body: RequestStockTransferDTO): Promise<ResponseStockTransferDTO> => post(BASE, body);
-export const edit = (slug: string, body: RequestStockTransferDTO): Promise<ResponseStockTransferDTO> =>
-  apiFetch<ResponseStockTransferDTO>(slugPath(slug), { method: "PUT", json: body });
+export const create = (body: RequestStockTransferDTO, isCurrent?: () => boolean): Promise<ResponseStockTransferDTO> => apiFetch(BASE, { method: "POST", json: body, throwOnUnknownOutcome: true, ...(isCurrent ? { isCurrent } : {}) });
+export const edit = (slug: string, body: RequestStockTransferDTO, isCurrent?: () => boolean): Promise<ResponseStockTransferDTO> =>
+  apiFetch<ResponseStockTransferDTO>(slugPath(slug), { method: "PUT", json: body, throwOnUnknownOutcome: true, ...(isCurrent ? { isCurrent } : {}) });
 
 export const submit = (slug: string, body: RequestStockTransferActionDTO): Promise<ResponseStockTransferDTO> => post(slugPath(slug, "/submit"), body);
 export const requestSend = (slug: string, body: RequestStockTransferPrepareDTO): Promise<ResponseStockTransferDTO> => post(slugPath(slug, "/request-send"), body);
@@ -54,3 +55,5 @@ export const confirmReturn = (slug: string, id: string, body: RequestStockTransf
 export const approveLoss = (slug: string, id: string, body: RequestStockTransferActionDTO): Promise<ResponseStockTransferDTO> => post(slugPath(slug, `/resolutions/${encodeURIComponent(id)}/approve`), body);
 export const rejectLoss = (slug: string, id: string, body: RequestStockTransferActionDTO): Promise<ResponseStockTransferDTO> => post(slugPath(slug, `/resolutions/${encodeURIComponent(id)}/reject`), body);
 export const cancelResolution = (slug: string, id: string, body: RequestStockTransferActionDTO): Promise<ResponseStockTransferDTO> => post(slugPath(slug, `/resolutions/${encodeURIComponent(id)}/cancel`), body);
+
+export const reduceReservation = (slug: string, body: RequestStockTransferReservationReductionDTO, isCurrent?: () => boolean): Promise<ResponseStockTransferDTO> => apiFetch(slugPath(slug, "/reservation-reductions"), { method: "POST", json: body, throwOnUnknownOutcome: true, ...(isCurrent ? { isCurrent } : {}) });

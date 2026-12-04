@@ -72,6 +72,8 @@ export async function resetDatabase(): Promise<void> {
   await prisma.purchaseOrderNumberSequence.deleteMany();
   await prisma.stockDocumentSequence.deleteMany();
   // Transfer rows restrict their Warehouses and RM/FG items (RESTRICT FKs): children first.
+  // S7c1: an item stock movement points to its transfer (RESTRICT), so the movements go before the transfers.
+  await prisma.itemStockMovement.deleteMany();
   await prisma.stockTransferEvent.deleteMany();
   await prisma.stockTransferResolution.deleteMany();
   await prisma.stockTransferReceiptItem.deleteMany();
@@ -137,7 +139,6 @@ export async function resetDatabase(): Promise<void> {
   // Item stock restricts its item and its Warehouse (L290): movements, then balances, before items and Warehouses.
   // S7b: attachments first, then the movements (they point to their document), then reversals before originals (RESTRICT FKs).
   await prisma.itemStockDocumentAttachment.deleteMany();
-  await prisma.itemStockMovement.deleteMany();
   await prisma.itemStockConditionDocument.deleteMany({ where: { reversal_of_id: { not: null } } });
   await prisma.itemStockConditionDocument.deleteMany();
   await prisma.itemStockBalance.deleteMany();
