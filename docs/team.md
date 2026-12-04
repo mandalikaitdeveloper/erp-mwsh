@@ -4,7 +4,7 @@ This file sets the team mode and the position holders. The workflow reads it; th
 it when the team changes. One line decides the flow:
 
 ```
-Mode: solo
+Mode: team
 ```
 
 | Mode | Who | Flow difference |
@@ -20,17 +20,23 @@ the plans already written.
 
 | Code | Position | Holder | Git email | GitHub login |
 |---|---|---|---|---|
-| `SA` | System Analyst | Mikael | mikaeladityan.99@gmail.com | mikaeladityan |
-| `ARC` | System Architect | Mikael | mikaeladityan.99@gmail.com | mikaeladityan |
-| `BE` | Backend developer | Mikael | mikaeladityan.99@gmail.com | mikaeladityan |
-| `FE` | Frontend developer | Mikael | mikaeladityan.99@gmail.com | mikaeladityan |
-| `QA` | QA Security | Mikael | mikaeladityan.99@gmail.com | mikaeladityan |
+| `SA` | System Analyst | Mikael, Kujangga, Epheyy | mikaeladityan.99@gmail.com, kujanggumelar@gmail.com, 77563399+kujangga@users.noreply.github.com, 157876986+Epheyy@users.noreply.github.com | mikaeladityan, kujangga, Epheyy |
+| `ARC` | System Architect | Mikael, Kujangga | mikaeladityan.99@gmail.com, kujanggumelar@gmail.com, 77563399+kujangga@users.noreply.github.com | mikaeladityan, kujangga |
+| `BE` | Backend developer | Mikael, Kujangga | mikaeladityan.99@gmail.com, kujanggumelar@gmail.com, 77563399+kujangga@users.noreply.github.com | mikaeladityan, kujangga |
+| `FE` | Frontend developer | Mikael, Kujangga | mikaeladityan.99@gmail.com, kujanggumelar@gmail.com, 77563399+kujangga@users.noreply.github.com | mikaeladityan, kujangga |
+| `QA` | QA Security | Mikael, Kujangga, Ragel Listiyono | mikaeladityan.99@gmail.com, kujanggumelar@gmail.com, 77563399+kujangga@users.noreply.github.com, 143491291+ragellistiyono@users.noreply.github.com | mikaeladityan, kujangga, ragellistiyono |
+
+- Mikael is the project lead. Mikael holds every position as `ARC` and fullstack developer.
+- Kujangga holds every position as a fullstack developer, as Mikael does.
+- Epheyy holds `SA`. Ragel Listiyono holds `QA`.
+- Each holder sets `git config user.email` to the registered address. Epheyy and Ragel use their
+  GitHub noreply address.
 
 - One person can hold several positions, for example `ARC` and `BE`. Write the same name and
   the same email on each row.
 - In `team` mode, write the person's name in `Holder`. Write the email of
   `git config user.email` in `Git email`. Write the GitHub account in `GitHub login`.
-- Separate two values of one person with a comma. `-` means "not set".
+- Separate multiple names, emails, or logins in a cell with commas. `-` means "not set".
 - `Git email` identifies the local session (the agent, `team:whoami`). `GitHub login` is the
   authority in CI (§Position guard). A name in a chat message is not an identity.
 - A position that a job does not need is `n/a` in the plan, for example `FE=n/a` for a
