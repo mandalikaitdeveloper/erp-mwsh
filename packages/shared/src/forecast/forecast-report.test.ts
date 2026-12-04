@@ -72,7 +72,7 @@ test("outlet and warehouse safety stock validate whole units and stay apart from
     expect(ResponseForecastSchema.safeParse({ ...item, safety_stock_warehouse: 1.5 }).success).toBe(false);
     expect(ResponseForecastSchema.parse(item)).toMatchObject({ safety_stock_warehouse: 0, safety_stock_warehouse_percentage: 0 });
     const columns = buildForecastReportColumns([warehouseRow], ["safety_stock", "safety_stock_outlet", "safety_stock_warehouse"]);
-    expect(columns.map(column => column.label)).toEqual(["SAFETY STOCK FC", "SS TOKO (DI M1)", "SS GUDANG (DI M1)"]);
+    expect(columns.map(column => column.label)).toEqual(["SAFETY STOCK FC", "SS TOKO (PER BULAN)", "SS GUDANG (PER BULAN)"]);
     // FC Safety only: Toko and Gudang are inside Forecast M1 and never add to this column.
     expect(columns.map(column => column.value(warehouseRow))).toEqual([10, 6, 160]);
     expect(withSafetyAdditionColumns(["fg_code", "safety_stock", "safety_stock_outlet", "total_demand"])).toEqual(["fg_code", "safety_stock", "safety_stock_outlet", "safety_stock_warehouse", "total_demand"]);
