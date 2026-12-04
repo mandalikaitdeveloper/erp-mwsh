@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { Provider } from "jotai";
+import { Provider, createStore } from "jotai";
+import { notificationAtom } from "@/shared/store";
 import { describe, expect, it, vi } from "vitest";
 import { TransferReduceDialog } from "@/features/warehouse/transfer/components/transfer-reduce-dialog";
 
@@ -8,7 +9,7 @@ const mutate = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock("@/features/warehouse/transfer/use.transfer", () => ({ useActionReduceTransferReservation: () => ({ mutateAsync: mutate, isPending: false }) }));
 
 describe("TransferReduceDialog", () => {
-  it("submits changed quantities and reason", async () => { const close = vi.fn(); render(<Provider><TransferReduceDialog open slug="transfer" version={1} documentNumber="TRF-1" items={[{ id: "00000000-0000-4000-8000-000000000001", item: { name: "Barang" }, reserved_qty: 8, prepared_qty: 5 }]} onOpenChange={close} /></Provider>); fireEvent.change(screen.getByLabelText("Dipesan baru Barang"), { target: { value: "6" } }); fireEvent.change(screen.getByRole("textbox", { name: "Alasan*" }), { target: { value: "Perubahan" } }); fireEvent.click(screen.getByRole("button", { name: "Simpan" })); await waitFor(() => expect(mutate).toHaveBeenCalledWith({ lines: [{ line_id: "00000000-0000-4000-8000-000000000001", reserved_qty: 6 }], reason: "Perubahan", expected_version: 1 })); expect(close).toHaveBeenCalledWith(false); });
+  it("submits changed quantities and reason", async () => { const close = vi.fn(); const store = createStore(); render(<Provider store={store}><TransferReduceDialog open slug="transfer" version={1} documentNumber="TRF-1" items={[{ id: "00000000-0000-4000-8000-000000000001", item: { name: "Barang" }, reserved_qty: 8, prepared_qty: 5 }]} onOpenChange={close} /></Provider>); fireEvent.change(screen.getByLabelText("Dipesan baru Barang"), { target: { value: "6" } }); fireEvent.change(screen.getByRole("textbox", { name: "Alasan*" }), { target: { value: "Perubahan" } }); fireEvent.click(screen.getByRole("button", { name: "Simpan" })); await waitFor(() => expect(mutate).toHaveBeenCalledWith({ lines: [{ line_id: "00000000-0000-4000-8000-000000000001", reserved_qty: 6 }], reason: "Perubahan", expected_version: 1 })); expect(close).toHaveBeenCalledWith(false); expect(store.get(notificationAtom)).toMatchObject({ message: "Reservasi dikurangi" }); });
   it("validates the reason and the prepared quantity", async () => {
     mutate.mockClear();
     render(<Provider><TransferReduceDialog open slug="transfer" version={1} documentNumber="TRF-1" items={[{ id: "00000000-0000-4000-8000-000000000001", item: { name: "Barang" }, reserved_qty: 8, prepared_qty: 5 }]} onOpenChange={() => undefined} /></Provider>);

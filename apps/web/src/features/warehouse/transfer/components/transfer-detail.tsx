@@ -135,6 +135,8 @@ export function TransferDetail({ slug }: TransferDetailProps) {
   </>;
   const detailSections = transferDetailSectionLinks(transfer);
   const stepper = transferStepper(transfer);
+  const noReservation = transfer.stock_domain === "ITEM" && transfer.status === "DRAFT" && (transfer.items?.length ?? 0) > 0 && transfer.items?.every((item) => (item.reserved_qty ?? 0) === 0);
+  const nextSteps = noReservation ? (transfer.next_steps ?? []).filter((step) => step.code !== "SUBMIT") : transfer.next_steps ?? [];
   // The card holds the step actions (N8). The server sets can_act; the UI shows or hides only (FS01).
   // Receipt, loss, and return decisions stay in their section; the card links to it.
   const renderStepAction = (step: WarehouseNextStepDTO) => {
@@ -168,7 +170,7 @@ export function TransferDetail({ slug }: TransferDetailProps) {
       {sourceInScope && transfer.status === "PREPARED" && <Can perm={PERMISSIONS.warehouse.transferPrepare}><Button size="sm" variant="outline" onClick={() => void navigate({ to: "/warehouse/transfer/$slug/prepare", params: { slug } })}>Ubah Persiapan</Button></Can>}
       {sourceInScope && ["DRAFT", "PACKING_LIST", "PREPARED", "PENDING_SEND_APPROVAL", "READY_TO_SEND"].includes(transfer.status) && <Can perm={PERMISSIONS.warehouse.transferWrite}><Button size="sm" variant="outline" onClick={() => setDialog("cancel")}>Batalkan</Button></Can>}</div>}
     />
-    <NextStepCard steps={transfer.next_steps ?? []} final={transferFinal(transfer)} renderAction={renderStepAction} />
+    <NextStepCard steps={nextSteps} final={transferFinal(transfer)} renderAction={renderStepAction} />
     <dl className="grid grid-cols-1 gap-x-6 gap-y-2 md:hidden">{keyFacts}</dl>
     <div className="overflow-x-auto">
       <Stepper aria-label="Langkah transfer" steps={TRANSFER_STEPS} current={stepper.current} skipped={stepper.skipped} stoppedLabel={stepper.stoppedLabel} />
