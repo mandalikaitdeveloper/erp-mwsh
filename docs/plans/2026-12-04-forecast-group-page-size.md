@@ -46,6 +46,7 @@ Origin: regression of PR #719 (ADR 0026, `docs/plans/2026-12-04-datatable-page-s
 | build | T1 | claude:sonnet | 69f0ec979 → b5e8a1bd6 | `bun run --cwd packages/shared gate`; `bun run --cwd apps/api test src/test/forecast/settings`; `turbo typecheck --filter=@erp/api --filter=@erp/web` | 1 → 0 | RED: group take 500 refused (`too_big`), route take=500 failed; GREEN: shared 2266, api 181, typecheck 3/3 |
 | build | T2 | claude:sonnet | b5e8a1bd6 → 32fe7960e | `bun run --cwd apps/web test:ui -- src/test/forecast/settings`; `test:logic -- src/test/forecast/settings`; web typecheck | 1 → 0 | RED: options `[25,50,100]`; GREEN: ui 238, logic 124, typecheck 0 |
 | security | T1–T2 | claude:opus | 32fe7960e | `docs/reviews/2026-12-04-forecast-group-page-size-security.md` | 0 | PASS |
+| verify | all | claude:opus | b724bb608 | `check:bun`; shared gate; api gate; api test; parity; web gate; `test:ui`; greps; `check:security --base <merge-base origin/main>`; commit-msg; plan-gate; protected-branch | 0 | shared 2266; api 8928 pass; web logic 4284; UI 3296; security PASS (11 files); first security run had an empty base (`scripts/base-branch.ts` is staging-only), rerun with origin/main |
 
 ## Record
 
