@@ -461,3 +461,6 @@ On staging, the forecast safety lesson L382 from main is L420.
 The Redis owner rule L367 from main is already folded as L378 on staging.
 | L428 | 2026-12-04 | process | In a live QA spec, run the browser part first in the watched tab, then the API scripts. | live-qa, browser, orca, haiku, order, user | active |
 | L429 | 2026-12-04 | security | On a login page, click only the submit button by role and name; never a show-password toggle. | login, password, show-password, qa, browser, credential, snapshot | active |
+| L430 | 2026-12-04 | frontend | When sections share a URL search field, raise its cap in every section schema that reads it. | URL, search, take, shared, section, cap, validateSearch, forecast, settings, regression | active |
+| L431 | 2026-12-04 | tooling | Set REDIS_DB in the backend-integration job env; the destructive test guard refuses a run without it. | backend-integration, REDIS_DB, runner, self-hosted, erp-ci, hosted, CI, main, timeout | active |
+| L432 | 2026-12-04 | backend | Scope an export or list assertion in a test to the rows that test created. | export, round-trip, serial, test, isolation, CSV, leftover, rows, order, linux | active |

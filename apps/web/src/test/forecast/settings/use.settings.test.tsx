@@ -63,6 +63,7 @@ import {
     useGroupsQuery,
     ForecastSettingsSearchSchema,
     useAnchorGroupTableState,
+    useGroupTableState,
 } from "@/features/forecast/settings/use.settings";
 import { settingsKeys } from "@/features/forecast/settings/settings.queries";
 import * as authService from "@/features/auth/auth.service";
@@ -72,6 +73,7 @@ import { RM_ISSUANCE_QUERY_ROOT } from "@/features/inventory/issuance/rm/issuanc
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { forecastKeys } from "@/features/forecast/forecast.queries";
 import type { ResponseForecastSettingDTO } from "@erp/shared/forecast/settings/settings.schema";
+import { QueryForecastGroupSchema } from "@erp/shared/forecast/settings/group.schema";
 import type { ResponseForecastGroupDTO } from "@erp/shared/forecast/settings/group.schema";
 
 function makeWrapper() {
@@ -501,6 +503,16 @@ describe("ForecastSettingsSearchSchema & useAnchorGroupTableState (C1)", () => {
             result.current.setPage(3);
         });
         expect(navigateMock).toHaveBeenCalled();
+    });
+
+    it("useGroupTableState sends a take left by Anchor (250, 500) that the group query schema accepts", () => {
+        for (const take of [250, 500]) {
+            searchState = ForecastSettingsSearchSchema.parse({ section: "groups", take: String(take) });
+            const { wrapper } = makeWrapper();
+            const { result } = renderHook(() => useGroupTableState(), { wrapper });
+            expect(result.current.queryParams.take).toBe(take);
+            expect(QueryForecastGroupSchema.safeParse(result.current.queryParams).success).toBe(true);
+        }
     });
 
     it("B2: validates search per section (rejects 101 chars for groups, accepts for anchor)", () => {

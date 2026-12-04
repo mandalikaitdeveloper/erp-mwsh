@@ -344,6 +344,20 @@ describe("forecast settings shared response parsing", () => {
     });
 });
 
+describe("forecast settings group list page size (ADR 0026)", () => {
+    test("accepts take 500 and echoes it", async () => {
+        const response = await app.request(`${BASE}/groups?page=1&take=500`, { headers: auth(readToken) });
+        expect(response.status).toBe(200);
+        const body = paginatedEnvelope(ResponseForecastGroupSummarySchema, QueryForecastGroupSchema).parse(await response.json());
+        expect(body.data.take).toBe(500);
+    });
+
+    test("refuses take 501 with 422", async () => {
+        const response = await app.request(`${BASE}/groups?page=1&take=501`, { headers: auth(readToken) });
+        expect(response.status).toBe(422);
+    });
+});
+
 describe("forecast settings global routes", () => {
     test("GET and PUT use the canonical contract and PUT records request activity", async () => {
         const getResponse = await app.request(BASE, { headers: auth(readToken) });

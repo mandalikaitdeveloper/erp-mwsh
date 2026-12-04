@@ -128,4 +128,16 @@ describe("GroupList", () => {
                 .disabled,
         ).toBe(true);
     });
+
+    test("offers page sizes 10 to 500 (ADR 0026)", () => {
+        const onPageSizeChange = vi.fn();
+        renderList({
+            pagination: { total: 60, page: 1, take: 25, onPageChange: vi.fn(), onPageSizeChange },
+        });
+        fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
+        const sizes = screen.getAllByRole("option").map((option) => Number(option.textContent));
+        expect(sizes).toEqual([10, 25, 50, 100, 250, 500]);
+        fireEvent.click(screen.getByRole("option", { name: "500" }));
+        expect(onPageSizeChange).toHaveBeenCalledWith(500);
+    });
 });

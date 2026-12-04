@@ -789,10 +789,11 @@ describe("rmService.exportCsv", () => {
     });
 
     test("round-trip: exported CSV passes import preview with 0 invalid", async () => {
-        await createTestRM();
-        const buf    = await rmService.exportCsv({}, MOCK_RATES, { includeForecast: true });
+        const rm     = await createTestRM();
+        // Export only this test's RM: in a serial run, earlier files leave other RM rows in the database (L432).
+        const buf    = await rmService.exportCsv({ search: rm.barcode ?? rm.slug }, MOCK_RATES, { includeForecast: true });
         const result = await importService.preview(buf, ACTOR);
-        expect(result.total).toBeGreaterThanOrEqual(1);
+        expect(result.total).toBe(1);
         expect(result.invalid).toBe(0);
     });
 
