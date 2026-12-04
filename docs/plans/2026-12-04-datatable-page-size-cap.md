@@ -232,3 +232,6 @@ Ready: 2026-12-04, user
 | qa | T13 | claude:haiku + claude:opus | f51f0c051 | Orca browser live QA (`:3002` → `:3100`, `flamboyan_wh694`) | 0 | BB1–BB13 PASS; screenshots checked by the coordinator; `docs/qa/2026-12-04-datatable-page-size-cap.md` |
 | qa | T14 | claude:opus | f51f0c051 | white box per BR1–BR6 | 0 | WB1–WB9 PASS; Q1 (QC count, pre-existing) open for the user |
 | self-review QA | T15 | claude:opus | f51f0c051 | `docs/qa/README.md` checklist | 0 | Result PENDING (user black box sign-off) |
+| merge | – | claude:opus | b7cf677f7 → c979440c4 | `git merge origin/main` | 0 | clean merge (#708 and later); our migration still sorts last (L138) |
+| verify | all | claude:opus | c979440c4 | `check:bun`; `apps/api gate`; `packages/shared gate`; `apps/api test`; `test:migration`; `check-parity --strict`; `apps/web gate`; `test:ui`; `apps/web build`; `check:security`; `verify-greps --include-ui` | 0 | api gate 0 error, 74 arch; shared 2265; api 8919 pass; migration 486; parity 0; web logic 4283; UI 3295; build ok; security PASS (110 files, 2 scopes); greps no hit |
+| lessons | close-out | claude:opus | c979440c4 → HEAD | `lessons.ts check` | 0 | L383 (characterization test pins literal output), L384 (worker worktree on a track branch); fold due: 44 active lessons |
