@@ -101,7 +101,7 @@ bun run --cwd ../../packages/shared test                         # contract test
 ```
 
 Run the affected files while you work, with the package timeout:
-`cd apps/api && NODE_ENV=test bun test --serial --timeout 60000 <files>` (L029). Plan rows use the same form. Run the full suite once in `backend-verify`.
+`bun run test <files>` from `apps/api` (a scoped serial run with the package timeout, L029). Plan rows use `bun run --cwd apps/api test <path>`. Run the full suite once in `backend-verify`.
 While the full suite runs, start no other `bun test`: the preload wipes the shared test database (L063).
 An `ARCH_ONLY=1` run waits too: parallel load times out arch N1 (L069).
 Never edit a test file while a suite runs; wait for its exit, or edit a copy elsewhere. `bun test` loads each file only when the run reaches it (L198).
