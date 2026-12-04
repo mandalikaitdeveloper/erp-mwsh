@@ -19,7 +19,8 @@ Put each action next to the content it changes.
 - Order header actions: business actions first, then edit and delete, then generic ones (print,
   export).
 - In a horizontal footer, put the negative path (default label "Batal") on the left. Put the forward path on the right.
-- Put an optional alternative path between them. This order is the default for confirm and form dialogs.
+- This order is the default for confirm and form dialogs.
+- A dialog that allows a third action puts the optional alternative path between them. A form dialog has one or two actions (`object-and-form.md`).
 - Lay out the footer with `DialogFooter`. `ConfirmDialog` is the example of a confirmation with two buttons.
 - Exception: a filter dialog puts its reset button ("Reset Semua") on the far left.
 - By default, `DialogFooter` stacks the actions on a narrow screen, with the forward path on top.

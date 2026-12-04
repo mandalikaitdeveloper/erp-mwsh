@@ -133,9 +133,11 @@ Two long-lived branches exist. They change only through a pull request.
    2. Open the PR of that branch into `staging`.
    Without this step, the next back-merge removes the work from `staging`.
 5. `bun scripts/base-branch.ts` prints the PR base of the current branch (`origin/staging` or
-   `origin/main`). Use it as the diff base: `git merge-base "$(bun scripts/base-branch.ts)" HEAD`.
-   The repo scripts use it as their default base. Run `git fetch origin main staging` first.
-   Without `origin/staging`, it prints `origin/main`; the verify scripts stop instead (exit 2).
+   `origin/main`). The repo scripts use it as their default base.
+   Run `git fetch origin main staging` first. Without `origin/staging`, the default mode prints
+   `origin/main`. `--require` prints the PR base ref only. It exits 1 when that ref is missing.
+   Use the strict form as the diff base: `base=$(bun scripts/base-branch.ts --require) &&
+   git merge-base "$base" HEAD`. `verify-greps.ts` exits 2 and `backend-verify.ts` exits 1 on a missing base.
 6. Team policy (`docs/team.md`) comes from the PR base of the job branch: `origin/staging`, or
    `origin/main` for `hotfix/*`. The released state comes from `origin/main`. A change to
    `docs/team.md` takes effect when its PR merges into the base.
@@ -288,7 +290,8 @@ Plan stop and the end):
    user approves the design and the plan as one set, chooses the execution mode, and fills any
    `PENDING` roster field. The roster itself is asked earlier, in `start-feature` step 4.
    **Plan stop** (Fast, Bug), after the board of the plan mini. In one message, the user
-   approves the plan mini (`ya` | `revisi <apa>`) and chooses `Main executor`. The plan mini
+   approves the plan mini (`ya` | `revisi <apa>`) and chooses one executor per track: `Main executor`
+   for one track, `be executor` and `fe executor` for two (Executor rule). The plan mini
    runs in mode 1. A `hotfix` has this stop too: keep the message short. No doc review comes
    before this stop; the reviewer of a Fast or Bug job reviews the final commit (§7).
 3. **End** (every tier): the finish report and the merge (`branch-finish`, `POLICY.md`). When a
@@ -328,8 +331,9 @@ and an `fe` track (§2.0). Each track gets its own question at the Plan stop.
 - Record each answer in the plan. On Standard and Full, a track executor that differs from the
   session makes the transport `cli` (`orchestrator`). A plan mini stays `inline`: hand it to the
   executor's session (`feature-plan/templates/plan-mini.md`).
-- **Mandatory gate:** no task runs while any track executor of the plan is `PENDING`
-  (`feature-execute` §1). A session whose `agent:model` is not the executor of the track it
+- **Mandatory gate:** a `PENDING` track executor blocks the tasks of its track (`feature-execute` §1).
+  A single-holder job asks the whole roster at the start. In team mode, fields of a later phase
+  stay `PENDING` until their holder asks them (`docs/team.md` → Roster per position). A session whose `agent:model` is not the executor of the track it
   builds stops and asks.
 
 **Position boundary** (team mode only; `docs/team.md` → Position boundary). A position stops
@@ -374,7 +378,8 @@ The mode question: `Execution mode? 1 = Full execution, 2 = Step-by-step.`
 | Case | Rule |
 |---|---|
 | Two features at the same time | One branch and one worktree per feature (`start-feature`). Never two agents in one checkout on different branches |
-| One feature, both tracks | Standard and Full: backend ‖ frontend after the contract lock (§6.2). A two-track plan mini (Fast, Bug) has no contract lock; its tracks start after the Plan stop (`docs/team.md` → Position boundary). Each track runs in its own worktree and branch (`<branch>-be`, `<branch>-fe`, from the plan's branch), merged back by the orchestrator. In team mode the `BE` and `FE` holders own the two tracks and review each other's track PR (`docs/team.md`) |
+| One feature, both tracks (Standard, Full) | Backend ‖ frontend after the contract lock (§6.2). Each track runs in its own worktree and branch (`<branch>-be`, `<branch>-fe`, from the plan's branch). The orchestrator merges them back. In team mode the `BE` and `FE` holders own the two tracks. On Full they review each other's track PR (`docs/team.md` → Hand-offs) |
+| Two-track plan mini (Fast, Bug) | No contract lock. The tracks start after the Plan stop (`docs/team.md` → Position boundary). Transport stays `inline` (§5). Parallel tracks use one worktree each |
 | Two backend modules in one feature | Parallel only when they share no file from §6.3 |
 | Review | A reviewer runs read-only and can run beside any writer |
 

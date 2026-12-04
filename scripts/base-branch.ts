@@ -2,6 +2,7 @@
 // The PR base of a branch (docs/ai-development-flow.md §2.0.1). `hotfix/*` and the `staging`
 // release PR target `main`; every other branch targets `staging`. Scripts use the printed ref
 // as the default diff base: `git merge-base "$(bun scripts/base-branch.ts)" HEAD`.
+// `--require` prints the PR base ref with no fallback; it exits 1 when that ref does not exist.
 // The team policy (docs/team.md) is read at `policyRef`: the PR base of the job branch, so a
 // session and the CI `positions` job read the same revision. The released state stays at `origin/main`.
 
@@ -22,6 +23,15 @@ export function prBase(branch: string): typeof RELEASE_BRANCH | typeof INTEGRATI
 export function baseRef(branch: string, hasRef: (ref: string) => boolean): string {
     const ref = `origin/${prBase(branch)}`;
     return hasRef(ref) ? ref : `origin/${RELEASE_BRANCH}`;
+}
+
+/** The remote ref of the PR base, with no fallback. Throws when that ref does not exist. */
+export function requiredBaseRef(branch: string, hasRef: (ref: string) => boolean): string {
+    const ref = `origin/${prBase(branch)}`;
+    if (!hasRef(ref)) {
+        throw new Error(`${ref} does not exist. Run git fetch origin main staging first.`);
+    }
+    return ref;
 }
 
 /**
@@ -67,5 +77,17 @@ if (import.meta.main) {
         console.error("--branch needs a value");
         process.exit(1);
     }
-    console.log(currentBaseRef(process.cwd(), branch));
+    if (process.argv.includes("--require")) {
+        // Strict mode: no fallback to origin/main; a missing PR base ref stops the caller.
+        const head = git(["symbolic-ref", "--short", "-q", "HEAD"], process.cwd());
+        const name = branch ?? (head.ok ? head.out : "");
+        try {
+            console.log(requiredBaseRef(name, (ref) => git(["rev-parse", "--verify", "-q", `${ref}^{commit}`], process.cwd()).ok));
+        } catch (error) {
+            console.error(error instanceof Error ? error.message : String(error));
+            process.exit(1);
+        }
+    } else {
+        console.log(currentBaseRef(process.cwd(), branch));
+    }
 }

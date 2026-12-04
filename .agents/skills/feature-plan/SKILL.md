@@ -36,13 +36,16 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
    named another.
 5. Run `design-board` with `--plan <plan>` (no `--open` needed; give the user the path).
    Commit the plan mini alone as `docs(plan): <topic>`.
-6. Ask the Plan stop in one message (flow §5): the plan path, the board path, `Setujui plan?
-   ya / revisi <apa>`, and the executor question as a choice of the detected `agent:model`
-   values (flow §5 → Executor rule). One track: `Main executor?`. Team mode with two tracks:
-   `be executor?` and `fe executor?`. Never pre-fill an executor. Also ask `Perlu buat issue di
-   GitHub, lalu update otomatis saat task selesai? ya / tidak`. On `ya`, run `github-tracking` →
-   Plan stop (Fast, Bug). Record the answers in
-   `## Execution Context`. Team mode: ask the holder choice and the parallel option for each
+6. Ask the Plan stop in one message (flow §5). The message holds these items:
+   - the plan path and the board path;
+   - `Setujui plan? ya / revisi <apa>`;
+   - the executor question as a choice of the detected `agent:model` values (flow §5 →
+     Executor rule). One track: `Main executor?`. Team mode with two tracks: `be executor?`
+     and `fe executor?`. Never pre-fill an executor;
+   - `Perlu buat issue di GitHub, lalu update otomatis saat task selesai? ya / tidak`.
+
+   Run `github-tracking` → Plan stop (Fast, Bug) only after the plan is approved and the answer
+   is `ya`. Record the answers in `## Execution Context`. Team mode: ask the holder choice and the parallel option for each
    track at this stop (`docs/team.md` → Position boundary).
    Commit the approved plan mini alone before the first commit that changes code (L347).
    Then start in mode 1. No doc review.

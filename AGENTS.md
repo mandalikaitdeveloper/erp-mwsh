@@ -191,10 +191,11 @@ own roster at its phase start (`docs/team.md` → Position boundary).
 
 ### Fast path
 
-A small, reversible change inside one module. Any of these triggers rules it out: Prisma schema
-or migration; `@erp/shared` contract change; new endpoint; new permission key, RBAC, auth, or
-other security change; transaction or data-integrity change; new BullMQ queue; cross-module
-behavior; destructive operation; unclear business rule; a bug with an unknown root cause.
+A small, reversible change inside one module. These triggers rule it out:
+- Prisma schema or migration; `@erp/shared` contract change; new endpoint.
+- New permission key, RBAC, auth, or other security change.
+- Transaction or data-integrity change; new BullMQ queue; cross-module behavior.
+- Destructive operation; unclear business rule; a bug with an unknown root cause.
 → Write the plan mini (`feature-plan`, 1–3 tasks), get the Plan stop, change the code, add or
 adjust its test, run `backend-verify` (or `frontend-verify` for `apps/web`). The frontend
 triggers are listed in `frontend-dev-flow`. A Fast change to production source under

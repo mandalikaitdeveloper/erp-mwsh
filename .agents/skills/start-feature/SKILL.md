@@ -68,9 +68,9 @@ and the holders at the PR base of the branch, never from the working tree. In te
   and `FE` tasks later. The holder stops at its hand-off.
 - The requested phase or task belongs to a position this email does not hold → refuse with
   the wording of `docs/team.md` → Position guard. Do not create the branch.
-- A holder of several positions gets the boundary question at the end of each phase on Standard
-  and Full. Fast and Bug ask the plan mini author and the holder choice at the Plan stop. Both
-  rules are in `docs/team.md` → Position boundary.
+- On Standard and Full, the boundary question comes at the end of a phase only when this holder
+  also holds the next position (`docs/team.md` → Boundary question). Fast and Bug ask the plan
+  mini author and the holder choice at the Plan stop (`docs/team.md` → Position boundary).
 
 `Team` comes from the `Mode:` line and the Positions table of `docs/team.md` at the PR base. In `team` mode
 the line names the holder of each position; `-` in `docs/team.md` shows as `PENDING` until
@@ -132,9 +132,11 @@ Do not create a new branch.
 
 Orca creates its own worktrees under `~/orca/workspaces/ERP-FLAMBOYAN/` with branches named
 `<user>/<name>`. That name has no §2.0 prefix. For a job branch, create the worktree with
-`git worktree add` as above. Rename the Orca branch only when its base is `<base>`:
-`git merge-base --is-ancestor HEAD origin/<base>` exits 0 and the branch has no commit yet.
-Then run `git branch -m <prefix>/<short-name>` before the first commit. Otherwise use Step 2B.
+`git worktree add` as above. Rename the Orca branch only when its start point is `<base>`:
+1. Run `git fetch origin <base>`. It must exit 0.
+2. Check that `git rev-parse HEAD` equals `git rev-parse origin/<base>`.
+3. Run `git branch -m <prefix>/<short-name>` before the first commit.
+If step 1 or 2 fails, use Step 2B.
 Then run the worktree setup below. A rename does not make the worktree ready.
 
 **Worktree setup.** Run `orchestrator/references/worktree-env.md` in every new worktree, from

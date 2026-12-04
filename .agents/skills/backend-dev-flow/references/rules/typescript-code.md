@@ -183,5 +183,6 @@ Example: `exchange-rate.worker.ts` passes `AbortSignal.timeout` and caps the bod
 ## C05 — Bound parallel work
 
 `Promise.all(items.map(...))` on user-sized input opens one query per item at once and drains
-the pool (`pg` default 10 connections). Chunk the input (`chunkArray(rows, 500)`, batches of
-1,000 ids in the supplier report). Give each BullMQ `Worker` an explicit `concurrency`.
+the pool (`pg` default 10 connections). Chunk the input (`chunkArray(rows, 500)`). Give each
+BullMQ `Worker` an explicit `concurrency`. A report read uses a fixed number of set-based
+statements instead (L392). The supplier report's chunks of 1,000 ids are an older pattern.

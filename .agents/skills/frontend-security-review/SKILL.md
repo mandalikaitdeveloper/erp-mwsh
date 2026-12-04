@@ -32,8 +32,8 @@ Review the changed files plus the services, hooks, routes, and auth files they u
 first:
 
 ```bash
-git fetch origin main staging   # base-branch.ts falls back to origin/main when origin/staging is missing
-git diff --name-only "$(bun scripts/base-branch.ts)"...HEAD -- apps/web/src
+git fetch origin main staging
+base=$(bun scripts/base-branch.ts --require) && git diff --name-only "$base"...HEAD -- apps/web/src   # stops when the PR base ref is missing
 grep -rnE 'apiFetch|apiFetchBlob|requirePermission|<Can|localStorage|sessionStorage|navigate\(|window\.location|dangerouslySetInnerHTML|import\.meta\.env' \
   apps/web/src/features/<module> apps/web/src/app/\(application\)/<module>
 ```
@@ -49,11 +49,12 @@ planned route in `docs/modules/<module>/api.md` or the plan, and mark the route-
 
 ### 1. Authorization (FS01) — details in `frontend-auth` Checklist B
 
-- [ ] Every new or changed screen that needs a permission has all three UI layers: route `beforeLoad` with
-      `requirePermission(context.store, PERMISSIONS.<module>.<key>)`, `<Can perm={...}>`
-      around every write control, and `perm:` on its `sidebar.config.ts` entry. A missing layer
-      means read-only users see pages or buttons that always 403. The `me/` screen and the global
-      lookup control are exceptions (`frontend-auth` Checklist B).
+- [ ] Every new or changed screen that needs a permission has all three UI layers:
+      - route `beforeLoad` with `requirePermission(context.store, PERMISSIONS.<module>.<key>)`;
+      - `<Can perm={...}>` around every write control;
+      - `perm:` on its `sidebar.config.ts` entry.
+      A missing layer means read-only users see pages or buttons that always 403. The `me/` screen
+      and the global lookup control are exceptions (`frontend-auth` Checklist B).
 - [ ] Every permission key comes from `PERMISSIONS` (`@/shared/permissions`); no raw string.
 - [ ] The matching backend route calls `requirePerm(...)` with the same key, also on sub-routes
       (preview, status, export). The S01 exceptions have no key (`backend-dev-flow/references/rules/security.md` → S01). The UI layers are not the boundary. Before the `be` merge,

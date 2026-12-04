@@ -40,14 +40,15 @@ the refusal of `docs/team.md` → Position guard, even when the user insists.
       `bun scripts/check-protected-branch.ts --branch "$(git branch --show-current)" --base <pr-base>`
       exits 0. `<pr-base>` is `staging`, or `main` for `hotfix/*` (`bun scripts/base-branch.ts`).
 - [ ] `hotfix/*` only: the branch holds no `staging`-only work. Run flow §2.0.2 item 4 in full.
-      Run the fetch and the ref check first. Then both checks (same commits, same patches) must print `0`. An urgent change has its `Urgent:` line
-      in the plan and the PR (flow §2.0.2).
-- [ ] Team mode: `bun run check:positions -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD`
+      Run the fetch first. Then run the ref check; it must exit 0.
+      Then run both checks (same commits, same patches); each must print `0`.
+      An urgent change has its `Urgent:` line in the plan and the PR (flow §2.0.2).
+- [ ] Team mode: `base=$(bun scripts/base-branch.ts --require) && mb=$(git merge-base "$base" HEAD) && bun run check:positions -- --base "$mb" --head HEAD`
       exits 0. It is advisory, by commit email. The CI `positions` job decides with the PR author
       and the pusher of the head SHA (`docs/team.md` → Position guard). Solo mode passes; CI still guards
       `docs/team.md`.
 - [ ] Every commit subject is Conventional Commits:
-      `bun scripts/check-commit-msg.ts --range "$(bun scripts/base-branch.ts)"..HEAD` exits 0. The repo has no
+      `base=$(bun scripts/base-branch.ts --require) && bun scripts/check-commit-msg.ts --range "$base"..HEAD` exits 0. The repo has no
       Git hooks (flow §8.2), so this step is the check. The script skips subjects that start
       with `Merge` or `Revert` (`checkSubject` in `scripts/check-commit-msg.ts`), so a
       track merge keeps git's default message (`orchestrator` O7).
@@ -79,7 +80,9 @@ Then run the three repo checks below on the final commit; CI also runs the first
 
 1. Run `git fetch origin main staging`. Then scan when the branch changes production source under
    `apps/api/src/` or `apps/web/src/`. Test files and `/test/` folders do not count. The scan
-   starts at the merge base of the PR base and `HEAD`. The command is `bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD`.
+   starts at the merge base of the PR base and `HEAD`. The command is
+   `base=$(bun scripts/base-branch.ts --require) && mb=$(git merge-base "$base" HEAD) && bun run check:security -- --base "$mb" --head HEAD`.
+   `--require` exits 1 when the PR base ref is missing, so the scan does not run on a wrong base.
    It scans the BSEC and FSEC patterns. It also needs a security evidence file in that diff,
    in the format of `feature-execute` §4 step 1. `--base <sha>` and `--head <sha>` change the range.
 2. `bun scripts/check-parity.ts --strict` — Prisma enums must equal the `@erp/shared` enums.
@@ -183,9 +186,10 @@ When `no check runs` lasts, check the PR for a merge conflict first. GitHub runs
 `pull_request` workflow for a PR that cannot merge (L095).
 
 The workflow does not use `gh`; the script uses the REST API with the git credential token.
-When the plan records `GitHub tracking: yes`, or `ya (issue #<n>)` on a Fast or Bug plan mini, the body
-ends with `Closes #<issue>` for every issue the PR completes. Add `Milestone: #<n>` only when the job
-has a milestone (`github-tracking` → PR opened).
+Tracking lines apply when the plan records `GitHub tracking: yes`, or `ya (issue #<n>)` on a Fast or
+Bug plan mini (`github-tracking` → PR opened). Put them above the attribution lines:
+- `Closes #<issue>` for every track issue the PR completes. On Fast or Bug, the recorded issue.
+- `Milestone: #<n>`, only when the job has a milestone.
 
 PR body:
 
@@ -222,9 +226,9 @@ merge, check each `POLICY.md` → Manual merge rule item and report its evidence
 - the open findings.
 
 Ask the branch cleanup choice only when the repo auto-deletes merged branches. `POLICY.md` records
-that setting as off, so today this step is skipped. When it applies, ask once with the §4 readiness
-report, before the push in §5, and only when the plan says `GitHub tracking: yes` or `ya (issue #<n>)` (`github-tracking`
-→ Branch cleanup). A `keep` answer adds a ledger `cleanup` row. Commit that row before the push, so
+that setting as off, so today this step is skipped. It applies only when the plan says
+`GitHub tracking: yes` or `ya (issue #<n>)` (`github-tracking` → Branch cleanup). Then ask once,
+with the §4 readiness report. Ask before the push in §5. A `keep` answer adds a ledger `cleanup` row. Commit that row before the push, so
 CI runs on that head:
 
 ```text
@@ -246,7 +250,8 @@ Roster per position). A team plan mini with two tracks follows the same stop for
 
 ## Never
 
-- Push to `main` or `staging`, or force-push a shared branch.
+- Push to `main` or `staging`.
+- Force-push a shared branch.
 - Call a PR ready to merge while one Manual merge rule item fails.
 - Mark the PR ready for review when the readiness is below `Ready for PR`.
 - Delete branches or worktrees without the user's go-ahead. The repo's auto-delete on merge

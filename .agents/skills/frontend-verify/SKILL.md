@@ -62,8 +62,10 @@ bun .agents/skills/frontend-verify/scripts/verify-greps.ts
 
 # 7. Security scan + evidence file (CI job SECURITY QUALITY, flow §7).
 #    The scan reads committed refs only. Commit source and evidence before running it (L158).
+#    --require stops (exit 1) when the PR base ref is missing; the && chain then skips the scan.
 git fetch origin main staging
-bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD
+base=$(bun scripts/base-branch.ts --require) && mb=$(git merge-base "$base" HEAD) && \
+  bun run check:security -- --base "$mb" --head HEAD
 #    Then follow the scan loop of backend-code-review/references/gate-protocol.md.
 
 # 8. Dependencies — required when a package.json or bun.lock changed.

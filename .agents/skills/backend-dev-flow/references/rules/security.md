@@ -153,7 +153,8 @@ Pattern (`src/modules/application/inventory/fg/stock/reject/reject.service.ts`, 
    SHA-256 of the sorted fields).
 4. Replay check first: a row with the same scope and key → same hash returns the first result
    with `replayed: true`; another hash throws 409 `IDEMPOTENCY_CONFLICT`.
-5. In the transaction, check the replay again. Then write the effect. The lock and re-check
+5. In the transaction, check the replay again. When it finds a replay, return the first result.
+   Otherwise write the effect. The lock and re-check
    order differs per operation: read the service you copy. The effect row carries
    `idempotency_scope`, `idempotency_key`, and `request_hash`.
    `@@unique([idempotency_scope, idempotency_key])` is the final judge.

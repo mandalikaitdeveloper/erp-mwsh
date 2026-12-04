@@ -26,6 +26,9 @@ import { RELEASE_BRANCH, prBase } from "../../../../scripts/base-branch";
  * origin/main and, for a staging-based branch, origin/staging. A failed fetch stops the step:
  * a staging-based branch never falls back to origin/main.
  */
+/** `git fetch` arguments that update `origin/<name>` even when the fetch config tracks only `main`. */
+export const fetchArgs = (name: string): string[] => ["fetch", "origin", `+refs/heads/${name}:refs/remotes/origin/${name}`];
+
 export const securityBaseRef = (
     branch: string,
     fetchOk: (name: string) => boolean,
@@ -228,8 +231,8 @@ const steps: Step[] = [
             const head = spawnSync("git", ["symbolic-ref", "--short", "-q", "HEAD"], { cwd: root, encoding: "utf8" });
             const branch = head.status === 0 ? head.stdout.trim() : "";
             const fetchOk = (name: string): boolean => {
-                console.log(`\n$ git fetch origin ${name}`);
-                return spawnSync("git", ["fetch", "origin", name], { cwd: root, stdio: "inherit" }).status === 0;
+                console.log(`\n$ git ${fetchArgs(name).join(" ")}`);
+                return spawnSync("git", fetchArgs(name), { cwd: root, stdio: "inherit" }).status === 0;
             };
             const selected = securityBaseRef(branch, fetchOk);
             if ("error" in selected) return selected.error;

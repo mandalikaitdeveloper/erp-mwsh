@@ -9,8 +9,10 @@ Modules: `-`
   `b8ad4bde6`) into `staging`, so the next release PR does not undo staging rules or #730.
 - Expected result: one merge commit of `origin/main` on `staging`. Every rule ID of
   `origin/staging` and `origin/main` stays. Each rule has one owner file.
-- Non-goals: new rules, a new fold of lessons, changes outside `.agents/`, `AGENTS.md`, the flow,
-  and `docs/lessons/`.
+- Non-goals: new rules and a new fold of lessons. Changes stay in `.agents/`, `AGENTS.md`, the
+  flow, `docs/lessons/`, `docs/testing/agent-transport-probes.md`, and the scripts that T2 names.
+- Scope change (user, 2026-12-04, after the review cap): T2 fixes the findings that the review
+  rejected as out of scope. Each script change maps to one review finding.
 
 ## Design
 
@@ -29,21 +31,19 @@ Resolution rule per hunk (user, 2026-12-04: "Main + port staging"):
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | docs | ARC | skills, flow | the 21 conflict files, the 5 owner files, the 88 clean edits | `lessons-learned` (Merge two branches) | `python3 -I /tmp/skills-compaction/ids.py origin/staging` and `… origin/main` → lost=0; `git grep -n 'merge-base origin/main' .agents` → only hotfix text | – |
-| T2 | docs | ARC | checks | – | `branch-finish` | `bun run check:workflow`; `bun .agents/skills/lessons-learned/scripts/lessons.ts merge-check` + `check`; `bun test ./.agents/skills/github-tracking/scripts/gh.test.ts`; `bun scripts/check-protected-branch.ts --branch chore/backmerge-main-730 --base staging` | T1 |
-| T4 | docs | ARC | skills, scripts | the files of the 46 out-of-scope review findings (r1–r3 records), `scripts/`, skill scripts | `lessons-learned` | `ids.py` lost=0; `check:workflow`; `gh.test.ts`; script tests of changed scripts | T2 |
-| T3 | docs | QA | review | `docs/reviews/2026-12-04-backmerge-main-730-design-r<n>.md` | `.agents/prompt-review.md` (DESIGN) | reviewer verdict APPROVED on the final commit; hand-off: PR into `staging` | T2 |
+| T1 | docs | ARC | skills, flow | the 21 conflict files, the 5 owner files, the 88 clean edits | `lessons-learned` (Merge two branches) | `python3 -I /tmp/skills-compaction/ids.py origin/staging` and `… origin/main` → lost=0, before>0; `bun .agents/skills/lessons-learned/scripts/lessons.ts merge-check` + `check`; `bun run check:workflow`; `bun test ./.agents/skills/github-tracking/scripts/gh.test.ts`; `bun scripts/check-protected-branch.ts --branch chore/backmerge-main-730 --base staging` | – |
+| T2 | docs | ARC | skills, scripts | the files of the out-of-scope findings (records r1–r3, r7); `scripts/base-branch.ts`, `.agents/skills/backend-verify/scripts/backend-verify.ts`, `.agents/skills/frontend-verify/scripts/verify-greps.ts`, `.agents/skills/github-tracking/scripts/gh.ts`, and their tests | `lessons-learned` | the T1 checks; `bun run test:scripts`; `bun test ./.agents/skills/backend-verify/scripts/ ./.agents/skills/frontend-verify/scripts/ ./.agents/skills/github-tracking/scripts/` | T1 |
+| T3 | docs | QA | review | `docs/reviews/2026-12-04-backmerge-main-730-design-<slice>-r<n>.md` | `.agents/prompt-review.md` (DESIGN) | reviewer verdict APPROVED on the final commit; hand-off: PR into `staging` | T2 |
 
 ## Execution Context
 
 - Plan approved: user, 2026-12-04 (Plan stop, flow §5); resolution "Main + port staging"
-- Scope change: user, 2026-12-04, after the review cap: fix the 46 out-of-scope findings on this branch (T4);
-  review until APPROVED past the cap; then push + PR into `staging`
+- Scope change: user, 2026-12-04, after the review cap. T2 fixes the out-of-scope findings on this branch.
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline
 - Main executor: claude:opus-5.5 (this session)
 - Code reviewer: codex:gpt-6.2-sol high (DESIGN review)
-- Review cap: 5
+- Review cap: 5 for the first loop. The user lifted the cap on 2026-12-04: the loop runs until APPROVED
 - Finish: push + PR into `staging` (user, 2026-12-04)
 - Team mode: team
 - Positions: SA=n/a; ARC=mikaeladityan.99@gmail.com; BE=n/a; FE=n/a; QA=mikaeladityan.99@gmail.com
@@ -56,13 +56,13 @@ its hand-off.
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | merge | T1 | claude:opus-5.5 | e3df68786 → 79792d83d | `git merge origin/main`; 21 conflicts resolved per Design 0–5; ports: gate-protocol PR base, worktree-env L344, plan-checks L148, actions-and-messages L375, worker-spec L323/L341, probes doc rows; main L390 → L433 | 0 | `ids.py origin/staging` lost=0; `ids.py origin/main` lost=0; lesson-id meaning check: no main-side mismatch |
-| check | T2 | claude:opus-5.5 | 79792d83d | `lessons.ts merge-check`; `lessons.ts check`; `check:workflow`; `gh.test.ts`; `check-protected-branch --base staging` | 0 | merge-check: L115/L135 known false positive (reworded rows in plan-checks.md); check ok (44 active, fold warning pre-existing); workflow 0 error; gh 16 pass; protected exit 0 |
-| self-review ARC | T1–T2 | claude:opus-5.5 | 79792d83d | grep of removed staging lines (staging, base-branch, urgent, §2.0.1/2) and added main lines (origin/main, trunk) | 0 | every removed staging rule has an owner; no added main-only branch text |
+| check | T1 | claude:opus-5.5 | 79792d83d | `lessons.ts merge-check`; `lessons.ts check`; `check:workflow`; `gh.test.ts`; `check-protected-branch --base staging` | 0 | merge-check: L115/L135 known false positive (reworded rows in plan-checks.md); check ok (44 active, fold warning pre-existing); workflow 0 error; gh 16 pass; protected exit 0 |
+| self-review ARC | T1 | claude:opus-5.5 | 79792d83d | grep of removed staging lines (staging, base-branch, urgent, §2.0.1/2) and added main lines (origin/main, trunk) | 0 | every removed staging rule has an owner; no added main-only branch text |
 | review-DESIGN | r1 | codex:gpt-6.2-sol high | 30dcc634b → 419e664da | 5 slices a–e, read-only | REVISE 30dcc634b: 0 high, 27 medium open | `docs/reviews/2026-12-04-backmerge-main-730-design-a-r1.md`, `docs/reviews/2026-12-04-backmerge-main-730-design-b-r1.md`, `docs/reviews/2026-12-04-backmerge-main-730-design-c-r1.md`, `docs/reviews/2026-12-04-backmerge-main-730-design-d-r1.md`, `docs/reviews/2026-12-04-backmerge-main-730-design-e-r1.md`: 12 fixed, 43 out of scope; 0 open after the dispositions |
 | review-DESIGN | r2 | codex:gpt-6.2-sol high | 419e664da → 295352082 | slices x, y on the delta | REVISE 419e664da: 0 high, 5 medium open | `docs/reviews/2026-12-04-backmerge-main-730-design-x-r2.md`, `docs/reviews/2026-12-04-backmerge-main-730-design-y-r2.md`: 7 fixed, 1 out of scope; 0 open after the dispositions |
 | review-DESIGN | r3 | codex:gpt-6.2-sol high | 295352082 → b1ce389eb | slice z on the delta | REVISE 295352082: 0 high, 2 medium open | `docs/reviews/2026-12-04-backmerge-main-730-design-z-r3.md`: 1 fixed, 2 out of scope; 0 open after the dispositions |
 | review-DESIGN | r4 | codex:gpt-6.2-sol high | b1ce389eb | slice z on the delta | APPROVED b1ce389eb, 0 open | `docs/reviews/2026-12-04-backmerge-main-730-design-z-r4.md` |
-| verify | T2 | claude:opus-5.5 | b1ce389eb | `lessons.ts check`; `check:workflow`; `gh.test.ts`; `check-protected-branch --base staging`; `ids.py origin/staging`, `ids.py origin/main` | 0 | lessons ok (44 active; fold warning pre-existing); workflow 0 error (AGENTS.md 32764 bytes); gh 16 pass; protected 0; lost=0 for both refs |
+| verify | T1 | claude:opus-5.5 | b1ce389eb | `lessons.ts check`; `check:workflow`; `gh.test.ts`; `check-protected-branch --base staging`; `ids.py origin/staging`, `ids.py origin/main` | 0 | lessons ok (44 active; fold warning pre-existing); workflow 0 error (AGENTS.md 32764 bytes); gh 16 pass; protected 0; lost=0 for both refs |
 | self-review QA | T3 | claude:opus-5.5 | b1ce389eb | review records r1–r4; dispositions checked against origin/staging and origin/main | 0 | APPROVED r4. 46 findings out of scope, with the reason per finding in the r1–r3 records: text unchanged from a parent, the L392 batch conflict that exists on staging, and the AGENTS.md budget |
 
 ## Record

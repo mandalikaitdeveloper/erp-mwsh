@@ -123,8 +123,9 @@ FQ02, FQ07).
 - [ ] `useForm<FormValues>({ resolver: zodResolver(schema), defaultValues })`; `<Form methods>`;
       only `*Form` wrappers (FF01, FU01).
 - [ ] Submit: converter → `useForm<X>` hook `mutateAsync` in try/catch (FF07).
-- [ ] Catch: an S11 write classifies the error first (FS12). Then apply the operation's own handling.
-      Then call `handleApiFormError(...)`. The FF06 table sets where the rest shows.
+- [ ] Catch: an S11 write classifies the error first (FS12). An uncertain outcome follows DS-M07
+      and stops there. A confirmed failure gets the operation's own handling first. Call
+      `handleApiFormError(...)` only for an error that is still not handled. The FF06 table sets where it shows.
 - [ ] Submit button disabled while `isPending`, label "Menyimpan..." (FU04). UX only.
 - [ ] Dialog: reset the form when the dialog opens.
 - [ ] Dialog close: `references/server-errors-and-dialogs.md` → Forms in dialogs.

@@ -25,8 +25,8 @@ Stop before any code when one of these fails:
       `Transport`, `Main executor` (team mode with two tracks: `be executor` and `fe executor`),
       `Code reviewer`, `Review cap`, `Finish`, `Team mode`, and `Positions`
       (`feature-plan/templates/plan-mini.md`); its `QA report` line is in `## Record`.
-      If one is `PENDING`, ask the `start-feature` step 4 question with the mode question.
-      Team mode on Standard and Full: check only the fields of the active phase. Fields of a later
+      A single-holder job: if a field is `PENDING`, ask the `start-feature` step 4 question with
+      the mode question. Team mode on Standard and Full: check only the fields of the active phase. Fields of a later
       phase stay `PENDING` until their holder asks them (`docs/team.md` → Roster per position).
       Never fill a role from detection, an earlier run, or silence.
 - [ ] **Executor rule** (flow §5): each track executor was asked as a choice with no default.
@@ -107,8 +107,8 @@ Take tasks in `Depends` order. For each task:
    the next task commit, or alone as `docs(<module>): ledger`. The plan's ledger is always
    writable for the plan owner, outside every task's `Files`. A subagent does not write the
    plan. It puts its rows in its final report, and the coordinator copies them in.
-9. When the plan's `GitHub tracking` is `yes`: `github-tracking` → Task committed
-   (`issue tick`). A failed tick is reported in the ledger row, not retried; the commit stands.
+9. When the plan's `GitHub tracking` is `yes`, or `ya (issue #<n>)` on a plan mini:
+   `github-tracking` → Task committed (`issue tick`; a plan mini uses issue `#<n>`). A failed tick is reported in the ledger row, not retried; the commit stands.
    Pipeline workers never tick (no network, no keychain in the sandbox): the orchestrator ticks
    each task after it accepts the worker report, together with the ledger row.
 

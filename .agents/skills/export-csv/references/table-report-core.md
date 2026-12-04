@@ -116,7 +116,7 @@ export const reportRows = async (request: RequestXReportDTO): Promise<ResponseXR
     await tx.$executeRaw`SET TRANSACTION READ ONLY`;
     // one where builder for list, export, and print, so they never disagree
     // 1. resolve allowed columns (permission projection when the dataset has one)
-    // 2. ALL: one count of the filter. SELECTED: one count with ANY(ids) (L392)
+    // 2. ALL: one count of the filter. SELECTED: one set-based count over all ids (L392)
     // 3. assertReportSize(outputRowCount)
     // 3b. SELECTED: matched ids !== selected.length → assertSelectedMembership(selected, [])
     // 4. read rows in one set-based statement; SELECTED → assertSelectedMembership(selected, foundIds)
@@ -133,13 +133,13 @@ export const reportRows = async (request: RequestXReportDTO): Promise<ResponseXR
 - **One snapshot.** The count and the rows run in the same read-only `RepeatableRead` transaction.
 - **Membership** (S18). `assertSelectedMembership(selected, found)` throws 409 when an id is gone
   or outside the current filter. Never silently drop ids.
-- **No query per row** (D09). Bind the id list in one statement with `ANY(...)`; match the array type to the id column.
+- **No query per row** (D09). Bind the id list in one parameterized statement per step (D04).
 - **Fixed statement count** (L392). Build the report rows in a fixed number of set-based statements.
   Never fan out id chunks with `Promise.all` on one transaction.
 - The supplier report still counts and reads `SELECTED` ids in chunks of 1,000 with `Promise.all`
   (`supplier.service.ts` → `resolveSupplierExportRows`). Do not copy that pattern into a new report.
 - **Raw SQL** only as a tagged template (D04). Inside it, bind an id list with `Prisma.join` or
-  `ANY(${ids}::text[])`. Sort only by a whitelisted column (D05).
+  `ANY(...)`, with the array type of the id column (`::text[]` for a slug). Sort only by a whitelisted column (D05).
 - **No columns allowed** → `BadRequestError("Tidak ada kolom laporan yang diizinkan.")`.
 - A permission that hides columns is checked in the service, not only in the route (S05). FG and
   RM strip forecast columns without `inventory:fg-forecast:read` / `inventory:rm-forecast:read`.

@@ -65,8 +65,8 @@ Load tests are not part of this gate (T12). They run only after the user says ye
 
 ## Fixing failures
 
-Fetch `origin/main` and `origin/staging` first (L147).
-Then run `check:security` from the merge base of the PR base and `HEAD`.
+Fetch `origin/main` and `origin/staging` first.
+Then run `check:security` with `--base` set to the merge base of the PR base and `HEAD` (L147).
 
 | Fails at | Usual cause | Action |
 |---|---|---|
