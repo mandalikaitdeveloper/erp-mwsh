@@ -84,6 +84,7 @@ its hand-off.
 | review | T3 | codex:gpt-6.2-sol high | ea48b331c r8 | DESIGN delta review, c5 c8 | APPROVED c5; REVISE c8 | `docs/reviews/2026-12-04-skills-compaction-design-c*-r8.md`: 1 medium and 1 low fixed inline |
 | review | T3 | codex:gpt-6.2-sol high | b3aa1a1a5 r9 | DESIGN delta review, c5 c8 c9 (c9 with the `branch-finish` delta) | APPROVED x3 | `docs/reviews/2026-12-04-skills-compaction-design-c*-r9.md`: two low wording findings fixed; c5 and c8 re-checked in r10 |
 | review | T3 | codex:gpt-6.2-sol high | e6c59b2e9 r10 | DESIGN delta review, c5 c8 | APPROVED x2 | `docs/reviews/2026-12-04-skills-compaction-design-c*-r10.md`: one low wording fix in c5; c5 re-checked in r11 |
+| review | T3 | codex:gpt-6.2-sol high | a5f67af5e r11 | DESIGN delta review, c5 | APPROVED | `docs/reviews/2026-12-04-skills-compaction-design-c5-r11.md`, no findings |
 
 ## Record
 
