@@ -93,6 +93,13 @@ export function StockOpnameDetail({ slug }: Props) {
         enabled: isStarted,
         counting: opname?.status === "COUNTING",
     });
+    // The correction mode ends when a refetch moves the status away from COUNTED and WAITING_APPROVAL (S2-F7). The state
+    // is adjusted during render, so no render shows editable inputs of a status that no longer takes a correction.
+    if (correctionMode && opname !== undefined && opname.status !== "COUNTED" && opname.status !== "WAITING_APPROVAL") {
+        setCorrectionMode(false);
+        setDrafts({});
+        setRowErrors({});
+    }
     const unsavedCount = Object.keys(drafts).length;
     const hasUnsaved = unsavedCount > 0;
     const requiresCountReason = Object.values(drafts).some((draft) => draft.previouslyCounted);
@@ -131,7 +138,7 @@ export function StockOpnameDetail({ slug }: Props) {
                 delete next[row.id];
                 return next;
             }
-            return { ...prev, [row.id]: { raw, entity_type: row.entity_type ?? row.item_type ?? "RM", itemLine: !row.entity_type, previouslyCounted: row.counted_qty !== null } };
+            return { ...prev, [row.id]: { raw, entity_type: row.entity_type ?? row.item_type ?? "RM", itemLine: !row.entity_type, previouslyCounted: row.entity_type ? row.counted_qty !== null : row.initial_counted_qty != null } };
         });
     }, [drafts]);
     const handleSaveCounts = useCallback(async () => {
@@ -301,6 +308,7 @@ export function StockOpnameDetail({ slug }: Props) {
                 onEditPlan={() => setActiveModal("edit")}
                 onCancelClick={() => setActiveModal("cancel")}
                 isPjAccount={isPjAccount}
+                correctionMode={correctionMode}
                 onStartCorrection={() => { setDrafts({}); setCorrectionMode(true); }}
             />
             <StockOpnameSteps opname={opname} hasUnsaved={hasUnsaved} pendingAction={pendingAction} onOpen={setActiveModal} isPjActor={isPjAccount} />
@@ -390,9 +398,6 @@ export function StockOpnameDetail({ slug }: Props) {
                     setUncountedAlert(null);
                     void itemsQuery.refetch();
                 }}
-                blockerStatus="idle"
-                onBlockerReset={() => blocker.reset?.()}
-                onBlockerProceed={() => blocker.proceed?.()}
             />
         </div>
     );

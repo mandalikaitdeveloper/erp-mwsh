@@ -14,7 +14,6 @@ import * as stockOpnameService from "@/features/warehouse/stock-opname/stock-opn
 import { STOCK_OPNAME_KEY, stockOpnameQueries } from "@/features/warehouse/stock-opname/stock-opname.queries";
 import {
     StockOpnameToleranceFormSchema,
-    buildStockPeriodChoices,
     parseCountInput,
     toStockOpnameToleranceRequest,
     toUpdateStockOpnameRequest,
@@ -189,13 +188,6 @@ describe("stock-opname FE form schema and helpers", () => {
         expect(StockOpnameToleranceFormSchema.safeParse({ opname_tolerance_pct: "100.5" }).success).toBe(false);
         expect(StockOpnameToleranceFormSchema.safeParse({ opname_tolerance_pct: "1.234" }).success).toBe(false);
         expect(StockOpnameToleranceFormSchema.safeParse({ opname_tolerance_pct: "" }).success).toBe(false);
-    });
-
-    it("builds current and next month stock period choices including year rollover", () => {
-        const decChoices = buildStockPeriodChoices("2026-12-15");
-        expect(decChoices.map((c) => c.value)).toEqual(["2026-12", "2027-01"]);
-        expect(decChoices[0]?.kind).toBe("Bulan hitung");
-        expect(decChoices[1]?.kind).toBe("Bulan berikutnya");
     });
 
     it("validates FG whole numbers and RM up to two decimals in count cells", () => {

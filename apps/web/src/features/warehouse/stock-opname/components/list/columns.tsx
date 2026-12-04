@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
+import { StatusPill } from "@/components/ui/status-pill";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { cn, formatQuantity, formatWib } from "@/lib/utils";
 import type {
@@ -45,7 +46,7 @@ export function getStockOpnameListColumns({
                         {row.original.document_number}
                     </Link>
                     {row.original.stock_domain === "LEGACY" && (
-                        <span className="rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground">Stok lama</span>
+                        <StatusPill className="border-border bg-muted text-muted-foreground">Stok lama</StatusPill>
                     )}
                 </div>
             ),

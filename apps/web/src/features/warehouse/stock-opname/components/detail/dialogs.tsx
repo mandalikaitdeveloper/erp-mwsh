@@ -1,13 +1,4 @@
-import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from "@/components/ui/dialog";
 import type {
     RequestCancelStockOpnameDTO,
     RequestReturnStockOpnameDTO,
@@ -52,9 +43,6 @@ interface Props {
     onReturn: (body: RequestReturnStockOpnameDTO) => Promise<void>;
     onCancel: (body: RequestCancelStockOpnameDTO) => Promise<void>;
     onUploadApplied: () => void;
-    blockerStatus: string;
-    onBlockerReset: () => void;
-    onBlockerProceed: () => void;
 }
 
 export function StockOpnameDetailDialogs({
@@ -80,9 +68,6 @@ export function StockOpnameDetailDialogs({
     onReturn,
     onCancel,
     onUploadApplied,
-    blockerStatus,
-    onBlockerReset,
-    onBlockerProceed,
 }: Props) {
     const toggle = (name: Exclude<StockOpnameDetailModal, null>) => (open: boolean) =>
         onActiveModalChange(open ? name : null);
@@ -157,25 +142,6 @@ export function StockOpnameDetailDialogs({
                 onOpenChange={toggle("upload")}
                 onApplied={onUploadApplied}
             />
-
-            <Dialog open={blockerStatus === "blocked"} onOpenChange={(open) => { if (!open) onBlockerReset(); }}>
-                <DialogContent className="sm:max-w-md">
-                    <DialogHeader>
-                        <DialogTitle>Perubahan belum disimpan</DialogTitle>
-                        <DialogDescription>
-                            Tinggalkan halaman tanpa menyimpan hitungan yang sudah diubah?
-                        </DialogDescription>
-                    </DialogHeader>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={onBlockerReset}>
-                            Batal
-                        </Button>
-                        <Button variant="destructive" onClick={onBlockerProceed}>
-                            Tinggalkan
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
         </>
     );
 }

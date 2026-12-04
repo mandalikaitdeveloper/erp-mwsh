@@ -159,8 +159,8 @@ export function getStockOpnameItemColumns({
     if (showEntityType) {
         columns.push({
             accessorKey: "entity_type",
-            header: "Tipe",
-            meta: { label: "Tipe" },
+            header: isItem ? "Jenis" : "Tipe",
+            meta: { label: isItem ? "Jenis" : "Tipe" },
             cell: ({ row }) => (
                 <span
                     className={cn(

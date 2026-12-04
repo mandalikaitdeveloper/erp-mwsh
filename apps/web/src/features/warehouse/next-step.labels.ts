@@ -71,9 +71,9 @@ export const nextStepReasonText = (step: WarehouseNextStepDTO, scheduledOn?: str
     case "NOT_YET":
       return `Dijadwalkan ${scheduledOn ?? ""}, PJ ${step.pj_name ?? ""}.`;
     case "WAREHOUSE_FROZEN":
-      return "Gudang sedang stock opname";
+      return `Gudang ${step.warehouse.name} sedang stock opname.`;
     case "BOOKING_SHORTAGE":
-      return "Stok kurang setelah stock opname";
+      return "Stok kurang setelah stock opname.";
   }
 };
 

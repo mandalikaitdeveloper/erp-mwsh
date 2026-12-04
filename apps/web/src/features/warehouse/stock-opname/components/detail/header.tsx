@@ -4,7 +4,6 @@ import { Button } from "@/components/ui/button";
 import { Stepper } from "@/components/ui/stepper";
 import { NextStepCard } from "@/features/warehouse/components/next-step-card";
 import type { NextStepFinal } from "@/features/warehouse/next-step.labels";
-import { usePermissions } from "@/features/auth/use.permissions";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { cn, formatQuantity, formatWib } from "@/lib/utils";
@@ -23,9 +22,11 @@ interface Props {
     onCancelClick: () => void;
     onStartCorrection?: () => void;
     isPjAccount?: boolean;
+    /** While the correction mode is open the action stays hidden: a second click would drop the drafts without a warning (DS-O). */
+    correctionMode?: boolean;
 }
 
-export function StockOpnameDetailHeader({ opname, isPjActor, pendingAction, onEditPlan, onCancelClick, isPjAccount = false, onStartCorrection }: Props) {
+export function StockOpnameDetailHeader({ opname, isPjActor, pendingAction, onEditPlan, onCancelClick, isPjAccount = false, onStartCorrection, correctionMode = false }: Props) {
     const scheduledLabel = formatOpnameDate(opname.scheduled_on);
     const isBusy = pendingAction !== null;
 
@@ -73,7 +74,7 @@ export function StockOpnameDetailHeader({ opname, isPjActor, pendingAction, onEd
 
                     <div className="flex flex-col items-start gap-1.5 md:items-end shrink-0">
                         <div className="flex flex-wrap items-center gap-2">
-                            {opname.stock_domain === "ITEM" && isPjAccount && (opname.status === "COUNTED" || opname.status === "WAITING_APPROVAL") && (
+                            {opname.stock_domain === "ITEM" && isPjAccount && !correctionMode && (opname.status === "COUNTED" || opname.status === "WAITING_APPROVAL") && (
                                 <Can perm={PERMISSIONS.warehouse.opnameWrite}>
                                     <Button variant="outline" size="sm" disabled={isBusy} onClick={onStartCorrection}>Koreksi hitungan</Button>
                                 </Can>
@@ -236,7 +237,6 @@ interface StepsProps {
 
 // Stepper and card "Menunggu" (BR21). The card holds the step actions (N8); each action shows by can_act only.
 export function StockOpnameSteps({ opname, hasUnsaved, pendingAction, onOpen, isPjActor }: StepsProps) {
-    const permissions = usePermissions();
     const isBusy = pendingAction !== null;
     const stepper = opnameStepper(opname);
 
@@ -327,12 +327,7 @@ export function StockOpnameSteps({ opname, hasUnsaved, pendingAction, onOpen, is
                 />
             </div>
             <NextStepCard
-                steps={(opname.next_steps ?? []).map((step) =>
-                    opname.stock_domain === "ITEM" && step.code === "DECIDE" && isPjActor &&
-                    permissions.has(PERMISSIONS.warehouse.opnameApprove) && step.reason === "ACTOR_RULE"
-                        ? { ...step, can_act: true, reason: null }
-                        : step,
-                )}
+                steps={opname.next_steps ?? []}
                 final={opnameFinal(opname)}
                 scheduledOn={formatOpnameDate(opname.scheduled_on)}
                 renderAction={renderStepAction}

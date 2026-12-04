@@ -78,35 +78,12 @@ export function toUpdateStockOpnameRequest(
     };
 }
 
-export type StockPeriodChoice = {
-    kind: "Bulan hitung" | "Bulan berikutnya";
-    value: string;
-    monthLabel: string;
-};
-
 export function formatYearMonthLabel(yearMonth: string): string {
     const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(yearMonth);
     if (!match) return yearMonth;
     const year = Number(match[1]);
     const month = Number(match[2]);
     return format(new Date(year, month - 1, 1), "MMMM yyyy", { locale: idLocale });
-}
-
-export function buildStockPeriodChoices(scheduledOn: string): [StockPeriodChoice, StockPeriodChoice] {
-    const match = /^(\d{4})-(0[1-9]|1[0-2])/.exec(scheduledOn);
-    const now = new Date();
-    const year = match ? Number(match[1]) : now.getFullYear();
-    const month = match ? Number(match[2]) : now.getMonth() + 1;
-
-    const currentValue = `${year}-${String(month).padStart(2, "0")}`;
-    const nextYear = month === 12 ? year + 1 : year;
-    const nextMonth = month === 12 ? 1 : month + 1;
-    const nextValue = `${nextYear}-${String(nextMonth).padStart(2, "0")}`;
-
-    return [
-        { kind: "Bulan hitung", value: currentValue, monthLabel: formatYearMonthLabel(currentValue) },
-        { kind: "Bulan berikutnya", value: nextValue, monthLabel: formatYearMonthLabel(nextValue) },
-    ];
 }
 
 const FG_MAX_QTY = 1_000_000_000;

@@ -128,6 +128,7 @@ export function StockOpnameItemTable({
     );
 
     const hitPageCap = loadedPages >= STOCK_OPNAME_ITEMS_MAX_PAGES && items.length < total;
+    const searchLabel = isItem ? "Cari SKU atau nama" : "Cari kode atau nama";
 
     return (
         <Card className="rounded-md border-border shadow-none">
@@ -139,8 +140,8 @@ export function StockOpnameItemTable({
                                 <Search className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                             </InputGroupAddon>
                             <InputGroupInput
-                                aria-label="Cari kode atau nama"
-                                placeholder="Cari kode atau nama"
+                                aria-label={searchLabel}
+                                placeholder={searchLabel}
                                 value={search}
                                 onChange={(e) => onSearchChange(e.target.value)}
                                 className="h-9 text-xs font-medium"
