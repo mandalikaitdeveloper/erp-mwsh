@@ -421,13 +421,26 @@ Review record: `docs/reviews/2026-12-04-qc-sampling-standard-design-r4.md`.
   refusal that ends the session drops them: a 401 that the session refresh cannot repair, or a
   403 of an inactive account.
 - `ui.md` → States: the notice "Status penyimpanan belum pasti" of the Incoming detail needs an
-  unchanged session (a 403 or a 404). A reload answered 401 is a session change.
+  unchanged session (a 403 or a 404). A 401 that ends the active session is a session change.
+  A 401 that the session refresh repairs is not: the page gets the answer of the repeated
+  request.
 - These text fixes are `SA` work. The `SA` holder made them after the boundary question, and
   handed back to `ARC` (plan ledger row `sa-follow-up`).
 - Q: The `SA` holder continues for these text fixes, then hands back to `ARC`? → A: yes (user,
   2026-12-04).
 - Q: The review cap of 5 is reached with medium findings open. What is the next step? → A: one
   more PLAN round, round 6, with the same reviewer (user, 2026-12-04).
+
+### Session 2026-12-04 — PLAN review r6 (SA follow-up)
+
+- The review changed no BR, AC, or AB row. Its 3 findings are in
+  `docs/reviews/2026-12-04-qc-sampling-standard-plan-r6.md`.
+- `ui.md` → States: the page states after a session change hold while the page stays open. The
+  end of an act-as session opens the user page, and an inactive account opens the login page.
+- Q: The `SA` holder continues for these text fixes, then hands back to `ARC`? → A: yes (user,
+  2026-12-04).
+- Q: Round 6 was the last allowed round, and one medium finding was open. What is the next
+  step? → A: one more PLAN round, round 7, with the same reviewer (user, 2026-12-04).
 
 ## Ready
 

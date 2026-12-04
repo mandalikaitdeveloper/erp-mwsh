@@ -221,7 +221,9 @@ Roles come from `README.md` → Actors and permissions. A system position passes
   uncertain. "Periksa Akses" reads the data again and sends no write.
 - A refusal that ends the session drops the key and the payload: a 401 that the session refresh
   cannot repair, or a 403 of an inactive account. Each other change of the session (account,
-  act-as, or grants) does the same. The `Alert` stays without "Kirim Ulang" (FS12).
+  act-as, or grants) does the same. While the page stays open, the `Alert` stays without "Kirim
+  Ulang" (FS12). Two changes leave the page: the end of an act-as session opens the user page,
+  and an inactive account opens the login page.
 - No permission: the route shows "Akses Ditolak" (`RouteError`). The manage controls are hidden,
   not disabled.
 - Phone: the matrix scrolls inside its container with the range column fixed. The page itself
@@ -245,8 +247,11 @@ Roles come from `README.md` → Actors and permissions. A system position passes
 - Incoming detail, reload that ends access with the session unchanged (403 or 404): the page
   hides the detail, the "Keputusan Kualitas" dialog, and every typed value. With an uncertain
   decision it shows only the notice "Status penyimpanan belum pasti" with "Periksa Akses" (FS01,
-  FS12). A reload answered 401 ends the session; the next item has that case.
+  FS12). A 401 that ends the active session is a change of the session; the next item has that
+  case.
 - Incoming detail, temporary failed reload during an uncertain decision, a plan change, or a
   saved refresh: the page keeps the last loaded detail, with the load error and "Coba lagi". A
-  change of the session (account, act-as, or grants) ends that state. The page then shows its
-  loading state until the read of the new session answers, never the old detail.
+  change of the session (account, act-as, or grants) ends that state. While the page stays
+  open, it shows its loading state until the read of the new session answers, never the old
+  detail. The end of an act-as session opens the user page, and an inactive account opens the
+  login page.
