@@ -48,6 +48,7 @@ Origin: regression of PR #719 (ADR 0026, `docs/plans/2026-12-04-datatable-page-s
 | security | T1–T2 | claude:opus | 32fe7960e | `docs/reviews/2026-12-04-forecast-group-page-size-security.md` | 0 | PASS |
 | verify | all | claude:opus | b724bb608 | `check:bun`; shared gate; api gate; api test; parity; web gate; `test:ui`; greps; `check:security --base <merge-base origin/main>`; commit-msg; plan-gate; protected-branch | 0 | shared 2266; api 8928 pass; web logic 4284; UI 3296; security PASS (11 files); first security run had an empty base (`scripts/base-branch.ts` is staging-only), rerun with origin/main |
 | fix | CI | claude:opus | d93824c4a → HEAD | cherry-pick from staging: 6af72a22d (benchmark fixtures reset), 31ec389c4 (restore the QC incoming S3 fake), 2c60a324a (BR14 AC21 ASCII seed; the COLLATE "C" production commits a8313419e and 66e56a0b4 stay on staging); `bun run --cwd apps/api test:serial` | 0 | CI run 47315778441: hosted runner + REDIS_DB fixed 4 of 9; serial local run 8928 pass, 0 fail; the RM CSV round-trip passes locally in both time zones |
+| fix | CI | claude:opus | a01645218 → 9e3fd5c88 | `bun run --cwd apps/api test src/test/inventory/rm/rm.service.test.ts`; API typecheck | 0 | CI run 47319261126: 8927 pass, 1 fail (RM round-trip); test now exports only its own RM (user choice), 80 pass; L389; review codex APPROVED (`docs/reviews/2026-12-04-forecast-group-page-size-ci-tests-r1.md`) |
 
 ## Record
 
@@ -62,4 +63,4 @@ Related risks: none found; the reviewer checked every section schema that reads 
 
 QA report: n/a — Bug tier hotfix (`docs/qa/README.md`)
 
-Lessons: L387 (raise a shared URL field cap in every reader)
+Lessons: L387 (raise a shared URL field cap in every reader), L388 (REDIS_DB in the API job, hosted runner), L389 (scope a test export to its own rows)
