@@ -260,7 +260,7 @@ export function renderCanonicalPrintHtml({
         <div class="sig-box">
             <p class="sig-title underline">Disetujui Oleh:</p>
             <div class="sig-line"></div>
-            <p class="sig-role">( Direktur / COO )</p>
+            <p class="sig-role">( Direktur / CSCO )</p>
         </div>
     </div>
 

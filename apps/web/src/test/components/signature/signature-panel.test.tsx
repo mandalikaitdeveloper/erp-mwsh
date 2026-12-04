@@ -17,7 +17,7 @@ describe("SignaturePanel states", () => {
         expect(screen.getAllByText(/Oleh$/).map((node) => node.textContent)).toEqual(["Dibuat Oleh", "Diketahui Oleh", "Disetujui Oleh"]);
         expect(screen.queryByText("Nama C")).toBeNull();
         expect(screen.getByText("( Head Dept / Manager )")).toBeTruthy();
-        expect(screen.getByText("( Direktur / COO )")).toBeTruthy();
+        expect(screen.getByText("( Direktur / CSCO )")).toBeTruthy();
         expect(screen.getByRole("img", { name: "Tanda tangan Nama A" }).getAttribute("src")).toBe("https://files.example.com/a.png");
         expect(screen.getByRole("button", { name: "Batalkan tanda tangan" })).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Tandatangani" })).toBeNull();
@@ -36,7 +36,7 @@ describe("SignaturePanel states", () => {
         expect(screen.getByText("Belum ditandatangani")).toBeTruthy();
         expect(screen.getAllByText(/Oleh$/).map((node) => node.textContent)).toEqual(["Dibuat Oleh", "Diketahui Oleh", "Disetujui Oleh"]);
         expect(screen.getByText("( Head Dept / Manager )")).toBeTruthy();
-        expect(screen.getByText("( Direktur / COO )")).toBeTruthy();
+        expect(screen.getByText("( Direktur / CSCO )")).toBeTruthy();
         expect(screen.getByRole("button", { name: "Tandatangani" })).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Batalkan tanda tangan" })).toBeNull();
     });

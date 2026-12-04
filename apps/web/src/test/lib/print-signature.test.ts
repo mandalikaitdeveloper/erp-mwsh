@@ -108,7 +108,7 @@ describe("recommendationSignatureBoxes", () => {
         expect(boxes.map((box) => box.title)).toEqual(["Dibuat Oleh", "Diketahui Oleh", "Disetujui Oleh"]);
         expect(boxes[0]).toMatchObject({ name: "Nama A", imageUrl: "https://files.example.com/a.png" });
         expect(boxes[1]).toMatchObject({ name: "Nama D", imageUrl: "https://files.example.com/d.png", at: new Date("2026-11-22T03:00:00.000Z") });
-        expect(boxes[2]).toEqual({ title: "Disetujui Oleh", name: null, at: null, imageUrl: null, note: "( Direktur / COO )" });
+        expect(boxes[2]).toEqual({ title: "Disetujui Oleh", name: null, at: null, imageUrl: null, note: "( Direktur / CSCO )" });
     });
 
     it("(b) shows the Head Dept caption and no name without an approver sign-off", () => {
@@ -147,7 +147,7 @@ describe("renderSignatureBlock", () => {
         expect(titles(html)).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:"]);
         expect(html).toContain("Nama A");
         expect(html).toContain("Nama C");
-        expect(html).toContain("( Direktur / COO )");
+        expect(html).toContain("( Direktur / CSCO )");
         expect(html).toContain("23 Nov 2026");
     });
 
@@ -214,7 +214,7 @@ describe("renderSignedTablePrintHtml", () => {
         expect(html).toContain('<td class="right">1.200</td>');
         expect(html.match(/class="sign-cell"/g)).toHaveLength(3);
         expect(titles(html)).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:"]);
-        expect(html).toContain("( Direktur / COO )");
+        expect(html).toContain("( Direktur / CSCO )");
         expect(html.indexOf("<table")).toBeLessThan(html.indexOf('class="sign-block"'));
     });
 
@@ -292,6 +292,6 @@ describe("Diketahui Oleh comes from the approver sign-off (AC49, BR15, BR30)", (
 
         expect(boxes[0]).toMatchObject({ note: "Belum ditandatangani" });
         expect(boxes[1]).toMatchObject({ note: "( Head Dept / Manager )" });
-        expect(boxes[2]).toMatchObject({ note: "( Direktur / COO )" });
+        expect(boxes[2]).toMatchObject({ note: "( Direktur / CSCO )" });
     });
 });
