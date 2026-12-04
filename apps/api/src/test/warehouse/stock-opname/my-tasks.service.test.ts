@@ -4,7 +4,7 @@ import * as planService from "../../../modules/application/warehouse/stock-opnam
 import { jakartaToday, type OpnameActor } from "../../../modules/application/warehouse/stock-opname/stock-opname.shared.js";
 import { resolveWarehouseScope } from "../../../modules/application/warehouse/warehouse.shared.js";
 import { QueryStockOpnameSchema, type QueryStockOpnameDTO, type ResponseStockOpnameListItemDTO } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
-import { PERM, actorOf, cleanupOpnames, cleanupRbacFixtures, createPerson, createPlanRow, systemActor, type Person } from "./fixtures.js";
+import { PERM, actorOf, cleanupOpnames, cleanupRbacFixtures, createItemOpnameRow, createPerson, createPlanRow, systemActor, type Person } from "./fixtures.js";
 
 // "Perlu Tindakan Saya" of Stock Opname (BR20, flow.md → Next steps, N3, N4). The list filter `view=my_tasks` and the
 // detail `next_steps` come from one set of conditions. Fixtures follow the flow.md example: PJ Ani, approver Budi.
@@ -20,11 +20,11 @@ const addDays = (day: string, count: number): string =>
 const tomorrow = addDays(today, 1);
 
 const people = {} as Record<"ani" | "budi" | "citra" | "dedi", Person>;
-const wh = {} as Record<"sby" | "sby2" | "sby3" | "sby4" | "bdg", { id: string; slug: string }>;
-const rows = {} as Record<"waitingAni" | "waitingBudi" | "planTomorrow" | "planToday" | "counting" | "counted" | "cancelled" | "posted" | "waitingBdg", { slug: string }>;
+const wh = {} as Record<"sby" | "sby2" | "sby3" | "sby4" | "sby5" | "bdg", { id: string; slug: string }>;
+const rows = {} as Record<"waitingAni" | "waitingBudi" | "planTomorrow" | "planToday" | "counting" | "counted" | "cancelled" | "posted" | "waitingBdg" | "itemWaitingBudi", { slug: string }>;
 
-const aniScope = () => [wh.sby, wh.sby2, wh.sby3].map((item) => `warehouse:read:${item.slug}`);
-const budiScope = () => [wh.sby, wh.sby2, wh.sby3, wh.sby4].map((item) => `warehouse:read:${item.slug}`);
+const aniScope = () => [wh.sby, wh.sby2, wh.sby3, wh.sby5].map((item) => `warehouse:read:${item.slug}`);
+const budiScope = () => [wh.sby, wh.sby2, wh.sby3, wh.sby4, wh.sby5].map((item) => `warehouse:read:${item.slug}`);
 
 async function clean() {
     await cleanupOpnames(WH);
@@ -39,6 +39,7 @@ beforeAll(async () => {
     wh.sby2 = await make("sby2", "SOPMT SBY 2");
     wh.sby3 = await make("sby3", "SOPMT SBY 3");
     wh.sby4 = await make("sby4", "SOPMT SBY 4");
+    wh.sby5 = await make("sby5", "SOPMT SBY 5");
     wh.bdg = await make("bdg", "SOPMT BDG");
     people.ani = await createPerson(PREFIX, "ani", [PERM.read, PERM.write, ...aniScope()]);
     people.budi = await createPerson(PREFIX, "budi", [PERM.read, PERM.write, PERM.approve, ...budiScope()]);
@@ -212,5 +213,44 @@ describe("Perlu Tindakan Saya of Stock Opname", () => {
         await seed();
         const citra = await listOf(actorOfPerson("citra"), { view: "my_tasks" });
         expect(mine(citra.items)).toEqual([rows.waitingBdg.slug]);
+    });
+});
+
+// BR60: the PJ of an ITEM opname who holds the approve key may approve it, so DECIDE is open for the PJ. A LEGACY opname keeps BR18.
+// Budi holds the approve key. `rows.waitingBudi` is his LEGACY opname; `rows.itemWaitingBudi` is his ITEM opname at another Warehouse.
+describe("DECIDE for the PJ of an ITEM opname (BR60)", () => {
+    async function seedWithItemOpname() {
+        await seed();
+        rows.itemWaitingBudi = await createItemOpnameRow({ warehouseId: wh.sby5.id, pjId: people.budi.id, status: "WAITING_APPROVAL" });
+    }
+
+    test("the detail of an ITEM opname in WAITING_APPROVAL gives DECIDE with can_act true to its PJ who holds the approve key", async () => {
+        await seedWithItemOpname();
+
+        expect(brief(await stepsOf(rows.itemWaitingBudi.slug, actorOfPerson("budi")))).toEqual([["DECIDE", true, null]]);
+    });
+
+    test("the detail of the LEGACY opname of the same PJ keeps DECIDE false with ACTOR_RULE", async () => {
+        await seedWithItemOpname();
+
+        expect(brief(await stepsOf(rows.waitingBudi.slug, actorOfPerson("budi")))).toEqual([["DECIDE", false, "ACTOR_RULE"]]);
+    });
+
+    test("my_tasks of that PJ lists the ITEM opname and not the LEGACY one, and the list row carries DECIDE", async () => {
+        await seedWithItemOpname();
+
+        const budi = await listOf(actorOfPerson("budi"), { view: "my_tasks" });
+
+        expect(mine(budi.items)).toEqual([rows.itemWaitingBudi.slug, rows.waitingAni.slug].sort());
+        expect(mine(budi.items)).not.toContain(rows.waitingBudi.slug);
+        const row = budi.items.find((item) => item.slug === rows.itemWaitingBudi.slug);
+        expect(row?.next_steps?.map((step) => [step.code, step.can_act])).toEqual([["DECIDE", true]]);
+    });
+
+    test("the PJ of an ITEM opname without the approve key still gets NO_PERMISSION", async () => {
+        await seed();
+        rows.itemWaitingBudi = await createItemOpnameRow({ warehouseId: wh.sby5.id, pjId: people.ani.id, status: "WAITING_APPROVAL" });
+
+        expect(brief(await stepsOf(rows.itemWaitingBudi.slug, actorOfPerson("ani")))).toEqual([["DECIDE", false, "NO_PERMISSION"]]);
     });
 });

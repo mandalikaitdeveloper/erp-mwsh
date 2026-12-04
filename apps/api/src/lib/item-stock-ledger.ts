@@ -1,12 +1,15 @@
 import { Prisma, type ItemType, type StockCondition, type WarehouseStockRole } from "@prisma/client";
 import { BadRequestError, ConflictError, NotFoundError } from "./errors.js";
 import { isPrismaUniqueConflict, isPrismaUniqueErrorOn } from "./prisma-errors.js";
+import { assertWarehouseNotFrozen } from "./stock-ledger.js";
 
 // Item stock posting primitive (docs/modules/warehouse/item-stock-live/flow.md → Ledger). One live balance row per
 // item, Warehouse, and condition, with no month (README BR1). The old ledger lib/stock-ledger.ts stays unchanged
 // (parent BR30). The caller owns the transaction and takes the locks of the Lock order first: the Warehouse
 // FOR SHARE, then the items FOR UPDATE.
 // This file is the only writer of item_stock_balances and item_stock_movements (SOP 11, item-stock-writer.arch.test.ts).
+// S7c2: an active opname of any domain freezes its Warehouse (BR8). Every entry that changes qty or raises reserved_qty is refused
+// with 409 STOCK_WAREHOUSE_FROZEN after the replay check. Only `postItemStockOpname` passes an opname id and posts under the freeze.
 
 export type ItemStockKey = {
     item_id: string;
@@ -52,6 +55,15 @@ export type ItemStockContext = {
     // ITEM transfer of this posting (S7c1): the send, receipt, return, and loss movements carry it. A posting has either this or condition_document_id (CHECK item_stock_movements_transfer_document_check).
     stock_transfer_id?: string;
 };
+
+// One line of an ITEM opname post (S7c2): the counted qty minus the system qty of the line, as a GOOD movement.
+export type ItemStockOpnameEntry = ItemStockKey & {
+    stock_condition: "GOOD";
+    item_type: ItemType;
+    delta: Prisma.Decimal.Value;
+};
+
+export type ItemStockOpnameContext = { actor: string; reason: string };
 
 export type ItemStockPostingResult = {
     entry: ItemStockEntry;
@@ -223,17 +235,17 @@ export async function postItemStockEntries(
     // Replays answer first, so a retry still gets its stored result after an item or Warehouse went to Trash (S11).
     const replays = await findReplays(tx, entries, context);
     const fresh = entries.filter((entry) => !replays.has(entry));
-    if (fresh.length > 0) await assertLiveTargets(tx, fresh.map((entry) => changeOf.get(entry)!));
-    const steps: Steps = new Map();
+    let steps: Steps = new Map();
     const movementIds = new Map<ItemStockEntry, number>();
 
     if (fresh.length > 0) {
         const freshChanges = fresh.map((entry) => changeOf.get(entry)!);
-        const locked = await lockBalances(tx, freshChanges);
-        const rows = applyChanges(freshChanges, locked, steps);
-        await writeBalances(tx, rows);
-        const movementIdByChange = await insertMovements(tx, freshChanges, steps, context);
-        for (const entry of fresh) movementIds.set(entry, movementIdByChange.get(changeOf.get(entry)!)!);
+        // The freeze check follows the replay, so a stored result still returns after the freeze began (flow.md → S7c2 Entries 1, 5).
+        await assertNotFrozen(tx, freshChanges);
+        await assertLiveTargets(tx, freshChanges);
+        const written = await writeFreshChanges(tx, freshChanges, context, { opnameId: null, enforceShortage: true });
+        steps = written.steps;
+        for (const entry of fresh) movementIds.set(entry, written.movementIdByChange.get(changeOf.get(entry)!)!);
     }
 
     return entries.map((entry) => {
@@ -257,13 +269,47 @@ export async function changeItemStockReservations(
 ): Promise<ItemStockReservationResult[]> {
     if (entries.length === 0) throw new RangeError("Item stock reservation requires at least one entry");
     const changes = entries.map(toReservationChange);
+    // A reservation that grows is refused under a freeze; a release passes (flow.md → S7c2 Entries 3).
+    await assertNotFrozen(tx, changes);
     await assertLiveTargets(tx, changes);
     const steps: Steps = new Map();
-    const rows = applyChanges(changes, await lockBalances(tx, changes), steps);
+    const rows = applyChanges(changes, await lockBalances(tx, changes), steps, true);
     await writeBalances(tx, rows);
     return changes.map((change) => {
         const { before, after } = steps.get(change)!;
         return { entry: change.source as ItemStockReservationEntry, reserved_before: before.reserved, reserved_after: after.reserved };
+    });
+}
+
+/**
+ * The opname post (S7c2, flow.md → S7c2 Entries 7–12): posts the counted qty minus the system qty of each line as a GOOD movement
+ * that carries `stock_opname_id`. The caller holds the opname row FOR UPDATE, the Warehouse FOR SHARE, and the items (Lock order).
+ * The opname must be an ITEM opname in the active set at the Warehouse of the entries; its own freeze passes. The opname id is the
+ * posting group, so the unique key blocks a second post of the same opname (STOCK_POSTING_CONFLICT). The shortage rule of S7c1 does not
+ * apply: the post may leave qty below reserved_qty and never changes reserved_qty. qty and reserved_qty stay not negative.
+ */
+export async function postItemStockOpname(
+    tx: Prisma.TransactionClient,
+    opnameId: string,
+    entries: ItemStockOpnameEntry[],
+    context: ItemStockOpnameContext,
+): Promise<ItemStockPostingResult[]> {
+    if (entries.length === 0) throw new RangeError("Item stock opname posting requires at least one entry");
+    const changes = entries.map((entry) => toChange(entry));
+    const warehouseIds = [...new Set(changes.map((change) => change.key.warehouse_id))];
+    if (warehouseIds.length !== 1) throw new RangeError("An opname post covers one Warehouse");
+    await assertActiveItemOpname(tx, opnameId, warehouseIds[0]!);
+    await assertWarehouseNotFrozen(tx, warehouseIds, opnameId);
+    await assertLiveTargets(tx, changes);
+    const written = await writeFreshChanges(
+        tx,
+        changes,
+        { posting_group_id: opnameId, actor: context.actor, reason: context.reason },
+        { opnameId, enforceShortage: false },
+    );
+    return entries.map((entry, index) => {
+        const { before, after } = written.steps.get(changes[index]!)!;
+        return { entry, qty_before: before.qty, qty_after: after.qty, movement_id: written.movementIdByChange.get(changes[index]!)! };
     });
 }
 
@@ -364,6 +410,47 @@ async function assertLiveTargets(tx: Prisma.TransactionClient, changes: Change[]
     }
 }
 
+/**
+ * Freeze check (README BR8). It reads the active opnames of the Warehouses of the changes that change qty or raise
+ * reserved_qty, of any domain, under the Warehouse lock of the caller. A release-only reservation change passes.
+ * The read is the one of the legacy ledger, so both ledgers refuse with the same code and text.
+ */
+async function assertNotFrozen(tx: Prisma.TransactionClient, changes: Change[], ownOpnameId?: string): Promise<void> {
+    const raising = changes.filter((change) => !change.qty.isZero() || change.reserve.greaterThan(ZERO));
+    await assertWarehouseNotFrozen(tx, raising.map((change) => change.key.warehouse_id), ownOpnameId);
+}
+
+/** The opname of a post must be an ITEM opname in the active set at the Warehouse of the entries (flow.md → Opname post and its verification 1). */
+async function assertActiveItemOpname(tx: Prisma.TransactionClient, opnameId: string, warehouseId: string): Promise<void> {
+    const opname = await tx.stockOpname.findUnique({ where: { id: opnameId }, select: { warehouse_id: true, stock_domain: true, status: true } });
+    if (!opname) throw new NotFoundError("Stock opname tidak ditemukan");
+    const active = opname.status === "COUNTING" || opname.status === "COUNTED" || opname.status === "WAITING_APPROVAL";
+    if (opname.stock_domain !== "ITEM" || opname.warehouse_id !== warehouseId || !active) {
+        throw new ConflictError("Stock opname ini tidak aktif untuk gudang ini", "STOCK_OPNAME_STATUS_CONFLICT");
+    }
+}
+
+type PostOptions = {
+    // The opname of an opname post: the movements carry it. Null for every other posting.
+    opnameId: string | null;
+    // False only for the opname post: it may leave a shortage (flow.md → S7c2 Entries 7–8).
+    enforceShortage: boolean;
+};
+
+/** Locks the balance rows, applies the changes, and writes the balances and movements (flow.md → Ledger, steps 3–5). */
+async function writeFreshChanges(
+    tx: Prisma.TransactionClient,
+    changes: Change[],
+    context: ItemStockContext,
+    options: PostOptions,
+): Promise<{ steps: Steps; movementIdByChange: Map<Change, number> }> {
+    const steps: Steps = new Map();
+    const rows = applyChanges(changes, await lockBalances(tx, changes), steps, options.enforceShortage);
+    await writeBalances(tx, rows);
+    const movementIdByChange = await insertMovements(tx, changes, steps, context, options.opnameId);
+    return { steps, movementIdByChange };
+}
+
 type StoredMovement = { id: number; request_hash: string | null; qty_before: Prisma.Decimal; qty_after: Prisma.Decimal };
 
 /** Replays of the keys that already have a movement. A key with another request hash is a conflict (BR9). */
@@ -413,10 +500,10 @@ const liveRow = (row: ItemStockKey & { qty: Prisma.Decimal; reserved_qty: Prisma
 });
 
 /** Applies every change to the locked rows in memory. Throws before any write when a key is refused (BR3, BR53). */
-function applyChanges(changes: Change[], locked: BalanceRow[], steps: Steps): Map<string, MutableRow> {
+function applyChanges(changes: Change[], locked: BalanceRow[], steps: Steps, enforceShortage: boolean): Map<string, MutableRow> {
     const rows = new Map<string, MutableRow>();
     for (const row of locked) rows.set(balanceKey(row), liveRow(row, row.id));
-    evaluateChanges(changes, rows, steps);
+    evaluateChanges(changes, rows, steps, enforceShortage);
     return rows;
 }
 
@@ -431,7 +518,7 @@ const shortageGrew = (initial: KeyState, after: KeyState): boolean =>
  * a key that was already short stays short, but gets no new booking and no OUT. A refused key stops there, and the
  * other keys still run, so the details name every refused entry. The caller's rows change only for a key that passed.
  */
-function evaluateChanges(changes: Change[], rows: Map<string, MutableRow>, steps: Steps): void {
+function evaluateChanges(changes: Change[], rows: Map<string, MutableRow>, steps: Steps, enforceShortage = true): void {
     const failures: Failure[] = [];
     const groups = new Map<string, Change[]>();
     for (const change of inKeyOrder(changes)) {
@@ -466,7 +553,7 @@ function evaluateChanges(changes: Change[], rows: Map<string, MutableRow>, steps
             steps.set(change, { before, after });
             last = { change, before };
         }
-        if (!refused && last && shortageGrew(initial, row!)) failures.push({ change: last.change, before: last.before, release: false });
+        if (enforceShortage && !refused && last && shortageGrew(initial, row!)) failures.push({ change: last.change, before: last.before, release: false });
     }
     if (failures.length > 0) throw insufficient(failures);
 }
@@ -514,6 +601,7 @@ async function insertMovements(
     changes: Change[],
     steps: Steps,
     context: ItemStockContext,
+    opnameId: string | null,
 ): Promise<Map<Change, number>> {
     const keyed = context.idempotency !== undefined;
     const entryOf = (change: Change) => change.source as ItemStockEntry;
@@ -546,6 +634,7 @@ async function insertMovements(
                     posting_group_id: context.posting_group_id,
                     condition_document_id: context.condition_document_id ?? null,
                     stock_transfer_id: context.stock_transfer_id ?? null,
+                    stock_opname_id: opnameId,
                     idempotency_scope: context.idempotency?.scope ?? null,
                     idempotency_key: keyOf(entry),
                     request_hash: context.idempotency?.request_hash ?? null,

@@ -1,11 +1,11 @@
 import type { Context } from "hono";
-import { Prisma, type MovementEntityType, type StockOpnameStatus } from "@prisma/client";
+import { Prisma, type ItemType, type MovementEntityType, type StockDomain, type StockOpnameStatus } from "@prisma/client";
 import { buildWarehouseReadKey } from "@erp/shared/rbac/scoped-keys";
 import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../../../lib/errors.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { resolveWarehouseScope, warehouseScopeWhere, type WarehouseScope } from "../warehouse.shared.js";
 import type {
-    ResponseStockOpnameDTO, ResponseStockOpnameItemDTO, ResponseStockOpnameListItemDTO,
+    ResponseStockOpnameCorrectionDTO, ResponseStockOpnameDTO, ResponseStockOpnameItemDTO, ResponseStockOpnameListItemDTO,
 } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 import type {
     WarehouseNextStepCodeEnumDTO, WarehouseNextStepDTO, WarehouseNextStepPeranEnumDTO, WarehouseNextStepReasonEnumDTO,
@@ -28,6 +28,8 @@ export const warehouseNotFound = () => new NotFoundError("Gudang tidak ditemukan
 export const warehouseInvalid = () =>
     new BadRequestError("Stock opname hanya untuk gudang STANDARD yang aktif", "STOCK_OPNAME_WAREHOUSE_INVALID");
 export const statusConflict = (message: string) => new ConflictError(message, "STOCK_OPNAME_STATUS_CONFLICT");
+/** A LEGACY opname refuses the actions that exist for an ITEM opname only (api.md rule 3, A30). No shared error-code list exists (plan decision q). */
+export const domainInvalid = (message: string) => new ConflictError(message, "STOCK_OPNAME_DOMAIN_INVALID");
 export const idempotencyConflict = () => new ConflictError("Idempotency key sudah dipakai untuk payload lain", "IDEMPOTENCY_CONFLICT");
 export const pjInvalid = () =>
     new AppError("PJ harus akun aktif dengan izin kelola Stock Opname dan akses ke gudang ini", 422, "STOCK_OPNAME_PJ_INVALID");
@@ -43,6 +45,29 @@ export function jakartaToday(now: Date = new Date()): { today: string; month: Da
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
     return { today, month: toMonth(today.slice(0, 7)) };
 }
+
+// ─── LEGACY rows ────────────────────────────────────────────────────────
+// Since S7c2 a header may have no stock_period and a line may have no entity identity (an ITEM opname). The CHECKs
+// stock_opnames_period_domain_check and stock_opname_items_identity_check guarantee them for a LEGACY row, so a missing value
+// here is a programming error (a 500), never a client error. The ITEM branches come with their own tasks.
+const legacyFieldMissing = (field: string) => new Error(`A LEGACY stock opname row has no ${field}`);
+
+/** The stock period of a LEGACY header. */
+export function legacyPeriod(period: Date | null): Date {
+    if (period === null) throw legacyFieldMissing("stock_period");
+    return period;
+}
+
+export type LegacyLine<T> = T & { entity_type: MovementEntityType; entity_id: string };
+
+/** A LEGACY line with its entity identity. */
+export function legacyLine<T extends { entity_type: MovementEntityType | null; entity_id: string | null }>(row: T): LegacyLine<T> {
+    if (row.entity_type === null || row.entity_id === null) throw legacyFieldMissing("entity identity");
+    return { ...row, entity_type: row.entity_type, entity_id: row.entity_id };
+}
+
+export const legacyLines = <T extends { entity_type: MovementEntityType | null; entity_id: string | null }>(rows: T[]): Array<LegacyLine<T>> =>
+    rows.map(legacyLine);
 
 const monthIndex = (yearMonth: string): number => {
     const [year, month] = yearMonth.split("-").map(Number);
@@ -163,10 +188,11 @@ type OpnameHeader = Omit<ResponseStockOpnameListItemDTO, "accuracy_pct">;
 const toHeader = (row: OpnameRow): OpnameHeader => ({
     slug: row.slug,
     document_number: row.document_number,
+    stock_domain: row.stock_domain,
     status: row.status,
     warehouse: { slug: row.warehouse.slug, name: row.warehouse.name, type: row.warehouse.type },
     scheduled_on: dayText(row.scheduled_on),
-    stock_period: monthText(row.stock_period),
+    stock_period: row.stock_period ? monthText(row.stock_period) : null,
     count_month: row.count_month ? monthText(row.count_month) : null,
     count_round: row.count_round,
     tolerance_pct: Number(row.tolerance_pct),
@@ -254,7 +280,10 @@ export type ItemRow = {
     system_qty: Prisma.Decimal; counted_qty: Prisma.Decimal | null; counted_at: Date | null;
 };
 
-export function toItemResponse(row: ItemRow, identity: ItemIdentity | undefined, tolerancePct: Prisma.Decimal.Value, hidden: boolean): ResponseStockOpnameItemDTO {
+/** A LEGACY line response: the identity fields are always set. */
+export type LegacyItemResponse = ResponseStockOpnameItemDTO & { entity_type: MovementEntityType; code: string };
+
+export function toItemResponse(row: ItemRow, identity: ItemIdentity | undefined, tolerancePct: Prisma.Decimal.Value, hidden: boolean): LegacyItemResponse {
     const result = !hidden && row.counted_qty !== null ? itemResult(row.system_qty, row.counted_qty, tolerancePct) : null;
     return {
         id: row.id,
@@ -270,6 +299,80 @@ export function toItemResponse(row: ItemRow, identity: ItemIdentity | undefined,
     };
 }
 
+// ─── ITEM lines (S7c2) ──────────────────────────────────────────────────
+/** A joined ITEM line: the line columns and the item identity. `sku` and `name` come from `items` and are not copied (data.md). */
+export type ItemLineRow = {
+    id: string; item_id: string; item_type: ItemType; sku: string; name: string;
+    system_qty: Prisma.Decimal; counted_qty: Prisma.Decimal | null; initial_counted_qty: Prisma.Decimal | null; counted_at: Date | null;
+};
+
+/**
+ * An ITEM line response (api.md → Response fields). While the result is hidden, `system_qty`, the difference fields, the tolerance
+ * flag, and `initial_counted_qty` are null in every response path (L414). `id` is the line identity, `item_id` the Item identity.
+ */
+export function toItemLineResponse(row: ItemLineRow, tolerancePct: Prisma.Decimal.Value, hidden: boolean): ResponseStockOpnameItemDTO {
+    const result = !hidden && row.counted_qty !== null ? itemResult(row.system_qty, row.counted_qty, tolerancePct) : null;
+    return {
+        id: row.id,
+        item_id: row.item_id,
+        item_type: row.item_type,
+        sku: row.sku,
+        name: row.name,
+        counted_qty: row.counted_qty === null ? null : row.counted_qty.toNumber(),
+        counted_at: row.counted_at,
+        system_qty: hidden ? null : row.system_qty.toNumber(),
+        difference: result?.difference ?? null,
+        difference_pct: result?.difference_pct ?? null,
+        within_tolerance: result?.within_tolerance ?? null,
+        initial_counted_qty: hidden || row.initial_counted_qty === null ? null : row.initial_counted_qty.toNumber(),
+    };
+}
+
+/** An ITEM line as the Prisma row with its item joined (`item: { select: { sku, name } }`). The identity CHECK guarantees the item for an ITEM line. */
+export type ItemLineSource = Omit<ItemLineRow, "item_id" | "item_type" | "sku" | "name"> & {
+    item_id: string | null;
+    item_type: ItemType | null;
+    item: { sku: string; name: string } | null;
+};
+
+export function itemLineRowOf(row: ItemLineSource): ItemLineRow {
+    if (row.item_id === null || row.item_type === null || row.item === null) throw new Error("An ITEM stock opname line has no item identity");
+    return { ...row, item_id: row.item_id, item_type: row.item_type, sku: row.item.sku, name: row.item.name };
+}
+
+// ─── ITEM-only actions: add item, item options, corrections (S7c2) ──────
+/** The ITEM-only routes refuse a LEGACY opname (api.md rule 3, ARC decision 6). */
+export function assertItemDomain(opname: { stock_domain: StockDomain }): void {
+    if (opname.stock_domain !== "ITEM") throw domainInvalid("Aksi ini hanya untuk stock opname item");
+}
+
+/** An FG count is a whole number; the request schema allows two decimals because the type comes from the line (api.md → Request fields). */
+export const isFractionalFgCount = (type: ItemType, qty: number): boolean => type === "FG" && !Number.isInteger(qty);
+export const FG_WHOLE_MESSAGE = "Qty FG harus bilangan bulat";
+
+/** A quantity in the fixed two-decimal text of the columns and of the request hashes. */
+export const quantityText = (qty: Prisma.Decimal.Value): string => new Prisma.Decimal(qty).toFixed(2);
+
+export const likeEscape = (value: string): string => value.replace(/[\\%_]/g, (char) => `\\${char}`);
+
+export type CorrectionRow = {
+    id: string; stock_opname_item_id: string; before_qty: Prisma.Decimal; corrected_qty: Prisma.Decimal; reason: string;
+    actor_id: string; actor_name: string; created_at: Date;
+};
+
+/** One correction row of the history. `actor.name` is the stored snapshot, so no account lookup runs per row (D09). */
+export const toCorrectionResponse = (row: CorrectionRow, item: { sku: string; name: string }): ResponseStockOpnameCorrectionDTO => ({
+    id: row.id,
+    line_id: row.stock_opname_item_id,
+    sku: item.sku,
+    name: item.name,
+    before_qty: row.before_qty.toNumber(),
+    corrected_qty: row.corrected_qty.toNumber(),
+    reason: row.reason,
+    actor: { id: row.actor_id, name: row.actor_name },
+    created_at: row.created_at,
+});
+
 // ─── Next steps (BR20, flow.md → Next steps, N3, N4) ────────────────────
 // One table gives the open steps of one opname for one actor (`opnameNextSteps`). The same conditions in Prisma form
 // (`opnameMyTasksWhere`) feed the list filter `view=my_tasks`, so the filter and the detail never disagree.
@@ -277,6 +380,7 @@ export function toItemResponse(row: ItemRow, identity: ItemIdentity | undefined,
 /** The loaded fields that the steps read. The list and the detail load the opname with `opnameInclude`. */
 export type OpnameNextStepSnapshot = {
     status: StockOpnameStatus;
+    stock_domain: StockDomain;
     scheduled_on: string;
     pj_account_id: string;
     pj_name: string;
@@ -327,9 +431,10 @@ const OPNAME_STEPS: readonly OpnameStep[] = [
     {
         code: "DECIDE", label: "Setujui atau kembalikan", peran: "Kepala Gudang", key: OPNAME_APPROVE_KEY, pj: false,
         open: (s) => s.status === "WAITING_APPROVAL",
-        // BR18: the approver is never the PJ, a system position included.
-        allowed: (s, actor) => actor.id !== s.pj_account_id,
-        where: (actorId) => ({ status: "WAITING_APPROVAL", pj_account_id: { not: actorId } }),
+        // BR18: the approver is never the PJ, a system position included. BR60: an ITEM opname lets its PJ approve with the key
+        // (the approve key is the step key). "Kembalikan" stays not-PJ in the service (decision.service.ts).
+        allowed: (s, actor) => s.stock_domain === "ITEM" || actor.id !== s.pj_account_id,
+        where: (actorId) => ({ status: "WAITING_APPROVAL", OR: [{ stock_domain: "ITEM" }, { pj_account_id: { not: actorId } }] }),
     },
 ];
 
@@ -383,12 +488,14 @@ export function opnameMyTasksWhere(actor: OpnameActor, scope: WarehouseScope, to
 /** The step snapshot of a loaded opname row (`opnameInclude`). */
 export const opnameNextStepSnapshot = (row: {
     status: StockOpnameStatus;
+    stock_domain: StockDomain;
     scheduled_on: Date;
     pj_account_id: string;
     pj: Parameters<typeof accountName>[0];
     warehouse: { slug: string; name: string };
 }): OpnameNextStepSnapshot => ({
     status: row.status,
+    stock_domain: row.stock_domain,
     scheduled_on: dayText(row.scheduled_on),
     pj_account_id: row.pj_account_id,
     pj_name: accountName(row.pj),

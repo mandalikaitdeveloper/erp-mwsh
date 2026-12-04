@@ -4,6 +4,7 @@ import prisma from "../../../../../config/prisma.js";
 import { CsvRecordLimitError, DecodeCsv, DetectCsvDelimiter, ParseCSV } from "../../../../../lib/csv.js";
 import { BadRequestError, ConflictError, NotFoundError, PayloadTooLargeError } from "../../../../../lib/errors.js";
 import { logger } from "../../../../../lib/logger.js";
+import { assertWarehouseNotFrozen } from "../../../../../lib/stock-ledger.js";
 import { escapeCell } from "../../../../../lib/table-report.js";
 import { ImportCacheService } from "../../../../../lib/utils/import.cache.js";
 import {
@@ -195,6 +196,9 @@ export const preview = async (
     if (warehouse.deleted_at || warehouse.stock_role !== "STANDARD") {
         throw new BadRequestError("Gudang tidak dapat dipakai untuk stok item", "STOCK_LOCATION_INVALID");
     }
+    // S7c2 (BR8, AB5): an active opname of any domain holds the Warehouse. A plain read: advice only, the chunk repeats it
+    // under the lock. No preview is stored.
+    await assertWarehouseNotFrozen(prisma, [warehouse.id]);
 
     const rows = readRows(buffer);
     const skuOf = rows.map((row) => {
@@ -277,6 +281,10 @@ export const execute = async (type: ItemType, importId: string, ownerEmail: stri
         if (stored.state === "QUEUED") await enqueueItemStockImport(payload);
         return { import_id: importId, state: stored.state };
     }
+
+    // (3b) S7c2 (BR8, AB5): an active opname holds the Warehouse, so no status, no lock, and no job are written. The stored-status
+    // replay above comes first, as the ledger answers a stored replay before its freeze check. The worker repeats the check.
+    await assertWarehouseNotFrozen(prisma, [cache.warehouse.id]);
 
     // (4) One import at a time per Warehouse and type (BR45, AC73). The lock is not the guard of correctness: the worker is.
     const lockKey = itemStockImportLockKey(type, cache.warehouse.id);

@@ -3,7 +3,7 @@ import prisma from "../../../config/prisma.js";
 import * as planServiceModule from "../../../modules/application/warehouse/stock-opname/plan/plan.service.js";
 import type { WarehouseScope } from "../../../modules/application/warehouse/warehouse.shared.js";
 import { ResponseStockOpnameListItemSchema, ResponseStockOpnameSchema, type RequestCreateStockOpnameDTO } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
-import { PERM, actorOf, cleanupOpnames, cleanupRbacFixtures, createPerson, month, systemActor, type Person } from "./fixtures.js";
+import { PERM, actorOf, cleanupOpnames, cleanupRbacFixtures, createPerson, createPlanRow, systemActor, type Person } from "./fixtures.js";
 
 // These tests check the rows, the summary, and the detail fields. The system actor only adds `next_steps` to them;
 // the my-tasks tests cover the steps and the `view` filter.
@@ -17,7 +17,7 @@ const PREFIX = "sopl";
 const WH = "sopl-wh-";
 const all: WarehouseScope = { all: true };
 const people = {} as Record<"planner" | "pj" | "otherPj" | "noWrite" | "wrongScope", Person>;
-const ids = { gfg: "", gfg2: "", qc: "", fg1: "", fg2: "", fg3: "" };
+const ids = { gfg: "", gfg2: "", gfg3: "", qc: "", fg1: "", fg2: "", fg3: "" };
 
 async function clean() {
     await cleanupOpnames(WH);
@@ -31,7 +31,7 @@ beforeAll(async () => {
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: WH } } });
     ids.gfg = (await prisma.warehouse.create({ data: { slug: `${WH}gfg`, name: "SOPL GFG", type: ["FINISH_GOODS"] } })).id;
     ids.gfg2 = (await prisma.warehouse.create({ data: { slug: `${WH}gfg2`, name: "SOPL GFG2", type: ["FINISH_GOODS"] } })).id;
-    await prisma.warehouse.create({ data: { slug: `${WH}gfg3`, name: "SOPL GFG3", type: ["FINISH_GOODS"] } });
+    ids.gfg3 = (await prisma.warehouse.create({ data: { slug: `${WH}gfg3`, name: "SOPL GFG3", type: ["FINISH_GOODS"] } })).id;
     ids.qc = (await prisma.warehouse.create({ data: { slug: `${WH}qc`, name: "SOPL QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } })).id;
     ids.fg1 = (await prisma.finishGood.create({ data: { code: "SOPL-A", slug: "sopl-a", name: "Alpha" } })).id;
     ids.fg2 = (await prisma.finishGood.create({ data: { code: "SOPL-B", slug: "sopl-b", name: "Beta" } })).id;
@@ -53,7 +53,7 @@ afterAll(async () => {
 });
 
 const input = (extra: Partial<RequestCreateStockOpnameDTO> = {}): RequestCreateStockOpnameDTO => ({
-    warehouse_slug: `${WH}gfg`, scheduled_on: "2026-11-28", stock_period: "2026-11", pj_account_id: people.pj.id,
+    warehouse_slug: `${WH}gfg`, scheduled_on: "2026-11-28", pj_account_id: people.pj.id,
     idempotency_key: crypto.randomUUID(), ...extra,
 });
 const planner = () => actorOf(people.planner);
@@ -68,7 +68,7 @@ describe("plan create", () => {
         expect(replayed).toBe(false);
         expect(ResponseStockOpnameSchema.safeParse(opname).success).toBe(true);
         expect(opname).toMatchObject({
-            status: "PLANNED", scheduled_on: "2026-11-28", stock_period: "2026-11", count_month: null, count_round: 1,
+            stock_domain: "ITEM", status: "PLANNED", scheduled_on: "2026-11-28", stock_period: null, count_month: null, count_round: 1,
             tolerance_pct: 2.5, warehouse: { slug: `${WH}gfg`, name: "SOPL GFG" }, pj: { id: people.pj.id },
             created_by: people.planner.email, started_at: null, posted_at: null, decisions: [],
             summary: { item_count: 0, counted_count: 0, outside_count: null, accuracy_pct: null },
@@ -113,10 +113,15 @@ describe("plan create", () => {
         await expect(create(input({ pj_account_id: systemActor.id }))).resolves.toBeDefined();
     });
 
-    test("refuses a period that is not the month of the schedule or the next one with 422 (AC4)", async () => {
-        await expect(create(input({ stock_period: "2027-01" }))).rejects.toMatchObject({ statusCode: 422, code: "VALIDATION_ERROR" });
-        await expect(create(input({ stock_period: "2026-10" }))).rejects.toMatchObject({ statusCode: 422 });
-        await expect(create(input({ stock_period: "2026-12" }))).resolves.toBeDefined();
+    // S7c2 (api.md rules 1, 2): every new opname is an ITEM opname with no month key, whatever its schedule month.
+    test("always creates an ITEM plan with a null stock period, whatever the month of the schedule (BR49)", async () => {
+        for (const scheduledOn of ["2026-12-02", "2027-03-15"]) {
+            const { opname } = await create(input({ scheduled_on: scheduledOn }));
+            const row = await prisma.stockOpname.findUniqueOrThrow({ where: { slug: opname.slug } });
+
+            expect(opname).toMatchObject({ stock_domain: "ITEM", scheduled_on: scheduledOn, stock_period: null, count_month: null });
+            expect(row).toMatchObject({ stock_domain: "ITEM", stock_period: null, count_month: null });
+        }
     });
 
     test("keeps the tolerance of the plan when the Warehouse setting changes (AC5)", async () => {
@@ -182,19 +187,31 @@ describe("plan create idempotency (S11)", () => {
 });
 
 describe("plan update", () => {
-    test("edits date, period, and PJ of a planned plan", async () => {
+    test("edits date and PJ of a planned ITEM plan and keeps it without a period", async () => {
         const { opname } = await create();
 
-        const updated = await planService.update(opname.slug, { scheduled_on: "2026-12-02", stock_period: "2026-12", pj_account_id: people.otherPj.id }, planner(), all);
+        const updated = await planService.update(opname.slug, { scheduled_on: "2026-11-30", pj_account_id: people.otherPj.id }, planner(), all);
 
-        expect(updated).toMatchObject({ scheduled_on: "2026-12-02", stock_period: "2026-12", pj: { id: people.otherPj.id }, status: "PLANNED", tolerance_pct: 0 });
+        expect(updated).toMatchObject({ stock_domain: "ITEM", scheduled_on: "2026-11-30", stock_period: null, pj: { id: people.otherPj.id }, status: "PLANNED", tolerance_pct: 0 });
     });
 
-    test("checks a changed period against the stored date with 422 (AC4)", async () => {
+    test("accepts a date in any month, because an ITEM plan has no period to fit (BR3 is LEGACY only)", async () => {
         const { opname } = await create();
 
-        await expect(planService.update(opname.slug, { stock_period: "2027-01" }, planner(), all)).rejects.toMatchObject({ statusCode: 422, code: "VALIDATION_ERROR" });
-        await expect(planService.update(opname.slug, { scheduled_on: "2027-03-01" }, planner(), all)).rejects.toMatchObject({ statusCode: 422 });
+        const updated = await planService.update(opname.slug, { scheduled_on: "2027-03-01" }, planner(), all);
+
+        expect(updated).toMatchObject({ scheduled_on: "2027-03-01", stock_period: null });
+    });
+
+    test("answers 409 STOCK_OPNAME_DOMAIN_INVALID for a LEGACY plan and changes nothing", async () => {
+        const legacy = await createPlanRow({ warehouseId: ids.gfg, pjId: people.pj.id });
+
+        await expect(planService.update(legacy.slug, { pj_account_id: people.otherPj.id }, planner(), all)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_OPNAME_DOMAIN_INVALID" });
+        await expect(planService.update(legacy.slug, { scheduled_on: "2026-11-25" }, planner(), all)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_OPNAME_DOMAIN_INVALID" });
+
+        const row = await prisma.stockOpname.findUniqueOrThrow({ where: { id: legacy.id } });
+        expect(row).toMatchObject({ pj_account_id: people.pj.id, stock_domain: "LEGACY" });
+        expect(row.scheduled_on.toISOString().slice(0, 10)).toBe("2026-11-20");
     });
 
     test("refuses an invalid PJ with 422", async () => {
@@ -205,7 +222,7 @@ describe("plan update", () => {
 
     test("answers 409 once the opname started (AC6)", async () => {
         const { opname } = await create();
-        await prisma.stockOpname.update({ where: { slug: opname.slug }, data: { status: "COUNTING", count_month: month("2026-11") } });
+        await prisma.stockOpname.update({ where: { slug: opname.slug }, data: { status: "COUNTING" } });
 
         await expect(planService.update(opname.slug, { pj_account_id: people.otherPj.id }, planner(), all)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_OPNAME_STATUS_CONFLICT" });
     });
@@ -220,7 +237,8 @@ describe("plan update", () => {
 describe("plan list and detail", () => {
     test("lists only the opnames in the scope, filters, and pages", async () => {
         const a = await create();
-        await create(input({ warehouse_slug: `${WH}gfg2`, stock_period: "2026-12" }));
+        // A LEGACY row keeps the period filter meaningful: an ITEM plan has no stock period.
+        await createPlanRow({ warehouseId: ids.gfg2, pjId: people.pj.id, scheduledOn: "2026-12-02", period: "2026-12" });
         await prisma.stockOpname.update({ where: { slug: a.opname.slug }, data: { status: "POSTED" } });
         const base = { page: 1, take: 25, sortBy: "updated_at", sortOrder: "desc" } as const;
 
@@ -234,7 +252,9 @@ describe("plan list and detail", () => {
         expect(scoped.items.map((i) => i.slug)).toEqual([a.opname.slug]);
         expect(posted.total).toBe(1);
         expect(byPeriod.items.map((i) => i.warehouse.slug)).toEqual([`${WH}gfg2`]);
-        expect(bySearch.total).toBe(2);
+        // The year-month part of the ITEM number matches only the ITEM plan; the fixture row has its own number.
+        expect(bySearch.items.map((i) => i.slug)).toEqual([a.opname.slug]);
+        expect((await planService.list({ ...base, search: "SO-" }, all)).total).toBe(2);
         expect(byWarehouse.items).toEqual([]);
         expect(paged).toMatchObject({ total: 2, page: 2, take: 1 });
         expect(paged.items).toHaveLength(1);
@@ -242,12 +262,12 @@ describe("plan list and detail", () => {
 
     test("lists the accuracy per row: null while planned or blind, a value once finished (BR16, BR10, AC23, AC40)", async () => {
         // One active opname per Warehouse (BR6): each COUNTING or COUNTED row gets its own.
-        const seed = async (status: "COUNTING" | "COUNTED" | "CANCELLED", warehouse: string, data: { count_round?: number; finished_at?: Date } = {}) => {
-            const { opname } = await create(input({ warehouse_slug: `${WH}${warehouse}` }));
-            const row = await prisma.stockOpname.update({
-                where: { slug: opname.slug },
-                data: { status, count_month: month("2026-11"), count_round: 1, tolerance_pct: 2, ...data },
+        const seed = async (status: "COUNTING" | "COUNTED" | "CANCELLED", warehouse: "gfg" | "gfg2" | "gfg3", data: { count_round?: number; finished_at?: Date } = {}) => {
+            // The lines are LEGACY lines (an entity identity), so the opname is a LEGACY row from the fixture.
+            const row = await createPlanRow({
+                warehouseId: ids[warehouse], pjId: people.pj.id, status, tolerance: 2, countRound: data.count_round,
             });
+            if (data.finished_at) await prisma.stockOpname.update({ where: { id: row.id }, data: { finished_at: data.finished_at } });
             await prisma.stockOpnameItem.createMany({
                 data: [
                     { stock_opname_id: row.id, entity_type: "FG", entity_id: ids.fg1, system_qty: 200, counted_qty: 196 },
@@ -255,7 +275,7 @@ describe("plan list and detail", () => {
                     { stock_opname_id: row.id, entity_type: "FG", entity_id: ids.fg3, system_qty: 10, counted_qty: 10 },
                 ],
             });
-            return opname.slug;
+            return row.slug;
         };
         const planned = (await create()).opname.slug;
         const blind = await seed("COUNTING", "gfg");
@@ -284,18 +304,15 @@ describe("plan list and detail", () => {
 
 describe("plan items (blind count, BR10)", () => {
     async function seedItems(status: "COUNTING" | "COUNTED", round = 1) {
-        const { opname } = await create();
-        const row = await prisma.stockOpname.update({
-            where: { slug: opname.slug },
-            data: { status, count_month: month("2026-11"), count_round: round, tolerance_pct: 2 },
-        });
+        // LEGACY lines carry an entity identity, so the opname is a LEGACY row from the fixture (ITEM lines: item-opname.start.test.ts).
+        const row = await createPlanRow({ warehouseId: ids.gfg, pjId: people.pj.id, status, countRound: round, tolerance: 2 });
         await prisma.stockOpnameItem.createMany({
             data: [
                 { stock_opname_id: row.id, entity_type: "FG", entity_id: ids.fg1, system_qty: 200, counted_qty: 196 },
                 { stock_opname_id: row.id, entity_type: "FG", entity_id: ids.fg2, system_qty: 0, counted_qty: 5 },
             ],
         });
-        return opname.slug;
+        return row.slug;
     }
     const itemQuery = { page: 1, take: 100, sortBy: "code", sortOrder: "asc", uncounted_only: false, outside_only: false } as const;
 
@@ -390,6 +407,21 @@ describe("plan items (blind count, BR10)", () => {
     expect((await planService.listItems(slug, { ...itemQuery, search: "%" }, all)).total).toBe(0);
     expect((await planService.listItems(slug, { ...itemQuery, search: "_" }, all)).total).toBe(0);
     expect((await planService.listItems(slug, { ...itemQuery, search: "sopl-" }, all)).total).toBe(2);
+  });
+
+  // sortBy has no schema default since S7c2 (ARC decision 4): a LEGACY opname sorts by code, and `group` or `sku` fall back to it (A30).
+  test("a LEGACY opname without sortBy keeps the code order, with and without outside_only (A30)", async () => {
+    const slug = await seedItems("COUNTED");
+    await prisma.stockOpnameItem.updateMany({ where: { entity_id: ids.fg1 }, data: { system_qty: 200, counted_qty: 300 } });
+    await prisma.stockOpnameItem.updateMany({ where: { entity_id: ids.fg2 }, data: { system_qty: 10, counted_qty: 5 } });
+    const { sortBy: _omit, ...withoutSort } = itemQuery;
+    const codes = async (query: Parameters<typeof planService.listItems>[1]) => (await planService.listItems(slug, query, all)).items.map((item) => item.code);
+
+    expect(await codes(withoutSort)).toEqual(["SOPL-A", "SOPL-B"]);
+    expect(await codes({ ...withoutSort, outside_only: true })).toEqual(["SOPL-A", "SOPL-B"]);
+    expect(await codes({ ...withoutSort, sortOrder: "desc" })).toEqual(["SOPL-B", "SOPL-A"]);
+    expect(await codes({ ...withoutSort, sortBy: "group" })).toEqual(["SOPL-A", "SOPL-B"]);
+    expect(await codes({ ...withoutSort, sortBy: "sku", outside_only: true })).toEqual(["SOPL-A", "SOPL-B"]);
   });
 
   test("ignores outside_only while the result is hidden and answers 404 outside the scope", async () => {

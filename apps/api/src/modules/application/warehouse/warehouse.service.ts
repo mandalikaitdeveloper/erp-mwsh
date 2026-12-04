@@ -103,10 +103,13 @@ const assertStockRoleChangeable = async (tx: Prisma.TransactionClient, warehouse
     }
 };
 
-// BR9: a Warehouse with a counting, counted, or waiting stock opname keeps its role and stays active until the opname ends.
+// The active set of an opname (BR8, BR9): it freezes its Warehouse. A PLANNED opname is not active. The domain does not matter.
+const ACTIVE_OPNAME_STATUSES = ["COUNTING", "COUNTED", "WAITING_APPROVAL"] as const;
+
+// BR9: a Warehouse with a counting, counted, or waiting stock opname keeps its role and type, and stays active until the opname ends.
 const assertNoActiveStockOpname = async (tx: Prisma.TransactionClient, warehouseId: string): Promise<void> => {
     const active = await tx.stockOpname.findFirst({
-        where: { warehouse_id: warehouseId, status: { in: ["COUNTING", "COUNTED", "WAITING_APPROVAL"] } },
+        where: { warehouse_id: warehouseId, status: { in: [...ACTIVE_OPNAME_STATUSES] } },
         select: { document_number: true },
     });
     if (active) {
@@ -276,7 +279,12 @@ export const list = async (
 export const detail = async (slug: string, scope: WarehouseScope): Promise<ResponseWarehouseDTO> => {
     const w = await prisma.warehouse.findFirst({ where: { ...scopedSlugWhere(slug, scope), ...NOT_SYSTEM_WAREHOUSE }, include: outletsInclude });
     if (!w) throw new NotFoundError("Gudang tidak ditemukan");
-    return mapDetail(w);
+    // S7c2: the one opname of the Warehouse in the active set, of any domain (item-stock api.md → Changed responses). One read.
+    const active = await prisma.stockOpname.findFirst({
+        where: { warehouse_id: w.id, status: { in: [...ACTIVE_OPNAME_STATUSES] } },
+        select: { slug: true, document_number: true, status: true, stock_domain: true },
+    });
+    return { ...mapDetail(w), active_opname: active };
 };
 
 export const create = async (
@@ -404,11 +412,13 @@ const assertRoleAndTypeRules = async (tx: Prisma.TransactionClient, locked: Lock
         const needed = entityTypesNeedingTypes(next.removedTypes);
         if (needed.length > 0) await assertNoOpenTransfer(tx, locked.id, needed);
     }
-    if (roleChanges) {
-        // Security review L5: no role change while the Warehouse has an active stock opname.
-        await assertNoActiveStockOpname(tx, locked.id);
-        await assertStockRoleChangeable(tx, locked.id);
-    }
+    // S7c2 (ARC decision 2): the type set changes when a type is added or removed. The same set again is no change.
+    const typeChanges = data.type !== undefined
+        && (new Set(data.type).size !== new Set(locked.type).size || data.type.some((type) => !locked.type.includes(type)));
+    // Security review L5: no role change while the Warehouse has an active stock opname. S7c2: the same for a type change,
+    // of an opname of either domain. The Warehouse row lock is held, so an opname start serializes with this check.
+    if (roleChanges || typeChanges) await assertNoActiveStockOpname(tx, locked.id);
+    if (roleChanges) await assertStockRoleChangeable(tx, locked.id);
 };
 
 // BR6: the relations that remain after the request are the rows of a side not in the request plus the new rows.
@@ -706,6 +716,13 @@ export const clean = async (_actorEmail: string): Promise<{ deleted: number; ski
             });
             if (transferReferenced.length > 0) {
                 throw new ConflictError(`Gudang masih direferensikan transfer stok: ${transferReferenced.map((r) => r.slug).join(", ")}`, "WAREHOUSE_HAS_TRANSFER");
+            }
+
+            // S7c2: an opname header of either domain, of any status, keeps its Warehouse (ON DELETE RESTRICT). The precheck
+            // gives the business error; the foreign key stays as the backstop.
+            const opnameReferenced = await tx.warehouse.findMany({ where: { ...scope, stock_opnames: { some: {} } }, select: { slug: true } });
+            if (opnameReferenced.length > 0) {
+                throw new ConflictError(`Gudang masih direferensikan stock opname: ${opnameReferenced.map((r) => r.slug).join(", ")}`, "WAREHOUSE_REFERENCED");
             }
 
             const result = await tx.warehouse.deleteMany({ where: scope });

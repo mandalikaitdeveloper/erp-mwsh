@@ -217,9 +217,14 @@ describe("AC109: lowering a draft to 0 (BR54)", () => {
         expect(await sourceOf(fx.itemRm)).toEqual({ qty: 10, reserved: 0 });
 
         await expect(transfers.submit(t.slug, act({ expected_version: lowered.version }), U.maker)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_TRANSFER_NOTHING_RESERVED" });
-        const edited = await transfers.edit(t.slug, { ...draftBody([{ item: fx.itemRm, qty: 3 }]), expected_version: lowered.version }, U.maker);
-        expect(edited.items?.[0]).toMatchObject({ reserved_qty: 3 });
-        expect(await sourceOf(fx.itemRm)).toEqual({ qty: 10, reserved: 3 });
+        // ARC decision 1: an unchanged line keeps its Dipesan 0 (and Submit stays refused) ...
+        const unchanged = await transfers.edit(t.slug, { ...draftBody([{ item: fx.itemRm, qty: 3 }]), expected_version: lowered.version }, U.maker);
+        expect(unchanged.items?.[0]).toMatchObject({ requested_qty: 3, reserved_qty: 0 });
+        expect(await sourceOf(fx.itemRm)).toEqual({ qty: 10, reserved: 0 });
+        // ... so an edit that changes the request books stock again.
+        const edited = await transfers.edit(t.slug, { ...draftBody([{ item: fx.itemRm, qty: 4 }]), expected_version: unchanged.version }, U.maker);
+        expect(edited.items?.[0]).toMatchObject({ reserved_qty: 4 });
+        expect(await sourceOf(fx.itemRm)).toEqual({ qty: 10, reserved: 4 });
 
         const again = await reduce(edited, [{ line_id: lineIds(edited)[0]!, reserved_qty: 0 }]);
         const cancelled = await transfers.cancel(t.slug, act({ expected_version: again.version, reason: "Batal" }), U.maker);
