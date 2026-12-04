@@ -442,6 +442,15 @@ Review record: `docs/reviews/2026-12-04-qc-sampling-standard-design-r4.md`.
 - Q: Round 6 was the last allowed round, and one medium finding was open. What is the next
   step? → A: one more PLAN round, round 7, with the same reviewer (user, 2026-12-04).
 
+### Session 2026-12-04 — PLAN review r7 (SA follow-up)
+
+- Round 7 answered `APPROVED` with four low findings
+  (`docs/reviews/2026-12-04-qc-sampling-standard-plan-r7.md`). No BR, AC, or AB row changed.
+- `ui.md` → States: the act-as end and the inactive account are examples of a session change
+  that leaves the page, not the full list.
+- Q: The `SA` holder continues for this wording fix, then hands back to `ARC`? → A: yes (user,
+  2026-12-04).
+
 ## Ready
 
 Ready: 2026-12-04, Kujangga (`SA`)
