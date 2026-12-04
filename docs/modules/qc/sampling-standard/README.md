@@ -393,6 +393,16 @@ Review record: `docs/reviews/2026-12-04-qc-sampling-standard-design-r4.md`.
   "Periksa Akses" of the Tracking page, and the DS-M07 `Alert`.
 - The fork SHA is the contract commit (`orchestrator` O5). The test reset commit comes after it.
 
+### Session 2026-12-04 — PLAN review r3
+
+- The review changed no BR, AC, or AB row. Its 12 findings are in
+  `docs/reviews/2026-12-04-qc-sampling-standard-plan-r3.md`.
+- `flow.md` → plan of a lot now says what "one read" is: one statement per table of the version,
+  and one statement for the stored plans of all decisions.
+- `ui.md` → States: a "Kirim Ulang" answered 401 or 403 shows "Periksa Akses". A change of the
+  session ends a decision recovery, and the page shows its loading state, never the old detail.
+- The Incoming detail key gets the session scope (plan note N16), as the Tracking keys have it.
+
 ## Ready
 
 Ready: 2026-12-04, Kujangga (`SA`)

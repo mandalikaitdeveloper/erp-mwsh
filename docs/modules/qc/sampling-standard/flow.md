@@ -92,8 +92,9 @@ sequenceDiagram
 - One resolver gives the effective unit of a lot for both paths: `uom_snapshot` of the Incoming
   item, then the unit name of the RM (`incoming.service.ts:337`). An empty result is a unit that
   is not `PCS`.
-- The detail read loads the active version with its ranges and cells in one query, and the stored
-  plans with the decisions. No query runs per lot (D09).
+- The detail read loads the active version with its ranges and cells in one read: one statement
+  for each of the three tables, never one per range or per lot. The stored plans come in the
+  read of the decisions: one statement for all decisions. No query runs per lot (D09).
 - The decision write loads the unit source of every locked lot in one query, and reads the
   active version once per request. No query runs per lot (D09).
 - The decision write computes each plan from `accepted_qty` of the locked lot and the version

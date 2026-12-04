@@ -22,3 +22,5 @@ None yet. Follow-up for the next lessons fold: add the line to `.agents/skills/f
 ## Evidence
 
 Review `docs/reviews/2026-12-04-qc-sampling-standard-plan-r2.md` findings F1 and F2. The precedent is `apps/web/src/features/purchase/tracking/components/tracking-detail.tsx:209-232`. The fix is plan note N10 and cases T24.16, T24.19, T24.21, and T24.22.
+
+2026-12-04, PLAN review r3: finding F1. A query key without the session scope can render the detail of the old session before the new read answers. Put the scope of `authScope` into the key, as the Tracking keys do. Test the change with the new read held open.

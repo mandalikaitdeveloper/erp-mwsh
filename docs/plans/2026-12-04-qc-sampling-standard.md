@@ -29,9 +29,9 @@ Hand-off order: SA → ARC → BE / FE → ARC (records) → QA (`docs/team.md` 
 | Position | Holder | Tasks | Done when | Hand-off to |
 |---|---|---|---|---|
 | SA | Kujangga | T1–T3 | Ready stop passed (2026-12-04); SA hand-off note with the self-review, commit `16e92a863` | ARC (Kujangga) |
-| ARC | Kujangga | T4, T5, T34, T6, T7, T8; records: T35, T27, T28, T29 | Start bundle approved and committed (T34). `self-review ARC` row. Contract SHA, which is the fork SHA (T6), with the `packages/shared` gate green and the PRD row `contract-locked`. Test reset (T7). ARC PR 1 merged (T8). Records: track merges, PRD `Next` after the first merge and `built` after the last (T35), seed (T27), module docs `implemented`, PRD row `qa`, Postman, product terms (T28). ARC PR 2 merged (T29) | After T8: BE (Kujangga), FE (Kujangga). After T29: QA (Mikael) |
-| BE | Kujangga | T9–T15, T37, T16, T17 | `be` tasks in the ledger, affected tests and API type check green, security checklist self-review, track CODE review `APPROVED`, track PR open on `feature/qc-aql-engine` | ARC (Kujangga) for T35 |
-| FE | Kujangga | T18, T19, T38, T21, T20, T22–T26 | `fe` tasks in the ledger, affected tests and web type check green, security checklist self-review, track CODE review `APPROVED`, track PR open on `feature/qc-aql-engine` | ARC (Kujangga) for T35 |
+| ARC | Kujangga | T4, T5, T34, T6, T7, T8; records: T39, T35, T27, T28, T29 | Start bundle approved and committed (T34). `self-review ARC` row. Contract SHA, which is the fork SHA (T6), with the `packages/shared` gate green and the PRD row `contract-locked`. Test reset (T7). ARC PR 1 merged (T8). Records: first track merge with PRD `Next`, through ARC PR 2 (T39); last track merge with PRD `built` (T35), seed (T27), module docs `implemented`, PRD row `qa`, Postman, product terms (T28). ARC PR 3 merged (T29) | After T8: BE (Kujangga), FE (Kujangga). After T29: QA (Mikael) |
+| BE | Kujangga | T9–T15, T37, T16, T17 | `be` tasks in the ledger, affected tests and API type check green, security checklist self-review, track CODE review `APPROVED`, track PR open on `feature/qc-aql-engine` | ARC (Kujangga) for T39 or T35 |
+| FE | Kujangga | T18, T19, T38, T40, T21, T20, T22–T26 | `fe` tasks in the ledger, affected tests and web type check green, security checklist self-review, track CODE review `APPROVED`, track PR open on `feature/qc-aql-engine` | ARC (Kujangga) for T39 or T35 |
 | QA | Mikael | T36, T30–T33 | Integration baseline green with the security evidence compared (T36), CODE branch review `APPROVED`, QA report PASS with the sign-off in the report commit (T32), no open high or medium finding | User (end stop) |
 
 One holder holds `BE` and `FE`. So the agent reviewer of another model family is the track CODE
@@ -44,7 +44,7 @@ A gate is not a task (`feature-plan` task rule 6). This list fixes where each ga
 1. Plan gate: the approval commit T34 comes before T6 (`bun run check:plan-gate`).
 2. Per track, after its last build task: the security checkpoint (T16, T25), then the track CODE
    review loop. T17 and T26 start only after `APPROVED`.
-3. T35 merges both track PRs. T27 and T28 follow.
+3. T39 merges the first track PR, at its hand-off. T35 merges the last one. T27 and T28 follow.
 4. T36, in the QA holder's session: the integration baseline (`orchestrator` O7 step 1). It
    compares the last security scan with the `Re-review:` line of both evidence files. Then the
    CODE branch review loop runs on the head that holds every evidence update.
@@ -67,12 +67,14 @@ review records, or ledger rows. A fix commit after T36 needs a new baseline for 
 - Path of this plan: the PR. The first push publishes `feature/qc-aql-engine` at the base commit
   `4199180f1`. Each group of `ARC` commits goes to `feature/qc-aql-engine-arc-<n>`, and Kujangga
   opens its PR into `feature/qc-aql-engine`.
-- ARC PR 1 holds the docs commits, T34, T6, and T7. ARC PR 2 holds the T35 commits, T27, and T28.
+- ARC PR 1 holds the docs commits, T34, T6, T7, and the SHA record of T8. ARC PR 2 holds the
+  T39 commit. It merges at the first track hand-off, so `Next` reaches the integration branch
+  then. ARC PR 3 holds the T35 commit, T27, and T28.
 - The `be` and `fe` track PRs carry the `BE` and `FE` commits.
 - `QA` pushes its own commits (`docs/qa/`, review records, ledger rows).
 - An open PR proves nothing: `scripts/check-positions.ts:223-236` counts only a PR with
   `merged_at` whose base is the integration branch. So each hand-off waits for the merge (T8,
-  T29, T35).
+  T39, T29).
 - Merge method: "Create a merge commit" on GitHub, so every SHA stays. The holder merges on
   GitHub. Proof after each merge, in the hand-off message and the ledger row: the PR number, the
   merge SHA, `git rev-list --parents -n 1 <merge SHA>` with two parents, and
@@ -100,8 +102,8 @@ names its commands; its test cases are in "Verification cases" below, by case ID
 | T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` on the final plan commit of the PLAN review loop: the `feature-plan` checklist and `feature-design` step 6 part B | T4 |
 | T34 | docs | ARC | docs (approval) | this plan (`Execution Context`: mode, executors, the answers of the start bundle), `docs/prd/README.md` (the row: `planned`, the plan link, `Next: ARC`), `docs/modules/qc/sampling-standard/{README,api,data,flow,ui}.md` (each `planned` placeholder gets this plan path) | `feature-plan` | – | After the start bundle. One commit, `docs(plan): qc sampling standard approved`, before any other path changes. `bun run check:plan-gate` exits 0. `rg -n "plan path comes from" docs/modules/qc/sampling-standard` prints nothing | T5 |
 | T6 | contract | ARC | migration, shared contract | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<ts>_qc_sampling_standard/migration.sql`, `packages/shared/src/enums.ts`, `packages/shared/src/qc/sampling-standard/sampling-standard.schema.ts`, `packages/shared/src/qc/sampling-standard/sampling-standard.schema.test.ts`, `packages/shared/src/qc/incoming/incoming.schema.ts`, `packages/shared/src/qc/incoming/incoming.schema.test.ts`, `packages/shared/src/rbac/permissions.ts`, `packages/shared/src/rbac/permission-levels.ts`, `packages/shared/src/rbac/permission-dependencies.ts`, `packages/shared/src/rbac/permissions.test.ts`; by the `ARC` holder's session, in the same commit: `docs/prd/README.md` (the row: `contract-locked`, `Next: BE, FE`) | `backend-database`, `backend-module`, `backend-auth` | D01, D11, D13, D14, G12, H01, H06, H07, S01, S22, L111, L212, L338, L339, L397 | One contract-lock commit; it writes nothing under `apps/api/src/` (flow §6.2). The executor stops at its last checkpoint without a commit; the `ARC` holder's session adds the PRD row and commits (N13). This commit is the contract SHA and the fork SHA. Two phases (`orchestrator` O4): schema edit, then `migrate dev --create-only` by the main session, then SQL review (N1). Commands, each from the repo root: `(cd apps/api && env DATABASE_URL=<track dev db> bunx prisma migrate deploy)`; the same with `migrate status`; `(cd apps/api && bunx prisma generate)`; `(cd apps/api && env DATABASE_URL=<track test db> bunx prisma migrate deploy)`; `bun run --cwd apps/api test:migration`; the guard probe T6.14, run by the main session on the track test database; `(cd packages/shared && bun test src/qc src/rbac)` (cases T6.1–T6.13 fail first); `bun run --cwd packages/shared gate`; `bun run check:parity`; `NODE_OPTIONS=--max-old-space-size=8192 bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` | T34 |
-| T7 | contract | ARC | backend data (test reset) | `apps/api/src/test/setup.ts` | `backend-database`, `backend-testing` | D11, L144, L290 | Not part of the lock (flow §6.2 step 2); the file is ARC-owned (flow §6.3, Backend data). Case T7.1, run by the main session, fails before the edit and passes after it. Then `bun run --cwd apps/api test src/test/setup.reset.test.ts src/test/qc/reset-database.test.ts`; `bun run --cwd apps/api typecheck:heap`. T7 is one more `ARC` commit on the fork SHA; it is not the fork SHA (`orchestrator` O5). The session records it in `Execution Context` as the test reset SHA | T6 |
-| T8 | contract | ARC | hand-off | – | none (hand-off) | – | Condition: ARC PR 1 is merged into `feature/qc-aql-engine`, with the proof of Commit attribution for the T6 and T7 SHAs. Hand-off message: the contract SHA, which is the fork SHA (T6, the hand-off SHA of `feature-plan` step 10), the test reset SHA (T7), ARC PR 1 with its merge SHA, next BE (Kujangga) and FE (Kujangga). Each track worktree starts at the fork SHA and fast-forwards to the T7 SHA before its first test (N13). ARC stops until the T17 and T26 hand-offs | T6, T7 |
+| T7 | contract | ARC | backend data (test reset) | `apps/api/src/test/setup.ts` | `backend-database`, `backend-testing` | D11, L144, L290 | Not part of the lock (flow §6.2 step 2); the file is ARC-owned (flow §6.3, Backend data). Case T7.1, run by the main session, fails before the edit and passes after it. Then `bun run --cwd apps/api test src/test/setup.reset.test.ts src/test/qc/reset-database.test.ts`; `bun run --cwd apps/api typecheck:heap`. T7 is one more `ARC` commit on the fork SHA; it is not the fork SHA (`orchestrator` O5). T8 records its SHA | T6 |
+| T8 | contract | ARC | hand-off | this plan (`Execution Context`: the contract SHA, which is the fork SHA, and the test reset SHA) | none (hand-off) | – | After T7, one metadata commit `docs(plan): record contract SHAs` writes both SHAs into `Execution Context`. It is the last commit of ARC PR 1. Condition: ARC PR 1 is merged into `feature/qc-aql-engine`, with the proof of Commit attribution for the T6 and T7 SHAs. Hand-off message: the contract SHA, which is the fork SHA (T6, the hand-off SHA of `feature-plan` step 10), the test reset SHA (T7), ARC PR 1 with its merge SHA, next BE (Kujangga) and FE (Kujangga). Each track worktree starts at the fork SHA and fast-forwards to the T7 SHA before its first test (N13). ARC stops until the first track hand-off (T39) | T6, T7 |
 | T9 | be | BE | tests (database) | `qc/sampling-standard/sampling-standard.fixture.ts` (test), `qc/sampling-standard/sampling-standard.database.test.ts` (test), `qc/sampling-standard/sampling-standard.locks.test.ts` (test), `qc/sampling-standard/sampling-standard.reset.test.ts` (test), `migration/qc-sampling-standard.migration.test.ts` (test), `qc/qc.fixture.ts` (test) | `backend-database`, `backend-testing` | D11, D13, D14, G12, S17, T01, T07, T11, L036, L133, L153, L261, L428, L430, L434, L436 | `bun run --cwd apps/api test src/test/qc/sampling-standard/sampling-standard.database.test.ts src/test/qc/sampling-standard/sampling-standard.locks.test.ts src/test/qc/sampling-standard/sampling-standard.reset.test.ts` (cases T9.1–T9.16 and T9.18–T9.24); `bun run --cwd apps/api test:migration` (case T9.17); `bun run --cwd apps/api test src/test/qc src/test/purchase/tracking` still green; `bun run --cwd apps/api typecheck:heap`. A failing guard goes back to ARC as a contract change | T8 |
 | T10 | be | BE | calculation | `qc/internal/sampling-plan.calc.utils.ts`, `qc/internal/sampling-template.shared.ts`, `qc/sampling-standard/sampling-plan.calc.test.ts` (test), `qc/sampling-standard/sampling-template.test.ts` (test), `golden/sampling-plan.json` (test), `golden/sampling-plan.golden.test.ts` (test), `arch/golden-fixtures.arch.test.ts` (test, the exact folder list at :262) | `backend-dev-flow`, `backend-testing` | A09, T01, T13, L148, L267 | `bun run --cwd apps/api test src/test/qc/sampling-standard/sampling-plan.calc.test.ts src/test/qc/sampling-standard/sampling-template.test.ts src/test/golden` (cases T10.1–T10.6 fail first). `bun run --cwd apps/api check:arch` (P1 finds the `*.calc.utils.ts` file). After the task commit: `bun run check:golden`, which reads the committed fixture (N8). `bun run --cwd apps/api typecheck:heap` | T8 |
 | T11 | be | BE | service | `qc/sampling-standard/sampling-standard.schema.ts`, `qc/sampling-standard/sampling-standard.service.ts`, `qc/internal/sampling-standard.shared.ts`, `qc/sampling-standard/sampling-standard.fixture.ts` (test), `qc/sampling-standard/sampling-standard.service.test.ts` (test), `qc/sampling-standard/sampling-standard.idempotency.test.ts` (test) | `backend-module`, `backend-database`, `backend-testing` | A02, D03, D09, D10, D12, D13, D14, E03, S11, S14, T01, T07, T08, T09, L232, L305, L381, L423, L437 | `bun run --cwd apps/api test src/test/qc/sampling-standard/sampling-standard.service.test.ts src/test/qc/sampling-standard/sampling-standard.idempotency.test.ts` (cases T11.1–T11.19 fail first): list, detail, create, save, and delete. `bun run --cwd apps/api typecheck:heap` | T9, T10 |
@@ -110,22 +112,24 @@ names its commands; its test cases are in "Verification cases" below, by case ID
 | T13 | be | BE | endpoint | `qc/sampling-standard/sampling-standard.controller.ts`, `qc/sampling-standard/sampling-standard.route.ts`, `qc/qc.route.ts`, `apps/api/src/app.ts` (`OMIT_BODY`), `qc/sampling-standard/sampling-standard.routes.test.ts` (test) | `backend-endpoint`, `backend-auth`, `backend-testing` | A01, H02, H05, S01, S03, S06, S22, T02, T11 | `bun run --cwd apps/api test src/test/qc/sampling-standard/sampling-standard.routes.test.ts` (cases T13.1–T13.10; 401 and 403 fail first). `bun run --cwd apps/api typecheck:heap`; `bun run --cwd apps/api build`, then `bun run --cwd apps/web typecheck:heap` | T12 |
 | T14 | be | BE | service (Incoming read) | `qc/incoming/incoming.service.ts`, `qc/internal/lot-unit.shared.ts`, `qc/internal/sampling-standard.shared.ts`, `qc/incoming/incoming.sampling-plan.test.ts` (test), `qc/incoming/incoming.routes.test.ts` (test) | `backend-endpoint`, `backend-database`, `backend-auth`, `backend-testing` | D09, H06, S01, S05, T01, T02, T09, L174, L414 | `bun run --cwd apps/api test src/test/qc/incoming/incoming.sampling-plan.test.ts src/test/qc/incoming/incoming.routes.test.ts` (cases T14.1–T14.12 fail first). `bun run --cwd apps/api test src/test/qc`; `bun run --cwd apps/api typecheck:heap` | T11 |
 | T15 | be | BE | service (decision write) | `qc/incoming/incoming.service.ts`, `qc/internal/qc.shared.ts`, `qc/incoming/incoming.sampling-decision.test.ts` (test), `qc/incoming/incoming.sampling-decision.race.test.ts` (test), `qc/incoming/incoming.routes.test.ts` (test) | `backend-endpoint`, `backend-database`, `backend-auth`, `backend-testing`, `backend-security-review` | D03, D09, D12, D14, S01, S10, S11, T02, T07, T08, T09, T11, L167, L222, L381, L429, L432 | `bun run --cwd apps/api test src/test/qc/incoming/incoming.sampling-decision.test.ts src/test/qc/incoming/incoming.sampling-decision.race.test.ts src/test/qc/incoming/incoming.routes.test.ts` (cases T15.1–T15.18 fail first). `bun run --cwd apps/api test src/test/qc src/test/purchase/tracking`; `bun run --cwd apps/api typecheck:heap`; `bun run --cwd apps/web typecheck:heap` | T14 |
-| T16 | be | BE | self-review | `docs/reviews/2026-12-04-qc-sampling-standard-be-security.md` | `backend-security-review` | – | Affected tests and `bun run --cwd apps/api typecheck:heap` green; the security evidence file; ledger row `self-review BE` with the security checklist, the gap "T09 helper missing", and the D09 review of N11 with the `EXPLAIN ANALYZE` output of each new query. No full gate here | T13, T15, T37 |
-| T17 | be | BE | hand-off | – | none (hand-off) | – | Track CODE review `APPROVED` (agent reviewer of another model family). Track PR `feature/qc-aql-engine-be` → `feature/qc-aql-engine`; the push needs the user's go-ahead (L173). The PR carries the golden fixture, so it needs the label `golden-fixture-approved` (N8). Next ARC (Kujangga) for T35. BE stops | T16 |
+| T16 | be | BE | self-review | `docs/reviews/2026-12-04-qc-sampling-standard-be-security.md` | `backend-security-review` | – | Affected tests and `bun run --cwd apps/api typecheck:heap` green; the security evidence file; ledger row `self-review BE` with the security checklist, the gap "T09 helper missing", and the D09 review of N11 with the `EXPLAIN ANALYZE` output of each new or changed read query. No full gate here | T13, T15, T37 |
+| T17 | be | BE | hand-off | – | none (hand-off) | – | Track CODE review `APPROVED` (agent reviewer of another model family). Track PR `feature/qc-aql-engine-be` → `feature/qc-aql-engine`; the push needs the user's go-ahead (L173). The PR carries the golden fixture, so it needs the label `golden-fixture-approved` (N8). Next ARC (Kujangga) for T39 or T35. BE stops | T16 |
 | T18 | fe | FE | auth | `features/rbac/permission/permission-scopes.ts`, `test/rbac/permission-scopes.test.ts` | `frontend-auth`, `frontend-testing` | FS01, FQ01 | `bun run --cwd apps/web test:logic src/test/rbac/permission-scopes.test.ts` (red at the contract SHA, then green): the key `qc:sampling-standard:manage` has the scope "QC — Standar Sampling". `bun run --cwd apps/web typecheck:heap` | T8 |
 | T19 | fe | FE | api-client | `features/qc/sampling-standard/sampling-standard.service.ts`, `features/qc/sampling-standard/sampling-standard.queries.ts`, `features/qc/sampling-standard/use.sampling-standard.ts`, `test/qc/sampling-standard/sampling-standard.service.test.ts`, `test/qc/sampling-standard/sampling-standard.queries.test.ts`, `test/qc/sampling-standard/use.sampling-standard.test.tsx` | `frontend-api-client`, `frontend-testing` | FA02, FA04, FD05, FT02, FT09, FS10, FS12, FQ01, FQ03, FQ07, FQ08, L396 | `bun run --cwd apps/web test:logic src/test/qc/sampling-standard` (cases T19.1–T19.6 fail first). `bun run --cwd apps/web typecheck:heap` | T18 |
 | T38 | fe | FE | route (both routes, loadable shells) | `app/(application)/qc/sampling-standard/index.tsx`, `app/(application)/qc/sampling-standard/$slug/index.tsx`, `routeTree.gen.ts`, `features/qc/sampling-standard/components/sampling-standard-list-page.tsx`, `features/qc/sampling-standard/components/sampling-standard-page.tsx`, `test/qc/sampling-standard/sampling-standard.route.test.ts`, `test/qc/sampling-standard/sampling-standard-version.route.test.ts`, `test/qc/sampling-standard/sampling-standard-shell.test.tsx` | `frontend-route`, `frontend-ui`, `frontend-auth`, `frontend-testing` | FA01, FD04, FS01, FQ03, FQ04, FU04 | One commit holds both thin file routes and both screens as loadable shells: the title and the load states (N12). So each later task links to a route that exists and loads. `bun run --cwd apps/web test:logic src/test/qc/sampling-standard/sampling-standard.route.test.ts src/test/qc/sampling-standard/sampling-standard-version.route.test.ts` (cases T38.1, T38.2) and `bun run --cwd apps/web test:ui src/test/qc/sampling-standard/sampling-standard-shell.test.tsx` (cases T38.3, T38.4), all fail first. `bun run --cwd apps/web typecheck:heap`; `bun run --cwd apps/web build` (the route tree) | T19 |
-| T21 | fe | FE | ui (version page, display) | `features/qc/sampling-standard/sampling-standard.labels.ts`, `features/qc/sampling-standard/components/sampling-standard-page.tsx`, `features/qc/sampling-standard/components/sampling-standard-info.tsx`, `features/qc/sampling-standard/components/sampling-standard-matrix.tsx`, `features/qc/sampling-standard/components/sampling-standard-actions.tsx`, `test/qc/sampling-standard/sampling-standard-page.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-forms`, `frontend-auth`, `frontend-testing` | DS-F03, DS-B01, DS-B02, DS-M02, DS-M03, DS-M07, FF08, FS01, FS12, FQ08, FU04, FU05 | The list route exists and loads (T38), so the back link and the navigation after "Hapus Draft" are typed. `bun run --cwd apps/web test:ui src/test/qc/sampling-standard/sampling-standard-page.test.tsx` (cases T21.3–T21.12 fail first). `bun run --cwd apps/web typecheck:heap`; `visual: /qc/sampling-standard/$slug` in display mode | T38 |
-| T20 | fe | FE | ui (list) | `components/layout/sidebar.config.ts`, `features/qc/sampling-standard/components/sampling-standard-list-page.tsx`, `features/qc/sampling-standard/components/sampling-standard-list-table.tsx`, `features/qc/sampling-standard/components/sampling-standard-create.tsx`, `test/qc/sampling-standard/sampling-standard-list-page.test.tsx`, `test/layout/sidebar.permissions.test.ts` | `frontend-design`, `frontend-ui`, `frontend-forms`, `frontend-auth`, `frontend-testing` | DS-F01, DS-G02, DS-G06, DS-B01, DS-M07, FD04, FS01, FS12, FU04, FU07, FQ04, FQ08, L400 | The version route exists and loads (T38), so the row link and the create navigation are typed. `bun run --cwd apps/web test:logic src/test/layout/sidebar.permissions.test.ts` (case T20.2) and `bun run --cwd apps/web test:ui src/test/qc/sampling-standard/sampling-standard-list-page.test.tsx` (cases T20.3–T20.10), all fail first. `bun run --cwd apps/web typecheck:heap`; `visual: /qc/sampling-standard` | T38, T21 |
-| T22 | fe | FE | form | `features/qc/sampling-standard/sampling-standard.schema.ts`, `features/qc/sampling-standard/sampling-standard-form.ts`, `features/qc/sampling-standard/components/sampling-standard-edit-form.tsx`, `features/qc/sampling-standard/components/sampling-standard-matrix-edit.tsx`, `features/qc/sampling-standard/components/sampling-standard-page.tsx`, `features/qc/sampling-standard/components/sampling-standard-actions.tsx` ("Ubah"), `test/qc/sampling-standard/sampling-standard-form.test.ts`, `test/qc/sampling-standard/sampling-standard-edit.test.tsx` | `frontend-forms`, `frontend-ui`, `frontend-testing` | DS-O02, DS-O03, DS-O05, DS-M07, FA08, FF01, FF02, FF04, FF06, FF07, FD09, FQ01, FQ08, L397 | `bun run --cwd apps/web test:logic src/test/qc/sampling-standard/sampling-standard-form.test.ts` (cases T22.1–T22.3) and `bun run --cwd apps/web test:ui src/test/qc/sampling-standard/sampling-standard-edit.test.tsx` (cases T22.4–T22.15), both fail first. `bun run --cwd apps/web typecheck:heap`; `visual: /qc/sampling-standard/$slug` in edit mode, desktop and phone width | T21 |
-| T23 | fe | FE | ui (Incoming plan) | `features/qc/incoming/components/incoming-lots.tsx`, `features/qc/incoming/components/incoming-sampling-plan.tsx`, `features/qc/incoming/components/incoming-detail.tsx`, `features/qc/components/qc-labels.ts`, `test/qc/incoming/incoming-lots.test.tsx`, `test/qc/incoming/incoming-detail.test.tsx`, `test/qc/incoming/incoming-sampling-plan.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-testing` | DS-G03, DS-B03, FD06, FD08, FD09, FU05, FU07, FQ02, FQ07, L217, L268 | `bun run --cwd apps/web test:ui src/test/qc/incoming` (cases T23.1–T23.8 fail first). `bun run --cwd apps/web typecheck:heap`; `visual: /qc/incoming/$slug` tabs Pemeriksaan and Riwayat | T19, T38 |
+| T40 | fe | FE | api-client (Incoming detail, session scope) | `features/qc/incoming/incoming.queries.ts`, `features/qc/incoming/use.incoming.ts`, `app/(application)/qc/incoming/$slug/index.tsx`, `features/qc/handover/use.handover.ts`, `test/qc/incoming/incoming.queries.test.ts`, `test/qc/incoming/use.incoming.test.tsx`, `test/qc/incoming/incoming-detail.test.tsx`, `test/qc/handover/handover-editor.test.tsx`, `test/qc/issue/issue-dialog.test.tsx` | `frontend-api-client`, `frontend-auth`, `frontend-route`, `frontend-testing` | FS01, FS12, FD05, FQ03, FQ07, L229 | The key of the Incoming detail gets the session scope (N16). `bun run --cwd apps/web test:logic src/test/qc/incoming/incoming.queries.test.ts src/test/qc/incoming/use.incoming.test.tsx` (cases T40.1–T40.3 fail first). Still green: `bun run --cwd apps/web test:logic src/test/purchase/tracking/use.tracking-arrival.test.tsx`; `bun run --cwd apps/web test:ui src/test/qc/incoming src/test/qc/handover src/test/qc/issue src/test/ui/table-search-loading.test.tsx`. `bun run --cwd apps/web typecheck:heap` | T19 |
+| T21 | fe | FE | ui (version page, display) | `features/qc/sampling-standard/sampling-standard.labels.ts`, `features/qc/sampling-standard/components/sampling-standard-page.tsx`, `features/qc/sampling-standard/components/sampling-standard-info.tsx`, `features/qc/sampling-standard/components/sampling-standard-matrix.tsx`, `features/qc/sampling-standard/components/sampling-standard-actions.tsx`, `test/qc/sampling-standard/sampling-standard-page.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-forms`, `frontend-auth`, `frontend-testing` | DS-F03, DS-B01, DS-B02, DS-M02, DS-M03, DS-M07, FF08, FS01, FS12, FQ08, FU04, FU05 | The list route exists and loads (T38), so the back link and the navigation after "Hapus Draft" are typed. `bun run --cwd apps/web test:ui src/test/qc/sampling-standard/sampling-standard-page.test.tsx` (cases T21.3–T21.13 fail first). `bun run --cwd apps/web typecheck:heap`; `visual: /qc/sampling-standard/$slug` in display mode | T38 |
+| T20 | fe | FE | ui (list) | `components/layout/sidebar.config.ts`, `features/qc/sampling-standard/components/sampling-standard-list-page.tsx`, `features/qc/sampling-standard/components/sampling-standard-list-table.tsx`, `features/qc/sampling-standard/components/sampling-standard-create.tsx`, `test/qc/sampling-standard/sampling-standard-list-page.test.tsx`, `test/layout/sidebar.permissions.test.ts` | `frontend-design`, `frontend-ui`, `frontend-forms`, `frontend-auth`, `frontend-testing` | DS-F01, DS-G02, DS-G06, DS-B01, DS-M07, FD04, FS01, FS12, FU04, FU07, FQ04, FQ08, L400 | The version route exists and loads (T38), so the row link and the create navigation are typed. `bun run --cwd apps/web test:logic src/test/layout/sidebar.permissions.test.ts` (case T20.2) and `bun run --cwd apps/web test:ui src/test/qc/sampling-standard/sampling-standard-list-page.test.tsx` (cases T20.3–T20.10 and T20.12), all fail first. `bun run --cwd apps/web typecheck:heap`; `visual: /qc/sampling-standard` | T38, T21 |
+| T22 | fe | FE | form | `features/qc/sampling-standard/sampling-standard.schema.ts`, `features/qc/sampling-standard/sampling-standard-form.ts`, `features/qc/sampling-standard/components/sampling-standard-edit-form.tsx`, `features/qc/sampling-standard/components/sampling-standard-matrix-edit.tsx`, `features/qc/sampling-standard/components/sampling-standard-page.tsx`, `features/qc/sampling-standard/components/sampling-standard-actions.tsx` ("Ubah"), `test/qc/sampling-standard/sampling-standard-form.test.ts`, `test/qc/sampling-standard/sampling-standard-edit.test.tsx` | `frontend-forms`, `frontend-ui`, `frontend-testing` | DS-O02, DS-O03, DS-O05, DS-M07, FA08, FF01, FF02, FF04, FF06, FF07, FD09, FQ01, FQ08, L397 | `bun run --cwd apps/web test:logic src/test/qc/sampling-standard/sampling-standard-form.test.ts` (cases T22.1–T22.3) and `bun run --cwd apps/web test:ui src/test/qc/sampling-standard/sampling-standard-edit.test.tsx` (cases T22.4–T22.16), both fail first. `bun run --cwd apps/web typecheck:heap`; `visual: /qc/sampling-standard/$slug` in edit mode, desktop and phone width | T21 |
+| T23 | fe | FE | ui (Incoming plan) | `features/qc/incoming/components/incoming-lots.tsx`, `features/qc/incoming/components/incoming-sampling-plan.tsx`, `features/qc/incoming/components/incoming-detail.tsx`, `features/qc/components/qc-labels.ts`, `test/qc/incoming/incoming-lots.test.tsx`, `test/qc/incoming/incoming-detail.test.tsx`, `test/qc/incoming/incoming-sampling-plan.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-testing` | DS-G03, DS-B03, FD06, FD08, FD09, FU05, FU07, FQ02, FQ07, L217, L268 | `bun run --cwd apps/web test:ui src/test/qc/incoming` (cases T23.1–T23.8 fail first). `bun run --cwd apps/web typecheck:heap`; `visual: /qc/incoming/$slug` tabs Pemeriksaan and Riwayat | T38, T40 |
 | T24 | fe | FE | form (decision dialog) | `features/qc/incoming/incoming.service.ts`, `features/qc/incoming/incoming-forms.ts`, `features/qc/incoming/use.incoming.ts`, `features/qc/incoming/components/incoming-decision-dialog.tsx`, `features/qc/incoming/components/incoming-detail.tsx`, `features/qc/incoming/incoming-errors.ts`, `test/qc/incoming/incoming.service.test.ts`, `test/qc/incoming/incoming-forms.test.ts`, `test/qc/incoming/use.incoming.test.tsx`, `test/qc/incoming/incoming-decision-dialog.test.tsx`, `test/qc/incoming/incoming-detail-decision.test.tsx` | `frontend-forms`, `frontend-api-client`, `frontend-auth`, `frontend-testing`, `frontend-security-review` | DS-M07, FS01, FS09, FS10, FS12, FQ04, FQ07, FQ08, L135, L229, L230, L268, L307, L429 | `bun run --cwd apps/web test:logic src/test/qc/incoming` (cases T24.1–T24.3) and `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-decision-dialog.test.tsx src/test/qc/incoming/incoming-detail-decision.test.tsx` (cases T24.4–T24.22), all fail first. Then check each row of "UI coverage" against the components (L230). `bun run --cwd apps/web typecheck:heap`; `bun run --cwd apps/web build`; `bun run check:parity`; `visual: Keputusan Kualitas dialog` | T20, T22, T23 |
 | T25 | fe | FE | self-review | `docs/reviews/2026-12-04-qc-sampling-standard-fe-security.md` | `frontend-security-review` | – | Affected tests and `bun run --cwd apps/web typecheck:heap` green; the security evidence file; ledger row `self-review FE` with the security checklist. No full gate here | T24 |
-| T26 | fe | FE | hand-off | – | none (hand-off) | – | Track CODE review `APPROVED` (agent reviewer of another model family). Track PR `feature/qc-aql-engine-fe` → `feature/qc-aql-engine`; the push needs the user's go-ahead (L173). Next ARC (Kujangga) for T35. FE stops | T25 |
-| T35 | docs | ARC | docs (track merge) | this plan (ledger rows `hand-off be`, `hand-off fe`), `docs/prd/README.md` (the row, two writes) | `orchestrator` | – | By the `ARC` holder's session, never a worker. First track PR merged, with the proof of Commit attribution: the ledger row `hand-off <track>`, and in the same commit the PRD row keeps `contract-locked` with `Next` as the track that still runs. Last track PR merged: the second ledger row, and in the same commit the PRD row gets `built`, `Next: ARC` (`docs/team.md` → Hand-offs). Both merges are clean: each track wrote its own ledger table (N14). `git log --merges --oneline <fork SHA>..HEAD` shows the two track merges. The `be` and the `fe` ledger tables both hold their task rows | T17, T26 |
+| T26 | fe | FE | hand-off | – | none (hand-off) | – | Track CODE review `APPROVED` (agent reviewer of another model family). Track PR `feature/qc-aql-engine-fe` → `feature/qc-aql-engine`; the push needs the user's go-ahead (L173). Next ARC (Kujangga) for T39 or T35. FE stops | T25 |
+| T39 | docs | ARC | docs (first track merge) | this plan (ledger row `hand-off <track>`, main table), `docs/prd/README.md` (the row: `Next`) | `orchestrator` | – | Runs when the first of T17 and T26 hands off; it does not wait for the other track. By the `ARC` holder's session, never a worker. The first track PR is merged, with the proof of Commit attribution. One commit: the ledger row `hand-off <track>`, and the PRD row keeps `contract-locked` with `Next` as the track that still runs. The commit goes through ARC PR 2, which merges at once. `git merge-base --is-ancestor <T39 SHA> origin/feature/qc-aql-engine` exits 0 | T8 |
+| T35 | docs | ARC | docs (last track merge) | this plan (ledger row `hand-off <track>`, main table), `docs/prd/README.md` (the row: `built`, `Next: ARC`) | `orchestrator` | – | By the `ARC` holder's session, never a worker. The last track PR is merged, with the proof of Commit attribution. One commit: the second ledger row, and the PRD row gets `built`, `Next: ARC` (`docs/team.md` → Hand-offs). Both track merges are clean: each track wrote its own ledger table (N14). `git log --merges --oneline <fork SHA>..HEAD` shows the two track merges. The `be` and the `fe` ledger tables both hold their task rows. The commit goes into ARC PR 3, with T27 and T28 | T17, T26, T39 |
 | T27 | contract | ARC | seed | `apps/api/prisma/seed.ts`, `apps/api/prisma/seed-data/qc-sampling-standard.ts` | `backend-database` | D03, BR15, L431 | Wiring only: the seed calls the step of T37 with the header values of IK.QC.01.01 Rev 00 (N6). Case T27.1 on a scratch database. `bun run --cwd apps/api typecheck:heap` | T35, T37 |
 | T28 | docs | ARC | docs | `docs/modules/qc/sampling-standard/`, `docs/modules/README.md`, `docs/prd/README.md`, `docs/product-context.md` (the UI terms, L366), `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | – | Links resolve; items `implemented` with this plan path; PRD row `qa`, `Next: QA`. Postman: the six new requests, each with a response example; the two changed Incoming requests (case T28.1). `bun run --cwd apps/api postman:validate` proves valid JSON only, so case T28.1 also parses the examples; committed before the CODE branch review | T35, T27 |
-| T29 | docs | ARC | hand-off | – | none (hand-off) | – | Condition: ARC PR 2 is merged into `feature/qc-aql-engine`, with the proof of Commit attribution for the records SHA. So QA verifies a head that holds the records. Hand-off message: the records SHA, ARC PR 2 with its merge SHA, next QA (Mikael). ARC stops | T28 |
+| T29 | docs | ARC | hand-off | – | none (hand-off) | – | Condition: ARC PR 3 is merged into `feature/qc-aql-engine`, with the proof of Commit attribution for the records SHA. So QA verifies a head that holds the records. Hand-off message: the records SHA, ARC PR 3 with its merge SHA, next QA (Mikael). ARC stops | T28 |
 | T36 | qa | QA | tests (integration baseline) | this plan (ledger rows), `docs/reviews/2026-12-04-qc-sampling-standard-code-branch-r<n>.md` | `backend-verify`, `frontend-verify`, `orchestrator` | – | In the QA holder's session, on the records head: `backend-verify` and `frontend-verify` in full, then `bun scripts/check-parity.ts --strict`, then the security scan of both verify skills. Each output goes to the ledger. QA compares the last scan output with the `Re-review:` line of `…-be-security.md` and of `…-fe-security.md`. On a difference QA sends an evidence update to the owner (`BE` or `FE`); the owner's commit comes in by a merged PR; QA runs the scan again (`orchestrator` O7 step 1). Then the CODE branch review loop closes `APPROVED` on that head (Gate order 4) | T29 |
 | T30 | qa | QA | black box | `docs/qa/<YYYY-MM-DD>-qc-sampling-standard.md` → Black box | `frontend-testing`, `backend-testing` | – | Per `docs/qa/README.md` → Black box testing: one BB case per AC (AC1–AC40), with negative, boundary, and permission cases; every row PASS | T36 |
 | T31 | qa | QA | white box | `docs/qa/<YYYY-MM-DD>-qc-sampling-standard.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | Per `docs/qa/README.md` → White box testing: one WB row per BR (BR1–BR16) with `path:line` and its test; one row per AB (AB1–AB15); security evidence files PASS; the CODE branch review record of T36 is linked | T36 |
@@ -261,8 +265,8 @@ Only decisions a skill template cannot show.
   used the whole HOLD. The outcome layer releases the slot on success before the refresh
   (`apps/web/src/hooks/use-command-outcome.ts:208-212`, `:262-266`) and on `acknowledge`
   (`:305-322`). Change: `IncomingDetailPage` owns the decision recovery, in React state, because
-  it stays mounted in every state. The recovery has three parts, each with its identity (the
-  account id and the Incoming slug):
+  it stays mounted in every state. The recovery has three parts, each with its identity: the
+  session scope of N16 and the Incoming slug.
   - the attempt slot (`@/hooks/use-command-attempt-slot`);
   - the plan-changed mark: a decision answered 409 `SAMPLING_PLAN_CHANGED`, and the dialog has
     not yet shown the plans of a good reload;
@@ -276,8 +280,10 @@ Only decisions a skill template cannot show.
   - Temporary: every other failure. Only while a recovery part holds for the current identity,
     the page keeps the last loaded detail, with the load error and "Coba lagi" above it. The
     dialog stays mounted. Without a recovery part the page shows `QCError`, as today.
-  An identity change ends the recovery: the outcome layer drops the attempt
-  (`use-command-outcome.ts:150-157`), and the page clears the marks and closes the dialog. While
+  A scope change ends the recovery: the outcome layer drops the attempt
+  (`use-command-outcome.ts:150-157`), and the page clears the marks and closes the dialog. The
+  detail key holds the scope (N16). So from the first render of the new scope the page shows its
+  loading state, never the detail of the old scope. While
   the slot holds an attempt, the page shows the "Keputusan Kualitas" entry for an actor with the
   decide keys, also without a decidable lot. The saved-refresh mark shows the page `Alert`
   "Keputusan tersimpan. Data terbaru gagal dimuat." with "Muat Ulang"; the dialog is closed.
@@ -290,8 +296,11 @@ Only decisions a skill template cannot show.
   large input. The large input varies each source of a loop: several RMs with an empty unit
   snapshot, several ranges and levels, several stored decisions. The spy also gives the SQL
   text. So a case reads the statement trace: the reads of one table, and no write on a replay.
-  T16 records the gap and, for each new or changed query, `path:line`, the D09 review, and the
-  `EXPLAIN ANALYZE` output on the track development database.
+  T16 records the gap and, for each new or changed query, `path:line` and the D09 review.
+  `EXPLAIN ANALYZE` runs its statement. So T16 uses it only for the read queries under T09, on
+  the track development database: the list, the detail, the active version read, the unit read,
+  and the reads of the Incoming detail. A write statement gets no `EXPLAIN ANALYZE` there. If
+  its plan is needed, it runs on the track test database in a transaction that rolls back.
 - N12 (T38, T21, T20): the list and the version page link to each other (`ui.md` → the back link
   of the version wireframe, the row link, the create navigation). So T38 adds both thin file
   routes and both screens as loadable shells in one commit. A file route declares only
@@ -319,12 +328,42 @@ Only decisions a skill template cannot show.
   `SamplingStandardListPage`. Save, publish, and delete: `SamplingStandardPage`. Each page stays
   mounted when its data changes: the draft probe finds a draft, the version loads as published,
   or the version read answers 404. While a slot holds an attempt and its dialog is closed, the
-  page shows the DS-M07 `Alert` with "Periksa Data" and "Kirim Ulang" above its content, in
-  every load state. "Periksa Data" reads again and never ends the attempt. Only the answer of
-  the API to that key ends it: the replay, or a listed code. An uncertain "Simpan" keeps edit
+  page shows the DS-M07 `Alert` with "Periksa Data" above its content, in every load state.
+  "Kirim Ulang" shows only while the outcome layer allows a resend (`canResend`,
+  `apps/web/src/hooks/use-command-outcome.ts:341`). A resend answered 401 or 403 blocks the
+  attempt (`:250-252`): the `Alert` then shows "Periksa Akses" in place of "Kirim Ulang", the
+  outcome stays uncertain, and the key stays. "Periksa Data" reads again and never ends the
+  attempt. The answer of the API to that key ends it: the replay, or a listed code. A change of
+  the session scope drops the key and the payload (`:150-157`); the `Alert` stays without
+  "Kirim Ulang". An uncertain "Simpan" keeps edit
   mode with its typed values, also when a load returns the version as published. A confirmed
   write whose refresh fails closes its dialog; the page shows the saved `Alert` with "Muat
   Ulang". A route refusal unmounts the page, and the attempt ends with it.
+- N16 (T40, T24): session scope of the Incoming detail. Present code: `qcIncomingKeys.detail` at
+  `apps/web/src/features/qc/incoming/incoming.queries.ts:10` has no session part, and
+  `removePersonalCaches` (`apps/web/src/features/auth/auth.cross-tab.ts:27-36`) removes no QC
+  key. So a detail cached for one session can render for the next one before its own read
+  answers. The Tracking keys carry the scope
+  (`apps/web/src/features/purchase/tracking/tracking.queries.ts:17-20`). Change (T40): the detail
+  key becomes the prefix plus the scope of `authScope`
+  (`apps/web/src/features/auth/auth-scope.ts:9-13`): the account, the act-as state and
+  generation, the role, the system mark, and the grants. The prefix without the scope stays the
+  invalidation key. A new scope has no cache entry, so the page shows its loading state. Callers,
+  search of 2026-12-04
+  (`grep -rn -e qcIncomingKeys.detail -e incomingQueries.detail -e useIncomingDetail apps/web/src`):
+  - `useIncomingDetail` (`use.incoming.ts:52`) reads `useAuthScope()` itself. Its three callers
+    do not change: `incoming-detail.tsx:312`, `handover/components/handover-editor.tsx:100`,
+    and `issue/components/issue-dialog.tsx:102`.
+  - Two callers of `incomingQueries.detail` pass the scope of the store (`authScopeFromStore`):
+    the route loader at `app/(application)/qc/incoming/$slug/index.tsx:16`, and
+    `features/qc/handover/use.handover.ts:76`.
+  - Two invalidation callers keep the prefix: `use.incoming.ts:18` and
+    `features/qc/attachment/use.attachment.ts:13`.
+  - Tests that name these symbols: `test/qc/incoming/incoming.queries.test.ts`,
+    `test/qc/incoming/use.incoming.test.tsx`, `test/qc/incoming/incoming-detail.test.tsx`,
+    `test/qc/handover/handover-editor.test.tsx`, `test/qc/issue/issue-dialog.test.tsx`,
+    `test/ui/table-search-loading.test.tsx`, and
+    `test/purchase/tracking/use.tracking-arrival.test.tsx`. T40 runs each of them.
 
 ## Verification cases
 
@@ -464,7 +503,8 @@ case asserts the SQLSTATE and the constraint or guard name.
     the graph is still there: the standard, its ranges and cells, the event, the plan, and the
     decision. So the truncate runs inside the transaction. Without the trigger the call passes.
 - T9.16 Tracking precondition (`sampling-standard.reset.test.ts`, N2), two cases on a PO of
-  `seedTrackingPo` with an arrival and one decided lot. One: the decision has no plan row; the
+  `seedTrackingPo` with an arrival and one decided lot. The lot and the decision are fixture
+  rows without a receipt, as `seedCountCorrection` builds them. One: the decision has no plan row; the
   test asserts one decision and no plan row, and `cleanupTracking()` passes. Two: the fixture
   adds a plan row; `cleanupTracking()` fails on the plan foreign key and removes nothing, then
   `cleanupQcRows()` and `cleanupTracking()` pass. Also: at its start, after the preload reset,
@@ -674,9 +714,11 @@ before and after.
   replay add none.
 - T13.9 Request log (S03), through the real `app` with a spy on `logger.http` and `logger.warn`,
   as `apps/api/src/test/middleware/request.logger.credentials.test.ts:15-40`. For `POST` create,
-  `PUT`, and `POST` publish: one accepted request and one refused request (422). Each sends a
-  small JSON body with an explicit `Content-Length`, so the branch that reads the raw body can
-  run (`apps/api/src/middleware/request.logger.ts:41-47`). Each case asserts three things:
+  `PUT`, and `POST` publish: one accepted request and one refused request. The refused one is
+  readable JSON that fails the schema, and it answers 422 `VALIDATION_ERROR`. So the logger has
+  no validated body and must read the raw one
+  (`apps/api/src/middleware/request.logger.ts:38-47`). Each request sends a small JSON body with
+  an explicit `Content-Length`. Each case asserts three things:
   exactly one log entry exists for the path; its status is the answer status; it has no `body`.
 - T13.10 Every success answer parses with its shared response schema.
 
@@ -704,12 +746,14 @@ before and after.
   not corrected. A decision recorded without a plan has no plan field.
 - T14.9 The list answer has no `sampling_plan` and no `plan_key`.
 - T14.10 The detail answer parses with `ResponseQCIncomingSchema`.
-- T14.11 No N+1 (N11). Small input: one item, one lot, a version with one range. Large input:
-  five items of five RMs with an empty `uom_snapshot`, ten lots, a version with 15 ranges, and
-  three stored decisions with plans, one of them corrected. The statement count is equal. The
-  trace of the large input shows one read of the RM units, one read of `qc_sampling_standards`,
-  an equal count of reads of `qc_sampling_ranges` and `qc_sampling_cells` as the small input,
-  and one read of `qc_decision_sampling_plans`. The answer build is inside the count.
+- T14.11 No N+1 (N11). Both inputs take the same branches. Small input: one item with an empty
+  `uom_snapshot`, one lot, one stored decision with a plan, and a version with one range. Large
+  input: five items of five RMs with an empty `uom_snapshot`, ten lots, a version with 15
+  ranges, and three stored decisions with plans, one of them corrected. The statement count is
+  equal, the answer build included. Each trace shows exactly one statement on each of
+  `qc_sampling_standards`, `qc_sampling_ranges`, and `qc_sampling_cells`: the one read of
+  `flow.md`. Each trace shows exactly one statement on `qc_decision_sampling_plans`, in the read
+  of the decisions, and exactly one read of the RM units.
 - T14.12 Route (`incoming.routes.test.ts`). Key refusal: 401 without a token; 403 without
   `qc:incoming:read`. Scope refusal, a separate case (AB4): an actor with the key and without
   the PO category grant gets 403 for a detail that has a plan. Positive control: a token that
@@ -769,11 +813,14 @@ before and after.
   five RMs with an empty `uom_snapshot`. The trace shows one read of the units of all locked
   lots and one read of `qc_sampling_standards`, the answer build included. Replay: the resend of
   the five-lot request sends an equal count as the resend of the one-lot request, and no write.
-- T15.18 Tracking precondition (`incoming.sampling-decision.test.ts`, N2). A lot of a
-  `seedTrackingPo` PO is decided through the service without an active version: one decision
-  and no plan row exist, and `cleanupTracking()` passes. The same lot decided under an active
-  version has a plan row: `cleanupQcRows()` runs before `cleanupTracking()`, as
-  `incoming.coverage.fixture.ts:38` does. After the file, `qc_sampling_standards` is empty. Then
+- T15.18 Tracking precondition (`incoming.sampling-decision.test.ts`, N2). Two equal fixtures
+  of the coverage helpers: a `seedTrackingPo` PO with an arrival, a receipt, and one counted lot
+  whose effective unit is `PCS`. Variant one, no active version: the decision goes through the
+  service; one decision and no plan row exist; the whole `cleanupCoverage()` passes
+  (`incoming.coverage.fixture.ts:37-48`). Variant two, an active version: the decision has a
+  plan row. A direct `cleanupTracking()` fails on the plan foreign key and removes nothing. Then
+  the whole `cleanupCoverage()` passes, and the PO, the Incoming, the receipt rows, and the plan
+  are gone. After the file, `qc_sampling_standards` is empty. Then
   `bun run --cwd apps/api test src/test/purchase/tracking src/test/purchase/po` stays green.
 
 ### T19 — api-client
@@ -799,9 +846,21 @@ before and after.
   user loads. `status`, `page`, and `take` parse with their defaults.
 - T38.2 Version route guard (FQ04): the same three branches for the version route.
 - T38.3 List shell: the title "Standar Sampling"; `TableSkeleton` while the list loads; the
-  error state "Standar sampling tidak dapat dimuat" with "Coba lagi", which reads again.
-- T38.4 Version shell: a skeleton of the two sections; the error state with "Coba lagi"; the
+  error state "Standar sampling tidak dapat dimuat" with "Coba lagi". A click sends exactly one
+  more list read.
+- T38.4 Version shell: a skeleton of the two sections; the error state "Standar sampling tidak
+  dapat dimuat" with "Coba lagi", and a click sends exactly one more version read; the
   not-found state for an unknown slug; the back link "Standar Sampling" to the list route.
+
+### T40 — Incoming detail, session scope (N16)
+
+- T40.1 Keys: the detail key of a slug and a scope starts with the prefix of that slug. Two
+  scopes of one slug are two cache entries. One invalidation with the prefix marks both stale.
+- T40.2 Hook, three variants on one slug: another account; an act-as start; a changed grant
+  list. The read of the new scope is held open. `useIncomingDetail` then returns no data and its
+  loading state on the first render and on each later one. It never returns the old entry.
+- T40.3 One read per page open (FQ07): the route loader and the page use one key, so a page
+  open sends exactly one detail `GET`. `use.handover.ts` fetches with the scope of the store.
 
 ### T21 — version page, display mode
 
@@ -848,8 +907,11 @@ T21.1 and T21.2 moved to T38.2 and T38.4.
   not-found state. A load that fails shows the `Alert` "Standar sampling tersimpan. Data terbaru
   gagal dimuat." with "Muat Ulang".
 - T21.12 A confirmed publish whose refresh fails: the dialog is closed, the toast shows, and
-  the page shows that same `Alert` with "Muat Ulang". "Muat Ulang" reads again; no second
-  publish goes out.
+  the page shows that same `Alert` with "Muat Ulang". No error toast shows for the refresh.
+  "Muat Ulang" reads again; no second publish goes out.
+- T21.13 Access block after a resend (N15), through `SamplingStandardPage`, for publish and for
+  delete: the resend answers 403. The `Alert` stays and shows "Periksa Akses"; "Kirim Ulang" is
+  gone. The slot keeps the key and the payload. No further write request goes out.
 
 ### T20 — list
 
@@ -873,8 +935,9 @@ T21.1 and T21.2 moved to T38.2 and T38.4.
   dialog shows the `Alert` and "Kirim Ulang"; the resend sends the same key; its replay opens
   the version route. Data changed: "Periksa Data" reads the list and the draft probe, and the
   probe now finds a draft. "Buat Versi Baru" hides, but the uncertain state, the key, and the
-  payload stay. After a confirmed close the page shows the `Alert` with "Kirim Ulang", which
-  sends the same key once.
+  payload stay. After a confirmed close the page shows the `Alert` with "Periksa Data" and
+  "Kirim Ulang". A click on "Periksa Data" there sends one list read and one probe read; the
+  uncertain state and the key stay. "Kirim Ulang" then sends the same key once.
 - T20.9 Create, refused: a first send answered 409 `SAMPLING_STANDARD_DRAFT_EXISTS` shows the
   failure and reloads the list. A resend answered with that code is a confirmed failure. A
   resend answered with the generic 404 or a 422 `VALIDATION_ERROR` keeps the uncertain state
@@ -882,12 +945,16 @@ T21.1 and T21.2 moved to T38.2 and T38.4.
 - T20.10 Empty states: "Belum ada standar sampling", with the create action for the manage key
   only; "Standar sampling tidak ditemukan" with "Ubah filter." for a filter without a match.
 - T20.11 moved to T38.3.
+- T20.12 Access block after a resend (N15), through `SamplingStandardListPage`: the resend of
+  the create answers 403. The `Alert` stays and shows "Periksa Akses"; "Kirim Ulang" is gone.
+  The slot keeps the key and the payload. No further `POST` goes out.
 
 ### T22 — draft edit form
 
 - T22.1 Range helpers (AC30): the last row removed gives 2–8 and 9 "dan seterusnya". The first
-  row removed gives 2–15 and 16 "dan seterusnya". A middle row removed: the row below starts
-  where it started.
+  row removed gives 2–15 and 16 "dan seterusnya". A middle row removed, from 2–8, 9–15, and 16
+  "dan seterusnya": the result is 2–8 and 9 "dan seterusnya". The row below starts where the
+  removed row started (`ui.md` → Keluarkan Rentang).
 - T22.2 "Pecah Rentang": the row keeps its cells and gets an empty "Sampai"; the new row takes
   the old "Sampai" and a copy of the cells. "Dari" of each row is the "Sampai" above plus 1.
 - T22.3 Converter: the form values give the request DTO of the shared schema; numbers are
@@ -898,8 +965,8 @@ T21.1 and T21.2 moved to T38.2 and T38.4.
   Berlaku" has today as its minimum; the hint under "Catatan" has its text of `ui.md`.
 - T22.6 Matrix inputs: "Dari" is an input on the first row only; each cell has "n" and "Ac",
   and "Re" previews Ac plus 1.
-- T22.7 Row menu, by interaction (AC30): "Keluarkan Rentang" on the last row and on the first
-  row gives the ranges of T22.1 on the screen; the item is hidden on the only row; "Batal"
+- T22.7 Row menu, by interaction (AC30): "Keluarkan Rentang" on the last row, on the first row,
+  and on a middle row gives the ranges of T22.1 on the screen; the item is hidden on the only row; "Batal"
   restores the removed row. "Pecah Rentang" on a row gives the two rows of T22.2 on the screen:
   the row with an empty "Sampai" input, and a new row with the old "Sampai" and equal cells.
 - T22.8 Simpan (AC5): the exact `PUT` body with the whole draft, `expected_version`, and the
@@ -911,23 +978,27 @@ T21.1 and T21.2 moved to T38.2 and T38.4.
   `Alert` and keeps the typed values. 409 `SAMPLING_STANDARD_PUBLISHED` reloads the page as a
   published version with its `Alert`, and nothing is saved (AC33). 413 shows a page `Alert`.
 - T22.11 Lost answer of "Simpan" (N15): read-only fields, the `Alert` above "Info Umum", and
-  the footer primary "Kirim Ulang" with the same key and body. Data changed: a background load
-  returns the version as published. The page stays in edit mode with the typed values, the
-  key, and the payload. A replay of the resend ends in success. A resend answered 409
+  the footer primary "Kirim Ulang" with the same key and body. Data changed: a click on "Periksa
+  Data" sends one version read, and it returns the version as published. The page stays in edit
+  mode with the typed values, the key, and the payload. A replay of the resend ends in success. A resend answered 409
   `SAMPLING_STANDARD_PUBLISHED` is a confirmed failure: the page then shows the published
   version with its `Alert` (T22.10).
 - T22.12 Resend of "Simpan": a listed code is a confirmed failure; the generic 404 and a 422
   `VALIDATION_ERROR` keep the uncertain state (AB8).
 - T22.13 Unsaved changes: "Batal" on a changed form asks "Buang perubahan?"; in-app navigation
   asks "Tinggalkan halaman tanpa menyimpan?"; an unchanged form asks nothing.
-- T22.14 A confirmed save whose refresh fails shows the toast and, on the page, the `Alert`
-  with "Muat Ulang". "Muat Ulang" reads again; no second `PUT` goes out.
+- T22.14 A confirmed save whose refresh fails: the page is in display mode at once, before
+  "Muat Ulang". The success toast shows, and no error toast for the refresh. The page shows the
+  `Alert` with "Muat Ulang". "Muat Ulang" reads again; no second `PUT` goes out.
 - T22.15 AC26 as one flow on the page, with a hook module that keeps the draft. The draft of
   AC1 has an empty "Kode Dokumen" and "Revisi". "Terbitkan" answers 422
   `SAMPLING_STANDARD_INCOMPLETE`, and the `Alert` shows. "Ubah": the operator enters
   IK.QC.01.01, Rev 00, Level III, limit 3, and today. "Simpan" sends these values in its `PUT`.
   "Terbitkan" then succeeds on the same day: the toast "Standar sampling versi 1 diterbitkan"
   and the pills "Terbit" and "Aktif".
+- T22.16 Access block after a resend of "Simpan" (N15): the resend answers 403. The page keeps
+  edit mode with read-only fields. The `Alert` shows "Periksa Akses"; "Kirim Ulang" is gone.
+  The slot keeps the key and the payload. No further `PUT` goes out.
 
 ### T23 — Incoming plan cell, steps, and history
 
@@ -1001,7 +1072,8 @@ Dialog tests (`incoming-decision-dialog.test.tsx`):
 - T24.13 Reversed count of a shown lot: the `Alert` shows; after the action the lot leaves.
 - T24.14 Lost answer (AC34): the dialog is read-only with the DS-M07 `Alert` and "Kirim Ulang".
   A close asks "Tutup tanpa memastikan status?". A new open shows the same attempt. "Kirim
-  Ulang" sends the first payload and key once, and its replay ends in success.
+  Ulang" sends the first payload and key once, and its replay ends in success. A resend
+  answered 403 shows "Periksa Akses" and no "Kirim Ulang"; no further request goes out.
 - T24.15 422 on the hidden field at a first send: the `Alert` "Keputusan tidak dapat disimpan.
   Muat ulang halaman, lalu coba lagi."
 Page tests (`incoming-detail-decision.test.tsx`, N10):
@@ -1031,9 +1103,12 @@ Page tests (`incoming-detail-decision.test.tsx`, N10):
   "Periksa Akses" and no "Kirim Ulang". No decision request goes out. The same holds for the
   plan-changed mark and the saved-refresh mark: a 403 reload removes the dialog, the `Alert`,
   and the detail.
-- T24.22 Identity change on a page that holds an uncertain attempt (N10). The slot is empty,
-  the dialog is closed, and no value of the payload is in the document. A failed reload then
-  shows `QCError`, not the detail of the old account. No decision request goes out.
+- T24.22 Scope change on a page that holds an uncertain attempt (N10, N16), one case each on
+  the same slug: another account; an act-as start; a changed grant list. The read of the new
+  scope is held open. From the change on, after each render, the document holds no lot, no plan
+  line, no dialog, and no payload value of the old scope. The slot is empty, and no decision
+  request goes out. Then the held read answers: a 200 shows the new detail; a 403 shows the
+  access state.
 
 ### T27 and T28 — records
 
@@ -1048,7 +1123,10 @@ Page tests (`incoming-detail-decision.test.tsx`, N10):
   `SAMPLING_PLAN_CHANGED` example. In the 201 and the 200 example the decided lot and its
   decision show the stored plan without a `plan_key`. `postman:validate` checks JSON syntax
   only (`apps/api/scripts/sync-postman.ts:22-33`). So a probe under `/tmp/qc-sampling-standard/`
-  parses the three success examples with `ResponseQCIncomingSchema` and exits 1 on a failure.
+  reads the three success examples and exits 1 on a failure. It parses `data` of each envelope
+  with `ResponseQCIncomingSchema`. It asserts status 201 with `replayed: false` and status 200
+  with `replayed: true`. In both it asserts that the decided lot and its decision hold
+  `sampling_plan` and no `plan_key`.
 
 ## Coverage
 
@@ -1085,9 +1163,9 @@ BR12 T6.11, T9.12, T15.1, T15.5–T15.8, T15.11 · BR13 T10.4, T14.4, T15.2 · B
 T21.5 · BR15 T10.5, T11.1–T11.3, T37.1–T37.7, T27.1 · BR16 T11.4, T20.4.
 
 AB coverage (T11): AB1 T9.3, T9.4, T11.9 · AB2 T12.6, T12.7 · AB3 T11.7 · AB4 T14.12, T15.16,
-T23.8, T24.21 ·
+T23.8, T24.21, T24.22, T40.2 ·
 AB5 T6.10, T15.15, T15.1 · AB6 T6.1, T13.4, T10.4, T14.4 · AB7 T11.10 · AB8 T11.16–T11.18,
-T12.9–T12.11, T19.4, T19.5, T20.8, T20.9, T21.10, T22.11, T22.12, T24.2 · AB9 T6.2, T6.7, T13.4, T13.5 · AB10
+T12.9–T12.11, T19.4, T19.5, T20.8, T20.9, T20.12, T21.10, T21.13, T22.11, T22.12, T22.16, T24.2 · AB9 T6.2, T6.7, T13.4, T13.5 · AB10
 T9.1, T9.6, T9.18–T9.24 · AB11 T11.15 · AB12 T9.11, T9.12 · AB13 T15.1, T15.5, T15.7, T15.15 ·
 AB14 T9.13, T11.19 · AB15 T15.13, T15.14.
 
@@ -1105,8 +1183,8 @@ cases. T24 ends with a check of each row against the components.
 | List: Table row | T20.3, T20.10, T38.3 |
 | List: Status select | T20.5 (each of the three options) |
 | List: Pager | T20.4 |
-| List: Buat Versi Baru | T20.6–T20.9 |
-| Version: Load | T38.2, T38.4 |
+| List: Buat Versi Baru | T20.6–T20.9, T20.12 |
+| Version: Load | T19.1, T38.2, T38.4, T21.3–T21.5 |
 | Version: Info Umum | T21.3 |
 | Version: Matriks AQL (display) | T21.4 |
 | Version: Ubah | T22.4, T21.5 |
@@ -1114,10 +1192,10 @@ cases. T24 ends with a check of each row against the components.
 | Version: Matriks AQL (edit) | T22.6, T22.9 |
 | Version: Aksi baris → Pecah Rentang | T22.2, T22.7 (interaction) |
 | Version: Aksi baris → Keluarkan Rentang | T22.1, T22.7 |
-| Version: Simpan | T22.8–T22.12, T22.14, T22.15 |
+| Version: Simpan | T22.8–T22.12, T22.14–T22.16 |
 | Version: Batal | T22.13 |
-| Version: Terbitkan | T21.6–T21.8, T21.10, T21.12, T22.15 |
-| Version: Hapus Draft | T21.9 (confirm, cancel, shown version), T21.10 |
+| Version: Terbitkan | T21.6–T21.8, T21.10, T21.12, T21.13, T22.15 |
+| Version: Hapus Draft | T21.9 (confirm, cancel, shown version), T21.10, T21.13 |
 | Incoming: Rencana Sampling cell, lot with HOLD | T23.1, T23.2 |
 | Incoming: Rencana Sampling cell, no plan | T23.3 |
 | Incoming: Rencana Sampling cell, lot without HOLD | T23.4 |
@@ -1128,7 +1206,7 @@ cases. T24 ends with a check of each row against the components.
 | Incoming: Riwayat tab, decision line | T23.7 |
 | Matrix: see the menu, the list, and a version | T38.1, T20.2, T38.2 |
 | Matrix: see the draft, read-only | T13.3, T20.5, T21.5 |
-| Matrix: see the plan of a lot | T14.12, T23.8 (read allowed and read refused) |
+| Matrix: see the plan of a lot | T14.12, T23.8 (read allowed and read refused), T40.2, T24.22 |
 | Matrix: create a draft | T13.2, T20.6 |
 | Matrix: edit a draft | T13.2, T21.5, T22.4 |
 | Matrix: publish a draft | T13.2, T21.5 |
@@ -1141,7 +1219,7 @@ cases. T24 ends with a check of each row against the components.
 |---|---|---|---|---|
 | contract | `ARC` holder (Kujangga); executor `claude:opus` | `feature/qc-aql-engine-arc-<n>` (Commit attribution) | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `apps/api/prisma/seed.ts`, `apps/api/prisma/seed-data/qc-sampling-standard.ts`, `packages/shared/src/qc/`, `packages/shared/src/enums.ts`, `packages/shared/src/rbac/permissions.ts`, `packages/shared/src/rbac/permission-levels.ts`, `packages/shared/src/rbac/permission-dependencies.ts`, `packages/shared/src/rbac/permissions.test.ts`, `apps/api/src/test/setup.ts` (T7 only, after the lock). `ARC` keeps these after the lock | `apps/web/`, every other path under `apps/api/src/` |
 | be | `BE` holder (Kujangga); executor `claude:opus` | `feature/qc-aql-engine-be` | `apps/api/src/modules/application/qc/sampling-standard/`, `apps/api/src/modules/application/qc/internal/`, `apps/api/src/modules/application/qc/incoming/`, `apps/api/src/modules/application/qc/qc.route.ts`, `apps/api/src/test/qc/`, `apps/api/src/test/migration/qc-sampling-standard.migration.test.ts`, the `be` table of the plan's ledger (N14), `apps/api/src/test/golden/sampling-plan.json`, `apps/api/src/test/golden/sampling-plan.golden.test.ts`, `apps/api/src/test/arch/golden-fixtures.arch.test.ts`, `apps/api/src/app.ts` (the `OMIT_BODY` row only), `docs/reviews/2026-12-04-qc-sampling-standard-be-security.md` | `apps/web/`, `packages/`, `apps/api/prisma/`, `apps/api/src/test/setup.ts`, `apps/api/src/modules/application/app.routes.ts` (no change needed: `/qc` is mounted) |
-| fe | `FE` holder (Kujangga); executor `codex:gpt-6.2-astra` | `feature/qc-aql-engine-fe` | `apps/web/src/features/qc/sampling-standard/`, `apps/web/src/features/qc/incoming/`, `apps/web/src/features/qc/components/qc-labels.ts`, `apps/web/src/app/(application)/qc/sampling-standard/`, `apps/web/src/test/qc/`, `apps/web/src/test/rbac/permission-scopes.test.ts`, `apps/web/src/test/layout/sidebar.permissions.test.ts`; frontend wiring (§6.3): `apps/web/src/routeTree.gen.ts`, `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/features/rbac/permission/permission-scopes.ts`, `docs/reviews/2026-12-04-qc-sampling-standard-fe-security.md`, the `fe` table of the plan's ledger (N14) | `apps/api/`, `packages/`, `apps/web/src/hooks/`, `apps/web/src/lib/` |
+| fe | `FE` holder (Kujangga); executor `codex:gpt-6.2-astra` | `feature/qc-aql-engine-fe` | `apps/web/src/features/qc/sampling-standard/`, `apps/web/src/features/qc/incoming/`, `apps/web/src/app/(application)/qc/incoming/$slug/index.tsx` and `apps/web/src/features/qc/handover/use.handover.ts` (T40 only), `apps/web/src/features/qc/components/qc-labels.ts`, `apps/web/src/app/(application)/qc/sampling-standard/`, `apps/web/src/test/qc/`, `apps/web/src/test/rbac/permission-scopes.test.ts`, `apps/web/src/test/layout/sidebar.permissions.test.ts`; frontend wiring (§6.3): `apps/web/src/routeTree.gen.ts`, `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/features/rbac/permission/permission-scopes.ts`, `docs/reviews/2026-12-04-qc-sampling-standard-fe-security.md`, the `fe` table of the plan's ledger (N14) | `apps/api/`, `packages/`, `apps/web/src/hooks/`, `apps/web/src/lib/` |
 | docs | plan owner (`ARC`; the orchestrator session) | `feature/qc-aql-engine-arc-<n>`: T34 before the lock; T35 and T28 after the track hand-offs | `docs/modules/qc/sampling-standard/`, `docs/modules/README.md`, `docs/product-context.md`, the Postman collection, the main table of the plan's ledger | `apps/*/src/`, `packages/`, the `be` and `fe` ledger tables |
 | qa | `QA` holder (Mikael) | `feature/qc-aql-engine`, after the records commit | `docs/qa/<YYYY-MM-DD>-qc-sampling-standard.md`, its review records in `docs/reviews/`, the main table of the plan's ledger | `apps/`, `packages/`, `docs/modules/` |
 
@@ -1150,7 +1228,7 @@ Single-writer files (flow §6.3) in this plan: `schema.prisma`, `migrations/`, `
 `OMIT_BODY` row, T13) → be. `routeTree.gen.ts`, `sidebar.config.ts`, and `permission-scopes.ts`
 → fe. `docs/prd/README.md` is in no track row and in no worker spec
 (`docs/prd/README.md:13-17`). The `ARC` holder's session writes it by hand in four commits:
-T34, T6, T35 (two writes), and T28 (N13). No two tracks list the same path. The ledger has one
+T34, T6, T39, T35, and T28 (N13). No two tracks list the same path. The ledger has one
 table per writer group (N14).
 
 ## Execution Context
@@ -1172,7 +1250,7 @@ table per writer group (N14).
 - QA report: `docs/qa/<YYYY-MM-DD>-qc-sampling-standard.md` (black box AC1–AC40, white box BR1–BR16)
 - Contract SHA, which is the fork SHA (T6; the track worktrees start here): `PENDING`
 - Test reset SHA (T7; each track worktree fast-forwards to it before its first test): `PENDING`
-- ARC PR 1 and ARC PR 2 (number, merge SHA): `PENDING`
+- ARC PR 1, ARC PR 2, and ARC PR 3 (number, merge SHA): `PENDING`
 - Golden fixture approval (T10.6; name, date, table commit): `PENDING` (start bundle)
 - Base commit: `4199180f1` (`origin/staging`)
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (orchestrator O3)
@@ -1198,7 +1276,8 @@ one table per track. A track branch adds rows only to its own table.
 | review-DESIGN | r5 | codex:gpt-6.2-sol (high) | `ae04c970d` | Orca worker `ctx_e2d824c0190c`, detached review worktree | APPROVED; 4 low | `docs/reviews/2026-12-04-qc-sampling-standard-design-r5.md`; 4 accepted, fixed in `ef7663591`; the DESIGN loop is closed; PRD row `designed` |
 | self-review ARC | T5 | claude:fable | `ef7663591` → `9cfa1b2e2` | `feature-plan` checklist; `feature-design` step 6 part B | pass, then superseded | First run, on the plan commit. The PLAN review r1 found 22 gaps that this run missed (lesson L439). The run after the last PLAN round replaces it |
 | review-PLAN | r1 | codex:gpt-6.2-sol (high) | `9cfa1b2e2` | Orca worker `ctx_bd5ef4867980`, detached review worktree | REVISE; 2 high, 18 medium, 2 low open | `docs/reviews/2026-12-04-qc-sampling-standard-plan-r1.md`; 22 accepted, fixed in `86c933edb`; lessons L438–L445, and L397, L400, L431 extended |
-| review-PLAN | r2 | codex:gpt-6.2-sol (high) | `86c933edb` | Orca worker `ctx_97cd6b88b2e0`, detached review worktree | REVISE; 3 high, 20 medium, 2 low open | `docs/reviews/2026-12-04-qc-sampling-standard-plan-r2.md`; 25 accepted, fixed in the next commit; new task T38; lessons L446–L451; L400, L430, L438–L441, L443, L445 extended |
+| review-PLAN | r2 | codex:gpt-6.2-sol (high) | `86c933edb` | Orca worker `ctx_97cd6b88b2e0`, detached review worktree | REVISE; 3 high, 20 medium, 2 low open | `docs/reviews/2026-12-04-qc-sampling-standard-plan-r2.md`; 25 accepted, fixed in `eb0da94b3`; new task T38; lessons L446–L451; L400, L430, L438–L441, L443, L445 extended |
+| review-PLAN | r3 | codex:gpt-6.2-sol (high) | `eb0da94b3` | Orca worker `ctx_aeaa56db8739`, detached review worktree | REVISE; 1 high, 8 medium, 3 low open | `docs/reviews/2026-12-04-qc-sampling-standard-plan-r3.md`; 12 accepted, fixed in the next commit; new tasks T39 and T40; lesson L452; L430, L439–L441, L445, L446 extended |
 
 ### be track (BE)
 

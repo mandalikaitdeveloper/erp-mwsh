@@ -213,8 +213,11 @@ Roles come from `README.md` → Actors and permissions. A system position passes
   page; the dialog of the write is closed.
 - A lost answer whose dialog is closed: the page shows the same `Alert` with "Periksa Data" and
   "Kirim Ulang" above its content, in every load state of the page. "Periksa Data" reads again
-  and keeps the uncertain state. Only the answer of the API to "Kirim Ulang" ends it. An
-  uncertain "Simpan" keeps edit mode, also when a load returns the version as published.
+  and keeps the uncertain state. The answer of the API to "Kirim Ulang" ends it. An uncertain
+  "Simpan" keeps edit mode, also when a load returns the version as published.
+- A "Kirim Ulang" answered 401 or 403: the `Alert` stays and shows "Periksa Akses" in place of
+  "Kirim Ulang". The status stays uncertain. A change of the session (account, act-as, or
+  grants) drops the key and the payload: the `Alert` stays without "Kirim Ulang" (FS12).
 - No permission: the route shows "Akses Ditolak" (`RouteError`). The manage controls are hidden,
   not disabled.
 - Phone: the matrix scrolls inside its container with the range column fixed. The page itself
@@ -240,4 +243,5 @@ Roles come from `README.md` → Actors and permissions. A system position passes
   the notice "Status penyimpanan belum pasti" with "Periksa Akses" (FS01, FS12).
 - Incoming detail, temporary failed reload during an uncertain decision, a plan change, or a
   saved refresh: the page keeps the last loaded detail, with the load error and "Coba lagi". A
-  change of the account ends that state.
+  change of the session (account, act-as, or grants) ends that state. The page then shows its
+  loading state until the read of the new session answers, never the old detail.
