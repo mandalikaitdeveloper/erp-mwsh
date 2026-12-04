@@ -22,3 +22,5 @@ None yet. Follow-up for the next lessons fold: add the line to `.agents/skills/f
 ## Evidence
 
 Review `docs/reviews/2026-12-04-qc-sampling-standard-plan-r1.md` finding F17. The fix is the plan section `Commit attribution`.
+
+2026-12-04, PLAN review r2: finding F7. An open PR is no proof: `scripts/check-positions.ts:223-236` counts a merged PR only. Make the merge and the reachability of each SHA a condition of the hand-off. `git log --format=%G?` shows unsigned commits; it says nothing about a signing key.

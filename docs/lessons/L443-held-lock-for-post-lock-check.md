@@ -22,3 +22,5 @@ None yet. Follow-up for the next lessons fold: add the line to `.agents/skills/f
 ## Evidence
 
 Review `docs/reviews/2026-12-04-qc-sampling-standard-plan-r1.md` findings F2 and F7. The fix is plan note N3 and cases T11.16, T12.9, T15.11, T15.12.
+
+2026-12-04, PLAN review r2: findings F3 and F17. Read the real lock order before you name the lock of a test. A second send cannot reach a lock that the first send blocks behind. A check after the lot locks needs a held lot lock, not a held parent lock. A step that runs "meanwhile" must not need the held lock.

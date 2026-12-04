@@ -22,3 +22,5 @@ None yet. Follow-up for the next lessons fold: correct rule T09 in `.agents/skil
 ## Evidence
 
 Review `docs/reviews/2026-12-04-qc-sampling-standard-plan-r1.md` finding F8. The pattern is `apps/api/src/test/rbac/act-as-scope.test.ts:155-158`. The fix is plan note N11.
+
+2026-12-04, PLAN review r2: finding F18. Vary every source of a loop in the large input: items, units, ranges, and stored rows. Read the statement trace per table, count the replay path too, and record the gap "T09 helper missing" with `EXPLAIN ANALYZE`.

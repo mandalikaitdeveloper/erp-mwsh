@@ -22,3 +22,5 @@ None yet. Follow-up for the next lessons fold: add the line to `.agents/skills/b
 ## Evidence
 
 Review `docs/reviews/2026-12-04-qc-sampling-standard-design-r2.md` finding F7. The fix is the last rules of `docs/modules/qc/sampling-standard/data.md` → Data rules.
+
+2026-12-04, PLAN review r2: finding F20. A reset test that sees only the good result does not prove that the truncate is inside the transaction. Force a failure after the truncate and check that every row is still there (plan case T9.15). Name the test file that proves a cleanup precondition (T9.16, T15.18).

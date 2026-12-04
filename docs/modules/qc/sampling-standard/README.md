@@ -373,11 +373,25 @@ Review record: `docs/reviews/2026-12-04-qc-sampling-standard-design-r4.md`.
   `docs/reviews/2026-12-04-qc-sampling-standard-plan-r1.md`.
 - Author finding while planning T6: `api.md` → Request bounds gets two rows of the database
   rules of `data.md`. One `lot_min` comes once in a request, and `lot_max` is empty or at least
-  `lot_min`. Without them a save reaches the unique key or the CHECK of the range and answers 500.
+  `lot_min`. Without them such a save reaches the unique key or the CHECK of the range. The
+  service is not written yet, so its answer is not known. An unmapped database error would be a
+  500: that is the risk.
 - `ASSUMPTION`: the first version step of the seed writes no event row (plan note N6). An event
   needs an idempotency key, and the seed has none.
 - `ASSUMPTION`: `ARC` commits reach `feature/qc-aql-engine` through a PR of the `ARC` holder
-  (plan → Commit attribution). This checkout has no signing key.
+  (plan → Commit attribution). The commits of this branch are unsigned.
+
+### Session 2026-12-04 — PLAN review r2
+
+- The review changed no BR, AC, or AB row. Its 25 findings are in
+  `docs/reviews/2026-12-04-qc-sampling-standard-plan-r2.md`.
+- Wire form (`api.md` → Request bounds): the open range sends `lot_max` as the JSON value `null`.
+- `ui.md` → States gets three lines from the review. One: a reload of the Incoming detail that
+  ends access hides the detail and the dialog, also during an uncertain decision. Two: a
+  temporary failed reload keeps the last detail only during a decision recovery. Three: a lost
+  answer whose dialog is closed shows its `Alert` on the page. The texts are existing ones:
+  "Periksa Akses" of the Tracking page, and the DS-M07 `Alert`.
+- The fork SHA is the contract commit (`orchestrator` O5). The test reset commit comes after it.
 
 ## Ready
 

@@ -209,7 +209,12 @@ Roles come from `README.md` → Actors and permissions. A system position passes
   ini sudah diterbitkan di sesi lain." A draft that another session deleted shows the standard
   not-found state. A load that fails shows the `Alert` of the next item.
 - A confirmed write whose refresh fails: the success toast, then the `Alert` "Standar sampling
-  tersimpan. Data terbaru gagal dimuat." with "Muat Ulang" (DS-M07).
+  tersimpan. Data terbaru gagal dimuat." with "Muat Ulang" (DS-M07). The `Alert` shows on the
+  page; the dialog of the write is closed.
+- A lost answer whose dialog is closed: the page shows the same `Alert` with "Periksa Data" and
+  "Kirim Ulang" above its content, in every load state of the page. "Periksa Data" reads again
+  and keeps the uncertain state. Only the answer of the API to "Kirim Ulang" ends it. An
+  uncertain "Simpan" keeps edit mode, also when a load returns the version as published.
 - No permission: the route shows "Akses Ditolak" (`RouteError`). The manage controls are hidden,
   not disabled.
 - Phone: the matrix scrolls inside its container with the range column fixed. The page itself
@@ -228,4 +233,11 @@ Roles come from `README.md` → Actors and permissions. A system position passes
   and "Kirim Ulang". A close asks "Tutup tanpa memastikan status?". A new open of the dialog for
   this Incoming shows the same uncertain attempt, not an empty form, until the outcome is known.
   "Periksa Data" reloads the detail. A confirmed decision whose refresh fails shows the toast and
-  the `Alert` "Keputusan tersimpan. Data terbaru gagal dimuat." with "Muat Ulang".
+  the `Alert` "Keputusan tersimpan. Data terbaru gagal dimuat." with "Muat Ulang". That `Alert`
+  shows on the page; the dialog is closed.
+- Incoming detail, reload that ends access (401, 403, or 404): the page hides the detail, the
+  "Keputusan Kualitas" dialog, and every typed value. With an uncertain decision it shows only
+  the notice "Status penyimpanan belum pasti" with "Periksa Akses" (FS01, FS12).
+- Incoming detail, temporary failed reload during an uncertain decision, a plan change, or a
+  saved refresh: the page keeps the last loaded detail, with the load error and "Coba lagi". A
+  change of the account ends that state.

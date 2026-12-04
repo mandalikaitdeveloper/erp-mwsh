@@ -22,3 +22,5 @@ None yet. Follow-up for the next lessons fold: add the line to `.agents/skills/f
 ## Evidence
 
 Review `docs/reviews/2026-12-04-qc-sampling-standard-plan-r1.md` findings F4, F5, F6, F9, F10, F11, F12, F15, F20. The fix is `docs/plans/2026-12-04-qc-sampling-standard.md` → Verification cases, Coverage.
+
+2026-12-04, PLAN review r2: findings F11, F12, F14, F16, F21, and F22. A named case can still pass on a wrong build. Give each bound its own invalid row and a valid control at the bound. Compare the stored rows before and after each refusal. Add a positive control to each access refusal. Assert the rendered value of each AC variant, not only the first one.

@@ -22,3 +22,5 @@ None yet. Follow-up for the next lessons fold: add the line to `.agents/skills/f
 ## Evidence
 
 Review `docs/reviews/2026-12-04-qc-sampling-standard-plan-r1.md` finding F1. The fix is plan note N10 and cases T24.17–T24.19.
+
+2026-12-04, PLAN review r2: findings F2 and F23. The outcome layer releases the slot on success and on acknowledge. A recovery state after them needs its own owner on the page. Name the slot owner of every write of the plan, and test "Periksa Data" when the data changed.
