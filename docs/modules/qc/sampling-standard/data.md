@@ -144,30 +144,37 @@ The IQC schema was a reference (`iqc-mandalika/docs/modules/sampling/data.md`).
 - Matrix guard: triggers on `qc_sampling_ranges` and `qc_sampling_cells` refuse every insert,
   update, and delete under a published standard. They also refuse a change of `standard_id` or
   `range_id`, so a row never moves to another parent.
+- An insert or an update needs a parent standard that the trigger can see, can lock, and reads
+  as `DRAFT`. Without such a row the trigger refuses the statement. So a row cannot enter under
+  a standard that another transaction creates and publishes at that moment.
+- A delete without a visible parent passes. That case is the cascade of a draft delete in the
+  same transaction.
 - Lock protocol (D14): a matrix trigger locks its parent standard row with `FOR SHARE NOWAIT`,
-  then reads the status. PostgreSQL locks the child row before the trigger runs. So the trigger
-  never waits for the parent: a lock conflict fails the statement at once (SQLSTATE 55P03), and
-  no deadlock with a holder of the parent row can form.
-- The service never meets that failure: it holds the parent row lock before its first matrix
-  statement. A direct writer that meets it sends its statement again.
-- A matrix trigger that finds no parent row allows the statement. That case is the cascade of a
-  draft delete in the same transaction. The FK refuses every other row without a parent.
+  then reads the status. PostgreSQL locks the child row before a row trigger runs. So the trigger
+  does not wait for a row lock on the parent: that conflict fails the statement at once (SQLSTATE
+  55P03), and no row-lock deadlock with a holder of the parent row forms.
+- `NOWAIT` covers row locks only. The statement can still wait for a table lock, for example a
+  `TRUNCATE` or a schema change.
+- The order "standard row, then ranges, then cells" is the order of the service. The service
+  holds the parent row lock before its first matrix statement, so it never meets the 55P03
+  failure. A direct writer locks its child row first; when it meets the failure, it sends again.
 - Isolation (D14): the insert, published, publish, and matrix guards refuse a transaction whose
-  isolation level is not `read committed`. At that level each guard query reads the rows that
-  are committed when it runs, also after a lock wait. A `REPEATABLE READ` snapshot would hide a
-  committed matrix change from the publish guard.
-- Publication holds the row lock of its `UPDATE`, then the publish guard reads the committed
+  isolation level is not `read committed`. The guard functions are `VOLATILE`. At that level each
+  of their queries takes a new snapshot, also after a lock wait. A `REPEATABLE READ` snapshot
+  would hide a committed matrix change from the publish guard.
+- Publication holds the row lock of the standard, then the publish guard reads the committed
   matrix. A matrix write that starts during a publication fails on the lock or on `PUBLISHED`. A
   publication that starts during a matrix write waits for it, then checks the committed rows.
-  The order is always the standard row, then its ranges, then its cells.
 - The service checks the same rules first, to give the cause in the answer (`flow.md`). The
   triggers are the guard for every other writer.
 - Frozen plan: a trigger on `qc_decision_sampling_plans` refuses every update and delete (BR12).
 - Append-only events: a trigger on `qc_sampling_standard_events` refuses every update and delete
   (S17). So the history and the answer of a replay cannot change after the write.
 - Event states: `CREATED` stores `after_state`. `UPDATED` and `PUBLISHED` store both states.
-  `DELETED` stores `before_state`. The service reads `before_state` under the row lock of the
-  write, in the same transaction.
+  `DELETED` stores `before_state`.
+- Order of a save, a publish, and a delete: lock the draft row `FOR UPDATE`; check the status
+  and `expected_version`; read `before_state` with the whole matrix; change the rows; insert the
+  event. So `before_state` never holds a changed header or an empty matrix.
 - The plan rows of decisions keep the standard and the decision alive: both FKs are `Restrict`.
 - The migration inserts no standard. The built-in template (BR15) is a constant in
   `apps/api/src/modules/application/qc/internal/`.
@@ -177,6 +184,8 @@ The IQC schema was a reference (`iqc-mandalika/docs/modules/sampling/data.md`).
 - The seed works in one `READ COMMITTED` transaction. It first locks `qc_sampling_standards` in
   `SHARE ROW EXCLUSIVE` mode: a create, a save, a publish, and a second seed wait; reads and plan
   inserts do not. Then it follows the table below.
+- "Buat Versi Baru" takes the same table lock before it reads the source of its copy
+  (`flow.md`). So a create and the seed, or a create and a publication, run one after the other.
 - The seed uses the database transition, not the API: insert the draft, insert the matrix, then
   set `PUBLISHED`. The insert, matrix, and publish guards apply. The service rule "effective date
   today or later" (`flow.md`) does not: the date 2026-07-13 is historical on purpose, because
@@ -188,15 +197,16 @@ The IQC schema was a reference (`iqc-mandalika/docs/modules/sampling/data.md`).
 | One draft, no published version | No change. The draft stays; Kepala QC publishes it |
 | A published version, with or without a draft | No change |
 | Two seeds in parallel | The second waits for the table lock, then finds version 1. One version 1 exists |
+| "Buat Versi Baru" first, then the seed | The seed finds the draft: no change |
+| The seed first, then "Buat Versi Baru" | The create waits, then copies version 1 |
 
-- A "Buat Versi Baru" that waited for the seed can hold the template instead of a copy of
-  version 1. Kepala QC deletes that draft and creates it again. This happens only where the
-  development seed runs.
 - Row triggers do not fire on `TRUNCATE`. Two resets truncate the five tables in one statement,
   before they delete `qc_decisions`: the global test reset (`apps/api/src/test/setup.ts:22`) and
   `cleanupQcRows` (`apps/api/src/test/qc/qc.fixture.ts:9`), which already removes every QC row.
 - A scoped cleanup never truncates. `cleanupTracking` removes only the rows of its own POs
-  (`apps/api/src/test/purchase/tracking/tracking.fixture.ts:42-75`). Precondition: a Tracking
-  test publishes no sampling standard, so its decisions store no plan. The `Restrict` FK of the
-  plan fails that cleanup when a test breaks the precondition.
+  (`apps/api/src/test/purchase/tracking/tracking.fixture.ts:42-75`). Precondition: no decision
+  of a Tracking scenario holds a plan row. The reset removes every standard before each test
+  file (`apps/api/src/test/preload.ts:39-44`), and no Tracking test creates one. So no version
+  is active when such a scenario decides a lot. The `Restrict` FK of the plan fails the cleanup
+  when a test breaks the precondition.
 - A test builds the version it needs from the template constant, through the publish transition.

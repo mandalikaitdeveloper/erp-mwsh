@@ -43,7 +43,10 @@ The list row and the detail share the version fields. Both carry:
   email of the actor at the write. The Incoming response shows the same label
   (`packages/shared/src/qc/incoming/incoming.schema.ts:227`, written at
   `apps/api/src/modules/application/qc/incoming/incoming.service.ts:1521`). Every reader with
-  `qc:incoming:read` sees it. It is the only personal data of this module.
+  `qc:incoming:read` sees it. It is the one identity field of this module.
+- "Catatan" (`notes`) is free text. The module cannot keep personal data out of it. Its value
+  shows to every reader with `qc:incoming:read`, and the event rows keep it without an end date
+  (`data.md`). The form says so under the field (`ui.md`).
 
 The detail adds the ranges. Each cell carries `sample_size`, `ac`, and `re` (the server sends
 Re = Ac + 1). A write answer is the detail plus `replayed`.
@@ -76,7 +79,7 @@ The lot field `sampling_plan` is a discriminated union on its state (G12):
 | State | Carries | Rule |
 |---|---|---|
 | applicable | the version (slug, number, document code, revision), `level`, the range, `lot_qty`, the provisional mark, the cell values `cell_sample_size` and `cell_ac`, the result `sample_size`, `ac`, `re`, `full_inspection` (empty, `LIMIT`, or `LOT_NOT_ABOVE_SAMPLE`), and `plan_key` | BR8–BR12 |
-| not applicable | one reason: `UNIT_NOT_PCS`, `QTY_NOT_WHOLE`, `QTY_ABOVE_LIMIT`, or `NO_ACTIVE_STANDARD`; and `plan_key` | BR7, BR12, BR13 |
+| not applicable | one reason: `UNIT_NOT_PCS`, `QTY_NOT_WHOLE`, `QTY_ABOVE_LIMIT`, or `NO_ACTIVE_STANDARD`. With `UNIT_NOT_PCS`: `unit`, the effective unit text that the reason shows (empty for a lot without a unit). And `plan_key` | BR7, BR12, BR13 |
 
 - `lot_qty` is a JSON whole number from 1 to 999,999,999,999. It is below 2^53, so a JSON number
   holds it exactly. The stored column is a decimal with two places (`data.md`).
@@ -107,7 +110,11 @@ fields.
 - Tuple of an applicable plan: the state, the version slug, the level, the range, the lot
   quantity, and the provisional mark. Then the cell values, the result values, and
   `full_inspection`.
-- Tuple of the other state: the state and the reason.
+- Tuple of the other state: the state, the reason, and `unit` (an empty value for the three
+  other reasons).
+- Wire form: 64 hexadecimal characters in lower case, for `plan_key` and for
+  `sampling_plan_key`. A `sampling_plan_key` in another form answers 422. A key in the right
+  form that differs from the server key answers 409.
 - The decision dialog sends the key of the plan it showed as `sampling_plan_key` of that lot.
 - The decision write computes the plan of each locked lot and its key. An item whose key differs
   answers 409 `SAMPLING_PLAN_CHANGED`. Nothing is stored for any item of the request.
@@ -124,9 +131,9 @@ fields.
 | 409 | `STALE_VERSION` | `expected_version` differs from the stored row version, on edit, publish, and delete (D12, AB7, AB11) | planned |
 | 409 | `IDEMPOTENCY_CONFLICT` | An `idempotency_key` sent again with another body, another slug, or another delete query (S11, AB8) | planned |
 | 409 | `SAMPLING_PLAN_CHANGED` | A decision item whose `sampling_plan_key` is not the key of the plan that the server computes on the locked lot (BR12, AB13) | planned |
-| 404 | `NOT_FOUND` | Unknown slug, also a draft that is deleted | planned |
+| 404 | `SAMPLING_STANDARD_NOT_FOUND` | Unknown slug on a sampling standard endpoint, also a draft that is deleted. The code is apart from the generic `NOT_FOUND` of a path without a route (`apps/api/src/app.ts:152-165`), so a resend can trust it (`flow.md` → Idempotency) | planned |
 | 413 | `PAYLOAD_TOO_LARGE` | A body above 64 KiB (AB9) | planned |
-| 422 | `VALIDATION_ERROR` | A field, a range, or a cell outside its bound (AC9, AC36, AB6). A decision request with a field that the strict schema does not have (AC20, AB5) | planned |
+| 422 | `VALIDATION_ERROR` | A field, a range, or a cell outside its bound (AC9, AC36, AB6). A decision request with a field that the strict schema does not have (AC20, AB5), or with a `sampling_plan_key` in a wrong form (AB13) | planned |
 | 422 | `SAMPLING_STANDARD_INCOMPLETE` | Publish with an empty document code or revision, a gap, an overlap, or a closed last range (BR5). `details` names the first cause | planned |
 | 422 | `SAMPLING_STANDARD_EFFECTIVE_DATE_PAST` | Publish with `effective_from` before today in Asia/Jakarta | planned |
 

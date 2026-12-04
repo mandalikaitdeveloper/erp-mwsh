@@ -13,7 +13,7 @@ The author wrote the seed for an empty database only. The other start states and
 
 ## Rule
 
-Define a seed for each start state: empty, partial, complete, and two runs in parallel.
+Define a seed for each start state: empty, partial, complete, a parallel seed, and a parallel user write.
 
 ## Guard
 
@@ -21,4 +21,4 @@ None yet. Follow-up for the next lessons fold: add the line to `.agents/skills/b
 
 ## Evidence
 
-Review `docs/reviews/2026-12-04-qc-sampling-standard-design-r2.md` finding F20. The fix is the seed table of `docs/modules/qc/sampling-standard/data.md` → Data rules.
+Review `docs/reviews/2026-12-04-qc-sampling-standard-design-r2.md` finding F20. The fix is the seed table of `docs/modules/qc/sampling-standard/data.md` → Data rules. Round 3 (F20) found the residue: a create read its copy source before the seed committed. The create now takes the table lock of the seed.

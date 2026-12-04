@@ -21,4 +21,4 @@ None yet. Follow-up for the next lessons fold: add the line to `.agents/skills/f
 
 ## Evidence
 
-Review `docs/reviews/2026-12-04-qc-sampling-standard-design-r2.md` finding F4, and the user answer of 2026-12-04 (refuse when the plan of a lot differs). The fix is the plan key in `docs/modules/qc/sampling-standard/api.md` and the confirmed plans in `ui.md`.
+Review `docs/reviews/2026-12-04-qc-sampling-standard-design-r2.md` finding F4, and the user answer of 2026-12-04 (refuse when the plan of a lot differs). The fix is the plan key in `docs/modules/qc/sampling-standard/api.md` and the confirmed plans in `ui.md`. Round 3 (F4, F31) found the residue. The key did not hold the unit text that the line shows (L267). The list of lots was not part of the confirmed state.

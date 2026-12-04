@@ -60,7 +60,7 @@ Entry per role:
 | Unsaved changes | "Batal" on a changed draft asks "Buang perubahan?" ("Buang", "Batal"). In-app navigation asks "Tinggalkan halaman tanpa menyimpan?" ("Tinggalkan", "Batal") | DS-O05 |
 | Rencana Sampling in Incoming | New column "Rencana Sampling" in the lot table of each item, between "Selisih" and "Pekerjaan lot", and one line per lot in the "Keputusan Kualitas" dialog (user 2026-12-04). The steps open in a popover from the text button "Langkah Hitung". No new page message: a lot without a plan shows its reason as text in the cell | DS-F01, M01, B03 |
 | Keputusan Kualitas dialog (touched) | The dialog adopts DS-M07 and FS12, as `docs/DESIGN.md` → Known Deviations requires for a touched write dialog. The page slot keeps the key, the payload, and the attempt while the outcome is uncertain, also after a close and a new open. A 409 `SAMPLING_PLAN_CHANGED` is a confirmed failure. The "Hitung Kuantitas" dialog is not touched and stays in the backlog | DS-M07, FS10, FS12 |
-| Keputusan Kualitas, confirmed plan | The dialog binds the submit to the plan that the operator saw (user 2026-12-04, review r2). At its open it keeps the plan of each lot with its `plan_key`: the confirmed plans. Its lines show the confirmed plans, not the live detail. The dialog shows a warning `Alert` with the action "Tampilkan Rencana Terbaru" in two cases: a reload of the detail gives another `plan_key` for a lot of the dialog, or the API answers 409 `SAMPLING_PLAN_CHANGED`. "Simpan" sends nothing while that `Alert` shows; it moves the focus to the `Alert`. The action replaces the confirmed plans with the plans of the detail, marks each changed line "Rencana berubah", and removes the `Alert`. The typed quantities stay | DS-M01, M02, B03, W03 |
+| Keputusan Kualitas, confirmed plan | The dialog binds the submit to the plan that the operator saw (user 2026-12-04, review r2). At its open it keeps the list of its lots and the plan of each lot with its `plan_key`: the confirmed plans. Its rows and lines show the confirmed plans, not the live detail. The dialog shows a warning `Alert` with the action "Tampilkan Rencana Terbaru" in four cases. One: a reload of the detail gives another `plan_key` for a lot of the dialog. Two: a lot of the dialog has no HOLD after the reload. Three: the reload gives a lot that the dialog does not hold. Four: the API answers 409 `SAMPLING_PLAN_CHANGED`. "Simpan" sends nothing while that `Alert` shows; it moves the focus to the `Alert`. The action works only on a detail that loaded after the change. It replaces the list of lots and the confirmed plans with those of the detail, marks each changed line "Rencana berubah", and removes the `Alert`. A lot without HOLD leaves the list; a new lot enters it unchecked. The typed quantities of the other lots stay. An uncertain attempt keeps its first payload until its outcome is known | DS-M01, M02, B03, W03 |
 
 ## Elements
 
@@ -105,7 +105,7 @@ The last wireframe row shows in edit mode only.
 | Info Umum | `effective_from`, `default_level`, `aql`, `full_inspection_limit`, `document_code`, `revision`, `basis`, `notes`. Display mode adds "Dibuat oleh", "Diterbitkan oleh" with their times | – | read | AC1 |
 | Matriks AQL (display) | per range: `lot_min`, `lot_max` ("dan seterusnya" when empty). Per level cell: `sample_size`, `ac`, and `re` | – | read | AC1 |
 | Ubah | draft only | → edit mode | `qc:sampling-standard:manage` | AC5, AC23 |
-| Info Umum (edit) | the eight inputs. "Level Inspeksi" is a select of the seven levels. "Tanggal Berlaku" has today as its minimum date | – | manage | AC5 |
+| Info Umum (edit) | the eight inputs. "Level Inspeksi" is a select of the seven levels. "Tanggal Berlaku" has today as its minimum date. "Catatan" has the hint "Catatan terlihat oleh semua pembaca dan tersimpan permanen. Jangan isi data pribadi." | – | manage | AC5 |
 | Matriks AQL (edit) | first row "Dari" input. Per row "Sampai" input. Per cell inputs "n" and "Ac", and the preview "Re" | – | manage | AC5, AC9, AC36 |
 | Aksi baris → Pecah Rentang | splits the row: the row keeps its cells and gets an empty "Sampai". The new row below takes the old "Sampai" and a copy of the cells | – (form state) | manage | AC5 |
 | Aksi baris → Keluarkan Rentang | removes the row. The row below starts where the removed row started. Without a row below, the row above becomes the open row | – (form state) | manage | AC5, AC30 |
@@ -130,11 +130,11 @@ Keputusan Kualitas dialog: HOLD 150 Pcs · Sampel 32 pcs · Ac 3 / Re 4
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Rencana Sampling cell, lot with HOLD | plan of the lot from the active version: `sample_size`, `ac`, `re`, the mark "(100%)" when `full_inspection` is set, the provisional mark "Sementara". The cell always shows the live detail | read → `GET /api/app/qc/incoming/:slug` (existing, additive) | `qc:incoming:read` + PO category grant | AC10–AC17, AC25, AC31, AC36 |
-| Rencana Sampling cell, no plan | "Tidak berlaku" and the one reason that the API sends: "Satuan <uom>" ("Satuan kosong" for an empty unit), "Qty lot PCS bukan bilangan bulat", "Qty lot di luar batas hitung", or "Standar sampling belum berlaku" | same read | same | AC12, AC21, AC22, AC25, AC32 |
+| Rencana Sampling cell, no plan | "Tidak berlaku" and the one reason that the API sends: "Satuan <unit>" from `unit` of the plan ("Satuan kosong" for an empty unit), "Qty lot PCS bukan bilangan bulat", "Qty lot di luar batas hitung", or "Standar sampling belum berlaku" | same read | same | AC12, AC21, AC22, AC25, AC32 |
 | Rencana Sampling cell, lot without HOLD | the plan stored with the latest decision that is not corrected, and "Versi <n>". "—" when the lot has no such plan (also a lot counted as 0) | same read | same | AC19, AC32 |
 | Langkah Hitung (text button, popover) | lot quantity and its source ("Hasil hitung" or "Terima fisik, sementara"), version label with `document_code` and `revision`, `level`, the range, the cell values `cell_sample_size` and `cell_ac`, the result `sample_size`, `ac`, `re`, and the sentence "Terima bila cacat paling banyak <Ac>. Tolak bila cacat <Re> atau lebih." A full inspection adds its cause from `full_inspection`: "Inspeksi penuh: lot tidak melebihi batas inspeksi penuh." or "Inspeksi penuh: lot tidak lebih besar dari n sel." When `ac` is below `cell_ac`: "Ac dibatasi di bawah jumlah sampel." | "Lihat Standar" → `/qc/sampling-standard/$slug` | same | AC17, AC18, AC36 |
-| Keputusan Kualitas dialog, line per lot | "HOLD <qty> · Sampel <n> pcs · Ac <Ac> / Re <Re>". Without a plan: "Rencana sampling tidak berlaku: <reason>". The lines show the confirmed plans. A line whose plan changed at the last "Tampilkan Rencana Terbaru" adds "Rencana berubah". The submit sends, per decided lot, `sampling_plan_key` from `plan_key` of its confirmed plan | submit → `POST /api/app/qc/incoming/:slug/decisions` (existing request, one new optional field per item) | `qc:incoming:decide` + PO category grant | AC19, AC20, AC21, AC22, AC34, AC35, AC37 |
-| Tampilkan Rencana Terbaru (action of the dialog `Alert`) | the plans of the loaded detail and their `plan_key` values | – (dialog state; the detail read is the existing one) | `qc:incoming:decide` + PO category grant | AC35, AC37 |
+| Keputusan Kualitas dialog, line per lot | "HOLD <qty> · Sampel <n> pcs · Ac <Ac> / Re <Re>". Without a plan: "Rencana sampling tidak berlaku: <reason>"; the unit reason reads "Satuan <unit>" from `unit` of the plan. The lines show the confirmed plans. A line whose plan changed at the last "Tampilkan Rencana Terbaru" adds "Rencana berubah". The submit sends, per decided lot, `sampling_plan_key` from `plan_key` of its confirmed plan | submit → `POST /api/app/qc/incoming/:slug/decisions` (existing request, one new optional field per item) | `qc:incoming:decide` + PO category grant | AC19, AC20, AC21, AC22, AC34, AC35, AC37, AC38, AC39 |
+| Tampilkan Rencana Terbaru (action of the dialog `Alert`) | the lots with HOLD of the loaded detail, their plans, and their `plan_key` values | – (dialog state; the detail read is the existing one) | `qc:incoming:decide` + PO category grant | AC35, AC37, AC38, AC39 |
 | Riwayat tab, decision line | adds "· Sampel <n> pcs · Ac <Ac> / Re <Re> · Versi <n>" when the decision has a stored plan | same read | `qc:incoming:read` | AC19 |
 
 ## Permission matrix
@@ -175,7 +175,7 @@ Roles come from `README.md` → Actors and permissions. A system position passes
 | Draft edit | `document_code`, `revision`, `basis`, `aql`, `default_level`, `full_inspection_limit`, `effective_from`, `notes`, `ranges[]` (`lot_min`, `lot_max`, `cells[]` with `level`, `sample_size`, `ac`), `expected_version` (hidden, from `version` of the detail), `idempotency_key` | 422 → the field or the cell. 409 stale version → page `Alert`. 409 published → the page reloads as a published version. 413 → page `Alert` | planned |
 | Terbitkan | no visible field. Hidden: `expected_version` from `version` of the detail, `idempotency_key` | 422 → page `Alert` with the first cause. 409 stale version → page `Alert`. 409 published → the page reloads as a published version | planned |
 | Hapus Draft | no visible field. Hidden: `expected_version` from `version` of the detail, `idempotency_key` | 409 stale version → page `Alert`, the draft stays. 409 published → the page reloads as a published version | planned |
-| Keputusan Kualitas (existing, delta) | one new hidden field per decided lot: `sampling_plan_key` | 409 `SAMPLING_PLAN_CHANGED` → dialog `Alert` with "Tampilkan Rencana Terbaru", the detail reloads | planned |
+| Keputusan Kualitas (existing, delta) | one new hidden field per decided lot: `sampling_plan_key` | 409 `SAMPLING_PLAN_CHANGED` → dialog `Alert` with "Tampilkan Rencana Terbaru", the detail reloads. 422 on the hidden field → dialog `Alert` "Keputusan tidak dapat disimpan. Muat ulang halaman, lalu coba lagi." | planned |
 
 ## States
 
@@ -213,13 +213,13 @@ Roles come from `README.md` → Actors and permissions. A system position passes
 - Phone: the matrix scrolls inside its container with the range column fixed. The page itself
   never scrolls sideways (DS-L05).
 - Incoming detail: the plan cell has no loading state of its own; it loads with the detail.
-- "Keputusan Kualitas", plan changed: warning `Alert` in the dialog, "Rencana sampling berubah
-  sejak dialog dibuka. Periksa rencana terbaru sebelum menyimpan." with the action "Tampilkan
-  Rencana Terbaru". It shows after a 409 `SAMPLING_PLAN_CHANGED`, and when a reload of the detail
-  gives another `plan_key` for a lot of the dialog. Until the operator uses the action, the lines
-  keep the confirmed plans and "Simpan" sends nothing. After it, the lines show the new plans,
-  each changed line shows "Rencana berubah", and the typed quantities stay. The next submit is a
-  new request with a new key.
+- "Keputusan Kualitas", lots or plans changed: warning `Alert` in the dialog, "Lot atau rencana
+  sampling berubah sejak dialog dibuka. Periksa data terbaru sebelum menyimpan." with the action
+  "Tampilkan Rencana Terbaru". It shows in the four cases of the Screen design decisions row
+  "Keputusan Kualitas, confirmed plan". Until the operator uses the action, the rows keep the
+  confirmed lots and plans, and "Simpan" sends nothing. After it, the dialog shows the lots and
+  plans of the loaded detail, each changed line shows "Rencana berubah", and the typed quantities
+  of the lots that stay are kept. The next submit is a new request with a new key.
 - "Keputusan Kualitas", detail reload that fails after a 409 `SAMPLING_PLAN_CHANGED`: the `Alert`
   keeps its text and its action reads "Muat Ulang". The submit stays blocked.
 - "Keputusan Kualitas", lost answer: the dialog stays open and read-only with the DS-M07 `Alert`

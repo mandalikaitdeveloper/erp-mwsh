@@ -23,7 +23,7 @@ its sampling plan: the units to inspect (n unit) and the limits Ac and Re.
 - Who has it: Kepala QC (owns the standard) and QC staff (inspect and decide lots).
 - Outcome: Kepala QC publishes a new version of the standard in the ERP. Every `PCS` lot shows
   its plan with the calculation steps. Every new decision keeps the plan that applied.
-- Success signal: a new version takes effect without a deploy; AC1–AC37 pass.
+- Success signal: a new version takes effect without a deploy; AC1–AC39 pass.
 - Direction (user 2026-12-04): the ERP replaces the IQC application. This change is the first
   step. It does not change the IQC repository.
 - Non-goals of this change: box sampling (box count, box numbers, units per box); inspection
@@ -205,7 +205,10 @@ All examples use version 1 (BR15) unless they say otherwise.
 | AC36 | BR5, BR10 | Given a draft, when Kepala QC saves a cell with n 3 and Ac 3, then the cell shows an error and nothing is saved. Given an active version with full-inspection limit 3 whose cell 2–8 × Level III has n 5, Ac 2, then a counted lot of 2 shows 2 pcs (100 %), Ac 1 / Re 2, and a lot of 1 shows 1 pcs (100 %), Ac 0 / Re 1. Both conditions of BR10 hold for each lot, and the steps show the one cause "lot tidak melebihi batas inspeksi penuh" | `/qc/sampling-standard/$slug`, `/qc/incoming/$slug` | shared schema test + calculation test + FE UI test |
 | AC37 | BR7, BR12, BR13 | Given a counted lot of 150 whose Incoming item has no unit snapshot and whose RM unit is `PCS`, open in "Keputusan Kualitas" with the plan 32 pcs, Ac 3 / Re 4, and the name of that unit changes to `ROLL`, when the operator submits, then the API refuses with "Rencana sampling berubah" and stores nothing. After "Tampilkan Rencana Terbaru" the line shows "Rencana sampling tidak berlaku: Satuan ROLL", and the next submit stores the decision without a plan | `/qc/incoming/$slug` | API test + FE UI test |
 
-QA scope: report needed: black box AC1–AC37, white box BR1–BR16.
+| AC38 | BR7, BR12, BR13 | Given a counted lot whose Incoming item has no unit snapshot and whose RM unit is `ROLL`, open in "Keputusan Kualitas" with the line "Rencana sampling tidak berlaku: Satuan ROLL", and the name of that unit changes to `ML`, when the operator submits, then the API refuses with "Rencana sampling berubah" and stores nothing. After "Tampilkan Rencana Terbaru" the line shows "Satuan ML", and the next submit stores the decision without a plan. The same holds for a lot whose unit was empty ("Satuan kosong") and becomes `ROLL` | `/qc/incoming/$slug` | API test + FE UI test |
+| AC39 | BR12 | Given two counted `PCS` lots A and B, both checked in "Keputusan Kualitas", and another session decides the whole HOLD of B, when the detail reloads, then the dialog still shows both lots with the warning, and "Simpan" sends no request. After "Tampilkan Rencana Terbaru" the dialog shows lot A only, with its typed quantities, and the next submit decides A | `/qc/incoming/$slug` | FE UI test |
+
+QA scope: report needed: black box AC1–AC39, white box BR1–BR16.
 
 ## Abuse cases
 
@@ -218,12 +221,12 @@ QA scope: report needed: black box AC1–AC37, white box BR1–BR16.
 | AB5 | Tampered plan | A client sends n unit, Ac, or Re with a decision | 422; no decision, no stock posting, no plan. A valid request stores the server calculation (AC19) | BR12, S10, H02 | API test | planned |
 | AB6 | Costly matrix | A draft with thousands of ranges, or a lot quantity above the safe range | Refused by a fixed cap; the lot shows no plan | C01 | API test | planned |
 | AB7 | Stale edit | Two sessions edit the draft; the second saves old data | 409 `STALE_VERSION` | D12 | API test | planned |
-| AB8 | Lost answer resend | The answer of a standard write is lost; another session changes, publishes, or deletes the draft; the client sends again. Or two sends of one key run in parallel. Or one key comes with another body or another slug | The resend returns the first result and has no second effect. Parallel sends: one effect, and each answer is the first result. Another body or slug: 409 `IDEMPOTENCY_CONFLICT`. A state refusal comes only after the key check | S11, T08, DS-M07 | API test (held lock) | planned |
+| AB8 | Lost answer resend | The answer of a standard write is lost; another session changes, publishes, or deletes the draft; the client sends again. Or two sends of one key run in parallel. Or one key comes with another body or another slug. Or one key comes in upper case and in lower case. Or the resend reaches a server without the route | The resend returns the first result and has no second effect. Parallel sends: one effect, and each answer is the first result. Another body or slug: 409 `IDEMPOTENCY_CONFLICT`. The two letter cases are one key. A state refusal comes only after the key check. The generic 404 `NOT_FOUND` keeps the outcome uncertain | S11, T08, DS-M07 | API test (held lock) | planned |
 | AB9 | Oversized body | A body above 64 KiB, a range with eight cells or one level twice, or a text above its maximum | 413 or 422; nothing saved | S06, S22 | API test + shared schema test | planned |
-| AB10 | Guard bypass | A direct database write: an insert with `PUBLISHED`; an update to `PUBLISHED` with a gap, a missing cell, or 51 ranges; a cell change while a save, a delete, or a publication holds the row lock; a publish from a `REPEATABLE READ` transaction after another session deleted a cell | The database refuses each. The cell change fails at once and no deadlock forms. A publish with 50 ranges passes | BR2, BR5, C01, D13, D14 | API test (database, held lock, two connections) | planned |
+| AB10 | Guard bypass | A direct database write: an insert with `PUBLISHED`; an update to `PUBLISHED` with a gap, a missing cell, or 51 ranges; a cell change while a save, a delete, or a publication holds the row lock; a publish from a `REPEATABLE READ` transaction after another session deleted a cell; an insert of a range under a standard that another transaction creates and publishes | The database refuses each. A draft delete still removes its matrix by the cascade. The cell change fails at once and no deadlock forms. A publish with 50 ranges passes | BR2, BR5, C01, D13, D14 | API test (database, held lock, two connections) | planned |
 | AB11 | Delete races save | Session A confirms "Hapus Draft" on row version 4; session B saves version 5 first | 409 `STALE_VERSION`; the draft of B stays | D12 | API test | planned |
 | AB12 | Changed stored plan | A direct update or delete of a stored plan row, or a delete of its decision | The database refuses it | BR12, S13 | API test (database) | planned |
-| AB13 | Stale plan | A client sends a decision item with a plan key that is not the key of the plan on the locked lot: another version is active, the unit changed, or the key is invented | 409 `SAMPLING_PLAN_CHANGED`; nothing stored for any item | BR12, S10 | API test | planned |
+| AB13 | Stale plan | A client sends a decision item with a plan key that is not the key of the plan on the locked lot: another version is active, the unit changed, or the key is invented. Or the key is not 64 hexadecimal characters | 409 `SAMPLING_PLAN_CHANGED`; nothing stored for any item. A wrong form: 422 | BR12, S10 | API test | planned |
 | AB14 | Changed history | A direct update or delete of a row of `qc_sampling_standard_events` | The database refuses it. A later replay returns the same first result | S11, S17 | API test (database) | planned |
 | AB15 | Decision key reuse | One idempotency key of a decision comes again with another plan key, or once with the field and once without it. Or a retry without the field, started before the deploy, comes after it | 409 `IDEMPOTENCY_CONFLICT`. The old retry is a replay of its first result | S11, T08, H06 | API test | planned |
 
@@ -252,11 +255,11 @@ revision stay empty.
 | D11 | Draft: hard delete. Published version and stored plan: never deleted | BR2, BR4, BR12 |
 | D12 | Draft save, publish, and delete each match `status` and `expected_version`, in one conditional write or under the row lock. Stale → 409 `STALE_VERSION` | AB7, AB11 |
 | D13 | Partial unique index for the one draft; unique `version_number`; CHECK rules on rows (Ac below n unit); insert guard, publish guard with the range policy and the limit of 50 ranges, matrix guard, and frozen plan guard (`data.md` → Data rules) | BR2, BR3, BR5, BR12, AB1, AB3, AB10, AB12 |
-| D14 | Each standard write takes its key lock, then the standard row lock. Publish checks BR5 and the date under that lock. A matrix trigger locks the parent `FOR SHARE NOWAIT` before it reads its status. The guards refuse an isolation level that is not `read committed`. The seed takes a table lock | AB2, AB8, AB10 |
+| D14 | Each standard write takes its key lock, then the standard row lock. Publish checks BR5 and the date under that lock. A matrix trigger locks the parent `FOR SHARE NOWAIT` before it reads its status; an insert or an update needs a visible `DRAFT` parent. The guards refuse an isolation level that is not `read committed`. The seed and the create take one table lock | AB2, AB8, AB10 |
 | D10, FD04 | Paged list, take ≤ 100, fixed order, no dynamic sort | user 2026-12-04 |
 | S05 | The standard has no row scope. The plan of a lot keeps the PO category grant of the Incoming detail | AB4 |
 | S10 | The server computes and stores the plan. A decision item carries only the key of the plan that the operator saw; the server compares it with its own plan on the locked lot and never stores from it | BR12, AB5, AB13 |
-| S11 | Applied to the four standard writes: an `idempotency_key`; a lock on scope and key before the replay read and every state guard; a request hash of slug, body, and delete query; scope and key unique in `qc_sampling_standard_events`; the first result stored in the transaction of the write (`flow.md` → Idempotency). The decision hash gets the plan key only when the item has it | AB8, AB15, DS-M07 |
+| S11 | Applied to the four standard writes: an `idempotency_key`; a lock on scope and the lower-case key before the replay read and every state guard; a request hash of slug, body without the key, and delete query; a domain 404 code for a missing standard; scope and key unique in `qc_sampling_standard_events`; the first result stored in the transaction of the write (`flow.md` → Idempotency). The decision hash gets the plan key only when the item has it | AB8, AB15, DS-M07 |
 | S14 | One dedicated key, `qc:sampling-standard:manage`, for the four writes; it is apart from the Incoming keys (user 2026-12-04). No second approver (user 2026-12-04). The event rows are the history of the standard: each holds the state before and after its write. No reason field: the user asked for none, and "Catatan" of the version holds the note of a change `[Guessing]` | BR14, AB14 |
 | S17 | `qc_sampling_standard_events` is append-only: a trigger refuses every update and delete. No endpoint writes it apart from the four writes | AB14 |
 | S03 | The request log keeps no body of a sampling standard request (`api.md` → Request bounds). The actor label is the account email, as in Incoming | `api.md` |
@@ -274,16 +277,16 @@ revision stay empty.
 | C1 | Problem and outcome | Clear | user request and answers 2026-12-04; Problem and impact |
 | C2 | Actors, permissions, scope | Clear | user 2026-12-04 (Kepala QC alone); key name and level are an ASSUMPTION |
 | C3 | Scope and non-goals | Clear | user 2026-12-04 (rounds 1–4) |
-| C4 | Rules and examples | Clear | BR1–BR16, AC1–AC37 |
+| C4 | Rules and examples | Clear | BR1–BR16, AC1–AC39 |
 | C5 | Data, lifecycle, delete strategy | Clear | BR2, BR4: published never deleted; a draft is hard-deleted (user 2026-12-04) |
 | C6 | States and transitions | Clear | BR2, BR3: `DRAFT → PUBLISHED`; a draft can be deleted |
 | C7 | UX flow and list mode | Clear | paged list (user 2026-12-04); screens named in Scope; layout in `ui.md` |
-| C8 | Edge, failure, and abuse cases | Clear | AC15–AC17, AC21, AC22, AC29–AC37; AB1–AB15 |
+| C8 | Edge, failure, and abuse cases | Clear | AC15–AC17, AC21, AC22, AC29–AC39; AB1–AB15 |
 | C9 | Integrations and background work | N/A | the calculation is synchronous and bounded; no job, no external call |
-| C10 | Non-functional, privacy, compliance | Clear | activity log on every write (S02); the only personal data is the account email of the actor, shown to readers of Incoming as today; no request body in the log; 105 cells per version |
+| C10 | Non-functional, privacy, compliance | Clear | activity log on every write (S02); the identity field is the account email of the actor, shown to readers of Incoming as today; "Catatan" is free text that every reader sees and the events keep, so the form warns against personal data; no request body in the log; 105 cells in the template, at most 350 cells in a published version (50 ranges × 7 levels) |
 | C11 | Impact on modules and the contract | Clear | Incoming detail response and decision write (additive, H06); `rbac` key |
 | C12 | Terminology | Partial | new terms are an ASSUMPTION row; the user accepted the open item at the Ready stop; a plan task adds them to `docs/product-context.md` (L366) |
-| C13 | Completion signal | Clear | AC1–AC37 |
+| C13 | Completion signal | Clear | AC1–AC39 |
 
 ## Clarifications
 
@@ -348,6 +351,15 @@ Review record: `docs/reviews/2026-12-04-qc-sampling-standard-design-r2.md`.
 - ASSUMPTION: the request log keeps no body of a sampling standard request; the event row is the record of the content
 - ASSUMPTION: the development seed does nothing when any version exists, a draft too (`data.md` → Seed)
 - ASSUMPTION: an event row has no reason field (S14) `[Guessing]`; the start bundle shows it
+
+### Session 2026-12-04 — DESIGN review r3
+
+Review record: `docs/reviews/2026-12-04-qc-sampling-standard-design-r3.md`.
+
+- BR12 keeps its text. Two more cases follow from it: a unit rename between two units that are not `PCS` (AC38), and a lot that leaves or enters the dialog (AC39)
+- ASSUMPTION: the warning of the dialog reads "Lot atau rencana sampling berubah sejak dialog dibuka. Periksa data terbaru sebelum menyimpan."
+- ASSUMPTION: "Catatan" gets the hint "Catatan terlihat oleh semua pembaca dan tersimpan permanen. Jangan isi data pribadi."
+- ASSUMPTION: a missing standard answers 404 `SAMPLING_STANDARD_NOT_FOUND` on the sampling standard endpoints
 
 ## Ready
 

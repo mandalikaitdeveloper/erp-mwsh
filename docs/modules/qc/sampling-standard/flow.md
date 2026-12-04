@@ -18,14 +18,15 @@ latest `effective_from` on or before today in Asia/Jakarta, then the highest `ve
 
 | Transition | Who | Guard | Side effects | Status |
 |---|---|---|---|---|
-| none → DRAFT | Kepala QC | No draft exists: the partial unique index decides, P2002 → 409 (BR3, D13, E03) | Copy of the active version, else of the latest published version, else the built-in template (BR15). Event row with `after_state`, activity log | planned |
-| DRAFT → DRAFT | Kepala QC | One conditional write on `status = DRAFT` and `version = expected_version`, count 0 → 409 (D12). That write locks the draft row before the matrix changes | Ranges and cells replaced in the same transaction (D03). `version` + 1. Event row with both states, activity log | planned |
+| none → DRAFT | Kepala QC | The create locks `qc_sampling_standards` in `SHARE ROW EXCLUSIVE` mode, then reads the source of its copy (`data.md` → Seed). No draft exists: the partial unique index decides, P2002 → 409 (BR3, D13, E03) | Copy of the active version, else of the latest published version, else the built-in template (BR15). Event row with `after_state`, activity log | planned |
+| DRAFT → DRAFT | Kepala QC | The draft row is locked (`FOR UPDATE`), then `status` and `expected_version` are checked: a difference → 409 (D12). `before_state` is read under that lock, before the matrix changes | Ranges and cells replaced in the same transaction (D03). `version` + 1. Event row with both states, activity log | planned |
 | DRAFT → PUBLISHED | Kepala QC | The draft row is locked (`FOR UPDATE`), then `expected_version`, BR5 (document fields, ranges, cells), and the effective date are checked (D14). The publish guard of the database checks the matrix again (`data.md`) | `version_number` = highest number + 1, `published_by`, `published_at`. Event row with both states, activity log | planned |
-| DRAFT → deleted | Kepala QC | One conditional delete on `status = DRAFT` and `version = expected_version`. Count 0 → 404 for an unknown slug, 409 `SAMPLING_STANDARD_PUBLISHED` or 409 `STALE_VERSION` for a row that exists (D12) | Ranges and cells go with the cascade. Event row with `before_state`, activity log | planned |
+| DRAFT → deleted | Kepala QC | The draft row is locked (`FOR UPDATE`), then `status` and `expected_version` are checked. No row → 404 `SAMPLING_STANDARD_NOT_FOUND`; else 409 `SAMPLING_STANDARD_PUBLISHED` or 409 `STALE_VERSION` (D12). `before_state` is read under that lock, before the delete | Ranges and cells go with the cascade. Event row with `before_state`, activity log | planned |
 
-Lock order (D14): each sampling standard write takes the lock of its idempotency key, then locks
-the standard row, then changes its ranges, then its cells. A matrix trigger never waits for the
-standard row (`data.md` → Lock protocol). Each write is one `READ COMMITTED` transaction; the
+Lock order (D14): each sampling standard write takes the lock of its idempotency key first. A
+create then takes the table lock. A save, a publish, and a delete then lock the standard row.
+Then the write changes the ranges, then the cells. A matrix trigger does not wait for a row lock
+on the standard (`data.md` → Lock protocol). Each write is one `READ COMMITTED` transaction; the
 database guards refuse another isolation level. The decision write keeps its order (PO, Incoming,
 lots, warehouse) and takes no lock on a standard: a published version cannot change, and a draft
 is never the active version.
@@ -36,8 +37,11 @@ Each write carries an `idempotency_key` (UUID). The service uses the QC helpers 
 `qcRequestHash` (`apps/api/src/modules/application/qc/internal/qc.shared.ts:158-162`).
 
 - Scope: the operation and the actor.
-- Request hash: the slug of the path (empty for create), the validated body, and the validated
-  query of the delete (`expected_version`). So one key with another slug is a conflict.
+- Key form: the service turns `idempotency_key` into lower case once. The lock, the read, and
+  the stored row use that one form. The column is a UUID, which reads both cases as one value.
+- Request hash: the slug of the path (empty for create), the validated body without
+  `idempotency_key`, and `expected_version` of the delete query. So one key with another slug is
+  a conflict, and the letter case of the key does not change the hash.
 
 The transaction of each write does these steps in this order:
 
@@ -57,12 +61,14 @@ So a resend after a lost answer returns the first result, also when another sess
 published, or deleted the draft in between. Two parallel sends of one key give one effect and the
 same result.
 
-Every state refusal comes from step 4: 404 `NOT_FOUND`, 409 `STALE_VERSION`, 409
+Every state refusal comes from step 4: 404 `SAMPLING_STANDARD_NOT_FOUND`, 409 `STALE_VERSION`, 409
 `SAMPLING_STANDARD_DRAFT_EXISTS`, 409 `SAMPLING_STANDARD_PUBLISHED`, 422
 `SAMPLING_STANDARD_INCOMPLETE`, and 422 `SAMPLING_STANDARD_EFFECTIVE_DATE_PAST`. Such an answer
 to a resend proves that the key stored no effect. The page lists exactly these codes as
 `postReplayCodes` (`apps/web/src/hooks/use-command-outcome.ts:246`): a confirmed failure. Any
-other refusal of a resend keeps the outcome uncertain.
+other refusal of a resend keeps the outcome uncertain. The generic 404 `NOT_FOUND` is not on the
+list: the router sends it for a path without a route, before any service runs
+(`apps/api/src/app.ts:152-165`).
 
 ## Main flow — plan of a lot
 
@@ -101,7 +107,8 @@ sequenceDiagram
   replay. `SAMPLING_PLAN_CHANGED` on a resend proves that the key stored nothing; the dialog
   lists it as a `postReplayCodes` value.
 - The unit of the plan check is the unit at the decision. With an empty `uom_snapshot` it is the
-  current unit name of the RM. A rename of that unit changes the key, so the decision is refused
+  current unit name of the RM. The key of a `UNIT_NOT_PCS` state holds that unit text. So each
+  rename of that unit changes the key, and the decision is refused
   (`apps/api/src/modules/application/master/unit/unit.service.ts:125-140` raises no lot version).
 - Request hash of the decision (S11): the hash of an item gets `sampling_plan_key` only when the
   item has the field. An item without it keeps the present hash shape
