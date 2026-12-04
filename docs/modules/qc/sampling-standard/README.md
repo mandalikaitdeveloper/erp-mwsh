@@ -409,8 +409,25 @@ Review record: `docs/reviews/2026-12-04-qc-sampling-standard-design-r4.md`.
   `docs/reviews/2026-12-04-qc-sampling-standard-plan-r4.md`.
 - The scope in the key is not enough alone. The Incoming detail also gets a cleanup of the
   other scopes and a guard around its read, as Tracking has them (plan note N16).
-- `ui.md` → States: a "Kirim Ulang" answered 403 shows "Periksa Akses", which only reads. A
-  "Kirim Ulang" answered 401 ends its session, so the key and the payload go.
+- `ui.md` → States: a "Kirim Ulang" refused for access shows "Periksa Akses", which only reads.
+  The PLAN review r5 session below corrects the rule that decides it.
+
+### Session 2026-12-04 — PLAN review r5 (SA follow-up)
+
+- The review changed no BR, AC, or AB row. Its 6 findings are in
+  `docs/reviews/2026-12-04-qc-sampling-standard-plan-r5.md`.
+- `ui.md` → States: the effect on the session decides, not the status code. An access refusal
+  that leaves the session unchanged keeps the key and the payload, and shows "Periksa Akses". A
+  refusal that ends the session drops them: a 401 that the session refresh cannot repair, or a
+  403 of an inactive account.
+- `ui.md` → States: the notice "Status penyimpanan belum pasti" of the Incoming detail needs an
+  unchanged session (a 403 or a 404). A reload answered 401 is a session change.
+- These text fixes are `SA` work. The `SA` holder made them after the boundary question, and
+  handed back to `ARC` (plan ledger row `sa-follow-up`).
+- Q: The `SA` holder continues for these text fixes, then hands back to `ARC`? → A: yes (user,
+  2026-12-04).
+- Q: The review cap of 5 is reached with medium findings open. What is the next step? → A: one
+  more PLAN round, round 6, with the same reviewer (user, 2026-12-04).
 
 ## Ready
 

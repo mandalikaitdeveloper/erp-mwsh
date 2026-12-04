@@ -200,9 +200,10 @@ Roles come from `README.md` → Actors and permissions. A system position passes
   sends the same key and body; the API returns the first result (`flow.md` → Idempotency). The
   API checks the key under a lock before every state guard. So a state refusal of a resend (the
   codes of `flow.md` → Idempotency) is a confirmed failure, never a success. Any other refusal
-  of a resend keeps the outcome uncertain, with its key and its payload: a 422 `VALIDATION_ERROR`, the generic 404
-  `NOT_FOUND`, a 401, a 403, or a 429. This holds for the four standard writes and for the
-  decision.
+  of a resend keeps the outcome uncertain, with its key and its payload: a 422
+  `VALIDATION_ERROR`, the generic 404 `NOT_FOUND`, a 429, or an access refusal that leaves the
+  session unchanged. A refusal that ends the session drops the key and the payload (see below).
+  This holds for the four standard writes and for the decision.
 - "Buat Versi Baru" answered by a replay: the answer proves that the draft was created. The page
   opens the version route of its slug and loads the version. A draft opens in edit mode. A
   version that another session published shows without draft controls, with the `Alert` "Draft
@@ -215,12 +216,12 @@ Roles come from `README.md` → Actors and permissions. A system position passes
   "Kirim Ulang" above its content, in every load state of the page. "Periksa Data" reads again
   and keeps the uncertain state. The answer of the API to "Kirim Ulang" ends it. An uncertain
   "Simpan" keeps edit mode, also when a load returns the version as published.
-- A "Kirim Ulang" answered 403, with the session unchanged: the `Alert` stays and shows "Periksa
-  Akses" in place of "Kirim Ulang". The status stays uncertain. "Periksa Akses" reads the data
-  again and sends no write.
-- A "Kirim Ulang" answered 401 ends its session. That change and each other change of the
-  session (account, act-as, or grants) drop the key and the payload. The `Alert` stays without
-  "Kirim Ulang" (FS12).
+- A "Kirim Ulang" refused for access, with the session unchanged (a 403 of a permission check):
+  the `Alert` stays and shows "Periksa Akses" in place of "Kirim Ulang". The status stays
+  uncertain. "Periksa Akses" reads the data again and sends no write.
+- A refusal that ends the session drops the key and the payload: a 401 that the session refresh
+  cannot repair, or a 403 of an inactive account. Each other change of the session (account,
+  act-as, or grants) does the same. The `Alert` stays without "Kirim Ulang" (FS12).
 - No permission: the route shows "Akses Ditolak" (`RouteError`). The manage controls are hidden,
   not disabled.
 - Phone: the matrix scrolls inside its container with the range column fixed. The page itself
@@ -241,9 +242,10 @@ Roles come from `README.md` → Actors and permissions. A system position passes
   "Periksa Data" reloads the detail. A confirmed decision whose refresh fails shows the toast and
   the `Alert` "Keputusan tersimpan. Data terbaru gagal dimuat." with "Muat Ulang". That `Alert`
   shows on the page; the dialog is closed.
-- Incoming detail, reload that ends access (401, 403, or 404): the page hides the detail, the
-  "Keputusan Kualitas" dialog, and every typed value. With an uncertain decision it shows only
-  the notice "Status penyimpanan belum pasti" with "Periksa Akses" (FS01, FS12).
+- Incoming detail, reload that ends access with the session unchanged (403 or 404): the page
+  hides the detail, the "Keputusan Kualitas" dialog, and every typed value. With an uncertain
+  decision it shows only the notice "Status penyimpanan belum pasti" with "Periksa Akses" (FS01,
+  FS12). A reload answered 401 ends the session; the next item has that case.
 - Incoming detail, temporary failed reload during an uncertain decision, a plan change, or a
   saved refresh: the page keeps the last loaded detail, with the load error and "Coba lagi". A
   change of the session (account, act-as, or grants) ends that state. The page then shows its
