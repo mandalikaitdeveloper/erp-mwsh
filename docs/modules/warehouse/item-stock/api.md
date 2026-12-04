@@ -80,8 +80,8 @@ and its tests do not change (AC23). The old route has no web consumer after S7a;
   Asia/Jakarta month. `period_month_to` of Ringkasan is at least `period_month`, and the range is at most 12 months.
 - **List query (Daftar).** `search` (SKU or name, max 100), `period_month`, `location_slug`, `stock_condition`
   (`GOOD`, `HOLD`, `REJECT`), `page`, `take` (1–100, default 25), `sortBy`, `sortOrder`, in `withListWindow`
-  (ADR 0013: `page × take` at most 10,000). `sortBy` is an enum mapped to fixed columns (D05): `sku`, `name`,
-  `total_qty`. A filter on `location_slug` or `stock_condition` keeps only items with a balance above 0 that
+  (ADR 0013: `page × take` at most 10,000). `sortBy` is an enum mapped to fixed columns (D05): `group` (default since S7c1,
+  see "Row order" below), `sku`, `name`, `total_qty`. A filter on `location_slug` or `stock_condition` keeps only items with a balance above 0 that
   matches in the month (AC63). Without a filter, every live item of the type shows (BR35). A trashed item never shows (BR40).
 - **Adjust body.** `item_id`, `location_slug`, `period_month` (the current month or one of the 6 before it, BR14),
   `mode` (`IN` or `OUT`), `qty` (above 0; FG whole, RM two decimals, BR3), `reason` (1–500, trimmed), `idempotency_key` (UUID, S11).
@@ -416,7 +416,7 @@ Status: implemented (docs/plans/2026-12-04-item-stock-s7c1.md). This section lis
 | GET `/api/app/warehouse/:slug/item-stock` (Detail Gudang tab) | Each row adds the same three fields | `warehouse:stock:read` and Warehouse scope | 200 | 401, 403, 404, 422, 429 | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
 | POST `/{T}/report/csv` and POST `/{T}/report/print` (Daftar) | The columns "Good", "Good Dipesan", "Good Tersedia", and "Good Kurang" (BR55). The Print PDF uses the same columns | `read` | 200 | 400, 401, 403, 413, 422, 429 | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
 | GET `/{T}/summary` (Ringkasan) | "Tersedia" is the current Tersedia when the range ends in the current Asia/Jakarta month. For a range that ends before the current month, the value is `null` (`available_qty` is `number | null`). Reservation history is not stored (ADR 0025) | `read` | 200 | 401, 403, 422, 429 | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
-| Row order of the reads above (decision k) | The query `sortBy` takes the new key `group`, the new default (today the default is `sku`). FG: item name A–Z, then the Forecast category rank, size descending, parfum before EXT, SKU. RM: category A–Z, then name, then SKU. The keys `sku` and `name` stay. The report keeps the order of the Daftar it exports. Rule: [ui.md](ui.md) → S7c1 Screen design decisions | `read`, unchanged | 200 | unchanged | planned (docs/plans/2026-12-04-item-stock-s7c1.md): `group` is not in `stock.schema.ts` yet (T31) |
+| Row order of the reads above (decision k) | The query `sortBy` takes the new key `group`, the default of the Daftar, the Ringkasan, the Detail Gudang tab, and the reports (`stock.schema.ts`, `tab.schema.ts`). FG: item name A–Z, then the Forecast category rank, size descending, parfum before EXT, SKU. RM: category A–Z, then name, then SKU. The keys `sku` and `name` stay. The report keeps the order of the Daftar it exports. Rule: [ui.md](ui.md) → S7c1 Screen design decisions | `read`, unchanged | 200 | unchanged | implemented (docs/plans/2026-12-04-item-stock-s7c1.md, T31 `d5cda837e`) |
 
 The field name of the Ringkasan value is set by the contract lock.
 

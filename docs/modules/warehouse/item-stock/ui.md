@@ -417,7 +417,7 @@ Decided by the user: paged with the list window of ADR 0013 (README BR33, round 
 | `location_slug` | Filter dialog | all |
 | `stock_condition` | Filter dialog | all |
 | `page`, `take` | pager | 1, 25 |
-| `sortBy`, `sortOrder` | column headers | `sku`, `asc` |
+| `sortBy`, `sortOrder` | column headers | `group`, `asc` (S7c1 decision k; the Row order rule) |
 
 An invalid value falls back to its default. The Riwayat Reject list keeps `search`, `page`, and `take`.
 
