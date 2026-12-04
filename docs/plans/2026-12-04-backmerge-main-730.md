@@ -82,6 +82,7 @@ its hand-off.
 | review-DESIGN | r16 | codex:gpt-6.2-sol high | cc2e64cac → d9351ef87 | one slice z1 on the delta c2b54ffe5..cc2e64cac | REVISE cc2e64cac: 0 high, 1 medium open | `docs/reviews/2026-12-04-backmerge-main-730-design-z1-r16.md` |
 | review-DESIGN | r17 | codex:gpt-6.2-sol high | 1110c9050 → db51713e6 | one slice a1 on the delta cc2e64cac..1110c9050 | APPROVED 1110c9050: 0 high, 0 medium open; 2 low fixed | `docs/reviews/2026-12-04-backmerge-main-730-design-a1-r17.md` |
 | review-DESIGN | r18 | codex:gpt-6.2-sol high | e89d1e79a | one slice b1 on the delta 1110c9050..e89d1e79a | APPROVED e89d1e79a: 0 high, 0 medium open | `docs/reviews/2026-12-04-backmerge-main-730-design-b1-r18.md` |
+| verify | T2 | claude:opus-5.5 | 6db4e4b15 | the T2 Verification commands; `check:positions`; `check-commit-msg`; `check:plan-gate`; `check:golden`; `check-parity --strict`; `check:bun`; `check:security` | 0 | ids.py both parents exit 0, lost=0 (before 642, 576); lessons ok (Fold due: 45 active lessons); workflow 0 error (AGENTS.md 32765 bytes); test:scripts 346 pass; skill script tests 96 pass; protected 0; `git grep` exit 1 (pass); positions 0 error; commit-msg 72 ok; plan-gate ok; golden ok; parity 0 error; Bun 1.4.5 pin ok; security-quality PASS (0 security scopes) |
 
 ## Record
 
