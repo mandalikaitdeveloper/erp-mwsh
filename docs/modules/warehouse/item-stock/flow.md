@@ -528,3 +528,38 @@ as `20261127120000_item_module/migration.sql:117-133` did for the item keys. `fg
 | L383 | Redis progress is not written inside a long transaction that holds a shared lock | The status write and the lock renewal come after each chunk commit, outside the transaction |
 | L040 | lower-case a UUID before it is compared with a value that PostgreSQL returned | `Bun.randomUUIDv5` returns the lower-case text, and the ledger lowercases the key (`keyOf`) |
 | L137, L261, L290 | a new invariant, a new CHECK, or a new Restrict foreign key | S7d adds none. The greps of the S7a design stand |
+
+## S7c1: item ledger reservations (planned)
+
+Status: planned (docs/plans/2026-12-04-item-stock-s7c1.md). This section extends "Item ledger" and "Lock order" for the reservations of ITEM transfers. Steps 1 to 6 of "Item ledger" stay as written. The rules below add to them. Each rule has its status.
+
+### Entries (S7c1)
+
+1. An entry has an optional signed `reserve_delta`. It has a flag `consumes_reservation`. The flag is true only for the source entry of a Send. Status: planned (docs/plans/2026-12-04-item-stock-s7c1.md).
+2. After all entries of one call, the ledger checks each balance key. Each key keeps `qty_after >= 0`, `reserved_after >= 0`, and `qty_after >= reserved_after`. Status: planned (docs/plans/2026-12-04-item-stock-s7c1.md).
+3. A failed check answers 400 `STOCK_INSUFFICIENT` (the existing status, H06). The `details` hold one object per entry, with `on_hand_qty`, `reserved_qty`, and `available_qty`. The object also holds the `path` of the request line (`["items", i, "qty"]`), when the caller gives one. Status: planned (docs/plans/2026-12-04-item-stock-s7c1.md).
+4. An OUT and a reject of GOOD are checked by rule 2. They cannot take booked stock (BR53). REJECT has no reservation in S7c1. So "Balik Dokumen" (REJECT to GOOD) does not change. Status: planned (docs/plans/2026-12-04-item-stock-s7c1.md).
+5. A reservation entry has `reserve_delta` not 0 and a qty delta of 0. It writes the balance row and no movement. A movement needs `qty > 0`. Status: planned (docs/plans/2026-12-04-item-stock-s7c1.md).
+6. A reservation entry needs a GOOD balance at a STANDARD Warehouse. The ledger reads `stock_role` in `lockItemStockWarehouse`. A missing balance row means Tersedia 0. So an increase on a missing row answers 400 `STOCK_INSUFFICIENT`. Status: planned (docs/plans/2026-12-04-item-stock-s7c1.md).
+7. Two entry points share the lock order below. `postItemStockEntries` writes qty and takes an optional `reserve_delta`. The new `changeItemStockReservations` writes the reservation only. Status: planned (docs/plans/2026-12-04-item-stock-s7c1.md).
+8. The ledger has no `stock_role` check for qty postings. The transfer service checks STANDARD for the source and the destination. The posting to "Dalam Perjalanan" needs no ledger change. Status: planned (docs/plans/2026-12-04-item-stock-s7c1.md).
+9. The ledger has no freeze check in S7c1. S7c2 adds one after `findReplays` (`item-stock-ledger.ts:145-147`). Status: planned (docs/plans/2026-12-04-item-stock-s7c1.md).
+
+### Lock order (S7c1 row)
+
+| Level | Lock | Held by |
+|---|---|---|
+| 1 (S7c1) | the transfer row `FOR UPDATE` | ITEM transfer steps. The approval-policy lock of the transfer comes before it (transfer `flow.md`). Level 1 now names two row locks, the condition document and the transfer row. Each step takes only one of them. Status: planned (docs/plans/2026-12-04-item-stock-s7c1.md) |
+
+The ITEM transfer steps then take the locks of levels 2 to 4 in this order: Warehouses `FOR SHARE` (sorted), `items` `FOR UPDATE` (one sorted statement), and balance rows `FOR UPDATE` in key order (`postItemStockEntries`, `changeItemStockReservations`). The transfer `flow.md` gives the idempotency lock and the create path. Status: planned (docs/plans/2026-12-04-item-stock-s7c1.md).
+
+### Rollout (S7c1)
+
+1. The migration `item_stock_s7c1_transfer` adds `reserved_qty` with default 0. Existing balance rows read 0. No item-stock backfill is needed. Status: planned (docs/plans/2026-12-04-item-stock-s7c1.md).
+2. The migration adds one nullable column and its foreign key to `item_stock_movements`. Existing rows keep a null value, so the CHECK holds for them. Status: planned (docs/plans/2026-12-04-item-stock-s7c1.md).
+3. Rehearse the migration on a clone of the staging database. Production data is never reset. Only `migrate deploy` runs on production. Status: planned (docs/plans/2026-12-04-item-stock-s7c1.md).
+4. S7c1 closes legacy transfer creation (weak point 6). Release to `main` only when production uses item documents. The user decides the deploy. This note sets the constraint only. Status: planned (docs/plans/2026-12-04-item-stock-s7c1.md).
+
+### Replay of a reservation-only write (S7c1)
+
+A reservation-only write has no movement and no ledger idempotency key. It runs in the same transaction as its transfer event. The event holds the idempotency record and the stored response (`transfer/flow.md` → Idempotency). A replay returns that response before any ledger call, so it never reserves or releases twice (S11, AB28). Status: planned (docs/plans/2026-12-04-item-stock-s7c1.md).

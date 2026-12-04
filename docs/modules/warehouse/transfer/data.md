@@ -209,3 +209,38 @@ No change. `raw_materials.name`, `raw_materials.barcode`, `finish_goods.name`, a
 `finish_goods.code` each have a trigram GIN index (README → Revision 2026-11-22 findings). The
 plan adds a migration test that the four indexes exist, so a later migration cannot drop one
 silently (L014).
+
+## S7c1: item transfer delta (planned)
+
+Every item in this section has the status `planned (docs/plans/2026-12-04-item-stock-s7c1.md)`.
+The migration `item_stock_s7c1_transfer` keeps every row. It writes its CHECKs by hand (D13).
+Decision record: [ADR 0025](../../../architecture/0025-item-stock-transfer-reservations-and-opname-shortage.md).
+The enum `StockDomain` (`LEGACY`, `ITEM`) and the item tables are in [item-stock data](../item-stock/data.md).
+
+### Stock domain on the header
+
+| Model (table) | Change | Rule or reason | Status |
+|---|---|---|---|
+| `StockTransfer` (`stock_transfers`) | New column `stock_domain` of type `StockDomain`, default `LEGACY`. Every existing row becomes `LEGACY`. New unique key `(id, stock_domain)` is the target of the child key | Every new create is `ITEM` (BR49) | planned (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| `StockTransfer` (`stock_transfers`) | For an `ITEM` document, `entity_type` (`FG` or `RM`) is the item type of the document. It no longer has to match the Warehouse type | BR12 | planned (docs/plans/2026-12-04-item-stock-s7c1.md) |
+
+### Item lines
+
+| Model (table) | Change | Rule or reason | Status |
+|---|---|---|---|
+| `StockTransferItem` (`stock_transfer_items`) | New column `stock_domain`, default `LEGACY`, backfilled to `LEGACY`. Composite foreign key `(transfer_id, stock_domain)` to `stock_transfers(id, stock_domain)`, `ON DELETE RESTRICT` | Each line has the domain of its header | planned (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| `StockTransferItem` (`stock_transfer_items`) | New nullable columns `item_id` and `item_type` (`ItemType`). Composite foreign key `(item_id, item_type)` to `items(id, type)`, `ON DELETE RESTRICT` | – | planned (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| `StockTransferItem` (`stock_transfer_items`) | New column `reserved_qty` `Decimal(18, 2)`, default 0 | GOOD only in S7c | planned (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| `StockTransferItem` (`stock_transfer_items`) | CHECK `stock_transfer_items_identity_check` replaces the existing CHECK `stock_transfer_items_entity_check` (`migrations/20261122150100_stock_transfers/migration.sql:342`), which requires exactly one of `rm_id` and `fg_id` (L261). `LEGACY`: `item_id` is null, and exactly one of `rm_id` and `fg_id` is set. `ITEM`: `item_id` and `item_type` are set, and `rm_id` and `fg_id` are null | – | planned (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| `StockTransferItem` (`stock_transfer_items`) | CHECK `stock_transfer_items_reserved_check`: `reserved_qty >= 0`, and `reserved_qty = 0` for `LEGACY` | – | planned (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| `StockTransferItem` (`stock_transfer_items`) | CHECK `stock_transfer_items_item_good_check`: an `ITEM` line has `stock_condition = 'GOOD'` | Follow-up 3 removes this CHECK | planned (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| `StockTransferItem` (`stock_transfer_items`) | CHECK for FG whole numbers: `reserved_qty` is a whole number when `item_type = 'FG'` | Same form as the S7a FG checks | planned (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| `StockTransferItem` (`stock_transfer_items`) | Unique `(transfer_id, item_id, stock_condition)` | NULL values stay distinct, so legacy lines do not collide | planned (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| `StockTransferItem` (`stock_transfer_items`) | The service checks that `item_type` equals the header `entity_type` | No foreign key can check it, because the two enum types differ | planned (docs/plans/2026-12-04-item-stock-s7c1.md) |
+
+### Links from other tables
+
+| Model (table) | Change | Rule or reason | Status |
+|---|---|---|---|
+| `ItemStockMovement` (item stock movements) | New nullable UUID column `stock_transfer_id`, foreign key to `stock_transfers(id)`, `ON DELETE RESTRICT`, indexed. Send, receipt, return, and loss movements of an `ITEM` transfer set it. CHECK: not both `condition_document_id` and `stock_transfer_id` | Link from a movement to its transfer | planned (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| `StockTransferEvent` (`stock_transfer_events`) | New nullable JSON column `details`. A reservation reduction writes its line changes as `[{ line_id, item_id, reserved_before, reserved_after }]`. Other events leave it null | – | planned (docs/plans/2026-12-04-item-stock-s7c1.md) |

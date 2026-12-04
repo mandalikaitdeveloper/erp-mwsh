@@ -337,3 +337,73 @@ The quantity of a row is now inside the hash, so a changed QTY for the same `imp
 Every invariant of the import has its database constraint in the table above (L223 and the Part B check: no new invariant, so no new CHECK). L137: the grep of `item_stock_movements` in `scripts/`, seeds, and fixtures finds no writer outside `lib/item-stock-ledger.ts` (parent `flow.md` → L-rule results); the import adds none.
 
 J10 note: the user needs the result right after the execute. The effect (every posted row) stays in Postgres as movement rows with `posting_group_id = import_id` and the reason "Impor saldo awal" (A22). The counts of skipped and failed rows, and the row reasons, live in the status for one hour, as in the item import (`docs/modules/item/README.md` BR10). After that hour the Kartu Stok still shows every posted row.
+
+## S7c1: reservations on item stock (planned)
+
+Status: planned (docs/plans/2026-12-04-item-stock-s7c1.md). This section gives the item-stock parts of the migration `item_stock_s7c1_transfer`. The transfer parts are in the transfer `data.md`. The migration keeps every existing row. It adds columns with defaults and one nullable column. Each new item has its status in its row.
+
+### Enum
+
+| Prisma enum | `@erp/shared` export | Values | Status |
+|---|---|---|---|
+| `StockDomain` | name set by the contract lock | `LEGACY`, `ITEM` | planned (docs/plans/2026-12-04-item-stock-s7c1.md) |
+
+`StockDomain` marks a stock transfer document. The column `stock_transfers.stock_domain` uses it (transfer `data.md`). Old rows are `LEGACY`. New item transfers are `ITEM` (BR49).
+
+### Balance reservation column
+
+| Model and field | Type and default | Constraints | Status |
+|---|---|---|---|
+| `ItemStockBalance.reserved_qty` | `Decimal(18,2)`, default `0` | named CHECKs below | planned (docs/plans/2026-12-04-item-stock-s7c1.md) |
+
+The CHECKs of `reserved_qty`:
+- `item_stock_balances_reserved_qty_check CHECK (reserved_qty >= 0)`.
+- `item_stock_balances_reserved_good_check CHECK (stock_condition = 'GOOD' OR reserved_qty = 0)`.
+- `item_stock_balances_reserved_fg_whole_check CHECK (item_type = 'RM' OR reserved_qty = trunc(reserved_qty))`.
+
+The CHECK names follow the pattern of Data rules 1 and 2. The plan confirms the names.
+
+The table has no CHECK `reserved_qty <= qty`. ADR 0025 D1 lets S7c2 leave a shortage. In S7c1 the ledger keeps `qty_after >= reserved_after` for every write (`flow.md` → S7c1: item ledger reservations).
+
+`reserved_qty` depends on the whole balance key, as `qty` does (Normalization). A reservation entry uses the ledger entry point of `flow.md` → S7c1.
+
+### Movement link to a stock transfer
+
+| Model and field | Type and default | Constraints | Status |
+|---|---|---|---|
+| `ItemStockMovement.stock_transfer_id` | `String? @db.Uuid`, default null | foreign key to `stock_transfers(id)`, `ON DELETE RESTRICT`; index `@@index([stock_transfer_id])` (D02); CHECK `item_stock_movements_transfer_document_check CHECK (condition_document_id IS NULL OR stock_transfer_id IS NULL)` | planned (docs/plans/2026-12-04-item-stock-s7c1.md) |
+
+Send, receipt, return, and loss movements of an ITEM transfer set this column. A reservation entry writes no movement, so it sets no value (`flow.md` → S7c1: item ledger reservations). The movement CHECK `qty > 0` does not change.
+
+### Quantity terms (GOOD only)
+
+Status: planned (docs/plans/2026-12-04-item-stock-s7c1.md).
+
+| Term in the UI | Source | Formula | API name (`api.md` → S7c1 delta) |
+|---|---|---|---|
+| On hand | `item_stock_balances.qty`, `stock_condition = 'GOOD'` | the balance | `good_qty` (item options) |
+| Dipesan (reserved) | `item_stock_balances.reserved_qty`, `stock_condition = 'GOOD'` | the reserved quantity | `good_reserved_qty` |
+| Tersedia (available) | on hand and Dipesan | max(on hand − Dipesan, 0) | `good_available_qty` |
+| Kurang (shortage) | on hand and Dipesan | max(Dipesan − on hand, 0) | `good_shortage_qty` |
+
+Rules for these terms:
+- Only GOOD has Dipesan, Tersedia, and Kurang. HOLD and REJECT have none in S7c1 (BR50, BR51).
+- Only GOOD at a STANDARD Warehouse can be Tersedia (BR51).
+- Each Warehouse gives its own max values. A row adds the Warehouse values. It does not take the max of the sums (BR51, `api.md` → S7c1 delta).
+- Every S7c1 write keeps `qty >= reserved_qty` per balance key. So Kurang is 0 for all S7c1 data (`flow.md` → S7c1, rule 2).
+
+### Normalization and reference notes (S7c1)
+
+Status: planned (docs/plans/2026-12-04-item-stock-s7c1.md).
+
+- The new columns add no model and no table. `reserved_qty` is a stored value of the balance row. It is not a second key.
+- Before the CHECKs apply, the plan greps `scripts/`, the seeds, and the test fixtures. The grep looks for inserts into `stock_transfer_items`, and for deletes of `stock_transfers` and `items` (L137, L261, L290). The plan records the result.
+- The test reset deletes the movements that name a transfer, and the transfers, before it deletes items and Warehouses (`src/test/setup.ts`; Restrict keys).
+
+### Delete strategy (S7c1)
+
+Status: planned (docs/plans/2026-12-04-item-stock-s7c1.md).
+
+- Item soft Trash refuses an item in two cases (SOP decisions row 47). In the first case, an ITEM transfer names the item and its status is not COMPLETED or CANCELLED. In the second case, `reserved_qty > 0`. The answer is 409 `ITEM_HAS_ACTIVE_TRANSFER` (`api.md` → S7c1 delta). The check reads `item/shared/item-trash.shared.ts:91-123`.
+- `has_stock` also reads `stock_transfer_items.item_id`. So a permanent delete and the retention batch skip an item with transfer history. They do not fail on the Restrict foreign key.
+- Transfer history counts as stock history (BR19, BR31).
