@@ -79,7 +79,7 @@ Table @table
 |---|---|---|---|---|
 | Table row | version label ("Versi <n>" or "Draft", bold, a link), `document_code`, `revision`, `default_level`, `aql`, `effective_from`, `status`, the active mark from `is_active`, `published_by`, `published_at` | list → `GET /api/app/qc/sampling-standard?status&page&take`. Open → `/qc/sampling-standard/$slug` | `qc:incoming:read` | AC1, AC24, AC27, AC28 |
 | Status select | options "Semua status", "Draft", "Terbit" | filter → `status` param, `page` back to 1 | `qc:incoming:read` | AC24, AC28 |
-| Pager | `page`, `take`, the total from the paged answer | page → `page` param | `qc:incoming:read` | AC27 |
+| Pager | `page`, `take`, the total from the paged answer. The size select offers 10, 25, 50, 100, 250, and 500; the default is 25 (ADR 0026) | page → `page` param. Size → `take` param, `page` back to 1 | `qc:incoming:read` | AC27 |
 | Buat Versi Baru | shows while `GET /api/app/qc/sampling-standard?status=DRAFT&take=1` returns no row | `POST /api/app/qc/sampling-standard` with an `idempotency_key` → `/qc/sampling-standard/$slug` of the answer, which loads the version (`GET`) and takes its mode from the loaded `status` | `qc:sampling-standard:manage` | AC1, AC3, AC4, AC6, AC23, AC29 |
 
 Order: the draft first, then published versions by version number, newest first.

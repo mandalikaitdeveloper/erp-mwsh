@@ -466,6 +466,15 @@ Review record: `docs/reviews/2026-12-04-qc-sampling-standard-design-r4.md`.
 - Q: The `SA` holder continues for this change, then hands back to `ARC`? → A: yes (user,
   2026-12-04).
 
+### Session 2026-12-04 — PLAN delta review d1 (SA follow-up)
+
+- The delta round answered `REVISE` with four findings
+  (`docs/reviews/2026-12-04-qc-sampling-standard-plan-d1.md`). No BR, AC, or AB row changed.
+- `ui.md` → Standar Sampling list → Pager: the row names the size select (10 to 500, default
+  25) and its `take` param (F3).
+- Q: The `SA` holder continues for this row, then hands back to `ARC`? → A: yes (user,
+  2026-12-04).
+
 ## Ready
 
 Ready: 2026-12-04, Kujangga (`SA`)
