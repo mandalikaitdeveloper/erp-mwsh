@@ -159,14 +159,14 @@ Roles come from `README.md` → Actors and permissions. A system position passes
 
 | Screen | Mode | Page size | `maxPages` (modes 2, 3) | `staleTime` | Decided |
 |---|---|---|---|---|---|
-| Standar Sampling list | paged | 20 | – | 30 s | 2026-12-04, user |
+| Standar Sampling list | paged | 25 (ADR 0026) | – | 30 s | 2026-12-04, user |
 
 ## List state in the URL (FD04)
 
 | URL param | Control | Default |
 |---|---|---|
 | `status` | select | all |
-| `page`, `take` | pager | 1, 20 |
+| `page`, `take` | pager | 1, 25 |
 
 ## Forms
 

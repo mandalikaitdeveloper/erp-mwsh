@@ -16,7 +16,7 @@ its sampling plan: the units to inspect (n unit) and the limits Ac and Re.
 ## Problem and impact
 
 - Problem: the ERP records a quality decision as typed GOOD and REJECT quantities
-  (`apps/api/prisma/schema.prisma:3299-3300`). No rule tells QC how many units to inspect.
+  (`apps/api/prisma/schema.prisma:3324-3325`). No rule tells QC how many units to inspect.
 - Problem: the AQL calculation exists only in the IQC application, a separate repository
   (`iqc-mandalika/packages/shared/src/sampling/sampling.calc.ts:240`). Its standard changes only
   through a seed; the screen to edit it was never built (`iqc-mandalika/docs/07-akun-peran-master.md:85-96`).
@@ -37,24 +37,24 @@ its sampling plan: the units to inspect (n unit) and the limits Ac and Re.
 
 - Exists: the Incoming flow `AWAITING_RECEIPT → QUANTITY_CHECK → QUALITY_CHECK →
   INSPECTION_COMPLETED` (the success path; `CANCELLED` also exists,
-  `apps/api/prisma/schema.prisma:2996-3002`); one `QCLot` per receipt item with
-  `received_qty`, `accepted_qty`, and `counted_at` (`schema.prisma:3226`, `:3227`, `:3236`).
+  `apps/api/prisma/schema.prisma:3020-3026`); one `QCLot` per receipt item with
+  `received_qty`, `accepted_qty`, and `counted_at` (`schema.prisma:3251`, `:3252`, `:3261`).
 - Exists: `recordDecisions` writes immutable `QCDecision` rows
-  (`apps/api/src/modules/application/qc/incoming/incoming.service.ts:1469`, `:1509`). One lot can
+  (`apps/api/src/modules/application/qc/incoming/incoming.service.ts:1485`, `:1525`). One lot can
   take several decisions while HOLD remains (count-decision-ux BR8, BR9).
 - Exists: the `Keputusan Kualitas` action shows only for a counted lot with HOLD above 0
   (`apps/web/src/features/qc/incoming/components/incoming-detail.tsx:55`, `:187`;
   `incoming-decision-dialog.tsx:43`). The lots show per receipt item in `incoming-lots.tsx`.
-- Exists: the unit of a line is the snapshot `uom_snapshot` (`schema.prisma:3193`), copied from the
-  PO line `rm_uom_snapshot` (`apps/api/src/modules/application/qc/incoming/incoming.service.ts:597`).
-  The detail returns it as `rm.uom`, with the RM unit name as fallback (`incoming.service.ts:337`;
+- Exists: the unit of a line is the snapshot `uom_snapshot` (`schema.prisma:3218`), copied from the
+  PO line `rm_uom_snapshot` (`apps/api/src/modules/application/qc/incoming/incoming.service.ts:613`).
+  The detail returns it as `rm.uom`, with the RM unit name as fallback (`incoming.service.ts:353`;
   `packages/shared/src/qc/incoming/incoming.schema.ts:49`).
 - Exists: the unit is free text of the `units` master. The seed writes `PCS`
   (`apps/api/prisma/seed-data/rm.json:35`). A production copy (dump 2026-12-02) writes `Pcs`: 428 RM
   rows, then `ML` 29, `ROLL` 5, `KG` 2. Its PO lines hold `Pcs` 567, `ML` 38, `ROLL` 2. So the
   `PCS` test must ignore case and outer spaces, as IQC `normalizeUom` does
   (`iqc-mandalika/packages/shared/src/arrival/arrival.checks.ts:96`).
-- Exists: `UnitConversion` belongs to `Item` only (`schema.prisma:3849`, `:3918`). `RawMaterial`, the
+- Exists: `UnitConversion` belongs to `Item` only (`schema.prisma:3876`, `:3946`). `RawMaterial`, the
   PO line, and the QC line hold one unit and no conversion. This change needs no conversion.
 - Exists: that production copy has no `qc_incomings`, `qc_lots`, or `qc_decisions` row. No
   production decision exists without a plan yet.
@@ -78,10 +78,10 @@ its sampling plan: the units to inspect (n unit) and the limits Ac and Re.
   values (`apps/web/src/features/qc/incoming/components/incoming-decision-dialog.tsx:74-91`). So
   a plan line read from the live detail can change without a sign.
 - Exists: a lot unit falls back to the current unit name of the RM when the Incoming item has no
-  snapshot (`apps/api/src/modules/application/qc/incoming/incoming.service.ts:337`). A unit
+  snapshot (`apps/api/src/modules/application/qc/incoming/incoming.service.ts:353`). A unit
   rename raises no lot version (`apps/api/src/modules/application/master/unit/unit.service.ts:125-140`).
 - Exists: the decision write reads its replay again under the Incoming row lock
-  (`incoming.service.ts:1485`). A key lock without a row uses `pg_advisory_xact_lock`
+  (`incoming.service.ts:1501`). A key lock without a row uses `pg_advisory_xact_lock`
   (`apps/api/src/modules/integration/stock-document/stock-document.service.ts:152`).
 - Exists: the request logger keeps a validated body and reads a refused small JSON body again
   (`apps/api/src/middleware/request.logger.ts:38-47`). `OMIT_BODY` names the paths without a
@@ -193,7 +193,7 @@ All examples use version 1 (BR15) unless they say otherwise.
 | AC24 | BR16 | Given 3 versions, when a reader opens the list, then the list shows them newest first with status, effective date, and an "Aktif" mark on the active one | `/qc/sampling-standard` | FE UI test + QA black box |
 | AC25 | BR7 | Given a counted lot of 150 with unit `Pcs`, when a reader opens the detail, then the plan shows 32 pcs, Ac 3 / Re 4, as for `PCS`; a lot with unit `ROLL` shows "Tidak berlaku" | `/qc/incoming/$slug` | calculation test |
 | AC26 | BR5, BR15 | Given the draft of AC1, when Kepala QC publishes it with an empty "Kode Dokumen", then publish is refused. After Kepala QC enters IK.QC.01.01, Rev 00, Level III, limit 3, and today as the effective date, publish succeeds: the version is version 1 and is active | `/qc/sampling-standard/$slug` | API test + QA black box |
-| AC27 | BR16 | Given one draft and 20 published versions, when a reader opens the list, then page 1 shows 20 rows (the draft, then versions 20 to 2) and page 2 shows version 1. A request with `page` 101 and `take` 100 returns 422 | `/qc/sampling-standard` | API test + FE UI test |
+| AC27 | BR16 | Given one draft and 25 published versions, when a reader opens the list, then page 1 shows 25 rows (the draft, then versions 25 to 2) and page 2 shows version 1. A request with `page` 101 and `take` 100 returns 422. A request with `take` 501 returns 422 | `/qc/sampling-standard` | API test + FE UI test |
 | AC28 | BR14 | Given a draft and a user with `qc:incoming:read` and without `qc:sampling-standard:manage`, when the user opens the list, the filter "Draft", and the draft by its slug, then each shows the draft, and no edit, publish, or delete control shows | `/qc/sampling-standard`, `/qc/sampling-standard/$slug` | API test + FE UI test |
 | AC29 | BR3 | Given the answer of "Buat Versi Baru" is lost, when Kepala QC sends again, then the same draft opens and one draft exists. When another session published that draft before the resend, then the resend still returns the first draft and creates no second draft; the page loads that version and shows it as published, without draft controls. When another session deleted that draft before the resend, then the resend returns the first draft, no draft exists, and the page shows the not-found state | `/qc/sampling-standard`, `/qc/sampling-standard/$slug` | API test + FE logic test |
 | AC30 | BR5 | Given a draft in edit mode with the ranges 2–8, 9–15, and 16 "dan seterusnya", when Kepala QC removes the last row, then the ranges are 2–8 and 9 "dan seterusnya". When Kepala QC removes the first row instead, then the ranges are 2–15 and 16 "dan seterusnya" | `/qc/sampling-standard/$slug` | FE logic test |
@@ -449,6 +449,21 @@ Review record: `docs/reviews/2026-12-04-qc-sampling-standard-design-r4.md`.
 - `ui.md` → States: the act-as end and the inactive account are examples of a session change
   that leaves the page, not the full list.
 - Q: The `SA` holder continues for this wording fix, then hands back to `ARC`? → A: yes (user,
+  2026-12-04).
+
+### Session 2026-12-04 — start bundle and PR base merge (SA follow-up)
+
+- Q: Does "ya lanjutkan" approve the six questions of the start bundle with the recommended
+  values? → A: yes (user, 2026-12-04). The plan records it (`Execution Context` → Start bundle).
+- `origin/staging` moved 190 commits after the plan base. The branch merged it (`13f5a516d`).
+  It holds ADR 0026 (`docs/architecture/0026-paged-list-take-500.md`): each paged list takes 1
+  to 500 rows, default 25.
+- Q: Does the list of versions follow ADR 0026? → A: yes (user, 2026-12-04). AC27 changes its
+  example from 20 to 25 rows per page and adds the 422 for `take` 501. BR16 does not change.
+- `ui.md` → List loading mode and List state in the URL: the page size is 25.
+- The code citations of this file name the merged lines of `schema.prisma` and
+  `incoming.service.ts`. No cited line changed its content.
+- Q: The `SA` holder continues for this change, then hands back to `ARC`? → A: yes (user,
   2026-12-04).
 
 ## Ready
