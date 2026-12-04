@@ -139,7 +139,7 @@ Actors from `README.md` → Actors and permissions. "Grantee" holds a grant; "Ad
 |---|---|---|
 | `search` | search input (both views) | empty |
 | `role_id`, `status` | selects (full view only) | all |
-| `page`, `take` | pagination | 1, 20 |
+| `page`, `take` | pagination, from the `/user` URL | 1, 25 (ADR 0026, planned) |
 
 ## Forms
 

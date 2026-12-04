@@ -60,7 +60,7 @@ another actor, answers 409 `IDEMPOTENCY_CONFLICT`: the request hash covers the a
 | `warehouse` | Warehouse slug in the scope; another slug gives an empty list | all of the scope |
 | `status` | `PLANNED`, `COUNTING`, `COUNTED`, `WAITING_APPROVAL`, `POSTED`, `CANCELLED` | all |
 | `stock_period` | `YYYY-MM` | all |
-| `page`, `take` | page ≥ 1; take 1–100 | 1, 25 |
+| `page`, `take` | page ≥ 1; take 1–500 (ADR 0026, planned) | 1, 25 |
 | `sortBy` | `document_number`, `scheduled_on`, `stock_period`, `status`, `updated_at` (D05) | `updated_at` |
 | `sortOrder` | `asc`, `desc` | `desc` |
 

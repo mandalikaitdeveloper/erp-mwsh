@@ -34,7 +34,7 @@ only Warehouse keys gets 403 before the service runs (ASSUMPTION: 403, not 404).
 | `period_month` | `YYYY-MM` | the current month |
 | `search` | item code or name, at most 100 characters | none |
 | `include_zero` | boolean | false |
-| `page`, `take` | page ≥ 1; take 1–100 | 1, 25 |
+| `page`, `take` | page ≥ 1; take 1–500 (ADR 0026, planned) | 1, 25 |
 | `sortBy` | `code`, `name`, `good_qty`, `hold_qty`, `reject_qty`, `total_qty`, `updated_at` (D05) | `code` |
 | `sortOrder` | `asc`, `desc` | `asc` |
 

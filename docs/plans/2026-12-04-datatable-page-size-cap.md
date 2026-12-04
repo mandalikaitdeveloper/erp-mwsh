@@ -56,7 +56,7 @@ migration is possible after the query review.
 | ID | Rule | Source |
 |---|---|---|
 | BR1 | A page-size select offers only sizes that the screen's query `take` cap accepts | L129, #694 |
-| BR2 | Every paged list in Codebase findings (the 10 BROKEN rows and Warehouse stock, 11 lists) accepts `take` 1–500 with default 25, like the Forecast lists. Its select offers the `DataTable` default 10/25/50/100/250/500 | user, 2026-12-04 ("paged: default 25, bisa dipilih hingga 500"); `docs/modules/forecast/README.md:80` |
+| BR2 | Every paged list in ADR 0026 §2 (the 10 BROKEN rows, Warehouse stock, Anchor group, Buffer, Prodev recommendation) accepts `take` 1–500 with default 25, like the Forecast lists. Its select offers the `DataTable` default 10/25/50/100/250/500 | user, 2026-12-04 ("paged: default 25, bisa dipilih hingga 500"); `docs/modules/forecast/README.md:80` |
 | BR3 | Removed: no list keeps cap 100 (user, 2026-12-04) | user |
 | BR4 | A URL with an invalid list search key opens the screen with that key's default and keeps the valid keys | user Q3 |
 | BR5 | A BR2 list at take 500 reads each page with a bounded number of queries (no per-row query), and its count and page query use an index for each filter (D09, D10, L302) | user Q2 ("optimalisasi query") |
@@ -68,12 +68,12 @@ migration is possible after the query review.
 |---|---|---|
 | AC1 | BR1, BR2 | Given the Prodev list, when the user picks 500, then the list loads without an error state |
 | AC2 | BR2 | Given Warehouse detail → Stok, when the user picks 500, then the list loads 500 rows per page without an error |
-| AC3 | BR2 | Given `GET /api/app/warehouse/:slug/stock?take=500`, then 200 with `take: 500`; with `take=501`, then 400 `VALIDATION_ERROR` |
-| AC4 | BR2 | Each other BR2 list: `take=500` → 200; `take=501` → 400; no `take` → 25 rows |
+| AC3 | BR2 | Given `GET /api/app/warehouse/:slug/stock?take=500`, then 200 with `take: 500`; with `take=501`, then 422 `VALIDATION_ERROR` (status from the route tests, L292) |
+| AC4 | BR2 | Each other BR2 list: `take=500` → 200; `take=501` → 422; no `take` → 25 rows |
 | AC5 | BR2 | Given `GET /api/app/me/act-as/targets?take=500` (opened from the User list), then 200 |
 | AC6 | BR4 | Given `/prodev?take=500&search=x`, when the page opens, then it shows take 25 and search `x`, not the error state |
 | AC7 | BR4 | Negative: given `/qc/incoming?take=900&<valid filter>`, when the page opens, then the filter stays (no full reset) and take is the default |
-| AC8 | BR5 | Each BR2 service test with 500+ rows asserts one page of 500 and a fixed query count per request; EXPLAIN of the count and page query shows an index scan per filter |
+| AC8 | BR5 | Each BR2 list read at take 500 has no per-row query (N+1 review by hand, T09: no statement-count helper) and its EXPLAIN (ANALYZE, BUFFERS) at take 500 is in the ledger; a sequential scan plus sort on a growing table gets an index (ADR 0026 §3) |
 | AC9 | BR6 | Given the FG inventory list (cap 500), when the user opens "per halaman", then 250 and 500 are present |
 
 ### Abuse cases
@@ -111,6 +111,9 @@ migration is possible after the query review.
 - Old URLs → shared per-key fallback helper on every listed route (user).
 - Which lists → all 11 lists that reject `take` above 100 (user).
 - Default → 25 for every list this branch changes (user).
+- Forecast settings history shares the URL `take` with Anchor group and Buffer → raise all three to 500 (user).
+- Prodev → "seperti Rekomendasi/Forecast untuk paginated, disesuaikan dengan optimalisasi" (user). Read as: the projection list and the recommendation tab take 1–500, default 25; the option lookups (comboboxes) keep 1–100. Shown in the start bundle for correction.
+- Index migration → allowed only when EXPLAIN needs it; add-only, rehearsed on a `_test` database (user).
 - Earlier answer "4 lists keep cap 100" and the ASSUMPTION on defaults are replaced by the two answers above.
 - Warehouse stock: the 10/25/50/100 limit of commit d54be8f4c is reverted to the `DataTable` default; its URL fallback stays.
 

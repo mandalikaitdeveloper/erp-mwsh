@@ -61,7 +61,7 @@ decides an approval, starts an approval flow, or fills a print signature slot mu
 | Endpoint | Param | Values | Default |
 |---|---|---|---|
 | `GET /me/act-as/targets` | `search` | text on first name, last name, email | empty |
-| `GET /me/act-as/targets` | `page`, `take` | page ≥ 1; take 1–100 | 1, 20 |
+| `GET /me/act-as/targets` | `page`, `take` | page ≥ 1; take 1–500 (ADR 0026, planned) | 1, 25 |
 | `GET /me/act-as/targets` | sort | fixed: first name, then email | – |
 
 ## Error cases

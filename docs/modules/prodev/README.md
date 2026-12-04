@@ -274,7 +274,7 @@ No scoped data: Projections are not per warehouse or outlet, so AB4 cross-scope 
 | D11 | Hard delete of an `OPEN` Projection without Work Orders; a `FINISHED` Projection is never deleted | A finished one seeds the General forecast |
 | S05 | Scope `all` | No warehouse or outlet scope in planning |
 | C01, S22 | Direct call for the Prodev run, no queue: at most 20 members × 12 history months × 12 horizon months | Bounded CPU in the request |
-| D10, FD04 | Paged lists, user decision 2026-11-05 | Same as the General Recommendation |
+| D10, FD04 | Paged lists, user decision 2026-11-05 | Same as the General Recommendation. Projection list and recommendation tab: take 1–500, default 25 (user 2026-12-04, ADR 0026, planned) |
 | H06 | Additive only: `work_order_source` on the candidate bucket, `prodev_reservation` on the Forecast RM row; the PO line label comes from a new endpoint, not from the strict PO item (L034) | Existing clients keep working |
 | S01, S14 | Separate `prodev:finish` key; no self-approval of a Prodev Work Order | Finish changes FG status for the whole ERP; Prodev creates, Purchasing decides |
 | S11 | `idempotency_key` on the Work Order upsert (`ProdevWorkOrderBatch`). No key on other Prodev writes: they rely on unique keys, `version`, or a status guard, and none makes a document that leads to a PO | A Work Order leads to a PO (money) |
