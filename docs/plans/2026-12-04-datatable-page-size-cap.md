@@ -89,7 +89,7 @@ Notes:
 - Team mode: solo
 - Positions: SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N
 - QA report: `docs/qa/2026-12-04-datatable-page-size-cap.md` (endpoints and screens change)
-- Contract SHA: `PENDING`
+- Contract SHA: 6359b23eb
 - Fork SHA: the contract SHA (FE runs in `/tmp/wh-limit/fe`, a detached worktree)
 - Base commit: 9868cdb27
 - Environment per track: one worktree, tracks in turn for `apps/api` tests. Dev DB `flamboyan_wh694`, test DB `flamboyan_wh694_test`, test Redis 127.0.0.1:6391 index 2 (own server, no persistence; 6379 indexes 5–15 were in use, L105). FE runs Vitest only
@@ -210,3 +210,6 @@ Ready: 2026-12-04, user
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | self-review ARC | plan | claude:opus | 3dc4271ad | plan checklist (`feature-plan`) | 0 | every task has Owner, skill, rules, Verification; AC1–AC9 map to T3, T9, T10, T7, T13; no shared path between tracks |
+| build | T1 | claude:sonnet | 4d25968f0 → 6359b23eb | `bun run --cwd packages/shared gate`; `NODE_OPTIONS=--max-old-space-size=8192 bunx turbo run typecheck --filter=@erp/api --filter=@erp/web --force` | 1 → 0 | RED 18 fail → GREEN 2265 pass; typecheck 3/3. Extra file `packages/shared/src/lib/list-take.contract.test.ts` (table test, inside the contract track); buffer and anchor-group tests also moved 101 → 501. First typecheck without NODE_OPTIONS hit OOM (L067, no lesson) |
+| self-review ARC | T2a | claude:opus | 6359b23eb | diff review against ADR 0026 §1–§2 | 0 | `zListTake` 1–500 default 25; option lookups, opname item query, integration outlet option keep 100; response caps widened; widening only, plus defaults 20 → 25 on Prodev, act-as, user (ADR §2) |
+| hand-off | T2 | claude:opus | 6359b23eb | contract SHA recorded | 0 | BE and FE start from 6359b23eb |
