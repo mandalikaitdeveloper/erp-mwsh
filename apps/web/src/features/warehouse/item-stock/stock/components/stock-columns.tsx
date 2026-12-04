@@ -109,7 +109,7 @@ export function getStockDaftarColumns(props: DaftarColumnsProps): ColumnDef<Resp
         },
         {
             id: "reject_qty",
-            meta: { label: "REJECT", getCellClassName: () => "text-right tabular-nums" },
+            meta: { label: "Reject", getCellClassName: () => "text-right tabular-nums" },
             header: rightAlignedHeader("Reject"),
             cell: ({ row }) => <span className="tabular-nums">{fmt(row.original.reject_qty)}</span>,
         },

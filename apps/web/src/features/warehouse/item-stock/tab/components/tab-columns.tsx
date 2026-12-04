@@ -117,7 +117,7 @@ export function getWarehouseItemStockTabColumns(props: Props): ColumnDef<Item>[]
         ] },
     ];
     if (props.showHold) {
-        columns.push(qtyColumn({ ...qty, id: "hold_qty", label: "HOLD", sortKey: "hold_qty", read: (row) => row.hold_qty }));
+        columns.push(qtyColumn({ ...qty, id: "hold_qty", label: "Hold", sortKey: "hold_qty", read: (row) => row.hold_qty }));
     }
     columns.push(
         qtyColumn({ ...qty, id: "reject_qty", label: "Reject", sortKey: "reject_qty", read: (row) => row.reject_qty }),

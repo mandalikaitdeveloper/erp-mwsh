@@ -24,7 +24,7 @@ import { SelectForm } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { Form } from "@/components/ui/form/main";
 import { ApiClientError, ApiOutcomeUnknownError, apiErrorCode } from "@/lib/api";
-import { stockInsufficientAvailable, stockInsufficientMessage } from "@/features/warehouse/item-stock/stock/stock-insufficient";
+import { stockInsufficientMessage } from "@/features/warehouse/item-stock/stock/stock-insufficient";
 import { handleApiFormError } from "@/lib/utils/error";
 import { useFormTransferCreate, useFormTransferEdit, useTransferItemOptions, useTransferWarehouses, useActionTransferSubmit, useActionTransferSubmitCreated } from "../use.transfer";
 import { transferConditionLabels, transferEntityLabels } from "../transfer.labels";
@@ -137,7 +137,7 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
           if (typeof detail !== "object" || detail === null || !Array.isArray(detail.path) || detail.path[0] !== "items" || !Number.isInteger(detail.path[1]) || detail.path[2] !== "qty" || typeof detail.available_qty !== "number") continue;
           const index = detail.path[1] as number;
           if (index < 0 || index >= data.items.length) continue;
-          form.setError(`items.${index}.qty`, { type: "server", message: stockInsufficientMessage(stockInsufficientAvailable({ body: { details: [detail] } }, 0)) });
+          form.setError(`items.${index}.qty`, { type: "server", message: stockInsufficientMessage(detail.available_qty) });
           mapped = true;
         }
         if (mapped) return;

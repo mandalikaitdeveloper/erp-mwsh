@@ -119,7 +119,7 @@ describe("tab Stok: HOLD shows when a row on the page is held (ui.md, hold_qty w
     it("shows the HOLD column and the Hold total on an FG page with a held row", () => {
         state({ data: answer([{ ...FG_ROW, hold_qty: 2 }]) });
         renderSection();
-        expect(screen.getByText("HOLD")).toBeDefined();
+        expect(screen.getByText("Hold")).toBeDefined();
         expect(screen.getByTestId("stock-summary").textContent).toContain("Hold");
     });
 
@@ -127,7 +127,7 @@ describe("tab Stok: HOLD shows when a row on the page is held (ui.md, hold_qty w
         state({ data: answer([{ ...RM_ROW, hold_qty: 0 }]) });
         renderSection({ ...QUERY, item_type: "RM" });
         expect(screen.getByText("RM-001")).toBeDefined();
-        expect(screen.queryByText("HOLD")).toBeNull();
+        expect(screen.queryByText("Hold")).toBeNull();
         expect(screen.getByTestId("stock-summary").textContent).not.toContain("Hold");
     });
 });
