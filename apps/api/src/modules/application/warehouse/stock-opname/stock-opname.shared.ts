@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { Prisma, type MovementEntityType, type StockOpnameStatus } from "@prisma/client";
+import { Prisma, type ItemType, type MovementEntityType, type StockOpnameStatus } from "@prisma/client";
 import { buildWarehouseReadKey } from "@erp/shared/rbac/scoped-keys";
 import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../../../lib/errors.js";
 import type { RequestUser } from "../../../../types/index.js";
@@ -28,6 +28,8 @@ export const warehouseNotFound = () => new NotFoundError("Gudang tidak ditemukan
 export const warehouseInvalid = () =>
     new BadRequestError("Stock opname hanya untuk gudang STANDARD yang aktif", "STOCK_OPNAME_WAREHOUSE_INVALID");
 export const statusConflict = (message: string) => new ConflictError(message, "STOCK_OPNAME_STATUS_CONFLICT");
+/** A LEGACY opname refuses the actions that exist for an ITEM opname only (api.md rule 3, A30). No shared error-code list exists (plan decision q). */
+export const domainInvalid = (message: string) => new ConflictError(message, "STOCK_OPNAME_DOMAIN_INVALID");
 export const idempotencyConflict = () => new ConflictError("Idempotency key sudah dipakai untuk payload lain", "IDEMPOTENCY_CONFLICT");
 export const pjInvalid = () =>
     new AppError("PJ harus akun aktif dengan izin kelola Stock Opname dan akses ke gudang ini", 422, "STOCK_OPNAME_PJ_INVALID");
@@ -186,6 +188,7 @@ type OpnameHeader = Omit<ResponseStockOpnameListItemDTO, "accuracy_pct">;
 const toHeader = (row: OpnameRow): OpnameHeader => ({
     slug: row.slug,
     document_number: row.document_number,
+    stock_domain: row.stock_domain,
     status: row.status,
     warehouse: { slug: row.warehouse.slug, name: row.warehouse.name, type: row.warehouse.type },
     scheduled_on: dayText(row.scheduled_on),
@@ -293,6 +296,35 @@ export function toItemResponse(row: ItemRow, identity: ItemIdentity | undefined,
         difference: result?.difference ?? null,
         difference_pct: result?.difference_pct ?? null,
         within_tolerance: result?.within_tolerance ?? null,
+    };
+}
+
+// ─── ITEM lines (S7c2) ──────────────────────────────────────────────────
+/** A joined ITEM line: the line columns and the item identity. `sku` and `name` come from `items` and are not copied (data.md). */
+export type ItemLineRow = {
+    id: string; item_id: string; item_type: ItemType; sku: string; name: string;
+    system_qty: Prisma.Decimal; counted_qty: Prisma.Decimal | null; initial_counted_qty: Prisma.Decimal | null; counted_at: Date | null;
+};
+
+/**
+ * An ITEM line response (api.md → Response fields). While the result is hidden, `system_qty`, the difference fields, the tolerance
+ * flag, and `initial_counted_qty` are null in every response path (L414). `id` is the line identity, `item_id` the Item identity.
+ */
+export function toItemLineResponse(row: ItemLineRow, tolerancePct: Prisma.Decimal.Value, hidden: boolean): ResponseStockOpnameItemDTO {
+    const result = !hidden && row.counted_qty !== null ? itemResult(row.system_qty, row.counted_qty, tolerancePct) : null;
+    return {
+        id: row.id,
+        item_id: row.item_id,
+        item_type: row.item_type,
+        sku: row.sku,
+        name: row.name,
+        counted_qty: row.counted_qty === null ? null : row.counted_qty.toNumber(),
+        counted_at: row.counted_at,
+        system_qty: hidden ? null : row.system_qty.toNumber(),
+        difference: result?.difference ?? null,
+        difference_pct: result?.difference_pct ?? null,
+        within_tolerance: result?.within_tolerance ?? null,
+        initial_counted_qty: hidden || row.initial_counted_qty === null ? null : row.initial_counted_qty.toNumber(),
     };
 }
 

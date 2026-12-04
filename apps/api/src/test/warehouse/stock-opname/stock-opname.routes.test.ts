@@ -75,6 +75,12 @@ const createPlan = async (token = tokens.planner, extra: Record<string, unknown>
     const res = await call("POST", base, token, createBody(extra));
     return { res, body: await json(res) };
 };
+// A LEGACY plan from the fixture (T7): the end-to-end flows below run the legacy start (monthly stock, entity lines), which needs a
+// LEGACY header (A30). A plan made through the API is an ITEM plan since S7c2.
+const legacyPlan = async (pjId: string = people.pj.id) => {
+    const row = await createPlanRow({ warehouseId: ids.wh, pjId, scheduledOn: today, period });
+    return { body: { data: { slug: row.slug, document_number: row.document_number } } };
+};
 
 describe("401 and 403 per route (T02)", () => {
     const slug = "so-000000-00000";
@@ -130,6 +136,7 @@ describe("plan routes", () => {
 
         expect(first.status).toBe(201);
         expect(ResponseStockOpnameSchema.safeParse(firstBody.data).success).toBe(true);
+        expect(firstBody.data).toMatchObject({ stock_domain: "ITEM", stock_period: null, count_month: null });
         expect(replay.status).toBe(200);
         expect((await json(replay)).data.slug).toBe(firstBody.data.slug);
         expect(await logCount(people.planner, firstBody.data.document_number)).toBe(1);
@@ -151,7 +158,7 @@ describe("plan routes", () => {
         expect((await call("POST", base, tokens.planner, { ...createBody(), idempotency_key: "not-a-uuid" })).status).toBe(422);
     });
 
-    test("PUT edits a plan with a log, 409 after the start, 422 for a period that does not fit", async () => {
+    test("PUT edits an ITEM plan with a log, 409 after the start, 422 for a stock_period field (S7c2 removed it)", async () => {
         const { body } = await createPlan();
         const slug = body.data.slug as string;
 
@@ -161,10 +168,21 @@ describe("plan routes", () => {
         const late = await call("PUT", `${base}/${slug}`, tokens.planner, { pj_account_id: people.pj.id });
 
         expect(edit.status).toBe(200);
-        expect((await json(edit)).data.pj.id).toBe(people.planner.id);
+        expect((await json(edit)).data).toMatchObject({ pj: { id: people.planner.id }, stock_domain: "ITEM", stock_period: null });
         expect(bad.status).toBe(422);
         expect(late.status).toBe(409);
         expect(await logCount(people.planner, `${body.data.document_number}: rencana diubah`)).toBe(1);
+    });
+
+    test("PUT on a LEGACY plan answers 409 STOCK_OPNAME_DOMAIN_INVALID and writes no log", async () => {
+        const { body } = await legacyPlan();
+        const slug = body.data.slug as string;
+
+        const res = await call("PUT", `${base}/${slug}`, tokens.planner, { pj_account_id: people.planner.id });
+
+        expect(res.status).toBe(409);
+        expect((await json(res)).code).toBe("STOCK_OPNAME_DOMAIN_INVALID");
+        expect(await logCount(people.planner, `${body.data.document_number}: rencana diubah`)).toBe(0);
     });
 
     test("GET list, detail, and pj-options answer the shared shapes and honor the scope (AB4)", async () => {
@@ -219,7 +237,7 @@ describe("count, decision, and tolerance routes (end to end)", () => {
         call("PUT", `${base}/${slug}/counts`, token, { items: items.map((item) => ({ item_id: item.id, entity_type: item.entity_type, counted_qty: qty })) });
 
     test("runs a plan through start, blind count, finish, approval, and posting with one activity log row per write", async () => {
-        const { body } = await createPlan(tokens.planner, { pj_account_id: people.pj.id });
+        const { body } = await legacyPlan();
         const slug = body.data.slug as string;
         const number = body.data.document_number as string;
 
@@ -288,7 +306,7 @@ describe("count, decision, and tolerance routes (end to end)", () => {
     });
 
     test("the PJ posts a COUNTED opname, a replay writes no second log, and a new key answers 409 (AC24, AC37)", async () => {
-        const { body } = await createPlan();
+        const { body } = await legacyPlan();
         const slug = body.data.slug as string;
         await call("POST", `${base}/${slug}/start`, tokens.pj, {});
         const items = await itemIds(slug, tokens.pj);
@@ -308,7 +326,7 @@ describe("count, decision, and tolerance routes (end to end)", () => {
     });
 
     test("return and cancel write one log row each", async () => {
-        const { body } = await createPlan();
+        const { body } = await legacyPlan();
         const slug = body.data.slug as string;
         const number = body.data.document_number as string;
         await prisma.stockOpname.update({ where: { slug }, data: { status: "WAITING_APPROVAL", count_month: new Date(`${period}-01T00:00:00.000Z`) } });
@@ -324,7 +342,7 @@ describe("count, decision, and tolerance routes (end to end)", () => {
     });
 
     test("an opname cancelled before its first finish keeps system quantity, difference, percent, and accuracy hidden (AC40)", async () => {
-        const { body } = await createPlan();
+        const { body } = await legacyPlan();
         const slug = body.data.slug as string;
         await call("POST", `${base}/${slug}/start`, tokens.pj, {});
         const items = await itemIds(slug, tokens.pj);
@@ -371,7 +389,7 @@ describe("count, decision, and tolerance routes (end to end)", () => {
     });
 
     test("a CSV upload over 1 MB answers 413 before the parser runs, and an in-limit upload passes (S06)", async () => {
-        const { body } = await createPlan();
+        const { body } = await legacyPlan();
         const slug = body.data.slug as string;
         await call("POST", `${base}/${slug}/start`, tokens.pj, {});
         const send = (size: number) => {

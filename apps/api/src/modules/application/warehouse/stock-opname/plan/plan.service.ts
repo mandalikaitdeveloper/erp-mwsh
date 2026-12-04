@@ -1,17 +1,17 @@
 import { Prisma, type MovementEntityType } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
-import { ValidationError } from "../../../../../lib/errors.js";
 import { isPrismaUniqueErrorOn } from "../../../../../lib/prisma-errors.js";
 import { nextStockDocumentNumber } from "../../../../../lib/stock-document-number.js";
 import { stockRequestHash } from "../../../../../lib/stock-ledger.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../../types/index.js";
+import { ITEM_STOCK_GROUP_JOINS, itemStockGroupOrder } from "../../item-stock/stock/stock-read.shared.js";
 import { warehouseScopeWhere, type WarehouseScope } from "../../warehouse.shared.js";
 import {
-    ACTIVE_STATUSES, accountName, identityKey, idempotencyConflict, isResultHidden, itemResult, jakartaToday, legacyLines, legacyPeriod, loadDetail,
-    loadItemIdentities, loadListAccuracies, lockOpname, monthText, opnameInclude, opnameListNextSteps, opnameMyTasksWhere, opnameNextStepSnapshot, opnameNextSteps, opnameNotFound,
-    periodFits, pjEligibleWhere, pjInvalid, scopedOpnameWhere, statusConflict, toDay, toItemResponse, toListItem, toMonth, warehouseInvalid,
-    warehouseNotFound, type OpnameActor, type OpnameClient,
+    ACTIVE_STATUSES, accountName, domainInvalid, identityKey, idempotencyConflict, isResultHidden, itemResult, jakartaToday, legacyLines, loadDetail,
+    loadItemIdentities, loadListAccuracies, lockOpname, opnameInclude, opnameListNextSteps, opnameMyTasksWhere, opnameNextStepSnapshot, opnameNextSteps, opnameNotFound,
+    pjEligibleWhere, pjInvalid, scopedOpnameWhere, statusConflict, toDay, toItemLineResponse, toItemResponse, toListItem, toMonth, warehouseInvalid,
+    warehouseNotFound, type ItemLineRow, type OpnameActor, type OpnameClient,
 } from "../stock-opname.shared.js";
 import type {
     QueryStockOpnameDTO, QueryStockOpnameItemDTO, QueryStockOpnamePjOptionDTO, RequestCreateStockOpnameDTO,
@@ -22,8 +22,6 @@ import type {
 export type CreateStockOpnameResult = { opname: ResponseStockOpnameDTO; replayed: boolean };
 
 const PJ_OPTIONS_MAX = 50;
-
-const periodInvalid = () => new ValidationError("Periode stok harus bulan jadwal atau bulan berikutnya", [{ path: ["stock_period"], message: "Periode stok harus bulan jadwal atau bulan berikutnya" }]);
 
 // BR2: the PJ is an ACTIVE Account with the write key that reads the Warehouse.
 async function assertPjEligible(client: OpnameClient, accountId: string, warehouseSlug: string): Promise<void> {
@@ -66,10 +64,10 @@ export const create = async (data: RequestCreateStockOpnameDTO, actor: OpnameAct
                     slug: documentNumber.toLowerCase(),
                     document_number: documentNumber,
                     warehouse_id: warehouse.id,
+                    // Every new opname is an ITEM opname (BR49). It has no month key (ADR 0023), so it stores no stock_period.
+                    stock_domain: "ITEM",
+                    stock_period: null,
                     scheduled_on: toDay(data.scheduled_on),
-                    // The request has no stock_period since S7c2. T7 keeps creating a LEGACY plan, whose period is the month of the
-                    // schedule (it fits BR3 by itself); T8 makes the create an ITEM plan.
-                    stock_period: toMonth(data.scheduled_on.slice(0, 7)),
                     // BR4: the plan keeps the tolerance of this moment.
                     tolerance_pct: warehouse.opname_tolerance_pct,
                     pj_account_id: data.pj_account_id,
@@ -95,10 +93,10 @@ export const create = async (data: RequestCreateStockOpnameDTO, actor: OpnameAct
 export const update = async (slug: string, data: RequestUpdateStockOpnameDTO, _actor: OpnameActor, scope: WarehouseScope): Promise<ResponseStockOpnameDTO> => {
     const id = await prisma.$transaction(async (tx) => {
         const opname = await lockOpname(tx, slug, scope);
+        // A LEGACY plan is no longer edited (api.md rule 3, A30). The domain comes before the status, so the answer does not depend on it.
+        if (opname.stock_domain !== "ITEM") throw domainInvalid("Rencana Stock Opname stok lama tidak dapat diubah");
         if (opname.status !== "PLANNED") throw statusConflict("Rencana hanya dapat diubah sebelum Mulai hitung");
-        const scheduledOn = data.scheduled_on ?? opname.scheduled_on.toISOString().slice(0, 10);
-        // The new date must still fit the stored period (BR3).
-        if (!periodFits(scheduledOn.slice(0, 7), monthText(legacyPeriod(opname.stock_period)))) throw periodInvalid();
+        // An ITEM plan has no period, so no BR3 check applies to the new date.
         if (data.pj_account_id !== undefined) await assertPjEligible(tx, data.pj_account_id, opname.warehouse.slug);
         await tx.stockOpname.update({
             where: { id: opname.id },
@@ -242,6 +240,83 @@ async function listItemsInMemory(opnameId: string, query: QueryStockOpnameItemDT
     return { items: selected.slice(skip, skip + take).map(({ response }) => response), total: selected.length, page: query.page, take, query };
 }
 
+// ─── ITEM lines (S7c2, BR64) ─────────────────────────────────────────────
+type ItemLinePageRow = ItemLineRow & { total: number };
+type ItemLineSort = "group" | "sku" | "name";
+
+const itemDirection = (order: "asc" | "desc") => (order === "desc" ? Prisma.sql`DESC` : Prisma.sql`ASC`);
+
+// Sort keys map to fixed ORDER BY fragments, never to request text (D05). `group` is the order of the item stock lists.
+const ITEM_LINE_ORDER: Record<ItemLineSort, (order: "asc" | "desc") => Prisma.Sql> = {
+    group: itemStockGroupOrder,
+    sku: (order) => Prisma.sql`i.sku ${itemDirection(order)}, i.id ASC`,
+    name: (order) => Prisma.sql`i.name ${itemDirection(order)}, i.sku ASC, i.id ASC`,
+};
+
+/** The SQL key of an ITEM list: `group` is the default (ARC decision 4); `code` is the LEGACY key and reads as `sku`; the percent sort reads the group order first. */
+const itemLineSort = (sortBy: QueryStockOpnameItemDTO["sortBy"]): ItemLineSort =>
+    sortBy === "sku" || sortBy === "name" ? sortBy : sortBy === "code" ? "sku" : "group";
+
+const ITEM_LINE_COLUMNS = Prisma.sql`
+    line.id, line.item_id, line.item_type, i.sku, i.name, line.system_qty, line.counted_qty, line.initial_counted_qty, line.counted_at`;
+
+// One statement joins the lines, the items, and the group joins; the item identity is read here and never copied (data.md).
+const itemLineFrom = (opnameId: string, query: QueryStockOpnameItemDTO) => {
+    const needle = query.search ? `%${likeEscape(query.search)}%` : null;
+    return Prisma.sql`
+        FROM stock_opname_items AS line
+        JOIN items AS i ON i.id = line.item_id
+        ${ITEM_STOCK_GROUP_JOINS}
+        WHERE line.stock_opname_id = ${opnameId}::uuid
+          ${needle === null ? Prisma.empty : Prisma.sql`AND (i.sku ILIKE ${needle} OR i.name ILIKE ${needle})`}
+          ${query.uncounted_only ? Prisma.sql`AND line.counted_qty IS NULL` : Prisma.empty}
+    `;
+};
+
+// Sorts, pages, and counts (window) in one statement. A page beyond the end has no row to carry the total: it reads the count once (D09).
+async function listItemLinesPage(opnameId: string, query: QueryStockOpnameItemDTO, tolerancePct: Prisma.Decimal, hidden: boolean) {
+    const { skip, take } = GetPagination(query.page, query.take);
+    const from = itemLineFrom(opnameId, query);
+    const rows = await prisma.$queryRaw<ItemLinePageRow[]>`
+        SELECT ${ITEM_LINE_COLUMNS}, (COUNT(*) OVER ())::int AS total
+        ${from}
+        ORDER BY ${ITEM_LINE_ORDER[itemLineSort(query.sortBy)](query.sortOrder)}
+        LIMIT ${take} OFFSET ${skip}
+    `;
+    let total = rows[0]?.total ?? 0;
+    if (rows.length === 0 && skip > 0) {
+        const [counted] = await prisma.$queryRaw<Array<{ total: number }>>`SELECT COUNT(*)::int AS total ${from}`;
+        total = counted?.total ?? 0;
+    }
+    return { items: rows.map((row) => toItemLineResponse(row, tolerancePct, hidden)), total, page: query.page, take, query };
+}
+
+// outside_only and the percent sort need the computed result, which SQL does not hold. They read the lines of one opname (one
+// Warehouse) in the group order, filter and page in memory, and sort by percent with a stable sort: ties keep the group order.
+async function listItemLinesInMemory(opnameId: string, query: QueryStockOpnameItemDTO, tolerancePct: Prisma.Decimal) {
+    const baseOrder = query.sortBy === "difference_pct" ? ITEM_LINE_ORDER.group("asc") : ITEM_LINE_ORDER[itemLineSort(query.sortBy)](query.sortOrder);
+    const rows = await prisma.$queryRaw<ItemLineRow[]>`
+        SELECT ${ITEM_LINE_COLUMNS}
+        ${itemLineFrom(opnameId, query)}
+        ORDER BY ${baseOrder}
+    `;
+    const selected = rows
+        .map((row) => toItemLineResponse(row, tolerancePct, false))
+        .filter((line) => !query.outside_only || (line.counted_qty !== null && line.within_tolerance === false));
+    if (query.sortBy === "difference_pct") {
+        const direction = query.sortOrder === "desc" ? -1 : 1;
+        // An undefined percent (system 0) counts as the largest.
+        const pct = (value: number | null) => value ?? Number.POSITIVE_INFINITY;
+        selected.sort((left, right) => direction * (pct(left.difference_pct) - pct(right.difference_pct)));
+    }
+    const { skip, take } = GetPagination(query.page, query.take);
+    return { items: selected.slice(skip, skip + take), total: selected.length, page: query.page, take, query };
+}
+
+// A LEGACY list has no `group` or `sku` order: both read as `code`, and a request without `sortBy` sorts by code (ARC decision 4, A30).
+const legacySortBy = (sortBy: QueryStockOpnameItemDTO["sortBy"]): "code" | "name" | "difference_pct" =>
+    sortBy === "name" || sortBy === "difference_pct" ? sortBy : "code";
+
 export const listItems = async (
     slug: string,
     query: QueryStockOpnameItemDTO,
@@ -249,15 +324,22 @@ export const listItems = async (
 ): Promise<PaginatedResponse<ResponseStockOpnameItemDTO, QueryStockOpnameItemDTO>> => {
     const opname = await prisma.stockOpname.findFirst({
         where: scopedOpnameWhere(slug, scope),
-        select: { id: true, status: true, count_round: true, finished_at: true, tolerance_pct: true },
+        select: { id: true, stock_domain: true, status: true, count_round: true, finished_at: true, tolerance_pct: true },
     });
     if (!opname) throw opnameNotFound();
     const hidden = isResultHidden(opname);
-    // outside_only and the percent sort are ignored while the result is hidden (BR10).
-    const needsResult = !hidden && (query.outside_only || query.sortBy === "difference_pct");
+    if (opname.stock_domain === "ITEM") {
+        const itemQuery: QueryStockOpnameItemDTO = { ...query, sortBy: query.sortBy ?? "group" };
+        // outside_only and the percent sort are ignored while the result is hidden (BR10).
+        return !hidden && (itemQuery.outside_only || itemQuery.sortBy === "difference_pct")
+            ? listItemLinesInMemory(opname.id, itemQuery, opname.tolerance_pct)
+            : listItemLinesPage(opname.id, itemQuery, opname.tolerance_pct, hidden);
+    }
+    const legacyQuery: QueryStockOpnameItemDTO = { ...query, sortBy: legacySortBy(query.sortBy) };
+    const needsResult = !hidden && (legacyQuery.outside_only || legacyQuery.sortBy === "difference_pct");
     return needsResult
-        ? listItemsInMemory(opname.id, query, opname.tolerance_pct)
-        : listItemsPage(opname.id, query, opname.tolerance_pct, hidden);
+        ? listItemsInMemory(opname.id, legacyQuery, opname.tolerance_pct)
+        : listItemsPage(opname.id, legacyQuery, opname.tolerance_pct, hidden);
 };
 
 export const pjOptions = async (query: QueryStockOpnamePjOptionDTO, scope: WarehouseScope): Promise<ResponseStockOpnamePjOptionDTO[]> => {

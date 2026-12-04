@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, type ItemType, type WarehouseType } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
 import { AppError, ConflictError, PayloadTooLargeError, ValidationError } from "../../../../../lib/errors.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
@@ -18,9 +18,53 @@ const UNCOUNTED_DETAIL_MAX = 50;
 
 const activeExists = () => new ConflictError("Gudang ini sudah punya Stock Opname aktif", "STOCK_OPNAME_ACTIVE_EXISTS");
 
+// The item type that each Warehouse type lists at "Mulai hitung" (BR13).
+const ITEM_TYPE_OF_WAREHOUSE = { FINISH_GOODS: "FG", RAW_MATERIAL: "RM" } as const satisfies Record<WarehouseType, ItemType>;
+
+/**
+ * The snapshot of an ITEM opname (BR13, BR58, N3). The caller holds the opname row FOR UPDATE and the Warehouse FOR NO KEY UPDATE,
+ * so no ledger writer is in flight at this Warehouse and none can start until the commit. Lock order after that: the items, then
+ * the balances, both sorted. Two reads cover every item (D09): the candidates, and their GOOD balances. One insert writes the lines.
+ * A candidate is a live item of the Warehouse type, or a live item with a nonzero balance in any condition at this Warehouse.
+ * The system quantity is the GOOD on hand, Dipesan included, and 0 when the item has no GOOD row.
+ */
+async function snapshotItemLines(tx: Prisma.TransactionClient, opnameId: string, warehouseId: string, types: WarehouseType[]): Promise<void> {
+    const itemTypes = [...new Set(types.map((type) => ITEM_TYPE_OF_WAREHOUSE[type]))];
+    const candidates = await tx.$queryRaw<Array<{ id: string; type: ItemType }>>`
+        SELECT i.id, i.type
+        FROM items i
+        WHERE i.deleted_at IS NULL
+          AND (i.type = ANY(${itemTypes}::"ItemType"[])
+               OR EXISTS (SELECT 1 FROM item_stock_balances b WHERE b.item_id = i.id AND b.warehouse_id = ${warehouseId} AND b.qty <> 0))
+        ORDER BY i.id
+        FOR SHARE OF i
+    `;
+    if (candidates.length === 0) return;
+    const balances = await tx.$queryRaw<Array<{ item_id: string; qty: Prisma.Decimal }>>`
+        SELECT item_id, qty
+        FROM item_stock_balances
+        WHERE warehouse_id = ${warehouseId} AND stock_condition = 'GOOD'::"StockCondition" AND item_id = ANY(${candidates.map((item) => item.id)}::text[])
+        ORDER BY item_id
+        FOR SHARE
+    `;
+    const goodQty = new Map(balances.map((row) => [row.item_id, row.qty]));
+    // Three array parameters, whatever the item count: no bind-value limit applies (a Warehouse can hold thousands of items).
+    await tx.$executeRaw`
+        INSERT INTO stock_opname_items (id, stock_opname_id, stock_domain, item_id, item_type, system_qty, created_at, updated_at)
+        SELECT gen_random_uuid(), ${opnameId}::uuid, 'ITEM'::"StockDomain", c.id, c.type::"ItemType", c.qty, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
+        FROM unnest(
+            ${candidates.map((item) => item.id)}::text[],
+            ${candidates.map((item) => item.type)}::text[],
+            ${candidates.map((item) => (goodQty.get(item.id) ?? new Prisma.Decimal(0)).toFixed(2))}::numeric[]
+        ) AS c(id, type, qty)
+    `;
+}
+
 // "Mulai hitung" (BR6-BR9). Lock order (flow.md): opname row FOR UPDATE, Warehouse FOR NO KEY UPDATE, then the items.
 // The Warehouse lock waits for every posting that holds the share lock and blocks new ones until it commits:
 // a writer either committed before the snapshot (and is in it) or sees the active row at its freeze guard (AB3).
+// A LEGACY opname takes the monthly snapshot of the old stock. An ITEM opname takes the item snapshot at the cutoff
+// `started_at`, with no month and no period check (flow.md → Cutoff and snapshot).
 export const start = async (slug: string, actor: OpnameActor, scope: WarehouseScope, now: Date = new Date()): Promise<ResponseStockOpnameDTO> => {
     const calendar = jakartaToday(now);
     try {
@@ -31,7 +75,9 @@ export const start = async (slug: string, actor: OpnameActor, scope: WarehouseSc
             if (calendar.today < opname.scheduled_on.toISOString().slice(0, 10)) {
                 throw new ConflictError("Mulai hitung belum boleh sebelum tanggal jadwal", "STOCK_OPNAME_NOT_SCHEDULED");
             }
-            if (!periodFits(monthText(calendar.month), monthText(legacyPeriod(opname.stock_period)))) {
+            const isItem = opname.stock_domain === "ITEM";
+            // BR3 is a LEGACY rule: an ITEM opname has no period and no month key (ADR 0023).
+            if (!isItem && !periodFits(monthText(calendar.month), monthText(legacyPeriod(opname.stock_period)))) {
                 throw new ConflictError("Periode stok tidak lagi sesuai bulan hitung. Ubah rencana dulu.", "STOCK_OPNAME_PERIOD_INVALID");
             }
             await tx.$queryRaw`SELECT id FROM warehouses WHERE id = ${opname.warehouse_id} FOR NO KEY UPDATE`;
@@ -43,6 +89,15 @@ export const start = async (slug: string, actor: OpnameActor, scope: WarehouseSc
                 select: { id: true },
             });
             if (active) throw activeExists();
+
+            if (isItem) {
+                await snapshotItemLines(tx, opname.id, opname.warehouse_id, warehouse.type);
+                await tx.stockOpname.update({
+                    where: { id: opname.id },
+                    data: { status: "COUNTING", count_round: 1, started_by_id: actor.id, started_at: now },
+                });
+                return opname.id;
+            }
 
             // BR8: the GOOD balance the ledger uses for the count month: its row, else the latest earlier row, else 0.
             // One statement per item type, no loop (D09).
