@@ -86,11 +86,15 @@ its hand-off.
 | review | T3 | codex:gpt-6.2-sol high | e6c59b2e9 r10 | DESIGN delta review, c5 c8 | APPROVED x2 | `docs/reviews/2026-12-04-skills-compaction-design-c*-r10.md`: one low wording fix in c5; c5 re-checked in r11 |
 | review | T3 | codex:gpt-6.2-sol high | a5f67af5e r11 | DESIGN delta review, c5 | APPROVED | `docs/reviews/2026-12-04-skills-compaction-design-c5-r11.md`, no findings |
 | review | T3 | codex:gpt-6.2-sol high | 5a86502e0 c2a r4 | DESIGN delta review, c2a with the J02 delta of `rules/jobs.md` (its r3 findings were fixed there) | REVISE | `docs/reviews/2026-12-04-skills-compaction-design-c2ax-r4.md`: 1 medium, 1 low fixed |
+| review | T3 | codex:gpt-6.2-sol high | 8166000f6 c2a r5 | DESIGN delta review, c2a with `rules/jobs.md` | APPROVED | All slices APPROVED, each bound to its commit, with no slice file changed after its approval. Cross-slice fixes were re-reviewed in an extended slice: c2a with `rules/jobs.md` (r5), c9 with `branch-finish` (r9) |
+| self-review ARC | T3 | claude:opus-5.5 | 8166000f6 | feature-plan checklist (plan mini); `ids.py`; `lessons.ts check`; `check:workflow`; `gh.test.ts` | lost=0; ok; 0; pass | 169,306 words (baseline 175,977, −3.8%). 576 rule IDs kept. Open after merge: `L387` collides with PR #722 (renumber per `lessons-learned` → Merge two branches) |
 
 ## Record
 
-Documentation-only change: no build and no tests (testing policy), except the `gh.ts` test.
+Documentation-only change: no build and no tests (testing policy), except the `gh.ts` test. `gh.test.ts`: pass. `check:workflow`: 0 error. `lessons.ts check`: ok.
 
 QA report: n/a — skill and agent-doc text only, no endpoint, screen, or form change
 
-Lessons: <L0NN | none — reason>
+Lessons: none new. The wrong permission-scopes test cited in pass 2 was a one-step slip that review caught (ledger r1); L387 already covers checking a claim against the code before an edit.
+
+Fold due: 47 active lessons (T2 skipped; the fold reaches `main` with the staging release)
