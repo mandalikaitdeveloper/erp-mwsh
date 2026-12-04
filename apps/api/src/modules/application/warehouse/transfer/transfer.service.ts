@@ -2,6 +2,7 @@ import { Prisma, type MovementEntityType, type StockTransferStatus } from "@pris
 import prisma from "../../../../config/prisma.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { nextStockDocumentNumber } from "../../../../lib/stock-document-number.js";
+import { changeItemStockReservations } from "../../../../lib/item-stock-ledger.js";
 import type {
     QueryStockTransferPrintDTO,
     ResponseStockTransferPrintDataDTO,
@@ -22,6 +23,9 @@ import type {
 import { ValidationError } from "../../../../lib/errors.js";
 import { ResponseStockTransferSchema } from "./transfer.schema.js";
 import { NEXT_STEP_INCLUDE, myTasksWhere, transferNextSteps } from "./internal/transfer-next-steps.shared.js";
+import {
+    domainInvalid, itemLineRows, itemOptionRows, lockAndCheckItemWarehouses, replaceItemLines, reservationEntries, resolveItemLines,
+} from "./internal/transfer-item.shared.js";
 import {
     DETAIL_INCLUDE, STATUS_GROUPS, assertVersion, assertWarehousesUsable, detailActorIds, dec, groupOfStatus,
     loadActorNames, lockIdempotencyKey, lockTransfer, lockWarehouses, mapDetail, mapHeader, quantityInvalid,
@@ -162,48 +166,20 @@ export const warehouseOptions = async (query: QueryStockTransferWarehouseOptionD
     return rows;
 };
 
-const ITEM_OPTIONS_MAX = 100;
-const likePattern = (search: string): string => `%${search.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
-
 /**
- * Items with their GOOD and REJECT stock of the current month at the source Warehouse, in one batched read.
- * Items without stock are left out. The Warehouse lookup is the only other query.
+ * Items of the item type with GOOD Tersedia at the source Warehouse, from item stock (BR56). Never the old FG or RM stock.
+ * The Warehouse lookup, the candidates, and one balance read: the count does not depend on the number of items (D09, F5).
  */
 export const itemOptions = async (query: QueryStockTransferItemOptionDTO, actor: TransferActor): Promise<ResponseStockTransferItemOptionDTO[]> => {
     // BR29, A17: a source outside the scope answers like a missing one.
-    if (!slugInScope(scopeOfActor(actor), query.source_warehouse)) throw transferInvalid("Gudang asal tidak ditemukan");
+    if (!slugInScope(scopeOfActor(actor), query.source_warehouse_slug)) throw transferInvalid("Gudang asal tidak ditemukan");
+    // BR12: the Warehouse type does not have to match the item type of an item document.
     const warehouse = await prisma.warehouse.findFirst({
-        where: { slug: query.source_warehouse, deleted_at: null, stock_role: "STANDARD", type: { has: query.entity_type === "RM" ? "RAW_MATERIAL" : "FINISH_GOODS" } },
+        where: { slug: query.source_warehouse_slug, deleted_at: null, stock_role: "STANDARD" },
         select: { id: true },
     });
     if (!warehouse) throw transferInvalid("Gudang asal tidak ditemukan");
-    const { period } = serverPeriod();
-    const pattern = query.search ? likePattern(query.search) : null;
-    type Row = { slug: string; code: string | null; name: string; good_qty: Prisma.Decimal; reject_qty: Prisma.Decimal };
-    const rows = query.entity_type === "RM"
-        ? await prisma.$queryRaw<Row[]>`
-            SELECT i.slug, i.barcode AS code, i.name,
-                   COALESCE(SUM(s.qty) FILTER (WHERE s.stock_condition = 'GOOD'), 0) AS good_qty,
-                   COALESCE(SUM(s.qty) FILTER (WHERE s.stock_condition = 'REJECT'), 0) AS reject_qty
-            FROM rm_stocks s JOIN raw_materials i ON i.id = s.rm_id
-            WHERE s.location_id = ${warehouse.id} AND s.period_month = ${period}::date
-              AND s.stock_condition IN ('GOOD', 'REJECT') AND i.deleted_at IS NULL
-              AND (${pattern}::text IS NULL OR i.name ILIKE ${pattern} OR i.barcode ILIKE ${pattern})
-            GROUP BY i.id, i.slug, i.barcode, i.name
-            HAVING SUM(s.qty) > 0
-            ORDER BY i.name ASC, i.slug ASC LIMIT ${ITEM_OPTIONS_MAX}`
-        : await prisma.$queryRaw<Row[]>`
-            SELECT i.slug, i.code AS code, i.name,
-                   COALESCE(SUM(s.qty) FILTER (WHERE s.stock_condition = 'GOOD'), 0) AS good_qty,
-                   COALESCE(SUM(s.qty) FILTER (WHERE s.stock_condition = 'REJECT'), 0) AS reject_qty
-            FROM fg_stocks s JOIN finish_goods i ON i.id = s.fg_id
-            WHERE s.location_id = ${warehouse.id} AND s.period_month = ${period}::date
-              AND s.stock_condition IN ('GOOD', 'REJECT') AND i.deleted_at IS NULL
-              AND (${pattern}::text IS NULL OR i.name ILIKE ${pattern} OR i.code ILIKE ${pattern})
-            GROUP BY i.id, i.slug, i.code, i.name
-            HAVING SUM(s.qty) > 0
-            ORDER BY i.name ASC, i.slug ASC LIMIT ${ITEM_OPTIONS_MAX}`;
-    return rows.map((row) => ({ slug: row.slug, code: row.code, name: row.name, good_qty: toQty(row.good_qty), reject_qty: toQty(row.reject_qty) }));
+    return itemOptionRows(prisma, { warehouse_id: warehouse.id, entity_type: query.entity_type, search: query.search, take: query.take });
 };
 
 // ─── First result of a write (S11, F2) ───────────────────────────────────────
@@ -221,68 +197,19 @@ async function replayOf(tx: TransferClient, replay: { transfer_id: string; respo
 }
 
 // ─── Draft writes ────────────────────────────────────────────────────────────
-type ResolvedLine = { item_id: string; stock_condition: "GOOD" | "REJECT"; qty: number };
-
-/** Resolves the item slugs of one entity type in one query and checks BR1, BR4, A1, and A2. */
-async function resolveLines(tx: TransferClient, entity: MovementEntityType, lines: readonly StockTransferLineInputDTO[]): Promise<ResolvedLine[]> {
-    const slugs = [...new Set(lines.map((line) => line.item_slug))];
-    // A line appears once per item and condition; the unique index is the backstop (D13).
-    if (new Set(lines.map((line) => `${line.item_slug}|${line.stock_condition}`)).size !== lines.length) {
-        throw transferInvalid("Baris tidak boleh duplikat");
-    }
-    const found = entity === "RM"
-        ? await tx.rawMaterial.findMany({ where: { slug: { in: slugs }, deleted_at: null }, select: { id: true, slug: true } })
-        : await tx.finishGood.findMany({ where: { slug: { in: slugs }, deleted_at: null }, select: { id: true, slug: true } });
-    const ids = new Map(found.map((item) => [item.slug, item.id]));
-    return lines.map((line) => {
-        const itemId = ids.get(line.item_slug);
-        if (!itemId) throw transferInvalid(`Item tidak ditemukan sebagai ${entity}`);
-        if (entity === "FG" && !Number.isInteger(line.qty)) throw quantityInvalid("Qty FG harus bilangan bulat");
-        return { item_id: itemId, stock_condition: line.stock_condition, qty: line.qty };
-    });
-}
-
-const lineData = (entity: MovementEntityType, line: ResolvedLine) => ({
-    ...(entity === "RM" ? { rm_id: line.item_id } : { fg_id: line.item_id }),
-    stock_condition: line.stock_condition,
-    requested_qty: line.qty,
-});
-
-// One nested write: the old lines go and the new ones come in the same statement order (D03).
-async function replaceLines(tx: TransferClient, transferId: string, entity: MovementEntityType, lines: readonly ResolvedLine[]): Promise<void> {
-    await tx.stockTransfer.update({
-        where: { id: transferId },
-        data: { items: { deleteMany: {}, create: lines.map((line) => lineData(entity, line)) } },
-    });
-}
-
-type DraftFields = {
-    entity_type: MovementEntityType; source_slug: string; destination_slug: string; notes: string | null; items: StockTransferLineInputDTO[];
-};
-
-/** Locks both Warehouses (level 3), then checks BR2, BR3, and the supply route (BR34) on their committed state. Returns their ids. */
-async function lockAndCheckWarehouses(tx: TransferClient, fields: Pick<DraftFields, "entity_type" | "source_slug" | "destination_slug">): Promise<{ source_id: string; destination_id: string }> {
-    const found = await tx.warehouse.findMany({ where: { slug: { in: [fields.source_slug, fields.destination_slug] } }, select: { id: true, slug: true } });
-    const source = found.find((row) => row.slug === fields.source_slug);
-    const destination = found.find((row) => row.slug === fields.destination_slug);
-    if (!source || !destination) throw transferInvalid("Gudang tidak ditemukan");
-    const locked = await lockWarehouses(tx, [source.id, destination.id]);
-    const sourceRow = locked.get(source.id);
-    const destinationRow = locked.get(destination.id);
-    if (!sourceRow || !destinationRow) throw transferInvalid("Gudang tidak ditemukan");
-    assertWarehousesUsable(fields.entity_type, sourceRow, destinationRow);
-    await assertSupplyRoute(tx, source.id, destination.id);
-    return { source_id: source.id, destination_id: destination.id };
-}
-
 /** The shared allocator takes the next number of the Jakarta month; its row lock lasts to the commit (A3). */
 const issueDocumentNumber = (tx: TransferClient): Promise<string> => nextStockDocumentNumber("TRF", tx, serverPeriod().key);
 
 const requiredOnCreate = (): ValidationError => new ValidationError("Data transfer belum lengkap");
 
+// The request hash covers the lines as the service reads them: a missing condition is GOOD (BR50).
+const hashedLines = (items: readonly StockTransferLineInputDTO[]) =>
+    items.map((line) => ({ item_id: line.item_id, qty: line.qty, stock_condition: line.stock_condition ?? "GOOD" }));
+
 /**
- * Creates a draft (AC1–AC3). The key lock comes first so identical parallel requests make one document;
- * the Warehouses are then locked FOR SHARE, so an archive or role change cannot commit in between.
+ * Creates an ITEM draft (AC1–AC3, AC101) and reserves its GOOD quantity at the source (BR50). The key lock comes first so
+ * identical parallel requests make one document. Then the lock order of N3: Warehouses FOR SHARE, items FOR UPDATE, balances.
+ * The reservation comes before the document number, so a refused line takes no number. A refusal rolls back the whole create.
  */
 export const create = async (input: RequestStockTransferDTO, actor: TransferActor): Promise<ResponseStockTransferDTO> => {
     const { entity_type, source_warehouse_slug, destination_warehouse_slug, items, expected_version, idempotency_key, ...rest } = input;
@@ -290,27 +217,28 @@ export const create = async (input: RequestStockTransferDTO, actor: TransferActo
     // BR29, A17: the scope reads only the token, so a request outside it takes no lock and writes nothing.
     if (!slugInScope(scopeOfActor(actor), source_warehouse_slug)) throw transferInvalid("Gudang tidak ditemukan");
     const idempotency = transferIdempotency("CREATE", actor, idempotency_key, {
-        entity_type, source_warehouse_slug, destination_warehouse_slug, notes: rest.notes ?? null,
-        items: items.map((line) => ({ ...line })),
+        entity_type, source_warehouse_slug, destination_warehouse_slug, notes: rest.notes ?? null, items: hashedLines(items),
     });
     return prisma.$transaction(async (tx) => {
         await lockIdempotencyKey(tx, idempotency);
         const replay = await findReplay(tx, idempotency);
         if (replay) return replayOf(tx, replay);
 
-        const warehouses = await lockAndCheckWarehouses(tx, { entity_type, source_slug: source_warehouse_slug, destination_slug: destination_warehouse_slug });
-        const lines = await resolveLines(tx, entity_type, items);
+        const warehouses = await lockAndCheckItemWarehouses(tx, { source_slug: source_warehouse_slug, destination_slug: destination_warehouse_slug });
+        const lines = await resolveItemLines(tx, entity_type, items);
+        const entries = reservationEntries({ entity_type, warehouse_id: warehouses.source_id, lines });
+        if (entries.length > 0) await changeItemStockReservations(tx, entries);
         const who = await resolveActor(tx, actor);
         const documentNumber = await issueDocumentNumber(tx);
         const created = await tx.stockTransfer.create({
             data: {
-                slug: documentNumber.toLowerCase(), document_number: documentNumber, entity_type, status: "DRAFT",
+                slug: documentNumber.toLowerCase(), document_number: documentNumber, entity_type, stock_domain: "ITEM", status: "DRAFT",
                 source_warehouse_id: warehouses.source_id, destination_warehouse_id: warehouses.destination_id,
                 notes: rest.notes?.trim() || null, created_by_id: actor.id, created_by: actor.email,
-                items: { create: lines.map((line) => lineData(entity_type, line)) },
             },
             select: { id: true },
         });
+        await tx.stockTransferItem.createMany({ data: itemLineRows(created.id, entity_type, lines) });
         await writeEvent(tx, { transfer_id: created.id, action: "CREATE", status_before: null, status_after: "DRAFT", actor: who, idempotency });
         return respondWith(tx, idempotency, created.id);
     }, TX_OPTIONS);
@@ -354,36 +282,35 @@ const assertStatus = (locked: LockedTransfer, allowed: readonly StockTransferSta
     if (!allowed.includes(locked.status)) throw stateInvalid(message);
 };
 
-/** Edits a draft (BR5): any holder of the write key; the lines are replaced when `items` is sent. */
+/**
+ * Edits an ITEM draft (BR5). PUT takes the full create request: the new lines replace the old lines (transfer api.md → S7c1).
+ * The reservation changes by the difference in the same transaction (BR50). A refusal changes no line and no reservation.
+ * Lock order of N3: transfer row, scope, replay, status and version, Warehouses (old and new source), items, balances.
+ * A LEGACY document has no item lines to replace, so it answers 409 (transfer flow.md → S7c1, hand-off (f)).
+ */
 export const edit = async (slug: string, input: RequestStockTransferDTO, actor: TransferActor): Promise<ResponseStockTransferDTO> => {
-    const { expected_version, idempotency_key, ...fields } = input;
+    const { expected_version, idempotency_key, entity_type, source_warehouse_slug, destination_warehouse_slug, items, notes } = input;
     if (expected_version === undefined) throw new ValidationError("Versi dokumen wajib diisi");
+    if (!entity_type || !source_warehouse_slug || !destination_warehouse_slug || !items) throw requiredOnCreate();
     const idempotency = transferIdempotency("EDIT", actor, idempotency_key, {
-        slug, expected_version, entity_type: fields.entity_type ?? null, source_warehouse_slug: fields.source_warehouse_slug ?? null,
-        destination_warehouse_slug: fields.destination_warehouse_slug ?? null, notes: fields.notes ?? null,
-        items: fields.items?.map((line) => ({ ...line })) ?? null,
+        slug, expected_version, entity_type, source_warehouse_slug, destination_warehouse_slug, notes: notes ?? null, items: hashedLines(items),
     });
     return withTransfer(slug, actor, idempotency, "source", async (tx, locked, who) => {
         assertStatus(locked, ["DRAFT"], "Hanya draft yang dapat diubah");
+        if (locked.stock_domain !== "ITEM") throw domainInvalid();
         assertVersion(locked, expected_version);
-        const current = await tx.stockTransfer.findUniqueOrThrow({
-            where: { id: locked.id },
-            select: { notes: true, source_warehouse: { select: { slug: true } }, destination_warehouse: { select: { slug: true } } },
-        });
-        const entity_type = fields.entity_type ?? locked.entity_type;
-        if (entity_type !== locked.entity_type && !fields.items) throw transferInvalid("Ubah jenis transfer harus disertai baris baru");
-        const source_slug = fields.source_warehouse_slug ?? current.source_warehouse.slug;
         // BR29, A17: a new source outside the scope answers like a missing Warehouse, before the Warehouse locks.
-        if (!slugInScope(scopeOfActor(actor), source_slug)) throw transferInvalid("Gudang tidak ditemukan");
-        const destination_slug = fields.destination_warehouse_slug ?? current.destination_warehouse.slug;
-        const warehouses = await lockAndCheckWarehouses(tx, { entity_type, source_slug, destination_slug });
-        const lines = fields.items ? await resolveLines(tx, entity_type, fields.items) : null;
-        const notes = fields.notes !== undefined ? fields.notes.trim() || null : current.notes;
-        if (lines) {
-            await replaceLines(tx, locked.id, entity_type, lines);
-        }
+        if (!slugInScope(scopeOfActor(actor), source_warehouse_slug)) throw transferInvalid("Gudang tidak ditemukan");
+        const current = await tx.stockTransfer.findUniqueOrThrow({ where: { id: locked.id }, select: { notes: true } });
+        const warehouses = await lockAndCheckItemWarehouses(tx, { source_slug: source_warehouse_slug, destination_slug: destination_warehouse_slug }, [locked.source_warehouse_id]);
+        const previous = (await loadLines(tx, locked.id)).flatMap((line) => (line.item_id === null ? [] : [{ item_id: line.item_id, reserved_qty: line.reserved_qty }]));
+        const lines = await resolveItemLines(tx, entity_type, items, previous.map((line) => line.item_id));
+        const entries = reservationEntries({ entity_type, warehouse_id: warehouses.source_id, lines }, { entity_type: locked.entity_type, warehouse_id: locked.source_warehouse_id, lines: previous });
+        if (entries.length > 0) await changeItemStockReservations(tx, entries);
+        await replaceItemLines(tx, locked.id, entity_type, lines);
         await transition(tx, locked, ["DRAFT"], "DRAFT", {
-            entity_type, notes, source_warehouse_id: warehouses.source_id, destination_warehouse_id: warehouses.destination_id,
+            entity_type, notes: notes !== undefined ? notes.trim() || null : current.notes,
+            source_warehouse_id: warehouses.source_id, destination_warehouse_id: warehouses.destination_id,
         });
         await writeEvent(tx, { transfer_id: locked.id, action: "EDIT", status_before: "DRAFT", status_after: "DRAFT", actor: who, idempotency });
     });
