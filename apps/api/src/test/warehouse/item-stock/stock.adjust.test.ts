@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import prisma from "../../../config/prisma.js";
+import { changeItemStockReservations, lockItemStockItems, lockItemStockWarehouse } from "../../../lib/item-stock-ledger.js";
 import { adjust } from "../../../modules/application/warehouse/item-stock/stock/stock.service.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { ensureSystemWarehouse } from "../../fixtures/system-warehouse.js";
@@ -370,6 +371,55 @@ describe("item stock adjust: refused targets (AB15 service part)", () => {
     test("an id that is no item answers 404 STOCK_ITEM_NOT_FOUND", async () => {
         await expect(adjust("RM", input(randomUUID(), { location_slug: RM_WH }), actor))
             .rejects.toMatchObject({ statusCode: 404, code: "STOCK_ITEM_NOT_FOUND" });
+    });
+});
+
+// Books GOOD stock of one item for a transfer draft (S7c1). Only the ledger writes reserved_qty (SOP 11), so the test goes through it.
+async function reserveGood(itemId: string, slug: string, qty: number): Promise<void> {
+    const id = await warehouseId(slug);
+    await prisma.$transaction(async (tx) => {
+        await lockItemStockWarehouse(tx, id);
+        await lockItemStockItems(tx, [itemId]);
+        await changeItemStockReservations(tx, [{ item_id: itemId, item_type: "RM", warehouse_id: id, stock_condition: "GOOD", reserve_delta: qty }]);
+    }, { maxWait: 20_000, timeout: 30_000 });
+}
+
+const reservedOf = async (itemId: string, slug: string): Promise<number> => {
+    const row = await prisma.itemStockBalance.findFirstOrThrow({ where: { item_id: itemId, stock_condition: "GOOD", warehouse: { slug } } });
+    return Number(row.reserved_qty);
+};
+
+describe("item stock adjust: booked stock (AC107, BR53)", () => {
+    test("AC107: GOOD 10 with Dipesan 8, an OUT 3 is refused with Tersedia 2; OUT 2 succeeds and on hand is 8", async () => {
+        const itemId = await freshItem("RM");
+        await postStock(await warehouseId(RM_WH), [{ itemId, itemType: "RM", delta: 10 }]);
+        await reserveGood(itemId, RM_WH, 8);
+
+        await expect(adjust("RM", input(itemId, { mode: "OUT", qty: 3 }), actor)).rejects.toMatchObject({
+            statusCode: 400,
+            code: "STOCK_INSUFFICIENT",
+            details: [{ item_id: itemId, stock_condition: "GOOD", on_hand_qty: 10, reserved_qty: 8, available_qty: 2 }],
+        });
+        expect(await balanceOf(itemId, RM_WH)).toBe(10);
+        expect(await adjustMovements(itemId)).toHaveLength(0);
+
+        const out = await adjust("RM", input(itemId, { mode: "OUT", qty: 2 }), actor);
+
+        expect(out.data.movement).toMatchObject({ movement_type: "OUT", qty: 2, qty_before: 10, qty_after: 8 });
+        expect(await balanceOf(itemId, RM_WH)).toBe(8);
+        expect(await reservedOf(itemId, RM_WH)).toBe(8);
+        expect(await adjustMovements(itemId)).toHaveLength(1);
+    });
+
+    test("an adjust IN never changes the reservation", async () => {
+        const itemId = await freshItem("RM");
+        await postStock(await warehouseId(RM_WH), [{ itemId, itemType: "RM", delta: 10 }]);
+        await reserveGood(itemId, RM_WH, 8);
+
+        await adjust("RM", input(itemId, { mode: "IN", qty: 5 }), actor);
+
+        expect(await balanceOf(itemId, RM_WH)).toBe(15);
+        expect(await reservedOf(itemId, RM_WH)).toBe(8);
     });
 });
 

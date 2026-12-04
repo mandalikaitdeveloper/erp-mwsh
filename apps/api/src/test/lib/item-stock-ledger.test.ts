@@ -4,6 +4,7 @@ import type { ItemType, Prisma, StockCondition } from "@prisma/client";
 import prisma from "../../config/prisma.js";
 import {
     assertItemStockCovers,
+    changeItemStockReservations,
     lockItemStockItems,
     lockItemStockWarehouse,
     postItemStockEntries,
@@ -11,6 +12,8 @@ import {
     type ItemStockContext,
     type ItemStockEntry,
     type ItemStockPostingResult,
+    type ItemStockReservationEntry,
+    type ItemStockReservationResult,
 } from "../../lib/item-stock-ledger.js";
 import { createItem } from "../../modules/application/item/shared/item.shared.js";
 import { countingTx } from "../fixtures/counting-tx.js";
@@ -781,5 +784,312 @@ describe("S7b: a document posting links its movements to the document (Data rule
             [null, null, null],
         ]);
         expect(await balances(fg)).toEqual([3]);
+    });
+});
+
+// S7c1 reservations (flow.md → S7c1: item ledger reservations, rules 1–7; README BR50, BR53, AC107). The reservation lives on the
+// GOOD balance row (reserved_qty). Every write keeps qty_after >= reserved_after, so a booked quantity is never taken out.
+describe("S7c1: reservations on the GOOD balance (AC107, BR53)", () => {
+    const reservationEntry = (
+        itemId: string,
+        itemType: ItemType,
+        reserveDelta: Prisma.Decimal.Value,
+        options: { condition?: StockCondition; warehouseId?: string; path?: Array<string | number> } = {},
+    ): ItemStockReservationEntry => ({
+        item_id: itemId,
+        item_type: itemType,
+        warehouse_id: options.warehouseId ?? warehouse.id,
+        stock_condition: options.condition ?? "GOOD",
+        reserve_delta: reserveDelta,
+        path: options.path,
+    });
+
+    async function reserve(entries: ItemStockReservationEntry[]): Promise<ItemStockReservationResult[]> {
+        return prisma.$transaction(async (tx) => {
+            await lockForPosting(tx, entries[0]!.warehouse_id, entries.map((row) => row.item_id));
+            return changeItemStockReservations(tx, entries);
+        }, TX);
+    }
+
+    // The qty and reserved_qty of every balance row of the item at the test Warehouse, by condition.
+    async function rowsOf(itemId: string): Promise<Array<{ condition: StockCondition; qty: number; reserved: number }>> {
+        const rows = await prisma.itemStockBalance.findMany({ where: { item_id: itemId, warehouse_id: warehouse.id }, orderBy: { stock_condition: "asc" } });
+        return rows.map((row) => ({ condition: row.stock_condition, qty: Number(row.qty), reserved: Number(row.reserved_qty) }));
+    }
+
+    async function stocked(type: ItemType, qty: number): Promise<string> {
+        const item = await newItem(type);
+        await post([entry(item, type, qty)], ctx("Setup"));
+        return item;
+    }
+
+    test("AC107: a reservation of 8 on GOOD 10 writes reserved_qty 8 and no movement", async () => {
+        const rm = await stocked("RM", 10);
+
+        const [result] = await reserve([reservationEntry(rm, "RM", 8)]);
+
+        expect(result!.reserved_before.toString()).toBe("0");
+        expect(result!.reserved_after.toString()).toBe("8");
+        expect(await rowsOf(rm)).toEqual([{ condition: "GOOD", qty: 10, reserved: 8 }]);
+        expect(await movementsOf(rm)).toHaveLength(1);
+    });
+
+    test("AC107: with GOOD 10 and Dipesan 8, an OUT 3 is refused with details; OUT 2 succeeds", async () => {
+        const rm = await stocked("RM", 10);
+        await reserve([reservationEntry(rm, "RM", 8)]);
+
+        const refused = post([{ ...entry(rm, "RM", -3), path: ["items", 0, "qty"] }]);
+        await expect(refused).rejects.toMatchObject({
+            statusCode: 400,
+            code: "STOCK_INSUFFICIENT",
+            details: [{
+                path: ["items", 0, "qty"],
+                item_id: rm,
+                warehouse_id: warehouse.id,
+                stock_condition: "GOOD",
+                on_hand_qty: 10,
+                reserved_qty: 8,
+                available_qty: 2,
+            }],
+        });
+        expect(await rowsOf(rm)).toEqual([{ condition: "GOOD", qty: 10, reserved: 8 }]);
+
+        await post([entry(rm, "RM", -2)]);
+
+        expect(await rowsOf(rm)).toEqual([{ condition: "GOOD", qty: 8, reserved: 8 }]);
+        expect((await movementsOf(rm)).at(-1)).toMatchObject({ movement_type: "OUT", qty: 2, qty_before: 10, qty_after: 8 });
+    });
+
+    test("an OUT of a key without a reservation keeps the old message and has Tersedia equal to the balance", async () => {
+        const rm = await stocked("RM", 10);
+
+        await expect(post([entry(rm, "RM", -11)])).rejects.toMatchObject({
+            code: "STOCK_INSUFFICIENT",
+            message: "Saldo GOOD di gudang ini 10. Jumlah 11 melebihi saldo itu.",
+            details: [{ on_hand_qty: 10, reserved_qty: 0, available_qty: 10 }],
+        });
+    });
+
+    test("the message of an OUT that hits a reservation names Tersedia, not the whole balance", async () => {
+        const rm = await stocked("RM", 10);
+        await reserve([reservationEntry(rm, "RM", 8)]);
+
+        await expect(post([entry(rm, "RM", -3)])).rejects.toMatchObject({
+            code: "STOCK_INSUFFICIENT",
+            message: "Tersedia GOOD di gudang ini 2. Jumlah 3 melebihi stok yang tersedia.",
+        });
+    });
+
+    test("the details hold one object per refused entry, with the path of its request line", async () => {
+        const first = await stocked("RM", 10);
+        const second = await stocked("RM", 5);
+        await reserve([reservationEntry(first, "RM", 8)]);
+
+        const refused = post([
+            { ...entry(first, "RM", -3), path: ["items", 0, "qty"] },
+            { ...entry(second, "RM", -1), path: ["items", 1, "qty"] },
+            { ...entry(second, "RM", -9), path: ["items", 2, "qty"] },
+        ]);
+
+        const error = await refused.then(() => null, (err: unknown) => err as { details: Array<{ item_id: string; path: unknown }> });
+        const lines = (error?.details ?? []).map((row) => ({ item_id: row.item_id, path: row.path }));
+        expect(lines).toHaveLength(2);
+        expect(lines).toContainEqual({ item_id: first, path: ["items", 0, "qty"] });
+        expect(lines).toContainEqual({ item_id: second, path: ["items", 2, "qty"] });
+        expect(await balances(first)).toEqual([10]);
+        expect(await balances(second)).toEqual([5]);
+    });
+
+    test("a reservation above Tersedia is refused whole and writes nothing", async () => {
+        const rm = await stocked("RM", 10);
+        const other = await stocked("RM", 10);
+        await reserve([reservationEntry(rm, "RM", 8)]);
+
+        await expect(reserve([reservationEntry(other, "RM", 4), { ...reservationEntry(rm, "RM", 3), path: ["items", 1, "qty"] }]))
+            .rejects.toMatchObject({
+                statusCode: 400,
+                code: "STOCK_INSUFFICIENT",
+                details: [{ path: ["items", 1, "qty"], on_hand_qty: 10, reserved_qty: 8, available_qty: 2 }],
+            });
+
+        expect(await rowsOf(rm)).toEqual([{ condition: "GOOD", qty: 10, reserved: 8 }]);
+        expect(await rowsOf(other)).toEqual([{ condition: "GOOD", qty: 10, reserved: 0 }]);
+        await reserve([reservationEntry(rm, "RM", 2)]);
+        expect(await rowsOf(rm)).toEqual([{ condition: "GOOD", qty: 10, reserved: 10 }]);
+    });
+
+    test("a reservation on a key without a row means Tersedia 0 and is refused", async () => {
+        const rm = await newItem("RM");
+
+        await expect(reserve([reservationEntry(rm, "RM", 1)])).rejects.toMatchObject({
+            statusCode: 400,
+            code: "STOCK_INSUFFICIENT",
+            details: [{ on_hand_qty: 0, reserved_qty: 0, available_qty: 0 }],
+        });
+
+        expect(await rowsOf(rm)).toEqual([]);
+    });
+
+    test("a release lowers reserved_qty; a release above the reservation is refused", async () => {
+        const rm = await stocked("RM", 10);
+        await reserve([reservationEntry(rm, "RM", 8)]);
+
+        await reserve([reservationEntry(rm, "RM", -3)]);
+        expect(await rowsOf(rm)).toEqual([{ condition: "GOOD", qty: 10, reserved: 5 }]);
+
+        await expect(reserve([reservationEntry(rm, "RM", -6)])).rejects.toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT" });
+        expect(await rowsOf(rm)).toEqual([{ condition: "GOOD", qty: 10, reserved: 5 }]);
+        await reserve([reservationEntry(rm, "RM", -5)]);
+        expect(await rowsOf(rm)).toEqual([{ condition: "GOOD", qty: 10, reserved: 0 }]);
+        expect(await movementsOf(rm)).toHaveLength(1);
+    });
+
+    test("two entries of one key in one call add up before the refusal", async () => {
+        const rm = await stocked("RM", 10);
+
+        await expect(reserve([reservationEntry(rm, "RM", 6), reservationEntry(rm, "RM", 5)])).rejects.toMatchObject({ code: "STOCK_INSUFFICIENT" });
+        expect(await rowsOf(rm)).toEqual([{ condition: "GOOD", qty: 10, reserved: 0 }]);
+
+        await reserve([reservationEntry(rm, "RM", 6), reservationEntry(rm, "RM", -2), reservationEntry(rm, "RM", 5)]);
+        expect(await rowsOf(rm)).toEqual([{ condition: "GOOD", qty: 10, reserved: 9 }]);
+    });
+
+    test("an FG reservation is a whole number and an RM reservation has two decimals", async () => {
+        const fg = await stocked("FG", 10);
+        const rm = await stocked("RM", 10);
+
+        await expect(reserve([reservationEntry(fg, "FG", "1.5")])).rejects.toMatchObject({ statusCode: 400, code: "STOCK_QTY_INVALID" });
+        await expect(reserve([reservationEntry(rm, "RM", "0.001")])).rejects.toMatchObject({ statusCode: 400, code: "STOCK_QTY_INVALID" });
+        await expect(reserve([reservationEntry(rm, "RM", 0)])).rejects.toMatchObject({ statusCode: 400, code: "STOCK_QTY_INVALID" });
+
+        await reserve([reservationEntry(rm, "RM", "2.25")]);
+        expect(await rowsOf(rm)).toEqual([{ condition: "GOOD", qty: 10, reserved: 2.25 }]);
+    });
+
+    test("a reservation on HOLD or REJECT is a programming error and writes nothing", async () => {
+        const rm = await newItem("RM");
+        await post([entry(rm, "RM", 5, { condition: "REJECT" })], ctx("Setup"));
+
+        await expect(reserve([reservationEntry(rm, "RM", 1, { condition: "REJECT" })])).rejects.toBeInstanceOf(RangeError);
+
+        expect(await rowsOf(rm)).toEqual([{ condition: "REJECT", qty: 5, reserved: 0 }]);
+    });
+
+    test("a reservation at a Warehouse that is not STANDARD is refused", async () => {
+        const rm = await stocked("RM", 10);
+        const qc = await prisma.warehouse.create({
+            data: { slug: `${PREFIX}gdg-qc`, name: "IST Gudang QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" },
+        });
+        await post([entry(rm, "RM", 4, { warehouseId: qc.id })], ctx("Setup"));
+
+        await expect(reserve([reservationEntry(rm, "RM", 1, { warehouseId: qc.id })])).rejects.toMatchObject({
+            statusCode: 400,
+            code: "STOCK_LOCATION_INVALID",
+        });
+
+        const row = await prisma.itemStockBalance.findFirstOrThrow({ where: { item_id: rm, warehouse_id: qc.id } });
+        expect(Number(row.reserved_qty)).toBe(0);
+    });
+
+    test("a reservation of a trashed item or a missing Warehouse is refused like a posting", async () => {
+        const rm = await stocked("RM", 10);
+        await prisma.item.update({ where: { id: rm }, data: { deleted_at: new Date() } });
+
+        await expect(reserve([reservationEntry(rm, "RM", 1)])).rejects.toMatchObject({ statusCode: 404, code: "STOCK_ITEM_NOT_FOUND" });
+        await expect(reserve([reservationEntry(rm, "RM", 1, { warehouseId: randomUUID() })])).rejects.toMatchObject({
+            statusCode: 404,
+            code: "STOCK_LOCATION_NOT_FOUND",
+        });
+    });
+
+    test("Send: an OUT 5 with consumes_reservation and reserve_delta -8 releases the whole line and writes one movement", async () => {
+        const rm = await stocked("RM", 10);
+        await reserve([reservationEntry(rm, "RM", 8)]);
+
+        const [sent] = await post([{ ...entry(rm, "RM", -5), reserve_delta: -8, consumes_reservation: true }], ctx("Send"));
+
+        expect(sent!.qty_before.toString()).toBe("10");
+        expect(sent!.qty_after.toString()).toBe("5");
+        expect(await rowsOf(rm)).toEqual([{ condition: "GOOD", qty: 5, reserved: 0 }]);
+        const movements = await movementsOf(rm);
+        expect(movements).toHaveLength(2);
+        expect(movements.at(-1)).toMatchObject({ movement_type: "OUT", qty: 5, qty_before: 10, qty_after: 5 });
+    });
+
+    test("Send: a release smaller than the OUT must still keep qty_after >= reserved_after", async () => {
+        const rm = await stocked("RM", 10);
+        await reserve([reservationEntry(rm, "RM", 8)]);
+
+        // OUT 6 with a release of 3 leaves qty 4 below reserved 5.
+        await expect(post([{ ...entry(rm, "RM", -6), reserve_delta: -3, consumes_reservation: true }])).rejects.toMatchObject({
+            statusCode: 400,
+            code: "STOCK_INSUFFICIENT",
+        });
+        expect(await rowsOf(rm)).toEqual([{ condition: "GOOD", qty: 10, reserved: 8 }]);
+
+        // OUT 5 with a release of 3 leaves qty 5 and reserved 5: allowed.
+        await post([{ ...entry(rm, "RM", -5), reserve_delta: -3, consumes_reservation: true }]);
+        expect(await rowsOf(rm)).toEqual([{ condition: "GOOD", qty: 5, reserved: 5 }]);
+    });
+
+    test("a negative reserve_delta without consumes_reservation, and the flag without a release, are programming errors", async () => {
+        const rm = await stocked("RM", 10);
+        await reserve([reservationEntry(rm, "RM", 8)]);
+
+        await expect(post([{ ...entry(rm, "RM", -1), reserve_delta: -1 }])).rejects.toBeInstanceOf(RangeError);
+        await expect(post([{ ...entry(rm, "RM", -1), consumes_reservation: true }])).rejects.toBeInstanceOf(RangeError);
+        await expect(post([{ ...entry(rm, "RM", 1), reserve_delta: -1, consumes_reservation: true }])).rejects.toBeInstanceOf(RangeError);
+
+        expect(await rowsOf(rm)).toEqual([{ condition: "GOOD", qty: 10, reserved: 8 }]);
+    });
+
+    test("an IN with a reserve_delta posts the qty and the reservation in one write", async () => {
+        const rm = await newItem("RM");
+
+        await post([{ ...entry(rm, "RM", 6), reserve_delta: 4 }], ctx("Setup"));
+
+        expect(await rowsOf(rm)).toEqual([{ condition: "GOOD", qty: 6, reserved: 4 }]);
+        expect(await movementsOf(rm)).toHaveLength(1);
+    });
+
+    test("readItemStockBalances returns reserved_qty of each key", async () => {
+        const rm = await stocked("RM", 10);
+        await reserve([reservationEntry(rm, "RM", 8)]);
+
+        const [row] = await readItemStockBalances(prisma, [{ item_id: rm, warehouse_id: warehouse.id, stock_condition: "GOOD" }]);
+
+        expect({ qty: Number(row!.qty), reserved: Number(row!.reserved_qty) }).toEqual({ qty: 10, reserved: 8 });
+    });
+
+    test("assertItemStockCovers refuses an OUT that takes booked stock, with the same details", async () => {
+        const rm = await stocked("RM", 10);
+        await reserve([reservationEntry(rm, "RM", 8)]);
+        const check = (entries: ItemStockEntry[]) => prisma.$transaction((tx) => assertItemStockCovers(tx, entries), TX);
+
+        await expect(check([entry(rm, "RM", -3)])).rejects.toMatchObject({
+            statusCode: 400,
+            code: "STOCK_INSUFFICIENT",
+            details: [{ on_hand_qty: 10, reserved_qty: 8, available_qty: 2 }],
+        });
+        await check([entry(rm, "RM", -2)]);
+        // A REJECT in of the same key set never lifts the GOOD booking: a GOOD IN does.
+        await check([entry(rm, "RM", -3), entry(rm, "RM", 1)]);
+
+        expect(await rowsOf(rm)).toEqual([{ condition: "GOOD", qty: 10, reserved: 8 }]);
+    });
+
+    test("a reject-style pair (GOOD out, REJECT in) of booked GOOD is refused whole", async () => {
+        const fg = await stocked("FG", 10);
+        await reserve([reservationEntry(fg, "FG", 8)]);
+
+        const pair = (qty: number) => [entry(fg, "FG", -qty, { condition: "GOOD" }), entry(fg, "FG", qty, { condition: "REJECT" })];
+
+        await expect(post(pair(3))).rejects.toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT" });
+        await post(pair(2));
+
+        expect(await rowsOf(fg)).toEqual([
+            { condition: "GOOD", qty: 8, reserved: 8 },
+            { condition: "REJECT", qty: 2, reserved: 0 },
+        ]);
     });
 });
