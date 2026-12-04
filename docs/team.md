@@ -193,7 +193,8 @@ each track (`orchestrator`, flow §6.2). The tracks start at these points:
 
 | Tier | Start point |
 |---|---|
-| Standard, Full | After the contract lock. Without the contract SHA, the agent refuses to start `fe` and names the missing SHA (flow §6.2) |
+| Standard, Full with contract tasks | After the contract lock. Without the contract SHA, the agent refuses to start `fe` and names the missing SHA (flow §6.2) |
+| Standard, Full without contract tasks | At the hand-off SHA: the approved plan commit (the Fork SHA) |
 | Fast, Bug | After the Plan stop. No contract lock exists |
 
 The cross-track `orchestrator` runs only when one holder holds every track of the job. A holder

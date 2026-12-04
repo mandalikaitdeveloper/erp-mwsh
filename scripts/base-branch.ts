@@ -36,11 +36,11 @@ export const remoteRef = (name: string): string => `refs/remotes/origin/${name}`
 /** The refspec that updates `remoteRef(name)` even when the fetch config tracks only `main`. */
 export const fetchRefspec = (name: string): string => `+refs/heads/${name}:${remoteRef(name)}`;
 
-/** The full remote-tracking ref of the PR base, with no fallback. Throws when that ref does not exist. */
+/** The full remote-tracking ref of the PR base, with no fallback. Throws when that ref does not resolve to a commit. */
 export function requiredBaseRef(branch: string, hasRef: (ref: string) => boolean): string {
     const ref = remoteRef(prBase(branch));
     if (!hasRef(ref)) {
-        throw new Error(`${ref} does not exist. Run bun scripts/base-branch.ts --fetch --require.`);
+        throw new Error(`${ref} is missing or does not resolve to a commit. Run bun scripts/base-branch.ts --fetch --require.`);
     }
     return ref;
 }

@@ -131,6 +131,7 @@ describe("fetch mode (--fetch --require)", () => {
             const result = cli(dir, "--require");
             expect(result.code).toBe(1);
             expect(result.out).toBe("");
+            expect(result.err).toContain("does not resolve to a commit");
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }
