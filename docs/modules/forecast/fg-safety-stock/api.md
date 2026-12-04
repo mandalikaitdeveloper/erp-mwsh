@@ -14,7 +14,7 @@ One endpoint is new. The others exist and change their values or fields.
 | PUT | `/api/app/forecast/settings/horizon` | New. Set the shared Forecast FG horizon; writes the activity log | `forecast:horizon-settings` | 200 | 401, 403, 422 | implemented |
 | GET | `/api/app/forecast/settings` | Returns the Safety Stock Gudang percentage and the shared horizon | `forecast:read` or `forecast:rm:read` | 200 | 401, 403 | implemented |
 | PUT | `/api/app/forecast/settings` | Accepts the percentage; never writes the horizon | `forecast:settings` | 200 | 401, 403, 422 | implemented |
-| GET | `/api/app/forecast` (regular and `is_others=true`) | M1 with Toko and Gudang; Gudang fields; 13 Sales History months; the Need Produce sort | `forecast:read` | 200 | 400, 401, 403, 422 | implemented |
+| GET | `/api/app/forecast` (regular and `is_others=true`) | Every PERCENTAGE month with Toko and Gudang (BR24); Gudang fields; 13 Sales History months; the Need Produce sort | `forecast:read` | 200 | 400, 401, 403, 422 | implemented |
 | GET | `/api/app/forecast/:fg_slug` | The same row change as the list | `forecast:read` | 200 | 401, 403, 404, 422 | implemented |
 | GET | `/api/app/forecast/export` | CSV with the M1 values and the report columns below | `forecast:read` | 200 | 400, 401, 403, 422 | implemented |
 | POST | `/api/app/forecast/report/print`, `/report/csv`, `/others/report/print`, `/others/report/csv` | Report columns below; Sales History months per BR16 | `forecast:read` | 200 | 400, 401, 403, 409, 413, 422 | implemented |
@@ -52,6 +52,7 @@ invalid.
 | 2026-11-10 | RM, planning, Recipe BOM, and materials: `safety_stock` follows BR8a or BR8b | value meaning | none |
 | 2026-11-10 | Removed from the RM, planning, Recipe BOM, and materials responses: `safety_stock_outlet` and `total_safety_stock`. Removed report keys: `safety_stock_outlet`, `total_safety_stock` (RM), `bom-safety-stock-outlet`, `bom-total-safety-stock` (Recipe). A request that names one gets 422 (report POST) or 400 (RM export query). The web drops an old id before the request. The FG field `safety_stock_outlet` (Safety Stock Toko) stays | yes, for an explicit old key (issue #229) | `docs/plans/2026-11-10-forecast-remove-deprecated-safety-fields.md` |
 | 2026-11-10 | New permission key `forecast:horizon-settings` in `packages/shared/src/rbac/` | no | none |
+| 2026-12-04 | Month `safety_addition` and `gross_forecast` hold Toko and Gudang in every PERCENTAGE month, not only M1 (BR24). `safety_stock_outlet` and `safety_stock_warehouse` are above 0 when any window month is PERCENTAGE. No schema change. FG report labels `SS TOKO (DI M1)` and `SS GUDANG (DI M1)` become `SS TOKO (PER BULAN)` and `SS GUDANG (PER BULAN)` | value meaning | `docs/plans/2026-12-04-forecast-safety-all-months.md` |
 
 ## Report columns
 
@@ -60,10 +61,10 @@ FG report (`packages/shared/src/forecast/forecast-report.ts`), Forecast FG and O
 | Column id | Label | Value |
 |---|---|---|
 | `safety_stock` | SAFETY STOCK FC | FC Safety only |
-| `safety_stock_outlet` | SS TOKO (DI M1) | Toko, a part of M1 |
-| `safety_stock_warehouse` | SS GUDANG (DI M1) | Gudang, a part of M1 |
+| `safety_stock_outlet` | SS TOKO (PER BULAN) | Toko, a part of every PERCENTAGE month |
+| `safety_stock_warehouse` | SS GUDANG (PER BULAN) | Gudang, a part of every PERCENTAGE month |
 | `sales-history` | ACT <month> | The months of `sales_history_view`, else of `sales_history_months` |
-| `forecast-values` | FC <month> | Final forecast; M1 after the addition. PURE: gross |
+| `forecast-values` | FC <month> | Final forecast; every PERCENTAGE month after the addition. PURE: gross |
 
 The web adds the Toko and Gudang columns after Safety Stock FC (`withSafetyAdditionColumns`).
 

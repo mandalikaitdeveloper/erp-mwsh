@@ -524,7 +524,7 @@ describe("ForecastList — monthly Growth display", () => {
         expect(body?.textContent).not.toContain("Okt 2026");
         expect(body?.textContent).not.toContain("+8%");
         expect(within(forecastHeader).getByText("Window Safety Stock: 2 bulan")).toBeTruthy();
-        expect(within(forecastHeader).getByText("M1 sudah termasuk Safety Stock Toko + Gudang")).toBeTruthy();
+        expect(within(forecastHeader).getByText("Forecast Percentage sudah termasuk Safety Stock Toko + Gudang di setiap bulan")).toBeTruthy();
         const highlighted = body?.querySelectorAll(".bg-success\\/10");
         expect(highlighted?.length).toBe(2);
         const historyHeader = screen.getByRole("columnheader", { name: /Sales History/ });

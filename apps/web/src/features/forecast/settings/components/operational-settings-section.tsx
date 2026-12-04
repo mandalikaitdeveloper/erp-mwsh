@@ -92,7 +92,7 @@ export function OperationalSettingsSection({
               Bulan rata-rata Safety Stock FC metode Percentage (Forecast M1–M{form.watch("safety_window_months")} setelah stok).
             </p>
             <p className="mt-2 text-[11px] text-muted-foreground">
-              Safety Stock Toko dan Gudang hanya ditambahkan ke Forecast M1 metode Percentage.
+              Safety Stock Toko dan Gudang ditambahkan ke setiap bulan Forecast metode Percentage, dengan nilai M1.
             </p>
             <p className="mt-2 text-[11px] text-muted-foreground">
               Z Safety Stock Toko dihitung dari Sales mingguan toko pada bulan sebelum periode Forecast (M−1), hasilnya dibulatkan (ROUND) per toko. Safety Stock Gudang = ROUND(Sales M−1 × persen ÷ 100). Berlaku langsung, termasuk periode final.

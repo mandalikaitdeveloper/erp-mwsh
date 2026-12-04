@@ -241,7 +241,8 @@ const loadShownNeedProduce = async (
             fetchSalesHistory(db, batchIds, year, month, 1),
         ]);
         for (const row of batch) {
-            const addition = resolveFgSafetyAddition({ isOthers: row.is_others, m1ModelUsed: row.model_used }, row.fg_code, salesByFg.get(row.fg_id)?.at(-1)?.actual_sales ?? 0, outletSafetyStock, warehousePercentage);
+            // Need Produce is the M1 final only (BR24), so the sort reads the M1 row's model_used.
+            const addition = resolveFgSafetyAddition({ isOthers: row.is_others, hasPercentageMonth: row.model_used === "PERCENTAGE" }, row.fg_code, salesByFg.get(row.fg_id)?.at(-1)?.actual_sales ?? 0, outletSafetyStock, warehousePercentage);
             const gross = Math.max(0, Number(row.gross)) + addition.outlet + addition.warehouse;
             fgIds.push(row.fg_id);
             needProduce.push(Math.max(0, gross - Math.max(0, stockByFg.get(row.fg_id) ?? 0)));
@@ -463,7 +464,6 @@ export const getForecast = async (
     const batchItems: ResponseForecastDTO[] = orderedFgs.map((fg) => {
         const salesHistory = salesHistoryMap.get(fg.id) ?? makeZeroSalesHistory(salesHistoryMonths);
         const fgForecasts = forecastsByFg.get(fg.id) ?? [];
-        const m1Row = fgForecasts.find((row) => row.month === anchorMonth && row.year === anchorYear);
         return buildForecastResponse(
             fg,
             monthsWindow,
@@ -472,7 +472,7 @@ export const getForecast = async (
             salesHistory,
             stockByFg.get(fg.id) ?? 0,
             resolveFgSafetyAddition(
-                { isOthers: query.is_others ?? false, m1ModelUsed: m1Row?.model_used },
+                { isOthers: query.is_others ?? false, hasPercentageMonth: fgForecasts.some((row) => row.model_used === "PERCENTAGE") },
                 fg.code, salesHistory.at(-1)?.actual_sales ?? 0, outletSafetyStock, readSettings.warehousePercentage,
             ),
             query.is_others ?? false,
@@ -567,6 +567,6 @@ export const getForecastDetail = async (
         ssByPeriod,
         salesHistory,
         openingStockByFg.get(fg_id) ?? 0,
-        resolveFgSafetyAddition({ isOthers: false, m1ModelUsed: anchorForecast.model_used }, fg.code, salesHistory.at(-1)?.actual_sales ?? 0, outletSafetyStock, readSettings.warehousePercentage),
+        resolveFgSafetyAddition({ isOthers: false, hasPercentageMonth: forecasts.some((row) => row.model_used === "PERCENTAGE") }, fg.code, salesHistory.at(-1)?.actual_sales ?? 0, outletSafetyStock, readSettings.warehousePercentage),
     );
 };
