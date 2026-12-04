@@ -71,12 +71,21 @@ describe("QueryItemStockSchema (Daftar)", () => {
 
   test("refuses a bad condition, take, search length, and a window above 10,000 rows", () => {
     for (const bad of [
-      { stock_condition: "BAD" }, { take: "101" }, { take: "0" },
+      { stock_condition: "BAD" }, { take: "501" }, { take: "0" },
       { page: "0" }, { search: "x".repeat(101) }, { page: "101", take: "100" },
     ]) {
       expect(QueryItemStockSchema.safeParse(bad).success).toBe(false);
     }
     expect(QueryItemStockSchema.safeParse({ page: "100", take: "100" }).success).toBe(true);
+  });
+
+  test("ADR 0026: take 1 to 500 is accepted, 501 is refused, and the default is 25", () => {
+    expect(QueryItemStockSchema.parse({ take: "500" }).take).toBe(500);
+    expect(QueryItemStockSchema.parse({ take: 250 }).take).toBe(250);
+    expect(QueryItemStockSchema.parse({}).take).toBe(25);
+    expect(QueryItemStockSchema.safeParse({ take: "501" }).success).toBe(false);
+    expect(QueryItemStockSchema.safeParse({ page: "20", take: "500" }).success).toBe(true);
+    expect(QueryItemStockSchema.safeParse({ page: "21", take: "500" }).success).toBe(false);
   });
 
   test("a blank search becomes undefined", () => {
@@ -124,6 +133,14 @@ describe("QueryItemStockSummarySchema (Ringkasan)", () => {
 
   test("refuses a window above 10,000 rows", () => {
     expect(QueryItemStockSummarySchema.safeParse({ page: "101", take: "100" }).success).toBe(false);
+  });
+
+  test("ADR 0026: take 1 to 500 is accepted, 501 is refused, and the default is 25", () => {
+    expect(QueryItemStockSummarySchema.parse({ take: "500" }).take).toBe(500);
+    expect(QueryItemStockSummarySchema.parse({}).take).toBe(25);
+    expect(QueryItemStockSummarySchema.safeParse({ take: "501" }).success).toBe(false);
+    expect(QueryItemStockSummarySchema.safeParse({ take: "0" }).success).toBe(false);
+    expect(QueryItemStockSummarySchema.safeParse({ page: "21", take: "500" }).success).toBe(false);
   });
 });
 
@@ -399,10 +416,11 @@ describe("response schemas", () => {
     }
   });
 
-  test("Daftar response refuses a negative page and a take above 100", () => {
+  test("Daftar response refuses a negative page and a take above 500 (ADR 0026)", () => {
     const base = { items: [], locations: [], total: 0 };
     expect(ResponseItemStockSchema.safeParse({ ...base, page: 0, take: 25 }).success).toBe(false);
-    expect(ResponseItemStockSchema.safeParse({ ...base, page: 1, take: 101 }).success).toBe(false);
+    expect(ResponseItemStockSchema.safeParse({ ...base, page: 1, take: 500 }).success).toBe(true);
+    expect(ResponseItemStockSchema.safeParse({ ...base, page: 1, take: 501 }).success).toBe(false);
   });
 
   test("BR7: Ringkasan response rows hold opening, in, out, closing, and available", () => {

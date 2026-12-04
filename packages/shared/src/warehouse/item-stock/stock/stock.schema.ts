@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { StockConditionEnumSchema } from "../../../enums.js";
-import { zDate, zQueryNumber, withListWindow } from "../../../lib/boundary.js";
+import { LIST_TAKE_MAX, zDate, zListTake, zQueryNumber, withListWindow } from "../../../lib/boundary.js";
 import { hasMaxDecimals } from "../../../lib/decimal.js";
 import { zPaginated } from "../../../lib/paginated.js";
 import { PeriodMonthSchema, currentPeriodMonth, periodMonthDiff } from "../../../lib/period-month.js";
@@ -35,7 +35,8 @@ export const ITEM_STOCK_SUMMARY_REPORT_COLUMN_KEYS = ["sku", "name", "opening", 
 const LOCATION_COLUMN = /^location_[A-Za-z0-9._-]{1,255}$/;
 
 const page = zQueryNumber.pipe(z.number().int("Halaman harus bilangan bulat").min(1, "Halaman minimal 1")).default(1);
-const take = zQueryNumber
+// Kartu Stok keeps 1–100: it is a movement list outside the lists of ADR 0026 §2 and decision n.
+const cardTake = zQueryNumber
   .pipe(z.number().int("Jumlah per halaman harus bilangan bulat").min(1, "Jumlah per halaman minimal 1").max(100, "Jumlah per halaman maksimal 100"))
   .default(25);
 const search = z
@@ -56,7 +57,7 @@ export const QueryItemStockSchema = withListWindow(z.object({
   location_slug: locationSlug.optional(),
   stock_condition: StockConditionEnumSchema.optional(),
   page,
-  take,
+  take: zListTake,
   sortBy: z.enum(ITEM_STOCK_SORT_KEYS).default("group"),
   sortOrder: sortOrder.default("asc"),
 }));
@@ -95,7 +96,7 @@ export const QueryItemStockSummarySchema = withListWindow(z.object({
   period_month: periodMonthDefault,
   period_month_to: periodMonthDefault,
   page,
-  take,
+  take: zListTake,
   sortBy: z.enum(ITEM_STOCK_SUMMARY_SORT_KEYS).default("group"),
   sortOrder: sortOrder.default("asc"),
 }).superRefine(checkMonthRange));
@@ -113,7 +114,7 @@ export const QueryItemStockCardSchema = withListWindow(z.object({
   period_month: periodMonthDefault,
   period_month_to: periodMonthDefault,
   page,
-  take,
+  take: cardTake,
 }).superRefine(checkMonthRange));
 export type QueryItemStockCardDTO = z.infer<typeof QueryItemStockCardSchema>;
 
@@ -180,7 +181,7 @@ export type ResponseItemStockItemDTO = z.infer<typeof ResponseItemStockItemSchem
 // `locations` are the Warehouses that have stock on the page, in name order.
 export const ResponseItemStockSchema = zPaginated(ResponseItemStockItemSchema).extend({
   locations: z.array(locationRef),
-  take: z.number().int().min(1).max(100),
+  take: z.number().int().min(1).max(LIST_TAKE_MAX),
 });
 export type ResponseItemStockDTO = z.infer<typeof ResponseItemStockSchema>;
 
@@ -202,7 +203,7 @@ export type ResponseItemStockSummaryItemDTO = z.infer<typeof ResponseItemStockSu
 export const ResponseItemStockSummarySchema = zPaginated(ResponseItemStockSummaryItemSchema).extend({
   period_month: PeriodMonthSchema,
   period_month_to: PeriodMonthSchema,
-  take: z.number().int().min(1).max(100),
+  take: z.number().int().min(1).max(LIST_TAKE_MAX),
 });
 export type ResponseItemStockSummaryDTO = z.infer<typeof ResponseItemStockSummarySchema>;
 

@@ -278,9 +278,9 @@ describe("GET /api/app/warehouse/item-stock/summary (AB5, auth)", () => {
         expect(res.status).toBe(200);
     });
 
-    test("AB5: a page size above 100 answers 422", async () => {
+    test("AB5, ADR 0026: a page size above 500 answers 422", async () => {
         const token = await tokenWith([FG_READ]);
-        const res = await get(`${BASE}/fg/summary?${query({ take: "101" })}`, token);
+        const res = await get(`${BASE}/fg/summary?${query({ take: "501" })}`, token);
 
         expect(res.status).toBe(422);
     });

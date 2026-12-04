@@ -81,9 +81,16 @@ describe("list query", () => {
     const parsed = QueryItemStockRejectSchema.parse({ search: " irj ", page: "2", take: "50", sortBy: "occurred_on", sortOrder: "asc" });
     expect(parsed).toEqual({ search: "irj", page: 2, take: 50, sortBy: "occurred_on", sortOrder: "asc" });
   });
-  test("refuses a bad sort, take 101, search above 100, and a window above 10,000", () => {
+  test("ADR 0026: take 1 to 500 is accepted, 501 is refused, and the default is 25", () => {
+    expect(QueryItemStockRejectSchema.parse({ take: "500" }).take).toBe(500);
+    expect(QueryItemStockRejectSchema.parse({}).take).toBe(25);
+    expect(QueryItemStockRejectSchema.safeParse({ take: "501" }).success).toBe(false);
+    expect(QueryItemStockRejectSchema.safeParse({ take: "0" }).success).toBe(false);
+    expect(QueryItemStockRejectSchema.safeParse({ page: "21", take: "500" }).success).toBe(false);
+  });
+  test("refuses a bad sort, take 501, search above 100, and a window above 10,000", () => {
     expect(QueryItemStockRejectSchema.safeParse({ sortBy: "qty" }).success).toBe(false);
-    expect(QueryItemStockRejectSchema.safeParse({ take: "101" }).success).toBe(false);
+    expect(QueryItemStockRejectSchema.safeParse({ take: "501" }).success).toBe(false);
     expect(QueryItemStockRejectSchema.safeParse({ search: "a".repeat(101) }).success).toBe(false);
     expect(QueryItemStockRejectSchema.safeParse({ page: "101", take: "100" }).success).toBe(false);
   });
