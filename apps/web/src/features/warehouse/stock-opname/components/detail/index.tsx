@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useBlocker } from "@tanstack/react-router";
 import { useAtomValue, useSetAtom } from "jotai";
-import { AlertTriangle, ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
 import { usePageTitle } from "@/components/providers/page-title";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -42,6 +40,7 @@ import { StockOpnameDecisions } from "./decisions";
 import { CorrectionBar, CorrectionModeBar } from "./correction-bar";
 import { CorrectionHistory } from "./correction-history";
 import { AddItemDialog } from "./add-item-dialog";
+import { StockOpnameDetailLoading, StockOpnameDetailNotFound } from "./detail-states";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 interface Props {
@@ -243,38 +242,8 @@ export function StockOpnameDetail({ slug }: Props) {
         },
         [actions.cancel, runAction, slug],
     );
-    if (isLoading) {
-        return (
-            <div className="flex w-full flex-col gap-5">
-                <Skeleton className="h-4 w-36" />
-                <Card className="rounded-md border-border shadow-none">
-                    <CardContent className="flex flex-col gap-3 p-6">
-                        <Skeleton className="h-7 w-64" />
-                        <Skeleton className="h-4 w-48" />
-                    </CardContent>
-                </Card>
-            </div>
-        );
-    }
-    if (isError || !opname) {
-        return (
-            <div className="flex w-full flex-col gap-4">
-                <Link
-                    to="/warehouse/stock-opname"
-                    className="inline-flex w-fit items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground"
-                >
-                    <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> Kembali ke Daftar
-                </Link>
-                <Alert variant="destructive">
-                    <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-                    <AlertTitle>Stock opname tidak ditemukan</AlertTitle>
-                    <AlertDescription>
-                        Dokumen tidak tersedia atau berada di luar cakupan gudang Anda.
-                    </AlertDescription>
-                </Alert>
-            </div>
-        );
-    }
+    if (isLoading) return <StockOpnameDetailLoading />;
+    if (isError || !opname) return <StockOpnameDetailNotFound />;
     const isPjAccount = Boolean(user && opname.pj.id === user.id);
     const isPjActor = isPjAccount || permissions.isSuperAdmin;
     const hasWrite = permissions.has(PERMISSIONS.warehouse.opnameWrite);
