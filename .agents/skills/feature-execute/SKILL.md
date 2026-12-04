@@ -203,7 +203,7 @@ cross-agent review, or a roster, use `orchestrator`.
 4. Never let two subagents write the same path. Never edit a subagent's files yourself; send
    the fix back to it.
 5. Merge each finished track with `git merge --no-ff <track-branch>`, without `-m`. Git's
-   default subject `Merge branch '<track-branch>'` passes `scripts/check-commit-msg.ts:27`;
+   default subject `Merge branch '<track-branch>'` passes `checkSubject` in `scripts/check-commit-msg.ts`;
    a custom subject such as `merge: ...` fails `branch-finish` §1. A conflict means the
    ownership failed: stop and report.
 

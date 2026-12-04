@@ -14,10 +14,8 @@ These rules apply to `import-pipeline`, `export-csv`, `print-report`, `sheet-syn
 ## Contract lock
 
 The `contract` task commits the skill's contract items in one commit before any `fe` task
-starts (flow §6.2, H07, L111). Each skill lists its items and their order. The contract lock
-registers no route: the `be` track mounts the routes with real handlers, `requirePerm`, and
-`validate`. Until the `be` track merges, `check:parity --strict` fails in the `fe` worktree.
-Run `bun run check:parity` there, and the strict check after the merge.
+starts (H07, L111). Each skill lists its items and their order. The rules of the lock (no route,
+the parity check in the `fe` worktree) are in `feature-plan` → Task rules, rule 2, and flow §6.2.
 
 ## Tests and QA
 

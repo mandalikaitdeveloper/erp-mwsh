@@ -42,7 +42,7 @@ Approved by the user at the Plan stop, 2026-12-04.
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | docs | ARC | docs | `.agents/skills/**` (audit §B C1, C2, C4–C28, C30; C3 as a shared reference), `AGENTS.md` (A04 line), `docs/ai-development-flow.md` (§2.1 ledger sentence), `docs/prd/README.md` (solo status text), `.agents/skills/github-tracking/scripts/gh.ts` (comment only), a `docs/` probe log for C4; step 1 follow-ups B11, G14, `backend-verify` frontmatter | `backend-dev-flow`, `frontend-dev-flow`, `feature-plan` | Rule-ID list before and after (Design 6) shows no lost ID; no `.ts:N`, `.tsx:N`, or `.prisma:N` citation left in skills; total words at most 153,000; `bun run check:workflow` exit 0; `bun test ./.agents/skills/github-tracking/scripts/gh.test.ts` | – |
+| T1 | docs | ARC | docs | `.agents/skills/**` (audit §B C1, C2, C4–C28, C30; C3 as a shared reference), `AGENTS.md` (A04 line), `docs/ai-development-flow.md` (§2.1 ledger sentence), `docs/prd/README.md` (solo status text), `.agents/skills/github-tracking/scripts/gh.ts` (comment only), a `docs/` probe log for C4; step 1 follow-ups B11, G14, `backend-verify` frontmatter | `backend-dev-flow`, `frontend-dev-flow`, `feature-plan` | Rule-ID list before and after (Design 6) shows no lost ID; no `.ts:N`, `.tsx:N`, or `.prisma:N` citation left in skills, except the `path:line` format examples of the review report templates; total words below the 175,977 baseline (the 153,000 target was dropped by the user, 2026-12-04: pass 2 without cutting rule content; the target follows the result); `bun run check:workflow` exit 0; `bun test ./.agents/skills/github-tracking/scripts/gh.test.ts` | – |
 | T2 | docs | ARC | docs | `docs/lessons/**`, owner files of each folded lesson (`lessons-learned` → Fold) | `lessons-learned` | `lessons.ts audit`; fold table approved by the user; `lessons.ts check` exit 0 with no fold warning; `bun run check:workflow` exit 0 | T1 |
 | T3 | docs | ARC | hand-off | plan ledger, `docs/reviews/2026-12-04-skills-compaction-design-<slice>-r<n>.md` | none (hand-off) | DESIGN review (`.agents/prompt-review.md`) of every changed slice on the final commit is `APPROVED`; `self-review ARC` ledger row; stop before push | T2 |
 
@@ -69,6 +69,8 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T1 pass 1 | claude:opus-5.5 + 5 forks | 0387f9325 → 554589f06 | `ids.py`; `lessons.ts check`; `check:workflow` | lost=0; ok; 0 | 175,977 → 168,327 words (−4.3%). New shared references: gate-protocol, cross-track-common, table-report-core, worktree-env, plan-checks; probe log `docs/testing/agent-transport-probes.md`. Lesson index rows L189, L191, L195 repointed to their new owners. C2 stopped at 460 lines: the rest is rule content |
+| build | T1 pass 2 | claude:opus-5.5 + 5 forks | 554589f06 → (this commit) | `ids.py`; `lessons.ts check`; `check:workflow`; `gh.test.ts` | lost=0; ok; 0; 3 pass | 168,330 words. Line-number sweep: 0 citations left except two report-format examples; two stale test names fixed (`backend-auth`, `frontend-auth`). Verify `Lessons:` text one owner; S01 and list-mode restatements → pointers; sheet-sync and file-upload plan rows follow L111 (adds words). Backend has no compaction left without cutting rule content |
 
 ## Record
 

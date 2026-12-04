@@ -167,8 +167,7 @@ Frontend verification:
 Lessons: L033 written (lessons.ts check ✅)
 ```
 
-The `Lessons:` line reports only lessons written during this gate run (`lessons-learned` →
-Close-out runs once per job).
+`Lessons:` line: `../backend-code-review/references/gate-protocol.md` → Report rules.
 
 Copy counts and messages from the real output. If any step failed or could not run
 (dependencies not installed, no `apps/web/.env`, contract not built), put that in the first

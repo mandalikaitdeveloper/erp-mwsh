@@ -88,9 +88,8 @@ then the agent under them:
   under them. When the peer position is `n/a`, or its holder built the track, the agent
   reviewer is the code reviewer alone (`docs/team.md` → Review rules). `QA` runs the final
   review in O7b.
-- Position boundary (flow §5): each worker spec names the positions its holder holds. A worker
-  that reaches a task of another position stops with `Outcome: checkpoint` and reports the
-  hand-off.
+- Position boundary: `orchestrator` → Rules. A worker that reaches a task of another position
+  stops with `Outcome: checkpoint`.
 
 Show the model list per CLI under the question, shortened to the listed models.
 

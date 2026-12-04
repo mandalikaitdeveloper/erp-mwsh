@@ -110,16 +110,9 @@ record the mode, ask exactly:
 Never pick one silently. Record the answer, the page size, and the page cap in the `ui.md`
 "List loading mode" table (`module-documentation`).
 
-| Mode | URL state | Loader | Component | UI (`frontend-ui`) |
-|---|---|---|---|---|
-| 1 `paged` (default) | filters, sort, `page`, `take` | `query(...)` + `xQueries.list(search)` | `use<X>Query` | `DataTable` with `page`, `pageSize`, `total` |
-| 2 `infinite` | filters, sort | `infiniteQuery(...)` + `xQueries.feed(filters)` | `useInfiniteQuery` | `DataTable` + `loadMore` |
-| 3 `infinite-virtual` | filters, sort | same as mode 2 | same as mode 2 | `DataTable` with `virtualize` + `loadMore` |
-
-The API serves all modes with one offset endpoint: `PaginatedResponse` (`items`, `total`,
-`page`, `take`). The purchase PO lists use mode 3. Code for each mode:
-`templates/list-route.md`. Route-side facts: `references/list-modes.md`. Table side:
-`frontend-ui/references/data-table.md` → One core, three modes.
+Modes: 1 `paged` (default), 2 `infinite`, 3 `infinite-virtual`. Route side (URL keys, loader):
+`references/list-modes.md`. Table and query side: `frontend-ui/references/data-table.md` → One core,
+three modes. Code: `templates/list-route.md`.
 
 ## Refreshing data (FD05)
 

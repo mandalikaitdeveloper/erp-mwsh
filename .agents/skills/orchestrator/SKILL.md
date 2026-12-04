@@ -173,7 +173,7 @@ Quote each new AC text verbatim in the worker spec. Before a review, match each 
 
 **O7 — integration.** Merge each settled track branch into `<branch>` with
 `git merge --no-ff <track-branch>`, without `-m`. Git writes its default subject
-`Merge branch '<track-branch>'`, which `scripts/check-commit-msg.ts:27` skips. A custom subject
+`Merge branch '<track-branch>'`, which `checkSubject` in `scripts/check-commit-msg.ts` skips. A custom subject
 such as `merge: be track` is not a Conventional Commits type and fails `branch-finish` §1. A
 merge conflict means the ownership failed: stop and report. Run the plan's `docs` tasks on
 `<branch>` (solo: the orchestrator owns them; team: the `ARC` holder's records task, after the

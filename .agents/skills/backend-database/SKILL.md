@@ -61,8 +61,8 @@ in the migrations but not in `schema.prisma`, so every `migrate dev` proposes to
 
 | Index | Created in | Can `schema.prisma` declare it? |
 |---|---|---|
-| `supplier_materials_one_preferred_per_rm` | `migrations/20260811121000_unique_preferred_supplier_per_rm/migration.sql:11` | Yes: `@@unique([raw_material_id], where: raw("is_preferred = TRUE"), map: "supplier_materials_one_preferred_per_rm")` on `SupplierMaterial` (`partialIndexes`, `schema.prisma:4`) |
-| `units_name_trgm_idx` | `migrations/20260914100000_add_unit_name_indexes/migration.sql:4` | Yes: `@@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "units_name_trgm_idx")` on `Unit`, like `raw_materials_name_trgm_idx` (`schema.prisma:834`) |
+| `supplier_materials_one_preferred_per_rm` | `migrations/20260811121000_unique_preferred_supplier_per_rm/migration.sql` | Yes: `@@unique([raw_material_id], where: raw("is_preferred = TRUE"), map: "supplier_materials_one_preferred_per_rm")` on `SupplierMaterial` (`partialIndexes`, `schema.prisma` → `generator client`) |
+| `units_name_trgm_idx` | `migrations/20260914100000_add_unit_name_indexes/migration.sql` | Yes: `@@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "units_name_trgm_idx")` on `Unit`, like `raw_materials_name_trgm_idx` (`schema.prisma`) |
 
 Both declarations give an empty `prisma migrate diff` against a fully migrated database (checked
 2026-10-20). Until a task adds them to `schema.prisma`, delete their `DROP INDEX` lines by hand

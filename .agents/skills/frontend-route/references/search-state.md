@@ -65,7 +65,7 @@ Two helpers live in `@/shared/hooks`:
 
 | Helper | Use |
 |---|---|
-| `useDebouncedUrlInput(urlValue, onCommit)` | Keeps local text, commits after 500 ms, and follows URL changes from outside (back button, reset) without a second commit (`src/shared/hooks.ts:20`). Use it for every search input that mirrors a URL param |
+| `useDebouncedUrlInput(urlValue, onCommit)` | Keeps local text, commits after 500 ms, and follows URL changes from outside (back button, reset) without a second commit (`src/shared/hooks.ts`). Use it for every search input that mirrors a URL param |
 | `useDebounce(value, delay = 500)` | Plain timer hook. Not for a URL-backed search input |
 
 **Anti-pattern — search input initialised once from the URL.** Do not write this:

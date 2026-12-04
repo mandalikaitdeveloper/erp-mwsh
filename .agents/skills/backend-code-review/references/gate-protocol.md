@@ -42,6 +42,8 @@
 - Each finding has a location, a rule, a consequence, and a fix.
 - Omit empty sections. With more than 10 findings in one section, list the first 10 and say "10+".
 - No findings: say so in one line, and list what you checked and the gate status line.
+- A verify report's `Lessons:` line names only lessons written during this gate run.
+  `lessons-learned` → Close-out runs once per job.
 - As a gate reviewer, give the verdict; the author applies the fixes. Outside a gate (the user
   asked for a review), end with "Saya terapkan perbaikannya?" and wait.
 

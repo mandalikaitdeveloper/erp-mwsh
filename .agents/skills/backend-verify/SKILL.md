@@ -111,5 +111,4 @@ Lessons: none — no incident in this session (lessons.ts check ✅)
 If any step failed or could not run (Postgres or Redis down, no `.env.test`, no install), put
 that in the first line and do not call the work done.
 
-The `Lessons:` line reports only lessons written during this gate run (`lessons-learned` →
-Close-out runs once per job).
+`Lessons:` line: `../backend-code-review/references/gate-protocol.md` → Report rules.

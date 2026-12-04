@@ -46,7 +46,7 @@ Checklist:
 - [ ] `deleted_at DateTime?`.
 - [ ] NEW table: a partial index on active rows for each list query, for example
       `@@index([updated_at], where: raw("deleted_at IS NULL"), map: "<table>_active_updated_at_idx")`.
-      The `partialIndexes` preview feature is on (`schema.prisma:4`). The `deleted_at`-leading
+      The `partialIndexes` preview feature is on (`schema.prisma` → `generator client`). The `deleted_at`-leading
       indexes above are the older shape in existing tables.
 - [ ] NEW table: a `<table>_archive` model and a retention job (§6).
 - [ ] A unique column that must be reusable after delete uses a partial unique index
@@ -168,7 +168,7 @@ export async function purgeSupplierArchive(now: Date): Promise<number> {
 Rules:
 - Add one `NOT EXISTS` for **every** inbound FK, including `Cascade` and `SetNull` ones. The
   inbound FKs to `suppliers` are `purchase_orders.supplier_id` and `supplier_materials.supplier_id`
-  (both `Restrict`, `schema.prisma:1112`, `:1155`).
+  (both `Restrict` in `schema.prisma`).
 - A `Restrict` FK is the backstop: a race fails the batch, the transaction rolls back, and the
   next run retries. A `Cascade` FK has no backstop, so a reference to a soft-delete table uses
   `onDelete: Restrict` (§1).

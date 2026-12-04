@@ -214,7 +214,7 @@ A soft-delete table MUST have:
 A NEW soft-delete table MUST also have (user decision 2026-10-20):
 5. A partial index on active rows for each list query:
    `@@index([<sort column>], where: raw("deleted_at IS NULL"), map: "<table>_active_<column>_idx")`.
-   The `partialIndexes` preview feature is on (`apps/api/prisma/schema.prisma:4`).
+   The `partialIndexes` preview feature is on (`apps/api/prisma/schema.prisma` → `generator client`).
 6. A `<table>_archive` table and a retention job (BullMQ repeatable job, `backend-jobs` →
    `references/schedules.md` → Retention job). Each run does two steps:
    - Move rows with `deleted_at` older than **90 days** to `<table>_archive`, in one transaction.
