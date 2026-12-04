@@ -1,4 +1,4 @@
-import type { Prisma, StockOpnameStatus } from "@prisma/client";
+import type { ItemType, Prisma, StockOpnameStatus } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
 import { cleanupRbacFixtures, createAccountFixture, createRoleFixture } from "../../fixtures/rbac.js";
@@ -28,9 +28,11 @@ export async function createPerson(prefix: string, key: string, perms: string[])
 export const actorOf = (person: Person): OpnameActor => ({ id: person.id, email: person.email, is_system: false, perms: person.perms });
 export const systemActor: OpnameActor = { id: TEST_SUPERADMIN_ID, email: "superadmin@test.local", is_system: true, perms: [] };
 
-/** Removes the opname rows of the warehouses with `slugPrefix`, items and decisions first. */
+/** Removes the opname rows of the warehouses with `slugPrefix`: item movements of an opname post, corrections, decisions, and lines first. */
 export async function cleanupOpnames(slugPrefix: string): Promise<void> {
     const where = { stock_opname: { warehouse: { slug: { startsWith: slugPrefix } } } };
+    await prisma.itemStockMovement.deleteMany({ where });
+    await prisma.stockOpnameCountCorrection.deleteMany({ where });
     await prisma.stockOpnameDecision.deleteMany({ where });
     await prisma.stockOpnameItem.deleteMany({ where });
     await prisma.stockOpname.deleteMany({ where: { warehouse: { slug: { startsWith: slugPrefix } } } });
@@ -88,4 +90,62 @@ export async function createPlanRow(options: PlanRowOptions) {
             create_request_hash: "0".repeat(64),
         },
     });
+}
+
+export type ItemOpnameLineOptions = {
+    itemId: string;
+    itemType: ItemType;
+    systemQty: Prisma.Decimal.Value;
+    countedQty?: Prisma.Decimal.Value | null;
+};
+
+export type ItemOpnameRowOptions = {
+    warehouseId: string;
+    pjId: string;
+    status?: StockOpnameStatus;
+    lines?: ItemOpnameLineOptions[];
+    scheduledOn?: string;
+    tolerance?: Prisma.Decimal.Value;
+};
+
+/**
+ * Inserts an ITEM opname directly (S7c2): header stock_domain ITEM, no stock_period or count_month, and lines with the item
+ * identity. T8 builds the real start flow; until then a test starts from any status without the service under test.
+ */
+export async function createItemOpnameRow(options: ItemOpnameRowOptions) {
+    planSeq += 1;
+    const status = options.status ?? "COUNTING";
+    const number = `SO-999902-${String(planSeq).padStart(5, "0")}`;
+    const header = await prisma.stockOpname.create({
+        data: {
+            slug: `${number.toLowerCase()}-${crypto.randomUUID().slice(0, 6)}`,
+            document_number: `${number}-${crypto.randomUUID().slice(0, 4)}`,
+            warehouse_id: options.warehouseId,
+            stock_domain: "ITEM",
+            status,
+            scheduled_on: day(options.scheduledOn ?? "2026-11-20"),
+            stock_period: null,
+            count_month: null,
+            started_by_id: status === "PLANNED" ? null : TEST_SUPERADMIN_ID,
+            started_at: status === "PLANNED" ? null : new Date(),
+            tolerance_pct: options.tolerance ?? 0,
+            pj_account_id: options.pjId,
+            created_by_id: TEST_SUPERADMIN_ID,
+            create_idempotency_key: crypto.randomUUID(),
+            create_request_hash: "0".repeat(64),
+        },
+    });
+    if (options.lines && options.lines.length > 0) {
+        await prisma.stockOpnameItem.createMany({
+            data: options.lines.map((line) => ({
+                stock_opname_id: header.id,
+                stock_domain: "ITEM" as const,
+                item_id: line.itemId,
+                item_type: line.itemType,
+                system_qty: line.systemQty,
+                counted_qty: line.countedQty ?? null,
+            })),
+        });
+    }
+    return header;
 }
