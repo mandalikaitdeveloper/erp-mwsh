@@ -378,7 +378,7 @@ export async function reportDaftar(
         assertReportSize(total);
         const { items: itemRows, balances: balanceRows } = await readItemStockReportRows(tx, {
             ...scope,
-            sortBy: query.sortBy ?? "sku",
+            sortBy: query.sortBy ?? "group",
             sortOrder: query.sortOrder ?? "asc",
             skip: 0,
             take: total,
@@ -413,7 +413,7 @@ export async function reportRingkasan(
         const itemRows = await readItemStockSummaryPage(tx, {
             itemType,
             search: query.search,
-            sortBy: query.sortBy ?? "sku",
+            sortBy: query.sortBy ?? "group",
             sortOrder: query.sortOrder ?? "asc",
             skip: 0,
             take: total,

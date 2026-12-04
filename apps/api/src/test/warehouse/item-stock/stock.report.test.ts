@@ -509,13 +509,13 @@ describe("formula cells in the CSV of both tabs (AC52, AB10)", () => {
     ];
 
     test("the Daftar CSV escapes a name that starts with a formula character (AC52, AB10)", async () => {
-        const text = await csv(DAFTAR_CSV, { query: { search: ESC }, columns: ["sku", "name"] }, await tokenWith([FG_READ]));
+        const text = await csv(DAFTAR_CSV, { query: { search: ESC, sortBy: "sku" }, columns: ["sku", "name"] }, await tokenWith([FG_READ]));
 
         expect(text).toBe(lines(expected));
     });
 
     test("the Ringkasan CSV escapes a name that starts with a formula character (AC52, AB10)", async () => {
-        const text = await csv(RINGKASAN_CSV, { query: { search: ESC }, columns: ["sku", "name"] }, await tokenWith([FG_READ]));
+        const text = await csv(RINGKASAN_CSV, { query: { search: ESC, sortBy: "sku" }, columns: ["sku", "name"] }, await tokenWith([FG_READ]));
 
         expect(text).toBe(lines(expected));
     });

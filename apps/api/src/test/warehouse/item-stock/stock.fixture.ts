@@ -41,10 +41,12 @@ export async function newWarehouse(input: {
     return row.id;
 }
 
-export async function newItem(type: ItemType, sku: string, name: string): Promise<string> {
+// `category` and `size` default to the fixture values. A row-order test passes its own (S7c1 decision k); `size` is FG only.
+export async function newItem(type: ItemType, sku: string, name: string, shape: { category?: string; size?: number } = {}): Promise<string> {
+    const category = shape.category ?? CATEGORY;
     const dto = type === "FG"
-        ? await createItem({ type: "FG", data: { sku, name, category: CATEGORY, unit: UNIT, size: FG_SIZE, gender: "WOMEN" } }, ACTOR)
-        : await createItem({ type: "RM", data: { sku, name, category: CATEGORY, unit: UNIT } }, ACTOR);
+        ? await createItem({ type: "FG", data: { sku, name, category, unit: UNIT, size: shape.size ?? FG_SIZE, gender: "WOMEN" } }, ACTOR)
+        : await createItem({ type: "RM", data: { sku, name, category, unit: UNIT } }, ACTOR);
     return dto.id;
 }
 

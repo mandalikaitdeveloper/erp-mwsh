@@ -64,6 +64,18 @@ describe("PUT /warehouse/:slug with a relation field", () => {
         expect(await prisma.warehouseSupply.count({ where: { supplier_warehouse_id: a.id } })).toBe(0);
     });
 
+    test("AC4 (decision l): an RM Warehouse sets an FG-type Warehouse as Gudang yang Dipasok and answers 200", async () => {
+        const rm = await seed("rm");
+        const fg = await seed("fg", ["FINISH_GOODS"]);
+
+        const res = await put(superToken, rm.slug, { supplies_to_warehouse_slugs: [fg.slug] });
+
+        expect(res.status).toBe(200);
+        const parsed = ResponseWarehouseSchema.parse((await res.json() as { data: unknown }).data);
+        expect(parsed.supplies_to).toEqual([{ slug: fg.slug, name: "RT-SUP-FG", type: ["FINISH_GOODS"] }]);
+        expect(await prisma.warehouseSupply.count({ where: { supplier_warehouse_id: rm.id, warehouse_id: fg.id } })).toBe(1);
+    });
+
     test("AC3: a missing slug answers 400 WAREHOUSE_SUPPLY_INVALID, a duplicate or 51 slugs answer 422", async () => {
         const a = await seed("a");
         await seed("b");

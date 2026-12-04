@@ -18,19 +18,68 @@ export type ItemStockBalanceFilter = {
     condition: StockCondition | undefined;
 };
 
-// D05: every sort key maps to a fixed SQL fragment. No other value reaches SQL.
-export const ITEM_STOCK_LIST_SORT: Record<QueryItemStockDTO["sortBy"], Prisma.Sql> = {
-    sku: Prisma.sql`i.sku`,
-    name: Prisma.sql`i.name`,
-    total_qty: Prisma.sql`COALESCE(t.total_qty, 0)`,
-};
-
-export const ITEM_STOCK_SUMMARY_SORT: Record<QueryItemStockSummaryDTO["sortBy"], Prisma.Sql> = {
-    sku: Prisma.sql`i.sku`,
-    name: Prisma.sql`i.name`,
-};
-
 const direction = (order: "asc" | "desc") => (order === "desc" ? Prisma.sql`DESC` : Prisma.sql`ASC`);
+
+export type ItemStockOrder = "asc" | "desc";
+
+// The joins that the `group` order reads: the category name of the item and the FG size (decision k). One join each,
+// so the order never adds a statement (D09). A read that can sort by `group` adds these after `FROM items i`.
+export const ITEM_STOCK_GROUP_JOINS = Prisma.sql`
+    LEFT JOIN item_categories ic ON ic.id = i.category_id
+    LEFT JOIN finish_good_sizes fgs ON fgs.id = i.size_id`;
+
+// The Forecast category rank of an FG row (`forecast.read.shared.ts` groupedOrder): Display or Tester 6; Ext or Parfum
+// with size 2 → 2; Atomizer 3; size 15 → 4; Ext or Parfum with another size → 1; other 5.
+const FG_CATEGORY_RANK = Prisma.sql`
+    CASE
+        WHEN ic.name ~* '(display|tester)' THEN 6
+        WHEN ic.name ~* '^(ext|parfum|perfume)([[:space:]]|$)' AND fgs.size = 2 THEN 2
+        WHEN ic.name ~* 'atomizer' THEN 3
+        WHEN fgs.size = 15 THEN 4
+        WHEN ic.name ~* '^(ext|parfum|perfume)([[:space:]]|$)' AND (fgs.size IS NULL OR fgs.size NOT IN (2, 15)) THEN 1
+        ELSE 5
+    END`;
+
+const FG_PARFUM_FIRST = Prisma.sql`
+    CASE
+        WHEN ic.name ~* '(parfum|perfume)' THEN 0
+        WHEN ic.name ~* '(^|[[:space:]])ext([[:space:]]|$)' THEN 1
+        ELSE 2
+    END`;
+
+/**
+ * The `group` row order of the item stock lists (S7c1 decision k, BR55), like the Forecast FG list.
+ * FG: item name A-Z (case-insensitive), then the Forecast category rank, size descending, parfum before ext, then SKU.
+ * RM: category name A-Z, then item name A-Z, then SKU. A read of both types (the Warehouse tab without `item_type`)
+ * shows FG rows first. `order` flips the group key only (the FG name or the RM category), like Forecast flips its
+ * inner sort. The caller joins ITEM_STOCK_GROUP_JOINS. The result is a fixed fragment (D05).
+ */
+export const itemStockGroupOrder = (order: ItemStockOrder): Prisma.Sql => Prisma.sql`
+    (i.type = 'RM'::"ItemType") ASC,
+    CASE WHEN i.type = 'RM'::"ItemType" THEN lower(ic.name) ELSE lower(i.name) END ${direction(order)},
+    CASE WHEN i.type = 'RM'::"ItemType" THEN lower(i.name) END ASC NULLS LAST,
+    CASE WHEN i.type = 'FG'::"ItemType" THEN ${FG_CATEGORY_RANK} END ASC NULLS LAST,
+    CASE WHEN i.type = 'FG'::"ItemType" THEN fgs.size END DESC NULLS LAST,
+    CASE WHEN i.type = 'FG'::"ItemType" THEN ${FG_PARFUM_FIRST} END ASC NULLS LAST,
+    i.sku ASC, i.id ASC`;
+
+// An ORDER BY body: the sort column in the order, then the SKU and the id for a stable page cut.
+const columnOrder = (column: Prisma.Sql) => (order: ItemStockOrder): Prisma.Sql =>
+    Prisma.sql`${column} ${direction(order)}, i.sku ASC, i.id ASC`;
+
+// D05: every sort key maps to a fixed ORDER BY fragment. No other value reaches SQL.
+export const ITEM_STOCK_LIST_SORT: Record<QueryItemStockDTO["sortBy"], (order: ItemStockOrder) => Prisma.Sql> = {
+    group: itemStockGroupOrder,
+    sku: columnOrder(Prisma.sql`i.sku`),
+    name: columnOrder(Prisma.sql`i.name`),
+    total_qty: columnOrder(Prisma.sql`COALESCE(t.total_qty, 0)`),
+};
+
+export const ITEM_STOCK_SUMMARY_SORT: Record<QueryItemStockSummaryDTO["sortBy"], (order: ItemStockOrder) => Prisma.Sql> = {
+    group: itemStockGroupOrder,
+    sku: columnOrder(Prisma.sql`i.sku`),
+    name: columnOrder(Prisma.sql`i.name`),
+};
 
 // Live items of one type, with the search of SKU or name (api.md → Request rules).
 const itemWhere = (itemType: ItemType, search: string | undefined): Prisma.Sql => {
@@ -96,8 +145,8 @@ export async function readItemStockPage(client: ItemStockReadClient, input: Item
     return client.$queryRaw<ItemStockPageRow[]>`
         ${liveTotals(input.filter)}
         SELECT i.id AS item_id, i.sku, i.name
-        ${listFrom(input.itemType, input.search, input.filter)}
-        ORDER BY ${ITEM_STOCK_LIST_SORT[input.sortBy]} ${direction(input.sortOrder)}, i.sku ASC, i.id ASC
+        ${listFrom(input.itemType, input.search, input.filter, ITEM_STOCK_GROUP_JOINS)}
+        ORDER BY ${ITEM_STOCK_LIST_SORT[input.sortBy](input.sortOrder)}
         LIMIT ${input.take} OFFSET ${input.skip}`;
 }
 
@@ -193,8 +242,8 @@ export async function readItemStockReportRows(client: ItemStockReadClient, input
         )
         SELECT i.id AS item_id, i.sku, i.name, r.location_slug, r.location_name, r.good_txt, r.hold_txt, r.reject_txt,
                r.reserved_txt, r.standard
-        ${listFrom(input.itemType, input.search, input.filter, Prisma.sql`LEFT JOIN live_rows r ON r.item_id = i.id`)}
-        ORDER BY ${ITEM_STOCK_LIST_SORT[input.sortBy]} ${direction(input.sortOrder)}, i.sku ASC, i.id ASC, r.location_name ASC, r.location_slug ASC`;
+        ${listFrom(input.itemType, input.search, input.filter, Prisma.sql`${ITEM_STOCK_GROUP_JOINS} LEFT JOIN live_rows r ON r.item_id = i.id`)}
+        ORDER BY ${ITEM_STOCK_LIST_SORT[input.sortBy](input.sortOrder)}, r.location_name ASC, r.location_slug ASC`;
 
     // The rows of one item are next to each other: the sort ends on the item id.
     const items: ItemStockPageRow[] = [];
@@ -224,8 +273,9 @@ export async function readItemStockSummaryPage(
     return client.$queryRaw<ItemStockPageRow[]>`
         SELECT i.id AS item_id, i.sku, i.name
         FROM items i
+        ${ITEM_STOCK_GROUP_JOINS}
         WHERE ${itemWhere(input.itemType, input.search)}
-        ORDER BY ${ITEM_STOCK_SUMMARY_SORT[input.sortBy]} ${direction(input.sortOrder)}, i.sku ASC, i.id ASC
+        ORDER BY ${ITEM_STOCK_SUMMARY_SORT[input.sortBy](input.sortOrder)}
         LIMIT ${input.take} OFFSET ${input.skip}`;
 }
 
