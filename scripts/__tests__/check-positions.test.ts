@@ -18,7 +18,7 @@ import {
     nextLink,
     whoami,
 } from "../check-positions.ts";
-import { type TeamConfig, ownersOf, parseMode, parseTeam, policyFromMain, positionsOf, splitNul } from "../team-config.ts";
+import { type TeamConfig, ownersOf, parseMode, parseTeam, policyFromBase, positionsOf, splitNul } from "../team-config.ts";
 
 const team = (mode: "solo" | "team") => `# Team
 
@@ -225,70 +225,93 @@ describe("policy from the base revision", () => {
     });
 });
 
-describe("whoami (policy from origin/main)", () => {
-    const fromMain = (c: TeamConfig, fetched = true) => ({ config: c, fetched });
+describe("whoami (policy from the job base ref)", () => {
+    const fromBase = (c: TeamConfig, fetched = true, ref = "origin/staging") => ({ config: c, fetched, ref });
 
     test("no user.email asks to set it first in team mode", () => {
-        const result = whoami(fromMain(config), "");
+        const result = whoami(fromBase(config), "");
         expect(result.ok).toBe(false);
         expect(result.message).toContain("git config user.email");
     });
 
-    test("solo mode at origin/main holds every position, also without an email", () => {
-        expect(whoami(fromMain(parseTeam(team("solo"))), "x@y.test")).toMatchObject({ ok: true });
-        expect(whoami(fromMain(parseTeam(team("solo"))), "")).toMatchObject({ ok: true });
+    test("solo mode at the policy ref holds every position, also without an email", () => {
+        expect(whoami(fromBase(parseTeam(team("solo"))), "x@y.test")).toMatchObject({ ok: true });
+        expect(whoami(fromBase(parseTeam(team("solo"))), "")).toMatchObject({ ok: true });
     });
 
-    test("team mode with a registered email lists its positions", () => {
-        expect(whoami(fromMain(config), "budi@example.test")).toMatchObject({ ok: true, positions: ["ARC", "BE"] });
+    test("solo mode names the policy ref", () => {
+        expect(whoami(fromBase(parseTeam(team("solo")), true, "origin/main"), "").message).toBe(
+            "Mode: solo di origin/main — semua posisi",
+        );
+    });
+
+    test("team mode with a registered email lists its positions and names the ref", () => {
+        const result = whoami(fromBase(config), "budi@example.test");
+        expect(result).toMatchObject({ ok: true, positions: ["ARC", "BE"] });
+        expect(result.message).toBe("Mode: team di origin/staging — budi@example.test memegang: ARC, BE");
     });
 
     test("team mode with an unregistered email says the position is not registered", () => {
-        const result = whoami(fromMain(config), "new@example.test");
+        const result = whoami(fromBase(config), "new@example.test");
         expect(result.ok).toBe(false);
         expect(result.message).toContain("posisi belum terdaftar — jalankan start-feature");
     });
 
     test("team mode with empty holders says the position is not registered", () => {
         const empty = parseTeam(team("team").replace(/\| [a-z.@, ]+example\.test[^|]*\|/g, "| - |"));
-        expect(whoami(fromMain(empty), "budi@example.test").message).toContain("posisi belum terdaftar");
+        expect(whoami(fromBase(empty), "budi@example.test").message).toContain("posisi belum terdaftar");
     });
 
-    test("team mode when origin/main is unreachable stays read-only", () => {
-        const result = whoami(fromMain(config, false), "budi@example.test");
+    test("team mode when the policy ref is unreachable stays read-only and names the ref", () => {
+        const result = whoami(fromBase(config, false), "budi@example.test");
         expect(result.ok).toBe(false);
-        expect(result.message).toContain("origin/main tidak terjangkau");
+        expect(result.message).toContain("origin/staging tidak terjangkau");
+        expect(result.message).not.toContain("origin/main");
     });
 
-    test("solo mode at the last fetched origin/main proceeds with a note", () => {
-        const result = whoami(fromMain(parseTeam(team("solo")), false), "x@y.test");
+    test("solo mode at the last fetched policy ref proceeds with a note", () => {
+        const result = whoami(fromBase(parseTeam(team("solo")), false), "x@y.test");
         expect(result.ok).toBe(true);
         expect(result.message).toContain("salinan terakhir");
+        expect(result.message).toContain("origin/staging");
     });
 
-    test("an unreadable origin/main policy stays read-only", () => {
-        expect(whoami({ fetched: true, error: "missing" }, "budi@example.test").ok).toBe(false);
+    test("an unreadable policy names the ref and stays read-only", () => {
+        const result = whoami({ fetched: true, ref: "origin/staging", error: "missing" }, "budi@example.test");
+        expect(result.ok).toBe(false);
+        expect(result.message).toContain("docs/team.md di origin/staging tidak bisa dibaca");
     });
 
-    test("policyFromMain reads origin/main, never the working tree", () => {
+    test("policyFromBase reads the given ref, never the working tree", () => {
         const calls: string[] = [];
         const run = (args: string[]) => {
             calls.push(args.join(" "));
             if (args[0] === "show") return team("team");
             return "";
         };
-        const policy = policyFromMain(run);
+        const policy = policyFromBase(run, "origin/staging");
         expect(policy.fetched).toBe(true);
+        expect(policy.ref).toBe("origin/staging");
         expect(policy.config?.mode).toBe("team");
+        expect(calls).toEqual(["fetch --quiet origin staging", "show origin/staging:docs/team.md"]);
+    });
+
+    test("policyFromBase fetches and reads origin/main for a main ref", () => {
+        const calls: string[] = [];
+        const policy = policyFromBase((args) => {
+            calls.push(args.join(" "));
+            return args[0] === "show" ? team("solo") : "";
+        }, "origin/main");
+        expect(policy.ref).toBe("origin/main");
         expect(calls).toEqual(["fetch --quiet origin main", "show origin/main:docs/team.md"]);
     });
 
-    test("policyFromMain marks a failed fetch and keeps the cached origin/main", () => {
-        const policy = policyFromMain((args) => {
+    test("policyFromBase marks a failed fetch and keeps the cached ref", () => {
+        const policy = policyFromBase((args) => {
             if (args[0] === "fetch") throw new Error("offline");
             return team("solo");
-        });
-        expect(policy).toMatchObject({ fetched: false });
+        }, "origin/staging");
+        expect(policy).toMatchObject({ fetched: false, ref: "origin/staging" });
         expect(policy.config?.mode).toBe("solo");
     });
 });
@@ -601,7 +624,7 @@ describe("mergeResolutionFiles (real git)", () => {
             run(dir, "merge", "-q", "--no-commit", "main");
             writeFileSync(join(dir, "evil.ts"), "x\n");
             run(dir, "add", "evil.ts");
-            run(dir, "commit", "-q", "--no-edit");
+            run(dir, "commit", "-q", "-m", "evil merge");
             const evil = run(dir, "rev-parse", "HEAD");
             expect(mergeResolutionFiles(evil, dir)).toEqual(["evil.ts"]);
 
@@ -613,7 +636,7 @@ describe("mergeResolutionFiles (real git)", () => {
             Bun.spawnSync(["git", "merge", "-q", "--no-edit", "main"], { cwd: dir, env: gitEnv });
             writeFileSync(join(dir, "shared.ts"), "A\nb\nc\nd\ne\nF\n");
             run(dir, "add", "shared.ts");
-            run(dir, "commit", "-q", "--no-edit");
+            run(dir, "commit", "-q", "-m", "conflict merge");
             expect(mergeResolutionFiles(run(dir, "rev-parse", "HEAD"), dir)).toEqual(["shared.ts"]);
 
             // An octopus merge (three parents) falls back to the first-parent diff.

@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Client } from "pg";
 import { env } from "../../config/env.js";
+import { RESTRICT_SQLSTATES } from "../fixtures/restrict-sqlstates.js";
 
 // Run only this path: bun test --serial src/test/migration/sso-catalog.migration.test.ts
 // Part 1 reads the catalog. Part 2 runs the migration SQL on the real tables inside one transaction, then rolls back (L021).
@@ -10,7 +11,6 @@ const client = new Client({ connectionString: env.DATABASE_URL });
 
 const UNIQUE_VIOLATION = "23505";
 const CHECK_VIOLATION = "23514";
-const RESTRICT_CODES = ["23001", "23503"];
 const MIGRATIONS = join(import.meta.dir, "../../../prisma/migrations");
 const DRP_ACCESS = "sso:drp:access";
 
@@ -116,7 +116,7 @@ describe("sso_permission_catalog migration: data", () => {
 
     it("refuses the delete of a client that has a catalog key", async () => {
         const result = await sqlState(`DELETE FROM "integration_clients" WHERE "id" = 'c1000000-0000-4000-8000-000000000001'`);
-        expect(RESTRICT_CODES).toContain(result.state ?? "no error");
+        expect(RESTRICT_SQLSTATES).toContain(result.state ?? "no error");
     });
 
     it("refuses a second client with the same access key", async () => {

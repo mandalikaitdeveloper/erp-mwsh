@@ -299,7 +299,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
 
 A component test without `RouterProvider` mocks every router hook the tree calls, `useNavigate` too.
 Otherwise each render warns `useRouter must be used inside a <RouterProvider>`. The default reporter
-hides the stderr of a passed test; run `--reporter=verbose --silent=false` to see it (L369).
+hides the stderr of a passed test; run `--reporter=verbose --silent=false` to see it (L387).
 
 When the test must check route matching or URL parsing, build a memory router with
 `createRootRoute`, `createRoute`, `createRouter`, and `createMemoryHistory({ initialEntries: [path] })`,

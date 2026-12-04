@@ -12,6 +12,7 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { apiErrorCode, ApiClientError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
 import { RequestQCHandoverSchema, validateQCHandoverRequest, type ResponseQCHandoverDTO } from "@erp/shared/qc/handover/handover.schema";
+import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { useIncomingDetail, useIncomingList } from "../../incoming/use.incoming";
 import { useHandoverCreate, useHandoverDestinationOptions, useHandoverEdit, useHandoverLotVersions } from "../use.handover";
 import { buildHandoverItems, fractionalFgRows, handoverDefaultDestination, handoverSource, type HandoverItemRow } from "../handover-forms";
@@ -81,9 +82,10 @@ const initialValues = (handover: ResponseQCHandoverDTO | undefined): Values => {
 };
 
 // Draft or revision of a handover. Only free GOOD can be allocated; the stock moves only on the RM receipt.
-export function HandoverEditor({ open, onOpenChange, handover }: {
+export function HandoverEditor({ open, onOpenChange, handover, sourceIncoming }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  sourceIncoming?: Pick<ResponseQCIncomingDTO, "slug" | "incoming_number" | "sj_number" | "supplier">;
   // A saved document to revise; a revision makes approvals of the old revision ineffective.
   handover?: ResponseQCHandoverDTO;
 }) {
@@ -104,14 +106,21 @@ export function HandoverEditor({ open, onOpenChange, handover }: {
 
   useEffect(() => {
     if (!open) return;
-    setIncomingSlug(undefined);
+    setIncomingSlug(sourceIncoming?.slug);
     setSearch("");
     form.reset(initialValues(handover));
-  }, [open, form]);
+  }, [open, form, sourceIncoming?.slug]);
 
   const incomingOptions = (candidates.data?.items ?? [])
     .filter((row) => row.summary.good_qty - row.summary.allocated_good_qty > 0)
     .map((row) => ({ value: row.slug, label: `${row.incoming_number} · SJ ${row.sj_number}`, description: row.supplier.name }));
+  if (sourceIncoming && !search && !incomingOptions.some((option) => option.value === sourceIncoming.slug)) {
+    incomingOptions.unshift({
+      value: sourceIncoming.slug,
+      label: `${sourceIncoming.incoming_number} · SJ ${sourceIncoming.sj_number}`,
+      description: sourceIncoming.supplier.name,
+    });
+  }
   const freeLots = (incoming.data?.items ?? []).flatMap((item) =>
     item.lots.filter((lot) => lot.free_good_qty > 0 && !watched.some((row) => row.lot_slug === lot.slug)).map((lot) => ({ item, lot })));
   const source = handoverSource(watched);

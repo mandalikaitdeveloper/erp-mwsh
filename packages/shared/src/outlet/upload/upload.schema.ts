@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { OUTLET_UPLOAD_KIND } from "../../enums.js";
+import { zPaginated } from "../../lib/paginated.js";
 
 /**
  * Shared limits for the Outlet Sales/BARDAT JSON upload feature. The backend
@@ -124,13 +125,7 @@ export type ResponseOutletUploadInvalidDTO = z.infer<typeof ResponseOutletUpload
 // ─── GET preview composite (preview + paginated invalid) ───────────────────
 export const ResponseOutletUploadDetailSchema = z.object({
     preview: ResponseOutletUploadPreviewSchema,
-    invalid: z.object({
-        items: z.array(ResponseOutletUploadInvalidSchema),
-        total: z.number().int().nonnegative(),
-        page: z.number().int().min(1),
-        take: z.number().int().min(1),
-        query: QueryOutletUploadSchema,
-    }),
+    invalid: zPaginated(ResponseOutletUploadInvalidSchema, QueryOutletUploadSchema),
 }).superRefine((detail, ctx) => {
     if (detail.invalid.total !== detail.preview.summary.invalid_rows) {
         ctx.addIssue({ code: "custom", path: ["invalid", "total"], message: "Total invalid tidak sesuai preview" });

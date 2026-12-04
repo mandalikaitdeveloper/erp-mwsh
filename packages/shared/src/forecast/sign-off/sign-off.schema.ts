@@ -153,13 +153,6 @@ export const ResponseSignOffSchema = z.object({
 });
 export type ResponseSignOffDTO = z.infer<typeof ResponseSignOffSchema>;
 
-// BR20: the sign-off of the main RM group of the category, as the candidates "Dibuat Oleh" box needs it. It is the maker view
-// without the fingerprint, the signer email, the approvers, and the workflow fields: the approvers response carries those itself.
-export const ResponseSignOffSummarySchema = ResponseSignOffSchema.omit({
-  approvers: true, fingerprint: true, signer_email: true, stage: true, approver_sign_off: true, all_approved: true,
-});
-export type ResponseSignOffSummaryDTO = z.infer<typeof ResponseSignOffSummarySchema>;
-
 // One unit with Work Orders in the shown category and month (BR24). The union keeps the invariant in the type:
 // a DRAFT unit carries label, stage, and wo_count only (strict: the four extra fields are rejected); a DIAJUKAN or
 // DIRILIS unit carries all four. The server stays the authority for `can_sign` and `can_revoke`.
@@ -190,7 +183,11 @@ export type ResponseApproversUnitDTO = z.infer<typeof ResponseApproversUnitSchem
 
 export const ResponseApproversSchema = z.object({
   approvers: z.array(SignOffApproverSchema),
-  sign_off: ResponseSignOffSummarySchema,
+  // BR20: the sign-off of the main RM group of the category, as the candidates "Dibuat Oleh" box needs it. It is the maker view
+  // without the fingerprint, the signer email, the approvers, and the workflow fields: the approvers response carries those itself.
+  sign_off: ResponseSignOffSchema.omit({
+    approvers: true, fingerprint: true, signer_email: true, stage: true, approver_sign_off: true, all_approved: true,
+  }),
   approver_sign_off: ApproverSignOffSchema.nullable(),
   units: z.array(ResponseApproversUnitSchema),
 });

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Client, Pool } from "pg";
 import pg from "pg";
 import { assertBenchTarget, type BenchTarget } from "../../../scripts/benchmark/guard.js";
-import { loadFixtures, removeFixtures, type LoadResult } from "../../../scripts/benchmark/fixtures.js";
+import { loadFixtures, removeFixtures, resetFixtures, type LoadResult } from "../../../scripts/benchmark/fixtures.js";
 import { buildCases } from "../../../scripts/benchmark/flows.js";
 import { createSender } from "../../../scripts/benchmark/runner.js";
 import {
@@ -23,6 +23,8 @@ let pool: Pool;
 const countMovements = async (): Promise<number> => Number((await pool.query<{ n: string }>("SELECT count(*) AS n FROM stock_movements")).rows[0]?.n);
 
 beforeAll(async () => {
+    // Earlier files in the same serial run leave rows in the fixture tables (the preload reset runs once per run). Empty them first.
+    await resetFixtures(target);
     fixtures = await loadFixtures(target, { size: 1_000, finishGoods: 200, locations: 12, warehouses: 2 });
     send = await createSender(fixtures);
     pool = new Pool({ connectionString: target.databaseUrl, max: 1 });

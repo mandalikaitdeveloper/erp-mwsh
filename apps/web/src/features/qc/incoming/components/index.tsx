@@ -28,7 +28,7 @@ export function IncomingListPage({ search, onPatch }: {
     <div className="flex w-full flex-col gap-5">
       <QCPageHeader
         title="QC Incoming"
-        subtitle="Kedatangan RM dari PO: terima fisik, hitung, dan keputusan kualitas per lot. Kedatangan dicatat dari pengiriman di Pelacakan PO."
+        subtitle="Kedatangan dicatat dari pengiriman di Pelacakan PO."
       />
       <QCFilterBar
         search={search.search ?? ""}
@@ -41,26 +41,32 @@ export function IncomingListPage({ search, onPatch }: {
           aria-label="Filter status pemeriksaan"
           value={search.status ?? null}
           options={STATUS_OPTIONS}
-          placeholder="Semua status"
+          placeholder="Semua tahap"
           className="h-9 w-full bg-card text-xs md:w-56"
           onChange={(value) => onPatch({ status: isStatus(value) ? value : undefined, page: 1 })}
           onReset={() => onPatch({ status: undefined, page: 1 })}
         />
       </QCFilterBar>
       <Card className="rounded-md border-border shadow-none">
-        <CardContent className="p-4 md:p-6">
+        <CardContent className="space-y-3 p-4 md:p-6">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-bold">Daftar kiriman</h2>
+            {data && !isError && <span className="text-xs text-muted-foreground">{data.total} kiriman</span>}
+          </div>
           {isLoading && rows.length === 0 ? (
             <TableSkeleton />
           ) : isError ? (
             <QCError message="Gagal memuat daftar Incoming." onRetry={() => void refetch()} />
           ) : rows.length === 0 ? (
-            <QCEmpty title="Belum ada Incoming" hint="Sesuaikan filter atau tandai pengiriman tiba di Pelacakan PO." />
+            <QCEmpty
+              title={search.search || search.status ? "Kiriman tidak ditemukan" : "Belum ada Incoming"}
+              hint={search.search || search.status ? "Periksa nomor SJ atau ubah filter tahap pemeriksaan." : "Untuk mencatat kedatangan, tandai pengiriman tiba di Pelacakan PO."}
+            />
           ) : (
             <IncomingListTable
               rows={rows}
               total={data?.total ?? 0}
-              page={search.page}
-              take={search.take}
+              search={search}
               onPage={(page) => onPatch({ page })}
               onTake={(take) => onPatch({ take, page: 1 })}
             />

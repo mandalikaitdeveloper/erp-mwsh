@@ -15,7 +15,8 @@ document, automation, and artifact in this repository. Agent workflow details li
 ## Contribution
 
 - Work on a job-type branch (`feature/`, `bugfix/`, `hotfix/`, `refactor/`, `chore/`, `docs/`;
-  `docs/ai-development-flow.md` §2.0). Do not push to `main` directly.
+  `docs/ai-development-flow.md` §2.0). Do not push to `main` or `staging` directly. Job branches
+  target `staging`; only the `staging` release PR and `hotfix/*` target `main` (flow §2.0.1).
 - Use Bun for every dependency and script. The Bun version is pinned in root `package.json`
   (`bun run check:bun`).
 - Write commit messages in Conventional Commits (`docs/ai-development-flow.md` §7).
@@ -23,7 +24,7 @@ document, automation, and artifact in this repository. Agent workflow details li
 - Keep the layer boundaries in the backend and frontend rule catalogs.
 - Add or update tests and docs when behavior, the `@erp/shared` contract, configuration, or the
   workflow changes.
-- Merge into `main` only through a reviewed pull request, by the manual merge rule below.
+- Merge into `main` or `staging` only through a reviewed pull request, by the manual merge rule below.
 
 ## Enforcement layers
 
@@ -36,16 +37,23 @@ are explicit `branch-finish` steps.
 Server-side branch protection and rulesets are not available: the repository
 (`mandalikaitdeveloper/erp-flamboyan`) is private on the GitHub Free plan. The protection API
 answers 404 for `main` and the rulesets API answers 403 (checked 2026-10-19). GitHub does not
-block a red merge, a direct push to `main`, or a force push. Until the plan changes, the manual
+block a red merge, a direct push to `main` or `staging`, a PR into the wrong base, or a force push.
+The GitHub default branch is `staging`, so a new PR targets `staging` by default. Until the plan changes, the manual
 merge rule below is the binding control. GitHub does not delete the head branch after a merge
 (`delete_branch_on_merge` is off). The user decides whether to delete it after the merge; when
 GitHub tracking is on, `github-tracking` → Branch cleanup applies.
 
 ## Manual merge rule (GitHub Free)
 
-Check every item before you click **Merge** on a pull request into `main`:
+Check every item before you click **Merge** on a pull request into `main` or `staging`:
 
-1. The PR is not a draft, and its base is `main`.
+1. The PR is not a draft, and its base is right for its head (flow §2.0.1):
+   `bun scripts/check-protected-branch.ts --branch <head> --base <base>` exits 0. Only `staging`
+   (the release PR) and `hotfix/*` target `main`. Every other branch targets `staging`. A release
+   PR into `main` also needs QA on the staging server, and a merge commit (never squash). A
+   `hotfix/*` PR fixes a production bug, or carries an urgent change with an `Urgent:` line
+   (flow §2.0.2). It holds no commit that exists only on `staging`. Its back-merge PR into
+   `staging` follows on the same day.
 2. The `ci-ok` job of the `SOP Gate` workflow (`.github/workflows/sop-gate.yml`) is green on the
    latest PR head commit, and the PR is not a draft. `ci-ok` passes only when `changes`,
    `workflow`, `positions`, and `SECURITY QUALITY` passed. Each of `sop-gate`, `backend-integration`,
@@ -57,9 +65,9 @@ Check every item before you click **Merge** on a pull request into `main`:
    - The PR head is the commit the reviewer approved.
    - Every later commit only adds review records under `docs/reviews/`, only adds or edits the
      QA report under `docs/qa/`, only adds rows to the plan's ledger table, or is a merge from
-     `main`. Check both:
+     the PR base. Check both:
      1. The PR diff without `docs/reviews/`, `docs/qa/`, and the plan is unchanged:
-        `git diff origin/main...<head> -- . ':!docs/reviews' ':!docs/qa' ':!<plan>'` equals
+        `git diff origin/<base>...<head> -- . ':!docs/reviews' ':!docs/qa' ':!<plan>'` equals
         `git diff <approved-base>...<approved> -- . ':!docs/reviews' ':!docs/qa' ':!<plan>'`. Compare them
         with `git patch-id --verbatim`: the two IDs must be equal. Never use `--stable` or the
         default mode: they ignore whitespace, so `"a b"` and `"ab"` get the same ID.
@@ -82,11 +90,11 @@ Check every item before you click **Merge** on a pull request into `main`:
    When `docs/qa/README.md` requires a QA report (team mode, Standard and Full), its result is
    PASS and it carries the QA sign-off.
 5. Use a merge commit (not squash or rebase), so the reviewed SHAs in `docs/reviews/` stay in
-   `main`.
+   the target branch. The release PR carries them from `staging` into `main`.
 
 Never push to `main` directly and never force-push `main`, from any machine or the GitHub UI.
-If `main` breaks anyway, fix it with a new pull request (`hotfix/` or `bugfix/`); never rewrite
-its history.
+If `main` breaks anyway, open a `hotfix/` pull request into `main`. After its merge, open a
+back-merge pull request from `main` into `staging` (flow §2.0.1). Never rewrite the history of `main`.
 
 When the plan allows it (GitHub Pro, or a public repository), turn on branch protection on
 `main`: require the `ci-ok` check, require the branch to be up to date, block force

@@ -48,13 +48,13 @@ Modules: [purchase](../modules/purchase/README.md)
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
-| repro | T1 | claude:opus-5-5 | 0c963f1dc | `bunx vitest run --config vitest.ui.config.ts --reporter=verbose --silent=false src/test/purchase/po/rbac.test.tsx` | 0 | 9 `useRouter must` lines; default reporter showed none (L369) |
+| repro | T1 | claude:opus-5-5 | 0c963f1dc | `bunx vitest run --config vitest.ui.config.ts --reporter=verbose --silent=false src/test/purchase/po/rbac.test.tsx` | 0 | 9 `useRouter must` lines; default reporter showed none (L387) |
 | red | T1 | claude:opus-5-5 | 38c3a6513 + guard (uncommitted) | same | 1 | 9 detail tests fail: `expected "warn" to not be called with arguments` |
 | green | T1 | claude:opus-5-5 | b74701cca | same | 0 | 19 passed, 0 warnings, 0 stderr blocks |
 | typecheck | T1 | claude:opus-5-5 | b74701cca | `NODE_OPTIONS=--max-old-space-size=8192 bunx tsc --noEmit -p apps/web` | 0 | after `bunx prisma generate` (the new worktree had no client) |
 | security | T1 | claude:opus-5-5 | b74701cca | `bun run check:security -- --base 0c963f1dc --head HEAD` | 0 | `security-quality: PASS (2 changed files, 0 security scope(s))` |
 | code-review r1 | T1 | codex:gpt-6-luna medium | e62ba2ca0 | `codex exec -s read-only` | 0 | APPROVED |
-| lesson | – | claude:opus-5-5 | 266e2669f | `lessons.ts check` | 0 | L369; fold due 30 |
+| lesson | – | claude:opus-5-5 | 266e2669f | `lessons.ts check` | 0 | L387 (L369 on main); fold due 30 |
 | code-review r2 | – | codex:gpt-6-luna medium | 266e2669f | `codex exec -s read-only` | 0 | APPROVED |
 
 ## Record
@@ -70,5 +70,5 @@ Related risks: none — no other `test:ui` file logs the warning.
 
 QA report: n/a — test-only bug fix, solo mode
 
-Lessons: L369
+Lessons: L387 (L369 on main; renumbered in the staging back-merge)
 Fold due: 30 active lessons

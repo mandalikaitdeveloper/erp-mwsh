@@ -1,8 +1,9 @@
 import { z } from "zod";
+import { zPaginated } from "../lib/paginated.js";
 import { withListWindow } from "../lib/boundary.js";
 import { ForecastRoleEnumSchema, GenderEnumSchema } from "../enums.js";
 import {
-  prodevBomItemResponse, prodevFgCode, prodevFgRef, prodevFgSlug, prodevGroupAbbreviation, prodevListShape, prodevPageFields,
+  prodevBomItemResponse, prodevFgCode, prodevFgRef, prodevFgSlug, prodevGroupAbbreviation, prodevPageFields,
   prodevRole, prodevSalesMonth, prodevSearch,
 } from "./prodev.fields.js";
 
@@ -49,8 +50,8 @@ export const ResponseProdevFgOptionRowSchema = z.discriminatedUnion("kind", [
 ]);
 export type ResponseProdevFgOptionRowDTO = z.infer<typeof ResponseProdevFgOptionRowSchema>;
 
-export const ResponseListProdevFgOptionSchema = z.object(prodevListShape(ResponseProdevFgOptionRowSchema, QueryProdevFgOptionSchema));
-export type ResponseListProdevFgOptionDTO = z.infer<typeof ResponseListProdevFgOptionSchema>;
+export const ResponseProdevFgOptionListSchema = zPaginated(ResponseProdevFgOptionRowSchema, QueryProdevFgOptionSchema);
+export type ResponseProdevFgOptionListDTO = z.infer<typeof ResponseProdevFgOptionListSchema>;
 
 export const QueryProdevAdoptableGroupSchema = withListWindow(z.object({
   ...prodevPageFields,
@@ -67,8 +68,8 @@ export const ResponseProdevAdoptableGroupSchema = z.object({
 });
 export type ResponseProdevAdoptableGroupDTO = z.infer<typeof ResponseProdevAdoptableGroupSchema>;
 
-export const ResponseListProdevAdoptableGroupSchema = z.object(prodevListShape(ResponseProdevAdoptableGroupSchema, QueryProdevAdoptableGroupSchema));
-export type ResponseListProdevAdoptableGroupDTO = z.infer<typeof ResponseListProdevAdoptableGroupSchema>;
+export const ResponseProdevAdoptableGroupListSchema = zPaginated(ResponseProdevAdoptableGroupSchema, QueryProdevAdoptableGroupSchema);
+export type ResponseProdevAdoptableGroupListDTO = z.infer<typeof ResponseProdevAdoptableGroupListSchema>;
 
 export const QueryProdevReferenceGroupSchema = withListWindow(z.object({
   ...prodevPageFields,
@@ -83,8 +84,8 @@ export const ResponseProdevReferenceGroupSchema = z.object({
 });
 export type ResponseProdevReferenceGroupDTO = z.infer<typeof ResponseProdevReferenceGroupSchema>;
 
-export const ResponseListProdevReferenceGroupSchema = z.object(prodevListShape(ResponseProdevReferenceGroupSchema, QueryProdevReferenceGroupSchema));
-export type ResponseListProdevReferenceGroupDTO = z.infer<typeof ResponseListProdevReferenceGroupSchema>;
+export const ResponseProdevReferenceGroupListSchema = zPaginated(ResponseProdevReferenceGroupSchema, QueryProdevReferenceGroupSchema);
+export type ResponseProdevReferenceGroupListDTO = z.infer<typeof ResponseProdevReferenceGroupListSchema>;
 
 export const ParamProdevReferenceGroupSchema = z.object({ id: z.guid("Grup referensi tidak valid") });
 export type ParamProdevReferenceGroupDTO = z.infer<typeof ParamProdevReferenceGroupSchema>;
@@ -102,8 +103,8 @@ export const ResponseProdevReferenceMemberSchema = z.object({
 });
 export type ResponseProdevReferenceMemberDTO = z.infer<typeof ResponseProdevReferenceMemberSchema>;
 
-export const ResponseListProdevReferenceMemberSchema = z.object(prodevListShape(ResponseProdevReferenceMemberSchema, QueryProdevReferenceMemberSchema));
-export type ResponseListProdevReferenceMemberDTO = z.infer<typeof ResponseListProdevReferenceMemberSchema>;
+export const ResponseProdevReferenceMemberListSchema = zPaginated(ResponseProdevReferenceMemberSchema, QueryProdevReferenceMemberSchema);
+export type ResponseProdevReferenceMemberListDTO = z.infer<typeof ResponseProdevReferenceMemberListSchema>;
 
 export const ParamProdevReferenceBomSchema = z.object({ fg_slug: prodevFgSlug });
 export type ParamProdevReferenceBomDTO = z.infer<typeof ParamProdevReferenceBomSchema>;
@@ -130,5 +131,5 @@ export const ResponseProdevRmOptionSchema = z.object({
 });
 export type ResponseProdevRmOptionDTO = z.infer<typeof ResponseProdevRmOptionSchema>;
 
-export const ResponseListProdevRmOptionSchema = z.object(prodevListShape(ResponseProdevRmOptionSchema, QueryProdevRmOptionSchema));
-export type ResponseListProdevRmOptionDTO = z.infer<typeof ResponseListProdevRmOptionSchema>;
+export const ResponseProdevRmOptionListSchema = zPaginated(ResponseProdevRmOptionSchema, QueryProdevRmOptionSchema);
+export type ResponseProdevRmOptionListDTO = z.infer<typeof ResponseProdevRmOptionListSchema>;

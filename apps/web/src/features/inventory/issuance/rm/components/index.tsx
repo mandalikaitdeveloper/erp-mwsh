@@ -26,7 +26,7 @@ import {
 import { RMIssuanceColumns } from "./table/columns";
 import { BulkSaveDialog } from "./form/bulk-save-dialog";
 import { LockDialog } from "./form/lock-dialog";
-import { RMIssuanceDisabled } from "./rm-issuance-disabled";
+import { RMIssuanceDisabled } from "@/features/auth/components/rm-issuance-disabled";
 import { defaultFormPeriod, defaultListRange } from "../../issuance-period";
 import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 import type { ResponseRMIssuanceDTO } from "@erp/shared/inventory/issuance/rm/issuance.schema";
@@ -34,7 +34,7 @@ import type { ResponseRMIssuanceDTO } from "@erp/shared/inventory/issuance/rm/is
 /** The list screen, or the info page while FG Forecast is active (BR4, AC12). The screen's queries run only when it renders. */
 export function RMIssuanceList() {
     const enabled = useRmIssuanceEnabled();
-    return enabled ? <RMIssuanceListScreen /> : <RMIssuanceDisabled />;
+    return enabled ? <RMIssuanceListScreen /> : <RMIssuanceDisabled title="Pengeluaran RM" />;
 }
 
 function RMIssuanceListScreen() {

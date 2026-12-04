@@ -116,6 +116,16 @@ describe("section order by issuance of the latest closed month (BR8, AC11, AC12)
         expect([...names(first.items), ...names(second.items)]).toEqual([`${P} tie a`, `${P} tie b`, `${P} tie c`]);
         expect(first.total).toBe(3);
     });
+
+    test("breaks equal totals by name key in byte order, so Z before an accented É (BR8, byte order)", async () => {
+        await cleanupForecastGroupFixtures();
+        const [accented, plain] = await Promise.all([createGroup(`${P} bytes ÉCLAIR`), createGroup(`${P} bytes ZETA`)]);
+        await createFgs([{ code: `${P}-bytes-1`, groupId: accented.id }, { code: `${P}-bytes-2`, groupId: plain.id }]);
+
+        const result = await forecastGroupService.page(query(`${P} bytes`), NOW);
+
+        expect(names(result.items)).toEqual([`${P} bytes ZETA`, `${P} bytes ÉCLAIR`]);
+    });
 });
 
 describe("members and counts (BR6, BR9)", () => {
@@ -166,6 +176,21 @@ describe("members and counts (BR6, BR9)", () => {
         expect(result.items[0]!.members.map((m) => m.code)).toEqual([
             `${P}-r-009`, `${P}-r-002`, `${P}-r-005`, `${P}-r-003`, `${P}-r-007`, `${P}-r-001`,
         ]);
+    });
+
+    test("orders members by code in byte order, so `-B` sorts before `-a` in groups and UNGROUPED (BR9)", async () => {
+        await cleanupForecastGroupFixtures();
+        const group = await createGroup(`${P} byte Alpha`);
+        await createFgs([
+            { code: `${P}-a`, groupId: group.id }, { code: `${P}-B`, groupId: group.id },
+            { code: `${P}-u-a` }, { code: `${P}-u-B` },
+        ]);
+
+        const result = await forecastGroupService.page(query(P), NOW);
+
+        expect(result.items.find((item) => item.id === group.id)!.members.map((m) => m.code)).toEqual([`${P}-B`, `${P}-a`]);
+        expect(result.items.at(-1)).toMatchObject({ kind: "UNGROUPED" });
+        expect(result.items.at(-1)!.members.map((m) => m.code)).toEqual([`${P}-u-B`, `${P}-u-a`]);
     });
 });
 
@@ -327,13 +352,13 @@ describe("member caps (BR14, N5)", () => {
 
     test("heavy 4-byte members stop at 3 MiB of serialized members, later sections shrink to none (AC21)", async () => {
         await cleanupForecastGroupFixtures();
-        const glyphs = (index: number) => Array.from({ length: 3 }, (_, i) => String.fromCodePoint(0x1f600 + Math.floor(index / 80 ** (2 - i)) % 80)).join("");
-        const heavy = (index: number) => "😀".repeat(97) + glyphs(index); // 100 characters, 400 bytes
+        // Unique ASCII code of 100 characters (finish_goods.code is VARCHAR(100)); the emoji name keeps 400 bytes.
+        const code = (index: number) => `${P}-h-${String(index).padStart(5, "0")}`.padEnd(100, "a");
         const groups = await Promise.all(Array.from({ length: 10 }, (_, i) => createGroup(`${P} heavy ${String(i).padStart(2, "0")}`)));
         await createFgs(groups.flatMap((group, g) => Array.from({ length: 500 }, (_, m) => {
             const index = g * 500 + m;
             return {
-                code: heavy(index), name: "😀".repeat(100), groupId: group.id,
+                code: code(index), name: "😀".repeat(100), groupId: group.id,
                 slug: `${P}-h-${String(index).padStart(5, "0")}-${"a".repeat(150)}`.slice(0, 150),
             };
         })));

@@ -147,6 +147,8 @@ enum StockDocumentSequenceType {
   RJR
   TRF
   SO
+  IRJ
+  IRR
 }
 
 enum StockTransferStatus {
@@ -433,6 +435,11 @@ model Unit {
   name         String        @db.VarChar(100)
   finishGoods  FinishGood[]
   rawMaterials RawMaterial[]
+  items        Item[]
+
+  unit_conversions         UnitConversion[]
+  parent_conversion_levels UnitConversionLevel[] @relation("UnitConversionLevelParent")
+  child_conversion_levels  UnitConversionLevel[] @relation("UnitConversionLevelChild")
 
   @@index([name])
   // Created by raw SQL in 20260914100000_add_unit_name_indexes; declared so migrate dev keeps it.
@@ -444,6 +451,7 @@ model FinishGoodSize {
   id          Int          @id @default(autoincrement())
   size        Int          @unique
   finishGoods FinishGood[]
+  items       Item[]
 
   @@map("finish_good_sizes")
 }
@@ -791,6 +799,7 @@ model Supplier {
   created_at         DateTime           @default(now())
   updated_at         DateTime           @updatedAt
   supplier_materials SupplierMaterial[]
+  item_suppliers     ItemSupplier[]
 
   purchase_orders PurchaseOrder[]
 
@@ -856,6 +865,11 @@ model Warehouse {
 
   stock_transfers_as_source      StockTransfer[] @relation("StockTransferSourceWarehouse")
   stock_transfers_as_destination StockTransfer[] @relation("StockTransferDestinationWarehouse")
+
+  // Item stock (docs/modules/warehouse/item-stock/data.md). Restrict: a Warehouse with item stock history is never purged (BR19, BR48).
+  item_stock_balances  ItemStockBalance[]
+  item_stock_movements ItemStockMovement[]
+  item_stock_condition_documents ItemStockConditionDocument[]
 
   // Supply relation "Dipasok dari" (docs/modules/warehouse/supply/data.md): rows where this Warehouse is supplied, and rows where it supplies.
   supplied_from WarehouseSupply[] @relation("WarehouseSupplyReceiver")
@@ -2423,16 +2437,17 @@ model PurchaseOrderNumberSequence {
 }
 
 model IssuanceChannel {
-  id           Int          @id @default(autoincrement())
-  code         String       @unique @db.VarChar(40)
-  name         String       @db.VarChar(100)
-  is_active    Boolean      @default(true)
-  created_by   String       @db.VarChar(100)
-  updated_by   String?      @db.VarChar(100)
-  created_at   DateTime     @default(now())
-  updated_at   DateTime     @updatedAt
-  fg_issuances FGIssuance[]
-  rm_issuances RMIssuance[]
+  id             Int            @id @default(autoincrement())
+  code           String         @unique @db.VarChar(40)
+  name           String         @db.VarChar(100)
+  is_active      Boolean        @default(true)
+  created_by     String         @db.VarChar(100)
+  updated_by     String?        @db.VarChar(100)
+  created_at     DateTime       @default(now())
+  updated_at     DateTime       @updatedAt
+  fg_issuances   FGIssuance[]
+  rm_issuances   RMIssuance[]
+  item_issuances ItemIssuance[]
 
   @@index([is_active, name])
   @@map("issuance_channels")
@@ -2484,6 +2499,34 @@ model RMIssuance {
   @@index([rm_id, year, month])
   @@index([channel_id, year, month])
   @@map("rm_issuances")
+}
+
+// Item issuance (docs/modules/item/issuance/data.md). One table for FG and RM items. CHECKs
+// item_issuances_qty_check, item_issuances_fg_whole_qty_check, and item_issuances_period_check
+// are hand-written SQL in the migration (D13); schema.prisma cannot show them.
+model ItemIssuance {
+  id         Int       @id @default(autoincrement())
+  item_id    String
+  item_type  ItemType
+  channel_id Int
+  year       Int       @db.SmallInt
+  month      Int       @db.SmallInt
+  qty        Decimal   @default(0) @db.Decimal(18, 2)
+  locked_at  DateTime?
+  locked_by  String?   @db.VarChar(100)
+  created_by String    @db.VarChar(100)
+  updated_by String?   @db.VarChar(100)
+  created_at DateTime  @default(now())
+  updated_at DateTime  @updatedAt
+
+  item    Item            @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
+  channel IssuanceChannel @relation(fields: [channel_id], references: [id], onDelete: Restrict)
+
+  @@unique([item_id, channel_id, year, month])
+  @@index([item_type, year, month])
+  @@index([item_id, year, month])
+  @@index([channel_id, year, month])
+  @@map("item_issuances")
 }
 
 model RawMaterialForecastParam {
@@ -3792,4 +3835,367 @@ model StockOpnameDecision {
   @@index([stock_opname_id, decided_at])
   @@index([decided_by_id])
   @@map("stock_opname_decisions")
+}
+
+enum ItemType {
+  FG
+  RM
+}
+
+enum ItemStatus {
+  ACTIVE
+  NEW_LAUNCHING
+  DISCONTINUE
+}
+
+// Item module (docs/modules/item/data.md). CHECK items_type_fields_check and items_min_stock_check
+// are hand-written SQL in the migration (D13); schema.prisma cannot show them.
+model Item {
+  id            String     @id @default(uuid())
+  sku           String     @unique @db.VarChar(100)
+  type          ItemType
+  name          String     @db.VarChar(255)
+  category_id   Int
+  unit_id       Int
+  status        ItemStatus @default(ACTIVE)
+  description   String?
+  // FG only
+  size_id       Int?
+  gender        GENDER?
+  // RM only
+  min_stock     Decimal?   @db.Decimal(18, 2)
+  // FG and RM
+  is_others     Boolean    @default(false)
+  // FG only (docs/modules/item/purchase/README.md BR1). CHECK items_plan_purchase_fg_check is hand-written SQL in the migration.
+  plan_purchase Boolean    @default(false)
+  version       Int        @default(1)
+  updated_by    String?
+  created_at    DateTime   @default(now())
+  updated_at    DateTime   @updatedAt
+  deleted_at    DateTime?
+
+  // Optional unit conversion (docs/modules/master/unit-conversion/data.md). A null value skips the composite FK below.
+  unit_conversion_id Int?
+
+  category ItemCategory    @relation(fields: [category_id], references: [id], onDelete: Restrict)
+  unit     Unit            @relation(fields: [unit_id], references: [id], onDelete: Restrict)
+  size     FinishGoodSize? @relation(fields: [size_id], references: [id], onDelete: Restrict)
+
+  // Composite FK (unit_conversion_id, unit_id) -> unit_conversions (id, base_unit_id): the item unit equals the base unit (BR7, BR11, BR12, BR14).
+  unit_conversion UnitConversion? @relation(fields: [unit_conversion_id, unit_id], references: [id, base_unit_id], onDelete: Restrict, onUpdate: Restrict)
+
+  issuances            ItemIssuance[]
+  suppliers            ItemSupplier[]
+  recipes              ProductionRecipe[]
+  recipe_components    ProductionRecipeLine[]
+  recipe_import_groups ProductionRecipeImportGroup[]
+  stock_balances       ItemStockBalance[]
+  stock_movements      ItemStockMovement[]
+  stock_condition_documents ItemStockConditionDocument[]
+
+  @@unique([id, type])
+  @@index([type, deleted_at, status, updated_at])
+  @@index([type, updated_at], where: raw("deleted_at IS NULL"), map: "items_type_updated_at_live_idx")
+  @@index([type, plan_purchase], where: raw("deleted_at IS NULL"), map: "items_type_plan_purchase_live_idx")
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "items_name_trgm_idx")
+  @@index([sku(ops: raw("gin_trgm_ops"))], type: Gin, map: "items_sku_trgm_idx")
+  @@index([category_id])
+  @@index([unit_id])
+  @@index([size_id])
+  @@index([unit_conversion_id])
+  @@map("items")
+}
+
+model ItemCategory {
+  id    Int    @id @default(autoincrement())
+  slug  String @unique @db.VarChar(100)
+  name  String @db.VarChar(100)
+  items Item[]
+
+  @@index([name])
+  @@map("item_categories")
+}
+
+// Master unit conversion (docs/modules/master/unit-conversion/data.md).
+// The unique index on lower(name) (BR1) is hand-written SQL in the migration; schema.prisma cannot express it (D13).
+// @@unique([id, base_unit_id]) is the target of the composite FK from items (BR7, BR11, BR12).
+model UnitConversion {
+  id           Int      @id @default(autoincrement())
+  name         String   @db.VarChar(100)
+  base_unit_id Int
+  version      Int      @default(1)
+  updated_by   String?  @db.VarChar(100)
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+
+  base_unit Unit                  @relation(fields: [base_unit_id], references: [id], onDelete: Restrict)
+  levels    UnitConversionLevel[]
+  items     Item[]
+
+  @@unique([id, base_unit_id])
+  @@index([base_unit_id])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "unit_conversions_name_trgm_idx")
+  @@map("unit_conversions")
+}
+
+// One level: parent_quantity of the parent unit = child_quantity of the child unit (BR2).
+// CHECKs are hand-written SQL in the migration (D13): parent_quantity and child_quantity > 0 and <= 1000000000 (BR18),
+// and parent_unit_id <> child_unit_id (BR3).
+model UnitConversionLevel {
+  id              Int      @id @default(autoincrement())
+  conversion_id   Int
+  parent_unit_id  Int
+  child_unit_id   Int
+  parent_quantity Decimal  @db.Decimal(16, 6)
+  child_quantity  Decimal  @db.Decimal(16, 6)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  conversion  UnitConversion @relation(fields: [conversion_id], references: [id], onDelete: Cascade)
+  parent_unit Unit           @relation("UnitConversionLevelParent", fields: [parent_unit_id], references: [id], onDelete: Restrict)
+  child_unit  Unit           @relation("UnitConversionLevelChild", fields: [child_unit_id], references: [id], onDelete: Restrict)
+
+  @@unique([conversion_id, child_unit_id])
+  @@index([conversion_id, id])
+  @@index([parent_unit_id])
+  @@index([child_unit_id])
+  @@map("unit_conversion_levels")
+}
+
+// Retention copy of an items row (D11). No unique on sku (BR2) and no FK.
+model ItemArchive {
+  id            String     @id
+  sku           String     @db.VarChar(100)
+  type          ItemType
+  name          String     @db.VarChar(255)
+  category_id   Int
+  unit_id       Int
+  status        ItemStatus
+  description   String?
+  size_id       Int?
+  gender        GENDER?
+  min_stock     Decimal?   @db.Decimal(18, 2)
+  is_others     Boolean
+  plan_purchase Boolean    @default(false)
+  version       Int
+  updated_by    String?
+  created_at    DateTime
+  updated_at    DateTime
+  deleted_at    DateTime?
+  archived_at   DateTime   @default(now())
+
+  @@index([archived_at])
+  @@map("items_archive")
+}
+
+// Purchase data of an item (docs/modules/item/purchase/data.md). Shape copied from SupplierMaterial.
+// CHECK unit_price >= 0, min_buy >= 0, and lead_time >= 1 are hand-written SQL in the migration (D13).
+model ItemSupplier {
+  id           Int              @id @default(autoincrement())
+  item_id      String
+  supplier_id  Int
+  // Unit price carries 4 decimals (e.g. 0.0035 USD/gram); precision 20 keeps 16 integer digits.
+  // min_buy is a quantity (MOQ) and stays at 2.
+  unit_price   Decimal          @db.Decimal(20, 4)
+  // Currency of unit_price. Every writer must supply it; NOT NULL rejects missing values.
+  currency     SupplierCurrency
+  min_buy      Decimal?         @db.Decimal(18, 2)
+  lead_time    Int?
+  is_preferred Boolean          @default(false)
+  created_at   DateTime         @default(now())
+  updated_at   DateTime         @updatedAt
+
+  // Cascade: a permanent delete of the item deletes its rows (BR14). Restrict: a supplier with rows is never purged.
+  item     Item     @relation(fields: [item_id], references: [id], onDelete: Cascade)
+  supplier Supplier @relation(fields: [supplier_id], references: [id], onDelete: Restrict)
+
+  @@unique([item_id, supplier_id])
+  // At most one preferred row per item (BR4); declared so migrate dev keeps it.
+  @@unique([item_id], where: raw("is_preferred = TRUE"), map: "item_suppliers_one_preferred_per_item")
+  @@index([supplier_id])
+  @@map("item_suppliers")
+}
+
+// Item stock balance (docs/modules/warehouse/item-stock/data.md, item-stock-live/data.md). One live balance per item, Warehouse, and condition (BR1, ADR 0023).
+// item_type is a copy of items.type, pinned by the composite foreign key (D13). It has no link to fg_stocks or rm_stocks (BR21).
+// CHECKs item_stock_balances_qty_check and item_stock_balances_fg_whole_qty_check are hand-written SQL in the migration (D13).
+model ItemStockBalance {
+  id              Int            @id @default(autoincrement())
+  item_id         String
+  item_type       ItemType
+  warehouse_id    String
+  stock_condition StockCondition
+  qty             Decimal        @default(0) @db.Decimal(18, 2)
+  created_at      DateTime       @default(now())
+  updated_at      DateTime       @updatedAt
+
+  item      Item      @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
+  warehouse Warehouse @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
+
+  @@unique([item_id, warehouse_id, stock_condition])
+  @@index([warehouse_id])
+  @@map("item_stock_balances")
+}
+
+// Item stock movement (docs/modules/warehouse/item-stock/data.md): one row per posting entry (BR4). Never deleted.
+// CHECKs item_stock_movements_{qty,fg_whole_qty,arithmetic,after,idempotency}_check are hand-written SQL in the migration (D13).
+// condition_document_id is set by an S7b document posting (reject, reversal); adjust and import leave it null.
+// CHECK item_stock_movements_document_group_check (condition_document_id IS NULL OR = posting_group_id) is hand-written SQL (D13).
+// The idempotency columns are set together or not at all.
+model ItemStockMovement {
+  id                Int            @id @default(autoincrement())
+  item_id           String
+  item_type         ItemType
+  warehouse_id      String
+  stock_condition   StockCondition
+  movement_type     MovementType
+  qty               Decimal        @db.Decimal(18, 2)
+  qty_before        Decimal        @db.Decimal(18, 2)
+  qty_after         Decimal        @db.Decimal(18, 2)
+  reason            String         @db.VarChar(500)
+  // The actor email, like StockMovement.created_by.
+  actor             String         @db.VarChar(100)
+  posting_group_id  String         @db.Uuid
+  condition_document_id String?    @db.Uuid
+  idempotency_scope String?        @db.VarChar(64)
+  idempotency_key   String?        @db.Uuid
+  request_hash      String?        @db.VarChar(64)
+  // Posting time on the server. clock_timestamp() is the insert time, not the transaction start (item-stock-live/data.md).
+  created_at        DateTime       @default(dbgenerated("(clock_timestamp() AT TIME ZONE 'UTC'::text)"))
+
+  item      Item      @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
+  warehouse Warehouse @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
+  condition_document ItemStockConditionDocument? @relation(fields: [condition_document_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([posting_group_id, item_id, warehouse_id, stock_condition])
+  @@unique([idempotency_scope, idempotency_key])
+  @@index([item_id, warehouse_id, stock_condition, created_at, id])
+  @@index([item_id, created_at])
+  @@index([warehouse_id, created_at])
+  @@index([created_at])
+  @@index([condition_document_id])
+  @@map("item_stock_movements")
+}
+
+// FG reject document and its reversal (docs/modules/warehouse/item-stock/data.md, S7b). Never deleted. Its id is the posting group of its movements.
+// CHECKs item_stock_cd_{item_type,qty,whole_qty,direction,reversal,reversal_status,version,reason}_check are hand-written SQL in the migration (D13).
+model ItemStockConditionDocument {
+  id                String                     @id @default(uuid()) @db.Uuid
+  slug              String                     @unique @db.VarChar(255)
+  document_number   String                     @unique @db.VarChar(30)
+  version           Int                        @default(1)
+  status            ConditionDocumentStatus    @default(POSTED)
+  operation         ConditionDocumentOperation
+  item_id           String
+  item_type         ItemType
+  warehouse_id      String
+  from_condition    StockCondition
+  to_condition      StockCondition
+  qty               Decimal                    @db.Decimal(18, 2)
+  occurred_on       DateTime                   @db.Date
+  reason            String                     @db.VarChar(500)
+  notes             String?                    @db.VarChar(2000)
+  idempotency_scope String                     @db.VarChar(64)
+  idempotency_key   String                     @db.Uuid
+  request_hash      String                     @db.VarChar(64)
+  reversal_of_id    String?                    @unique @db.Uuid
+  created_by        String                     @db.VarChar(100)
+  created_at        DateTime                   @default(now())
+  updated_at        DateTime                   @updatedAt
+
+  item        Item                           @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
+  warehouse   Warehouse                      @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
+  reversal_of ItemStockConditionDocument?    @relation("ItemStockConditionDocumentReversal", fields: [reversal_of_id], references: [id], onDelete: Restrict)
+  reversed_by ItemStockConditionDocument?    @relation("ItemStockConditionDocumentReversal")
+  movements   ItemStockMovement[]
+  attachments ItemStockDocumentAttachment[]
+
+  @@unique([idempotency_scope, idempotency_key], map: "item_stock_condition_documents_idempotency_key")
+  @@index([item_id])
+  @@index([warehouse_id, created_at])
+  @@index([status, created_at])
+  @@index([created_at])
+  @@index([occurred_on])
+  @@index([document_number(ops: raw("gin_trgm_ops"))], type: Gin, map: "item_stock_cd_number_trgm_idx")
+  @@map("item_stock_condition_documents")
+}
+
+// File on a reject document (docs/modules/warehouse/item-stock/data.md, S7b). Never deleted: no tombstone columns (BR37).
+// CHECKs item_stock_da_{size,mime,title}_check are hand-written SQL in the migration (D13).
+model ItemStockDocumentAttachment {
+  id              String   @id @default(uuid()) @db.Uuid
+  slug            String   @unique @db.VarChar(255)
+  document_id     String   @db.Uuid
+  title           String   @db.VarChar(120)
+  file_key        String   @unique @db.VarChar(255)
+  original_name   String   @db.VarChar(255)
+  mime_type       String   @db.VarChar(100)
+  size_bytes      Int
+  uploaded_by     String   @db.VarChar(100)
+  idempotency_key String   @db.Uuid
+  request_hash    String   @db.VarChar(64)
+  created_at      DateTime @default(now())
+
+  document ItemStockConditionDocument @relation(fields: [document_id], references: [id], onDelete: Restrict)
+
+  @@unique([document_id, idempotency_key])
+  @@index([document_id, created_at])
+  @@map("item_stock_document_attachments")
+}
+
+// Recipe (BOM) of one FG item (docs/modules/production/recipe/data.md). Hard delete by the user, no Trash.
+// CHECK production_recipes_fg_only_check is hand-written SQL in the migration (D13); schema.prisma cannot show it.
+// One recipe per item comes from the PK item_id. Item.recipes is a list: a composite FK is a one-to-one
+// relation in Prisma only with an extra unique on (item_id, item_type), which data.md does not list.
+model ProductionRecipe {
+  item_id     String
+  item_type   ItemType
+  description String?  @db.VarChar(500)
+  created_by  String   @db.VarChar(100)
+  updated_by  String?  @db.VarChar(100)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  // Restrict: an FG item with a recipe is never deleted (BR26). The composite FK plus the CHECK keep the item FG (BR1).
+  item  Item                   @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
+  lines ProductionRecipeLine[]
+
+  @@id([item_id])
+  @@index([updated_at])
+  @@map("production_recipes")
+}
+
+// One component line of a recipe (BR3). The order of the lines is the order of id.
+// CHECK production_recipe_lines_quantity_check and production_recipe_lines_not_self_check are hand-written SQL in the migration (D13).
+model ProductionRecipeLine {
+  id                Int      @id @default(autoincrement())
+  recipe_item_id    String
+  component_item_id String
+  quantity          Decimal  @db.Decimal(18, 6)
+  use_size_calc     Boolean  @default(false)
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
+
+  // Cascade: a recipe dies with its lines (BR10). Restrict: an item that is a component is never deleted (BR26).
+  recipe    ProductionRecipe @relation(fields: [recipe_item_id], references: [item_id], onDelete: Cascade)
+  component Item             @relation(fields: [component_item_id], references: [id], onDelete: Restrict)
+
+  @@index([recipe_item_id, id])
+  @@index([component_item_id])
+  @@map("production_recipe_lines")
+}
+
+// Marker of one FG group that a recipe import chunk transaction committed. A retry of the same import
+// skips a group that has a marker, so an Append retry never repeats its lines. Cascade: a marker never
+// blocks an item delete. It matters only while the job retries; the created_at index serves the cleanup.
+model ProductionRecipeImportGroup {
+  import_id  String   @db.Uuid
+  fg_item_id String
+  created_at DateTime @default(now())
+
+  item Item @relation(fields: [fg_item_id], references: [id], onDelete: Cascade)
+
+  @@id([import_id, fg_item_id])
+  @@index([created_at])
+  @@map("production_recipe_import_groups")
 }

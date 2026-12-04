@@ -1,8 +1,10 @@
 import { z } from "zod";
+import { zPaginated } from "../lib/paginated.js";
+import { RMWorkOrderStatus } from "../enums.js";
 import { zDate, withListWindow } from "../lib/boundary.js";
 import { Decimal18x2Schema } from "../forecast/rm/rm-forecast.numeric.js";
 import {
-  MAX_PRODEV_ROWS, prodevListShape, prodevMonth, prodevListPageFields, prodevRmSlug, prodevSearch, prodevVersion, prodevYear,
+  MAX_PRODEV_ROWS, prodevMonth, prodevListPageFields, prodevRmSlug, prodevSearch, prodevVersion, prodevYear,
 } from "./prodev.fields.js";
 
 // The list covers the whole Projection; the selected month only sets the period of a new Work Order (BR7).
@@ -59,14 +61,14 @@ export const ResponseProdevRecommendationSchema = z.object({
     version: prodevVersion,
     month: prodevMonth,
     year: prodevYear,
-    status: z.enum(["DRAFT", "APPROVED"]),
+    status: z.enum(RMWorkOrderStatus),
     quantity: nonnegative,
   })),
 });
 export type ResponseProdevRecommendationDTO = z.infer<typeof ResponseProdevRecommendationSchema>;
 
-export const ResponseListProdevRecommendationSchema = z.object(prodevListShape(ResponseProdevRecommendationSchema, QueryProdevRecommendationSchema));
-export type ResponseListProdevRecommendationDTO = z.infer<typeof ResponseListProdevRecommendationSchema>;
+export const ResponseProdevRecommendationListSchema = zPaginated(ResponseProdevRecommendationSchema, QueryProdevRecommendationSchema);
+export type ResponseProdevRecommendationListDTO = z.infer<typeof ResponseProdevRecommendationListSchema>;
 
 export const ResponseProdevCorrectionsSchema = z.object({
   items: z.array(z.object({

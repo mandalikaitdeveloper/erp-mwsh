@@ -80,6 +80,7 @@ Notes (only decisions a skill template cannot show):
 - Doc reviewer: `PENDING`
 - Main executor (contract, or the only track; solo: may also run `be`): `PENDING`
 - Parallel executors (one per other track; team mode: `be` apart from the `ARC` contract executor): `be = PENDING; fe = PENDING` (`none` only for a track the plan does not have)
+- Per-position fields (team mode only; each holder fills its own at its phase start, `docs/team.md` → Position boundary → Roster per position): `SA executor = PENDING; Contract executor = PENDING; be run shape = PENDING; fe run shape = PENDING; Code reviewer (branch) = PENDING; QA final reviewer = PENDING`
 - Code reviewer: `PENDING`
 - Review cap: `PENDING`
 - Finish: `PENDING`

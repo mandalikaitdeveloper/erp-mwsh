@@ -60,6 +60,12 @@ const rawQuerySqlState = (err: Prisma.PrismaClientKnownRequestError): unknown =>
     return cause !== null && "originalCode" in cause ? cause.originalCode : null;
 };
 
+// A unique violation from the ORM (P2002) or from a raw query (P2010 with SQLSTATE 23505).
+export function isPrismaUniqueConflict(err: unknown): boolean {
+    if (isPrismaUniqueError(err)) return true;
+    return isPrismaError(err) && err.code === "P2010" && rawQuerySqlState(err) === "23505";
+}
+
 export function isPrismaSerializationError(err: unknown): boolean {
     if (!isPrismaError(err)) return false;
     if (err.code === "P2034" || err.code === "P2028") return true;
@@ -78,11 +84,24 @@ export function isPrismaLockConflictError(err: unknown): boolean {
     return sqlState === "40001" || sqlState === "40P01";
 }
 
+const startsWithConstraint = (message: unknown, constraint: string): boolean =>
+    typeof message === "string" && message.startsWith(`${constraint}:`);
+
+// A deferred trigger refuses at COMMIT. adapter-pg then throws the raw DriverAdapterError (no Prisma code),
+// with the SQLSTATE in its cause and the same "<constraint>:" prefix in its message.
+const isCommitCheckViolationOn = (err: unknown, constraint: string): boolean => {
+    if (!(err instanceof Error) || !("cause" in err)) return false;
+    const cause: unknown = err.cause;
+    if (typeof cause !== "object" || cause === null || !("originalCode" in cause)) return false;
+    return cause.originalCode === "23514" && startsWithConstraint(err.message, constraint);
+};
+
 // A trigger that raises check_violation (23514) reaches Prisma as P2039 (ORM write) or P2010 (raw query).
 // adapter-pg drops the CONSTRAINT field, so the trigger message starts with "<constraint>:" instead.
 export function isPrismaCheckViolationOn(err: unknown, constraint: string): boolean {
+    if (isCommitCheckViolationOn(err, constraint)) return true;
     if (!isPrismaError(err) || rawQuerySqlState(err) !== "23514") return false;
     const cause = driverAdapterCause(err);
     const message: unknown = cause !== null && "originalMessage" in cause ? cause.originalMessage : null;
-    return typeof message === "string" && message.startsWith(`${constraint}:`);
+    return startsWithConstraint(message, constraint);
 }

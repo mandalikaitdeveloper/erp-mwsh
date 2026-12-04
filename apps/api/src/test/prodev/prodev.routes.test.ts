@@ -3,22 +3,22 @@ import { randomUUID } from "node:crypto";
 import { ResponseProdevFinishSchema } from "@erp/shared/prodev/finish.schema";
 import { ResponseProdevForecastSchema, ResponseProdevRunSchema } from "@erp/shared/prodev/forecast.schema";
 import {
-  ResponseListProdevAdoptableGroupSchema,
-  ResponseListProdevFgOptionSchema,
-  ResponseListProdevReferenceGroupSchema,
-  ResponseListProdevReferenceMemberSchema,
-  ResponseListProdevRmOptionSchema,
+  ResponseProdevAdoptableGroupListSchema,
+  ResponseProdevFgOptionListSchema,
+  ResponseProdevReferenceGroupListSchema,
+  ResponseProdevReferenceMemberListSchema,
+  ResponseProdevRmOptionListSchema,
   ResponseProdevReferenceBomSchema,
 } from "@erp/shared/prodev/options.schema";
 import {
-  ResponseListProdevProjectionSchema,
+  ResponseProdevProjectionListSchema,
   ResponseProdevBomSchema,
   ResponseProdevProjectionDeleteSchema,
   ResponseProdevProjectionSchema,
   ResponseProdevSalesSchema,
 } from "@erp/shared/prodev/projection.schema";
 import {
-  ResponseListProdevRecommendationSchema,
+  ResponseProdevRecommendationListSchema,
   ResponseProdevCorrectionsSchema,
 } from "@erp/shared/prodev/recommendation.schema";
 import {
@@ -177,7 +177,7 @@ describe("reads with prodev:read", () => {
 
     const list = await call("GET", "/projections?search=Rt&status=OPEN&sortBy=launch&sortOrder=asc", { token: read });
     expect(list.status).toBe(200);
-    const parsed = ResponseListProdevProjectionSchema.parse(await data(list));
+    const parsed = ResponseProdevProjectionListSchema.parse(await data(list));
     expect(parsed.items.map((item) => item.id)).toContain(projection.id);
 
     for (const [path, schema] of [
@@ -185,7 +185,7 @@ describe("reads with prodev:read", () => {
       [`/projections/${projection.id}/sales`, ResponseProdevSalesSchema],
       [`/projections/${projection.id}/bom`, ResponseProdevBomSchema],
       [`/projections/${projection.id}/forecast`, ResponseProdevForecastSchema],
-      [`/projections/${projection.id}/recommendation?take=1`, ResponseListProdevRecommendationSchema],
+      [`/projections/${projection.id}/recommendation?take=1`, ResponseProdevRecommendationListSchema],
     ] as const) {
       const res = await call("GET", path, { token: read });
       expect(res.status).toBe(200);
@@ -224,12 +224,12 @@ describe("lookups with prodev:manage", () => {
     await prisma.fGRecipe.create({ data: { fg_id: world.reference.id, updated_by: ACTOR, items: { create: [{ rm_id: world.rm.id, quantity: 1 }] } } });
 
     const cases = [
-      [`/fg-options?reference_group_id=${world.referenceGroup.id}&abbreviation=MGB`, ResponseListProdevFgOptionSchema],
-      ["/adoptable-groups?search=Rt", ResponseListProdevAdoptableGroupSchema],
-      ["/reference-groups?search=Create%20Ref", ResponseListProdevReferenceGroupSchema],
-      [`/reference-groups/${world.referenceGroup.id}/members`, ResponseListProdevReferenceMemberSchema],
+      [`/fg-options?reference_group_id=${world.referenceGroup.id}&abbreviation=MGB`, ResponseProdevFgOptionListSchema],
+      ["/adoptable-groups?search=Rt", ResponseProdevAdoptableGroupListSchema],
+      ["/reference-groups?search=Create%20Ref", ResponseProdevReferenceGroupListSchema],
+      [`/reference-groups/${world.referenceGroup.id}/members`, ResponseProdevReferenceMemberListSchema],
       [`/reference-fg/${world.reference.slug}/bom`, ResponseProdevReferenceBomSchema],
-      ["/rm-options?search=rtc", ResponseListProdevRmOptionSchema],
+      ["/rm-options?search=rtc", ResponseProdevRmOptionListSchema],
     ] as const;
     for (const [path, schema] of cases) {
       const res = await call("GET", path, { token: manage });
@@ -248,7 +248,7 @@ describe("lookups with prodev:manage", () => {
     const res = await call("GET", "/adoptable-groups?search=Rt%20Adopt", { token: tokens.manage });
 
     expect(res.status).toBe(200);
-    const body = ResponseListProdevAdoptableGroupSchema.parse(await data(res));
+    const body = ResponseProdevAdoptableGroupListSchema.parse(await data(res));
     expect(body.items).toEqual([{ id: group.id, name: `${PRDV} Rt Adopt`, member_count: 1, default_abbreviation: `MAG-${PRDV}` }]);
     for (const bad of ["?take=101", "?page=0", `?search=${"x".repeat(101)}`]) {
       expect((await call("GET", `/adoptable-groups${bad}`, { token: tokens.manage })).status).toBe(422);

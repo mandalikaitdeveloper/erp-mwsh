@@ -151,6 +151,21 @@ test("keeps BSEC001 on every other route of a global lookup read file", async ()
     ]);
 });
 
+test("allows the unit conversion list but keeps BSEC001 on its detail, convert, and write routes", async () => {
+    const file = "apps/api/src/modules/application/master/unit-conversion/unit-conversion.route.ts";
+    const root = await fixture({
+        [file]:
+            'unitConversionRoute.get(\n    "/",\n    validate("query", QueryUnitConversionSchema),\n    listHandler,\n);\n' +
+            'unitConversionRoute.get("/:id", requireAnyPerm(P.master.unitRead, P.item.rmWrite), validate("param", Param), detailHandler);\n' +
+            'unitConversionRoute.get("/:id/convert", validate("param", Param), convertHandler);\n' +
+            'unitConversionRoute.post("/", validate("json", Body), createHandler);\n',
+    });
+    expect(scanChangedFiles(root, [file])).toEqual([
+        expect.objectContaining({ rule: "BSEC001", line: 7 }),
+        expect.objectContaining({ rule: "BSEC001", line: 8 }),
+    ]);
+});
+
 test("allows the exchange rate list but keeps BSEC001 on its refresh route", async () => {
     const root = await fixture({
         "apps/api/src/modules/application/master/exchange-rate/exchange-rate.route.ts":
@@ -338,4 +353,33 @@ test("does not accept evidence skill names without a matching production scope",
         "Evidence is missing frontend-security-review",
         "Evidence Scope must name apps/api or apps/web",
     ]);
+});
+
+async function statusErrors(statusLines: string[]): Promise<string[]> {
+    const root = await fixture({
+        "docs/reviews/2026-09-21-topic-be-security.md": [
+            "backend-security-review",
+            "Scope: apps/api",
+            "Findings: none",
+            "Remediation: none",
+            "Re-review: completed",
+            ...statusLines,
+        ].join("\n"),
+    });
+    const result = await validateEvidence(root, ["docs/reviews/2026-09-21-topic-be-security.md"], new Set(["backend"]));
+    return result.errors;
+}
+
+test("rejects evidence whose last Status line is FAIL after an earlier PASS (L323)", async () => {
+    expect(await statusErrors(["Status: PASS", "Re-review 2", "Status: FAIL"])).toEqual([
+        "Evidence must contain exact Status: PASS",
+    ]);
+});
+
+test("accepts evidence whose last Status line is PASS after an earlier FAIL (L323)", async () => {
+    expect(await statusErrors(["Status: FAIL", "Re-review 2", "Status: PASS"])).toEqual([]);
+});
+
+test("accepts evidence with one Status: PASS line (L323)", async () => {
+    expect(await statusErrors(["Status: PASS"])).toEqual([]);
 });

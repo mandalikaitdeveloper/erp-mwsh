@@ -144,7 +144,7 @@ it.each([true, false])("RM Trash only offers cleanup when delete is permitted (d
     rmPermissions.delete = canDelete;
     const { rerender } = render(<RMList />);
     fireEvent.click(screen.getByRole("button", { name: "Select material report" }));
-    expect(screen.getByRole("button", { name: /^Ekspor$/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "CSV" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Tambah Bahan Baku" })).toBeTruthy();
     expect(screen.getByTestId("rm-data-table").dataset.tableId).toBe("rm-table");
 
@@ -163,6 +163,14 @@ it.each([true, false])("RM Trash only offers cleanup when delete is permitted (d
         rmPermissions.delete = true;
     }
 });
+it("RM shows CSV and Print PDF as buttons and no Ekspor popover (AC9)", () => {
+    rmPermissions.write = true;
+    render(<RMList />);
+    expect(screen.getByRole("button", { name: "CSV" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Print PDF" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Ekspor/ })).toBeNull();
+});
+
 it.each([false, true])("RM selected reports remain available while write actions require permission (write=%s)", (write) => {
     rmPermissions.write = write;
     render(<RMList />);
@@ -170,11 +178,8 @@ it.each([false, true])("RM selected reports remain available while write actions
     const selection = within(screen.getByRole("group", { name: "Aksi Baris Terpilih" }));
     expect(selection.getByRole("button", { name: "Batalkan Pilihan" })).toBeTruthy();
     expect(selection.queryByRole("button", { name: "Ubah Others" }) !== null).toBe(write);
-    fireEvent.click(screen.getByRole("button", { name: /^Ekspor$/ }));
-    const selectedReports = within(screen.getByRole("group", { name: "Baris Terpilih" }));
-    expect(selectedReports.getByRole("button", { name: "CSV Terpilih" })).toBeTruthy();
-    expect(selectedReports.getByRole("button", { name: "Cetak / PDF Terpilih" })).toBeTruthy();
-    expect(screen.getByRole("group", { name: "Semua Hasil Filter" })).toBeTruthy();
+    expect(selection.getByRole("button", { name: "CSV Terpilih" })).toBeTruthy();
+    expect(selection.getByRole("button", { name: "Cetak / PDF Terpilih" })).toBeTruthy();
 });
 
 it("RM confirms an Others change for the selected material", async () => {

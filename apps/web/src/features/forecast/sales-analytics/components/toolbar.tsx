@@ -6,10 +6,8 @@ interface Props {
     total: number | undefined;
     selectedCount: number;
     columnSettings?: ReactNode;
-    /** "CSV Terpilih", in the "Baris Terpilih" group of the Ekspor popover. */
-    selectedReports?: ReactNode;
-    /** "Export hasil filter" and "Print hasil filter". */
-    allReports: ReactNode;
+    /** "CSV" and "Print PDF" buttons: all filtered rows, or the selected rows (BR3, BR4). */
+    reports: ReactNode;
     isFetching: boolean;
     onClearSelection: () => void;
     onRefresh: () => void;

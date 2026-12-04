@@ -89,8 +89,15 @@ export type RequestWarehouseDTO = {
   longitude?: number | null;
 };
 
-// One related Warehouse of the supply relation.
-export type UpdateWarehouseDTO = Partial<RequestWarehouseDTO> & {
+// Manual DTO (not z.input — avoids unknown leaked by z.preprocess). It lists the fields of RequestWarehouseDTO, each
+// optional, plus the supply relation slugs of the PUT body.
+export type UpdateWarehouseDTO = {
+  name?: string;
+  type?: WarehouseTypeDTO[];
+  stock_role?: WarehouseStockRoleDTO;
+  address?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   supplies_to_warehouse_slugs?: string[];
 };
 
@@ -163,6 +170,14 @@ export const ResponseWarehouseMyTasksCountSchema = z.object({
   opname: z.number().int().nonnegative().optional(),
 });
 export type ResponseWarehouseMyTasksCountDTO = z.infer<typeof ResponseWarehouseMyTasksCountSchema>;
+
+// DELETE /clean (plan note N3, H06). `skipped` is additive: the Warehouses kept in Trash because they have
+// item stock history (docs/modules/warehouse/item-stock/README.md BR48). An old answer `{ deleted }` still parses.
+export const ResponseCleanWarehouseSchema = z.object({
+  deleted: z.number().int().min(0),
+  skipped: z.number().int().min(0).optional(),
+});
+export type ResponseCleanWarehouseDTO = z.infer<typeof ResponseCleanWarehouseSchema>;
 
 export const ParamWarehouseSchema = z.object({
   slug: z.string().trim().min(1, "Slug gudang tidak valid"),

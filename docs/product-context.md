@@ -28,6 +28,12 @@ middleware, dan test yang relevan tersedia.
 | Master data | Data referensi bisnis yang dipakai lintas workflow, seperti produk/material dan unit terkait. |
 | FG (finished goods) | Barang jadi yang dikelola oleh domain inventory. |
 | RM (raw materials) | Bahan baku yang dikelola oleh domain inventory dan purchase. |
+| Item | Satu barang dengan satu tipe, FG atau RM, di modul `item` (`docs/modules/item/`). Menggantikan master FG dan RM slice demi slice; selama transisi, master FG dan RM lama tetap berjalan. |
+| Tipe item (item type) | FG atau RM; ditetapkan saat item dibuat dan tidak bisa diubah. |
+| SKU | Kode unik satu item, lintas FG dan RM, termasuk item di Sampah; tidak bisa diubah setelah dibuat. Untuk barang yang sudah ada di FG atau RM, SKU = kode FG atau barcode RM lama (kunci pemetaan slice berikutnya). |
+| Produksi (production) | Domain target untuk resep (BOM) dan, kelak, proses produksi. Modul pertamanya `production` dengan menu grup "Produksi" → "Resep (BOM)" (slice S3a-1 diimplementasikan di branch `feature/item-recipe`, QA belum selesai, belum di `staging`; `docs/modules/production/recipe/`). Hanya BOM yang ada; belum ada fitur produksi lain. |
+| Resep (BOM) | Daftar bahan satu item FG dengan kuantitas per baris dan flag "use size calc". Resep item ada di modul `production`; resep FG lama di `forecast/recipe` tetap berjalan selama transisi. |
+| Bahan (komponen resep) | Istilah UI untuk satu baris resep (di kode: component). Bahan adalah item RM, atau item FG yang bisa dibeli (setting "Rencanakan Pembelian" aktif). Kolom CSV-nya `RM SKU`: "bahan dengan peran RM". |
 | Warehouse | Lokasi atau domain pengelolaan persediaan gudang. |
 | Transfer Stok | Dokumen pemindahan stok RM atau FG dari satu Warehouse ke Warehouse lain: draft, packing list, siapkan, persetujuan, kirim, terima, selisih (`docs/modules/warehouse/transfer/`). |
 | Dalam Perjalanan | Gudang sistem (`stock_role` `IN_TRANSIT`) yang menampung stok antara Kirim dan Terima; tidak bisa dipilih atau diubah user (ADR 0009). |
@@ -47,6 +53,8 @@ middleware, dan test yang relevan tersedia.
 | Manifest | File JSON dari aplikasi satelit berisi katalog izin aplikasinya; admin meng-upload-nya di bagian SSO integration client (BR24). |
 | SSO | Login ke aplikasi satelit lewat ERP (OpenID Connect): ERP membuktikan identitas dan akses aplikasi; aplikasi satelit mengatur izin di dalamnya, atau menerima izinnya dari ERP (`app_permissions`). |
 | DRP | Distribution Requirements Planning: aplikasi satelit pertama yang memakai SSO ERP. Izin DRP (key `drp:*`) ada di katalog izin aplikasi DRP, dan ERP mengirimnya di ID token. |
+| Stok item | Satu saldo live per item, Warehouse, dan kondisi, di tabel dan ledger sendiri, tanpa kunci bulan (`docs/modules/warehouse/item-stock-live/`, ADR 0023). Histori dibaca dari ledger: Ringkasan adalah laporan mutasi per rentang bulan (Saldo Awal, Masuk, Keluar, Saldo Akhir, Tersedia), dan Kartu Stok menampilkan mutasi satu item di satu gudang dan kondisi dengan saldo berjalan. Menu "Stok Finish Goods" dan "Stok Raw Material" di grup Gudang. Mulai kosong, tanpa hubungan dengan stok FG dan RM lama, yang tetap per bulan. Status: S7a dan saldo live sudah dibangun, menunggu QA. Reject FG (S7b) direncanakan. |
+| Saldo Awal | Import CSV stok pertama satu item tipe FG atau RM ke satu Warehouse `STANDARD` lewat ledger stok item. Menolak item yang sudah punya saldo atau pergerakan di Warehouse itu. Status: direncanakan (S7d). |
 | Stock opname (SO) | Hitung fisik stok GOOD satu Warehouse `STANDARD` dalam satu dokumen: plan, "Mulai hitung" (snapshot dan freeze), hitungan buta, "Selesai hitung", lalu posting selisih lewat stock ledger (`docs/modules/warehouse/stock-opname/`). Outlet tidak di-SO di ERP. |
 | PJ SO | Akun yang ditunjuk di plan SO; hanya PJ yang memulai, mengisi hitungan, menyelesaikan, dan memposting SO itu. PJ tidak pernah meng-approve SO-nya sendiri. |
 | Plan SO | Jadwal satu SO: Gudang, tanggal jadwal, periode stok (bulan hitung atau bulan berikutnya), PJ, dan salinan toleransi. |
@@ -177,7 +185,12 @@ lengkap; baca feature spec dan kontrak aktual sebelum mengandalkannya.
 ### Target or unverified domains
 
 - Sales dan produksi: belum ada modul application/shared yang memverifikasi
-  capability ini sebagai implemented pada saat dokumen ini ditulis.
+  capability ini sebagai implemented pada saat dokumen ini ditulis. Pengecualian yang
+  direncanakan: Resep (BOM) item akan menjadi fitur pertama domain produksi di modul
+  `production` (slice S3a-1 dari master item, diimplementasikan di branch
+  `feature/item-recipe`, QA belum selesai, belum landed di `staging`;
+  `docs/modules/production/recipe/`). Work order, production order, dan fitur produksi
+  lain belum ada dan belum direncanakan.
 - Batas organisasi/deployment, kepemilikan data, dan isolasi lintas organisasi:
   harus dispesifikasikan dan diimplementasikan secara eksplisit bila diperlukan.
 - Capability lintas domain lain yang belum memiliki module, contract, spec, dan

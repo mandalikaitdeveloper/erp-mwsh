@@ -58,8 +58,7 @@ export function RMExportButton({ exportCsv, onReport, isReportPending, queryPara
 
     return (
         <SplitMenuButton
-            label={pending ? "Mengekspor..." : "Ekspor CSV"}
-            shortLabel={pending ? undefined : "CSV"}
+            label={pending ? "Mengekspor..." : "CSV"}
             icon={<Download aria-hidden="true" />}
             menuLabel="Pilih kolom ekspor"
             disabled={pending || noneSelected}

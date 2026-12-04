@@ -1,0 +1,211 @@
+import type { Prisma } from "@prisma/client";
+import type { ResponseItemDTO } from "@erp/shared/item/item.schema";
+import prisma from "../../../../config/prisma.js";
+import { ConflictError } from "../../../../lib/errors.js";
+import { deleteRecipeOfItem, findRecipeUsage } from "../../../../lib/recipe-usage.js";
+import type { CleanTrashSkips } from "./item-log.shared.js";
+import { ITEM_INCLUDE, itemNotFound, mapItem, staleVersion, type ItemTypeValue } from "./item.shared.js";
+
+// Trash, restore, and Clean Trash of items (BR9). Controllers own the activity log (A04).
+
+// 23001 restrict_violation: the Restrict FK of item_issuances refuses the delete. 23503 foreign_key_violation.
+const RESTRICT_SQLSTATES: ReadonlySet<unknown> = new Set(["23001", "23503"]);
+
+// Security F1: a raw DELETE reaches Prisma as P2010 and adapter-pg keeps the SQLSTATE in
+// meta.driverAdapterError.cause.originalCode. The message text depends on the server locale, so it is never read.
+// The ORM path gives P2003. Own copy: lib/prisma-errors.ts stays untouched.
+export function isItemRestrictViolation(error: unknown): boolean {
+    if (typeof error !== "object" || error === null || !("code" in error)) return false;
+    if (error.code === "P2003") return true;
+    if (error.code !== "P2010" || !("meta" in error) || typeof error.meta !== "object" || error.meta === null) return false;
+    const adapterError: unknown = "driverAdapterError" in error.meta ? error.meta.driverAdapterError : null;
+    if (typeof adapterError !== "object" || adapterError === null || !("cause" in adapterError)) return false;
+    const cause: unknown = adapterError.cause;
+    if (typeof cause !== "object" || cause === null || !("originalCode" in cause)) return false;
+    return RESTRICT_SQLSTATES.has(cause.originalCode);
+}
+
+type TrashTransition = "TRASH" | "RESTORE";
+
+const wrongState = (transition: TrashTransition) =>
+    new ConflictError(
+        transition === "TRASH" ? "Item sudah ada di Trash" : "Item tidak ada di Trash",
+        "CONFLICT",
+    );
+
+// D12: one conditional write on (id, type, expected Trash state). A count of 0 means 404 or 409.
+const changeTrashState = async (
+    transition: TrashTransition,
+    type: ItemTypeValue,
+    id: string,
+    actorEmail: string,
+): Promise<ResponseItemDTO> =>
+    prisma.$transaction(async (tx) => {
+        const { count } = await tx.item.updateMany({
+            where: { id, type, deleted_at: transition === "TRASH" ? null : { not: null } },
+            data: {
+                deleted_at: transition === "TRASH" ? new Date() : null,
+                version: { increment: 1 },
+                updated_by: actorEmail,
+            },
+        });
+        if (count === 0) {
+            const current = await tx.item.findUnique({ where: { id }, select: { type: true } });
+            if (!current || current.type !== type) throw itemNotFound();
+            throw wrongState(transition);
+        }
+        return mapItem(await tx.item.findUniqueOrThrow({ where: { id }, include: ITEM_INCLUDE }));
+    });
+
+export const trashItem = (type: ItemTypeValue, id: string, actorEmail: string) =>
+    changeTrashState("TRASH", type, id, actorEmail);
+
+export const restoreItem = (type: ItemTypeValue, id: string, actorEmail: string) =>
+    changeTrashState("RESTORE", type, id, actorEmail);
+
+// BR36, AC76–AC83: the Trash of an FG item with the recipe delete, in one transaction (flow.md → Trash with the recipe).
+// The item row lock comes first and the only one. No advisory lock: the path removes edges only. The caller checks
+// `production:recipe:write` before this call (AB18). The header delete cascades to the lines (BR10).
+export const trashItemWithRecipe = (
+    id: string,
+    actorEmail: string,
+    version: number,
+): Promise<{ item: ResponseItemDTO; removedLines: number }> =>
+    prisma.$transaction(async (tx) => {
+        const [locked] = await tx.$queryRaw<Array<{ deleted_at: Date | null; version: number }>>`
+            SELECT deleted_at, version FROM items WHERE id = ${id} AND type = 'FG'::"ItemType" FOR UPDATE`;
+        if (!locked) throw itemNotFound();
+        if (locked.deleted_at !== null) throw wrongState("TRASH");
+        if (locked.version !== version) throw staleVersion();
+        const removedLines = await deleteRecipeOfItem(tx, id);
+        const { count } = await tx.item.updateMany({
+            where: { id, type: "FG", deleted_at: null },
+            data: { deleted_at: new Date(), version: { increment: 1 }, updated_by: actorEmail },
+        });
+        if (count !== 1) throw wrongState("TRASH");
+        const row = await tx.item.findUniqueOrThrow({ where: { id }, include: ITEM_INCLUDE });
+        // The recipe is gone, so its line count is 0 (api.md → DELETE /api/app/item/fg/:id).
+        return { item: { ...mapItem(row), recipe_line_count: 0 }, removedLines };
+    });
+
+// The four reasons that keep a Trash item (BR26, BR19): issuance, item stock history, the FG recipe, and a use as component.
+type TrashReasons = { has_issuance: boolean; has_stock: boolean; has_recipe: boolean; is_component: boolean };
+
+// D14: locks the Trash row of the type first. The lock waits for a recipe save that holds the row.
+const lockTrashRow = (tx: Prisma.TransactionClient, type: ItemTypeValue, id: string) => tx.$queryRaw<Array<{ sku: string }>>`
+    SELECT sku FROM items
+    WHERE id = ${id} AND type = ${type}::"ItemType" AND deleted_at IS NOT NULL
+    FOR UPDATE`;
+
+// Read after the lock, in its own statement. A statement uses the snapshot of its start, so a line that a save
+// commits during the wait is seen only by a later statement (flow.md → Item delete paths, N10).
+// A posting never adds stock to a Trash item (its item lock reads deleted_at), so the stock read needs no later read.
+const readTrashReasons = (tx: Prisma.TransactionClient, id: string) => tx.$queryRaw<TrashReasons[]>`
+    SELECT
+        EXISTS (SELECT 1 FROM item_issuances WHERE item_issuances.item_id = items.id) AS has_issuance,
+        (EXISTS (SELECT 1 FROM item_stock_balances WHERE item_stock_balances.item_id = items.id)
+            OR EXISTS (SELECT 1 FROM item_stock_movements WHERE item_stock_movements.item_id = items.id)) AS has_stock,
+        EXISTS (SELECT 1 FROM production_recipes WHERE production_recipes.item_id = items.id) AS has_recipe,
+        EXISTS (SELECT 1 FROM production_recipe_lines WHERE production_recipe_lines.component_item_id = items.id) AS is_component
+    FROM items
+    WHERE items.id = ${id}`;
+
+// BR26, BR19: the order of the reasons: issuance, then item stock history, then the FG recipe, then a use as component.
+// Issuance and stock never end, so they come first. Any line of a recipe blocks, also a line of an FG item in Trash.
+async function refuseIfReferenced(tx: Prisma.TransactionClient, id: string, reasons: TrashReasons): Promise<void> {
+    if (reasons.has_issuance) {
+        throw new ConflictError("Item tidak dapat dihapus permanen karena masih memiliki data pengeluaran", "ITEM_HAS_ISSUANCE");
+    }
+    if (reasons.has_stock) {
+        throw new ConflictError("Item tidak dapat dihapus permanen karena memiliki riwayat stok", "ITEM_HAS_STOCK");
+    }
+    if (reasons.has_recipe) {
+        throw new ConflictError("Item tidak dapat dihapus permanen karena masih memiliki resep", "ITEM_HAS_RECIPE");
+    }
+    if (reasons.is_component) {
+        const [usage] = await findRecipeUsage(tx, [id], { liveRecipesOnly: false });
+        throw new ConflictError("Item tidak dapat dihapus permanen karena dipakai di resep", "ITEM_IN_RECIPE", {
+            recipes: usage?.recipes ?? [],
+            recipes_total: usage?.recipes_total ?? 0,
+        });
+    }
+}
+
+// BR26, BR13: one permanent delete of one item of the type in Trash. A missing Trash row means 404 or 409.
+// The SKU is free again afterwards (BR2). A live item or an item of the other type stays.
+// Lock, then read the reasons, then delete. The Restrict FK stays the last guard (N10: generic 409 CONFLICT).
+export const deleteTrashedItem = async (type: ItemTypeValue, id: string): Promise<{ sku: string }> => {
+    try {
+        return await prisma.$transaction(async (tx) => {
+            const [held] = await lockTrashRow(tx, type, id);
+            if (!held) {
+                const current = await tx.item.findUnique({ where: { id }, select: { type: true } });
+                if (!current || current.type !== type) throw itemNotFound();
+                throw new ConflictError("Item belum ada di Trash", "CONFLICT");
+            }
+            const [reasons] = await readTrashReasons(tx, id);
+            await refuseIfReferenced(tx, id, reasons!);
+            await tx.$executeRaw`DELETE FROM items WHERE id = ${id} AND type = ${type}::"ItemType" AND deleted_at IS NOT NULL`;
+            return { sku: held.sku };
+        });
+    } catch (error) {
+        if (isItemRestrictViolation(error)) {
+            throw new ConflictError("Item tidak dapat dihapus permanen karena masih dipakai data lain", "CONFLICT");
+        }
+        throw error;
+    }
+};
+
+export type CleanTrashResult = { count: number; skipped: number; skus: string[]; skips: CleanTrashSkips };
+
+// N6, D14, F2 (BR26): lock every Trash row of the type in id order first. Then read the four reasons in a new
+// statement: a statement sees only the commits made before it starts, so a save that commits during the wait is
+// seen. A protected row is counted in `skips` (once, under its first reason), never refused with a 409.
+// The rows that are not protected are deleted in one statement (its RETURNING gives `count` and the SKUs).
+// A restore of a locked row waits for the commit: it then finds the row gone (404), or restores a skipped
+// row after the answer. The FK stays the last guard; no writer can add a reference to a locked row (each needs its row lock).
+export async function cleanItemTrashIn(tx: Prisma.TransactionClient, type: ItemTypeValue): Promise<CleanTrashResult> {
+    const locked = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM items
+        WHERE type = ${type}::"ItemType" AND deleted_at IS NOT NULL
+        ORDER BY id
+        FOR UPDATE`;
+    const lockedIds = locked.map((row) => row.id);
+    const skips: CleanTrashSkips = { issuance: 0, stock: 0, recipe: 0, component: 0 };
+    if (lockedIds.length === 0) return { count: 0, skipped: 0, skus: [], skips };
+    const reasons = await tx.$queryRaw<Array<{ id: string } & TrashReasons>>`
+        SELECT id,
+            EXISTS (SELECT 1 FROM item_issuances WHERE item_issuances.item_id = items.id) AS has_issuance,
+            (EXISTS (SELECT 1 FROM item_stock_balances WHERE item_stock_balances.item_id = items.id)
+                OR EXISTS (SELECT 1 FROM item_stock_movements WHERE item_stock_movements.item_id = items.id)) AS has_stock,
+            EXISTS (SELECT 1 FROM production_recipes WHERE production_recipes.item_id = items.id) AS has_recipe,
+            EXISTS (SELECT 1 FROM production_recipe_lines WHERE production_recipe_lines.component_item_id = items.id) AS is_component
+        FROM items
+        WHERE id = ANY(${lockedIds}::text[])
+        ORDER BY id`;
+    const ids: string[] = [];
+    for (const row of reasons) {
+        if (row.has_issuance) skips.issuance += 1;
+        else if (row.has_stock) skips.stock += 1;
+        else if (row.has_recipe) skips.recipe += 1;
+        else if (row.is_component) skips.component += 1;
+        else ids.push(row.id);
+    }
+    const skipped = skips.issuance + skips.stock + skips.recipe + skips.component;
+    if (ids.length === 0) return { count: 0, skipped, skus: [], skips };
+    const rows = await tx.$queryRaw<Array<{ sku: string }>>`
+        DELETE FROM items WHERE id = ANY(${ids}::text[]) RETURNING sku`;
+    return { count: rows.length, skipped, skus: rows.map((row) => row.sku).sort(), skips };
+}
+
+// The SKU is free again afterwards (BR2). Other types and live items stay.
+export const cleanItemTrash = async (type: ItemTypeValue): Promise<CleanTrashResult> => {
+    try {
+        return await prisma.$transaction((tx) => cleanItemTrashIn(tx, type), { maxWait: 10_000, timeout: 60_000 });
+    } catch (error) {
+        if (isItemRestrictViolation(error)) {
+            throw new ConflictError("Sampah item berubah saat dibersihkan, coba lagi", "CONFLICT");
+        }
+        throw error;
+    }
+};

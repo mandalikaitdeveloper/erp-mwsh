@@ -9,9 +9,9 @@ description: Use when starting any job in this repo — new feature, bug fix, ho
 (`docs/ai-development-flow.md` §2.0): `feature/`, `bugfix/`, `hotfix/`, `refactor/`, `chore/`,
 or `docs/`.
 
-Module docs or a plan committed on `main` get tangled with the PR later. Create the branch first,
-then design. The branch model is trunk-based: `main` only. If the task names a different base
-(for example a future `dev` branch), follow that instruction and say so.
+Module docs or a plan committed on `main` or `staging` get tangled with the PR later. Create the
+branch first, then design. Branch model (flow §2.0.1): every job branch starts from `staging`,
+except `hotfix/`, which starts from `main`. `bun scripts/base-branch.ts --branch <name>` prints the base.
 
 ## Flowchart
 
@@ -21,7 +21,7 @@ digraph start_feature {
     "Branch has a §2.0 prefix?" [shape=diamond];
     "Another agent in this checkout?" [shape=diamond];
     "Create a worktree" [shape=box];
-    "Update main, create branch" [shape=box];
+    "Update base, create branch" [shape=box];
     "Job?" [shape=diamond];
     "Step 4: run shape + roster" [shape=box];
     "feature-discovery, Ready stop" [shape=box];
@@ -33,11 +33,11 @@ digraph start_feature {
     "Branch has a §2.0 prefix?" -> "Job?" [label="yes"];
     "Branch has a §2.0 prefix?" -> "Another agent in this checkout?" [label="no"];
     "Another agent in this checkout?" -> "Create a worktree" [label="yes"];
-    "Another agent in this checkout?" -> "Update main, create branch" [label="no"];
+    "Another agent in this checkout?" -> "Update base, create branch" [label="no"];
     "Create a worktree" -> "Job?";
-    "Update main, create branch" -> "Job?";
+    "Update base, create branch" -> "Job?";
     "Job?" -> "Step 4: run shape + roster" [label="any job on Standard or Full"];
-    "Job?" -> "bug-fix" [label="bugfix, hotfix"];
+    "Job?" -> "bug-fix" [label="bugfix, hotfix (production bug)"];
     "Job?" -> "Plan mini, Plan stop, edit, verify" [label="Fast feature, Fast refactor, chore, docs"];
     "Step 4: run shape + roster" -> "feature-discovery, Ready stop";
     "feature-discovery, Ready stop" -> "Design (Full) or plan (Standard)";
@@ -55,28 +55,33 @@ You: <git email> → <positions | solo | belum terdaftar>
 ```
 
 Before the line, run `bun run team:whoami` (`docs/team.md` → Position guard). It reads the mode
-and the holders from `origin/main`, never from the working tree. In team mode:
+and the holders at the PR base of the branch, never from the working tree. In team mode:
 
 - `user.email belum diatur` → ask the user to set it. Edit nothing.
 - `posisi belum terdaftar` → ask the position question of `docs/team.md` → Position guard
   (multi-select SA/ARC/BE/FE/QA, plus the holder name and the GitHub login). Write the
   registration request for `ARC` with that wording. Do not commit the rows yourself. Stay
-  read-only until the rows are on `main`.
-- `origin/main tidak terjangkau` or `tidak bisa dibaca` → say so. Stay read-only.
+  read-only until the rows are on the base branch.
+- `<ref> tidak terjangkau` or `tidak bisa dibaca` → say so. Stay read-only.
 - Check only the phase the user asks for now, not every task of the job. Example: an `SA`
   holder may create the branch and run `feature-discovery`. The Full feature can have `BE`
   and `FE` tasks later. The holder stops at its hand-off.
 - The requested phase or task belongs to a position this email does not hold → refuse with
   the wording of `docs/team.md` → Position guard. Do not create the branch.
+- A holder of several positions gets the boundary question at the end of each phase on Standard
+  and Full. Fast and Bug ask the plan mini author and the holder choice at the Plan stop. Both
+  rules are in `docs/team.md` → Position boundary.
 
-`Team` comes from the `Mode:` line and the Positions table of `docs/team.md` at `origin/main`. In `team` mode
+`Team` comes from the `Mode:` line and the Positions table of `docs/team.md` at the PR base. In `team` mode
 the line names the holder of each position; `-` in `docs/team.md` shows as `PENDING` until
 step 4 fills it. `ARC` owns the contract lock (`docs/team.md` → Team mode). This session acts
 only for the positions of its holder (`docs/team.md` → Position boundary).
 
 Then route:
-- `bugfix`, `hotfix` → steps 1–3 here (branch), then `bug-fix`. Skip step 4; ask the reviewer
-  in the step 0 line.
+- `bugfix`, and `hotfix` for a production bug → steps 1–3 here (branch), then `bug-fix`. Skip
+  step 4; ask the reviewer in the step 0 line.
+- `hotfix` for an urgent change (flow §2.0.2, only when the user marks it) → steps 1–3 with base
+  `main`, then the route of its own job type below. Say `Job: hotfix (urgent <job type>)`.
 - `chore`, `docs` → steps 1–3, then the plan mini (`feature-plan` → Plan mini) and its Plan
   stop (flow §5), then edit. Skip step 4. A `docs` job that touches `.agents/`,
   the agent docs, the flow, `docs/team.md`, `POLICY.md`, `.claude/`, `.gemini/`, or `scripts/`,
@@ -108,20 +113,22 @@ git status --short
 **Step 2A — Already on a branch with a §2.0 prefix:** go to step 4 (or the entry of step 0).
 Do not create a new branch.
 
-**Step 2B — On `main` or on another branch:** stop and create the branch first.
+**Step 2B — On `main`, `staging`, or another branch:** stop and create the branch first.
+`<base>` is `staging`, or `main` for a `hotfix/` branch (flow §2.0.1).
 
 - If another agent session works in this checkout, do not switch its branch. Create a separate
   worktree (`docs/ai-development-flow.md` §6.1 and §6.4), then run the worktree setup below:
 
   ```bash
-  git worktree add ../ERP-FLAMBOYAN-<short-name> -b <prefix>/<short-name> main
+  git fetch origin <base>
+  git worktree add ../ERP-FLAMBOYAN-<short-name> -b <prefix>/<short-name> origin/<base>
   ```
 
-- Otherwise, update `main` and branch from it:
+- Otherwise, update `<base>` and branch from it:
 
   ```bash
-  git switch main
-  git pull origin main
+  git switch <base>
+  git pull origin <base>
   git switch -c <prefix>/<short-name>    # prefix from step 0
   ```
 
@@ -137,7 +144,8 @@ make the worktree ready.
 A `docs` job that runs no build and no tests skips it. A new worktree has no `apps/api/.env`,
 no `apps/api/.env.test`, and no `apps/api/dist/` (all gitignored).
 
-1. Run `bun install` when `node_modules/` is missing. Orca worktrees already have it.
+1. Run `bun run check:bun` first; an older Bun cannot read `bun.lock` (L344).
+   Then run `bun install` when `node_modules/` is missing. Orca worktrees already have it.
 2. Before the first backend test or migration, copy `apps/api/.env` and
    `apps/api/.env.test` from the main checkout. Then:
    1. Point `.env` `DATABASE_URL` at a development database for this worktree, for example
@@ -167,7 +175,14 @@ Next: <entry skill from step 0>
 ```
 
 **Step 4 — Ask the run shape and the roster (every job on Standard or Full).** Do this before any
-design or plan. It is the only place where the run shape is decided. Never pick it silently.
+design or plan. Never pick the run shape silently.
+
+Team mode on Standard and Full: ask only item 5 (`Positions`) and item 6 (`GitHub tracking`) now.
+Each holder asks the rest of the roster (items 2–4) at the start of its phase. The holder records
+it in the plan's `Execution Context` (`docs/team.md` → Position boundary → Roster per position).
+Those fields stay `PENDING` until then. When one holder holds every position the job needs, ask the
+whole roster now, as the items below say. Each holder chooses the run shape of its own phase.
+The cross-track `orchestrator` (item 3) runs only when one holder holds every track of the job.
 
 1. Detect the agents (`orchestrator/references/roster.md` §1):
 
@@ -218,13 +233,15 @@ design or plan. It is the only place where the run shape is decided. Never pick 
    Perlu buat issue dan milestone di GitHub, lalu update otomatis saat task selesai? ya / tidak
    ```
 
-   `ya` → `github-tracking` runs at the moments its table lists, starting after the plan is
-   approved. `tidak` → nothing on GitHub beyond the PR. Record the answer as `GitHub tracking`
-   in the plan's `Execution Context`.
+   `ya` → `github-tracking` creates the milestone and the phase issues now. Each issue gets
+   the assignee from item 5. Then it runs at the moments its table lists. `tidak` → nothing on
+   GitHub beyond the PR. Record the answer as `GitHub tracking` in the plan's `Execution
+   Context`.
 7. Keep the answers in the session. `feature-plan` writes them into `## Execution Context`.
    Inline records `Transport: inline`, `Orchestrator: none`, `Doc author: <this session's
    agent:model>`, `Team mode` from `docs/team.md`, `Positions` (solo: this developer in every
-   position; team: the answers to item 5), and the answers to item 4. Copy each track executor
+   position; team: the answers to item 5), and the answers to item 4. Team mode on Standard and
+   Full records only the answers it asked; the fields of other holders stay `PENDING`. Copy each track executor
    only as the user chose it; a track without an explicit answer stays `PENDING` (Executor
    rule). `Base commit` and `Environment per track` stay `PENDING`; `feature-execute` §2 fills
    them.
@@ -234,7 +251,8 @@ Then go to the next phase of the tier in `docs/ai-development-flow.md` §3. Stan
 folder; Standard: the delta in the touched files); then `feature-plan`; then the doc review
 (Standard: one combined DESIGN+PLAN review); then the start bundle. In `team` mode `SA` runs
 discovery and writes the README and the `ui.md` requirements (Screen flow, Elements); `ARC`
-writes `api.md`, `data.md`, `flow.md`, the ADRs, and the plan.
+writes `api.md`, `data.md`, `flow.md`, the ADRs, and the plan. At the end of each phase, a holder
+of the next position gets the boundary question (`docs/team.md` → Position boundary).
 
 Plan gate (flow §5): until the plan is approved, change only planning paths: `docs/plans/`,
 `docs/modules/`, `docs/architecture/` (ADR drafts), `docs/reviews/`, `docs/lessons/`, the `docs/prd/README.md`
@@ -261,6 +279,7 @@ after the contract lock (flow §6.2), never before it.
 | New feature | `feature/` | `feature/inventory-fg` | `feat` |
 | Bug that is not urgent | `bugfix/` | `bugfix/sheet-sync-retry` | `fix` |
 | Production emergency | `hotfix/` | `hotfix/auth-token-null` | `fix` |
+| Urgent change (the user marks it, flow §2.0.2) | `hotfix/` | `hotfix/warehouse-detail-layout` | type of its own job |
 | Same behavior, new structure | `refactor/` | `refactor/split-po-service` | `refactor`, `perf` |
 | Dependency, toolchain, CI | `chore/` | `chore/bump-prisma-7-9` | `build`, `ci`, `chore` |
 | Docs, skills, agent config | `docs/` | `docs/roster-gate` | `docs` |

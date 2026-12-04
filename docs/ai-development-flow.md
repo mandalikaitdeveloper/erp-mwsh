@@ -72,13 +72,14 @@ change from `solo`). It does not change the phases below. The plan records the h
 `QA report: docs/qa/<file>.md | n/a — <reason>`.
 
 The job type decides the branch prefix, the entry skill, and which phases to skip. This table is
-the single source; other files point here. `start-feature` step 0 detects it.
+the single source; other files point here. `start-feature` step 0 detects it. Every job branch
+starts from `staging` and opens its PR into `staging`, except `hotfix/` (§2.0.1).
 
 | Job | Detect when the request or the repo shows | Branch | Entry | Tier | Skips | Code reviewer default |
 |---|---|---|---|---|---|---|
 | `feature` | New module, endpoint, screen, field, filter, or flow ("tambah", "bikin fitur", "kita butuh") | `feature/` | `start-feature` → `feature-discovery` (Standard, Full) or `feature-plan` plan mini (Fast) | Fast, Standard, or Full | Roster except `Main executor` (§5), doc review, Ready stop, and start bundle on Fast | Roster (`start-feature` step 4) |
 | `bugfix` | Wrong behavior, an error, a failing test or CI job ("bug", "gagal", "kenapa 500", "data salah") | `bugfix/` | `bug-fix` (its plan mini holds the bug report) | Bug | Module docs, roster except `Main executor` (§5), doc review | Other model family, asked in the step 0 line |
-| `hotfix` | Production is broken now and cannot wait ("urgent", "prod down", "stok tidak bisa disimpan") | `hotfix/`, always from `main` | `bug-fix`, smallest fix only | Bug | Module docs, roster except `Main executor` (§5), doc review, refactors | Other model family, review cap 2 (`bug-fix` §7) |
+| `hotfix` | Production bug: production is broken now and cannot wait ("prod down", "stok tidak bisa disimpan"). Urgent change: the user marks a change that must reach production before the next `staging` release (§2.0.2) | `hotfix/`, always from `main`; PR into `main`, then a back-merge into `staging` (§2.0.1) | Production bug: `bug-fix`, smallest fix only. Urgent change: the entry of its own job type | Production bug: Bug. Urgent change: the tier of its own job type | Production bug: module docs, roster except `Main executor` (§5), doc review, refactors. Urgent change: as its tier | Production bug: other model family, review cap 2 (`bug-fix` §7). Urgent change: as its job type and tier |
 | `refactor` | Same behavior, new structure or speed ("rapikan", "refactor", "pecah file", "lambat") | `refactor/` | The layer skill; the existing tests pass before and after | Fast; Standard when it touches the contract or more than one module; Full when it crosses modules with a contract change | As its tier | Roster (`start-feature` step 4) on Standard and Full |
 | `chore` | Dependency, toolchain, config, CI, or script change | `chore/` | Plan mini, Plan stop (§5), then `backend-verify` / `frontend-verify`, plus `bun run check:audit` | Fast | Module docs, roster except `Main executor` (§5), doc review | `none` unless the user asks |
 | `docs` | Docs, skills, or agent config only | `docs/` | Plan mini, Plan stop (§5), then edit | Fast | Build, app tests, roster except `Main executor` (§5) | Other model family when the change touches `.agents/`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `docs/ai-development-flow.md`, `docs/team.md`, `POLICY.md`, `.claude/`, `.gemini/`, or `scripts/` (these steer every later job); `none` otherwise |
@@ -93,12 +94,71 @@ Detection rules:
    `start-feature` step 4. Escalation: a `bugfix` or `refactor` that hits a Standard or Full
    trigger changes its tier, not its branch. Before the next edit, run `start-feature` step 4
    (roster), then `feature-discovery`, `feature-design`, and `feature-plan`. Its plan mini
-   becomes the discovery input.
-5. Check: `branch-finish` §1 runs `bun scripts/check-protected-branch.ts --branch <name>`. It
-   refuses `main`, a branch without a prefix from this table, and a name that is not
-   kebab-case. The repo uses no Git hooks (§8.2).
-6. A `chore` job that touches `.claude/`, `.gemini/`, `scripts/`, or `.github/workflows/` gets a
+   becomes the discovery input. In team mode, step 4 asks only `Positions` and `GitHub tracking`;
+   each holder asks its own roster at its phase start (`docs/team.md` → Position boundary).
+5. "Urgent" alone does not make a `hotfix`. If production is not broken, ask the user: urgent
+   change (§2.0.2) or a normal job into `staging`.
+6. Check: `branch-finish` §1 runs `bun scripts/check-protected-branch.ts --branch <name> --base <pr-base>`.
+   It refuses `main` and `staging`, a branch without a prefix from this table, a name that is
+   not kebab-case, and a wrong PR base (§2.0.1). The repo uses no Git hooks (§8.2).
+7. A `chore` job that touches `.claude/`, `.gemini/`, `scripts/`, or `.github/workflows/` gets a
    reviewer from another model family, as a `docs` job does. These files enforce the workflow.
+
+### 2.0.1 Branch model
+
+Two long-lived branches exist. They change only through a pull request.
+
+| Branch | Holds | Deploy target |
+|---|---|---|
+| `staging` | Merged work that waits for QA on the staging server | Staging server |
+| `main` | Released work | Production |
+
+1. Start every job branch from `staging`, except `hotfix/`. Open its PR into `staging`.
+   Job PRs target `staging`; only the `staging` release PR and `hotfix/*` target `main` (L329).
+2. Release: after QA on the staging server, open one PR from `staging` into `main`. Merge it
+   with a merge commit, never squash, so the history of `staging` stays an ancestor of `main`.
+3. Start a `hotfix/` branch from `main` and open its PR into `main`. After the merge, open a
+   back-merge PR from `main` into `staging`. A `hotfix/` is a production bug or an urgent change (§2.0.2).
+4. To remove work from `main` that `staging` still needs, revert it on `main`. Then absorb the
+   revert into `staging`:
+   1. On a `chore/` branch from `staging`, run `git merge -s ours <revert sha>`.
+   2. Open the PR of that branch into `staging`.
+   Without this step, the next back-merge removes the work from `staging`.
+5. `bun scripts/base-branch.ts` prints the PR base of the current branch (`origin/staging` or
+   `origin/main`). Use it as the diff base: `git merge-base "$(bun scripts/base-branch.ts)" HEAD`.
+   The repo scripts use it as their default base.
+6. Team policy (`docs/team.md`) comes from the PR base of the job branch: `origin/staging`, or
+   `origin/main` for `hotfix/*`. The released state comes from `origin/main`. A change to
+   `docs/team.md` takes effect when its PR merges into the base.
+7. Check: `bun scripts/check-protected-branch.ts --branch <name> --base <pr-base>`
+   (`branch-finish` §1, and the CI `positions` job on every PR). Only `staging` and `hotfix/*`
+   may target `main`. A `hotfix/*` never targets `staging`.
+8. GitHub Free has no branch protection (`POLICY.md` → Enforcement layers). The GitHub default
+   branch is `staging`, so a new PR targets `staging`. The manual merge rule is the binding control.
+
+### 2.0.2 Urgent change
+
+An urgent change is a feature, refactor, or bugfix that must reach production before the next
+`staging` release. It is not a production bug. It uses the `hotfix/` path into `main`.
+
+1. Only the user marks a change urgent. The agent never picks this path itself.
+2. Write the line `Urgent: <reason> (user, <date>)` in the plan and in the PR body.
+3. Use the `hotfix/` prefix and start the branch from `main`. Keep the entry skill, tier, and
+   gates of the change's own job type (§2.0 table).
+4. The branch holds no `staging`-only work. First run `git fetch origin main staging` and
+   `git rev-parse --verify origin/main && git rev-parse --verify origin/staging`; both must
+   exit 0. Then run `set -o pipefail` (bash and zsh), so a failed git query fails the check.
+   Both checks print `0` and exit 0:
+   - same commits: `comm -12 <(git rev-list origin/main..origin/staging | sort) <(git rev-list origin/main..HEAD | sort) | wc -l`
+   - same patches (a cherry-pick): `git cherry HEAD origin/staging origin/main | awk '/^-/{n++} END{print n+0}'`
+5. Work that started from `staging` moves its own commits onto `main` first. `<old base>` is the
+   parent of the first commit of the change. Check that `git log --oneline <old base>..HEAD`
+   lists only commits of the change. Then run `git rebase --onto origin/main <old base>`, rerun
+   the checks of item 4, and rerun the verify skill of its tier.
+6. The urgent change skips only the QA on the staging server. Every other gate of its tier applies.
+7. After the merge, open the back-merge PR from `main` into `staging` on the same day.
+8. Avoid a migration on this path. If one is needed, the plan names it. Rehearse the next release
+   on a database clone, because the older `staging` migrations then run after it.
 
 ### Tier
 
@@ -112,7 +172,9 @@ two tiers, choose the higher one and say why.
 | **Full** | Both tracks, a new module, a new or changed `@erp/shared` contract used by both apps, cross-module behavior, a destructive data operation, an unclear business rule, a breaking contract change, or an open decision from `AGENTS.md` | `feature-discovery` to Ready, then the complete `docs/modules/<module>/` | Full plan | DESIGN review, then PLAN review | Contract lock, then security and code review per track, then verify |
 | **Bug** | Unexpected behavior | The bug report in the plan mini: symptom, repro, expected result with its source (the user confirms it when no doc or test states it), root cause, fix | Plan mini with the failing test as T1 | None | Security and code review (`bug-fix` §7); escalate to Standard or Full when the fix hits their triggers |
 
-A plan mini with a fourth task or a second track escalates the tier (§2.0 rule 4). Every tier
+A plan mini with a fourth task escalates the tier (§2.0 rule 4). In solo mode a second track
+escalates it too. In team mode a plan mini may hold one `be` and one `fe` track, with at most 3
+tasks and no Standard trigger (`docs/team.md` → Position boundary → Plan mini author). Every tier
 renders its design and plan on the design board before work starts (`design-board`).
 Documentation-only and skill-only changes use the Fast tier and run no build or app test.
 
@@ -240,9 +302,13 @@ executor rule still applies.
 `Main executor` runs the contract track, or the only track. Each other track (`be`, `fe`,
 `be-<module>`) gets its own question. In solo mode one `Main executor` may run the contract and
 the `be` track together. In team mode the contract track belongs to `ARC` and `be` to `BE`: ask
-them as two questions, also when one holder holds both positions. Ask in `start-feature` step 4 (Standard, Full) or in the
-Plan stop (Fast, Bug). A track the plan does not have gets no question. A plan mini has one
-track, so it has no `Parallel executors` field; a second track escalates the tier (§2.0 rule 4).
+them as two questions, also when one holder holds both positions. Ask in `start-feature` step 4
+(Standard, Full) or in the Plan stop (Fast, Bug). In team mode on Standard and Full, each holder
+asks its own track at the start of its phase (`docs/team.md` → Position boundary → Roster per
+position). A single-holder job asks every track at the start. A track the plan does not have
+gets no question. In solo mode a plan mini has one track and no `Parallel executors` field,
+and a second track escalates the tier (§2.0 rule 4). In team mode a plan mini may hold a `be`
+and an `fe` track (§2.0). Each track gets its own question at the Plan stop.
 
 - Ask each track as a choice (Claude Code: `AskUserQuestion`; else a numbered list). The options
   are the detected `agent:model` values. One option may be marked as the recommendation.
@@ -259,10 +325,11 @@ track, so it has no `Parallel executors` field; a second track escalates the tie
 **Position boundary** (team mode only; `docs/team.md` → Position boundary). A position stops
 when its own work is done: self-review row, commit, and PR or hand-off. It never continues with
 the work of another position. A session acts only for the positions of its git email
-(`bun run team:whoami` reads them from `origin/main`; `docs/team.md` → Position guard). The
+(`bun run team:whoami` reads them at the PR base of the branch; `docs/team.md` → Position guard). The
 plan's `Positions:` line must also give them to its holder. It refuses other positions' work even when the user insists. A task whose `Owner` position the session does not hold is out of
 scope: stop and report the hand-off (next position and its holder). A holder of several
-positions continues only into positions it holds, in the order `SA` → `ARC` → `BE`/`FE` → `ARC` (records) → `QA`.
+positions gets the boundary question at the end of each phase on Standard and Full. The question,
+the holder choice, and the parallel `be` and `fe` option are in `docs/team.md` → Position boundary.
 
 Between the stops, the gates do not wait for the user. A security finding gets its disposition
 and its fix. The CODE review loop runs until `APPROVED`
@@ -452,7 +519,7 @@ reply does not mean that a worker failed: check its status before you launch it 
 
 - Commit messages use Conventional Commits: `<type>(<scope>): <summary>`. Types: `feat`, `fix`,
   `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`
-  (`branch-finish` §1 runs `bun scripts/check-commit-msg.ts --range origin/main..HEAD`). The scope is the module or the area
+  (`branch-finish` §1 runs `bun scripts/check-commit-msg.ts --range "$(bun scripts/base-branch.ts)"..HEAD`). The scope is the module or the area
   (`api`, `web`, `shared`, `workflow`). A plan task adds its ID: `feat(purchase): T4 add cancel service`.
 - A claim needs fresh output from this session. A subagent report is not proof; check its
   commit and rerun its `Verification` when in doubt.
@@ -497,6 +564,8 @@ probe was in the wrong place. Verify the target before any delete.
 - Wait for a file or a process with one background `until` loop; never chain `sleep` calls (L011).
 - Never pipe a check that guards a commit; a pipe returns the exit code of its last command (L297).
 - A script that imports a service closes Redis and Prisma before exit; run it with a time limit (L043).
+- Print an env URL only through `new URL()`: host, port, and database. Never redact it with `sed` (L372).
+- In a shell loop, run git only after `cd <dir>` succeeds and `pwd` equals the target (L386).
 
 ## 8.2 No hooks
 
@@ -507,8 +576,8 @@ step). Do not add, install, or require a hook. Each check runs as an explicit st
 
 | Check | Where it runs |
 |---|---|
-| Branch name and job-type prefix | `branch-finish` §1: `bun scripts/check-protected-branch.ts --branch <name>` |
-| Conventional Commits | `branch-finish` §1: `bun scripts/check-commit-msg.ts --range origin/main..HEAD` |
+| Branch name, job-type prefix, and PR base | `branch-finish` §1: `bun scripts/check-protected-branch.ts --branch <name> --base <pr-base>`; CI `positions` job |
+| Conventional Commits | `branch-finish` §1: `bun scripts/check-commit-msg.ts --range "$(bun scripts/base-branch.ts)"..HEAD` |
 | Plan approved before work commits (flow §5 → Plan gate) | `branch-finish` §1: `bun run check:plan-gate` (`scripts/check-plan-gate.ts`, ADR 0018) |
 | Golden fixture changes approved (rule T13) | `branch-finish` §1: `bun run check:golden` (`scripts/check-golden-fixtures.ts`, ADR 0019); CI `positions` job with the label `golden-fixture-approved` |
 | Local Bun matches the `packageManager` pin | `branch-finish` §2: `bun run check:bun` (`scripts/check-bun-version.ts`); `backend-verify` step 1 also runs it |

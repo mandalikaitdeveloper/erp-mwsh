@@ -59,14 +59,14 @@ describe("collapsed sidebar navigation", () => {
         state.permissions = [PERMISSIONS.forecastRecipe.read];
         render(<SidebarNav />);
         fireEvent.click(screen.getByRole("button", { name: /^Forecast FG$/ }));
-        expect(screen.getByRole("link", { name: "Resep (BOM)" }).getAttribute("href")).toBe(`/forecast/recipe?horizon=${horizon}`);
+        expect(screen.getByRole("link", { name: "Resep (BOM) (Lama)" }).getAttribute("href")).toBe(`/forecast/recipe?horizon=${horizon}`);
     });
     it("does not forward an invalid Forecast horizon", () => {
         state.location = { pathname: "/forecast/others", search: { horizon: 13 } };
         state.permissions = [PERMISSIONS.forecastRecipe.read];
         render(<SidebarNav />);
         fireEvent.click(screen.getByRole("button", { name: /^Forecast FG$/ }));
-        expect(screen.getByRole("link", { name: "Resep (BOM)" }).getAttribute("href")).toBe("/forecast/recipe");
+        expect(screen.getByRole("link", { name: "Resep (BOM) (Lama)" }).getAttribute("href")).toBe("/forecast/recipe");
     });
     it("opens nested navigation filtered by permission and closes after choosing a link", () => {
         const onNavigate = vi.fn();
@@ -162,6 +162,21 @@ describe("menu badge of Perlu Tindakan Saya (AC22, BR17)", () => {
         state.myTasks = { transfer: null, opname: null };
         renderOpenGudang();
         expect(screen.getByRole("link", { name: /Stock Opname/ }).getAttribute("href")).toBe("/warehouse/stock-opname");
+    });
+});
+
+describe("Gudang › Stok Item links (N16, BR33, FS01)", () => {
+    it("shows Stok Finish Goods with its link to the FG screen for the FG read key", () => {
+        state.permissions = [PERMISSIONS.warehouse.itemStockFgRead];
+        render(<SidebarNav />);
+        fireEvent.click(screen.getByRole("button", { name: /^Gudang$/ }));
+        expect(screen.getByRole("link", { name: "Stok Finish Goods" }).getAttribute("href")).toBe("/warehouse/item-stock/fg");
+        expect(screen.queryByRole("link", { name: "Stok Raw Material" })).toBeNull();
+    });
+    it("shows no Stok Item link for the write key alone", () => {
+        state.permissions = [PERMISSIONS.warehouse.itemStockFgWrite];
+        render(<SidebarNav />);
+        expect(screen.queryByRole("button", { name: /^Gudang$/ })).toBeNull();
     });
 });
 

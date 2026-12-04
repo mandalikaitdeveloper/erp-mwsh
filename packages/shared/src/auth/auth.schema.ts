@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { STATUS } from "../enums.js";
 
 export const RequestLoginSchema = z.object({
   email: z.string().email().max(100).transform(v => v.toLowerCase()),
@@ -27,7 +28,7 @@ const AuthFeaturesSchema = z.object({
 const ResponseAuthMeAccountSchema = z.object({
   id: z.string(),
   email: z.string(),
-  status: z.enum(["PENDING", "ACTIVE", "SUSPENDED"]),
+  status: z.enum(STATUS),
   /** Slug of the account's Role. Same value as the token claim `role`. */
   role: z.string(),
   /** Optional: sessions cached before these fields shipped omit them. */

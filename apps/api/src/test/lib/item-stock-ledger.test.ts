@@ -1,0 +1,785 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
+import type { ItemType, Prisma, StockCondition } from "@prisma/client";
+import prisma from "../../config/prisma.js";
+import {
+    assertItemStockCovers,
+    lockItemStockItems,
+    lockItemStockWarehouse,
+    postItemStockEntries,
+    readItemStockBalances,
+    type ItemStockContext,
+    type ItemStockEntry,
+    type ItemStockPostingResult,
+} from "../../lib/item-stock-ledger.js";
+import { createItem } from "../../modules/application/item/shared/item.shared.js";
+import { countingTx } from "../fixtures/counting-tx.js";
+import { holdLock, waitForLockWaiters } from "../fixtures/race.js";
+
+// Item stock ledger (docs/modules/warehouse/item-stock-live/flow.md → Ledger, Lock order). Service-level
+// tests with real Postgres. One live balance row per item, Warehouse, and condition; no month key.
+// Each test makes its own items; the cleanup removes rows by the prefix.
+
+const PREFIX = "ist-";
+const ACTOR = "ist-ledger@test.local";
+const SIZE = 9931;
+const TX = { maxWait: 20_000, timeout: 30_000 };
+const warehouse = { id: "" };
+const warehouseB = { id: "" };
+let seq = 0;
+
+type Tx = Prisma.TransactionClient;
+
+async function cleanup(): Promise<void> {
+    await prisma.itemStockMovement.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
+    await prisma.itemStockBalance.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
+    await prisma.itemStockConditionDocument.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
+    await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
+    await prisma.itemStockMovement.deleteMany({ where: { warehouse: { slug: { startsWith: PREFIX } } } });
+    await prisma.itemStockBalance.deleteMany({ where: { warehouse: { slug: { startsWith: PREFIX } } } });
+    await prisma.warehouse.deleteMany({ where: { slug: { startsWith: PREFIX } } });
+}
+
+beforeAll(async () => {
+    await cleanup();
+    const created = await prisma.warehouse.create({
+        data: { slug: `${PREFIX}gdg-a`, name: "IST Gudang A", type: ["FINISH_GOODS", "RAW_MATERIAL"] },
+    });
+    warehouse.id = created.id;
+    const second = await prisma.warehouse.create({
+        data: { slug: `${PREFIX}gdg-b`, name: "IST Gudang B", type: ["FINISH_GOODS", "RAW_MATERIAL"] },
+    });
+    warehouseB.id = second.id;
+});
+
+afterAll(cleanup);
+
+async function newItem(type: ItemType): Promise<string> {
+    seq += 1;
+    const sku = `${PREFIX}${type.toLowerCase()}-${seq}`;
+    const dto = type === "FG"
+        ? await createItem({ type: "FG", data: { sku, name: `${PREFIX}FG ${seq}`, category: `${PREFIX}Parfum`, unit: `${PREFIX}UNIT`, size: SIZE, gender: "WOMEN" } }, ACTOR)
+        : await createItem({ type: "RM", data: { sku, name: `${PREFIX}RM ${seq}`, category: `${PREFIX}Botol`, unit: `${PREFIX}UNIT` } }, ACTOR);
+    return dto.id;
+}
+
+const ctx = (reason = "Adjust", extra: Partial<ItemStockContext> = {}): ItemStockContext => ({
+    posting_group_id: randomUUID(),
+    actor: ACTOR,
+    reason,
+    ...extra,
+});
+
+const entry = (
+    itemId: string,
+    itemType: ItemType,
+    delta: Prisma.Decimal.Value,
+    options: { condition?: StockCondition; key?: string; warehouseId?: string } = {},
+): ItemStockEntry => ({
+    item_id: itemId,
+    item_type: itemType,
+    warehouse_id: options.warehouseId ?? warehouse.id,
+    stock_condition: options.condition ?? "GOOD",
+    delta,
+    idempotency_key: options.key,
+});
+
+// The caller takes the locks of the lock order (flow.md → Lock order): Warehouse FOR SHARE, then items FOR UPDATE.
+async function lockForPosting(tx: Tx, warehouseId: string, itemIds: string[]): Promise<void> {
+    await lockItemStockWarehouse(tx, warehouseId);
+    await lockItemStockItems(tx, itemIds);
+}
+
+async function post(entries: ItemStockEntry[], context: ItemStockContext = ctx()): Promise<ItemStockPostingResult[]> {
+    return prisma.$transaction(async (tx) => {
+        await lockForPosting(tx, entries[0]!.warehouse_id, entries.map((row) => row.item_id));
+        return postItemStockEntries(tx, entries, context);
+    }, TX);
+}
+
+// The qty of every GOOD balance row of the item at the test Warehouse. One row per key means at most one value.
+async function balances(itemId: string): Promise<number[]> {
+    const rows = await prisma.itemStockBalance.findMany({
+        where: { item_id: itemId, warehouse_id: warehouse.id, stock_condition: "GOOD" },
+        orderBy: { id: "asc" },
+    });
+    return rows.map((row) => Number(row.qty));
+}
+
+async function movementsOf(itemId: string) {
+    const rows = await prisma.itemStockMovement.findMany({ where: { item_id: itemId }, orderBy: { id: "asc" } });
+    return rows.map((row) => ({
+        id: row.id,
+        movement_type: row.movement_type,
+        qty: Number(row.qty),
+        qty_before: Number(row.qty_before),
+        qty_after: Number(row.qty_after),
+        reason: row.reason,
+        actor: row.actor,
+        request_hash: row.request_hash,
+        created_at: row.created_at,
+    }));
+}
+
+// The database clock as stored in created_at: UTC, rounded to milliseconds, so the comparison has no rounding gap.
+async function databaseClock(): Promise<Date> {
+    const [row] = await prisma.$queryRaw<Array<{ now: Date }>>`SELECT (clock_timestamp() AT TIME ZONE 'UTC')::timestamp(3) AS now`;
+    return row!.now;
+}
+
+describe("AC1: an IN posts one movement with the balance before, the balance after, and the actor", () => {
+    test("AC1: IN 5 on RM with GOOD 10 at a Warehouse gives one row of 15 and one IN movement from 10 to 15", async () => {
+        const rm = await newItem("RM");
+        await post([entry(rm, "RM", 10)], ctx("Setup"));
+
+        await post([entry(rm, "RM", 5)], ctx("Adjust"));
+
+        expect(await balances(rm)).toEqual([15]);
+        const movements = await movementsOf(rm);
+        expect(movements).toHaveLength(2);
+        expect(movements.at(-1)).toMatchObject({
+            movement_type: "IN",
+            qty: 5,
+            qty_before: 10,
+            qty_after: 15,
+            reason: "Adjust",
+            actor: ACTOR,
+        });
+    });
+});
+
+describe("AC2: the first posting of a key creates its row and the next posting updates the same row", () => {
+    test("AC2: FG IN 12 with no row creates one row of 12, and IN 3 moves that same row to 15", async () => {
+        const fg = await newItem("FG");
+        expect(await prisma.itemStockBalance.count({ where: { item_id: fg } })).toBe(0);
+
+        await post([entry(fg, "FG", 12)], ctx("Setup"));
+        const [created] = await prisma.itemStockBalance.findMany({ where: { item_id: fg } });
+        expect(Number(created!.qty)).toBe(12);
+
+        await post([entry(fg, "FG", 3)]);
+
+        const rows = await prisma.itemStockBalance.findMany({ where: { item_id: fg } });
+        expect(rows).toHaveLength(1);
+        expect(rows[0]!.id).toBe(created!.id);
+        expect(Number(rows[0]!.qty)).toBe(15);
+        expect(Object.keys(rows[0]!)).not.toContain("period_month");
+    });
+
+    test("BR1: several postings leave one live row per item, Warehouse, and condition", async () => {
+        const rm = await newItem("RM");
+        await post([entry(rm, "RM", 4)], ctx("Setup"));
+        await post([entry(rm, "RM", 6)]);
+        await post([entry(rm, "RM", -3)]);
+        await post([entry(rm, "RM", 2, { condition: "HOLD" })]);
+        await post([entry(rm, "RM", 1, { condition: "HOLD" })]);
+        await post([entry(rm, "RM", 9, { warehouseId: warehouseB.id })]);
+
+        const rows = await prisma.itemStockBalance.findMany({
+            where: { item_id: rm },
+            orderBy: [{ warehouse_id: "asc" }, { stock_condition: "asc" }],
+        });
+
+        expect(rows).toHaveLength(3);
+        const byKey = new Map(rows.map((row) => [`${row.warehouse_id}|${row.stock_condition}`, Number(row.qty)]));
+        expect(byKey.get(`${warehouse.id}|GOOD`)).toBe(7);
+        expect(byKey.get(`${warehouse.id}|HOLD`)).toBe(3);
+        expect(byKey.get(`${warehouseB.id}|GOOD`)).toBe(9);
+        expect(await movementsOf(rm)).toHaveLength(6);
+    });
+});
+
+describe("AC3: an OUT never makes the live balance negative", () => {
+    test("AC3: FG OUT 20 with GOOD 12 is refused with the balance in the message, and the balance stays 12", async () => {
+        const fg = await newItem("FG");
+        await post([entry(fg, "FG", 12)], ctx("Setup"));
+
+        await expect(post([entry(fg, "FG", -20)])).rejects.toMatchObject({
+            statusCode: 400,
+            code: "STOCK_INSUFFICIENT",
+            message: "Saldo GOOD di gudang ini 12. Jumlah 20 melebihi saldo itu.",
+        });
+
+        expect(await balances(fg)).toEqual([12]);
+        expect(await movementsOf(fg)).toHaveLength(1);
+    });
+
+    test("AC3: an OUT of the whole balance posts and leaves one row of 0", async () => {
+        const rm = await newItem("RM");
+        await post([entry(rm, "RM", 10)], ctx("Setup"));
+
+        await post([entry(rm, "RM", -10)]);
+
+        expect(await balances(rm)).toEqual([0]);
+    });
+
+    test("AC3: an OUT of a key with no row is refused with a balance of 0 and creates no row", async () => {
+        const rm = await newItem("RM");
+
+        await expect(post([entry(rm, "RM", -1)])).rejects.toMatchObject({
+            code: "STOCK_INSUFFICIENT",
+            message: "Saldo GOOD di gudang ini 0. Jumlah 1 melebihi saldo itu.",
+        });
+
+        expect(await balances(rm)).toEqual([]);
+        expect(await movementsOf(rm)).toEqual([]);
+    });
+
+    test("AC3: an RM OUT shows up to two decimals without zeros", async () => {
+        const rm = await newItem("RM");
+        await post([entry(rm, "RM", 2.5)], ctx("Setup"));
+
+        await expect(post([entry(rm, "RM", -3.25)])).rejects.toMatchObject({
+            code: "STOCK_INSUFFICIENT",
+            message: "Saldo GOOD di gudang ini 2.5. Jumlah 3.25 melebihi saldo itu.",
+        });
+    });
+
+    test("AC3: a batch that fails on one key writes no row and no movement for the other keys", async () => {
+        const good = await newItem("RM");
+        const empty = await newItem("RM");
+
+        await expect(post([entry(good, "RM", 5), entry(empty, "RM", -1)])).rejects.toMatchObject({ code: "STOCK_INSUFFICIENT" });
+
+        expect(await balances(good)).toEqual([]);
+        expect(await movementsOf(good)).toEqual([]);
+    });
+});
+
+describe("AC5: the movement time is the database time of the posting", () => {
+    test("AC5: created_at is between the database clock read before and after the adjust", async () => {
+        const rm = await newItem("RM");
+        await post([entry(rm, "RM", 10)], ctx("Setup"));
+
+        const before = await databaseClock();
+        await post([entry(rm, "RM", 5)]);
+        const after = await databaseClock();
+
+        const posted = (await movementsOf(rm)).at(-1)!;
+        expect(posted.created_at.getTime()).toBeGreaterThanOrEqual(before.getTime());
+        expect(posted.created_at.getTime()).toBeLessThanOrEqual(after.getTime());
+    });
+
+    test("AC5: a date field in an entry changes nothing; the movement still carries the database time", async () => {
+        const rm = await newItem("RM");
+        const tampered = { ...entry(rm, "RM", 5), created_at: new Date("2020-01-01T00:00:00.000Z"), occurred_on: "2020-01-01", period_month: new Date("2020-01-01T00:00:00.000Z") };
+
+        const before = await databaseClock();
+        await post([tampered as unknown as ItemStockEntry]);
+        const after = await databaseClock();
+
+        const posted = (await movementsOf(rm))[0]!;
+        expect(posted.created_at.getTime()).toBeGreaterThanOrEqual(before.getTime());
+        expect(posted.created_at.getTime()).toBeLessThanOrEqual(after.getTime());
+    });
+});
+
+describe("N4: the movement order follows the balance lock, not the transaction start", () => {
+    test("N4: a posting that started earlier and waited on the balance lock gets the later created_at and chains qty_before", async () => {
+        const rm = await newItem("RM");
+        await post([entry(rm, "RM", 10)], ctx("Setup"));
+        let signalStarted!: () => void;
+        const started = new Promise<void>((resolve) => { signalStarted = resolve; });
+        let proceed!: () => void;
+        const mayProceed = new Promise<void>((resolve) => { proceed = resolve; });
+        let earlyStart = new Date(0);
+
+        // Early starts first and pins its transaction start time. It posts only after Late holds the balance lock.
+        const early = prisma.$transaction(async (tx) => {
+            const [row] = await tx.$queryRaw<Array<{ now: Date }>>`SELECT (now() AT TIME ZONE 'UTC')::timestamp(3) AS now`;
+            earlyStart = row!.now;
+            signalStarted();
+            await mayProceed;
+            return postItemStockEntries(tx, [entry(rm, "RM", 3)], ctx("Early"));
+        }, TX);
+        await Promise.race([started, early]);
+        await Bun.sleep(30);
+        // The item lock is skipped on purpose: only the balance row lock orders the two postings.
+        const late = await holdLock(async (tx) => {
+            await postItemStockEntries(tx, [entry(rm, "RM", 4)], ctx("Late"));
+        });
+        proceed();
+        await releaseWhenWaiting(late, 1, [early]);
+        const earlyResult = await early;
+
+        const movements = await movementsOf(rm);
+        expect(movements.map((movement) => movement.reason)).toEqual(["Setup", "Late", "Early"]);
+        const lateMovement = movements[1]!;
+        const earlyMovement = movements[2]!;
+        // The test is meaningful only when the transaction start time of Early is before the insert of Late.
+        expect(earlyStart.getTime()).toBeLessThan(lateMovement.created_at.getTime());
+        expect(earlyMovement.created_at.getTime()).toBeGreaterThan(lateMovement.created_at.getTime());
+        expect(earlyMovement.qty_before).toBe(lateMovement.qty_after);
+        expect(earlyMovement.qty_after).toBe(17);
+        expect(earlyResult[0]!.qty_before.toString()).toBe("14");
+        const ordered = await prisma.itemStockMovement.findMany({ where: { item_id: rm }, orderBy: [{ created_at: "asc" }, { id: "asc" }] });
+        expect(ordered.map((row) => row.reason)).toEqual(["Setup", "Late", "Early"]);
+        expect(await balances(rm)).toEqual([17]);
+    });
+});
+
+describe("Data rules 2: the balance row equals the sum of the signed movements of its key", () => {
+    test("Data rules 2: after a mixed batch of FG, RM, conditions, and Warehouses, every row equals its ledger sum", async () => {
+        const fg = await newItem("FG");
+        const rm = await newItem("RM");
+        await post([entry(fg, "FG", 30), entry(fg, "FG", 5, { condition: "HOLD" }), entry(rm, "RM", 12.5)], ctx("Setup"));
+        // A reject shape: one item, two keys, one posting.
+        await post([entry(fg, "FG", -4), entry(fg, "FG", 4, { condition: "REJECT" })], ctx("Reject"));
+        await post([entry(rm, "RM", -2.25), entry(rm, "RM", 0.75, { condition: "HOLD" })]);
+        await post([entry(rm, "RM", 8, { warehouseId: warehouseB.id })]);
+        await post([entry(fg, "FG", -26)]);
+
+        const rows = await prisma.$queryRaw<Array<{ item_id: string; warehouse_id: string; stock_condition: string; qty: Prisma.Decimal; ledger: Prisma.Decimal }>>`
+            SELECT b.item_id, b.warehouse_id, b.stock_condition::text AS stock_condition, b.qty,
+                COALESCE((
+                    SELECT SUM(CASE m.movement_type WHEN 'IN' THEN m.qty ELSE -m.qty END)
+                    FROM item_stock_movements m
+                    WHERE m.item_id = b.item_id AND m.warehouse_id = b.warehouse_id AND m.stock_condition = b.stock_condition
+                ), 0) AS ledger
+            FROM item_stock_balances b
+            WHERE b.item_id IN (${fg}, ${rm})
+            ORDER BY b.item_id, b.warehouse_id, b.stock_condition
+        `;
+        const movementKeys = await prisma.$queryRaw<Array<{ keys: number }>>`
+            SELECT COUNT(*)::int AS keys FROM (
+                SELECT DISTINCT item_id, warehouse_id, stock_condition FROM item_stock_movements WHERE item_id IN (${fg}, ${rm})
+            ) AS moved
+        `;
+
+        expect(rows).toHaveLength(6);
+        expect(movementKeys[0]!.keys).toBe(rows.length);
+        for (const row of rows) expect(Number(row.qty)).toBe(Number(row.ledger));
+        const byKey = new Map(rows.map((row) => [`${row.item_id}|${row.warehouse_id}|${row.stock_condition}`, Number(row.qty)]));
+        expect(byKey.get(`${fg}|${warehouse.id}|GOOD`)).toBe(0);
+        expect(byKey.get(`${fg}|${warehouse.id}|HOLD`)).toBe(5);
+        expect(byKey.get(`${fg}|${warehouse.id}|REJECT`)).toBe(4);
+        expect(byKey.get(`${rm}|${warehouse.id}|GOOD`)).toBe(10.25);
+        expect(byKey.get(`${rm}|${warehouse.id}|HOLD`)).toBe(0.75);
+        expect(byKey.get(`${rm}|${warehouseB.id}|GOOD`)).toBe(8);
+    });
+});
+
+describe("AC3 and AB3: FG whole numbers, RM two decimals, and no tampered quantity", () => {
+    test("AC3: an FG IN 2.5 is refused for its decimals, and an RM IN 2.50 posts", async () => {
+        const fg = await newItem("FG");
+        const rm = await newItem("RM");
+
+        await expect(post([entry(fg, "FG", 2.5)])).rejects.toMatchObject({ statusCode: 400, code: "STOCK_QTY_INVALID" });
+        await post([entry(rm, "RM", 2.5)]);
+
+        expect(await balances(fg)).toEqual([]);
+        expect(await balances(rm)).toEqual([2.5]);
+    });
+
+    const tampered: Array<[string, ItemType, Prisma.Decimal.Value, string]> = [
+        ["a zero delta", "RM", 0, "STOCK_QTY_INVALID"],
+        ["a NaN delta", "RM", Number.NaN, "STOCK_QTY_INVALID"],
+        ["a non-numeric delta", "RM", "abc", "STOCK_QTY_INVALID"],
+        ["three decimals on an RM", "RM", 2.505, "STOCK_QTY_INVALID"],
+        ["a huge FG quantity", "FG", 1e16, "STOCK_QTY_OUT_OF_RANGE"],
+    ];
+    for (const [name, type, delta, code] of tampered) {
+        test(`AB3: refuses ${name} and writes no balance and no movement`, async () => {
+            const item = await newItem(type);
+
+            await expect(post([entry(item, type, delta)])).rejects.toMatchObject({ statusCode: 400, code });
+
+            expect(await balances(item)).toEqual([]);
+            expect(await movementsOf(item)).toEqual([]);
+        });
+    }
+});
+
+describe("BR12: the same key and hash return the stored movement; another hash conflicts", () => {
+    test("BR12: a second request with the same key and hash replays the first; another hash is IDEMPOTENCY_CONFLICT", async () => {
+        const rm = await newItem("RM");
+        const key = randomUUID();
+        const request = { scope: "ist-adjust", request_hash: "b".repeat(64) };
+
+        const first = await post([entry(rm, "RM", 5, { key })], ctx("Adjust", { idempotency: request }));
+        const replay = await post([entry(rm, "RM", 5, { key })], ctx("Adjust", { idempotency: request }));
+
+        expect(replay[0]!.movement_id).toBe(first[0]!.movement_id);
+        expect(replay[0]!.qty_after.toString()).toBe("5");
+        expect(await balances(rm)).toEqual([5]);
+        expect(await movementsOf(rm)).toHaveLength(1);
+
+        const other = { scope: "ist-adjust", request_hash: "c".repeat(64) };
+        await expect(post([entry(rm, "RM", 7, { key })], ctx("Adjust", { idempotency: other })))
+            .rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
+        expect(await balances(rm)).toEqual([5]);
+    });
+});
+
+describe("AB2: the same key sent in parallel gives one movement", () => {
+    test("AB2 (held lock): two identical adjusts wait for the item lock; both answer the same movement", async () => {
+        const rm = await newItem("RM");
+        const key = randomUUID();
+        const request = { scope: "ist-adjust", request_hash: "d".repeat(64) };
+        const held = await holdLock(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM items WHERE id = ${rm} FOR UPDATE`;
+        });
+
+        const first = post([entry(rm, "RM", 5, { key })], ctx("Adjust", { idempotency: request }));
+        const second = post([entry(rm, "RM", 5, { key })], ctx("Adjust", { idempotency: request }));
+        await releaseWhenWaiting(held, 2, [first, second]);
+        const [a, b] = await Promise.all([first, second]);
+
+        expect(a[0]!.movement_id).toBe(b[0]!.movement_id);
+        expect(await balances(rm)).toEqual([5]);
+        expect(await movementsOf(rm)).toHaveLength(1);
+    });
+});
+
+describe("AB1: parallel OUT calls against one unit of stock: one succeeds", () => {
+    test("AB1: 20 parallel OUT 1 against GOOD 1 give one success, 19 STOCK_INSUFFICIENT, one movement", async () => {
+        const rm = await newItem("RM");
+        await post([entry(rm, "RM", 1)], ctx("Setup"));
+
+        const results = await Promise.allSettled(Array.from({ length: 20 }, () => post([entry(rm, "RM", -1)])));
+
+        const fulfilled = results.filter((result) => result.status === "fulfilled");
+        const rejected = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
+        expect(fulfilled).toHaveLength(1);
+        expect(rejected.map((result) => (result.reason as { code: string }).code)).toEqual(Array(19).fill("STOCK_INSUFFICIENT"));
+        expect(await balances(rm)).toEqual([0]);
+        expect((await movementsOf(rm)).filter((movement) => movement.movement_type === "OUT")).toHaveLength(1);
+    });
+
+    test("AB1 (held lock): five OUT calls wait for the item lock; one succeeds", async () => {
+        const rm = await newItem("RM");
+        await post([entry(rm, "RM", 1)], ctx("Setup"));
+        const held = await holdLock(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM items WHERE id = ${rm} FOR UPDATE`;
+        });
+
+        const pending = Array.from({ length: 5 }, () => post([entry(rm, "RM", -1)]));
+        await releaseWhenWaiting(held, 5, pending);
+        const results = await Promise.allSettled(pending);
+
+        expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+        const refused = results.flatMap((result) => (result.status === "rejected" ? [(result.reason as { code: string }).code] : []));
+        expect(refused).toEqual(Array(4).fill("STOCK_INSUFFICIENT"));
+        expect(await balances(rm)).toEqual([0]);
+    });
+});
+
+describe("D09: the statement count does not grow with the batch", () => {
+    test("D09: a batch of 500 entries runs the same number of statements as a batch of 5", async () => {
+        const seed = await newItem("RM");
+        const shape = await prisma.item.findUniqueOrThrow({ where: { id: seed }, select: { category_id: true, unit_id: true } });
+        await prisma.item.createMany({
+            data: Array.from({ length: 505 }, (_, index) => ({
+                sku: `${PREFIX}bulk-${index}`,
+                type: "RM" as const,
+                name: `${PREFIX}Bulk ${index}`,
+                category_id: shape.category_id,
+                unit_id: shape.unit_id,
+            })),
+        });
+        const rows = await prisma.item.findMany({ where: { sku: { startsWith: `${PREFIX}bulk-` } }, select: { id: true } });
+        expect(rows).toHaveLength(505);
+        const large = rows.slice(0, 500).map((row) => row.id);
+        const small = rows.slice(500).map((row) => row.id);
+
+        const largeStatements = await countStatements(large);
+        const smallStatements = await countStatements(small);
+
+        expect(largeStatements).toBe(smallStatements);
+        expect(largeStatements).toBeLessThanOrEqual(20);
+        expect(await prisma.itemStockMovement.count({ where: { item: { sku: { startsWith: `${PREFIX}bulk-` } } } })).toBe(505);
+    });
+
+    test("D09: a batch that updates 50 existing rows runs the same number of statements as a batch of 5", async () => {
+        const items = await Promise.all(Array.from({ length: 55 }, () => newItem("RM")));
+        await post(items.map((id) => entry(id, "RM", 3)), ctx("Setup"));
+
+        const largeStatements = await countStatements(items.slice(0, 50));
+        const smallStatements = await countStatements(items.slice(50));
+
+        expect(largeStatements).toBe(smallStatements);
+        const rows = await prisma.itemStockBalance.findMany({ where: { item_id: { in: items } } });
+        expect(rows).toHaveLength(55);
+        expect(rows.filter((row) => Number(row.qty) === 4)).toHaveLength(55);
+    });
+});
+
+async function countStatements(itemIds: string[]): Promise<number> {
+    let calls = 0;
+    await prisma.$transaction(async (tx) => {
+        const counted = countingTx(tx, () => { calls += 1; });
+        await lockForPosting(counted, warehouse.id, itemIds);
+        await postItemStockEntries(counted, itemIds.map((id) => entry(id, "RM", 1)), ctx("Saldo awal"));
+    }, TX);
+    return calls;
+}
+
+/**
+ * Waits until `count` racers queue on the held lock, then releases it. The release runs in `finally`,
+ * so a failed wait never leaves the lock held (T07). Racers settle before return; callers assert afterwards.
+ */
+async function releaseWhenWaiting(held: { release: () => Promise<void> }, count: number, racers: Promise<unknown>[]): Promise<void> {
+    try {
+        await waitForLockWaiters(count);
+    } finally {
+        await held.release();
+        await Promise.allSettled(racers);
+    }
+}
+
+describe("L354: a trashed item or Warehouse is refused after the lock", () => {
+    test("L354: an item trashed while a posting waits is refused with STOCK_ITEM_NOT_FOUND", async () => {
+        const rm = await newItem("RM");
+        const held = await holdLock(async (tx) => {
+            await tx.item.update({ where: { id: rm }, data: { deleted_at: new Date() } });
+        });
+
+        const pending = post([entry(rm, "RM", 5)]);
+        await releaseWhenWaiting(held, 1, [pending]);
+
+        await expect(pending).rejects.toMatchObject({ statusCode: 404, code: "STOCK_ITEM_NOT_FOUND" });
+        expect(await movementsOf(rm)).toEqual([]);
+        expect(await balances(rm)).toEqual([]);
+    });
+
+    test("L354: a Warehouse trashed while a posting waits is refused with STOCK_LOCATION_INVALID", async () => {
+        const trashed = await prisma.warehouse.create({
+            data: { slug: `${PREFIX}gdg-trash`, name: "IST Gudang Trash", type: ["RAW_MATERIAL"] },
+        });
+        const rm = await newItem("RM");
+        const held = await holdLock(async (tx) => {
+            await tx.warehouse.update({ where: { id: trashed.id }, data: { deleted_at: new Date() } });
+        });
+
+        const pending = post([entry(rm, "RM", 5, { warehouseId: trashed.id })]);
+        await releaseWhenWaiting(held, 1, [pending]);
+
+        await expect(pending).rejects.toMatchObject({ statusCode: 400, code: "STOCK_LOCATION_INVALID" });
+        expect(await prisma.itemStockMovement.count({ where: { warehouse_id: trashed.id } })).toBe(0);
+    });
+});
+
+describe("readItemStockBalances and assertItemStockCovers", () => {
+    test("readItemStockBalances returns the live row of each key and no row for a key without one", async () => {
+        const rm = await newItem("RM");
+        await post([entry(rm, "RM", 10)], ctx("Setup"));
+        await post([entry(rm, "RM", 5)]);
+        const withRow = { item_id: rm, warehouse_id: warehouse.id, stock_condition: "GOOD" as const };
+        const withoutRow = { item_id: rm, warehouse_id: warehouse.id, stock_condition: "HOLD" as const };
+
+        const found = await readItemStockBalances(prisma, [withRow, withRow, withoutRow]);
+
+        expect(found.map((row) => ({ item_id: row.item_id, stock_condition: row.stock_condition, qty: Number(row.qty) })))
+            .toEqual([{ item_id: rm, stock_condition: "GOOD", qty: 15 }]);
+        expect(await readItemStockBalances(prisma, [])).toEqual([]);
+    });
+
+    test("assertItemStockCovers checks the live balance plus the deltas of the key, and writes nothing", async () => {
+        const rm = await newItem("RM");
+        await post([entry(rm, "RM", 10)], ctx("Setup"));
+        const check = (entries: ItemStockEntry[]) => prisma.$transaction((tx) => assertItemStockCovers(tx, entries), TX);
+
+        await expect(check([entry(rm, "RM", -11)])).rejects.toMatchObject({
+            code: "STOCK_INSUFFICIENT",
+            message: "Saldo GOOD di gudang ini 10. Jumlah 11 melebihi saldo itu.",
+        });
+        // Two entries of one key: 10 − 6 = 4, then 4 − 5 < 0. The message names the balance before the failing entry.
+        await expect(check([entry(rm, "RM", -6), entry(rm, "RM", -5)])).rejects.toMatchObject({
+            code: "STOCK_INSUFFICIENT",
+            message: "Saldo GOOD di gudang ini 4. Jumlah 5 melebihi saldo itu.",
+        });
+        await expect(check([entry(rm, "RM", -1, { condition: "HOLD" })])).rejects.toMatchObject({
+            code: "STOCK_INSUFFICIENT",
+            message: "Saldo HOLD di gudang ini 0. Jumlah 1 melebihi saldo itu.",
+        });
+        await check([entry(rm, "RM", -10)]);
+        await check([entry(rm, "RM", -6), entry(rm, "RM", 3), entry(rm, "RM", -7)]);
+
+        expect(await balances(rm)).toEqual([10]);
+        expect(await movementsOf(rm)).toHaveLength(1);
+    });
+});
+
+describe("ledger refusals: targets, range, replay, and conflicts", () => {
+    test("a Warehouse id that matches no Warehouse is refused with STOCK_LOCATION_NOT_FOUND", async () => {
+        const rm = await newItem("RM");
+
+        await expect(post([entry(rm, "RM", 5, { warehouseId: randomUUID() })]))
+            .rejects.toMatchObject({ statusCode: 404, code: "STOCK_LOCATION_NOT_FOUND" });
+
+        expect(await movementsOf(rm)).toEqual([]);
+    });
+
+    test("an item id that matches no item is refused with STOCK_ITEM_NOT_FOUND", async () => {
+        await expect(post([entry(randomUUID(), "RM", 5)]))
+            .rejects.toMatchObject({ statusCode: 404, code: "STOCK_ITEM_NOT_FOUND" });
+    });
+
+    test("an FG item posted as RM is refused with STOCK_ITEM_NOT_FOUND and posts nothing", async () => {
+        const fg = await newItem("FG");
+
+        await expect(post([entry(fg, "RM", 5)]))
+            .rejects.toMatchObject({ statusCode: 404, code: "STOCK_ITEM_NOT_FOUND" });
+
+        expect(await movementsOf(fg)).toEqual([]);
+    });
+
+    test("a delta that lifts the balance above the limit is refused with STOCK_QTY_OUT_OF_RANGE", async () => {
+        const rm = await newItem("RM");
+        await post([entry(rm, "RM", "9999999999999999.99")], ctx("Setup"));
+
+        await expect(post([entry(rm, "RM", "0.01")]))
+            .rejects.toMatchObject({ statusCode: 400, code: "STOCK_QTY_OUT_OF_RANGE" });
+
+        expect(await movementsOf(rm)).toHaveLength(1);
+        expect(await balances(rm)).toEqual([9999999999999999.99]);
+    });
+
+    test("a posting group reused for the same item and Warehouse is refused with STOCK_POSTING_CONFLICT", async () => {
+        const rm = await newItem("RM");
+        const context = ctx("Setup");
+        await post([entry(rm, "RM", 5)], context);
+
+        await expect(post([entry(rm, "RM", 3)], context))
+            .rejects.toMatchObject({ statusCode: 409, code: "STOCK_POSTING_CONFLICT" });
+
+        expect(await balances(rm)).toEqual([5]);
+        expect(await movementsOf(rm)).toHaveLength(1);
+    });
+
+    test("a balance row written outside the item lock makes the raw insert refuse with STOCK_POSTING_CONFLICT", async () => {
+        const rm = await newItem("RM");
+        const held = await holdLock(async (tx) => {
+            await tx.itemStockBalance.create({
+                data: { item_id: rm, item_type: "RM", warehouse_id: warehouse.id, stock_condition: "GOOD", qty: 0 },
+            });
+        });
+        // The posting skips the item lock on purpose. Its raw INSERT then waits on the held row and fails with 23505.
+        const pending = prisma.$transaction((tx) => postItemStockEntries(tx, [entry(rm, "RM", 5)], ctx()), TX);
+        await releaseWhenWaiting(held, 1, [pending]);
+
+        await expect(pending).rejects.toMatchObject({ statusCode: 409, code: "STOCK_POSTING_CONFLICT" });
+
+        expect(await movementsOf(rm)).toEqual([]);
+    });
+
+    test("a retry of a posted key still replays after its item went to Trash", async () => {
+        const rm = await newItem("RM");
+        const key = randomUUID();
+        const request = { scope: "ist-adjust", request_hash: "a".repeat(64) };
+        const first = await post([entry(rm, "RM", 5, { key })], ctx("Adjust", { idempotency: request }));
+        await prisma.item.update({ where: { id: rm }, data: { deleted_at: new Date() } });
+
+        const replay = await post([entry(rm, "RM", 5, { key })], ctx("Adjust", { idempotency: request }));
+
+        expect(replay[0]!.movement_id).toBe(first[0]!.movement_id);
+        expect(await movementsOf(rm)).toHaveLength(1);
+    });
+
+    test("a replay race on the idempotency key reaches the caller as the unique error", async () => {
+        const first = await newItem("RM");
+        const second = await newItem("RM");
+        const key = randomUUID();
+        const held = await holdLock(async (tx) => {
+            await lockForPosting(tx, warehouse.id, [first]);
+            await postItemStockEntries(tx, [entry(first, "RM", 5, { key })], ctx("Adjust", {
+                idempotency: { scope: "ist-adjust", request_hash: "e".repeat(64) },
+            }));
+        });
+        const pending = post([entry(second, "RM", 5, { key })], ctx("Adjust", {
+            idempotency: { scope: "ist-adjust", request_hash: "f".repeat(64) },
+        }));
+        await releaseWhenWaiting(held, 1, [pending]);
+
+        await expect(pending).rejects.toMatchObject({ code: "P2002" });
+
+        expect(await movementsOf(second)).toEqual([]);
+    });
+});
+
+// A reject document is an FG row, so its movements link to it through condition_document_id (data.md → Data rules 11).
+async function createDocument(itemId: string, documentId: string): Promise<void> {
+    await prisma.itemStockConditionDocument.create({
+        data: {
+            id: documentId,
+            slug: `${PREFIX}cd-${documentId}`,
+            document_number: `IRJ-TEST-${documentId.slice(0, 8)}`,
+            operation: "RECLASSIFY",
+            item_id: itemId,
+            item_type: "FG",
+            warehouse_id: warehouse.id,
+            from_condition: "GOOD",
+            to_condition: "REJECT",
+            qty: 2,
+            occurred_on: new Date("2026-12-02T00:00:00.000Z"),
+            reason: "Test reject",
+            idempotency_scope: "ist-reject",
+            idempotency_key: randomUUID(),
+            request_hash: "9".repeat(64),
+            created_by: ACTOR,
+        },
+    });
+}
+
+// The reject shape of one document: GOOD goes down, REJECT goes up, both in one posting.
+const rejectEntries = (itemId: string): ItemStockEntry[] => [
+    entry(itemId, "FG", -2, { condition: "GOOD" }),
+    entry(itemId, "FG", 2, { condition: "REJECT" }),
+];
+
+describe("S7b: a document posting links its movements to the document (Data rules 11)", () => {
+    test("S7b (a): a context whose condition_document_id equals posting_group_id writes that id into both movements", async () => {
+        const fg = await newItem("FG");
+        await post([entry(fg, "FG", 5)], ctx("Setup"));
+        const documentId = randomUUID();
+        await createDocument(fg, documentId);
+
+        await post(rejectEntries(fg), ctx("Reject", { posting_group_id: documentId, condition_document_id: documentId }));
+
+        const linked = await prisma.itemStockMovement.findMany({ where: { item_id: fg, posting_group_id: documentId }, orderBy: { id: "asc" } });
+        expect(linked.map((row) => [row.stock_condition, row.condition_document_id, row.posting_group_id])).toEqual([
+            ["GOOD", documentId, documentId],
+            ["REJECT", documentId, documentId],
+        ]);
+        expect(await balances(fg)).toEqual([3]);
+    });
+
+    test("S7b (b): a context whose two ids differ throws RangeError before any write", async () => {
+        const fg = await newItem("FG");
+        await post([entry(fg, "FG", 5)], ctx("Setup"));
+
+        await expect(post(rejectEntries(fg), ctx("Reject", { posting_group_id: randomUUID(), condition_document_id: randomUUID() })))
+            .rejects.toBeInstanceOf(RangeError);
+
+        expect(await movementsOf(fg)).toHaveLength(1);
+        expect(await balances(fg)).toEqual([5]);
+        expect(await prisma.itemStockBalance.count({ where: { item_id: fg, stock_condition: "REJECT" } })).toBe(0);
+    });
+
+    test("S7b (c): a posting without condition_document_id leaves the column null on every movement", async () => {
+        const rm = await newItem("RM");
+
+        await post([entry(rm, "RM", 5)], ctx("Setup"));
+
+        const rows = await prisma.itemStockMovement.findMany({ where: { item_id: rm } });
+        expect(rows).toHaveLength(1);
+        expect(rows.map((row) => row.condition_document_id)).toEqual([null]);
+    });
+
+    test("S7b (d): a posting with a document id and no idempotency pair is accepted", async () => {
+        const fg = await newItem("FG");
+        await post([entry(fg, "FG", 5)], ctx("Setup"));
+        const documentId = randomUUID();
+        await createDocument(fg, documentId);
+
+        await post(rejectEntries(fg), ctx("Reject", { posting_group_id: documentId, condition_document_id: documentId }));
+
+        const linked = await prisma.itemStockMovement.findMany({ where: { condition_document_id: documentId } });
+        expect(linked).toHaveLength(2);
+        expect(linked.map((row) => [row.idempotency_scope, row.idempotency_key, row.request_hash])).toEqual([
+            [null, null, null],
+            [null, null, null],
+        ]);
+        expect(await balances(fg)).toEqual([3]);
+    });
+});

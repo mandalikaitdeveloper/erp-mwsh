@@ -400,3 +400,67 @@ describe("updateRolePermissions and RM Issuance keys (BR4)", () => {
         expect(await storedKeys(role.roleId)).toEqual([RM_READ, "supplier:read"]);
     });
 });
+
+// BR6 (server part), AC17, AB3, plan N4: the `item:rm-issuance:*` keys follow the same rule as the `inventory:rm-issuance:*`
+// keys. While FG Forecast is active, the save keeps the stored keys of each prefix and drops the submitted ones.
+describe("updateRolePermissions and item RM Issuance keys (BR6)", () => {
+    const ITEM_READ = "item:rm-issuance:read";
+    const ITEM_WRITE = "item:rm-issuance:write";
+    const ITEM_LOCK = "item:rm-issuance:lock";
+    const INV_READ = "inventory:rm-issuance:read";
+    const INV_WRITE = "inventory:rm-issuance:write";
+
+    const storedKeys = async (roleId: string): Promise<string[]> =>
+        (await prisma.role.findUniqueOrThrow({ where: { id: roleId }, select: { permissions: true } })).permissions.sort();
+
+    // T06: the settings singleton outlives this file. Restore the row saved before the describe.
+    let forecastSettingBefore: ForecastSettingSnapshot | undefined;
+    beforeAll(async () => {
+        forecastSettingBefore = await snapshotForecastSetting();
+    });
+    afterAll(async () => {
+        if (forecastSettingBefore !== undefined) await restoreForecastSetting(forecastSettingBefore);
+    });
+
+    beforeEach(async () => {
+        await prisma.forecastSetting.upsert({
+            where: { id: 1 },
+            create: { id: 1, fg_forecast_active: true },
+            update: { fg_forecast_active: true },
+        });
+    });
+
+    test("AC17: while FG Forecast is active, the role keeps item:rm-issuance:write and gets no item:rm-issuance:lock", async () => {
+        const role = await createRoleFixture(PREFIX, "item-ac17", { permissions: [ITEM_WRITE] });
+
+        const saved = await updateRolePermissions(role.roleId, ["supplier:read", ITEM_LOCK], TEST_SUPERADMIN_ID);
+
+        expect([...saved.permissions].sort()).toEqual([ITEM_WRITE, "supplier:read"]);
+        expect(await storedKeys(role.roleId)).toEqual([ITEM_WRITE, "supplier:read"]);
+    });
+
+    test("AB3: while FG Forecast is active, submitted item:rm-issuance:* keys are dropped and the stored ones stay", async () => {
+        const role = await createRoleFixture(PREFIX, "item-ab3", { permissions: [ITEM_READ, ITEM_LOCK] });
+
+        await updateRolePermissions(role.roleId, ["supplier:read", ITEM_WRITE], TEST_SUPERADMIN_ID);
+
+        expect(await storedKeys(role.roleId)).toEqual([ITEM_LOCK, ITEM_READ, "supplier:read"]);
+    });
+
+    test("while FG Forecast is active, both prefixes keep their stored keys in one save", async () => {
+        const role = await createRoleFixture(PREFIX, "item-both", { permissions: [ITEM_READ, INV_READ] });
+
+        await updateRolePermissions(role.roleId, ["supplier:read", ITEM_WRITE, INV_WRITE], TEST_SUPERADMIN_ID);
+
+        expect(await storedKeys(role.roleId)).toEqual([INV_READ, ITEM_READ, "supplier:read"]);
+    });
+
+    test("while FG Forecast is inactive, the save replaces the item:rm-issuance:* keys with the submitted set", async () => {
+        await prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_forecast_active: false } });
+        const role = await createRoleFixture(PREFIX, "item-inactive", { permissions: [ITEM_READ, ITEM_LOCK] });
+
+        await updateRolePermissions(role.roleId, ["supplier:read", ITEM_WRITE], TEST_SUPERADMIN_ID);
+
+        expect(await storedKeys(role.roleId)).toEqual([ITEM_WRITE, "supplier:read"]);
+    });
+});

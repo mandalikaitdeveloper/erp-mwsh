@@ -1,11 +1,17 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import type { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
+import { ConflictError } from "../../../lib/errors.js";
 import * as unitService from "../../../modules/application/master/unit/unit.service.js";
 
 const PREFIX = "UNIT-SVC-";
 const ACTOR = "unit-service@test.local";
 
 async function cleanup(): Promise<void> {
+    await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
+    await prisma.unitConversionLevel.deleteMany({ where: { conversion: { name: { startsWith: PREFIX } } } });
+    await prisma.unitConversion.deleteMany({ where: { name: { startsWith: PREFIX } } });
+    await prisma.itemCategory.deleteMany({ where: { slug: { startsWith: PREFIX.toLowerCase() } } });
     await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
     await prisma.unit.deleteMany({ where: { name: { startsWith: PREFIX } } });
 }
@@ -110,5 +116,158 @@ describe("master unit service", () => {
         await expect(unitService.remove(created.id, ACTOR)).rejects.toThrow(
             "Unit masih digunakan",
         );
+    });
+
+    describe("BR13: a unit that an item or a conversion uses", () => {
+        const USED_MESSAGE = "Unit masih digunakan oleh item, Finish Good, Raw Material, atau konversi";
+
+        const seedUnit = (label: string) =>
+            unitService.create({ name: `${PREFIX} ${label}` }, ACTOR);
+
+        const seedItem = async (unitId: number, tx: Prisma.TransactionClient | typeof prisma = prisma) => {
+            const category = await tx.itemCategory.upsert({
+                where: { slug: `${PREFIX.toLowerCase()}cat` },
+                update: {},
+                create: { slug: `${PREFIX.toLowerCase()}cat`, name: `${PREFIX} Category` },
+            });
+            return tx.item.create({
+                data: {
+                    sku: `${PREFIX}RM-${unitId}`,
+                    type: "RM",
+                    name: `${PREFIX} Item`,
+                    category_id: category.id,
+                    unit_id: unitId,
+                },
+            });
+        };
+
+        const seedConversion = (baseUnitId: number, levels: { parent: number; child: number }[]) =>
+            prisma.unitConversion.create({
+                data: {
+                    name: `${PREFIX} Conversion ${baseUnitId}`,
+                    base_unit_id: baseUnitId,
+                    levels: {
+                        create: levels.map(({ parent, child }) => ({
+                            parent_unit_id: parent,
+                            child_unit_id: child,
+                            parent_quantity: 1,
+                            child_quantity: 10,
+                        })),
+                    },
+                },
+            });
+
+        const conflictOf = async (run: () => Promise<unknown>): Promise<ConflictError> => {
+            const error = await run().then(
+                () => null,
+                (caught: unknown) => caught,
+            );
+            expect(error).toBeInstanceOf(ConflictError);
+            return error as ConflictError;
+        };
+
+        test("remove answers 409 for a unit that an item uses, and keeps the unit", async () => {
+            const unit = await seedUnit("Roll");
+            await seedItem(unit.id);
+
+            const error = await conflictOf(() => unitService.remove(unit.id, ACTOR));
+
+            expect(error.statusCode).toBe(409);
+            expect(error.message).toBe(USED_MESSAGE);
+            await expect(unitService.detail(unit.id)).resolves.toEqual(unit);
+        });
+
+        test("remove answers 409 for the base unit of a conversion", async () => {
+            const base = await seedUnit("Base Kg");
+            await seedConversion(base.id, []);
+
+            const error = await conflictOf(() => unitService.remove(base.id, ACTOR));
+
+            expect(error.message).toBe(USED_MESSAGE);
+            await expect(unitService.detail(base.id)).resolves.toEqual(base);
+        });
+
+        test("remove answers 409 for a level unit, parent or child, that no item uses", async () => {
+            const base = await seedUnit("Level Kg");
+            const pack = await seedUnit("Level Pack");
+            const sheet = await seedUnit("Level Sheet");
+            // The tree base -> pack -> sheet (BR3): pack is a child and a parent, sheet is a leaf child.
+            await seedConversion(base.id, [
+                { parent: base.id, child: pack.id },
+                { parent: pack.id, child: sheet.id },
+            ]);
+
+            expect((await conflictOf(() => unitService.remove(pack.id, ACTOR))).statusCode).toBe(409);
+            expect((await conflictOf(() => unitService.remove(sheet.id, ACTOR))).statusCode).toBe(409);
+            await expect(unitService.detail(pack.id)).resolves.toEqual(pack);
+            await expect(unitService.detail(sheet.id)).resolves.toEqual(sheet);
+        });
+
+        test("remove deletes the unit after its conversion is gone", async () => {
+            const base = await seedUnit("Gone Kg");
+            const pack = await seedUnit("Gone Pack");
+            const conversion = await seedConversion(base.id, [{ parent: base.id, child: pack.id }]);
+            await prisma.unitConversion.delete({ where: { id: conversion.id } });
+
+            await expect(unitService.remove(pack.id, ACTOR)).resolves.toEqual({ deleted: 1 });
+        });
+
+        test("bulkRemove answers 409 when any unit is used and deletes none", async () => {
+            const free = await seedUnit("Bulk Free");
+            const usedByItem = await seedUnit("Bulk Item");
+            const base = await seedUnit("Bulk Base");
+            const pack = await seedUnit("Bulk Pack");
+            await seedItem(usedByItem.id);
+            await seedConversion(base.id, [{ parent: base.id, child: pack.id }]);
+
+            for (const used of [usedByItem.id, base.id, pack.id]) {
+                const error = await conflictOf(() => unitService.bulkRemove([free.id, used], ACTOR));
+                expect(error.statusCode).toBe(409);
+            }
+            await expect(unitService.detail(free.id)).resolves.toEqual(free);
+        });
+
+        const startItemInsertHolding = async (unitId: number) => {
+            let release: () => void = () => undefined;
+            const hold = new Promise<void>((resolve) => { release = resolve; });
+            let inserted: () => void = () => undefined;
+            const insertedSignal = new Promise<void>((resolve) => { inserted = resolve; });
+            const transaction = prisma.$transaction(async (tx) => {
+                await seedItem(unitId, tx);
+                inserted();
+                await hold;
+            });
+            await insertedSignal;
+            return { release, transaction };
+        };
+
+        test("remove maps the FK error P2003 to 409 when an item insert wins the race (D14)", async () => {
+            const unit = await seedUnit("Race One");
+            const { release, transaction } = await startItemInsertHolding(unit.id);
+
+            const removal = conflictOf(() => unitService.remove(unit.id, ACTOR));
+            await Bun.sleep(300);
+            release();
+            await transaction;
+
+            const error = await removal;
+            expect(error.message).toBe(USED_MESSAGE);
+            expect(await prisma.unit.findUnique({ where: { id: unit.id } })).not.toBeNull();
+        });
+
+        test("bulkRemove maps the FK error P2003 to 409 when an item insert wins the race (D14)", async () => {
+            const unit = await seedUnit("Race Two");
+            const other = await seedUnit("Race Other");
+            const { release, transaction } = await startItemInsertHolding(unit.id);
+
+            const removal = conflictOf(() => unitService.bulkRemove([other.id, unit.id], ACTOR));
+            await Bun.sleep(300);
+            release();
+            await transaction;
+
+            await removal;
+            expect(await prisma.unit.findUnique({ where: { id: unit.id } })).not.toBeNull();
+            expect(await prisma.unit.findUnique({ where: { id: other.id } })).not.toBeNull();
+        });
     });
 });

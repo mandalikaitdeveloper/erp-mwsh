@@ -5,6 +5,8 @@ import { z } from "zod";
 export const STATUS = ["PENDING", "ACTIVE", "SUSPENDED"] as const;
 export const FG_STATUS = ["PENDING", "ACTIVE", "FAVOURITE", "DISCONTINUE", "NEW_LAUNCHING"] as const;
 export const ROLE = ["STAFF", "SUPER_ADMIN", "OWNER", "DEVELOPER"] as const;
+export const ITEM_TYPE = ["FG", "RM"] as const;
+export const ITEM_STATUS = ["ACTIVE", "NEW_LAUNCHING", "DISCONTINUE"] as const;
 export const GENDER = ["WOMEN", "MEN", "UNISEX"] as const;
 export const ISSUANCE_TYPE = ["OFFLINE", "ONLINE", "SPIN_WHEEL", "GARANSI_OUT", "B2B", "LAIN_LAIN", "BAGI_VIAL"] as const;
 export const SupplierSource = ["LOCAL", "IMPORT"] as const;
@@ -148,6 +150,10 @@ export const QCAuditEventType = [
   "HANDOVER_RM_APPROVED", "HANDOVER_REJECTED", "HANDOVER_CANCELLED", "HANDOVER_RECEIVED", "HANDOVER_REVERSED",
   "ATTACHMENT_ADDED", "ATTACHMENT_DELETED",
 ] as const;
+// RM Work Order and RM planning. Each array matches the Prisma enum with the same name (enum parity).
+export const RMWorkOrderStatus = ["DRAFT", "APPROVED"] as const;
+export const RmPlanningGroup = ["FFO", "FP_IMPORT", "FP_LOCAL", "TESTER"] as const;
+export const RMWorkOrderChangeType = ["CREATED", "QUANTITY_UPDATED", "APPROVED", "RESET", "CORRECTION_UPDATED", "CORRECTION_CLEARED", "PO_ALLOCATED"] as const;
 
 // z.enum wrappers + DTOs
 export const StatusEnumSchema = z.enum(STATUS);
@@ -230,6 +236,9 @@ export const QCApprovalDecisionEnumSchema = z.enum(QCApprovalDecision);
 export const QCAttachmentOwnerTypeEnumSchema = z.enum(QCAttachmentOwnerType, { error: "Pemilik lampiran harus INCOMING, ISSUE, atau HANDOVER" });
 export const QCAttachmentDocumentTypeEnumSchema = z.enum(QCAttachmentDocumentType, { error: "Jenis dokumen harus SURAT_JALAN, PACKING_LIST, atau OTHER" });
 export const QCAuditEventTypeEnumSchema = z.enum(QCAuditEventType);
+export const RMWorkOrderStatusEnumSchema = z.enum(RMWorkOrderStatus);
+export const RmPlanningGroupEnumSchema = z.enum(RmPlanningGroup);
+export const RMWorkOrderChangeTypeEnumSchema = z.enum(RMWorkOrderChangeType);
 
 export type StatusEnumDTO = z.infer<typeof StatusEnumSchema>;
 export type FGStatusEnumDTO = z.infer<typeof FGStatusEnumSchema>;

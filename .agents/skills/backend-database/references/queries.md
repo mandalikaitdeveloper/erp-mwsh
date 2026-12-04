@@ -114,6 +114,7 @@ const ordered = await db.$queryRaw<Array<{ slug: string }>>(Prisma.sql`
 - Never `$queryRawUnsafe` or `$executeRawUnsafe` (`check:security` BSEC003).
 - Multi-statement raw work runs inside `$transaction`.
 - Add `OFFSET 0` to a `LATERAL` subquery that must probe an index. Otherwise the planner makes it a join (L199).
+- Do not add an `EXISTS` on a table that the same query already joins for the same key (L365).
 
 ## Batch reads (D09)
 
@@ -164,10 +165,13 @@ const [locked] = await tx.$queryRaw<Array<{ id: string; version: number }>>`
 
 - `FOR UPDATE` for a row you will change; `FOR SHARE` for a row whose state you rely on but do not
   change (writers lock the warehouse row `FOR SHARE` to read `stock_role`).
+- A check on a non-key column (`deleted_at`, a status) needs `FOR SHARE` and a re-read in the locked statement. `FOR KEY SHARE` does not wait for a soft delete `UPDATE` (L354).
+- Read a mode flag `FOR SHARE` inside the write transaction. Run every chunk of a job in that transaction (L356).
 - Lock order for stock postings: domain and document locks → warehouse (`FOR SHARE`) → item parent
   (`FOR UPDATE`) → balance rows sorted by entity, location, condition, period.
 - `FOR UPDATE SKIP LOCKED` lets several workers take different rows of a queue table.
 - After you lock ids from an unlocked read, check that each id came back; else 404 (L045).
+- Map a foreign key error with `isPrismaForeignKeyError`; a RESTRICT foreign key fails with P2039, not P2003 (L395).
 - Lowercase a UUID before you compare or sort it against a value that PostgreSQL returned (L040).
 
 ## Advisory locks

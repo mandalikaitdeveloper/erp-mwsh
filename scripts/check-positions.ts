@@ -8,9 +8,10 @@
 //   bun scripts/check-positions.ts --whoami                      positions of this session
 // The policy (Mode, holders, path ownership) never comes from the working tree. With --base it is
 // docs/team.md at the BASE revision, so a change cannot grant itself a position in the same change.
-// --whoami reads docs/team.md at origin/main. The docs/team.md guard runs in both modes.
+// --whoami reads docs/team.md at the policy ref of the job branch: origin/staging, or origin/main
+// for a hotfix (scripts/base-branch.ts). The docs/team.md guard runs in both modes.
 import {
-    type MainPolicy,
+    type BasePolicy,
     type Position,
     type TeamConfig,
     currentEmail,
@@ -18,7 +19,7 @@ import {
     holderOf,
     ownersOf,
     parseTeam,
-    policyFromMain,
+    policyFromBase,
     positionsOf,
     positionsOfLogin,
     splitNul,
@@ -375,26 +376,26 @@ export interface Whoami {
     positions: Position[];
 }
 
-/** Positions of this session, from the origin/main policy (never the working tree). */
-export function whoami(policy: MainPolicy, email: string): Whoami {
+/** Positions of this session, from the policy at the job base ref (never the working tree). */
+export function whoami(policy: BasePolicy, email: string): Whoami {
     const config = policy.config;
     if (!config) {
         return {
             ok: false,
             positions: [],
-            message: `docs/team.md di origin/main tidak bisa dibaca (${policy.error ?? "unknown"}) — hanya membaca`,
+            message: `docs/team.md di ${policy.ref} tidak bisa dibaca (${policy.error ?? "unknown"}) — hanya membaca`,
         };
     }
     if (config.mode === "team" && !policy.fetched) {
         return {
             ok: false,
             positions: [],
-            message: "origin/main tidak terjangkau — Mode: team tidak bisa dicek; hanya membaca sampai git fetch berhasil",
+            message: `${policy.ref} tidak terjangkau — Mode: team tidak bisa dicek; hanya membaca sampai git fetch berhasil`,
         };
     }
-    const stale = policy.fetched ? "" : " (origin/main tidak terjangkau; salinan terakhir)";
+    const stale = policy.fetched ? "" : ` (${policy.ref} tidak terjangkau; salinan terakhir)`;
     if (config.mode === "solo") {
-        return { ok: true, positions: [], message: `Mode: solo di origin/main${stale} — semua posisi` };
+        return { ok: true, positions: [], message: `Mode: solo di ${policy.ref}${stale} — semua posisi` };
     }
     if (!email) {
         return {
@@ -408,10 +409,10 @@ export function whoami(policy: MainPolicy, email: string): Whoami {
         return {
             ok: false,
             positions: [],
-            message: `Mode: team — ${email}: posisi belum terdaftar — jalankan start-feature`,
+            message: `Mode: team di ${policy.ref} — ${email}: posisi belum terdaftar — jalankan start-feature`,
         };
     }
-    return { ok: true, positions: held, message: `Mode: team — ${email} memegang: ${held.join(", ")}` };
+    return { ok: true, positions: held, message: `Mode: team di ${policy.ref} — ${email} memegang: ${held.join(", ")}` };
 }
 
 // -z everywhere: raw paths, never quoted (a quoted path would match no ownership row).
@@ -456,7 +457,7 @@ function arg(name: string): string | undefined {
 
 if (import.meta.main) {
     if (process.argv.includes("--whoami")) {
-        const result = whoami(policyFromMain(), currentEmail());
+        const result = whoami(policyFromBase(), currentEmail());
         console.log(result.message);
         process.exit(result.ok ? 0 : 1);
     }

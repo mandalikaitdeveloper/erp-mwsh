@@ -37,6 +37,10 @@ const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
     { id: "inventory-issuance-channel", module: "inventory", label: "Inventory — Issuance Channel", breadcrumb: ["Inventory", "Issuance", "Channel"], prefixes: ["inventory:issuance-channel:"] },
     { id: "inventory-fg", module: "inventory", family: "fg", label: "Inventory — FG Master", breadcrumb: ["Inventory", "FG", "Master"], prefixes: ["inventory:fg:"] },
     { id: "inventory-rm", module: "inventory", family: "rm", label: "Inventory — RM Master", breadcrumb: ["Inventory", "RM", "Master"], prefixes: ["inventory:rm:"] },
+    { id: "item-fg-issuance", module: "item", family: "fg", label: "Item — FG Issuance", breadcrumb: ["Item", "FG", "Issuance"], prefixes: ["item:fg-issuance:"] },
+    { id: "item-rm-issuance", module: "item", family: "rm", label: "Item — RM Issuance", breadcrumb: ["Item", "RM", "Issuance"], prefixes: ["item:rm-issuance:"] },
+    { id: "item-fg", module: "item", family: "fg", label: "Item — Finish Good", breadcrumb: ["Item", "FG"], prefixes: ["item:fg:"] },
+    { id: "item-rm", module: "item", family: "rm", label: "Item — Raw Material", breadcrumb: ["Item", "RM"], prefixes: ["item:rm:"] },
     { id: "supplier-fragrance", module: "supplier", family: "fragrance", label: "Supplier — Fragrance", breadcrumb: ["Supplier", "Fragrance"], prefixes: ["supplier:fragrance:"] },
     { id: "supplier-general", module: "supplier", label: "Supplier — General", breadcrumb: ["Supplier", "General"], prefixes: ["supplier:"] },
     { id: "purchase-po-fragrance", module: "purchase", family: "fragrance", label: "Purchase Order — Fragrance", breadcrumb: ["Purchase", "Purchase Order", "Fragrance"], prefixes: ["purchase:po:fragrance:"] },
@@ -58,12 +62,15 @@ const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
     { id: "forecast-rm-buffer", module: "forecast", family: "rm", label: "Forecast — Buffer RM", breadcrumb: ["Forecast", "Buffer RM"], prefixes: ["forecast:rm:buffer"], exact: ["forecast:rm:buffer"] },
     { id: "forecast-configuration", module: "forecast", family: "configuration", label: "Forecast — Configuration", breadcrumb: ["Forecast", "Configuration"], exact: ["forecast:settings", "forecast:horizon-settings", "forecast:acuan-manage", "forecast:edar-manage", "forecast:history-clear"] },
     { id: "forecast-recipe", module: "forecast", family: "recipe", label: "Forecast — Recipe", breadcrumb: ["Forecast", "Recipe"], prefixes: ["forecast:recipe:"] },
+    { id: "production-recipe", module: "production", family: "recipe", label: "Produksi — Resep (BOM)", breadcrumb: ["Produksi", "Resep (BOM)"], prefixes: ["production:recipe:"] },
     { id: "forecast-operational", module: "forecast", family: "operational", label: "Forecast — Operational", breadcrumb: ["Forecast", "Operational"], prefixes: ["forecast:"] },
     { id: "prodev", module: "prodev", label: "Prodev", breadcrumb: ["Prodev"], prefixes: ["prodev:"] },
     { id: "activity-log", module: "activityLog", family: "management", label: "Activity Log", breadcrumb: ["Activity Log", "Management"], prefixes: ["activity_log:"] },
     // Stock Opname keys live in their own scope with the generic level control, placed before Gudang (N4, BR26).
     { id: "warehouse-stock-opname", module: "warehouse", family: "stock-opname", label: "Stock Opname", breadcrumb: ["Gudang", "Stock Opname"], prefixes: ["warehouse:opname:"] },
     { id: "warehouse-transfer", module: "warehouse", family: "transfer", label: "Gudang — Transfer Stok", breadcrumb: ["Gudang", "Transfer Stok"], prefixes: ["warehouse:transfer:"] },
+    // Item stock keys get their own scope before the Gudang catch-all (N4, BR33).
+    { id: "warehouse-item-stock", module: "warehouse", family: "item-stock", label: "Gudang — Stok Item", breadcrumb: ["Gudang", "Stok Item"], prefixes: ["warehouse:item-stock:"] },
     // One scope for every other `warehouse:` key, `warehouse:read:<slug>` included (N12). `drp:warehouse:read` stays in DRP.
     { id: "warehouse", module: "warehouse", family: "management", label: "Gudang", breadcrumb: ["Gudang"], kind: "warehouse", prefixes: ["warehouse:"] },
     { id: "outlet", module: "outlet", family: "management", label: "Outlet", breadcrumb: ["Outlet", "Management"], prefixes: ["outlet:"] },

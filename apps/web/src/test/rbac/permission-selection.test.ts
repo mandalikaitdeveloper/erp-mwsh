@@ -2,9 +2,14 @@ import { describe, expect, test } from "vitest";
 import { isRmIssuanceKey, permissionDiff, pinRmIssuanceKeys, replacePermissionSelection, togglePermissionScope } from "@/features/rbac/role/permission-selection";
 
 describe("RM Issuance keys while the scope is hidden (BR4)", () => {
-    test("isRmIssuanceKey matches only the inventory:rm-issuance: prefix", () => {
+    test("isRmIssuanceKey matches only the inventory:rm-issuance: and item:rm-issuance: prefixes", () => {
         expect(isRmIssuanceKey("inventory:rm-issuance:write")).toBe(true);
         expect(isRmIssuanceKey("inventory:rm-issuance:lock")).toBe(true);
+        expect(isRmIssuanceKey("item:rm-issuance:write")).toBe(true);
+        expect(isRmIssuanceKey("item:rm-issuance:import")).toBe(true);
+        expect(isRmIssuanceKey("item:fg-issuance:read")).toBe(false);
+        expect(isRmIssuanceKey("item:rm:read")).toBe(false);
+        expect(isRmIssuanceKey("item:rm-issuance")).toBe(false);
         expect(isRmIssuanceKey("inventory:fg-issuance:read")).toBe(false);
         expect(isRmIssuanceKey("inventory:rm:read")).toBe(false);
         expect(isRmIssuanceKey("inventory:rm-issuance")).toBe(false);
@@ -14,6 +19,12 @@ describe("RM Issuance keys while the scope is hidden (BR4)", () => {
         const loaded = new Set(["a", "inventory:rm-issuance:read", "inventory:rm-issuance:write"]);
         const selected = new Set(["a", "b", "inventory:rm-issuance:read", "inventory:rm-issuance:lock"]);
         expect([...pinRmIssuanceKeys(selected, loaded)].sort()).toEqual(["a", "b", "inventory:rm-issuance:read", "inventory:rm-issuance:write"]);
+    });
+
+    test("pinRmIssuanceKeys keeps the loaded keys of both prefixes and drops the submitted keys of both (BR6)", () => {
+        const loaded = new Set(["a", "inventory:rm-issuance:write", "item:rm-issuance:read"]);
+        const selected = new Set(["b", "inventory:rm-issuance:lock", "item:rm-issuance:write"]);
+        expect([...pinRmIssuanceKeys(selected, loaded)].sort()).toEqual(["b", "inventory:rm-issuance:write", "item:rm-issuance:read"]);
     });
 
     test("pinRmIssuanceKeys takes no non-RM key from the loaded set and does not change its inputs", () => {

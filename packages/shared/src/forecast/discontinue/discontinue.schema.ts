@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { RMWorkOrderStatus } from "../../enums.js";
 import { zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { hasMaxDecimals } from "../../lib/decimal.js";
 import { createReportRequestSchema } from "../../report/report.schema.js";
@@ -145,7 +146,7 @@ export const ResponseDiscontinueMaterialSchema = z.object({
   // The Discontinue Work Order of the RM and month, or null.
   work_order: z.object({
     id: z.number().int().positive(),
-    status: z.enum(["DRAFT", "APPROVED"]),
+    status: z.enum(RMWorkOrderStatus),
     quantity,
     version: z.number().int().positive(),
   }).nullable(),

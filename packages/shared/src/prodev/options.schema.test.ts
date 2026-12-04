@@ -7,11 +7,11 @@ import {
   QueryProdevReferenceGroupSchema,
   QueryProdevReferenceMemberSchema,
   QueryProdevRmOptionSchema,
-  ResponseListProdevAdoptableGroupSchema,
-  ResponseListProdevFgOptionSchema,
-  ResponseListProdevReferenceGroupSchema,
-  ResponseListProdevReferenceMemberSchema,
-  ResponseListProdevRmOptionSchema,
+  ResponseProdevAdoptableGroupListSchema,
+  ResponseProdevFgOptionListSchema,
+  ResponseProdevReferenceGroupListSchema,
+  ResponseProdevReferenceMemberListSchema,
+  ResponseProdevRmOptionListSchema,
   ResponseProdevReferenceBomSchema,
 } from "./options.schema.ts";
 
@@ -59,10 +59,10 @@ describe("fg-options response", () => {
   };
   const query = { page: 1, take: 20, reference_group_id: GROUP_ID, abbreviation: "MGB" };
   const list = (items: unknown[]) => ({ items, total: items.length, page: 1, take: 20, query });
-  const ok = (items: unknown[]) => ResponseListProdevFgOptionSchema.safeParse(list(items)).success;
+  const ok = (items: unknown[]) => ResponseProdevFgOptionListSchema.safeParse(list(items)).success;
 
   test("rows carry a kind: NEW_FG with a suggested code, or ADOPTED with the group FG", () => {
-    expect(ResponseListProdevFgOptionSchema.parse(list([newRow, adoptedRow, { ...adoptedRow, is_extra: true }])).items).toHaveLength(3);
+    expect(ResponseProdevFgOptionListSchema.parse(list([newRow, adoptedRow, { ...adoptedRow, is_extra: true }])).items).toHaveLength(3);
     expect(ok([{ ...newRow, kind: "OTHER" }])).toBe(false);
   });
 
@@ -102,11 +102,11 @@ describe("adoptable groups", () => {
   test("list response: member count and a default abbreviation that may be null", () => {
     const item = { id: GROUP_ID, name: "MAGNETISM", member_count: 3, default_abbreviation: "MAG" };
     const list = { items: [item, { ...item, default_abbreviation: null }], total: 2, page: 1, take: 20, query: {} };
-    expect(ResponseListProdevAdoptableGroupSchema.parse(list).items).toHaveLength(2);
-    expect(ResponseListProdevAdoptableGroupSchema.safeParse({ ...list, items: [{ ...item, member_count: -1 }] }).success).toBe(false);
-    expect(ResponseListProdevAdoptableGroupSchema.safeParse({ ...list, items: [{ ...item, id: "1" }] }).success).toBe(false);
+    expect(ResponseProdevAdoptableGroupListSchema.parse(list).items).toHaveLength(2);
+    expect(ResponseProdevAdoptableGroupListSchema.safeParse({ ...list, items: [{ ...item, member_count: -1 }] }).success).toBe(false);
+    expect(ResponseProdevAdoptableGroupListSchema.safeParse({ ...list, items: [{ ...item, id: "1" }] }).success).toBe(false);
     const { default_abbreviation: _omit, ...withoutDefault } = item;
-    expect(ResponseListProdevAdoptableGroupSchema.safeParse({ ...list, items: [withoutDefault] }).success).toBe(false);
+    expect(ResponseProdevAdoptableGroupListSchema.safeParse({ ...list, items: [withoutDefault] }).success).toBe(false);
   });
 });
 
@@ -119,8 +119,8 @@ describe("reference groups", () => {
 
   test("list response", () => {
     const list = { items: [{ id: GROUP_ID, name: "Serenity", member_count: 4 }], total: 1, page: 1, take: 20, query: {} };
-    expect(ResponseListProdevReferenceGroupSchema.parse(list).items[0]?.member_count).toBe(4);
-    expect(ResponseListProdevReferenceGroupSchema.safeParse({ ...list, items: [{ id: "1", name: "S", member_count: 1 }] }).success).toBe(false);
+    expect(ResponseProdevReferenceGroupListSchema.parse(list).items[0]?.member_count).toBe(4);
+    expect(ResponseProdevReferenceGroupListSchema.safeParse({ ...list, items: [{ id: "1", name: "S", member_count: 1 }] }).success).toBe(false);
   });
 
   test("member preview: param, query take ≤ 100, response with role, status, and sales", () => {
@@ -133,12 +133,12 @@ describe("reference groups", () => {
       sales: [{ year: 2026, month: 10, qty: 120 }],
     };
     const list = { items: [memberRow], total: 1, page: 1, take: 20, query: {} };
-    expect(ResponseListProdevReferenceMemberSchema.parse(list).items[0]?.sales).toHaveLength(1);
-    expect(ResponseListProdevReferenceMemberSchema.safeParse({ ...list, items: [{ ...memberRow, status: "NEW_LAUNCHING" }] }).success).toBe(false);
+    expect(ResponseProdevReferenceMemberListSchema.parse(list).items[0]?.sales).toHaveLength(1);
+    expect(ResponseProdevReferenceMemberListSchema.safeParse({ ...list, items: [{ ...memberRow, status: "NEW_LAUNCHING" }] }).success).toBe(false);
     const { gender: _omit, ...withoutGender } = memberRow;
-    expect(ResponseListProdevReferenceMemberSchema.safeParse({ ...list, items: [withoutGender] }).success).toBe(false);
-    expect(ResponseListProdevReferenceMemberSchema.safeParse({ ...list, items: [{ ...memberRow, gender: "ROBOT" }] }).success).toBe(false);
-    expect(ResponseListProdevReferenceMemberSchema.safeParse({ ...list, items: [{ ...memberRow, role: null, status: "FAVOURITE" }] }).success).toBe(true);
+    expect(ResponseProdevReferenceMemberListSchema.safeParse({ ...list, items: [withoutGender] }).success).toBe(false);
+    expect(ResponseProdevReferenceMemberListSchema.safeParse({ ...list, items: [{ ...memberRow, gender: "ROBOT" }] }).success).toBe(false);
+    expect(ResponseProdevReferenceMemberListSchema.safeParse({ ...list, items: [{ ...memberRow, role: null, status: "FAVOURITE" }] }).success).toBe(true);
   });
 });
 
@@ -166,6 +166,6 @@ describe("rm-options", () => {
 
   test("response", () => {
     const list = { items: [{ slug: "rm-a", name: "RM A", barcode: null, unit: "KG" }], total: 1, page: 1, take: 20, query: {} };
-    expect(ResponseListProdevRmOptionSchema.parse(list).items).toHaveLength(1);
+    expect(ResponseProdevRmOptionListSchema.parse(list).items).toHaveLength(1);
   });
 });

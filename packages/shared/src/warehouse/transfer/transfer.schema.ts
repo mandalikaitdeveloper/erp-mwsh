@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
+import { zPaginated } from "../../lib/paginated.js";
 import {
   MovementEntityTypeEnumSchema,
   StockTransferReceiptStatusEnumSchema,
@@ -317,12 +318,7 @@ export type ParamStockTransferResolutionDTO = z.infer<typeof ParamStockTransferR
 
 // ─── Response: list, options, print data ─────────────────────────────────────
 // The list returns the page and one count per tab for the other filters, from one grouped query.
-export const ResponseStockTransferListSchema = z.object({
-  items: z.array(ResponseStockTransferSchema),
-  total: z.number().int().nonnegative(),
-  page: z.number().int().positive(),
-  take: z.number().int().positive(),
-  query: QueryStockTransferSchema,
+export const ResponseStockTransferListSchema = zPaginated(ResponseStockTransferSchema, QueryStockTransferSchema).extend({
   group_counts: z.object({
     draft: z.number().int().nonnegative(),
     preparing: z.number().int().nonnegative(),

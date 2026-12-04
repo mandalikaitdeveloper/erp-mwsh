@@ -3,6 +3,26 @@ import ExcelJS from "exceljs";
 import { BadRequestError } from "./errors.js";
 
 const MAX_CSV_RECORD_BYTES = 100 * 1024;
+
+export type ParseCsvOptions = {
+    /** One character that splits the cells. Without it, ParseCSV detects `,` or `;` from the header record (ADR 0024 §2). */
+    delimiter?: string;
+    /**
+     * The most records the parse may return, header included. Blank lines are not records. The parser stops at the
+     * record above the cap and throws `CsvRecordLimitError`, so it never builds the rest of the file (S22).
+     * Without this option the parse has no record cap.
+     */
+    maxRecords?: number;
+};
+
+/** The file holds more records than `maxRecords`. */
+export class CsvRecordLimitError extends Error {
+    constructor(readonly maxRecords: number) {
+        super(`CSV has more than ${maxRecords} records`);
+        this.name = "CsvRecordLimitError";
+    }
+}
+
 const UTF16LE_BOM = [0xff, 0xfe];
 const UTF8_BOM = [0xef, 0xbb, 0xbf];
 
@@ -66,13 +86,22 @@ export function TrackCsvSourceRows(utf8: Buffer): (info: { bytes: number; empty_
     };
 }
 
-export function ParseCSV(buffer: Buffer, onRecord?: (cells: string[], sourceRow: number) => void): string[][] {
+export function ParseCSV(
+    buffer: Buffer,
+    onRecord?: (cells: string[], sourceRow: number) => void,
+    options: ParseCsvOptions = {},
+): string[][] {
+    // ADR 0024 §1 and §8: decode every call first; an explicit delimiter wins, otherwise detect it from the header record.
     const text = DecodeCsv(buffer);
     const utf8 = Buffer.from(text, "utf8");
     const sourceRowOf = TrackCsvSourceRows(utf8);
+    const { maxRecords } = options;
+    let rows: string[][];
     try {
-        return parse(utf8, {
-            delimiter: DetectCsvDelimiter(text),
+        rows = parse(utf8, {
+            delimiter: options.delimiter ?? DetectCsvDelimiter(text),
+            // `to` stops the parser after that many records: one record above the cap is enough to know the file is too long.
+            ...(maxRecords === undefined ? {} : { to: maxRecords + 1 }),
             skip_empty_lines: true,
             trim: true,
             max_record_size: MAX_CSV_RECORD_BYTES,
@@ -86,6 +115,8 @@ export function ParseCSV(buffer: Buffer, onRecord?: (cells: string[], sourceRow:
         if (error instanceof CsvError) throw new BadRequestError("Format CSV tidak valid", "INVALID_CSV_FORMAT");
         throw error;
     }
+    if (maxRecords !== undefined && rows.length > maxRecords) throw new CsvRecordLimitError(maxRecords);
+    return rows;
 }
 
 /**

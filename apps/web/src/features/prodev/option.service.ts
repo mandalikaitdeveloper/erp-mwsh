@@ -6,8 +6,8 @@ import type {
     QueryProdevReferenceGroupDTO,
     QueryProdevReferenceMemberDTO,
     QueryProdevRmOptionDTO,
-    ResponseListProdevAdoptableGroupDTO,
-    ResponseListProdevFgOptionDTO,
+    ResponseProdevAdoptableGroupListDTO,
+    ResponseProdevFgOptionListDTO,
     ResponseProdevReferenceBomDTO,
     ResponseProdevReferenceGroupDTO,
     ResponseProdevReferenceMemberDTO,
@@ -16,11 +16,11 @@ import type {
 
 const BASE = "/prodev";
 
-export const fgOptions = (params: QueryProdevFgOptionDTO): Promise<ResponseListProdevFgOptionDTO> =>
-    apiFetch<ResponseListProdevFgOptionDTO>(`${BASE}/fg-options`, { searchParams: params });
+export const fgOptions = (params: QueryProdevFgOptionDTO): Promise<ResponseProdevFgOptionListDTO> =>
+    apiFetch<ResponseProdevFgOptionListDTO>(`${BASE}/fg-options`, { searchParams: params });
 
-export const adoptableGroups = (params: QueryProdevAdoptableGroupDTO): Promise<ResponseListProdevAdoptableGroupDTO> =>
-    apiFetch<ResponseListProdevAdoptableGroupDTO>(`${BASE}/adoptable-groups`, { searchParams: params });
+export const adoptableGroups = (params: QueryProdevAdoptableGroupDTO): Promise<ResponseProdevAdoptableGroupListDTO> =>
+    apiFetch<ResponseProdevAdoptableGroupListDTO>(`${BASE}/adoptable-groups`, { searchParams: params });
 
 export const referenceGroups = (
     params: QueryProdevReferenceGroupDTO,

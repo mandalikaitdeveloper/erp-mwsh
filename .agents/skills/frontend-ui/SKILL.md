@@ -74,6 +74,8 @@ Token values and the utility map: `references/design-tokens.md`. Short form:
 - Format values with `@/lib/utils` (`formatWib`, `formatNumber`, `formatQuantity`,
   `formatCurrency`) and `@/lib/utils/currency` (`formatCurrencyAmount`, `formatIdr`,
   `formatUnitPrice`) (FD08).
+- Format a decimal quantity with `formatQuantity`; `formatNumber` drops every fraction digit (L340).
+- Never use a domain code as a select sentinel; prefix real option values so no code equals it (L335).
 
 ## App shell
 
@@ -115,6 +117,7 @@ belongs to `frontend-route` and `frontend-auth`.
   `text-[9px] uppercase`. The table scrolls inside its container (FU03, DS-L05).
 - Status cells use a pill with labels from `<feature>.labels.ts` (FU07).
 - Columns live in `features/<module>/components/table/columns.tsx`.
+- In a flex filter row, give `MonthPicker` and `MonthRangePicker` a fixed width; the trigger defaults to `w-full` (L388).
 
 ## Shared composites
 

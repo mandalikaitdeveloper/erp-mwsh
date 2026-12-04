@@ -4,7 +4,7 @@ import * as noteService from "../../../../modules/application/forecast/rm/note/n
 import { readRmNotes } from "../../../../modules/application/forecast/rm/internal/rm-note.read.shared.js";
 import * as rmForecastService from "../../../../modules/application/forecast/rm/rm-forecast.service.js";
 import {
-    ResponseRmNoteListHistorySchema,
+    ResponseRmNoteHistoryListSchema,
     ResponseRmNoteSaveSchema,
 } from "../../../../modules/application/forecast/rm/note/note.schema.js";
 
@@ -215,7 +215,7 @@ describe("RM note service: history", () => {
 
         const history = await noteService.history(rm.slug, {});
 
-        expect(ResponseRmNoteListHistorySchema.safeParse(history).success).toBe(true);
+        expect(ResponseRmNoteHistoryListSchema.safeParse(history).success).toBe(true);
         expect(history.total).toBe(3);
         expect(history.items.map((item) => [item.text_before, item.text_after])).toEqual([["B", null], ["A", "B"], [null, "A"]]);
     });

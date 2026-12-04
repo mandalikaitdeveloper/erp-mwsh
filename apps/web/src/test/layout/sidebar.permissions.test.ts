@@ -54,6 +54,18 @@ function labelsOf(groups: SidebarGroupConfig[]): (string | undefined)[] {
     return groups.map((group) => group.label);
 }
 
+function itemsByUrl(groups: SidebarGroupConfig[], url: string): SidebarItemConfig[] {
+    const matches: SidebarItemConfig[] = [];
+    const walk = (items: SidebarItemConfig[]) => {
+        for (const item of items) {
+            if (item.url === url) matches.push(item);
+            if (item.items) walk(item.items);
+        }
+    };
+    groups.forEach((group) => walk(group.items));
+    return matches;
+}
+
 function groupNamed(groups: SidebarGroupConfig[], label: string): SidebarGroupConfig | undefined {
     return groups.find((group) => group.label === label);
 }
@@ -125,6 +137,7 @@ describe("sidebar permission filtering", () => {
             undefined,
             "Data master",
             "PPIC",
+            "Produksi",
             "Prodev",
             "Purchasing",
             "QC Incoming",
@@ -137,7 +150,7 @@ describe("sidebar permission filtering", () => {
 
     it("places every menu in the group of its workflow step", () => {
         const topLevel: Record<string, string[]> = {
-            "Data master": ["Daftar Produk", "Daftar RM", "Gudang", "Daftar Outlet", "Suppliers", "Satuan UOM", "Jenis Biaya PO", "Kurs Valuta"],
+            "Data master": ["Daftar Produk", "Daftar RM", "Finish Goods", "Raw Material", "Gudang", "Daftar Outlet", "Suppliers", "Satuan UOM", "Jenis Biaya PO", "Kurs Valuta"],
             PPIC: ["Forecast FG", "Forecast RM", "Discontinue", "Pengaturan Forecast"],
             Prodev: ["Proyeksi New Launching"],
             Purchasing: ["Approval PO", "Pesanan Pembelian", "Pelacakan PO", "Draft Logs"],
@@ -153,15 +166,19 @@ describe("sidebar permission filtering", () => {
 
     it("keeps every operation link once, inside its workflow group", () => {
         const inventory = groupNamed(SIDEBAR_GROUPS, "Inventory");
-        for (const title of ["Stok FG", "Summary Stok FG", "Stok RM", "Summary Stok RM", "Finished Good", "Raw Material", "Channel"]) {
+        for (const title of ["Stok FG", "Summary Stok FG", "Stok RM", "Summary Stok RM", "Finished Good (Lama)", "Channel"]) {
             const links = itemsOf(SIDEBAR_GROUPS, title);
             expect(links, title).toHaveLength(1);
             expect(itemsOf(inventory ? [inventory] : [], title)).toEqual(links);
         }
+        // "Raw Material" is also the item master title in Data master, so find the Issuance link by URL.
+        const issuanceRm = itemsByUrl(SIDEBAR_GROUPS, "/inventory/issuance/rm");
+        expect(issuanceRm, "/inventory/issuance/rm").toHaveLength(1);
+        expect(itemsByUrl(inventory ? [inventory] : [], "/inventory/issuance/rm")).toEqual(issuanceRm);
         const ppic = groupNamed(SIDEBAR_GROUPS, "PPIC");
         expect(itemsOf(ppic ? [ppic] : [], "Forecast").filter(item => item.url === "/forecast")).toHaveLength(1);
-        expect(itemsOf(SIDEBAR_GROUPS, "Forecast FG")[0]?.items?.map((item) => item.title)).toEqual(["Forecast", "Forecast Others", "Sales Analytics", "Resep (BOM)"]);
-        for (const title of ["Forecast Others", "Resep (BOM)", "Master RM", "FFO", "FP Import", "FP Local", "Kertas Tester"]) {
+        expect(itemsOf(SIDEBAR_GROUPS, "Forecast FG")[0]?.items?.map((item) => item.title)).toEqual(["Forecast", "Forecast Others", "Sales Analytics", "Resep (BOM) (Lama)"]);
+        for (const title of ["Forecast Others", "Resep (BOM) (Lama)", "Master RM", "FFO", "FP Import", "FP Local", "Kertas Tester"]) {
             expect(itemsOf(ppic ? [ppic] : [], title)).toHaveLength(1);
         }
     });
@@ -203,12 +220,23 @@ describe("sidebar permission filtering", () => {
         expect(itemsOf(SIDEBAR_GROUPS, "Channel Issuance")).toHaveLength(0);
         const issuance = itemsOf(SIDEBAR_GROUPS, "Issuance")[0];
         expect(issuance?.perm).toEqual([
+            PERMISSIONS.item.fgIssuanceRead,
+            PERMISSIONS.item.rmIssuanceRead,
             PERMISSIONS.inventory.fgIssuanceRead,
             PERMISSIONS.inventory.rmIssuanceRead,
             PERMISSIONS.inventory.issuanceChannelManage,
         ]);
-        expect(issuance?.items?.map((item) => item.title)).toEqual(["Finished Good", "Raw Material", "Channel"]);
-        expect(issuance?.items?.[2]).toEqual(
+        // N7 (BR16): the two item issuance menus come first; the current menus stay as "(Lama)" until the last slice.
+        expect(issuance?.items?.map((item) => item.title)).toEqual(["Finish Goods", "Raw Material", "Finished Good (Lama)", "Raw Material (Lama)", "Channel"]);
+        expect(issuance?.items?.slice(0, 2)).toEqual([
+            expect.objectContaining({ url: "/item/issuance/fg", perm: PERMISSIONS.item.fgIssuanceRead }),
+            expect.objectContaining({ url: "/item/issuance/rm", perm: PERMISSIONS.item.rmIssuanceRead }),
+        ]);
+        expect(issuance?.items?.slice(2, 4)).toEqual([
+            expect.objectContaining({ url: "/inventory/issuance/fg", perm: PERMISSIONS.inventory.fgIssuanceRead }),
+            expect.objectContaining({ url: "/inventory/issuance/rm", perm: PERMISSIONS.inventory.rmIssuanceRead }),
+        ]);
+        expect(issuance?.items?.[4]).toEqual(
             expect.objectContaining({ url: "/inventory/issuance/channels", perm: PERMISSIONS.inventory.issuanceChannelManage }),
         );
     });
@@ -221,13 +249,29 @@ describe("sidebar permission filtering", () => {
         const forecast = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.forecast.read]));
         expect(forecast.some((group) => group.label === "PPIC")).toBe(true);
         expect(forecast.some((group) => group.label === "Inventory")).toBe(false);
-        expect(itemsOf(forecast, "Resep (BOM)")).toHaveLength(0);
+        expect(itemsOf(forecast, "Resep (BOM) (Lama)")).toHaveLength(0);
         expect(itemsOf(forecast, "Forecast RM")).toHaveLength(0);
         for (const perms of [[], [PERMISSIONS.inventory.fgRead], [PERMISSIONS.inventory.rmRead]]) {
             const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom(perms));
             expect(groups.some((group) => group.label === "Inventory" || group.label === "PPIC")).toBe(false);
             expect(groups.every((group) => group.items.length > 0)).toBe(true);
         }
+    });
+
+    it("places the group Produksi after PPIC with Resep (BOM) only for production:recipe:read (BR25, AC40)", () => {
+        const labels = SIDEBAR_GROUPS.map((group) => group.label);
+        expect(labels[labels.indexOf("PPIC") + 1]).toBe("Produksi");
+        const produksi = groupNamed(SIDEBAR_GROUPS, "Produksi");
+        expect(produksi?.items).toEqual([
+            expect.objectContaining({ title: "Resep (BOM)", url: "/production/recipe", perm: PERMISSIONS.production.recipeRead }),
+        ]);
+        const reader = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.production.recipeRead]));
+        expect(groupNamed(reader, "Produksi")?.items.map((item) => item.title)).toEqual(["Resep (BOM)"]);
+        const both = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.production.recipeRead, PERMISSIONS.forecastRecipe.read]));
+        expect(groupNamed(both, "Produksi")?.items.map((item) => item.title)).toEqual(["Resep (BOM)"]);
+        expect(itemsOf(both, "Resep (BOM) (Lama)")).toHaveLength(1);
+        const noRecipe = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.forecast.read]));
+        expect(noRecipe.some((group) => group.label === "Produksi")).toBe(false);
     });
 
     it("shows the Prodev group only with prodev:read, with the menu search keywords (AC21)", () => {
@@ -590,14 +634,15 @@ describe("sidebar permission filtering", () => {
     describe("RM Issuance flag false (AC11, BR4)", () => {
         const rmReader = canFrom([PERMISSIONS.inventory.rmIssuanceRead]);
 
-        it("hides Raw Material and the Issuance group for an RM-only reader", () => {
+        // "Raw Material" is also the item master title, so the legacy RM Issuance entry is found by its URL.
+        it("hides Raw Material (Lama) and the Issuance group for an RM-only reader", () => {
             const groups = filterSidebarGroups(SIDEBAR_GROUPS, rmReader, true, { rmIssuanceEnabled: false });
-            expect(itemsOf(groups, "Raw Material")).toHaveLength(0);
+            expect(itemsByUrl(groups, "/inventory/issuance/rm")).toHaveLength(0);
             expect(itemsOf(groups, "Issuance")).toHaveLength(0);
         });
 
         it("reads a missing flag as false", () => {
-            expect(itemsOf(filterSidebarGroups(SIDEBAR_GROUPS, rmReader), "Raw Material")).toHaveLength(0);
+            expect(itemsByUrl(filterSidebarGroups(SIDEBAR_GROUPS, rmReader), "/inventory/issuance/rm")).toHaveLength(0);
             expect(itemsOf(filterSidebarGroups(SIDEBAR_GROUPS, rmReader, false, {}), "Issuance")).toHaveLength(0);
         });
 
@@ -608,21 +653,21 @@ describe("sidebar permission filtering", () => {
             expect(issuance[0]!.items!.map((i) => i.url)).toEqual(["/inventory/issuance/fg"]);
         });
 
-        it("hides Raw Material from a super-admin too: the mode, not the permission, hides it", () => {
+        it("hides Raw Material (Lama) from a super-admin too: the mode, not the permission, hides it", () => {
             const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([], true), false, { rmIssuanceEnabled: false });
-            expect(itemsOf(groups, "Raw Material")).toHaveLength(0);
-            expect(itemsOf(groups, "Finished Good")).toHaveLength(1);
+            expect(itemsByUrl(groups, "/inventory/issuance/rm")).toHaveLength(0);
+            expect(itemsByUrl(groups, "/inventory/issuance/fg")).toHaveLength(1);
         });
 
-        it("shows Raw Material to a super-admin when the flag is true", () => {
+        it("shows Raw Material (Lama) to a super-admin when the flag is true", () => {
             const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([], true), false, { rmIssuanceEnabled: true });
-            expect(itemsOf(groups, "Raw Material")).toHaveLength(1);
+            expect(itemsByUrl(groups, "/inventory/issuance/rm")).toHaveLength(1);
         });
     });
 
-    it("keeps Raw Material hidden with the flag true when the user lacks inventory:rm-issuance:read", () => {
+    it("keeps Raw Material (Lama) hidden with the flag true when the user lacks inventory:rm-issuance:read", () => {
         const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.inventory.fgIssuanceRead]), false, { rmIssuanceEnabled: true });
-        expect(itemsOf(groups, "Raw Material")).toHaveLength(0);
+        expect(itemsByUrl(groups, "/inventory/issuance/rm")).toHaveLength(0);
     });
 
     it("shows Channel Issuance child only with channel-manage permission", () => {
@@ -634,6 +679,28 @@ describe("sidebar permission filtering", () => {
         expect(childUrls).toContain("/inventory/issuance/channels");
         expect(childUrls).not.toContain("/inventory/issuance/fg");
         expect(childUrls).not.toContain("/inventory/issuance/rm");
+    });
+
+    it("shows only its own item issuance menu per read key, and hides it with a denying predicate (AC25)", () => {
+        const fgReader = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.item.fgIssuanceRead]));
+        const fgUrls = itemsOf(fgReader, "Issuance")[0]?.items?.map((item) => item.url);
+        expect(fgUrls).toEqual(["/item/issuance/fg"]);
+        // N7: the item RM issuance menu shows only while the RM Issuance flag is true.
+        const rmReader = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.item.rmIssuanceRead]), false, { rmIssuanceEnabled: true });
+        expect(itemsOf(rmReader, "Issuance")[0]?.items?.map((item) => item.url)).toEqual(["/item/issuance/rm"]);
+        const denied = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.item.fgIssuanceWrite, PERMISSIONS.item.rmIssuanceImport]));
+        expect(itemsOf(denied, "Issuance")).toHaveLength(0);
+        expect(itemsByUrl(denied, "/item/issuance/fg")).toHaveLength(0);
+    });
+
+    it("hides the item RM issuance menu while the RM Issuance flag is false or missing and keeps the FG menu (AC11, BR4)", () => {
+        const rmReader = canFrom([PERMISSIONS.item.rmIssuanceRead]);
+        expect(itemsByUrl(filterSidebarGroups(SIDEBAR_GROUPS, rmReader, false, { rmIssuanceEnabled: false }), "/item/issuance/rm")).toHaveLength(0);
+        expect(itemsByUrl(filterSidebarGroups(SIDEBAR_GROUPS, rmReader), "/item/issuance/rm")).toHaveLength(0);
+        const both = canFrom([PERMISSIONS.item.fgIssuanceRead, PERMISSIONS.item.rmIssuanceRead]);
+        const groups = filterSidebarGroups(SIDEBAR_GROUPS, both, false, { rmIssuanceEnabled: false });
+        expect(itemsByUrl(groups, "/item/issuance/rm")).toHaveLength(0);
+        expect(itemsByUrl(groups, "/item/issuance/fg")).toHaveLength(1);
     });
 
     it("hides Issuance without FG read, RM read, or channel manage", () => {
@@ -792,7 +859,7 @@ describe("Draft Logs stays reachable (D)", () => {
 describe("Gudang › Stock Opname menu placement", () => {
     it("places Stock Opname as the third child of Gudang with its own icon, url, perm, and keywords", () => {
         const gudang = groupNamed(SIDEBAR_GROUPS, "Data master")?.items.find((item) => item.title === "Gudang");
-        expect(gudang?.items?.map((item) => item.title)).toEqual(["Daftar Gudang", "Transfer Stok", "Stock Opname"]);
+        expect(gudang?.items?.map((item) => item.title)).toEqual(["Daftar Gudang", "Transfer Stok", "Stock Opname", "Stok Finish Goods", "Stok Raw Material"]);
 
         const [daftar, transfer, opname] = gudang?.items ?? [];
         expect(opname).toEqual(expect.objectContaining({
@@ -814,5 +881,23 @@ describe("Gudang › Stock Opname menu placement", () => {
         const readOnly = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.warehouse.read]));
         const readGudang = groupNamed(readOnly, "Data master")?.items.find((item) => item.title === "Gudang");
         expect(readGudang?.items?.map((item) => item.title)).toEqual(["Daftar Gudang"]);
+    });
+});
+
+describe("Gudang › Stok Item menu entries (N16, BR33, FS01)", () => {
+    it("adds Stok Finish Goods and Stok Raw Material with their own url and read key", () => {
+        const gudang = groupNamed(SIDEBAR_GROUPS, "Data master")?.items.find((item) => item.title === "Gudang");
+        const fg = gudang?.items?.find((item) => item.title === "Stok Finish Goods");
+        const rm = gudang?.items?.find((item) => item.title === "Stok Raw Material");
+        expect(fg).toEqual(expect.objectContaining({ url: "/warehouse/item-stock/fg", perm: PERMISSIONS.warehouse.itemStockFgRead }));
+        expect(rm).toEqual(expect.objectContaining({ url: "/warehouse/item-stock/rm", perm: PERMISSIONS.warehouse.itemStockRmRead }));
+    });
+
+    it("shows each Stok Item entry only to a holder of its own read key", () => {
+        const fgOnly = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.warehouse.itemStockFgRead]));
+        expect(groupNamed(fgOnly, "Data master")?.items.find((item) => item.title === "Gudang")?.items?.map((item) => item.title)).toEqual(["Stok Finish Goods"]);
+
+        const rmOnly = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.warehouse.itemStockRmRead]));
+        expect(groupNamed(rmOnly, "Data master")?.items.find((item) => item.title === "Gudang")?.items?.map((item) => item.title)).toEqual(["Stok Raw Material"]);
     });
 });

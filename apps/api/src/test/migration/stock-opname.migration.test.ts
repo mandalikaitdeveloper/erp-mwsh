@@ -166,8 +166,8 @@ describe("20261122160000_stock_opname", () => {
         await expectRefused(() => client.query(`DELETE FROM accounts WHERE id = $1`, [ids.account]), "stock_opnames_");
     });
 
-    it("adds SO to the document sequence type", async () => {
+    it("adds SO to the document sequence type (S7b adds IRJ and IRR after it)", async () => {
         const { rows } = await client.query<{ value: string }>(`SELECT unnest(enum_range(NULL::"StockDocumentSequenceType"))::text AS value`);
-        expect(rows.map((row) => row.value)).toEqual(["RJF", "RJR", "TRF", "SO"]);
+        expect(rows.map((row) => row.value)).toEqual(["RJF", "RJR", "TRF", "SO", "IRJ", "IRR"]);
     });
 });

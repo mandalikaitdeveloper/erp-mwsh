@@ -1,6 +1,8 @@
 // Reads the team mode, the position holders, and the path ownership table from docs/team.md.
 // check-positions.ts and team-queue.ts share this parser (docs/team.md → Positions, Path ownership).
 
+import { currentPolicyRef } from "./base-branch.ts";
+
 export const POSITIONS = ["SA", "ARC", "BE", "FE", "QA"] as const;
 export type Position = (typeof POSITIONS)[number];
 
@@ -134,29 +136,36 @@ export function splitNul(output: string): string[] {
     return output.split("\0").filter((p) => p.length > 0);
 }
 
-export interface MainPolicy {
-    /** The policy of origin/main, or undefined when it cannot be read. */
+export interface BasePolicy {
+    /** The policy at `ref`, or undefined when it cannot be read. */
     config?: TeamConfig;
-    /** False when `git fetch origin main` failed; the policy then comes from the last fetched ref. */
+    /** The remote ref that holds the policy, for example `origin/staging`. */
+    ref: string;
+    /** False when `git fetch` of the ref failed; the policy then comes from the last fetched ref. */
     fetched: boolean;
     error?: string;
 }
 
 /**
- * The trusted policy for a local session: docs/team.md at origin/main, never the working tree.
- * A local edit of docs/team.md (a new holder, `Mode: solo`) therefore unlocks nothing.
+ * The trusted policy for a local session: docs/team.md at the policy ref of the job branch
+ * (`origin/staging`, or `origin/main` for a hotfix; scripts/base-branch.ts), never the working
+ * tree. A local edit of docs/team.md (a new holder, `Mode: solo`) therefore unlocks nothing.
  */
-export function policyFromMain(run: (args: string[]) => string = (args) => git(args)): MainPolicy {
+export function policyFromBase(
+    run: (args: string[]) => string = (args) => git(args),
+    ref: string = currentPolicyRef(process.cwd()),
+): BasePolicy {
+    const branch = ref.replace(/^origin\//, "");
     let fetched = true;
     try {
-        run(["fetch", "--quiet", "origin", "main"]);
+        run(["fetch", "--quiet", "origin", branch]);
     } catch {
         fetched = false;
     }
     try {
-        return { config: parseTeam(run(["show", "origin/main:docs/team.md"])), fetched };
+        return { config: parseTeam(run(["show", `${ref}:docs/team.md`])), ref, fetched };
     } catch (error) {
-        return { fetched, error: (error as Error).message };
+        return { ref, fetched, error: (error as Error).message };
     }
 }
 

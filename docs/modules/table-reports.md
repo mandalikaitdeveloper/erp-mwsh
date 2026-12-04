@@ -10,6 +10,10 @@ Each row exposes exactly two POST endpoints: append `/report/csv` or `/report/pr
 | --- | --- | --- | --- | --- | --- |
 | Master FG | `/inventory/fg` | `inventory:fg:read` | same | product `slug` | `FGReport` |
 | Master RM | `/inventory/rm` | `inventory:rm:read` | same | product `slug` | `RMReport` |
+| Item FG | `/item/fg` | `item:fg:read` | same | item `id` | `ReportFgItem` (print: `PrintFgItem`) |
+| Item RM | `/item/rm` | `item:rm:read` | same | item `id` | `ReportRmItem` (print: `PrintRmItem`) |
+| Item FG issuance (tab Per Periode and `/rekap`) | `/item/issuance/fg` | `item:fg-issuance:read` | `item:fg-issuance:export` | item `id` | `RequestItemIssuanceReportFg`, `RequestItemIssuanceRekapReportFg` (`@erp/shared/item/issuance/issuance.report.schema`) |
+| Item RM issuance (tab Per Periode and `/rekap`) | `/item/issuance/rm` | `item:rm-issuance:read` | `item:rm-issuance:export` | item `id` | `RequestItemIssuanceReportRm`, `RequestItemIssuanceRekapReportRm` |
 | Suppliers | `/suppliers` | `supplier:read` | same | supplier `slug` | `SupplierReport` |
 | Fragrance suppliers | `/suppliers/fragrance` | `supplier:fragrance:read` | same | fragrance supplier `slug` | `SupplierReport` (BE Fragrance alias) |
 | FG issuance | `/inventory/issuance/fg` | `inventory:fg-issuance:read` | `inventory:fg-issuance:export` | `fg_slug` | `FGIssuanceReport` |

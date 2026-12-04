@@ -5,7 +5,7 @@ description: Plan phase. Fast and Bug get a plan mini (1-3 tasks, Plan stop). St
 
 # Feature Plan
 
-**Team mode position:** `ARC`. Run `bun run team:whoami` first. Another position's work gets
+**Team mode position:** `ARC`, or the path holder for a plan mini. Run `bun run team:whoami` first. Another position's work gets
 the refusal of `docs/team.md` → Position guard, even when the user insists.
 
 A plan says **who does what, in which order, checked how**. The layer skills say how to write
@@ -16,8 +16,9 @@ Plan gate (flow §5): until the plan is approved, change only `docs/plans/`, `do
 `docs/architecture/` (ADR drafts), `docs/reviews/`, `docs/lessons/`, the `docs/prd/README.md` row, `.design-board/`, and `/tmp/<topic>/`. Every
 other path waits, on every tier. "Skip the plan" from the user counts as the approval.
 
-Owner (`docs/team.md`): `ARC` writes the plan, the plan mini included. In `solo` mode the one
-developer holds `ARC`.
+Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan mini author follows
+`docs/team.md` → Position boundary → Plan mini author. The holder of every touched path writes it.
+`ARC` writes it when the paths belong to two holders. In `solo` mode the one developer holds `ARC`.
 
 ## Plan mini (Fast, Bug)
 
@@ -27,24 +28,31 @@ developer holds `ARC`.
    `path:line`. Fast: the approach, the files, and the reason.
 3. Write 1–3 tasks in the same table shape as the full plan, with the `Owner` column, so the
    board draws them. No per-position groups and no `## Per position` table: the last task names
-   the hand-off. A fourth task, a second track, or a Standard trigger means a wrong tier:
-   escalate (flow §2.0 rule 4).
+   the hand-off. A fourth task or a Standard trigger means a wrong tier: escalate (flow §2.0
+   rule 4). In solo mode a second track also means a wrong tier. In team mode a plan mini may
+   hold one `be` and one `fe` track (`docs/team.md` → Plan mini author).
 4. Fill `## Execution Context`: mode `1`, `Transport: inline`, `Main executor: PENDING`, the
-   reviewer from the step 0 line, the cap, `Team mode`, and `Positions`. A plan mini has no
-   other roster field (`templates/plan-mini.md`). `Finish` is `stop before push` unless the user
+   reviewer from the step 0 line, the cap, `Team mode`, and `Positions`. Team mode with two
+   tracks: `Main executor` becomes `be executor` and `fe executor`, both `PENDING`. A plan mini
+   has no other roster field (`templates/plan-mini.md`). `Finish` is `stop before push` unless the user
    named another.
 5. Run `design-board` with `--plan <plan>` (no `--open` needed; give the user the path).
-   Commit the plan mini with the first task, or alone as `docs(plan): <topic>`.
+   Commit the plan mini alone as `docs(plan): <topic>`.
 6. Ask the Plan stop in one message (flow §5): the plan path, the board path, `Setujui plan?
    ya / revisi <apa>`, and `Main executor?` as a choice of the detected `agent:model` values
    (flow §5 → Executor rule). Never pre-fill the executor. Record both answers in
-   `## Execution Context`. Then start in mode 1. No doc review.
+   `## Execution Context`. Team mode: ask the holder choice and the parallel option for each
+   track at this stop (`docs/team.md` → Position boundary).
+   Commit the approved plan mini alone before the first commit that changes code (L347).
+   Then start in mode 1. No doc review.
 
 ## Full plan (Standard, Full)
 
 **Gate:**
 - Classify escalated fixes touching both `apps/api` and `apps/web` as Full tier (L143).
-- Run `start-feature` steps 0–4, the roster included, before this skill, also when the user starts here (L318).
+- Run `start-feature` steps 0–4 before this skill, also when the user starts here (L318). In team
+  mode on Standard and Full, the `ARC` holder asks its roster at the phase start (`docs/team.md` →
+  Roster per position). In solo mode, and for a single-holder job, the roster comes from step 4.
 - `feature-discovery` passed the Ready stop, and `feature-design` wrote the module docs: the
   folder on Full, the delta in the touched files on Standard. A platform change has no module
   folder: its input is the ADR in `docs/architecture/` plus the `## Discovery` section of the
@@ -71,8 +79,10 @@ developer holds `ARC`.
 5. **Add `## Execution Context`** and an empty `## Ledger`. Copy the run shape and roster answers
    from `start-feature` step 4 (`Transport`, `Orchestrator`, executors, `Doc author`, reviewers,
    cap, finish, `GitHub tracking`, `Team mode`, `Positions`). Team mode: the contract executor
-   (`ARC`) and the `be` executor (`BE`) are two fields, also with one holder. Keep `PENDING`
-   for every field not decided yet. `Execution mode` is always `PENDING` here: the start bundle
+   (`ARC`) and the `be` executor (`BE`) are two fields, also with one holder. In team mode
+   `start-feature` step 4 asks only `Positions` and `GitHub tracking`. Each holder fills its own
+   fields at its phase start (`docs/team.md` → Position boundary → Roster per position). Keep
+   `PENDING` for every field not decided yet. `Execution mode` is always `PENDING` here: the start bundle
    asks it. Every executor field follows the Executor rule (flow §5 →
    Executor rule): never pre-filled, and a `PENDING` executor blocks execution.
 6. **Check** the plan against the checklist. Commit it (`docs(plan): <topic>`).
@@ -103,7 +113,7 @@ developer holds `ARC`.
     hand-off SHA, and it sets the rows to `contract-locked` with `Next: BE, FE` (the plan's
     tracks). Without contract tasks, the approval commit is the hand-off SHA, and it sets
     `contract-locked` itself. `ARC` hands the SHA to `BE` and `FE` with their holders' names.
-    Then `ARC` stops, unless the same holder also holds the next position
+    Then `ARC` stops. A holder of the next position gets the boundary question first
     (`docs/team.md` → Position boundary).
 
 ## Task rules
@@ -117,7 +127,7 @@ developer holds `ARC`.
 | `Files` | Exact paths or folders. Tests the task writes are listed too |
 | `REQUIRED SKILL` | One or more skill names from the dev-flow maps. Never empty. A `self-review` row names the skill whose checklist it runs; the `QA` self-review row writes `none (QA checklist: docs/qa/README.md)`, because no skill owns that checklist. A `hand-off` row writes `none (hand-off)`: it loads no skill, and `docs/team.md` → Hand-offs governs it. The holder's session runs `self-review` and `hand-off` rows; a worker never gets them. Add the cross-track feature skill (`import-pipeline`, `export-csv`, `print-report`, `sheet-sync`, `file-upload`) to every task of that feature, on both tracks. That skill lists example task rows (`import-pipeline/references/plan-rows.md`, `export-csv/references/plan-rows.md`, or its Plan task rows section) |
 | `Rules` | Rule IDs that the reviewer checks for this task |
-| `Verification` | A command, or `visual: <screen>` for presentation-only UI. A web `.test.ts` file and a hook `use.*.test.tsx` file run with `test:logic`; any other `.test.tsx` file runs with `test:ui` (L102, `apps/web/vitest.logic.config.ts`) |
+| `Verification` | A command, or `visual: <screen>` for presentation-only UI. A web `.test.ts` file and a hook `use.*.test.tsx` file run with `test:logic`; any other `.test.tsx` file runs with `test:ui` (L102, `apps/web/vitest.logic.config.ts`). A UI or asset task also gets a visual or browser check, not only a test command (L331) |
 | `Depends` | Task IDs separated by commas (`T1, T2`), or `–`. The board also expands a range (`T1–T7`) and warns on any other token (L037) |
 
 0. **Group by position.** Write one table. Order the rows by position in hand-off order:
@@ -138,6 +148,9 @@ developer holds `ARC`.
    code commit. Split a task that needs two skills
    from different tracks.
 2. **Contract first.** Plan the contract lock as one task with one commit: migrations, enums, shared schemas (L111).
+   When the lock refines a request schema, also export its unrefined base for the FF02 form (L397).
+   Check each contract-lock path against flow §6.2; never copy contract rows from an earlier plan (L338).
+   When the plan adds permission keys, list `permission-dependencies.ts` and `permission-levels.ts` in the contract row (L339).
    Keep the lock additive for `apps/api`: no nullable column change, no new required response field. The lock adds response fields as optional. A `be` task fills them and makes any nullable change with its readers (L212).
    Every contract lock Verification runs `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (L247).
    On Full with a frontend track, the `contract` task comes first:
@@ -177,13 +190,15 @@ developer holds `ARC`.
    review is the exception: it is the `QA` group of tasks (rule 0). The `orchestrator` calls this point the track's "security
    checkpoint".
 7. Before you write a test path into a Verification, check the glob of the package script that runs it (L120).
+   Copy each ui.md list loading mode value, staleTime included, into the api-client task Verification (L396).
 8. Never put a pipe character in a task cell; write rg alternatives with -e flags (L159).
 9. Make the last `fe` task Verification check each `ui.md` `Elements` row and permission matrix line against the component (L230).
 10. Name the app typecheck in the Verification of every test task: `bun test` does not type-check (L319).
+11. Plan one held-lock race test for each write path that takes a mode gate, not one per feature (L381).
 
 ## Ownership rules
 
-Before extending a shared constant object, find exact-object assertions and list each affected test file (L148).
+Before extending a shared constant object or a request converter, find exact-object assertions and list each affected test file (L148).
 Before adding a named DB constraint, find exact-list assertions of constraint names and list each test file (L148).
 Before adding a golden fixture set, list `golden-fixtures.arch.test.ts` and its exact folder list in the task files (L148).
 
