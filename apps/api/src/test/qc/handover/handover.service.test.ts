@@ -6,6 +6,7 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { QueryQCHandoverSchema } from "@erp/shared/qc/handover/handover.schema";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { balanceOf, cleanupQcIncoming, jakartaDate, jakartaPeriod, LOCAL_PURCHASE_KEYS, seedQcContext, seedQcWarehouse, staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
+import { seedLotInCategory } from "../qc-category.fixture.js";
 import { lotState, receiveAndCount, seedCountedLot, type CountedLot } from "../qc-flow.fixture.js";
 
 beforeEach(cleanupQcIncoming);
@@ -270,5 +271,46 @@ describe("Handover list rows (ADR 0026 §3: output pinned literally)", () => {
             timeline: [timelineEntry("list-maker@test.local", "HANDOVER_CREATED")],
             attachments: [],
         }));
+    });
+});
+
+describe("Handover list category scope (ADR 0026 §3, Q1)", () => {
+    const query = { page: 1, take: 25, sortBy: "created_at" as const, sortOrder: "desc" as const };
+    const ALL_READ_KEYS = [PERMISSIONS.qc.handoverRead, "purchase:po:local:read", "purchase:po:import:read", "purchase:po:fragrance:read"];
+    const draft = async (lot: CountedLot) => (await handoverService.create(draftInput(lot, 1), SYSTEM_ACTOR)).handover.slug;
+
+    test("an actor with all three read keys and a system actor list the same handovers and total", async () => {
+        const slugs = [await draft(await seedCountedLot({ qty: 10, good: 10 })), await draft(await seedCountedLot({ qty: 10, good: 10, category: "IMPORT" })), await draft(await seedCountedLot({ qty: 10, good: 10, category: "FRAGRANCE" }))];
+        const all = await handoverService.list(query, staffActor(ALL_READ_KEYS));
+        const system = await handoverService.list(query, SYSTEM_ACTOR);
+        expect(all.total).toBe(3);
+        expect([...all.items.map((item) => item.slug)].sort()).toEqual([...slugs].sort());
+        expect(all.items).toEqual(system.items);
+        expect(system.total).toBe(3);
+    });
+
+    test("a LOCAL-only actor does not see a handover of an IMPORT or FRAGRANCE PO", async () => {
+        const local = await draft(await seedCountedLot({ qty: 10, good: 10 }));
+        await draft(await seedCountedLot({ qty: 10, good: 10, category: "IMPORT" }));
+        await draft(await seedCountedLot({ qty: 10, good: 10, category: "FRAGRANCE" }));
+        const result = await handoverService.list(query, staffActor([PERMISSIONS.qc.handoverRead, ...LOCAL_PURCHASE_KEYS]));
+        expect(result.items.map((item) => item.slug)).toEqual([local]);
+        expect(result.total).toBe(1);
+    });
+
+    test("a handover with lots of LOCAL and FRAGRANCE stays hidden from a LOCAL + IMPORT actor, and the total matches", async () => {
+        const ctx = await seedQcContext({ ordered: [30] });
+        const first = { ctx, ...(await receiveAndCount(ctx, 30, { good: 30 })) };
+        const second = await seedLotInCategory(ctx, "FRAGRANCE", 20, 20);
+        const mixed = (await handoverService.create(draftInput(first, 0, {
+            items: [{ lot_slug: first.lotSlug, expected_lot_version: 3, qty: 1 }, { lot_slug: second.lotSlug, expected_lot_version: 3, qty: 1 }],
+        }), SYSTEM_ACTOR)).handover.slug;
+        const pureLocal = await draft(await seedCountedLot({ qty: 10, good: 10 }));
+        const hidden = await handoverService.list(query, staffActor([PERMISSIONS.qc.handoverRead, "purchase:po:local:read", "purchase:po:import:read"]));
+        expect(hidden.items.map((item) => item.slug)).toEqual([pureLocal]);
+        expect(hidden.total).toBe(1);
+        const visible = await handoverService.list(query, staffActor(ALL_READ_KEYS));
+        expect(visible.items.map((item) => item.slug).sort()).toEqual([mixed, pureLocal].sort());
+        expect(visible.total).toBe(2);
     });
 });

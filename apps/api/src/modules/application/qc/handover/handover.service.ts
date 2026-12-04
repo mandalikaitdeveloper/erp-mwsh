@@ -28,6 +28,7 @@ import {
     qcRequestHash,
     qcScope,
     readablePurchaseCategories,
+    readsEveryPurchaseCategory,
     resolveBusinessDate,
     staleVersion,
     stateInvalid,
@@ -371,7 +372,11 @@ export const list = async (query: QueryQCHandoverDTO, actor: QCActor): Promise<P
     const { skip, take } = GetPagination(query.page, query.take);
     const categories = readablePurchaseCategories(actor);
     if (categories.length === 0) return { items: [], total: 0, page: query.page, take, query };
-    const and: Prisma.QCHandoverWhereInput[] = [{ items: { every: { lot: { incoming: { po: { supplier: supplierCategoryWhere(categories) } } } } } }];
+    const and: Prisma.QCHandoverWhereInput[] = [];
+    // ADR 0026 §3 (Q1): with every category readable the filter is a tautology, so skip it.
+    if (!readsEveryPurchaseCategory(categories)) {
+        and.push({ items: { every: { lot: { incoming: { po: { supplier: supplierCategoryWhere(categories) } } } } } });
+    }
     if (query.status) and.push({ status: query.status });
     if (query.pending_stage) and.push({ status: query.pending_stage === "QC" ? "PENDING_QC_APPROVAL" : "PENDING_RM_APPROVAL" });
     if (query.source_warehouse_slug) and.push({ source_warehouse: { slug: query.source_warehouse_slug } });

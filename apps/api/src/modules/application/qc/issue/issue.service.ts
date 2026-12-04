@@ -22,6 +22,7 @@ import {
     qcScope,
     quantityMismatch,
     readablePurchaseCategories,
+    readsEveryPurchaseCategory,
     refreshIncomingStatuses,
     resolveBusinessDate,
     serverBusinessDate,
@@ -315,8 +316,11 @@ export const list = async (query: QueryQCIssueDTO, actor: QCActor): Promise<Pagi
     const { skip, take } = GetPagination(query.page, query.take);
     const categories = readablePurchaseCategories(actor);
     if (categories.length === 0) return { items: [], total: 0, page: query.page, take, query };
-    // Every lot of a listed issue belongs to a PO category the actor can read.
-    const and: Prisma.QCIssueWhereInput[] = [{ items: { every: { lot: { incoming: { po: { supplier: supplierCategoryWhere(categories) } } } } } }];
+    const and: Prisma.QCIssueWhereInput[] = [];
+    // ADR 0026 §3 (Q1): with every category readable the filter is a tautology, so skip it.
+    if (!readsEveryPurchaseCategory(categories)) {
+        and.push({ items: { every: { lot: { incoming: { po: { supplier: supplierCategoryWhere(categories) } } } } } });
+    }
     if (query.type) and.push({ type: query.type });
     if (query.purpose) and.push({ purpose: query.purpose });
     if (query.status) and.push({ status: query.status });

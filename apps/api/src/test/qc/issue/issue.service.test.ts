@@ -5,8 +5,9 @@ import * as incomingService from "../../../modules/application/qc/incoming/incom
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
 import { QueryQCIssueSchema } from "../../../modules/application/qc/issue/issue.schema.js";
 import * as warehouseService from "../../../modules/application/warehouse/warehouse.service.js";
-import { balanceOf, cleanupQcIncoming, jakartaDate, jakartaPeriod, LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
-import { lotState, seedCountedLot, type CountedLot } from "../qc-flow.fixture.js";
+import { balanceOf, cleanupQcIncoming, jakartaDate, jakartaPeriod, LOCAL_PURCHASE_KEYS, seedQcContext, staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
+import { seedLotInCategory } from "../qc-category.fixture.js";
+import { lotState, receiveAndCount, seedCountedLot, type CountedLot } from "../qc-flow.fixture.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 
 beforeEach(cleanupQcIncoming);
@@ -429,5 +430,48 @@ describe("Goods Issue list rows and detail (ADR 0026 §3: output pinned literall
             timeline: [timelineEntry("ISSUE_POSTED", null), timelineEntry("ISSUE_REVERSED", null)],
             attachments: [],
         }));
+    });
+});
+
+describe("Goods Issue list category scope (ADR 0026 §3, Q1)", () => {
+    const query = { page: 1, take: 25, sortBy: "created_at" as const, sortOrder: "desc" as const };
+    const ALL_READ_KEYS = [PERMISSIONS.qc.issueRead, "purchase:po:local:read", "purchase:po:import:read", "purchase:po:fragrance:read"];
+    const consume = async (lot: CountedLot) => (await issueService.create(issueInput(lot, { type: "CONSUMPTION", qty: 1 }), SYSTEM_ACTOR)).issue.slug;
+
+    test("an actor with all three read keys and a system actor list the same issues and total", async () => {
+        const slugs = [await consume(await seedCountedLot({ qty: 10 })), await consume(await seedCountedLot({ qty: 10, category: "IMPORT" })), await consume(await seedCountedLot({ qty: 10, category: "FRAGRANCE" }))];
+        const all = await issueService.list(query, staffActor(ALL_READ_KEYS));
+        const system = await issueService.list(query, SYSTEM_ACTOR);
+        expect(all.total).toBe(3);
+        expect([...all.items.map((item) => item.slug)].sort()).toEqual([...slugs].sort());
+        expect(all.items).toEqual(system.items);
+        expect(system.total).toBe(3);
+    });
+
+    test("a LOCAL-only actor does not see an issue of an IMPORT or FRAGRANCE PO", async () => {
+        const local = await consume(await seedCountedLot({ qty: 10 }));
+        await consume(await seedCountedLot({ qty: 10, category: "IMPORT" }));
+        await consume(await seedCountedLot({ qty: 10, category: "FRAGRANCE" }));
+        const result = await issueService.list(query, staffActor([PERMISSIONS.qc.issueRead, ...LOCAL_PURCHASE_KEYS]));
+        expect(result.items.map((item) => item.slug)).toEqual([local]);
+        expect(result.total).toBe(1);
+    });
+
+    test("an issue with lots of LOCAL and FRAGRANCE stays hidden from a LOCAL + IMPORT actor, and the total matches", async () => {
+        const ctx = await seedQcContext({ ordered: [30] });
+        const first = await receiveAndCount(ctx, 30);
+        const second = await seedLotInCategory(ctx, "FRAGRANCE", 20);
+        const mixed = (await issueService.create({
+            ...issueInput({ ctx, ...first }, { type: "CONSUMPTION", qty: 1 }),
+            items: [first, second].map((lot) => ({ lot_slug: lot.lotSlug, expected_lot_version: 2, source_condition: "HOLD" as const, qty: 1 })),
+        }, SYSTEM_ACTOR)).issue.slug;
+        const pureLocal = await consume(await seedCountedLot({ qty: 10 }));
+        const localImport = staffActor([PERMISSIONS.qc.issueRead, "purchase:po:local:read", "purchase:po:import:read"]);
+        const hidden = await issueService.list(query, localImport);
+        expect(hidden.items.map((item) => item.slug)).toEqual([pureLocal]);
+        expect(hidden.total).toBe(1);
+        const visible = await issueService.list(query, staffActor(ALL_READ_KEYS));
+        expect(visible.items.map((item) => item.slug).sort()).toEqual([mixed, pureLocal].sort());
+        expect(visible.total).toBe(2);
     });
 });
