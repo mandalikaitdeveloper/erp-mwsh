@@ -360,6 +360,25 @@ describe("S11: a replay returns the stored response and lowers nothing twice (F3
     });
 });
 
+// T14 F2: the shared schema refuses a repeated line_id at the route; the service refuses it too, so no caller can lower one line twice.
+describe("T14 F2: a repeated line_id in one reduction", () => {
+    test("422 VALIDATION_ERROR at the repeated position; the line and the balance stay", async () => {
+        await seedItemStock(fx.itemRm, "RM", fx.source.id, 10);
+        const t = await draft([{ item: fx.itemRm, qty: 8 }]);
+        const lineId = lineIds(t)[0]!;
+
+        await expect(reduce(t, [{ line_id: lineId, reserved_qty: 5 }, { line_id: lineId, reserved_qty: 6 }])).rejects.toMatchObject({
+            statusCode: 422,
+            code: "VALIDATION_ERROR",
+            details: [{ path: ["lines", 1, "line_id"] }],
+        });
+
+        expect(await lineState(t.slug)).toEqual([{ requested: 8, reserved: 8, prepared: 0 }]);
+        expect(await sourceOf(fx.itemRm)).toEqual({ qty: 10, reserved: 8 });
+        expect(await reductionEvents(t.slug)).toHaveLength(0);
+    });
+});
+
 // T14 F5: a key with on-hand 3 and Dipesan 10 (S7c2 can leave it; here a direct balance update builds it) still lets a document
 // release its own reservation. No S7c1 posting can create this state.
 describe("T14 F5: Cancel and a reduction work on a key in shortage", () => {

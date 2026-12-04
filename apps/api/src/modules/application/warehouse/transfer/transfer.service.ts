@@ -375,6 +375,12 @@ const reductionRefused = (message: string, positions: readonly number[], code: s
  * number (A2), and `prepared_qty` <= target < `reserved_qty`. The first refused rule answers for the whole request.
  */
 function planReduction(entity: MovementEntityType, lines: readonly LineRow[], targets: RequestStockTransferReservationReductionDTO["lines"]): ReductionPlan[] {
+    // T14 F2: the schema refuses a repeated line_id at the route; this guard keeps a direct caller from lowering one line twice.
+    const seen = new Set<string>();
+    const repeated = targets.flatMap((target, position) => (seen.size === seen.add(target.line_id).size ? [position] : []));
+    if (repeated.length > 0) {
+        throw new ValidationError("Baris tidak boleh duplikat", repeated.map((position) => ({ path: ["lines", position, "line_id"], message: "Baris tidak boleh duplikat" })), 422, "VALIDATION_ERROR");
+    }
     const plan = targets.map((target, position): ReductionPlan => {
         const line = lineOf(lines, target.line_id);
         if (line.item_id === null || line.item_type === null) throw transferInvalid("Baris tidak punya item");
