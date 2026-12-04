@@ -76,7 +76,7 @@ Table @table
 |---|---|---|---|---|
 | Table row | version label ("Versi <n>" or "Draft", bold), `document_code`, `revision`, `default_level`, `aql`, `effective_from`, `status`, active mark, `published_by`, `published_at` | list → `GET /api/app/qc/sampling-standard?status&page&take`. Open → `/qc/sampling-standard/$slug` | `qc:incoming:read` | AC1, AC24 |
 | Status select | options "Semua status", "Draft", "Terbit" | filter → `status` param | `qc:incoming:read` | AC24 |
-| Buat Versi Baru | shows while the list response says no draft exists | `POST /api/app/qc/sampling-standard` → edit mode of the new draft | `qc:sampling-standard:manage` | AC3, AC4, AC6, AC23 |
+| Buat Versi Baru | shows while `GET /api/app/qc/sampling-standard?status=DRAFT&take=1` returns no row | `POST /api/app/qc/sampling-standard` → edit mode of the new draft | `qc:sampling-standard:manage` | AC1, AC3, AC4, AC6, AC23 |
 
 Order: the draft first, then published versions by version number, newest first.
 
@@ -107,7 +107,7 @@ The last wireframe row shows in edit mode only.
 | Aksi baris → Keluarkan Rentang | removes the row. The row below starts where the removed row started | – (form state) | manage | AC5 |
 | Simpan | the whole draft with its row version | `PUT /api/app/qc/sampling-standard/:slug` → display mode, toast "Perubahan disimpan" | `qc:sampling-standard:manage` | AC2, AC5, AC9 |
 | Batal | – | → display mode. Asks first when the form changed | manage | – |
-| Terbitkan | the confirm dialog shows `effective_from` | `POST /api/app/qc/sampling-standard/:slug/publish` | `qc:sampling-standard:manage` | AC7, AC8, AC10, AC11, AC23 |
+| Terbitkan | the confirm dialog shows `effective_from` | `POST /api/app/qc/sampling-standard/:slug/publish` | `qc:sampling-standard:manage` | AC7, AC8, AC10, AC11, AC23, AC26 |
 | Hapus Draft | – | confirm → `DELETE /api/app/qc/sampling-standard/:slug` → list | `qc:sampling-standard:manage` | AC2, AC6, AC23 |
 
 ### Incoming detail `/qc/incoming/$slug` — delta
@@ -172,8 +172,8 @@ Roles come from `README.md` → Actors and permissions. A system position passes
 ## States
 
 - List, no version yet: "Belum ada standar sampling". With `qc:sampling-standard:manage` the
-  text adds the "Buat Versi Baru" action. Without a published version to copy, the draft starts
-  with one open range.
+  text adds the "Buat Versi Baru" action. The first draft starts from the built-in template: 105
+  cells, with empty "Kode Dokumen" and "Revisi" (BR15).
 - List, filter without a match: "Standar sampling tidak ditemukan" and "Ubah filter."
 - List and version load error: "Standar sampling tidak dapat dimuat" with "Coba lagi".
 - First load: `TableSkeleton` for the list, a skeleton of the two sections for the version.
@@ -184,7 +184,9 @@ Roles come from `README.md` → Actors and permissions. A system position passes
 - Publish refused (422): `Alert` above "Info Umum" with the cause, for example "Standar tidak
   dapat diterbitkan. Tanggal berlaku sudah lewat. Ubah tanggal berlaku."
 - Busy: "Menyimpan...", "Menerbitkan...", "Menghapus..." on the acting button only.
-- A write whose answer is lost follows DS-M07 (FS12).
+- A write whose answer is lost shows the uncertain outcome of DS-M07. "Kirim Ulang" sends the
+  same request. A 409 or 404 that proves the first attempt landed counts as success, and the page
+  reloads (`flow.md` → publish).
 - No permission: the route shows "Akses Ditolak" (`RouteError`). The manage controls are hidden,
   not disabled.
 - Phone: the matrix scrolls inside its container with the range column fixed. The page itself
