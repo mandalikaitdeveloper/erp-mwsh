@@ -277,3 +277,5 @@ it("shows GOOD availability for the selected Warehouse", async () => {
     fireEvent.click(await screen.findByText("Gudang Satu"));
     expect(screen.getByText("Tersedia: 2")).toBeTruthy();
 });
+
+it("keeps reject open and shows the frozen warehouse message", async () => { const error = new ApiClientError(409, "Gudang sedang stock opname SO-001.", { code: "STOCK_WAREHOUSE_FROZEN" }); const attempt = { key: "frozen", payload: { item_id: "item-1", location_slug: "wh-1", occurred_on: "2026-12-02", qty: 2, reason: "Rusak" }, identity: null, target: null, postReplayCodes: [], phase: "failed" as const, replay: false, result: { kind: "failed" as const, error } }; render(<RejectPanel row={row} outcome={{ ...outcome, firstSendFailure: { key: "frozen", error, attempt } }} onClose={vi.fn()} onSaved={vi.fn()} />); expect(await screen.findByText(error.message)).toBeTruthy(); expect(screen.getByRole("dialog")).toBeTruthy(); });

@@ -18,7 +18,7 @@ const columns: ColumnDef<ResponseStockTransferDTO>[] = [
   { id: "entity_type", meta: { label: "Jenis" }, header: "Jenis", cell: ({ row }) => transferEntityLabels[row.original.entity_type] },
   { id: "source_warehouse", meta: { label: "Gudang Asal" }, header: "Gudang Asal", cell: ({ row }) => row.original.source_warehouse.name },
   { id: "destination_warehouse", meta: { label: "Gudang Tujuan" }, header: "Gudang Tujuan", cell: ({ row }) => row.original.destination_warehouse.name },
-  { id: "status", meta: { label: "Status" }, header: "Status", cell: ({ row }) => <StatusPill className={transferStatusClasses[row.original.status]}>{transferStatusLabels[row.original.status]}</StatusPill> },
+  { id: "status", meta: { label: "Status" }, header: "Status", cell: ({ row }) => <span className="inline-flex items-center gap-2"><StatusPill className={transferStatusClasses[row.original.status]}>{transferStatusLabels[row.original.status]}</StatusPill>{row.original.held && <StatusPill className="border-warning/30 bg-warning/10 text-warning">Ditahan</StatusPill>}</span> },
   // Rows carry only the steps the actor can take now (C4); a row without one shows a dash.
   { id: "next_steps", meta: { label: "Langkah Berikutnya" }, header: "Langkah Berikutnya", cell: ({ row }) => (row.original.next_steps?.some((step) => step.can_act) ? row.original.next_steps.filter((step) => step.can_act).map((step, index) => {
     const slug = row.original.slug;

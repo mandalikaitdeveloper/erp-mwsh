@@ -23,7 +23,7 @@ import { usePageTitle } from "@/components/providers/page-title";
 import { useSetAtom } from "jotai";
 import { errorAtom } from "@/shared/store";
 import { printFailureMessage, printHtmlInHost } from "@/lib/utils/print-host";
-import { formatWib } from "@/lib/utils";
+import { formatQuantity, formatWib } from "@/lib/utils";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { transferQueries } from "../transfer.queries";
 import { renderTransferPrintHtml } from "../transfer-print";
@@ -142,7 +142,7 @@ export function TransferDetail({ slug }: TransferDetailProps) {
   const detailSections = transferDetailSectionLinks(transfer);
   const stepper = transferStepper(transfer);
   const noReservation = transfer.stock_domain === "ITEM" && transfer.status === "DRAFT" && (transfer.items?.length ?? 0) > 0 && transfer.items?.every((item) => (item.reserved_qty ?? 0) === 0);
-  const nextSteps = noReservation ? (transfer.next_steps ?? []).filter((step) => step.code !== "SUBMIT") : transfer.next_steps ?? [];
+  const nextSteps = (transfer.next_steps ?? []).filter((step) => step.reason !== "WAREHOUSE_FROZEN" && step.reason !== "BOOKING_SHORTAGE" && !(noReservation && step.code === "SUBMIT"));
   // The card holds the step actions (N8). The server sets can_act; the UI shows or hides only (FS01).
   // Receipt, loss, and return decisions stay in their section; the card links to it.
   const renderStepAction = (step: WarehouseNextStepDTO) => {
@@ -177,6 +177,8 @@ export function TransferDetail({ slug }: TransferDetailProps) {
       {sourceInScope && transfer.status === "PREPARED" && <Can perm={PERMISSIONS.warehouse.transferPrepare}><Button size="sm" variant="outline" onClick={() => void navigate({ to: "/warehouse/transfer/$slug/prepare", params: { slug } })}>Ubah Persiapan</Button></Can>}
       {sourceInScope && ["DRAFT", "PACKING_LIST", "PREPARED", "PENDING_SEND_APPROVAL", "READY_TO_SEND"].includes(transfer.status) && <Can perm={PERMISSIONS.warehouse.transferWrite}><Button size="sm" variant="outline" onClick={() => setDialog("cancel")}>Batalkan</Button></Can>}</div>}
     />
+    {transfer.held && <Alert variant="warning"><AlertDescription><p className="font-semibold">Stok kurang setelah stock opname</p>{transfer.items?.filter((item) => (item.shortage_qty ?? 0) > 0).map((item) => <p key={item.id}>{item.item.sku ?? item.item.code}: Kurang {formatQuantity(item.shortage_qty ?? 0)}</p>)}<p>Kurangi reservasi atau batalkan transfer ini.</p></AlertDescription></Alert>}
+    {transfer.frozen_sides?.map((side) => <Alert key={side.side}><AlertDescription><p>{side.warehouse_name} sedang stock opname <Link className="text-primary underline" to="/warehouse/stock-opname/$slug" params={{ slug: side.opname_slug }}>{side.document_number}</Link>. Langkah transfer ditahan sampai opname selesai.</p></AlertDescription></Alert>)}
     {(noReservation || nothingReserved) && <Alert><AlertDescription>Tidak ada barang yang dipesan. Ubah draf atau batalkan.</AlertDescription></Alert>}
     <NextStepCard steps={nextSteps} final={transferFinal(transfer)} renderAction={renderStepAction} />
     <dl className="grid grid-cols-1 gap-x-6 gap-y-2 md:hidden">{keyFacts}</dl>
