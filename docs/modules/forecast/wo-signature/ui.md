@@ -51,7 +51,7 @@ its approver part only.
 
 ```wireframe
 Tanda tangan @primary
-[Dibuat Oleh | image | Nama | 23 Nov 2026 10:15] [Diketahui Oleh | image | Nama C | 22 Nov 2026] [Disetujui Oleh | ( Direktur / COO )]
+[Dibuat Oleh | image | Nama | 23 Nov 2026 10:15] [Diketahui Oleh | image | Nama C | 22 Nov 2026] [Disetujui Oleh | ( Direktur / CSCO )]
 Tandatangani @secondary | Batalkan tanda tangan @muted
 ```
 
@@ -62,7 +62,7 @@ Tandatangani @secondary | Batalkan tanda tangan @muted
 | "Dibuat Oleh" box, unsigned | `status = UNSIGNED`: text "Belum ditandatangani" | read → `GET <unit>/sign-off` | read key | AC18 |
 | "Dibuat Oleh" box, stale | `status = STALE`: text "Belum ditandatangani — isi berubah setelah ditandatangani", no name, no image | read → `GET <unit>/sign-off` | read key | AC14, AC15, AC30 |
 | "Diketahui Oleh" box | the approver sign-off of the unit (`approver_sign_off`: name, image, time, BR15, BR26); without it only the caption "( Head Dept / Manager )". `approvers[]` is audit data only | read → `GET <unit>/sign-off` | read key | AC24, AC33 |
-| "Disetujui Oleh" box | the fixed text "( Direktur / COO )", no name, no image (wet signature) | – | read key | AC33 |
+| "Disetujui Oleh" box | the fixed text "( Direktur / CSCO )", no name, no image (wet signature) | – | read key | AC33 |
 | Tandatangani (outline button) | shown when `status` is `UNSIGNED` or `STALE` | → Sign dialog | sign key of the unit | AC1, AC31 |
 | Batalkan tanda tangan (ghost button) | shown when `status` is `VALID` or `STALE` | → Revoke dialog | sign key of the unit | AC11 |
 
@@ -151,7 +151,7 @@ No sign action.
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | "Dibuat Oleh" box | `sign_off` of the main RM group (BR20): VALID → `signer_name`, `signature_url`, `signed_at`; else "Belum ditandatangani" | `GET /api/app/purchase/po/candidates/{fragrance,general/local,general/import}/approvers?month&year` | `purchase:po:<category>:read` | AC36, AC37 |
-| "Diketahui Oleh", "Disetujui Oleh" boxes | `approver_sign_off` of the main RM group (BR15); "( Direktur / COO )" | `GET /api/app/purchase/po/candidates/{fragrance,general/local,general/import}/approvers?month&year` | `purchase:po:<category>:read` | AC19, AC20, AC23, AC24 |
+| "Diketahui Oleh", "Disetujui Oleh" boxes | `approver_sign_off` of the main RM group (BR15); "( Direktur / CSCO )" | `GET /api/app/purchase/po/candidates/{fragrance,general/local,general/import}/approvers?month&year` | `purchase:po:<category>:read` | AC19, AC20, AC23, AC24 |
 | Cetak / PDF, Cetak terpilih (existing) | the rows plus the approver boxes of the whole list | fresh `GET …/approvers` | `purchase:po:<category>:read` | AC24, AC25 |
 
 ### Print
@@ -160,7 +160,7 @@ All four prints and the screen panel show three boxes in one row (DS-P01): "Dibu
 "Diketahui Oleh", "Disetujui Oleh". "Dibuat Oleh" holds the sign-off in the Recommendation
 prints, and the sign-off of the main RM group in the candidates print (BR20). "Diketahui Oleh" holds the
 approver sign-off of the unit (BR15, BR26); without it the box shows no name, only the role caption
-"( Head Dept / Manager )". "Disetujui Oleh" holds the fixed text "( Direktur / COO )" and no
+"( Head Dept / Manager )". "Disetujui Oleh" holds the fixed text "( Direktur / CSCO )" and no
 signer: a wet signature for now (user, QA round 2, 2026-11-24). "Dibuat Oleh" and a filled
 "Diketahui Oleh" show the image (when present, height 48 px, grayscale not forced), the name,
 and the date; "Disetujui Oleh" shows only its fixed text. The prints fetch the
@@ -205,7 +205,7 @@ The roles are the default holders of each key; a role with several keys gets the
 - A stage pill above the boxes: "Draf" (DRAFT), "Diajukan" (DIAJUKAN), "Dirilis" (DIRILIS).
 - "Dibuat Oleh": maker sign-off as before. "Tandatangani" for the maker key when DRAFT; "Batalkan tanda tangan" when DIAJUKAN; hidden when DIRILIS (the maker revoke is refused, BR23).
 - "Diketahui Oleh": approver sign-off (name, image, time) or the caption "( Head Dept / Manager )". For a user with the mapped candidate-approve key: "Tandatangani" when DIAJUKAN and `all_approved`; when DIAJUKAN and not all approved, the button is disabled with the hint "Semua WO harus disetujui dulu"; "Batalkan tanda tangan" when DIRILIS. The approver sign dialog is the same confirmation dialog as the maker sign ("Tandatangani Rekomendasi <unit>? sebagai Diketahui").
-- "Disetujui Oleh": "( Direktur / COO )" as before.
+- "Disetujui Oleh": "( Direktur / CSCO )" as before.
 - WO dialog and WO actions on the RM Recommendation, Prodev, and Discontinue screens: when the unit is DIAJUKAN or DIRILIS, the save, reset, and discard actions are disabled with the hint "Rekomendasi sudah diajukan. Batalkan tanda tangan dulu." (the server 409 is the authority).
 
 ### Kandidat WO (Purchase)
@@ -213,7 +213,7 @@ The roles are the default holders of each key; a role with several keys gets the
 - Above the table: "Status unit" region (one row per unit of the month that has WOs in this category: main group, Kertas Tester, Prodev Projections, Discontinue). A DIAJUKAN or DIRILIS row: label, stage pill, "x dari y WO disetujui", and for an approver the actions "Tandatangani" (Diketahui) or "Batalkan tanda tangan" as in the panel rules. A DRAFT row: label, stage pill, "y WO", and the text "<unit> belum diajukan pembuat"; no approval count and no action (BR24).
 - A DRAFT unit row shows "<unit> belum diajukan pembuat"; its WOs are not in the table (BR24).
 - "Tambah ke PO" and the supplier compare draft action are enabled only for WOs of DIRILIS or legacy units; otherwise disabled with "Menunggu rilis (TTD approver)" (the server 422 is the authority). The check is per Work Order, from the bucket field `work_order_released` (api.md), never per category.
-- The signature panel (three boxes) shows the main group: "Dibuat Oleh" maker sign-off (BR20), "Diketahui Oleh" approver sign-off of the main group (BR15), "Disetujui Oleh" ( Direktur / COO ).
+- The signature panel (three boxes) shows the main group: "Dibuat Oleh" maker sign-off (BR20), "Diketahui Oleh" approver sign-off of the main group (BR15), "Disetujui Oleh" ( Direktur / CSCO ).
 
 Messages: approver sign success → toast "Rekomendasi diketahui"; approver revoke → toast "Tanda tangan approver dibatalkan"; 422 not all approved → toast "Semua WO harus disetujui dulu"; 409 has PO → toast "Sudah ada PO untuk WO unit ini"; 409 locked → toast "Rekomendasi sudah diajukan. Batalkan tanda tangan dulu."; 422 not released → toast "WO belum dirilis ke Purchase".
 

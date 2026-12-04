@@ -10,7 +10,7 @@ export const APPROVER_TITLE = "Disetujui Oleh";
 export const ACKNOWLEDGER_TITLE = "Diketahui Oleh";
 // The role captions of the old blank form.
 export const ACKNOWLEDGER_CAPTION = "( Head Dept / Manager )";
-export const DIRECTOR_CAPTION = "( Direktur / COO )";
+export const DIRECTOR_CAPTION = "( Direktur / CSCO )";
 export const UNSIGNED_NOTE = "Belum ditandatangani";
 export const STALE_NOTE = "Belum ditandatangani — isi berubah setelah ditandatangani";
 
@@ -102,7 +102,7 @@ export const directorBox = (): PrintSignatureBox => ({ title: APPROVER_TITLE, na
 
 /**
  * The box list of every print of the WO signature feature: exactly three boxes in one row. "Dibuat Oleh" is the maker,
- * "Diketahui Oleh" is the approver sign-off of the unit, "Disetujui Oleh" is the fixed text "( Direktur / COO )".
+ * "Diketahui Oleh" is the approver sign-off of the unit, "Disetujui Oleh" is the fixed text "( Direktur / CSCO )".
  */
 export const printSignatureBoxes = (maker: PrintSignatureBox, approverSignOff: ApproverSignOffDTO | null): PrintSignatureBox[] => [
     maker,

@@ -121,7 +121,7 @@ Out of scope:
 | BR7 | Revoke ends the active sign-off of a unit, valid or stale. It needs the key of BR3. A revoke of a unit without an active sign-off returns 404. | user 2026-11-23 | service | implemented |
 | BR8 | A sign on a unit with no Work Order returns 422 "Belum ada Work Order untuk ditandatangani". | user 2026-11-23 | service | implemented |
 | BR9 | A maker sign-off stores a fingerprint of the unit content: the Work Orders of the unit (id, RM, quantity) and, for a Prodev unit, the Prodev corrections of their RMs (quantity and reason). RM recommendation corrections are approver proposals and are not in the fingerprint. Each read computes the fingerprint again. When the two differ, the sign-off is stale: the screen and the print show "Belum ditandatangani — isi berubah setelah ditandatangani" and no signature. A WO approval and a PO allocation do not change the fingerprint. A planning group change of an RM (for example a new preferred supplier) changes the content of both groups. | user 2026-11-23; changed 2026-11-24 (corrections are proposals, BR29) | service (read and sign) | implemented |
-| BR10 | The Recommendation screen and print of each unit show, at the bottom, three boxes in this order: "Dibuat Oleh" (the sign-off: name, signature image when stored, sign-off time), "Diketahui Oleh" (the WO approver of the unit, BR15), and "Disetujui Oleh" with the text "( Direktur / COO )" and no signer (a wet signature for now). An unsigned or stale unit shows "Belum ditandatangani" in the "Dibuat Oleh" box. Screens: RM Recommendation per group, Prodev Recommendation, Discontinue. | user 2026-11-24 (QA round 2) | API data + UI | implemented |
+| BR10 | The Recommendation screen and print of each unit show, at the bottom, three boxes in this order: "Dibuat Oleh" (the sign-off: name, signature image when stored, sign-off time), "Diketahui Oleh" (the WO approver of the unit, BR15), and "Disetujui Oleh" with the text "( Direktur / CSCO )" and no signer (a wet signature for now). An unsigned or stale unit shows "Belum ditandatangani" in the "Dibuat Oleh" box. Screens: RM Recommendation per group, Prodev Recommendation, Discontinue. | user 2026-11-24 (QA round 2) | API data + UI | implemented |
 | BR11 | A WO approval stores the id of the approver's active `UserSignature` row at that time, on the single and the bulk path. An approver without an active signature can approve; the row stores no signature id. | user 2026-11-23 | service | implemented |
 | BR12 | A WO approval needs the unit in stage DIAJUKAN (BR21, BR25). | user 2026-11-24 (replaces "never waits for a sign-off") | service | implemented |
 | BR13 | A WO back in DRAFT has no approval signature, the same as `approved_by` today. | `forecast/rm/rm-forecast.service.ts:258` | service | implemented |
@@ -169,8 +169,8 @@ Out of scope:
 | AC21 | BR12 | Given FFO November 2026 unsigned, when C approves an FFO WO of November 2026, then the approval succeeds | Candidates | service test (existing behavior) |
 | AC22 | BR13 | Given a WO approved by C with S3, when a planner changes its quantity and it returns to DRAFT, then it has no approval signature | - | service test |
 | AC23 | BR14 | Given a WO approved by C before the migration, when a reader opens the candidates screen, then C's box shows the name and approval time without an image | Candidates | QA black box |
-| AC24 | BR15 | Given 4 APPROVED WOs in local November 2026 (C approved 3, D approved 1, D last), when a reader opens or prints the list, then one "Diketahui Oleh" box shows D, and "Disetujui Oleh" shows "( Direktur / COO )" | Candidates local | service test + UI test + QA black box |
-| AC25 | BR15 | Given only DRAFT WOs in the list, when a reader prints it, then the "Diketahui Oleh" box has no name and "Disetujui Oleh" shows "( Direktur / COO )" | Candidates | UI test |
+| AC24 | BR15 | Given 4 APPROVED WOs in local November 2026 (C approved 3, D approved 1, D last), when a reader opens or prints the list, then one "Diketahui Oleh" box shows D, and "Disetujui Oleh" shows "( Direktur / CSCO )" | Candidates local | service test + UI test + QA black box |
+| AC25 | BR15 | Given only DRAFT WOs in the list, when a reader prints it, then the "Diketahui Oleh" box has no name and "Disetujui Oleh" shows "( Direktur / CSCO )" | Candidates | UI test |
 | AC26 | BR16 | Given A acts as planner E, when A signs a unit, then 403 and no sign-off | - | route test |
 | AC27 | BR16 | Given A acts as approver E, when A approves a WO, then 403 and the WO stays DRAFT (behavior today) | - | route test (existing) |
 | AC28 | BR17 | Given FFO November 2026 signed with S1, when a reader prints it, then the print shows S1 in the "Dibuat Oleh" box | RM Recommendation print | UI test + QA black box |
@@ -195,7 +195,7 @@ Out of scope:
 | AC50 | BR24 | Given FFO December 2026 DRAFT with a WO approved before the release by D (legacy) and a new DRAFT WO, when Purchase opens the fragrance candidates of December 2026, then the legacy WO is listed and D is in `approvers[]`; the DRAFT WO and any approver of a non-legacy WO of that unit are not in the response | Candidates fragrance | route test |
 | AC31 | BR6 | Given FFO November 2026 with a stale sign-off of A, when B signs with the current fingerprint, then A's row ends and B's sign-off is valid | RM Recommendation FFO | service test |
 | AC32 | BR19 | Given B loaded FFO November 2026 with fingerprint F1, and a planner then changes a WO (F2), when B signs with F1, then 409 and no sign-off is stored | - | service test |
-| AC33 | BR10, BR15 | Given FFO November 2026 signed by A as maker and by C as approver (DIRILIS), when a reader opens or prints the RM Recommendation FFO, then the boxes are "Dibuat Oleh" A, "Diketahui Oleh" C (approver sign-off), "Disetujui Oleh" "( Direktur / COO )" | RM Recommendation FFO | UI test + QA black box |
+| AC33 | BR10, BR15 | Given FFO November 2026 signed by A as maker and by C as approver (DIRILIS), when a reader opens or prints the RM Recommendation FFO, then the boxes are "Dibuat Oleh" A, "Diketahui Oleh" C (approver sign-off), "Disetujui Oleh" "( Direktur / CSCO )" | RM Recommendation FFO | UI test + QA black box |
 | AC34 | BR17 | Given Projection P1 December 2026 signed by the Prodev manager, and Discontinue December 2026 signed by A, when a reader prints each screen, then each print shows the table and its "Dibuat Oleh" and "Disetujui Oleh" boxes | Prodev Recommendation, Discontinue | UI test + QA black box |
 
 QA scope: report needed: black box AC1–AC50, white box BR1–BR30.
@@ -306,6 +306,10 @@ QA scope: report needed: black box AC1–AC50, white box BR1–BR30.
 - ASSUMPTION A7: a recommendation correction is refused when the unit is DRAFT or DIRILIS.
 - ASSUMPTION A8: a maker sign-off that turns stale (a planning group change) puts the unit back to DRAFT: hidden from the approver and Purchase until the maker signs again.
 - Q: "Dibuat Oleh" on the candidates screen and print? → A: the sign-off of the main RM group of the category (local → FP Local, import → FP Import, fragrance → FFO); unsigned or stale → "Belum ditandatangani". BR20, AC36, AC37 added. (user)
+
+### Session 2026-12-04 (caption change, user)
+
+- Q: Which role does the "Disetujui Oleh" caption name? → A: the CSCO, not the COO. The caption is now "( Direktur / CSCO )" on every signature area, and the PO print column is "Sign of CSCO". BR10, AC24, AC25, AC33 updated. (user)
 
 ## Ready
 

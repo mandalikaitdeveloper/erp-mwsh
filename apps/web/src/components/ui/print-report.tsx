@@ -118,7 +118,7 @@ export function PrintReport({
                         </p>
                         <div className="border-t border-slate-900 mx-auto w-48 mb-1" />
                         <p className="text-[9px] text-slate-500 font-bold uppercase italic">
-                            ( Direktur / COO )
+                            ( Direktur / CSCO )
                         </p>
                     </div>
                 </div>

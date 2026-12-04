@@ -251,7 +251,7 @@ describe("PurchaseOrderCandidatesCard", () => {
             expect(within(section).getByText("Nama P")).toBeTruthy();
             expect(within(section).getByRole("img", { name: "Tanda tangan Nama P" }).getAttribute("src")).toBe("https://files.example.com/p.png");
             expect(within(section).getByText("Nama C")).toBeTruthy();
-            expect(within(section).getByText("( Direktur / COO )")).toBeTruthy();
+            expect(within(section).getByText("( Direktur / CSCO )")).toBeTruthy();
             expect(within(section).queryByRole("button")).toBeNull();
             expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/general/local/approvers", { searchParams: { month: 8, year: 2026 } });
         });
@@ -264,7 +264,7 @@ describe("PurchaseOrderCandidatesCard", () => {
 
             const section = await screen.findByRole("region", { name: "Dibuat, diketahui, dan disetujui oleh" });
             expect(within(section).getByText("( Head Dept / Manager )")).toBeTruthy();
-            expect(within(section).getByText("( Direktur / COO )")).toBeTruthy();
+            expect(within(section).getByText("( Direktur / CSCO )")).toBeTruthy();
             expect(within(section).queryByText(/Nama/)).toBeNull();
             // AC37: an unsigned main group
             expect(within(section).getByText("Belum ditandatangani")).toBeTruthy();

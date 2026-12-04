@@ -1,0 +1,51 @@
+# Plan: signature caption COO → CSCO
+
+Date: 2026-12-04 · Branch: `feature/signature-csco-caption` (flow §2.0) · Tier: Fast · Job: feature
+Modules: [forecast/wo-signature](../modules/forecast/wo-signature/README.md)
+
+## Brief
+
+- Goal: the "Disetujui Oleh" caption on print and screen signature areas shows "Direktur / COO". The correct role is CSCO.
+- Expected result: every signature area shows "( Direktur / CSCO )" (Recommendation print and the other pages with the same block).
+- Non-goals: no backend, contract, or permission change. No layout change.
+
+## Design
+
+Replace the text "Direktur / COO" with "Direktur / CSCO" in each place it is written:
+- `apps/web/src/lib/utils/print-signature.ts` → `DIRECTOR_CAPTION` (Recommendation, discontinue, RM planning, and other users of the constant).
+- `apps/web/src/lib/utils/print-report.ts`, `apps/web/src/components/ui/print-report.tsx`.
+- `apps/web/src/features/forecast/components/forecast-print.ts`, `apps/web/src/features/purchase/po/candidates/candidates-print.ts`.
+- PO print column "Sign of COO" (`po-print.ts:229`): per the user's answer at the Plan stop.
+- Tests that assert the old text change with it. Module docs `forecast/wo-signature` get the same rename.
+Coverage: Clear.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | fe | FE | ui text | files of Design + `apps/web/src/test/**` | `frontend-dev-flow` | update tests to "CSCO" first (red), then source; `bun run --cwd apps/web test:logic` and `test:ui` green | – |
+| T2 | docs | SA | docs | `docs/modules/forecast/wo-signature/{README,flow,ui}.md` | `module-documentation` | `grep -rn "Direktur / COO" apps docs/modules` is empty | T1 |
+
+## Execution Context
+
+- Plan approved: PENDING
+- Execution mode: 1 (after the Plan stop; flow §5)
+- Transport: inline. When the Main executor is not this session, hand the plan mini to that
+  executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
+- Main executor: claude:opus-5.5
+- Code reviewer: none (text-only change)
+- Review cap: 1
+- Finish: stop before push (default)
+- Team mode: team
+- Positions: SA=mikaeladityan; ARC=mikaeladityan; BE=n/a; FE=mikaeladityan; QA=mikaeladityan
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+
+## Record
+
+QA report: n/a — text-only change.
+
+Lessons: none — no incident.
