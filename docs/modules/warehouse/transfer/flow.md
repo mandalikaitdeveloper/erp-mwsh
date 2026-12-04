@@ -284,11 +284,11 @@ A type change of a Warehouse therefore ignores open `ITEM` documents.
 
 Status: implemented (docs/plans/2026-12-04-item-stock-s7c1.md).
 
-## S7c2: freeze and shortage hold on item transfers (planned)
+## S7c2: freeze and shortage hold on item transfers (implemented)
 
-Plan: [2026-12-04-item-stock-s7c2](../../../plans/2026-12-04-item-stock-s7c2.md) (approved 2026-12-04, start bundle, mode 1).
+Plan: [2026-12-04-item-stock-s7c2](../../../plans/2026-12-04-item-stock-s7c2.md) (approved 2026-12-04, start bundle, mode 1; implemented on `feature/item-stock-s7c2`, tracks merged at `b11b5be3f`).
 
-Every item in this section has the status `planned`. The rules are BR57 and BR61. The endpoints, the read fields, and the error codes are in [api.md](api.md#s7c2-freeze-and-shortage-hold-on-item-transfers-planned). The item ledger freeze guard is in [item-stock flow](../item-stock/flow.md). The numbers in "ARC decision" refer to the ARC decisions in api.md.
+Every item in this section has the status `implemented`. The rules are BR57 and BR61. The endpoints, the read fields, and the error codes are in [api.md](api.md#s7c2-freeze-and-shortage-hold-on-item-transfers-implemented). The item ledger freeze guard is in [item-stock flow](../item-stock/flow.md). The numbers in "ARC decision" refer to the ARC decisions in api.md.
 
 ### Side rule (freeze)
 

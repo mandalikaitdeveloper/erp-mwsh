@@ -689,9 +689,9 @@ Role × action. Each role lists the keys it holds; Warehouse scope applies as in
 | Step Barang | Before "Jenis barang" and the source: "Pilih jenis barang dan gudang asal dulu". No item with Tersedia above 0: "Tidak ada stok Good tersedia di gudang ini" | skeleton rows | load error Alert with "Muat ulang" |
 | Dialog "Kurangi reservasi" | – | "Simpan" busy, inputs disabled | the server error maps to its field or the form Alert; the dialog stays open |
 
-## S7c2 delta: opname on items, freeze, shortage hold (planned)
+## S7c2 delta: opname on items, freeze, shortage hold (implemented)
 
-Plan: [2026-12-04-item-stock-s7c2](../../../plans/2026-12-04-item-stock-s7c2.md) (approved 2026-12-04, start bundle, mode 1).
+Plan: [2026-12-04-item-stock-s7c2](../../../plans/2026-12-04-item-stock-s7c2.md) (approved 2026-12-04, start bundle, mode 1; implemented on `feature/item-stock-s7c2`, tracks merged at `b11b5be3f`).
 
 Written by SA on 2026-12-04 (`feature-design` step 6 part A). Requirements: README BR8, BR13, BR30, BR31, BR57–BR64; AC9, AC15, AC34, AC112–AC123. Design answers: README → Clarifications → Session 2026-12-04 (S7c2), design Q1–Q5. Plan: [2026-12-04-item-stock-s7c2](../../../plans/2026-12-04-item-stock-s7c2.md). A screen or text that this section does not name keeps its current design: [stock opname ui.md](../stock-opname/ui.md), [transfer ui.md](../transfer/ui.md), and the S7c1 delta of this file. ARC fills the cells marked "ARC" (endpoint and field names) in `api.md`. Every new opname is an item opname. An old opname (before S7c2) shows the muted badge "Stok lama" and keeps its actions (A30).
 
@@ -948,3 +948,13 @@ Row "Batalkan": the approver cell applies to "Sedang dihitung", "Selesai dihitun
 | Section "Riwayat koreksi" | hidden until the first correction | skeleton rows | load error Alert with "Muat ulang" |
 | Dialog "Tambah barang" | combobox empty text: "Semua barang aktif sudah ada di opname" | combobox text: "Memuat barang..." | 409 message in the dialog Alert; the dialog stays open |
 | Transfer detail, frozen | – | – | the freeze Alert stays visible; frozen steps stay hidden |
+
+### As built and known deviations (records, 2026-12-04)
+
+- Loading: "Riwayat koreksi" is paged, 25 per page, `staleTime` 30 s. The "Tambah barang" item options use `staleTime` 10 s and a debounced search. The item table keeps infinite + virtual, 100 per page.
+- Known deviation 1 (CODE review fe r1, S2-F5, rejected): the type column "Jenis" shows when the Warehouse holds more than one type, or when the loaded rows hold FG and RM. A mixed Warehouse whose opname has FG lines only still shows the column. The contract has no opname-wide type field (orchestrator answer of T18).
+- Known deviation 2 (S3-F6, rejected): in a returned round, "Terapkan" and the "Simpan hitungan" bar always ask "Alasan koreksi". A returned round follows "Selesai hitung", which needs every line counted, so every change there is a correction (BR59; orchestrator answer of T19).
+- The add item combobox shows its own Indonesian empty and error texts ("Semua barang aktif sudah ada di opname", "Barang tidak ditemukan", "Gagal memuat daftar barang. Coba lagi."), because `SelectForm` has a fixed English empty text.
+- "Tutup" on an uncertain correction leaves the correction mode and keeps the drafts, the reason, and the attempt; re-entry offers "Kirim Ulang" with the same key. A status change out of COUNTED or WAITING_APPROVAL clears them.
+- Steps with reason `WAREHOUSE_FROZEN` or `BOOKING_SHORTAGE` are hidden, and so are the section buttons that post at a frozen side ("Ubah", "Ubah Persiapan", "Setujui" of a receipt, "Konfirmasi Kembali").
+

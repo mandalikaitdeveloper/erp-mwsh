@@ -154,11 +154,11 @@ changes nothing (ledger rule). The PJ or the approver then cancels and plans a r
 Rollout note: before the deploy that removes the import queues, the stock import queues must be
 empty. A job left in `FG_STOCK_IMPORT` or `RM_STOCK_IMPORT` finds no worker.
 
-## S7c2: item opname flow (planned)
+## S7c2: item opname flow (implemented)
 
-Plan: [2026-12-04-item-stock-s7c2](../../../plans/2026-12-04-item-stock-s7c2.md) (approved 2026-12-04, start bundle, mode 1).
+Plan: [2026-12-04-item-stock-s7c2](../../../plans/2026-12-04-item-stock-s7c2.md) (approved 2026-12-04, start bundle, mode 1; implemented on `feature/item-stock-s7c2`, tracks merged at `b11b5be3f`).
 
-Status of every item in this section: planned. The opname status graph is the same for both domains. The guards and the side effects differ by `stock_domain`. The API routes are in [api.md](api.md#s7c2-item-opname-delta-planned).
+Status of every item in this section: implemented. The opname status graph is the same for both domains. The guards and the side effects differ by `stock_domain`. The API routes are in [api.md](api.md#s7c2-item-opname-delta-implemented).
 
 ### Branch rule by `stock_domain`
 
@@ -272,6 +272,8 @@ The item ledger has no freeze check today. The check is new in S7c2.
 3. Item rows, then balance rows, in sorted order.
 
 Add item and corrections take the first lock only, plus the item row for an add. Neither writes a balance.
+
+As built (be r1 review fix `119776ba7`): a correction, and a returned-round count save with a key, take a transaction advisory lock on the idempotency key right after the opname row lock (`lockCorrectionKey`). It serializes one key across opnames, so a replay with another payload answers 409 `IDEMPOTENCY_CONFLICT` (S11).
 
 ### Guards around ITEM opnames
 

@@ -408,17 +408,17 @@ Status: implemented (docs/plans/2026-12-04-item-stock-s7c1.md).
 - `has_stock` also reads `stock_transfer_items.item_id`. So a permanent delete and the retention batch skip an item with transfer history. They do not fail on the Restrict foreign key.
 - Transfer history counts as stock history (BR19, BR31).
 
-## S7c2: opname link on movements and freeze data (planned)
+## S7c2: opname link on movements and freeze data (implemented)
 
-Plan: [2026-12-04-item-stock-s7c2](../../../plans/2026-12-04-item-stock-s7c2.md) (approved 2026-12-04, start bundle, mode 1).
+Plan: [2026-12-04-item-stock-s7c2](../../../plans/2026-12-04-item-stock-s7c2.md) (approved 2026-12-04, start bundle, mode 1; implemented on `feature/item-stock-s7c2`, tracks merged at `b11b5be3f`).
 
-Status: planned. The plan is not written yet. This section gives the item-stock data parts of S7c2. It covers the link from a movement to an opname, the quantity rule after an opname post, and the delete strategy. The opname tables (`stock_opnames` domain columns and `stock_opname_items`) are in the stock-opname `data.md`. The migration keeps every existing row.
+Status: implemented. The plan is not written yet. This section gives the item-stock data parts of S7c2. It covers the link from a movement to an opname, the quantity rule after an opname post, and the delete strategy. The opname tables (`stock_opnames` domain columns and `stock_opname_items`) are in the stock-opname `data.md`. The migration keeps every existing row.
 
 ### Movement link to a stock opname
 
 | Model and field | Type and default | Constraints | Status |
 |---|---|---|---|
-| `ItemStockMovement.stock_opname_id` | `String? @db.Uuid`, default null | foreign key to `stock_opnames(id)`, `ON DELETE RESTRICT`, `ON UPDATE RESTRICT`; index `@@index([stock_opname_id])` (the pattern of `stock_transfer_id`) | planned (S7c2) |
+| `ItemStockMovement.stock_opname_id` | `String? @db.Uuid`, default null | foreign key to `stock_opnames(id)`, `ON DELETE RESTRICT`, `ON UPDATE RESTRICT`; index `@@index([stock_opname_id])` (the pattern of `stock_transfer_id`) | implemented (S7c2) |
 
 Only the opname post sets this column. It sets the column on every movement of the post (`flow.md` → S7c2 Entries). Adjust, reject, import, and transfer movements leave it null.
 
@@ -437,7 +437,7 @@ The foreign key targets only `stock_opnames(id)`. The movement row has no `stock
 |---|---|---|---|
 | `qty` | `>= 0` per balance key (existing CHECK) | `data.md` → S7a | implemented |
 | `reserved_qty` | `>= 0`, and `= 0` for every condition but GOOD (existing CHECKs) | `data.md` → S7c1 | implemented |
-| Shortage, `reserved_qty > qty` | allowed for GOOD only, and only after an opname post | ADR 0025 D7 | planned (S7c2) |
+| Shortage, `reserved_qty > qty` | allowed for GOOD only, and only after an opname post | ADR 0025 D7 | implemented (S7c2) |
 
 - The table has no CHECK between `qty` and `reserved_qty`. ADR 0025 D1 and the S7c1 CHECK note say so. The rule is a ledger rule, not a database rule.
 - A shortage can grow only in two ways: `qty` falls, or `reserved_qty` rises. The ledger refuses both for every entry except the opname post (`flow.md` → S7c1 Entries, rule 2). So the opname post is the only source of a shortage.

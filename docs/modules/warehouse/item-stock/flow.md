@@ -564,11 +564,11 @@ The ITEM transfer steps then take the locks of levels 2 to 4 in this order: Ware
 
 A reservation-only write has no movement and no ledger idempotency key. It runs in the same transaction as its transfer event. The event holds the idempotency record and the stored response (`transfer/flow.md` → Idempotency). A replay returns that response before any ledger call, so it never reserves or releases twice (S11, AB28). Status: implemented (docs/plans/2026-12-04-item-stock-s7c1.md).
 
-## S7c2: freeze, opname posting, and guards (planned)
+## S7c2: freeze, opname posting, and guards (implemented)
 
-Plan: [2026-12-04-item-stock-s7c2](../../../plans/2026-12-04-item-stock-s7c2.md) (approved 2026-12-04, start bundle, mode 1).
+Plan: [2026-12-04-item-stock-s7c2](../../../plans/2026-12-04-item-stock-s7c2.md) (approved 2026-12-04, start bundle, mode 1; implemented on `feature/item-stock-s7c2`, tracks merged at `b11b5be3f`).
 
-Status: planned. The plan is not written yet. This section extends "Item ledger" and "Lock order" for the freeze and the opname post. It also gives the import worker change and the guards. The rules of "S7c1: item ledger reservations" stay as written, except where this section names a change.
+Status: implemented. The plan is not written yet. This section extends "Item ledger" and "Lock order" for the freeze and the opname post. It also gives the import worker change and the guards. The rules of "S7c1: item ledger reservations" stay as written, except where this section names a change.
 
 ### Entries (S7c2)
 
