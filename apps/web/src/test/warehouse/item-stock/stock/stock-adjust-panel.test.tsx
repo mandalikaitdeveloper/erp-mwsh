@@ -679,3 +679,5 @@ it("shows selected GOOD availability only for OUT", () => {
     choose("mode", "IN");
     expect(screen.queryByText("Tersedia: 1,5")).toBeNull();
 });
+
+it("keeps adjustment open and shows the frozen warehouse message", async () => { const message = "Gudang sedang stock opname SO-001."; hooks.adjust.mockRejectedValueOnce(new ApiClientError(409, message, { code: "STOCK_WAREHOUSE_FROZEN" })); renderPanel(FG, "fg"); choose("location_slug", SBY.name); fill("2"); save(); expect(await screen.findByText(message)).toBeTruthy(); expect(screen.getByRole("dialog")).toBeTruthy(); });

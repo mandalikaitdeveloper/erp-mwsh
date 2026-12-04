@@ -19,7 +19,7 @@ import { SelectForm, type Option } from "@/components/ui/form/select";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
-import { cn, formatQuantity } from "@/lib/utils";
+import { formatQuantity } from "@/lib/utils";
 import { errorAtom } from "@/shared/store";
 import { useWarehouse } from "@/features/warehouse/use.warehouse";
 import {
@@ -28,7 +28,7 @@ import {
     type ResponseStockOpnameDTO,
 } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 import { useFormStockOpname, useStockOpnamePjOptions } from "../../use.stock-opname";
-import { buildStockPeriodChoices, toUpdateStockOpnameRequest } from "../../stock-opname.schema";
+import { toUpdateStockOpnameRequest } from "../../stock-opname.schema";
 
 interface Props {
     open: boolean;
@@ -62,7 +62,6 @@ export function StockOpnamePlanDialog({ open, onOpenChange, opname = null, fixed
     );
 
     const initialDate = opname?.scheduled_on ?? todayYmd();
-    const initialPeriod = opname?.stock_period ?? initialDate.slice(0, 7);
 
     const presetWarehouseSlug = opname?.warehouse.slug ?? fixedWarehouse?.slug ?? "";
 
@@ -71,7 +70,6 @@ export function StockOpnamePlanDialog({ open, onOpenChange, opname = null, fixed
         defaultValues: {
             warehouse_slug: presetWarehouseSlug,
             scheduled_on: initialDate,
-            stock_period: initialPeriod,
             pj_account_id: opname?.pj.id ?? "",
             idempotency_key: idempotencyKey,
         },
@@ -85,7 +83,6 @@ export function StockOpnamePlanDialog({ open, onOpenChange, opname = null, fixed
         form.reset({
             warehouse_slug: presetWarehouseSlug,
             scheduled_on: date,
-            stock_period: opname?.stock_period ?? date.slice(0, 7),
             pj_account_id: opname?.pj.id ?? "",
             idempotency_key: form.getValues("idempotency_key"),
         });
@@ -97,8 +94,6 @@ export function StockOpnamePlanDialog({ open, onOpenChange, opname = null, fixed
     }, [open, idempotencyKey, form]);
 
     const selectedWarehouseSlug = useWatch({ control: form.control, name: "warehouse_slug" });
-    const selectedScheduledOn = useWatch({ control: form.control, name: "scheduled_on" });
-    const selectedStockPeriod = useWatch({ control: form.control, name: "stock_period" });
 
     const pjOptionsQuery = useStockOpnamePjOptions(
         open ? selectedWarehouseSlug : "",
@@ -137,11 +132,6 @@ export function StockOpnamePlanDialog({ open, onOpenChange, opname = null, fixed
         return list;
     }, [pjOptionsQuery.data, opname]);
 
-    const periodChoices = useMemo(
-        () => buildStockPeriodChoices(selectedScheduledOn || todayYmd()),
-        [selectedScheduledOn],
-    );
-
     const selectedWarehouse = standardWarehouses.find((w) => w.slug === selectedWarehouseSlug);
     const tolerancePct = isEdit ? opname.tolerance_pct : selectedWarehouse?.opname_tolerance_pct;
 
@@ -160,7 +150,6 @@ export function StockOpnamePlanDialog({ open, onOpenChange, opname = null, fixed
                 const created = await create.mutateAsync({
                     warehouse_slug: values.warehouse_slug,
                     scheduled_on: values.scheduled_on,
-                    stock_period: values.stock_period,
                     pj_account_id: values.pj_account_id,
                     idempotency_key: idempotencyKey,
                 });
@@ -201,7 +190,7 @@ export function StockOpnamePlanDialog({ open, onOpenChange, opname = null, fixed
                             {isEdit ? "Edit plan stock opname" : "Buat plan stock opname"}
                         </DialogTitle>
                         <DialogDescription className="text-xs text-muted-foreground">
-                            Tentukan gudang, tanggal jadwal, periode stok, dan PJ SO.
+                            Tentukan gudang, tanggal jadwal dan PJ SO.
                         </DialogDescription>
                     </div>
                 </DialogHeader>
@@ -232,64 +221,7 @@ export function StockOpnamePlanDialog({ open, onOpenChange, opname = null, fixed
                         disabled={isPending}
                         required
                         error={form.formState.errors.scheduled_on}
-                        onChange={(nextDate) => {
-                            const choices = buildStockPeriodChoices(nextDate);
-                            const current = form.getValues("stock_period");
-                            if (!choices.some((c) => c.value === current)) {
-                                form.setValue("stock_period", choices[0].value, { shouldValidate: true });
-                            }
-                        }}
                     />
-
-                    <div className="flex flex-col gap-1.5">
-                        <span className="block uppercase text-[10px] font-extrabold text-muted-foreground">
-                            Periode stok <span className="text-destructive ml-1">*</span>
-                        </span>
-                        <div
-                            role="radiogroup"
-                            aria-label="Periode stok"
-                            className="grid grid-cols-1 sm:grid-cols-2 gap-2"
-                        >
-                            {periodChoices.map((choice) => {
-                                const checked = selectedStockPeriod === choice.value;
-                                return (
-                                    <Button
-                                        key={choice.value}
-                                        type="button"
-                                        role="radio"
-                                        aria-checked={checked}
-                                        variant={checked ? "default" : "outline"}
-                                        disabled={isPending}
-                                        className={cn(
-                                            "h-auto flex-col items-start py-2 px-3 text-left shadow-none",
-                                            !checked && "border-border bg-card text-foreground",
-                                        )}
-                                        onClick={() =>
-                                            form.setValue("stock_period", choice.value, {
-                                                shouldValidate: true,
-                                                shouldDirty: true,
-                                            })
-                                        }
-                                    >
-                                        <span className="text-xs font-bold">{choice.kind}</span>
-                                        <span
-                                            className={cn(
-                                                "text-[11px] capitalize",
-                                                checked ? "text-primary-foreground/85" : "text-muted-foreground",
-                                            )}
-                                        >
-                                            {choice.monthLabel}
-                                        </span>
-                                    </Button>
-                                );
-                            })}
-                        </div>
-                        {form.formState.errors.stock_period?.message && (
-                            <p role="alert" className="text-xs text-destructive">
-                                {form.formState.errors.stock_period.message}
-                            </p>
-                        )}
-                    </div>
 
                     <SelectForm
                         name="pj_account_id"

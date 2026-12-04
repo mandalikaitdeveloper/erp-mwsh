@@ -194,6 +194,25 @@ afterEach(() => {
 });
 
 describe("StockOpnameList", () => {
+    it("marks a LEGACY row with the shared pill and its month", () => {
+        const legacy = { ...ROW, stock_domain: "LEGACY" as const, stock_period: "2026-11" };
+        hookMocks.queryResult.data = [legacy];
+        hookMocks.queryResult.meta.items = [legacy];
+        renderList();
+        const badge = screen.getByText("Stok lama");
+        expect(badge.className).toContain("rounded-full");
+        expect(screen.getAllByRole("row")[1].querySelector('[data-column-id="stock_period"]')?.textContent).toBe("November 2026");
+    });
+
+    it("marks no badge on an ITEM row and shows a dash for its missing period", () => {
+        const item = { ...ROW, stock_domain: "ITEM" as const, stock_period: null };
+        hookMocks.queryResult.data = [item];
+        hookMocks.queryResult.meta.items = [item];
+        renderList();
+        expect(screen.queryByText("Stok lama")).toBeNull();
+        expect(screen.getAllByRole("row")[1].querySelector('[data-column-id="stock_period"]')?.textContent).toBe("–");
+    });
+
     it("renders document number link, status pill, and writes search filter to URL state", () => {
         renderList();
         const link = screen.getByRole("link", { name: "SO-202611-00001" });

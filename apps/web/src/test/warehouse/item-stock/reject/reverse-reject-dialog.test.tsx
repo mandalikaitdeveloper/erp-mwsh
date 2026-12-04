@@ -170,3 +170,5 @@ it("does not repeat a rate toast when the dialog remounts", async () => {
     render(dialog({ ...initial, error }));
     expect(store.get(errorAtom).message).toBe("");
 });
+
+it("keeps reversal open and shows the frozen warehouse message", async () => { const { ApiClientError } = await import("@/lib/api"); const error = new ApiClientError(409, "Gudang sedang stock opname SO-001.", { code: "STOCK_WAREHOUSE_FROZEN" }); const outcome = { status: "failure", isSaving: false, resending: false, canResend: false, submit: vi.fn(), resend: vi.fn(), attempt: null, firstSendFailure: { key: "key", error }, postReplayRejection: null, acknowledge: vi.fn() }; render(<ReverseRejectDialog documentNumber="IRJ-1" version={3} outcome={mockOutcome(outcome)} onClose={vi.fn()} onCheck={vi.fn()} />); expect(await screen.findByText(error.message)).toBeTruthy(); expect(screen.getByRole("dialog")).toBeTruthy(); });

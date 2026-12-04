@@ -158,12 +158,18 @@ afterEach(() => {
 });
 
 describe("StockOpnamePlanDialog", () => {
-    it("maps 422 details onto the PJ and stock_period fields (AC3, AC4, FF06)", async () => {
+    it("does not show a stock period in create or edit", () => {
+        const { unmount } = renderDialog(null, true);
+        expect(screen.queryByText("Periode stok")).toBeNull();
+        unmount();
+        renderDialog(EXISTING_OPNAME);
+        expect(screen.queryByText("Periode stok")).toBeNull();
+    });
+    it("maps 422 details onto the PJ field (FF06)", async () => {
         updateMock.mockRejectedValueOnce(
             new ApiClientError(422, "Validasi gagal", {
                 details: [
                     { path: "pj_account_id", message: "Akun tidak memiliki izin hitung untuk gudang ini" },
-                    { path: "stock_period", message: "Periode stok harus bulan jadwal atau bulan berikutnya" },
                 ],
             }),
         );
@@ -173,7 +179,6 @@ describe("StockOpnamePlanDialog", () => {
 
         await waitFor(() => {
             expect(screen.getByText("Akun tidak memiliki izin hitung untuk gudang ini")).toBeDefined();
-            expect(screen.getByText("Periode stok harus bulan jadwal atau bulan berikutnya")).toBeDefined();
         });
     });
 
@@ -249,9 +254,6 @@ describe("StockOpnamePlanDialog", () => {
         fireEvent.click(screen.getByRole("combobox", { name: /pj so/i }));
         fireEvent.click(await screen.findByText("Budi Santoso"));
 
-        // Pick next month stock period
-        fireEvent.click(screen.getByRole("radio", { name: /bulan berikutnya/i }));
-
         // First submit fails
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
         await waitFor(() => {
@@ -261,13 +263,13 @@ describe("StockOpnamePlanDialog", () => {
         expect(createMock).toHaveBeenNthCalledWith(1, {
             warehouse_slug: "gfg-sby",
             scheduled_on: "2026-11-28",
-            stock_period: "2026-12",
             pj_account_id: "acc-1",
             idempotency_key: "11111111-1111-4111-8111-111111111111",
         });
 
-        // Edit one field (stock_period) and resubmit
-        fireEvent.click(screen.getByRole("radio", { name: /bulan hitung/i }));
+        // Change the PJ and resubmit.
+        fireEvent.click(screen.getByRole("combobox", { name: /pj so/i }));
+        fireEvent.click(await screen.findByText("Siti Aminah"));
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
         await waitFor(() => {
@@ -279,12 +281,11 @@ describe("StockOpnamePlanDialog", () => {
         expect(createMock).toHaveBeenNthCalledWith(2, {
             warehouse_slug: "gfg-sby",
             scheduled_on: "2026-11-28",
-            stock_period: "2026-11",
-            pj_account_id: "acc-1",
+            pj_account_id: "acc-2",
             idempotency_key: "22222222-2222-4222-8222-222222222222",
         });
         expect(screen.getByRole("combobox", { name: /gudang/i }).textContent).toContain("Gudang FG SBY");
-        expect(screen.getByRole("combobox", { name: /pj so/i }).textContent).toContain("Budi Santoso");
+        expect(screen.getByRole("combobox", { name: /pj so/i }).textContent).toContain("Siti Aminah");
     });
 
     it("maps 422 STOCK_OPNAME_PJ_INVALID onto pj_account_id on plan create submit (FF06)", async () => {

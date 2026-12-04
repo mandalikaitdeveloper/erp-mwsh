@@ -10,6 +10,9 @@ vi.mock("@/features/warehouse/transfer/transfer.service", () => ({
     approveSend: vi.fn(),
 }));
 vi.mock("@/features/warehouse/stock-opname/stock-opname.service", () => ({
+    addItem: vi.fn(),
+    correctCounts: vi.fn(),
+    saveCounts: vi.fn(),
     create: vi.fn(),
     start: vi.fn(),
     updateTolerance: vi.fn(),
@@ -19,7 +22,7 @@ vi.mock("@tanstack/react-router", () => ({ useNavigate: vi.fn(), useSearch: vi.f
 import * as transferService from "@/features/warehouse/transfer/transfer.service";
 import * as stockOpnameService from "@/features/warehouse/stock-opname/stock-opname.service";
 import { useActionTransferApproveSend, useActionTransferSubmitCreated } from "@/features/warehouse/transfer/use.transfer";
-import { useActionStockOpname, useFormStockOpname, useFormStockOpnameTolerance } from "@/features/warehouse/stock-opname/use.stock-opname";
+import { useActionAddStockOpnameItem, useActionCorrectStockOpnameCounts, useActionSaveReturnedStockOpnameCounts, useActionStockOpname, useFormStockOpname, useFormStockOpnameTolerance } from "@/features/warehouse/stock-opname/use.stock-opname";
 
 const MY_TASKS_INVALIDATION = { queryKey: ["warehouse.my-tasks"], type: "all" };
 
@@ -75,7 +78,6 @@ describe("stock-opname mutations refresh the menu count (BR17, N10)", () => {
             await result.current.create.mutateAsync({
                 warehouse_slug: "gfg-sby",
                 scheduled_on: "2026-11-28",
-                stock_period: "2026-11",
                 pj_account_id: "acc-1",
             });
         });
@@ -104,6 +106,26 @@ describe("stock-opname mutations refresh the menu count (BR17, N10)", () => {
             await result.current.update.mutateAsync({ warehouseSlug: "gfg-sby", body: { opname_tolerance_pct: 5 } });
         });
 
+        expect(invalidate).toHaveBeenCalledWith(MY_TASKS_INVALIDATION);
+    });
+});
+
+describe("item stock opname commands refresh my tasks", () => {
+    it.each(["add", "correct", "returned"] as const)("invalidates after %s", async (kind) => {
+        const { wrapper, invalidate } = setup();
+        vi.mocked(stockOpnameService.addItem).mockResolvedValue({} as never);
+        vi.mocked(stockOpnameService.correctCounts).mockResolvedValue({} as never);
+        vi.mocked(stockOpnameService.saveCounts).mockResolvedValue({} as never);
+        const { result } = renderHook(() => ({
+            add: useActionAddStockOpnameItem("so-1"),
+            correct: useActionCorrectStockOpnameCounts("so-1"),
+            returned: useActionSaveReturnedStockOpnameCounts("so-1"),
+        }), { wrapper });
+        await act(async () => {
+            if (kind === "add") await result.current.add.submit({ item_id: "22222222-2222-4222-8222-222222222222", counted_qty: 2 });
+            else if (kind === "correct") await result.current.correct.submit({ items: [{ line_id: "33333333-3333-4333-8333-333333333333", counted_qty: 3 }], reason: "Koreksi" });
+            else await result.current.returned.submit({ items: [{ line_id: "33333333-3333-4333-8333-333333333333", counted_qty: 3 }], reason: "Koreksi" });
+        });
         expect(invalidate).toHaveBeenCalledWith(MY_TASKS_INVALIDATION);
     });
 });

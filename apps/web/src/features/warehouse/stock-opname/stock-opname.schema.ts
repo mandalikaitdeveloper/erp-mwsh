@@ -2,7 +2,9 @@ import { z } from "zod";
 import { format } from "date-fns";
 import { id as idLocale } from "date-fns/locale";
 import {
+    RequestAddStockOpnameItemSchema,
     RequestStockOpnameToleranceSchema,
+    type RequestAddStockOpnameItemDTO,
     type RequestCreateStockOpnameDTO,
     type RequestStockOpnameToleranceDTO,
     type RequestUpdateStockOpnameDTO,
@@ -68,20 +70,13 @@ export function toStockOpnameToleranceRequest(
 }
 
 export function toUpdateStockOpnameRequest(
-    values: Pick<RequestCreateStockOpnameDTO, "scheduled_on" | "stock_period" | "pj_account_id">,
+    values: Pick<RequestCreateStockOpnameDTO, "scheduled_on" | "pj_account_id">,
 ): RequestUpdateStockOpnameDTO {
     return {
         scheduled_on: values.scheduled_on,
-        stock_period: values.stock_period,
         pj_account_id: values.pj_account_id,
     };
 }
-
-export type StockPeriodChoice = {
-    kind: "Bulan hitung" | "Bulan berikutnya";
-    value: string;
-    monthLabel: string;
-};
 
 export function formatYearMonthLabel(yearMonth: string): string {
     const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(yearMonth);
@@ -89,23 +84,6 @@ export function formatYearMonthLabel(yearMonth: string): string {
     const year = Number(match[1]);
     const month = Number(match[2]);
     return format(new Date(year, month - 1, 1), "MMMM yyyy", { locale: idLocale });
-}
-
-export function buildStockPeriodChoices(scheduledOn: string): [StockPeriodChoice, StockPeriodChoice] {
-    const match = /^(\d{4})-(0[1-9]|1[0-2])/.exec(scheduledOn);
-    const now = new Date();
-    const year = match ? Number(match[1]) : now.getFullYear();
-    const month = match ? Number(match[2]) : now.getMonth() + 1;
-
-    const currentValue = `${year}-${String(month).padStart(2, "0")}`;
-    const nextYear = month === 12 ? year + 1 : year;
-    const nextMonth = month === 12 ? 1 : month + 1;
-    const nextValue = `${nextYear}-${String(nextMonth).padStart(2, "0")}`;
-
-    return [
-        { kind: "Bulan hitung", value: currentValue, monthLabel: formatYearMonthLabel(currentValue) },
-        { kind: "Bulan berikutnya", value: nextValue, monthLabel: formatYearMonthLabel(nextValue) },
-    ];
 }
 
 const FG_MAX_QTY = 1_000_000_000;
@@ -139,4 +117,23 @@ export function parseCountInput(raw: string, entityType: "FG" | "RM"): CountPars
         return { ok: false, message: "Jumlah RM melebihi batas maksimum" };
     }
     return { ok: true, value: parsed };
+}
+
+// Form-only extension of the shared add-item request (FF01): the count is text, and the item type is kept at select time
+// so the FG whole and RM two-decimal rules apply to the chosen item and never to a guess (S3-F3).
+export const StockOpnameAddItemFormSchema = RequestAddStockOpnameItemSchema.omit({ idempotency_key: true, item_id: true, counted_qty: true })
+    .extend({
+        item_id: z.string().min(1, "Pilih barang").pipe(RequestAddStockOpnameItemSchema.shape.item_id),
+        item_type: z.enum(["", "FG", "RM"]),
+        counted_qty: z.string().trim().min(1, "Hitungan wajib diisi"),
+    })
+    .superRefine((value, ctx) => {
+        if (value.item_type === "" || value.counted_qty === "") return;
+        const parsed = parseCountInput(value.counted_qty, value.item_type);
+        if (!parsed.ok) ctx.addIssue({ code: "custom", path: ["counted_qty"], message: parsed.message });
+    });
+export type StockOpnameAddItemFormValues = z.input<typeof StockOpnameAddItemFormSchema>;
+
+export function toAddStockOpnameItemRequest(values: StockOpnameAddItemFormValues): Omit<RequestAddStockOpnameItemDTO, "idempotency_key"> {
+    return { item_id: values.item_id, counted_qty: parseDecimalText(values.counted_qty) ?? 0 };
 }

@@ -181,6 +181,20 @@ afterEach(() => {
     cleanup();
 });
 
+describe("WarehouseOpnameSection stock period of an ITEM opname", () => {
+    it("shows a dash in the period column of an ITEM opname without a period (S4-F5)", async () => {
+        const itemRow = listRow({ slug: "so-202612-00001", document_number: "SO-202612-00001", status: "POSTED", stock_domain: "ITEM", stock_period: null, scheduled_on: "2026-12-04", posted_at: new Date("2026-12-04T08:00:00Z") });
+        stockOpnameService.list.mockReset().mockImplementation(async (params: { view?: string }) =>
+            params.view === "active" ? listResponse([]) : listResponse([itemRow, HISTORY_ROW]),
+        );
+        renderSection();
+        const itemCells = within((await screen.findByRole("link", { name: "SO-202612-00001" })).closest("tr")!).getAllByRole("cell").map((cell) => cell.textContent);
+        expect(itemCells[3]).toBe("–");
+        const legacyCells = within(screen.getByRole("link", { name: "SO-202610-00003" }).closest("tr")!).getAllByRole("cell").map((cell) => cell.textContent);
+        expect(legacyCells[3]).toBe("Oktober 2026");
+    });
+});
+
 describe("WarehouseOpnameSection (tab Stock Opname, AC29)", () => {
     it("shows the active opname first with its card Menunggu, then the history (AC29)", async () => {
         renderSection();

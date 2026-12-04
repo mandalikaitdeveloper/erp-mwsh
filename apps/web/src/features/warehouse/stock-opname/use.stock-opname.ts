@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom, useStore } from "jotai";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { useCommandOutcome } from "@/hooks/use-command-outcome";
+import { useCommandAttemptSlot, type CommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
@@ -9,6 +12,12 @@ import type { StockOpnameStatusDTO } from "@erp/shared";
 import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 import {
     QueryStockOpnameItemSchema,
+    type QueryStockOpnameCorrectionDTO,
+    type QueryStockOpnameItemOptionDTO,
+    type RequestAddStockOpnameItemDTO,
+    type RequestStockOpnameCorrectionsDTO,
+    type ResponseAddStockOpnameItemDTO,
+    type ResponseStockOpnameCorrectionsDTO,
     QueryStockOpnameSchema,
     type QueryStockOpnameDTO,
     type QueryStockOpnameItemDTO,
@@ -22,6 +31,10 @@ import {
     type ResponseStockOpnameCountsPreviewDTO,
     type ResponseStockOpnameDTO,
 } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
+import { ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/item-stock/stock/stock.queries";
+import { ITEM_STOCK_TAB_QUERY_ROOT } from "@/features/warehouse/item-stock/tab/tab.queries";
+import { warehouseTransferKeys } from "@/features/warehouse/transfer/transfer.queries";
+import { warehouseQueries } from "@/features/warehouse/warehouse.queries";
 import { warehouseMyTasksKeys } from "@/features/warehouse/my-tasks/my-tasks.queries";
 import { STOCK_OPNAME_KEY, STOCK_OPNAME_LIST_TAKE, stockOpnameQueries } from "./stock-opname.queries";
 import * as stockOpnameService from "./stock-opname.service";
@@ -248,6 +261,9 @@ export function useActionStockOpname(options?: { postOpen?: boolean; approveOpen
             qc.invalidateQueries({ queryKey: [STOCK_OPNAME_KEY], type: "all" }),
             qc.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" }),
             qc.invalidateQueries({ queryKey: ["warehouse-stock"], type: "all" }),
+            qc.invalidateQueries({ queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" }),
+            qc.invalidateQueries({ queryKey: [ITEM_STOCK_TAB_QUERY_ROOT], type: "all" }),
+            qc.invalidateQueries({ queryKey: warehouseTransferKeys.all, type: "all" }),
             qc.invalidateQueries({ queryKey: ["inventory.fg.stock"], type: "all" }),
             qc.invalidateQueries({ queryKey: ["inventory.rm.stock"], type: "all" }),
         ]);
@@ -255,7 +271,9 @@ export function useActionStockOpname(options?: { postOpen?: boolean; approveOpen
     const start = useMutation<ResponseStockOpnameDTO, ApiClientError, string>({
         mutationKey: [STOCK_OPNAME_KEY, "start"],
         mutationFn: (slug) => stockOpnameService.start(slug),
-        onSuccess: () => {
+        onSuccess: (data) => {
+            void qc.invalidateQueries({ queryKey: warehouseTransferKeys.all, type: "all" });
+            void qc.invalidateQueries({ queryKey: warehouseQueries.detail(data.warehouse.slug).queryKey, type: "all" });
             setNotif({ title: "Stock Opname", message: "Stock opname dimulai" });
             void invalidateOpname();
         },
@@ -351,7 +369,9 @@ export function useActionStockOpname(options?: { postOpen?: boolean; approveOpen
     >({
         mutationKey: [STOCK_OPNAME_KEY, "cancel"],
         mutationFn: ({ slug, body }) => stockOpnameService.cancel(slug, body),
-        onSuccess: () => {
+        onSuccess: (data) => {
+            void qc.invalidateQueries({ queryKey: warehouseTransferKeys.all, type: "all" });
+            void qc.invalidateQueries({ queryKey: warehouseQueries.detail(data.warehouse.slug).queryKey, type: "all" });
             setNotif({ title: "Stock Opname", message: "Stock opname dibatalkan" });
             void invalidateOpname();
         },
@@ -469,7 +489,7 @@ export function useStockOpnameTableState() {
 }
 
 // 5. TABLE STATE — detail item table, URL-based filters and sort (Mode 3 infinite + virtual: no page in URL, FD04)
-export function useStockOpnameItemTableState(slug: string) {
+export function useStockOpnameItemTableState(slug: string, domain?: "ITEM" | "LEGACY") {
     const navigate = useNavigate({ from: DETAIL_ROUTE_PATH });
     const search = QueryStockOpnameItemSchema.parse(useSearch({ from: DETAIL_ROUTE_ID }));
 
@@ -498,7 +518,8 @@ export function useStockOpnameItemTableState(slug: string) {
         commitSearch,
     );
 
-    const sortBy = search.sortBy ?? "code";
+    const defaultSort = domain === "ITEM" ? "group" : "code";
+    const sortBy = search.sortBy ?? defaultSort;
     const sortOrder = search.sortOrder ?? "asc";
 
     const onSort = useCallback(
@@ -517,10 +538,10 @@ export function useStockOpnameItemTableState(slug: string) {
             search: undefined,
             outside_only: false,
             uncounted_only: false,
-            sortBy: "code",
+            sortBy: defaultSort,
             sortOrder: "asc",
         });
-    }, [patch, setSearchInput]);
+    }, [patch, setSearchInput, defaultSort]);
 
     const queryParams = useMemo<Omit<QueryStockOpnameItemDTO, "page" | "take">>(
         () => ({
@@ -549,4 +570,83 @@ export function useStockOpnameItemTableState(slug: string) {
         hasActiveFilters,
         queryParams,
     };
+}
+
+export function useStockOpnameItemOptions(slug: string, params: Partial<QueryStockOpnameItemOptionDTO> = {}) {
+    const options = stockOpnameQueries.itemOptions(slug, params);
+    return useQuery({ ...options, queryFn: slug ? options.queryFn : skipToken });
+}
+
+export function useStockOpnameCorrections(slug: string, params: Partial<QueryStockOpnameCorrectionDTO> = {}) {
+    const options = stockOpnameQueries.corrections(slug, params);
+    return useQuery({ ...options, queryFn: slug ? options.queryFn : skipToken });
+}
+
+type AddAttempt = Omit<RequestAddStockOpnameItemDTO, "idempotency_key">;
+type CorrectionAttempt = Omit<RequestStockOpnameCorrectionsDTO, "idempotency_key">;
+type ReturnedSaveAttempt = Omit<Extract<RequestSaveStockOpnameCountsDTO, { items: { line_id: string }[] }>, "idempotency_key">;
+
+export type StockOpnameAddSlot = CommandAttemptSlot<AddAttempt, string | null, string>;
+export type StockOpnameCorrectionSlot = CommandAttemptSlot<CorrectionAttempt, string | null, string>;
+export type StockOpnameReturnedSaveSlot = CommandAttemptSlot<ReturnedSaveAttempt, string | null, string>;
+
+/**
+ * One attempt slot per write command (FS12). The detail page calls this once and passes each slot to every surface that
+ * sends the command, so an uncertain attempt outlives the dialog or bar that started it and no command has two slots.
+ */
+export function useStockOpnameCommandSlots() {
+    const add = useCommandAttemptSlot<AddAttempt, string | null, string>();
+    const correction = useCommandAttemptSlot<CorrectionAttempt, string | null, string>();
+    const returnedSave = useCommandAttemptSlot<ReturnedSaveAttempt, string | null, string>();
+    return { add, correction, returnedSave };
+}
+
+const refreshAfterItemCommand = (client: QueryClient) => {
+    void client.invalidateQueries({ queryKey: [STOCK_OPNAME_KEY], type: "all" });
+    void client.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" });
+};
+
+export function useActionAddStockOpnameItem(slug: string, suppliedSlot?: StockOpnameAddSlot) {
+    const localSlot = useCommandAttemptSlot<AddAttempt, string | null, string>();
+    const store = useStore();
+    useAtomValue(currentUserAtom);
+    const client = useQueryClient();
+    return useCommandOutcome<AddAttempt, ResponseAddStockOpnameItemDTO, string | null, string>({
+        slot: suppliedSlot ?? localSlot, target: slug,
+        readIdentity: () => store.get(currentUserAtom)?.id ?? null,
+        ownsAttempt: (attempt) => attempt.target === slug,
+        execute: (body, key, isCurrent, target) => stockOpnameService.addItem(target, { ...body, idempotency_key: key }, isCurrent),
+        onCommit: () => refreshAfterItemCommand(client),
+        refreshQueryKeys: () => [stockOpnameQueries.detail(slug).queryKey],
+    });
+}
+
+export function useActionCorrectStockOpnameCounts(slug: string, suppliedSlot?: StockOpnameCorrectionSlot) {
+    const localSlot = useCommandAttemptSlot<CorrectionAttempt, string | null, string>();
+    const store = useStore();
+    useAtomValue(currentUserAtom);
+    const client = useQueryClient();
+    return useCommandOutcome<CorrectionAttempt, ResponseStockOpnameCorrectionsDTO, string | null, string>({
+        slot: suppliedSlot ?? localSlot, target: slug,
+        readIdentity: () => store.get(currentUserAtom)?.id ?? null,
+        ownsAttempt: (attempt) => attempt.target === slug,
+        execute: (body, key, isCurrent, target) => stockOpnameService.correctCounts(target, { ...body, idempotency_key: key }, isCurrent),
+        onCommit: () => refreshAfterItemCommand(client),
+        refreshQueryKeys: () => [stockOpnameQueries.detail(slug).queryKey],
+    });
+}
+
+export function useActionSaveReturnedStockOpnameCounts(slug: string, suppliedSlot?: StockOpnameReturnedSaveSlot) {
+    const localSlot = useCommandAttemptSlot<ReturnedSaveAttempt, string | null, string>();
+    const store = useStore();
+    useAtomValue(currentUserAtom);
+    const client = useQueryClient();
+    return useCommandOutcome<ReturnedSaveAttempt, ResponseStockOpnameDTO, string | null, string>({
+        slot: suppliedSlot ?? localSlot, target: slug,
+        readIdentity: () => store.get(currentUserAtom)?.id ?? null,
+        ownsAttempt: (attempt) => attempt.target === slug,
+        execute: (body, key, isCurrent, target) => stockOpnameService.saveCounts(target, { ...body, idempotency_key: key }, isCurrent),
+        onCommit: () => refreshAfterItemCommand(client),
+        refreshQueryKeys: () => [stockOpnameQueries.detail(slug).queryKey],
+    });
 }
