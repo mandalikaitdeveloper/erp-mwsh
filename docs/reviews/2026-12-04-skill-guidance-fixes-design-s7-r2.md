@@ -20,4 +20,4 @@ Coverage: Lima file delta s7, roster Standard, tujuh disposisi putaran pertama, 
 Limitations: Saya menjalankan `team:whoami`, yang mencoba `git fetch` dan gagal. Review memakai commit lokal. Tes dan gate tidak dijalankan.
 ## Dispositions
 
-PENDING
+F1: accepted — `orchestrator/SKILL.md` states that `planParallelRun` (`apps/api/scripts/test-parallel.ts`, via `assertTestEnvironment` without a worker id) also refuses equal REDIS_DB indexes; workers use Redis 6380 with the worker id as index.

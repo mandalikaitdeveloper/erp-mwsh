@@ -21,4 +21,4 @@ Coverage: Lima file dalam delta s6, Writing standard di `AGENTS.md`, disposisi p
 Limitations: Review dibatasi pada delta dan rujukannya. Status auto-delete diperiksa dari `POLICY.md` pada commit yang ditinjau. Tes dan gate tidak dijalankan.
 ## Dispositions
 
-PENDING
+F1: accepted — `branch-finish/SKILL.md` names "the bug report's `Security:` entry in `## Record`" (bug-fix SKILL Security line).

@@ -55,4 +55,9 @@ Coverage: Tujuh file dalam delta s3 pada `d3037ba247839c78b5e010c8337750a8187446
 Limitations: Pemeriksaan statis dan baca saja. Tes dan gate tidak dijalankan sesuai instruksi. `origin/main` tidak terjangkau saat pemeriksaan posisi, tetapi commit dan bukti untuk delta tersedia secara lokal.
 ## Dispositions
 
-PENDING
+F1: accepted — `import-pipeline/references/plan-rows.md` T1 now copies the canonical contract-lock row of `feature-plan/templates/plan.md` T4: migration files "only when the Prisma schema changes", the two-phase migration, `migrate deploy` on dev and test, `migrate status`, `prisma generate`, `test:migration`, shared gate, `check:parity`, and the app typecheck. The intro now says to drop the migration only when the schema does not change and to record the inspected model (flow §6.2 step 1).
+F2: accepted — T10 (black box) Verification is the template text "one BB case per AC, with negative, boundary, and permission cases"; the import cases of `references/tests.md` are the minimum.
+F3: accepted — added T9 (ARC hand-off, as template T15) after T8. The QA rows are now T10 and T11 and depend on T9. T9 states that the QA rows run after the CODE branch review is APPROVED (flow §7). References to "plan row T9" in `import-pipeline/SKILL.md` and `references/tests.md` now say T10.
+F4: accepted — `export-csv/references/backend.md` Rate limit: one limiter can cover the CSV and print routes of one module; an older report route without its own limiter has only the global limiter of `src/app.ts`.
+F5: accepted — T8 Files now lists `docs/modules/<module>/README.md`.
+F6: accepted — `import-pipeline/references/frontend.md` splits Preview (counts, error rows) and Mode choice into two bullets with short sentences.

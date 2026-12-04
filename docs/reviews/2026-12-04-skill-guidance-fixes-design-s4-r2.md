@@ -56,4 +56,10 @@ Coverage: Delapan file dalam delta s4 pada `d3037ba247839c78b5e010c8337750a81874
 Limitations: `team:whoami` tidak dapat membaca `origin/main`. Bukti lokal cukup untuk menilai delta. Tidak ada file yang diubah dan tidak ada tes atau gate yang dijalankan.
 ## Dispositions
 
-PENDING
+F1: accepted — `frontend-route/templates/list-route.md` mode 2 snippet imports `createFileRoute` and `stripSearchParams` from `@tanstack/react-router`.
+F2: accepted — `frontend-route/references/search-state.md` drops "No list screen has this bug now"; it states that `po-deletion-audit-page.tsx` reads the URL only on mount, so history navigation can leave stale input text.
+F3: accepted — `frontend-route/SKILL.md` checklist: a table uses `DataTable` `loadMore`; a card list uses `LoadMoreStatus` with `useLoadMoreSentinel`.
+F4: accepted — `frontend-api-client/references/client.md` names `isListActive` and `isDetailActive` instead of listing each inactive case.
+F5: accepted — `frontend-route/references/list-modes.md`: "A refetch reloads at most the cached pages."
+F6: accepted — `frontend-route/templates/form-routes.md` points to the `requireManualDraftCategory` doc comment for the redirect and 403 cases.
+F7: accepted — the `refetch()` passage in `client.md` is split into short sentences.

@@ -62,4 +62,10 @@ Coverage: Ketujuh file delta s1, seluruh disposisi F1–F11, Writing standard, p
 Limitations: Pemeriksaan statis. Tes dan gate tidak dijalankan sesuai instruksi. `team:whoami` tidak dapat membaca `origin/main`. Commit dan sumber yang diperlukan tersedia secara lokal.
 ## Dispositions
 
-PENDING
+F1: accepted — `rules/security.md` S11 step 5 now says the lock and re-check order differs per operation and tells the reader to read the service it copies (no per-path list). The RJF snippet pre-check comment now names date and period (`resolveOccurredOn`) before item, location, and balance.
+F2: accepted — `rules/security.md` S03: the raw re-read happens when no validated body exists (failed validation or no JSON validator; `mayReadRawBody`). The instruction adds "at nesting depth 5 or less" and sends a route with a secret outside that reach to `OMIT_BODY`. `rules.md` S03 already names `OMIT_BODY`.
+F3: accepted — S21 Pattern no longer says "copy `checkDeliveryHost`"; it lists https + allowlist as the rule and cites `checkDeliveryHost` only for the resolved-address step. Current state records that `isDeliverableUrl` accepts `http` on `localhost` outside production (`sso-session.service.ts`).
+F4: accepted — `rules.md` S21 now gives the OIDC back-channel URI as an example of a per-client URL and calls the S3 endpoint deployment config; `rules/security.md` Current state says "fixed or deployment-configured hosts, plus one per-client URL".
+F5: accepted — `rules.md` R012 row names `.catch(h)` and `.catch(h).finally(f)` with safe callbacks (`r012-void-best-effort.ts`).
+F6: accepted — `rules/testing.md` T06 lists two `bun run test` modes and names `bun run test:serial` and `bun run test:migration` as separate scripts.
+F7: accepted — S26 line: `redirectTarget` checks the origin and returns `null`; `endSessionByHint` then uses `loginUrl()` (`logout.service.ts`).

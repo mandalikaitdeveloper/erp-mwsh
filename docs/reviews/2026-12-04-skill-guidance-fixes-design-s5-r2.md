@@ -49,4 +49,8 @@ Coverage: Delta s5 ronde 2 pada `d3037ba247839c78b5e010c8337750a818744605`, selu
 Limitations: `team:whoami` tidak dapat memverifikasi posisi karena `origin/main` tidak tersedia. Bukti untuk review tersedia. Tes dan gate tidak dijalankan.
 ## Dispositions
 
-PENDING
+F1: accepted — `frontend-auth/references/files.md` `resolveAuthToken` section cut to the true rule (token or null, 429 throws) and a pointer to `resolveAuthToken` for the browser and server paths.
+F2: accepted — the false reason "refresh does not check the account status" is removed (`auth.service.ts` refresh calls `assertActiveAccount`); the line says no refresh and no redirect.
+F3: accepted — `onAccountInactive` clears the session, then redirects to `/login?notice=inactive` (`auth.bridge.ts`).
+F4: accepted — `frontend-design/references/actions-and-messages.md`: "Batal" is the default label of the negative path; the stacked order is the `DialogFooter` default.
+F5: accepted — both bridge and guard sections now say "Read the source, not an older excerpt." (one instruction).

@@ -51,4 +51,10 @@ Coverage: Saya memeriksa 10 file dalam delta S2, perubahan G4 dan G15 di ledger,
 Limitations: Pemeriksaan statis pada commit `d3037ba247839c78b5e010c8337750a818744605`. Saya tidak menjalankan tes atau gate sesuai instruksi. `origin/main` tidak tersedia untuk verifikasi posisi tim.
 ## Dispositions
 
-PENDING
+F1: accepted — `frontend-verify` states the parity choice before the code block (Full `fe` worktree before the `be` merge: `bun run check:parity`; enum mismatches still fail; strict after the merge) and the block keeps only the strict line.
+F2: accepted — `frontend-code-review` step 2 requires the `-fe-security.md` record for production source under `apps/web/src/` (one record per gate, flow §7) and points to `feature-execute` §4 step 1 for the format and labels (`Scope:`, `Findings:`, `Remediation:`, `Re-review:`, `Status: PASS`). The partial label list was removed. `frontend-verify` step 7 already names the `-fe-security.md` file for production source.
+F3: accepted — `backend-security-review`: PASS only when every finding has a flow §7 disposition (accepted and fixed, or rejected with evidence). The Fast continuation rule of flow §2.1 is its own sentence.
+F4: accepted — `backend-security-review` checklist: a secret field name has one `SENSITIVE_WORDS` word at nesting depth 5 or less, otherwise the route is in `OMIT_BODY` (S03).
+F5: accepted — `frontend-security-review` position line: "after each task passes its `Verification`" (testing policy allows visual evidence for presentation tasks).
+F6: accepted — `backend-code-review` step 4 sentence split into short sentences.
+LEDGER: replace the G15 reason with "G15 (fixed in round 1: the FE gate runs after each task passes its `Verification`, as flow §3 and `feature-execute` §4)". Replace the G4 reason with "G4: `Status: PASS` when every finding has a flow §7 disposition (accepted and fixed, or rejected with evidence); the Fast continuation rule of flow §2.1 stays a separate sentence."
