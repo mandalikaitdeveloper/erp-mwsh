@@ -44,10 +44,10 @@ export const stockOpnameQueries = {
         }),
     corrections: (slug: string, params: Partial<QueryStockOpnameCorrectionDTO> = {}) => {
         const query = { page: 1, ...params, take: 25 };
-        return queryOptions({ queryKey: [STOCK_OPNAME_KEY, "corrections", slug, query], queryFn: () => stockOpnameService.corrections(slug, query) });
+        return queryOptions({ queryKey: [STOCK_OPNAME_KEY, "corrections", slug, query], queryFn: () => stockOpnameService.corrections(slug, query), staleTime: 30_000 });
     },
     itemOptions: (slug: string, params: Partial<QueryStockOpnameItemOptionDTO> = {}) =>
-        queryOptions({ queryKey: [STOCK_OPNAME_KEY, "item-options", slug, params], queryFn: () => stockOpnameService.itemOptions(slug, params) }),
+        queryOptions({ queryKey: [STOCK_OPNAME_KEY, "item-options", slug, params], queryFn: () => stockOpnameService.itemOptions(slug, params), staleTime: 10_000 }),
     pjOptions: (params: QueryStockOpnamePjOptionDTO) =>
         queryOptions({
             queryKey: [STOCK_OPNAME_KEY, "pj-options", params],
