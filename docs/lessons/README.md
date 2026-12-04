@@ -496,3 +496,5 @@ The Redis owner rule L367 from main is already folded as L378 on staging.
 | L462 | 2026-12-04 | process | In an Orca worker spec, state the positions and forbid ask-list commands; nobody answers a worker prompt. | orca, worker, prompt, ask, team:whoami, git-config, spec | active |
 | L463 | 2026-12-04 | process | Before the contract lock, fetch the PR base; when it moved, merge it and check new ADRs against the design. | contract-lock, staging, base, merge, ADR, stale, plan | active |
 | L464 | 2026-12-04 | security | Read an env file with a parser that prints host and database only; a sed mask misses quoted values. | env, DATABASE_URL, credential, sed, mask, quote | active |
+| L465 | 2026-12-04 | database | Put each track test database on localhost:5432; the migration and parallel test guards refuse every other port. | test-database, 5432, port, guard, test:migration, parallel, worktree, track | active |
+| L466 | 2026-12-04 | process | When a plan adopts an ADR, copy each proof the ADR requires into a case or a task Verification. | ADR, plan, case, positive-control, bound, EXPLAIN, take | active |

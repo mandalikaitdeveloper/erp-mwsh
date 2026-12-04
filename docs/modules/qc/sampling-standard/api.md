@@ -27,7 +27,7 @@ list header reads the list with `status=DRAFT&take=1` to know that a draft exist
 
 | Param | Values | Default |
 |---|---|---|
-| `page`, `take` | page ≥ 1, take 1–500 (`zListTake`, `packages/shared/src/lib/boundary.ts:75`, ADR 0026), and `page × take` ≤ 10,000 (`withListWindow`, `packages/shared/src/lib/boundary.ts:90`) | 1, 25 |
+| `page`, `take` | page ≥ 1, take 1–500 (`zListTake`, `packages/shared/src/lib/boundary.ts:75`, ADR 0026), and `page × take` ≤ 10,000 (`withListWindow`, `packages/shared/src/lib/boundary.ts:117`; the bound is `MAX_LIST_WINDOW` at `:90`) | 1, 25 |
 | `status` | `DRAFT`, `PUBLISHED` | all |
 
 The answer is the canonical `PaginatedResponse` (D10). The order is fixed, with `id` as the last
