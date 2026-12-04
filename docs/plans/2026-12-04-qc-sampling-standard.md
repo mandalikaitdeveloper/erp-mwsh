@@ -722,9 +722,11 @@ Lock and isolation cases (`sampling-standard.locks.test.ts`) use two connections
 ### T12 — service: publish
 
 - T12.1 Refused publish, one case each, 422 `SAMPLING_STANDARD_INCOMPLETE` with the cause in
-  `details`: an empty document code (AC26); a document code of spaces only; an empty revision;
-  a revision of one tab; a gap 2–8 and 10–15 (AC7); a closed last range 500.001–900.000 (AC8).
-  The row, its `version`, and the events do not change.
+  `details`: an empty document code (AC26); a document code of one tab, with a valid revision;
+  an empty revision; a revision of one line break, with a valid document code; a gap 2–8 and
+  10–15 (AC7); a closed last range 500.001–900.000 (AC8). In the two white-space cases every
+  other publish condition holds, and `details` names the blank field. The row, its `version`,
+  and the events do not change.
 - T12.2 Past effective date: 422 `SAMPLING_STANDARD_EFFECTIVE_DATE_PAST`; nothing stored. Today
   in Asia/Jakarta passes.
 - T12.3 Publish (AC26): version 1, `published_by`, `published_at`, active on its date. The next
@@ -1442,6 +1444,7 @@ one table per track. A track branch adds rows only to its own table.
 | launch | T6 phase A | claude:opus | `791775057` | Orca worker `ctx_8e7449d0c0e6`; `bunx prisma validate`, exit 0 | checkpoint | `apps/api/prisma/schema.prisma` only, +135 lines, not committed (N13): four enums, five models, the `QCDecision.sampling_plan` back-relation, and each `map:` name of `data.md`. `ARC` accepts the further choices C1 to C6 of the report: neighbor column types and lengths; `updated_at` without a database default, so a raw SQL insert sets it; `Int` for the counts; no extra FK index |
 | migration SQL | T6 | claude:fable | `4bdaf4711` | `bunx prisma migrate status` on the `contract` development database (up to date, 175 migrations); `bunx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script` (L085) | 0 | Folder `20261204170941_qc_sampling_standard`, not applied. The output holds three `DROP INDEX` statements of indexes that only earlier SQL declares; phase B removes them |
 | review-PLAN | d3 | codex:gpt-6.2-sol (high) | `4bdaf4711` | Orca worker `ctx_69cf93d5f8ca`, detached review worktree | REVISE; 2 medium, 4 low open | `docs/reviews/2026-12-04-qc-sampling-standard-plan-d3.md`; 6 accepted, fixed in the commit of this row. F3, F5, and F6 of d2 are closed. F7: T6.5 has a fourth decimal inside the range. F8: a blank text in `data.md`, `api.md`, T9.7, and T12.1. F9 to F12: wording and the T13.10 control. Lesson L447 gets the evidence |
+| review-PLAN | d4 | codex:gpt-6.2-sol (high) | `d52f04a48` | Orca worker `ctx_aed99fe4b1f6`, detached review worktree | REVISE; 1 medium, 1 low open | `docs/reviews/2026-12-04-qc-sampling-standard-plan-d4.md`; 2 accepted, fixed in the commit of this row. F7 and F9 to F12 of d3 are closed. F8: T12.1 sends a tab as the document code and a line break as the revision, each with the other field valid. F13: the wording of the L447 evidence line. Round d5 is the last round of the cap |
 
 ### be track (BE)
 

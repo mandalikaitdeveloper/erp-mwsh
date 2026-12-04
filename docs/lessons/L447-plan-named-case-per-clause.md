@@ -29,4 +29,6 @@ Review `docs/reviews/2026-12-04-qc-sampling-standard-plan-r1.md` findings F4, F5
 
 2026-12-04, PLAN review r4: finding F5. A case marked fail first must fail on the present code. Assert the new value, such as the exact key, not a count that already holds.
 
-2026-12-05, PLAN delta review d3: findings F7 and F8. A contract decision added two rules: three decimals, and no blank text. Give each new rule a value that breaks only that rule: a fourth decimal inside the range, a text of white space.
+2026-12-05, PLAN delta review d3: findings F7 and F8. A contract decision added two rules: at most three decimal places for AQL, and a nonblank document code and revision on publish. Give each new rule a value that breaks only that rule: a fourth decimal inside the range, a text of white space.
+
+2026-12-05, PLAN delta review d4: finding F8 again. Use the same breaking value on each layer that checks the rule. A tab breaks the CHECK and the service check; a space does not prove the service check.
