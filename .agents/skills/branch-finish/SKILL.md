@@ -105,7 +105,9 @@ exception, and only when no code or docs outside those paths changed). A step th
 When tracking is on, tick the gate boxes of each track issue now (the issue shows them open
 during the build; that is expected): `issue tick --number <n> --task G1` (security) and
 `--task G2` (code review). A failed tick is reported, not retried. A two-track plan mini shares one
-issue: the plan mini author ticks each gate once, after both tracks closed it.
+issue, and its author runs every tick. Tick G1 once both tracks closed their security gate. A Fast
+job has no code review gate: its issue writes G2 as `n/a` (`github-tracking/templates/issue-track.md`). A Bug job ticks G2 from the
+`bug-fix` §7 review file or the recorded user decision.
 
 ## 3. Docs and records
 

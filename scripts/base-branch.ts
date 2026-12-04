@@ -63,7 +63,9 @@ function git(args: string[], cwd: string): { ok: boolean; out: string } {
 /** The SHA of the exact ref `ref` (for example `refs/remotes/origin/staging`), or undefined. No DWIM prefixes. */
 export function exactRefSha(ref: string, cwd: string): string | undefined {
     const result = git(["show-ref", "--verify", "--hash", ref], cwd);
-    return result.ok && result.out ? result.out : undefined;
+    if (!result.ok || !result.out) return undefined;
+    // The ref must point to a commit: git merge-base refuses a tree or a blob.
+    return git(["rev-parse", "--verify", "-q", `${result.out}^{commit}`], cwd).ok ? result.out : undefined;
 }
 
 /** The base ref of `branch` (default: the checked-out branch). A detached HEAD targets `staging`. */

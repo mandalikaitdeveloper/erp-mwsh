@@ -7,7 +7,7 @@
 // Default scope: lines added since the merge base of <ref> and HEAD, plus uncommitted and untracked files.
 // The default <ref> is the full ref of the PR base: refs/remotes/origin/staging, or
 // refs/remotes/origin/main for hotfix/* and the staging release PR (docs/ai-development-flow.md §2.0.1).
-// The ref is resolved exactly (git show-ref --verify). A missing ref stops the run with exit 2;
+// git show-ref --verify resolves the default ref by its exact name. A missing ref stops the run with exit 2;
 // there is no fallback. apps/web has legacy deviations
 // (docs/DESIGN.md -> Known Deviations, ensureQueryData in existing routes). The gate blocks new
 // ones only. Fix an old one when you touch its line.

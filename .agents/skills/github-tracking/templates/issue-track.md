@@ -14,6 +14,8 @@ Branch: `<branch>` (track worktree `<branch>-<track>` when parallel)
 - [ ] G1 Security review (`backend-security-review` / `frontend-security-review`)
 - [ ] G2 Code review by another model family or the other developer
 
+A Fast job has no code review gate. In its issue, write the G2 line as `G2 n/a (Fast tier)`, with no box.
+
 ### Done when
 
 Every box above is checked. In split mode, the track PR is merged into the plan branch.

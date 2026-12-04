@@ -121,6 +121,21 @@ describe("fetch mode (--fetch --require)", () => {
         }
     });
 
+    test("--require refuses a remote ref that points to a tree, not a commit", () => {
+        const dir = mkdtempSync(join(tmpdir(), "bb-tree-"));
+        try {
+            git(dir, "init", "-q", "-b", "chore/x");
+            git(dir, "commit", "-q", "--allow-empty", "-m", "c");
+            const tree = git(dir, "rev-parse", "HEAD^{tree}");
+            git(dir, "update-ref", "refs/remotes/origin/staging", tree);
+            const result = cli(dir, "--require");
+            expect(result.code).toBe(1);
+            expect(result.out).toBe("");
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
     test("--fetch without --require exits 1 with a usage message", () => {
         const dir = mkdtempSync(join(tmpdir(), "bb-usage-"));
         try {
