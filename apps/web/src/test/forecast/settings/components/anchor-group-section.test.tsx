@@ -166,7 +166,7 @@ const hookState = vi.hoisted((): HookState => ({
         ],
         total: 2,
         page: 1,
-        take: 20,
+        take: 25,
         query: {},
     },
     isLoading: false,
@@ -226,7 +226,7 @@ describe("AnchorGroupSection", () => {
         permissionState.permissions.add(PERMISSIONS.forecast.read);
         tableStateMock.search = "";
         tableStateMock.queryParams = { page: 1, take: 25, search: undefined };
-        hookState.data = { items: mockData, total: 2, page: 1, take: 20, query: {} };
+        hookState.data = { items: mockData, total: 2, page: 1, take: 25, query: {} };
         hookState.isLoading = false;
         hookState.isError = false;
     });
@@ -247,7 +247,7 @@ describe("AnchorGroupSection", () => {
     });
 
     test("shows empty state when no groups exist", () => {
-        hookState.data = { items: [], total: 0, page: 1, take: 20, query: {} };
+        hookState.data = { items: [], total: 0, page: 1, take: 25, query: {} };
         renderWithProviders(<AnchorGroupSection />);
         expect(screen.getByText("Belum ada grup anchor")).toBeTruthy();
     });
@@ -278,13 +278,13 @@ describe("AnchorGroupSection", () => {
 
     test("uses URL state for page, take, and search with accessible input (C1, C12)", () => {
         tableStateMock.search = "kertas";
-        tableStateMock.queryParams = { page: 2, take: 20, search: "kertas" };
+        tableStateMock.queryParams = { page: 2, take: 25, search: "kertas" };
 
         renderWithProviders(<AnchorGroupSection />);
 
         expect(useAnchorGroupsMock).toHaveBeenCalledWith({
             page: 2,
-            take: 20,
+            take: 25,
             search: "kertas",
         });
 
@@ -294,8 +294,8 @@ describe("AnchorGroupSection", () => {
     });
 
     test("navigates to previous page when delete leaves page empty and page > 1 (C2)", () => {
-        tableStateMock.queryParams = { page: 2, take: 20, search: undefined };
-        hookState.data = { items: [], total: 20, page: 2, take: 20, query: {} };
+        tableStateMock.queryParams = { page: 2, take: 25, search: undefined };
+        hookState.data = { items: [], total: 20, page: 2, take: 25, query: {} };
 
         renderWithProviders(<AnchorGroupSection />);
 
@@ -312,7 +312,7 @@ describe("AnchorGroupSection", () => {
             ],
             total: 1,
             page: 1,
-            take: 20,
+            take: 25,
             query: {},
         };
 
@@ -352,7 +352,7 @@ describe("AnchorGroupSection", () => {
             ],
             total: 1,
             page: 1,
-            take: 20,
+            take: 25,
             query: {},
         };
 
