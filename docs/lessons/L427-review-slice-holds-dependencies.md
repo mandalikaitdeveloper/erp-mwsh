@@ -1,4 +1,4 @@
-# L421 — Review slices hold dependent files
+# L427 — Review slices hold dependent files
 
 Date: 2026-12-04 · Area: review · Source: review · Status: active
 Keywords: review, slice, CHECK, migration, lock, claim, CODE, test

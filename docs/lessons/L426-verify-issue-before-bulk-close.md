@@ -1,4 +1,4 @@
-# L420 — Verify each issue before closing
+# L426 — Verify each issue before closing
 
 Date: 2026-12-04 · Area: process · Source: execution · Status: active
 Keywords: github, issue, close, milestone, bulk, github-tracking, 694
