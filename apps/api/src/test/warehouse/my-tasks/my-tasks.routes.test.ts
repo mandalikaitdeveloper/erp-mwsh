@@ -8,7 +8,7 @@ import { ResponseWarehouseMyTasksCountSchema } from "@erp/shared/warehouse/wareh
 import { ResponseStockTransferListSchema } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 import { createAccountFixture, cleanupRbacFixtures, createRoleFixture } from "../../fixtures/rbac.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
-import { cleanupTransferFixtures, seedRmStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
+import { cleanupTransferFixtures, seedItemStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
 import { cleanupOpnames, createPlanRow } from "../stock-opname/fixtures.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
 
@@ -50,7 +50,7 @@ const transferData = async (res: Response) => (await res.json() as { data: Trans
 async function waitingForBudi(): Promise<TransferData> {
     const created = await transferData(await post(TRF, TOK.ani, {
         entity_type: "RM", source_warehouse_slug: fx.source.slug, destination_warehouse_slug: fx.destination.slug,
-        items: [{ item_slug: fx.rm.slug, stock_condition: "GOOD", qty: 40 }], idempotency_key: key(),
+        items: [{ item_id: fx.itemRm.id, qty: 40 }], idempotency_key: key(),
     }));
     await post(`${TRF}/${created.slug}/submit`, TOK.ani, { expected_version: await versionOf(created.slug), idempotency_key: key() });
     const prepared = await transferData(await post(`${TRF}/${created.slug}/prepare`, TOK.ani, {
@@ -97,7 +97,7 @@ beforeEach(async () => {
     await ensureSystemWarehouse();
     await cleanupOpnames(OPN_PREFIX);
     fx = await seedTransferFixture();
-    await seedRmStock(fx.rm.id, fx.source.id, 100);
+    await seedItemStock(fx.itemRm, "RM", fx.source.id, 100);
     // Budi and Ani: Kepala Gudang and Staf Gudang of the source and the opname Warehouse. Citra: the destination only.
     const sourceAndOpname = [`warehouse:read:${fx.source.slug}`, `warehouse:read:${OPN_SLUG}`];
     TOK.ani = await mint("ani", [...warehouseRoleKeys("staff"), ...sourceAndOpname]);
