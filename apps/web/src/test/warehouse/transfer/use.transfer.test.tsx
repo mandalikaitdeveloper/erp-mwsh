@@ -12,7 +12,7 @@ const { useNavigateMock, useSearchMock, serviceMock } = vi.hoisted(() => ({
     list: vi.fn(), detail: vi.fn(), warehouseOptions: vi.fn(), itemOptions: vi.fn(), printData: vi.fn(),
     create: vi.fn(), edit: vi.fn(), submit: vi.fn(), requestSend: vi.fn(), approveSend: vi.fn(), rejectSend: vi.fn(), cancel: vi.fn(),
     prepare: vi.fn(), send: vi.fn(), receive: vi.fn(), approveReceipt: vi.fn(), rejectReceipt: vi.fn(), resolveDifference: vi.fn(),
-    confirmReturn: vi.fn(), approveLoss: vi.fn(), rejectLoss: vi.fn(), cancelResolution: vi.fn(),
+    reduceReservation: vi.fn(), confirmReturn: vi.fn(), approveLoss: vi.fn(), rejectLoss: vi.fn(), cancelResolution: vi.fn(),
   },
 }));
 
@@ -39,7 +39,7 @@ describe("transfer query factories and read hooks", () => {
   it("nests query keys and separates parameterized entries", () => {
     expect(transferQueries.list({ page: 1 }).queryKey.slice(0, warehouseTransferKeys.all.length)).toEqual(warehouseTransferKeys.all);
     expect(transferQueries.list({ page: 1 }).queryKey).not.toEqual(transferQueries.list({ page: 2 }).queryKey);
-    expect(transferQueries.itemOptions({ source_warehouse: "wh-a", entity_type: "RM" }).queryKey.slice(0, warehouseTransferKeys.all.length)).toEqual(warehouseTransferKeys.all);
+    expect(transferQueries.itemOptions({ source_warehouse_slug: "wh-a", entity_type: "RM", take: 25 }).queryKey.slice(0, warehouseTransferKeys.all.length)).toEqual(warehouseTransferKeys.all);
     expect(transferQueries.detail("trf-a").queryKey).toEqual(warehouseTransferKeys.detail("trf-a"));
   });
 
@@ -67,9 +67,9 @@ describe("transfer query factories and read hooks", () => {
     expect(transferService.warehouseOptions).toHaveBeenCalledWith({ purpose: "source" });
     expect(transferQueries.warehouses({ purpose: "destination", source_warehouse: "wh-a" }).queryKey)
       .toContainEqual({ purpose: "destination", source_warehouse: "wh-a" });
-    const itemOptions = renderHook(() => transferHooks.useTransferItemOptions({ source_warehouse: "wh-a", entity_type: "RM" }), { wrapper });
+    const itemOptions = renderHook(() => transferHooks.useTransferItemOptions({ source_warehouse_slug: "wh-a", entity_type: "RM", take: 25 }), { wrapper });
     await act(async () => { await itemOptions.result.current.refetch(); });
-    expect(transferService.itemOptions).toHaveBeenCalledWith({ source_warehouse: "wh-a", entity_type: "RM" });
+    expect(transferService.itemOptions).toHaveBeenCalledWith({ source_warehouse_slug: "wh-a", entity_type: "RM", take: 25 });
   });
 });
 
@@ -342,3 +342,20 @@ describe("transfer mutation hook wiring", () => {
 
 type MutationHandle = { mutateAsync: (variables: Record<string, unknown>) => Promise<unknown> };
 
+
+
+it("reuses reduction key on retry and replaces it after reopening", async () => {
+  const action = vi.spyOn(transferService, "reduceReservation").mockRejectedValue(new Error("temporary failure"));
+  const { wrapper } = makeWrapper();
+  const { result, rerender } = renderHook(({ open }: { open: boolean }) => transferHooks.useActionReduceTransferReservation("trf-a", open), { initialProps: { open: true }, wrapper });
+  const body = { lines: [{ line_id: "line-a", reserved_qty: 2 }], reason: "Alasan", expected_version: 4 };
+  await act(async () => { await expect(result.current.mutateAsync(body)).rejects.toThrow(); });
+  await act(async () => { await expect(result.current.mutateAsync(body)).rejects.toThrow(); });
+  const key = action.mock.calls[0]?.[1].idempotency_key;
+  expect(key).toMatch(/^[0-9a-f-]{36}$/i);
+  expect(action.mock.calls).toEqual([["trf-a", { ...body, idempotency_key: key }], ["trf-a", { ...body, idempotency_key: key }]]);
+  rerender({ open: false });
+  rerender({ open: true });
+  await act(async () => { await expect(result.current.mutateAsync(body)).rejects.toThrow(); });
+  expect(action.mock.calls[2]?.[1].idempotency_key).not.toBe(key);
+});

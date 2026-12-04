@@ -9,6 +9,7 @@ import type {
   RequestStockTransferPrepareDTO,
   RequestStockTransferReceiptDTO,
   RequestStockTransferResolutionDTO,
+  RequestStockTransferReservationReductionDTO,
   ResponseStockTransferDTO,
   ResponseStockTransferItemOptionDTO,
   ResponseStockTransferListDTO,
@@ -54,3 +55,5 @@ export const confirmReturn = (slug: string, id: string, body: RequestStockTransf
 export const approveLoss = (slug: string, id: string, body: RequestStockTransferActionDTO): Promise<ResponseStockTransferDTO> => post(slugPath(slug, `/resolutions/${encodeURIComponent(id)}/approve`), body);
 export const rejectLoss = (slug: string, id: string, body: RequestStockTransferActionDTO): Promise<ResponseStockTransferDTO> => post(slugPath(slug, `/resolutions/${encodeURIComponent(id)}/reject`), body);
 export const cancelResolution = (slug: string, id: string, body: RequestStockTransferActionDTO): Promise<ResponseStockTransferDTO> => post(slugPath(slug, `/resolutions/${encodeURIComponent(id)}/cancel`), body);
+
+export const reduceReservation = (slug: string, body: RequestStockTransferReservationReductionDTO): Promise<ResponseStockTransferDTO> => post(slugPath(slug, "/reservation-reductions"), body);

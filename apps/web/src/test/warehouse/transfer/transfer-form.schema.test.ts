@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { toTransferRequest, TransferFormSchema } from "@/features/warehouse/transfer/transfer-form.schema";
 
-const valid = { entity_type: "FG" as const, source_warehouse_slug: "gudang-a", destination_warehouse_slug: "gudang-b", items: [{ item_slug: "item-a", stock_condition: "GOOD" as const, qty: 3 }] };
+const valid = { entity_type: "FG" as const, source_warehouse_slug: "gudang-a", destination_warehouse_slug: "gudang-b", items: [{ item_id: "00000000-0000-4000-8000-000000000001", stock_condition: "GOOD" as const, qty: 3 }] };
 
 describe("TransferFormSchema", () => {
+  it("requires an explicit entity type", () => {
+    expect(TransferFormSchema.safeParse({ ...valid, entity_type: undefined }).success).toBe(false);
+  });
   it("converts valid form body and preserves item quantities", () => {
     expect(TransferFormSchema.parse(valid)).toMatchObject({ entity_type: "FG", items: valid.items });
   });
@@ -28,19 +31,19 @@ describe("TransferFormSchema", () => {
     const emptyItems = TransferFormSchema.safeParse({ ...valid, items: [] });
     expect(emptyItems.success).toBe(false);
     if (!emptyItems.success) expect(emptyItems.error.issues).toContainEqual(expect.objectContaining({ path: ["items"], message: "Minimal 1 baris" }));
-    const tooMany = TransferFormSchema.safeParse({ ...valid, items: Array.from({ length: 101 }, (_, index) => ({ ...valid.items[0], item_slug: `item-${index}` })) });
+    const tooMany = TransferFormSchema.safeParse({ ...valid, items: Array.from({ length: 101 }, (_, index) => ({ ...valid.items[0], item_id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}` })) });
     expect(tooMany.success).toBe(false);
     if (!tooMany.success) expect(tooMany.error.issues).toContainEqual(expect.objectContaining({ path: ["items"], message: "Maksimal 100 baris" }));
     const invalidCondition = TransferFormSchema.safeParse({ ...valid, items: [{ ...valid.items[0], stock_condition: "HOLD" }] });
     expect(invalidCondition.success).toBe(false);
-    if (!invalidCondition.success) expect(invalidCondition.error.issues).toContainEqual(expect.objectContaining({ path: ["items", 0, "stock_condition"], message: "Kondisi stok transfer harus GOOD atau REJECT" }));
+    if (!invalidCondition.success) expect(invalidCondition.error.issues).toContainEqual(expect.objectContaining({ path: ["items", 0, "stock_condition"], message: "Saat ini transfer hanya untuk kondisi Good" }));
     const zero = TransferFormSchema.safeParse({ ...valid, items: [{ ...valid.items[0], qty: 0 }] });
     expect(zero.success).toBe(false);
     if (!zero.success) expect(zero.error.issues).toContainEqual(expect.objectContaining({ path: ["items", 0, "qty"], message: "Too small: expected number to be >=0.01" }));
   });
 
-  it("accepts fractional reject RM quantities and rejects empty required slugs", () => {
-    expect(TransferFormSchema.safeParse({ ...valid, entity_type: "RM", items: [{ ...valid.items[0], stock_condition: "REJECT", qty: 1.25 }] }).success).toBe(true);
+  it("accepts fractional RM quantities and rejects empty required slugs", () => {
+    expect(TransferFormSchema.safeParse({ ...valid, entity_type: "RM", items: [{ ...valid.items[0], stock_condition: "GOOD", qty: 1.25 }] }).success).toBe(true);
     const emptyDestination = TransferFormSchema.safeParse({ ...valid, destination_warehouse_slug: "" });
     expect(emptyDestination.success).toBe(false);
     if (!emptyDestination.success) expect(emptyDestination.error.issues).toContainEqual(expect.objectContaining({ path: ["destination_warehouse_slug"], message: "Pilih gudang tujuan" }));

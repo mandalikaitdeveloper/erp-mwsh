@@ -11,6 +11,7 @@ import type {
   RequestStockTransferPrepareDTO,
   RequestStockTransferReceiptDTO,
   RequestStockTransferResolutionDTO,
+  RequestStockTransferReservationReductionDTO,
 } from "@erp/shared/warehouse/transfer/transfer.schema";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { apiErrorCode, type ApiClientError } from "@/lib/api";
@@ -38,7 +39,7 @@ export function useTransferWarehouses(query: QueryStockTransferWarehouseOptionDT
 }
 
 export function useTransferItemOptions(query: QueryStockTransferItemOptionDTO | undefined) {
-  const options = transferQueries.itemOptions(query ?? { source_warehouse: "", entity_type: "RM" });
+  const options = transferQueries.itemOptions(query ?? { source_warehouse_slug: "", entity_type: "RM", take: 25 });
   return useQuery({ ...options, queryFn: query ? options.queryFn : skipToken });
 }
 
@@ -172,3 +173,5 @@ export function useActionTransferConfirmReturn(slug: string, id: string) { retur
 export function useActionTransferApproveLoss(slug: string, id: string, open = true) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.approveLoss(slug, id, body), `${slug}:${id}`, open, true, false, slug); }
 export function useActionTransferRejectLoss(slug: string, id: string, open = true) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.rejectLoss(slug, id, body), `${slug}:${id}`, open, false, true, slug); }
 export function useActionTransferCancelResolution(slug: string, id: string, open = true) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.cancelResolution(slug, id, body), `${slug}:${id}`, open, false, false, slug); }
+
+export function useActionReduceTransferReservation(slug: string, open = true) { return useTransferAction<RequestStockTransferReservationReductionDTO>((body) => transferService.reduceReservation(slug, body), slug, open, false, true); }
