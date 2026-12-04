@@ -462,3 +462,4 @@ The Redis owner rule L367 from main is already folded as L378 on staging.
 | L428 | 2026-12-04 | process | In a live QA spec, run the browser part first in the watched tab, then the API scripts. | live-qa, browser, orca, haiku, order, user | active |
 | L429 | 2026-12-04 | security | On a login page, click only the submit button by role and name; never a show-password toggle. | login, password, show-password, qa, browser, credential, snapshot | active |
 | L430 | 2026-12-04 | shell | Chain git commit to an edit script with &&; never trust set -e to stop a failed heredoc. | set -e, heredoc, python, assert, commit, partial, zsh, amend | active |
+| L431 | 2026-12-04 | process | Scope a fix's test run to every folder holding a changed test or a caller of a changed hook. | test:ui, scope, folder, fix, hook, caller, my-tasks, baseline | active |
