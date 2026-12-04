@@ -464,7 +464,7 @@ Rows carry an old behavior of the code (L327) unless the status says "decided" o
 | BR57 | During an active opname, a transfer whose source is that Warehouse refuses create, edit, submit, prepare, request to send, send approval, and Send with 409 `STOCK_WAREHOUSE_FROZEN`. Only "Kurangi reservasi" and Cancel stay allowed, each with a reason and the actor; neither changes on hand, the cutoff quantity, or the movements. A transfer whose destination is that Warehouse can progress through Send; its Receive waits until the opname ends. | ADR 0025 D7; user 2026-12-04 (round 1, Q3) | service | decided; S7c2 |
 | BR58 | At "Mulai hitung", the opname stores the cutoff time and, per listed item, the GOOD on hand at the cutoff, Dipesan included. After approval it posts counted − system as a GOOD movement that names the opname. | ADR 0025 D4; ADR 0023 D6 | service + DB | decided; S7c2 |
 | BR59 | "Selesai hitung" stores the initial count of each row. A correction before approval records the prior value, the new value, a reason, the actor, and the time, and keeps the initial count. Each correction recalculates the status: COUNTED when every row is within tolerance, otherwise WAITING_APPROVAL. A correction after approval is refused. | ADR 0025 D6; GAO-02-447G (audit trail) | service + audit | decided; S7c2 |
-| BR60 | A user with `warehouse:opname:approve` may approve or return an opname that the user plans or counts, also outside tolerance. This is an S14 exception that the user approved. | ADR 0025 D6; user re-confirmed 2026-12-04; `decision.service.ts:31-35` (old refusal) | service | decided; S7c2 |
+| BR60 | A user with `warehouse:opname:approve` may approve an item opname that the user plans or counts, also outside tolerance. This is an S14 exception that the user approved. "Kembalikan" (return) keeps the existing rule: the PJ cannot return an own opname. | ADR 0025 D6, line 72; user re-confirmed 2026-12-04; user 2026-12-04 (S7c2 design Q5, return stays not-PJ); `decision.service.ts:31-35` (old refusal) | service | decided; S7c2 |
 | BR61 | When an opname posting makes GOOD Dipesan exceed GOOD on hand for an item and Warehouse, every reservation stays. Every unsent transfer that holds a reservation on that key is held: it cannot move to the next step, and its list row and detail show a warning with the Kurang of the key to each user who can open it. The hold ends when on hand covers Dipesan again. Only a user's "Kurangi reservasi" or Cancel changes a reservation. | ADR 0025 D5; user re-confirmed 2026-12-04 | service + UI | decided; S7c2 |
 | BR62 | An item opname offers the count CSV like the old opname: template, preview, and import of counts, keyed by the item SKU, with the CSV rules of ADR 0024. | user 2026-12-04 (round 2, Q3); `count.route.ts:21-52`; ADR 0024 | service + UI | decided; S7c2 |
 | BR63 | Item transfer and item opname keep the existing resources, routes, paged lists, "Perlu Tindakan Saya" task filters, and permission keys. S7c adds no permission key. | ADR 0025 D8; user re-confirmed 2026-12-04 | route + UI | decided; S7c1, S7c2 |
@@ -574,7 +574,7 @@ Removed on reopen (2026-11-30), with the reason:
 | AC113 | BR57 | Given an active opname at `grm-kdn` and a transfer `grm-prd` → `grm-kdn` in READY_TO_SEND with prepared 6, when it is sent, then `grm-prd` is −6 and "Dalam Perjalanan" is +6. Its receipt at `grm-kdn` answers 409 `STOCK_WAREHOUSE_FROZEN`; after the opname is POSTED, the same receipt succeeds | `/warehouse/transfer/$slug` | service test (S7c2) |
 | AC114 | BR58 | Given GOOD 10 at `grm-prd` with Dipesan 6 at "Mulai hitung", then the system quantity is 10, not 4. When the count is 8 and the opname is approved, then a GOOD movement of −2 names the opname, on hand is 8, and Tersedia is 2 | `/warehouse/stock-opname/$slug` | service test (S7c2) |
 | AC115 | BR59 | Given tolerance 5% and an opname whose only row has system 10 counted 8 at "Selesai hitung", then the status is WAITING_APPROVAL. When the count is corrected to 10 with a reason, then the initial count stays 8, the current count is 10, the log holds 8 → 10 with the reason, actor, and time, and the status is COUNTED. A correction without a reason is refused; a correction after POSTED is refused | `/warehouse/stock-opname/$slug` | service test (S7c2) |
-| AC116 | BR60 | Given the PJ of an opname in WAITING_APPROVAL holds `warehouse:opname:approve`, when the PJ approves it, then it posts. A user without the key gets 403. A COUNTED opname still posts directly | `/warehouse/stock-opname/$slug` | route test + service test (S7c2) |
+| AC116 | BR60 | Given the PJ of an opname in WAITING_APPROVAL holds `warehouse:opname:approve`, when the PJ approves it, then it posts. A user without the key gets 403. The same PJ who tries "Kembalikan" on the same opname is refused, and another key holder may return it. A COUNTED opname still posts directly | `/warehouse/stock-opname/$slug` | route test + service test (S7c2) |
 | AC117 | BR61 | Given GOOD 10 at `grm-prd`, T1 in PACKING_LIST with Dipesan 5, and draft T2 with Dipesan 3, when an opname counts 6 and is approved, then on hand is 6, Dipesan stays 8 (5 + 3), and Kurang is 2. T1 and T2 keep 5 and 3, and Submit, prepare, and Send of each are refused. The list row and the detail of each show a warning with Kurang 2. When T2 is lowered to 1, then Dipesan is 6, Kurang is 0, and both holds end | `/warehouse/transfer`, `/warehouse/transfer/$slug` | service test + UI test (S7c2) |
 | AC118 | BR61 | Given the state of AC117 after the posting, then no reservation changed and no transfer movement was written by the posting. A user without access to T1 does not see T1 or its warning | `/warehouse/transfer` | service test + route test (S7c2) |
 | AC119 | BR62 | Given an item opname in COUNTING, when a user downloads the template, then it lists the SKU of each listed item. When the user imports a file with three valid rows and one unknown SKU, then the preview shows the unknown SKU as a row error and the import saves the three counts | `/warehouse/stock-opname/$slug` | service test (S7c2) |
@@ -901,6 +901,11 @@ S7c1 is merged (#723). The S7c2 rows stayed Ready; this session re-checks them a
 
 - Round 1, Q1 (row order of the item opname lines and the count CSV template) → "Urutan group": the same `group` order as the item stock lists (S7c1 decision k). Applied: BR64, AC123.
 - Start, roster → the same roster as S7c1 (pipeline over Orca). GitHub tracking → yes. These are run answers; `feature-plan` copies them into `Execution Context`.
+- Design Q1 (count correction on the detail) → "Mode edit massal + 1 alasan": one action opens an edit mode over the item table; one required reason covers every changed row. Each changed row still gets its own log entry with the prior value, the new value, the shared reason, the actor, and the time (BR59 unchanged). Applied: `ui.md` → S7c2 delta.
+- Design Q2 (manual add) → "Dialog dari toolbar": the action "Tambah barang" in the table toolbar opens a dialog with an item picker and a required count. Applied: `ui.md` → S7c2 delta.
+- Design Q3 (held transfers) → "Badge + Alert detail": a badge "Ditahan" on the list row; an Alert with Kurang per item on the detail; the next step is hidden, "Kurangi reservasi" and "Batalkan" stay. Applied: `ui.md` → S7c2 delta.
+- Design Q4 (frozen Warehouse) → "Alert + sembunyikan aksi": an info Alert on the transfer detail and on Detail Gudang names the active opname; frozen transfer steps are hidden; adjust, reject, and import stay visible and show the 409 message in their panel. Applied: `ui.md` → S7c2 delta.
+- Design Q5 (conflict: BR60 said "approve or return", ADR 0025 line 72 says return stays not-PJ) → "Approve saja, return bukan-PJ". Applied: BR60, AC116. This changes a rule text, so Ready is asked again (Ready, S7c2).
 
 ## Definition of Ready check
 
@@ -989,6 +994,24 @@ Ready: 2026-12-04, user (S7c2: opname on items, the Warehouse freeze, the shorta
 The user answered "Ya, Ready" after the re-check against the merged S7c1 code (Codebase findings → S7c2: re-check after S7c1). The S7c2 part has 12 rules (BR8, BR13, BR30, BR31, BR57–BR64), 18 examples (AC9, AC15, AC34, AC112–AC123), 3 abuse cases (AB5, AB24, AB26), and 1 accepted ASSUMPTION (A30). BR64 and AC123 are new (Session 2026-12-04 (S7c2), round 1, Q1). All 13 categories of "Coverage of S7c v2" are Clear.
 
 Next: SA writes the `ui.md` requirements for S7c2 (`feature-design` step 6 part A), then hands off to ARC. ARC designs S7c2 from ADR 0025 D4–D7, with the S7c1 decisions that S7c2 reads: k (row order, now BR64), l (cross-type supply routes), and m (the FS12 outcome layer scope).
+
+Reopened on 2026-12-04 by design Q5 (BR60 text aligned with ADR 0025 line 72: return stays not-PJ). Ready again: 2026-12-04, user ("Ya, Ready"; same counts, A30 still accepted).
+
+#### SA hand-off note, S7c2 (2026-12-04)
+
+SA executor: Mikael (this session, Claude Opus 5.5 orchestrates; Claude Haiku writes the docs). GitHub: milestone #63; phase issues SA #725, ARC #726, BE #727, FE #728, QA #729.
+
+Self-review, `feature-design` step 6 part A: pass.
+- Every answer of "Session 2026-12-04 (S7c2)" is in BR, AC, or `ui.md` → S7c2 delta (round 1 Q1; design Q1–Q5).
+- No new business rule. Screen texts, toasts, and empty states are screen defaults in `ui.md`. Two draft open points are settled from existing rules (`ui.md` → S7c2 delta, settled points 1 and 2). A30 is the only ASSUMPTION (accepted).
+- Each S7c2 AC names its screen and is a test or a QA black-box case.
+- `ui.md` → S7c2 delta has the Screen design decisions table before the Elements tables (L326), a screen flow, one Elements table per changed screen, and a permission matrix with no empty cell.
+
+Open points for ARC (S7c2):
+1. Carry ADR 0025 D4–D7 into the design; S7c1 already holds the transfer `stock_domain` pattern (`schema.prisma:1580-1646`).
+2. Name every cell marked "ARC" in `ui.md` → S7c2 delta: the old-opname marker, item line fields (item type, `initial_qty`), the correction write and its log read, the add-item write and item options, the reason field of a returned-round save and CSV apply, the held flag and `shortage_qty` on transfers, and the active-opname field on the transfer detail and the Warehouse detail.
+3. Put the freeze check in every item writer (item ledger callers, transfer steps per affected side, S7d preview, execute, and worker) and the opname-only post path that may lower on hand below Dipesan (ADR 0025 D7).
+4. Decide the FS12 outcome layer scope for the new opname writes (S7c1 decision m covered transfer actions only).
 
 ### SA hand-off note (2026-11-30)
 
