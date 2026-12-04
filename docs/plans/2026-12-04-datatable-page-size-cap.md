@@ -73,7 +73,7 @@ migration is possible after the query review.
 | AC5 | BR2 | Given `GET /api/app/me/act-as/targets?take=500` (opened from the User list), then 200 |
 | AC6 | BR4 | Given `/prodev?take=500&search=x`, when the page opens, then it shows take 25 and search `x`, not the error state |
 | AC7 | BR4 | Negative: given `/qc/incoming?take=900&<valid filter>`, when the page opens, then the filter stays (no full reset) and take is the default |
-| AC8 | BR5 | Each BR2 list read at take 500 has no per-row query (N+1 review by hand, T09: no statement-count helper) and its EXPLAIN (ANALYZE, BUFFERS) at take 500 is in the ledger; a sequential scan plus sort on a growing table gets an index (ADR 0026 §3) |
+| AC8 | BR5 | Each BR2 list read at take 500 has no per-row query (N+1 review by hand, T09: no statement-count helper) and its EXPLAIN (ANALYZE, BUFFERS) at take 500 is in the ledger; a sequential scan or full sort on a growing table gets an index (ADR 0026 §3) |
 | AC9 | BR6 | Given the FG inventory list (cap 500), when the user opens "per halaman", then 250 and 500 are present |
 
 ### Abuse cases
