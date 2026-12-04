@@ -55,7 +55,7 @@ writer (README → Recommendation).  The old code selects its table from a const
 `postItemStockEntries` runs inside the caller's transaction, after the caller took the locks of the Lock order below. It
 never takes the Warehouse or item lock itself (the old ledger has the same contract). Steps, per batch of entries (set-based, no query in a loop, D09):
 
-1. Normalize each delta: not zero, FG whole numbers, RM two decimals, within the column range (BR3,
+1. Normalize each delta: not zero, FG whole numbers, RM two decimals, within `QTY_LIMIT` 9,999,999,999,999.99 (S7c2 decision u; BR3,
    `STOCK_QTY_INVALID`, `STOCK_QTY_OUT_OF_RANGE`).
 2. Replay by key: select the movements whose `(idempotency_scope, idempotency_key)` match an entry. A match with the same
    `request_hash` is a replay and the entry returns the stored movement. A match with another hash is
@@ -635,3 +635,5 @@ Each guard checks before its write, under the lock named in its item.
 3. The legacy writers do not change (BR30, D19). They already refuse at an active opname (`lib/stock-ledger.ts:277`).
 4. The migration (`data.md` → S7c2) is data-preserving. Rehearse it on a clone of the staging database. Production runs `migrate deploy` only.
 5. The user decides the deploy. This note sets the constraints only.
+
+As built (plan decision u, `8c21a7197`): `postItemStockEntries` takes a transaction advisory lock per idempotency (scope, key) before the replay read. A parallel request with the same key and another payload answers 409 `IDEMPOTENCY_CONFLICT`; with the same payload it replays the winner.

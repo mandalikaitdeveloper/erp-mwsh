@@ -23,7 +23,7 @@ The functions keep their names and contracts, except the month:
 2. Replay by key (parent step 2, unchanged).
 3. Lock the live balance rows of the keys `FOR UPDATE`, ordered by `item_id, warehouse_id, stock_condition`. One row per key, or none.
 4. Per key, in that order: `before` is the row qty (0 when none), `after = before + delta`. Refuse `STOCK_INSUFFICIENT`
-   when `after < 0`; the message names `before` as the limit (README BR3). Refuse `STOCK_QTY_OUT_OF_RANGE` above the column range.
+   when `after < 0`; the message names `before` as the limit (README BR3). Refuse `STOCK_QTY_OUT_OF_RANGE` above 9,999,999,999,999.99 (`QTY_LIMIT`, S7c2 decision u: every refusal detail stays exact as a JS number).
 5. Update the changed rows in one statement; insert the missing rows in one statement without `ON CONFLICT` (a row made
    outside the item lock fails the unique key: `STOCK_POSTING_CONFLICT`, Data rules 1).
 6. Insert one movement per entry with `qty_before`, `qty_after`, the reason, the actor, the posting group, and the key.

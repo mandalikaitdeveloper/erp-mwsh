@@ -313,4 +313,4 @@ Names only. The contract lock writes the schemas.
 - `item-options` outside COUNTING, COUNTED, and WAITING_APPROVAL answers 409 `STOCK_OPNAME_STATUS_CONFLICT`. Replay is checked after the PJ check and before the status guard (L232).
 - The ITEM PJ who holds `warehouse:opname:approve` gets the next step DECIDE with `can_act` true and sees the opname in "Perlu Tindakan Saya" (BR60); return stays not-PJ.
 - A replay of add item, corrections, or a returned-round count save writes no second activity log.
-
+- `outside_only` and `sortBy=difference_pct` filter and sort in SQL before LIMIT and OFFSET, for ITEM and LEGACY, with the rules of `itemResult` (plan decision u, `4f2d44408`). A page reads at most `take` rows.
