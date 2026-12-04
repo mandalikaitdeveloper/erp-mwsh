@@ -184,15 +184,11 @@ export function useChargeCategory(params?: QueryChargeCategoryDTO, id?: number) 
 }
 ```
 
-**Known bug in the real source — do not copy.** `use.charge-category.ts:33-35` returns (the
-`use.<feature>.ts` hooks of `master/unit`, `suppliers`, `suppliers/fragrance`, `outlet`,
-`forecast/recipe`, `inventory/fg`, and `inventory/fg/stock/reject` have the same code)
-`refetch: async () => { await Promise.all([list.refetch(), detail.refetch()]); }`. One of the
-two queries is always on `skipToken`. A `refetch()` on a `skipToken` query sends no request,
-but the query goes to the `error` state with `Missing queryFn`
-(`@tanstack/query-core` 5.104 `utils.ts` `ensureQueryFn`; probe 2026-10-20). The combined
-`isError` becomes true, so a "Refresh" click shows the error state. These files are not fixed
-yet; a change to one of them fixes its hook test-first.
+**Combined hook `refetch`.** One of the two queries is always on `skipToken`. A `refetch()` on it
+sends no request, but the query goes to the `error` state with `Missing queryFn`
+(`@tanstack/query-core` 5.104 `ensureQueryFn`), and the combined `isError` turns true. Refetch
+only the active query, as `use.charge-category.ts` does:
+`refetch: async () => { if (isListActive) await list.refetch(); if (isDetailActive) await detail.refetch(); }`.
 
 **Gotcha — `enabled: false` does not stop a manual `.refetch()`.** In TanStack Query v5,
 `enabled` blocks only automatic fetches (mount, focus, interval). A combined hook exposes
@@ -217,14 +213,14 @@ export function useFormChargeCategory() {
         mutationKey: [CHARGE_CATEGORY_KEY, "create"],
         mutationFn: (body) => chargeCategoryService.create(body),
         onSuccess: () => {
-            setNotif({ title: "Jenis Biaya PO", message: "Jenis biaya berhasil ditambahkan" });
+            setNotif({ title: "Jenis Biaya PO", message: "Jenis biaya ditambahkan" });
             void invalidate();
         },
     });
     const update = useMutation<ResponseChargeCategoryDTO, ApiClientError, { id: number; body: Partial<RequestChargeCategoryDTO> }>({
         mutationKey: [CHARGE_CATEGORY_KEY, "update"],
         mutationFn: ({ id, body }) => chargeCategoryService.update(id, body),
-        onSuccess: () => { setNotif({ title: "Jenis Biaya PO", message: "Jenis biaya berhasil diperbarui" }); void invalidate(); },
+        onSuccess: () => { setNotif({ title: "Jenis Biaya PO", message: "Jenis biaya diperbarui" }); void invalidate(); },
     });
     return { create, update };
 }
@@ -295,7 +291,7 @@ const query = useQuery({ ...chargeCategoryQueries.list({ is_active: true, sortBy
 
 ## Infinite query
 
-ERP pagination is `page` / `take` with a `total`. An infinite list derives the next page from it
+ERP pagination is `page` / `take` with a `total`. An infinite list derives the next page with `nextListPage`
 (`inventory/issuance/channel/channel.queries.ts`):
 
 ```ts
@@ -304,12 +300,12 @@ all: (params: Omit<QueryIssuanceChannelDTO, "page"> = {}) =>
         queryKey: ["inventory.fg.issuance.channel", "all", params],
         initialPageParam: 1,
         queryFn: ({ pageParam }) => channelService.list({ ...params, page: pageParam, take: 100 }),
-        getNextPageParam: (lastPage) => (lastPage.page * lastPage.take < lastPage.total ? lastPage.page + 1 : undefined),
+        getNextPageParam: (lastPage) => nextListPage(lastPage),   // @erp/shared/lib/boundary (ADR 0013)
     }),
 ```
 
 Read pages with `q.data?.pages.flatMap((page) => page.items)`. A list screen in mode 2 or 3
-fetches the next page from a "Muat lagi" button (`frontend-route` `references/list-modes.md`).
+loads the next page through the `DataTable` `loadMore` prop (`frontend-ui` `references/data-table.md`).
 
 ## Idempotency key (FS10)
 

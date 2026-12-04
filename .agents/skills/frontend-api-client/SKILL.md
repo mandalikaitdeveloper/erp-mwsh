@@ -125,8 +125,8 @@ Strict split (FD10). A hook that calls `useMutation` is named `useForm*` or `use
 - **`skipToken`, never `enabled`, in a combined list + detail hook.** `enabled: false` blocks
   only automatic fetches. A manual `.refetch()` always runs. Details: `references/client.md`.
 - **`refetch` calls only the active query.** A `refetch()` on a `skipToken` query sets its
-  `error` state (`Missing queryFn`). Never `Promise.all([list.refetch(), detail.refetch()])`;
-  `use.charge-category.ts` still has that bug (`references/client.md`).
+  `error` state (`Missing queryFn`). Never `Promise.all([list.refetch(), detail.refetch()])`
+  in a combined hook; `use.charge-category.ts` shows the fix (`references/client.md`).
 - Debounce the search input with `useDebouncedUrlInput` from `@/shared/hooks`. Never
   `useState(search.search)` + `useDebounce` + an effect: the input does not follow back and
   forward navigation (`frontend-route/references/search-state.md`).

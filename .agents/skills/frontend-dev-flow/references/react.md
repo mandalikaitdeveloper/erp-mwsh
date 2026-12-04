@@ -31,7 +31,7 @@ export function ChargeCategoryCard({ category, onEdit }: Props) {
             </Button>
             <Can perm={PERMISSIONS.master.chargeCategoryUpdate}>
                 <Button type="button" variant="outline" size="sm" onClick={() => onEdit(category.id)}>
-                    Edit
+                    Ubah
                 </Button>
             </Can>
             {expanded && <p className="text-[11px] text-muted-foreground">{category.slug}</p>}

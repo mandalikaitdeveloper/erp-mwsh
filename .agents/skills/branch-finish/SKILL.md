@@ -30,7 +30,7 @@ the refusal of `docs/team.md` → Position guard, even when the user insists.
   change to `apps/api/src/` or `apps/web/src/` needs the evidence file of the Fast security check (`docs/ai-development-flow.md` §2.1). A
   `docs` job with a reviewer (flow §2.0) still needs its review record in `docs/reviews/` at
   the final commit.
-- Bug tier (`bugfix`, `hotfix`, no plan): the bug report replaces the ledger. The security gate
+- Bug tier (`bugfix`, `hotfix`; a plan mini from `bug-fix`): the bug report in its `## Record` replaces the ledger. The security gate
   is closed by its `Security:` section; the code review gate by the `bug-fix` §7 review file at
   the final commit (or `Review: none (user decision)`, or the user's hotfix decision).
 - [ ] `git status --short` is clean, or shows only files you will commit now.
@@ -214,8 +214,8 @@ merge, check each `POLICY.md` → Manual merge rule item and report its evidence
 
 With the §4 readiness report, before the push in §5, when the plan says `GitHub tracking: yes`,
 ask the branch cleanup choice once (`github-tracking` → Branch cleanup). A `keep` answer adds a
-ledger `cleanup` row, so commit it before the push and CI runs on that head. When the repo
-setting auto-deletes merged branches, the default applies and the question is skipped:
+ledger `cleanup` row, so commit it before the push and CI runs on that head. Ask it only when the
+repo auto-deletes merged branches. `POLICY.md` records that setting as off, so today it is skipped:
 
 ```text
 Branch cleanup setelah merge? 1 = hapus otomatis (default repo), 2 = simpan branch

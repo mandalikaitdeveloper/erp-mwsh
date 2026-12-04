@@ -8,8 +8,7 @@ this file holds the code. Rules: FD04, FU06, FT05.
 `use<X>TableState` in `use.<feature>.ts` is the only place that reads and writes list search
 params. The list component calls it; the route file only declares `validateSearch`. Source:
 `features/master/charge-category/use.charge-category.ts`, with the search input of
-`features/integration-client/use.integration-client.ts:90-94`. The charge-category file still
-has the search input bug below; do not copy its lines 91-95.
+`features/integration-client/use.integration-client.ts` (both use `useDebouncedUrlInput`).
 
 ```ts
 const ROUTE_ID = "/(application)/master/charge-category/";   // route id: keeps the group
@@ -82,9 +81,9 @@ useEffect(() => { patch({ search: debouncedSearch || undefined, page: 1 }); }, [
   changes, but the input keeps the old text.
 - The effect also runs on mount and patches `page: 1`, so a deep link to page 2 or later
   loses its page.
-- `use.charge-category.ts:91-95` still has this code, and so do 21 other lines in
-  `apps/web/src` (`grep -rn 'useState(search.search' apps/web/src`). They are not
-  fixed yet. A change to one of them moves it to `useDebouncedUrlInput`, test-first.
+- `forecast/recipe/use.recipe.ts` and `purchase/po/components/po-deletion-audit-page.tsx` still
+  have this code (`grep -rn 'useState(search' apps/web/src`). A change to one of them moves it
+  to `useDebouncedUrlInput`, test-first.
 - `useQueryParams()` (`get`, `set`, `batchSet` with `replace: true`) is route-agnostic. Use it
   only in shared components that cannot name a route id; feature screens use the typed
   `useSearch({ from })`.

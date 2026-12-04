@@ -40,7 +40,7 @@ IDs are used by the plan.
 | B5 | `rules.md` S03, `rules/security.md:63`, `rules/owasp.md` | `SENSITIVE_KEY` | Real: `SENSITIVE_WORDS` / `isSensitiveKey`, word match (`logger.ts:6,20`) [Certain] |
 | B6 | `rules/typescript-code.md:181` (C04), `rules/security.md:392` (S23) | "Exchange-rate fetch has no timeout" | Fixed: `AbortSignal.timeout` (`exchange-rate.worker.ts:99`) [Certain] |
 | B7 | `backend-jobs/references/outbox.md:19`, `sheet-sync/references/backend.md:3` | Cite `sheet-sync.md` / `backend-jobs/references/sheet-sync.md` | File does not exist; point to the `sheet-sync` skill [Certain] |
-| B8 | `backend-database/SKILL.md:10` | Lib, workers, and bulk upserts may import `config/prisma` | `rules.md` A04 and AGENTS.md say only the service [Likely] |
+| B8 | `backend-dev-flow/references/rules.md` checker row D1 | "Only the service imports `config/prisma.ts`" | Correction during T1: arch D1 forbids it only in controller, route, and schema files (and forecast `internal/`). `backend-database/SKILL.md:10` was right; the checker row was wrong [Certain] |
 | B9 | `backend-auth/SKILL.md:96`, `rules/api.md` H05 vs `rules/security.md:230` | Self-action is 403 in one place, 400 `QC_APPROVAL_ACTOR_INVALID` in the other | Needs one rule [Likely] |
 | B10 | `rules/jobs.md:12`, `rules/app-and-state.md:40` | API creates queues lazily | `module-jobs.md:36` and `supplier-import.queue.ts:5` create the queue at top level [Likely] |
 | B11 | `backend-module/templates/02`, `03`, `backend-database/references/queries.md:71` | Three different sort-key lists | `supplier.service.ts:63` allows more keys [Certain, minor] |
@@ -77,7 +77,7 @@ IDs are used by the plan.
 | F5 | `anti-patterns.md:19-20`, `client.md:187-195`, `frontend-api-client/SKILL.md:129`, `frontend-route/SKILL.md:111`, `search-state.md:11-12,85` | "Known bugs" in `use.charge-category.ts` (ungated refetch, debounce) and "21 other lines" | Fixed (`:36-39`, `:100`); 2 lines remain (`use.recipe.ts:107`, `po-deletion-audit-page.tsx:37`) [Certain] |
 | F6 | `frontend-design/references/component-map.md:53`, `object-and-form.md:70`, `frontend-ui/references/components.md:12` | RadioGroup not installed | `components/ui/radio-group.tsx` exists and is used [Certain] |
 | F7 | `frontend-auth/references/files.md:103-136,198` | Shell guard excerpt; login `notice` enum | Real: `decideShell` in `features/auth/auth.shell.ts`; enum includes `account_changed` [Certain] |
-| F8 | `frontend-route/references/form-routes.md:18`, `architecture.md:119`, `data-table.md:155`, `data-table.md:28` | `purchase/po/create.tsx`, `rm-picker.queries.ts`, `FormulaHeader`, `listPageCount` | Do not exist [Certain] |
+| F8 | `frontend-route/references/form-routes.md:18`, `architecture.md:119` | `purchase/po/create.tsx`, `rm-picker.queries.ts` | Do not exist [Certain]. Correction during T2: `FormulaHeader` (`recommendation-columns.tsx`) and `listPageCount` (`@erp/shared/lib/boundary`) do exist; the subagent was wrong on those two |
 | F9 | `search-state.md:11` | `use.integration-client.ts:90-94` | Search input now at `:149` [Certain] |
 | F10 | `actions-and-messages.md:21`, `object-and-form.md:134` vs `form-component.md:61-62`, `server-errors.md:95-96`, `ux-writing.md:109` | Dialog footer: primary first vs `[Batal] [Simpan]` vs `[Hapus] [Batal]` | Policy question; code renders `[Batal] [Simpan]` [Certain] |
 | F11 | `client.md:220`, `components.md:85`, `data-table.md:141`, `react.md:34` | Toast text "berhasil"; label "Edit" | DS-W03 forbids "berhasil"; design uses "Ubah" [Likely] |

@@ -25,7 +25,7 @@ digraph start_feature {
     "Job?" [shape=diamond];
     "Step 4: run shape + roster" [shape=box];
     "feature-discovery, Ready stop" [shape=box];
-    "Design (Full) or plan (Standard)" [shape=box];
+    "feature-design (Full: folder; Standard: delta), then feature-plan" [shape=box];
     "bug-fix" [shape=box];
     "Plan mini, Plan stop, edit, verify" [shape=box];
 
@@ -40,7 +40,7 @@ digraph start_feature {
     "Job?" -> "bug-fix" [label="bugfix, hotfix"];
     "Job?" -> "Plan mini, Plan stop, edit, verify" [label="Fast feature, Fast refactor, chore, docs"];
     "Step 4: run shape + roster" -> "feature-discovery, Ready stop";
-    "feature-discovery, Ready stop" -> "Design (Full) or plan (Standard)";
+    "feature-discovery, Ready stop" -> "feature-design (Full: folder; Standard: delta), then feature-plan";
 }
 ```
 
@@ -145,7 +145,7 @@ no `apps/api/.env.test`, and no `apps/api/dist/` (all gitignored).
       database: the Prisma CLI reads only `.env` (`apps/api/prisma.config.ts:3`).
    2. Point `.env.test` `DATABASE_URL` at a `_test` database for this worktree, and set its own
       `REDIS_DB`. The two `DATABASE_URL` values must differ:
-      `apps/api/src/test/test-environment.ts:18-24` refuses equal targets.
+      `assertTestEnvironment` (`apps/api/src/test/test-environment.ts`) refuses equal targets.
    3. Migrate both worktree databases from `apps/api`: `env DATABASE_URL=<dev url> bunx prisma migrate deploy`,
       then the same with the test URL. Do not use `bun run test:setup` here: it always targets
       `flamboyan_test`, the main checkout's test database (L091).
@@ -291,7 +291,7 @@ These mean you are about to design on `main`:
 ## Cross-references
 
 - `docs/ai-development-flow.md` — tiers, phases, parallel rules
-- `feature-design` — design phase (Full tier)
+- `feature-design` — design phase (Full: module docs folder; Standard: the delta)
 - `feature-plan` — plan phase (Standard and Full tier)
 - `feature-context-load` — context primer before the first code task of a track
 - `bug-fix` — entry for `bugfix/` and `hotfix/` jobs

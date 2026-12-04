@@ -1,5 +1,5 @@
 {
-  "_comment": "Template folder Postman untuk satu scope. Copy object ini ke array 'item' di dalam folder modul yang sesuai di apps/api/docs/postman/erp-flamboyan.postman_collection.json. Ganti placeholder <...>. Pastikan JSON valid (tanpa _comment) sebelum simpan.",
+  "_comment": "Postman folder template for one scope. Copy this object into the item array of the matching module folder in apps/api/docs/postman/erp-flamboyan.postman_collection.json. Replace each <...> placeholder. Remove _comment and check that the JSON is valid before you save.",
   "name": "<Scope>",
   "description": "<Deskripsi singkat scope, base path: /api/app/<base-path>>",
   "item": [
@@ -11,7 +11,7 @@
           { "key": "Authorization", "value": "Bearer {{access_token}}" }
         ],
         "url": {
-          "raw": "{{base_url}}/api/app/<base-path>?page=1&take=25&sortBy=updated_at&sortOrder=desc",
+          "raw": "{{base_url}}/api/app/<base-path>?page=1&take=20&sortBy=updated_at&sortOrder=desc",
           "host": ["{{base_url}}"],
           "path": ["api", "app", "<base-path-segment-1>", "<base-path-segment-2>"],
           "query": [

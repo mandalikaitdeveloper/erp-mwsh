@@ -150,29 +150,25 @@ loader: ({ context, deps }) => {
 // feature component (excerpt)
 const { page: _page, take: _take, ...filters } = table.queryParams;
 const feed = useInfiniteQuery(chargeCategoryQueries.feed(filters));
-const rows = feed.data?.pages.flatMap((p) => p.items) ?? [];      // derived in render (FT05)
+const rows = useMemo(() => feed.data?.pages.flatMap((p) => p.items) ?? [], [feed.data]);   // derived, not state (FT05)
 const total = feed.data?.pages[0]?.total ?? 0;
 
 <DataTable tableId="charge-category-feed" columns={columns} data={rows}
-    page={1} pageSize={rows.length || 1} total={rows.length}
-    onPageChange={() => {}} onPageSizeChange={() => {}} virtualize={false} />
-<DataTableLoadMore                               // new: components/ui/table/data-table-load-more.tsx (frontend-ui)
-    loaded={rows.length} total={total}
-    hasNextPage={feed.hasNextPage} isFetching={feed.isFetchingNextPage}
-    onLoadMore={() => void feed.fetchNextPage()} />
+    page={1} pageSize={rows.length || 1} total={rows.length} showPagination={false}
+    onPageChange={() => {}} onPageSizeChange={() => {}} virtualize={false}
+    loadMore={{ total, hasNextPage: feed.hasNextPage, isFetchingNextPage: feed.isFetchingNextPage,
+                onLoadMore: () => void feed.fetchNextPage() }} />
 ```
 
 - `chargeCategoryQueries.feed` is the `infiniteQueryOptions` from `references/list-modes.md`;
-  it does not exist in this feature yet.
-- `DataTable` always renders its pager today. Hiding it for modes 2 and 3 is part of the new
-  footer task in `frontend-ui`; agree the props there before you build the screen.
-- `DataTableLoadMore` shows "Muat lagi", a disabled state while fetching, and an
-  `aria-live="polite"` count "Menampilkan N dari total" (FU04).
+  it does not exist in this feature yet. Real mode 3 screens: the purchase PO lists.
+- `loadMore` renders the live count "Menampilkan N dari total", the busy text, a sentinel that
+  loads the next page, and a "Muat lagi" fallback button (FU04; `frontend-ui` `data-table.md`).
 
 ## Mode 3 `infinite-virtual`
 
 Same route and query as mode 2. Pass `virtualize` (the default) to `DataTable`, so only the
-visible rows render. Keep the same footer.
+visible rows render. Keep the same `loadMore` prop.
 
 ## Checklist for a new list route
 
@@ -182,6 +178,6 @@ visible rows render. Keep the same footer.
 - [ ] The loader and the hook use the same factory call; new loader lines use `query` /
       `infiniteQuery` (FD05).
 - [ ] Table state hook owns the URL; filter changes reset `page: 1`; search debounces (FD04).
-- [ ] Mode 2/3: no `page` in the URL, "Muat lagi" button, live count, `maxPages` cap.
+- [ ] Mode 2/3: no `page` in the URL, the `DataTable` `loadMore` prop, a recorded `maxPages` choice.
 - [ ] Pending, empty, and error states (FU04). Indonesian text (FU08).
 - [ ] Tests: table state hook, query factory, service calls (FQ01, FQ07).

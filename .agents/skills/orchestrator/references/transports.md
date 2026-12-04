@@ -33,8 +33,8 @@ In the worktree `.env`, set:
 
 In the worktree `.env.test`, set:
 - `DATABASE_URL` → the track test database `flamboyan_<name>_<track>_test` (the name must
-  contain `_test`; `apps/api/src/test/test-environment.ts:15-17` refuses other names). It must
-  differ from the `.env` value: `test-environment.ts:18-24` refuses a test target with the same
+  contain `_test`; `assertTestEnvironment` (`apps/api/src/test/test-environment.ts`) refuses other names). It must
+  differ from the `.env` value: `assertTestEnvironment` refuses a test target with the same
   host, port, and database as `.env` ("Destructive tests cannot target the development
   database");
 - `REDIS_DB` → the track index (flow §6.4). It must differ from the `REDIS_DB` of the worktree

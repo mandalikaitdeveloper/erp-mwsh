@@ -167,8 +167,8 @@ developer holds `ARC`.
    In a note, write the present code with `path:line` first, then the change and its task ID (L227).
    When a note fixes a shared hook gap, run `codegraph callers` on the hook; list every caller in the note (L229).
 5. **Docs last.** The records task (`ARC`) sets the module docs in `docs/modules/<module>/` to
-   `implemented`. It sets the PRD row to `qa` with `Next: QA`. In solo mode, `branch-finish` step 3
-   later sets `implemented` (`docs/prd/README.md` → Status values). When endpoints change, it also
+   `implemented`. Team mode: it sets the PRD row to `qa` with `Next: QA`. Solo mode: it sets the PRD row to
+   `implemented` with `Next: -`; `branch-finish` §3 only checks it (`docs/prd/README.md` → Status values). When endpoints change, it also
    updates the Postman collection (`module-documentation` → ERP records). It runs after the tracks merge and before the CODE
    branch review. UI scope gets black box cases in the QA report (`QA` group), not a new UIT
    document; a running scope whose plan already names a UIT document keeps it.

@@ -69,6 +69,7 @@ Backend: authenticate → requireActive → requirePerm("module:feature:action")
 | `src/features/auth/auth.service.ts` | `authFetch` for `/api/auth/*`: `login`, `refresh`, `logout`, `me` |
 | `src/features/auth/auth.bridge.ts` | `registerAuthBridge()`: wires the store into `apiFetch` (called in `getRouter`) |
 | `src/features/auth/auth.guard.ts` | `resolveAuthToken(store)` |
+| `src/features/auth/auth.shell.ts` | `bootstrapShell`, `decideShell`, `ShellOutcome`, `isInactiveSessionError`: the shell guard bootstrap |
 | `src/features/auth/auth.refresh-lock.ts` | `dedupRefresh` |
 | `src/features/auth/auth.queries.ts` | `authQueries.me(token)` |
 | `src/features/auth/use.auth.ts` | `useAuth`, `useFormAuth` (login), `useActionAuth` (refresh, logout), `useAuthQuery` |

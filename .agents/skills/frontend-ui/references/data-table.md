@@ -73,7 +73,8 @@ Modes 2 and 3 use the `loadMore` prop of `DataTable`. Build them from these part
   watches it with an `IntersectionObserver` (root = the scroll container, `rootMargin` 200px) and loads one
   page per intersection while `hasNextPage && !isFetchingNextPage`. A card list outside `DataTable` uses
   `LoadMoreStatus` and the same hook with the viewport as root.
-- Set no `maxPages` on the query: a cap drops the first pages from the list.
+- `maxPages` is optional: a cap drops the first pages from the list. Set it only for a list that keeps
+  many pages in memory (stock opname items: 10); the PO lists set none. Record the choice in `ui.md`.
 - Never auto-fetch every page in an effect for a list screen. The picker hooks in
   `features/inventory/issuance/*` do that only to load a full option list.
 - Record the mode, page size, and the reason in `docs/modules/<module>/ui.md`.
@@ -138,7 +139,7 @@ export const ChargeCategoryColumns = ({ sortBy, sortOrder, onSort, onEdit, onDel
         header: () => <span className="text-[9px] font-black uppercase">Aksi</span>,
         cell: ({ row }) => (
             <Can perm={PERMISSIONS.master.chargeCategoryUpdate}>
-                <Button variant="outline" size="sm" onClick={() => onEdit(row.original.id)}>Edit</Button>
+                <Button variant="outline" size="sm" onClick={() => onEdit(row.original.id)}>Ubah</Button>
             </Can>
         ),
     },

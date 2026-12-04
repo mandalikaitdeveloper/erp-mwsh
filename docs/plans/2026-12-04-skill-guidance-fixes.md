@@ -70,6 +70,8 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T1 | claude:opus-5.5 | 5fe05ccb2 → 6c03cf077 | `rg` T1 tokens; `bun run check:workflow` | rg: 3 hits, workflow 0 | Fixed B1–B7, B9 (403 rule, QC handover 400 noted as present code), B10 (lazy queue rule and template), B12; G1–G13. B8: checker row D1 fixed to match the arch test. Kept: B11 (sort keys, minor; step 2 C16), G14 (minor), G15 (FE order intentional, flow silent). The 3 rg hits name the FE evidence file to write (`*-fe-security.md`); the lookup in `frontend-code-review` is fixed. The Verification grep was too wide |
+| build | T2 | claude:opus-5.5 | 6c03cf077 → (this commit) | `rg` T2 tokens; `bun run check:workflow` | rg: 0 hits, workflow 0 | Fixed F1–F7, F8 (2 of 4: `FormulaHeader`, `listPageCount` exist, audit corrected), F9 (line number dropped), F10, F11, F12, F13; W2–W13. W1: plan mini keeps `## Ledger` (Decision); flow §2.1 sentence is a step 2 item. W4: Standard DESIGN+PLAN keeps cap 2 (flow silent). W9: rule 6 is item 6 of the reviewer prompt; the reference now says so |
 
 ## Record
 

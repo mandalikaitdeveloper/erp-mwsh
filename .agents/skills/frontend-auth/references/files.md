@@ -106,34 +106,22 @@ runs each call on its own, because a shared promise would leak one user's tokens
 export const Route = createFileRoute("/(application)")({
     ssr: false, // the REFRESH-TOKEN cookie (path /api/auth) does not reach page requests
     beforeLoad: async ({ context, location }) => {
-        let token: string | null;
-        try {
-            token = await resolveAuthToken(context.store);
-        } catch (err) {
-            if (err instanceof ApiClientError && err.status === 429) {
-                throw redirect({ to: "/login", search: { notice: "rate_limited" } });
-            }
-            throw err;
-        }
-        if (!token) throw redirect({ to: "/login", search: { next: location.href } });
-        try {
-            const me = await context.queryClient.ensureQueryData(authQueries.me(token));
-            context.store.set(currentUserAtom, me.account); // without this a reload hides every gated surface
-        } catch (err) {
-            context.store.set(clearSessionAtom);
-            if (isInactiveSessionError(err)) {
-                void authService.logout().catch(() => {}); // revoke the cookie, or refresh re-auths
-                throw redirect({ to: "/login", search: { notice: "inactive" } });
-            }
-            throw redirect({ to: "/login", search: { next: location.href } });
-        }
+        const decision = await decideShell(context.store, context.queryClient); // token + /me bootstrap
+        const outcome = decision.settle(); // last check, in the same step as the redirect
+        if (outcome === "rate_limited") throw redirect({ to: "/login", search: { notice: "rate_limited" } });
+        if (outcome === "account_changed") throw redirect({ to: "/login", search: { notice: "account_changed" } });
+        if (outcome === "inactive") throw redirect({ to: "/login", search: { notice: "inactive" } });
+        if (outcome === "login") throw redirect({ to: "/login", search: { next: location.href } });
     },
     component: AppLayout,
 });
 ```
 
-`isInactiveSessionError`: `/me` 401 `Invalid credentials` or API 403 `Account is not active`.
-The guard uses `ensureQueryData` today; new code uses `queryClient.query({ ...opts, staleTime: "static" })` (FD05).
+`src/features/auth/auth.shell.ts` owns the bootstrap: `bootstrapShell` and `decideShell` resolve the
+token, read `/me`, and set `currentUserAtom`. A `/me` answer applies only to the session that asked;
+a newer login, sign-out, or act-as change wins. `isInactiveSessionError`: `/me` 401
+`Invalid credentials` or API 403 `Account is not active`. `ShellOutcome` is `ready`, `login`,
+`inactive`, `rate_limited`, or `account_changed`.
 
 ## `src/features/auth/require-permission.ts` — route guard
 
@@ -195,7 +183,7 @@ never use; do not render a disabled button for a missing permission.
 ```ts
 const LoginSearchSchema = z.object({
     next: z.string().optional(),
-    notice: z.enum(["inactive", "rate_limited"]).optional(),
+    notice: z.enum(["inactive", "rate_limited", "account_changed"]).optional(),
 });
 ```
 

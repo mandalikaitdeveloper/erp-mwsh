@@ -11,7 +11,7 @@ the refusal of `docs/team.md` → Position guard, even when the user insists.
 The user owns the **what** and the **why**. The agent finds facts, proposes defaults with
 sources, and asks. It never decides a business rule alone. The output is the requirement that
 `feature-design` turns into a design, and that QA later tests as black-box cases
-(`docs/team.md` → QA Security).
+(`docs/team.md` → Positions, `QA`).
 
 **Gate:** an active job-type branch and the roster (`start-feature` steps 0–4). Run `start-feature` steps 0–4, the roster included, before this skill, also when the user starts here (L318).
 

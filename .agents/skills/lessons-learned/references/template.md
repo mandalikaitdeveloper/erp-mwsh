@@ -53,7 +53,7 @@ read of several files loses content. The reviewer must then refuse to approve.
 
 ## Rule
 
-Split a cross-model review into slices of at most 30 files, read in parts of 150 lines.
+Split a cross-model review into slices of at most 10 files, read in parts of 150 lines.
 
 ## Guard
 

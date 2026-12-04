@@ -9,7 +9,7 @@ Paths are under `apps/web/src/`. Import with `@/`.
 | `<select>`, `<option>`, `<datalist>` | `Select`; in a form `SelectForm`; filter `SelectFilter` (`components/ui/form/select.tsx`); searchable → `Command` + `Popover` or `EnhancedCreatableCombobox` (`form/createable.combobox.tsx`) |
 | `<input type="date\|month\|week\|datetime-local\|time">` | `DatePickerForm`, `DateRangePickerFilter` (`form/date-picker.tsx`), `MonthPicker`, `MonthRangePicker`; time → DS-N04 |
 | `<input type="checkbox">` | `Checkbox` / `CheckboxForm`; on/off → `Switch` |
-| `<input type="radio">` | shadcn `RadioGroup` (not installed yet → DS-N04) |
+| `<input type="radio">` | shadcn `RadioGroup` (`components/ui/radio-group.tsx`) |
 | `<input type="range">` | `Slider`, `SliderForm`, `RangeSliderForm` |
 | Raw `<button>` | `Button` with `variant` / `size`; clickable card → `Button variant="ghost"` or `asChild` |
 | Raw `<input>`, `<textarea>` | `Input` / `InputForm`, `Textarea` / `TextareaForm` (`form/text.area.tsx`) |
@@ -82,7 +82,7 @@ Toasts go through jotai atoms in `@/shared/store`, not direct `toast()` calls in
 ```ts
 const setNotif = useSetAtom(notificationAtom);
 const setError = useSetAtom(errorAtom);
-setNotif({ title: "Jenis Biaya PO", message: "Jenis biaya berhasil ditambahkan" });
+setNotif({ title: "Jenis Biaya PO", message: "Jenis biaya ditambahkan" });
 setError({ message: err.message || "Gagal menghapus jenis biaya" });
 ```
 
@@ -114,7 +114,7 @@ export function ChargeCategoryList() {
 
 Filter row: `flex flex-col gap-4 rounded-md border border-border bg-muted/50 p-4
 md:flex-row md:items-center md:justify-between`. Search and select surfaces use `bg-card`,
-`h-9 text-xs`. Search and filters on the left; bulk actions on the right. The create action sits
+`h-9 text-xs`. Search and filters on the left. Bulk actions sit in the table toolbar next to the selection count (DS-B02). The create action sits
 beside the page title, as in the skeleton above (DS-F02). Show the
 reset button only when a filter is active.
 

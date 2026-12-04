@@ -67,7 +67,7 @@ Start with the simplest control that fits.
 | On or off for one setting or one object, applied at once | `Switch` |
 | On or off across selected objects | `SelectForm` in a mass-edit dialog |
 | On or off, saved with the form | `CheckboxForm` |
-| One of up to 8 options that must stay visible | `RadioGroup` (not installed: DS-N04) |
+| One of up to 8 options that must stay visible | `RadioGroup` (`components/ui/radio-group.tsx`) |
 | One of 2 to 12 options | `SelectForm` |
 | One of 13 to about 200 options | Combobox: `Command` + `Popover` |
 | One of more than about 200 options | Combobox with server search |
@@ -131,7 +131,7 @@ See `ux-writing.md` → Placeholders and helper text. A placeholder is never the
 ## Save and cancel
 
 - Put the finishing action and "Batal" in the footer of the page or the dialog. Keep it visible.
-- Order the actions: primary, secondary, then "Batal".
+- Order the actions left to right: "Batal", secondary, then the primary on the right.
 - Label the finishing action of a create or copy form with the create verb of the object:
   "Tambah" or "Buat". Label it "Simpan" on an edit form (`ux-writing.md`, DS-W01).
 - Use "Terapkan" for a line or sub-item when the parent form saves everything.

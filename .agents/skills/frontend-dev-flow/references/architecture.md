@@ -56,13 +56,13 @@ POST create (react-hook-form → useMutation)
 infiniteQueryOptions({
   queryKey: [KEY, "all", params], initialPageParam: 1,
   queryFn: ({ pageParam }) => service.list({ ...params, page: pageParam, take: 100 }),
-  getNextPageParam: (last) => (last.page * last.take < last.total ? last.page + 1 : undefined),
+  getNextPageParam: (last) => nextListPage(last),   // @erp/shared/lib/boundary
 })                                   (real: features/inventory/issuance/channel/channel.queries.ts)
 component: useInfiniteQuery(...) → data.pages.flatMap((p) => p.items)
-  "Muat lagi" button → fetchNextPage(); mode 3 renders rows through DataTable virtualize
+  DataTable loadMore prop (sentinel + "Muat lagi" fallback) → fetchNextPage(); mode 3 adds virtualize
 ```
 
-No ERP list screen uses mode 2 or 3 yet. `frontend-route/templates/list-route.md` shows how.
+The purchase PO lists use mode 3. Details: `frontend-ui/references/data-table.md` → One core, three modes.
 
 ## Contract chain
 
@@ -116,7 +116,7 @@ apps/web/
 Naming: folders and files are kebab-case. Feature files use the leaf folder name only
 (`features/inventory/fg/fg.service.ts`), never the parent prefix (FA09). Plural and singular
 follow the backend (`features/suppliers/supplier.schema.ts` is a documented exception).
-Auxiliary widget files may carry their own name (`features/inventory/rm/rm-picker.queries.ts`).
+Auxiliary widget files may carry their own name (`features/prodev/projection.queries.ts`).
 
 ## React and TanStack habits, mapped
 

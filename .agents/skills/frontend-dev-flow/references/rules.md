@@ -26,7 +26,6 @@ Machine rule IDs from the existing gates (keep them; they appear in tool output)
 | FS1 no cross-feature `.service.ts` import | conventions, error | FA03 |
 | FL1–FL3 layer direction | arch | FA04 |
 | FN1 leaf-prefix file names | arch | FA09 |
-| FA10 | MAY round a number for display (`toFixed`, `Intl.NumberFormat`, `Math.round` of a progress percent). MUST NOT compute a business value (a total, a price, a rate, a stock balance) on the client: the backend computes it with `Prisma.Decimal`, and the client shows the value it receives (D07, ADR 0016) | review |
 | DS-C01, DS-C03, DS-C04, DS-T01 | arch (`palette.arch.test.ts`) | FU02 |
 
 Docs for the existing gates: `docs/conventions/frontend-check-conventions.md` and
@@ -52,6 +51,7 @@ Terms used below:
 | FA07 | MUST NOT write request or user data into module-level state on the server. `jotaiStore` (`@/lib/store`) is one instance per process: on the server, never `store.set` a token or a user (see `resolveAuthToken` in `features/auth/auth.guard.ts`). The protected shell `(application)/route.tsx` and `(auth)/login.tsx` run with `ssr: false` | review |
 | FA08 | SHOULD keep a component file at 400 lines or less. Split it with `frontend-ui` → "Splitting a large component (FA08)" | conventions (F003, warn) |
 | FA09 | MUST name feature files with the leaf folder name only: `<leaf>.schema.ts`, `<leaf>.service.ts`, `<leaf>.queries.ts`, `use.<leaf>.ts`, `<leaf>.labels.ts`. Never repeat an ancestor folder (`inventory.fg.schema.ts` inside `features/inventory/fg/` is wrong). Folders and files are kebab-case | arch (FN1) |
+| FA10 | MAY round a number for display (`toFixed`, `Intl.NumberFormat`, `Math.round` of a progress percent). MUST NOT compute a business value (a total, a price, a rate, a stock balance) on the client: the backend computes it with `Prisma.Decimal`, and the client shows the value it receives (D07, ADR 0016) | review |
 
 ## FT — TypeScript and React
 
