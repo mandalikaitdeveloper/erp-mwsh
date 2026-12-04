@@ -28,9 +28,12 @@ export function handleApiFormError<T extends FieldValues>(
 - An issue without a usable path goes to `onUnmappedIssue`. Without that option, it is dropped.
 - It returns `true` when it handled at least one issue.
 
-Use the return value for the rest. For an S11 write, apply `frontend-api-client/references/client.md` →
-Mutation outcome states first. When it settles on a confirmed failure, use the example and the FF06 table below.
-When the outcome stays uncertain, follow DS-M07 instead:
+Use the return value for the rest. For an S11 write, classify the result first with
+`frontend-api-client/references/client.md` → Mutation outcome states. When the outcome stays uncertain,
+follow DS-M07. When it is a confirmed failure, apply the operation's own handling first (for example
+the `STALE_VERSION` message of the form). Use the example and the FF06 table below for the rest.
+
+The FF06 fallback:
 
 ```ts
 } catch (err) {                                    // setErrorToast = useSetAtom(errorAtom)
@@ -47,7 +50,7 @@ When the outcome stays uncertain, follow DS-M07 instead:
 | Detail path that is not a form field | `mapPath` to the right field, or `onUnmappedIssue` → form message (FF06) |
 | 409, 403, 4xx without details | `errorAtom` toast (FF06). An S11 write classifies a 4xx without a body through the outcome layer first (FS12) |
 | 429 | `errorAtom` toast; the legacy `FetchError` uses the text "Anda terlalu sering melakukan permintaan, coba lagi setelah 5 menit" |
-| 5xx, network | `errorAtom` toast; fields untouched. An S11 write uses the outcome layer instead (FS12, DS-M07; `frontend-api-client/references/client.md` → Mutation outcome states) |
+| 5xx, network | `errorAtom` toast; fields untouched. For an S11 write, the outcome layer classifies it first (FS12; `frontend-api-client/references/client.md` → Mutation outcome states) |
 
 - `errorAtom` and `notificationAtom` live in `@/shared/store`. `ErrorToastProvider` and
   `NotificationToastProvider` (`@/components/providers`) render them with `sonner`. Features

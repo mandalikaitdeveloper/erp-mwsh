@@ -129,8 +129,11 @@ developer holds `ARC`.
    hand-off row with the sign-off (`docs/qa/README.md`). Exception: a `solo` Standard or Full
    change with no endpoint, screen, or form change records `QA report: n/a — <reason>` in
    `Execution Context` and keeps only the QA self-review and hand-off rows.
-   The self-review row has no `Files`, depends on the `ARC` records hand-off, and its
-   Verification checks the `n/a` reason. The hand-off row depends on the self-review row.
+   For these two rows, write `–` in `Files`.
+   Make the self-review row depend on the `ARC` records hand-off.
+   Set its Verification to a check of the `n/a` reason.
+   Make the hand-off row depend on the self-review row.
+   Set its Verification to `branch-finish` and the end stop to the user, with no QA sign-off.
    Above the table, write the `## Per position` table: position, holder, tasks, done when,
    hand-off to.
 1. **One task = one commit** in one layer and one track. Self-review and hand-off rows add no

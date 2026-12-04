@@ -15,6 +15,15 @@ The `contract` task commits the skill's contract items in one commit before any 
 starts (H07, L111). Each skill lists its items and their order. The rules of the lock (no route,
 the parity check in the `fe` worktree) are in `feature-plan` → Task rules, rule 2, and flow §6.2.
 
+Migration in the `contract` task, when one is needed:
+
+1. Pick one path. A worker-owned migration uses the two phases of `orchestrator` O4.
+2. An inline migration uses `backend-database` → Migration workflow (D01).
+3. Apply the migration to the track test database.
+4. Run `bun run test:migration` from `apps/api`.
+
+Without a migration, drop these steps and record the inspected model (flow §6.2 step 1).
+
 ## Tests and QA
 
 - Test-first per `docs/conventions/testing-policy.md`. Add a component test only for behavior
