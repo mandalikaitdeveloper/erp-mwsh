@@ -172,4 +172,30 @@ describe("a LEGACY transfer against a counting opname (BR57, A30)", () => {
         expect((await check()).receipts?.[0]).toMatchObject({ status: "PENDING_APPROVAL" });
         expect(await lineOf(sent.slug)).toBe(sent.items![0]!.id);
     });
+
+    // be r1 B10-F1: the receipt is saved before the opname starts, then the destination freezes. The approval would post INTO it.
+    // Edit draft is not tested: PUT on a LEGACY transfer answers 409 STOCK_TRANSFER_DOMAIN_INVALID (S7c1 decision f).
+    test("approve receipt at a frozen destination answers 409, changes no data, and succeeds after the cancel", async () => {
+        await seedFgStock(fx.fg.id, fx.fgWarehouses.source.id, 50);
+        const readyDoc = await readyToSend(6);
+        const sent = await transfers.send(readyDoc.slug, act(readyDoc.version), approver);
+        const saved = await transfers.saveReceipt(sent.slug, { items: [{ line_id: sent.items![0]!.id, qty: 6 }], expected_version: sent.version, idempotency_key: key() }, receiver);
+        const pending = await prisma.stockTransferReceipt.findFirstOrThrow({ where: { transfer: { slug: sent.slug }, status: "PENDING_APPROVAL" } });
+        const before = await state(sent.slug);
+        const opname = await startOpname(fx.fgWarehouses.destination.id);
+
+        await expect(transfers.approveReceipt(sent.slug, pending.id, act(saved.version), approver)).rejects.toMatchObject(frozen);
+
+        expect(await state(sent.slug)).toEqual(before);
+        expect(await prisma.stockTransferReceipt.findUniqueOrThrow({ where: { id: pending.id }, select: { status: true } })).toMatchObject({ status: "PENDING_APPROVAL" });
+        expect(await fgQty(fx.fgWarehouses.destination.id)).toBe(0);
+        expect(await fgQty(transit.id)).toBe(6);
+        expect(await movements(fx.fgWarehouses.destination.id)).toBe(0);
+
+        await cancelOpname(opname.slug);
+        const done = await transfers.approveReceipt(sent.slug, pending.id, act(saved.version), approver);
+
+        expect(done.receipts?.[0]).toMatchObject({ status: "ACCEPTED" });
+        expect(await fgQty(fx.fgWarehouses.destination.id)).toBe(6);
+    });
 });

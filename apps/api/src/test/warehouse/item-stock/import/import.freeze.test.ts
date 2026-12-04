@@ -90,9 +90,8 @@ describe("import preview and execute under a freeze (AB5)", () => {
         await expect(previewFg()).rejects.toMatchObject({ statusCode: 409, code: "STOCK_WAREHOUSE_FROZEN" });
     });
 
-    test("the preview works for a PLANNED, POSTED, or CANCELLED opname", async () => {
-        await freeze("COUNTING");
-        await prisma.stockOpname.updateMany({ where: { warehouse_id: warehouseId }, data: { status: "POSTED" } });
+    test.each(["PLANNED", "POSTED", "CANCELLED"] as const)("the preview works for a %s opname", async (status) => {
+        await createItemOpnameRow({ warehouseId, pjId: TEST_SUPERADMIN_ID, status });
 
         const result = await previewFg();
 

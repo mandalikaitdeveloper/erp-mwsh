@@ -39,11 +39,13 @@ const activeTransferError = () =>
     new ConflictError("Item masih dipakai transfer stok yang belum selesai", "ITEM_HAS_ACTIVE_TRANSFER");
 
 // Locks the live row of the type, then reads the guard in its own statement (it sees the commits made before it starts).
-// A missing row is not an error here: the conditional write after it answers 404 or 409.
-async function assertNoActiveTransfer(tx: Prisma.TransactionClient, type: ItemTypeValue, id: string): Promise<void> {
+// A missing row, an item of another type, or an item already in Trash is not an error here: it answers `false` and the
+// caller runs no ID-based guard, so an id outside the route type never reaches a 409 (be r1 B3-F1, S05). The conditional
+// write after it answers 404 or 409.
+async function assertNoActiveTransfer(tx: Prisma.TransactionClient, type: ItemTypeValue, id: string): Promise<boolean> {
     const locked = await tx.$queryRaw<Array<{ id: string }>>`
         SELECT id FROM items WHERE id = ${id} AND type = ${type}::"ItemType" AND deleted_at IS NULL FOR UPDATE`;
-    if (locked.length === 0) return;
+    if (locked.length === 0) return false;
     const [guard] = await tx.$queryRaw<Array<{ active: boolean }>>`
         SELECT (
             EXISTS (
@@ -53,6 +55,7 @@ async function assertNoActiveTransfer(tx: Prisma.TransactionClient, type: ItemTy
             OR EXISTS (SELECT 1 FROM item_stock_balances WHERE item_stock_balances.item_id = ${id} AND item_stock_balances.reserved_qty > 0)
         ) AS active`;
     if (guard?.active) throw activeTransferError();
+    return true;
 }
 
 // Item stock flow.md → Guards (S7c2) 1. A live item stays out of Trash while a line of an active ITEM opname names it
@@ -81,8 +84,8 @@ const changeTrashState = async (
     prisma.$transaction(async (tx) => {
         // S7c1 (item-stock data.md → Delete strategy S7c1): the item row lock comes first, then the guard reads in a new
         // statement. A transfer create or a posting holds the same row lock, so the guard sees each committed line (D14).
-        if (transition === "TRASH") {
-            await assertNoActiveTransfer(tx, type, id);
+        // The opname guard reads by id only: it runs after the lock proved a live item of the route type.
+        if (transition === "TRASH" && await assertNoActiveTransfer(tx, type, id)) {
             await assertNoActiveOpname(tx, id);
         }
         const { count } = await tx.item.updateMany({

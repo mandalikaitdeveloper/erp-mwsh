@@ -637,6 +637,19 @@ describe("ITEM count, add item, and correction routes (S7c2)", () => {
         expect(await prisma.stockOpnameCountCorrection.count({ where: { stock_opname_id: opname.id } })).toBe(1);
     });
 
+    test("PUT counts: a replay of a correction save answers 200 and writes no second activity log (S11, B5-F1)", async () => {
+        const { opname, lineId } = await itemOpname("COUNTING", { round: 2 });
+        const url = `${base}/${opname.slug}/counts`;
+        const data = { items: [{ line_id: lineId, counted_qty: 10 }], reason: "Hitung ulang", idempotency_key: key() };
+
+        const first = await call("PUT", url, tokens.pj, data);
+        const replay = await call("PUT", url, tokens.pj, data);
+
+        expect([first.status, replay.status]).toEqual([200, 200]);
+        expect(await prisma.stockOpnameCountCorrection.count({ where: { stock_opname_id: opname.id } })).toBe(1);
+        expect(await logCount(people.pj, `${opname.document_number}: simpan hitungan`)).toBe(1);
+    });
+
     test("POST approve and return of an ITEM opname: the PJ with the approve key approves it, cannot return it, and a user without the key gets 403 (BR60, AC116)", async () => {
         const a = await itemOf("dec-a");
         await postStock(ids.wh, [{ itemId: a, itemType: "FG", delta: 10 }]);

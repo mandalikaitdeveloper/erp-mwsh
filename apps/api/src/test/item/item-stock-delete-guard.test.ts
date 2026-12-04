@@ -231,6 +231,26 @@ describe("item stock delete guard: opnames (S7c2, flow.md → Guards 1 to 3)", (
         expect(await deletedAt(item)).toBeNull();
     });
 
+    test("soft Trash on the RM route with an FG id answers 404, not 409 ITEM_HAS_ACTIVE_OPNAME, and keeps the FG item live (be r1 B3-F1, S05)", async () => {
+        const fgItem = await newItem("FG", "idg-o-fg", "IDG O FG");
+        await createItemOpnameRow({ warehouseId, pjId: TEST_SUPERADMIN_ID, status: "COUNTING", lines: [{ itemId: fgItem, itemType: "FG", systemQty: 0 }] });
+
+        const response = await soft(fgItem);
+
+        expect(response.status).toBe(404);
+        expect(await deletedAt(fgItem)).toBeNull();
+    });
+
+    test("soft Trash of an RM item that is already in Trash keeps answering 409 CONFLICT, not 404", async () => {
+        const item = await newItem("RM", "idg-o-trashed", "IDG O TRASHED");
+        await trashItem(item);
+
+        const response = await soft(item);
+
+        expect(response.status).toBe(409);
+        expect(await response.json()).toMatchObject({ code: "CONFLICT" });
+    });
+
     test.each(["POSTED", "CANCELLED"] as const)("soft Trash is allowed when the only opname line belongs to a %s opname", async (status) => {
         const item = await newItem("RM", "idg-o-02", "IDG O 02");
         await lineOf(item, status);

@@ -23,9 +23,10 @@ export const saveCountsHandler = async (c: Context) => {
     const { slug } = getValidated<ParamStockOpnameDTO>(c, "param");
     const body = getValidated<RequestSaveStockOpnameCountsDTO>(c, "json");
     const { actor, scope } = requestContext(c);
-    const data = await countService.saveCounts(slug, body, actor, scope);
-    await logActivity(c, "UPDATE", `Stock Opname ${data.document_number}: simpan hitungan (${body.items.length} item)`);
-    return sendSuccess(c, data, 200);
+    const { result, replayed } = await countService.saveCountsWithReplay(slug, body, actor, scope);
+    // A replay of a stored correction key writes no second activity log (S11).
+    if (!replayed) await logActivity(c, "UPDATE", `Stock Opname ${result.document_number}: simpan hitungan (${body.items.length} item)`);
+    return sendSuccess(c, result, 200);
 };
 
 export const templateHandler = async (c: Context) => {

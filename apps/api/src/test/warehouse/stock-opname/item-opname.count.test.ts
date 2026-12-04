@@ -18,6 +18,7 @@ const SBY = `${P}gfg-sby`;
 const PRD = `${P}grm-prd`;
 const all: WarehouseScope = { all: true };
 // add item and corrections answer `{ result, document_number }` for the activity log; these tests read the result.
+// The replay flag of the count save is asserted through `countModule.saveCountsWithReplay`.
 const countService = {
     ...countModule,
     addItem: async (...args: Parameters<typeof countModule.addItem>) => (await countModule.addItem(...args)).result,
@@ -233,6 +234,17 @@ describe("ITEM count save (BR11, BR12, BR59)", () => {
 
             expect(await correctionRows(opname.id)).toHaveLength(1);
             expect((await rowsOf(opname.id)).a?.counted).toBe(10);
+        });
+
+        test("the service flags a replay of a stored correction key and no first save (be r1 B5-F1)", async () => {
+            const opname = await returned();
+            const body = { items: [{ line_id: (await lineOf(opname.id, "a")).id, counted_qty: 10 }], reason: "Hitung ulang", idempotency_key: key() };
+
+            const first = await countModule.saveCountsWithReplay(opname.slug, body, actorOf(pj), all);
+            const replay = await countModule.saveCountsWithReplay(opname.slug, body, actorOf(pj), all);
+
+            expect([first.replayed, replay.replayed]).toEqual([false, true]);
+            expect(replay.result.slug).toBe(first.result.slug);
         });
 
         test("an unchanged value needs no reason and writes no row", async () => {

@@ -210,6 +210,16 @@ function countsHash(slug: string, action: string, actorId: string, reason: strin
     return stockRequestHash({ slug, action, actor_id: actorId, reason, lines });
 }
 
+/**
+ * Serializes every writer of one correction key, across opnames (S11, T08, D12; be r1 B5-F2). The opname row lock covers only one
+ * opname, so two opnames could both read "no row for this key" and both write. The transaction-scoped advisory lock comes after the
+ * opname row lock and before the key read: the second writer waits, then reads the first one's rows and answers a replay or 409.
+ * The namespace in the text keeps the key out of the other advisory locks of the API.
+ */
+async function lockCorrectionKey(tx: OpnameClient, key: string): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`opname-correction:${key}`}::text, 0))`;
+}
+
 /** The stored rows of one key, or null. A key on another opname, or with another payload or actor, is a conflict (S11, T08). */
 async function findCorrectionReplay(tx: OpnameClient, opnameId: string, key: string, requestHash: string) {
     const rows = await tx.stockOpnameCountCorrection.findMany({
@@ -239,11 +249,15 @@ async function settleItemStatus(tx: OpnameClient, opname: { id: string; status: 
 
 // Count save of an ITEM opname (BR11, BR12, BR59). Round 1 changes no history. A changed line that has an initial count
 // (a returned round) is a correction: it needs the shared reason and the key, and writes one correction row.
-async function saveItemCounts(tx: OpnameClient, opname: LockedOpname, data: RequestSaveStockOpnameCountsDTO, actor: OpnameActor): Promise<void> {
+// It answers `true` for a replay of a stored correction key: nothing is written, and the controller writes no second log (S11).
+async function saveItemCounts(tx: OpnameClient, opname: LockedOpname, data: RequestSaveStockOpnameCountsDTO, actor: OpnameActor): Promise<boolean> {
     if (!isItemCounts(data)) throw countBodyMismatch();
     const requestHash = countsHash(opname.slug, "opname-count-save", actor.id, data.reason ?? "", data.items);
     // The replay is read before the status guard: a later status change must not hide the first result (L232).
-    if (data.idempotency_key && await findCorrectionReplay(tx, opname.id, data.idempotency_key, requestHash)) return;
+    if (data.idempotency_key) {
+        await lockCorrectionKey(tx, data.idempotency_key);
+        if (await findCorrectionReplay(tx, opname.id, data.idempotency_key, requestHash)) return true;
+    }
     if (opname.status !== "COUNTING") throw statusConflict("Hitungan hanya dapat disimpan saat status Sedang dihitung");
 
     const lines = await lockItemLines(tx, opname.id, data.items.map((row) => row.line_id));
@@ -271,16 +285,19 @@ async function saveItemCounts(tx: OpnameClient, opname: LockedOpname, data: Requ
         });
     }
     await writeItemCounts(tx, opname.id, actor.id, changed.map(({ line, qty }) => ({ id: line.id, qty })));
+    return false;
 }
 
 // Save counted quantities (BR11, BR12). The last value of an item wins; the screen and the CSV use this one write.
-export const saveCounts = async (slug: string, data: RequestSaveStockOpnameCountsDTO, actor: OpnameActor, scope: WarehouseScope): Promise<ResponseStockOpnameDTO> => {
-    const id = await prisma.$transaction(async (tx) => {
+// `replayed` is true for a replay of a stored correction key: the controller then writes no second activity log (S11).
+export type SaveCountsOutcome = { result: ResponseStockOpnameDTO; replayed: boolean };
+
+export const saveCountsWithReplay = async (slug: string, data: RequestSaveStockOpnameCountsDTO, actor: OpnameActor, scope: WarehouseScope): Promise<SaveCountsOutcome> => {
+    const saved = await prisma.$transaction(async (tx) => {
         const opname = await lockOpname(tx, slug, scope);
         assertPj(actor, opname);
         if (opname.stock_domain === "ITEM") {
-            await saveItemCounts(tx, opname, data, actor);
-            return opname.id;
+            return { id: opname.id, replayed: await saveItemCounts(tx, opname, data, actor) };
         }
         if (opname.status !== "COUNTING") throw statusConflict("Hitungan hanya dapat disimpan saat status Sedang dihitung");
         const rows = legacyCountRows(data);
@@ -299,10 +316,14 @@ export const saveCounts = async (slug: string, data: RequestSaveStockOpnameCount
             FROM (VALUES ${Prisma.join(rows.map((row) => Prisma.sql`(${row.item_id}::uuid, ${new Prisma.Decimal(row.counted_qty).toFixed(2)}::numeric)`))}) AS counted(id, qty)
             WHERE item.id = counted.id AND item.stock_opname_id = ${opname.id}::uuid
         `;
-        return opname.id;
+        return { id: opname.id, replayed: false };
     });
-    return loadDetail(prisma, id);
+    return { result: await loadDetail(prisma, saved.id), replayed: saved.replayed };
 };
+
+// The detail only, for a caller that has no activity log to skip (the service tests and the CSV apply tests).
+export const saveCounts = async (slug: string, data: RequestSaveStockOpnameCountsDTO, actor: OpnameActor, scope: WarehouseScope): Promise<ResponseStockOpnameDTO> =>
+    (await saveCountsWithReplay(slug, data, actor, scope)).result;
 
 // The template shows only a SKU and an empty count cell. RM items without a barcode stay on screen.
 export const countTemplate = async (slug: string, scope: WarehouseScope): Promise<CountTemplateFile> => {
@@ -622,6 +643,7 @@ export const correct = async (slug: string, data: RequestStockOpnameCorrectionsD
         assertItemDomain(opname);
         assertPj(actor, opname);
         // The replay is read before the status guard: a later status change must not hide the first result (S11, L232).
+        await lockCorrectionKey(tx, data.idempotency_key);
         const replay = await findCorrectionReplay(tx, opname.id, data.idempotency_key, requestHash);
         if (replay) {
             const rows = isResultHidden(opname) ? [] : replay.map((row) => toCorrectionResponse(row, requireItem(row.stock_opname_item.item)));

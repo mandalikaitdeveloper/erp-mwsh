@@ -247,6 +247,42 @@ describe("BR59, S11, T08: two corrections with one key (stock-opname flow.md →
     });
 });
 
+describe("S11, T08: two corrections with one key on two opnames (be r1 B5-F2)", () => {
+    test("one opname takes the key; the other answers 409 IDEMPOTENCY_CONFLICT and writes nothing", async () => {
+        // Two COUNTED opnames in two Warehouses. Each has one line with a count of its system quantity.
+        const counted = async (slug: string, sku: string, qty: number) => {
+            const warehouseId = await newWarehouse({ slug, name: `IOR ${slug}`, types: ["FINISH_GOODS"] });
+            const item = await newItem("FG", `${P}${sku}`, `IOR ${sku}`);
+            await postStock(warehouseId, [{ itemId: item, itemType: "FG", delta: qty }]);
+            const opname = await createItemOpnameRow({ warehouseId, pjId: pj.id, status: "PLANNED" });
+            await countService.start(opname.slug, actorOf(pj), all);
+            const line = await lineOfItem(opname.id, item);
+            // The start lists every live FG item, so each line takes its own system quantity as its count.
+            const lines = await prisma.stockOpnameItem.findMany({ where: { stock_opname_id: opname.id }, select: { id: true, system_qty: true } });
+            await countService.saveCounts(opname.slug, { items: lines.map((row) => ({ line_id: row.id, counted_qty: row.system_qty.toNumber() })) }, actorOf(pj), all);
+            expect((await countService.finish(opname.slug, actorOf(pj), all)).status).toBe("COUNTED");
+            return { opname, line };
+        };
+        const first = await counted(`${P}gfg-x1`, "x1", 10);
+        const second = await counted(`${P}gfg-x2`, "x2", 4);
+        const sharedKey = key();
+        const correctOn = (target: typeof first, qty: number) =>
+            () => countService.correct(target.opname.slug, { idempotency_key: sharedKey, reason: "Hitung ulang rak A", items: [{ line_id: target.line.id, counted_qty: qty }] }, actorOf(pj), all);
+        // Both corrections pass the key read, then wait on the line locks. Without a lock on the key, both would write.
+        const holder = await holdLock(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM stock_opname_items WHERE id = ANY(${[first.line.id, second.line.id]}::uuid[]) FOR UPDATE`;
+        });
+
+        const results = await raceUnderLock(holder, correctOn(first, 8), correctOn(second, 3));
+
+        expect(wins(results)).toHaveLength(1);
+        expect(refusals(results)).toMatchObject([{ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" }]);
+        const rows = await prisma.stockOpnameCountCorrection.findMany({ where: { idempotency_key: sharedKey } });
+        expect(rows).toHaveLength(1);
+        expect(new Set(rows.map((row) => row.stock_opname_id)).size).toBe(1);
+    });
+});
+
 describe("AC15, BR13: two parallel add item of one item (stock-opname flow.md → Lock order (ITEM))", () => {
     test("one adds the line with its count; the other answers 409 STOCK_OPNAME_ITEM_EXISTS and writes nothing", async () => {
         const warehouseId = await newWarehouse({ slug: SBY, name: "IOR Gudang SBY", types: ["FINISH_GOODS"] });
