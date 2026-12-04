@@ -22,3 +22,5 @@ None yet. The rule of L008 (Python edit with an exact-match assert) now needs th
 ## Evidence
 
 Branch `feature/item-stock-s7c2`, 2026-12-04: the first discovery commit missed the Ready section and the PRD row. The local commit was amended before any push (`docs(item-stock): discovery S7c2 re-check after S7c1, BR64 row order, Ready`).
+
+Repeat on 2026-12-05. The staging merge commit ran after `lessons.ts merge-check` with `;`, so its exit 1 did not stop the commit. The two flagged lessons (L115, L135) had new rule text on staging, not a loss, so the merge stayed correct.
