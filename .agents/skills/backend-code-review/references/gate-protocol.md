@@ -97,11 +97,12 @@ Standard and Full: continue to the code review gate without a user stop.
 
 Under the `orchestrator`:
 
-- The worker commits the source and the evidence. O7 runs the scan and records its output in the
-  ledger. If the output differs from `Re-review:`, the orchestrator sends a fix dispatch to the
-  evidence owner. The owner updates and commits the file before the scan runs again.
+- The worker commits the source and the evidence.
+- O7 runs the scan. It records the scan output in the ledger.
+- If the output differs from `Re-review:`, the orchestrator sends a fix dispatch to the
+  evidence owner. The owner updates the file. The owner commits it before the scan runs again.
 - The security launch of a worker ends with `Outcome: checkpoint` and fixes nothing
   (`orchestrator` O6, `orchestrator/references/worker-spec.md`). This checkpoint is a hand-back to
   the orchestrator, not a user stop.
-- The continuation launch applies the accepted fixes, runs the final track checks, and ends
+- The continuation launch applies the accepted fixes. It runs the final track checks. It ends
   with `Outcome: succeeded`.

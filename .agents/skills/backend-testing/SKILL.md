@@ -68,7 +68,7 @@ tests on in-memory ts-morph projects).
     Add a case in `src/test/setup.reset.test.ts`.
   - When a required field has no default, set the row up in `beforeEach` of each test file that writes it.
     Or restore it in `finally`. Say which one in a comment.
-  - A test file that writes a singleton row saves the row first and restores it after its tests (L361).
+  - A test file that writes a singleton row saves the row first (L361). It restores the row after its tests.
 - `ARCH_ONLY=1` skips all of it (architecture tests only).
 - Migration tests (`src/test/migration/`) skip the reset and manage their own disposable schema.
 - Validate rewritten transaction boundaries before executing migration SQL inside a rollback test (L154).

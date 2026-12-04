@@ -10,7 +10,7 @@ description: Use when starting any job in this repo — new feature, bug fix, ho
 or `docs/`.
 
 Module docs or a plan committed on `main` or `staging` get tangled with the PR later. Create the
-branch first, then design. Branch model (flow §2.0.1): every job branch starts from `staging`,
+branch first. Then design. Branch model (flow §2.0.1): every job branch starts from `staging`,
 except `hotfix/`, which starts from `main`. `bun scripts/base-branch.ts --branch <name>` prints the base.
 
 ## Flowchart
@@ -79,7 +79,7 @@ only for the positions of its holder (`docs/team.md` → Position boundary).
 
 Then route:
 - `bugfix`, and `hotfix` for a production bug → steps 1–3 here (branch), then `bug-fix`. Skip
-  step 4; ask the reviewer in the step 0 line.
+  step 4. Ask the reviewer in the step 0 line.
 - `hotfix` for an urgent change (flow §2.0.2, only when the user marks it) → steps 1–3 with base
   `main`, then the route of its own job type below. Say `Job: hotfix (urgent <job type>)`.
 - `chore`, `docs` → steps 1–3, then the plan mini (`feature-plan` → Plan mini) and its Plan
@@ -132,9 +132,10 @@ Do not create a new branch.
 
 Orca creates its own worktrees under `~/orca/workspaces/ERP-FLAMBOYAN/` with branches named
 `<user>/<name>`. That name has no §2.0 prefix. For a job branch, create the worktree with
-`git worktree add` as above, or rename the Orca branch before the first commit:
-`git branch -m <prefix>/<short-name>`. Then run the worktree setup below. A rename does not
-make the worktree ready.
+`git worktree add` as above. Rename the Orca branch only when its base is `<base>`:
+`git merge-base --is-ancestor HEAD origin/<base>` exits 0 and the branch has no commit yet.
+Then run `git branch -m <prefix>/<short-name>` before the first commit. Otherwise use Step 2B.
+Then run the worktree setup below. A rename does not make the worktree ready.
 
 **Worktree setup.** Run `orchestrator/references/worktree-env.md` in every new worktree, from
 `git worktree add` or from Orca. Never run `test:setup` there (L091). A `docs` job that runs no
@@ -219,10 +220,12 @@ The cross-track `orchestrator` (item 3) runs only when one holder holds every tr
 Then go to the next phase of the tier in `docs/ai-development-flow.md` §3. Standard and Full:
 `feature-discovery`, which ends at the Ready stop; then `feature-design` (Full: the module docs
 folder; Standard: the delta in the touched files); then `feature-plan`; then the doc review
-(Standard: one combined DESIGN+PLAN review); then the start bundle. In `team` mode `SA` runs
-discovery and writes the README and the `ui.md` requirements (Screen flow, Elements); `ARC`
-writes `api.md`, `data.md`, `flow.md`, the ADRs, and the plan. At the end of each phase, a holder
-of the next position gets the boundary question (`docs/team.md` → Position boundary).
+(Standard: one combined DESIGN+PLAN review); then the start bundle.
+
+In `team` mode, `SA` runs discovery. `SA` writes the README and the `ui.md` requirements (Screen
+flow, Elements). `ARC` writes `api.md`, `data.md`, `flow.md`, the ADRs, and the plan. At the end
+of each phase, the session asks the boundary question only when its holder also holds the next
+position (`docs/team.md` → Boundary question).
 
 Plan gate: until the plan is approved, write only the planning paths of flow §5 → Plan gate.
 
@@ -237,8 +240,9 @@ Step 0 routes every job type. A Fast `feature` skips step 4 and writes a plan mi
 changed (`docs/ai-development-flow.md` §2.1).
 
 The layer order and the skill per layer are not repeated here. They live in
-`backend-dev-flow` and `frontend-dev-flow`. Backend and frontend tracks run in parallel only
-after the contract lock (flow §6.2), never before it.
+`backend-dev-flow` and `frontend-dev-flow`. On Standard and Full, backend and frontend tracks run
+in parallel only after the contract lock (flow §6.2). A two-track plan mini starts after the Plan
+stop and stays `inline` (flow §6.1).
 
 ## Naming rules
 
@@ -270,6 +274,7 @@ These mean you are about to design on `main`:
 - `feature-design` — design phase (Full: module docs folder; Standard: the delta)
 - `feature-plan` — plan phase (Standard and Full tier)
 - `feature-context-load` — context primer before the first code task of a track
-- `bug-fix` — entry for `bugfix/` and `hotfix/` jobs
+- `bug-fix` — entry for `bugfix/` and a `hotfix/` for a production bug. An urgent-change `hotfix/` uses
+  the entry of its own job type (Step 0, flow §2.0.2)
 - `backend-dev-flow` / `frontend-dev-flow` — layer order and skills per layer
 - `scripts/check-protected-branch.ts` — branch-name check that `branch-finish` §1 runs

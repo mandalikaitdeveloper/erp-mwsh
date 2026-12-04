@@ -22,7 +22,7 @@ Authorization: Bearer <PASETO v3.local access token>
   → validate(...) → controller → service: scope check (S05) → 404 when out of scope
 ```
 
-Public endpoints are only `/api/auth/*` (login, refresh, logout) and `/health`. Integration
+Public endpoints: `../backend-dev-flow/references/rules/security.md` → S24. Integration
 clients use `/api/integration/v1/*` with an API key, `authenticateIntegration`, and
 `requireScope(scope)`, never a user token.
 

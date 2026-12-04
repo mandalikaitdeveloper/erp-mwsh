@@ -1,6 +1,6 @@
 ---
 name: frontend-design
-description: 'UX design conventions for ERP screens in apps/web, adapted from the SAP Fiori design guidelines to the ERP stack (shadcn/ui, Tailwind 4, Poppins, the operational blue tokens). Chooses the floorplan of a screen (list report, worklist, object page, wizard, overview page, initial page), decides dialog versus page for create and edit, places actions and sets button emphasis, picks the message channel (toast, field, Alert, dialog), defines the empty, loading, and busy states, and sets the Indonesian UI wording. Use before frontend-ui for new screens, layout or flow changes, and edits to filters, table toolbars, row actions, wording, or UI states. Use for ui.md and wireframes, and when the user asks for "desain halaman", "pola Fiori", "list report", "object page", "dialog atau halaman", "urutan toolbar", "aksi per baris", "split button", "konfirmasi hapus", or "empty state". Frontend only; it never changes apps/api or packages/shared.'
+description: 'UX design conventions for ERP screens in apps/web, adapted from the SAP Fiori design guidelines to the ERP stack (shadcn/ui, Tailwind 4, Poppins, the operational blue tokens). Chooses the floorplan of a screen (list report, worklist, object page, wizard, overview page, initial page), decides side panel versus page for create and edit, places actions and sets button emphasis, picks the message channel (toast, field, Alert, dialog), defines the empty, loading, and busy states, and sets the Indonesian UI wording. Use before frontend-ui for new screens, layout or flow changes, and edits to filters, table toolbars, row actions, wording, or UI states. Use for ui.md and wireframes, and when the user asks for "desain halaman", "pola Fiori", "list report", "object page", "dialog atau halaman", "panel samping atau halaman", "urutan toolbar", "aksi per baris", "split button", "konfirmasi hapus", or "empty state". Frontend only; it never changes apps/api or packages/shared.'
 ---
 
 # Frontend — Screen Design Conventions
@@ -110,7 +110,7 @@ examples. Choose the floorplan with the decision table in `references/floorplans
 | `references/floorplans.md` | Choosing the page type; laying out a list, object page, wizard, or dashboard |
 | [references/dashboard.md](references/dashboard.md) | Choosing metrics, card order, or drill-down destinations for a dashboard or module wireframe |
 | `references/list-and-table.md` | Designing or changing filters, tabs, table toolbars, row actions, selection, export, columns, or empty states |
-| `references/object-and-form.md` | Deciding dialog or page; form structure; control choice; validation; save, cancel, delete |
+| `references/object-and-form.md` | Deciding side panel or page; form structure; control choice; validation; save, cancel, delete |
 | `references/actions-and-messages.md` | Placing actions; button emphasis; choosing a message channel; busy states; confirmations |
 | `references/ux-writing.md` | Writing any Indonesian UI text: labels, buttons, titles, messages, empty states |
 | `references/visual-alignment.md` | Mapping a Fiori visual concept to ERP tokens; checking what is binding and what is a target |

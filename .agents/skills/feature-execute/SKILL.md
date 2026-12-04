@@ -26,11 +26,11 @@ Stop before any code when one of these fails:
       `Code reviewer`, `Review cap`, `Finish`, `Team mode`, and `Positions`
       (`feature-plan/templates/plan-mini.md`); its `QA report` line is in `## Record`.
       If one is `PENDING`, ask the `start-feature` step 4 question with the mode question.
-      Team mode on Standard and Full: each holder asks its own `PENDING` fields at the start of
-      its phase (`docs/team.md` → Roster per position).
+      Team mode on Standard and Full: check only the fields of the active phase. Fields of a later
+      phase stay `PENDING` until their holder asks them (`docs/team.md` → Roster per position).
       Never fill a role from detection, an earlier run, or silence.
 - [ ] **Executor rule** (flow §5): each track executor was asked as a choice with no default.
-      No task runs while any track executor is `PENDING`. If this session's `agent:model` is not
+      A `PENDING` executor blocks the tasks of its own track. If this session's `agent:model` is not
       the executor of the track it builds, stop and ask.
 - [ ] `Code reviewer` uses a model family that differs from each executor whose code it reviews
       (`.agents/prompt-review.md` rule 0). A builder never reviews its own code (rule 1).
@@ -170,8 +170,9 @@ later on the whole branch. Then commit, open or update the track PR, and report 
 `ARC`. The track branch never edits `docs/prd/README.md`. `ARC` merges the track PR into
 `<branch>` and writes the `hand-off <track>` ledger row there. After the last track, `ARC` sets
 the row to `built` with `Next: ARC` in the same commit (`docs/team.md` → Hand-offs). One
-position writes the row at a time, so the two tracks never conflict on it. The hand-off also closes
-the phase issue and comments for the next holder (`github-tracking` → Moments). Then ask the
+position writes the row at a time, so the two tracks never conflict on it. On Standard and Full
+with `GitHub tracking: yes`, the hand-off also closes the phase issue. It then comments for the
+next holder (`github-tracking` → Moments). Then ask the
 boundary question when this holder also holds the next position (`docs/team.md` → Position
 boundary). Without that, stop. Order: track peer reviews
 (Full only) → track PRs merged → `ARC` records → `QA` runs the full gate once and starts the CODE
@@ -229,8 +230,8 @@ before you dispatch again or take over its work.
 When every task and both gates are closed, report the ledger and go to `branch-finish`. Team
 mode: go to `branch-finish` only when this session holds `QA`, and the QA report is PASS or the
 plan records `QA report: n/a — <reason>` where `docs/qa/README.md` → When a report is required
-allows it (Fast, Bug). Otherwise end with the hand-off, after the boundary question of
-`docs/team.md` → Position boundary.
+allows it (Fast, Bug). Otherwise end with the hand-off. On Standard and Full, ask the boundary
+question first when this holder also holds the next position (`docs/team.md` → Boundary question).
 Do not run the full verify gates here; `branch-finish` runs them once on the final code.
 Under the `orchestrator`, O7 runs them once as a baseline before the CODE review. The final
 verify is `branch-finish` §2. It reuses the O7 output only when every later commit is a

@@ -23,9 +23,13 @@ export function handleApiFormError<T extends FieldValues>(
 - It returns `false` (and does nothing) unless the error is an `ApiClientError` with status
   400 or 422 and an array `details`. It narrows the body with type guards (FT03).
 - Each issue: the path (`"lines.0.qty"` or `["lines", 0, "qty"]`) becomes a dotted field name.
-  `mapPath` overrides it (return `null` to skip). The field gets
-  `setError(path, { type: "server", message })`.
-- An issue without a usable path goes to `onUnmappedIssue`. Without that option, it is dropped.
+  `mapPath` renames it. A `null` from `mapPath` does not skip the issue: the helper falls back to
+  the issue path. The field gets `setError(path, { type: "server", message })`.
+- Every non-empty dotted path goes to `setError`, also when the form shows no field for it. The
+  user then sees no message.
+- An issue with an empty path goes to `onUnmappedIssue`. Without that option, it is dropped.
+- A detail can name a field that the form does not show. Read `err.body.details` before the call.
+  Send the message of that detail to the form message (`setServerError`).
 - It returns `true` when it handled at least one issue.
 
 Use the return value for the rest. For an S11 write, classify the result first with
@@ -47,7 +51,7 @@ The FF06 fallback:
 | Case | Where it shows |
 |---|---|
 | 400 / 422 detail with a field path | Under the field |
-| Detail path that is not a form field | `mapPath` to the right field, or `onUnmappedIssue` → form message (FF06) |
+| Detail path that is not a form field | `mapPath` to the right field. With no field for it, the form message: read the details first (above). An empty path: `onUnmappedIssue` → form message (FF06) |
 | 409, 403, 4xx without details | `errorAtom` toast (FF06). An S11 write classifies a 4xx without a body through the outcome layer first (FS12) |
 | 429 | `errorAtom` toast; the legacy `FetchError` uses the text "Anda terlalu sering melakukan permintaan, coba lagi setelah 5 menit" |
 | 5xx, network | `errorAtom` toast; fields untouched. For an S11 write, the outcome layer classifies it first (FS12; `frontend-api-client/references/client.md` → Mutation outcome states) |
@@ -78,9 +82,10 @@ The FF06 fallback:
 
 ## 7. Unsaved changes
 
-The PO form has the first guard (`features/purchase/po/use.po-unsaved-guard.ts`). For a long page form or a
-side-panel form with changed data (DS-O05), use `useBlocker` from `@tanstack/react-router` with a shadcn `Dialog`, never
-`window.confirm`:
+The PO form has the first page guard (`features/purchase/po/use.po-unsaved-guard.ts`).
+For a long page form with changed data (DS-O05), use `useBlocker` from `@tanstack/react-router`.
+Show its question in a shadcn `Dialog`. Never use `window.confirm`. The recipe below is the page
+recipe; a side panel uses the panel guard at the end of this section.
 
 ```tsx
 const isDirty = form.formState.isDirty && !form.formState.isSubmitSuccessful;
@@ -108,5 +113,8 @@ const blocker = useBlocker({
 - The browser shows its own dialog only for a tab close (`enableBeforeUnload`); it cannot be
   styled.
 - Add the guard to long page forms and to side-panel forms (DS-F04, DS-O05), not to a confirmation `Dialog`.
-- A side panel also asks "Buang perubahan?" with `[Batal] [Buang]` when the user closes it ("Batal", Esc, outside
-  click) with changed data: intercept `onOpenChange(false)` of the `Sheet` and open the question instead.
+- A side panel with changed data asks "Buang perubahan?" with `[Batal] [Buang]` (DS-O05).
+  It asks on a close ("Batal", Esc, outside click) and on in-app navigation.
+- Intercept `onOpenChange(false)` of the `Sheet`. Open the question instead of the close.
+- Use `usePanelGuard` (`@/hooks/use-panel-guard.ts`). It covers the close, in-app navigation, and a tab close.
+  Example of the two questions: `ItemPanelGuardDialogs` (`features/item/components/item-panel-guard-dialogs.tsx`).

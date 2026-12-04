@@ -21,10 +21,17 @@ when every line is true. Otherwise use an object page.
 | Context | The user stays on the page that opened it |
 | Guidance | No ordered steps (that is a wizard) |
 
+Exception to the line-items test (DS-F04, user decision 2026-11-30): a side panel may hold one fixed
+list of quantity fields with no add or remove. Example: one quantity per channel in item issuance "Catat".
+
 - Never use a form panel for a plain message or a success confirmation.
 - A side panel saves only on its save action. Closing it changes nothing; with changed data it asks first (DS-O05).
 - A side panel has its finishing actions in its footer, right-aligned, with one primary. Never make "Batal" primary.
-- Open a side panel full width on a phone and about 480–640 px wide from `md`; a wizard panel may be wider. Let long content scroll inside the panel; keep the header and footer visible.
+- A dialog form (a single-field quantity dialog, below) has one or two actions, right-aligned, with one primary.
+  A filter dialog may also put "Reset Semua" on the far left (`actions-and-messages.md` → Action placement).
+- Open a side panel full width on a phone. From `md`, make it about 480–640 px wide.
+- A wizard panel may be wider.
+- Let long content scroll inside the panel. Keep the header and the footer visible.
 - Put the first focus on the first meaningful field.
 
 ### Single-field quantity dialogs

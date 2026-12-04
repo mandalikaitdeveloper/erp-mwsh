@@ -37,8 +37,11 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
 5. Run `design-board` with `--plan <plan>` (no `--open` needed; give the user the path).
    Commit the plan mini alone as `docs(plan): <topic>`.
 6. Ask the Plan stop in one message (flow §5): the plan path, the board path, `Setujui plan?
-   ya / revisi <apa>`, and `Main executor?` as a choice of the detected `agent:model` values
-   (flow §5 → Executor rule). Never pre-fill the executor. Record both answers in
+   ya / revisi <apa>`, and the executor question as a choice of the detected `agent:model`
+   values (flow §5 → Executor rule). One track: `Main executor?`. Team mode with two tracks:
+   `be executor?` and `fe executor?`. Never pre-fill an executor. Also ask `Perlu buat issue di
+   GitHub, lalu update otomatis saat task selesai? ya / tidak`. On `ya`, run `github-tracking` →
+   Plan stop (Fast, Bug). Record the answers in
    `## Execution Context`. Team mode: ask the holder choice and the parallel option for each
    track at this stop (`docs/team.md` → Position boundary).
    Commit the approved plan mini alone before the first commit that changes code (L347).
@@ -111,8 +114,8 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
     hand-off SHA, and it sets the rows to `contract-locked` with `Next: BE, FE` (the plan's
     tracks). Without contract tasks, the approval commit is the hand-off SHA, and it sets
     `contract-locked` itself. `ARC` hands the SHA to `BE` and `FE` with their holders' names.
-    Then `ARC` stops. A holder of the next position gets the boundary question first
-    (`docs/team.md` → Position boundary).
+    Then `ARC` stops. When this holder also holds the next position, ask the boundary question
+    first (`docs/team.md` → Boundary question).
 
 ## Task rules
 
@@ -152,7 +155,7 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
    from different tracks.
 2. **Contract first.** Plan the contract lock as one task with one commit: migrations, enums, shared schemas (L111).
    When the lock refines a request schema, also export its unrefined base for the FF02 form (L397).
-   Check each contract-lock path against flow §6.2; never copy contract rows from an earlier plan (L338).
+   Check each contract-lock path against flow §6.2 (L338). Never copy contract rows from an earlier plan (L338).
    When the plan adds permission keys, list `permission-dependencies.ts` and `permission-levels.ts` in the contract row (L339).
    Keep the lock additive for `apps/api`: no nullable column change, no new required response field. The lock adds response fields as optional. A `be` task fills them and makes any nullable change with its readers (L212).
    Every contract lock Verification runs `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (L247).
@@ -231,7 +234,8 @@ One row per track. A worker writes only its `May write` paths.
 
 - [ ] Every task has `Owner`, `REQUIRED SKILL`, `Rules`, and `Verification`.
 - [ ] Rows are grouped in hand-off order; each group ends with a `self-review` and a `hand-off`
-      row; the `QA` group has black box, white box, and sign-off rows.
+      row; the `QA` group has black box, white box, and sign-off rows. Rule 0 exception
+      (`QA report: n/a`): the `QA` group has only its self-review and hand-off rows.
 - [ ] `## Per position` lists every position with its holder, tasks, done when, and hand-off.
 - [ ] `QA report` in `Execution Context` copies the QA scope of the module README
       (`## Acceptance criteria`). A platform change without a module folder copies it from the

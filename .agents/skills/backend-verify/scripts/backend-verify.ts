@@ -19,7 +19,22 @@ import { spawnSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { INTEGRATION_BRANCH, RELEASE_BRANCH, currentBaseRef } from "../../../../scripts/base-branch";
+import { RELEASE_BRANCH, prBase } from "../../../../scripts/base-branch";
+
+/**
+ * The diff base ref of the security scan: the PR base of `branch` (flow §2.0.1). It fetches
+ * origin/main and, for a staging-based branch, origin/staging. A failed fetch stops the step:
+ * a staging-based branch never falls back to origin/main.
+ */
+export const securityBaseRef = (
+    branch: string,
+    fetchOk: (name: string) => boolean,
+): { ref: string } | { error: string } => {
+    for (const name of new Set([RELEASE_BRANCH, prBase(branch)])) {
+        if (!fetchOk(name)) return { error: `could not fetch origin/${name}` };
+    }
+    return { ref: `origin/${prBase(branch)}` };
+};
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "..", "..", "..", "..");
@@ -210,17 +225,15 @@ const steps: Step[] = [
         id: "security",
         rule: "S01, H02, D04, H04, J06 (BSEC001–BSEC005)",
         commands: () => {
-            // The diff base is the PR base of this branch (flow §2.0.1): origin/staging or origin/main.
-            console.log(`\n$ git fetch origin ${RELEASE_BRANCH}`);
-            const fetch = spawnSync("git", ["fetch", "origin", RELEASE_BRANCH], {
-                cwd: root,
-                stdio: "inherit",
-            });
-            if (fetch.status !== 0) return `could not fetch origin/${RELEASE_BRANCH}`;
-            // A remote without staging is allowed: currentBaseRef then falls back to origin/main.
-            console.log(`$ git fetch origin ${INTEGRATION_BRANCH}`);
-            spawnSync("git", ["fetch", "origin", INTEGRATION_BRANCH], { cwd: root, stdio: "inherit" });
-            const baseRef = currentBaseRef(root);
+            const head = spawnSync("git", ["symbolic-ref", "--short", "-q", "HEAD"], { cwd: root, encoding: "utf8" });
+            const branch = head.status === 0 ? head.stdout.trim() : "";
+            const fetchOk = (name: string): boolean => {
+                console.log(`\n$ git fetch origin ${name}`);
+                return spawnSync("git", ["fetch", "origin", name], { cwd: root, stdio: "inherit" }).status === 0;
+            };
+            const selected = securityBaseRef(branch, fetchOk);
+            if ("error" in selected) return selected.error;
+            const baseRef = selected.ref;
             const base = spawnSync("git", ["merge-base", baseRef, "HEAD"], {
                 cwd: root,
                 encoding: "utf8",
@@ -293,4 +306,4 @@ const main = (): void => {
     print(results);
 };
 
-main();
+if (import.meta.main) main();

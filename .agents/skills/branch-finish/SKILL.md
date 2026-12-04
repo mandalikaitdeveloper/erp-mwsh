@@ -39,8 +39,8 @@ the refusal of `docs/team.md` → Position guard, even when the user insists.
       `staging`, and the PR base fits it (§2.0.1):
       `bun scripts/check-protected-branch.ts --branch "$(git branch --show-current)" --base <pr-base>`
       exits 0. `<pr-base>` is `staging`, or `main` for `hotfix/*` (`bun scripts/base-branch.ts`).
-- [ ] `hotfix/*` only: the branch holds no `staging`-only work. Run flow §2.0.2 item 4 in full: the fetch
-      and ref check first, then both checks (same commits, same patches) print `0`. An urgent change has its `Urgent:` line
+- [ ] `hotfix/*` only: the branch holds no `staging`-only work. Run flow §2.0.2 item 4 in full.
+      Run the fetch and the ref check first. Then both checks (same commits, same patches) must print `0`. An urgent change has its `Urgent:` line
       in the plan and the PR (flow §2.0.2).
 - [ ] Team mode: `bun run check:positions -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD`
       exits 0. It is advisory, by commit email. The CI `positions` job decides with the PR author
@@ -77,9 +77,9 @@ twice on one commit:
 
 Then run the three repo checks below on the final commit; CI also runs the first two:
 
-1. Run `git fetch origin main staging`. Scan the merge base of the PR base and `HEAD` when the branch changes production source under
-   `apps/api/src/` or `apps/web/src/` (test files and `/test/` folders do not count). The
-   command is `bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD`.
+1. Run `git fetch origin main staging`. Then scan when the branch changes production source under
+   `apps/api/src/` or `apps/web/src/`. Test files and `/test/` folders do not count. The scan
+   starts at the merge base of the PR base and `HEAD`. The command is `bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD`.
    It scans the BSEC and FSEC patterns. It also needs a security evidence file in that diff,
    in the format of `feature-execute` §4 step 1. `--base <sha>` and `--head <sha>` change the range.
 2. `bun scripts/check-parity.ts --strict` — Prisma enums must equal the `@erp/shared` enums.
@@ -120,9 +120,12 @@ Check these. The status edits were made before the last CODE review round (`feat
   `n/a — <reason>`.
 - When a merge of the PR base conflicts in `docs/lessons/README.md`, renumber this branch's lessons to free ids. Update every citation (L118).
   After the approval this is a change: send the new head to the reviewer, as the end of this section says.
-- Before merging the PR base, compare module README AC and AB ids; renumber this branch's colliding ids and citations (L141).
-- Before merging the PR base, compare ADR and lesson numbers with the PR base (`bun scripts/base-branch.ts`); on a collision, renumber this branch's file and citations (L280).
-- After a merge of the PR base, grep new readers of each table whose rows this branch hides; apply the filter (L241).
+- Before merging the PR base, compare the module README AC and AB ids (L141).
+  On a collision, renumber this branch's ids and their citations.
+- Before merging the PR base, compare the ADR and lesson numbers with the PR base (`bun scripts/base-branch.ts`, L280).
+  On a collision, renumber this branch's file and its citations.
+- After a merge of the PR base, grep the new readers of each table whose rows this branch hides (L241).
+  Apply the filter in each reader.
 - `bun .agents/skills/lessons-learned/scripts/lessons.ts check` passes. Every ledger row with a
   failed command, a retry, or an accepted review finding names a lesson or says `no lesson`.
 - Run the `lessons-learned` close-out, also for a docs job without a plan or a code track. The
@@ -180,8 +183,9 @@ When `no check runs` lasts, check the PR for a merge conflict first. GitHub runs
 `pull_request` workflow for a PR that cannot merge (L095).
 
 The workflow does not use `gh`; the script uses the REST API with the git credential token.
-When the plan's `GitHub tracking` is `yes`, the body ends with `Closes #<issue>` for every
-track issue the PR completes and `Milestone: #<n>` (`github-tracking` → PR opened).
+When the plan records `GitHub tracking: yes`, or `ya (issue #<n>)` on a Fast or Bug plan mini, the body
+ends with `Closes #<issue>` for every issue the PR completes. Add `Milestone: #<n>` only when the job
+has a milestone (`github-tracking` → PR opened).
 
 PR body:
 
@@ -217,10 +221,11 @@ merge, check each `POLICY.md` → Manual merge rule item and report its evidence
   approval (or the reviewer-`none` reason);
 - the open findings.
 
-With the §4 readiness report, before the push in §5, when the plan says `GitHub tracking: yes`,
-ask the branch cleanup choice once (`github-tracking` → Branch cleanup). A `keep` answer adds a
-ledger `cleanup` row, so commit it before the push and CI runs on that head. Ask it only when the
-repo auto-deletes merged branches. `POLICY.md` records that setting as off, so today it is skipped:
+Ask the branch cleanup choice only when the repo auto-deletes merged branches. `POLICY.md` records
+that setting as off, so today this step is skipped. When it applies, ask once with the §4 readiness
+report, before the push in §5, and only when the plan says `GitHub tracking: yes` or `ya (issue #<n>)` (`github-tracking`
+→ Branch cleanup). A `keep` answer adds a ledger `cleanup` row. Commit that row before the push, so
+CI runs on that head:
 
 ```text
 Branch cleanup setelah merge? 1 = hapus otomatis (default repo), 2 = simpan branch
@@ -235,8 +240,8 @@ milestone when every issue is closed (`github-tracking` → PR merged).
 Team mode (`docs/team.md`): a track PR targets `<branch>`, not `staging`, and the peer developer
 reviews it (`BE` ↔ `FE`). After its track PR, a `BE` or `FE` session stops and hands off to `QA`
 (`docs/team.md` → Position boundary). Only the final PR from `<branch>` to its PR base runs this
-section in full, after the QA sign-off: `staging`, or `main` for a hotfix (flow §2.0.1). The `QA`
-holder asks its own roster at the start of its phase (`docs/team.md` → Position boundary →
+section in full: `staging`, or `main` for a hotfix (flow §2.0.1). When a QA report exists, it runs
+after the QA sign-off. The `QA` holder asks its own roster at the start of its phase (`docs/team.md` → Position boundary →
 Roster per position). A team plan mini with two tracks follows the same stop for each track.
 
 ## Never

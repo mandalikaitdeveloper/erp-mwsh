@@ -85,7 +85,7 @@ Copy and adapt: `references/plan-rows.md`.
 
 - [ ] Read or `*:export` permission on both report routes; same key on the FE `<Can>` (S01, S18, FS01).
 - [ ] `count()` and `assertReportSize` before any row read (S18).
-- [ ] Read-only `RepeatableRead` transaction; ids read in batches of 1,000 (C05, D09).
+- [ ] Read-only `RepeatableRead` transaction; ids bound in one set-based statement per step, no `Promise.all` fan-out (C05, D09, L392).
 - [ ] Sort column from a `z.enum` whitelist; stable tie-break on the id (D05).
 - [ ] Cells escaped: formula prefix, quotes, CR/LF; UTF-8 BOM; CRLF line ends (S18).
 - [ ] Write the CSV BOM as the `\uFEFF` escape; agent edit tools normalize a raw U+FEFF and cannot fix it (L187).

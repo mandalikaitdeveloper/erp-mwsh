@@ -16,5 +16,6 @@ Branch: `<branch>` (track worktree `<branch>-<track>` when parallel)
 
 ### Done when
 
-Every box above is checked. The track PR is merged into the plan branch (team mode, Full), or
-the final PR is merged into `staging`. The ledger in the plan holds the evidence.
+Every box above is checked. The track PR is merged into the plan branch (split mode), or the
+final PR is merged into its PR base: `staging`, or `main` for `hotfix/*` (flow §2.0.1). The
+ledger in the plan holds the evidence.

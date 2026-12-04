@@ -138,3 +138,41 @@ test("default mode flags only lines added since the merge base", () => {
     expect(out).toContain("[6c]");
     expect(dirty.exitCode).toBe(1);
 });
+
+// A repo with origin/main only; origin/staging is missing.
+function repoWithoutStaging(branch: string) {
+    const root = mkdtempSync(join(scratch, "base-"));
+    const sh = (...args: string[]) => {
+        const r = Bun.spawnSync(args, { cwd: root });
+        if (r.exitCode !== 0) throw new Error(r.stderr.toString());
+    };
+    const file = join(root, "apps", "web", "src", "features", "x", "x.tsx");
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, `export const X = 1;\n`);
+    sh("git", "init", "-q", "-b", "main");
+    sh("git", "-c", "user.email=t@t", "-c", "user.name=t", "add", ".");
+    sh("git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "base");
+    sh("git", "update-ref", "refs/remotes/origin/main", "HEAD");
+    sh("git", "checkout", "-qb", branch);
+    return root;
+}
+
+test("a staging-based branch stops when origin/staging is missing (flow §2.0.1)", () => {
+    const root = repoWithoutStaging("feature/x");
+    const result = Bun.spawnSync(["bun", script, "--root", root]);
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr.toString()).toContain("origin/staging");
+});
+
+test("a hotfix branch uses origin/main", () => {
+    const root = repoWithoutStaging("hotfix/x");
+    const result = Bun.spawnSync(["bun", script, "--root", root]);
+    expect(result.stdout.toString()).toContain("no hit");
+    expect(result.exitCode).toBe(0);
+});
+
+test("an explicit --base still works without origin/staging", () => {
+    const root = repoWithoutStaging("feature/x");
+    const result = Bun.spawnSync(["bun", script, "--root", root, "--base", "origin/main"]);
+    expect(result.exitCode).toBe(0);
+});

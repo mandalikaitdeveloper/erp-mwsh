@@ -214,17 +214,21 @@ orca orchestration worker-release --dispatch <id> --json
   Inside double quotes, the shell runs backticks as commands.
 - Start the review slices of one round in parallel. All slices of one SHA share one detached review worktree (L333).
 - A second reviewed SHA at the same time needs a second detached review worktree (L333).
-- `check --json` prints raw newlines inside message bodies. Count `worker_done` with `grep -o`; extract each body by regex (L334).
+- `check --json` prints raw newlines inside message bodies. Count the `worker_done` messages with `grep -o`.
+  Extract each body by regex (L334).
 - On the `orca` transport, start each reviewer as an Orca worker in a detached review worktree, apart from every build worktree (L274):
   1. Create the review worktree once with git, at the reviewed SHA: `git worktree add --detach <review wt> <reviewed sha>`.
      Do not use `worker-start --worktree new-child`: Orca creates it from `main` and starts the agent at once (L289).
-  2. Before each later review, close the last reviewer terminal. Then run `git -C <review wt> checkout --detach <reviewed sha>`.
+  2. Wait until every slice of the previous round on this worktree has ended. Then close their reviewer terminals.
+     Then run `git -C <review wt> checkout --detach <reviewed sha>`. Never check out a new SHA while a slice still runs.
   3. Before each start, check that `git -C <review wt> rev-parse --short HEAD` prints the reviewed SHA.
   4. Start it: `worker-start --worktree "path:<review wt>" --agent codex --model <model> --effort <effort> --spec-file <spec>`.
   5. The spec says: read only, no file writes, report the verdict with `worker_done`.
      In an Orca CODE review spec, allow read-only `git` and multi-file reads; a no-git spec left no verdict (L286).
      Tell an Orca reviewer to put its complete formatted reply in the `worker_done` body (L291).
-     Its first command is `git rev-parse --short HEAD`; on another SHA, the reviewer answers BLOCKED (`review-loop.md` step 3).
+     Its first command is `git rev-parse --short HEAD`. On another SHA, the reviewer answers BLOCKED.
+     `review-loop.md` step 1 binds the SHA; step 3 reads a BLOCKED verdict.
+     This first `git` command is for an Orca reviewer only. A `cli` Codex reviewer runs no git (L359).
   6. Run `git status --short` in every run worktree before and after the review. A new change voids the review.
   Orca has no sandbox flag: the probe of 2026-11-24 gave `danger-full-access`, approval `never`. The `cli` rows stay for the `cli` transport.
   When an Orca CODE reviewer stops twice without reading its files, rerun the slice on the `cli` reviewer row with a saved diff, same model and effort (L343).

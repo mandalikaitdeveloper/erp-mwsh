@@ -1,6 +1,6 @@
 ---
 name: github-tracking
-description: 'Mirrors a job onto GitHub (one milestone, one issue per position phase with assignees, one issue per track with the tasks as a checklist, labels) and keeps it current: ticks a task when its commit lands, closes the phase issue and comments for the next holder at each hand-off, closes the milestone at branch finish, and offers the branch cleanup choice (auto-delete on or off, restore a deleted branch) through scripts/gh.ts, no gh CLI. Use after the user answers yes to the tracking question in start-feature step 4 or at a Fast or Bug Plan stop, when a position hands off, when feature-execute commits a task, when branch-finish opens or merges a PR, or when the user says "buat issue", "milestone", "update issue", "tutup issue", "hapus branch", "pulihkan branch".'
+description: 'Mirrors a job onto GitHub through scripts/gh.ts, never the gh CLI. It creates one milestone, one issue per position phase with assignees, one issue per track with the task checklist, and labels. It ticks a task when its commit lands. At each hand-off it closes the phase issue and comments for the next holder. It closes the milestone at branch finish. It offers the branch cleanup choice: auto-delete on or off, or restore a deleted branch. Use it after a yes to the tracking question in start-feature step 4 or at a Fast or Bug Plan stop. Use it when a position hands off, when feature-execute commits a task, and when branch-finish opens or merges a PR. Use it when the user says "buat issue", "milestone", "update issue", "tutup issue", "hapus branch", or "pulihkan branch".'
 ---
 
 # GitHub Tracking
@@ -43,12 +43,12 @@ behind a permission prompt. Expect one prompt per issue and per comment. Only `l
 | Moment | Skill that calls it | Action |
 |---|---|---|
 | Job start (Standard, Full) | `start-feature` step 4 | `labels ensure`; `milestone create` (title = branch short name); one `issue create` per position that is not `n/a`, title `<topic> — <POS> <phase>`, from `templates/issue-phase.md`, with `--assignees` the holder logins of that position and labels `position:<POS>` and `job:<type>`. Body files go outside the repo. Keep the numbers for the next phase: the SA hand-off note holds them until `feature-plan` writes the `## GitHub` block |
-| Plan stop (Fast, Bug) | `feature-plan` Plan mini step 6 | On `ya` only: `labels ensure`; one `issue create` without `--milestone`, from `templates/issue-track.md`, labels `job:<type>`, `--assignees` the plan mini author (a second track adds its holder). Record `GitHub tracking: ya (issue #<n>)` in the plan mini |
-| Plan approved | `feature-plan` step 9 | One `issue create` per track from `templates/issue-track.md`, with `--assignees` the track holder. Write the numbers into the plan's `## GitHub` block, with the milestone and the phase issues. If the block already has numbers, do not create again |
+| Plan stop (Fast, Bug) | `feature-plan` Plan mini step 6 | On `ya` only: `labels ensure`; one `issue create` without `--milestone`, from `templates/issue-track.md`, labels `job:<type>`, `--assignees` the plan mini author (a second track adds its holder). Write the body file outside the repo. Record `GitHub tracking: ya (issue #<n>)` in the plan mini |
+| Plan approved | `feature-plan` step 9 | One `issue create` per track from `templates/issue-track.md`, with `--assignees` the track holder. Write each body file outside the repo. Write the numbers into the plan's `## GitHub` block, with the milestone and the phase issues. Reuse every number that the block already holds. Create only the issues that have no number yet (§Rules) |
 | Task committed | `feature-execute` step 3.9 | `issue tick --number <track issue> --task <T#>` |
 | Hand-off | the skill that ends a position phase (`feature-discovery` step 7, `feature-design`, `feature-plan` step 10, `feature-execute` hand-off) | After the PRD commit: `issue close` for the phase issue of the position that ends. Then `issue comment` on the phase issue of the next position, with the next holder's `@<login>` from `docs/team.md` → Positions (`templates/issue-phase.md` → Hand-off comment). The `ARC` issue closes at the records hand-off to `QA` |
 | Gates closed | `branch-finish` step 2 | `issue tick --task G1` (security) and `--task G2` (code review) per track issue |
-| PR opened | `branch-finish` step 5 | PR body gets `Closes #<issue>` per track issue it completes, and `Milestone: #<n>`. Split mode track PR: `--base <feature branch>` |
+| PR opened | `branch-finish` step 5 | PR body gets `Closes #<issue>` per track issue it completes. Add `Milestone: #<n>` only when the job has a milestone; a Fast or Bug job has none. Split mode track PR: `--base <feature branch>` |
 | PR merged | `branch-finish` step 6 | `issue close` for any track or phase issue still open (`QA` closes its phase issue at the sign-off); `milestone close` when every issue is closed |
 | Branch cleanup | `branch-finish` §6. Auto-delete on: ask before the §5 push. Off (`POLICY.md`): ask `hapus branch?` after the merge | see below |
 
@@ -61,10 +61,10 @@ Two kinds of issue exist. A phase issue is the hand-off board of one position (t
 `<topic> — <POS> <phase>`, labels `position:<POS>` and `job:<type>`). Its body comes from
 `templates/issue-phase.md` and has no task list. A track issue holds the task checklist: title
 `<plan topic> — <track>`, labels `track:<track>` and `job:<job type>`. Its body comes from
-`templates/issue-track.md`: the plan link, the module docs link,
-one checkbox per task (`- [ ] T4 service — apps/api/src/modules/application/<m>/<scope>/<scope>.service.ts`), the
-`Verification` of each task, and the owner from the plan's ownership table. The checklist
-is the only part that changes later.
+`templates/issue-track.md`. The body holds the plan link and the module docs link. It holds one
+checkbox per task (`- [ ] T4 service — apps/api/src/modules/application/<m>/<scope>/<scope>.service.ts`)
+with the `Verification` of the task. It names the owner from the plan's ownership table. Only the
+checklist changes later.
 
 ## Plan section
 

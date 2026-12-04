@@ -26,7 +26,7 @@ grep -nE '\.(get|post|put|patch|delete)\(' apps/api/src/modules/application/<mod
 grep -n '\.route(' apps/api/src/modules/application/<module>/**/*.route.ts
 ```
 
-For inline work, run `git fetch origin main staging`, then
+For inline work, run `git fetch origin main staging`. Then run
 `bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD`.
 Under the `orchestrator`, skip that scan in the worker; O7 runs it and checks the evidence.
 
@@ -162,7 +162,8 @@ Stock, money, and document status are fraud targets. Apply every check that fits
 - [ ] No debug, test, or documentation route is served; public routes stay `/health`,
       `modules/auth/`, and `/api/oidc`. A new integration route is in `docs/integration/openapi.v1.json` (S24).
 - [ ] Passwords go through `src/lib/password.ts` (argon2id). Integration keys are stored as a
-      hash. A password, key, or role change revokes the account's refresh tokens (S25).
+      hash. A password reset, a password change, or a role change revokes the account's refresh
+      tokens (S25). A revoked integration key fails with 401.
 - [ ] Write a revocation time in the revoking transaction, and take it and every compared time from the Postgres clock (S25, ADR 0010, L276).
 - [ ] User values reach logs as winston metadata, not in the message string. Header values carry
       no raw user text. A redirect goes to a fixed or allowlisted target (S26).

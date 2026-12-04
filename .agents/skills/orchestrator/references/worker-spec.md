@@ -6,9 +6,10 @@ write them from memory.
 Run merges and fast-forwards in the orchestrator before the launch. A spec never asks a worker
 for `git merge`: it is not in `CLAUDE_WORKER_TOOLS` (L056).
 After a forward that brings a `main` merge into a track worktree, run `bun install --frozen-lockfile` there first (L273).
-Write a spec with a quoted heredoc; fill variables in a separate Python step (L119). Quote every heredoc that holds command text, a JSON config, or an argument. On 2026-11-29 an unquoted JSON heredoc ran the API test suite.
+Write a spec with a quoted heredoc. Fill the variables in a separate Python step (L119). Quote every heredoc that holds command text, a JSON config, or an argument. On 2026-11-29 an unquoted JSON heredoc ran the API test suite.
 Quote verbatim under `Change:` each BR and AC row that a task touches; never restate one (L206, L235).
-In every fe spec with UI work, quote the whole `frontend-design` Checklist and name the reference sections that its screens use (L390).
+In every fe spec with UI work, quote the whole `frontend-design` Checklist (L390).
+Name the path and the section of each `frontend-design` reference that its screens use (L390).
 A restated rule once dropped a condition and once added a limit.
 
 ## Template

@@ -219,7 +219,7 @@ reviewer (`docs/team.md` → Review rules).
 - Launch every reviewer read-only where the transport allows it: a read-only `cli` reviewer row, or on `orca` a detached review worktree (L274).
   Orca has no sandbox: its spec forbids writes, and a change in `git status` after the review voids it (`references/transports.md` §3).
 - A reviewer's model family differs from the author's model family (`references/roster.md`).
-- In a read-only codex review spec, the orchestrator checks HEAD before the launch. The reviewer runs no git (L359).
+- In a read-only codex review spec, the orchestrator checks HEAD before the launch. A `cli` reviewer runs no git (L359); an Orca reviewer may run read-only git (L286).
 - Every launch and every review round adds one row to the plan's `## Ledger`
   (`docs/ai-development-flow.md` §7). Only the orchestrator writes it.
 - A worker report is a claim. Check its commit exists and rerun one `Verification` before you

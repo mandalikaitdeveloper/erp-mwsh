@@ -54,8 +54,8 @@ Team: solo | team; positions SA, ARC, BE, FE, QA; QA report docs/qa/<date>-<topi
    report (`docs/qa/`). It can also add review records (`docs/reviews/`) or ledger rows. Any
    other change runs the gate again.
    Never run the same full gate twice on one commit.
-9. **Parallel only with disjoint ownership.** When a frontend track exists, parallel work starts
-   only after the contract lock (§6).
+9. **Parallel only with disjoint ownership.** On Standard and Full with a frontend track, parallel
+   work starts only after the contract lock (§6). A two-track plan mini starts after the Plan stop.
 10. **One position, one output** (team mode, `docs/team.md`). Each position self-reviews its
     output, hands it off, and stops (§5 → Position boundary). QA reviews all work last.
 
@@ -134,7 +134,8 @@ Two long-lived branches exist. They change only through a pull request.
    Without this step, the next back-merge removes the work from `staging`.
 5. `bun scripts/base-branch.ts` prints the PR base of the current branch (`origin/staging` or
    `origin/main`). Use it as the diff base: `git merge-base "$(bun scripts/base-branch.ts)" HEAD`.
-   The repo scripts use it as their default base.
+   The repo scripts use it as their default base. Run `git fetch origin main staging` first.
+   Without `origin/staging`, it prints `origin/main`; the verify scripts stop instead (exit 2).
 6. Team policy (`docs/team.md`) comes from the PR base of the job branch: `origin/staging`, or
    `origin/main` for `hotfix/*`. The released state comes from `origin/main`. A change to
    `docs/team.md` takes effect when its PR merges into the base.
@@ -373,7 +374,7 @@ The mode question: `Execution mode? 1 = Full execution, 2 = Step-by-step.`
 | Case | Rule |
 |---|---|
 | Two features at the same time | One branch and one worktree per feature (`start-feature`). Never two agents in one checkout on different branches |
-| One feature, both tracks | Backend ‖ frontend after the contract lock (§6.2), each track in its own worktree and branch (`<branch>-be`, `<branch>-fe`, from the plan's branch), merged back by the orchestrator. In team mode the `BE` and `FE` holders own the two tracks and review each other's track PR (`docs/team.md`) |
+| One feature, both tracks | Standard and Full: backend ‖ frontend after the contract lock (§6.2). A two-track plan mini (Fast, Bug) has no contract lock; its tracks start after the Plan stop (`docs/team.md` → Position boundary). Each track runs in its own worktree and branch (`<branch>-be`, `<branch>-fe`, from the plan's branch), merged back by the orchestrator. In team mode the `BE` and `FE` holders own the two tracks and review each other's track PR (`docs/team.md`) |
 | Two backend modules in one feature | Parallel only when they share no file from §6.3 |
 | Review | A reviewer runs read-only and can run beside any writer |
 
