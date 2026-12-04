@@ -232,6 +232,9 @@ export async function postItemStockEntries(
     assertIdempotencyShape(entries, context);
     assertDocumentShape(context);
     const changeOf = new Map(entries.map((entry) => [entry, toChange(entry)]));
+    // The lock of each (scope, key) comes before the replay read, so a parallel posting of the same key waits for the winner
+    // and then replays it or answers IDEMPOTENCY_CONFLICT. The unique index is the last guard, not the answer (S11, T08).
+    await lockIdempotencyKeys(tx, entries, context);
     // Replays answer first, so a retry still gets its stored result after an item or Warehouse went to Trash (S11).
     const replays = await findReplays(tx, entries, context);
     const fresh = entries.filter((entry) => !replays.has(entry));
@@ -451,6 +454,20 @@ async function writeFreshChanges(
     return { steps, movementIdByChange };
 }
 
+/**
+ * Takes one transaction advisory lock per (scope, key) of the posting, in one statement and in hash order, so two postings of
+ * several keys never wait on each other in a cycle. The caller's item and Warehouse locks are already held. Postgres releases the
+ * locks at commit or rollback, so a waiting posting reads the winner's committed movement (READ COMMITTED sees it).
+ */
+async function lockIdempotencyKeys(tx: Prisma.TransactionClient, entries: ItemStockEntry[], context: ItemStockContext): Promise<void> {
+    if (context.idempotency === undefined) return;
+    const names = [...new Set(entries.map((entry) => `item-stock-movement:${context.idempotency!.scope}:${keyOf(entry)!}`))];
+    await tx.$queryRaw`
+        SELECT pg_advisory_xact_lock(locked.hash)::text AS locked
+        FROM (SELECT DISTINCT hashtextextended(name, 0) AS hash FROM unnest(${names}::text[]) AS name ORDER BY hash) AS locked
+    `;
+}
+
 type StoredMovement = { id: number; request_hash: string | null; qty_before: Prisma.Decimal; qty_after: Prisma.Decimal };
 
 /** Replays of the keys that already have a movement. A key with another request hash is a conflict (BR9). */
@@ -646,7 +663,7 @@ async function insertMovements(
             },
         });
     } catch (err) {
-        // Only the posting group key is a posting conflict. The idempotency key reaches the caller's replay handler (S11).
+        // Only the posting group key is a posting conflict. A same-key race is answered before the insert by the key lock (S11).
         if (isPrismaUniqueErrorOn(err, "posting_group_id")) throw postingConflict();
         throw err;
     }

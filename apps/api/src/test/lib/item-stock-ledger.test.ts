@@ -686,7 +686,9 @@ describe("ledger refusals: targets, range, replay, and conflicts", () => {
         expect(await movementsOf(rm)).toHaveLength(1);
     });
 
-    test("a replay race on the idempotency key reaches the caller as the unique error", async () => {
+    // B1-F1 (S11, T08): two postings of different items race on one (scope, key). The item locks do not serialize them,
+    // so the ledger serializes them by the key and the loser answers from the committed winner, never with a raw P2002.
+    test("B1-F1: a parallel posting with the same scope and key and another payload answers 409 IDEMPOTENCY_CONFLICT with one effect", async () => {
         const first = await newItem("RM");
         const second = await newItem("RM");
         const key = randomUUID();
@@ -701,9 +703,54 @@ describe("ledger refusals: targets, range, replay, and conflicts", () => {
         }));
         await releaseWhenWaiting(held, 1, [pending]);
 
-        await expect(pending).rejects.toMatchObject({ code: "P2002" });
+        await expect(pending).rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
 
+        expect(await movementsOf(first)).toHaveLength(1);
         expect(await movementsOf(second)).toEqual([]);
+        expect(await balances(second)).toEqual([]);
+    });
+
+    test("B1-F1: a parallel posting with the same scope, key, and payload replays the winner with one effect", async () => {
+        const first = await newItem("RM");
+        const second = await newItem("RM");
+        const key = randomUUID();
+        const request = { scope: "ist-adjust", request_hash: "d".repeat(64) };
+        let winner: ItemStockPostingResult[] = [];
+        const held = await holdLock(async (tx) => {
+            await lockForPosting(tx, warehouse.id, [first]);
+            winner = await postItemStockEntries(tx, [entry(first, "RM", 5, { key })], ctx("Adjust", { idempotency: request }));
+        });
+        const pending = post([entry(second, "RM", 5, { key })], ctx("Adjust", { idempotency: request }));
+        await releaseWhenWaiting(held, 1, [pending]);
+
+        const replay = await pending;
+
+        expect(replay[0]!.movement_id).toBe(winner[0]!.movement_id);
+        expect(await movementsOf(first)).toHaveLength(1);
+        expect(await movementsOf(second)).toEqual([]);
+        expect(await balances(second)).toEqual([]);
+    });
+
+    test("B1-F1: the same key in another scope is not serialized and posts its own movement", async () => {
+        const first = await newItem("RM");
+        const second = await newItem("RM");
+        const key = randomUUID();
+        const held = await holdLock(async (tx) => {
+            await lockForPosting(tx, warehouse.id, [first]);
+            await postItemStockEntries(tx, [entry(first, "RM", 5, { key })], ctx("Adjust", {
+                idempotency: { scope: "ist-adjust", request_hash: "c".repeat(64) },
+            }));
+        });
+        try {
+            const other = await post([entry(second, "RM", 5, { key })], ctx("Adjust", {
+                idempotency: { scope: "ist-other", request_hash: "b".repeat(64) },
+            }));
+            expect(other[0]!.qty_after.toNumber()).toBe(5);
+        } finally {
+            await held.release();
+        }
+
+        expect(await movementsOf(second)).toHaveLength(1);
     });
 });
 
