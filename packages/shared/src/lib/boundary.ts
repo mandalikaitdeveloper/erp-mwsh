@@ -66,6 +66,22 @@ export const zQueryBool = z.preprocess(
 );
 
 /**
+ * Page size of a paged list (ADR 0026): an integer from 1 to `LIST_TAKE_MAX`, default
+ * `LIST_TAKE_DEFAULT`. Every paged list query uses this field with `withListWindow`.
+ * A value above the maximum stays a validation error.
+ */
+export const LIST_TAKE_MAX = 500;
+export const LIST_TAKE_DEFAULT = 25;
+export const zListTake = zQueryNumber
+  .pipe(
+    z.number()
+      .int("Jumlah per halaman harus bilangan bulat")
+      .min(1, "Jumlah per halaman minimal 1")
+      .max(LIST_TAKE_MAX, "Jumlah per halaman maksimal 500"),
+  )
+  .default(LIST_TAKE_DEFAULT);
+
+/**
  * List window (ADR 0013): the end row `page × take` of one list page. It is the offset
  * `(page - 1) × take` plus the `take` rows the page reads, so Postgres computes at most
  * `MAX_LIST_WINDOW` rows for one request. Every exported `Query*` schema with `page` uses

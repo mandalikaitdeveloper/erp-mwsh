@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryBool, zQueryNumber, withListWindow } from "../../lib/boundary.js";
+import { zDate, zQueryBool, zQueryNumber, withListWindow, zListTake, LIST_TAKE_MAX } from "../../lib/boundary.js";
 import { PeriodMonthSchema } from "../../lib/period-month.js";
 import { WAREHOUSE_TYPE } from "../../enums.js";
 
@@ -13,9 +13,7 @@ export type WarehouseStockItemType = (typeof WAREHOUSE_STOCK_ITEM_TYPE)[number];
 export const WAREHOUSE_STOCK_SORT_KEYS = ["code", "name", "good_qty", "hold_qty", "reject_qty", "total_qty", "updated_at"] as const;
 
 const page = zQueryNumber.pipe(z.number().int("Halaman harus bilangan bulat").min(1, "Halaman minimal 1")).default(1);
-const take = zQueryNumber
-  .pipe(z.number().int("Jumlah per halaman harus bilangan bulat").min(1, "Jumlah per halaman minimal 1").max(100, "Jumlah per halaman maksimal 100"))
-  .default(25);
+const take = zListTake;
 const search = z
   .string()
   .trim()
@@ -70,6 +68,6 @@ export const ResponseWarehouseStockSchema = z.object({
   items: z.array(ResponseWarehouseStockItemSchema),
   total: z.number().int().nonnegative(),
   page: z.number().int().positive(),
-  take: z.number().int().min(1).max(100),
+  take: z.number().int().min(1).max(LIST_TAKE_MAX),
 });
 export type ResponseWarehouseStockDTO = z.infer<typeof ResponseWarehouseStockSchema>;

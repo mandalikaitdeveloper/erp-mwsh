@@ -17,7 +17,7 @@ test("summary query applies defaults and normalizes blank search", () => {
 test("summary query rejects bad period, take, type and sort", () => {
     for (const bad of [
         { period_month: "2026-13" }, { period_month: "2026-1" }, { period_month: "" },
-        { take: "101" }, { take: "0" }, { page: "0" },
+        { take: "501" }, { take: "0" }, { page: "0" },
         { type: "WAREHOUSE" }, { sortBy: "qty" }, { sortOrder: "up" }, { search: "x".repeat(101) },
     ]) {
         expect(QueryOutletStockSchema.safeParse(bad).success).toBe(false);
@@ -56,7 +56,7 @@ test("detail response keeps negative qty in items and validates period", () => {
     };
     expect(ResponseOutletStockDetailSchema.parse(valid).items[0]?.qty).toBe(-3);
     expect(ResponseOutletStockDetailSchema.safeParse({ ...valid, period_month: "2026-1" }).success).toBe(false);
-    expect(ResponseOutletStockDetailSchema.safeParse({ ...valid, take: 101 }).success).toBe(false);
+    expect(ResponseOutletStockDetailSchema.safeParse({ ...valid, take: 501 }).success).toBe(false);
 });
 
 test("summary row adds GOOD/REJECT, physical, and available balances next to total_qty", () => {

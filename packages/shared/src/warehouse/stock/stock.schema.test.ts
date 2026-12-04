@@ -64,7 +64,7 @@ describe("QueryWarehouseStockSchema", () => {
     for (const bad of [
       { search: "x".repeat(101) },
       { take: "0" },
-      { take: "101" },
+      { take: "501" },
       { page: "0" },
       { page: "1.5" },
       { item_type: "FINISH_GOODS" },
@@ -135,10 +135,10 @@ describe("ResponseWarehouseStockSchema", () => {
     expect(parsed.totals.total_hold).toBeNull();
   });
 
-  test("rejects a bad item_type, a bad period, take over 100, and a missing field", () => {
+  test("rejects a bad item_type, a bad period, take over 500, and a missing field", () => {
     expect(ResponseWarehouseStockSchema.safeParse({ ...valid, item_type: "XX" }).success).toBe(false);
     expect(ResponseWarehouseStockSchema.safeParse({ ...valid, period_month: "2026-1" }).success).toBe(false);
-    expect(ResponseWarehouseStockSchema.safeParse({ ...valid, take: 101 }).success).toBe(false);
+    expect(ResponseWarehouseStockSchema.safeParse({ ...valid, take: 501 }).success).toBe(false);
     expect(ResponseWarehouseStockSchema.safeParse({ ...valid, total: -1 }).success).toBe(false);
     const { totals: _totals, ...withoutTotals } = valid;
     expect(ResponseWarehouseStockSchema.safeParse(withoutTotals).success).toBe(false);

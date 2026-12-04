@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryNumber, withListWindow } from "../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow, zListTake } from "../lib/boundary.js";
 import { STATUS } from "../enums.js";
 
 export const RequestUserSchema = z.object({
@@ -78,10 +78,7 @@ export const QueryUserSchema = withListWindow(z.object({
     .pipe(z.number().int().min(1))
     .default(1)
     .optional(),
-  take: zQueryNumber
-    .pipe(z.number().int().min(1).max(500))
-    .default(20)
-    .optional(),
+  take: zListTake.optional(),
 }));
 export type QueryUserDTO = z.infer<typeof QueryUserSchema>;
 

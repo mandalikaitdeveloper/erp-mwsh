@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zQueryNumber } from "../lib/boundary.js";
+import { zListTake, zQueryNumber } from "../lib/boundary.js";
 import { ForecastRoleEnumSchema } from "../enums.js";
 import { RequestFGRecipeSchema, ResponseFGRecipeSchema } from "../forecast/recipe/recipe.schema.js";
 import { FG_CODE_SCHEMA } from "../inventory/fg/fg.schema.js";
@@ -12,6 +12,11 @@ export const MAX_PRODEV_ROWS = 100;
 export const prodevPageFields = {
   page: zQueryNumber.pipe(z.number().int().min(1)).default(1),
   take: zQueryNumber.pipe(z.number().int().min(1).max(100)).default(20),
+};
+// Paged lists of Prodev (ADR 0026): take 1-500, default 25. Option lookups keep `prodevPageFields`.
+export const prodevListPageFields = {
+  page: prodevPageFields.page,
+  take: zListTake,
 };
 export const prodevSearch = z.string().trim().max(100);
 export const prodevFgSlug = z.string().trim().min(1).max(150);

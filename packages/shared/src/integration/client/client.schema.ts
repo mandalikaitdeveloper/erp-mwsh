@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow, zListTake } from "../../lib/boundary.js";
 import { IntegrationClientStatusEnumSchema } from "../../enums.js";
 import { IntegrationScopeSchema } from "../scope.js";
 import { integrationOutletCode } from "../catalog/catalog.schema.js";
@@ -37,7 +37,7 @@ export const QueryIntegrationClientSchema = withListWindow(z.object({
   search: z.string().trim().max(100).optional(),
   status: IntegrationClientStatusEnumSchema.optional(),
   page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),
-  take: zQueryNumber.pipe(z.number().int().min(1).max(100)).default(25).optional(),
+  take: zListTake.optional(),
 }));
 export type QueryIntegrationClientDTO = z.infer<typeof QueryIntegrationClientSchema>;
 
