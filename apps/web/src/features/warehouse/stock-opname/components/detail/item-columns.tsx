@@ -12,6 +12,7 @@ export type CountDraftMap = Record<string, { raw: string; entity_type: "FG" | "R
 
 export interface StockOpnameCountContextValue {
     canEditCount: boolean;
+    readOnly?: boolean;
     drafts: CountDraftMap;
     rowErrors: Record<string, string>;
     onCountChange: (row: ResponseStockOpnameItemDTO, raw: string) => void;
@@ -59,7 +60,7 @@ function formatDiffPct(value: number | null): string {
 }
 
 function StockOpnameCountCell({ row }: CellContext<ResponseStockOpnameItemDTO, unknown>) {
-    const { canEditCount, drafts, rowErrors, onCountChange } = useContext(StockOpnameCountContext);
+    const { canEditCount, readOnly, drafts, rowErrors, onCountChange } = useContext(StockOpnameCountContext);
     const item = row.original;
     const draft = drafts[item.id];
     const rowError = rowErrors[item.id];
@@ -88,6 +89,7 @@ function StockOpnameCountCell({ row }: CellContext<ResponseStockOpnameItemDTO, u
                     </span>
                 )}
                 <Input
+                    disabled={readOnly}
                     aria-label={`Hitungan ${item.sku ?? item.code}`}
                     inputMode="decimal"
                     value={value}

@@ -1,8 +1,9 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Link, useBlocker } from "@tanstack/react-router";
 import { useAtomValue, useSetAtom } from "jotai";
 import { AlertTriangle, ArrowLeft } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePageTitle } from "@/components/providers/page-title";
@@ -36,30 +37,35 @@ import { StockOpnameItemTable } from "./item-table";
 import type { CountDraftMap } from "./item-columns";
 import { StockOpnameDetailDialogs, type StockOpnameDetailModal } from "./dialogs";
 import { StockOpnameDecisions } from "./decisions";
-
+import { CorrectionBar, CorrectionModeBar } from "./correction-bar";
+import { CorrectionHistory } from "./correction-history";
+import { AddItemDialog } from "./add-item-dialog";
+import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 interface Props {
     slug: string;
 }
-
 export function StockOpnameDetail({ slug }: Props) {
     const user = useAtomValue(currentUserAtom);
     const permissions = usePermissions();
     const setError = useSetAtom(errorAtom);
-
     const { opname, isLoading, isError, refetch } = useStockOpname(undefined, slug);
     usePageTitle(opname ? `Stock Opname — ${opname.document_number}` : "Detail Stock Opname");
-
+    const [correctionLocked, setCorrectionLocked] = useState(false);
+    const [correctionMode, setCorrectionMode] = useState(false);
+    const [addOpen, setAddOpen] = useState(false);
+    const [historyPage, setHistoryPage] = useState(1);
+    const [discardCounts, setDiscardCounts] = useState(false);
+    const [countReason, setCountReason] = useState("");
+    const countKey = useRef("");
     const [activeModal, setActiveModal] = useState<StockOpnameDetailModal>(null);
     const [drafts, setDrafts] = useState<CountDraftMap>({});
     const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
     const [uncountedAlert, setUncountedAlert] = useState<{ message: string; items: string[] } | null>(null);
-
     const actions = useActionStockOpname({
         postOpen: activeModal === "post",
         approveOpen: activeModal === "approve",
     });
     const itemState = useStockOpnameItemTableState(slug, opname?.stock_domain);
-
     const isStarted = opname !== undefined && opname.started_at !== null && opname.status !== "PLANNED";
     const isBlindRound =
         opname === undefined ||
@@ -68,8 +74,7 @@ export function StockOpnameDetail({ slug }: Props) {
         (opname.status === "CANCELLED" && opname.finished_at === null) ||
         (opname.summary.outside_count === null && opname.summary.accuracy_pct === null);
     const showResults = !isBlindRound;
-    const corrections = useStockOpnameCorrections(opname?.stock_domain === "ITEM" && showResults ? slug : "", { page: 1 });
-
+    const corrections = useStockOpnameCorrections(opname?.stock_domain === "ITEM" && showResults ? slug : "", { page: historyPage });
     const effectiveItemParams = useMemo(
         () => ({
             ...itemState.queryParams,
@@ -77,22 +82,18 @@ export function StockOpnameDetail({ slug }: Props) {
         }),
         [itemState.queryParams, showResults],
     );
-
     const itemsQuery = useStockOpnameItems(slug, effectiveItemParams, {
         enabled: isStarted,
         counting: opname?.status === "COUNTING",
     });
-
     const unsavedCount = Object.keys(drafts).length;
     const hasUnsaved = unsavedCount > 0;
-
     const blocker = useBlocker({
         shouldBlockFn: () => true,
         enableBeforeUnload: hasUnsaved,
         disabled: !hasUnsaved,
         withResolver: true,
     });
-
     const handleActionError = useCallback(
         (err: unknown, fallback: string) => {
             if (err instanceof ApiClientError) {
@@ -108,7 +109,6 @@ export function StockOpnameDetail({ slug }: Props) {
         },
         [refetch, setError],
     );
-
     const handleCountChange = useCallback((row: ResponseStockOpnameItemDTO, raw: string) => {
         setRowErrors((prev) => {
             if (!(row.id in prev)) return prev;
@@ -116,6 +116,7 @@ export function StockOpnameDetail({ slug }: Props) {
             delete next[row.id];
             return next;
         });
+        if (!Object.keys(drafts).length) countKey.current = crypto.randomUUID();
         const savedText = row.counted_qty !== null ? String(row.counted_qty) : "";
         setDrafts((prev) => {
             if (raw.trim() === savedText) {
@@ -125,23 +126,21 @@ export function StockOpnameDetail({ slug }: Props) {
             }
             return { ...prev, [row.id]: { raw, entity_type: row.entity_type ?? row.item_type ?? "RM", itemLine: !row.entity_type } };
         });
-    }, []);
-
+    }, [drafts]);
     const handleSaveCounts = useCallback(async () => {
         if (Object.keys(drafts).length === 0) return;
-
         const { validRows, errors } = buildValidatedCountRows(drafts);
         if (Object.keys(errors).length > 0) {
             setRowErrors(errors);
             return;
         }
-
         try {
             const body = validRows.every((row) => "line_id" in row)
-                ? { items: validRows.filter((row) => "line_id" in row) }
+                ? { items: validRows.filter((row) => "line_id" in row), ...(opname?.count_round && opname.count_round > 1 ? { reason: countReason.trim(), idempotency_key: countKey.current } : {}) }
                 : { items: validRows.filter((row) => "item_id" in row) };
             await actions.saveCounts.mutateAsync({ slug, body });
             setDrafts({});
+            setCountReason("");
             setRowErrors({});
             setUncountedAlert(null);
             await itemsQuery.refetch();
@@ -155,8 +154,7 @@ export function StockOpnameDetail({ slug }: Props) {
             }
             handleActionError(err, "Gagal menyimpan hitungan");
         }
-    }, [actions.saveCounts, drafts, handleActionError, itemsQuery, slug]);
-
+    }, [actions.saveCounts, drafts, handleActionError, itemsQuery, slug, opname, countReason]);
     const runAction = useCallback(
         async (fn: () => Promise<unknown>, fallback: string, options?: { skipToastOn422?: boolean }) => {
             try {
@@ -170,7 +168,6 @@ export function StockOpnameDetail({ slug }: Props) {
         },
         [handleActionError],
     );
-
     const handleDownloadTemplate = useCallback(async () => {
         if (!opname) return;
         try {
@@ -180,12 +177,10 @@ export function StockOpnameDetail({ slug }: Props) {
             handleActionError(err, "Gagal mengunduh template CSV");
         }
     }, [actions.downloadTemplate, handleActionError, opname, slug]);
-
     const handleStart = useCallback(
         () => runAction(() => actions.start.mutateAsync(slug), "Gagal memulai hitung"),
         [actions.start, runAction, slug],
     );
-
     const handleFinish = useCallback(async () => {
         setUncountedAlert(null);
         try {
@@ -200,17 +195,14 @@ export function StockOpnameDetail({ slug }: Props) {
             throw err;
         }
     }, [actions.finish, handleActionError, itemsQuery, slug]);
-
     const handlePost = useCallback(
         () => runAction(() => actions.post.mutateAsync({ slug }), "Gagal memposting stock opname"),
         [actions.post, runAction, slug],
     );
-
     const handleApprove = useCallback(
         () => runAction(() => actions.approve.mutateAsync({ slug }), "Gagal menyetujui stock opname"),
         [actions.approve, runAction, slug],
     );
-
     const handleReturn = useCallback(
         (body: RequestReturnStockOpnameDTO) =>
             runAction(() => actions.returnOpname.mutateAsync({ slug, body }), "Gagal mengembalikan stock opname", {
@@ -218,7 +210,6 @@ export function StockOpnameDetail({ slug }: Props) {
             }),
         [actions.returnOpname, runAction, slug],
     );
-
     const handleCancel = useCallback(
         async (body: RequestCancelStockOpnameDTO) => {
             await runAction(() => actions.cancel.mutateAsync({ slug, body }), "Gagal membatalkan stock opname", {
@@ -228,7 +219,6 @@ export function StockOpnameDetail({ slug }: Props) {
         },
         [actions.cancel, runAction, slug],
     );
-
     if (isLoading) {
         return (
             <div className="flex w-full flex-col gap-5">
@@ -242,7 +232,6 @@ export function StockOpnameDetail({ slug }: Props) {
             </div>
         );
     }
-
     if (isError || !opname) {
         return (
             <div className="flex w-full flex-col gap-4">
@@ -262,19 +251,15 @@ export function StockOpnameDetail({ slug }: Props) {
             </div>
         );
     }
-
     const isPjAccount = Boolean(user && opname.pj.id === user.id);
     const isPjActor = isPjAccount || permissions.isSuperAdmin;
     const hasWrite = permissions.has(PERMISSIONS.warehouse.opnameWrite);
     const canActAsPj = hasWrite && isPjActor;
-
     const latestReturnDecision = [...opname.decisions]
         .reverse()
         .find((decision) => decision.type === "RETURN");
-
     const showEntityType = opname.warehouse.type.length > 1 ||
         new Set(itemsQuery.items.map((item) => item.entity_type ?? item.item_type).filter(Boolean)).size > 1;
-
     const pendingAction = actions.start.isPending
         ? "start"
         : actions.finish.isPending
@@ -284,7 +269,6 @@ export function StockOpnameDetail({ slug }: Props) {
             : actions.approve.isPending
               ? "approve"
               : null;
-
     const diffItemCount =
         opname.summary.accuracy_pct !== null
             ? Math.round(opname.summary.item_count * (1 - opname.summary.accuracy_pct / 100))
@@ -292,7 +276,6 @@ export function StockOpnameDetail({ slug }: Props) {
     const countMonthLabel = opname.count_month
         ? formatYearMonthLabel(opname.count_month)
         : opname.stock_period ? formatYearMonthLabel(opname.stock_period) : "–";
-
     return (
         <div className="flex w-full flex-col gap-5">
             <Link
@@ -301,7 +284,6 @@ export function StockOpnameDetail({ slug }: Props) {
             >
                 <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> Kembali ke Daftar
             </Link>
-
             <StockOpnameDetailHeader
                 opname={opname}
                 isPjActor={isPjActor}
@@ -309,11 +291,9 @@ export function StockOpnameDetail({ slug }: Props) {
                 onEditPlan={() => setActiveModal("edit")}
                 onCancelClick={() => setActiveModal("cancel")}
                 isPjAccount={isPjAccount}
-                onStartCorrection={() => {}}
+                onStartCorrection={() => { setDrafts({}); setCorrectionMode(true); }}
             />
-
             <StockOpnameSteps opname={opname} hasUnsaved={hasUnsaved} pendingAction={pendingAction} onOpen={setActiveModal} isPjActor={isPjAccount} />
-
             <StockOpnameDetailSummary
                 showReturnAlert={opname.status === "COUNTING"}
                 latestReturnDecision={latestReturnDecision}
@@ -322,7 +302,6 @@ export function StockOpnameDetail({ slug }: Props) {
                 showResults={showResults}
                 summary={opname.summary}
             />
-
             {isStarted && (
                 <StockOpnameItemTable
                     slug={slug}
@@ -339,7 +318,11 @@ export function StockOpnameDetail({ slug }: Props) {
                     showInitialCount={(corrections.data?.total ?? 0) > 0}
                     showEntityType={showEntityType}
                     showResults={showResults}
-                    canEditCount={opname.status === "COUNTING" && canActAsPj}
+                    canEditCount={(opname.status === "COUNTING" && canActAsPj) || correctionMode}
+                    correctionMode={correctionMode}
+                    countReadOnly={correctionLocked || actions.saveCounts.isPending}
+                    returnedRound={opname.stock_domain === "ITEM" && opname.count_round > 1 && opname.status === "COUNTING"}
+                    onOpenAdd={opname.stock_domain === "ITEM" && canActAsPj && ["COUNTING", "COUNTED", "WAITING_APPROVAL"].includes(opname.status) && !correctionMode ? () => setAddOpen(true) : undefined}
                     canDownloadTemplate={opname.status === "COUNTING" && hasWrite}
                     search={itemState.search}
                     onSearchChange={itemState.setSearch}
@@ -360,9 +343,14 @@ export function StockOpnameDetail({ slug }: Props) {
                     onOpenUpload={() => setActiveModal("upload")}
                 />
             )}
-
+            {correctionMode && <CorrectionModeBar slug={slug} drafts={drafts} onLockChange={setCorrectionLocked} onErrors={setRowErrors} onCancel={() => { setDrafts({}); setRowErrors({}); setCorrectionMode(false); }} onSaved={() => { setDrafts({}); setRowErrors({}); setCorrectionMode(false); void refetch(); void itemsQuery.refetch(); }} />}
+            {!correctionMode && opname.stock_domain === "ITEM" && opname.status === "COUNTING" && opname.count_round > 1 && canActAsPj && Object.keys(drafts).length > 0 && <CorrectionBar saveLabel="Simpan hitungan" count={Object.keys(drafts).length} reason={countReason} onReasonChange={setCountReason} saving={actions.saveCounts.isPending} onSave={() => void handleSaveCounts()} onCancel={() => setDiscardCounts(true)} />}
+            <ConfirmDialog open={discardCounts} onOpenChange={setDiscardCounts} title="Buang perubahan?" description="Hitungan yang belum disimpan akan hilang." confirmLabel="Buang" onConfirm={() => { setDrafts({}); setRowErrors({}); setCountReason(""); }} />
             <StockOpnameDecisions decisions={opname.decisions} />
-
+            {opname.stock_domain === "ITEM" && showResults && corrections.isError && <Alert variant="destructive"><AlertTitle>Gagal memuat riwayat koreksi</AlertTitle><AlertDescription>Riwayat koreksi gagal dimuat. Coba lagi. <Button type="button" variant="outline" onClick={() => void corrections.refetch()}>Muat ulang</Button></AlertDescription></Alert>}
+            {corrections.data?.items && (corrections.data?.total ?? 0) > 0 && <CorrectionHistory rows={corrections.data?.items ?? []} total={corrections.data?.total ?? 0} page={historyPage} onPageChange={setHistoryPage} />}
+            {addOpen && <AddItemDialog slug={slug} open={addOpen} onOpenChange={setAddOpen} />}
+            <ConfirmDialog open={blocker.status === "blocked"} onOpenChange={(open) => { if (!open) blocker.reset?.(); }} title="Tinggalkan halaman?" description="Hitungan yang belum disimpan akan hilang." confirmLabel="Tinggalkan" onConfirm={() => blocker.proceed?.()} />
             <StockOpnameDetailDialogs
                 slug={slug}
                 opname={opname}
@@ -390,7 +378,7 @@ export function StockOpnameDetail({ slug }: Props) {
                     setUncountedAlert(null);
                     void itemsQuery.refetch();
                 }}
-                blockerStatus={blocker.status}
+                blockerStatus="idle"
                 onBlockerReset={() => blocker.reset?.()}
                 onBlockerProceed={() => blocker.proceed?.()}
             />

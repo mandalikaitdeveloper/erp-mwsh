@@ -21,7 +21,9 @@ import {
 } from "@/components/ui/table";
 import { ApiClientError } from "@/lib/api";
 import type { ResponseStockOpnameCountsPreviewDTO } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
-import { useActionStockOpname } from "../../use.stock-opname";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { useActionStockOpname, useStockOpname } from "../../use.stock-opname";
 
 interface Props {
     slug: string;
@@ -33,12 +35,20 @@ interface Props {
 export function StockOpnameUploadDialog({ slug, open, onOpenChange, onApplied }: Props) {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const { previewCounts, saveCounts } = useActionStockOpname();
+    const { opname } = useStockOpname(undefined, slug);
+    const returned = opname?.stock_domain === "ITEM" && opname.count_round > 1;
+    const key = useRef("");
+    const [reason, setReason] = useState("");
+    const [reasonError, setReasonError] = useState(false);
     const [fileName, setFileName] = useState<string | null>(null);
     const [preview, setPreview] = useState<ResponseStockOpnameCountsPreviewDTO | null>(null);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
     useEffect(() => {
         if (!open) return;
+        key.current = crypto.randomUUID();
+        setReason("");
+        setReasonError(false);
         setFileName(null);
         setPreview(null);
         setErrorMessage(null);
@@ -70,12 +80,13 @@ export function StockOpnameUploadDialog({ slug, open, onOpenChange, onApplied }:
 
     const handleApply = async () => {
         if (!preview || preview.valid.length === 0) return;
+        if (returned && !reason.trim()) { setReasonError(true); return; }
         setErrorMessage(null);
         try {
             await saveCounts.mutateAsync({
                 slug,
                 body: preview.valid.every((row) => "line_id" in row)
-                    ? { items: preview.valid.filter((row) => "line_id" in row).map(({ line_id, counted_qty }) => ({ line_id, counted_qty })) }
+                    ? { items: preview.valid.filter((row) => "line_id" in row).map(({ line_id, counted_qty }) => ({ line_id, counted_qty })), ...(returned ? { reason: reason.trim(), idempotency_key: key.current } : {}) }
                     : { items: preview.valid.filter((row) => "item_id" in row).map(({ item_id, entity_type, counted_qty }) => ({ item_id, entity_type, counted_qty })) },
             });
             onApplied();
@@ -153,6 +164,8 @@ export function StockOpnameUploadDialog({ slug, open, onOpenChange, onApplied }:
                             <AlertDescription>{errorMessage}</AlertDescription>
                         </Alert>
                     )}
+
+                    {preview && returned && <div><Label htmlFor="upload-reason">Alasan koreksi *</Label><Textarea id="upload-reason" value={reason} onChange={(event) => { setReason(event.target.value); setReasonError(false); }} />{reasonError && <p role="alert" className="text-destructive">Alasan koreksi wajib diisi</p>}</div>}
 
                     {preview && (
                         <div className="flex flex-col gap-3">

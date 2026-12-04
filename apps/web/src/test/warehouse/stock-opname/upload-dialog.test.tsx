@@ -5,12 +5,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider as JotaiProvider } from "jotai";
 import { ApiClientError } from "@/lib/api";
 
-const { previewMock, saveCountsMock } = vi.hoisted(() => ({
+const { previewMock, saveCountsMock, roundMock } = vi.hoisted(() => ({
     previewMock: vi.fn(),
     saveCountsMock: vi.fn(),
+    roundMock: vi.fn(() => 1),
 }));
 
 vi.mock("@/features/warehouse/stock-opname/use.stock-opname", () => ({
+    useStockOpname: () => ({ opname: { stock_domain: "ITEM", count_round: roundMock() } }),
     useActionStockOpname: () => ({
         previewCounts: { mutateAsync: previewMock, isPending: false },
         saveCounts: { mutateAsync: saveCountsMock, isPending: false },
@@ -20,6 +22,7 @@ vi.mock("@/features/warehouse/stock-opname/use.stock-opname", () => ({
 import { StockOpnameUploadDialog } from "@/features/warehouse/stock-opname/components/detail/upload-dialog";
 
 beforeEach(() => {
+    roundMock.mockReturnValue(1);
     previewMock.mockReset();
     saveCountsMock.mockReset();
 });
@@ -29,6 +32,21 @@ afterEach(() => {
 });
 
 describe("StockOpnameUploadDialog", () => {
+    it("requires a correction reason for a returned round", async () => {
+        roundMock.mockReturnValue(2);
+        previewMock.mockResolvedValue({ valid: [{ line_id: "11111111-1111-4111-8111-111111111111", sku: "A", counted_qty: 2 }], valid_count: 1, rejected: [] });
+        render(<StockOpnameUploadDialog slug="so-1" open onOpenChange={vi.fn()} onApplied={vi.fn()} />);
+        fireEvent.change(screen.getByLabelText("Pilih file CSV"), { target: { files: [new File(["a"], "a.csv")] } });
+        await screen.findByText(/1 baris valid/);
+        fireEvent.click(screen.getByRole("button", { name: "Terapkan" }));
+        expect(screen.getByText("Alasan koreksi wajib diisi")).toBeDefined();
+        expect(saveCountsMock).not.toHaveBeenCalled();
+        fireEvent.change(screen.getByLabelText(/Alasan koreksi/), { target: { value: "Koreksi" } });
+        saveCountsMock.mockResolvedValue({});
+        fireEvent.click(screen.getByRole("button", { name: "Terapkan" }));
+        await waitFor(() => expect(saveCountsMock).toHaveBeenCalledWith({ slug: "so-1", body: { items: [{ line_id: "11111111-1111-4111-8111-111111111111", counted_qty: 2 }], reason: "Koreksi", idempotency_key: expect.any(String) } }));
+    });
+
     it("shows CSV rules and Excel SKU text instructions before file selection", () => {
         render(<StockOpnameUploadDialog slug="so-1" open onOpenChange={vi.fn()} onApplied={vi.fn()} />);
         expect(getComputedStyle(screen.getByText("Aturan file CSV")).visibility).toBe("visible");

@@ -55,6 +55,10 @@ interface Props {
     onDownloadTemplate: () => void;
     isDownloadingTemplate: boolean;
     onOpenUpload: () => void;
+    onOpenAdd?: () => void;
+    returnedRound?: boolean;
+    correctionMode?: boolean;
+    countReadOnly?: boolean;
 }
 
 export function StockOpnameItemTable({
@@ -91,6 +95,10 @@ export function StockOpnameItemTable({
     onDownloadTemplate,
     isDownloadingTemplate,
     onOpenUpload,
+    onOpenAdd,
+    returnedRound,
+    correctionMode,
+    countReadOnly,
 }: Props) {
     const dirtyCount = Object.keys(drafts).length;
 
@@ -111,11 +119,12 @@ export function StockOpnameItemTable({
     const countContextValue = useMemo(
         () => ({
             canEditCount,
+            readOnly: countReadOnly,
             drafts,
             rowErrors,
             onCountChange,
         }),
-        [canEditCount, drafts, rowErrors, onCountChange],
+        [canEditCount, countReadOnly, drafts, rowErrors, onCountChange],
     );
 
     const hitPageCap = loadedPages >= STOCK_OPNAME_ITEMS_MAX_PAGES && items.length < total;
@@ -164,6 +173,7 @@ export function StockOpnameItemTable({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                        {onOpenAdd && <Button type="button" variant="outline" size="sm" onClick={onOpenAdd}>Tambah barang</Button>}
                         <Can perm={PERMISSIONS.warehouse.opnameWrite}>
                             {canDownloadTemplate && (
                                 <Button
@@ -184,7 +194,7 @@ export function StockOpnameItemTable({
                             )}
                         </Can>
                         <Can perm={PERMISSIONS.warehouse.opnameWrite}>
-                            {canEditCount && (
+                            {canEditCount && !correctionMode && (
                                 <>
                                     <Button
                                         type="button"
@@ -196,7 +206,7 @@ export function StockOpnameItemTable({
                                         <Upload className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
                                         Upload CSV
                                     </Button>
-                                    <Button
+                                    {!returnedRound && <Button
                                         type="button"
                                         variant="success"
                                         size="sm"
@@ -214,7 +224,7 @@ export function StockOpnameItemTable({
                                             : dirtyCount > 0
                                               ? `Simpan hitungan (${dirtyCount})`
                                               : "Simpan hitungan"}
-                                    </Button>
+                                    </Button>}
                                 </>
                             )}
                         </Can>
