@@ -34,7 +34,7 @@ is never the active version.
 ## Idempotency of the four standard writes (S11)
 
 Each write carries an `idempotency_key` (UUID). The service uses the QC helpers `qcScope` and
-`qcRequestHash` (`apps/api/src/modules/application/qc/internal/qc.shared.ts:158-162`).
+`qcRequestHash` (`apps/api/src/modules/application/qc/internal/qc.shared.ts:162-166`).
 
 - Scope: the operation and the actor.
 - Key form: the service turns `idempotency_key` into lower case once. The lock, the read, and
@@ -90,7 +90,7 @@ sequenceDiagram
 - The calculation is one pure file in `apps/api` (A09): it takes the lot quantity, the unit, the
   count state, and the version with its ranges and cells. It reads no clock and no database.
 - One resolver gives the effective unit of a lot for both paths: `uom_snapshot` of the Incoming
-  item, then the unit name of the RM (`incoming.service.ts:337`). An empty result is a unit that
+  item, then the unit name of the RM (`incoming.service.ts:353`). An empty result is a unit that
   is not `PCS`.
 - The detail read loads the active version with its ranges and cells in one read: one statement
   for each of the three tables, never one per range or per lot. The stored plans come in the
@@ -103,7 +103,7 @@ sequenceDiagram
   Plan key). It compares that key with `sampling_plan_key` of the item. A difference answers 409
   `SAMPLING_PLAN_CHANGED`. Nothing is stored. An item without the field skips the check.
 - Order of the decision write: the PO and Incoming locks, the replay read under those locks
-  (`apps/api/src/modules/application/qc/incoming/incoming.service.ts:1485`), the existing stale
+  (`apps/api/src/modules/application/qc/incoming/incoming.service.ts:1501`), the existing stale
   checks, the lot locks, then the plan check. So a resend that waited for a first send is a
   replay. `SAMPLING_PLAN_CHANGED` on a resend proves that the key stored nothing; the dialog
   lists it as a `postReplayCodes` value.
@@ -113,9 +113,9 @@ sequenceDiagram
   (`apps/api/src/modules/application/master/unit/unit.service.ts:125-140` raises no lot version).
 - Request hash of the decision (S11): the hash of an item gets `sampling_plan_key` only when the
   item has the field. An item without it keeps the present hash shape
-  (`apps/api/src/modules/application/qc/incoming/incoming.service.ts:1455-1463`), so a retry
+  (`apps/api/src/modules/application/qc/incoming/incoming.service.ts:1471-1479`), so a retry
   that started before the deploy still replays. `qcRequestHash` reads an absent value as null
-  (`qc.shared.ts:148-159`); the service therefore adds the property itself only when it is
+  (`qc.shared.ts:152-163`); the service therefore adds the property itself only when it is
   present.
 - One key with another `sampling_plan_key`, or with the field on one send and not on the other,
   answers 409 `IDEMPOTENCY_CONFLICT`.

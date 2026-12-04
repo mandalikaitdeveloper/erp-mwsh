@@ -65,8 +65,8 @@ review records, or ledger rows. A fix commit after T36 needs a new baseline for 
 - The commits of this branch are unsigned: `git log --format=%G?` prints `N` for each of them.
   That output says nothing about a signing key in the Git configuration. This plan uses no
   signature.
-- Path of this plan: the PR. The first push publishes `feature/qc-aql-engine` at the base commit
-  `4199180f1`. Each group of `ARC` commits goes to `feature/qc-aql-engine-arc-<n>`, and Kujangga
+- Path of this plan: the PR. The first push publishes `feature/qc-aql-engine` at the merged PR base
+  `a997d53ae` (`Execution Context` → Base commit). Each group of `ARC` commits goes to `feature/qc-aql-engine-arc-<n>`, and Kujangga
   opens its PR into `feature/qc-aql-engine`.
 - ARC PR 1 holds the docs commits, T34, T6, T7, and the SHA record of T8. ARC PR 2 holds the
   T39 commit. It merges at the first track hand-off, so `Next` reaches the integration branch
@@ -150,7 +150,7 @@ SHA and fast-forwards to the T7 SHA before its first test (N13).
 
 Only decisions a skill template cannot show.
 
-- N1 (T6): present code: `apps/api/prisma/schema.prisma:4` enables `partialIndexes`, and `:1668`
+- N1 (T6): present code: `apps/api/prisma/schema.prisma:4` enables `partialIndexes`, and `:1690`
   declares a partial unique index on a status. Change: `schema.prisma` declares the one-draft
   index the same way (`@@unique([status], where: raw("status = 'DRAFT'"), map: ...)`), so
   `migrate dev` generates it and never proposes to drop it. Prisma cannot declare a CHECK or a
@@ -193,25 +193,25 @@ Only decisions a skill template cannot show.
     row lock that the first holds (T15.12). A wait is proved with `pg_blocking_pids`.
   The other races use `Promise.all`.
 - N4 (T14): present code: `mapLot` at
-  `apps/api/src/modules/application/qc/incoming/incoming.service.ts:273` and the decision map at
-  `:303`. Change: both add the optional `sampling_plan`. Search of 2026-12-04:
+  `apps/api/src/modules/application/qc/incoming/incoming.service.ts:289` and the decision map at
+  `:319`. Change: both add the optional `sampling_plan`. Search of 2026-12-04:
   `rg -n -e toEqual -e toStrictEqual apps/api/src/test/qc apps/api/src/test/purchase`. No hit
   compares a whole lot, decision, or detail DTO. Each hit compares picked fields or a database
-  row (for example `apps/api/src/test/qc/incoming/incoming.routes.test.ts:304`). So T14 changes no
+  row (for example `apps/api/src/test/qc/incoming/incoming.routes.test.ts:316`). So T14 changes no
   existing assertion. `ResponseQCIncomingSchema.safeParse` at
   `apps/api/src/test/qc/incoming/incoming.routes.test.ts:80` must still pass: it runs in T14.
 - N5 (T15): present code: `recordDecisions` at
-  `apps/api/src/modules/application/qc/incoming/incoming.service.ts:1469` writes the decisions
-  with `createMany` at `:1509`, the only production writer of `qc_decisions` (L167). Tests and
+  `apps/api/src/modules/application/qc/incoming/incoming.service.ts:1485` writes the decisions
+  with `createMany` at `:1525`, the only production writer of `qc_decisions` (L167). Tests and
   fixtures also insert decisions with SQL, for example
   `apps/api/src/test/migration/qc-incoming.migration.test.ts:307`. Lock order: `lockPurchaseOrder`
-  at `:1482` locks the PO and its supplier
+  at `:1498` locks the PO and its supplier
   (`apps/api/src/modules/application/qc/incoming/internal/incoming-arrival.shared.ts:34-42`),
-  `lockIncoming` at `:1484`, the replay read at `:1485`, the stale checks, then
-  `lockIncomingLots` at `:1489`. `decisionItemsHash` at
-  `:1455-1463` builds the item hash. `lockLots` at
-  `apps/api/src/modules/application/qc/internal/qc.shared.ts:272-281` loads no unit.
-  `storeResult` at `incoming.service.ts:460-464` builds the answer with `loadIncoming`. The item
+  `lockIncoming` at `:1500`, the replay read at `:1501`, the stale checks, then
+  `lockIncomingLots` at `:1505`. `decisionItemsHash` at
+  `:1471-1479` builds the item hash. `lockLots` at
+  `apps/api/src/modules/application/qc/internal/qc.shared.ts:276-285` loads no unit.
+  `storeResult` at `incoming.service.ts:476-480` builds the answer with `loadIncoming`. The item
   schema is strict (`packages/shared/src/qc/incoming/incoming.schema.ts:113`), and the route
   picks whole `decision_items`
   (`apps/api/src/modules/application/qc/incoming/incoming.route.ts:57-60`), so the route needs no
@@ -1363,7 +1363,7 @@ table per writer group (N14).
 - Test reset SHA (T7; each track worktree fast-forwards to it before its first test): `PENDING`
 - ARC PR 1 to ARC PR 4 (number, merge SHA): `PENDING`
 - Golden fixture approval (T10.6; name, date, table commit): the user (Kujangga), 2026-12-04, the table of `1359945ae` (G1–G18)
-- Base commit: `4199180f1` (`origin/staging`)
+- Base commit: `4199180f1` (`origin/staging` when the plan was written). PR base merged on 2026-12-04, before the contract lock: `origin/staging` `a997d53ae`, merge commit `13f5a516d` (L463). The lessons of this branch moved to L430–L461 first (`c803589e2`)
 - Environment per track (orchestrator O3, 2026-12-04). Postgres: container `erp-local-pg18`, 127.0.0.1:55441, PostgreSQL 18.6. Development Redis: 127.0.0.1:56390. Test Redis: container `erp-test-redis`, 127.0.0.1:6380, no persistence; parallel worker K uses index K (1 to 4), so only one runner uses `bun run --cwd apps/api test` at a time
   - `contract` (feature worktree, also the orchestrator probes T6.14 and T7.1): development `flamboyan_qcs_contract`, `REDIS_DB` 6; test `flamboyan_qcs_contract_test`, `REDIS_DB` 10; API port 3110
   - `be`: development `flamboyan_qcs_be`, `REDIS_DB` 7; test `flamboyan_qcs_be_test`, `REDIS_DB` 11; API port 3120
@@ -1407,6 +1407,7 @@ one table per track. A track branch adds rows only to its own table.
 | smoke | O3 | codex:gpt-6.2-astra high (Codex 0.173.0, Orca 1.4.287) | `6c72a9495` | Orca worker `ctx_b7338e4035de`, the same worktree, no `apps/api/.env` | pass | The same nine steps, each exit 0, two commits (`7a5df9d32`, `64f04ee34`), `worker_done`, no prompt. The worker reports sandbox `danger-full-access` and approval `never`: Orca passes no CLI flag. This is the bypass that the user allowed for the `fe` executor |
 | launch | T6 phase A | claude:opus | `6c72a9495` | Orca worker `ctx_edc218cf3ae8` | stopped | The worker waited at a permission prompt for `git config user.email` (ask list) in its session start check. No file changed. The orchestrator stopped it and did not answer the prompt |
 | launch | T6 phase A | claude:opus | `6c72a9495` | Orca worker `ctx_456a558ec59b`; the spec names the positions and forbids each ask-list command | stopped | The orchestrator stopped it before any edit: `origin/staging` is at `a997d53ae`, 190 commits after the base `4199180f1` (PR #720, PR #723). Those commits change `schema.prisma`, `enums.ts`, `incoming.schema.ts`, `incoming.service.ts`, and `setup.ts`. The lock waits for the merge of the PR base |
+| merge | PR base | claude:fable | `aa71330af` → `13f5a516d` | `git merge --no-ff origin/staging` after the renumber commit `c803589e2`; `lessons.ts merge-check`; `lessons.ts check`; `bunx prisma migrate deploy` on both `contract` databases; `bunx prisma generate`; `bun run --cwd apps/api build` | 0 | One conflict, `docs/lessons/README.md`: both sides kept, ids in order. Staging brought no change to `.agents/`, `AGENTS.md`, the flow, or `docs/team.md`. A script mapped each cited line of the seven changed code files to the merged code; the `ARC` files and this plan carry the new numbers. README still cites the old numbers of `schema.prisma` and `incoming.service.ts` (`SA` file). Open: ADR 0026 (`take` 1–500, default 25) conflicts with AC27, `api.md` → Request bounds, T6.8, T13, and T19.2. The lock waits for the user's answer (L463). Lessons L462, L463, L464 |
 
 ### be track (BE)
 

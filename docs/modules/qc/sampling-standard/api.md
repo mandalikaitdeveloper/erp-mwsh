@@ -27,7 +27,7 @@ list header reads the list with `status=DRAFT&take=1` to know that a draft exist
 
 | Param | Values | Default |
 |---|---|---|
-| `page`, `take` | page ≥ 1, take 1–100, and `page × take` ≤ 10,000 (`withListWindow`, `packages/shared/src/lib/boundary.ts:74`) | 1, 20 |
+| `page`, `take` | page ≥ 1, take 1–100, and `page × take` ≤ 10,000 (`withListWindow`, `packages/shared/src/lib/boundary.ts:90`) | 1, 20 |
 | `status` | `DRAFT`, `PUBLISHED` | all |
 
 The answer is the canonical `PaginatedResponse` (D10). The order is fixed, with `id` as the last
@@ -42,7 +42,7 @@ The list row and the detail share the version fields. Both carry:
 - `created_at`, `created_by`, `published_at`, `published_by`. An actor field is the account
   email of the actor at the write. The Incoming response shows the same label
   (`packages/shared/src/qc/incoming/incoming.schema.ts:227`, written at
-  `apps/api/src/modules/application/qc/incoming/incoming.service.ts:1521`). Every reader with
+  `apps/api/src/modules/application/qc/incoming/incoming.service.ts:1537`). Every reader with
   `qc:incoming:read` sees it. It is the one identity field of this module.
 - "Catatan" (`notes`) is free text. The module cannot keep personal data out of it. Its value
   shows to every reader with `qc:incoming:read`, and the event rows keep it without an end date

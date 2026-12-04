@@ -493,3 +493,6 @@ The Redis owner rule L367 from main is already folded as L378 on staging.
 | L459 | 2026-12-04 | database | Prove that a migration keeps old rows by running its SQL on a scratch schema that holds them. | migration test, upgrade, scratch schema, old rows, migrate deploy, seed, pre-migration, LIKE | active |
 | L460 | 2026-12-04 | database | Run EXPLAIN ANALYZE only on a read query; analyze a write on a test database with a rollback. | EXPLAIN ANALYZE, write, insert, update, development database, T09, D09, rollback, _test | active |
 | L461 | 2026-12-04 | process | Put a review fix to README or ui.md text in an SA commit with its ledger row. | position boundary, SA, ARC, ui.md, README, review fix, follow-up, hand-off, team mode, path ownership | active |
+| L462 | 2026-12-04 | process | In an Orca worker spec, state the positions and forbid ask-list commands; nobody answers a worker prompt. | orca, worker, prompt, ask, team:whoami, git-config, spec | active |
+| L463 | 2026-12-04 | process | Before the contract lock, fetch the PR base; when it moved, merge it and check new ADRs against the design. | contract-lock, staging, base, merge, ADR, stale, plan | active |
+| L464 | 2026-12-04 | security | Read an env file with a parser that prints host and database only; a sed mask misses quoted values. | env, DATABASE_URL, credential, sed, mask, quote | active |
