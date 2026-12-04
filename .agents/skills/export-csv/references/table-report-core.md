@@ -135,6 +135,7 @@ export const reportRows = async (request: RequestXReportDTO): Promise<ResponseXR
   or outside the current filter. Never silently drop ids.
 - **No query per row** (D09). Use `in` batches of 1,000 ids or one `ANY(${ids}::text[])` query.
 - **Fixed statement count** (L392). Build the report rows in a fixed number of set-based statements.
+  Bind all ids of a `SELECTED` request with one `ANY(${ids}::text[])` per statement, not a loop of batches.
   Never fan out id chunks with `Promise.all` on one transaction.
 - **Raw SQL** only as a tagged template (D04). Inside it, bind an id list with `Prisma.join` or
   `ANY(${ids}::text[])`. Sort only by a whitelisted column (D05).

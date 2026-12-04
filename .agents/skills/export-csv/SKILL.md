@@ -28,7 +28,7 @@ Standard at least. Endpoint plus button plus a new shared report schema is Full 
 
 | Need | Path | Status |
 |---|---|---|
-| A list dataset: all filtered rows or selected rows, CSV and print | `POST /<base>/report/csv` + `/report/print` | **Standard** for new work |
+| A list dataset: all filtered rows or selected rows, CSV and print | `POST /<base>/report/csv` + `/report/print` | **Standard** at least for new work; Full per **Tier** above |
 | Same, in an older module | `GET /<base>/export` + `GET /<base>/export/print` | Legacy (9 routes). Do not add new ones |
 | More than 50,000 rows, or render time over the request timeout | BullMQ job → 202 + download endpoint (`backend-jobs` → long-running) | Not built yet: open decision |
 | Small data that exists only in the browser (no API source) | `exportToCSV` in `apps/web/src/components/ui/table/export.ts` | **Review only**: no caller today; fix its escaping first |

@@ -106,7 +106,9 @@ Detection rules:
    - `feature` → `feat`.
    - `bugfix`, and `hotfix` for a production bug → `fix`.
    - `hotfix` for an urgent change (§2.0.2) → the type of its own job.
-   - `refactor` → `refactor` or `perf`; `chore` → `build`, `ci`, or `chore`; `docs` → `docs`.
+   - `refactor` → `refactor` or `perf`.
+   - `chore` → `build`, `ci`, or `chore`.
+   - `docs` → `docs`.
 7. A `chore` job that touches `.claude/`, `.gemini/`, `scripts/`, or `.github/workflows/` gets a
    reviewer from another model family, as a `docs` job does. These files enforce the workflow.
 

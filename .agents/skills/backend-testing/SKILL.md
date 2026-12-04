@@ -116,7 +116,7 @@ While the full suite runs, start no other `bun test`: the preload wipes the shar
 An `ARCH_ONLY=1` run waits too: parallel load times out arch N1 (L069).
 Never edit a test file while a suite runs; wait for its exit, or edit a copy elsewhere. `bun test` loads each file only when the run reaches it (L198).
 After a test seeds a large fixture or runs a bulk raw INSERT, run `ANALYZE` on those tables.
-Run it before the test checks a query plan, a timeout, or a timed query (L336).
+Finish `ANALYZE` before the test runs `EXPLAIN`, a timed query, or a timeout check (L336).
 Never `.skip`, `.only`, `.todo`, or weaken a test to get green (T05).
 
 ## Sandbox and local services

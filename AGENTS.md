@@ -192,8 +192,8 @@ own roster at its phase start (`docs/team.md` → Position boundary).
 ### Fast path
 
 A small, reversible change inside one module with **none** of these triggers: Prisma schema
-or migration, `@erp/shared` contract change, new endpoint, new permission key or RBAC/auth
-change, transaction or data-integrity change, new BullMQ queue, cross-module behavior,
+or migration, `@erp/shared` contract change, new endpoint, new permission key, RBAC, auth, or
+other security change, transaction or data-integrity change, new BullMQ queue, cross-module behavior,
 destructive operation, unclear business rule, or a bug with an unknown root cause.
 → Write the plan mini (`feature-plan`, 1–3 tasks), get the Plan stop, change the code, add or
 adjust its test, run `backend-verify` (or `frontend-verify` for `apps/web`). The frontend

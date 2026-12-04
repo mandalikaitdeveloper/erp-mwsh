@@ -96,7 +96,6 @@ Then route:
 - Any job that escalates to Standard or Full runs step 4 before its next edit.
 
 The escalation triggers that move a change off the Fast tier: `AGENTS.md` → Fast path (flow §2).
-A change to RBAC, auth, or another security control is such a trigger too.
 
 **Step 1 — Check the active branch and the working tree.** The repo has no Git hooks
 (`docs/ai-development-flow.md` §8.2), so this step is the only check before the first commit.
