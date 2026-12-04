@@ -143,6 +143,30 @@ export function itemResult(systemQty: Prisma.Decimal.Value, countedQty: Prisma.D
     return { difference: difference.toNumber(), difference_pct: pct.toNumber(), within_tolerance: within };
 }
 
+/**
+ * `itemResult` in SQL, so `outside_only` and the percent sort run before LIMIT and OFFSET (S22). The join `result` has `pct` and `outside`.
+ * `pct` is null for an uncounted line and for system 0 with a count above 0; `outside` is false for an uncounted line. The rules and the
+ * rounding match `itemResult`: a zero difference is 0 and within, tolerance 0 lets only a zero difference pass, and a percent rounds half
+ * away from zero (decimal ROUND_HALF_UP and PostgreSQL `ROUND` agree). The columns are fixed fragments of the caller (D05).
+ */
+export function itemResultJoinSql(system: Prisma.Sql, counted: Prisma.Sql, tolerancePct: Prisma.Decimal.Value): Prisma.Sql {
+    const tolerance = Prisma.sql`${new Prisma.Decimal(tolerancePct).toFixed()}::numeric`;
+    return Prisma.sql`
+        CROSS JOIN LATERAL (
+            SELECT d.pct,
+                   (${counted} IS NOT NULL
+                    AND NOT (${counted} = ${system} OR (${system} <> 0 AND ${tolerance} > 0 AND ABS(d.pct) <= ${tolerance}))) AS outside
+            FROM (
+                SELECT CASE
+                    WHEN ${counted} IS NULL THEN NULL
+                    WHEN ${counted} = ${system} THEN 0::numeric
+                    WHEN ${system} = 0 THEN NULL
+                    ELSE ROUND((${counted} - ${system}) / ${system} * 100, 2)
+                END AS pct
+            ) AS d
+        ) AS result`;
+}
+
 type CountedItem = { system_qty: Prisma.Decimal; counted_qty: Prisma.Decimal | null };
 
 /** Summary numbers over all items. `outside` and `accuracy` need every item counted to mean anything: uncounted items add nothing. */

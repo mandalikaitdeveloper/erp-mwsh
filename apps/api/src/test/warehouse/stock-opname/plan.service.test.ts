@@ -3,7 +3,7 @@ import prisma from "../../../config/prisma.js";
 import * as planServiceModule from "../../../modules/application/warehouse/stock-opname/plan/plan.service.js";
 import type { WarehouseScope } from "../../../modules/application/warehouse/warehouse.shared.js";
 import { ResponseStockOpnameListItemSchema, ResponseStockOpnameSchema, type RequestCreateStockOpnameDTO } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
-import { PERM, actorOf, cleanupOpnames, cleanupRbacFixtures, createPerson, createPlanRow, systemActor, type Person } from "./fixtures.js";
+import { PERM, actorOf, cleanupOpnames, cleanupRbacFixtures, createPerson, createPlanRow, systemActor, trackResultRows, type Person } from "./fixtures.js";
 
 // These tests check the rows, the summary, and the detail fields. The system actor only adds `next_steps` to them;
 // the my-tasks tests cover the steps and the `view` filter.
@@ -429,6 +429,115 @@ describe("plan items (blind count, BR10)", () => {
 
         expect((await planService.listItems(slug, { ...itemQuery, outside_only: true }, all)).total).toBe(2);
         await expect(planService.listItems(slug, itemQuery, { all: false, slugs: [`${WH}gfg2`] })).rejects.toMatchObject({ statusCode: 404 });
+    });
+});
+
+// B4-F1 (S22): a LEGACY list filters and sorts by result in SQL too. The reference is the old in-memory rule: every line in code
+// order, filtered by the shared `within_tolerance`, a stable sort by percent (an undefined percent counts as the largest), then the page.
+describe("plan items: outside_only and difference_pct in SQL (B4-F1, LEGACY)", () => {
+    // [code, system, counted]: ties, system 0, an uncounted line, exact lines, the tolerance edge, and a rounding case (1 / 800 = 0.125%, so +0.13 and -0.13).
+    const MIXED: Array<[string, number, number | null]> = [
+        ["SOPL-E01", 200, 196], ["SOPL-E02", 200, 195], ["SOPL-E03", 0, 5], ["SOPL-E04", 0, 0], ["SOPL-E05", 10, null], ["SOPL-E06", 10, 10],
+        ["SOPL-E07", 4, 6], ["SOPL-E08", 10, 15], ["SOPL-E09", 200, 300], ["SOPL-E10", 10, 5], ["SOPL-E11", 800, 801], ["SOPL-E12", 800, 799],
+        ["SOPL-E13", 0, null],
+    ];
+    const query = (over: Partial<Parameters<typeof planService.listItems>[1]> = {}) =>
+        ({ page: 1, take: 100, sortBy: "code", sortOrder: "asc", uncounted_only: false, outside_only: false, ...over }) as Parameters<typeof planService.listItems>[1];
+    const codes = (page: { items: Array<{ code?: string }> }) => page.items.map((item) => item.code);
+
+    afterEach(async () => {
+        await prisma.finishGood.deleteMany({ where: { code: { in: MIXED.map(([code]) => code) } } });
+    });
+
+    async function seedMixed(tolerance: number) {
+        const row = await createPlanRow({ warehouseId: ids.gfg, pjId: people.pj.id, status: "COUNTED", countRound: 1, tolerance });
+        await prisma.stockOpname.update({ where: { id: row.id }, data: { finished_at: new Date() } });
+        const fgs = await Promise.all(MIXED.map(([code]) => prisma.finishGood.create({ data: { code, slug: code.toLowerCase(), name: `Epsilon ${code.slice(-2)}` } })));
+        await prisma.stockOpnameItem.createMany({
+            data: MIXED.map(([, system, counted], index) => ({ stock_opname_id: row.id, entity_type: "FG" as const, entity_id: fgs[index]!.id, system_qty: system, counted_qty: counted })),
+        });
+        return row;
+    }
+
+    async function reference(slug: string, wanted: ReturnType<typeof query>) {
+        const ranked = wanted.sortBy === "difference_pct";
+        const base = await planService.listItems(slug, { ...wanted, outside_only: false, sortBy: ranked ? "code" : wanted.sortBy, sortOrder: ranked ? "asc" : wanted.sortOrder, page: 1, take: 100 }, all);
+        const selected = base.items.filter((line) => !wanted.outside_only || (line.counted_qty !== null && line.within_tolerance === false));
+        if (ranked) {
+            const direction = wanted.sortOrder === "desc" ? -1 : 1;
+            const pct = (value: number | null) => value ?? Number.POSITIVE_INFINITY;
+            selected.sort((left, right) => direction * (pct(left.difference_pct) - pct(right.difference_pct)));
+        }
+        const skip = (wanted.page - 1) * wanted.take;
+        return { items: selected.slice(skip, skip + wanted.take), total: selected.length };
+    }
+
+    test("gives the same lines, order, and total as the in-memory rule for every filter, sort, tolerance, and page", async () => {
+        const row = await seedMixed(0);
+        for (const tolerance of [0, 0.12, 0.13, 2]) {
+            await prisma.stockOpname.update({ where: { id: row.id }, data: { tolerance_pct: tolerance } });
+            for (const outside_only of [false, true]) {
+                for (const sortBy of ["code", "name", "difference_pct"] as const) {
+                    for (const sortOrder of ["asc", "desc"] as const) {
+                        for (const [page, take] of [[1, 100], [1, 4], [2, 4], [4, 4], [9, 4]] as const) {
+                            const wanted = query({ outside_only, sortBy, sortOrder, page, take });
+
+                            const actual = await planService.listItems(row.slug, wanted, all);
+
+                            const expected = await reference(row.slug, wanted);
+                            expect({ tolerance, wanted, codes: codes(actual), total: actual.total }).toEqual({ tolerance, wanted, codes: codes(expected), total: expected.total });
+                            expect(actual.items).toEqual(expected.items);
+                        }
+                    }
+                }
+            }
+        }
+    }, 120_000);
+
+    test("applies the search and uncounted_only together with outside_only and the percent sort", async () => {
+        const row = await seedMixed(2);
+
+        for (const wanted of [
+            query({ outside_only: true, search: "epsilon 0", sortBy: "difference_pct", sortOrder: "desc" }),
+            query({ sortBy: "difference_pct", uncounted_only: true }),
+            query({ outside_only: true, uncounted_only: true }),
+        ]) {
+            const actual = await planService.listItems(row.slug, wanted, all);
+
+            const expected = await reference(row.slug, wanted);
+            expect({ codes: codes(actual), total: actual.total }).toEqual({ codes: codes(expected), total: expected.total });
+        }
+    });
+
+    test("puts an undefined percent last on asc and first on desc, and ties keep the code order", async () => {
+        const row = await seedMixed(2);
+
+        const asc = await planService.listItems(row.slug, query({ outside_only: true, sortBy: "difference_pct", sortOrder: "asc" }), all);
+        const desc = await planService.listItems(row.slug, query({ outside_only: true, sortBy: "difference_pct", sortOrder: "desc" }), all);
+
+        // E03 has system 0 and count 5: no percent, outside. The +50% lines (E07, E08, E09) tie and keep the code order.
+        expect(asc.items.map((line) => line.difference_pct)).toEqual([-50, -2.5, 50, 50, 50, null]);
+        expect(codes(asc)).toEqual(["SOPL-E10", "SOPL-E02", "SOPL-E07", "SOPL-E08", "SOPL-E09", "SOPL-E03"]);
+        expect(codes(desc)).toEqual(["SOPL-E03", "SOPL-E07", "SOPL-E08", "SOPL-E09", "SOPL-E02", "SOPL-E10"]);
+    });
+
+    test("loads only the requested page: no statement returns more rows than take", async () => {
+        const row = await seedMixed(2);
+        const tracker = trackResultRows();
+        const { sizes } = tracker;
+        try {
+            const outside = await planService.listItems(row.slug, query({ outside_only: true, take: 2 }), all);
+            const byPct = await planService.listItems(row.slug, query({ sortBy: "difference_pct", take: 2 }), all);
+
+            expect(outside.items).toHaveLength(2);
+            expect(outside.total).toBe(6);
+            expect(byPct.items).toHaveLength(2);
+            expect(byPct.total).toBe(MIXED.length);
+            expect(sizes.length).toBeGreaterThan(0);
+            expect(Math.max(...sizes)).toBeLessThanOrEqual(2);
+        } finally {
+            tracker.stop();
+        }
     });
 });
 
