@@ -50,9 +50,13 @@ Coverage: Clear.
 | T2 | T2 | claude:opus-5.5 | b8ad4bde6 → 70762336a | `grep "Direktur / COO" apps docs/modules` | 0 | only the 2026-11-24 history line keeps COO |
 | security | – | claude:opus-5.5 | ff0e20220 | `check:security` | 0 | PASS (24 changed files) |
 
+| T3 | T3 | claude:opus-5.5 | 9035f3196 → f0d0817e7 | web `gate`, api `gate`, api `test`, `check:parity --strict`, `check:security` | 0 | web 4284 logic passed; api 8928 passed; parity 0 errors; security PASS (2 scopes) |
+
+T3 (user, 2026-12-04): remove the unused `index` in `apps/api/src/modules/application/forecast/internal/forecast.mapper.utils.ts:97`. It already failed the web typecheck on `main` (TS6133).
+
 ## Record
 
-Verify: `apps/web` check:conventions 0 errors; test:logic and test:ui green. The web tsc has 1 error that already exists on `main` (`apps/api/src/modules/application/forecast/internal/forecast.mapper.utils.ts:97`, unused `index`). This change does not cause it.
+Verify: web `gate` green (conventions, arch, tsc, logic 4284); `test:ui` 3296 passed; api `gate` green; api `test` 8928 passed on the disposable DB `flamboyan_sigcsco_test` (the shared `flamboyan_test` lacks newer migrations, P2021); parity strict 0 errors; `check:security` PASS.
 
 QA report: n/a — text-only change.
 
