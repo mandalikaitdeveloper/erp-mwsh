@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
+import { trashItem } from "../../../modules/application/item/shared/item-trash.shared.js";
 import { adjust } from "../../../modules/application/warehouse/item-stock/stock/stock.service.js";
 import type { RequestStockTransferDTO, ResponseStockTransferDTO } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 import { ResponseStockTransferSchema } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
@@ -263,6 +264,49 @@ describe("L381: create and adjust OUT take one balance lock (BR50, BR53)", () =>
         expect(await sourceOf(fx.itemRm)).toEqual(created.ok ? { qty: 10, reserved: 6 } : { qty: 4, reserved: 0 });
         expect(await bookedByLines(fx.itemRm)).toBe((await sourceOf(fx.itemRm)).reserved);
         expect(await prisma.stockTransfer.count({ where: { source_warehouse_id: fx.source.id } })).toBe(created.ok ? 1 : 0);
+        await expectBalanceBounds();
+    });
+});
+
+describe("B9-F1 (D14): item Trash and an ITEM transfer create never both commit (BR50, SOP row 47)", () => {
+    // Trash write of the item row, held open: the same row write as `trashItem`, without its guard.
+    const holdItemTrash = (itemId: string) =>
+        holdLock(async (tx) => { await tx.$queryRaw`UPDATE items SET deleted_at = now(), version = version + 1 WHERE id = ${itemId}`; });
+    const trash = (item: { id: string }) => trashItem("RM", item.id, U.maker.email);
+
+    test("Trash first: the create waits on the item row, then answers 400 Item tidak ditemukan and writes no line and no reservation", async () => {
+        await seedItemStock(fx.itemRm, "RM", fx.source.id, 10);
+        const holder = await holdItemTrash(fx.itemRm.id);
+
+        const created = settle(draft([{ item: fx.itemRm, qty: 6 }]));
+        try {
+            await waitForLockWaiters(1);
+        } finally {
+            await holder.release();
+        }
+        const outcome = await created;
+
+        expect(outcome).toMatchObject({ ok: false, error: { statusCode: 400, code: "STOCK_TRANSFER_INVALID", message: "Item tidak ditemukan" } });
+        expect((await prisma.item.findUniqueOrThrow({ where: { id: fx.itemRm.id } })).deleted_at).not.toBeNull();
+        expect(await prisma.stockTransferItem.count({ where: { item_id: fx.itemRm.id } })).toBe(0);
+        expect(await prisma.stockTransfer.count({ where: { source_warehouse_id: fx.source.id } })).toBe(0);
+        expect(await sourceOf(fx.itemRm)).toEqual({ qty: 10, reserved: 0 });
+        await expectBalanceBounds();
+    });
+
+    test("create first: the Trash waits on the item row the create holds, then answers 409 ITEM_HAS_ACTIVE_TRANSFER", async () => {
+        await seedItemStock(fx.itemRm, "RM", fx.source.id, 10);
+        // The create takes the item row lock (level 4) before the balance lock, so a held balance lock keeps it open with the item row locked.
+        const holder = await holdBalance(fx.itemRm.id, fx.source.id);
+
+        const [created, trashed] = await raceUnderLock(holder, () => draft([{ item: fx.itemRm, qty: 6 }]), () => trash(fx.itemRm));
+
+        expect(created.ok).toBe(true);
+        expect(trashed).toMatchObject({ ok: false, error: { statusCode: 409, code: "ITEM_HAS_ACTIVE_TRANSFER" } });
+        expect((await prisma.item.findUniqueOrThrow({ where: { id: fx.itemRm.id } })).deleted_at).toBeNull();
+        expect(await prisma.stockTransferItem.count({ where: { item_id: fx.itemRm.id } })).toBe(1);
+        expect(await sourceOf(fx.itemRm)).toEqual({ qty: 10, reserved: 6 });
+        expect(await bookedByLines(fx.itemRm)).toBe(6);
         await expectBalanceBounds();
     });
 });
