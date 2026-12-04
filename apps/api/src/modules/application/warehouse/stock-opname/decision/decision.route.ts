@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { requireAnyPerm, requirePerm } from "../../../../../middleware/permission.js";
+import { forbidActAs } from "../../../../../middleware/act-as.js";
 import { validate } from "../../../../../lib/validator.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import {
@@ -19,8 +20,11 @@ decisionRoute.post("/:slug/post",
     postHandler,
 );
 
+// T15 F1 (BR7, ADR 0007): approve and return decide an approval, so an act-as session never makes them. The guard comes after
+// the key check and before `validate`. Post, cancel, and the count routes decide no approval and stay open (ADR 0007, R1).
 decisionRoute.post("/:slug/approve",
     requirePerm("warehouse:opname:approve"),
+    forbidActAs,
     validate("param", ParamStockOpnameSchema),
     validate("json", RequestApproveStockOpnameSchema),
     approveHandler,
@@ -28,6 +32,7 @@ decisionRoute.post("/:slug/approve",
 
 decisionRoute.post("/:slug/return",
     requirePerm("warehouse:opname:approve"),
+    forbidActAs,
     validate("param", ParamStockOpnameSchema),
     validate("json", RequestReturnStockOpnameSchema),
     returnHandler,

@@ -77,7 +77,13 @@ const TRANSFER_ROUTES = [
     `POST ${TRANSFER}/:slug/resolutions/:id/cancel`, `POST ${TRANSFER}/:slug/reservation-reductions`,
 ];
 
-const GUARDED_ROUTES = [...BR7_ROUTES, ...BR8_ROUTES, ...SETTINGS_ROUTES, ...TRANSFER_ROUTES];
+// Stock opname (T15 F1 of its security review, BR7): approve and return decide an approval. The count save, add item, corrections,
+// and post routes decide none: a record written during act-as carries the target identity and the activity log names the actor
+// (ADR 0007, accepted risk R1), so they stay open.
+const OPNAME = "/api/app/warehouse/stock-opname";
+const OPNAME_ROUTES = [`POST ${OPNAME}/:slug/approve`, `POST ${OPNAME}/:slug/return`];
+
+const GUARDED_ROUTES = [...BR7_ROUTES, ...BR8_ROUTES, ...SETTINGS_ROUTES, ...TRANSFER_ROUTES, ...OPNAME_ROUTES];
 
 // Writes under /me that need no `forbidActAs`: ending a session is open to the act-as token (api.md).
 const ME_WRITES_WITHOUT_FORBID = ["DELETE /api/app/me/act-as/session"];
@@ -206,7 +212,7 @@ describe("an act-as token (BR7, BR8)", () => {
 
     test("an unauthorized call still answers 403 FORBIDDEN first (N4)", async () => {
         const token = await actAsToken("tono"); // holds no key
-        for (const route of ["POST /api/app/purchase/po/:slug/approve", "POST /api/app/qc/handover/:slug/approve-qc", "POST /api/app/qc/handover", ...SETTINGS_ROUTES, ...TRANSFER_ROUTES]) {
+        for (const route of ["POST /api/app/purchase/po/:slug/approve", "POST /api/app/qc/handover/:slug/approve-qc", "POST /api/app/qc/handover", ...SETTINGS_ROUTES, ...TRANSFER_ROUTES, ...OPNAME_ROUTES]) {
             const res = await call(route, token);
             expect(res.status).toBe(403);
             expect(((await res.json()) as { code: string }).code).toBe("FORBIDDEN");

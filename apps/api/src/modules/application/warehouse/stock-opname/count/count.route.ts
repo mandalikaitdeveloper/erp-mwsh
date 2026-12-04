@@ -17,6 +17,14 @@ import {
 // 1 MB of CSV plus the multipart framing. The service refuses a file over 1 MB with the same 413.
 const UPLOAD_BODY_LIMIT_BYTES = COUNT_CSV_MAX_BYTES + 64 * 1024;
 
+// T15 F3 (S06, S22): the largest valid JSON body is about 100 KB (1,000 count rows, a reason of 500 characters). A larger body is
+// refused before it is parsed. It comes after `requirePerm` and before `validate`.
+const JSON_WRITE_MAX_BODY_BYTES = 128 * 1024;
+const jsonWriteBodyLimit = bodyLimit({
+    maxSize: JSON_WRITE_MAX_BODY_BYTES,
+    onError: () => { throw new PayloadTooLargeError("Body permintaan melebihi 128 KB"); },
+});
+
 // S15, S22: the template renders every item and the preview parses a file, so both have a request budget.
 const limitCostly = rateLimiter({ namespace: "stock-opname-count", maxRequests: 30, interval: 60, temporaryBlockDuration: 0, enableBlocking: false });
 
@@ -32,6 +40,7 @@ countRoute.post("/:slug/start",
 
 countRoute.put("/:slug/counts",
     requirePerm("warehouse:opname:write"),
+    jsonWriteBodyLimit,
     validate("param", ParamStockOpnameSchema),
     validate("json", RequestSaveStockOpnameCountsSchema),
     saveCountsHandler,
@@ -64,6 +73,7 @@ countRoute.get("/:slug/item-options",
 
 countRoute.post("/:slug/items",
     requirePerm("warehouse:opname:write"),
+    jsonWriteBodyLimit,
     validate("param", ParamStockOpnameSchema),
     validate("json", RequestAddStockOpnameItemSchema),
     addItemHandler,
@@ -71,6 +81,7 @@ countRoute.post("/:slug/items",
 
 countRoute.post("/:slug/corrections",
     requirePerm("warehouse:opname:write"),
+    jsonWriteBodyLimit,
     validate("param", ParamStockOpnameSchema),
     validate("json", RequestStockOpnameCorrectionsSchema),
     correctionsHandler,

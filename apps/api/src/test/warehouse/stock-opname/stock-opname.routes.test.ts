@@ -546,7 +546,36 @@ describe("ITEM count, add item, and correction routes (S7c2)", () => {
         expect(await logCount(people.pj, `${opname.document_number}: tambah barang`)).toBe(1);
     });
 
-    test("POST items: a listed item 409 STOCK_OPNAME_ITEM_EXISTS, a trashed item 400, a missing count 422, a non-PJ 403", async () => {
+    // T15 F2 (S26, L139): the SKU is item master text. A line break in it never reaches the activity line.
+    test("POST items: a SKU with a line break and a tab is stored in the activity line without control characters (T15 F2)", async () => {
+        const { opname } = await itemOpname("COUNTED");
+        const forged = await itemOf("forge", "RM");
+        await prisma.item.update({ where: { id: forged }, data: { sku: `${ITEM_SKU}forge\nFORGED\tLINE` } });
+
+        const res = await call("POST", `${base}/${opname.slug}/items`, tokens.pj, { idempotency_key: key(), item_id: forged, counted_qty: 4 });
+
+        expect(res.status).toBe(201);
+        const logs = await prisma.loggingActivity.findMany({ where: { email: people.pj.email, description: { contains: `${opname.document_number}: tambah barang` } } });
+        expect(logs.map((row) => row.description)).toEqual([`Stock Opname ${opname.document_number}: tambah barang ${ITEM_SKU}forgeFORGEDLINE`]);
+    });
+
+    // T15 F3 (S06, S22): the largest valid body is far below 128 KiB. A larger body is refused with 413 before it is parsed.
+    test("PUT counts, POST items, and POST corrections answer 413 for a body above 128 KiB, after the key check (T15 F3)", async () => {
+        const { opname, lineId } = await itemOpname("COUNTING");
+        const big = "x".repeat(200 * 1024);
+        const sent = [
+            await call("PUT", `${base}/${opname.slug}/counts`, tokens.pj, { items: [{ line_id: lineId, counted_qty: 1 }], reason: big }),
+            await call("POST", `${base}/${opname.slug}/items`, tokens.pj, { idempotency_key: key(), item_id: crypto.randomUUID(), counted_qty: 1, note: big }),
+            await call("POST", `${base}/${opname.slug}/corrections`, tokens.pj, correctBody(lineId, { reason: big })),
+        ];
+        const noKey = await call("PUT", `${base}/${opname.slug}/counts`, tokens.none, { reason: big });
+
+        expect(sent.map((res) => res.status)).toEqual([413, 413, 413]);
+        expect((await json(sent[0]!)).message).toContain("128 KB");
+        expect(noKey.status).toBe(403);
+    });
+
+    test("POST items: a listed item 409 STOCK_OPNAME_ITEM_EXISTS,a trashed item 400, a missing count 422, a non-PJ 403", async () => {
         const { opname, itemId } = await itemOpname("COUNTED");
         const trashed = await itemOf("trashed");
         await trashItem(trashed);

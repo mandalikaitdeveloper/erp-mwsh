@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import { csvResponse, sendSuccess } from "../../../../../lib/api.response.js";
 import { logActivity } from "../../../../../lib/activity-logger.js";
 import { GetUploadedFile } from "../../../../../lib/get.file.js";
+import { withoutControlChars } from "../../../../../lib/log-text.js";
 import { getValidated } from "../../../../../lib/validator.js";
 import { requestContext } from "../stock-opname.shared.js";
 import * as countService from "./count.service.js";
@@ -54,7 +55,7 @@ export const addItemHandler = async (c: Context) => {
     const body = getValidated<RequestAddStockOpnameItemDTO>(c, "json");
     const { actor, scope } = requestContext(c);
     const { result, document_number } = await countService.addItem(slug, body, actor, scope);
-    if (!result.replayed) await logActivity(c, "CREATE", `Stock Opname ${document_number}: tambah barang ${result.item.sku ?? body.item_id}`);
+    if (!result.replayed) await logActivity(c, "CREATE", `Stock Opname ${document_number}: tambah barang ${withoutControlChars(result.item.sku ?? body.item_id)}`);
     return sendSuccess(c, result, result.replayed ? 200 : 201);
 };
 
