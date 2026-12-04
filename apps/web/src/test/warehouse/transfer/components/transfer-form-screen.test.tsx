@@ -40,7 +40,7 @@ const mocks = vi.hoisted(() => ({
   itemOptionResults: new Map<string, Array<{ item_id: string; sku: string; name: string; good_qty: number; good_reserved_qty: number; good_available_qty: number }>>(),
 }));
 const navigate = vi.hoisted(() => vi.fn());
-vi.mock("@tanstack/react-query", async (original) => ({ ...await original<typeof import("@tanstack/react-query")>(), useQueryClient: () => ({ invalidateQueries: mocks.invalidate, fetchQuery: mocks.fetchDetail }) }));
+vi.mock("@tanstack/react-query", async (original) => ({ ...await original<typeof import("@tanstack/react-query")>(), useQueryClient: () => ({ invalidateQueries: mocks.invalidate, query: mocks.fetchDetail }) }));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate, useBlocker: (options: typeof mocks.blockerOptions) => { mocks.blockerOptions = options; return { status: mocks.blockerStatus, proceed: mocks.proceed, reset: mocks.resetBlocker }; }, Link: ({ to, params, children }: { to: string; params?: { slug: string }; children: ReactNode }) => <a href={to === "/warehouse/$slug" ? `/warehouse/${params?.slug}` : to}>{children}</a> }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: (title: string) => { document.title = title; } }));
 vi.mock("@/features/warehouse/transfer/use.transfer", () => ({
@@ -522,7 +522,8 @@ describe("TransferForm", () => {
     mocks.submit.mockRejectedValueOnce(new ApiClientError(500, "Gagal sementara")).mockResolvedValueOnce({});
     renderEditForm({ slug: "transfer-a", document_number: "TRF-1", version: 3, entity_type: "RM", source_warehouse: { slug: "wh-a" }, destination_warehouse: { slug: "wh-b" }, items: [{ item: { id: "00000000-0000-4000-8000-000000000001", name: "Barang A" }, stock_condition: "GOOD", requested_qty: 1, reserved_qty: 1 }] } as NonNullable<Parameters<typeof TransferForm>[0]["transfer"]>);
     fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Lanjut" }));
+    await screen.findByRole("spinbutton", { name: "Jumlah" });
+    fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
     fireEvent.click(await screen.findByRole("button", { name: "Simpan dan Ajukan" }));
     await screen.findByText("Gagal sementara");
     fireEvent.click(screen.getByRole("button", { name: "Simpan dan Ajukan" }));

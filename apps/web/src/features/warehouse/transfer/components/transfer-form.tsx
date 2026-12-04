@@ -117,7 +117,7 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
   const reloadVersion = (slug: string, retry = false) => {
     setRefreshingVersion(true);
     void queryClient.invalidateQueries({ queryKey: warehouseTransferKeys.detail(slug), refetchType: "none" })
-      .then(() => queryClient.fetchQuery(transferQueries.detail(slug)))
+      .then(() => queryClient.query({ ...transferQueries.detail(slug), staleTime: 0 }))
       .then((fresh) => { setLatestVersion(fresh.version); setVersionValid(true); if (retry) form.clearErrors("root.server"); })
       .catch(() => form.setError("root.server", { message: "Data terbaru gagal dimuat. Coba lagi." }))
       .finally(() => setRefreshingVersion(false));

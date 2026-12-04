@@ -43,7 +43,7 @@ export function TransferReduceDialog({ open, slug, version, documentNumber, enti
     setVersionValid(false);
     setRefreshingVersion(true);
     void queryClient.invalidateQueries({ queryKey: warehouseTransferKeys.detail(slug), refetchType: "none" })
-      .then(() => queryClient.fetchQuery(transferQueries.detail(slug)))
+      .then(() => queryClient.query({ ...transferQueries.detail(slug), staleTime: 0 }))
       .then((fresh) => {
         const freshItems = fresh.items ?? [];
         if (!["DRAFT", "PACKING_LIST", "PREPARED", "PENDING_SEND_APPROVAL", "READY_TO_SEND"].includes(fresh.status) || !freshItems.some((item) => (item.reserved_qty ?? 0) > item.prepared_qty)) {

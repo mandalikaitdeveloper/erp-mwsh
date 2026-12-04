@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { TransferReduceDialog } from "@/features/warehouse/transfer/components/transfer-reduce-dialog";
 
 const query = vi.hoisted(() => ({ invalidate: vi.fn(async () => undefined), fetch: vi.fn(async () => ({ version: 2, status: "DRAFT", items: [{ id: "00000000-0000-4000-8000-000000000001", item: { name: "Barang" }, reserved_qty: 8, prepared_qty: 5 }] })) }));
-vi.mock("@tanstack/react-query", async (original) => ({ ...await original<typeof import("@tanstack/react-query")>(), useQueryClient: () => ({ invalidateQueries: query.invalidate, fetchQuery: query.fetch }) }));
+vi.mock("@tanstack/react-query", async (original) => ({ ...await original<typeof import("@tanstack/react-query")>(), useQueryClient: () => ({ invalidateQueries: query.invalidate, query: query.fetch }) }));
 const mutate = vi.hoisted(() => vi.fn(async (_body: { lines: { line_id: string; reserved_qty: number }[]; reason: string; expected_version: number }) => ({ sent: true })));
 const outcome = vi.hoisted(() => ({ status: "idle", isSaving: false, canResend: false, resend: vi.fn(), checkData: vi.fn(), firstSendFailure: null, postReplayRejection: null, acknowledge: vi.fn() }));
 vi.mock("@/features/warehouse/transfer/use.transfer", () => ({ useActionReduceTransferReservation: () => ({ ...outcome, submit: mutate }) }));
