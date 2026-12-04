@@ -158,7 +158,7 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
    from different tracks.
 2. **Contract first.** When the change touches the contract, plan one contract task with one commit:
    migrations, enums, shared schemas (L111). On Full with a frontend track, that commit is the contract
-   lock (flow §3 phase 4). In team mode, `ARC` commits it (`docs/team.md` → Positions). A plan without
+   lock (flow §3 phase 4). In team mode, `ARC` commits the contract commit (`docs/team.md` → Ownership per position). A plan without
    contract tasks has no lock.
    When the lock refines a request schema, also export its unrefined base for the FF02 form (L397).
    Check each contract-lock path against flow §6.2 (L338). Never copy contract rows from an earlier plan (L338).
@@ -166,8 +166,8 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
    Keep the lock additive for `apps/api`: no nullable column change, no new required response field. The lock adds response fields as optional. A `be` task fills them and makes any nullable change with its readers (L212).
    Every contract lock Verification runs `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (L247).
    On Full with a frontend track and contract tasks, put the `contract` task first.
-   When the schema changes, it holds the Prisma model and migration in `apps/api/prisma/`.
-   Otherwise it records the inspected model (flow §6.2 step 1). A migration task that a worker owns runs in the two
+   When the schema changes, list the Prisma model and migration in `apps/api/prisma/` in that task.
+   When the schema already fits, record the inspected model and the reason in the change brief (flow §6.2 step 1). A migration task that a worker owns runs in the two
    phases of `orchestrator` O4. A later `be` migration uses the same phases.
    Then → `@erp/shared` schemas
    (`packages/shared/src/<module>/<scope>/<scope>.schema.ts` with its `.schema.test.ts`), enums
