@@ -147,9 +147,9 @@ Never claim a higher level than the evidence shows. A build does not prove UI be
 List user-authorized skipped gates under "Not done" in the PR; close them on a follow-up branch (L150).
 
 The end stop is the user's last stop (flow §5). Show in one message: the readiness level, the
-QA report path and its result, and the open items. In `team` mode the `QA` holder sends it with
-the QA sign-off. In `solo` mode ask the black box sign-off here: `Black box OK? ya / revisi
-<apa>`.
+QA report path and its result, and the open items. With `QA report: n/a`, show the reason instead.
+In `team` mode the `QA` holder sends it with the QA sign-off. In `solo` mode, when a QA report
+exists, ask the black box sign-off here: `Black box OK? ya / revisi <apa>`.
 
 Push and PR only when the user says so in this session, or the plan's `Finish` (inline or
 orchestrator roster) says `push + draft PR`. Ask before the push otherwise.

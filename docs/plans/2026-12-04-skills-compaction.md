@@ -80,6 +80,7 @@ its hand-off.
 | review | T3 | codex:gpt-6.2-sol high | 06bfcea92 r4 | DESIGN delta review, 11 slices (c2b unchanged since its approval) | APPROVED c3a, c3b, c4a, c4b, c7b, c8; REVISE c1, c5, c6, c7a, c9 | `docs/reviews/2026-12-04-skills-compaction-design-c*-r4.md`: 11 medium and 11 low findings, all accepted and fixed (lows of approved slices included) |
 | review | T3 | codex:gpt-6.2-sol high | fa3679758 r5 | DESIGN delta review, 10 slices | APPROVED c1, c3a, c3b, c4a, c4b, c6, c8, c9; REVISE c5, c7a | `docs/reviews/2026-12-04-skills-compaction-design-c*-r5.md`: 3 medium and 10 low, all accepted and fixed inline |
 | review | T3 | codex:gpt-6.2-sol high | 12d549298 r6 | DESIGN delta review, 7 slices | APPROVED c1, c3a, c6, c8; REVISE c5, c7a, c9 | `docs/reviews/2026-12-04-skills-compaction-design-c*-r6.md`: 7 findings fixed inline; the migration path in a cross-track contract task now has one owner (`cross-track-common.md`) |
+| review | T3 | codex:gpt-6.2-sol high | 10c0ffdd3 r7 | DESIGN delta review, c5 c7a c9 | APPROVED c7a; REVISE c5, c9 | `docs/reviews/2026-12-04-skills-compaction-design-c*-r7.md`: 3 findings fixed inline |
 
 ## Record
 

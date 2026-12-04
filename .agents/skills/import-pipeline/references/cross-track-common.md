@@ -17,12 +17,12 @@ the parity check in the `fe` worktree) are in `feature-plan` → Task rules, rul
 
 Migration in the `contract` task, when one is needed:
 
-1. Pick one path. A worker-owned migration uses the two phases of `orchestrator` O4.
-2. An inline migration uses `backend-database` → Migration workflow (D01).
-3. Apply the migration to the track test database.
-4. Run `bun run test:migration` from `apps/api`.
+- Worker-owned: follow `orchestrator` O4 for the whole path. It applies the migration to the track
+  test database and runs `bun run test:migration`.
+- Inline: write and apply it per `backend-database` → Migration workflow (D01). Apply it to the track
+  test database before you check its status. Then run `bun run test:migration` from `apps/api`.
 
-Without a migration, drop these steps and record the inspected model (flow §6.2 step 1).
+Without a migration, drop these steps. Record the inspected model instead (flow §6.2 step 1).
 
 ## Tests and QA
 
