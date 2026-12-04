@@ -56,8 +56,9 @@ git ls-files --error-unmatch apps/web/src/routeTree.gen.ts
 git status --porcelain -- apps/web/src/routeTree.gen.ts
 
 # 6. Canonical greps (6a–6i) on lines added since the merge base with the PR base (`bun scripts/base-branch.ts`).
-#    The fetch step updates the PR base ref; a failed fetch stops the chain. Without the ref,
-#    verify-greps stops with exit 2. Own tool call.
+#    The fetch step updates the PR base ref. A failed fetch or a missing ref exits 1 (base-branch.ts),
+#    and the && chain skips the greps. Run alone, verify-greps exits 2 when it finds no merge base.
+#    Own tool call.
 #    Add --include-ui when the diff touches src/components/ui/** (DS-S01 is gated there too).
 bun scripts/base-branch.ts --fetch --require >/dev/null && bun .agents/skills/frontend-verify/scripts/verify-greps.ts
 

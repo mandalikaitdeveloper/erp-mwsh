@@ -19,7 +19,7 @@ import { spawnSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { RELEASE_BRANCH, fetchRefspec, prBase, remoteRef } from "../../../../scripts/base-branch";
+import { RELEASE_BRANCH, exactRefSha, fetchRefspec, prBase, remoteRef } from "../../../../scripts/base-branch";
 
 /**
  * The diff base ref of the security scan: the full ref of the PR base of `branch` (flow §2.0.1). It fetches
@@ -237,7 +237,10 @@ const steps: Step[] = [
             const selected = securityBaseRef(branch, fetchOk);
             if ("error" in selected) return selected.error;
             const baseRef = selected.ref;
-            const base = spawnSync("git", ["merge-base", baseRef, "HEAD"], {
+            // Resolve the exact remote ref to a SHA; a local branch with the same name never stands in.
+            const baseSha = exactRefSha(baseRef, root);
+            if (!baseSha) return `${baseRef} does not exist after the fetch`;
+            const base = spawnSync("git", ["merge-base", baseSha, "HEAD"], {
                 cwd: root,
                 encoding: "utf8",
             });

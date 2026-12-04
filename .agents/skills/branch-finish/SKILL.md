@@ -104,7 +104,8 @@ exception, and only when no code or docs outside those paths changed). A step th
 
 When tracking is on, tick the gate boxes of each track issue now (the issue shows them open
 during the build; that is expected): `issue tick --number <n> --task G1` (security) and
-`--task G2` (code review). A failed tick is reported, not retried.
+`--task G2` (code review). A failed tick is reported, not retried. A two-track plan mini shares one
+issue: the plan mini author ticks each gate once, after both tracks closed it.
 
 ## 3. Docs and records
 

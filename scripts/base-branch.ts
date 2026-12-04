@@ -5,7 +5,9 @@
 // `--require` prints the full remote-tracking ref of the PR base (`refs/remotes/origin/<b>`), with no
 // fallback; it exits 1 when that ref does not exist. `--fetch` first fetches `main` and the PR base
 // with an explicit refspec, so a fetch config that tracks only `main` still updates the ref. A failed
-// fetch exits 1. Use both in a diff base: `base=$(bun scripts/base-branch.ts --fetch --require) && …`.
+// fetch exits 1. `--fetch` needs `--require`; alone it exits 1. Use both in a diff base:
+// `base=$(bun scripts/base-branch.ts --fetch --require) && …`. The ref check is exact (`git show-ref
+// --verify`), so a local branch named `refs/remotes/origin/<b>` never stands in for the remote ref.
 // The team policy (docs/team.md) is read at `policyRef`: the PR base of the job branch, so a
 // session and the CI `positions` job read the same revision. The released state stays at `origin/main`.
 
@@ -58,6 +60,12 @@ function git(args: string[], cwd: string): { ok: boolean; out: string } {
     return { ok: result.status === 0, out: result.stdout.trim() };
 }
 
+/** The SHA of the exact ref `ref` (for example `refs/remotes/origin/staging`), or undefined. No DWIM prefixes. */
+export function exactRefSha(ref: string, cwd: string): string | undefined {
+    const result = git(["show-ref", "--verify", "--hash", ref], cwd);
+    return result.ok && result.out ? result.out : undefined;
+}
+
 /** The base ref of `branch` (default: the checked-out branch). A detached HEAD targets `staging`. */
 export function currentBaseRef(cwd: string, branch?: string): string {
     const head = git(["symbolic-ref", "--short", "-q", "HEAD"], cwd);
@@ -86,6 +94,10 @@ if (import.meta.main) {
         console.error("--branch needs a value");
         process.exit(1);
     }
+    if (process.argv.includes("--fetch") && !process.argv.includes("--require")) {
+        console.error("--fetch needs --require: bun scripts/base-branch.ts --fetch --require");
+        process.exit(1);
+    }
     if (process.argv.includes("--require")) {
         // Strict mode: no fallback to origin/main; a missing PR base ref stops the caller.
         const head = git(["symbolic-ref", "--short", "-q", "HEAD"], process.cwd());
@@ -101,7 +113,7 @@ if (import.meta.main) {
             }
         }
         try {
-            console.log(requiredBaseRef(name, (ref) => git(["rev-parse", "--verify", "-q", `${ref}^{commit}`], process.cwd()).ok));
+            console.log(requiredBaseRef(name, (ref) => exactRefSha(ref, process.cwd()) !== undefined));
         } catch (error) {
             console.error(error instanceof Error ? error.message : String(error));
             process.exit(1);

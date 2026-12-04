@@ -107,6 +107,50 @@ describe("fetch mode (--fetch --require)", () => {
         }
     });
 
+    test("--require refuses a local branch named refs/remotes/origin/staging", () => {
+        const dir = mkdtempSync(join(tmpdir(), "bb-dwim-"));
+        try {
+            git(dir, "init", "-q", "-b", "chore/x");
+            git(dir, "commit", "-q", "--allow-empty", "-m", "c");
+            git(dir, "branch", "refs/remotes/origin/staging");
+            const result = cli(dir, "--require");
+            expect(result.code).toBe(1);
+            expect(result.out).toBe("");
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    test("--fetch without --require exits 1 with a usage message", () => {
+        const dir = mkdtempSync(join(tmpdir(), "bb-usage-"));
+        try {
+            git(dir, "init", "-q", "-b", "chore/x");
+            git(dir, "commit", "-q", "--allow-empty", "-m", "c");
+            const result = cli(dir, "--fetch");
+            expect(result.code).toBe(1);
+            expect(result.out).toBe("");
+            expect(result.err).toContain("--fetch needs --require");
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    test("--fetch exits 1 when only staging is gone from the remote, with a stale origin/staging", () => {
+        const dir = mkdtempSync(join(tmpdir(), "bb-gone-"));
+        try {
+            const { remote, clone } = singleBranchClone(dir);
+            git(clone, "fetch", "-q", "origin", fetchRefspec("staging"));
+            git(remote, "checkout", "-q", "main");
+            git(remote, "branch", "-D", "staging");
+            const result = cli(clone, "--fetch", "--require");
+            expect(result.code).toBe(1);
+            expect(result.out).toBe("");
+            expect(result.err).toContain("could not fetch origin/staging");
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
     test("--fetch updates origin/staging when the fetch config tracks only main", () => {
         const dir = mkdtempSync(join(tmpdir(), "bb-fetch-"));
         try {

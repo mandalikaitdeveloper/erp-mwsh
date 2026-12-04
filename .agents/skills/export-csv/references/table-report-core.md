@@ -139,7 +139,7 @@ export const reportRows = async (request: RequestXReportDTO): Promise<ResponseXR
 - The supplier report still counts and reads `SELECTED` ids in chunks of 1,000 with `Promise.all`
   (`supplier.service.ts` → `resolveSupplierExportRows`). Do not copy that pattern into a new report.
 - **Raw SQL** only as a tagged template (D04). Inside it, bind an id list with `Prisma.join` in an
-  `IN (...)` list, or with `ANY(...)`. Cast the `ANY` array to the id column type (`::text[]` for a slug).
+  `IN (...)` list, or with `ANY(...)`. Cast the `ANY` value to the array type of the id column (`::text[]` for a slug).
   Sort only by a whitelisted column (D05).
 - **No columns allowed** → `BadRequestError("Tidak ada kolom laporan yang diizinkan.")`.
 - A permission that hides columns is checked in the service, not only in the route (S05). FG and

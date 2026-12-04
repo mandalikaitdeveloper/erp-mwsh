@@ -5,8 +5,10 @@
 //   bun .agents/skills/frontend-verify/scripts/verify-greps.ts [--base <ref>] [--all] [--include-ui]
 //
 // Default scope: lines added since the merge base of <ref> and HEAD, plus uncommitted and untracked files.
-// The default <ref> is the full ref of the PR base: refs/remotes/origin/staging, or …/main for hotfix/*
-// (docs/ai-development-flow.md §2.0.1). A missing ref stops the run with exit 2; there is no fallback. apps/web has legacy deviations
+// The default <ref> is the full ref of the PR base: refs/remotes/origin/staging, or
+// refs/remotes/origin/main for hotfix/* and the staging release PR (docs/ai-development-flow.md §2.0.1).
+// The ref is resolved exactly (git show-ref --verify). A missing ref stops the run with exit 2;
+// there is no fallback. apps/web has legacy deviations
 // (docs/DESIGN.md -> Known Deviations, ensureQueryData in existing routes). The gate blocks new
 // ones only. Fix an old one when you touch its line.
 //
@@ -20,7 +22,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { prBase, remoteRef } from "../../../../scripts/base-branch";
+import { exactRefSha, prBase, remoteRef } from "../../../../scripts/base-branch";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -176,7 +178,9 @@ const prBaseRef = (): string => {
 
 const mergeBase = (): string => {
     const ref = baseArg ?? prBaseRef();
-    const mb = git(["merge-base", ref, "HEAD"]);
+    // The default ref resolves exactly to a SHA; a local branch with the same name never stands in.
+    const target = baseArg ?? exactRefSha(ref, root);
+    const mb = target ? git(["merge-base", target, "HEAD"]) : null;
     if (mb) return mb.trim();
     console.error(
         `verify-greps: cannot find a merge base with ${ref}. Run bun scripts/base-branch.ts --fetch --require, or pass --base <ref> or --all`,

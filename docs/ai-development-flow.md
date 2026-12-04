@@ -345,9 +345,9 @@ when its own work is done: self-review row, commit, and PR or hand-off. It never
 the work of another position. A session acts only for the positions of its git email
 (`bun run team:whoami` reads them at the PR base of the branch; `docs/team.md` → Position guard). The
 plan's `Positions:` line must also give them to its holder. It refuses other positions' work even when the user insists. A task whose `Owner` position the session does not hold is out of
-scope: stop and report the hand-off (next position and its holder). On Standard and Full, the
-boundary question comes at the end of a phase only when this session's holder also holds the
-next position (`docs/team.md` → Boundary question). The question,
+scope: stop and report the hand-off (next position and its holder). On Standard and Full, ask the
+boundary question at a phase end only when this holder also holds the next position
+(`docs/team.md` → Boundary question). The question,
 the holder choice, and the parallel `be` and `fe` option are in `docs/team.md` → Position boundary.
 
 Between the stops, the gates do not wait for the user. A security finding gets its disposition
@@ -383,7 +383,7 @@ The mode question: `Execution mode? 1 = Full execution, 2 = Step-by-step.`
 | Case | Rule |
 |---|---|
 | Two features at the same time | One branch and one worktree per feature (`start-feature`). Never two agents in one checkout on different branches |
-| One feature, both tracks (Full) | Backend ‖ frontend after the contract lock (§6.2). Each track runs in its own worktree and branch (`<branch>-be`, `<branch>-fe`), from the contract SHA. In solo mode the orchestrator merges the tracks back after both tracks pass their gates (O7). In team mode the `BE` and `FE` holders own the two tracks and review each other's track PR. `ARC` merges each track PR into `<branch>` (`docs/team.md` → Hand-offs) |
+| One feature, both tracks (Full) | Backend ‖ frontend after the contract lock (§6.2). Each track runs in its own worktree and branch (`<branch>-be`, `<branch>-fe`). Both start from the contract SHA, or from the plan's Fork SHA without a contract lock (`docs/team.md` → Worktrees). In a solo pipeline the orchestrator merges the tracks after both pass their gates (O7). Inline subagent tracks merge per `feature-execute` §5. In team mode the `BE` and `FE` holders own the two tracks and review each other's track PR. `ARC` merges each track PR into `<branch>` (`docs/team.md` → Hand-offs) |
 | Two-track plan mini (Fast, Bug) | No contract lock. The tracks start after the Plan stop (`docs/team.md` → Position boundary). Transport stays `inline` (§5). Parallel tracks use one worktree each, on `<branch>-be` and `<branch>-fe` from the approved plan commit (`docs/team.md` → Worktrees) |
 | Two backend modules in one feature | Parallel only when they share no file from §6.3 |
 | Review | A reviewer runs read-only and can run beside any writer |

@@ -13,7 +13,7 @@ The scripts trusted a short ref name and a plain `git fetch origin staging`. Git
 
 ## Rule
 
-Fetch the PR base with an explicit refspec, then use refs/remotes/origin/<base>, never a short name.
+Resolve the PR base with `bun scripts/base-branch.ts --fetch --require`, never a short ref name.
 
 ## Guard
 

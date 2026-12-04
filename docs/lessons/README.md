@@ -461,7 +461,7 @@ Historical menu search review replies and ledger rows retain their original iden
 | L431 | 2026-12-04 | tooling | Set REDIS_DB in the backend-integration job env; the destructive test guard refuses a run without it. | backend-integration, REDIS_DB, runner, self-hosted, erp-ci, hosted, CI, main, timeout | active |
 | L432 | 2026-12-04 | backend | Scope an export or list assertion in a test to the rows that test created. | export, round-trip, serial, test, isolation, CSV, leftover, rows, order, linux | active |
 | L433 | 2026-12-04 | process | Before you edit from a subagent audit, check each claim against the code at HEAD. | audit, subagent, claim, explore, stale, skills | active |
-| L434 | 2026-12-04 | tooling | Fetch the PR base with an explicit refspec, then use refs/remotes/origin/<base>, never a short name. | base-branch, refspec, merge-base, origin/staging, fetch, --require, stale | active |
+| L434 | 2026-12-04 | tooling | Resolve the PR base with `bun scripts/base-branch.ts --fetch --require`, never a short ref name. | base-branch, refspec, merge-base, origin/staging, fetch, --require, stale | active |
 
 Lesson ids on staging differ from main for these lessons:
 

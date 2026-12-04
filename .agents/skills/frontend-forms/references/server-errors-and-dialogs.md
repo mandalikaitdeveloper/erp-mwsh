@@ -45,15 +45,15 @@ The FF06 fallback:
 
 ```ts
 } catch (err) {                                    // setErrorToast = useSetAtom(errorAtom)
-    // Collect every form-level message, then show them together (FF06).
-    const formMessages: string[] = [];
-    const hidden = hiddenFieldMessage(err, ["supplier_id"]);   // a detail for a field the form does not show
-    if (hidden) formMessages.push(hidden);
+    // Collect every form-level message (FF06).
+    const hidden = hiddenFieldMessages(err, ["supplier_id"]);  // details for fields the form does not show
+    const formMessages: string[] = [...hidden];
     const handled = handleApiFormError(err, form.setError, {
         onUnmappedIssue: (message) => formMessages.push(message),
     });
+    // Show them together in one form message.
     if (formMessages.length > 0) setServerError(formMessages.join(" "));
-    if (!handled && !hidden && err instanceof Error) setErrorToast({ message: err.message });  // errorAtom toast (FF06)
+    if (!handled && hidden.length === 0 && err instanceof Error) setErrorToast({ message: err.message });  // errorAtom toast (FF06)
 }
 ```
 
@@ -61,11 +61,12 @@ The helper uses the same checks as `handleApiFormError`: status 400 or 422, an a
 and a typed path (FT03). It joins the path only after that check:
 
 ```ts
-const hiddenFieldMessage = (err: unknown, hiddenFields: readonly string[]): string | null => {
-    if (!(err instanceof ApiClientError) || (err.status !== 400 && err.status !== 422)) return null;
-    if (typeof err.body !== "object" || err.body === null || !("details" in err.body)) return null;
+const hiddenFieldMessages = (err: unknown, hiddenFields: readonly string[]): string[] => {
+    if (!(err instanceof ApiClientError) || (err.status !== 400 && err.status !== 422)) return [];
+    if (typeof err.body !== "object" || err.body === null || !("details" in err.body)) return [];
     const details: unknown = err.body.details;
-    if (!Array.isArray(details)) return null;
+    if (!Array.isArray(details)) return [];
+    const messages: string[] = [];
     for (const issue of details) {
         if (typeof issue !== "object" || issue === null || !("path" in issue) || !("message" in issue)) continue;
         const { path, message } = issue;
@@ -73,14 +74,14 @@ const hiddenFieldMessage = (err: unknown, hiddenFields: readonly string[]): stri
         const isTypedPath = typeof path === "string"
             || (Array.isArray(path) && path.every((segment: unknown) => typeof segment === "string" || typeof segment === "number"));
         if (!isTypedPath) continue;
-        if (hiddenFields.includes(Array.isArray(path) ? path.join(".") : path)) return message;
+        if (hiddenFields.includes(Array.isArray(path) ? path.join(".") : path)) messages.push(message);
     }
-    return null;
+    return messages;
 };
 ```
 
-A hidden-field issue also reaches `setError` inside the helper, with no visible field. The form
-message above shows it.
+A hidden-field issue also reaches `setError` inside `handleApiFormError`, with no visible field. The
+form message above shows every such message.
 
 | Case | Where it shows |
 |---|---|

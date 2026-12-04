@@ -166,7 +166,15 @@ test("a staging-based branch stops when origin/staging is missing (flow §2.0.1)
 
 test("a local branch named origin/staging is never the base (full ref only)", () => {
     const root = repoWithoutStaging("feature/x");
-    Bun.spawnSync(["git", "branch", "origin/staging"], { cwd: root });
+    expect(Bun.spawnSync(["git", "branch", "origin/staging"], { cwd: root }).exitCode).toBe(0);
+    const result = Bun.spawnSync(["bun", script, "--root", root]);
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr.toString()).toContain("refs/remotes/origin/staging");
+});
+
+test("a local branch named refs/remotes/origin/staging is never the base (exact ref only)", () => {
+    const root = repoWithoutStaging("feature/x");
+    expect(Bun.spawnSync(["git", "branch", "refs/remotes/origin/staging"], { cwd: root }).exitCode).toBe(0);
     const result = Bun.spawnSync(["bun", script, "--root", root]);
     expect(result.exitCode).toBe(2);
     expect(result.stderr.toString()).toContain("refs/remotes/origin/staging");

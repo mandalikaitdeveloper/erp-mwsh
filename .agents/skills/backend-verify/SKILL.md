@@ -65,8 +65,8 @@ Load tests are not part of this gate (T12). They run only after the user says ye
 
 ## Fixing failures
 
-Run `base=$(bun scripts/base-branch.ts --fetch --require) && mb=$(git merge-base "$base" HEAD)`. A failed fetch stops it.
-Then run `check:security` with `--base "$mb"` (L147).
+Run the scan as one chain, so a failed fetch or merge base skips it (L147):
+`base=$(bun scripts/base-branch.ts --fetch --require) && mb=$(git merge-base "$base" HEAD) && bun run check:security -- --base "$mb" --head HEAD`.
 
 | Fails at | Usual cause | Action |
 |---|---|---|

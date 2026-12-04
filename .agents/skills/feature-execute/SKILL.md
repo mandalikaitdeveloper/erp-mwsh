@@ -112,6 +112,8 @@ Take tasks in `Depends` order. For each task:
 9. Tick the task when the plan's `GitHub tracking` is `yes`, or `ya (issue #<n>)` on a plan mini.
    Run `github-tracking` → Task committed (`issue tick`).
    A plan mini ticks its issue `#<n>`; a full plan ticks the track issue.
+   A two-track plan mini shares one issue. Each track reports its task id to the plan mini author.
+   The author alone runs every tick on that issue, one at a time.
    Report a failed tick in the ledger row. Do not retry it; the commit stands.
    Pipeline workers never tick (no network, no keychain in the sandbox): the orchestrator ticks
    each task after it accepts the worker report, together with the ledger row.
