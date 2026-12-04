@@ -132,7 +132,7 @@ describe("po-print (Purchase Order document print)", () => {
         expect(html).toContain("30 September 2026");
         expect(html).toContain("Total Amount (IDR)");
         expect(html).toContain("Sign of Director");
-        expect(html).toContain("Sign of COO");
+        expect(html).toContain("Sign of CSCO");
         expect(html).toContain("Sign of Purchaser");
 
         restore();
