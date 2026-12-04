@@ -41,7 +41,7 @@ The list row and the detail share the version fields. Both carry:
 - `version` (the row version for `expected_version`), `status`, `version_number` (empty on a draft).
 - `created_at`, `created_by`, `published_at`, `published_by`. An actor field is the account
   email of the actor at the write. The Incoming response shows the same label
-  (`packages/shared/src/qc/incoming/incoming.schema.ts:227`, written at
+  (`packages/shared/src/qc/incoming/incoming.schema.ts:311`, written at
   `apps/api/src/modules/application/qc/incoming/incoming.service.ts:1537`). Every reader with
   `qc:incoming:read` sees it. It is the one identity field of this module.
 - "Catatan" (`notes`) is free text. The module cannot keep personal data out of it. Its value
@@ -146,6 +146,6 @@ fields.
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
 | 2026-12-04 | New endpoints under `/api/app/qc/sampling-standard` | no | planned |
-| 2026-12-04 | Optional `sampling_plan` on the lot and on the decision of the Incoming detail response. Both schemas are plain `z.object` (`packages/shared/src/qc/incoming/incoming.schema.ts:232`, `:255`), so a deployed client ignores the new key | no | planned |
-| 2026-12-04 | Optional `sampling_plan_key` on the decision item: a field of the strict `QCIncomingDecisionItemInputSchema` (`incoming.schema.ts:113`). A deployed client does not send it, and the server then skips the plan check of that lot | no | planned |
+| 2026-12-04 | Optional `sampling_plan` on the lot and on the decision of the Incoming detail response. Both schemas are plain `z.object` (`packages/shared/src/qc/incoming/incoming.schema.ts:316`, `:341`), so a deployed client ignores the new key | no | planned |
+| 2026-12-04 | Optional `sampling_plan_key` on the decision item: a field of the strict `QCIncomingDecisionItemInputSchema` (`incoming.schema.ts:195`). A deployed client does not send it, and the server then skips the plan check of that lot | no | planned |
 | 2026-12-04 | New permission key `qc:sampling-standard:manage` | no | planned |

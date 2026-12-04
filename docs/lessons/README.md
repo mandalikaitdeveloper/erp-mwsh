@@ -510,3 +510,4 @@ Lesson ids on staging differ from main for these lessons:
 | L473 | 2026-12-04 | process | When a plan adopts an ADR, copy each proof the ADR requires into a case or a task Verification. | ADR, plan, case, positive-control, bound, EXPLAIN, take | active |
 | L474 | 2026-12-04 | process | In a migration phase A spec, let the worker choose column types by the skill and report each choice. | phase-A, spec, schema.prisma, column, type, data.md, worker, checkpoint | active |
 | L475 | 2026-12-04 | tooling | Deploy to a track test database from the main session with an inline DATABASE_URL; test:setup accepts only flamboyan_test. | test:setup, prisma-test-target, track, test-database, migrate deploy, worker, spec, env prefix, phase-B | active |
+| L476 | 2026-12-04 | docs | When a commit shifts lines of a file that module docs cite, remap those citations in the same commit. | citation, path:line, schema.prisma, contract-lock, module docs, remap, difflib | active |

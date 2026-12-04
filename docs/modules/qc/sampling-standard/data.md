@@ -77,10 +77,10 @@ plain values, because the events of a deleted draft stay.
 | `QCDecisionSamplingPlan` (`qc_decision_sampling_plans`) | The plan that applied to one quality decision (BR12): standard, level, range, lot quantity, the cell values, the result, and the cause of a full inspection | `decision_id` is the primary key and the FK to `qc_decisions`, restrict. FK to the standard, restrict. CHECK: `lot_qty` is whole and 1 to 999,999,999,999; 1 ≤ `sample_size` ≤ 1,000,000; `sample_size` ≤ `lot_qty`; 0 ≤ `ac` < `sample_size`; the cell values follow the cell CHECK; the range values follow the range CHECK; `full_inspection_reason` is set exactly when `sample_size` = `lot_qty` | `standard_id` | planned |
 | `QCSamplingStandardEvent` (`qc_sampling_standard_events`) | One row per accepted write of the standard. The audit record (S14): the event type, the standard, the actor, `before_state`, and `after_state`. The replay record (S11): the idempotency scope and key, the request hash, and `result`, the first answer | `@@unique([idempotency_scope, idempotency_key])`. No FK to the standard. CHECK: `before_state` is empty exactly on `CREATED`; `after_state` is empty exactly on `DELETED`. Append-only guard (Data rules) | `(standard_id, created_at)` | planned |
 
-`QCDecision` (`schema.prisma:3319`) gets no new column. A decision without a plan has no plan row
+`QCDecision` (`schema.prisma:3349`) gets no new column. A decision without a plan has no plan row
 (BR13, and every decision recorded before this change).
 
-`lot_qty` has the column type of `QCLot.accepted_qty` (`schema.prisma:3252`), so the value is
+`lot_qty` has the column type of `QCLot.accepted_qty` (`schema.prisma:3282`), so the value is
 copied without a conversion. A plan exists only for a whole quantity (BR13).
 
 ### Column decisions (contract lock)
@@ -90,7 +90,7 @@ is the source of each column type.
 
 | Item | Decision | Reason |
 |---|---|---|
-| Event actor | The id and the email of the actor, both required | The form of `QCAuditEvent` (`schema.prisma:3742-3743`) |
+| Event actor | The id and the email of the actor, both required | The form of `QCAuditEvent` (`schema.prisma:3774-3775`) |
 | `aql` | At most three decimals | The ISO 2859-1 steps need at most three (0.010, 0.065). The request schema refuses a fourth decimal, so Postgres never rounds a value |
 | `document_code`, `revision`, `basis`, `notes` | Required text with the default empty text. An empty value is `""` in the row, the request, and the response; never `null` | One form of an empty value. The publish CHECK refuses a blank `document_code` or `revision` with `~ '[^[:space:]]'` (L131) |
 | `aql`, `default_level`, `full_inspection_limit`, `effective_from` | Required on a draft too | The template fills them, and a save replaces the whole draft |

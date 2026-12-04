@@ -66,7 +66,7 @@ review records, or ledger rows. A fix commit after T36 needs a new baseline for 
   That output says nothing about a signing key in the Git configuration. This plan uses no
   signature.
 - Path of this plan: the PR. The first push publishes `feature/qc-aql-engine` at the merged PR base
-  `a997d53ae` (`Execution Context` → Base commit). Each group of `ARC` commits goes to `feature/qc-aql-engine-arc-<n>`, and Kujangga
+  `8fbfa9104` (`Execution Context` → Base commit). Each group of `ARC` commits goes to `feature/qc-aql-engine-arc-<n>`, and Kujangga
   opens its PR into `feature/qc-aql-engine`.
 - ARC PR 1 holds the docs commits, T34, T6, T7, and the SHA record of T8. ARC PR 2 holds the
   T39 commit. It merges at the first track hand-off, so `Next` reaches the integration branch
@@ -150,7 +150,7 @@ SHA and fast-forwards to the T7 SHA before its first test (N13).
 
 Only decisions a skill template cannot show.
 
-- N1 (T6): present code: `apps/api/prisma/schema.prisma:4` enables `partialIndexes`, and `:1690`
+- N1 (T6): present code: `apps/api/prisma/schema.prisma:4` enables `partialIndexes`, and `:1691`
   declares a partial unique index on a status. Change: `schema.prisma` declares the one-draft
   index the same way (`@@unique([status], where: raw("status = 'DRAFT'"), map: ...)`), so
   `migrate dev` generates it and never proposes to drop it. Prisma cannot declare a CHECK or a
@@ -164,7 +164,7 @@ Only decisions a skill template cannot show.
   level first and the parent move before the status of the target. So a test matches the name
   of one rule (T9). ARC cannot write a test under `apps/api/src/test/` (`docs/team.md` → Path
   ownership). So ARC proves the guards with the probe T6.14, and T9 holds the permanent tests.
-- N2 (T7, T9): present code: `apps/api/src/test/setup.ts:45` deletes `qc_decisions` inside one
+- N2 (T7, T9): present code: `apps/api/src/test/setup.ts:50` deletes `qc_decisions` inside one
   transaction. Change (T7): one `TRUNCATE` of the five new tables runs before that delete, in
   the same transaction. A row trigger does not fire on `TRUNCATE`, and PostgreSQL rolls a
   `TRUNCATE` back with its transaction. So a later failure in that transaction restores the rows
@@ -212,7 +212,7 @@ Only decisions a skill template cannot show.
   `:1471-1479` builds the item hash. `lockLots` at
   `apps/api/src/modules/application/qc/internal/qc.shared.ts:276-285` loads no unit.
   `storeResult` at `incoming.service.ts:476-480` builds the answer with `loadIncoming`. The item
-  schema is strict (`packages/shared/src/qc/incoming/incoming.schema.ts:113`), and the route
+  schema is strict (`packages/shared/src/qc/incoming/incoming.schema.ts:195`), and the route
   picks whole `decision_items`
   (`apps/api/src/modules/application/qc/incoming/incoming.route.ts:57-60`), so the route needs no
   new pick. Change: after the stale checks and the lot locks, the service loads the unit source
@@ -301,7 +301,7 @@ Only decisions a skill template cannot show.
   decide keys, also without a decidable lot. The saved-refresh mark shows the page `Alert`
   "Keputusan tersimpan. Data terbaru gagal dimuat." with "Muat Ulang"; the dialog is closed.
 - N11 (T11, T14, T15): no N+1 proof (D09, T09). Gap: "T09 helper missing". Rule T09 says that
-  ERP has no statement-count helper (`backend-dev-flow/references/rules/testing.md:143-146`), so
+  ERP has no statement-count helper (`backend-dev-flow/references/rules/testing.md:149-152`), so
   its guard is review and `EXPLAIN ANALYZE`. Present code: a test counts the statements at the
   driver with `spyOn(pg.Client.prototype, "query")`
   (`apps/api/src/test/rbac/act-as-scope.test.ts:155-158`). Change: the cases T11.5, T14.11, and
@@ -335,6 +335,8 @@ Only decisions a skill template cannot show.
   SHA and the fork SHA (`orchestrator` O5). The session creates each track worktree at the fork
   SHA. Before the first launch it runs `git merge --ff-only <T7 SHA>` there, so no track test
   runs on the old reset. `Execution Context` and the T8 message record both SHAs.
+  Plan change 2026-12-05: the second PR base merge moved the fork SHA to the migration rename
+  commit (`Execution Context` → Fork SHA). That commit holds T7, so the fast-forward changes nothing.
 - N14 (T34, T35): ledger of two tracks. Both track branches carry their ledger rows (flow §7).
   Two branches that append to one table end give a merge conflict. So the Ledger has three
   tables under one `## Ledger` heading: main, `be` track, `fe` track.
@@ -475,7 +477,7 @@ Each case is one test, or one row of a table test. A case fails when its behavio
 - T6.13 Permission: the key `qc:sampling-standard:manage` exists, has the level `full`, and
   depends on `qc:incoming:read` (README → Actors and permissions).
 - T6.14 Guard probe (N1). The main session runs it with `psql`: `psql` is not on the worker
-  list (`orchestrator/references/transports.md:116-133`). Target: the migrated track test
+  list (`orchestrator/references/transports.md:76-93`). Target: the migrated track test
   database (`_test`), never a development database (flow §6.4). One SQL file under
   `/tmp/qc-sampling-standard/`, one transaction that ends with `ROLLBACK`.
   - Fixture, the positive control: one published standard with a contiguous matrix, one draft
@@ -1381,14 +1383,15 @@ table per writer group (N14).
 - Review cap: 5; fallback reviewer `agy:gemini`. PLAN stage: the user allowed round 6, and then round 7, with the same reviewer after the cap (2026-12-04)
 - Finish: stop before push
 - GitHub tracking: no
-- Team mode: `team` (`docs/team.md` at `origin/staging` `4199180f1`)
+- Team mode: `team` (`docs/team.md` at `origin/staging` `8fbfa9104`)
 - Positions: `SA=Kujangga; ARC=Kujangga; BE=Kujangga; FE=Kujangga; QA=Mikael`
 - QA report: `docs/qa/<YYYY-MM-DD>-qc-sampling-standard.md` (black box AC1–AC40, white box BR1–BR16)
-- Contract SHA, which is the fork SHA (T6; the track worktrees start here): `a0939b3c3`
-- Test reset SHA (T7; each track worktree fast-forwards to it before its first test): `f9c8f45b0`
+- Contract SHA (T6, the contract lock commit): `a0939b3c3`
+- Fork SHA (the track worktrees start here): `a0b848780`. Plan change 2026-12-05: the second PR base merge put a newer migration on the PR base. The migration folder of T6 is now `20261205063921_qc_sampling_standard`, and its rename commit is the fork SHA. It holds the contract lock, the test reset, and the PR base `8fbfa9104`
+- Test reset SHA (T7): `f9c8f45b0`. It is an ancestor of the fork SHA, so the fast-forward of N13 changes nothing
 - ARC PR 1 to ARC PR 4 (number, merge SHA): `PENDING`
 - Golden fixture approval (T10.6; name, date, table commit): the user (Kujangga), 2026-12-04, the table of `1359945ae` (G1–G18)
-- Base commit: `4199180f1` (`origin/staging` when the plan was written). PR base merged on 2026-12-04, before the contract lock: `origin/staging` `a997d53ae`, merge commit `13f5a516d` (L470). The lessons of this branch moved to L437–L468 first (`c803589e2`)
+- Base commit: `4199180f1` (`origin/staging` when the plan was written). PR base merged on 2026-12-04, before the contract lock: `origin/staging` `a997d53ae`, merge commit `13f5a516d` (L470). The lessons of this branch moved to L430–L461 first (`c803589e2`). Second PR base merge on 2026-12-05, after the contract lock: `origin/staging` `8fbfa9104`, merge commit `f94750901` (L470). The lessons moved to L437–L475 first (`8782d6d7d`)
 - Environment per track (orchestrator O3, 2026-12-04). Development databases: container `erp-local-pg18`, 127.0.0.1:55441, PostgreSQL 18.6. Test databases: the host server, 127.0.0.1:5432, PostgreSQL 17.12. The parallel runner refuses every other port (`apps/api/scripts/test-parallel.ts:122-124`). A migration test accepts this local form or the CI target on 55439 (`isMigrationTestDatabaseUrl`, `apps/api/src/test/test-environment.ts:122-127`; L472). Development Redis: 127.0.0.1:56390. Test Redis: container `erp-test-redis`, 127.0.0.1:6380, no persistence; parallel worker K uses index K (1 to 4), so only one runner uses `bun run --cwd apps/api test` at a time
   - `contract` (feature worktree, also the orchestrator probes T6.14 and T7.1): development `flamboyan_qcs_contract`, `REDIS_DB` 6; test `flamboyan_qcs_contract_test` on 5432, `REDIS_DB` 10; API port 3110. Command scope: T6 `test:migration`, T6.14, T7.1, and the T7 tests
   - `be`: development `flamboyan_qcs_be`, `REDIS_DB` 7; test `flamboyan_qcs_be_test` on 5432, `REDIS_DB` 11; API port 3120. Command scope: the tests of T9 to T17 and `test:migration` of T9
@@ -1457,6 +1460,13 @@ one table per track. A track branch adds rows only to its own table.
 | probe | T7.1 (after the edit) | claude:fable | `a0939b3c3` with the T7 edit | The fixture file, then from `apps/api`: `NODE_ENV=test bun run /tmp/qc-sampling-standard/t7-1-reset-probe.ts` | 0 | Before the reset: 1 standard, 2 ranges, 14 cells, 1 plan, 1 event, 1 decision. After it: the five tables and `qc_decisions` are empty |
 | task | T7 | claude:opus (executor), claude:fable (commit, N13) | `a0939b3c3` → `f9c8f45b0` | The rows `launch` T7 and `probe` T7.1 | 0 | `f9c8f45b0` is the test reset SHA. It is one more `ARC` commit on the fork SHA |
 | task | T8 | claude:fable | `f9c8f45b0` → the commit of this row | `Execution Context` → Contract SHA and Test reset SHA | pass | The last commit of ARC PR 1. The hand-off to `BE` and `FE` waits for the merge of ARC PR 1 and its proof (Commit attribution). The push needs the user's go-ahead (L173) |
+| remote check | – | claude:fable | `61383b345` | `git ls-remote` and `git fetch` over HTTPS with the `gh` credential helper, refspecs of `staging` and `main` | 0 | `staging` is at `8fbfa9104`: 216 commits and 476 files after `a997d53ae`. The contract lock ran on the local ref, without a fetch: `git fetch origin` fails over SSH in this session (L470, second incident). The new commits change no QC module file and no dependency. They change `schema.prisma` and `apps/api/src/test/setup.ts`, and they add the migration `20261204192014_item_stock_s7c2_opname` and the lessons L430–L436 |
+| renumber | – | claude:fable | `61383b345` → `8782d6d7d` | `bun .agents/skills/lessons-learned/scripts/lessons.ts check` | 0 | The lessons of this branch moved from L430–L468 to L437–L475, with each citation in the plan, the review records, the PRD plan, and the migration comment (L118, L280) |
+| merge | – | claude:fable | `8782d6d7d` → `f94750901` | `git merge --no-ff origin/staging`; `lessons.ts merge-check`; `lessons.ts check` | 0; `merge-check` 1 (false positive) | One conflict: `docs/lessons/README.md`; both sides kept. `merge-check` names L115 and L135 as missing on our side. The PR base reworded those two folded rows and moved their owner to `feature-plan/references/plan-checks.md`. The merged index holds the rows of the PR base, and `check` passes with 475 lessons |
+| task | T6 (migration order) | claude:fable | `f94750901` → `a0b848780` | `git mv` of the migration folder; `shasum -a 256` of the file; `bun scripts/check-commit-msg.ts --range HEAD~1..HEAD` | 0 | The folder is now `20261205063921_qc_sampling_standard`, after the new migration of the PR base (L138). The SQL does not change: sha256 `c34978bd…49d9` before and after. `a0b848780` is the fork SHA (`Execution Context`, plan change) |
+| migrate deploy | T6 (after the merge) | claude:fable | `f94750901` with the rename | `dropdb` and `createdb` of `flamboyan_qcs_contract` and `flamboyan_qcs_contract_test`; on each: `bunx prisma migrate deploy`, `bunx prisma migrate status`; `bunx prisma generate`; `bunx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script` | 0 | Both databases held only probe rows. 177 migrations on each, schema up to date. The `_prisma_migrations.checksum` of the renamed migration equals the file on both. The diff prints only the three `DROP INDEX` of indexes that live in migration SQL alone, as before the lock |
+| verify | T6, T7 (after the merge) | claude:fable | `f94750901` with the rename (the tree of `a0b848780`) | `bun run check:bun`; `(cd packages/shared && bun test src/qc src/rbac)`; `bun run --cwd packages/shared gate`; `bun run check:parity`; `bun run --cwd apps/api build`; `NODE_OPTIONS=--max-old-space-size=8192 bunx turbo run typecheck --filter=@erp/api --filter=@erp/web`; `bun run --cwd apps/api test:migration`; `psql -f /tmp/qc-sampling-standard/t6-14-guard-probe.sql`; the probe T7.1; `bun run --cwd apps/api test src/test/setup.reset.test.ts src/test/qc/reset-database.test.ts` | 0 | 269 pass; gate 2894 pass, 0 fail; parity 0 error, 0 warn; turbo 3 tasks successful; `test:migration` 677 pass, 3 skip (old `test.skip` rows), 0 fail; probe T6.14 prints the same output as before the merge (8 refusals, the control passes); probe T7.1 leaves the five tables and `qc_decisions` empty; reset tests 10 pass. `setup.ts` changed on both sides and merged without a conflict (L151) |
+| citations | – | claude:fable | `a0b848780` → the commit of this row | A `difflib` line map from `2f8ac2ef4` (the commit before the lock) to the working tree, for each `path:line` citation above the Ledger | pass | Remapped: 5 in this plan, 4 in `api.md`, 3 in `data.md`. Each new line holds the cited text (spot check of 18 lines). Cause: T6 added 135 lines to `schema.prisma` and 89 lines to `incoming.schema.ts` without a remap (L476); the merge moved more. `README.md` holds 11 stale citations of the same two files: an `SA` path, so the fix waits for the boundary question (L468). The Ledger rows keep their line numbers as written |
 
 ### be track (BE)
 
