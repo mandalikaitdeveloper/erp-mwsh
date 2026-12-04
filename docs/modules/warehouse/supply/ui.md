@@ -84,14 +84,14 @@ field label, and the request field differ.
 ```wireframe
 Ubah Gudang Pemasok
 Gudang Pemasok: [Gudang Pusat RM x] | Cari gudang @muted
-Hanya gudang STANDARD dengan tipe yang sama yang dapat dipilih. @muted
+Hanya gudang STANDARD yang dapat dipilih. @muted
 Batal @muted | Simpan @primary
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Field "Gudang Pemasok" (dialog "Ubah Gudang Pemasok") or "Gudang yang Dipasok" (other dialog) | multi-select of Warehouse `name` and `type`; options: `STANDARD`, not trashed, not this Warehouse, sharing a type with this Warehouse; preselected with the current side | options → `GET /api/app/warehouse?stock_role=STANDARD&take=500` | `warehouse:read` | AC1–AC4 |
-| Helper text | "Hanya gudang STANDARD dengan tipe yang sama yang dapat dipilih." | – | – | AC3, AC4 |
+| Field "Gudang Pemasok" (dialog "Ubah Gudang Pemasok") or "Gudang yang Dipasok" (other dialog) | multi-select of Warehouse `name` and `type`; options: `STANDARD`, not trashed, not this Warehouse, of every type (decision l, 2026-12-04); preselected with the current side | options → `GET /api/app/warehouse?stock_role=STANDARD&take=500` | `warehouse:read` | AC1–AC4 |
+| Helper text | "Hanya gudang STANDARD yang dapat dipilih." (decision l, 2026-12-04) | – | – | AC3, AC4 |
 | Simpan | – | `PUT /api/app/warehouse/:slug` with only `supplied_from_warehouse_slugs` or only `supplies_to_warehouse_slugs` | `warehouse:update` and `warehouse:read` | AC1–AC5 |
 | Batal | – | close; no request | – | – |
 

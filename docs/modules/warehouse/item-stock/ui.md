@@ -542,6 +542,7 @@ These decisions come before the Elements tables (L326).
 | Detail Gudang tab "Stok" | The same column group "Good" as the Daftar, for this Warehouse | README BR55 |
 | Adjust side panel, mode "Keluar" | Under "Qty": "Tersedia: n" (GOOD at the chosen location). A quantity above it gets the server error | README BR53 |
 | Reject side panel (FG) | Under "Qty": "Tersedia: n" (GOOD at the chosen location) | README BR53 |
+| Row order (Daftar, Detail Gudang tab, Ringkasan, Daftar report) | Rule for rows, not columns. FG rows: item name A–Z, case-insensitive. Inside one name, the Forecast category rank: EXT or parfum at normal size 1, EXT or parfum at 2 ml 2, atomizer 3, 15 ml 4, other 5, display or tester 6. Then size descending, then parfum before EXT, then SKU. RM rows: category name A–Z, then item name, then SKU. The default sort key is `group`. The user can still sort by SKU or name. Source: `apps/api/src/modules/application/forecast/internal/forecast.read.shared.ts:67-98` | decision k (`docs/plans/2026-12-04-item-stock-s7c1.md`); api.md S7c1 delta; T31, T33 |
 
 ### Screen flow (S7c1 delta)
 
