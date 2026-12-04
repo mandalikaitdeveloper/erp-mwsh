@@ -1,4 +1,4 @@
-# L388 — Run the API integration job like staging
+# L388 — Set REDIS_DB in the API integration job
 
 Date: 2026-12-04 · Area: tooling · Source: verify · Status: active
 Keywords: backend-integration, REDIS_DB, runner, self-hosted, erp-ci, hosted, CI, main, timeout
@@ -13,11 +13,11 @@ Keywords: backend-integration, REDIS_DB, runner, self-hosted, erp-ci, hosted, CI
 
 ## Rule
 
-Run backend-integration on the staging runner with REDIS_DB set; the hosted runner fails nine tests.
+Set REDIS_DB in the backend-integration job env; keep PR jobs on hosted runners.
 
 ## Guard
 
-The `main` job now uses the staging runner, timeout, and `REDIS_DB`; its comment cites this lesson. Two staging test fixes were cherry-picked (aa2f3d888, 4d43c7e7f). No lint compares the two branches' workflows.
+The `main` job sets `REDIS_DB: "1"` and 45 minutes and stays on the hosted runner (user, 2026-12-04, after a high review finding: a persistent self-hosted runner runs PR code). Two staging test fixes were cherry-picked (aa2f3d888, 4d43c7e7f). No lint compares the two branches' workflows.
 
 ## Evidence
 

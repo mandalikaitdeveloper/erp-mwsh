@@ -217,9 +217,8 @@ jobs:
   backend-integration:
     needs: changes
     if: needs.changes.outputs.api == 'true'
-    # Same runner and limits as staging: the hosted runner timed out and lacked REDIS_DB (L388).
-    # Set the repository variable CI_RUNS_ON to "ubuntu-24.04" (a JSON string) to move it back.
-    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","erp-ci"]') }}
+    # Hosted runner on purpose: PR code must not run on a persistent self-hosted runner (L388).
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       NODE_ENV: test
