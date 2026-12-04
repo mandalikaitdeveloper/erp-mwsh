@@ -441,7 +441,8 @@ Each case is one test, or one row of a table test. A case fails when its behavio
 - T6.4 `sample_size` 0 fails (AC9), 1 and 1.000.000 pass, 1.000.001 fails. `ac` −1 fails (AC9).
   `ac` equal to `sample_size` fails (AC36: n 3, Ac 3). `ac` one below `sample_size` passes.
 - T6.5 `aql` 0 fails, 1.000 passes, a value above 1.000 fails. 0,001 passes; 0,0001 fails: a
-  fourth decimal (`data.md` → Column decisions).
+  fourth decimal (`data.md` → Column decisions). Inside the range: 1,234 (JSON `1.234`) passes,
+  and 1,2345 (JSON `1.2345`) fails. So a range check alone does not pass.
 - T6.6 `full_inspection_limit` −1 fails, 0 and 1.000.000 pass, 1.000.001 fails (AC31), a
   fraction fails.
 - T6.7 Text: `document_code` 50 passes and 51 fails; `revision` 20 and 21; `basis` 200 and 201;
@@ -525,8 +526,9 @@ case asserts the SQLSTATE and the constraint or guard name.
   with a `version_number`; a draft with `published_by`; a draft with `published_at`; `aql` 0;
   `aql` above 1.000; `full_inspection_limit` −1; `full_inspection_limit` 1.000.001. Publish
   metadata, one case each, on a draft whose matrix passes the publish guard, so the failure is
-  the CHECK: an empty `document_code`; an empty `revision`; no `version_number`; no
-  `published_by`; no `published_at`. Controls: the complete publish passes; `aql` 1.000 passes;
+  the CHECK: an empty `document_code`; a `document_code` of one tab; an empty `revision`; a
+  `revision` of one line break; no `version_number`; no `published_by`; no `published_at`.
+  Controls: the complete publish passes; `aql` 1.000 passes;
   `full_inspection_limit` 0 and 1.000.000 pass.
 - T9.8 Range and cell CHECK rules, one invalid row per case (23514, with the CHECK name):
   `lot_min` 0; `lot_max` below `lot_min`; `lot_max` 1.000.000.001; `lot_min` 1.000.000.001 on an
@@ -720,8 +722,9 @@ Lock and isolation cases (`sampling-standard.locks.test.ts`) use two connections
 ### T12 — service: publish
 
 - T12.1 Refused publish, one case each, 422 `SAMPLING_STANDARD_INCOMPLETE` with the cause in
-  `details`: an empty document code (AC26); an empty revision; a gap 2–8 and 10–15 (AC7); a
-  closed last range 500.001–900.000 (AC8). The row, its `version`, and the events do not change.
+  `details`: an empty document code (AC26); a document code of spaces only; an empty revision;
+  a revision of one tab; a gap 2–8 and 10–15 (AC7); a closed last range 500.001–900.000 (AC8).
+  The row, its `version`, and the events do not change.
 - T12.2 Past effective date: 422 `SAMPLING_STANDARD_EFFECTIVE_DATE_PAST`; nothing stored. Today
   in Asia/Jakarta passes.
 - T12.3 Publish (AC26): version 1, `published_by`, `published_at`, active on its date. The next
@@ -792,7 +795,9 @@ before and after.
   (`apps/api/src/middleware/request.logger.ts:38-47`). Each request sends a small JSON body with
   an explicit `Content-Length`. Each case asserts three things:
   exactly one log entry exists for the path; its status is the answer status; it has no `body`.
-- T13.10 Every success answer parses with its shared response schema.
+- T13.10 Every success answer parses with its shared response schema. Control: a read of a
+  draft whose four text fields are empty returns each of the four keys with the value `""`
+  (`data.md` → Column decisions).
 - T13.11 Largest page through the route (AC27), on the fixture of T11.20: `GET` without a
   filter and with `take=500` returns 200, `take` 500, and exactly 500 items. It is the positive
   control of the `take` 501 refusal of T13.4.
@@ -1432,8 +1437,11 @@ one table per track. A track branch adds rows only to its own table.
 | review-PLAN | d1 | codex:gpt-6.2-sol (high) | `c346d640e` | Orca worker `ctx_60cbff3a1dc1`, detached review worktree | REVISE; 1 high, 2 medium, 1 low open | `docs/reviews/2026-12-04-qc-sampling-standard-plan-d1.md`; 4 accepted, fixed in the commit of this row. F1: the test slots move to port 5432. F2 and F3: cases T11.20, T13.11, T20.13 and the `EXPLAIN` step of N11. F4: one citation. The `ui.md` Pager row is in the `SA` follow-up. The reviewer found no stale code claim after the merge. Lessons L465, L466 |
 | sa-follow-up | d1 | claude:fable | `6979cd0ce` → `1983b51d8` | `ui.md` → Pager row and README → Clarifications after the PLAN delta review d1 (F3) | pass | Boundary question answered by the user on 2026-12-04: the `SA` holder continues, then hands back to `ARC`. Hand-off: `SA` → `ARC` (Kujangga) at `1983b51d8`. Next: delta round 2 on the fix diff, in parallel with T6 phase A |
 | launch | T6 phase A | claude:opus | `ee92d7fcb` | Orca worker `ctx_25e4ec251eb4`; `bunx prisma validate` on a scratch copy, exit 0 | failed (by the spec) | No repo file changed. The worker found 12 open choices in `data.md` (G1 to G12) and wrote a validated proposal under `/tmp/qc-sampling-standard/schema-proposal/`. Cause: the spec told the worker to stop for an open column type, but module docs name no column type by rule (L467) |
-| plan-change | T6 gaps | claude:fable | `ee92d7fcb` → the commit of this row | `data.md` → Column decisions and the index names; `api.md` → Request bounds; cases T6.5 and T6.7 | pass | `ARC` decided G1 to G12. Changes against the proposal: text columns are required with the default empty text (one form of an empty value), every Prisma key and index has a `map:` name (D13), and the event scope is 100 characters. The contract-visible ones: `aql` takes at most three decimals; an empty text is `""`, never `null` |
+| plan-change | T6 gaps | claude:fable | `ee92d7fcb` → the commit of this row | `data.md` → Column decisions and the index names; `api.md` → Request bounds; cases T6.5 and T6.7 | pass | `ARC` decided G1 to G12. Changes against the proposal: text columns are required with the default empty text (one form of an empty value), every unique key and index of the `data.md` name table has a `map:` name (D13), while primary keys and foreign keys keep the Prisma default names, and the event scope is 100 characters. The contract-visible ones: `aql` takes at most three decimals; an empty text is `""`, never `null` |
 | review-PLAN | d2 | codex:gpt-6.2-sol (high) | `ee92d7fcb` | Orca worker `ctx_7e50f9aa3386`, detached review worktree | REVISE; 1 medium, 2 low open | `docs/reviews/2026-12-04-qc-sampling-standard-plan-d2.md`; 3 accepted, fixed in the commit of this row. F1, F2, and F4 of d1 are closed. F3: T13.11 uses the 500 fixture. F5: T20.13 starts on page 2. F6: L465 names the CI target. The round did not read `791775057` (column decisions); delta round 3 reads it |
+| launch | T6 phase A | claude:opus | `791775057` | Orca worker `ctx_8e7449d0c0e6`; `bunx prisma validate`, exit 0 | checkpoint | `apps/api/prisma/schema.prisma` only, +135 lines, not committed (N13): four enums, five models, the `QCDecision.sampling_plan` back-relation, and each `map:` name of `data.md`. `ARC` accepts the further choices C1 to C6 of the report: neighbor column types and lengths; `updated_at` without a database default, so a raw SQL insert sets it; `Int` for the counts; no extra FK index |
+| migration SQL | T6 | claude:fable | `4bdaf4711` | `bunx prisma migrate status` on the `contract` development database (up to date, 175 migrations); `bunx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script` (L085) | 0 | Folder `20261204170941_qc_sampling_standard`, not applied. The output holds three `DROP INDEX` statements of indexes that only earlier SQL declares; phase B removes them |
+| review-PLAN | d3 | codex:gpt-6.2-sol (high) | `4bdaf4711` | Orca worker `ctx_69cf93d5f8ca`, detached review worktree | REVISE; 2 medium, 4 low open | `docs/reviews/2026-12-04-qc-sampling-standard-plan-d3.md`; 6 accepted, fixed in the commit of this row. F3, F5, and F6 of d2 are closed. F7: T6.5 has a fourth decimal inside the range. F8: a blank text in `data.md`, `api.md`, T9.7, and T12.1. F9 to F12: wording and the T13.10 control. Lesson L447 gets the evidence |
 
 ### be track (BE)
 

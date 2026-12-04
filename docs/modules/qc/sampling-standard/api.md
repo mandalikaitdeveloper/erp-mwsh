@@ -62,7 +62,7 @@ Re = Ac + 1). A write answer is the detail plus `replayed`.
 | `sample_size`, `ac` | whole; 1 ≤ `sample_size` ≤ 1,000,000; 0 ≤ `ac` < `sample_size` (BR5) |
 | `aql` | above 0, at most 1,000, with at most three decimals (`data.md` → Column decisions) |
 | `full_inspection_limit` | whole, 0 to 1,000,000 |
-| `document_code`, `revision`, `basis`, `notes` | at most 50, 20, 200, and 1,000 characters. An empty value is `""`, never `null`; a request must send each key |
+| `document_code`, `revision`, `basis`, `notes` | at most 50, 20, 200, and 1,000 characters. An empty value is `""`, never `null`; a draft replacement request (`PUT`) must send each key |
 
 Request log (S03): the log keeps no body of a sampling standard request. This change adds one
 `omitBody` row for `/api/app/qc/sampling-standard` to `OMIT_BODY` (`apps/api/src/app.ts:77`). The
@@ -134,7 +134,7 @@ fields.
 | 404 | `SAMPLING_STANDARD_NOT_FOUND` | Unknown slug on a sampling standard endpoint, also a draft that is deleted. The code is apart from the generic `NOT_FOUND` of a path without a route (`apps/api/src/app.ts:152-165`), so a resend can trust it (`flow.md` → Idempotency) | planned |
 | 413 | `PAYLOAD_TOO_LARGE` | A body above 64 KiB (AB9) | planned |
 | 422 | `VALIDATION_ERROR` | A field, a range, or a cell outside its bound (AC9, AC36, AB6). A decision request with a field that the strict schema does not have (AC20, AB5), or with a `sampling_plan_key` in a wrong form (AB13) | planned |
-| 422 | `SAMPLING_STANDARD_INCOMPLETE` | Publish with an empty document code or revision, a gap, an overlap, or a closed last range (BR5). `details` names the first cause | planned |
+| 422 | `SAMPLING_STANDARD_INCOMPLETE` | Publish with a blank document code or revision (empty, or white space only), a gap, an overlap, or a closed last range (BR5). `details` names the first cause | planned |
 | 422 | `SAMPLING_STANDARD_EFFECTIVE_DATE_PAST` | Publish with `effective_from` before today in Asia/Jakarta | planned |
 
 ## Contract changes
