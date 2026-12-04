@@ -23,12 +23,15 @@ Coverage: Clear.
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
+| T1 | T1 | claude:opus-5.5 | b8ad4bde6 → ff0e20220 | `vitest print-signature.test.ts` red, then `test:logic`, `test:ui` | 0 | logic 4284 passed, ui 3296 passed |
+| T2 | T2 | claude:opus-5.5 | b8ad4bde6 → ff0e20220 | `grep "Direktur / COO" apps docs/modules` | 0 | only the 2026-11-24 history line keeps COO |
+| security | – | claude:opus-5.5 | ff0e20220 | `check:security` | 0 | PASS (24 changed files) |
 | T1 | fe | FE | ui text | files of Design + `apps/web/src/test/**` | `frontend-dev-flow` | update tests to "CSCO" first (red), then source; `bun run --cwd apps/web test:logic` and `test:ui` green | – |
 | T2 | docs | SA | docs | `docs/modules/forecast/wo-signature/{README,flow,ui}.md` | `module-documentation` | `grep -rn "Direktur / COO" apps docs/modules` is empty | T1 |
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-04 (Plan stop, flow §5; PO "Sign of COO" included)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline. When the Main executor is not this session, hand the plan mini to that
   executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
