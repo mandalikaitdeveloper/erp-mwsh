@@ -38,7 +38,8 @@ const FILE = ["SKU,QTY", `${P}GOR-30,12`, `${P}KTB-OTB,8`, `${P}NEW-1,`];
 let warehouseId = "";
 let itemIds: Record<string, string> = {};
 
-const jobOf = (importId: string) => ({ data: { import_id: importId, type: "FG", actor_email: IMPORT_OWNER } });
+// A non-final attempt of three: a retryable error keeps the lock, as in production (Q8, BR45).
+const jobOf = (importId: string) => ({ data: { import_id: importId, type: "FG", actor_email: IMPORT_OWNER }, attemptsMade: 0, opts: { attempts: 3 } });
 const finalJob = (importId: string) => ({
     data: { import_id: importId, type: "FG" as const, actor_email: IMPORT_OWNER },
     attemptsMade: 3,
