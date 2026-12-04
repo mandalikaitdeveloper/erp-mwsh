@@ -1,4 +1,4 @@
-import { Prisma, type StockTransferReceiptStatus, type StockTransferResolutionKind, type StockTransferResolutionStatus, type StockTransferStatus } from "@prisma/client";
+import { Prisma, type StockDomain, type StockTransferReceiptStatus, type StockTransferResolutionKind, type StockTransferResolutionStatus, type StockTransferStatus } from "@prisma/client";
 import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
 import type { WarehouseNextStepCodeEnumDTO, WarehouseNextStepDTO, WarehouseNextStepReasonEnumDTO } from "@erp/shared/warehouse/next-step.schema";
 import type { WarehouseScopeOfKeys } from "@erp/shared/rbac/warehouse-access";
@@ -19,13 +19,14 @@ export type NextStepActor = Pick<TransferActor, "id" | "perms" | "is_system">;
 /** The loaded rows that one transfer's steps read. The list and the detail load this shape (no query per row). */
 export type NextStepSnapshot = {
     status: StockTransferStatus;
+    stock_domain: StockDomain;
     created_by_id: string;
     source_warehouse: { slug: string; name: string };
     destination_warehouse: { slug: string; name: string };
     events: ReadonlyArray<{ action: string; actor_id: string }>;
     receipts: ReadonlyArray<{ status: StockTransferReceiptStatus; checked_by_id: string }>;
     resolutions: ReadonlyArray<{ kind: StockTransferResolutionKind; status: StockTransferResolutionStatus; recorded_by_id: string }>;
-    items: ReadonlyArray<{ sent_qty: Prisma.Decimal; received_qty: Prisma.Decimal; returned_qty: Prisma.Decimal; lost_qty: Prisma.Decimal; pending_qty: Prisma.Decimal }>;
+    items: ReadonlyArray<{ sent_qty: Prisma.Decimal; received_qty: Prisma.Decimal; returned_qty: Prisma.Decimal; lost_qty: Prisma.Decimal; pending_qty: Prisma.Decimal; reserved_qty: Prisma.Decimal }>;
 };
 
 /** The filter input that a step needs beyond the actor: the ids of IN_TRANSIT transfers with a free difference (T6). */
@@ -51,14 +52,20 @@ const isPreparer = (s: NextStepSnapshot, actorId: string): boolean =>
 const pendingReceipts = (s: NextStepSnapshot) => s.receipts.filter((receipt) => receipt.status === "PENDING_APPROVAL");
 const pendingLosses = (s: NextStepSnapshot) => s.resolutions.filter((item) => item.kind === "LOSS" && item.status === "PENDING");
 const pendingReturns = (s: NextStepSnapshot) => s.resolutions.filter((item) => item.kind === "RETURN" && item.status === "PENDING");
+// AC109, BR54: an ITEM draft with Dipesan 0 on every line has nothing to submit. A LEGACY draft has no reservation (A30).
+const hasNothingReserved = (s: NextStepSnapshot): boolean => s.stock_domain === "ITEM" && s.items.every((item) => item.reserved_qty.lessThanOrEqualTo(0));
 
 // The table, in the order of flow.md (T1–T9). Labels and Peran are the flow.md and README A6 values.
 const STEPS: readonly Step[] = [
     {
         code: "SUBMIT", label: "Ajukan draft", peran: "Staf Gudang", key: P.transferWrite, side: "source",
-        open: (s) => s.status === "DRAFT",
+        open: (s) => s.status === "DRAFT" && !hasNothingReserved(s),
         allowed: (s, actorId) => s.created_by_id === actorId,
-        where: ({ actorId }) => ({ status: "DRAFT", created_by_id: actorId }),
+        // The same rule in Prisma form: a LEGACY draft, or an ITEM draft with a line of Dipesan above 0.
+        where: ({ actorId }) => ({
+            status: "DRAFT", created_by_id: actorId,
+            OR: [{ stock_domain: "LEGACY" }, { items: { some: { reserved_qty: { gt: 0 } } } }],
+        }),
     },
     {
         code: "PREPARE", label: "Siapkan barang", peran: "Staf Gudang", key: P.transferPrepare, side: "source",
@@ -208,5 +215,5 @@ export const NEXT_STEP_INCLUDE = {
     events: { where: { action: { in: [...PREPARER_ACTIONS] } }, select: { action: true, actor_id: true } },
     receipts: { select: { status: true, checked_by_id: true } },
     resolutions: { where: { status: "PENDING" }, select: { kind: true, status: true, recorded_by_id: true } },
-    items: { select: { sent_qty: true, received_qty: true, returned_qty: true, lost_qty: true, pending_qty: true } },
+    items: { select: { sent_qty: true, received_qty: true, returned_qty: true, lost_qty: true, pending_qty: true, reserved_qty: true } },
 } as const satisfies Prisma.StockTransferInclude;

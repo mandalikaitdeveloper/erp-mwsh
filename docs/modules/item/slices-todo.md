@@ -1,0 +1,405 @@
+# Items (FG + RM) — module impact and TODO order
+
+Status: draft 2026-11-27, rev 2 (full sweep), for discussion. Not approved. It is not a `feature-plan` plan.
+Update 2026-11-29: the user chose a new `item` module (2026-11-27), not the expand approach. S1 (PR #494, on `staging`) and S1b (PR #510) are done. S2 is rewritten and S2B added below. Every later slice still uses the expand text: rewrite it at its own discovery.
+Base: `origin/main` 93903b7bb (latest migration `20261126111219_po_number_six_digits`).
+Requirements: [item module README](README.md) (BR1–BR19, Target T1–T5).
+Slice list: [impact map](impact-map-v2.md) → "Update 2026-11-27".
+
+## 1. Rules for the order
+
+1. Each slice is one branch and one PR to `staging` (user, 2026-11-28; was `main` on 2026-11-27).
+2. Each slice follows expand → migrate → contract (Martin Fowler, "Parallel Change",
+   <https://www.martinfowler.com/bliki/ParallelChange.html>).
+3. A writer moves before its readers. A reader of `item_id` needs every writer to fill it.
+4. A module moves in one slice: its tables, its `@erp/shared` schemas, its web feature, and its tests.
+5. No old column or table is dropped before every reader uses the new one. The drops go in the last slice.
+
+**Risk.** README → SOP decisions → Rollout says production does not take `main` until the last slice.
+With about 13 slices, every other feature on `main` also waits for production. Section 8, D5, asks this again.
+
+## 2. How this list was made
+
+Sweep on `origin/main` 93903b7bb, 2026-11-27. Each step names what it searched.
+
+| # | Source | Search |
+|---|---|---|
+| 1 | `schema.prisma` | Every `@relation` to `FinishGood`, `RawMaterial`, their stock, issuance, category, size, and unit models |
+| 2 | `schema.prisma` | Every column named `*fg*`, `*rm*`, `*material*`, `entity_*`, `*code*`, `*barcode*`, `*snapshot*`, also without a FK |
+| 3 | `prisma/migrations/*/migration.sql` | `CHECK`, partial unique index, trigger, function, and view on these tables |
+| 4 | `apps/api/src` | Table, model, relation, and column names; `entity_type`; `"FG"` / `"RM"` literals; `barcode`, `fg_code`, `rm_code` |
+| 5 | `packages/shared/src`, `apps/web/src` | The same, plus `paired`, `fg_*`, `rm_*` DTO fields |
+| 6 | Queues, env, lib, scripts, docs, OpenAPI, Postman | Queue names, sheet tab names, ids in job payloads, hashes, hard-coded codes |
+
+Modules with no hit: `auth`, `me`, `oidc`, `rbac` (except the permission keys), `user`, `activity-log`,
+`suppliers` (fragrance suppliers do not link to RM), `master/charge-category`, `master/exchange-rate`,
+`master/user`, `integration/auth`, `integration/outlet`, `integration-client` (except the OpenAPI docs).
+
+## 3. Count per module
+
+Non-test files with a hit (sweep steps 4–5). The web count finds field and literal names. It does not count
+a file that only imports from an FG or RM feature folder.
+
+| Module | API | Shared | Web | API tests | Web tests |
+|---|---|---|---|---|---|
+| inventory (fg, rm, shared, issuance, stock-condition) | 39 | 8 | 31 | 73 | 33 |
+| master (fg-category, rm-category, size, unit) | 4 | — | — | 2 | — |
+| warehouse (stock, transfer, stock-opname, service) | 11 | 3 (with `enums.ts`) | 18 | 22 | 19 |
+| forecast (internal, run, recipe, rm, discontinue, settings, sales-analytics, sign-off) | 46 | 14 | 46 | 69 | 63 |
+| prodev (internal, options, projection, forecast, recommendation, work-order, sign-off) | 10 | 4 | 13 | 9 | 10 |
+| purchase (po, approval, receipt, internal, tracking) | 10 | 9 | 10 | 46 | 19 |
+| qc (incoming, handover, issue, internal) | 6 | 1 | 7 | 9 | 7 |
+| outlet (safety-stock, stock, upload, view) | 4 | 2 | 5 | 8 | 2 |
+| integration (catalog, forecast-group, outlet-stock, stock-document, purchase-order) | 5 | 3 | 3 (integration-client) | 6 | 1 |
+| lib (`stock-ledger`, `fg-slug`, `get-or-create`, `integration-openapi`, `planning/*`, `warehouse-destination`) | 7 | — | 2 (`lib/rm-cache.ts`, `lib/utils/error.ts`) | 3 | 3 |
+| queues, config | 4 | — | — | 1 | — |
+| seed, seed-data, scripts | 9 | — | — | 5 | — |
+| migration tests | — | — | — | 24 | — |
+| **Total** | **~155** | **44** | **~135** | **288** | **~160** |
+
+## 4. Every table that points to FG or RM
+
+### 4.1 Foreign keys (`@relation`)
+
+| Owning module | Model → column |
+|---|---|
+| inventory | `RawMaterial.paired_fg_id`, `FGStock.fg_id`, `RMStock.rm_id`, `FGIssuance.fg_id`, `RMIssuance.rm_id` |
+| master | `FinishGood.category_id` / `size_id` / `unit_id`, `RawMaterial.raw_mat_categories_id` / `unit_id` |
+| forecast FG | `Forecast.fg_id`, `FinishGoodForecastParam.fg_id` (members of `ForecastGroup`), `FGSafetyStock.fg_id`, `FGRecipe.fg_id`, `FGRecipeItem.rm_id`, `DiscontinueAnchor.fg_id`, **`DiscontinueAnchor.anchor_rm_id`** |
+| forecast RM | `RawMaterialForecastParam`, `RMForecast`, `RMSafetyStock`, `RMNeedOverride`, `RMPlanningVisibility`, `RMRecommendationCorrection`, `RmAnchorGroupItem`, `RmPlanningNote`, `RmPlanningNoteRevision`, `RMWorkOrder`, `RMWorkOrderChange` (all `rm_id`) |
+| prodev | `ProdevProjectionMember.fg_id`, **`ProdevProjectionMember.reference_fg_id`**, `ProdevRecommendationCorrection.rm_id` |
+| purchase | `PurchaseOrderItem.rm_id`, `SupplierMaterial.raw_material_id`, **`PurchaseApprovalCorrection.anchor_rm_id`** |
+| qc | `QCHandoverItem.fg_id` |
+| warehouse | `StockTransferItem.fg_id` / `rm_id` |
+
+### 4.2 Keys without a direct FK to FG or RM
+
+| Model | Column | How it links | Slice |
+|---|---|---|---|
+| `QCIncomingItem` | `rm_id` | Composite FK `(po_item_id, po_id, rm_id)` → `PurchaseOrderItem` | S4 |
+| `QCLot` | `rm_id` | Composite FK `(incoming_item_id, incoming_id, po_item_id, rm_id)` → `QCIncomingItem` | S4 |
+| `ProdevForecast`, `ProdevSalesCopy` | `fg_id` | FK → `ProdevProjectionMember.fg_id` | S9 |
+| `StockMovement` (`stock_movements`) | `entity_type` + `entity_id` | Polymorphic, no FK | S7 |
+| `StockConditionDocument` | `entity_type` + `entity_id` | Polymorphic, no FK | S7 |
+| `StockOpnameItem` | `entity_type` + `entity_id` | Polymorphic, no FK | S7 |
+| `StockTransfer` | `entity_type` | Says if the lines are FG or RM | S7 |
+| `FGSheetSyncFailure`, `RawMaterialSheetSyncFailure` | `fg_id`, `raw_material_id` | No FK | S1 (check), S12 |
+| `PurchaseOrderItem` | `rm_code_snapshot`, `rm_name_snapshot`, `rm_uom_snapshot` | Text copy | S4 |
+| `FinishGood` | `count_fg_stock_in_rm_planning` | Pair setting F1–F3 (`docs/modules/forecast/paired-fg-stock/`) | S3, S5 |
+
+The composite FK chain `PurchaseOrderItem` → `QCIncomingItem` → `QCLot` carries `rm_id` in each key.
+These three tables must change in one migration.
+
+### 4.3 Database rules on these tables
+
+| Rule | Migration | Slice |
+|---|---|---|
+| Pair invariant constraint triggers `fg_rm_pair_invariant_rm` / `_fg` | `20261112090000_fg_rm_pair_invariant` | S5 |
+| `stock_transfer_items`: exactly one of `rm_id`, `fg_id` | `20261122150100_stock_transfers` | S7 |
+| `stock_opname_items`: whole numbers unless `entity_type = 'RM'` | `20261122160000_stock_opname` | S7 |
+| `fg_stocks` and `stock_condition_documents`: no `HOLD` and whole numbers for `entity_type = 'FG'` | `20261016043000_inventory_stock_condition` | S7 |
+| `rm_work_orders`: partial unique `(rm_id, month, year)` per source | `20261111080000_forecast_discontinue` | S3 |
+| `fg_issuances` / `rm_issuances` qty ≥ 0 | `20260721092900`, `20260723110000` | S1b |
+
+## 5. Hidden coupling (values built from ids or codes)
+
+These break without a compile error.
+
+| What | Where | Effect | Slice |
+|---|---|---|---|
+| Sign-off fingerprint = sha256 over `(work order id, rm_id, qty)` | `forecast/internal/sign-off/sign-off-content.shared.ts:22,31`; used by RM, Prodev, and Discontinue sign-off | A new id for an RM ends every active sign-off | S3 (D2) |
+| Map keys `rm_id\|year\|month` and `fg_id\|year\|month` | `forecast/rm/internal/rm-forecast.{bom,issuance,run}.shared.ts`, `rm-planning.read.shared.ts:27`, `forecast/internal/forecast.run.shared.ts:407,668` | Two sources must use the same id, or the merge drops rows | S3, S8 |
+| Hard-coded excluded barcode `["FO-ALK"]` | `forecast/rm/internal/rm-planning.scope.shared.ts:98`; also `forecast/discontinue/discontinue.read.shared.ts:22,26` | Keyed by barcode = SKU. Safe while the SKU stays | S3 |
+| Warehouse type → `"RM"` / `"FG"` | `lib/warehouse-destination.ts:12-13` | An FG item received by PO goes to which warehouse type (D13) | S4 |
+| Google Sheets tab names `GOOGLE_RM_TAB_NAME` = `RM`, `GOOGLE_FG_TAB_NAME` = `FG` | `config/env.ts:69,74` | External sheet layout | S1 (headers only) |
+| Outlet upload matches `product_code` to `finish_goods.code` | `outlet/upload/upload.service.ts:79-82` | External files use the FG code. SKU = FG code keeps it | S10 |
+| Job payload `{ fgId }` in Redis | `queues/fg-sheet.queue.ts:6-8` | In-flight jobs at deploy hold the old id | S12 |
+| Queue names per type | `config/queue.ts:17-36` (`FG_SHEET_SYNC`, `FG_IMPORT`, `RM_IMPORT`, `FG_ISSUANCE_IMPORT`, `RM_ISSUANCE_IMPORT`, `RM_SHEET_SYNC`, `RM_FORECAST_RUN`, `RECIPE_IMPORT`, `SHEET_FAILURE_CLEANUP`) | Names stay. Check the payload of each | per slice |
+| Permission keys per type | `packages/shared/src/rbac/permissions.ts:49-68`: `inventory:fg*`, `rm*`, `fg-stock`, `rm-stock`, `fg-forecast`, `rm-forecast`, `fg-issuance`, `rm-issuance` | Which key guards FG purchase data (D10) | S2 |
+| Integration OpenAPI | `lib/integration-openapi.ts` (`fg_code` ×10, `barcode`), `docs/integration/openapi.v1.json`, web `integration-client/integration-docs.openapi.ts`, `apps/api/docs/postman/` | Wire shape stays (BR18) | S0.1, S11 |
+| Web cache helper | `apps/web/src/lib/rm-cache.ts` ("An FG delete or restore moves its paired RM") | Pair behavior | S5 |
+| Sheet failure cleanup | `queues/sheet-failure-cleanup.processor.ts` | Reads FG and RM failure rows | S12 |
+
+## 6. TODO order
+
+`[ ]` = open. `S1` is in progress on `feature/items-fg-rm`.
+
+### S0 — Preparation (no schema change, behavior-neutral; one small PR each)
+
+- [ ] **S0.1 Integration wire baseline.** Save the current responses of catalog, forecast groups, outlet stock,
+  stock document, warehouse, and purchase order as tests. S1 AC22 needs it.
+- [ ] **S0.2 Stock table helper.** Move the direct SQL on `fg_stocks` / `rm_stocks` / `stock_movements` behind
+  `lib/stock-ledger.ts`: `warehouse/transfer/carry/carry.service.ts`, `warehouse/transfer/transfer.service.ts`,
+  `warehouse/stock-opname/count/*`, `warehouse/stock/stock.service.ts`, `warehouse/warehouse.service.ts`,
+  `forecast/internal/forecast.stock.shared.ts`, `outlet/stock/stock.service.ts`,
+  `integration/outlet-stock/outlet-stock.service.ts`, `integration/stock-document/stock-document.service.ts`.
+- [ ] **S0.3 FG status helper.** Replace `status <> 'PENDING'` and the other inline status filters
+  (for example `forecast/sales-analytics/sales-analytics.service.ts:116`) with one helper per rule.
+
+### S1 — Item identity and SKU (expand) · `feature/items-fg-rm` · done as a new module
+
+**Superseded 2026-11-27.** Built as the new `item` module without a link to FG or RM: [README.md](README.md) (PR #494, on `staging`). The expand text below is history.
+
+Writers only. Every other module keeps its tables and behavior (BR19).
+
+- [ ] Prisma: `items` (id, SKU unique, type FG/RM), `item_id` on `finish_goods` and `raw_materials`,
+  backfill with the BR12/BR13 preconditions, generated SKU for an RM without a barcode (BR14).
+- [ ] `@erp/shared` `inventory/fg`, `inventory/rm`: RM barcode required (BR9).
+- [ ] Writers (BR15): `inventory/fg/fg.service.ts`, `fg/builder`, `fg/import/bulk/bulk.upsert.ts`,
+  `inventory/rm/rm.service.ts`, `rm/import/bulk/bulk.upsert.ts`, `inventory/shared/{pair-rm,rm-trash,rm-write}.shared.ts`,
+  `prodev/projection/{projection,finish}.service.ts`, `prisma/seed.ts`, `scripts/backfill-paired-rm.ts`,
+  `scripts/benchmark/fixtures.ts`.
+- [ ] Pair freeze (BR10): refuse `POST /inventory/fg/:slug/paired-rm`, hide "Pasangkan RM".
+- [ ] Label "SKU" (BR16, BR17): web `inventory/fg`, `inventory/rm`, `inventory/issuance` (prints included),
+  FG and RM stock screens, import templates, CSV exports, sheet sync headers (old headers stay as aliases).
+- [ ] Decide D1: the mechanism that keeps the ~200 test fixtures unchanged.
+- [ ] Decide D2 before the migration: it decides the work of S3 (fingerprint) and S7 (`entity_id`).
+- [ ] Production recount script (read-only). It counts: pairs, BR12/BR13 matches, RM without a barcode,
+  `rm_issuances` rows of paired RM, and `stock_movements` rows per `entity_type`.
+
+### S1b — Issuance (expand, writers first)
+
+**Superseded 2026-11-27.** The text below uses the expand approach (`item_id` on `fg_issuances` and `rm_issuances`). It cannot run: the item module of slice 1 has no link to FG or RM. S1b is now new item issuance in the `item` module, filled by CSV import: [issuance/README.md](issuance/README.md). D1 and D2 do not apply; D9 moves to its design.
+
+Issuance is the demand history of the forecasts. Five modules read it, so its writers move before those readers.
+
+Tables:
+- `FGIssuance` (`fg_issuances`): `qty Int`, unique `(fg_id, channel_id, year, month)`.
+- `RMIssuance` (`rm_issuances`): `qty Decimal(18,2)`, unique `(rm_id, channel_id, year, month)`.
+
+Writers (API, not tests):
+- `inventory/issuance/fg/issuance.service.ts`, `fg/import/bulk/bulk.upsert.ts`, `fg/import/queue/issuance-import.worker.ts`
+- `inventory/issuance/rm/issuance.service.ts`, `rm/import/bulk/bulk.upsert.ts`, `rm/import/queue/issuance-import.worker.ts`
+- `prisma/seed.ts`, `prisma/seed-data/extract-production.ts`
+
+Readers (each moves in its own slice; until then it reads `fg_id` / `rm_id` as today):
+
+| Reader | Files | Slice |
+|---|---|---|
+| Forecast FG | `forecast/internal/forecast.{db,mutation,read,run}.shared.ts`, `forecast/recipe/recipe-bom.shared.ts` | S8 |
+| RM Recommendation | `forecast/rm/internal/rm-forecast.{bom,db,issuance,read}.shared.ts`, `rm-planning.scope.shared.ts` | S3 |
+| Sales analytics | `forecast/sales-analytics/sales-analytics.service.ts` | S8 |
+| Prodev | `prodev/options/options.service.ts`, `prodev/projection/projection.service.ts` | S9 |
+| Integration | `integration/forecast-group/forecast-group.service.ts` | S11 |
+
+TODO:
+- [ ] Prisma: `item_id` on `fg_issuances` and `rm_issuances`, backfill from `finish_goods.item_id` / `raw_materials.item_id`.
+- [ ] Decide D9: keep two issuance tables with `item_id`, or one `item_issuances` table.
+- [ ] Every writer above fills `item_id` (same mechanism as D1).
+- [ ] `@erp/shared` `inventory/issuance/{fg,rm}` (import and report schemas): no wire change expected; check it.
+- [ ] Web `inventory/issuance`: the label "SKU" is already in S1 (BR16); nothing else unless D9 merges the tables.
+- [ ] Tests: 17 files in `apps/api/src/test/inventory/issuance`, and `migration/unified-issuance.test.ts`.
+
+### S2 — Item purchase data and "Rencanakan Pembelian" · `feature/item-fg-purchase`
+
+**Rewritten 2026-11-29.** Requirements: [purchase/README.md](purchase/README.md).
+
+- [ ] Supplier rows (supplier, unit price, currency, MOQ, lead time, preferred; at most 5) on RM items and on FG items.
+- [ ] The FG item setting "Rencanakan Pembelian" (the old name "Bisa hitung rekomendasi"): form, FG Builder step, list column, filter, bulk set.
+- [ ] Supplier filter and supplier name search on both item lists.
+- [ ] D10 decided: `item:fg:write` / `item:rm:write`, no new key.
+- [ ] No backfill; no reader changes. D8 and D14 move to S3.
+
+### S2B — Purchase columns in import, export, and print
+
+Needs S2. Split from S2 by the user, 2026-11-29.
+
+- [x] Item import CSV: purchase columns (as RM import `MOQ`, `LEAD TIME`, `SUPPLIER`, `PRICE`, plus currency) and the FG setting column.
+- [x] Item export CSV and print: the same columns, so an export file imports again (parent BR11).
+- [x] Neutralize formula cells in the supplier name (purchase README AB5).
+
+Done on `feature/item-purchase-csv` ([plan](../../plans/2026-11-29-item-purchase-csv.md), [module docs](purchase-csv/README.md)); also "exactly one preferred supplier row" (S2B BR9).
+
+### S3a — Item recipe (BOM), new module `production`
+
+Added 2026-11-30. S3 cannot run yet: RM Recommendation reads `fg_recipe_items`, `fg_issuances`, `rm_stocks`, `purchase_order_items.rm_id`, and `raw_materials`. Items have no recipe and no stock. The user chose recipe first (S3a). Stock gets its own slice later. Requirements: [production/recipe/README.md](../production/recipe/README.md) (Ready 2026-11-30; one document for S3a-1 and S3a-2). The user moved the BOM out of `forecast` and out of `item`: it is the first feature of the new `production` module (2026-11-30). The user split S3a in two at the Ready stop: S3a-1 now, S3a-2 after S3a-1 merges to `staging`.
+
+#### S3a-1 — Recipe in module `production` · `feature/item-recipe`
+
+Status: implemented on the branch `feature/item-recipe` (2026-11-30), QA pending. Plan: [2026-11-30-production-recipe.md](../../plans/2026-11-30-production-recipe.md).
+
+- [x] A new recipe on items in the new module `production` (backend `apps/api/src/modules/application/production/`, web `features/production/`, shared `packages/shared/src/production/`; sidebar group "Produksi" → "Resep (BOM)" at `/production/recipe`): an FG item has lines of component items with a quantity and the flag `use_size_calc`. It sits beside the current recipe (`forecast/recipe`, tables `fg_recipes`, `fg_recipe_items`).
+- [x] Reuse the logic of `forecast/recipe`: validation, `use_size_calc`, the editor screen, CSV import, export.
+- [x] The current data moves by CSV (export the current recipes, import into item recipes) with the SKU as the key. Same pattern as S1b. The CSV export and import are built; the move of the production data is a rollout step.
+- [x] The current recipe and all its readers stay unchanged: forecast, forecast RM, forecast discontinue, inventory FG, inventory shared, prodev projection, recommendation, and work order.
+- [x] Non-goal: change `/forecast/recipe` in place. The FKs point to `finish_goods` and `raw_materials`, and 19 non-test files read them. RM Recommendation, the anchor group, and outlet upload also depend on the old recipe screen and its contract. The old menu becomes "Resep (BOM) (Lama)" and stays until S12.
+- [x] Keys `production:recipe:read` and `production:recipe:write`, granted by migration to every role that holds `forecast:recipe:<action>`.
+- [x] Out of scope: item stock, RM Recommendation on items (S3b), PO and QC on items (S4).
+- [x] Components (user, 2026-11-30): an RM item, or an FG item with "Rencanakan Pembelian" on (a bought FG item plays the RM role). The old pair line (FG X holds RM X) is skipped with a warning on import.
+- [x] Import headers `FG SKU` and `RM SKU`. Item Trash, permanent delete, and retention skip items that have a recipe or are components. `NEW_LAUNCHING` FG items stay hidden until Prodev moves (S9).
+- [x] The recipe screen has the layout and columns of the legacy "Resep (BOM)", with a quick edit sheet, infinite scroll, and the material detail page (user, 2026-11-30). "Sales" reads item issuance. Forecast, safety stock, and stock show "belum tersedia" until S8 and S7, and read no old table.
+- [x] A bought FG item may have a recipe. Turning "Rencanakan Pembelian" off on an FG item that is a component of a live recipe answers 409 on every item write path: the edit (`PUT /item/fg/:id`, also used by the existing FG Builder), the bulk set, and the FG item import.
+- [x] Decided at discovery: repeated component lines are allowed; every recipe loop is refused; a recipe save sends and increments the FG item `version`; a recipe delete and an import increment it without a check.
+- [x] Open for ARC at design: the item delete and write paths that must see the recipe lines, production reads of item issuance and suppliers, and the other questions of the requirement document (README → Answers of ARC, 2–10; all answered).
+- [x] Out of S3a-1: the FG Builder step "Resep" (S3a-2).
+
+#### S3a-2 — "Resep" step in the item FG Builder · after S3a-1 merges to `staging`
+
+Needs S3a-1.
+
+- [ ] The item FG Builder gets an optional "Resep" step in create and edit, with inline new RM items (SKU, Nama, Kategori, Satuan only). FG item, recipe, and new RM items save together in one atomic write.
+- [ ] A Builder save with the step needs `production:recipe:write` as well as `item:fg:write`.
+- [ ] A repeated component is allowed in the step, as on the recipe screen.
+- [ ] Open for ARC at design: the atomic save across the `item` and `production` features (the backend forbids a cross-feature service import).
+
+### S3b — RM Recommendation reads items (migrate)
+
+Was S3 until 2026-11-30. Needs S3a (item recipe, module `production`) and item stock (a later slice, not yet defined). The text below uses the expand approach: rewrite it at its own discovery.
+
+Note from S3a (user, 2026-11-30): a bought FG item ("Rencanakan Pembelian" on) needs no recipe line for itself. Its demand goes directly to RM Recommendation. This replaces the 1:1 pair line. D8 (section 8, not edited here) decides the usage source. An FG item with the setting on can also be a component in the recipe of another FG item, in the RM role.
+
+Note from item stock (2026-12-02): item stock exists as a live balance with a ledger (S7a and live balance, S7 above). The RM Recommendation of this slice reads the live balance through `readItemStockBalances` (`apps/api/src/lib/item-stock-ledger.ts`), not a month row. No month key exists (ADR 0023).
+
+Note from the unit conversion discovery (user, 2026-12-01; [unit conversion README](../master/unit-conversion/README.md)). These decisions apply when S3b runs:
+
+- A recipe line holds a quantity and a unit of the component's unit conversion. The KT recipe line is `1 PCS KTx` of KA; the units convert it to KG. No hidden decimal such as `0.003910`.
+- The anchor group is removed. KT items and KA items group in the Kertas Tester tab by a field on the item category ("Grup forecast").
+- No tester-specific safety: the group `safety_percentage` (anchor BR14) is dropped. A KT item uses the standard item safety (it may be 0). Its safety converts to KA through the recipe units.
+- The recommendation rounds up to the purchase unit of the item's conversion, as a general rule. This replaces anchor BR19. Open: where the purchase unit of an item is stored (KA is bought in KG).
+- Data check before entry: anchor group "Kertas Absorb 0.6MM" stores `140 pack = 5000 KG`; the user stated `5000 KG = 150 pack`.
+
+The largest single module: 19 API files, 3 shared files, 30 API test files, 11 web test files.
+
+- [ ] `forecast/rm` and its 11 tables (section 4.1) move from `rm_id` to `item_id`.
+- [ ] RM Recommendation counts RM items plus FG items with the flag (T2), not the paired RM.
+- [ ] Usage source (D8). Today an RM gets its usage two ways. The first is BOM: FG issuance × recipe (`rm-forecast.bom.shared.ts`).
+  The second applies to an "Others" RM: its own `rm_issuances` (`rm-forecast.issuance.shared.ts:6-8`).
+  A paired RM gets its usage through the 1:1 recipe line (FG P6). An FG item with the flag has no such line, so it needs its own source.
+- [ ] Sign-off fingerprint (section 5): keep the same id (D2), or end and re-sign every active sign-off in the migration.
+- [ ] Anchor groups, planning notes, buffers, planning visibility, need overrides, corrections.
+- [ ] Work orders: `RMWorkOrder`, `RMWorkOrderChange`, partial unique indexes on `rm_id`; `prodev/work-order`.
+- [ ] Excluded barcode `FO-ALK`: confirm it keys on the SKU.
+- [ ] `@erp/shared` `forecast/rm`; web `forecast/rm`.
+
+### S4 — PO and QC accept FG items (migrate)
+
+Note from item stock (2026-12-02): when this slice moves a receipt to items, the receipt writes to the item stock ledger (`postItemStockEntries`), not to `fg_stocks` or `rm_stocks`. It posts at the posting time and never back-dates a movement (ADR 0023 decision 3). The line about `stock_movements` below describes the old ledger; rewrite it at the discovery of this slice.
+
+- [ ] One migration for the composite FK chain: `PurchaseOrderItem.rm_id`, `QCIncomingItem.rm_id`, `QCLot.rm_id` → `item_id`.
+- [ ] `purchase/po` (po, candidates, amend, suppliers), `purchase/po/approval`
+  (`PurchaseApprovalCorrection.anchor_rm_id`), `purchase/internal`, `purchase/tracking` (`rm_code`).
+  Snapshots stay (T5).
+- [ ] `purchase/po/receipt/receipt.service.ts`: a receipt of an FG item writes FG stock and a `stock_movements` row with `entity_type = 'FG'`.
+- [ ] Decide D13: the warehouse type that receives an FG item from a PO (`lib/warehouse-destination.ts:12-13`).
+- [ ] `qc/incoming` (`incoming-arrival.shared.ts` `rm_code`), `qc/issue` (`entity_type`), `qc/internal`.
+- [ ] `qc/handover`: `handover.service.ts` (`entity_type` "FG"/"RM"), `internal/fg-pair.shared.ts` reads the item type, not `paired_fg_id`.
+- [ ] Integration purchase order (`integration/purchase-order/purchase-order.service.ts`: `barcode`, `rm_code`): same wire shape (S0.1).
+- [ ] `@erp/shared` `purchase/po`, `purchase/approval`, `integration/purchase-order`, `qc/incoming`, `qc/handover`;
+  web `purchase/po`, `qc`.
+
+### S5 — Pair removal (contract of the pair)
+
+Needs S2, S3b, S4 on `main`.
+
+- [ ] Move the history rows of every paired RM to its FG item: stock, `stock_movements`, issuances, PO lines,
+  QC lots, transfer lines, opname lines, work orders, planning notes, sign-off content.
+- [ ] Issuance of a paired RM: a move into `fg_issuances` can hit the unique key `(fg_id, channel_id, year, month)`.
+  It can also lose decimals, because `RMIssuance.qty` is `Decimal(18,2)` and `FGIssuance.qty` is `Int`.
+  Local `flamboyan` (2026-11-27, not production) has 0 `rm_issuances` rows for the 77 paired RM.
+- [ ] Remove the paired RM rows, `raw_materials.paired_fg_id`, the pair trigger, FG P1–P15, F1–F3 (T4).
+- [ ] Remove `inventory/fg/paired-rm`, `inventory/shared/{pair-rm,pair-invariant}.shared.ts`, the pair UI,
+  `apps/web/src/lib/rm-cache.ts` pair note, and the F1–F3 setting unless D14 keeps it.
+- [ ] Update `docs/modules/forecast/paired-fg-stock/`, `docs/modules/qc/handover-to-fg/`, `docs/testing/fg-paired-rm-fe-uit.md`.
+
+### S6 — Master data
+
+- [ ] `master/fg-category`, `master/size`, `master/unit`: the delete guards count items.
+- [ ] `master/rm-category` (`RawMatCategories`): stays for RM items; check its guards.
+- [ ] `lib/get-or-create.ts` (FG size and category upsert used by imports).
+
+### S7 — Stock, stock ledger, and warehouse (migrate)
+
+Split and status (updated 2026-12-02). The first draft of this slice was one expand-and-migrate list. Item stock took another shape: a new ledger of its own with no link to the old FG and RM stock (D3 and D11 are answered by that choice). The old writers keep the old stock until their slice moves to items.
+
+| Part | What | Status | Module docs |
+|---|---|---|---|
+| S7a | Item stock: the ledger, the adjust, the reads, the reports, the tab, the delete guards | Merged into `staging` (PR #623, 2026-12-01) | [item stock](../warehouse/item-stock/README.md) |
+| Live balance | One live balance per item, Warehouse, and condition; Kartu Stok; the quantity model (ADR 0023) | Merged into `staging` (PR #652, 2026-12-02) | [item stock live](../warehouse/item-stock-live/README.md) |
+| S7d | Import "Saldo Awal": one CSV per item type and Warehouse, posted by a worker (plan `docs/plans/2026-12-02-item-stock-opening-import.md`) | Implemented on branch `feature/item-stock-opening-import`; QA next; PR number after the push | [item stock](../warehouse/item-stock/README.md) (S7d rows) |
+| S7b | FG reject and its reversal (plan `docs/plans/2026-12-02-item-stock-fg-reject.md`) | Implemented on branch `feature/item-stock-fg-reject`; QA next; PR number after the push | [item stock](../warehouse/item-stock/README.md) (S7b rows) |
+| S7c | Transfer and opname on items (the in-transit Warehouse, the freeze of a Warehouse during an opname). The opname is the cut-off history (ADR 0023 decision 6); there is no carry job | Needs discovery | [item stock flow](../warehouse/item-stock/flow.md) (Notes for S7c, S4, S3b, and the S1 docs) |
+| Outlet item stock | Stock of outlets on items | Needs discovery | – |
+
+S7d and the CSV rules of ADR 0024 (user decision, 2026-12-02; since the back-merge of #672 every CSV import uses them). S7d implements the primitives of ADR 0024 at the places the ADR names, and only the S7d import uses them: `parseCsvNumber` (`packages/shared/src/lib/csv-number.ts`, a verbatim copy of the file of the CSV branch), `DecodeCsv` and `DetectCsvDelimiter(text)` (`apps/api/src/lib/csv.ts`), the option `excelCompat` of `GetUploadedFile` (`apps/api/src/lib/get.file.ts`), and `CsvRulesAlert` (`apps/web/src/components/import/csv-rules-alert.tsx`). The other eight CSV imports stay unchanged here. The branch `bugfix/csv-excel-sheets-compat` rewires them later. Its merge rules are in ADR 0024 §8, which sits on that branch until it merges: the two branches hold the same copies of these files, so the second merge sees no conflict in them.
+
+Still open for S7c and the outlet follow-up (from the first draft; each needs its own discovery):
+
+- [ ] `warehouse/transfer` (`StockTransferItem` → `item_id`, `internal/transfer.shared.ts`), `warehouse/stock-opname` (count, decision), `warehouse.service.ts` (role change check).
+- [ ] The `entity_type` CHECKs of section 4.3 for an FG item with the flag in an RM warehouse (D6, D7).
+- [ ] `@erp/shared` `enums.ts` (`MovementEntityType`), `integration/warehouse`; web `inventory` stock.
+
+### S8 — Forecast FG core (migrate)
+
+Note from item stock (2026-12-02): a forecast that reads item stock uses the live balance (`readItemStockBalances`) or the ledger for a past month, never a month row. A write that needs stock posts at the posting time and never back-dates (ADR 0023).
+
+- [ ] Forecast FG reads the item recipe of S3a, in module `production` (from 2026-11-30). `FGRecipe` and `FGRecipeItem` get no `item_id`: the item recipe replaces them. Rewrite this slice at its own discovery.
+- [ ] `Forecast`, `FinishGoodForecastParam` (with `ForecastGroup` members), `FGSafetyStock`,
+  `DiscontinueAnchor` (`fg_id`, `anchor_rm_id`) → `item_id`.
+- [ ] `forecast/internal`, `forecast/run` (queue), `forecast/forecast.service.ts` (`fg_code`), `forecast/recipe`
+  (also `recipe/import`), `forecast/discontinue` (also its sign-off), `forecast/settings`, `forecast/sales-analytics`.
+- [ ] `lib/planning/recipe-bom.utils.ts`, `lib/planning/settings.bootstrap.engine.ts`.
+- [ ] `@erp/shared` `forecast/*`; web `forecast` (recipe, settings, discontinue, sales-analytics).
+
+### S9 — Prodev (migrate)
+
+- [ ] `ProdevProjectionMember` (`fg_id`, `reference_fg_id`), `ProdevForecast`, `ProdevSalesCopy`,
+  `ProdevRecommendationCorrection` → `item_id`.
+- [ ] `prodev/internal` (`prodev.role.utils.ts`), `prodev/options`, `prodev/projection`, `prodev/forecast`,
+  `prodev/recommendation`, `prodev/sign-off`.
+- [ ] `@erp/shared` `prodev/*`; web `prodev`.
+
+### S10 — Outlet (migrate)
+
+- [ ] `outlet/safety-stock`, `outlet/stock`, `outlet/upload` (matches `product_code` to the FG code), `outlet/view`;
+  `@erp/shared` `outlet/*`; web `outlet`.
+
+### S11 — Integration API (migrate, same wire shape)
+
+- [ ] `integration/catalog`, `forecast-group`, `outlet-stock`, `stock-document`; S0.1 baseline stays green (BR18).
+- [ ] `lib/integration-openapi.ts`, `docs/integration/openapi.v1.json`, `apps/api/scripts/integration-openapi.ts`,
+  web `integration-client/integration-docs.openapi.ts`, Postman collection (`apps/api/scripts/sync-postman.ts`).
+
+### S12 — Contract and release
+
+- [ ] Drop every old `fg_id` / `rm_id` / `raw_material_id` / `anchor_rm_id` / `reference_fg_id` key that a slice replaced.
+- [ ] Decide the end shape of `finish_goods` / `raw_materials`: detail tables of `items`, or merged into it.
+- [ ] Sheet sync failure tables, `queues/fg-sheet.queue.ts` payload, `sheet-failure-cleanup`; drain the queues before deploy.
+- [ ] Frozen-table arch test, seeds and `seed-data/*`, scripts (`benchmark/*`, `repair-forecast-percentage-data.ts`).
+- [ ] Module docs with FG/RM terms: `docs/modules/{inventory,forecast,prodev,purchase,qc,warehouse,integration}`,
+  `docs/modules/table-reports.md`, `docs/product-context.md` (item, SKU, type).
+- [ ] Runbook and a rehearsal on a fresh production copy (production database is never reset).
+
+## 7. Dependencies
+
+```
+S0.1 ─► S1 ─► S1b ─┬─► S2 ─► S3b ┐   (S2 ─► S2B; S1 ─► S3a-1 ─► S3a-2; S3a-1 ─► S3b, S3a-1 ─► S8)
+            │      │     └► S4 ──┼─► S5 ─► S12
+            ├► S6 ─┼─────────────┤
+S0.2 ───────┼► S7 ─┼─────────────┤
+S0.3 ───────┼──────┴► S8 ─► S9 ──┤
+            ├► S10 ──────────────┤
+S0.1 ───────┴──────── S11 ───────┘   (S11 also needs S1b)
+```
+
+S1b comes before every issuance reader: S3, S8, S9, S11. After S1b, the slices S6–S11 touch separate
+module folders. Two of them can run at the same time, each in its own worktree and test slot.
+S3b and S4 both need S2. S3b also needs S3a and item stock. S8 reads the item recipe of S3a (module `production`). S5 needs S2, S3b, and S4.
+
+## 8. Open decisions
+
+| ID | Decision | Blocks |
+|---|---|---|
+| D1 | How every writer and the ~200 test fixtures fill `item_id`: a DB trigger on insert, or a service helper | S1 |
+| D2 | `items.id`: reuse the FG id for FG items and the RM id for RM items, or a new id with a legacy map. Reuse keeps the sign-off fingerprints and the polymorphic `entity_id` values valid | S1; S3, S7 |
+| D3 | Stock: one `item_stocks` table, or `item_id` on the two stock tables | S7 |
+| D4 | History of a paired RM in S5: move every row to the FG item, or keep the old rows read-only | S5 |
+| D5 | Production holds `main` until S12 (README Rollout). Alternative: make each slice safe for production and release it | every slice |
+| D6 | Decimal quantity of an FG item with the flag in an RM warehouse (old Q4) | S4, S7 |
+| D7 | Transfer from an RM warehouse to an FG warehouse (old Q6) | S7 |
+| D8 | Usage of an FG item with the flag in RM Recommendation. Option A: its own FG issuance. Option B: the FG forecast | S3 |
+| D9 | Issuance: two tables with `item_id`, or one `item_issuances` table (`qty` Int vs Decimal) | S1b, S5 |
+| D10 | Permission key for FG purchase data (MOQ, price, suppliers, flag) | S2 |
+| D11 | Polymorphic `entity_id` in the stock ledger, condition documents, and opname lines: rewrite or keep | S7 |
+| D12 | Active sign-offs when an id changes: keep valid (D2 reuse) or end them in the migration | S3, S8, S9 |
+| D13 | Warehouse type that receives an FG item from a PO | S4 |
+| D14 | `count_fg_stock_in_rm_planning` (F1–F3): merge into the flag, keep, or drop | S2, S5 |

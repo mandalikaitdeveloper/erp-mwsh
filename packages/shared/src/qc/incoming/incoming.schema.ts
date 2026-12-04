@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zDate, zQueryNumber, withListWindow, zListTake } from "../../lib/boundary.js";
+import { zPaginated } from "../../lib/paginated.js";
 import { hasMaxDecimals } from "../../lib/decimal.js";
 import {
   PurchaseOrderCategory,
@@ -372,13 +373,7 @@ export type QueryQCIncomingDTO = z.infer<typeof QueryQCIncomingSchema>;
 
 // ─── Response: Paginated list wrapper (shared BE↔FE contract) ────────────────
 // The list endpoint returns PaginatedResponse<ResponseQCIncomingDTO, QueryQCIncomingDTO>.
-export const ResponseQCIncomingListSchema = z.object({
-  items: z.array(ResponseQCIncomingSchema),
-  total: z.number().int().nonnegative(),
-  page: z.number().int().positive(),
-  take: z.number().int().positive(),
-  query: QueryQCIncomingSchema,
-});
+export const ResponseQCIncomingListSchema = zPaginated(ResponseQCIncomingSchema, QueryQCIncomingSchema);
 export type ResponseQCIncomingListDTO = z.infer<typeof ResponseQCIncomingListSchema>;
 
 export const ParamQCIncomingSchema = z.object({

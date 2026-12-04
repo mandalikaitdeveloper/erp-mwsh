@@ -5,6 +5,8 @@ import { z } from "zod";
 export const STATUS = ["PENDING", "ACTIVE", "SUSPENDED"] as const;
 export const FG_STATUS = ["PENDING", "ACTIVE", "FAVOURITE", "DISCONTINUE", "NEW_LAUNCHING"] as const;
 export const ROLE = ["STAFF", "SUPER_ADMIN", "OWNER", "DEVELOPER"] as const;
+export const ITEM_TYPE = ["FG", "RM"] as const;
+export const ITEM_STATUS = ["ACTIVE", "NEW_LAUNCHING", "DISCONTINUE"] as const;
 export const GENDER = ["WOMEN", "MEN", "UNISEX"] as const;
 export const ISSUANCE_TYPE = ["OFFLINE", "ONLINE", "SPIN_WHEEL", "GARANSI_OUT", "B2B", "LAIN_LAIN", "BAGI_VIAL"] as const;
 export const SupplierSource = ["LOCAL", "IMPORT"] as const;
@@ -114,6 +116,8 @@ export const StockTransferStatus = [
   "COMPLETED",
   "CANCELLED",
 ] as const;
+// Marks a stock transfer document: LEGACY = made before S7c1 on fg_stocks or rm_stocks, ITEM = item stock (transfer data.md → S7c1).
+export const STOCK_DOMAIN = ["LEGACY", "ITEM"] as const;
 export const StockTransferReceiptStatus = ["PENDING_APPROVAL", "ACCEPTED", "REJECTED"] as const;
 export const StockTransferResolutionKind = ["RETURN", "LOSS"] as const;
 export const StockTransferResolutionStatus = ["PENDING", "DONE", "REJECTED", "CANCELLED"] as const;
@@ -148,6 +152,10 @@ export const QCAuditEventType = [
   "HANDOVER_RM_APPROVED", "HANDOVER_REJECTED", "HANDOVER_CANCELLED", "HANDOVER_RECEIVED", "HANDOVER_REVERSED",
   "ATTACHMENT_ADDED", "ATTACHMENT_DELETED",
 ] as const;
+// RM Work Order and RM planning. Each array matches the Prisma enum with the same name (enum parity).
+export const RMWorkOrderStatus = ["DRAFT", "APPROVED"] as const;
+export const RmPlanningGroup = ["FFO", "FP_IMPORT", "FP_LOCAL", "TESTER"] as const;
+export const RMWorkOrderChangeType = ["CREATED", "QUANTITY_UPDATED", "APPROVED", "RESET", "CORRECTION_UPDATED", "CORRECTION_CLEARED", "PO_ALLOCATED"] as const;
 
 // z.enum wrappers + DTOs
 export const StatusEnumSchema = z.enum(STATUS);
@@ -209,6 +217,7 @@ export const RMStockConditionEnumSchema = z.enum(RMStockCondition, { error: "Kon
 export const FGStockConditionEnumSchema = z.enum(FGStockCondition, { error: "Kondisi FG harus GOOD atau REJECT" });
 export const WarehouseStockRoleEnumSchema = z.enum(WarehouseStockRole, { error: "Peran gudang tidak valid" });
 export const StockTransferStatusEnumSchema = z.enum(StockTransferStatus, { error: "Status transfer stok tidak valid" });
+export const StockDomainEnumSchema = z.enum(STOCK_DOMAIN, { error: "Domain stok tidak valid" });
 export const StockTransferReceiptStatusEnumSchema = z.enum(StockTransferReceiptStatus, { error: "Status pemeriksaan penerimaan tidak valid" });
 export const StockTransferResolutionKindEnumSchema = z.enum(StockTransferResolutionKind, { error: "Jenis penyelesaian selisih harus RETURN atau LOSS" });
 export const StockTransferResolutionStatusEnumSchema = z.enum(StockTransferResolutionStatus, { error: "Status penyelesaian selisih tidak valid" });
@@ -230,6 +239,9 @@ export const QCApprovalDecisionEnumSchema = z.enum(QCApprovalDecision);
 export const QCAttachmentOwnerTypeEnumSchema = z.enum(QCAttachmentOwnerType, { error: "Pemilik lampiran harus INCOMING, ISSUE, atau HANDOVER" });
 export const QCAttachmentDocumentTypeEnumSchema = z.enum(QCAttachmentDocumentType, { error: "Jenis dokumen harus SURAT_JALAN, PACKING_LIST, atau OTHER" });
 export const QCAuditEventTypeEnumSchema = z.enum(QCAuditEventType);
+export const RMWorkOrderStatusEnumSchema = z.enum(RMWorkOrderStatus);
+export const RmPlanningGroupEnumSchema = z.enum(RmPlanningGroup);
+export const RMWorkOrderChangeTypeEnumSchema = z.enum(RMWorkOrderChangeType);
 
 export type StatusEnumDTO = z.infer<typeof StatusEnumSchema>;
 export type FGStatusEnumDTO = z.infer<typeof FGStatusEnumSchema>;
@@ -282,6 +294,7 @@ export type RMStockConditionDTO = z.infer<typeof RMStockConditionEnumSchema>;
 export type FGStockConditionDTO = z.infer<typeof FGStockConditionEnumSchema>;
 export type WarehouseStockRoleDTO = z.infer<typeof WarehouseStockRoleEnumSchema>;
 export type StockTransferStatusDTO = z.infer<typeof StockTransferStatusEnumSchema>;
+export type StockDomainDTO = z.infer<typeof StockDomainEnumSchema>;
 export type StockTransferReceiptStatusDTO = z.infer<typeof StockTransferReceiptStatusEnumSchema>;
 export type StockTransferResolutionKindDTO = z.infer<typeof StockTransferResolutionKindEnumSchema>;
 export type StockTransferResolutionStatusDTO = z.infer<typeof StockTransferResolutionStatusEnumSchema>;

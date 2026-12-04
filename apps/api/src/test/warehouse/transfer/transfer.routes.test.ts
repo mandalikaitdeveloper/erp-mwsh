@@ -7,7 +7,8 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { forbidActAs } from "../../../middleware/act-as.js";
 import { ResponseStockTransferListSchema, ResponseStockTransferPrintDataSchema, ResponseStockTransferSchema, ResponseStockTransferWarehouseOptionSchema } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
-import { cleanupTransferFixtures, seedRmStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
+import { transfers } from "../../fixtures/transfer-api.js";
+import { actorOf, cleanupTransferFixtures, itemBalance, newLegacyTransfer, seedItemStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 
 const BASE = "/api/app/warehouse/transfer";
@@ -22,8 +23,12 @@ let fx: TransferFixture;
 const tokenWith = (perms: string[]) => encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: [...new Set([...perms, P.read])], is_system: false, email: "staff@test.local" });
 
 beforeAll(async () => { system = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: ALL_KEYS, is_system: true, email: "superadmin@test.local" }); });
-beforeEach(async () => { await cleanupTransferFixtures(); await resetTransferPolicy(); await ensureSystemWarehouse(); fx = await seedTransferFixture(); await seedRmStock(fx.rm.id, fx.source.id, 100); });
+beforeEach(async () => { await cleanupTransferFixtures(); await resetTransferPolicy(); await ensureSystemWarehouse(); fx = await seedTransferFixture(); });
 afterEach(async () => { await cleanupTransferFixtures(); await resetTransferPolicy(); });
+
+// The drafts of the suites below are ITEM documents (BR49): they reserve GOOD stock of the item master at the source.
+// The reduction suite seeds its own stock, so this seed is a helper, not a global hook.
+const seedDraftStock = () => seedItemStock(fx.itemRm, "RM", fx.source.id, 100);
 
 const key = () => crypto.randomUUID();
 const call = (method: string, path: string, token: string | null, body?: unknown) =>
@@ -48,7 +53,7 @@ type Body = { success: boolean; data: Record<string, unknown> & { slug: string; 
 const json = async (res: Response) => (await res.json()) as Body;
 const draftBody = (over: Record<string, unknown> = {}) => ({
     entity_type: "RM", source_warehouse_slug: fx.source.slug, destination_warehouse_slug: fx.destination.slug,
-    items: [{ item_slug: fx.rm.slug, stock_condition: "GOOD", qty: 40 }], idempotency_key: key(), ...over,
+    items: [{ item_id: fx.itemRm.id, qty: 40 }], idempotency_key: key(), ...over,
 });
 
 // One row per endpoint of api.md: [method, path, the one key that opens it, body]. Ids are well-formed, so the
@@ -57,7 +62,7 @@ const UUID = "00000000-0000-4000-8000-000000000000";
 const ENDPOINTS: Array<[string, string, string | null, unknown]> = [
     ["GET", "/", P.transferRead, undefined],
     ["GET", "/warehouse-options", null, undefined],
-    ["GET", "/item-options?source_warehouse=a&entity_type=RM", P.transferWrite, undefined],
+    ["GET", "/item-options?source_warehouse_slug=a&entity_type=RM", P.transferWrite, undefined],
     ["GET", "/settings/approval-policy", PERMISSIONS.system.settingsManage, undefined],
     // An empty body stops at the 422 of the schema: the permission test never writes a policy or an activity row (B5-F1).
     ["PUT", "/settings/approval-policy", PERMISSIONS.system.settingsManage, {}],
@@ -70,6 +75,7 @@ const ENDPOINTS: Array<[string, string, string | null, unknown]> = [
     ["POST", "/trf-x/approve", P.transferApproveSend, {}],
     ["POST", "/trf-x/reject", P.transferApproveSend, {}],
     ["POST", "/trf-x/cancel", P.transferWrite, {}],
+    ["POST", "/trf-x/reservation-reductions", P.transferWrite, {}],
     ["POST", "/trf-x/prepare", P.transferPrepare, {}],
     ["POST", "/trf-x/send", P.transferSend, {}],
     ["POST", "/trf-x/receipts", P.transferReceive, {}],
@@ -83,6 +89,7 @@ const ENDPOINTS: Array<[string, string, string | null, unknown]> = [
 ];
 
 describe("authentication and permission on every endpoint (A01, T02, S01)", () => {
+    beforeEach(seedDraftStock);
     test.each(ENDPOINTS)("%s %s answers 401 without a token", async (method, path, _key, body) => {
         expect((await call(method, path, null, body)).status).toBe(401);
     });
@@ -115,6 +122,7 @@ describe("authentication and permission on every endpoint (A01, T02, S01)", () =
 });
 
 describe("draft routes (AC1–AC5, AC26, AB7)", () => {
+    beforeEach(seedDraftStock);
     test("POST / creates → 201 with the shared response schema; a replay answers 200 with replayed true and no second log row", async () => {
         const token = await tokenWith([P.transferWrite]);
         const body = draftBody();
@@ -133,7 +141,7 @@ describe("draft routes (AC1–AC5, AC26, AB7)", () => {
     });
 
     test("AC5: condition HOLD answers 422 VALIDATION_ERROR and stores nothing", async () => {
-        const res = await call("POST", "/", system, draftBody({ items: [{ item_slug: fx.rm.slug, stock_condition: "HOLD", qty: 1 }] }));
+        const res = await call("POST", "/", system, draftBody({ items: [{ item_id: fx.itemRm.id, stock_condition: "HOLD", qty: 1 }] }));
         expect(res.status).toBe(422);
         expect((await json(res)).code).toBe("VALIDATION_ERROR");
         expect(await prisma.stockTransfer.count({ where: { source_warehouse_id: fx.source.id } })).toBe(0);
@@ -152,7 +160,7 @@ describe("draft routes (AC1–AC5, AC26, AB7)", () => {
     });
 
     test("a duplicate line, a missing idempotency key, and an empty items list answer 422", async () => {
-        const line = { item_slug: fx.rm.slug, stock_condition: "GOOD", qty: 1 };
+        const line = { item_id: fx.itemRm.id, qty: 1 };
         expect((await call("POST", "/", system, draftBody({ items: [line, line] }))).status).toBe(422);
         expect((await call("POST", "/", system, draftBody({ idempotency_key: "bukan-uuid" }))).status).toBe(422);
         expect((await call("POST", "/", system, draftBody({ items: [] }))).status).toBe(422);
@@ -160,7 +168,7 @@ describe("draft routes (AC1–AC5, AC26, AB7)", () => {
 
     test("PUT /:slug, submit, and cancel work through the routes; an unknown slug is 404", async () => {
         const created = await json(await call("POST", "/", system, draftBody()));
-        const edited = await json(await call("PUT", `/${created.data.slug}`, system, { expected_version: created.data.version, notes: "Baru", idempotency_key: key() }));
+        const edited = await json(await call("PUT", `/${created.data.slug}`, system, { ...draftBody(), expected_version: created.data.version, notes: "Baru" }));
         expect(edited.data).toMatchObject({ notes: "Baru", version: 2 });
         const submitted = await json(await callV("POST", `/${created.data.slug}/submit`, system, { expected_version: 2, idempotency_key: key() }));
         expect(submitted.data.status).toBe("PACKING_LIST");
@@ -174,13 +182,14 @@ describe("draft routes (AC1–AC5, AC26, AB7)", () => {
     test("every write route logs one activity row with the actor email", async () => {
         const before = await prisma.loggingActivity.count({ where: { email: "superadmin@test.local" } });
         const created = await json(await call("POST", "/", system, draftBody()));
-        await call("PUT", `/${created.data.slug}`, system, { expected_version: 1, notes: "n", idempotency_key: key() });
+        await call("PUT", `/${created.data.slug}`, system, { ...draftBody(), expected_version: 1, notes: "n" });
         await callV("POST", `/${created.data.slug}/submit`, system, { idempotency_key: key() });
         expect(await prisma.loggingActivity.count({ where: { email: "superadmin@test.local" } })).toBe(before + 3);
     });
 });
 
 describe("reads (AC35, D10)", () => {
+    beforeEach(seedDraftStock);
     test("GET / answers the list schema with the group counts; take above 500 and an unknown status group answer 422", async () => {
         await call("POST", "/", system, draftBody());
         const res = await call("GET", `?source_warehouse=${fx.source.slug}`, await tokenWith([P.transferRead]));
@@ -211,10 +220,26 @@ describe("reads (AC35, D10)", () => {
         expect(options.status).toBe(200);
         expect(Array.isArray((await json(options)).data)).toBe(true);
         expect((await call("GET", "/tidak-ada", system)).status).toBe(404);
-        const items = await call("GET", `/item-options?source_warehouse=${fx.source.slug}&entity_type=RM`, system);
-        const itemBody = (await items.json()) as { data: Array<{ slug: string; good_qty: number }> };
-        expect(itemBody.data).toEqual([expect.objectContaining({ slug: fx.rm.slug, good_qty: 100 })]);
+        const items = await call("GET", `/item-options?source_warehouse_slug=${fx.source.slug}&entity_type=RM`, system);
+        const itemBody = (await items.json()) as { data: Array<{ sku: string; good_qty: number }> };
+        expect(itemBody.data).toEqual([expect.objectContaining({ sku: fx.itemRm.sku, good_qty: 100 })]);
         expect((await call("GET", "/item-options?entity_type=RM", system)).status).toBe(422);
+    });
+
+    test("AC100: the list and the detail show a LEGACY document and its lines unchanged (BR49, A30)", async () => {
+        const legacy = await newLegacyTransfer({ entity_type: "RM", source: fx.source, destination: fx.destination, lines: [{ item_id: fx.rm.id, qty: 7 }], actor: actorOf("bbbbbbbb-0000-0000-0000-0000000100c1", "ac100-maker@test.local") });
+        const token = await tokenWith([P.transferRead]);
+
+        const detail = await call("GET", `/${legacy.slug}`, token);
+        expect(detail.status).toBe(200);
+        const shown = await json(detail);
+        expect(ResponseStockTransferSchema.safeParse(shown.data).success).toBe(true);
+        expect(shown.data).toMatchObject({ stock_domain: "LEGACY", entity_type: "RM", status: "DRAFT", version: 1 });
+        expect(shown.data.items).toEqual([expect.objectContaining({ requested_qty: 7, reserved_qty: 0, stock_condition: "GOOD" })]);
+
+        const listed = await json(await call("GET", `?source_warehouse=${fx.source.slug}`, token));
+        expect((listed.data as unknown as { items: Array<{ slug: string }> }).items.map((row) => row.slug)).toContain(legacy.slug);
+        expect(await prisma.stockTransferItem.count({ where: { transfer_id: legacy.id, stock_domain: "LEGACY", rm_id: fx.rm.id } })).toBe(1);
     });
 
     test("the transfer route does not hide the Warehouse /:slug route", async () => {
@@ -224,6 +249,7 @@ describe("reads (AC35, D10)", () => {
 });
 
 describe("a full flow through the routes (AC8, AC13, AC17, AC22, AC31)", () => {
+    beforeEach(seedDraftStock);
     test("draft → send → receipt → loss with one key per call and the actor rules at the routes", async () => {
         const maker = await tokenWith([P.transferRead, P.transferWrite, P.transferPrepare, P.transferSend, P.transferReceive]);
         const created = await json(await call("POST", "/", maker, draftBody()));
@@ -245,7 +271,7 @@ describe("a full flow through the routes (AC8, AC13, AC17, AC22, AC31)", () => {
         const again = await call("POST", `/${slug}/send`, maker, sendBody);
         expect(again.status).toBe(200);
         expect((await json(again)).data.replayed).toBe(true);
-        expect(Number((await prisma.rMStock.findFirstOrThrow({ where: { rm_id: fx.rm.id, location_id: fx.source.id } })).qty)).toBe(65);
+        expect((await itemBalance(fx.itemRm.id, fx.source.id)).qty).toBe(65);
 
         const receipt = await callV("POST", `/${slug}/receipts`, maker, { items: [{ line_id: line, qty: 35 }], expected_version: sent.data.version, idempotency_key: key() });
         expect(receipt.status).toBe(201);
@@ -290,8 +316,8 @@ describe("every write route refuses an act-as session (F1)", () => {
     const registered = () => new Set(app.routes.filter((route) => route.handler === forbidActAs).map((route) => `${route.method} ${route.path}`));
     const template = (path: string) => `${BASE}${path === "/" ? "" : path}`.replace("/trf-x", "/:slug").replace(`/receipts/${UUID}`, "/receipts/:receipt").replace(`/resolutions/${UUID}`, "/resolutions/:id");
 
-    test("the route list covers the 17 write routes of api.md", () => {
-        expect(WRITES).toHaveLength(17);
+    test("the route list covers the 18 write routes of api.md", () => {
+        expect(WRITES).toHaveLength(18);
     });
 
     test.each(WRITES)("%s %s carries forbidActAs after the permission check", (method, path) => {
@@ -302,6 +328,7 @@ describe("every write route refuses an act-as session (F1)", () => {
 // B1-F1, B2-F1, B2-F2: each route validates its own shape. A write on an existing transfer needs expected_version (D12);
 // a plain action refuses a reason; a reason action needs one; the create needs its fields (api.md).
 describe("per-route request schemas (B2-F1, B2-F2, H02)", () => {
+    beforeEach(seedDraftStock);
     const KEY = UUID;
     const PLAIN = ["submit", "approve", "send", `receipts/${UUID}/approve`, `resolutions/${UUID}/confirm`, `resolutions/${UUID}/approve`, `resolutions/${UUID}/cancel`] as const;
     const WITH_REASON = ["cancel", "reject", `receipts/${UUID}/reject`, `resolutions/${UUID}/reject`] as const;
@@ -370,6 +397,7 @@ describe("per-route request schemas (B2-F1, B2-F2, H02)", () => {
 // B5-F2: prepare, reject, receipt reject, return confirm, loss reject, and outcome cancel reach their handler through the
 // route: 200 with the DTO, one activity row per write, and none on a replay (S02, T02).
 describe("the remaining write routes reach their handler and log once (B5-F2)", () => {
+    beforeEach(seedDraftStock);
     const STAFF = "staff@test.local";
     const BOSS = "superadmin@test.local";
     const logCount = (email: string) => prisma.loggingActivity.count({ where: { email } });
@@ -453,6 +481,7 @@ describe("the remaining write routes reach their handler and log once (B5-F2)", 
 
 // Supply route check and the options by purpose (transfer BR34, BR35; AC52, AC54, AC55).
 describe("supply route and warehouse options by purpose", () => {
+    beforeEach(seedDraftStock);
     const optionRows = async (res: Response) => ((await res.json()) as { data: Array<{ slug: string; name: string; type: string[] }> }).data;
 
     test("AC52: a create from a source to a Warehouse it does not supply answers 400 STOCK_TRANSFER_ROUTE_INVALID", async () => {
@@ -486,5 +515,163 @@ describe("supply route and warehouse options by purpose", () => {
         for (const query of ["?purpose=destination", `?purpose=source&source_warehouse=${fx.source.slug}`, `?source_warehouse=${fx.source.slug}`, "?purpose=other"]) {
             expect((await call("GET", `/warehouse-options${query}`, system)).status).toBe(422);
         }
+    });
+});
+
+// S7c1 reservation reduction (BR54, AC108, AC109; api.md → POST /:slug/reservation-reductions). It uses the cancel key
+// `warehouse:transfer:write` and the source Warehouse scope. A prepare-only key is 403.
+describe("POST /:slug/reservation-reductions (BR54, AC108, AC109, S01, S02, S05, S11)", () => {
+    const maker = actorOf("bbbbbbbb-0000-0000-0000-0000000011b1", "t11-route-maker@test.local");
+    const PATH = (slug: string) => `/${slug}/reservation-reductions`;
+    const reductionBody = (t: { items: Array<{ id: string }>; version: number }, target: number, over: Record<string, unknown> = {}) =>
+        ({ lines: [{ line_id: t.items[0]?.id, reserved_qty: target }], reason: "Barang rusak", expected_version: t.version, idempotency_key: key(), ...over });
+    /** A PREPARED ITEM document: Dipesan 8, prepared 5, source stock 10. */
+    async function prepared() {
+        await seedItemStock(fx.itemRm, "RM", fx.source.id, 10);
+        const created = await transfers.create({
+            entity_type: "RM", source_warehouse_slug: fx.source.slug, destination_warehouse_slug: fx.destination.slug,
+            items: [{ item_id: fx.itemRm.id, qty: 8 }], idempotency_key: key(),
+        }, maker);
+        const packing = await transfers.submit(created.slug, { idempotency_key: key() }, maker);
+        const done = await transfers.prepare(packing.slug, { items: [{ line_id: packing.items![0]!.id, prepared_qty: 5 }], idempotency_key: key() }, maker);
+        return { slug: done.slug, version: done.version, items: done.items!.map((line) => ({ id: line.id })) };
+    }
+    const logsOf = (document: string) => prisma.loggingActivity.findMany({ where: { email: "staff@test.local", activity: "UPDATE", description: { contains: document } } });
+
+    test("401 without a token", async () => {
+        const t = await prepared();
+        expect((await call("POST", PATH(t.slug), null, reductionBody(t, 6))).status).toBe(401);
+    });
+
+    test("403 for a token with only the prepare key, and the reservation stays", async () => {
+        const t = await prepared();
+        const res = await call("POST", PATH(t.slug), await tokenWith([P.transferPrepare]), reductionBody(t, 6));
+        expect(res.status).toBe(403);
+        expect(await itemBalance(fx.itemRm.id, fx.source.id)).toEqual({ qty: 10, reserved: 8 });
+    });
+
+    test("403 STOCK_TRANSFER_SCOPE_FORBIDDEN when the source Warehouse is outside the scope, and the reservation stays (S05)", async () => {
+        const t = await prepared();
+        // `tokenWith` adds the all-Warehouse read key, so this token is built by hand: it reads the destination only.
+        const outside = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: [P.transferWrite, `warehouse:read:${fx.destination.slug}`], is_system: false, email: "staff@test.local" });
+        const res = await call("POST", PATH(t.slug), outside, reductionBody(t, 6));
+        expect(res.status).toBe(403);
+        expect((await json(res)).code).toBe("STOCK_TRANSFER_SCOPE_FORBIDDEN");
+        expect(await itemBalance(fx.itemRm.id, fx.source.id)).toEqual({ qty: 10, reserved: 8 });
+    });
+
+    test("AC108: 200 with the shared response schema; Dipesan 6, requested 8, prepared 5; one activity row with the actor, reason, and values", async () => {
+        const t = await prepared();
+        const res = await call("POST", PATH(t.slug), await tokenWith([P.transferWrite]), reductionBody(t, 6, { reason: "Barang rusak" }));
+
+        expect(res.status).toBe(200);
+        const body = await json(res);
+        expect(ResponseStockTransferSchema.safeParse(body.data).success).toBe(true);
+        expect(body.data).toMatchObject({ status: "PREPARED", version: t.version + 1 });
+        expect(body.data.items[0]).toMatchObject({ requested_qty: 8, reserved_qty: 6, prepared_qty: 5 });
+        expect(await itemBalance(fx.itemRm.id, fx.source.id)).toEqual({ qty: 10, reserved: 6 });
+        const logs = await logsOf(String(body.data.document_number));
+        expect(logs).toHaveLength(1);
+        expect(logs[0]?.description).toContain("Reservasi transfer stok dikurangi");
+        expect(logs[0]?.description).toContain("Barang rusak");
+        expect(logs[0]?.description).toMatch(/8\s*(→|->)\s*6/);
+    });
+
+    test("T14 F1 (S26, L139): control characters of the reason never reach the activity text; the event keeps the reason as sent", async () => {
+        const t = await prepared();
+        const res = await call("POST", PATH(t.slug), await tokenWith([P.transferWrite]), reductionBody(t, 6, { reason: "Rusak\nFORGED LINE\tx" }));
+
+        expect(res.status).toBe(200);
+        const body = await json(res);
+        const logs = await logsOf(String(body.data.document_number));
+        expect(logs).toHaveLength(1);
+        expect(logs[0]?.description).not.toMatch(/[\u0000-\u001f\u007f]/u);
+        expect(logs[0]?.description).toContain("Alasan: RusakFORGED LINEx");
+    });
+
+    test("T14 F3 (S06): a body above 64 KiB answers 413 before the schema runs, on the reduction route and on create; a normal body passes", async () => {
+        const t = await prepared();
+        const token = await tokenWith([P.transferWrite]);
+        const huge = "x".repeat(70 * 1024);
+
+        const reduction = await call("POST", PATH(t.slug), token, reductionBody(t, 6, { reason: huge }));
+        expect(reduction.status).toBe(413);
+        expect(await itemBalance(fx.itemRm.id, fx.source.id)).toEqual({ qty: 10, reserved: 8 });
+
+        const create = await call("POST", "/", token, { entity_type: "RM", source_warehouse_slug: fx.source.slug, destination_warehouse_slug: fx.destination.slug, items: [], notes: huge, idempotency_key: key() });
+        expect(create.status).toBe(413);
+
+        expect((await call("POST", PATH(t.slug), token, reductionBody(t, 6))).status).toBe(200);
+    });
+
+    test("a replay answers 200 with replayed true, lowers nothing twice, and writes no second activity row; another payload answers 409", async () => {
+        const t = await prepared();
+        const token = await tokenWith([P.transferWrite]);
+        const body = reductionBody(t, 6);
+        const first = await json(await call("POST", PATH(t.slug), token, body));
+
+        const again = await call("POST", PATH(t.slug), token, body);
+        expect(again.status).toBe(200);
+        expect((await json(again)).data).toMatchObject({ replayed: true, version: t.version + 1 });
+        expect(await itemBalance(fx.itemRm.id, fx.source.id)).toEqual({ qty: 10, reserved: 6 });
+        expect(await logsOf(String(first.data.document_number))).toHaveLength(1);
+
+        const other = await call("POST", PATH(t.slug), token, { ...body, lines: [{ line_id: t.items[0]?.id, reserved_qty: 5 }] });
+        expect(other.status).toBe(409);
+        expect((await json(other)).code).toBe("IDEMPOTENCY_CONFLICT");
+    });
+
+    test("422 STOCK_TRANSFER_RESERVATION_BELOW_PREPARED for a target below the prepared quantity, with no log row", async () => {
+        const t = await prepared();
+        const res = await call("POST", PATH(t.slug), await tokenWith([P.transferWrite]), reductionBody(t, 4));
+        expect(res.status).toBe(422);
+        expect((await json(res)).code).toBe("STOCK_TRANSFER_RESERVATION_BELOW_PREPARED");
+        expect(await itemBalance(fx.itemRm.id, fx.source.id)).toEqual({ qty: 10, reserved: 8 });
+        // The document number is the upper-case slug; log rows of other tests stay, so the count is per document.
+        expect(await logsOf(t.slug.toUpperCase())).toHaveLength(0);
+    });
+
+    test("422 for a missing or blank reason, a duplicate line, an empty list, a missing key, and an unknown field", async () => {
+        const t = await prepared();
+        const token = await tokenWith([P.transferWrite]);
+        const line = t.items[0]?.id;
+        const bodies = [
+            reductionBody(t, 6, { reason: undefined }), reductionBody(t, 6, { reason: "   " }),
+            reductionBody(t, 6, { lines: [{ line_id: line, reserved_qty: 6 }, { line_id: line, reserved_qty: 5 }] }),
+            reductionBody(t, 6, { lines: [] }), reductionBody(t, 6, { idempotency_key: "bukan-uuid" }),
+            reductionBody(t, 6, { expected_version: undefined }), reductionBody(t, 6, { status: "CANCELLED" }),
+        ];
+        for (const body of bodies) expect((await call("POST", PATH(t.slug), token, body)).status).toBe(422);
+        expect(await itemBalance(fx.itemRm.id, fx.source.id)).toEqual({ qty: 10, reserved: 8 });
+    });
+
+    test("409 STALE_VERSION for an old version, and 404 for an unknown document", async () => {
+        const t = await prepared();
+        const token = await tokenWith([P.transferWrite]);
+        const stale = await call("POST", PATH(t.slug), token, reductionBody(t, 6, { expected_version: t.version + 4 }));
+        expect(stale.status).toBe(409);
+        expect((await json(stale)).code).toBe("STALE_VERSION");
+        expect((await call("POST", PATH("trf-tidak-ada"), token, reductionBody(t, 6))).status).toBe(404);
+    });
+
+    test("409 STOCK_TRANSFER_DOMAIN_INVALID for a LEGACY document", async () => {
+        const legacy = await newLegacyTransfer({ entity_type: "RM", source: fx.source, destination: fx.destination, lines: [{ item_id: fx.rm.id, qty: 5 }], actor: maker });
+        const line = await prisma.stockTransferItem.findFirstOrThrow({ where: { transfer_id: legacy.id } });
+        const version = (await prisma.stockTransfer.findUniqueOrThrow({ where: { slug: legacy.slug } })).version;
+        const res = await call("POST", PATH(legacy.slug), await tokenWith([P.transferWrite]), { lines: [{ line_id: line.id, reserved_qty: 0 }], reason: "Uji", expected_version: version, idempotency_key: key() });
+        expect(res.status).toBe(409);
+        expect((await json(res)).code).toBe("STOCK_TRANSFER_DOMAIN_INVALID");
+    });
+
+    test("a line id of another document answers 400 and lowers nothing there (IDOR on line_id)", async () => {
+        const t = await prepared();
+        await seedItemStock(fx.itemRm2, "RM", fx.source.id, 10);
+        const other = await transfers.create({
+            entity_type: "RM", source_warehouse_slug: fx.source.slug, destination_warehouse_slug: fx.destination.slug,
+            items: [{ item_id: fx.itemRm2.id, qty: 6 }], idempotency_key: key(),
+        }, maker);
+        const res = await call("POST", PATH(t.slug), await tokenWith([P.transferWrite]), reductionBody(t, 1, { lines: [{ line_id: other.items![0]!.id, reserved_qty: 1 }] }));
+        expect(res.status).toBe(400);
+        expect(await itemBalance(fx.itemRm2.id, fx.source.id)).toEqual({ qty: 10, reserved: 6 });
     });
 });

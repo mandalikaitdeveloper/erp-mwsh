@@ -6,9 +6,12 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/table/data";
+import { ReportButtons } from "@/components/ui/table/report-buttons";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { currentUserAtom } from "@/features/auth/auth.store";
+import { usePermissions } from "@/features/auth/use.permissions";
 import { useTableReportSelection } from "@/hooks/use-table-report-selection";
+import { PERMISSIONS } from "@/shared/permissions";
 import { SALES_ANALYTICS_COPY, SALES_ANALYTICS_TAB_LABELS } from "../sales-analytics.labels";
 import { useSalesAnalytics, useSalesAnalyticsChannels, useSalesAnalyticsSummary } from "../use.sales-analytics";
 import { toPreparedBy, useActionSalesAnalyticsReport, type SalesAnalyticsReportOptions } from "../use.sales-analytics-report";
@@ -16,7 +19,6 @@ import { useSalesAnalyticsTableState } from "../use.sales-analytics-table-state"
 import { salesAnalyticsColumns } from "./columns";
 import { SalesAnalyticsEmpty } from "./empty-states";
 import { FilterRow } from "./filter-row";
-import { FilteredReportActions, SelectedReportAction } from "./report-actions";
 import { SalesAnalyticsToolbar } from "./toolbar";
 import { TotalCards } from "./total-cards";
 
@@ -45,7 +47,7 @@ export function SalesAnalyticsPage() {
     const rows = list.data?.items ?? [];
     const total = list.data?.total;
 
-    // The request is built at click time from the URL state. The filtered scope always sends ALL, also while rows are selected.
+    // The request is built at click time from the URL state. The scope follows the selection (BR4).
     const report = useActionSalesAnalyticsReport();
     const [columnIds, setColumnIds] = useState<string[] | undefined>();
     const reportOptions = (scope: "ALL" | "SELECTED"): SalesAnalyticsReportOptions => ({
@@ -56,17 +58,21 @@ export function SalesAnalyticsPage() {
         preparedBy: toPreparedBy(user),
     });
 
+    // Without forecast:read the "Aksi" menu would open empty, so the selection menu is left out.
+    const canReport = usePermissions().has(PERMISSIONS.forecast.read);
     const renderToolbar = (columnSettings?: ReactNode) => (
         <SalesAnalyticsToolbar
             total={total}
             selectedCount={selection.selectedCount}
             columnSettings={columnSettings}
-            selectedReports={<SelectedReportAction isPending={report.isPending} onExport={() => void report.exportCsv(reportOptions("SELECTED"))} />}
-            allReports={(
-                <FilteredReportActions
+            reports={(
+                <ReportButtons
+                    selectedCount={selection.selectedCount}
                     isPending={report.isPending}
-                    onExport={() => void report.exportCsv(reportOptions("ALL"))}
-                    onPrint={() => void report.printPdf(reportOptions("ALL"))}
+                    canCsv={canReport}
+                    canPrint={canReport}
+                    onCsv={(scope) => void report.exportCsv(reportOptions(scope))}
+                    onPrint={(scope) => void report.printPdf(reportOptions(scope))}
                 />
             )}
             isFetching={list.isFetching || summary.isFetching}

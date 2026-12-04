@@ -10,7 +10,9 @@ Source: `apps/api/src/modules/application/inventory/fg/stock/reject/`.
 
 The shared file exports only the base `RequestRejectFGSchema` (it holds `expected_version`,
 `idempotency_key`, `reason`, and the create fields). The route derives the action body inline,
-so no derived schema is exported (H01, Iron Law):
+so no derived schema is exported (H01, Iron Law). Inline is enough here because `.required()`
+makes the lock field required again. An action body can need a field that the base schema does
+not hold. Then export a `Request<F><Action>Schema` + DTO (`backend-dev-flow/references/rules/api.md` → H01):
 
 ```ts
 // reject.route.ts — routes pick and require fields from the shared base schema

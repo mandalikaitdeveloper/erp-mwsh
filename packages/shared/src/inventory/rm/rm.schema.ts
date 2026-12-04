@@ -1,9 +1,9 @@
 import { createReportRequestSchema, ResponseTableReportSchema } from "../../report/report.schema.js";
 import { z } from "zod";
 import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
-import { UnitPriceSchema } from "../../lib/unit-price.js";
 import { startsWithSpreadsheetFormula } from "../../lib/spreadsheet-formula.js";
 import { SupplierSource, SupplierCurrency } from "../../enums.js";
+import { RequestSupplierLinkSchema, type RequestSupplierLinkDTO } from "../../suppliers/supplier-link.schema.js";
 
 export const DEFAULT_RM_Z_VALUE = 1.65;
 
@@ -13,29 +13,11 @@ const queryBool = z.preprocess((value) => {
   return value;
 }, z.boolean());
 
-export const SupplierRefSchema = z.object({
-  name: z.string().trim().min(1, "Nama supplier wajib diisi").max(100),
-  country: z.string().trim().min(1, "Negara supplier wajib diisi").max(100),
-  source: z.enum(SupplierSource).default("LOCAL"),
-  currency: z.enum(SupplierCurrency).default("IDR"),
-  addresses: z.string().trim().nullable().optional(),
-  phone: z.string().trim().max(20).nullable().optional(),
-});
-export type SupplierRefDTO = z.input<typeof SupplierRefSchema>;
-
-export const RequestSupplierMaterialSchema = z.object({
-  supplier_slug: z.string().trim().min(1).optional(),
-  supplier: SupplierRefSchema.optional(),
-  unit_price: UnitPriceSchema,
-  // Currency of unit_price (BR3). Required: a price is never written without its currency (H06).
-  currency: z.enum(SupplierCurrency),
-  min_buy: z.number().min(0).nullable().optional(),
-  lead_time: z.number().int().positive().nullable().optional(),
-  is_preferred: z.boolean().default(false),
-}).refine((v) => v.supplier_slug != null || v.supplier != null, {
-  message: "Tiap entry butuh `supplier_slug` (existing) atau objek `supplier` (inline-create)",
-});
-export type RequestSupplierMaterialDTO = z.input<typeof RequestSupplierMaterialSchema>;
+// The supplier ref and the supplier row moved to suppliers/supplier-link.schema.ts (item purchase data N2).
+// The RM names stay, with the same schema objects, so no RM caller changes.
+export { SupplierRefSchema, type SupplierRefDTO } from "../../suppliers/supplier-link.schema.js";
+export const RequestSupplierMaterialSchema = RequestSupplierLinkSchema;
+export type RequestSupplierMaterialDTO = RequestSupplierLinkDTO;
 
 // Supplier limits (rm-supplier-limit README BR1–BR5). The web imports them; it keeps no copy.
 export const MAX_RM_SUPPLIERS = 5;

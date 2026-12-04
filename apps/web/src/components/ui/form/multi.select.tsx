@@ -106,7 +106,7 @@ export function MultiSelectForm({
                                     aria-expanded={open}
                                     disabled={isLoading}
                                     className={cn(
-                                        "w-full justify-between items-center min-h-[36px] h-auto px-3 border-border shadow-none font-medium hover:bg-transparent text-sm focus:ring-1 focus:ring-primary/40",
+                                        "relative w-full justify-between items-center min-h-[36px] h-auto px-3 pr-9 border-border shadow-none font-medium hover:bg-transparent text-sm focus:ring-1 focus:ring-primary/40",
                                         error &&
                                             "border-destructive focus-visible:ring-destructive",
                                     )}

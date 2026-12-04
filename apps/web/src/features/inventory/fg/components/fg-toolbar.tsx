@@ -43,7 +43,7 @@ type Props = ComponentProps<typeof FGPrintButton> & Pick<ComponentProps<typeof F
 };
 
 export function FGToolbar({
-    canManageData, onSync, statusAction, othersAction, onCsvReport, onPrintReport,
+    canManageData, onSync, statusAction, othersAction, selectedReports, onCsvReport, onPrintReport,
     exportCsv, printAll, queryParams, isReportPending, onPopupBlocked, onReport, selectedCount, ...toolbar
 }: Props) {
     const isTrashMode = queryParams.trash === true;
@@ -54,8 +54,8 @@ export function FGToolbar({
             entityLabel="Produk"
             selectedCount={isTrashMode ? 0 : selectedCount}
             showTableTools={!isTrashMode}
-            selectedActions={<>{statusAction}{othersAction}</>}
-            allReports={(
+            legacySelectedActions={<>{statusAction}{othersAction}{selectedReports}</>}
+            reports={(
                 <>
                     <Can perm={PERMISSIONS.inventory.fgRead}>
                         <FGExportButton onReport={onCsvReport} isReportPending={isReportPending}

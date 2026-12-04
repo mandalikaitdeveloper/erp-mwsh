@@ -127,10 +127,14 @@ const result = await prisma.$transaction(async (tx) => {
 - Lock rows you decide on (`FOR UPDATE`), or take a transaction-scoped advisory lock first
   (`takeLock(tx, RBAC_GRANT)`). Follow the documented lock order (`references/queries.md` → Row locks).
 - Before you add a lock, grep every writer of the table, workers included, and fit all into one order (L061).
+  Before a design adds a writer of a shared table, list each writer's locks, foreign key locks included (L346).
+- Inside a guard trigger, take an advisory lock on the checked key before the trigger reads other rows (L321).
 - Counters and stock: `{ increment }`/`{ decrement }` with a `where` guard and a `count` check, or
   `postStockEntries` for stock (D08).
 - No S3, Google, HTTP, or BullMQ calls inside the callback.
 - Bulk work: chunks of 500 rows, one transaction per chunk, explicit `{ maxWait, timeout }`.
+- Run a read of several statements over rows that writers change in one REPEATABLE READ read-only transaction (L389).
+  Pass `isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead`; run `SET TRANSACTION READ ONLY` first (`ITEM_STOCK_READ_TX`, `beginItemStockRead`).
 
 ## Done checklist
 

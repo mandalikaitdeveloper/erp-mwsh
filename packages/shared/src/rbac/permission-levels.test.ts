@@ -31,6 +31,14 @@ describe("permission levels", () => {
         expect(permissionLevel("qc:handover:print")).toBe("view");
     });
 
+    test("production:recipe:read is view and production:recipe:write is manage (BR12)", () => {
+        expect((PERMISSION_LEVELS as Record<string, string>)["production:recipe:read"]).toBe("view");
+        expect((PERMISSION_LEVELS as Record<string, string>)["production:recipe:write"]).toBe("manage");
+        expect(permissionLevel("production:recipe:read")).toBe("view");
+        expect(permissionLevel("production:recipe:write")).toBe("manage");
+        expect(defaultPermissionLevel("production:recipe:write")).toBe("manage");
+    });
+
     test("prodev:read is view, prodev:manage is manage by an override, prodev:finish is full", () => {
         expect(permissionLevel("prodev:read")).toBe("view");
         expect(permissionLevel("prodev:manage")).toBe("manage");
@@ -95,5 +103,38 @@ describe("warehouse transfer levels", () => {
             expect(PERMISSION_LEVEL_OVERRIDES[key]?.level).toBe("manage");
             expect(PERMISSION_LEVEL_OVERRIDES[key]?.reason.trim().length).toBeGreaterThan(10);
         }
+    });
+});
+
+// Item stock (docs/modules/warehouse/item-stock/README.md → A3): six keys, levels view, manage, full, full, view, manage.
+describe("warehouse item stock key levels (A3)", () => {
+    const expected = {
+        "warehouse:item-stock:fg:read": "view",
+        "warehouse:item-stock:fg:write": "manage",
+        "warehouse:item-stock:fg:reject": "full",
+        "warehouse:item-stock:fg:reverse-reject": "full",
+        "warehouse:item-stock:rm:read": "view",
+        "warehouse:item-stock:rm:write": "manage",
+    } as const;
+
+    test("each of the six keys has an explicit level that equals the default by the last segment", () => {
+        for (const [key, level] of Object.entries(expected)) {
+            expect(PERMISSION_LEVELS[key as keyof typeof PERMISSION_LEVELS]).toBe(level);
+            expect(permissionLevel(key)).toBe(level);
+            expect(defaultPermissionLevel(key)).toBe(level);
+            expect(PERMISSION_LEVEL_OVERRIDES[key as keyof typeof PERMISSION_LEVEL_OVERRIDES]).toBeUndefined();
+        }
+    });
+
+    test("each item stock level equals the level of its old inventory key", () => {
+        const pairs: Array<[string, string]> = [
+            ["warehouse:item-stock:fg:read", "inventory:fg-stock:read"],
+            ["warehouse:item-stock:fg:write", "inventory:fg-stock:write"],
+            ["warehouse:item-stock:fg:reject", "inventory:fg-stock:reject"],
+            ["warehouse:item-stock:fg:reverse-reject", "inventory:fg-stock:reverse-reject"],
+            ["warehouse:item-stock:rm:read", "inventory:rm-stock:read"],
+            ["warehouse:item-stock:rm:write", "inventory:rm-stock:write"],
+        ];
+        for (const [next, old] of pairs) expect(permissionLevel(next)).toBe(permissionLevel(old));
     });
 });

@@ -20,13 +20,14 @@ export function ColumnSettings<TData>({ table, columnOrder, enableReorder, compa
                 <Button
                     variant="outline"
                     size="sm"
+                    aria-label="Kolom"
                     className={cn(
                         "z-1 rounded bg-card text-muted-foreground transition-all hover:text-primary",
                         compactTrigger && "gap-1 px-2 sm:gap-2 sm:px-3",
                     )}
                 >
                     <Settings2 aria-hidden="true" className={cn("size-4", compactTrigger ? "sm:mr-2" : "mr-2")} />
-                    Kolom
+                    <span data-slot="column-settings-label">Kolom</span>
                     <ChevronDown aria-hidden="true" className={cn("size-3 opacity-50", compactTrigger ? "hidden sm:ml-2 sm:block" : "ml-2")} />
                 </Button>
             </PopoverTrigger>

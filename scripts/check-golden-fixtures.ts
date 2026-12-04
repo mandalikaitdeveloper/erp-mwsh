@@ -5,6 +5,8 @@
 // and sop-gate.yml runs the base copy of this script with --labels-env (Decision 7).
 // Labels are parsed as JSON data and never reach a shell.
 
+import { currentBaseRef } from "./base-branch";
+
 export const GOLDEN_DIR = "apps/api/src/test/golden";
 export const APPROVAL_LABEL = "golden-fixture-approved";
 /** A golden set above this size fails before parsing, so a PR cannot exhaust the CI runner. */
@@ -131,7 +133,7 @@ function option(name: string): string | undefined {
 if (import.meta.main) {
     try {
         const head = option("--head") ?? "HEAD";
-        const base = option("--base") ?? git(["merge-base", "origin/main", head], process.cwd()).trim();
+        const base = option("--base") ?? git(["merge-base", currentBaseRef(process.cwd()), head], process.cwd()).trim();
         const labelsEnv = option("--labels-env");
         const labels = labelsEnv === undefined ? null : parseLabels(process.env[labelsEnv] ?? "[]");
         const sets = collectGoldenSets(base, head);
@@ -144,7 +146,7 @@ if (import.meta.main) {
         console.log(`golden: ok (${base.slice(0, 9)}..${head})`);
     } catch (error) {
         console.error(`golden: ${error instanceof Error ? error.message : String(error)}`);
-        console.error("Pass --base <sha> when origin/main is not available.");
+        console.error("Pass --base <sha> when the PR base (origin/staging or origin/main, flow §2.0.1) is not available.");
         process.exit(1);
     }
 }

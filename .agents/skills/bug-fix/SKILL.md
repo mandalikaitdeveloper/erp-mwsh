@@ -9,8 +9,10 @@ No fix before the cause is known. A guess that makes the symptom go away usually
 
 ## 1. Branch
 
-On `main`: run `start-feature` steps 0–3. They create `bugfix/<short-name>`, or `hotfix/<short-name>`
-from `main` for a production emergency, before the first commit. Inside `feature-execute`, stay on the
+On `main` or `staging`: run `start-feature` steps 0–3. They create `bugfix/<short-name>` from
+`staging`, or `hotfix/<short-name>` from `main` for a production emergency, before the first
+commit. A merged hotfix needs a back-merge PR from `main` into `staging` (flow §2.0.1). An urgent
+change that is not a bug uses the entry of its own job type, not this skill (flow §2.0.2). Inside `feature-execute`, stay on the
 plan's branch and run §2–§6 only. Skip §7–§8: the task's `Verification` and the track gates cover
 the fix, and the ledger row holds the root cause (flow §8). The plan is approved there, so §3
 writes the failing test on the branch.
@@ -98,8 +100,10 @@ hypothesis.
 5. Write the plan mini (`feature-plan` → Plan mini, `feature-plan/templates/plan-mini.md`) on the `bugfix/`
    or `hotfix/` branch. Its `## Design` holds the capture, the failing test, and the root cause.
    T1 is the fix, with the failing test as its `Verification`. Then ask the Plan stop
-   (`feature-plan` → Plan mini): approval, and `Main executor` as a choice. Do not edit the
-   checkout before the answer. Inside `feature-execute`, skip this step: the plan's ledger row
+   (`feature-plan` → Plan mini): approval, and `Main executor` as a choice. Team mode: the
+   holder of every touched path writes the plan mini. When two holders own the paths, `ARC`
+   writes it and the Plan stop asks the holder choice for each track (`docs/team.md` →
+   Position boundary). Do not edit the checkout before the answer. Inside `feature-execute`, skip this step: the plan's ledger row
    holds the cause.
 
 **Service or code?** For a failure with Postgres, Redis, or BullMQ, separate the environment
@@ -144,8 +148,8 @@ this order:
    No finding is a valid result; say what was checked. A fix that changes production source
    under `apps/api/src/` or `apps/web/src/` also needs the security evidence file that
    `bun run check:security` reads (`feature-execute` §4 step 1 gives the path and the
-   required lines). Commit source and evidence before scanning (L158). Fetch `origin/main`,
-   then run `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD`.
+   required lines). Commit source and evidence before scanning (L158). Run `git fetch origin main staging`,
+   then `bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD`.
    Record its output in the evidence file and, in a `bug-fix` job (bugfix or hotfix), the bug report's `Security:` line.
    Commit the evidence update and rerun the scan. If the rerun prints the same PASS line, stop.
    If it fails or prints a different line, fix the cause, commit, and repeat from the scan.

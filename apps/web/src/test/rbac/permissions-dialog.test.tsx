@@ -579,18 +579,21 @@ describe("PermissionsDialog", () => {
         expect(within(section).getByText("Refund order").closest("label")?.textContent).toContain("Tidak bisa didelegasikan");
     });
 
-    describe("RM Issuance scope while FG Forecast is active (BR4, AC13, AC30)", () => {
+    // BR4 for the Inventory prefix, BR6 (AC16) for the Item prefix: the same behavior per prefix.
+    describe.each([
+        { module: "inventory", scope: "Inventory — RM Issuance" },
+        { module: "item", scope: "Item — RM Issuance" },
+    ])("RM Issuance scope $module:rm-issuance: while FG Forecast is active (BR4, BR6, AC13, AC16, AC30)", ({ module, scope: RM_SCOPE }) => {
         const FG_READ = "inventory:fg-issuance:read";
-        const RM_READ = "inventory:rm-issuance:read";
-        const RM_WRITE = "inventory:rm-issuance:write";
-        const RM_LOCK = "inventory:rm-issuance:lock";
-        const RM_SCOPE = "Inventory — RM Issuance";
+        const RM_READ = `${module}:rm-issuance:read`;
+        const RM_WRITE = `${module}:rm-issuance:write`;
+        const RM_LOCK = `${module}:rm-issuance:lock`;
         const rmCatalog = [
             ...baseCatalog,
             { key: FG_READ, description: "Lihat pengeluaran FG", module: "inventory" },
-            { key: RM_READ, description: "Lihat data pengeluaran RM", module: "inventory" },
-            { key: RM_WRITE, description: "Tambah/edit pengeluaran RM", module: "inventory" },
-            { key: RM_LOCK, description: "Lock/unlock pengeluaran RM", module: "inventory" },
+            { key: RM_READ, description: "Lihat data pengeluaran RM", module },
+            { key: RM_WRITE, description: "Tambah/edit pengeluaran RM", module },
+            { key: RM_LOCK, description: "Lock/unlock pengeluaran RM", module },
         ];
         const useRealEditor = async () => {
             const real = await vi.importActual<typeof import("@/features/rbac/role/use.permission-editor")>("@/features/rbac/role/use.permission-editor");

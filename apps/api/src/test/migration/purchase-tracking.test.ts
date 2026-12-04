@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readdir } from "node:fs/promises";
 import { Client } from "pg";
 import { env } from "../../config/env.js";
+import { RESTRICT_SQLSTATES } from "../fixtures/restrict-sqlstates.js";
 
 // bun test --serial src/test/migration/purchase-tracking.test.ts
 // Part 1 reads the catalog of the migrated public schema.
@@ -13,8 +14,6 @@ const client = new Client({ connectionString: env.DATABASE_URL });
 const UNIQUE_VIOLATION = "23505";
 const FK_VIOLATION = "23503";
 const CHECK_VIOLATION = "23514";
-// An ON DELETE RESTRICT block reports 23001 from PostgreSQL 17 and 23503 before it (CI runs 16).
-const RESTRICT_VIOLATIONS: readonly (string | null)[] = ["23001", FK_VIOLATION];
 const HASH = "a".repeat(64);
 
 const TRACKING_TABLES = [
@@ -212,8 +211,8 @@ describe(`Migration ${MIGRATION_NAME}: constraints`, () => {
   });
 
   test("deleting a referenced PO, PO Item or shipment is restricted", async () => {
-    expect(RESTRICT_VIOLATIONS).toContain(await sqlState(`DELETE FROM "purchase_order_items" WHERE id = 'ptmig-poi-a1'`));
-    expect(RESTRICT_VIOLATIONS).toContain(await sqlState(`DELETE FROM "purchase_tracking_shipments" WHERE id = 'ptmig-sh-a'`));
-    expect(RESTRICT_VIOLATIONS).toContain(await sqlState(`DELETE FROM "purchase_orders" WHERE id = 'ptmig-po-a'`));
+    expect(RESTRICT_SQLSTATES).toContain(await sqlState(`DELETE FROM "purchase_order_items" WHERE id = 'ptmig-poi-a1'`));
+    expect(RESTRICT_SQLSTATES).toContain(await sqlState(`DELETE FROM "purchase_tracking_shipments" WHERE id = 'ptmig-sh-a'`));
+    expect(RESTRICT_SQLSTATES).toContain(await sqlState(`DELETE FROM "purchase_orders" WHERE id = 'ptmig-po-a'`));
   });
 });

@@ -189,6 +189,12 @@ conflict). Owner of the merge: the branch that merges second into `staging`, or 
 10. `csv.ts` also exports `TrackCsvSourceRows(utf8)`, the source-row counter that `ParseCSV` and the
     FG recipe parser share (text of commit `a3dbef18e`). Keep it at the merge.
 
+Resolved 2026-12-02 on `chore/back-merge-csv-compat` (main after #672 into staging after #671): `ParseCSV(buffer,
+onRecord?, options?)` decodes every call, uses `options.delimiter` when set and detects it otherwise, keeps
+`maxRecords` and `CsvRecordLimitError`, and counts rows with `TrackCsvSourceRows`. `GetUploadedFile` has no
+`excelCompat` option: the item stock import controller calls it like every other CSV import. The shared
+`csv-number.ts` and `csv-rules-alert.tsx` were byte-equal on both sides. Main lessons L371–L374 became L402–L405.
+
 ## Alternatives rejected
 
 | Option | Reason |

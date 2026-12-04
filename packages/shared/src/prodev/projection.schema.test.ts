@@ -4,7 +4,7 @@ import {
   QueryProdevProjectionSchema,
   RequestProdevProjectionSchema,
   RequestUpdateProdevProjectionSchema,
-  ResponseListProdevProjectionSchema,
+  ResponseProdevProjectionListSchema,
   ResponseProdevBomSchema,
   ResponseProdevProjectionDeleteSchema,
   ResponseProdevProjectionSchema,
@@ -248,8 +248,8 @@ describe("Projection responses", () => {
 
   test("list wraps items with the paging fields and the echoed query", () => {
     const list = { items: [row], total: 1, page: 1, take: 20, query: { page: 1, take: 25, sortBy: "created_at", sortOrder: "desc" } };
-    expect(ResponseListProdevProjectionSchema.parse(list).items).toHaveLength(1);
-    expect(ResponseListProdevProjectionSchema.safeParse({ ...list, total: -1 }).success).toBe(false);
+    expect(ResponseProdevProjectionListSchema.parse(list).items).toHaveLength(1);
+    expect(ResponseProdevProjectionListSchema.safeParse({ ...list, total: -1 }).success).toBe(false);
   });
 
   test("delete response is a message", () => {

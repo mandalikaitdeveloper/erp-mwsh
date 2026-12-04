@@ -116,6 +116,16 @@ describe("section order by issuance of the latest closed month (BR8, AC11, AC12)
         expect([...names(first.items), ...names(second.items)]).toEqual([`${P} tie a`, `${P} tie b`, `${P} tie c`]);
         expect(first.total).toBe(3);
     });
+
+    test("breaks equal totals by name key in byte order, so Z before an accented É (BR8, byte order)", async () => {
+        await cleanupForecastGroupFixtures();
+        const [accented, plain] = await Promise.all([createGroup(`${P} bytes ÉCLAIR`), createGroup(`${P} bytes ZETA`)]);
+        await createFgs([{ code: `${P}-bytes-1`, groupId: accented.id }, { code: `${P}-bytes-2`, groupId: plain.id }]);
+
+        const result = await forecastGroupService.page(query(`${P} bytes`), NOW);
+
+        expect(names(result.items)).toEqual([`${P} bytes ZETA`, `${P} bytes ÉCLAIR`]);
+    });
 });
 
 describe("members and counts (BR6, BR9)", () => {
@@ -166,6 +176,21 @@ describe("members and counts (BR6, BR9)", () => {
         expect(result.items[0]!.members.map((m) => m.code)).toEqual([
             `${P}-r-009`, `${P}-r-002`, `${P}-r-005`, `${P}-r-003`, `${P}-r-007`, `${P}-r-001`,
         ]);
+    });
+
+    test("orders members by code in byte order, so `-B` sorts before `-a` in groups and UNGROUPED (BR9)", async () => {
+        await cleanupForecastGroupFixtures();
+        const group = await createGroup(`${P} byte Alpha`);
+        await createFgs([
+            { code: `${P}-a`, groupId: group.id }, { code: `${P}-B`, groupId: group.id },
+            { code: `${P}-u-a` }, { code: `${P}-u-B` },
+        ]);
+
+        const result = await forecastGroupService.page(query(P), NOW);
+
+        expect(result.items.find((item) => item.id === group.id)!.members.map((m) => m.code)).toEqual([`${P}-B`, `${P}-a`]);
+        expect(result.items.at(-1)).toMatchObject({ kind: "UNGROUPED" });
+        expect(result.items.at(-1)!.members.map((m) => m.code)).toEqual([`${P}-u-B`, `${P}-u-a`]);
     });
 });
 

@@ -42,8 +42,7 @@ export function WarehouseSupplyDialog({ open, warehouse, onOpenChange }: Props) 
     }, [open, warehouse.slug]);
 
     const filteredOptions = useMemo(() => (optionsQuery.data?.items ?? []).filter((option) =>
-        option.slug !== warehouse.slug && option.deleted_at == null && option.stock_role === "STANDARD" &&
-        option.type.some((type) => warehouse.type.includes(type)),
+        option.slug !== warehouse.slug && option.deleted_at == null && option.stock_role === "STANDARD",
     ).sort((left, right) => left.name.localeCompare(right.name)), [optionsQuery.data, warehouse]);
 
     const fieldName = "supplies_to_warehouse_slugs";
@@ -87,7 +86,7 @@ export function WarehouseSupplyDialog({ open, warehouse, onOpenChange }: Props) 
                             isLoading={optionsQuery.isLoading}
                             canSearching
                         />
-                        <p className="text-xs text-muted-foreground">Hanya gudang STANDARD dengan tipe yang sama yang dapat dipilih.</p>
+                        <p className="text-xs text-muted-foreground">Hanya gudang STANDARD yang dapat dipilih.</p>
                         {optionsQuery.isError ? (
                             <Alert variant="destructive" className="flex flex-col items-start gap-3">
                                 <AlertDescription>Gudang gagal dimuat. Periksa koneksi, lalu coba lagi.</AlertDescription>

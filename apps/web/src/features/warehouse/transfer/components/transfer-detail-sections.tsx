@@ -39,7 +39,7 @@ function SectionCard({ title, children }: { title: string; children: ReactNode }
 // The item stays visible on the left and the difference with its action on the right while the middle scrolls.
 const PIN_LEFT = "sticky left-0 z-10 border-r border-border";
 const PIN_RIGHT = "sticky right-0 z-10 border-l border-border";
-const QUANTITY_HEADS = ["Diminta", "Disiapkan", "Menunggu", "Dikirim", "Diterima", "Kembali", "Hilang", "Selisih"];
+const QUANTITY_HEADS = ["Diminta", "Dipesan", "Disiapkan", "Menunggu", "Dikirim", "Diterima", "Kembali", "Hilang", "Selisih"];
 
 export function TransferDetailSections({ transfer, sourceInScope, destinationInScope, onResolve, onPrintReceipt }: TransferDetailSectionsProps) {
   const numberClass = "text-right tabular-nums";
@@ -56,9 +56,10 @@ export function TransferDetailSections({ transfer, sourceInScope, destinationInS
           </TableHeader>
           <TableBody>
             {(transfer.items ?? []).map((item) => <TableRow key={item.id}>
-              <TableCell className={`${PIN_LEFT} bg-card`}><span className="block font-medium">{item.item.name}</span><span className="text-xs text-muted-foreground">{item.item.code ? `SKU/Barcode: ${item.item.code}` : "SKU/Barcode belum tersedia"}</span></TableCell>
+              <TableCell className={`${PIN_LEFT} bg-card`}><span className="block font-medium">{item.item.name}</span><span className="text-xs text-muted-foreground">{(item.item.sku ?? item.item.code) ? `SKU/Barcode: ${item.item.sku ?? item.item.code}` : "SKU/Barcode belum tersedia"}</span></TableCell>
               <TableCell><span className={item.stock_condition === "GOOD" ? "text-success" : "text-destructive"}>{transferConditionLabels[item.stock_condition]}</span></TableCell>
               <TableCell className={numberClass}>{formatQuantity(item.requested_qty)}</TableCell>
+              <TableCell className={numberClass}>{formatQuantity(item.reserved_qty ?? 0)}</TableCell>
               <TableCell className={numberClass}>{formatQuantity(item.prepared_qty)}</TableCell>
               <TableCell className={numberClass}>{formatQuantity(item.pending_qty)}</TableCell>
               <TableCell className={numberClass}>{formatQuantity(item.sent_qty)}</TableCell>
@@ -79,7 +80,7 @@ export function TransferDetailSections({ transfer, sourceInScope, destinationInS
     {(transfer.receipts?.length ?? 0) > 0 && <ObjectPageSection id="penerimaan" label="Penerimaan"><SectionCard title="Penerimaan"><div className="flex flex-col gap-4">{transfer.receipts?.map((receipt) => <ReceiptRow key={receipt.id} destinationName={transfer.destination_warehouse.name} slug={transfer.slug} version={transfer.version} transferStatus={transfer.status} destinationInScope={destinationInScope} receipt={receipt} items={transfer.items ?? []} onPrintReceipt={onPrintReceipt} />)}</div></SectionCard></ObjectPageSection>}
     {(transfer.resolutions?.length ?? 0) > 0 && <ObjectPageSection id="selisih" label="Selisih"><SectionCard title="Selisih"><div className="flex flex-col gap-3">{transfer.resolutions?.map((resolution) => <ResolutionRow key={resolution.id} slug={transfer.slug} documentNumber={transfer.document_number} version={transfer.version} transferStatus={transfer.status} sourceInScope={sourceInScope} destinationInScope={destinationInScope} resolution={resolution} items={transfer.items ?? []} />)}</div></SectionCard></ObjectPageSection>}
     <ObjectPageSection id="riwayat" label="Riwayat">
-      <SectionCard title="Riwayat"><div className="flex flex-col gap-3">{(transfer.timeline ?? []).map((event) => <div key={`${event.action}-${event.created_at}`} className="border-l-2 border-border pl-3 text-sm"><p className="font-semibold">{formatTransferEventAction(event.action)}</p><p className="text-muted-foreground">{event.actor.name} · {formatWib(event.created_at)}{event.reason ? ` · ${event.reason}` : ""}</p></div>)}</div></SectionCard>
+      <SectionCard title="Riwayat"><div className="flex flex-col gap-3">{(transfer.timeline ?? []).map((event) => <div key={`${event.action}-${event.created_at}`} className="border-l-2 border-border pl-3 text-sm"><p className="font-semibold">{formatTransferEventAction(event.action)}</p><p className="text-muted-foreground">{event.actor.name} · {formatWib(event.created_at)}{event.reason ? ` · ${event.reason}` : ""}</p>{event.details?.map((detail) => <p key={detail.line_id}>{transfer.items?.find((item) => item.id === detail.line_id)?.item.name ?? detail.item_id}: {formatQuantity(detail.reserved_before)} → {formatQuantity(detail.reserved_after)}</p>)}</div>)}</div></SectionCard>
     </ObjectPageSection>
   </div>;
 }

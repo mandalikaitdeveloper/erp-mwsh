@@ -65,7 +65,7 @@ Modules: [purchase](../modules/purchase/README.md)
 | live QA | all | claude:haiku (Orca browser, clone DB `flamboyan_po_list_layout`, QA accounts qa-all/ppic and qa-single/purchase-ffo) | 784a92fe2 | Orca `goto`/`snapshot`/`screenshot` on http://localhost:3001/purchase/po | – | 8 of 9 checks PASS: redirect to FRAGRANCE, no Semua kategori, switch hidden for one category, seven tabs, one WO card, Draf tab, Impor switch, legacy `?scope=all` link. Item 8 not run live: `ppic` lacks `master:charge_category:read`, so "Buat PO" is hidden by the existing draft-capability rule; the menu is covered by `po-list-page.test.tsx`; no lesson |
 | verify | all | claude:opus-5.5 | 8d0e629f0 | `bun run check:bun`; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`; `bun run --cwd apps/web test:ui`; `bun run --cwd apps/web build`; `bun scripts/check-parity.ts --strict` | 0 | Bun pin ok; gate 0 error (1 pre-existing F005 warn), arch 10, logic 464/4208 passed; UI 316 files/3190 passed; build ok; parity 0 error |
 | T4 build | T4 | codex:gpt-6.1-terra medium (Orca terminal) | 1ccb7b09a → 2c92b9c77 | spec `/tmp/po-list-layout/t4-spec.md`, then review rounds r1 (F1, F2) and r2 (C1–C5, user screenshot) | 0 | `test:ui -- src/test/purchase/po` 686 passed; typecheck ok; conventions 0 error |
-| T4 review | T4 | claude:opus-5.5 | 2c92b9c77 | read diff; Orca screenshots (Haiku) at 689 px | – | APPROVED after r2; `docs/reviews/2026-12-02-purchase-po-list-layout-t4-code.md`; lesson L370 (user correction) |
+| T4 review | T4 | claude:opus-5.5 | 2c92b9c77 | read diff; Orca screenshots (Haiku) at 689 px | – | APPROVED after r2; `docs/reviews/2026-12-02-purchase-po-list-layout-t4-code.md`; lesson L398 (user correction) |
 | T4 verify | all | claude:opus-5.5 | 2c92b9c77 | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`; `bun run --cwd apps/web test:ui` | 0 | gate 0 error (1 pre-existing F005 warn), arch 10, logic 464/4208; UI 316 files / 3201 passed |
 | self-review FE | all | claude:opus-5.5 | 784a92fe2 | diff read against plan and ui.md | – | no open item |
 
@@ -82,4 +82,4 @@ Related risks: a reader of several categories switches category to see all pendi
 
 QA report: n/a — Bug tier, solo
 
-Lessons: L370 (user correction: the first pass left the filter bar unchecked). Otherwise none — the layout change is a product decision; the loader typing slip was caught by typecheck in one step, and the missed `scope` key was caught by review. Fold due: 31 active lessons.
+Lessons: L398 (user correction: the first pass left the filter bar unchecked). Otherwise none — the layout change is a product decision; the loader typing slip was caught by typecheck in one step, and the missed `scope` key was caught by review. Fold due: 31 active lessons.

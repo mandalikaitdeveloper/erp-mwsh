@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { periodMonthDiff } from "../../lib/period-month.js";
+import { zPaginated } from "../../lib/paginated.js";
 import { createReportRequestSchema, ReportCellSchema, ResponseTableReportSchema } from "../../report/report.schema.js";
 
 // "End <= latest closed period" needs the clock, so the service checks it (plan N2).
@@ -153,13 +154,8 @@ const ResponseSalesAnalyticsQuerySchema = z
   })
   .strict();
 
-export const ResponseSalesAnalyticsListSchema = z
-  .object({
-    items: z.array(ResponseSalesAnalyticsSchema),
-    total: z.number().int().nonnegative(),
-    page: z.number().int().positive(),
-    take: z.number().int().positive(),
-    query: ResponseSalesAnalyticsQuerySchema,
+export const ResponseSalesAnalyticsListSchema = zPaginated(ResponseSalesAnalyticsSchema, ResponseSalesAnalyticsQuerySchema)
+  .extend({
     periods: z.array(periodItem).max(SALES_ANALYTICS_MAX_MONTHS),
   })
   .strict();

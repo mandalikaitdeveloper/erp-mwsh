@@ -1,0 +1,202 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import app from "../../app.js";
+import prisma from "../../config/prisma.js";
+import { transfers } from "../fixtures/transfer-api.js";
+import { actorOf, cleanupTransferFixtures, seedItemStock, seedTransferFixture, type TransferFixture } from "../fixtures/transfer.js";
+import {
+    cleanupItemStock,
+    newItem,
+    newWarehouse,
+    postStock,
+    tokenWith,
+    trashItem,
+} from "../warehouse/item-stock/stock.fixture.js";
+
+// AC21 (BR19): an item with stock history cannot be deleted permanently. Clean Trash keeps it and counts it as
+// skipped. The permanent delete answers 409 ITEM_HAS_STOCK. Fixed order (N11): issuance first, then stock, then
+// the recipe, then a use as component. Stock enters through the item ledger, the same path as adjust.
+
+const P = "idg-";
+const ACTOR_EMAIL = "item-stock-delete-guard@test.local";
+const ISSUANCE_CHANNEL = "IDG-CH";
+const WAREHOUSE = `${P}gdg`;
+
+let token = "";
+
+beforeAll(async () => {
+    token = await tokenWith(["item:rm:read", "item:rm:delete"]);
+});
+
+async function cleanup(): Promise<void> {
+    await prisma.itemIssuance.deleteMany({ where: { item: { sku: { startsWith: P } } } });
+    await prisma.issuanceChannel.deleteMany({ where: { code: ISSUANCE_CHANNEL } });
+    await cleanupItemStock(P);
+}
+
+const auth = () => ({ Authorization: `Bearer ${token}` });
+const cleanTrash = () => app.request("/api/app/item/rm/trash", { method: "DELETE", headers: auth() });
+const permanent = (id: string) => app.request(`/api/app/item/rm/${id}/permanent`, { method: "DELETE", headers: auth() });
+
+// One live RM item with one movement of GOOD 1 at the Warehouse, then moved to Trash.
+async function trashedWithStock(sku: string): Promise<string> {
+    const warehouse = await prisma.warehouse.findUniqueOrThrow({ where: { slug: WAREHOUSE }, select: { id: true } });
+    const item = await newItem("RM", sku, `IDG ${sku}`);
+    await postStock(warehouse.id, [{ itemId: item, itemType: "RM", delta: 1 }]);
+    await trashItem(item);
+    return item;
+}
+
+beforeEach(async () => {
+    await cleanup();
+    await newWarehouse({ slug: WAREHOUSE, name: "IDG Gudang", types: ["RAW_MATERIAL"] });
+});
+afterAll(cleanup);
+
+describe("item stock delete guard: Clean Trash (BR19, AC21)", () => {
+    test("keeps the item with one movement, counts it as skipped 1, and deletes the item without history", async () => {
+        const withStock = await trashedWithStock("idg-x-01");
+        const withoutHistory = await newItem("RM", "idg-x-02", "IDG X 02");
+        await trashItem(withoutHistory);
+
+        const response = await cleanTrash();
+
+        expect(response.status).toBe(200);
+        expect(((await response.json()) as { data: unknown }).data).toEqual({ count: 1, skipped: 1 });
+        expect(await prisma.item.count({ where: { id: withStock } })).toBe(1);
+        expect(await prisma.item.count({ where: { id: withoutHistory } })).toBe(0);
+        expect(await prisma.itemStockMovement.count({ where: { item_id: withStock } })).toBe(1);
+    });
+});
+
+describe("item stock delete guard: permanent delete (BR19, AC21)", () => {
+    test("answers 409 ITEM_HAS_STOCK for an item with one movement, not ITEM_HAS_ISSUANCE, and keeps the row", async () => {
+        const item = await trashedWithStock("idg-x-01");
+
+        const response = await permanent(item);
+
+        expect(response.status).toBe(409);
+        expect(await response.json()).toMatchObject({ code: "ITEM_HAS_STOCK" });
+        expect(await prisma.item.count({ where: { id: item } })).toBe(1);
+        expect(await prisma.itemStockBalance.count({ where: { item_id: item } })).toBe(1);
+    });
+
+    test("deletes an item in Trash without history (200)", async () => {
+        const item = await newItem("RM", "idg-x-02", "IDG X 02");
+        await trashItem(item);
+
+        const response = await permanent(item);
+
+        expect(response.status).toBe(200);
+        expect(await prisma.item.count({ where: { id: item } })).toBe(0);
+    });
+
+    test("with issuance and stock, answers ITEM_HAS_ISSUANCE: issuance is the first reason in the fixed order", async () => {
+        const item = await trashedWithStock("idg-x-03");
+        const channel = await prisma.issuanceChannel.create({
+            data: { code: ISSUANCE_CHANNEL, name: "IDG Channel", created_by: ACTOR_EMAIL },
+        });
+        await prisma.itemIssuance.create({
+            data: { item_id: item, item_type: "RM", channel_id: channel.id, year: 2026, month: 10, qty: 5, created_by: ACTOR_EMAIL },
+        });
+
+        const response = await permanent(item);
+
+        expect(response.status).toBe(409);
+        expect(await response.json()).toMatchObject({ code: "ITEM_HAS_ISSUANCE" });
+        expect(await prisma.item.count({ where: { id: item } })).toBe(1);
+    });
+});
+
+// S7c1 (item-stock data.md → Delete strategy S7c1, SOP decisions row 47): the soft Trash refuses an item that an open ITEM
+// transfer names, or that has reserved_qty > 0. Transfer history counts as stock history for the permanent delete.
+describe("item stock delete guard: transfers (S7c1, BR19, BR31)", () => {
+    const MAKER = actorOf("eeeeeeee-0000-0000-0000-0000000000e1", "idg-maker@test.local");
+    let fx: TransferFixture;
+    let rmToken = "";
+    const soft = (id: string) => app.request(`/api/app/item/rm/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${rmToken}` } });
+    const draftOf = (itemId: string, qty: number) => transfers.create({
+        entity_type: "RM", source_warehouse_slug: fx.source.slug, destination_warehouse_slug: fx.destination.slug,
+        items: [{ item_id: itemId, qty }], idempotency_key: crypto.randomUUID(),
+    }, MAKER);
+    const deletedAt = async (id: string) => (await prisma.item.findUniqueOrThrow({ where: { id }, select: { deleted_at: true } })).deleted_at;
+
+    beforeEach(async () => {
+        await cleanupTransferFixtures();
+        fx = await seedTransferFixture();
+        rmToken = await tokenWith(["item:rm:read", "item:rm:delete"]);
+    });
+    afterAll(cleanupTransferFixtures);
+
+    test("soft Trash of an item in an open ITEM transfer answers 409 ITEM_HAS_ACTIVE_TRANSFER and keeps the item live", async () => {
+        await seedItemStock(fx.itemRm, "RM", fx.source.id, 10);
+        await draftOf(fx.itemRm.id, 4);
+
+        const response = await soft(fx.itemRm.id);
+
+        expect(response.status).toBe(409);
+        expect(await response.json()).toMatchObject({ code: "ITEM_HAS_ACTIVE_TRANSFER" });
+        expect(await deletedAt(fx.itemRm.id)).toBeNull();
+    });
+
+    test("soft Trash is allowed after the transfer is cancelled (it released its reservation)", async () => {
+        await seedItemStock(fx.itemRm, "RM", fx.source.id, 10);
+        const draft = await draftOf(fx.itemRm.id, 4);
+        await transfers.cancel(draft.slug, { reason: "Batal", expected_version: draft.version, idempotency_key: crypto.randomUUID() }, MAKER);
+
+        const response = await soft(fx.itemRm.id);
+
+        expect(response.status).toBe(200);
+        expect(await deletedAt(fx.itemRm.id)).not.toBeNull();
+    });
+
+    test("soft Trash of an item with reserved_qty > 0 and no transfer answers 409 ITEM_HAS_ACTIVE_TRANSFER", async () => {
+        await seedItemStock(fx.itemRm, "RM", fx.source.id, 10);
+        await prisma.$executeRaw`UPDATE item_stock_balances SET reserved_qty = 2 WHERE item_id = ${fx.itemRm.id} AND warehouse_id = ${fx.source.id}`;
+
+        const response = await soft(fx.itemRm.id);
+
+        expect(response.status).toBe(409);
+        expect(await response.json()).toMatchObject({ code: "ITEM_HAS_ACTIVE_TRANSFER" });
+        expect(await deletedAt(fx.itemRm.id)).toBeNull();
+    });
+
+    test("soft Trash of an item with stock but no reservation and no transfer is allowed", async () => {
+        await seedItemStock(fx.itemRm2, "RM", fx.source.id, 5);
+
+        const response = await soft(fx.itemRm2.id);
+
+        expect(response.status).toBe(200);
+    });
+
+    // The transfer line is the only history of the item: balance and movement rows are removed by hand.
+    async function trashedWithTransferHistoryOnly(): Promise<string> {
+        await seedItemStock(fx.itemRm, "RM", fx.source.id, 10);
+        const draft = await draftOf(fx.itemRm.id, 4);
+        await transfers.cancel(draft.slug, { reason: "Batal", expected_version: draft.version, idempotency_key: crypto.randomUUID() }, MAKER);
+        await prisma.itemStockMovement.deleteMany({ where: { item_id: fx.itemRm.id } });
+        await prisma.itemStockBalance.deleteMany({ where: { item_id: fx.itemRm.id } });
+        await trashItem(fx.itemRm.id);
+        return fx.itemRm.id;
+    }
+
+    test("a permanent delete of an item with transfer history answers 409 ITEM_HAS_STOCK and keeps the item and its line", async () => {
+        const item = await trashedWithTransferHistoryOnly();
+
+        const response = await permanent(item);
+
+        expect(response.status).toBe(409);
+        expect(await response.json()).toMatchObject({ code: "ITEM_HAS_STOCK" });
+        expect(await prisma.item.count({ where: { id: item } })).toBe(1);
+        expect(await prisma.stockTransferItem.count({ where: { item_id: item } })).toBe(1);
+    });
+
+    test("Clean Trash skips an item with transfer history, counts it, and does not fail on the Restrict key", async () => {
+        const item = await trashedWithTransferHistoryOnly();
+
+        const response = await cleanTrash();
+
+        expect(response.status).toBe(200);
+        expect(((await response.json()) as { data: { count: number; skipped: number } }).data).toMatchObject({ skipped: 1 });
+        expect(await prisma.item.count({ where: { id: item } })).toBe(1);
+    });
+});

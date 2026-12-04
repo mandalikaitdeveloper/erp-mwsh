@@ -9,6 +9,7 @@ import "@fontsource/poppins/600.css"
 import "@fontsource/poppins/700.css"
 
 import { RootProvider } from '@/components/providers'
+import { appEnv } from '@/lib/app-env'
 import { brand } from '@/lib/brand'
 import appCss from '../styles.css?url'
 
@@ -33,7 +34,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
         content: 'notranslate',
       },
       {
-        title: `${brand.name} — Dashboard`,
+        title: `${appEnv.titlePrefix}${brand.name} — Dashboard`,
       },
     ],
     links: [
@@ -41,8 +42,10 @@ export const Route = createRootRouteWithContext<RouterContext>()({
         rel: 'stylesheet',
         href: appCss,
       },
-      { rel: 'icon', href: '/favicon.ico', sizes: '48x48' },
-      { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },
+      ...(appEnv.isProduction
+        ? [{ rel: 'icon', href: '/favicon.ico', sizes: '48x48' }]
+        : []),
+      { rel: 'icon', href: appEnv.faviconSvg, type: 'image/svg+xml' },
       { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
       { rel: 'manifest', href: '/manifest.json' },
     ],

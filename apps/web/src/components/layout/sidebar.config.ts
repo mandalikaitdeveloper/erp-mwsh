@@ -27,6 +27,8 @@ import {
   FileText,
   Tags,
   Factory,
+  Layers,
+  Package,
   Coins,
   ClipboardCheck,
   HandHelping,
@@ -121,6 +123,18 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         perm: PERMISSIONS.inventory.rmRead,
       },
       {
+        title: "Finish Goods",
+        url: "/item/fg",
+        icon: Package,
+        perm: PERMISSIONS.item.fgRead,
+      },
+      {
+        title: "Raw Material",
+        url: "/item/rm",
+        icon: Layers,
+        perm: PERMISSIONS.item.rmRead,
+      },
+      {
         title: "Gudang",
         icon: Warehouse,
         keywords: ["warehouse", "transfer"],
@@ -140,6 +154,20 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             icon: ListChecks,
             perm: PERMISSIONS.warehouse.opnameRead,
             badgeSearch: { view: "my_tasks" },
+          },
+          {
+            title: "Stok Finish Goods",
+            keywords: ["barang jadi", "finish goods"],
+            url: "/warehouse/item-stock/fg",
+            icon: Boxes,
+            perm: PERMISSIONS.warehouse.itemStockFgRead,
+          },
+          {
+            title: "Stok Raw Material",
+            keywords: ["bahan baku", "raw material"],
+            url: "/warehouse/item-stock/rm",
+            icon: Layers,
+            perm: PERMISSIONS.warehouse.itemStockRmRead,
           },
         ],
       },
@@ -223,7 +251,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
           //   perm: PERMISSIONS.forecastRm.read,
           // },
           {
-            title: "Resep (BOM)",
+            title: "Resep (BOM) (Lama)",
             url: "/forecast/recipe",
             icon: FlaskConical,
             perm: PERMISSIONS.forecastRecipe.read,
@@ -287,6 +315,17 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         url: "/forecast/settings",
         icon: Settings,
         perm: PERMISSIONS.forecast.read,
+      },
+    ],
+  },
+  {
+    label: "Produksi",
+    items: [
+      {
+        title: "Resep (BOM)",
+        url: "/production/recipe",
+        icon: FlaskConical,
+        perm: PERMISSIONS.production.recipeRead,
       },
     ],
   },
@@ -471,20 +510,38 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         title: "Issuance",
         icon: PackageMinus,
         perm: [
+          PERMISSIONS.item.fgIssuanceRead,
+          PERMISSIONS.item.rmIssuanceRead,
           PERMISSIONS.inventory.fgIssuanceRead,
           PERMISSIONS.inventory.rmIssuanceRead,
           PERMISSIONS.inventory.issuanceChannelManage,
         ],
         items: [
+          // N7 (BR16): the two item issuance menus come first. The current menus stay "(Lama)" until the last slice.
           {
-            title: "Finished Good",
+            title: "Finish Goods",
+            keywords: ["barang jadi", "finished goods", "fg", "issuance item"],
+            url: "/item/issuance/fg",
+            icon: Boxes,
+            perm: PERMISSIONS.item.fgIssuanceRead,
+          },
+          {
+            title: "Raw Material",
+            keywords: ["bahan baku", "rm", "issuance item"],
+            url: "/item/issuance/rm",
+            icon: Recycle,
+            perm: PERMISSIONS.item.rmIssuanceRead,
+            requiresRmIssuance: true,
+          },
+          {
+            title: "Finished Good (Lama)",
             keywords: ["barang jadi", "finished goods", "fg"],
             url: "/inventory/issuance/fg",
             icon: Boxes,
             perm: PERMISSIONS.inventory.fgIssuanceRead,
           },
           {
-            title: "Raw Material",
+            title: "Raw Material (Lama)",
             keywords: ["bahan baku", "rm"],
             url: "/inventory/issuance/rm",
             icon: Recycle,
@@ -653,9 +710,10 @@ const BLOCKED_SUBMODULES = new Set([
   // or the draft history: each has its own nav item.
   "approvals",
   "deleted-drafts",
-  // "Daftar Gudang" (/warehouse) must not stay active on its /transfer and /stock-opname children.
+  // "Daftar Gudang" (/warehouse) must not stay active on its /transfer, /stock-opname, and /item-stock children.
   "transfer",
   "stock-opname",
+  "item-stock",
 ]);
 
 export function isPathActive(pathname: string, target: string) {

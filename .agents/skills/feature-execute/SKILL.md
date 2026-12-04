@@ -22,9 +22,12 @@ Stop before any code when one of these fails:
       (`none` only for a track the plan does not have), `Doc reviewer`, `Code reviewer`, `Review cap`, `Finish`,
       `GitHub tracking` (`yes` or `no`), `Positions` (`SA=..; ARC=..; BE=..; FE=..; QA=..`), and
       `QA report` (`docs/qa/<file>.md` or `n/a — <reason>`). Plan mini: only `Plan approved`,
-      `Transport`, `Main executor`, `Code reviewer`, `Review cap`, `Finish`, `Team mode`, and
-      `Positions` (`feature-plan/templates/plan-mini.md`); its `QA report` line is in `## Record`.
+      `Transport`, `Main executor` (team mode with two tracks: `be executor` and `fe executor`),
+      `Code reviewer`, `Review cap`, `Finish`, `Team mode`, and `Positions`
+      (`feature-plan/templates/plan-mini.md`); its `QA report` line is in `## Record`.
       If one is `PENDING`, ask the `start-feature` step 4 question with the mode question.
+      Team mode on Standard and Full: each holder asks its own `PENDING` fields at the start of
+      its phase (`docs/team.md` → Roster per position).
       Never fill a role from detection, an earlier run, or silence.
 - [ ] **Executor rule** (flow §5): each track executor was asked as a choice with no default.
       No task runs while any track executor is `PENDING`. If this session's `agent:model` is not
@@ -47,9 +50,9 @@ Stop before any code when one of these fails:
 **Position check (team mode, before each task).** Read the task's `Owner` position and the
 plan's `Positions:` line. This session acts only for the positions its holder has. When the
 owner position belongs to another holder, stop and report the hand-off: the next position and
-its holder (`docs/team.md` → Position boundary). A holder of several positions continues only
-into positions it holds, in the order `SA` → `ARC` → `BE`/`FE` → `ARC` (records) → `QA`. Solo
-mode skips this check.
+its holder (`docs/team.md` → Position boundary). After the last task of a position, a holder of
+the next position gets the boundary question (`docs/team.md` → Position boundary). Solo mode
+skips this check.
 
 ## 2. Preflight (once per track)
 
@@ -85,6 +88,7 @@ mode skips this check.
    fixes it, and its Verification is the app type check, green.
 
    Wait for the baseline exit before editing task files; only read-only discovery may run alongside it (L156).
+   Run `bun run check:bun` before `bun install` and the baseline; an older Bun cannot read `bun.lock` (L344).
 
 One controller owns each Postgres database and `REDIS_DB` pair (a test slot). Never run two
 suites against the same pair at the same time, even when the code ownership is disjoint (L031).
@@ -185,7 +189,10 @@ later on the whole branch. Then commit, open or update the track PR, and report 
 `ARC`. The track branch never edits `docs/prd/README.md`. `ARC` merges the track PR into
 `<branch>` and writes the `hand-off <track>` ledger row there. After the last track, `ARC` sets
 the row to `built` with `Next: ARC` in the same commit (`docs/team.md` → Hand-offs). One
-position writes the row at a time, so the two tracks never conflict on it. Then stop. Order: track peer reviews
+position writes the row at a time, so the two tracks never conflict on it. The hand-off also closes
+the phase issue and comments for the next holder (`github-tracking` → Moments). Then ask the
+boundary question when this holder also holds the next position (`docs/team.md` → Position
+boundary). Without that, stop. Order: track peer reviews
 (Full only) → track PRs merged → `ARC` records → `QA` runs the full gate once and starts the CODE
 branch review on `git diff <base>..HEAD` → QA report. The
 QA final review (`docs/qa/README.md`) runs in the QA holder's session, never as a continuation
@@ -241,7 +248,8 @@ before you dispatch again or take over its work.
 When every task and both gates are closed, report the ledger and go to `branch-finish`. Team
 mode: go to `branch-finish` only when this session holds `QA`, and the QA report is PASS or the
 plan records `QA report: n/a — <reason>` where `docs/qa/README.md` → When a report is required
-allows it (Fast, Bug). Otherwise end with the hand-off.
+allows it (Fast, Bug). Otherwise end with the hand-off, after the boundary question of
+`docs/team.md` → Position boundary.
 Do not run the full verify gates here; `branch-finish` runs them once on the final code.
 Under the `orchestrator`, O7 runs them once as a baseline before the CODE review. The final
 verify is `branch-finish` §2. It reuses the O7 output only when every later commit is a

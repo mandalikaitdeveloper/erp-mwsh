@@ -72,6 +72,8 @@ export async function resetDatabase(): Promise<void> {
   await prisma.purchaseOrderNumberSequence.deleteMany();
   await prisma.stockDocumentSequence.deleteMany();
   // Transfer rows restrict their Warehouses and RM/FG items (RESTRICT FKs): children first.
+  // S7c1: an item stock movement points to its transfer (RESTRICT), so the movements go before the transfers.
+  await prisma.itemStockMovement.deleteMany();
   await prisma.stockTransferEvent.deleteMany();
   await prisma.stockTransferResolution.deleteMany();
   await prisma.stockTransferReceiptItem.deleteMany();
@@ -100,6 +102,9 @@ export async function resetDatabase(): Promise<void> {
   await prisma.forecastGroup.deleteMany();
   await prisma.rMNeedOverride.deleteMany();
   await prisma.supplierMaterial.deleteMany();
+  // Item supplier rows restrict their supplier (BR14): the reset must drop them before the
+  // suppliers, or the Restrict FK fails the reset (L290).
+  await prisma.itemSupplier.deleteMany();
   await prisma.rMIssuance.deleteMany();
   // Forecast/stock/recipe residue must be cleared before their rawMaterial /
   // finishGood parents — they are never cleared per-file, and a mid-run abort
@@ -129,6 +134,27 @@ export async function resetDatabase(): Promise<void> {
   await prisma.rmForecastBuffer.deleteMany();
   await prisma.rawMaterial.deleteMany();
   await prisma.rawMatCategories.deleteMany();
+  // Item issuance restricts its item and its channel (L144): it goes before both.
+  await prisma.itemIssuance.deleteMany();
+  // Item stock restricts its item and its Warehouse (L290): movements, then balances, before items and Warehouses.
+  // S7b: attachments first, then the movements (they point to their document), then reversals before originals (RESTRICT FKs).
+  await prisma.itemStockDocumentAttachment.deleteMany();
+  await prisma.itemStockConditionDocument.deleteMany({ where: { reversal_of_id: { not: null } } });
+  await prisma.itemStockConditionDocument.deleteMany();
+  await prisma.itemStockBalance.deleteMany();
+  // Recipe lines restrict their component item, and a recipe restricts its FG item (L144): lines, then recipes, then items.
+  await prisma.productionRecipeLine.deleteMany();
+  await prisma.productionRecipe.deleteMany();
+  // Import markers cascade with their item; they go first so the reset does not rely on the cascade.
+  await prisma.productionRecipeImportGroup.deleteMany();
+  // Item module (L144): items restrict their category, unit, and size, so they go before those parents.
+  await prisma.item.deleteMany();
+  // Items hold the composite FK (unit_conversion_id, unit_id) to unit_conversions (L290), and conversions restrict
+  // their units: levels, then conversions, after items and before the units delete below.
+  await prisma.unitConversionLevel.deleteMany();
+  await prisma.unitConversion.deleteMany();
+  await prisma.itemArchive.deleteMany();
+  await prisma.itemCategory.deleteMany();
   await prisma.finishGood.deleteMany();
   await prisma.supplier.deleteMany();
   await prisma.fGIssuance.deleteMany();

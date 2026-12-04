@@ -15,11 +15,12 @@ Exit code 1 if any `error`-severity violation; `warn` never fails.
 | R002 | error | mutation handlers (POST/PUT/PATCH/DELETE) must call logActivity |
 | R003 | error | >=2 prisma/tx mutations in one service fn require $transaction |
 | R004 | error | controllers use named `sendSuccess`, not raw c.json |
-| R005 | error | each XSchema has XDTO; no RequestCreate*/RequestUpdate* exports |
+| R005 | error | each XSchema has XDTO; a BE schema file declares no wire-named schema and no mechanical derivative, and re-exports wire-named symbols only from `@erp/shared`. The `packages/shared` R005 also fails a mechanical derivative (`.partial()`/`.pick()`/`.omit()`/`.required()` chain, `Partial<…>` type); `r005-baseline.ts` is empty since #550. Review checks the shape difference (H01) |
 | R006 | error | *.route.ts has a default export |
 | R007 | warn  | single update/delete/upsert needs try/catch (P2025/P2002) |
 | R008 | warn  | Exported function return type in `src/modules/**` uses `unknown` — use specific DTO instead |
 | R009 | error | No Zod-import `z.coerce.*` in any production `src/**/*.{ts,tsx}` file — strict contract; tests and generated files are excluded |
+| R014 | error | `packages/shared` only: a paged list response is `zPaginated(...)` or a derivation; a hand-written `z.object` with `items` and `total`, or a local paging helper, fails. `r014-baseline.ts` holds the integration page envelopes (ADR 0022) |
 | R010 | error | Raw SQL writes `NOW() AT TIME ZONE 'UTC'`; no bare `now()`, `CURRENT_TIMESTAMP`, or `LOCALTIMESTAMP` in production string or template literals |
 | R011 | error | Inside a `$transaction` callback, a call passes the callback client to every `TransactionClient` parameter, and never uses the global `prisma` |
 | R012 | error | A `void <call>` in production `src/**` ends in a safe `.catch(h)` chain, or its callee catches its own errors (G06) |
@@ -74,7 +75,7 @@ source text, and its test covers an alias (L075).
 `z.coerce.*` forbidden in every production `src/**/*.{ts,tsx}` file, including
 inline schemas in routes/components/helpers and FE-only `.extend()` schemas) — registered in
 `apps/web/scripts/conventions/`. `@erp/shared` (the contract source) is gated by
-**R009** in `packages/shared/scripts/conventions/`. All three are `error`
+**R005**, **R009**, and **R014** in `packages/shared/scripts/conventions/`. All three are `error`
 severity and run inside their package `gate`.
 
 R009/F007 recognize named/aliased and namespace imports from `zod`, plus both
@@ -107,8 +108,8 @@ and were removed on 2026-10-19. The checks run in two places:
 
 | Stage | Where | Runs |
 |-------|-------|------|
-| **Before push** | `branch-finish` §1–§2 (explicit steps) | `bun scripts/check-protected-branch.ts --branch <name>`, `bun scripts/check-commit-msg.ts --range origin/main..HEAD`, `bun run check:plan-gate`, `bun run check:golden`, `backend-verify` / `frontend-verify` (security scan uses merge-base form, L158), `bun scripts/check-parity.ts --strict` |
-| **CI** | GitHub Actions `.github/workflows/sop-gate.yml` on push and PR to `main` | `check:workflow`, `test:scripts`, `typecheck:scripts`, `bunx turbo run gate`, `check-parity.ts --strict`, `check:security`, and the backend, frontend UI, and migration test jobs (`docs/testing/ci.md`) |
+| **Before push** | `branch-finish` §1–§2 (explicit steps) | `bun scripts/check-protected-branch.ts --branch <name> --base <pr-base>`, `bun scripts/check-commit-msg.ts --range "$(bun scripts/base-branch.ts)"..HEAD`, `bun run check:plan-gate`, `bun run check:golden`, `backend-verify` / `frontend-verify` (security scan uses merge-base form, L158), `bun scripts/check-parity.ts --strict` |
+| **CI** | GitHub Actions `.github/workflows/sop-gate.yml` on push and PR to `main` or `staging` | `check:workflow`, `test:scripts`, `typecheck:scripts`, `bunx turbo run gate`, `check-parity.ts --strict`, `check:security`, and the backend, frontend UI, and migration test jobs (`docs/testing/ci.md`) |
 
 `turbo run gate` runs `apps/api`'s `check:conventions`, `check:arch`, and `typecheck`, not its
 `test` script; the `backend-integration` CI job runs the API test suite. `packages/shared`'s

@@ -6,7 +6,7 @@ import {
   RequestRmForecastBufferSchema,
   RequestUpdateRmForecastBufferSchema,
   ResponseActiveRmForecastBufferSchema,
-  ResponseListRmForecastBufferSchema,
+  ResponseRmForecastBufferListSchema,
   ResponseRmForecastBufferSchema,
 } from "./buffer.schema.ts";
 
@@ -118,10 +118,10 @@ describe("buffer responses", () => {
   });
 
   test("list uses the PaginatedResponse envelope", () => {
-    const parsed = ResponseListRmForecastBufferSchema.parse({ items: [unit], total: 1, page: 1, take: 20, query: {} });
+    const parsed = ResponseRmForecastBufferListSchema.parse({ items: [unit], total: 1, page: 1, take: 20, query: {} });
     expect(parsed.total).toBe(1);
     expect(parsed.items).toHaveLength(1);
-    expect(ResponseListRmForecastBufferSchema.safeParse({ data: [unit], len: 1 }).success).toBe(false);
+    expect(ResponseRmForecastBufferListSchema.safeParse({ data: [unit], len: 1 }).success).toBe(false);
   });
 
   test("active is a unit or null", () => {

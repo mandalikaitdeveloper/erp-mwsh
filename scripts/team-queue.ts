@@ -13,7 +13,7 @@ import {
     git,
     holderOf,
     parseTeam,
-    policyFromMain,
+    policyFromBase,
     positionsOf,
     tableUnder,
 } from "./team-config.ts";
@@ -227,11 +227,16 @@ function arg(name: string): string | undefined {
 }
 
 if (import.meta.main) {
-    // Fetch origin/main first, for every form of the call: the released state and the holders
-    // come from it (docs/team.md → Work queue).
-    const policy = policyFromMain();
-    if (!policy.fetched) console.log("note: origin/main tidak terjangkau — status rilis dari salinan terakhir");
-    const team = parseTeam(await readFile("docs/team.md", "utf8"));
+    // Fetch the policy ref and origin/main first, for every form of the call: the holders come
+    // from the policy ref (the job base), the released state from origin/main (docs/team.md → Work queue).
+    const policy = policyFromBase();
+    if (!policy.fetched) console.log(`note: ${policy.ref} tidak terjangkau — holders dari salinan terakhir`);
+    try {
+        git(["fetch", "--quiet", "origin", "main"]);
+    } catch {
+        console.log("note: origin/main tidak terjangkau — status rilis dari salinan terakhir");
+    }
+    const team = policy.config ?? parseTeam(await readFile("docs/team.md", "utf8"));
     const rows = deriveQaPassed(parseFeatures(await readFile("docs/prd/README.md", "utf8")));
     const holder = (o: QueueOwner) => (o === "USER" ? "user" : holderOf(team, o));
     let owners: QueueOwner[] = [...POSITIONS, "USER"];
@@ -243,9 +248,9 @@ if (import.meta.main) {
         }
         owners = [position as QueueOwner];
     } else if (process.argv.includes("--mine")) {
-        // The holders come from origin/main, never from the working tree (docs/team.md → Position guard).
+        // The holders come from the policy ref, never from the working tree (docs/team.md → Position guard).
         if (!policy.config) {
-            console.error(`docs/team.md di origin/main tidak bisa dibaca (${policy.error ?? "unknown"})`);
+            console.error(`docs/team.md di ${policy.ref} tidak bisa dibaca (${policy.error ?? "unknown"})`);
             process.exit(1);
         }
         if (policy.config.mode === "solo") {
@@ -254,7 +259,7 @@ if (import.meta.main) {
             const email = currentEmail();
             const held = positionsOf(policy.config, email);
             if (held.length === 0) {
-                console.error(`Mode: team — ${email || "(no user.email)"}: posisi belum terdaftar — jalankan start-feature`);
+                console.error(`Mode: team di ${policy.ref} — ${email || "(no user.email)"}: posisi belum terdaftar — jalankan start-feature`);
                 process.exit(1);
             }
             owners = held;

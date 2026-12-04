@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SupplierCurrency } from "../../enums.js";
+import { SupplierCurrency, SupplierSource } from "../../enums.js";
 
 // ── Header map ─────────────────────────────────────────────────────────────────
 export const SUPPLIER_IMPORT_HEADERS = {
@@ -33,7 +33,7 @@ export const SupplierImportRowSchema = z.object({
     .optional()
     .default("IDR"),
   [SUPPLIER_IMPORT_HEADERS.source]: z
-    .enum(["LOCAL", "IMPORT"])
+    .enum(SupplierSource)
     .optional()
     .default("LOCAL"),
   [SUPPLIER_IMPORT_HEADERS.addresses]: z.string().optional(),

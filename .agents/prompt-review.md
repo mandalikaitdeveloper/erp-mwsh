@@ -64,10 +64,10 @@ Rules:
 3. Code review always uses a new session. Design and plan review may resume the same reviewer
    session across rounds.
 4. Bind each review to a commit. A review covers only the commit it names. A later change to
-   the module docs, the plan, or the code makes it invalid. A later commit that only adds
-   review records, only adds or edits the QA report in `docs/qa/`, only adds rows to the plan's
-   ledger table, or a merge from `main` that leaves the PR diff unchanged, keeps it valid
-   (`POLICY.md` → Manual merge rule, item 3).
+   the module docs, the plan, or the code makes it invalid. A later commit keeps it valid when it
+   only adds review records, only adds or edits the QA report in `docs/qa/`, or only adds rows
+   to the plan's ledger table. A merge from the PR base (`staging` or `main`, flow §2.0.1) that
+   leaves the PR diff unchanged also keeps it valid (`POLICY.md` → Manual merge rule, item 3).
 5. Stop after the review cap per stage: Full 5, Standard and hotfix 2 in total (flow §7). If findings remain, report them to the user instead of
    forcing agreement. One scope-limited round on the fix diff may close the loop
    (`orchestrator/references/review-loop.md` step 7).
@@ -237,7 +237,8 @@ Before each DESIGN round of a workflow-docs job, run two checks on the diff. Fix
    Read every added sentence yourself and split the long ones.
 2. Twin files: for each rule you changed, grep its key phrase in `.agents`, `AGENTS.md`,
    `docs/conventions`, and `docs/ai-development-flow.md`. Every hit must say the same thing.
-   One file owns the rule; the others cite it.
+   One file owns the rule; the others cite it. When a step changes what it produces, grep every
+   file that names that step. The old rule text alone is not enough (L350).
 
 ## Author response contract
 

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zDate, zQueryBool, zQueryNumber, withListWindow, zListTake } from "../../lib/boundary.js";
+import { zPaginated } from "../../lib/paginated.js";
 import { hasMaxDecimals } from "../../lib/decimal.js";
 import {
   MovementEntityTypeEnumSchema,
@@ -199,12 +200,7 @@ export const ResponseStockOpnameListItemSchema = z.object({ ...stockOpnameFields
 export type ResponseStockOpnameListItemDTO = z.infer<typeof ResponseStockOpnameListItemSchema>;
 
 // GET /: the page, the query, and (slice 2, C6) the total of `view=my_tasks` for the other filters.
-export const ResponseStockOpnameListSchema = z.object({
-  items: z.array(ResponseStockOpnameListItemSchema),
-  total: z.number().int().nonnegative(),
-  page: z.number().int().positive(),
-  take: z.number().int().positive(),
-  query: QueryStockOpnameSchema,
+export const ResponseStockOpnameListSchema = zPaginated(ResponseStockOpnameListItemSchema, QueryStockOpnameSchema).extend({
   view_counts: z.object({ my_tasks: z.number().int().nonnegative().optional() }).optional(),
 });
 export type ResponseStockOpnameListDTO = z.infer<typeof ResponseStockOpnameListSchema>;

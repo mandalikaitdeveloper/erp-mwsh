@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { isAbsolute, join, normalize, relative } from "node:path";
 
+import { defaultDiffBase } from "./base-branch";
+
 export type SecurityScope = "backend" | "frontend";
 
 export type SecurityFinding = {
@@ -27,10 +29,12 @@ const SELF_SERVICE_ROOT = "apps/api/src/modules/application/me/";
 // The lists hold reference data (names, or the latest exchange rates) that many screens read. Add a file only with an owner decision in a plan.
 const GLOBAL_LOOKUP_READ_ROUTES: ReadonlySet<string> = new Set([
     "apps/api/src/modules/application/master/unit/unit.route.ts",
+    "apps/api/src/modules/application/master/unit-conversion/unit-conversion.route.ts",
     "apps/api/src/modules/application/master/size/size.route.ts",
     "apps/api/src/modules/application/master/fg-category/fg-category.route.ts",
     "apps/api/src/modules/application/master/rm-category/rm-category.route.ts",
     "apps/api/src/modules/application/master/exchange-rate/exchange-rate.route.ts",
+    "apps/api/src/modules/application/item/category/category.route.ts",
 ]);
 const LIST_ROUTE_REGISTRATION = /^\.get\s*\(\s*["'`]\/["'`]\s*,/;
 
@@ -259,7 +263,10 @@ export async function validateEvidence(
             !/^Findings\s*:/m.test(content) ? "Evidence is missing Findings:" : undefined,
             !/^Remediation\s*:/m.test(content) ? "Evidence is missing Remediation:" : undefined,
             !/^Re-review\s*:/m.test(content) ? "Evidence is missing Re-review:" : undefined,
-            !/^Status:\s*PASS$/m.test(content) ? "Evidence must contain exact Status: PASS" : undefined,
+            // L323: the LAST line that starts with `Status:` decides; an earlier PASS cannot hide a later FAIL.
+            content.split(/\r?\n/).filter((line) => line.startsWith("Status:")).at(-1) !== "Status: PASS"
+                ? "Evidence must contain exact Status: PASS"
+                : undefined,
         ].filter((error): error is string => error !== undefined);
         for (const error of commonErrors) documentErrors.add(error);
         if (documentScopes.has("backend") && !content.includes("backend-security-review")) {
@@ -304,9 +311,10 @@ function argument(args: readonly string[], name: string): string | undefined {
 }
 
 export async function runSecurityQuality(root: string, args: readonly string[] = process.argv.slice(2)): Promise<number> {
-    const configuredBase = argument(args, "--base") ?? process.env.GITHUB_BASE_SHA ?? "main";
-    const base = /^0+$/.test(configuredBase) ? "HEAD^" : configuredBase;
     const head = argument(args, "--head") ?? process.env.GITHUB_SHA ?? "HEAD";
+    // Local default: the merge base with the PR base of this branch (flow §2.0.1).
+    const configuredBase = argument(args, "--base") ?? process.env.GITHUB_BASE_SHA ?? defaultDiffBase(head, root) ?? "main";
+    const base = /^0+$/.test(configuredBase) ? "HEAD^" : configuredBase;
     let files: string[];
     try {
         files = changedFiles(root, base, head);

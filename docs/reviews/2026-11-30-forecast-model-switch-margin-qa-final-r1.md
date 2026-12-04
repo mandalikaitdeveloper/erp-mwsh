@@ -2,7 +2,7 @@
 
 Orca dispatch `ctx_c4e21e487d29`. Antigravity, Gemini 4 Neon, high effort.
 
-In the reviewed commit, L351 and L352 refer to today’s [L358](../lessons/L358-verify-restrict-sqlstate.md) and [L359](../lessons/L359-protected-route-red-test.md).
+In the reviewed commit, L351 and L352 refer to today’s [L369](../lessons/L369-verify-restrict-sqlstate.md) and [L370](../lessons/L370-protected-route-red-test.md).
 
 ## Reviewer reply (verbatim)
 

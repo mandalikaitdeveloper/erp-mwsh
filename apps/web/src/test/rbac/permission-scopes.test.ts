@@ -52,6 +52,20 @@ describe("permission scope hierarchy", () => {
         expect(classifyPermission(permission("forecast:rm:buffer")).id).toBe("forecast-rm-buffer");
     });
 
+    test("classifies the ten item issuance keys into the FG and RM issuance scopes (BR14)", () => {
+        const actions = ["read", "write", "lock", "export", "import"];
+        for (const action of actions) {
+            expect(classifyPermission(permission(`item:fg-issuance:${action}`)).id).toBe("item-fg-issuance");
+            expect(classifyPermission(permission(`item:rm-issuance:${action}`)).id).toBe("item-rm-issuance");
+        }
+        const keys = getAllPermissions().map((entry) => entry.key).filter((key) => /^item:(fg|rm)-issuance:/.test(key));
+        expect(keys).toHaveLength(10);
+        expect(classifyPermission(permission("item:fg-issuance:read")).breadcrumb).toEqual(["Item", "FG", "Issuance"]);
+        expect(classifyPermission(permission("item:rm-issuance:read")).breadcrumb).toEqual(["Item", "RM", "Issuance"]);
+        // The longer namespace wins: an item issuance key never falls into the item master scope.
+        expect(classifyPermission(permission("item:fg:read")).id).toBe("item-fg");
+    });
+
     test("classifies every catalog item once and keeps unknown keys visible", () => {
         const scopes = getPermissionScopes([
             permission("inventory:fg:read"),
@@ -149,6 +163,21 @@ describe("permission scope hierarchy", () => {
         expect(classifyPermission(permission("purchase:po:local:read")).id).toBe("purchase-po-local");
     });
 
+    test("groups the two production recipe keys in their own Produksi scope, not in unknown (BR12)", () => {
+        const items = getAllPermissions().filter((item) => item.key.startsWith("production:recipe:"));
+        expect(items.map((item) => item.key).sort()).toEqual(["production:recipe:read", "production:recipe:write"]);
+        const scopes = getPermissionScopes(items);
+        expect(scopes).toHaveLength(1);
+        expect(scopes[0]).toMatchObject({
+            id: "production-recipe",
+            module: "production",
+            label: "Produksi — Resep (BOM)",
+            breadcrumb: ["Produksi", "Resep (BOM)"],
+        });
+        expect(scopes[0]?.items).toHaveLength(2);
+        expect(scopes.some((scope) => scope.id === "unknown")).toBe(false);
+    });
+
     test("covers the static registry without falling back to unknown", () => {
         // sso: and drp: keys come from data with an app (BR19, BR30); until T9 removes them from the registry, leave them out here.
         const registry = getAllPermissions().filter((item) => !item.key.startsWith("sso:") && !item.key.startsWith("drp:"));
@@ -231,5 +260,37 @@ describe("Stock Opname scope before Gudang (BR26, N4, AC36)", () => {
             "warehouse:opname:write",
         ]);
         expect(gudangScope?.items.some((item) => item.key.startsWith("warehouse:opname:"))).toBe(false);
+    });
+});
+
+describe("Gudang — Stok Item scope before the Gudang catch-all (N4, BR33)", () => {
+    const ITEM_STOCK_KEYS = [
+        "warehouse:item-stock:fg:read",
+        "warehouse:item-stock:fg:write",
+        "warehouse:item-stock:fg:reject",
+        "warehouse:item-stock:fg:reverse-reject",
+        "warehouse:item-stock:rm:read",
+        "warehouse:item-stock:rm:write",
+    ];
+
+    test("one scope 'Gudang — Stok Item' holds the six item stock keys and no other key", () => {
+        const scopes = getPermissionScopes(getAllPermissions().filter((item) => item.key.startsWith("warehouse:item-stock:")));
+        expect(scopes.map((scope) => scope.id)).toEqual(["warehouse-item-stock"]);
+        expect(scopes[0]).toMatchObject({ label: "Gudang — Stok Item", module: "warehouse" });
+        expect(scopes[0]?.items.map((item) => item.key).sort()).toEqual([...ITEM_STOCK_KEYS].sort());
+    });
+
+    test.each(ITEM_STOCK_KEYS)("classifies %s in the item stock scope, not in unknown or the Gudang catch-all", (key) => {
+        const scope = classifyPermission(permission(key));
+        expect(scope.id).toBe("warehouse-item-stock");
+        expect(scope.kind).toBeUndefined();
+    });
+
+    test("the Gudang catch-all keeps every other warehouse key and no item stock key", () => {
+        const items = getAllPermissions().filter((item) => item.key.startsWith("warehouse:"));
+        const gudang = getPermissionScopes(items).find((scope) => scope.kind === "warehouse");
+        const keys = gudang?.items.map((item) => item.key) ?? [];
+        expect(keys).toEqual(expect.arrayContaining(["warehouse:read", "warehouse:stock:read", "warehouse:update"]));
+        expect(keys.some((key) => key.startsWith("warehouse:item-stock:"))).toBe(false);
     });
 });

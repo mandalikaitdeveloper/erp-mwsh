@@ -4,6 +4,7 @@ This playbook runs `bench:large` (ADR [0014](../architecture/0014-large-data-ben
 [0020](../architecture/0020-large-data-benchmark-phase-2.md)). The harness loads deterministic
 fixtures of 1,000,000 or more rows into a local `_test` database. It measures the flows below and
 writes a report to `docs/benchmarks/`. It is manual: no CI job and no `bun test` run starts it.
+Before a fixture fixes rows per key, measure that density on real data and cite it (L345).
 
 | Flow | Cases | Threshold class |
 | --- | --- | --- |

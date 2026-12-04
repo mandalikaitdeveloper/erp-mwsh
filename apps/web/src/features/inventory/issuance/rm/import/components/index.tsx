@@ -5,7 +5,7 @@ import { usePageTitle } from "@/components/providers/page-title";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useRmIssuanceEnabled } from "@/features/auth/use.auth";
-import { RMIssuanceDisabled } from "../../components/rm-issuance-disabled";
+import { RMIssuanceDisabled } from "@/features/auth/components/rm-issuance-disabled";
 import { RMUploadPanel } from "./upload-panel";
 import { RMPreviewTable } from "./preview-table";
 import { RMProgressPanel } from "./progress-panel";
@@ -107,7 +107,7 @@ export function RMIssuanceImport() {
 
     // BR4, AC12: while FG Forecast is active the page is the info page. An import that was already queued keeps its read-only
     // progress panel, and its final result stays until the user leaves (AC36).
-    if (!enabled && !importId) return <RMIssuanceDisabled />;
+    if (!enabled && !importId) return <RMIssuanceDisabled title="Pengeluaran RM" />;
 
     return (
         <div className="flex w-full flex-col gap-6 py-4">

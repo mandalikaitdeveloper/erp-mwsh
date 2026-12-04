@@ -6,7 +6,7 @@ import type { ResponseStockTransferDTO } from "../../../modules/application/ware
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
 import {
-    actorOf, cleanupTransferFixtures, seedFgStock, seedRmStock, seedTransferFixture, type TransferFixture,
+    actorOf, cleanupTransferFixtures, newLegacyTransfer, seedFgStock, seedRmStock, seedTransferFixture, type TransferFixture,
 } from "../../fixtures/transfer.js";
 import { serverPeriod } from "../../../modules/application/warehouse/transfer/internal/transfer.shared.js";
 
@@ -47,11 +47,18 @@ type Opts = { requested?: number; condition?: "GOOD" | "REJECT"; stock?: number;
 async function packing(opts: Opts = {}): Promise<ResponseStockTransferDTO> {
     const items = opts.items ?? [{ rm: "rm" as const, qty: opts.requested ?? 40, condition: opts.condition }];
     if (opts.stock !== undefined) await seedRmStock(fx.rm.id, fx.source.id, opts.stock, opts.condition ?? "GOOD");
-    const draft = await transfers.create({
-        entity_type: "RM", source_warehouse_slug: fx.source.slug, destination_warehouse_slug: fx.destination.slug,
-        items: items.map((item) => ({ item_slug: fx[item.rm].slug, stock_condition: item.condition ?? "GOOD", qty: item.qty })), idempotency_key: key(),
-    }, U.maker);
+    const draft = await legacyDraft(items.map((item) => ({ item: item.rm, qty: item.qty, condition: item.condition })));
     return transfers.submit(draft.slug, act({ expected_version: draft.version }), U.maker);
+}
+
+// The API creates ITEM documents only (BR49), so these suites of the old ledger write LEGACY documents through the fixture (A30).
+async function legacyDraft(lines: Array<{ item: "rm" | "rm2" | "fg"; qty: number; condition?: "GOOD" | "REJECT" }>, entity: "RM" | "FG" = "RM"): Promise<ResponseStockTransferDTO> {
+    const route = entity === "FG" ? fx.fgWarehouses : { source: fx.source, destination: fx.destination };
+    const created = await newLegacyTransfer({
+        entity_type: entity, source: route.source, destination: route.destination, actor: U.maker,
+        lines: lines.map((line) => ({ item_id: fx[line.item].id, stock_condition: line.condition, qty: line.qty })),
+    });
+    return transfers.detail(created.slug, U.maker);
 }
 const lineIds = (detail: ResponseStockTransferDTO) => (detail.items ?? []).map((item) => item.id);
 
@@ -97,13 +104,13 @@ describe("prepare (BR9, AC12)", () => {
 
     test("an FG line takes whole numbers only", async () => {
         await seedFgStock(fx.fg.id, fx.fgWarehouses.source.id, 50);
-        const draft = await transfers.create({ entity_type: "FG", source_warehouse_slug: fx.fgWarehouses.source.slug, destination_warehouse_slug: fx.fgWarehouses.destination.slug, items: [{ item_slug: fx.fg.slug, stock_condition: "GOOD", qty: 10 }], idempotency_key: key() }, U.maker);
+        const draft = await legacyDraft([{ item: "fg", qty: 10 }], "FG");
         const t = await transfers.submit(draft.slug, act(), U.maker);
         await expect(transfers.prepare(t.slug, { items: [{ line_id: lineIds(t)[0]!, prepared_qty: 2.5 }], idempotency_key: key() }, U.preparer)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_QUANTITY_INVALID" });
     });
 
     test("AB8: prepare before the packing list, or after the send approval, is refused", async () => {
-        const draft = await transfers.create({ entity_type: "RM", source_warehouse_slug: fx.source.slug, destination_warehouse_slug: fx.destination.slug, items: [{ item_slug: fx.rm.slug, stock_condition: "GOOD", qty: 5 }], idempotency_key: key() }, U.maker);
+        const draft = await legacyDraft([{ item: "rm", qty: 5 }]);
         await expect(transfers.prepare(draft.slug, { items: [{ line_id: lineIds(draft)[0]!, prepared_qty: 1 }], idempotency_key: key() }, U.preparer)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_TRANSFER_STATE_INVALID" });
         const ready = await readyToSend();
         await expect(transfers.prepare(ready.slug, { items: [{ line_id: lineIds(ready)[0]!, prepared_qty: 1 }], idempotency_key: key() }, U.preparer)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_TRANSFER_STATE_INVALID" });
@@ -454,7 +461,7 @@ describe("receipt check and approval (BR12–BR14, AC16–AC20, AB3)", () => {
 
     test("an FG transfer posts whole numbers through the FG ledger", async () => {
         await seedFgStock(fx.fg.id, fx.fgWarehouses.source.id, 50);
-        const draft = await transfers.create({ entity_type: "FG", source_warehouse_slug: fx.fgWarehouses.source.slug, destination_warehouse_slug: fx.fgWarehouses.destination.slug, items: [{ item_slug: fx.fg.slug, stock_condition: "GOOD", qty: 10 }], idempotency_key: key() }, U.maker);
+        const draft = await legacyDraft([{ item: "fg", qty: 10 }], "FG");
         const t = await transfers.submit(draft.slug, act(), U.maker);
         const prep = await transfers.prepare(t.slug, { items: [{ line_id: lineIds(t)[0]!, prepared_qty: 8 }], idempotency_key: key() }, U.preparer);
         const pending = await transfers.requestSend(t.slug, act({ expected_version: prep.version }), U.preparer);
@@ -760,7 +767,9 @@ describe("abuse AB7 and server-computed fields (S10)", () => {
     test("AB6: a sent document is not edited and its sent quantity never changes", async () => {
         const t = await inTransit();
         await expect(transfers.prepare(t.slug, { items: [{ line_id: lineIds(t)[0]!, prepared_qty: 1 }], idempotency_key: key() }, U.preparer)).rejects.toMatchObject({ statusCode: 409 });
-        await expect(transfers.edit(t.slug, { expected_version: t.version, notes: "x", idempotency_key: key() }, U.maker)).rejects.toMatchObject({ statusCode: 409 });
+        // PUT takes the full create request (contract hand-off (a)); a sent document answers 409 whatever the body holds.
+        const body = { entity_type: "RM" as const, source_warehouse_slug: fx.source.slug, destination_warehouse_slug: fx.destination.slug, items: [{ item_id: fx.itemRm.id, qty: 1 }] };
+        await expect(transfers.edit(t.slug, { ...body, expected_version: t.version, notes: "x", idempotency_key: key() }, U.maker)).rejects.toMatchObject({ statusCode: 409 });
         expect((await prisma.stockTransferItem.findFirstOrThrow({ where: { transfer: { slug: t.slug } } })).sent_qty.toNumber()).toBe(35);
         expect(await prisma.stockMovement.count({ where: { posting_group_id: t.send_posting_group_id! } })).toBe(2);
     });
@@ -918,7 +927,7 @@ describe("expected_version is required on every write to an existing transfer (B
     const withKey = <T extends object>(body: T, version: number | undefined) => ({ ...body, ...(version !== undefined && { expected_version: version }), idempotency_key: key() });
 
     const cases: VersionCase[] = [
-        { name: "submit", setup: async () => { const d = await transfers.create({ entity_type: "RM", source_warehouse_slug: fx.source.slug, destination_warehouse_slug: fx.destination.slug, items: [{ item_slug: fx.rm.slug, stock_condition: "GOOD", qty: 5 }], idempotency_key: key() }, U.maker); return { slug: d.slug, version: d.version, call: (v) => rawTransfers.submit(d.slug, withKey({}, v), U.maker) }; } },
+        { name: "submit", setup: async () => { const d = await legacyDraft([{ item: "rm", qty: 5 }]); return { slug: d.slug, version: d.version, call: (v) => rawTransfers.submit(d.slug, withKey({}, v), U.maker) }; } },
         { name: "cancel", setup: async () => { const t = await packing(); return { slug: t.slug, version: t.version, call: (v) => rawTransfers.cancel(t.slug, withKey({ reason: "Batal" }, v), U.maker) }; } },
         { name: "prepare", setup: async () => { const t = await packing({ stock: 100 }); return { slug: t.slug, version: t.version, call: (v) => rawTransfers.prepare(t.slug, withKey({ items: [{ line_id: lineIds(t)[0]!, prepared_qty: 5 }] }, v), U.preparer) }; } },
         { name: "request-send", setup: async () => { const t = await prepared(); return { slug: t.slug, version: t.version, call: (v) => rawTransfers.requestSend(t.slug, withKey({}, v), U.preparer) }; } },

@@ -11,7 +11,7 @@ import {
 } from "../../lib/activity-logger.js";
 import { validate } from "../../lib/validator.js";
 import { activityLogProcessor } from "../../queues/activity-log.processor.js";
-import { getCleanupQueue } from "../../queues/activity-log.queue.js";
+import { Queue } from "bullmq";
 import { enqueueCleanHandler } from "../../modules/application/activity-log/activity-log.controller.js";
 import { RequestActivityLogSchema } from "../../modules/application/activity-log/activity-log.schema.js";
 import * as forecastService from "../../modules/application/forecast/forecast.service.js";
@@ -195,7 +195,8 @@ describe("enqueue paths put the real actor in the payload", () => {
     });
 
     test("clean enqueue", async () => {
-        const add = spyOn(getCleanupQueue(), "add").mockResolvedValue({} as never);
+        // Spy on Queue.prototype like the activity-log route test, not on the queue instance, so the two spies match.
+        const add = spyOn(Queue.prototype, "add").mockResolvedValue({} as never);
         const app = new Hono<{ Variables: { user: RequestUser } }>();
         app.post("/clean", async (c, next) => { c.set("user", targetUser); await next(); }, validate("json", RequestActivityLogSchema), enqueueCleanHandler);
         try {

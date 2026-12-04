@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zDate, zQueryNumber, withListWindow } from "../lib/boundary.js";
+import { zPaginated } from "../lib/paginated.js";
 import { LogActivities } from "../enums.js";
 
 export const QueryActivityLogSchema = withListWindow(z.object({
@@ -36,13 +37,8 @@ export type RequestActivityLogDTO = z.input<typeof RequestActivityLogSchema>;
 export const ParamActivityLogSchema = z.object({ jobId: z.string().min(1, "jobId wajib") });
 export type ParamActivityLogDTO = z.infer<typeof ParamActivityLogSchema>;
 
-export const ResponseActivityLogListSchema = z.object({
-  items: z.array(ResponseActivityLogSchema),
-  total: z.number().int().nonnegative(),
+export const ResponseActivityLogListSchema = zPaginated(ResponseActivityLogSchema, QueryActivityLogSchema).extend({
   // BR9: true when more than MAX_LIST_WINDOW rows match. Optional keeps the change additive (H06).
   total_capped: z.boolean().optional(),
-  page: z.number().int().positive(),
-  take: z.number().int().positive(),
-  query: QueryActivityLogSchema,
 });
 export type ResponseActivityLogListDTO = z.infer<typeof ResponseActivityLogListSchema>;

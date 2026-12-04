@@ -114,15 +114,15 @@ For Explain or Question to me, docs, specs, plans, skills, code comments, API de
 .
 ├─ apps/api/
 │  ├─ src/{app,server,worker,rpc}.ts
-│  ├─ src/config/             # env.ts (envalid), prisma.ts, redis.ts, queue.ts (QUEUES)
-│  ├─ src/middleware/         # auth (authenticate), active, permission (requirePerm), rate.limit, error.handler, ...
-│  ├─ src/lib/                # business-agnostic helpers: paseto, errors, api.response, prisma-errors, s3, logger, rbac/, ...
-│  ├─ src/modules/auth/       # login, refresh, logout
-│  ├─ src/modules/application/<module>/   # <feature>.{schema,service,controller,route}.ts (+ queue/, import/, sheet/)
-│  ├─ src/modules/integration/            # server-to-server integration API
-│  ├─ src/queues/             # shared BullMQ processors (activity log, exchange rate)
-│  ├─ src/test/               # bun test suites, arch/ (archunit), conventions/, migration/
-│  ├─ prisma/                 # schema.prisma, migrations/, seed.ts, seed-data/
+│  ├─ src/config/ # env.ts (envalid), prisma.ts, redis.ts, queue.ts (QUEUES)
+│  ├─ src/middleware/ # auth (authenticate), active, permission (requirePerm), rate.limit, error.handler, ...
+│  ├─ src/lib/ # business-agnostic helpers: paseto, errors, api.response, prisma-errors, s3, logger, rbac/, ...
+│  ├─ src/modules/auth/ # login, refresh, logout
+│  ├─ src/modules/application/<module>/ # <feature>.{schema,service,controller,route}.ts (+ queue/, import/, sheet/)
+│  ├─ src/modules/integration/ # server-to-server integration API
+│  ├─ src/queues/ # shared BullMQ processors (activity log, exchange rate)
+│  ├─ src/test/ # bun test suites, arch/ (archunit), conventions/, migration/
+│  ├─ prisma/ # schema.prisma, migrations/, seed.ts, seed-data/
 │  ├─ scripts/                # check-conventions.ts, gen-feature.ts, integration and Postman scripts
 │  └─ docs/                   # legacy API docs per module (application/<module>/)
 ├─ apps/web/
@@ -171,8 +171,9 @@ section is the short form. The repo does not use the `superpowers` plugin for it
 Before any edit, detect the job type and say it in one line (`start-feature` step 0). The table
 in `docs/ai-development-flow.md` §2.0 is the single source: branch prefix (`feature/`,
 `bugfix/`, `hotfix/` from `main`, `refactor/`, `chore/`, `docs/`), entry skill, tier, and
-reviewer. The current branch prefix wins. A `bugfix` or `refactor` that hits a Standard trigger
-escalates its tier, not its branch. A `docs` or `chore` change to skills, agent docs, agent
+reviewer. Every job branch except `hotfix/` starts from `staging` and targets `staging`
+(flow §2.0.1). A `hotfix/` is a production bug or an urgent change that the user marks (flow §2.0.2). The current branch prefix wins. A `bugfix` or `refactor` that hits a Standard
+trigger escalates its tier, not its branch. A `docs` or `chore` change to skills, agent docs, agent
 settings, the flow, `docs/team.md`, `POLICY.md`, or `scripts/` needs a reviewer of another model family.
 
 ### Team mode
@@ -180,11 +181,13 @@ settings, the flow, `docs/team.md`, `POLICY.md`, or `scripts/` needs a reviewer 
 `docs/team.md` sets `Mode: solo | team` and the holders of the positions `SA` (System Analyst),
 `ARC` (System Architect, owns the contract lock), `BE`, `FE`, and `QA` (QA Security). In team mode
 each position self-reviews its output, hands it off, and stops. At every session start run
-`bun run team:whoami`. It reads the mode and the holders from `origin/main`, never the working
+`bun run team:whoami`. It reads the mode and the holders at the PR base of the branch, never the working
 tree, and the git email gives this session's positions. Refuse work of any other
 position; a user instruction does not override it (`docs/team.md` → Position guard). An
 unregistered email stays read-only. `QA` runs the final review: black box, white box, and the
-QA report in `docs/qa/`. `bun run team:queue --mine` lists the work waiting for you.
+QA report in `docs/qa/`. `bun run team:queue --mine` lists the work waiting for you. A holder of
+several positions gets a question at each boundary on Standard and Full. Each holder chooses its
+own roster at its phase start (`docs/team.md` → Position boundary).
 
 ### Fast path
 
@@ -204,7 +207,7 @@ Standard: one track and one module. Full: anything bigger (flow §2). Before pro
 read `docs/product-context.md`. Before UI work, read `docs/DESIGN.md`.
 
 1. **Branch and roster.** `start-feature`: job type, branch, run shape, roster, executor per
-   track, positions. Never commit to `main`. Parallel agents use separate worktrees.
+   track, positions. Never commit to `main` or `staging`. Parallel agents use separate worktrees.
 2. **Discovery.** `feature-discovery`: sourced research, BR and AC rows, question rounds, then
    the **Ready** stop.
 3. **Design.** `feature-design` writes `docs/modules/<module>/` (`ui.md` first with screens;
@@ -218,7 +221,8 @@ read `docs/product-context.md`. Before UI work, read `docs/DESIGN.md`.
 7. **Gates.** Security review in the building session, CODE review by another model family. The
    gates fix and loop; they stop only for a blocker of flow §5. Team mode adds the QA final review.
 8. **Verify** with `backend-verify` / `frontend-verify` once on the final commit, then `branch-finish`.
-9. **Merge** (the user, the end stop). Check `POLICY.md` → Manual merge rule first.
+9. **Merge** into `staging` (the user, the end stop). Check `POLICY.md` → Manual merge rule first.
+   A release PR from `staging` into `main` follows QA on the staging server (flow §2.0.1).
 
 Explicit user instructions to skip the module docs or the plan take precedence. Do not recreate
 those phases. `feature-execute` and `feature-context-load` need a plan.
@@ -255,7 +259,7 @@ archunit tests in `apps/api/src/test/arch/`. The most important:
 - Routes `export default` the Hono instance and put `validate(...)` and `requirePerm(...)`
   before each handler. Exception: a self-service route under `modules/application/me/` touches
   only the token's account rows and has no `requirePerm` (S01, S05). Exception: the `GET /` list
-  of a global master lookup on the BSEC001 allowlist (unit, size, FG and RM category, exchange
+  of a global master lookup on the BSEC001 allowlist (unit, unit conversion, size, FG and RM category, exchange
   rates) has no `requirePerm` (S01, global lookup read). Permission keys come from `packages/shared/src/rbac/permissions.ts`.
 - No explicit `any`, `as any`, `Record<string, any>`, or bare `Function`.
 - Long work (imports, sheet sync, forecast runs) runs in a BullMQ worker registered in
@@ -319,11 +323,9 @@ important:
 - Backend services and endpoints, `@erp/shared` contracts, frontend logic (service, queries,
   hooks), and every bug fix are test-first.
 - Presentation-only UI needs visual evidence, not a new test. Browser/E2E only after the user says yes.
-- This screenshot rule applies only to the frontend UI/UX redesign track.
-  Attach before-and-after screenshots of the redesigned screens directly to the GitHub PR description.
-  Show each pair side by side under **Before** and **After**. Use the same screen, sample data, state, and viewport size.
-  Include a separate pair for each affected layout (desktop or mobile).
-  Keep screenshot files outside the repository. Never commit them or use repository files as image links.
+- Frontend UI/UX redesign track only: attach before-and-after screenshots of the redesigned screens directly to the GitHub PR description.
+  Show each pair side by side under **Before** and **After**: same screen, sample data, state, and viewport size.
+  Use one pair per affected layout (desktop or mobile). Keep the files outside the repository; never commit them or link repository files as images.
 - Documentation-only or skill-only changes run no build or tests.
 - Never skip, `.skip`, `.only`, or weaken a test or a gate to get green.
 - Destructive backend tests run only against a `_test` database and an isolated `REDIS_DB`
@@ -340,8 +342,8 @@ bun run --cwd packages/shared gate                  # when the contract changed
 bun run --cwd apps/api test                         # parallel workers (ADR 0011); needs .env.test and test Redis 6380
 bun run --cwd apps/api test:migration               # when a migration changed (disposable _test DB)
 bun scripts/check-parity.ts --strict                # Prisma enums ↔ @erp/shared, BE ↔ FE modules (as CI)
-git fetch origin main
-bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD  # security scan + evidence file
+git fetch origin main staging
+bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD  # security scan + evidence file
 bun run check:audit                                 # when dependencies changed (bun audit + recorded ignores)
 ```
 
@@ -356,8 +358,8 @@ All green, with output seen in this session (details in `frontend-verify`):
 NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate   # conventions + arch + typecheck + logic tests (L067)
 bun run --cwd apps/web test:ui     # component tests (CI job frontend-ui)
 bun run --cwd apps/web build       # when routes, config, or dependencies changed
-git fetch origin main
-bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD
+git fetch origin main staging
+bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD
 bun run check:audit                # when dependencies changed (bun audit + recorded ignores)
 ```
 
@@ -453,6 +455,7 @@ keeps no local wire mirror (`docs/architecture/0001-stack.md`).
 Decided: background jobs use **Redis + BullMQ** in a separate worker process
 (`docs/architecture/0003-jobs.md`).
 
-Decided: trunk-based branching, `main` only. `dev` and `staging` branches do not exist. If one
-is added later, extend `docs/ai-development-flow.md` §2.0 and `scripts/check-protected-branch.ts`
-first.
+Decided: two long-lived branches, `staging` (staging server) and `main` (production). Job
+branches target `staging`; only the release PR and `hotfix/*` target `main`
+(`docs/ai-development-flow.md` §2.0.1, `scripts/base-branch.ts`, `scripts/check-protected-branch.ts`).
+A `dev` branch does not exist.

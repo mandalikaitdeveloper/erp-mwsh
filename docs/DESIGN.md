@@ -322,7 +322,10 @@ Aturan:
   1 at base, up to 2 from `md`, up to 3 from `lg`. A form dialog SHOULD be
   full screen below `sm` (640px). Page padding belongs to the app shell
   (`p-4 md:p-6`), not to a feature. The Fiori sizes (S, M, L, XL) are a
-  reference only; these breakpoints win.
+  reference only; these breakpoints win. **ERP** (user decision 2026-11-30):
+  a filter dialog may show its filters in two columns by the width of its
+  own body (container query `@md`, 28rem), so a narrow pane also gets two
+  columns; one column stays on a phone.
 
 ## Elevation & Depth
 
@@ -563,11 +566,17 @@ screen that differs is a Known Deviation.
 - **DS-F03** An object page MUST keep one layout for display, edit, and create.
   Its header shows the object name or code and the status. A key-fact group
   shows at most 5 label and value pairs.
-- **DS-F04** Create and edit that is not a wizard (DS-F05) MUST use a dialog
-  only when the form has 8 fields or fewer, one group, and no line items or
-  sub-objects. Otherwise use an object page.
+- **DS-F04** Create and edit that is not a wizard (DS-F05) MUST use a side
+  panel (`Sheet`, from the right) when the form has 8 fields or fewer, one
+  group, and no line items or sub-objects. Otherwise use an object page. A
+  `Dialog` is for decisions and confirmations, not for create or edit forms.
+  **ERP** (user decision 2026-11-28): this replaces the Fiori dialog for small
+  create and edit forms. **ERP** (user decision 2026-11-30): a side panel may
+  also hold one fixed list of quantity fields with no add or remove, such as one
+  quantity per channel (item issuance "Catat").
 - **DS-F05** A wizard MUST have 3 to 8 steps and end with a read-only summary.
-  The user submits only from the summary.
+  The user submits only from the summary. A wizard that belongs to the list
+  that opens it runs in a side panel (`Sheet`); a stand-alone wizard is a page.
 - **DS-F06** Every page MUST have one `h1`. Keep the title, status, and page
   actions visible during scroll. A list report may scroll its header with the
   page when the screen design calls for it.
@@ -576,7 +585,11 @@ screen that differs is a Known Deviation.
 
 - **DS-G01** A filter change MUST apply at once. Search, filters, tab, and
   sort live in the URL; the `paged` mode also keeps `page` and `take` there
-  (FD04). The reset action shows only while a filter is active.
+  (FD04). The reset action shows only while a filter is active. **ERP** (user
+  decision 2026-11-30): a list may group its filters in a filter dialog behind
+  one "Filter" button with the active count. The dialog edits a draft and
+  applies it on "Terapkan"; "Reset Semua" and "Batal" sit beside it. The search
+  box stays in the filter row and applies at once.
 - **DS-G02** The identifier MUST be the first data column, in bold, after the
   selection column when the table has one. The user cannot hide it.
 - **DS-G03** Text, codes, and status MUST align left. Numbers and amounts align
@@ -598,12 +611,12 @@ screen that differs is a Known Deviation.
 
 - **DS-O01** Labels MUST sit above their fields. The form wrapper renders the
   required mark; never type an asterisk. Use one column on a phone and in a
-  dialog.
+  side panel.
 - **DS-O02** Choose the control by option count: radio group up to 8 visible
   options, select for 2 to 12, combobox for 13 to about 200, combobox with
   server search above that. A switch applies at once to one setting or object.
   A checkbox saves with the form. For a bulk boolean change, use a select in a
-  dialog. Show the affected count. Preselect "Pertahankan Nilai" for mixed values.
+  side panel. Show the affected count. Preselect "Pertahankan Nilai" for mixed values.
 - **DS-O03** Hide a control the user can never use. Show a value that is never
   editable as plain text. Disable a control only when the way to enable it is
   obvious.
@@ -612,9 +625,12 @@ screen that differs is a Known Deviation.
   the form is invalid; disable it only while required data loads or the
   mutation is pending.
 - **DS-O05** A long page form in edit or create mode MUST warn before "Batal"
-  or in-app navigation drops unsaved changes. Skip the warning when nothing
-  changed. A dialog form has no guard. Build the guard with the `useBlocker`
-  recipe of `frontend-forms`; ask the user before the first guard is added.
+  or in-app navigation drops unsaved changes. A side-panel form with changed
+  data MUST ask before it closes ("Batal", Esc, a click outside, or in-app
+  navigation): "Buang perubahan?" with "Buang" and "Batal". Skip the warning
+  when nothing changed. Build the guard with the `useBlocker` recipe of
+  `frontend-forms`; the first guard is `features/purchase/po/use.po-unsaved-guard.ts`, and the item
+  module adds the first side-panel guard (user decision 2026-11-28).
 - **DS-O06** Deleting a saved object MUST go through `ConfirmDialog` and name
   the object type and its code, or the count for several. MUST NOT promise an
   undo.
@@ -632,7 +648,14 @@ screen that differs is a Known Deviation.
   export, and overflow on the right of the active list, in that order.
   Follow DS-B06 in Trash. Separate permanent cleanup with a divider when it shares
   the toolbar with other actions.
-  Label the selected and filtered scopes when both export scopes are available.
+  **ERP** (user decision 2026-11-30): "CSV" and "Print PDF" are direct buttons
+  in that export place and report all filtered rows. With selected rows, the
+  same buttons read "CSV (<n>)" and "Print PDF (<n>)" and report only the
+  selected rows; export lives in one place. One selection menu "Aksi" beside the
+  count holds the bulk actions only. "Lainnya" holds the other data actions
+  (import, sync).
+  A report uses the visible table columns, in table order; a CSV that must
+  import again also keeps its required import columns.
   Row actions sit in the row.
 - **DS-B03** A semantic button variant (`success`, `destructive`, `warning`)
   MUST carry its meaning only. A decision pair such as "Setujui" / "Tolak" has
@@ -672,13 +695,13 @@ screen that differs is a Known Deviation.
   field or in display mode. A business status and a page message keep their
   semantic color in every mode (DS-C08).
 - **DS-M07** A save whose answer was lost MUST show an uncertain outcome, never
-  a failure. Keep the dialog open and its fields read-only. Show a warning
+  a failure. Keep the dialog or side panel open and its fields read-only. Show a warning
   `Alert` at the top of the body: title "Status penyimpanan belum pasti", body
   "Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk
   memastikan. Data tidak akan tersimpan dua kali.", and "Periksa Data". The
   footer primary becomes "Kirim Ulang". A close asks "Tutup tanpa memastikan
   status?" with the verbs "Tutup" and "Batal". When the save is confirmed but
-  the refresh fails, show the success toast, close the dialog, and show the
+  the refresh fails, show the success toast, close the dialog or side panel, and show the
   warning `Alert` "<Objek> tersimpan. Data terbaru gagal dimuat." with "Muat
   Ulang" on the screen that stays. Never show an error toast for that refresh.
   Reference: the tracking shipment sheet (FS12).
@@ -900,7 +923,11 @@ jangan menambah yang baru.
 | DS-E02 Tailwind `shadow-md` / `shadow-lg` in overlay primitives | `components/ui/dialog.tsx`, `sheet.tsx`, `popover.tsx`, `dropdown-menu.tsx`, `select.tsx`, `tooltip.tsx` (target: Fiori Visual Alignment) |
 | DS-G06 generic "Tidak ada data" | About 9 strings under `features/**` and `components/**` |
 | DS-F04 dialog with line items | QC Incoming `Hitung Kuantitas` and `Keputusan Kualitas` dialogs hold several lot rows (`features/qc/incoming/components/incoming-{count,decision}-dialog.tsx`); kept by `docs/modules/qc/count-decision-ux/ui.md` → Known deviations kept |
-| DS-O05 no unsaved-change guard | No screen has a guard yet; long page forms drop changes silently |
+| DS-G02 combined cell "Produk" as the first data column (user decision 2026-11-30, added by S3a-1) | Tab "Sudah Ada Resep" on `/production/recipe` (`features/production/recipe/`). One cell holds the FG name, the SKU pill, and the unit, as the legacy BOM screen. Kept for parity; the tab "Belum Ada Resep" follows DS-G02. Reason and decision: `docs/modules/production/recipe/ui.md` → Screen design decisions |
+| DS-F04 side panel with line items (user decision 2026-11-30, added by S3a-1) | The recipe edit sheet on `/production/recipe` holds ingredient line items with add and remove, as the legacy `recipe-dialog.tsx`. Kept by `docs/modules/production/recipe/ui.md` → Screen design decisions |
+| DS-O05 no unsaved-change guard | Long page forms other than the PO form (`features/purchase/po/use.po-unsaved-guard.ts`) and the item module drop changes silently |
+| DS-O02 mass edit in a `Dialog` (rule changed 2026-11-28) | `components/ui/dialog/bulk-others-dialog.tsx` and its callers (for example `features/inventory/fg/components/index.tsx`). Move it to a side panel when touched |
+| DS-F04 create or edit in a `Dialog` (rule changed 2026-11-28) | Every create and edit dialog built before 2026-11-28 (for example `features/inventory/rm/components/rm-form-dialog.tsx`, `features/inventory/fg/components/fg-form-dialog.tsx`). Move it to a side panel when its file is touched |
 | DS-M07 lost answer shown as a failure (added 2026-11-25) | Every write dialog except the tracking shipment sheet and the PO sheet "Ubah PO" and the PO approve and submit dialogs (`docs/modules/purchase/po-number-format/ui.md`); the list is the Backlog of `docs/plans/2026-11-25-mutation-outcome-states.md` (B1–B6). Adopt DS-M07 and FS12 when such a dialog is touched |
 
 ## Change Process

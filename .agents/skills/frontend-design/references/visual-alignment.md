@@ -60,6 +60,8 @@ not match them exactly.
 - Write mobile-first: base, then `md`, `lg`, `xl` (DS-L02). The sidebar breakpoint stays `lg`.
 - Page padding grows with the size: `p-4 md:p-6` on `main`. Do not add page padding in a feature.
 - Form columns: 1 at base, up to 2 from `md`, up to 3 from `lg`.
+- **ERP:** a filter dialog may show two columns by the width of its own body: `@container` on the wrapper,
+  `grid-cols-1 @md:grid-cols-2` on the grid (DS-L07, user decision 2026-11-30).
 - A form dialog should be full screen below `sm` (640 px).
 
 ### Motion and icons

@@ -37,7 +37,7 @@ Review the changed files plus the services, hooks, routes, and auth files they u
 first:
 
 ```bash
-git diff --name-only origin/main...HEAD -- apps/web/src
+git diff --name-only "$(bun scripts/base-branch.ts)"...HEAD -- apps/web/src
 grep -rnE 'apiFetch|apiFetchBlob|requirePermission|<Can|localStorage|sessionStorage|navigate\(|window\.location|dangerouslySetInnerHTML|import\.meta\.env' \
   apps/web/src/features/<module> apps/web/src/app/\(application\)/<module>
 ```
@@ -205,8 +205,8 @@ Status: PASS
 ```
 
 Write `Status: PASS` only when no open finding remains. Commit the source and evidence before
-the scan because it reads committed refs only (L158). For inline work, fetch `origin/main`,
-calculate its merge base with `HEAD`, and run
+the scan because it reads committed refs only (L158). For inline work, run `git fetch origin main staging`,
+calculate the merge base of the PR base (`bun scripts/base-branch.ts`) and `HEAD`, and run
 `bun run check:security -- --base <merge-base> --head HEAD`. Put the output in `Re-review:` and,
 in a `bug-fix` job (bugfix or hotfix), in the bug report's `Security:` line. Commit the evidence
 update and rerun the scan. If the rerun prints the same PASS line, stop. If it fails or prints a

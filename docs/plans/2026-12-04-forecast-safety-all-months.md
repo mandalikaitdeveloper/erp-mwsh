@@ -145,4 +145,4 @@ Notes:
 | fix be | – | claude:haiku (Orca `ctx_15af04271369`) | `906033817` → `039a989ed`, `0ff62d04e` | API typecheck; mapper + recipe tests (76 pass); check:security | 0 | Comments fixed; be evidence `Status: PASS`; security PASS (37 files) |
 | fix fe | – | claude:haiku (Orca `ctx_f4fb5381eed0`) | → `aadbe8c24` | check:security | 0 | fe Re-review recorded: PASS (38 files) |
 | review CODE r2 | – | codex:gpt-6-luna (medium) | `004d6be5b` | `codex exec -s read-only`, delta | 0 | APPROVED (`docs/reviews/2026-12-04-forecast-safety-all-months-code-branch-r2.md`) |
-| self-review QA | – | claude:opus | `004d6be5b` | `docs/qa/README.md` checklist | 0 | `docs/qa/2026-12-04-forecast-safety-all-months.md`: 13 BB, 6 WB PASS; black box sign-off pending user. Lessons: L382 (missed paired-gross owner); L240 (Status line); plan r1 F3 is the L382 class |
+| self-review QA | – | claude:opus | `004d6be5b` | `docs/qa/README.md` checklist | 0 | `docs/qa/2026-12-04-forecast-safety-all-months.md`: 13 BB, 6 WB PASS; black box sign-off pending user. Lessons: L420 (missed paired-gross owner); L240 (Status line); plan r1 F3 is the L420 class |

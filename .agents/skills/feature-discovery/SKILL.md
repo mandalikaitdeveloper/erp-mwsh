@@ -13,7 +13,10 @@ sources, and asks. It never decides a business rule alone. The output is the req
 `feature-design` turns into a design, and that QA later tests as black-box cases
 (`docs/team.md` → QA Security).
 
-**Gate:** an active job-type branch and the roster (`start-feature` steps 0–4). Run `start-feature` steps 0–4, the roster included, before this skill, also when the user starts here (L318).
+**Gate:** an active job-type branch and `start-feature` steps 0–4. Run `start-feature` steps 0–4
+before this skill, also when the user starts here (L318). In team mode on Standard and Full, the
+`SA` holder asks the SA roster at the start of this phase (`docs/team.md` → Roster per position).
+In solo mode, and for a single-holder job, the roster comes from step 4.
 
 **Owner:** in `team` mode, the System Analyst (`SA`) runs this skill and signs the Ready stop.
 In `solo` mode, the session that talks to the user runs it (`docs/team.md`).
@@ -32,6 +35,8 @@ The module `README.md` (`module-documentation/templates/README.md`): `Problem an
 now. A platform change has no module folder. Create its plan file now,
 `docs/plans/YYYY-MM-DD-<topic>.md`, with only a `## Discovery` section that holds these
 sections. `feature-plan` later fills the rest of the same file.
+
+Keep impact maps and task-order drafts in `docs/modules/<module>/` or `/tmp/<topic>/`, never `docs/plans/` (L328).
 
 Discovery writes requirements only. It writes no table, endpoint, or screen layout.
 
@@ -55,6 +60,9 @@ A rule can read rows that another screen hides or locks. Then find how a user cr
 Write that path, or its absence, in `Codebase findings` (L260).
 Inventory a UI term rename with a case-insensitive search; lowercase uses inside sentences count too (L259).
 Before a design changes a print, list each existing signature box and name its new role (L272).
+Before a design sets a format rule on a stored column, query its value shapes in a dev database clone (L322).
+When a module replaces old modules, list each old behavior from code as a BR or a non-goal (L327).
+Check each copied old screen behavior against the rule catalogs. A violation becomes a non-goal or a fix (L353).
 
 ### 3. Challenge the idea
 
@@ -79,6 +87,7 @@ Write the example map (Example Mapping):
   Before an AC names a status code for an existing field, read the route `validate(...)` status for it (L292).
   Check each example against the unique keys of its table, and a float sum example in every addition order (L313).
   Trace each example input from its source through every rounding step before you claim a float bug (L315).
+  For a queued action, an AC names 202 and the job status, never the service HTTP status (L358).
 - **Question:** each fact that nobody can answer yet → the question list.
 
 A rule with many examples is too big: split it. Many rules mean a big feature: propose a split.
@@ -99,7 +108,8 @@ Use the question format in `references/coverage.md` §3. Per round:
 2. Each question says why it matters and gives 2–4 options. The first option is the
    recommended default, with its source. Before an option cites a neighbor's behavior, read that
    code path and cite its path:line (L170). Before a default on concurrency, locking, or deletion,
-   check its `backend-dev-flow/references/rules.md` row (D11–D14).
+   check its `backend-dev-flow/references/rules.md` row (D11–D14). Before an option names a run or
+   item type, cite its source and trace its planning path (L367).
 3. Record each answer in `Clarifications` as `Q → A` under `### Session YYYY-MM-DD`.
 4. Apply each answer to its section at once. Replace text that the answer makes wrong.
    After a rule change, grep the module README for its term and fix every AC with the old behavior (L178).
@@ -126,6 +136,10 @@ write `Ready: YYYY-MM-DD, <user | SA name>` in the `Ready` section. Set the PRD 
   step 6 part A). The SA hand-off comes after that.
 - Without screens: write the SA hand-off note now (self-review result, open questions for
   `ARC`), and set `Next: ARC`.
+- Team mode: the SA roster goes in the SA hand-off note (`SA executor`). The `SA` holder asks
+  it at the start of this phase. `ARC` copies it into the plan.
+- Team mode, Standard and Full: at the SA → `ARC` boundary, ask the boundary question
+  (`docs/team.md` → Position boundary). It applies only when this holder also holds `ARC`.
 
 Then load `feature-design`. On `ubah`, go back
 to the step that the change touches.

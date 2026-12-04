@@ -1,7 +1,7 @@
 # CODE review r2 — PO RBAC test router warning
 
 Reviewed commit: 266e2669f · Reviewer: Codex CLI 0.172.0 (`codex exec -s read-only`) · Model: gpt-6-luna · Effort: medium
-Delta: `git diff e62ba2ca0..266e2669f` (r1 record, lesson L369, `frontend-testing/references/patterns.md` lines) · Previous round: `docs/reviews/2026-12-01-po-rbac-router-warning-code-branch-r1.md`
+Delta: `git diff e62ba2ca0..266e2669f` (r1 record, lesson L369 (L387 on staging), `frontend-testing/references/patterns.md` lines) · Previous round: `docs/reviews/2026-12-01-po-rbac-router-warning-code-branch-r1.md`
 
 ## Reviewer reply
 

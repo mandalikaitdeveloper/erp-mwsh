@@ -24,4 +24,4 @@ Verdict: APPROVED after two fix rounds
 
 Verification on 2c92b9c77: `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` → 0 error (1 pre-existing F005 warn), arch 10, logic 464/4208 passed; `bun run --cwd apps/web test:ui` → 316 files / 3201 passed. Live screenshots (Haiku, Orca browser, 689 px pane): Terbuka per item and Draf show one bar, one height, one weight.
 
-Candidate lessons: L-candidate — a filter bar change must check every control in the bar against one height and one segmented style, not only the control the user pointed at. Recorded as L370.
+Candidate lessons: L-candidate — a filter bar change must check every control in the bar against one height and one segmented style, not only the control the user pointed at. Recorded as L398.

@@ -7,7 +7,7 @@ import { warehouseRoleKeys } from "@erp/shared/rbac/warehouse-roles";
 import { ResponseStockTransferListSchema, ResponseStockTransferSchema } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 import { createAccountFixture, cleanupRbacFixtures, createRoleFixture } from "../../fixtures/rbac.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
-import { cleanupTransferFixtures, seedRmStock, seedTransferFixture, TRF_PREFIX, type TransferFixture } from "../../fixtures/transfer.js";
+import { cleanupTransferFixtures, seedItemStock, seedTransferFixture, TRF_PREFIX, type TransferFixture } from "../../fixtures/transfer.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
 
 // Perlu Tindakan Saya over HTTP (README AC18–AC21, AB2; api.md C4, C5). Each person is a real active account, so
@@ -55,7 +55,7 @@ async function act(slug: string, step: string, token: string, body: Record<strin
 async function createDraft(token: string, source = fx.source.slug, destination = fx.destination.slug, qty = 40): Promise<Data> {
     const res = await call("POST", "/", token, {
         entity_type: "RM", source_warehouse_slug: source, destination_warehouse_slug: destination,
-        items: [{ item_slug: fx.rm.slug, stock_condition: "GOOD", qty }], idempotency_key: key(),
+        items: [{ item_id: fx.itemRm.id, qty }], idempotency_key: key(),
     });
     expect(res.status).toBe(201);
     return data(res);
@@ -98,11 +98,11 @@ beforeEach(async () => {
     await resetTransferPolicy();
     await ensureSystemWarehouse();
     fx = await seedTransferFixture();
-    await seedRmStock(fx.rm.id, fx.source.id, 100);
+    await seedItemStock(fx.itemRm, "RM", fx.source.id, 1000);
     // Cibubur (gfg-cbb in the README): a source for AB2, supplying Pusat SBY.
     cbb = await prisma.warehouse.create({ data: { slug: `${TRF_PREFIX}cbb-${fx.source.slug.slice(-8)}`, name: "TRF-T CBB", type: ["RAW_MATERIAL"] }, select: { id: true, slug: true } });
     await prisma.warehouseSupply.create({ data: { warehouse_id: fx.source.id, supplier_warehouse_id: cbb.id } });
-    await seedRmStock(fx.rm.id, cbb.id, 100);
+    await seedItemStock(fx.itemRm, "RM", cbb.id, 1000);
     TOK = {
         ani: await mint("ani", "staff", [fx.source.slug]),
         budi: await mint("budi", "head", [fx.source.slug]),
@@ -157,7 +157,7 @@ describe("Perlu Tindakan Saya over HTTP (BR16, AC18–AC21, AB2)", () => {
         // A draft from gfg-cbb to gfg-sby: Citra's scope holds neither side.
         await call("POST", "/", superadmin, {
             entity_type: "RM", source_warehouse_slug: cbb.slug, destination_warehouse_slug: fx.source.slug,
-            items: [{ item_slug: fx.rm.slug, stock_condition: "GOOD", qty: 5 }], idempotency_key: key(),
+            items: [{ item_id: fx.itemRm.id, qty: 5 }], idempotency_key: key(),
         });
 
         expect(await tasks(CITRA(), `&source_warehouse=${cbb.slug}`)).toEqual([]);

@@ -5,13 +5,19 @@ import * as warehouseService from "../../modules/application/warehouse/warehouse
 const ACTOR = "whslug@test.local";
 
 async function clean() {
-    await prisma.warehouse.deleteMany({ where: { slug: { in: ["stock-opname", "stock-opname-2", "stock-opname-3"] } } });
+    await prisma.warehouse.deleteMany({ where: { slug: { in: ["stock-opname", "stock-opname-2", "stock-opname-3", "item-stock", "item-stock-2", "item-stock-3"] } } });
 }
 
 beforeEach(clean);
 afterAll(clean);
 
 describe("Warehouse slug generator", () => {
+    test("treats the reserved slug item-stock as taken and goes on to item-stock-2 (api.md, Warehouse slugs)", async () => {
+        const created = await warehouseService.create({ name: "Item Stock", type: ["FINISH_GOODS"], stock_role: "STANDARD" }, ACTOR);
+
+        expect(created.slug).toBe("item-stock-2");
+    });
+
     test("treats the reserved slug stock-opname as taken and goes on to stock-opname-2 (BR24)", async () => {
         const created = await warehouseService.create({ name: "Stock Opname", type: ["FINISH_GOODS"], stock_role: "STANDARD" }, ACTOR);
 

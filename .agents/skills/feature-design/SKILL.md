@@ -16,8 +16,10 @@ plan says **who does what, checked how**. This skill writes no tasks.
 
 **Gate:** an active job-type branch (`start-feature`, `docs/ai-development-flow.md` §2.0) and
 a `Ready:` line from `feature-discovery` step 7. Without it, run `feature-discovery` first. A
-`bugfix/` or `refactor/` branch escalated to Standard or Full keeps its prefix. Run `start-feature` steps 0–4, the
-roster included, before this skill, also when the user starts here (L318).
+`bugfix/` or `refactor/` branch escalated to Standard or Full keeps its prefix. Run `start-feature` steps 0–4
+before this skill, also when the user starts here (L318). In team mode on Standard and Full, each
+holder asks the roster of its phase at the phase start (`docs/team.md` → Roster per position). In
+solo mode, and for a single-holder job, the roster comes from step 4.
 
 | Tier | Output of this skill |
 |---|---|
@@ -37,8 +39,10 @@ parts.
 
 **SA hand-off (team mode).** After part A passes, `SA` writes the hand-off note in the README
 `## Ready` section (self-review result, open questions for `ARC`). In the same commit, `SA`
-sets the PRD row to `Next: ARC` (status stays `ready`). Then `SA` stops. `ARC` finds the module
-with `bun run team:queue --position ARC`.
+sets the PRD row to `Next: ARC` (status stays `ready`). The note also holds the SA roster
+(`SA executor`). Then `SA` asks the boundary question when it also holds `ARC`
+(`docs/team.md` → Position boundary). `ARC` finds the module with
+`bun run team:queue --position ARC`.
 
 ## Steps
 
@@ -78,8 +82,10 @@ all modules, grouped by module, with at most 5 questions per module.
 Before a design adds a database invariant, grep its columns in `scripts/`, seeds, and test fixtures (L137).
 Before a design loosens or moves a validation rule, grep the migrations for CHECK constraints on its columns. `schema.prisma` does not show CHECK constraints (L261).
 Before a design adds a Restrict FK to an existing table, grep test and script deletes of that table (L290).
+Before a design plans a hand-written FK, validate the relation in a scratch Prisma schema first (L394).
 Before a design adds a stock location, name what writes its balance row in each new month. Every stock read uses the rows of its exact month (L238).
 Before moving static registry keys to data, grep every helper import and key parser; name each in the design (L202).
+Before you copy a timeout or limit from a neighbor, compare its input bound with this module's bound (L380).
 
 ### 2. Ask the design choices
 
@@ -162,6 +168,8 @@ inline session or the orchestrator writes it, a docs worker never does.
 A change that touches two modules updates both folders. Cross-module calls go in `flow.md` of
 the calling module.
 
+Before the plan approval, write a new domain term in the module docs. Change `docs/product-context.md` only in a plan task (L366).
+
 ### 6. Check before you show it
 
 Part A — requirement files (`SA` in team mode; `README.md` and the `ui.md` requirements):
@@ -172,6 +180,8 @@ Part A — requirement files (`SA` in team mode; `README.md` and the `ui.md` req
 - [ ] Each acceptance criterion can be tested or checked as a QA black-box case.
 - [ ] With screens: every screen has its Screen flow entry and `Elements` table, every
       `Elements` row names the data it shows or sends, and no permission matrix cell is empty.
+- [ ] With screens: `ui.md` has the Screen design decisions table from `frontend-design`
+      before any `Elements` table (L326).
 
 Part B — technical files and the whole folder (`ARC` in team mode; after part A):
 
@@ -184,6 +194,8 @@ Part B — technical files and the whole folder (`ARC` in team mode; after part 
 - [ ] Build a content fingerprint from the screen's own row scope and every field it shows, as JSON tuples. A text delimiter on free text cannot tell `null` from the text "null" (L267).
 - [ ] For each rule ID the docs cite, read its rule row; the docs cover each of its clauses (L226).
 - [ ] State the lock of each check before a side effect; without a lock, name the cleanup and plan its test (L233).
+- [ ] When the design restates an existing rule, quote its path:line and check the polarity of each condition (L360).
+- [ ] Before the design reads "the previous run" from a result table, list what overwrites or deletes its rows (L368).
 - [ ] The design part of the `module-documentation` checklist passes.
 
 ### 7. Commit and review

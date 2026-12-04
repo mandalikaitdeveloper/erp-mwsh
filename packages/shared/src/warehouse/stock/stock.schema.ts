@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zDate, zQueryBool, zQueryNumber, withListWindow, zListTake, LIST_TAKE_MAX } from "../../lib/boundary.js";
+import { zPaginated } from "../../lib/paginated.js";
 import { PeriodMonthSchema } from "../../lib/period-month.js";
 import { WAREHOUSE_TYPE } from "../../enums.js";
 
@@ -51,7 +52,7 @@ export const ResponseWarehouseStockItemSchema = z.object({
 });
 export type ResponseWarehouseStockItemDTO = z.infer<typeof ResponseWarehouseStockItemSchema>;
 
-export const ResponseWarehouseStockSchema = z.object({
+export const ResponseWarehouseStockSchema = zPaginated(ResponseWarehouseStockItemSchema).extend({
   warehouse: z.object({
     slug: z.string(),
     name: z.string(),
@@ -65,9 +66,6 @@ export const ResponseWarehouseStockSchema = z.object({
     total_hold: z.number().nullable(),
     total_reject: z.number(),
   }),
-  items: z.array(ResponseWarehouseStockItemSchema),
-  total: z.number().int().nonnegative(),
-  page: z.number().int().positive(),
   take: z.number().int().min(1).max(LIST_TAKE_MAX),
 });
 export type ResponseWarehouseStockDTO = z.infer<typeof ResponseWarehouseStockSchema>;

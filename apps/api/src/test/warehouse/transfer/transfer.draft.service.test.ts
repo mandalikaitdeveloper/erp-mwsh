@@ -3,17 +3,26 @@ import prisma from "../../../config/prisma.js";
 import { transfers as transferService, rawTransfers } from "../../fixtures/transfer-api.js";
 import { ResponseStockTransferListSchema, ResponseStockTransferSchema, type RequestStockTransferDTO } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 import { holdLock, holdWarehouseLock, waitForLockWaiters } from "../../fixtures/race.js";
-import { MAKER, OTHER, cleanupTransferFixtures, seedFgStock, seedRmStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
+import { MAKER, OTHER, cleanupTransferFixtures, itemBalance, seedItemStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
 
+// S7c1: every new draft is an ITEM document. Each draft reserves its GOOD quantity, so the suite gives the sources plenty of stock.
+// The reservation rules have their own suite (transfer.item-draft.service.test.ts).
 let fx: TransferFixture;
-beforeEach(async () => { await cleanupTransferFixtures(); fx = await seedTransferFixture(); });
+beforeEach(async () => {
+    await cleanupTransferFixtures();
+    fx = await seedTransferFixture();
+    for (const warehouse of [fx.source, fx.destination]) await seedItemStock(fx.itemRm, "RM", warehouse.id, 1000);
+    await seedItemStock(fx.itemFg, "FG", fx.fgWarehouses.source.id, 1000);
+});
 afterEach(cleanupTransferFixtures);
 
 const key = () => crypto.randomUUID();
 const rmDraft = (over: Partial<RequestStockTransferDTO> = {}): RequestStockTransferDTO => ({
     entity_type: "RM", source_warehouse_slug: fx.source.slug, destination_warehouse_slug: fx.destination.slug,
-    items: [{ item_slug: fx.rm.slug, stock_condition: "GOOD", qty: 40 }], idempotency_key: key(), ...over,
+    items: [{ item_id: fx.itemRm.id, qty: 40 }], idempotency_key: key(), ...over,
 });
+// PUT takes the full create request with expected_version (S7c1 contract hand-off (a)).
+const rmEdit = (version: number, over: Partial<RequestStockTransferDTO> = {}): RequestStockTransferDTO => ({ ...rmDraft(over), expected_version: version });
 const count = () => prisma.stockTransfer.count({ where: { source_warehouse: { slug: { startsWith: "trf-t-" } } } });
 const events = (slug: string) => prisma.stockTransferEvent.findMany({ where: { transfer: { slug } }, orderBy: { created_at: "asc" } });
 
@@ -30,17 +39,17 @@ describe("create (AC1–AC3, AC5 draft part)", () => {
         expect((await events(created.slug)).map((event) => event.action)).toEqual(["CREATE"]);
     });
 
-    test("AC1: an FG line in an RM draft is refused and nothing is stored", async () => {
-        await expect(transferService.create(rmDraft({ items: [{ item_slug: fx.fg.slug, stock_condition: "GOOD", qty: 1 }] }), MAKER))
+    test("AC1: an FG item in an RM draft is refused and nothing is stored", async () => {
+        await expect(transferService.create(rmDraft({ items: [{ item_id: fx.itemFg.id, qty: 1 }] }), MAKER))
             .rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_INVALID" });
         expect(await count()).toBe(0);
     });
 
-    test("F8: the not-found message does not echo the item slug", async () => {
-        const slug = "item-yang-tidak-ada-123";
-        const error = await transferService.create(rmDraft({ items: [{ item_slug: slug, stock_condition: "GOOD", qty: 1 }] }), MAKER).catch((reason: unknown) => reason);
+    test("F8: the not-found message does not echo the item id", async () => {
+        const id = crypto.randomUUID();
+        const error = await transferService.create(rmDraft({ items: [{ item_id: id, qty: 1 }] }), MAKER).catch((reason: unknown) => reason);
         expect(error).toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_INVALID" });
-        expect((error as Error).message).not.toContain(slug);
+        expect((error as Error).message).not.toContain(id);
     });
 
     test("AC2: the same source and destination is refused", async () => {
@@ -48,37 +57,40 @@ describe("create (AC1–AC3, AC5 draft part)", () => {
             .rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_INVALID", message: "Gudang asal dan tujuan harus berbeda" });
     });
 
-    test("AC3: a Warehouse of the wrong type, a QC_INCOMING one, a trashed one, or the system one is refused", async () => {
+    // S7c1 (BR12): the Warehouse type does not have to match the item type, so a Warehouse of another type is not on this list.
+    test("AC3: a QC_INCOMING Warehouse, a trashed one, or the system one is refused", async () => {
         const qc = await prisma.warehouse.create({ data: { slug: "trf-t-qc", name: "TRF-T QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } });
         const trashed = await prisma.warehouse.create({ data: { slug: "trf-t-trash", name: "TRF-T Trash", type: ["RAW_MATERIAL"], deleted_at: new Date() } });
-        for (const slug of [fx.fgWarehouses.destination.slug, qc.slug, trashed.slug, "dalam-perjalanan", "tidak-ada"]) {
+        for (const slug of [qc.slug, trashed.slug, "dalam-perjalanan", "tidak-ada"]) {
             await expect(transferService.create(rmDraft({ destination_warehouse_slug: slug }), MAKER))
                 .rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_INVALID" });
         }
         expect(await count()).toBe(0);
     });
 
-    test("an FG draft needs whole numbers and FG Warehouses", async () => {
+    test("an FG draft needs whole numbers", async () => {
         const base = { entity_type: "FG" as const, source_warehouse_slug: fx.fgWarehouses.source.slug, destination_warehouse_slug: fx.fgWarehouses.destination.slug };
-        await expect(transferService.create({ ...base, items: [{ item_slug: fx.fg.slug, stock_condition: "GOOD", qty: 1.5 }], idempotency_key: key() }, MAKER))
+        await expect(transferService.create({ ...base, items: [{ item_id: fx.itemFg.id, qty: 1.5 }], idempotency_key: key() }, MAKER))
             .rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_QUANTITY_INVALID" });
-        const ok = await transferService.create({ ...base, items: [{ item_slug: fx.fg.slug, stock_condition: "REJECT", qty: 3 }], idempotency_key: key() }, MAKER);
-        expect(ok.items?.[0]).toMatchObject({ requested_qty: 3, stock_condition: "REJECT" });
+        const ok = await transferService.create({ ...base, items: [{ item_id: fx.itemFg.id, qty: 3 }], idempotency_key: key() }, MAKER);
+        expect(ok.items?.[0]).toMatchObject({ requested_qty: 3, stock_condition: "GOOD" });
     });
 
     test("a required field that create needs, but the shared schema keeps optional, answers 422", async () => {
         for (const missing of ["entity_type", "source_warehouse_slug", "destination_warehouse_slug", "items"] as const) {
-            const input = rmDraft();
+            const input: Partial<RequestStockTransferDTO> = rmDraft();
             delete input[missing];
-            await expect(transferService.create(input, MAKER)).rejects.toMatchObject({ statusCode: 422 });
+            await expect(transferService.create(input as RequestStockTransferDTO, MAKER)).rejects.toMatchObject({ statusCode: 422 });
         }
         await expect(transferService.create(rmDraft({ expected_version: 1 }), MAKER)).rejects.toMatchObject({ statusCode: 422 });
     });
 
-    test("a duplicate line (same item and condition) is refused; one item with two conditions passes", async () => {
-        const dup = [{ item_slug: fx.rm.slug, stock_condition: "GOOD" as const, qty: 1 }, { item_slug: fx.rm.slug, stock_condition: "GOOD" as const, qty: 2 }];
+    // S7c1: a line has the condition GOOD only, so an item appears once.
+    test("a duplicate line (same item) is refused; two items pass", async () => {
+        const dup = [{ item_id: fx.itemRm.id, qty: 1 }, { item_id: fx.itemRm.id, qty: 2 }];
         await expect(transferService.create(rmDraft({ items: dup }), MAKER)).rejects.toMatchObject({ statusCode: 400 });
-        const two = [{ item_slug: fx.rm.slug, stock_condition: "GOOD" as const, qty: 1 }, { item_slug: fx.rm.slug, stock_condition: "REJECT" as const, qty: 2 }];
+        const two = [{ item_id: fx.itemRm.id, qty: 1 }, { item_id: fx.itemRm2.id, qty: 2 }];
+        await seedItemStock(fx.itemRm2, "RM", fx.source.id, 10);
         expect((await transferService.create(rmDraft({ items: two }), MAKER)).items).toHaveLength(2);
     });
 
@@ -92,36 +104,36 @@ describe("edit (AC6 draft part, BR5)", () => {
     test("replaces the lines and fields, bumps the version, and keeps the status", async () => {
         const draft = await transferService.create(rmDraft(), MAKER);
 
-        const edited = await transferService.edit(draft.slug, {
-            expected_version: 1, notes: "Baru", items: [{ item_slug: fx.rm2.slug, stock_condition: "REJECT", qty: 7 }], idempotency_key: key(),
-        }, OTHER);
+        await seedItemStock(fx.itemRm2, "RM", fx.source.id, 10);
+        const edited = await transferService.edit(draft.slug, rmEdit(1, { notes: "Baru", items: [{ item_id: fx.itemRm2.id, qty: 7 }] }), OTHER);
 
         expect(edited).toMatchObject({ status: "DRAFT", version: 2, notes: "Baru" });
         expect(edited.items).toHaveLength(1);
-        expect(edited.items?.[0]).toMatchObject({ requested_qty: 7, stock_condition: "REJECT", item: { slug: fx.rm2.slug } });
+        expect(edited.items?.[0]).toMatchObject({ requested_qty: 7, stock_condition: "GOOD", item: { id: fx.itemRm2.id } });
         expect((await events(draft.slug)).map((event) => event.action)).toEqual(["CREATE", "EDIT"]);
     });
 
     test("needs the current version, and refuses a stale one with STALE_VERSION", async () => {
         const draft = await transferService.create(rmDraft(), MAKER);
-        await expect(transferService.edit(draft.slug, { idempotency_key: key(), notes: "x" }, MAKER)).rejects.toMatchObject({ statusCode: 422 });
-        await expect(transferService.edit(draft.slug, { expected_version: 9, idempotency_key: key(), notes: "x" }, MAKER))
+        await expect(transferService.edit(draft.slug, { ...rmEdit(1, { notes: "x" }), expected_version: undefined }, MAKER)).rejects.toMatchObject({ statusCode: 422 });
+        await expect(transferService.edit(draft.slug, rmEdit(9, { notes: "x" }), MAKER))
             .rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
         expect((await prisma.stockTransfer.findUniqueOrThrow({ where: { slug: draft.slug } })).notes).toBeNull();
     });
 
-    test("a changed entity type without new lines is refused", async () => {
+    // S7c1 (hand-off (a)): PUT takes the full create request. A partial edit is refused.
+    test("a partial edit (no lines) is refused", async () => {
         const draft = await transferService.create(rmDraft(), MAKER);
-        await expect(transferService.edit(draft.slug, { expected_version: 1, entity_type: "FG", idempotency_key: key() }, MAKER))
-            .rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_INVALID" });
+        const { items: _items, ...partial } = rmEdit(1, { notes: "x" });
+        await expect(transferService.edit(draft.slug, partial, MAKER)).rejects.toMatchObject({ statusCode: 422 });
     });
 
     test("AB8: a submitted or cancelled document cannot be edited", async () => {
         const draft = await transferService.create(rmDraft(), MAKER);
         const submitted = await transferService.submit(draft.slug, { expected_version: 1, idempotency_key: key() }, MAKER);
-        await expect(transferService.edit(draft.slug, { expected_version: submitted.version, notes: "x", idempotency_key: key() }, MAKER))
+        await expect(transferService.edit(draft.slug, rmEdit(submitted.version, { notes: "x" }), MAKER))
             .rejects.toMatchObject({ statusCode: 409, code: "STOCK_TRANSFER_STATE_INVALID" });
-        await expect(transferService.edit("trf-209901-00001", { expected_version: 1, notes: "x", idempotency_key: key() }, MAKER))
+        await expect(transferService.edit("trf-209901-00001", rmEdit(1, { notes: "x" }), MAKER))
             .rejects.toMatchObject({ statusCode: 404 });
     });
 });
@@ -144,7 +156,6 @@ describe("submit and cancel (AC6, AB8 draft part)", () => {
     });
 
     test("AC6: cancel with a reason before send keeps the source stock", async () => {
-        await seedRmStock(fx.rm.id, fx.source.id, 100);
         const draft = await transferService.create(rmDraft(), MAKER);
         const packing = await transferService.submit(draft.slug, { idempotency_key: key() }, MAKER);
 
@@ -152,7 +163,7 @@ describe("submit and cancel (AC6, AB8 draft part)", () => {
 
         expect(cancelled).toMatchObject({ status: "CANCELLED", cancel_reason: "Salah gudang", cancelled_by: { email: OTHER.email } });
         expect(cancelled.cancelled_at).not.toBeNull();
-        expect(Number((await prisma.rMStock.findFirstOrThrow({ where: { rm_id: fx.rm.id, location_id: fx.source.id } })).qty)).toBe(100);
+        expect((await itemBalance(fx.itemRm.id, fx.source.id)).qty).toBe(1000);
     });
 
     test("cancel needs a reason, and a cancelled document accepts no action", async () => {
@@ -209,7 +220,7 @@ describe("idempotency matrix on the draft writes (BR23, T08)", () => {
 
     test("edit, submit, and cancel replay, conflict, and run once in parallel", async () => {
         const draft = await transferService.create(rmDraft(), MAKER);
-        const edit = { expected_version: 1, notes: "Baru", idempotency_key: key() };
+        const edit = rmEdit(1, { notes: "Baru" });
         const edited = await transferService.edit(draft.slug, edit, MAKER);
         const replayedEdit = await transferService.edit(draft.slug, edit, MAKER);
         expect(replayedEdit).toMatchObject({ replayed: true, version: edited.version });
@@ -246,7 +257,7 @@ describe("races with a Warehouse archive or role change (T07, flow.md → Lock o
             await tx.warehouse.update({ where: { id: fx.destination.id }, data: { deleted_at: new Date() } });
         });
         const create = settle(transferService.create(rmDraft(), MAKER));
-        const edit = settle(transferService.edit(draft.slug, { expected_version: 1, notes: "Baru", idempotency_key: key() }, MAKER));
+        const edit = settle(transferService.edit(draft.slug, rmEdit(1, { notes: "Baru" }), MAKER));
         await waitForLockWaiters(2);
         await holder.release();
 
@@ -333,21 +344,6 @@ describe("list, detail, and option reads (AC35, D10)", () => {
         expect(slugs).not.toContain("trf-t-qc2");
         expect(slugs).not.toContain("dalam-perjalanan");
     });
-
-    test("item-options gives the GOOD and REJECT stock of the source in one read, and hides items without stock", async () => {
-        await seedRmStock(fx.rm.id, fx.source.id, 60);
-        await seedRmStock(fx.rm.id, fx.source.id, 5, "REJECT");
-        await seedRmStock(fx.rm2.id, fx.destination.id, 9);
-        const options = await transferService.itemOptions({ source_warehouse: fx.source.slug, entity_type: "RM" }, MAKER);
-        expect(options).toEqual([{ slug: fx.rm.slug, code: expect.any(String), name: expect.any(String), good_qty: 60, reject_qty: 5 }]);
-        const searched = await transferService.itemOptions({ source_warehouse: fx.source.slug, entity_type: "RM", search: "zzz-none" }, MAKER);
-        expect(searched).toEqual([]);
-
-        await seedFgStock(fx.fg.id, fx.fgWarehouses.source.id, 12);
-        const fg = await transferService.itemOptions({ source_warehouse: fx.fgWarehouses.source.slug, entity_type: "FG" }, MAKER);
-        expect(fg).toEqual([{ slug: fx.fg.slug, code: expect.any(String), name: expect.any(String), good_qty: 12, reject_qty: 0 }]);
-        await expect(transferService.itemOptions({ source_warehouse: "tidak-ada", entity_type: "RM" }, MAKER)).rejects.toMatchObject({ statusCode: 400 });
-    });
 });
 
 describe("abuse AB8 draft part and S10", () => {
@@ -363,7 +359,7 @@ describe("a replay returns the first result, not the current state (F2, S11)", (
     test("create, edit, and submit replay the state of their own step after later steps", async () => {
         const createInput = rmDraft();
         const created = await transferService.create(createInput, MAKER);
-        const editInput = { expected_version: created.version, notes: "Baru", idempotency_key: key() };
+        const editInput = rmEdit(created.version, { notes: "Baru" });
         const edited = await transferService.edit(created.slug, editInput, MAKER);
         const submitInput = { expected_version: edited.version, idempotency_key: key() };
         const submitted = await transferService.submit(created.slug, submitInput, MAKER);
@@ -376,36 +372,26 @@ describe("a replay returns the first result, not the current state (F2, S11)", (
     });
 });
 
-describe("be review r1: trashed items, item-option warehouse type, and the event key race (B1-F3, B1-F4, B1-F6)", () => {
-    const fgDraft = (over: Partial<RequestStockTransferDTO> = {}): RequestStockTransferDTO => ({
-        entity_type: "FG", source_warehouse_slug: fx.fgWarehouses.source.slug, destination_warehouse_slug: fx.fgWarehouses.destination.slug,
-        items: [{ item_slug: fx.fg.slug, stock_condition: "GOOD", qty: 3 }], idempotency_key: key(), ...over,
-    });
+describe("be review r1: trashed items and the event key race (B1-F3, B1-F4)", () => {
+    test("B1-F3: a trashed item is refused by create and edit and hidden from the item options", async () => {
+        const ok = await transferService.create(rmDraft({ items: [{ item_id: fx.itemRm.id, qty: 3 }] }), MAKER);
+        const options = { source_warehouse_slug: fx.source.slug, entity_type: "RM" as const, take: 25 };
+        expect((await transferService.itemOptions(options, MAKER)).map((item) => item.item_id)).toEqual([fx.itemRm.id]);
 
-    test("B1-F3: a trashed FG is refused by create and edit and hidden from the item options", async () => {
-        await seedFgStock(fx.fg.id, fx.fgWarehouses.source.id, 20);
-        const ok = await transferService.create(fgDraft(), MAKER);
-        expect((await transferService.itemOptions({ source_warehouse: fx.fgWarehouses.source.slug, entity_type: "FG" }, MAKER)).map((item) => item.slug)).toEqual([fx.fg.slug]);
+        await prisma.item.update({ where: { id: fx.itemRm.id }, data: { deleted_at: new Date() } });
 
-        await prisma.finishGood.update({ where: { id: fx.fg.id }, data: { deleted_at: new Date() } });
-
-        await expect(transferService.create(fgDraft(), MAKER)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_INVALID" });
-        await expect(transferService.edit(ok.slug, { expected_version: ok.version, items: [{ item_slug: fx.fg.slug, stock_condition: "GOOD", qty: 1 }], idempotency_key: key() }, MAKER))
+        await expect(transferService.create(rmDraft(), MAKER)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_INVALID" });
+        await expect(transferService.edit(ok.slug, rmEdit(ok.version, { items: [{ item_id: fx.itemRm.id, qty: 1 }] }), MAKER))
             .rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_INVALID" });
-        expect(await transferService.itemOptions({ source_warehouse: fx.fgWarehouses.source.slug, entity_type: "FG" }, MAKER)).toEqual([]);
-        await prisma.finishGood.update({ where: { id: fx.fg.id }, data: { deleted_at: null } });
-    });
-
-    test("B1-F6: the item options refuse a source Warehouse that does not hold the entity type", async () => {
-        await expect(transferService.itemOptions({ source_warehouse: fx.fgWarehouses.source.slug, entity_type: "RM" }, MAKER)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_INVALID" });
-        await expect(transferService.itemOptions({ source_warehouse: fx.source.slug, entity_type: "FG" }, MAKER)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_INVALID" });
-        expect(await transferService.itemOptions({ source_warehouse: fx.source.slug, entity_type: "RM" }, MAKER)).toEqual([]);
+        expect(await transferService.itemOptions(options, MAKER)).toEqual([]);
+        await prisma.item.update({ where: { id: fx.itemRm.id }, data: { deleted_at: null } });
     });
 
     test("B1-F4: one key used for two transfers at once answers 409 IDEMPOTENCY_CONFLICT for the loser, never 500", async () => {
         const second = await prisma.warehouse.create({ data: { slug: `trf-t-src2-${Date.now()}`, name: "TRF-T src2", type: ["RAW_MATERIAL"] } });
         const third = await prisma.warehouse.create({ data: { slug: `trf-t-dst2-${Date.now()}`, name: "TRF-T dst2", type: ["RAW_MATERIAL"] } });
         await prisma.warehouseSupply.create({ data: { warehouse_id: third.id, supplier_warehouse_id: second.id } });
+        await seedItemStock(fx.itemRm, "RM", second.id, 1000);
         const a = await transferService.create(rmDraft(), MAKER);
         const b = await transferService.create(rmDraft({ source_warehouse_slug: second.slug, destination_warehouse_slug: third.slug }), MAKER);
         const shared = key();
@@ -413,9 +399,9 @@ describe("be review r1: trashed items, item-option warehouse type, and the event
         const holder = await holdWarehouseLock(fx.destination.id, "UPDATE");
         let results: Array<PromiseSettledResult<unknown>> = [];
         try {
-            const first = transferService.edit(a.slug, { expected_version: a.version, notes: "A", idempotency_key: shared }, MAKER).then((value) => ({ value }), (reason: unknown) => { throw reason; });
+            const first = transferService.edit(a.slug, rmEdit(a.version, { notes: "A", idempotency_key: shared }), MAKER).then((value) => ({ value }), (reason: unknown) => { throw reason; });
             await waitForLockWaiters(1);
-            const winner = await transferService.edit(b.slug, { expected_version: b.version, notes: "B", idempotency_key: shared }, MAKER);
+            const winner = await transferService.edit(b.slug, rmEdit(b.version, { source_warehouse_slug: second.slug, destination_warehouse_slug: third.slug, notes: "B", idempotency_key: shared }), MAKER);
             expect(winner.slug).toBe(b.slug);
             await holder.release();
             results = await Promise.allSettled([first]);
@@ -432,7 +418,7 @@ describe("be review r1: trashed items, item-option warehouse type, and the event
 describe("an edit with one key runs once in parallel (B4-F4, T08)", () => {
     test("parallel identical edits make one change", async () => {
         const created = await transferService.create(rmDraft(), MAKER);
-        const input = { expected_version: created.version, notes: "Paralel", idempotency_key: key() };
+        const input = rmEdit(created.version, { notes: "Paralel" });
         const results = await Promise.all(Array.from({ length: 5 }, () => transferService.edit(created.slug, input, MAKER)));
         expect(results.filter((result) => !result.replayed)).toHaveLength(1);
         expect(await prisma.stockTransferEvent.count({ where: { transfer: { slug: created.slug }, action: "EDIT" } })).toBe(1);

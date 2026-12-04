@@ -28,14 +28,16 @@ the expected result with its source (doc, test, or the user's confirmation), the
 - Transport: inline. When the Main executor is not this session, hand the plan mini to that
   executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
 - Main executor: <PENDING | agent:model, chosen by the user at the Plan stop>
+- Team mode, `be` and `fe` track: use `be executor: <PENDING | agent:model>` and `fe executor: <PENDING | agent:model>` instead of `Main executor`
 - Code reviewer: <agent:model effort | none>
 - Review cap: <from the roster rule; Bug: 5, hotfix: 2>
 - Finish: <stop before push (default) | push + draft PR + CI check, when the user said so>
 - Team mode: <solo | team, from `docs/team.md`>
 - Positions: <SA=<holder|n/a>; ARC=<holder>; BE=<holder|n/a>; FE=<holder|n/a>; QA=<holder|n/a>>
 
-A plan mini has no `Parallel executors`, `Doc reviewer`, `GitHub tracking`, `Base commit`, or
-`Environment per track` field. `feature-execute` §1 checks only the fields above.
+A plan mini has no `Parallel executors`, `Doc reviewer`, `Base commit`, or `Environment per
+track` field. Its `GitHub tracking` line appears only when the user answers `ya` at the Plan
+stop (`github-tracking`). `feature-execute` §1 checks only the fields above.
 
 ## Ledger
 

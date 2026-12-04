@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useForm, type FieldPath } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { ClipboardCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -9,14 +9,16 @@ import {
   RequestQCIncomingSchema,
   validateQCIncomingRequest,
   type ResponseQCIncomingDTO,
+  type QCIncomingCountItemInputDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
 import { useIncomingCount, useIncomingMutationSession } from "../use.incoming";
-import { buildCountItems, canMatchSJ, countFinalQuantity, countPathMapper, countReference, shouldShowCountOverReceiptReason, isCountableLot, type CountRow, validateCountRows } from "../incoming-forms";
-import { applyQCIssues, showQCApiError, syncRows } from "../../qc-form";
+import { canMatchSJ, countPathMapper, countReference, isCountableLot, type CountRow } from "../incoming-forms";
+import { applyQCIssues, keepRows, optionalText, showQCApiError, syncRows } from "../../qc-form";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
-import { QCDialogHeader, QCForm, QCFormError, QCQty } from "../../components/qc-ui";
+import { QCDialogHeader, QCForm, QCFormError, QCQty, qty } from "../../components/qc-ui";
 
-type Values = { rows: CountRow[] };
+type PhysicalCountRow = Omit<CountRow, "short_qty" | "over_qty"> & { actual_qty: number | null };
+type Values = { rows: PhysicalCountRow[] };
 type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
 type LotRow = { item: Item; lot: Item["lots"][number] };
 
@@ -28,26 +30,16 @@ const CountCheckSchema = RequestQCIncomingSchema
 const lotRows = (incoming: ResponseQCIncomingDTO): LotRow[] =>
   (incoming.items ?? []).flatMap((item) => item.lots.filter(isCountableLot).map((lot) => ({ item, lot })));
 
-const initialRows = (lots: LotRow[]): CountRow[] =>
-  lots.map(({ lot }) => ({
-    lot_slug: lot.slug,
-    expected_lot_version: lot.version,
-    choice: null,
-    short_qty: 0,
-    over_qty: 0,
-    reason: "",
-    over_receipt_reason: "",
-  }));
-
-const blankRow = (lot_slug: string, version: number): CountRow => ({
+const blankRow = (lot_slug: string, version: number): PhysicalCountRow => ({
   lot_slug,
   expected_lot_version: version,
   choice: null,
-  short_qty: 0,
-  over_qty: 0,
+  actual_qty: null,
   reason: "",
   over_receipt_reason: "",
 });
+
+const initialRows = (lots: LotRow[]) => lots.map(({ lot }) => blankRow(lot.slug, lot.version));
 
 const referencesFor = (rows: LotRow[]): Map<string, number> => new Map(rows.map(({ item, lot }) => [lot.slug, countReference(item, lot)]));
 
@@ -92,22 +84,37 @@ export function IncomingCountDialog({ open, onOpenChange, incoming }: {
       expected_lot_version: versions.get(row.lot_slug) ?? row.expected_lot_version,
       choice: row.choice === "sj" && !sjLots.has(row.lot_slug) ? "received" : row.choice,
     }));
-    const validation = validateCountRows(current, references);
-    if (validation.length > 0) {
-      validation.forEach(({ row, field, message }) => {
-        if (row === null) form.setError("root", { type: "validate", message });
-        else form.setError(`rows.${row}.${field}` as FieldPath<Values>, { type: "validate", message });
-      });
+    if (!current.some((row) => row.choice !== null)) {
+      form.setError("root", { type: "validate", message: "Pilih Sesuai atau Ada Selisih pada minimal satu lot" });
       return;
     }
     const accepted = new Map(lots.map(({ lot }) => [lot.slug, lot.accepted_qty]));
-    const visibleOverReceiptReasons = new Set(current.filter((row, index) => shouldShowCountOverReceiptReason(
-      row,
-      references.get(row.lot_slug) ?? 0,
-      accepted.get(row.lot_slug) ?? 0,
-      Boolean(errors.rows?.[index]?.over_receipt_reason) || revealedOverReceiptReasons.has(row.lot_slug),
-    )).map((row) => row.lot_slug));
-    const { items, wireRows } = buildCountItems(current, references, accepted, visibleOverReceiptReasons);
+    let valid = true;
+    current.forEach((row, index) => {
+      if (row.choice !== "difference") return;
+      if (row.actual_qty === references.get(row.lot_slug)) {
+        form.setError(`rows.${index}.actual_qty`, { type: "validate", message: "Jumlah sama dengan acuan. Pilih hasil yang sesuai." });
+        valid = false;
+      }
+      if (!row.reason.trim()) {
+        form.setError(`rows.${index}.reason`, { type: "validate", message: "Alasan selisih wajib diisi" });
+        valid = false;
+      }
+    });
+    if (!valid) return;
+
+    const { items, wireRows } = keepRows(current, (row) => row.choice !== null, (row): QCIncomingCountItemInputDTO => {
+      const actual = row.choice === "difference" ? row.actual_qty : references.get(row.lot_slug);
+      const needsOverReason = (actual != null && actual > (accepted.get(row.lot_slug) ?? 0)) || revealedOverReceiptReasons.has(row.lot_slug);
+      return {
+        lot_slug: row.lot_slug,
+        expected_lot_version: row.expected_lot_version,
+        matches_sj: row.choice === "sj",
+        ...(row.choice !== "sj" && actual != null && { actual_qty: actual }),
+        ...(row.choice === "difference" && { reason: row.reason.trim() }),
+        ...(needsOverReason && optionalText(row.over_receipt_reason) && { over_receipt_reason: row.over_receipt_reason.trim() }),
+      };
+    });
     const mapPath = countPathMapper(wireRows, current);
     const checked = CountCheckSchema.safeParse({ count_items: items });
     if (!checked.success) {
@@ -140,12 +147,11 @@ export function IncomingCountDialog({ open, onOpenChange, incoming }: {
             if (!row) return null;
             const canMatch = sjLots.has(lot.slug);
             const reference = references.get(lot.slug) ?? 0;
-            const actual = countFinalQuantity(row, reference);
-            const showOverReceiptReason = shouldShowCountOverReceiptReason(
-              row,
-              reference,
-              lot.accepted_qty,
-              Boolean(errors.rows?.[index]?.over_receipt_reason) || revealedOverReceiptReasons.has(row.lot_slug),
+            const actual = row.choice === "difference" ? row.actual_qty : reference;
+            const difference = actual === null ? null : Math.round((actual - reference) * 100) / 100;
+            const showOverReceiptReason = row.choice !== null && (
+              (actual !== null && actual > lot.accepted_qty) ||
+              Boolean(errors.rows?.[index]?.over_receipt_reason) || revealedOverReceiptReasons.has(row.lot_slug)
             );
             return (
               <fieldset key={lot.slug} className="flex flex-col gap-2 rounded-md border border-border p-3">
@@ -161,7 +167,7 @@ export function IncomingCountDialog({ open, onOpenChange, incoming }: {
                   onValueChange={(value) => {
                     form.clearErrors("root");
                     form.setValue(`rows.${index}.choice`, value ? value as CountRow["choice"] : null, { shouldDirty: true });
-                    form.clearErrors([`rows.${index}.short_qty`, `rows.${index}.over_qty`, `rows.${index}.reason`]);
+                    form.clearErrors([`rows.${index}.actual_qty`, `rows.${index}.reason`]);
                   }}
                   aria-label={`Hasil hitung ${lot.lot_code}`}
                   className="w-full flex-wrap"
@@ -172,13 +178,15 @@ export function IncomingCountDialog({ open, onOpenChange, incoming }: {
                 </ToggleGroup>
                 {row.choice === "difference" && (
                   <div className="grid grid-cols-1 gap-2">
-                    <InputForm name={`rows.${index}.short_qty`} control={form.control} type="number" step="0.01" min="0" label="Kurang" error={errors.rows?.[index]?.short_qty} />
-                    <InputForm name={`rows.${index}.over_qty`} control={form.control} type="number" step="0.01" min="0" label="Lebih" error={errors.rows?.[index]?.over_qty} />
+                    <InputForm name={`rows.${index}.actual_qty`} control={form.control} type="number" step="0.01" min="0" blankNumberValue={null} label="Hasil hitung fisik" error={errors.rows?.[index]?.actual_qty} />
                     <InputForm name={`rows.${index}.reason`} control={form.control} label="Alasan selisih" maxLength={500} error={errors.rows?.[index]?.reason} />
                   </div>
                 )}
-                {row.choice !== null && (
-                  <p className="text-sm font-semibold text-foreground">Jumlah akhir <QCQty value={actual} uom={item.rm.uom} /></p>
+                {row.choice !== null && actual !== null && (
+                  <div aria-live="polite" className="flex flex-wrap gap-x-4 text-sm font-semibold">
+                    <span>Jumlah akhir <QCQty value={actual} uom={item.rm.uom} /></span>
+                    {difference !== null && row.choice === "difference" && <span>Selisih {difference > 0 ? "+" : ""}{qty(difference, item.rm.uom)}</span>}
+                  </div>
                 )}
                 {showOverReceiptReason && (
                   <InputForm name={`rows.${index}.over_receipt_reason`} control={form.control} label="Alasan kelebihan terhadap sisa PO" required maxLength={500} error={errors.rows?.[index]?.over_receipt_reason} />

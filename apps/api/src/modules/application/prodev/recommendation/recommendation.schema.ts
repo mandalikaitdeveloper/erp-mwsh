@@ -2,11 +2,11 @@ export {
     QueryProdevRecommendationSchema,
     RequestProdevCorrectionsSchema,
     ResponseProdevRecommendationSchema,
-    ResponseListProdevRecommendationSchema,
+    ResponseProdevRecommendationListSchema,
     ResponseProdevCorrectionsSchema,
     type QueryProdevRecommendationDTO,
     type RequestProdevCorrectionsDTO,
     type ResponseProdevRecommendationDTO,
-    type ResponseListProdevRecommendationDTO,
+    type ResponseProdevRecommendationListDTO,
     type ResponseProdevCorrectionsDTO,
 } from "@erp/shared/prodev/recommendation.schema";

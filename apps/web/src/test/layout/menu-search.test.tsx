@@ -319,7 +319,7 @@ describe("menu search dialog", () => {
         state.location = { pathname: "/forecast", search: { horizon: 12 } };
         render(<SearchFixture />);
         await openSearch();
-        fireEvent.click(screen.getByRole("option", { name: "Resep (BOM) PPIC › Forecast FG" }));
+        fireEvent.click(screen.getByRole("option", { name: "Resep (BOM) (Lama) PPIC › Forecast FG" }));
         expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith({ to: "/forecast/recipe", search: { horizon: 12 } });
     });
 });

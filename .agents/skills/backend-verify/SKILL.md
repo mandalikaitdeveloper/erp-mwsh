@@ -45,7 +45,7 @@ bun .agents/skills/backend-verify/scripts/backend-verify.ts --only prisma,migrat
 | 8 | `test` | `bun run test` in `apps/api` (serial, needs `.env.test`, real Postgres and Redis; an exported non-test `DATABASE_URL` is removed for this step). Run it alone: arch N1 times out when another suite runs beside it (L069) | T01–T08, T11 |
 | 9 | `parity` | `bun scripts/check-parity.ts --strict` (Prisma enums ↔ `@erp/shared/enums`, BE ↔ FE modules) | D06, H07 |
 | 10 | `web` | `bunx turbo run typecheck --filter=@erp/web` with `NODE_OPTIONS=--max-old-space-size=8192` (builds `@erp/api` first, then type-checks the web app against the new route types and schemas) | H06 |
-| 11 | `security` | `git fetch origin main`; scan from `git merge-base origin/main HEAD` (BSEC001–BSEC005 + evidence) | S01, H02, D04, H04, J06 |
+| 11 | `security` | `git fetch origin main staging`; scan from the merge base of the PR base and `HEAD` (`scripts/base-branch.ts`, flow §2.0.1; BSEC001–BSEC005 + evidence) | S01, H02, D04, H04, J06 |
 | opt | `migration-test` | `bun run test:migration` in `apps/api` | D01, D13 |
 
 Steps `migrate`, `web`, and `security` may be skipped only when clearly irrelevant (no schema
@@ -67,7 +67,7 @@ Load tests are not part of this gate (T12). They run only after the user says ye
 
 ## Fixing failures
 
-Fetch `origin/main` and scan from its merge base with `HEAD` for `check:security` (L147).
+Fetch `origin/main` and `origin/staging`, and scan from the merge base of the PR base and `HEAD` for `check:security` (L147).
 
 | Fails at | Usual cause | Action |
 |---|---|---|
@@ -108,7 +108,7 @@ Backend verification:
 - bun ✅  prisma ✅  migrate ✅ (development + test: up to date)
 - conventions ✅ (0 error, 1 warn R007)  arch ✅  typecheck ✅
 - shared ✅  test ✅ (412 pass)  parity ✅
-- web ✅  security ✅ PASS (merge-base origin/main; evidence docs/reviews/<date>-<topic>-security.md)
+- web ✅  security ✅ PASS (merge-base origin/staging; evidence docs/reviews/<date>-<topic>-security.md)
 - migration-test ⏭️ not requested (no migration change)
 - bun audit ⏭️ no dependency change
 - T09: manual N+1 review of supplier.list — no query in a loop

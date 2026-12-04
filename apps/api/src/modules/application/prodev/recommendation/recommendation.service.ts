@@ -11,7 +11,7 @@ import { periodKey, periodsFrom } from "../internal/prodev.period.utils.js";
 import type {
     QueryProdevRecommendationDTO,
     RequestProdevCorrectionsDTO,
-    ResponseListProdevRecommendationDTO,
+    ResponseProdevRecommendationListDTO,
     ResponseProdevCorrectionsDTO,
     ResponseProdevRecommendationDTO,
 } from "./recommendation.schema.js";
@@ -54,7 +54,7 @@ const groupByRm = <Row extends { rm_id: string }>(rows: Row[]): Map<string, Row[
 export const list = async (
     projectionId: string,
     query: QueryProdevRecommendationDTO,
-): Promise<ResponseListProdevRecommendationDTO> => {
+): Promise<ResponseProdevRecommendationListDTO> => {
     const projection = await prisma.prodevProjection.findUnique({
         where: { id: projectionId },
         select: { launch_month: true, launch_year: true, horizon: true },

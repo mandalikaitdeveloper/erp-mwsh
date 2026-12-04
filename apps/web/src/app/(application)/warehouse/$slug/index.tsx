@@ -2,7 +2,7 @@ import { useCallback, useMemo } from "react";
 import { createFileRoute, Link, type SearchSchemaInput } from "@tanstack/react-router";
 import { z } from "zod";
 import { zQueryNumber } from "@erp/shared/lib/boundary";
-import { QueryWarehouseStockSchema, type QueryWarehouseStockDTO } from "@erp/shared/warehouse/stock/stock.schema";
+import { QueryItemStockTabSchema, type QueryItemStockTabDTO } from "@erp/shared/warehouse/item-stock/tab/tab.schema";
 import { AlertTriangle } from "lucide-react";
 import { parseListSearch } from "@/lib/list-search";
 import { Card, CardContent } from "@/components/ui/card";
@@ -21,7 +21,7 @@ const OpnamePageSchema = zQueryNumber.pipe(z.number().int().min(1)).catch(1);
 export const Route = createFileRoute("/(application)/warehouse/$slug/")({
     // `tab` and `opname_page` are page state; the Stok section owns the other keys (FD04).
     validateSearch: (search: Record<string, unknown> & SearchSchemaInput) => ({
-        ...parseListSearch(QueryWarehouseStockSchema, search),
+        ...parseListSearch(QueryItemStockTabSchema, search),
         tab: WarehouseDetailTabSchema.parse(search.tab),
         opname_page: OpnamePageSchema.parse(search.opname_page),
     }),
@@ -42,7 +42,7 @@ function WarehouseDetailPage() {
     const tab = search.tab;
     const opnamePage = search.opname_page;
     // Keep one stable stock query object per URL change; a fresh object each render would churn the hooks.
-    const query = useMemo<QueryWarehouseStockDTO>(() => {
+    const query = useMemo<QueryItemStockTabDTO>(() => {
         const { tab: _tab, opname_page: _opnamePage, ...stock } = search;
         return stock;
     }, [search]);
@@ -50,7 +50,7 @@ function WarehouseDetailPage() {
     // The Stok section never sees `tab` or `opname_page`, so they never reach the stock API request.
     // A stock change keeps the opname page in the URL.
     const navigate = useCallback(
-        (search: QueryWarehouseStockDTO, replace = false) => {
+        (search: QueryItemStockTabDTO, replace = false) => {
             void go({ search: { ...search, tab, opname_page: opnamePage }, replace });
         },
         [go, tab, opnamePage],

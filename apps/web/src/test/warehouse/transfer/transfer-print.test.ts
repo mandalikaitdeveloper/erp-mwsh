@@ -15,6 +15,7 @@ const base = { transfer, generated_at: new Date("2026-01-03T00:00:00Z") };
 const actor = { id: "user-a", email: "a@example.test", name: "Petugas" };
 
 describe("renderTransferPrintHtml", () => {
+  it.each(["PACKING_LIST", "DELIVERY_NOTE"] as const)("prints item SKU and name for %s", (kind) => { const itemTransfer = { ...transfer, stock_domain: "ITEM", items: [{ ...transfer.items[0], item: { id: "00000000-0000-4000-8000-000000000002", sku: "SKU-123", name: "Barang Item", type: "FG" } }] }; const data = ResponseStockTransferPrintDataSchema.parse({ ...base, transfer: itemTransfer, kind }); expect(renderTransferPrintHtml(data)).toContain("SKU-123 Barang Item"); });
   it("uses Detail Barang labels for every printout column", () => {
     const packing = ResponseStockTransferPrintDataSchema.parse({ ...base, kind: "PACKING_LIST" });
     const delivery = ResponseStockTransferPrintDataSchema.parse({ ...base, kind: "DELIVERY_NOTE" });

@@ -4,12 +4,12 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { transfers } from "../../fixtures/transfer-api.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
-import { actorOf, cleanupTransferFixtures, seedRmStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
-import { serverPeriod, type TransferActor } from "../../../modules/application/warehouse/transfer/internal/transfer.shared.js";
+import { actorOf, cleanupTransferFixtures, itemBalance, seedItemStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
+import { type TransferActor } from "../../../modules/application/warehouse/transfer/internal/transfer.shared.js";
 import { ResponseStockTransferWarehouseOptionSchema, type RequestStockTransferDTO } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 
 // Supply route check (transfer README BR34, BR35): AC52-AC55, AB14, supply AB3. A is the source, B and C are supplied from A,
-// D has no relation.
+// D has no relation. The documents are ITEM documents (BR49); an edit is a PUT of the full create request.
 const P = PERMISSIONS.warehouse;
 const TRANSFER_KEYS = [P.transferRead, P.transferWrite, P.transferPrepare, P.transferApproveSend, P.transferSend, P.transferReceive, P.transferApproveReceive, P.transferApproveLoss];
 const ROUTE_INVALID = { statusCode: 400, code: "STOCK_TRANSFER_ROUTE_INVALID", message: "Gudang tujuan tidak dipasok dari gudang asal" };
@@ -30,18 +30,20 @@ beforeEach(async () => {
     c = await prisma.warehouse.create({ data: { slug: `trf-t-c-${tag}`, name: `TRF-T C ${tag}`, type: ["RAW_MATERIAL"] }, select: { id: true, slug: true } });
     d = await prisma.warehouse.create({ data: { slug: `trf-t-d-${tag}`, name: `TRF-T D ${tag}`, type: ["RAW_MATERIAL"] }, select: { id: true, slug: true } });
     await prisma.warehouseSupply.create({ data: { warehouse_id: c.id, supplier_warehouse_id: fx.source.id } });
-    await seedRmStock(fx.rm.id, fx.source.id, 100);
+    await seedItemStock(fx.itemRm, "RM", fx.source.id, 100);
 });
 afterEach(async () => { await cleanupTransferFixtures(); await resetTransferPolicy(); });
 
 const key = () => crypto.randomUUID();
 const draft = (destination: string, over: Partial<RequestStockTransferDTO> = {}): RequestStockTransferDTO => ({
     entity_type: "RM", source_warehouse_slug: fx.source.slug, destination_warehouse_slug: destination,
-    items: [{ item_slug: fx.rm.slug, stock_condition: "GOOD", qty: 40 }], idempotency_key: key(), ...over,
+    items: [{ item_id: fx.itemRm.id, qty: 40 }], idempotency_key: key(), ...over,
 });
 const count = () => prisma.stockTransfer.count({ where: { source_warehouse: { slug: { startsWith: "trf-t-" } } } });
 const removeRoute = (destinationId: string) => prisma.warehouseSupply.deleteMany({ where: { warehouse_id: destinationId, supplier_warehouse_id: fx.source.id } });
 const act = (over: { expected_version?: number } = {}) => ({ idempotency_key: key(), ...over });
+// PUT takes the full create request with expected_version (contract hand-off (a)).
+const editBody = (destination: string, version: number, over: Partial<RequestStockTransferDTO> = {}): RequestStockTransferDTO => ({ ...draft(destination, over), expected_version: version });
 
 describe("route check on create and edit (BR34, AC52, AB14)", () => {
     test("AC52: a create from A to D answers 400 STOCK_TRANSFER_ROUTE_INVALID and stores nothing, A to B is created", async () => {
@@ -56,13 +58,13 @@ describe("route check on create and edit (BR34, AC52, AB14)", () => {
     test("AC52: an edit of A to B into A to D answers the same 400 and keeps B", async () => {
         const created = await transfers.create(draft(fx.destination.slug), all(1));
 
-        await expect(transfers.edit(created.slug, { destination_warehouse_slug: d.slug, expected_version: created.version, idempotency_key: key() }, all(1)))
+        await expect(transfers.edit(created.slug, editBody(d.slug, created.version), all(1)))
             .rejects.toMatchObject(ROUTE_INVALID);
 
         const kept = await transfers.detail(created.slug, all(1));
         expect(kept.destination_warehouse.slug).toBe(fx.destination.slug);
         expect(kept.version).toBe(created.version);
-        const moved = await transfers.edit(created.slug, { destination_warehouse_slug: c.slug, expected_version: created.version, idempotency_key: key() }, all(1));
+        const moved = await transfers.edit(created.slug, editBody(c.slug, created.version), all(1));
         expect(moved.destination_warehouse.slug).toBe(c.slug);
     });
 
@@ -76,13 +78,13 @@ describe("route check on create and edit (BR34, AC52, AB14)", () => {
         const created = await transfers.create(draft(fx.destination.slug), all(1));
         await removeRoute(fx.destination.id);
 
-        await expect(transfers.edit(created.slug, { notes: "x", expected_version: created.version, idempotency_key: key() }, all(1))).rejects.toMatchObject(ROUTE_INVALID);
+        await expect(transfers.edit(created.slug, editBody(fx.destination.slug, created.version, { notes: "x" }), all(1))).rejects.toMatchObject(ROUTE_INVALID);
     });
 });
 
 describe("route check on submit (BR34, AC53)", () => {
     test("AC53: after the relation is removed, the submit of a draft answers 400, and a transfer already submitted goes on", async () => {
-        const t4 = await transfers.create(draft(fx.destination.slug, { items: [{ item_slug: fx.rm.slug, stock_condition: "GOOD", qty: 5 }] }), all(1));
+        const t4 = await transfers.create(draft(fx.destination.slug, { items: [{ item_id: fx.itemRm.id, qty: 5 }] }), all(1));
         const t1 = await transfers.create(draft(fx.destination.slug), all(1));
         const packing = await transfers.submit(t1.slug, act({ expected_version: t1.version }), all(1));
 
@@ -98,9 +100,8 @@ describe("route check on submit (BR34, AC53)", () => {
         const sent = await transfers.send(ready.slug, act({ expected_version: ready.version }), all(4));
 
         expect(sent.status).toBe("IN_TRANSIT");
-        const stock = async (locationId: string) => Number((await prisma.rMStock.findFirst({ where: { rm_id: fx.rm.id, location_id: locationId, stock_condition: "GOOD", period_month: serverPeriod().period } }))?.qty ?? 0);
-        expect(await stock(fx.source.id)).toBe(65);
-        expect(await stock(transit.id)).toBe(35);
+        expect((await itemBalance(fx.itemRm.id, fx.source.id)).qty).toBe(65);
+        expect((await itemBalance(fx.itemRm.id, transit.id)).qty).toBe(35);
     });
 
     test("the submit now locks the Warehouses and checks BR3: a trashed destination answers 400", async () => {

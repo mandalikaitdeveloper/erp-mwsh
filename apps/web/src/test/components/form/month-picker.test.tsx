@@ -13,6 +13,45 @@ function monthButton(name: string) {
     return screen.getByRole("button", { name }) as HTMLButtonElement;
 }
 
+describe("MonthPicker open state", () => {
+    test("closes the month grid after a month pick and calls onChange once", () => {
+        const onChange = vi.fn();
+        render(<MonthPicker value={{ month: 3, year: 2026 }} onChange={onChange} />);
+        openPicker();
+
+        fireEvent.click(monthButton("Sep"));
+
+        expect(onChange).toHaveBeenCalledTimes(1);
+        expect(onChange).toHaveBeenCalledWith({ month: 9, year: 2026 });
+        expect(screen.queryByRole("button", { name: "Sep" })).toBeNull();
+    });
+
+    test("keeps the month grid open after year navigation", () => {
+        const onChange = vi.fn();
+        render(<MonthPicker value={{ month: 3, year: 2026 }} onChange={onChange} />);
+        openPicker();
+
+        fireEvent.click(screen.getByRole("button", { name: "Tahun sebelumnya" }));
+        expect(screen.getByText("2025")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Tahun berikutnya" }));
+
+        expect(screen.getByText("2026")).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Sep" })).toBeTruthy();
+        expect(onChange).not.toHaveBeenCalled();
+    });
+
+    test("keeps the month grid open when a disabled month is clicked", () => {
+        const onChange = vi.fn();
+        render(<MonthPicker value={{ month: 3, year: 2026 }} max={{ year: 2026, month: 10 }} onChange={onChange} />);
+        openPicker();
+
+        fireEvent.click(monthButton("Nov"));
+
+        expect(onChange).not.toHaveBeenCalled();
+        expect(screen.getByRole("button", { name: "Nov" })).toBeTruthy();
+    });
+});
+
 describe("MonthPicker max", () => {
     test("disables months after max in the max year", () => {
         render(<MonthPicker value={{ month: 3, year: 2026 }} max={{ year: 2026, month: 10 }} onChange={vi.fn()} />);

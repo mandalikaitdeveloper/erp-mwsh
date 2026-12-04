@@ -13,17 +13,25 @@ const columns: ColumnDef<Row>[] = [
 ];
 const data: Row[] = [{ code: "RM001", net_stock: 3, in_qc: 1 }];
 
+const renderTable = () => render(
+    <DataTable tableId="column-settings" columns={columns} data={data} page={1} pageSize={25} total={1}
+        onPageChange={() => {}} onPageSizeChange={() => {}} />,
+);
+
 const openSettings = async () => {
-    render(
-        <DataTable tableId="column-settings" columns={columns} data={data} page={1} pageSize={25} total={1}
-            onPageChange={() => {}} onPageSizeChange={() => {}} />,
-    );
+    renderTable();
     fireEvent.click(screen.getByRole("button", { name: "Kolom" }));
     await screen.findByRole("button", { name: "Reset ke Default" });
 };
 
 describe("ColumnSettings labels", () => {
     beforeEach(() => localStorage.clear());
+
+    test("the trigger keeps the name Kolom and wraps its text in a label span", () => {
+        renderTable();
+        const trigger = screen.getByRole("button", { name: "Kolom" });
+        expect(trigger.querySelector('[data-slot="column-settings-label"]')?.textContent).toBe("Kolom");
+    });
 
     test("a renderer header shows its meta.label, not the column id", async () => {
         await openSettings();

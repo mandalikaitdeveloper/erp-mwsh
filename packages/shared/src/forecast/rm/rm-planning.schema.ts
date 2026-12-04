@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
-import { PurchaseOrderCategory } from "../../enums.js";
+import { PurchaseOrderCategory, RmPlanningGroup } from "../../enums.js";
 import { RmAnchorRoleSchema } from "./anchor-group.schema.js";
 import { Decimal18x2Schema } from "./rm-forecast.numeric.js";
 
-export const RmPlanningGroupSchema = z.enum(["FFO", "FP_IMPORT", "FP_LOCAL", "TESTER"]);
+export const RmPlanningGroupSchema = z.enum(RmPlanningGroup);
 export type RmPlanningGroupDTO = z.infer<typeof RmPlanningGroupSchema>;
 
 export const RmPlanningVisibilitySchema = z.enum(["VISIBLE", "HIDDEN", "ALL"]);

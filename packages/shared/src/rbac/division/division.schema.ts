@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
+import { zPaginated } from "../../lib/paginated.js";
 import { RbacEntityNameSchema } from "../name.schema.js";
 
 const DivisionIdSchema = z.string({ message: "ID divisi harus berupa teks" }).guid("ID divisi tidak valid");
@@ -48,13 +49,7 @@ export const ChangeVisibilityQuerySchema = z.object({
 });
 export type ChangeVisibilityQueryDTO = z.infer<typeof ChangeVisibilityQuerySchema>;
 
-export const ResponseDivisionListSchema = z.object({
-  items: z.array(ResponseDivisionSchema),
-  total: z.number().int().nonnegative(),
-  page: z.number().int().positive(),
-  take: z.number().int().positive(),
-  query: QueryDivisionFieldsSchema.partial(),
-});
+export const ResponseDivisionListSchema = zPaginated(ResponseDivisionSchema, QueryDivisionFieldsSchema.partial());
 export type ResponseDivisionListDTO = z.infer<typeof ResponseDivisionListSchema>;
 
 export const ResponseDivisionTreeRoleSchema = z.object({

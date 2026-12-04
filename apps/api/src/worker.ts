@@ -10,6 +10,11 @@ import { ACTIVITY_LOG_QUEUE, releaseCleanLock } from './queues/activity-log.queu
 import { bootstrapSheetFailureCleanup, sheetFailureCleanupProcessor } from './queues/sheet-failure-cleanup.processor.js';
 import { createFGSheetSyncWorker } from './modules/application/inventory/fg/sheet/sheet.worker.js';
 import { createFGImportWorker } from './modules/application/inventory/fg/import/queue/import.worker.js';
+import { createItemImportWorker } from './modules/application/item/import/queue/item-import.worker.js';
+import { createItemIssuanceImportWorker } from './modules/application/item/issuance/import/queue/issuance-import.worker.js';
+import { createItemStockImportWorker } from './modules/application/warehouse/item-stock/import/queue/item-stock-import.worker.js';
+import { createItemRetentionWorker } from './modules/application/item/retention/item-retention.worker.js';
+import { bootstrapItemRetention } from './modules/application/item/retention/item-retention.queue.js';
 import { createRMImportWorker } from './modules/application/inventory/rm/import/queue/rm-import.worker.js';
 import { createSupplierImportWorker } from './modules/application/suppliers/import/queue/supplier-import.worker.js';
 import { createSupplierFragranceImportWorker } from './modules/application/suppliers/fragrance/import/queue/supplier-fragrance-import.worker.js';
@@ -21,6 +26,7 @@ import { createRMIssuanceImportWorker } from './modules/application/inventory/is
 import { createForecastRunWorker } from './modules/application/forecast/run/queue/run.worker.js';
 import { createForecastRmRunWorker } from './modules/application/forecast/rm/run/queue/run.worker.js';
 import { createFGRecipeImportWorker } from './modules/application/forecast/recipe/import/queue/recipe-import.worker.js';
+import { createProductionRecipeImportWorker } from './modules/application/production/recipe/import/queue/recipe-import.worker.js';
 import { createStockAttachmentPurgeWorker } from './modules/application/inventory/fg/stock/reject/purge/purge.worker.js';
 import { bootstrapStockAttachmentPurge } from './modules/application/inventory/fg/stock/reject/purge/purge.queue.js';
 import { createSsoEndWorker } from './modules/oidc/queue/sso-end.worker.js';
@@ -83,6 +89,15 @@ registerQueue(QUEUES.SHEET_FAILURE_CLEANUP, sheetFailureCleanupProcessor);
 attachWorkerLogging(QUEUES.FG_SHEET_SYNC, createFGSheetSyncWorker());
 attachWorkerLogging(QUEUES.FG_IMPORT, createFGImportWorker());
 attachWorkerLogging(QUEUES.RM_IMPORT, createRMImportWorker());
+attachWorkerLogging(QUEUES.ITEM_IMPORT, createItemImportWorker());
+attachWorkerLogging(QUEUES.ITEM_ISSUANCE_IMPORT, createItemIssuanceImportWorker());
+attachWorkerLogging(QUEUES.ITEM_STOCK_IMPORT, createItemStockImportWorker());
+attachWorkerLogging(QUEUES.ITEM_RETENTION, createItemRetentionWorker());
+bootstrapItemRetention().catch((error: unknown) =>
+  logger.error('Item retention bootstrap failed', {
+    error: error instanceof Error ? error.message : String(error),
+  }),
+);
 attachWorkerLogging(QUEUES.RM_SHEET_SYNC, createRMSheetSyncWorker());
 attachWorkerLogging(QUEUES.FG_ISSUANCE_IMPORT, createFGIssuanceImportWorker());
 attachWorkerLogging(QUEUES.RM_ISSUANCE_IMPORT, createRMIssuanceImportWorker());
@@ -93,6 +108,7 @@ attachWorkerLogging(QUEUES.SUPPLIER_FRAGRANCE_SHEET_SYNC, createSupplierFragranc
 attachWorkerLogging(QUEUES.FORECAST_RUN, createForecastRunWorker());
 attachWorkerLogging(QUEUES.RM_FORECAST_RUN, createForecastRmRunWorker());
 attachWorkerLogging(QUEUES.RECIPE_IMPORT, createFGRecipeImportWorker());
+attachWorkerLogging(QUEUES.PRODUCTION_RECIPE_IMPORT, createProductionRecipeImportWorker());
 attachWorkerLogging(QUEUES.STOCK_ATTACHMENT_PURGE, createStockAttachmentPurgeWorker());
 bootstrapStockAttachmentPurge().catch((error: unknown) =>
   logger.error('Stock attachment purge bootstrap failed', {

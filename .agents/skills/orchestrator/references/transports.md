@@ -257,7 +257,10 @@ orca orchestration worker-release --dispatch <id> --json
   A failed receipt means the worker never started; it is not a `failed` report.
 - Pass every Orca message body with `--body-file`; never put backticks inside a double-quoted `--body` (L263).
   Inside double quotes, the shell runs backticks as commands.
-- On the `orca` transport, start each reviewer as an Orca worker in a separate detached review worktree (L274):
+- Start the review slices of one round in parallel. All slices of one SHA share one detached review worktree (L333).
+- A second reviewed SHA at the same time needs a second detached review worktree (L333).
+- `check --json` prints raw newlines inside message bodies. Count `worker_done` with `grep -o`; extract each body by regex (L334).
+- On the `orca` transport, start each reviewer as an Orca worker in a detached review worktree, apart from every build worktree (L274):
   1. Create the review worktree once with git, at the reviewed SHA: `git worktree add --detach <review wt> <reviewed sha>`.
      Do not use `worker-start --worktree new-child`: Orca creates it from `main` and starts the agent at once (L289).
   2. Before each later review, close the last reviewer terminal. Then run `git -C <review wt> checkout --detach <reviewed sha>`.
@@ -269,7 +272,7 @@ orca orchestration worker-release --dispatch <id> --json
      Its first command is `git rev-parse --short HEAD`; on another SHA, the reviewer answers BLOCKED (`review-loop.md` step 3).
   6. Run `git status --short` in every run worktree before and after the review. A new change voids the review.
   Orca has no sandbox flag: the probe of 2026-11-24 gave `danger-full-access`, approval `never`. The `cli` rows stay for the `cli` transport.
-  When an Orca CODE reviewer stops twice without reading its files, rerun the slice on the `cli` reviewer row with a saved diff, same model and effort (L333).
+  When an Orca CODE reviewer stops twice without reading its files, rerun the slice on the `cli` reviewer row with a saved diff, same model and effort (L343).
 - Under Orca the model matters, not only the agent and CLI version: a model can do the work and
   still skip the `worker_done` command (haiku, 2026-10-19). Probe each new model on `orca`.
 - To reuse a settled worker for a continuation or a fix dispatch, check first that its worktree still exists (L301),
@@ -343,6 +346,9 @@ again before its first use here.
 | 2026-11-22 | AGY 1.5.14 (Orca 1.4.268) | orca | worker | gemini-4-neon-high | this repo (Orca child workspace `so-probe-agy`) | **pass** without a CLI flag (Orca passes none): every probe command exit 0, two commits, `worker_done`, no prompt, no file left. A git worktree under `/private/tmp` that Orca did not create gave `selector_not_found`; `--worktree new-child` worked |
 | 2026-11-16 | Claude 2.1.311 | cli | worker | sonnet | this repo | **fail** with `Edit(/<absolute path>)`: every edit denied. **pass** with `Edit(//<absolute path>)`: the edit ran (L172) |
 | 2026-11-25 | Claude 2.1.325 (Orca 1.4.271) | orca | worker | haiku | this repo (track worktree `rounding-guard-be`) | **pass**: readiness smoke, then seven backend launches (T6–T10, a security fix, an evidence fix) ran `worker_done` with strict specs. The first T6 launch exited without `worker_done` at an orchestrator session restart; its files stayed uncommitted and a continuation finished them. One evidence update left stale lines. Backend only; FE not re-proven (`roster.md` §2) |
+| 2026-12-01 | Claude 2.1.326 (Orca 1.4.284) | orca | worker | sonnet | this repo (throwaway worktree `probe-live-sonnet`) | **pass**: probe file, `bun --version`, `git status`, `pg_isready`, `redis-cli ping`, two commits; then every contract, `be`, and `fe` task of `feature/live-stock` ran `worker_done` (several rule breaks: Python in-place edits, one pipe) |
+| 2026-12-01 | Codex 0.172.0 (Orca 1.4.284) | orca | worker | terra | this repo | **fail**: `modelUnavailable` ("Codex couldn't use the selected model") |
+| 2026-12-01 | Codex 0.172.0 (Orca 1.4.284) | orca | worker | gpt-6.1-terra medium | this repo (throwaway worktree `probe-live-terra`) | **probe pass, task fail** (L391): the probe passed, but T13 of `feature/live-stock` ended twice with `failed`, no change, no test run |
 
 Known machine facts (2026-11-20): Claude 2.1.311, Codex 0.169.0, AGY 1.5.12, OpenCode 2.0.27,
 Orca 1.4.265, bun 1.3.14. Postgres and Redis run on the host; Docker is not used. The workflow

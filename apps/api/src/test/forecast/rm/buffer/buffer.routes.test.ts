@@ -6,7 +6,7 @@ import { encryptAccess } from "../../../../lib/paseto.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../../setup.js";
 import {
     ResponseActiveRmForecastBufferSchema,
-    ResponseListRmForecastBufferSchema,
+    ResponseRmForecastBufferListSchema,
     ResponseRmForecastBufferSchema,
 } from "@erp/shared/forecast/rm/buffer.schema";
 
@@ -17,7 +17,7 @@ const json = (token: string) => ({ ...auth(token), "content-type": "application/
 
 const ItemEnvelopeSchema = z.object({ status: z.literal("success"), data: ResponseRmForecastBufferSchema });
 const ActiveEnvelopeSchema = z.object({ status: z.literal("success"), data: ResponseActiveRmForecastBufferSchema });
-const ListEnvelopeSchema = z.object({ status: z.literal("success"), data: ResponseListRmForecastBufferSchema });
+const ListEnvelopeSchema = z.object({ status: z.literal("success"), data: ResponseRmForecastBufferListSchema });
 
 let superToken: string;
 let noPermToken: string;

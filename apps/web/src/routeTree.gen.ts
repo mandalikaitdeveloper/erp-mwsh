@@ -37,6 +37,8 @@ import { Route as applicationForecastRecipeImportRouteImport } from './app/(appl
 import { Route as applicationInventoryFgIndexRouteImport } from './app/(application)/inventory/fg/index'
 import { Route as applicationInventoryIssuanceIndexRouteImport } from './app/(application)/inventory/issuance/index'
 import { Route as applicationInventoryRmIndexRouteImport } from './app/(application)/inventory/rm/index'
+import { Route as applicationItemFgIndexRouteImport } from './app/(application)/item/fg/index'
+import { Route as applicationItemRmIndexRouteImport } from './app/(application)/item/rm/index'
 import { Route as applicationMasterChargeCategoryIndexRouteImport } from './app/(application)/master/charge-category/index'
 import { Route as applicationMasterExchangeRateIndexRouteImport } from './app/(application)/master/exchange-rate/index'
 import { Route as applicationMasterUnitIndexRouteImport } from './app/(application)/master/unit/index'
@@ -49,6 +51,8 @@ import { Route as applicationOutletSalesIndexRouteImport } from './app/(applicat
 import { Route as applicationOutletSalesSafetyStockRouteImport } from './app/(application)/outlet/sales/safety-stock'
 import { Route as applicationOutletSalesUploadRouteImport } from './app/(application)/outlet/sales/upload'
 import { Route as applicationOutletStockIndexRouteImport } from './app/(application)/outlet/stock/index'
+import { Route as applicationProductionRecipeIndexRouteImport } from './app/(application)/production/recipe/index'
+import { Route as applicationProductionRecipeImportRouteImport } from './app/(application)/production/recipe/import'
 import { Route as applicationPurchaseDraftIndexRouteImport } from './app/(application)/purchase/draft/index'
 import { Route as applicationPurchasePoIndexRouteImport } from './app/(application)/purchase/po/index'
 import { Route as applicationPurchaseTrackingIndexRouteImport } from './app/(application)/purchase/tracking/index'
@@ -70,6 +74,16 @@ import { Route as applicationInventoryIssuanceFgIndexRouteImport } from './app/(
 import { Route as applicationInventoryIssuanceRmIndexRouteImport } from './app/(application)/inventory/issuance/rm/index'
 import { Route as applicationInventoryRmImportIndexRouteImport } from './app/(application)/inventory/rm/import/index'
 import { Route as applicationInventoryRmStockIndexRouteImport } from './app/(application)/inventory/rm/stock/index'
+import { Route as applicationItemFgBuilderIndexRouteImport } from './app/(application)/item/fg/builder/index'
+import { Route as applicationItemFgImportIndexRouteImport } from './app/(application)/item/fg/import/index'
+import { Route as applicationItemIssuanceFgIndexRouteImport } from './app/(application)/item/issuance/fg/index'
+import { Route as applicationItemIssuanceFgImportRouteImport } from './app/(application)/item/issuance/fg/import'
+import { Route as applicationItemIssuanceFgRekapRouteImport } from './app/(application)/item/issuance/fg/rekap'
+import { Route as applicationItemIssuanceRmIndexRouteImport } from './app/(application)/item/issuance/rm/index'
+import { Route as applicationItemIssuanceRmImportRouteImport } from './app/(application)/item/issuance/rm/import'
+import { Route as applicationItemIssuanceRmRekapRouteImport } from './app/(application)/item/issuance/rm/rekap'
+import { Route as applicationItemRmImportIndexRouteImport } from './app/(application)/item/rm/import/index'
+import { Route as applicationProductionRecipeMaterialsItem_idRouteImport } from './app/(application)/production/recipe/materials/$item_id'
 import { Route as applicationPurchaseCandidatesFragranceIndexRouteImport } from './app/(application)/purchase/candidates/fragrance/index'
 import { Route as applicationPurchaseCandidatesGeneralImportIndexRouteImport } from './app/(application)/purchase/candidates/general-import/index'
 import { Route as applicationPurchaseCandidatesGeneralLocalIndexRouteImport } from './app/(application)/purchase/candidates/general-local/index'
@@ -90,6 +104,10 @@ import { Route as applicationQcHandoverSlugIndexRouteImport } from './app/(appli
 import { Route as applicationQcIncomingSlugIndexRouteImport } from './app/(application)/qc/incoming/$slug/index'
 import { Route as applicationQcIssueSlugIndexRouteImport } from './app/(application)/qc/issue/$slug/index'
 import { Route as applicationSuppliersFragranceImportIndexRouteImport } from './app/(application)/suppliers/fragrance/import/index'
+import { Route as applicationWarehouseItemStockFgIndexRouteImport } from './app/(application)/warehouse/item-stock/fg/index'
+import { Route as applicationWarehouseItemStockFgImportRouteImport } from './app/(application)/warehouse/item-stock/fg/import'
+import { Route as applicationWarehouseItemStockRmIndexRouteImport } from './app/(application)/warehouse/item-stock/rm/index'
+import { Route as applicationWarehouseItemStockRmImportRouteImport } from './app/(application)/warehouse/item-stock/rm/import'
 import { Route as applicationWarehouseStockOpnameSlugIndexRouteImport } from './app/(application)/warehouse/stock-opname/$slug/index'
 import { Route as applicationWarehouseTransferSlugIndexRouteImport } from './app/(application)/warehouse/transfer/$slug/index'
 import { Route as applicationWarehouseTransferSlugEditRouteImport } from './app/(application)/warehouse/transfer/$slug/edit'
@@ -101,6 +119,10 @@ import { Route as applicationInventoryIssuanceFgRekapIndexRouteImport } from './
 import { Route as applicationInventoryIssuanceRmImportIndexRouteImport } from './app/(application)/inventory/issuance/rm/import/index'
 import { Route as applicationInventoryIssuanceRmRekapIndexRouteImport } from './app/(application)/inventory/issuance/rm/rekap/index'
 import { Route as applicationInventoryRmStockSummaryIndexRouteImport } from './app/(application)/inventory/rm/stock/summary/index'
+import { Route as applicationWarehouseItemStockFgItemIdKartuStokRouteImport } from './app/(application)/warehouse/item-stock/fg/$itemId/kartu-stok'
+import { Route as applicationWarehouseItemStockFgRejectIndexRouteImport } from './app/(application)/warehouse/item-stock/fg/reject/index'
+import { Route as applicationWarehouseItemStockFgRejectSlugRouteImport } from './app/(application)/warehouse/item-stock/fg/reject/$slug'
+import { Route as applicationWarehouseItemStockRmItemIdKartuStokRouteImport } from './app/(application)/warehouse/item-stock/rm/$itemId/kartu-stok'
 
 const applicationRouteRoute = applicationRouteRouteImport.update({
   id: '/(application)',
@@ -260,6 +282,16 @@ const applicationInventoryRmIndexRoute =
     path: '/inventory/rm/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationItemFgIndexRoute = applicationItemFgIndexRouteImport.update({
+  id: '/item/fg/',
+  path: '/item/fg/',
+  getParentRoute: () => applicationRouteRoute,
+} as any)
+const applicationItemRmIndexRoute = applicationItemRmIndexRouteImport.update({
+  id: '/item/rm/',
+  path: '/item/rm/',
+  getParentRoute: () => applicationRouteRoute,
+} as any)
 const applicationMasterChargeCategoryIndexRoute =
   applicationMasterChargeCategoryIndexRouteImport.update({
     id: '/master/charge-category/',
@@ -330,6 +362,18 @@ const applicationOutletStockIndexRoute =
   applicationOutletStockIndexRouteImport.update({
     id: '/outlet/stock/',
     path: '/outlet/stock/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationProductionRecipeIndexRoute =
+  applicationProductionRecipeIndexRouteImport.update({
+    id: '/production/recipe/',
+    path: '/production/recipe/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationProductionRecipeImportRoute =
+  applicationProductionRecipeImportRouteImport.update({
+    id: '/production/recipe/import',
+    path: '/production/recipe/import',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationPurchaseDraftIndexRoute =
@@ -457,6 +501,66 @@ const applicationInventoryRmStockIndexRoute =
     path: '/inventory/rm/stock/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationItemFgBuilderIndexRoute =
+  applicationItemFgBuilderIndexRouteImport.update({
+    id: '/item/fg/builder/',
+    path: '/item/fg/builder/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationItemFgImportIndexRoute =
+  applicationItemFgImportIndexRouteImport.update({
+    id: '/item/fg/import/',
+    path: '/item/fg/import/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationItemIssuanceFgIndexRoute =
+  applicationItemIssuanceFgIndexRouteImport.update({
+    id: '/item/issuance/fg/',
+    path: '/item/issuance/fg/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationItemIssuanceFgImportRoute =
+  applicationItemIssuanceFgImportRouteImport.update({
+    id: '/item/issuance/fg/import',
+    path: '/item/issuance/fg/import',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationItemIssuanceFgRekapRoute =
+  applicationItemIssuanceFgRekapRouteImport.update({
+    id: '/item/issuance/fg/rekap',
+    path: '/item/issuance/fg/rekap',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationItemIssuanceRmIndexRoute =
+  applicationItemIssuanceRmIndexRouteImport.update({
+    id: '/item/issuance/rm/',
+    path: '/item/issuance/rm/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationItemIssuanceRmImportRoute =
+  applicationItemIssuanceRmImportRouteImport.update({
+    id: '/item/issuance/rm/import',
+    path: '/item/issuance/rm/import',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationItemIssuanceRmRekapRoute =
+  applicationItemIssuanceRmRekapRouteImport.update({
+    id: '/item/issuance/rm/rekap',
+    path: '/item/issuance/rm/rekap',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationItemRmImportIndexRoute =
+  applicationItemRmImportIndexRouteImport.update({
+    id: '/item/rm/import/',
+    path: '/item/rm/import/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationProductionRecipeMaterialsItem_idRoute =
+  applicationProductionRecipeMaterialsItem_idRouteImport.update({
+    id: '/production/recipe/materials/$item_id',
+    path: '/production/recipe/materials/$item_id',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationPurchaseCandidatesFragranceIndexRoute =
   applicationPurchaseCandidatesFragranceIndexRouteImport.update({
     id: '/purchase/candidates/fragrance/',
@@ -577,6 +681,30 @@ const applicationSuppliersFragranceImportIndexRoute =
     path: '/suppliers/fragrance/import/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationWarehouseItemStockFgIndexRoute =
+  applicationWarehouseItemStockFgIndexRouteImport.update({
+    id: '/warehouse/item-stock/fg/',
+    path: '/warehouse/item-stock/fg/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationWarehouseItemStockFgImportRoute =
+  applicationWarehouseItemStockFgImportRouteImport.update({
+    id: '/warehouse/item-stock/fg/import',
+    path: '/warehouse/item-stock/fg/import',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationWarehouseItemStockRmIndexRoute =
+  applicationWarehouseItemStockRmIndexRouteImport.update({
+    id: '/warehouse/item-stock/rm/',
+    path: '/warehouse/item-stock/rm/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationWarehouseItemStockRmImportRoute =
+  applicationWarehouseItemStockRmImportRouteImport.update({
+    id: '/warehouse/item-stock/rm/import',
+    path: '/warehouse/item-stock/rm/import',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationWarehouseStockOpnameSlugIndexRoute =
   applicationWarehouseStockOpnameSlugIndexRouteImport.update({
     id: '/warehouse/stock-opname/$slug/',
@@ -643,6 +771,30 @@ const applicationInventoryRmStockSummaryIndexRoute =
     path: '/inventory/rm/stock/summary/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationWarehouseItemStockFgItemIdKartuStokRoute =
+  applicationWarehouseItemStockFgItemIdKartuStokRouteImport.update({
+    id: '/warehouse/item-stock/fg/$itemId/kartu-stok',
+    path: '/warehouse/item-stock/fg/$itemId/kartu-stok',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationWarehouseItemStockFgRejectIndexRoute =
+  applicationWarehouseItemStockFgRejectIndexRouteImport.update({
+    id: '/warehouse/item-stock/fg/reject/',
+    path: '/warehouse/item-stock/fg/reject/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationWarehouseItemStockFgRejectSlugRoute =
+  applicationWarehouseItemStockFgRejectSlugRouteImport.update({
+    id: '/warehouse/item-stock/fg/reject/$slug',
+    path: '/warehouse/item-stock/fg/reject/$slug',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationWarehouseItemStockRmItemIdKartuStokRoute =
+  applicationWarehouseItemStockRmItemIdKartuStokRouteImport.update({
+    id: '/warehouse/item-stock/rm/$itemId/kartu-stok',
+    path: '/warehouse/item-stock/rm/$itemId/kartu-stok',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/system-settings': typeof applicationSystemSettingsRoute
@@ -672,11 +824,14 @@ export interface FileRoutesByFullPath {
   '/outlet/bardat/upload': typeof applicationOutletBardatUploadRoute
   '/outlet/sales/safety-stock': typeof applicationOutletSalesSafetyStockRoute
   '/outlet/sales/upload': typeof applicationOutletSalesUploadRoute
+  '/production/recipe/import': typeof applicationProductionRecipeImportRoute
   '/warehouse/transfer/new': typeof applicationWarehouseTransferNewRoute
   '/forecast/recipe/': typeof applicationForecastRecipeIndexRoute
   '/inventory/fg/': typeof applicationInventoryFgIndexRoute
   '/inventory/issuance/': typeof applicationInventoryIssuanceIndexRoute
   '/inventory/rm/': typeof applicationInventoryRmIndexRoute
+  '/item/fg/': typeof applicationItemFgIndexRoute
+  '/item/rm/': typeof applicationItemRmIndexRoute
   '/master/charge-category/': typeof applicationMasterChargeCategoryIndexRoute
   '/master/exchange-rate/': typeof applicationMasterExchangeRateIndexRoute
   '/master/unit/': typeof applicationMasterUnitIndexRoute
@@ -685,6 +840,7 @@ export interface FileRoutesByFullPath {
   '/outlet/bardat/': typeof applicationOutletBardatIndexRoute
   '/outlet/sales/': typeof applicationOutletSalesIndexRoute
   '/outlet/stock/': typeof applicationOutletStockIndexRoute
+  '/production/recipe/': typeof applicationProductionRecipeIndexRoute
   '/purchase/draft/': typeof applicationPurchaseDraftIndexRoute
   '/purchase/po/': typeof applicationPurchasePoIndexRoute
   '/purchase/tracking/': typeof applicationPurchaseTrackingIndexRoute
@@ -697,8 +853,15 @@ export interface FileRoutesByFullPath {
   '/warehouse/stock-opname/': typeof applicationWarehouseStockOpnameIndexRoute
   '/warehouse/transfer/': typeof applicationWarehouseTransferIndexRoute
   '/forecast/recipe/materials/$rm_slug': typeof applicationForecastRecipeMaterialsRm_slugRoute
+  '/item/issuance/fg/import': typeof applicationItemIssuanceFgImportRoute
+  '/item/issuance/fg/rekap': typeof applicationItemIssuanceFgRekapRoute
+  '/item/issuance/rm/import': typeof applicationItemIssuanceRmImportRoute
+  '/item/issuance/rm/rekap': typeof applicationItemIssuanceRmRekapRoute
+  '/production/recipe/materials/$item_id': typeof applicationProductionRecipeMaterialsItem_idRoute
   '/purchase/po/$slug/edit': typeof applicationPurchasePoSlugEditRoute
   '/purchase/po/deleted-drafts/$id': typeof applicationPurchasePoDeletedDraftsIdRoute
+  '/warehouse/item-stock/fg/import': typeof applicationWarehouseItemStockFgImportRoute
+  '/warehouse/item-stock/rm/import': typeof applicationWarehouseItemStockRmImportRoute
   '/warehouse/transfer/$slug/edit': typeof applicationWarehouseTransferSlugEditRoute
   '/warehouse/transfer/$slug/prepare': typeof applicationWarehouseTransferSlugPrepareRoute
   '/warehouse/transfer/$slug/receive': typeof applicationWarehouseTransferSlugReceiveRoute
@@ -710,6 +873,11 @@ export interface FileRoutesByFullPath {
   '/inventory/issuance/rm/': typeof applicationInventoryIssuanceRmIndexRoute
   '/inventory/rm/import/': typeof applicationInventoryRmImportIndexRoute
   '/inventory/rm/stock/': typeof applicationInventoryRmStockIndexRoute
+  '/item/fg/builder/': typeof applicationItemFgBuilderIndexRoute
+  '/item/fg/import/': typeof applicationItemFgImportIndexRoute
+  '/item/issuance/fg/': typeof applicationItemIssuanceFgIndexRoute
+  '/item/issuance/rm/': typeof applicationItemIssuanceRmIndexRoute
+  '/item/rm/import/': typeof applicationItemRmImportIndexRoute
   '/purchase/candidates/fragrance/': typeof applicationPurchaseCandidatesFragranceIndexRoute
   '/purchase/candidates/general-import/': typeof applicationPurchaseCandidatesGeneralImportIndexRoute
   '/purchase/candidates/general-local/': typeof applicationPurchaseCandidatesGeneralLocalIndexRoute
@@ -728,14 +896,20 @@ export interface FileRoutesByFullPath {
   '/qc/incoming/$slug/': typeof applicationQcIncomingSlugIndexRoute
   '/qc/issue/$slug/': typeof applicationQcIssueSlugIndexRoute
   '/suppliers/fragrance/import/': typeof applicationSuppliersFragranceImportIndexRoute
+  '/warehouse/item-stock/fg/': typeof applicationWarehouseItemStockFgIndexRoute
+  '/warehouse/item-stock/rm/': typeof applicationWarehouseItemStockRmIndexRoute
   '/warehouse/stock-opname/$slug/': typeof applicationWarehouseStockOpnameSlugIndexRoute
   '/warehouse/transfer/$slug/': typeof applicationWarehouseTransferSlugIndexRoute
+  '/warehouse/item-stock/fg/$itemId/kartu-stok': typeof applicationWarehouseItemStockFgItemIdKartuStokRoute
+  '/warehouse/item-stock/fg/reject/$slug': typeof applicationWarehouseItemStockFgRejectSlugRoute
+  '/warehouse/item-stock/rm/$itemId/kartu-stok': typeof applicationWarehouseItemStockRmItemIdKartuStokRoute
   '/inventory/fg/stock/summary/': typeof applicationInventoryFgStockSummaryIndexRoute
   '/inventory/issuance/fg/import/': typeof applicationInventoryIssuanceFgImportIndexRoute
   '/inventory/issuance/fg/rekap/': typeof applicationInventoryIssuanceFgRekapIndexRoute
   '/inventory/issuance/rm/import/': typeof applicationInventoryIssuanceRmImportIndexRoute
   '/inventory/issuance/rm/rekap/': typeof applicationInventoryIssuanceRmRekapIndexRoute
   '/inventory/rm/stock/summary/': typeof applicationInventoryRmStockSummaryIndexRoute
+  '/warehouse/item-stock/fg/reject/': typeof applicationWarehouseItemStockFgRejectIndexRoute
 }
 export interface FileRoutesByTo {
   '/system-settings': typeof applicationSystemSettingsRoute
@@ -763,11 +937,14 @@ export interface FileRoutesByTo {
   '/outlet/bardat/upload': typeof applicationOutletBardatUploadRoute
   '/outlet/sales/safety-stock': typeof applicationOutletSalesSafetyStockRoute
   '/outlet/sales/upload': typeof applicationOutletSalesUploadRoute
+  '/production/recipe/import': typeof applicationProductionRecipeImportRoute
   '/warehouse/transfer/new': typeof applicationWarehouseTransferNewRoute
   '/forecast/recipe': typeof applicationForecastRecipeIndexRoute
   '/inventory/fg': typeof applicationInventoryFgIndexRoute
   '/inventory/issuance': typeof applicationInventoryIssuanceIndexRoute
   '/inventory/rm': typeof applicationInventoryRmIndexRoute
+  '/item/fg': typeof applicationItemFgIndexRoute
+  '/item/rm': typeof applicationItemRmIndexRoute
   '/master/charge-category': typeof applicationMasterChargeCategoryIndexRoute
   '/master/exchange-rate': typeof applicationMasterExchangeRateIndexRoute
   '/master/unit': typeof applicationMasterUnitIndexRoute
@@ -776,6 +953,7 @@ export interface FileRoutesByTo {
   '/outlet/bardat': typeof applicationOutletBardatIndexRoute
   '/outlet/sales': typeof applicationOutletSalesIndexRoute
   '/outlet/stock': typeof applicationOutletStockIndexRoute
+  '/production/recipe': typeof applicationProductionRecipeIndexRoute
   '/purchase/draft': typeof applicationPurchaseDraftIndexRoute
   '/purchase/po': typeof applicationPurchasePoIndexRoute
   '/purchase/tracking': typeof applicationPurchaseTrackingIndexRoute
@@ -788,8 +966,15 @@ export interface FileRoutesByTo {
   '/warehouse/stock-opname': typeof applicationWarehouseStockOpnameIndexRoute
   '/warehouse/transfer': typeof applicationWarehouseTransferIndexRoute
   '/forecast/recipe/materials/$rm_slug': typeof applicationForecastRecipeMaterialsRm_slugRoute
+  '/item/issuance/fg/import': typeof applicationItemIssuanceFgImportRoute
+  '/item/issuance/fg/rekap': typeof applicationItemIssuanceFgRekapRoute
+  '/item/issuance/rm/import': typeof applicationItemIssuanceRmImportRoute
+  '/item/issuance/rm/rekap': typeof applicationItemIssuanceRmRekapRoute
+  '/production/recipe/materials/$item_id': typeof applicationProductionRecipeMaterialsItem_idRoute
   '/purchase/po/$slug/edit': typeof applicationPurchasePoSlugEditRoute
   '/purchase/po/deleted-drafts/$id': typeof applicationPurchasePoDeletedDraftsIdRoute
+  '/warehouse/item-stock/fg/import': typeof applicationWarehouseItemStockFgImportRoute
+  '/warehouse/item-stock/rm/import': typeof applicationWarehouseItemStockRmImportRoute
   '/warehouse/transfer/$slug/edit': typeof applicationWarehouseTransferSlugEditRoute
   '/warehouse/transfer/$slug/prepare': typeof applicationWarehouseTransferSlugPrepareRoute
   '/warehouse/transfer/$slug/receive': typeof applicationWarehouseTransferSlugReceiveRoute
@@ -801,6 +986,11 @@ export interface FileRoutesByTo {
   '/inventory/issuance/rm': typeof applicationInventoryIssuanceRmIndexRoute
   '/inventory/rm/import': typeof applicationInventoryRmImportIndexRoute
   '/inventory/rm/stock': typeof applicationInventoryRmStockIndexRoute
+  '/item/fg/builder': typeof applicationItemFgBuilderIndexRoute
+  '/item/fg/import': typeof applicationItemFgImportIndexRoute
+  '/item/issuance/fg': typeof applicationItemIssuanceFgIndexRoute
+  '/item/issuance/rm': typeof applicationItemIssuanceRmIndexRoute
+  '/item/rm/import': typeof applicationItemRmImportIndexRoute
   '/purchase/candidates/fragrance': typeof applicationPurchaseCandidatesFragranceIndexRoute
   '/purchase/candidates/general-import': typeof applicationPurchaseCandidatesGeneralImportIndexRoute
   '/purchase/candidates/general-local': typeof applicationPurchaseCandidatesGeneralLocalIndexRoute
@@ -819,14 +1009,20 @@ export interface FileRoutesByTo {
   '/qc/incoming/$slug': typeof applicationQcIncomingSlugIndexRoute
   '/qc/issue/$slug': typeof applicationQcIssueSlugIndexRoute
   '/suppliers/fragrance/import': typeof applicationSuppliersFragranceImportIndexRoute
+  '/warehouse/item-stock/fg': typeof applicationWarehouseItemStockFgIndexRoute
+  '/warehouse/item-stock/rm': typeof applicationWarehouseItemStockRmIndexRoute
   '/warehouse/stock-opname/$slug': typeof applicationWarehouseStockOpnameSlugIndexRoute
   '/warehouse/transfer/$slug': typeof applicationWarehouseTransferSlugIndexRoute
+  '/warehouse/item-stock/fg/$itemId/kartu-stok': typeof applicationWarehouseItemStockFgItemIdKartuStokRoute
+  '/warehouse/item-stock/fg/reject/$slug': typeof applicationWarehouseItemStockFgRejectSlugRoute
+  '/warehouse/item-stock/rm/$itemId/kartu-stok': typeof applicationWarehouseItemStockRmItemIdKartuStokRoute
   '/inventory/fg/stock/summary': typeof applicationInventoryFgStockSummaryIndexRoute
   '/inventory/issuance/fg/import': typeof applicationInventoryIssuanceFgImportIndexRoute
   '/inventory/issuance/fg/rekap': typeof applicationInventoryIssuanceFgRekapIndexRoute
   '/inventory/issuance/rm/import': typeof applicationInventoryIssuanceRmImportIndexRoute
   '/inventory/issuance/rm/rekap': typeof applicationInventoryIssuanceRmRekapIndexRoute
   '/inventory/rm/stock/summary': typeof applicationInventoryRmStockSummaryIndexRoute
+  '/warehouse/item-stock/fg/reject': typeof applicationWarehouseItemStockFgRejectIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -858,11 +1054,14 @@ export interface FileRoutesById {
   '/(application)/outlet/bardat/upload': typeof applicationOutletBardatUploadRoute
   '/(application)/outlet/sales/safety-stock': typeof applicationOutletSalesSafetyStockRoute
   '/(application)/outlet/sales/upload': typeof applicationOutletSalesUploadRoute
+  '/(application)/production/recipe/import': typeof applicationProductionRecipeImportRoute
   '/(application)/warehouse/transfer/new': typeof applicationWarehouseTransferNewRoute
   '/(application)/forecast/recipe/': typeof applicationForecastRecipeIndexRoute
   '/(application)/inventory/fg/': typeof applicationInventoryFgIndexRoute
   '/(application)/inventory/issuance/': typeof applicationInventoryIssuanceIndexRoute
   '/(application)/inventory/rm/': typeof applicationInventoryRmIndexRoute
+  '/(application)/item/fg/': typeof applicationItemFgIndexRoute
+  '/(application)/item/rm/': typeof applicationItemRmIndexRoute
   '/(application)/master/charge-category/': typeof applicationMasterChargeCategoryIndexRoute
   '/(application)/master/exchange-rate/': typeof applicationMasterExchangeRateIndexRoute
   '/(application)/master/unit/': typeof applicationMasterUnitIndexRoute
@@ -871,6 +1070,7 @@ export interface FileRoutesById {
   '/(application)/outlet/bardat/': typeof applicationOutletBardatIndexRoute
   '/(application)/outlet/sales/': typeof applicationOutletSalesIndexRoute
   '/(application)/outlet/stock/': typeof applicationOutletStockIndexRoute
+  '/(application)/production/recipe/': typeof applicationProductionRecipeIndexRoute
   '/(application)/purchase/draft/': typeof applicationPurchaseDraftIndexRoute
   '/(application)/purchase/po/': typeof applicationPurchasePoIndexRoute
   '/(application)/purchase/tracking/': typeof applicationPurchaseTrackingIndexRoute
@@ -883,8 +1083,15 @@ export interface FileRoutesById {
   '/(application)/warehouse/stock-opname/': typeof applicationWarehouseStockOpnameIndexRoute
   '/(application)/warehouse/transfer/': typeof applicationWarehouseTransferIndexRoute
   '/(application)/forecast/recipe/materials/$rm_slug': typeof applicationForecastRecipeMaterialsRm_slugRoute
+  '/(application)/item/issuance/fg/import': typeof applicationItemIssuanceFgImportRoute
+  '/(application)/item/issuance/fg/rekap': typeof applicationItemIssuanceFgRekapRoute
+  '/(application)/item/issuance/rm/import': typeof applicationItemIssuanceRmImportRoute
+  '/(application)/item/issuance/rm/rekap': typeof applicationItemIssuanceRmRekapRoute
+  '/(application)/production/recipe/materials/$item_id': typeof applicationProductionRecipeMaterialsItem_idRoute
   '/(application)/purchase/po/$slug/edit': typeof applicationPurchasePoSlugEditRoute
   '/(application)/purchase/po/deleted-drafts/$id': typeof applicationPurchasePoDeletedDraftsIdRoute
+  '/(application)/warehouse/item-stock/fg/import': typeof applicationWarehouseItemStockFgImportRoute
+  '/(application)/warehouse/item-stock/rm/import': typeof applicationWarehouseItemStockRmImportRoute
   '/(application)/warehouse/transfer/$slug/edit': typeof applicationWarehouseTransferSlugEditRoute
   '/(application)/warehouse/transfer/$slug/prepare': typeof applicationWarehouseTransferSlugPrepareRoute
   '/(application)/warehouse/transfer/$slug/receive': typeof applicationWarehouseTransferSlugReceiveRoute
@@ -896,6 +1103,11 @@ export interface FileRoutesById {
   '/(application)/inventory/issuance/rm/': typeof applicationInventoryIssuanceRmIndexRoute
   '/(application)/inventory/rm/import/': typeof applicationInventoryRmImportIndexRoute
   '/(application)/inventory/rm/stock/': typeof applicationInventoryRmStockIndexRoute
+  '/(application)/item/fg/builder/': typeof applicationItemFgBuilderIndexRoute
+  '/(application)/item/fg/import/': typeof applicationItemFgImportIndexRoute
+  '/(application)/item/issuance/fg/': typeof applicationItemIssuanceFgIndexRoute
+  '/(application)/item/issuance/rm/': typeof applicationItemIssuanceRmIndexRoute
+  '/(application)/item/rm/import/': typeof applicationItemRmImportIndexRoute
   '/(application)/purchase/candidates/fragrance/': typeof applicationPurchaseCandidatesFragranceIndexRoute
   '/(application)/purchase/candidates/general-import/': typeof applicationPurchaseCandidatesGeneralImportIndexRoute
   '/(application)/purchase/candidates/general-local/': typeof applicationPurchaseCandidatesGeneralLocalIndexRoute
@@ -914,14 +1126,20 @@ export interface FileRoutesById {
   '/(application)/qc/incoming/$slug/': typeof applicationQcIncomingSlugIndexRoute
   '/(application)/qc/issue/$slug/': typeof applicationQcIssueSlugIndexRoute
   '/(application)/suppliers/fragrance/import/': typeof applicationSuppliersFragranceImportIndexRoute
+  '/(application)/warehouse/item-stock/fg/': typeof applicationWarehouseItemStockFgIndexRoute
+  '/(application)/warehouse/item-stock/rm/': typeof applicationWarehouseItemStockRmIndexRoute
   '/(application)/warehouse/stock-opname/$slug/': typeof applicationWarehouseStockOpnameSlugIndexRoute
   '/(application)/warehouse/transfer/$slug/': typeof applicationWarehouseTransferSlugIndexRoute
+  '/(application)/warehouse/item-stock/fg/$itemId/kartu-stok': typeof applicationWarehouseItemStockFgItemIdKartuStokRoute
+  '/(application)/warehouse/item-stock/fg/reject/$slug': typeof applicationWarehouseItemStockFgRejectSlugRoute
+  '/(application)/warehouse/item-stock/rm/$itemId/kartu-stok': typeof applicationWarehouseItemStockRmItemIdKartuStokRoute
   '/(application)/inventory/fg/stock/summary/': typeof applicationInventoryFgStockSummaryIndexRoute
   '/(application)/inventory/issuance/fg/import/': typeof applicationInventoryIssuanceFgImportIndexRoute
   '/(application)/inventory/issuance/fg/rekap/': typeof applicationInventoryIssuanceFgRekapIndexRoute
   '/(application)/inventory/issuance/rm/import/': typeof applicationInventoryIssuanceRmImportIndexRoute
   '/(application)/inventory/issuance/rm/rekap/': typeof applicationInventoryIssuanceRmRekapIndexRoute
   '/(application)/inventory/rm/stock/summary/': typeof applicationInventoryRmStockSummaryIndexRoute
+  '/(application)/warehouse/item-stock/fg/reject/': typeof applicationWarehouseItemStockFgRejectIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -953,11 +1171,14 @@ export interface FileRouteTypes {
     | '/outlet/bardat/upload'
     | '/outlet/sales/safety-stock'
     | '/outlet/sales/upload'
+    | '/production/recipe/import'
     | '/warehouse/transfer/new'
     | '/forecast/recipe/'
     | '/inventory/fg/'
     | '/inventory/issuance/'
     | '/inventory/rm/'
+    | '/item/fg/'
+    | '/item/rm/'
     | '/master/charge-category/'
     | '/master/exchange-rate/'
     | '/master/unit/'
@@ -966,6 +1187,7 @@ export interface FileRouteTypes {
     | '/outlet/bardat/'
     | '/outlet/sales/'
     | '/outlet/stock/'
+    | '/production/recipe/'
     | '/purchase/draft/'
     | '/purchase/po/'
     | '/purchase/tracking/'
@@ -978,8 +1200,15 @@ export interface FileRouteTypes {
     | '/warehouse/stock-opname/'
     | '/warehouse/transfer/'
     | '/forecast/recipe/materials/$rm_slug'
+    | '/item/issuance/fg/import'
+    | '/item/issuance/fg/rekap'
+    | '/item/issuance/rm/import'
+    | '/item/issuance/rm/rekap'
+    | '/production/recipe/materials/$item_id'
     | '/purchase/po/$slug/edit'
     | '/purchase/po/deleted-drafts/$id'
+    | '/warehouse/item-stock/fg/import'
+    | '/warehouse/item-stock/rm/import'
     | '/warehouse/transfer/$slug/edit'
     | '/warehouse/transfer/$slug/prepare'
     | '/warehouse/transfer/$slug/receive'
@@ -991,6 +1220,11 @@ export interface FileRouteTypes {
     | '/inventory/issuance/rm/'
     | '/inventory/rm/import/'
     | '/inventory/rm/stock/'
+    | '/item/fg/builder/'
+    | '/item/fg/import/'
+    | '/item/issuance/fg/'
+    | '/item/issuance/rm/'
+    | '/item/rm/import/'
     | '/purchase/candidates/fragrance/'
     | '/purchase/candidates/general-import/'
     | '/purchase/candidates/general-local/'
@@ -1009,14 +1243,20 @@ export interface FileRouteTypes {
     | '/qc/incoming/$slug/'
     | '/qc/issue/$slug/'
     | '/suppliers/fragrance/import/'
+    | '/warehouse/item-stock/fg/'
+    | '/warehouse/item-stock/rm/'
     | '/warehouse/stock-opname/$slug/'
     | '/warehouse/transfer/$slug/'
+    | '/warehouse/item-stock/fg/$itemId/kartu-stok'
+    | '/warehouse/item-stock/fg/reject/$slug'
+    | '/warehouse/item-stock/rm/$itemId/kartu-stok'
     | '/inventory/fg/stock/summary/'
     | '/inventory/issuance/fg/import/'
     | '/inventory/issuance/fg/rekap/'
     | '/inventory/issuance/rm/import/'
     | '/inventory/issuance/rm/rekap/'
     | '/inventory/rm/stock/summary/'
+    | '/warehouse/item-stock/fg/reject/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/system-settings'
@@ -1044,11 +1284,14 @@ export interface FileRouteTypes {
     | '/outlet/bardat/upload'
     | '/outlet/sales/safety-stock'
     | '/outlet/sales/upload'
+    | '/production/recipe/import'
     | '/warehouse/transfer/new'
     | '/forecast/recipe'
     | '/inventory/fg'
     | '/inventory/issuance'
     | '/inventory/rm'
+    | '/item/fg'
+    | '/item/rm'
     | '/master/charge-category'
     | '/master/exchange-rate'
     | '/master/unit'
@@ -1057,6 +1300,7 @@ export interface FileRouteTypes {
     | '/outlet/bardat'
     | '/outlet/sales'
     | '/outlet/stock'
+    | '/production/recipe'
     | '/purchase/draft'
     | '/purchase/po'
     | '/purchase/tracking'
@@ -1069,8 +1313,15 @@ export interface FileRouteTypes {
     | '/warehouse/stock-opname'
     | '/warehouse/transfer'
     | '/forecast/recipe/materials/$rm_slug'
+    | '/item/issuance/fg/import'
+    | '/item/issuance/fg/rekap'
+    | '/item/issuance/rm/import'
+    | '/item/issuance/rm/rekap'
+    | '/production/recipe/materials/$item_id'
     | '/purchase/po/$slug/edit'
     | '/purchase/po/deleted-drafts/$id'
+    | '/warehouse/item-stock/fg/import'
+    | '/warehouse/item-stock/rm/import'
     | '/warehouse/transfer/$slug/edit'
     | '/warehouse/transfer/$slug/prepare'
     | '/warehouse/transfer/$slug/receive'
@@ -1082,6 +1333,11 @@ export interface FileRouteTypes {
     | '/inventory/issuance/rm'
     | '/inventory/rm/import'
     | '/inventory/rm/stock'
+    | '/item/fg/builder'
+    | '/item/fg/import'
+    | '/item/issuance/fg'
+    | '/item/issuance/rm'
+    | '/item/rm/import'
     | '/purchase/candidates/fragrance'
     | '/purchase/candidates/general-import'
     | '/purchase/candidates/general-local'
@@ -1100,14 +1356,20 @@ export interface FileRouteTypes {
     | '/qc/incoming/$slug'
     | '/qc/issue/$slug'
     | '/suppliers/fragrance/import'
+    | '/warehouse/item-stock/fg'
+    | '/warehouse/item-stock/rm'
     | '/warehouse/stock-opname/$slug'
     | '/warehouse/transfer/$slug'
+    | '/warehouse/item-stock/fg/$itemId/kartu-stok'
+    | '/warehouse/item-stock/fg/reject/$slug'
+    | '/warehouse/item-stock/rm/$itemId/kartu-stok'
     | '/inventory/fg/stock/summary'
     | '/inventory/issuance/fg/import'
     | '/inventory/issuance/fg/rekap'
     | '/inventory/issuance/rm/import'
     | '/inventory/issuance/rm/rekap'
     | '/inventory/rm/stock/summary'
+    | '/warehouse/item-stock/fg/reject'
   id:
     | '__root__'
     | '/(application)'
@@ -1138,11 +1400,14 @@ export interface FileRouteTypes {
     | '/(application)/outlet/bardat/upload'
     | '/(application)/outlet/sales/safety-stock'
     | '/(application)/outlet/sales/upload'
+    | '/(application)/production/recipe/import'
     | '/(application)/warehouse/transfer/new'
     | '/(application)/forecast/recipe/'
     | '/(application)/inventory/fg/'
     | '/(application)/inventory/issuance/'
     | '/(application)/inventory/rm/'
+    | '/(application)/item/fg/'
+    | '/(application)/item/rm/'
     | '/(application)/master/charge-category/'
     | '/(application)/master/exchange-rate/'
     | '/(application)/master/unit/'
@@ -1151,6 +1416,7 @@ export interface FileRouteTypes {
     | '/(application)/outlet/bardat/'
     | '/(application)/outlet/sales/'
     | '/(application)/outlet/stock/'
+    | '/(application)/production/recipe/'
     | '/(application)/purchase/draft/'
     | '/(application)/purchase/po/'
     | '/(application)/purchase/tracking/'
@@ -1163,8 +1429,15 @@ export interface FileRouteTypes {
     | '/(application)/warehouse/stock-opname/'
     | '/(application)/warehouse/transfer/'
     | '/(application)/forecast/recipe/materials/$rm_slug'
+    | '/(application)/item/issuance/fg/import'
+    | '/(application)/item/issuance/fg/rekap'
+    | '/(application)/item/issuance/rm/import'
+    | '/(application)/item/issuance/rm/rekap'
+    | '/(application)/production/recipe/materials/$item_id'
     | '/(application)/purchase/po/$slug/edit'
     | '/(application)/purchase/po/deleted-drafts/$id'
+    | '/(application)/warehouse/item-stock/fg/import'
+    | '/(application)/warehouse/item-stock/rm/import'
     | '/(application)/warehouse/transfer/$slug/edit'
     | '/(application)/warehouse/transfer/$slug/prepare'
     | '/(application)/warehouse/transfer/$slug/receive'
@@ -1176,6 +1449,11 @@ export interface FileRouteTypes {
     | '/(application)/inventory/issuance/rm/'
     | '/(application)/inventory/rm/import/'
     | '/(application)/inventory/rm/stock/'
+    | '/(application)/item/fg/builder/'
+    | '/(application)/item/fg/import/'
+    | '/(application)/item/issuance/fg/'
+    | '/(application)/item/issuance/rm/'
+    | '/(application)/item/rm/import/'
     | '/(application)/purchase/candidates/fragrance/'
     | '/(application)/purchase/candidates/general-import/'
     | '/(application)/purchase/candidates/general-local/'
@@ -1194,14 +1472,20 @@ export interface FileRouteTypes {
     | '/(application)/qc/incoming/$slug/'
     | '/(application)/qc/issue/$slug/'
     | '/(application)/suppliers/fragrance/import/'
+    | '/(application)/warehouse/item-stock/fg/'
+    | '/(application)/warehouse/item-stock/rm/'
     | '/(application)/warehouse/stock-opname/$slug/'
     | '/(application)/warehouse/transfer/$slug/'
+    | '/(application)/warehouse/item-stock/fg/$itemId/kartu-stok'
+    | '/(application)/warehouse/item-stock/fg/reject/$slug'
+    | '/(application)/warehouse/item-stock/rm/$itemId/kartu-stok'
     | '/(application)/inventory/fg/stock/summary/'
     | '/(application)/inventory/issuance/fg/import/'
     | '/(application)/inventory/issuance/fg/rekap/'
     | '/(application)/inventory/issuance/rm/import/'
     | '/(application)/inventory/issuance/rm/rekap/'
     | '/(application)/inventory/rm/stock/summary/'
+    | '/(application)/warehouse/item-stock/fg/reject/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1407,6 +1691,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationInventoryRmIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/item/fg/': {
+      id: '/(application)/item/fg/'
+      path: '/item/fg'
+      fullPath: '/item/fg/'
+      preLoaderRoute: typeof applicationItemFgIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/item/rm/': {
+      id: '/(application)/item/rm/'
+      path: '/item/rm'
+      fullPath: '/item/rm/'
+      preLoaderRoute: typeof applicationItemRmIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/master/charge-category/': {
       id: '/(application)/master/charge-category/'
       path: '/master/charge-category'
@@ -1489,6 +1787,20 @@ declare module '@tanstack/react-router' {
       path: '/outlet/stock'
       fullPath: '/outlet/stock/'
       preLoaderRoute: typeof applicationOutletStockIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/production/recipe/': {
+      id: '/(application)/production/recipe/'
+      path: '/production/recipe'
+      fullPath: '/production/recipe/'
+      preLoaderRoute: typeof applicationProductionRecipeIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/production/recipe/import': {
+      id: '/(application)/production/recipe/import'
+      path: '/production/recipe/import'
+      fullPath: '/production/recipe/import'
+      preLoaderRoute: typeof applicationProductionRecipeImportRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/purchase/draft/': {
@@ -1638,6 +1950,76 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationInventoryRmStockIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/item/fg/builder/': {
+      id: '/(application)/item/fg/builder/'
+      path: '/item/fg/builder'
+      fullPath: '/item/fg/builder/'
+      preLoaderRoute: typeof applicationItemFgBuilderIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/item/fg/import/': {
+      id: '/(application)/item/fg/import/'
+      path: '/item/fg/import'
+      fullPath: '/item/fg/import/'
+      preLoaderRoute: typeof applicationItemFgImportIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/item/issuance/fg/': {
+      id: '/(application)/item/issuance/fg/'
+      path: '/item/issuance/fg'
+      fullPath: '/item/issuance/fg/'
+      preLoaderRoute: typeof applicationItemIssuanceFgIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/item/issuance/fg/import': {
+      id: '/(application)/item/issuance/fg/import'
+      path: '/item/issuance/fg/import'
+      fullPath: '/item/issuance/fg/import'
+      preLoaderRoute: typeof applicationItemIssuanceFgImportRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/item/issuance/fg/rekap': {
+      id: '/(application)/item/issuance/fg/rekap'
+      path: '/item/issuance/fg/rekap'
+      fullPath: '/item/issuance/fg/rekap'
+      preLoaderRoute: typeof applicationItemIssuanceFgRekapRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/item/issuance/rm/': {
+      id: '/(application)/item/issuance/rm/'
+      path: '/item/issuance/rm'
+      fullPath: '/item/issuance/rm/'
+      preLoaderRoute: typeof applicationItemIssuanceRmIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/item/issuance/rm/import': {
+      id: '/(application)/item/issuance/rm/import'
+      path: '/item/issuance/rm/import'
+      fullPath: '/item/issuance/rm/import'
+      preLoaderRoute: typeof applicationItemIssuanceRmImportRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/item/issuance/rm/rekap': {
+      id: '/(application)/item/issuance/rm/rekap'
+      path: '/item/issuance/rm/rekap'
+      fullPath: '/item/issuance/rm/rekap'
+      preLoaderRoute: typeof applicationItemIssuanceRmRekapRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/item/rm/import/': {
+      id: '/(application)/item/rm/import/'
+      path: '/item/rm/import'
+      fullPath: '/item/rm/import/'
+      preLoaderRoute: typeof applicationItemRmImportIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/production/recipe/materials/$item_id': {
+      id: '/(application)/production/recipe/materials/$item_id'
+      path: '/production/recipe/materials/$item_id'
+      fullPath: '/production/recipe/materials/$item_id'
+      preLoaderRoute: typeof applicationProductionRecipeMaterialsItem_idRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/purchase/candidates/fragrance/': {
       id: '/(application)/purchase/candidates/fragrance/'
       path: '/purchase/candidates/fragrance'
@@ -1778,6 +2160,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationSuppliersFragranceImportIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/warehouse/item-stock/fg/': {
+      id: '/(application)/warehouse/item-stock/fg/'
+      path: '/warehouse/item-stock/fg'
+      fullPath: '/warehouse/item-stock/fg/'
+      preLoaderRoute: typeof applicationWarehouseItemStockFgIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/warehouse/item-stock/fg/import': {
+      id: '/(application)/warehouse/item-stock/fg/import'
+      path: '/warehouse/item-stock/fg/import'
+      fullPath: '/warehouse/item-stock/fg/import'
+      preLoaderRoute: typeof applicationWarehouseItemStockFgImportRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/warehouse/item-stock/rm/': {
+      id: '/(application)/warehouse/item-stock/rm/'
+      path: '/warehouse/item-stock/rm'
+      fullPath: '/warehouse/item-stock/rm/'
+      preLoaderRoute: typeof applicationWarehouseItemStockRmIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/warehouse/item-stock/rm/import': {
+      id: '/(application)/warehouse/item-stock/rm/import'
+      path: '/warehouse/item-stock/rm/import'
+      fullPath: '/warehouse/item-stock/rm/import'
+      preLoaderRoute: typeof applicationWarehouseItemStockRmImportRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/warehouse/stock-opname/$slug/': {
       id: '/(application)/warehouse/stock-opname/$slug/'
       path: '/warehouse/stock-opname/$slug'
@@ -1855,6 +2265,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationInventoryRmStockSummaryIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/warehouse/item-stock/fg/$itemId/kartu-stok': {
+      id: '/(application)/warehouse/item-stock/fg/$itemId/kartu-stok'
+      path: '/warehouse/item-stock/fg/$itemId/kartu-stok'
+      fullPath: '/warehouse/item-stock/fg/$itemId/kartu-stok'
+      preLoaderRoute: typeof applicationWarehouseItemStockFgItemIdKartuStokRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/warehouse/item-stock/fg/reject/': {
+      id: '/(application)/warehouse/item-stock/fg/reject/'
+      path: '/warehouse/item-stock/fg/reject'
+      fullPath: '/warehouse/item-stock/fg/reject/'
+      preLoaderRoute: typeof applicationWarehouseItemStockFgRejectIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/warehouse/item-stock/fg/reject/$slug': {
+      id: '/(application)/warehouse/item-stock/fg/reject/$slug'
+      path: '/warehouse/item-stock/fg/reject/$slug'
+      fullPath: '/warehouse/item-stock/fg/reject/$slug'
+      preLoaderRoute: typeof applicationWarehouseItemStockFgRejectSlugRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/warehouse/item-stock/rm/$itemId/kartu-stok': {
+      id: '/(application)/warehouse/item-stock/rm/$itemId/kartu-stok'
+      path: '/warehouse/item-stock/rm/$itemId/kartu-stok'
+      fullPath: '/warehouse/item-stock/rm/$itemId/kartu-stok'
+      preLoaderRoute: typeof applicationWarehouseItemStockRmItemIdKartuStokRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
   }
 }
 
@@ -1921,10 +2359,13 @@ interface applicationRouteRouteChildren {
   applicationOutletBardatUploadRoute: typeof applicationOutletBardatUploadRoute
   applicationOutletSalesSafetyStockRoute: typeof applicationOutletSalesSafetyStockRoute
   applicationOutletSalesUploadRoute: typeof applicationOutletSalesUploadRoute
+  applicationProductionRecipeImportRoute: typeof applicationProductionRecipeImportRoute
   applicationWarehouseTransferNewRoute: typeof applicationWarehouseTransferNewRoute
   applicationInventoryFgIndexRoute: typeof applicationInventoryFgIndexRoute
   applicationInventoryIssuanceIndexRoute: typeof applicationInventoryIssuanceIndexRoute
   applicationInventoryRmIndexRoute: typeof applicationInventoryRmIndexRoute
+  applicationItemFgIndexRoute: typeof applicationItemFgIndexRoute
+  applicationItemRmIndexRoute: typeof applicationItemRmIndexRoute
   applicationMasterChargeCategoryIndexRoute: typeof applicationMasterChargeCategoryIndexRoute
   applicationMasterExchangeRateIndexRoute: typeof applicationMasterExchangeRateIndexRoute
   applicationMasterUnitIndexRoute: typeof applicationMasterUnitIndexRoute
@@ -1933,6 +2374,7 @@ interface applicationRouteRouteChildren {
   applicationOutletBardatIndexRoute: typeof applicationOutletBardatIndexRoute
   applicationOutletSalesIndexRoute: typeof applicationOutletSalesIndexRoute
   applicationOutletStockIndexRoute: typeof applicationOutletStockIndexRoute
+  applicationProductionRecipeIndexRoute: typeof applicationProductionRecipeIndexRoute
   applicationPurchaseDraftIndexRoute: typeof applicationPurchaseDraftIndexRoute
   applicationPurchasePoIndexRoute: typeof applicationPurchasePoIndexRoute
   applicationQcHandoverIndexRoute: typeof applicationQcHandoverIndexRoute
@@ -1943,8 +2385,15 @@ interface applicationRouteRouteChildren {
   applicationWarehouseSlugIndexRoute: typeof applicationWarehouseSlugIndexRoute
   applicationWarehouseStockOpnameIndexRoute: typeof applicationWarehouseStockOpnameIndexRoute
   applicationWarehouseTransferIndexRoute: typeof applicationWarehouseTransferIndexRoute
+  applicationItemIssuanceFgImportRoute: typeof applicationItemIssuanceFgImportRoute
+  applicationItemIssuanceFgRekapRoute: typeof applicationItemIssuanceFgRekapRoute
+  applicationItemIssuanceRmImportRoute: typeof applicationItemIssuanceRmImportRoute
+  applicationItemIssuanceRmRekapRoute: typeof applicationItemIssuanceRmRekapRoute
+  applicationProductionRecipeMaterialsItem_idRoute: typeof applicationProductionRecipeMaterialsItem_idRoute
   applicationPurchasePoSlugEditRoute: typeof applicationPurchasePoSlugEditRoute
   applicationPurchasePoDeletedDraftsIdRoute: typeof applicationPurchasePoDeletedDraftsIdRoute
+  applicationWarehouseItemStockFgImportRoute: typeof applicationWarehouseItemStockFgImportRoute
+  applicationWarehouseItemStockRmImportRoute: typeof applicationWarehouseItemStockRmImportRoute
   applicationWarehouseTransferSlugEditRoute: typeof applicationWarehouseTransferSlugEditRoute
   applicationWarehouseTransferSlugPrepareRoute: typeof applicationWarehouseTransferSlugPrepareRoute
   applicationWarehouseTransferSlugReceiveRoute: typeof applicationWarehouseTransferSlugReceiveRoute
@@ -1956,6 +2405,11 @@ interface applicationRouteRouteChildren {
   applicationInventoryIssuanceRmIndexRoute: typeof applicationInventoryIssuanceRmIndexRoute
   applicationInventoryRmImportIndexRoute: typeof applicationInventoryRmImportIndexRoute
   applicationInventoryRmStockIndexRoute: typeof applicationInventoryRmStockIndexRoute
+  applicationItemFgBuilderIndexRoute: typeof applicationItemFgBuilderIndexRoute
+  applicationItemFgImportIndexRoute: typeof applicationItemFgImportIndexRoute
+  applicationItemIssuanceFgIndexRoute: typeof applicationItemIssuanceFgIndexRoute
+  applicationItemIssuanceRmIndexRoute: typeof applicationItemIssuanceRmIndexRoute
+  applicationItemRmImportIndexRoute: typeof applicationItemRmImportIndexRoute
   applicationPurchaseCandidatesFragranceIndexRoute: typeof applicationPurchaseCandidatesFragranceIndexRoute
   applicationPurchaseCandidatesGeneralImportIndexRoute: typeof applicationPurchaseCandidatesGeneralImportIndexRoute
   applicationPurchaseCandidatesGeneralLocalIndexRoute: typeof applicationPurchaseCandidatesGeneralLocalIndexRoute
@@ -1973,14 +2427,20 @@ interface applicationRouteRouteChildren {
   applicationQcIncomingSlugIndexRoute: typeof applicationQcIncomingSlugIndexRoute
   applicationQcIssueSlugIndexRoute: typeof applicationQcIssueSlugIndexRoute
   applicationSuppliersFragranceImportIndexRoute: typeof applicationSuppliersFragranceImportIndexRoute
+  applicationWarehouseItemStockFgIndexRoute: typeof applicationWarehouseItemStockFgIndexRoute
+  applicationWarehouseItemStockRmIndexRoute: typeof applicationWarehouseItemStockRmIndexRoute
   applicationWarehouseStockOpnameSlugIndexRoute: typeof applicationWarehouseStockOpnameSlugIndexRoute
   applicationWarehouseTransferSlugIndexRoute: typeof applicationWarehouseTransferSlugIndexRoute
+  applicationWarehouseItemStockFgItemIdKartuStokRoute: typeof applicationWarehouseItemStockFgItemIdKartuStokRoute
+  applicationWarehouseItemStockFgRejectSlugRoute: typeof applicationWarehouseItemStockFgRejectSlugRoute
+  applicationWarehouseItemStockRmItemIdKartuStokRoute: typeof applicationWarehouseItemStockRmItemIdKartuStokRoute
   applicationInventoryFgStockSummaryIndexRoute: typeof applicationInventoryFgStockSummaryIndexRoute
   applicationInventoryIssuanceFgImportIndexRoute: typeof applicationInventoryIssuanceFgImportIndexRoute
   applicationInventoryIssuanceFgRekapIndexRoute: typeof applicationInventoryIssuanceFgRekapIndexRoute
   applicationInventoryIssuanceRmImportIndexRoute: typeof applicationInventoryIssuanceRmImportIndexRoute
   applicationInventoryIssuanceRmRekapIndexRoute: typeof applicationInventoryIssuanceRmRekapIndexRoute
   applicationInventoryRmStockSummaryIndexRoute: typeof applicationInventoryRmStockSummaryIndexRoute
+  applicationWarehouseItemStockFgRejectIndexRoute: typeof applicationWarehouseItemStockFgRejectIndexRoute
 }
 
 const applicationRouteRouteChildren: applicationRouteRouteChildren = {
@@ -2013,11 +2473,15 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationOutletSalesSafetyStockRoute:
     applicationOutletSalesSafetyStockRoute,
   applicationOutletSalesUploadRoute: applicationOutletSalesUploadRoute,
+  applicationProductionRecipeImportRoute:
+    applicationProductionRecipeImportRoute,
   applicationWarehouseTransferNewRoute: applicationWarehouseTransferNewRoute,
   applicationInventoryFgIndexRoute: applicationInventoryFgIndexRoute,
   applicationInventoryIssuanceIndexRoute:
     applicationInventoryIssuanceIndexRoute,
   applicationInventoryRmIndexRoute: applicationInventoryRmIndexRoute,
+  applicationItemFgIndexRoute: applicationItemFgIndexRoute,
+  applicationItemRmIndexRoute: applicationItemRmIndexRoute,
   applicationMasterChargeCategoryIndexRoute:
     applicationMasterChargeCategoryIndexRoute,
   applicationMasterExchangeRateIndexRoute:
@@ -2028,6 +2492,7 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationOutletBardatIndexRoute: applicationOutletBardatIndexRoute,
   applicationOutletSalesIndexRoute: applicationOutletSalesIndexRoute,
   applicationOutletStockIndexRoute: applicationOutletStockIndexRoute,
+  applicationProductionRecipeIndexRoute: applicationProductionRecipeIndexRoute,
   applicationPurchaseDraftIndexRoute: applicationPurchaseDraftIndexRoute,
   applicationPurchasePoIndexRoute: applicationPurchasePoIndexRoute,
   applicationQcHandoverIndexRoute: applicationQcHandoverIndexRoute,
@@ -2041,9 +2506,19 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
     applicationWarehouseStockOpnameIndexRoute,
   applicationWarehouseTransferIndexRoute:
     applicationWarehouseTransferIndexRoute,
+  applicationItemIssuanceFgImportRoute: applicationItemIssuanceFgImportRoute,
+  applicationItemIssuanceFgRekapRoute: applicationItemIssuanceFgRekapRoute,
+  applicationItemIssuanceRmImportRoute: applicationItemIssuanceRmImportRoute,
+  applicationItemIssuanceRmRekapRoute: applicationItemIssuanceRmRekapRoute,
+  applicationProductionRecipeMaterialsItem_idRoute:
+    applicationProductionRecipeMaterialsItem_idRoute,
   applicationPurchasePoSlugEditRoute: applicationPurchasePoSlugEditRoute,
   applicationPurchasePoDeletedDraftsIdRoute:
     applicationPurchasePoDeletedDraftsIdRoute,
+  applicationWarehouseItemStockFgImportRoute:
+    applicationWarehouseItemStockFgImportRoute,
+  applicationWarehouseItemStockRmImportRoute:
+    applicationWarehouseItemStockRmImportRoute,
   applicationWarehouseTransferSlugEditRoute:
     applicationWarehouseTransferSlugEditRoute,
   applicationWarehouseTransferSlugPrepareRoute:
@@ -2064,6 +2539,11 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationInventoryRmImportIndexRoute:
     applicationInventoryRmImportIndexRoute,
   applicationInventoryRmStockIndexRoute: applicationInventoryRmStockIndexRoute,
+  applicationItemFgBuilderIndexRoute: applicationItemFgBuilderIndexRoute,
+  applicationItemFgImportIndexRoute: applicationItemFgImportIndexRoute,
+  applicationItemIssuanceFgIndexRoute: applicationItemIssuanceFgIndexRoute,
+  applicationItemIssuanceRmIndexRoute: applicationItemIssuanceRmIndexRoute,
+  applicationItemRmImportIndexRoute: applicationItemRmImportIndexRoute,
   applicationPurchaseCandidatesFragranceIndexRoute:
     applicationPurchaseCandidatesFragranceIndexRoute,
   applicationPurchaseCandidatesGeneralImportIndexRoute:
@@ -2091,10 +2571,20 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationQcIssueSlugIndexRoute: applicationQcIssueSlugIndexRoute,
   applicationSuppliersFragranceImportIndexRoute:
     applicationSuppliersFragranceImportIndexRoute,
+  applicationWarehouseItemStockFgIndexRoute:
+    applicationWarehouseItemStockFgIndexRoute,
+  applicationWarehouseItemStockRmIndexRoute:
+    applicationWarehouseItemStockRmIndexRoute,
   applicationWarehouseStockOpnameSlugIndexRoute:
     applicationWarehouseStockOpnameSlugIndexRoute,
   applicationWarehouseTransferSlugIndexRoute:
     applicationWarehouseTransferSlugIndexRoute,
+  applicationWarehouseItemStockFgItemIdKartuStokRoute:
+    applicationWarehouseItemStockFgItemIdKartuStokRoute,
+  applicationWarehouseItemStockFgRejectSlugRoute:
+    applicationWarehouseItemStockFgRejectSlugRoute,
+  applicationWarehouseItemStockRmItemIdKartuStokRoute:
+    applicationWarehouseItemStockRmItemIdKartuStokRoute,
   applicationInventoryFgStockSummaryIndexRoute:
     applicationInventoryFgStockSummaryIndexRoute,
   applicationInventoryIssuanceFgImportIndexRoute:
@@ -2107,6 +2597,8 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
     applicationInventoryIssuanceRmRekapIndexRoute,
   applicationInventoryRmStockSummaryIndexRoute:
     applicationInventoryRmStockSummaryIndexRoute,
+  applicationWarehouseItemStockFgRejectIndexRoute:
+    applicationWarehouseItemStockFgRejectIndexRoute,
 }
 
 const applicationRouteRouteWithChildren =

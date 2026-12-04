@@ -2,7 +2,7 @@
 
 - Reviewed commit: a8a6fb37d (branch hotfix/warehouse-ux-flow-slice-2-fe; diff `git diff cfd9e2d19..a8a6fb37d -- apps/web`, saved at
   `/tmp/warehouse-ux-flow-slice-2/review-fe-a8a6fb37d.diff`)
-- Reviewer: codex:gpt-6-luna, effort medium, cli row `codex exec -s read-only` in the review worktree (L333), five slices in parallel;
+- Reviewer: codex:gpt-6-luna, effort medium, cli row `codex exec -s read-only` in the review worktree (L343), five slices in parallel;
   every run exit 0; review worktree `git status --short` empty after
 - Round: 1 of cap 5 (Full)
 

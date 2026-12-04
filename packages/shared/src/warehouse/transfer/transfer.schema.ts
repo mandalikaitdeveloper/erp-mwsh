@@ -1,7 +1,10 @@
 import { z } from "zod";
 import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
+import { zPaginated } from "../../lib/paginated.js";
 import {
+  ITEM_TYPE,
   MovementEntityTypeEnumSchema,
+  StockDomainEnumSchema,
   StockTransferReceiptStatusEnumSchema,
   StockTransferResolutionKindEnumSchema,
   StockTransferResolutionStatusEnumSchema,
@@ -18,8 +21,9 @@ import {
 } from "../../inventory/stock-condition/stock-condition.schema.js";
 import { WarehouseNextStepsSchema } from "../next-step.schema.js";
 
-// Warehouse transfer contract (docs/modules/warehouse/transfer/api.md). Lines are identified by
-// `item_slug` + `stock_condition` at create, and by `line_id` after that. The server computes every
+// Warehouse transfer contract (docs/modules/warehouse/transfer/api.md). S7c1: a new draft holds ITEM lines,
+// identified by `item_id` at create, and by `line_id` after that. A line of a document made before S7c1 (LEGACY)
+// is readable only: no request names `item_slug`, `rm_id`, or `fg_id` (BR49, AC99). The server computes every
 // counter, status, and actor: a body key that is not listed here is refused (AB7).
 
 // BR4: a line moves GOOD or REJECT stock. HOLD is refused (AC5).
@@ -59,11 +63,16 @@ const StockTransferLineIdSchema = z.uuid("ID baris tidak valid");
 const MAX_LINES = 100;
 
 // ─── Request items ───────────────────────────────────────────────────────────
-// Draft line (create, edit). RM quantities have 2 decimals; the service refuses a fraction on an FG line.
+// BR50: an item transfer carries GOOD lines only. REJECT and HOLD are refused here (REJECT follows in Follow-up 3).
+export const StockTransferItemConditionSchema = z.literal("GOOD", { error: "Saat ini transfer hanya untuk kondisi Good" });
+export type StockTransferItemConditionDTO = z.infer<typeof StockTransferItemConditionSchema>;
+
+// Draft ITEM line (create, edit). RM quantities have 2 decimals; the service refuses a fraction on an FG line.
+// `stock_condition` is optional and only the literal GOOD. The strict object refuses item_slug, rm_id, and fg_id (AC99).
 export const StockTransferLineInputSchema = z.strictObject({
-  item_slug: StockSlugSchema,
-  stock_condition: StockTransferConditionEnumSchema,
+  item_id: z.guid("Item tidak valid"),
   qty: RMStockQuantitySchema,
+  stock_condition: StockTransferItemConditionSchema.optional(),
 });
 export type StockTransferLineInputDTO = z.input<typeof StockTransferLineInputSchema>;
 
@@ -82,15 +91,16 @@ export const StockTransferReceiptItemInputSchema = z.strictObject({
 export type StockTransferReceiptItemInputDTO = z.input<typeof StockTransferReceiptItemInputSchema>;
 
 type StockTransferLineRules = {
-  items?: ReadonlyArray<{ line_id?: string | undefined; item_slug?: string | undefined; stock_condition?: string | undefined }> | undefined;
+  items?: ReadonlyArray<{ line_id?: string | undefined; item_id?: string | undefined; stock_condition?: string | undefined }> | undefined;
 };
 
-// Cross-field rule: a line appears once. Zod refuses .pick()/.partial() on a refined object, so the
-// bases stay unrefined and the route applies this check with .superRefine(validateStockTransferLines).
+// Cross-field rule: a line appears once. A missing stock_condition means GOOD, so an item with and without
+// the literal is one line. Zod refuses .pick()/.partial() on a refined object, so the bases stay unrefined
+// and the route applies this check with .superRefine(validateStockTransferLines).
 export function validateStockTransferLines(value: StockTransferLineRules, ctx: z.RefinementCtx): void {
   const seen = new Set<string>();
   value.items?.forEach((item, index) => {
-    const key = item.line_id ?? `${item.item_slug ?? ""}|${item.stock_condition ?? ""}`;
+    const key = item.line_id ?? `${item.item_id ?? ""}|${item.stock_condition ?? "GOOD"}`;
     if (seen.has(key)) ctx.addIssue({ code: "custom", path: ["items", index], message: "Baris tidak boleh duplikat" });
     seen.add(key);
   });
@@ -98,8 +108,9 @@ export function validateStockTransferLines(value: StockTransferLineRules, ctx: z
 
 // ─── Request: draft (create POST /, edit PUT /:slug) ─────────────────────────
 // Create takes no expected_version; edit requires it. The server sets the document number, status, and actors.
+// `entity_type` is required with no default: it is the item type of an ITEM document (BR49, transfer data.md → S7c1).
 export const RequestStockTransferSchema = z.strictObject({
-  entity_type: MovementEntityTypeEnumSchema.optional(),
+  entity_type: MovementEntityTypeEnumSchema,
   source_warehouse_slug: StockSlugSchema.optional(),
   destination_warehouse_slug: StockSlugSchema.optional(),
   notes: StockNotesSchema.optional(),
@@ -137,6 +148,33 @@ export const RequestStockTransferResolutionSchema = z.strictObject({
 });
 export type RequestStockTransferResolutionDTO = z.input<typeof RequestStockTransferResolutionSchema>;
 
+// ─── Request: reservation reduction (POST /:slug/reservation-reductions) ─────
+// S7c1 (BR50, AC108, AC109): lowers `reserved_qty` of ITEM lines before Send. The service checks that each target is
+// at least `prepared_qty` and below the current `reserved_qty`, and that the document is ITEM. `requested_qty` and
+// `prepared_qty` do not change. The base stays unrefined for the dialog form (L397); the request adds the duplicate check.
+export const StockTransferReservationReductionLineSchema = z.strictObject({
+  line_id: StockTransferLineIdSchema,
+  reserved_qty: RMStockNonnegativeQuantitySchema,
+});
+export type StockTransferReservationReductionLineDTO = z.input<typeof StockTransferReservationReductionLineSchema>;
+
+export const RequestStockTransferReservationReductionBaseSchema = z.strictObject({
+  lines: z.array(StockTransferReservationReductionLineSchema).min(1, "Minimal 1 baris").max(MAX_LINES, `Maksimal ${MAX_LINES} baris`),
+  reason: StockReasonSchema,
+  expected_version: StockTransferVersionSchema,
+  idempotency_key: StockTransferIdempotencyKeySchema,
+});
+export type RequestStockTransferReservationReductionBaseDTO = z.input<typeof RequestStockTransferReservationReductionBaseSchema>;
+
+export const RequestStockTransferReservationReductionSchema = RequestStockTransferReservationReductionBaseSchema.superRefine((value, ctx) => {
+  const seen = new Set<string>();
+  value.lines.forEach((reduction, index) => {
+    if (seen.has(reduction.line_id)) ctx.addIssue({ code: "custom", path: ["lines", index], message: "Baris tidak boleh duplikat" });
+    seen.add(reduction.line_id);
+  });
+});
+export type RequestStockTransferReservationReductionDTO = z.input<typeof RequestStockTransferReservationReductionSchema>;
+
 // ─── Request: one action on an existing document ─────────────────────────────
 // Submit, approve, send, receipt approve, return confirm, loss approve, and outcome cancel pick
 // expected_version and idempotency_key. Reject and cancel also require reason.
@@ -154,11 +192,26 @@ export type StockTransferActorDTO = z.infer<typeof StockTransferActorSchema>;
 const StockTransferWarehouseReferenceSchema = z.object({ slug: z.string(), name: z.string() });
 
 // Counters are stored sums (data.md → Normalization). free_qty is sent − received − returned − lost − pending.
+// S7c1 (L212): a LEGACY line has `slug` and `code`; an ITEM line has `id`, `sku`, and `type`. Every S7c1 field is optional in the lock,
+// so a response written before S7c1 still parses. A later task tightens the two shapes.
+export const ResponseStockTransferLineItemSchema = z.object({
+  name: z.string(),
+  slug: z.string().optional(),
+  code: z.string().nullable().optional(),
+  id: z.string().optional(),
+  sku: z.string().optional(),
+  type: z.enum(ITEM_TYPE).optional(),
+});
+export type ResponseStockTransferLineItemDTO = z.infer<typeof ResponseStockTransferLineItemSchema>;
+
 export const ResponseStockTransferItemSchema = z.object({
   id: z.uuid(),
-  item: z.object({ slug: z.string(), code: z.string().nullable(), name: z.string() }),
+  stock_domain: StockDomainEnumSchema.optional(),
+  item: ResponseStockTransferLineItemSchema,
   stock_condition: StockTransferConditionEnumSchema,
   requested_qty: RMStockBalanceQuantitySchema,
+  // GOOD quantity held at the source by the draft; 0 for a LEGACY line (BR50).
+  reserved_qty: RMStockBalanceQuantitySchema.optional(),
   prepared_qty: RMStockBalanceQuantitySchema,
   sent_qty: RMStockBalanceQuantitySchema,
   received_qty: RMStockBalanceQuantitySchema,
@@ -200,12 +253,23 @@ export const ResponseStockTransferResolutionSchema = z.object({
 });
 export type ResponseStockTransferResolutionDTO = z.infer<typeof ResponseStockTransferResolutionSchema>;
 
+// One entry of the `details` of a RESERVATION_REDUCED event (transfer data.md → S7c1).
+export const ResponseStockTransferEventDetailSchema = z.object({
+  line_id: z.uuid(),
+  item_id: z.string(),
+  reserved_before: RMStockBalanceQuantitySchema,
+  reserved_after: RMStockBalanceQuantitySchema,
+});
+export type ResponseStockTransferEventDetailDTO = z.infer<typeof ResponseStockTransferEventDetailSchema>;
+
 // One history row of stock_transfer_events. The actor is the snapshot of the event.
 export const ResponseStockTransferEventSchema = z.object({
   action: z.string(),
   status_before: StockTransferStatusEnumSchema.nullable(),
   status_after: StockTransferStatusEnumSchema.nullable(),
   reason: z.string().nullable(),
+  // Only a reservation reduction writes details; other events leave them null (L212: optional in the lock).
+  details: z.array(ResponseStockTransferEventDetailSchema).nullable().optional(),
   actor: StockTransferActorSchema,
   created_at: zDate,
 });
@@ -216,6 +280,8 @@ export const ResponseStockTransferSchema = z.object({
   slug: z.string(),
   document_number: z.string(),
   entity_type: MovementEntityTypeEnumSchema,
+  // LEGACY = made before S7c1 (the web shows "Stok lama"); ITEM = item stock. Optional in the lock (L212).
+  stock_domain: StockDomainEnumSchema.optional(),
   status: StockTransferStatusEnumSchema,
   version: StockTransferVersionSchema,
   source_warehouse: StockTransferWarehouseReferenceSchema,
@@ -265,11 +331,12 @@ export const QueryStockTransferSchema = withListWindow(z.object({
 }));
 export type QueryStockTransferDTO = z.infer<typeof QueryStockTransferSchema>;
 
-// GET /item-options: items with their GOOD and REJECT stock at the source Warehouse.
+// GET /item-options (S7c1, ITEM only): items of `entity_type` with their GOOD stock at the source Warehouse.
 export const QueryStockTransferItemOptionSchema = z.object({
-  source_warehouse: StockSlugSchema,
+  source_warehouse_slug: StockSlugSchema,
   entity_type: MovementEntityTypeEnumSchema,
   search: z.string().trim().max(100, "Pencarian maksimal 100 karakter").transform((value) => value || undefined).optional(),
+  take: zQueryNumber.pipe(z.number().int().min(1, "Jumlah minimal 1").max(100, "Jumlah maksimal 100")).default(25),
 });
 export type QueryStockTransferItemOptionDTO = z.infer<typeof QueryStockTransferItemOptionSchema>;
 
@@ -317,12 +384,7 @@ export type ParamStockTransferResolutionDTO = z.infer<typeof ParamStockTransferR
 
 // ─── Response: list, options, print data ─────────────────────────────────────
 // The list returns the page and one count per tab for the other filters, from one grouped query.
-export const ResponseStockTransferListSchema = z.object({
-  items: z.array(ResponseStockTransferSchema),
-  total: z.number().int().nonnegative(),
-  page: z.number().int().positive(),
-  take: z.number().int().positive(),
-  query: QueryStockTransferSchema,
+export const ResponseStockTransferListSchema = zPaginated(ResponseStockTransferSchema, QueryStockTransferSchema).extend({
   group_counts: z.object({
     draft: z.number().int().nonnegative(),
     preparing: z.number().int().nonnegative(),
@@ -345,12 +407,14 @@ export const ResponseStockTransferWarehouseOptionSchema = z.object({
 });
 export type ResponseStockTransferWarehouseOptionDTO = z.infer<typeof ResponseStockTransferWarehouseOptionSchema>;
 
+// One ITEM option: GOOD quantity, Dipesan, and Tersedia at the source Warehouse. The service lists rows with good_available_qty > 0.
 export const ResponseStockTransferItemOptionSchema = z.object({
-  slug: z.string(),
-  code: z.string().nullable(),
+  item_id: z.string(),
+  sku: z.string(),
   name: z.string(),
   good_qty: RMStockBalanceQuantitySchema,
-  reject_qty: RMStockBalanceQuantitySchema,
+  good_reserved_qty: RMStockBalanceQuantitySchema,
+  good_available_qty: RMStockBalanceQuantitySchema,
 });
 export type ResponseStockTransferItemOptionDTO = z.infer<typeof ResponseStockTransferItemOptionSchema>;
 
