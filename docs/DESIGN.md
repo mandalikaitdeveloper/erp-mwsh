@@ -368,6 +368,7 @@ Aturan:
 | Tanggal / rentang tanggal | `DatePickerForm`, `DateRangePickerFilter` (`form/date-picker.tsx`) — `Calendar` + `Popover` |
 | Bulan / rentang bulan | `MonthPicker`, `MonthRangePicker` |
 | Checkbox | `Checkbox`; dalam form: `CheckboxForm` |
+| Radio group | `RadioGroup` and `RadioGroupItem` (`radio-group.tsx`) |
 | Toggle on/off | `Switch` |
 | Satu pilihan bergaya tombol, boleh dikosongkan | `ToggleGroup` (`toggle-group.tsx`, `type="single"`) |
 | Slider / range | `Slider`; dalam form: `SliderForm`, `RangeSliderForm` |
@@ -403,7 +404,7 @@ itu:
 | `<select>`, `<option>`, `<datalist>` | `Select` / `SelectForm` / `SelectFilter`; pencarian → `Command` + `Popover` |
 | `<input type="date\|month\|week\|datetime-local\|time">` | `DatePickerForm`, `DateRangePickerFilter`, `MonthPicker`, `MonthRangePicker` (time: lihat DS-N04) |
 | `<input type="checkbox">` | `Checkbox` / `CheckboxForm`; toggle → `Switch` |
-| `<input type="radio">` | `RadioGroup` shadcn (belum terpasang → DS-N04) |
+| `<input type="radio">` | `RadioGroup` shadcn |
 | `<input type="range">` | `Slider` / `SliderForm` / `RangeSliderForm` |
 | `<input type="color">` | Tidak ada use case; ajukan dulu (DS-N04) |
 | `<button>` mentah | `Button` dengan `variant`/`size`; kartu yang bisa diklik → `Button variant="ghost"` atau `asChild` |
@@ -915,7 +916,6 @@ jangan menambah yang baru.
 | DS-N02 validasi browser | `Form` (`form/main.tsx`) belum men-set `noValidate`, sementara `InputForm` meneruskan prop `required` ke `<input>` |
 | DS-C06 `white/black` | `login-form.tsx`, `sidebar.tsx`, `sidebar-nav.tsx`, `signature-card.tsx` |
 | DS-A01 kontras input | `--input` light `#B8CCD9` di card = 1.66:1 (< 3:1) |
-| DS-N04 `RadioGroup` belum ada | `components/ui/` |
 | DS-F, DS-G, DS-O, DS-B, DS-M (screen patterns, added 2026-11-11) | Screens built before these rules were not audited. Check a screen against them when a change touches it |
 | DS-W03 "berhasil" in success toasts | About 70 strings under `features/**` |
 | DS-W04 confirm label "Ya, <aksi>" | About 29 `confirmLabel` values under `features/**` |

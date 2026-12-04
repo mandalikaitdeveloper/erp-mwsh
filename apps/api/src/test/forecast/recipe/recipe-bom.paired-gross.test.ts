@@ -92,9 +92,11 @@ describe("loadBomProjection — paired gross forecast (PS4a)", () => {
     const withSetting = (await loadBomProjection(prisma, [fg.id], ANCHOR, outlet, undefined, new Set([fg.id]))).get(fg.id)!;
     const withoutSetting = (await loadBomProjection(prisma, [fg.id], ANCHOR, outlet)).get(fg.id)!;
 
-    // Net: 1000 + Toko 120 + Gudang 160 − stock 500 = 780. Gross: 1000 + 120 + 160 = 1280, no stock allocation.
-    expect(values(withSetting.projection.forecast)).toEqual([780, 900, 0, 0]);
-    expect(values(withSetting.grossForecast)).toEqual([1280, 900, 0, 0]);
+    // BR24: M1 and M2 are PERCENTAGE rows, so each gets Toko 120 + Gudang 160. M1 gross 1000 + 280 = 1280.
+    // M2 gross 900 + 280 = 1180. Stock 500 is used up by M1, so M2 net is 1180 too.
+    // Net M1: 1280 − stock 500 = 780. Gross keeps no stock allocation.
+    expect(values(withSetting.projection.forecast)).toEqual([780, 1180, 0, 0]);
+    expect(values(withSetting.grossForecast)).toEqual([1280, 1180, 0, 0]);
     expect(withSetting.projection).toEqual(withoutSetting.projection);
     expect(withSetting.projection.safety_stock).toEqual({ available: true, value: 75 });
     expect(withoutSetting.grossForecast).toBeUndefined();

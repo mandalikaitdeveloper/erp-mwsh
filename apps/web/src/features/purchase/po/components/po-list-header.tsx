@@ -1,83 +1,57 @@
-import type { ReactNode } from "react";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useId, type ReactNode } from "react";
+import { Check } from "lucide-react";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { cn } from "@/lib/utils";
+import type { PurchaseOrderCategory } from "../po-permissions";
 
 interface PurchaseOrderListHeaderProps {
-    /** The active category value. The list shows one category at a time; there is no "Semua kategori". */
-    category: string;
-    categories: readonly { value: string; label: string }[];
-    onCategoryChange: (value: string) => void;
-    status: string;
-    statuses: readonly { value: string; label: string }[];
-    onStatusChange: (value: string) => void;
+    category: PurchaseOrderCategory | undefined;
+    categories: readonly { value: PurchaseOrderCategory; label: string }[];
+    onCategoryChange: (value: PurchaseOrderCategory) => void;
     actions?: ReactNode;
 }
 
-export function PurchaseOrderListHeader({
-    category,
-    categories,
-    onCategoryChange,
-    status,
-    statuses,
-    onStatusChange,
-    actions,
-}: PurchaseOrderListHeaderProps) {
+export function PurchaseOrderListHeader({ category, categories, onCategoryChange, actions }: PurchaseOrderListHeaderProps) {
+    const labelId = useId();
     return (
-        <div className="flex min-w-0 flex-col gap-5">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                <div className="space-y-1">
-                    <h1 className="text-2xl font-bold tracking-tight text-primary">
-                        Pesanan Pembelian (PO)
-                    </h1>
-                    <p className="text-sm text-muted-foreground">
-                        Kelola pesanan dan pantau penerimaan barang.
-                    </p>
-                </div>
-                {actions && <div className="flex shrink-0 items-center self-start">{actions}</div>}
+        <header className="flex min-w-0 flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+                <h1 className="min-w-0 text-balance text-2xl font-bold tracking-tight text-primary">Pesanan Pembelian (PO)</h1>
+                {actions}
             </div>
-
-            {/* A tab row with one tab says nothing (list-and-table.md → Views and tabs). */}
-            {categories.length > 1 && (
-                <div className="flex min-w-0 flex-wrap items-center gap-3">
-                    <span className="text-xs font-medium text-muted-foreground">Kategori</span>
-                    <Tabs value={category} onValueChange={onCategoryChange} className="min-w-0 max-w-full">
-                        <div className="overflow-x-auto">
-                            <TabsList
-                                aria-label="Kategori pesanan pembelian"
-                                className="h-9 justify-start gap-1 rounded-md border border-border bg-card p-1"
-                            >
-                                {categories.map((option) => (
-                                    <TabsTrigger
-                                        key={option.value}
-                                        value={option.value}
-                                        className="h-7 flex-none rounded-sm px-3 text-xs text-muted-foreground data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-none"
-                                    >
+            {categories.length > 0 && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
+                    <span id={labelId} className="font-semibold">Kategori PO</span>
+                    {categories.length === 1 ? (
+                        <span>{categories[0].label}</span>
+                    ) : (
+                        <RadioGroup
+                            aria-labelledby={labelId}
+                            orientation="horizontal"
+                            value={category}
+                            onValueChange={(value) => {
+                                const choice = categories.find((option) => option.value === value);
+                                if (choice) onCategoryChange(choice.value);
+                            }}
+                            className="grid w-full grid-flow-col auto-cols-fr gap-0 rounded-md border bg-card p-0.5 sm:w-auto"
+                        >
+                            {categories.map((option) => (
+                                <label key={option.value} className="relative cursor-pointer">
+                                    <RadioGroupItem value={option.value} aria-label={option.label} className="peer sr-only" />
+                                    <span className={cn(
+                                        "flex h-9 items-center justify-center gap-1.5 rounded-sm px-2 font-medium sm:min-w-24 pointer-coarse:h-11",
+                                        "peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-1",
+                                        category === option.value ? "bg-primary text-primary-foreground" : "hover:bg-muted",
+                                    )}>
+                                        {category === option.value && <Check className="size-4" aria-hidden />}
                                         {option.label}
-                                    </TabsTrigger>
-                                ))}
-                            </TabsList>
-                        </div>
-                    </Tabs>
+                                    </span>
+                                </label>
+                            ))}
+                        </RadioGroup>
+                    )}
                 </div>
             )}
-
-            <Tabs value={status} onValueChange={onStatusChange} className="min-w-0">
-                <div className="overflow-x-auto">
-                    <TabsList
-                        aria-label="Status pesanan pembelian"
-                        className="h-auto min-w-full justify-start gap-5 rounded-none border-b border-border bg-transparent p-0"
-                    >
-                        {statuses.map((option) => (
-                            <TabsTrigger
-                                key={option.value}
-                                value={option.value}
-                                className="h-10 flex-none rounded-none border-0 border-b-2 border-transparent px-1 text-sm text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none"
-                            >
-                                {option.label}
-                            </TabsTrigger>
-                        ))}
-                    </TabsList>
-                </div>
-            </Tabs>
-        </div>
+        </header>
     );
 }

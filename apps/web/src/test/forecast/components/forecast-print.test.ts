@@ -330,14 +330,23 @@ describe("forecast print utilities", () => {
 });
 
 
-test("FG print shows FC Safety alone and Toko and Gudang as their own M1 columns", () => {
+test("FG print shows FC Safety alone and Toko and Gudang as their own per-month columns", () => {
     const capture = capturePrint();
     printForecast([{ ...fixture(), safety_stock_warehouse: 160, safety_stock_warehouse_percentage: 20 }], { columnIds: ["fg_code", "safety_stock", "safety_stock_outlet", "safety_stock_warehouse"] });
     const doc = capture.html();
     expect([...doc.querySelectorAll("th")].map(cell => cell.textContent)).toEqual([
-        "#", "KODE", "SAFETY STOCK FC", "SS TOKO (DI M1)", "SS GUDANG (DI M1)",
+        "#", "KODE", "SAFETY STOCK FC", "SS TOKO (PER BULAN)", "SS GUDANG (PER BULAN)",
     ]);
     expect([...doc.querySelectorAll("tbody td")].map(cell => cell.textContent)).toEqual(["1", "FG-PRINT", "12", "6", "160"]);
+});
+
+test("FG print without columnIds names the Toko and Gudang columns per month", () => {
+    const capture = capturePrint();
+    printForecast([{ ...fixture(), safety_stock_warehouse: 160, safety_stock_warehouse_percentage: 20 }]);
+    const labels = [...capture.html().querySelectorAll("th")].map(cell => cell.textContent);
+    expect(labels).toContain("SS TOKO (PER BULAN)");
+    expect(labels).toContain("SS GUDANG (PER BULAN)");
+    expect(labels).not.toContain("SS TOKO (DI M1)");
 });
 
 // Plan 2026-10-28-print-popup-low-spec-render N1: RM prints call print() only after the report is painted.

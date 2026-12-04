@@ -42,6 +42,113 @@ Tooltip M1: Base Forecast 3.009 | Safety Stock Toko +0 | Safety Stock Gudang (20
 - The Horizon select shows the table horizon: the URL `horizon`, else the shared value (BR18, BR23).
   It is disabled without `forecast:horizon-settings`. Implemented: `docs/plans/2026-11-17-forecast-run-horizon-display.md`.
 
+### Safety Stock Toko and Gudang in every month (BR24–BR27)
+
+Status: implemented (2026-12-04, `docs/plans/2026-12-04-forecast-safety-all-months.md`). No new control, no new column, no new endpoint. The same
+`safety_addition` field now has a value in every PERCENTAGE month. Every number below follows
+README → BR24–BR27 and `allocateStock` (`apps/api/src/lib/planning/forecast.stock-allocation.utils.ts`).
+
+```wireframe
+Forecast header: "FORECAST" | "Window Safety Stock: 4 bulan" @success
+Legend: "Forecast Percentage sudah termasuk Safety Stock Toko + Gudang di setiap bulan" @info
+Months: Des 2026 (M1) | Jan 2027 (M2) | Feb 2027 (M3) | Mar 2027 (M4)
+Final cells: 0 | 960 | 1.230 | 1.380
+Note under each cell, no hover: +Toko 120 / +Gudang 160 | +Toko 120 / +Gudang 160 | +Toko 120 / +Gudang 160 | +Toko 120 / +Gudang 160 @info
+Columns: Total Fc 3.570 | Safety Stock FC 150 | Total Demand 3.720 | Stok 1.500 | Need Prod. 0 (sisa 220)
+Tooltip M3: Base Forecast 950 | Safety Stock Toko +120 | Safety Stock Gudang (20% × Sales M−1, nilai M1) +160 | Forecast sebelum stok 1.230 | Alokasi stok 0 | Final Forecast 1.230
+```
+
+#### Example 1 — Forecast FG, PERCENTAGE M1–M4 (the wireframe)
+
+Input: stored gross (`base_forecast`) 1,000 / 900 / 950 / 1,100. Sales M−1 (November 2026) 800,
+p 20 → Gudang ROUND(800 × 20 ÷ 100) = 160. Toko 120. Addition per month 280. Opening stock 1,500.
+FC Safety 150.
+
+| Value | M1 Des | M2 Jan | M3 Feb | M4 Mar | Total |
+|---|---|---|---|---|---|
+| Stored gross | 1,000 | 900 | 950 | 1,100 | 3,950 |
+| + Toko | 120 | 120 | 120 | 120 | 480 |
+| + Gudang | 160 | 160 | 160 | 160 | 640 |
+| Gross (Forecast sebelum stok) | 1,280 | 1,180 | 1,230 | 1,380 | 5,070 |
+| Stock left before the month | 1,500 | 220 | 0 | 0 | — |
+| Alokasi stok | 1,280 | 220 | 0 | 0 | 1,500 |
+| **Final (shown in the cell)** | **0** | **960** | **1,230** | **1,380** | **Total Fc 3,570** |
+
+| Column | Before (today, M1 only) | After (BR24) | Difference |
+|---|---|---|---|
+| Gross M1 / M2 / M3 / M4 | 1,280 / 900 / 950 / 1,100 | 1,280 / 1,180 / 1,230 / 1,380 | 0 / +280 / +280 / +280 |
+| Final M1 / M2 / M3 / M4 | 0 / 680 / 950 / 1,100 | 0 / 960 / 1,230 / 1,380 | 0 / +280 / +280 / +280 |
+| Total Fc | 2,730 | 3,570 | +840 (3 × 280, M2–M4) |
+| Total Demand (Total Fc + FC Safety 150) | 2,880 | 3,720 | +840 |
+| Need Prod. (Final M1) | 0 | 0 | 0 |
+| Sisa stok (Stok − Gross M1) | 220 | 220 | 0 |
+| Covered until | M1 | M1 | — |
+
+Check: M1 already holds 280 today, so it does not change. M1 takes 1,280 of the 1,500 stock in both
+cases. M2 gets the last 220: before 900 − 220 = 680, after 1,180 − 220 = 960. M3 and M4 get no stock.
+
+#### Example 2 — AC23, opening stock 500, PERCENTAGE M1–M2
+
+| Value | M1 | M2 | Total |
+|---|---|---|---|
+| Stored gross | 1,000 | 900 | |
+| Gross after BR24 | 1,280 | 1,180 | |
+| Alokasi stok | 500 | 0 | 500 |
+| **Final after** | **780** | **1,180** | **Total Fc 1,960** |
+| Final before | 780 | 900 | Total Fc 1,680 |
+
+Need Prod. 780 before and after. Total Demand 1,830 → 2,110. Sisa stok 0.
+
+#### Example 3 — AC24, opening stock 2,000, PERCENTAGE M1–M2
+
+| Value | M1 | M2 |
+|---|---|---|
+| Gross after | 1,280 | 1,180 |
+| Alokasi stok | 1,280 | 720 |
+| **Final after** | **0** | **460** |
+| Final before (M2 gross 900) | 0 | 180 |
+
+Sisa stok 720 before and after. Covered until M1.
+
+#### Example 4 — months without the addition (AC25)
+
+| FG | M1 | M2 | M3 | Note under the cell |
+|---|---|---|---|---|
+| Regular FG: M1 PERCENTAGE, M2 no row, M3 MODEL | +280 | 0 | 0 | M1 only |
+| FG Others, PERCENTAGE M1–M3 | 0 | 0 | 0 | none |
+| Regular FG, MODEL M1–M3 | 0 | 0 | 0 | none (FC Safety is inside the MODEL forecast) |
+
+#### Example 5 — Recipe BOM, Forecast RM, Recommendation (AC27)
+
+Input: FG PERCENTAGE M1–M3, stored gross 100 / 100 / 100, Toko 3, p 0 (Gudang 0), opening FG
+stock 150, recipe 2 units of RM per FG. RM safety from FC Safety: 18 (unchanged, BR8a).
+
+| Value | M1 | M2 | M3 |
+|---|---|---|---|
+| FG gross before | 103 | 100 | 100 |
+| FG final before | 0 | 53 | 100 |
+| RM need before (× 2) | 0 | 106 | 200 |
+| FG gross after | 103 | 103 | 103 |
+| Alokasi stok after | 103 | 47 | 0 |
+| FG final after | 0 | 56 | 103 |
+| **RM need after (× 2)** | **0** | **112** | **206** |
+
+An anchor member FG and an `RM_ENGINE` RM show no change (AC28).
+
+#### Text changes (Indonesian UI)
+
+| Place | Today | New |
+|---|---|---|
+| `forecast-periods-header.tsx:7` legend | "M1 sudah termasuk Safety Stock Toko + Gudang" | "Forecast Percentage sudah termasuk Safety Stock Toko + Gudang di setiap bulan" |
+| `forecast-month-cell.tsx` tooltip, Gudang row | "Safety Stock Gudang (p% × Sales M−1)" | "Safety Stock Gudang (p% × Sales M−1, nilai M1)" in M2–Mn; M1 unchanged |
+| `forecast-month-cell.tsx:149` PERCENTAGE note | "… Safety Stock Toko dan Gudang masuk Forecast M1." | "… Safety Stock Toko dan Gudang masuk setiap bulan Forecast Percentage, nilainya sama dengan M1." |
+| `columns.tsx:336` Total Fc | "Final Forecast M1 sudah termasuk Safety Stock Toko dan Gudang." | "Final Forecast setiap bulan Percentage sudah termasuk Safety Stock Toko dan Gudang." |
+| `columns.tsx:366` Total Demand | "… sudah di dalam Total Fc lewat Forecast M1, jadi dihitung satu kali." | "… sudah di dalam Total Fc lewat setiap bulan Forecast Percentage." |
+| `columns.tsx:387` Need Prod. | unchanged (Need Prod. is still M1) | unchanged |
+| `forecast-safety-hints.ts:11` | "… keduanya sudah di dalam Forecast M1." | "… keduanya sudah di dalam setiap bulan Forecast Percentage." |
+| `forecast-print.ts:247` print header; `@erp/shared` `forecast-report.ts:52-53` CSV header | "SS TOKO (DI M1)", "SS GUDANG (DI M1)" | "SS TOKO (PER BULAN)", "SS GUDANG (PER BULAN)" |
+| `operational-settings-section.tsx:95` | "Safety Stock Toko dan Gudang hanya ditambahkan ke Forecast M1 metode Percentage." | "Safety Stock Toko dan Gudang ditambahkan ke setiap bulan Forecast metode Percentage, dengan nilai M1." |
+
 ### Run horizon on the table (BR18, BR21–BR23)
 
 Status: implemented (`docs/plans/2026-11-17-forecast-run-horizon-display.md`). No new control and no new endpoint.

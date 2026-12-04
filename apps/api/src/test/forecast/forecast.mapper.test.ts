@@ -206,17 +206,17 @@ describe("Safety Stock Toko and Gudang inside Forecast M1 (fg-safety-stock BR1, 
         expect(resolveSafetyAddition(null, 800, new Map([["FG-PCT", 120]]), 20)).toEqual({ outlet: 0, warehouse: 160, warehousePercentage: 20 });
     });
 
-    test("adds Toko and Gudang to gross M1 before the stock allocation; M2 and FC Safety do not change", () => {
+    test("AC23: adds Toko and Gudang to gross of every PERCENTAGE month before the stock allocation; FC Safety does not change", () => {
         const stored = rows();
         const actual = buildForecastResponse(product(60, 50, 25), months, stored, fcSafety(150), history, 500, addition);
-        expect(actual.monthly_data.map((m) => m.gross_forecast)).toEqual([1280, 900]);
-        expect(actual.monthly_data.map((m) => m.safety_addition)).toEqual([280, 0]);
-        expect(actual.monthly_data.map((m) => m.final_forecast)).toEqual([780, 900]);
+        expect(actual.monthly_data.map((m) => m.gross_forecast)).toEqual([1280, 1180]);
+        expect(actual.monthly_data.map((m) => m.safety_addition)).toEqual([280, 280]);
+        expect(actual.monthly_data.map((m) => m.final_forecast)).toEqual([780, 1180]);
         expect(actual.monthly_data.map((m) => m.base_forecast)).toEqual([1000, 900]);
         expect(actual.need_produce).toBe(780);
-        expect(actual.total_forecast).toBe(1680);
+        expect(actual.total_forecast).toBe(1960);
         expect(actual.safety_stock).toBe(150);
-        expect(actual.total_demand).toBe(1830);
+        expect(actual.total_demand).toBe(2110);
         expect(actual).toMatchObject({ safety_stock_outlet: 120, safety_stock_warehouse: 160, safety_stock_warehouse_percentage: 20 });
         expect(ResponseForecastSchema.parse(actual)).toEqual(actual);
         // The read never writes the addition back to the stored rows.
@@ -224,8 +224,9 @@ describe("Safety Stock Toko and Gudang inside Forecast M1 (fg-safety-stock BR1, 
     });
 
     test("opening stock larger than M1 carries less stock to M2 than without the addition", () => {
+        // AC24: M1 gross 1,280 leaves 720; M2 gross 1,180 then ends at 460 (before this change: 180).
         const withAddition = buildForecastResponse(product(60, 50, 25), months, rows(), fcSafety(150), history, 2000, addition);
-        expect(withAddition.monthly_data.map((m) => m.final_forecast)).toEqual([0, 180]);
+        expect(withAddition.monthly_data.map((m) => m.final_forecast)).toEqual([0, 460]);
         expect(withAddition.need_produce).toBe(0);
         expect(withAddition.stock_surplus).toBe(720);
         expect(withAddition.stock_covered_until).toEqual({ month: 11, year: 2026 });
@@ -245,10 +246,68 @@ describe("Safety Stock Toko and Gudang inside Forecast M1 (fg-safety-stock BR1, 
     });
 
     test("a negative stored gross M1 starts from 0 when the addition applies", () => {
-        const negative: ForecastRow[] = [{ ...forecastRow(11, 100), final_forecast: new Prisma.Decimal(-50) }];
+        const negative: ForecastRow[] = [{ ...forecastRow(11, 100), model_used: "PERCENTAGE", base_forecast: new Prisma.Decimal(-50) }];
         const actual = buildForecastResponse(product(60, 50, 25), [months[0]!], negative, new Map(), history, 0, addition);
         expect(actual.monthly_data[0]?.gross_forecast).toBe(280);
         expect(actual.need_produce).toBe(280);
+    });
+
+    // AC25: only the PERCENTAGE month gets the addition; a month without a row and a MODEL month keep their gross.
+    test("AC25: M1 PERCENTAGE gets 280; M2 without a row and M3 MODEL keep their gross; a FG Others gets 0 in every month", () => {
+        const threeMonths = [{ month: 11, year: 2026 }, { month: 12, year: 2026 }, { month: 1, year: 2027 }];
+        const stored: ForecastRow[] = [
+            { ...forecastRow(11, 1000), model_used: "PERCENTAGE" },
+            { ...forecastRow(1, 500), year: 2027 },
+        ];
+        const actual = buildForecastResponse(product(60, 50, 25), threeMonths, stored, new Map(), history, 0, addition);
+        expect(actual.monthly_data.map((m) => m.gross_forecast)).toEqual([1280, 0, 500]);
+        expect(actual.monthly_data.map((m) => m.safety_addition)).toEqual([280, 0, 0]);
+        expect(actual.monthly_data.map((m) => m.final_forecast)).toEqual([1280, 0, 500]);
+        expect(actual.need_produce).toBe(1280);
+        expect(actual.total_forecast).toBe(1780);
+        expect(ResponseForecastSchema.parse(actual)).toEqual(actual);
+
+        const others = buildForecastResponse(product(60, 50, 25), threeMonths, stored, new Map(), history, 0,
+            resolveFgSafetyAddition({ isOthers: true, hasPercentageMonth: true }, "FG-PCT", 800, new Map([["FG-PCT", 120]]), 20), true);
+        expect(others.monthly_data.map((m) => m.gross_forecast)).toEqual([1000, 0, 500]);
+        expect(others.monthly_data.map((m) => m.safety_addition)).toEqual([0, 0, 0]);
+        expect(others.safety_stock_outlet).toBe(0);
+        expect(others.safety_stock_warehouse).toBe(0);
+    });
+
+    // AC29: a MODEL M1 gets no addition; a PERCENTAGE M2 gets 280. The FG fields still carry 120 and 160.
+    test("AC29: mixed window from separate runs adds Toko and Gudang to the PERCENTAGE M2 only", () => {
+        const window = [{ month: 11, year: 2026 }, { month: 12, year: 2026 }];
+        const stored: ForecastRow[] = [forecastRow(11, 1000), { ...forecastRow(12, 900), model_used: "PERCENTAGE" }];
+        const actual = buildForecastResponse(product(60, 50, 25), window, stored, new Map(), history, 500, addition);
+        expect(actual.monthly_data.map((m) => m.gross_forecast)).toEqual([1000, 1180]);
+        expect(actual.monthly_data.map((m) => m.safety_addition)).toEqual([0, 280]);
+        expect(actual.monthly_data.map((m) => m.final_forecast)).toEqual([500, 1180]);
+        expect(actual.need_produce).toBe(500);
+        expect(actual.total_forecast).toBe(1680);
+        expect(actual.total_demand).toBe(1680);
+        expect(actual).toMatchObject({ safety_stock_outlet: 120, safety_stock_warehouse: 160 });
+        expect(ResponseForecastSchema.parse(actual)).toEqual(actual);
+    });
+
+    // ui.md example 1: four PERCENTAGE months, opening stock 1,500, FC Safety 150 on the anchor month.
+    test("ui.md example 1: four PERCENTAGE months get Toko and Gudang; final 0, 960, 1,230, 1,380", () => {
+        const window = [{ month: 11, year: 2026 }, { month: 12, year: 2026 }, { month: 1, year: 2027 }, { month: 2, year: 2027 }];
+        const stored: ForecastRow[] = [
+            { ...forecastRow(11, 1000), model_used: "PERCENTAGE" },
+            { ...forecastRow(12, 900), model_used: "PERCENTAGE" },
+            { ...forecastRow(1, 950), year: 2027, model_used: "PERCENTAGE" },
+            { ...forecastRow(2, 1100), year: 2027, model_used: "PERCENTAGE" },
+        ];
+        const actual = buildForecastResponse(product(60, 50, 25), window, stored, fcSafety(150), history, 1500, addition);
+        expect(actual.monthly_data.map((m) => m.gross_forecast)).toEqual([1280, 1180, 1230, 1380]);
+        expect(actual.monthly_data.map((m) => m.safety_addition)).toEqual([280, 280, 280, 280]);
+        expect(actual.monthly_data.map((m) => m.final_forecast)).toEqual([0, 960, 1230, 1380]);
+        expect(actual.total_forecast).toBe(3570);
+        expect(actual.safety_stock).toBe(150);
+        expect(actual.total_demand).toBe(3720);
+        expect(actual.need_produce).toBe(0);
+        expect(ResponseForecastSchema.parse(actual)).toEqual(actual);
     });
 
     // The engine stores a MODEL M1 with the safety ratio inside it, so FC Safety is already in Total Fc.
@@ -274,14 +333,13 @@ describe("Safety addition decision (method-scope BR3, BR4)", () => {
     const none = { outlet: 0, warehouse: 0, warehousePercentage: 0 };
 
     test.each([
-        ["a regular FG with a PERCENTAGE M1 row", false, "PERCENTAGE", addition],
-        ["a regular FG with a LINEAR_REGRESSION M1 row", false, "LINEAR_REGRESSION", none],
-        ["a regular FG with an AUTO M1 row", false, "AUTO", none],
-        ["a regular FG without an M1 row", false, null, none],
-        ["an FG Others with a PERCENTAGE M1 row", true, "PERCENTAGE", none],
-        ["an FG Others with a LINEAR_REGRESSION M1 row", true, "LINEAR_REGRESSION", none],
-    ] as const)("%s", (_name, isOthers, m1ModelUsed, expected) => {
-        expect(resolveFgSafetyAddition({ isOthers, m1ModelUsed }, "FG-PCT", 800, outlet, 20)).toEqual(expected);
+        ["a regular FG with a PERCENTAGE month in the window", false, true, addition],
+        ["a regular FG with no PERCENTAGE month in the window", false, false, none],
+        ["a regular FG without any window row", false, false, none],
+        ["an FG Others with a PERCENTAGE month in the window", true, true, none],
+        ["an FG Others with no PERCENTAGE month in the window", true, false, none],
+    ] as const)("%s", (_name, isOthers, hasPercentageMonth, expected) => {
+        expect(resolveFgSafetyAddition({ isOthers, hasPercentageMonth }, "FG-PCT", 800, outlet, 20)).toEqual(expected);
     });
 
     test("an FG Others reads Safety Stock 0 and Total Demand = Total Fc, whatever FC Safety row exists", () => {
