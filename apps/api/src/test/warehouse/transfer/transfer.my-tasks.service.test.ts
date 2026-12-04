@@ -11,6 +11,7 @@ import { warehouseRoleKeys } from "@erp/shared/rbac/warehouse-roles";
 import { transfers } from "../../fixtures/transfer-api.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
 import { cleanupTransferFixtures, seedItemStock, seedTransferFixture, TRF_PREFIX, type TransferFixture } from "../../fixtures/transfer.js";
+import { PERM, cancelItemOpname, cleanupOpnames, cleanupRbacFixtures, createPerson, postItemOpname, startItemOpname, type Person } from "../stock-opname/fixtures.js";
 
 // "Perlu Tindakan Saya" (README BR16, flow.md → Next steps). The sby, bdg, and cbb Warehouses are the fixture
 // Warehouses. Actors hold the keys of the Peran Gudang presets (`warehouseRoleKeys`) and a scope key per Warehouse.
@@ -76,11 +77,19 @@ async function lossBy(slug: string, actor: TransferActor, qty: number): Promise<
     return transfers.recordResolution(slug, { line_id: line, kind: "LOSS", qty, reason: "Barang rusak", expected_version: await versionOf(slug), idempotency_key: key() }, actor);
 }
 
+const OPNAME_PREFIX = "mtf";
+let pj: Person;
+let approver: Person;
+
 beforeEach(async () => {
+    await cleanupRbacFixtures(OPNAME_PREFIX);
+    await cleanupOpnames(TRF_PREFIX);
     await cleanupTransferFixtures();
     await resetTransferPolicy();
     await ensureSystemWarehouse();
     fx = await seedTransferFixture();
+    pj = await createPerson(OPNAME_PREFIX, "pj", ["warehouse:read", PERM.read, PERM.write]);
+    approver = await createPerson(OPNAME_PREFIX, "approver", ["warehouse:read", PERM.read, PERM.approve]);
     // Stock covers every send of the fixtures below (35 per transfer, several transfers per test).
     await seedItemStock(fx.itemRm, "RM", fx.source.id, 1000);
     // The gfg-cbb Warehouse of AB2: it supplies Pusat SBY and holds stock to send.
@@ -98,7 +107,7 @@ beforeEach(async () => {
         sysB: system("cccccccc-0000-4000-8000-0000000000a6", "sys-b@test.local"),
     };
 });
-afterEach(async () => { await cleanupTransferFixtures(); await resetTransferPolicy(); });
+afterEach(async () => { await cleanupOpnames(TRF_PREFIX); await cleanupTransferFixtures(); await resetTransferPolicy(); await cleanupRbacFixtures(OPNAME_PREFIX); });
 
 describe("Perlu Tindakan Saya: the filter (BR16, AC18–AC21, AB2, A2)", () => {
     test("AC18: Budi lists T1 waiting for the send approval; Ani and Citra do not", async () => {
@@ -301,5 +310,70 @@ describe("FREE_DIFFERENCE_ID_LIMIT: the free-difference ids are bounded (S22, D1
         } finally {
             warn.mockRestore();
         }
+    });
+});
+
+describe("S7c2: Perlu Tindakan Saya leaves out frozen and held steps (BR57, BR61, ARC decisions 5, 6, 9)", () => {
+    test("a frozen source hides the source steps from the filter, the count, and the list row; the detail keeps them with WAREHOUSE_FROZEN", async () => {
+        const t1 = await requested(A.ani, A.ani);
+        expect(await tasksOf(A.budi)).toEqual([t1.slug]);
+        const opname = await startItemOpname(fx.source.id, pj);
+
+        expect(await tasksOf(A.budi)).toEqual([]);
+        const all = await list(QueryStockTransferSchema.parse({ take: 500 }), A.budi);
+        expect(all.group_counts.my_tasks).toBe(0);
+        expect(all.items.find((row) => row.slug === t1.slug)?.next_steps).toEqual([]);
+        expect(brief(await stepsOf(t1.slug, A.budi))).toEqual([["APPROVE_SEND", false, "WAREHOUSE_FROZEN"]]);
+
+        await cancelItemOpname(opname.slug, pj);
+        expect(await tasksOf(A.budi)).toEqual([t1.slug]);
+    });
+
+    test("a frozen destination hides RECEIVE and APPROVE_RECEIPT; APPROVE_LOSS has no Warehouse check and stays", async () => {
+        const lossCase = await inTransit(A.ani, A.budi, A.ani);
+        await lossBy(lossCase.slug, A.dedi, 35);
+        const receiveCase = await inTransit(A.ani, A.budi, A.ani);
+        const checked = await inTransit(A.ani, A.budi, A.ani);
+        await receiptBy(checked.slug, A.dedi, 10);
+        expect(await tasksOf(A.dedi)).toEqual([receiveCase.slug]);
+        // A head also holds the RECEIVE key, so Citra lists the free transfer too.
+        expect(await tasksOf(A.citra)).toEqual([lossCase.slug, receiveCase.slug, checked.slug].sort());
+        await startItemOpname(fx.destination.id, pj);
+
+        expect(await tasksOf(A.dedi)).toEqual([]);
+        expect(brief(await stepsOf(receiveCase.slug, A.dedi))).toEqual([["RECEIVE", false, "WAREHOUSE_FROZEN"]]);
+        expect(brief(await stepsOf(checked.slug, A.citra))).toEqual([["APPROVE_RECEIPT", false, "WAREHOUSE_FROZEN"]]);
+        expect(brief(await stepsOf(lossCase.slug, A.citra))).toEqual([["APPROVE_LOSS", true, null]]);
+        expect(await tasksOf(A.citra)).toEqual([lossCase.slug]);
+        expect((await list(QueryStockTransferSchema.parse({ take: 500 }), A.citra)).group_counts.my_tasks).toBe(1);
+    });
+
+    test("a held transfer leaves the filter and the count (APPROVE_SEND, SUBMIT) and shows BOOKING_SHORTAGE; a transfer of another Warehouse stays", async () => {
+        const pending = await requested(A.ani, A.ani);
+        const d = await draft(A.ani);
+        const outside = await requested(A.sysA, A.sysA, cbb, fx.source);
+        expect(await tasksOf(A.budi)).toEqual([pending.slug]);
+        expect(await tasksOf(A.ani)).toEqual([d.slug]);
+
+        await postItemOpname({ warehouseId: fx.source.id, counts: { [fx.itemRm.id]: 30 }, pj, approver });
+
+        expect(await tasksOf(A.budi)).toEqual([]);
+        expect(await tasksOf(A.ani)).toEqual([]);
+        expect(await tasksOf(A.sysB)).toEqual([outside.slug]);
+        const page = await list(QueryStockTransferSchema.parse({ take: 500 }), A.budi);
+        expect(page.group_counts.my_tasks).toBe(0);
+        expect(page.items.find((row) => row.slug === pending.slug)).toMatchObject({ held: true, next_steps: [] });
+        expect(brief(await stepsOf(pending.slug, A.budi))).toEqual([["APPROVE_SEND", false, "BOOKING_SHORTAGE"]]);
+        expect(brief(await stepsOf(d.slug, A.ani))).toEqual([["SUBMIT", false, "BOOKING_SHORTAGE"]]);
+    });
+
+    test("every one of several held drafts of the same key leaves the filter", async () => {
+        const rows: ResponseStockTransferDTO[] = [];
+        for (let index = 0; index < 6; index += 1) rows.push(await draft(A.ani, 2));
+        await postItemOpname({ warehouseId: fx.source.id, counts: { [fx.itemRm.id]: 5 }, pj, approver });
+
+        // 6 drafts of 2 = Dipesan 12 over on hand 5: every draft is held and none is a task.
+        expect(await tasksOf(A.ani)).toEqual([]);
+        expect(rows).toHaveLength(6);
     });
 });

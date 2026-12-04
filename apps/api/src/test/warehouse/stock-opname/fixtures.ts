@@ -3,6 +3,8 @@ import prisma from "../../../config/prisma.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
 import { cleanupRbacFixtures, createAccountFixture, createRoleFixture } from "../../fixtures/rbac.js";
 import type { OpnameActor } from "../../../modules/application/warehouse/stock-opname/stock-opname.shared.js";
+import * as countService from "../../../modules/application/warehouse/stock-opname/count/count.service.js";
+import * as decisionService from "../../../modules/application/warehouse/stock-opname/decision/decision.service.js";
 
 // Shared fixtures of the stock opname service and route tests. Every row carries the prefix of its test file.
 
@@ -156,3 +158,36 @@ export async function createItemOpnameRow(options: ItemOpnameRowOptions) {
     }
     return header;
 }
+
+const ALL_SCOPE = { all: true } as const;
+
+/** A PLANNED ITEM opname at the Warehouse, then the real "Mulai hitung" (T8): the Warehouse is frozen and the cutoff is stored. */
+export async function startItemOpname(warehouseId: string, pj: Person) {
+    const row = await createItemOpnameRow({ warehouseId, pjId: pj.id, status: "PLANNED" });
+    await countService.start(row.slug, actorOf(pj), ALL_SCOPE);
+    return row;
+}
+
+/**
+ * Runs a real ITEM opname from start to POSTED (T8–T10 services, no hand-written balance). Every line counts its system quantity,
+ * except an item in `counts` (item id → counted quantity). The posting leaves every reservation alone (BR61).
+ */
+export async function postItemOpname(options: { warehouseId: string; counts: Record<string, number>; pj: Person; approver: Person }) {
+    return postStartedItemOpname(await startItemOpname(options.warehouseId, options.pj), options);
+}
+
+/** The count, finish, and approve of an opname that `startItemOpname` started. A test checks the frozen window before this call. */
+export async function postStartedItemOpname(row: { id: string; slug: string }, options: { counts: Record<string, number>; pj: Person; approver: Person }) {
+    const lines = await prisma.stockOpnameItem.findMany({ where: { stock_opname_id: row.id }, select: { id: true, item_id: true, system_qty: true } });
+    const items = lines.map((line) => ({ line_id: line.id, counted_qty: line.item_id !== null && line.item_id in options.counts ? options.counts[line.item_id]! : line.system_qty.toNumber() }));
+    await countService.saveCounts(row.slug, { items }, actorOf(options.pj), ALL_SCOPE);
+    const finished = await countService.finish(row.slug, actorOf(options.pj), ALL_SCOPE);
+    // A count with no difference beyond the tolerance is COUNTED: the PJ posts it. Otherwise the approver approves it.
+    if (finished.status === "COUNTED") await decisionService.post(row.slug, { idempotency_key: crypto.randomUUID() }, actorOf(options.pj), ALL_SCOPE);
+    else await decisionService.approve(row.slug, { idempotency_key: crypto.randomUUID() }, actorOf(options.approver), ALL_SCOPE);
+    return row;
+}
+
+/** Ends an active opname without posting (cancel with a reason): the Warehouse is unfrozen. */
+export const cancelItemOpname = (slug: string, by: Person) =>
+    decisionService.cancel(slug, { reason: "Uji freeze transfer" }, actorOf(by), ALL_SCOPE);

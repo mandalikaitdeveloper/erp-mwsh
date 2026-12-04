@@ -119,3 +119,57 @@ describe("transfer steps against a counting opname (BR9, AB3)", () => {
         expect(await fgQty(fx.fgWarehouses.source.id)).toBe(38);
     });
 });
+
+// S7c2, BR57: the freeze is a rule of the transfer, not of its domain. A LEGACY document refuses the same steps at a frozen side
+// before the ledger runs (ARC decision 3 keeps the reject, cancel, and record routes open). A LEGACY document is never held (BR61).
+describe("a LEGACY transfer against a counting opname (BR57, A30)", () => {
+    const legacyDraft = (qty: number) => newLegacyTransfer({
+        entity_type: "FG", source: fx.fgWarehouses.source, destination: fx.fgWarehouses.destination, actor: maker, lines: [{ item_id: fx.fg.id, qty }],
+    });
+    const lineOf = async (slug: string) => (await prisma.stockTransferItem.findFirstOrThrow({ where: { transfer: { slug } } })).id;
+    const state = async (slug: string) => prisma.stockTransfer.findUniqueOrThrow({ where: { slug }, select: { status: true, version: true, _count: { select: { events: true } } } });
+    const frozen = { statusCode: 409, code: "STOCK_WAREHOUSE_FROZEN" } as const;
+
+    test("submit, prepare, request-send, approve-send, and send of the source answer 409 before any write; reject send and cancel pass; the detail names the frozen side and is not held", async () => {
+        await seedFgStock(fx.fg.id, fx.fgWarehouses.source.id, 50);
+        const draft = await legacyDraft(4);
+        const packing = await transfers.submit((await legacyDraft(4)).slug, act(1), maker);
+        const prepared = await transfers.prepare(packing.slug, { items: [{ line_id: packing.items![0]!.id, prepared_qty: 4 }], idempotency_key: key() }, preparer);
+        const second = await transfers.submit((await legacyDraft(4)).slug, act(1), maker);
+        const secondPrepared = await transfers.prepare(second.slug, { items: [{ line_id: second.items![0]!.id, prepared_qty: 4 }], idempotency_key: key() }, preparer);
+        const toApprove = await transfers.requestSend(secondPrepared.slug, act(secondPrepared.version), preparer);
+        const ready = await readyToSend(4);
+        const toPackingList = await transfers.submit((await legacyDraft(4)).slug, act(1), maker);
+        const slugs = [draft.slug, packing.slug, second.slug, toApprove.slug, ready.slug, toPackingList.slug];
+        const before = await Promise.all(slugs.map(state));
+        const opname = await startOpname(fx.fgWarehouses.source.id);
+
+        await expect(transfers.submit(draft.slug, act(1), maker)).rejects.toMatchObject(frozen);
+        await expect(transfers.prepare(toPackingList.slug, { items: [{ line_id: toPackingList.items![0]!.id, prepared_qty: 1 }], idempotency_key: key() }, preparer)).rejects.toMatchObject(frozen);
+        await expect(transfers.requestSend(prepared.slug, act(prepared.version), preparer)).rejects.toMatchObject(frozen);
+        await expect(transfers.approveSend(toApprove.slug, act(toApprove.version), approver)).rejects.toMatchObject(frozen);
+        await expect(transfers.send(ready.slug, act(ready.version), approver)).rejects.toMatchObject(frozen);
+
+        expect(await Promise.all(slugs.map(state))).toEqual(before);
+        const one = await transfers.detail(draft.slug, { id: maker.id, email: maker.email, perms: [], is_system: true });
+        expect(one.held).toBe(false);
+        expect(one.frozen_sides).toEqual([{ side: "SOURCE", warehouse_name: expect.any(String), opname_slug: opname.slug, document_number: opname.document_number }]);
+        expect((await transfers.rejectSend(toApprove.slug, { reason: "Cek ulang", idempotency_key: key() }, approver)).status).toBe("PREPARED");
+        expect((await transfers.cancel(draft.slug, { reason: "Batal", idempotency_key: key() }, maker)).status).toBe("CANCELLED");
+    });
+
+    test("the receipt check of the destination answers 409 while it counts, and the same check succeeds after the cancel", async () => {
+        await seedFgStock(fx.fg.id, fx.fgWarehouses.source.id, 50);
+        const readyDoc = await readyToSend(6);
+        const sent = await transfers.send(readyDoc.slug, act(readyDoc.version), approver);
+        const opname = await startOpname(fx.fgWarehouses.destination.id);
+        const check = () => transfers.saveReceipt(sent.slug, { items: [{ line_id: sent.items![0]!.id, qty: 6 }], expected_version: sent.version, idempotency_key: key() }, receiver);
+
+        await expect(check()).rejects.toMatchObject(frozen);
+        expect(await prisma.stockTransferReceipt.count({ where: { transfer: { slug: sent.slug } } })).toBe(0);
+
+        await cancelOpname(opname.slug);
+        expect((await check()).receipts?.[0]).toMatchObject({ status: "PENDING_APPROVAL" });
+        expect(await lineOf(sent.slug)).toBe(sent.items![0]!.id);
+    });
+});

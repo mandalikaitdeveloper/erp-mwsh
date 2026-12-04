@@ -2,7 +2,8 @@ import { Prisma, type StockDomain, type StockTransferReceiptStatus, type StockTr
 import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
 import type { WarehouseNextStepCodeEnumDTO, WarehouseNextStepDTO, WarehouseNextStepReasonEnumDTO } from "@erp/shared/warehouse/next-step.schema";
 import type { WarehouseScopeOfKeys } from "@erp/shared/rbac/warehouse-access";
-import { freeQty, scopeOfActor, slugInScope, type TransferActor, type TransferSide } from "./transfer.shared.js";
+import { ACTIVE_OPNAME_STATUSES, freeQty, scopeOfActor, slugInScope, type TransferActor, type TransferSide } from "./transfer.shared.js";
+import { heldTransferIds } from "./transfer-item.shared.js";
 import { logger } from "../../../../../lib/logger.js";
 
 /** The most free-difference ids that one list or badge call holds (S22, D10). Above it, RECEIVE is missing for the rest. */
@@ -27,6 +28,11 @@ export type NextStepSnapshot = {
     receipts: ReadonlyArray<{ status: StockTransferReceiptStatus; checked_by_id: string }>;
     resolutions: ReadonlyArray<{ kind: StockTransferResolutionKind; status: StockTransferResolutionStatus; recorded_by_id: string }>;
     items: ReadonlyArray<{ sent_qty: Prisma.Decimal; received_qty: Prisma.Decimal; returned_qty: Prisma.Decimal; lost_qty: Prisma.Decimal; pending_qty: Prisma.Decimal; reserved_qty: Prisma.Decimal }>;
+    /** S7c2: a side has an active opname (BR57). The list and the detail read it in one query for all their rows. Absent means false. */
+    source_frozen?: boolean;
+    destination_frozen?: boolean;
+    /** S7c2: an unsent ITEM transfer on a short key (BR61). Absent means false. */
+    held?: boolean;
 };
 
 /** The filter input that a step needs beyond the actor: the ids of IN_TRANSIT transfers with a free difference (T6). */
@@ -38,6 +44,10 @@ type Step = {
     peran: "Staf Gudang" | "Kepala Gudang";
     key: PermissionKey;
     side: TransferSide;
+    /** The step checks the freeze of its side (BR57). APPROVE_LOSS posts from transit only and has no Warehouse check. */
+    freezes: boolean;
+    /** The step refuses a held transfer (BR61): the steps that book the reservation or send it. */
+    holdable: boolean;
     /** The condition on the transfer (the step exists when true). */
     open: (s: NextStepSnapshot) => boolean;
     /** The actor rule (true when none bars the actor). */
@@ -58,7 +68,7 @@ const hasNothingReserved = (s: NextStepSnapshot): boolean => s.stock_domain === 
 // The table, in the order of flow.md (T1–T9). Labels and Peran are the flow.md and README A6 values.
 const STEPS: readonly Step[] = [
     {
-        code: "SUBMIT", label: "Ajukan draft", peran: "Staf Gudang", key: P.transferWrite, side: "source",
+        code: "SUBMIT", label: "Ajukan draft", peran: "Staf Gudang", key: P.transferWrite, side: "source", freezes: true, holdable: true,
         open: (s) => s.status === "DRAFT" && !hasNothingReserved(s),
         allowed: (s, actorId) => s.created_by_id === actorId,
         // The same rule in Prisma form: a LEGACY draft, or an ITEM draft with a line of Dipesan above 0.
@@ -68,19 +78,19 @@ const STEPS: readonly Step[] = [
         }),
     },
     {
-        code: "PREPARE", label: "Siapkan barang", peran: "Staf Gudang", key: P.transferPrepare, side: "source",
+        code: "PREPARE", label: "Siapkan barang", peran: "Staf Gudang", key: P.transferPrepare, side: "source", freezes: true, holdable: true,
         open: (s) => s.status === "PACKING_LIST",
         allowed: () => true,
         where: () => ({ status: "PACKING_LIST" }),
     },
     {
-        code: "REQUEST_SEND", label: "Ajukan persetujuan kirim", peran: "Staf Gudang", key: P.transferPrepare, side: "source",
+        code: "REQUEST_SEND", label: "Ajukan persetujuan kirim", peran: "Staf Gudang", key: P.transferPrepare, side: "source", freezes: true, holdable: true,
         open: (s) => s.status === "PREPARED",
         allowed: () => true,
         where: () => ({ status: "PREPARED" }),
     },
     {
-        code: "APPROVE_SEND", label: "Setujui kirim", peran: "Kepala Gudang", key: P.transferApproveSend, side: "source",
+        code: "APPROVE_SEND", label: "Setujui kirim", peran: "Kepala Gudang", key: P.transferApproveSend, side: "source", freezes: true, holdable: true,
         open: (s) => s.status === "PENDING_SEND_APPROVAL",
         // BR6: the actor has no PREPARE or REQUEST_SEND event on the transfer.
         allowed: (s, actorId) => !isPreparer(s, actorId),
@@ -90,13 +100,13 @@ const STEPS: readonly Step[] = [
         }),
     },
     {
-        code: "SEND", label: "Kirim barang", peran: "Staf Gudang", key: P.transferSend, side: "source",
+        code: "SEND", label: "Kirim barang", peran: "Staf Gudang", key: P.transferSend, side: "source", freezes: true, holdable: true,
         open: (s) => s.status === "READY_TO_SEND",
         allowed: () => true,
         where: () => ({ status: "READY_TO_SEND" }),
     },
     {
-        code: "RECEIVE", label: "Catat penerimaan", peran: "Staf Gudang", key: P.transferReceive, side: "destination",
+        code: "RECEIVE", label: "Catat penerimaan", peran: "Staf Gudang", key: P.transferReceive, side: "destination", freezes: true, holdable: false,
         // No receipt waits, and one line has a free difference above 0.
         open: (s) => s.status === "IN_TRANSIT" && pendingReceipts(s).length === 0 && s.items.some((item) => freeQty(item).greaterThan(0)),
         allowed: () => true,
@@ -107,7 +117,7 @@ const STEPS: readonly Step[] = [
         }),
     },
     {
-        code: "APPROVE_RECEIPT", label: "Setujui penerimaan", peran: "Kepala Gudang", key: P.transferApproveReceive, side: "destination",
+        code: "APPROVE_RECEIPT", label: "Setujui penerimaan", peran: "Kepala Gudang", key: P.transferApproveReceive, side: "destination", freezes: true, holdable: false,
         open: (s) => s.status === "IN_TRANSIT" && pendingReceipts(s).length > 0,
         // BR13: the actor did not enter that check.
         allowed: (s, actorId) => pendingReceipts(s).some((receipt) => receipt.checked_by_id !== actorId),
@@ -117,7 +127,7 @@ const STEPS: readonly Step[] = [
         }),
     },
     {
-        code: "APPROVE_LOSS", label: "Setujui kehilangan", peran: "Kepala Gudang", key: P.transferApproveLoss, side: "destination",
+        code: "APPROVE_LOSS", label: "Setujui kehilangan", peran: "Kepala Gudang", key: P.transferApproveLoss, side: "destination", freezes: false, holdable: false,
         open: (s) => s.status === "IN_TRANSIT" && pendingLosses(s).length > 0,
         // BR17: the actor entered no receipt check of the transfer, and did not record that loss.
         allowed: (s, actorId) => !s.receipts.some((receipt) => receipt.checked_by_id === actorId)
@@ -129,7 +139,7 @@ const STEPS: readonly Step[] = [
         }),
     },
     {
-        code: "CONFIRM_RETURN", label: "Konfirmasi retur", peran: "Staf Gudang", key: P.transferSend, side: "source",
+        code: "CONFIRM_RETURN", label: "Konfirmasi retur", peran: "Staf Gudang", key: P.transferSend, side: "source", freezes: true, holdable: false,
         open: (s) => s.status === "IN_TRANSIT" && pendingReturns(s).length > 0,
         allowed: () => true,
         where: () => ({ status: "IN_TRANSIT", resolutions: { some: { kind: "RETURN", status: "PENDING" } } }),
@@ -138,11 +148,13 @@ const STEPS: readonly Step[] = [
 
 const hasKey = (actor: NextStepActor, key: PermissionKey): boolean => actor.is_system || actor.perms.includes(key);
 
-/** The first failing check, in the order NO_PERMISSION, OUT_OF_SCOPE, ACTOR_RULE; null when the actor can act (BR16). */
+/** The first failing check, in the order NO_PERMISSION, OUT_OF_SCOPE, WAREHOUSE_FROZEN, BOOKING_SHORTAGE, ACTOR_RULE; null when the actor can act (BR16, ARC decision 5). */
 function reasonOf(step: Step, s: NextStepSnapshot, actor: NextStepActor): WarehouseNextStepReasonEnumDTO | null {
     if (!hasKey(actor, step.key)) return "NO_PERMISSION";
     const warehouse = step.side === "source" ? s.source_warehouse : s.destination_warehouse;
     if (!slugInScope(scopeOfActor(actor), warehouse.slug)) return "OUT_OF_SCOPE";
+    if (step.freezes && (step.side === "source" ? s.source_frozen : s.destination_frozen) === true) return "WAREHOUSE_FROZEN";
+    if (step.holdable && s.held === true) return "BOOKING_SHORTAGE";
     if (!step.allowed(s, actor.id)) return "ACTOR_RULE";
     return null;
 }
@@ -192,20 +204,35 @@ export async function freeDifferenceTransferIds(
     return rows.slice(0, limit).map((row) => row.id);
 }
 
+/** The side Warehouse has no active opname: a database subquery on the relation, never an id list (ARC decision 6). */
+const sideNotFrozen = (side: TransferSide): Prisma.StockTransferWhereInput => {
+    const none = { stock_opnames: { none: { status: { in: [...ACTIVE_OPNAME_STATUSES] } } } };
+    return side === "source" ? { source_warehouse: none } : { destination_warehouse: none };
+};
+
 /**
  * The `where` of `status_group=my_tasks`: one branch per step the actor holds the key of, each with the step's
  * condition, actor rule, and side scope (BR31). A transfer matches when one branch matches. No loop per row.
+ * S7c2: a step of a frozen side (subquery) or of a held transfer (the held set, uncapped) is not a task.
  */
 export async function myTasksWhere(client: Prisma.DefaultPrismaClient, actor: NextStepActor): Promise<Prisma.StockTransferWhereInput> {
     const scope = scopeOfActor(actor);
     const freeDifferenceIds = hasKey(actor, P.transferReceive) ? await freeDifferenceTransferIds(client, scope, actor.id) : [];
+    const holds = STEPS.some((step) => step.holdable && hasKey(actor, step.key));
+    const heldIds = holds ? await heldTransferIds(client) : [];
     const branches: Prisma.StockTransferWhereInput[] = [];
     for (const step of STEPS) {
         if (!hasKey(actor, step.key)) continue;
         const sideScope: Prisma.StockTransferWhereInput = scope.all ? {}
             : step.side === "source" ? { source_warehouse: { slug: { in: scope.slugs } } }
                 : { destination_warehouse: { slug: { in: scope.slugs } } };
-        branches.push({ AND: [step.where({ actorId: actor.id, freeDifferenceIds }), sideScope] });
+        branches.push({
+            AND: [
+                step.where({ actorId: actor.id, freeDifferenceIds }), sideScope,
+                ...(step.freezes ? [sideNotFrozen(step.side)] : []),
+                ...(step.holdable && heldIds.length > 0 ? [{ id: { notIn: heldIds } }] : []),
+            ],
+        });
     }
     return branches.length === 0 ? { id: { in: [] } } : { OR: branches };
 }
