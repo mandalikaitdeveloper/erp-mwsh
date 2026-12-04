@@ -452,3 +452,4 @@ Historical menu search review replies and ledger rows retain their original iden
 On staging, the PO number format lessons L375–L381 from main are L413–L419.
 On staging, the forecast safety lesson L382 from main is L420.
 The Redis owner rule L367 from main is already folded as L378 on staging.
+| L421 | 2026-12-04 | process | After a merge that changes AGENTS.md on both sides, run bun run check:workflow before the push. | back-merge, staging, AGENTS.md, check:workflow, budget, L266 | active |
