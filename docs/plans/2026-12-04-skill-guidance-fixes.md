@@ -1,0 +1,80 @@
+# Plan: fix wrong guidance in the skills (step 1 of the skills compaction)
+
+Date: 2026-12-04 · Branch: `docs/skill-guidance-fixes` (flow §2.0) · Tier: Fast · Job: docs
+Modules: `-`
+
+## Brief
+
+- Goal: more than 25 places in `.agents/skills/` no longer match the code or contradict
+  another skill (`docs/reviews/2026-12-04-skills-audit.md` §A). Agents follow that text.
+- Expected result: every item of audit §A is fixed, or it is recorded as kept with a reason.
+  No skill names a symbol, path, or line that does not exist.
+- Non-goals: compaction, merges, moves to new references (audit §B, step 2 on its own branch).
+  No change to code, scripts, `AGENTS.md`, or `docs/ai-development-flow.md`.
+
+## Design
+
+1. Source of truth, in this order: the code, then `AGENTS.md` and flow, then `docs/DESIGN.md`.
+   A skill that disagrees with them changes. Each item ID of audit §A maps to one edit.
+2. A stale line number changes to the symbol name (`assertTestEnvironment`, not `:18-24`).
+   Only the cited spots change in this step; the repo-wide line-number sweep is C1 (step 2).
+3. A fixed "known bug" or "known gap" paragraph is deleted, not reworded.
+4. Policy items (F2 `maxPages`, F10 dialog footer order, W1 Fast ledger, B9 self-action
+   status) follow the user's answer at the Plan stop. Recorded under `## Decisions`.
+5. Items with an owner rule (G4, G15, W4, W5) follow the flow text. Where the flow is
+   silent, take the stricter rule and record it in the ledger row.
+6. G13: keep the hidden native file input; no shadcn file input exists. Edit import-pipeline only.
+7. Edits stay surgical: change the wrong sentence, do not restructure the section.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | docs | ARC | docs | `.agents/skills/backend-*/**`, `.agents/skills/{import-pipeline,export-csv,print-report,sheet-sync,file-upload}/**`, `.agents/skills/frontend-{testing,security-review,code-review,verify}/**` (audit §A1 B1–B12, §A2 G1–G15) | `backend-dev-flow`, `lessons-learned` | `rg -n -e nextDocumentNumber -e SENSITIVE_KEY -e 'runs serially' -e 'fe-security.md' -e 'features/forecast/components/print-host' .agents/skills` gives 0 hits; each B and G ID has a ledger note (fixed or kept + reason); `bun run check:workflow` exit 0 | – |
+| T2 | docs | ARC | docs | `.agents/skills/frontend-{dev-flow,api-client,route,forms,design,ui,auth}/**`, workflow skills (`start-feature`, `feature-*`, `branch-finish`, `orchestrator`, `lessons-learned`, `module-documentation`, `github-tracking`) (audit §A3 F1–F13, §A4 W1–W13) | `frontend-dev-flow`, `feature-plan` | `rg -n -e 'rm-picker.queries' -e FormulaHeader -e listPageCount -e 'test-environment.ts:1' -e 'not recorded yet' .agents/skills` gives 0 hits; each F and W ID has a ledger note; `bun run check:workflow` exit 0 | T1 |
+| T3 | docs | ARC | hand-off | plan ledger, `docs/reviews/2026-12-04-skill-guidance-fixes-design-r<n>.md` | none (hand-off) | DESIGN review (`.agents/prompt-review.md`) by the Code reviewer on the final commit is `APPROVED`; `self-review ARC` ledger row; stop before push | T2 |
+
+## Decisions
+
+Proposed; the Plan stop approves or revises them.
+
+- F2 `maxPages`: optional. Set it when the list keeps many pages in memory (stock opname: 10).
+  The PO lists set none. Skills describe both and stop saying "required" or "set none". [Guessing]
+- F10 dialog footer: follow the code, `[Batal] [<primary>]` with the primary on the right.
+  Change `actions-and-messages.md`, `object-and-form.md`, and `ux-writing.md`. [Likely]
+- W1 Fast ledger: keep the `## Ledger` in the plan mini. Fast plans already record
+  `self-review ARC` there. Record the flow §2.1 sentence as a step 2 item; this branch does not edit the flow. [Likely]
+- B9 self-action: 403. The actor lacks the right to act on own record, as `rules/api.md` H05
+  says. Fix the `rules/security.md:230` example. [Guessing]
+
+## Execution Context
+
+- Plan approved: PENDING
+- Execution mode: 1 (after the Plan stop; flow §5)
+- Transport: inline. When the Main executor is not this session, hand the plan mini to that
+  executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
+- Main executor: PENDING
+- Code reviewer: PENDING (another model family; DESIGN stage, flow §2.0)
+- Review cap: PENDING
+- Finish: stop before push
+- Team mode: team, from `docs/team.md`
+- Positions: SA=n/a; ARC=Mikael; BE=n/a; FE=n/a; QA=n/a
+
+A plan mini has no `Parallel executors`, `Doc reviewer`, `GitHub tracking`, `Base commit`, or
+`Environment per track` field. `feature-execute` §1 checks only the fields above.
+
+## Ledger
+
+Format: `docs/ai-development-flow.md` §7. Each position adds a `self-review <code>` row before
+its hand-off.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+
+## Record
+
+Fast: the verify output goes here. Documentation-only change: no build and no tests (testing policy).
+
+QA report: n/a — skill text only, no endpoint, screen, or form change
+
+Lessons: <L0NN | none — reason>
