@@ -211,3 +211,90 @@ Status of every row: implemented (docs/plans/2026-12-04-item-stock-s7c1.md).
 | Response additions: `stock_domain`, the `ITEM` line `item` and `reserved_qty`, and the event `details` | no (additive) | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
 | Item options query and response, ITEM branch | no (additive) | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
 | New error codes `STOCK_TRANSFER_NOTHING_RESERVED`, `STOCK_TRANSFER_PREPARED_ABOVE_RESERVED`, `STOCK_TRANSFER_RESERVATION_BELOW_PREPARED`, `STOCK_TRANSFER_DOMAIN_INVALID`. Added to the shared error list if one exists | no | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
+
+## S7c2: freeze and shortage hold on item transfers (planned)
+
+Every row in this section has the status `planned`. The rules apply to `ITEM` and `LEGACY` documents. A row that says `ITEM` applies to `ITEM` documents only. The names follow `@erp/shared`. The Zod types follow the contract lock. The step order and the side of each step are in [flow.md](flow.md#s7c2-freeze-and-shortage-hold-on-item-transfers-planned).
+
+Terms in this section:
+
+- Frozen Warehouse: a Warehouse with an active stock opname. Active means status `COUNTING`, `COUNTED`, or `WAITING_APPROVAL`.
+- Frozen side: the source or the destination of a transfer, when that Warehouse is frozen.
+- Short key: a balance key (item, source Warehouse, `GOOD`) whose `reserved_qty` is above `qty`.
+- Held transfer: an unsent `ITEM` transfer with a reserved line on a short key. Its `held` field is `true`.
+
+### Endpoints (S7c2 changes)
+
+| Method | Path | S7c2 change | Permission | Success | Status |
+|---|---|---|---|---|---|
+| GET | `/` | Each row adds `held`. `status_group=my_tasks` leaves out held transfers and blocked steps | `warehouse:transfer:read` | 200 | planned |
+| GET | `/:slug` | Adds `held`, `frozen_sides`, and `shortage_qty` on each line. A blocked step stays in `next_steps` with `can_act` false | any transfer key | 200 | planned |
+| POST | `/` | Refused with 409 `STOCK_WAREHOUSE_FROZEN` when the source is frozen | `warehouse:transfer:write` | 201 | planned |
+| PUT | `/:slug` | Refused with 409 `STOCK_WAREHOUSE_FROZEN` when the source is frozen, also for a line that only goes down. A held draft refuses a raise on a short key with 409 `STOCK_TRANSFER_HELD` | `warehouse:transfer:write` | 200 | planned |
+| POST | `/:slug/submit` | Refused with 409 `STOCK_WAREHOUSE_FROZEN` (source) or 409 `STOCK_TRANSFER_HELD` | `warehouse:transfer:write` | 200 | planned |
+| POST | `/:slug/request-send` | Refused with 409 `STOCK_WAREHOUSE_FROZEN` (source) or 409 `STOCK_TRANSFER_HELD` | `warehouse:transfer:prepare` | 200 | planned |
+| POST | `/:slug/prepare` | Refused with 409 `STOCK_WAREHOUSE_FROZEN` (source) or 409 `STOCK_TRANSFER_HELD` | `warehouse:transfer:prepare` | 200 | planned |
+| POST | `/:slug/approve` (approve send) | Refused with 409 `STOCK_WAREHOUSE_FROZEN` (source) or 409 `STOCK_TRANSFER_HELD` | `warehouse:transfer:approve-send` | 200 | planned |
+| POST | `/:slug/send` | Refused with 409 `STOCK_WAREHOUSE_FROZEN` (source) or 409 `STOCK_TRANSFER_HELD` | `warehouse:transfer:send` | 200 | planned |
+| POST | `/:slug/cancel` (cancel) | No change. Passes a frozen side and a hold | `warehouse:transfer:write` | 200 | planned (no change) |
+| POST | `/:slug/reservation-reductions` (reduce) | No change. Passes a frozen side and a hold | `warehouse:transfer:write` | 200 | planned (no change) |
+| POST | `/:slug/receipts` (receive) | Refused with 409 `STOCK_WAREHOUSE_FROZEN` when the destination is frozen | `warehouse:transfer:receive` | 201 | planned |
+| POST | `/:slug/receipts/:receipt/approve` (approve receipt) | Refused with 409 `STOCK_WAREHOUSE_FROZEN` when the destination is frozen | `warehouse:transfer:approve-receive` | 200 | planned |
+| POST | `/:slug/resolutions` (record return or loss) | No change. No posting, so no freeze check (ARC decision 3) | `warehouse:transfer:receive` | 201 | planned (no change) |
+| POST | `/:slug/resolutions/:id/confirm` (return) | Refused with 409 `STOCK_WAREHOUSE_FROZEN` when the source is frozen | `warehouse:transfer:send` | 200 | planned |
+| POST | `/:slug/resolutions/:id/approve` (loss) | No Warehouse check. The posting leaves transit only | `warehouse:transfer:approve-loss` | 200 | planned (no change) |
+
+The reject routes (reject send, reject receipt, reject loss) and the cancel of a waiting outcome keep their S7c1 contract. They post no stock, so they pass a frozen side and a hold (ARC decision 3).
+
+The list and detail routes keep their paths, their paging, and their permission keys (BR63). S7c2 adds no route and no permission key.
+
+### Read additions
+
+| Read | Field | Type | Meaning |
+|---|---|---|---|
+| List row and detail header | `held` | boolean | `true` when the transfer is held (flow.md → Hold derivation). `false` for every `LEGACY` document |
+| Detail header | `frozen_sides` | array | One entry for each side that is a frozen Warehouse. Empty when no side is frozen. Both sides can appear |
+| `frozen_sides[]` entry | `side` | `SOURCE` or `DESTINATION` | The side of the transfer that is frozen |
+| `frozen_sides[]` entry | `warehouse_name`, `opname_slug`, `document_number` | text | The frozen Warehouse name, and the slug and number of its active opname. The UI links to the opname by `opname_slug` |
+| Detail line (`ITEM` only) | `shortage_qty` | quantity | `reserved_qty` minus `qty` of the line's short key, when above 0. Otherwise 0. A `LEGACY` line has 0 |
+| Detail `next_steps` | `reason` | enum | `WAREHOUSE_FROZEN` or `BOOKING_SHORTAGE` on a blocked step (see Contract changes) |
+
+Rules for the read fields:
+
+- `shortage_qty` is the total of the key. It is not split across transfers. Every held transfer on that key shows the same value.
+- A user sees `held`, `frozen_sides`, and `shortage_qty` only on a transfer the user can open. The access scope does not change (BR31). No list access is added.
+- `shortage_qty` can include reservations of transfers that the user cannot open (ARC decision 2).
+
+### Error cases (S7c2)
+
+| Status | `code` | When |
+|---|---|---|
+| 409 | `STOCK_WAREHOUSE_FROZEN` (new for transfers) | A step of the side table in flow.md touches a frozen side. The message uses the text of the stock ledger guard (`apps/api/src/lib/stock-ledger.ts:203`) with the Warehouse name and the opname number. No `details`. Nothing is written |
+| 409 | `STOCK_TRANSFER_HELD` (new) | Submit, request send, prepare, approve send, or send of a held transfer. Or a raise on a short key of a held draft. `details` has one entry for each short key of the transfer, with `sku` and `shortage_qty`. Nothing is written |
+| 400 | `STOCK_INSUFFICIENT` (exists) | Create or edit: a new reservation is above available stock. Unchanged from S7c1 |
+| 409 | `STOCK_TRANSFER_STATE_INVALID` (exists) | Unchanged |
+
+A refused step changes no line, no reservation, and no stock. The check order is in flow.md → Check order for progressions.
+
+### Contract changes (S7c2, `@erp/shared` names)
+
+| Change | Breaking (H06) | Status |
+|---|---|---|
+| `WAREHOUSE_NEXT_STEP_REASONS` in `packages/shared/src/warehouse/next-step.schema.ts` gains `WAREHOUSE_FROZEN` and `BOOKING_SHORTAGE`. The check order is `NO_PERMISSION`, `OUT_OF_SCOPE`, `WAREHOUSE_FROZEN`, `BOOKING_SHORTAGE`, `ACTOR_RULE`, `NOT_YET`. The enum is shared with the opname steps | no (additive enum values) | planned |
+| `ResponseStockTransferSchema` in `packages/shared/src/warehouse/transfer/transfer.schema.ts` gains `held` (boolean) and `frozen_sides` (array). The list row uses the same schema | no (additive) | planned |
+| New schema `ResponseStockTransferFrozenSideSchema` with `side`, `warehouse_name`, `opname_slug`, `document_number`. New enum `StockTransferFrozenSideEnumSchema` with `SOURCE` and `DESTINATION` | no (additive) | planned |
+| `ResponseStockTransferItemSchema` gains `shortage_qty`, typed like `reserved_qty` | no (additive) | planned |
+| New error code `STOCK_TRANSFER_HELD`. `STOCK_WAREHOUSE_FROZEN` joins the transfer error list | no | planned |
+| The new fields are optional in the lock, as the S7c1 fields are, until the web change ships | no | planned |
+
+### ARC decisions on the draft open points (2026-12-04, ARC)
+
+1. Edit and reduced reservation. An unchanged line (same item, same `requested_qty`) keeps its current `reserved_qty`; a changed line targets the new request (ADR 0025 line 105, L415). The S7c1 code restores the request (`transfer.service.ts:309-311`, `internal/transfer-item.shared.ts:105-115`). S7c2 fixes it test-first as a `be` task.
+2. `shortage_qty` is the total of the key, readable on every transfer that holds a reservation on it. ADR 0025 D5 chose the aggregate shortage. It names no other document, so AC118 holds: a user cannot see T1 itself.
+3. Reject send, reject receipt, reject loss, recording a return or loss, and the cancel of a waiting outcome post no stock. They pass a frozen side and a hold.
+4. Approve receipt checks the destination, because the approval posts destination stock (BR57: Receive waits).
+5. The frozen and hold reasons come before `ACTOR_RULE` in the reason order.
+6. The `my_tasks` filter uses a database subquery for the hold and the freeze, never an id list with a cap.
+7. An edit that raises the reservation on a held key answers 409 `STOCK_TRANSFER_HELD` before the ledger runs.
+8. The wire values of the frozen side are `SOURCE` and `DESTINATION`; the service maps the internal lowercase `TransferSide`.
+9. Held steps are hidden like frozen steps (`ui.md` S7c2 delta, design Q3).

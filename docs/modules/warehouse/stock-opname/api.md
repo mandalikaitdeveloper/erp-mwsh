@@ -152,3 +152,153 @@ See the [SKU CSV plan](../../../plans/2026-12-02-stock-opname-sku-csv.md).
 | 2026-11-22 | List rows add `accuracy_pct`; count rows and preview valid rows carry `entity_type`; the count CSV adds `item_id` | no (new contract) | [plan](../../../plans/2026-11-22-stock-opname-gudang.md) |
 | 2026-11-22 | FG and RM stock import endpoints, schemas, and the queues `FG_STOCK_IMPORT`, `RM_STOCK_IMPORT` removed | yes: the web import pages (`apps/web/src/features/inventory/{fg,rm}/stock/import/`) and the Postman items go in the same change; no other caller found (grep 2026-11-22) | [plan](../../../plans/2026-11-22-stock-opname-gudang.md) |
 | 2026-12-02 | Download uses `sku,counted_qty`. Upload accepts the two legacy layouts and the SKU layout. | yes for download consumers | [plan](../../../plans/2026-12-02-stock-opname-sku-csv.md) |
+
+## S7c2: item opname delta (planned)
+
+Status: planned. Sources: [ADR 0025](../../../architecture/0025-item-stock-transfer-reservations-and-opname-shortage.md), item-stock README BR8, BR13, BR30, BR31, BR49, BR57–BR64, and the [S7c2 delta](../item-stock/ui.md#s7c2-delta-opname-on-items-freeze-shortage-hold-planned) of the item-stock screens.
+
+Terms in this section:
+
+- **Line**: one `StockOpnameItem` row of an opname.
+- **Item**: one `Item` master record.
+- **ITEM opname**: an opname with `stock_domain` `ITEM`. Every new opname is an ITEM opname.
+- **LEGACY opname**: an opname with `stock_domain` `LEGACY`. It was made before S7c2.
+- **Correction**: a change to a line that already has `initial_counted_qty`.
+
+Rules for the whole API:
+
+1. Every opname response returns `stock_domain`. The create and edit requests do not accept it.
+2. The create and edit requests do not accept `stock_period`. An ITEM opname returns `stock_period` as null.
+3. A LEGACY opname keeps every action except plan edit. Plan edit answers 409 `STOCK_OPNAME_DOMAIN_INVALID`.
+4. Each route below names its ITEM branch. A route without an ITEM branch keeps its current behavior for both domains.
+
+### Endpoints
+
+| Method | Path | S7c2 change | Permission | Success | Status |
+|---|---|---|---|---|---|
+| POST | `/api/app/warehouse/stock-opname` | Creates an ITEM opname. The request has no `stock_domain` and no `stock_period`. The response returns `stock_domain` | `warehouse:opname:write`, scope | 201; 200 on a replay | planned |
+| PUT | `/api/app/warehouse/stock-opname/:slug` | ITEM: edits the PJ and the scheduled date. LEGACY: answers 409 `STOCK_OPNAME_DOMAIN_INVALID` | `warehouse:opname:write`, scope | 200 | planned |
+| POST | `/api/app/warehouse/stock-opname/:slug/start` | ITEM: takes the snapshot of the Warehouse type current at start. Sets `started_at` as the cutoff. Sets no `count_month` and skips the period check. LEGACY: unchanged | `warehouse:opname:write`, PJ | 200 | planned |
+| GET | `/api/app/warehouse/stock-opname/:slug/items` | ITEM: returns the item fields and `initial_counted_qty`. The default sort is `group`. LEGACY: unchanged | `warehouse:opname:read` | 200 | planned |
+| GET | `/api/app/warehouse/stock-opname/:slug/item-options` | New. Returns active items that are not yet a line. Both item types | `warehouse:opname:write`, scope | 200 | planned |
+| POST | `/api/app/warehouse/stock-opname/:slug/items` | New. Adds one active item as a line with a required count | `warehouse:opname:write`, PJ | 201; 200 on a replay | planned |
+| PUT | `/api/app/warehouse/stock-opname/:slug/counts` | ITEM: lines are named by `line_id`. Accepts an optional `reason` and `idempotency_key`. Both are required when a changed line has `initial_counted_qty`. LEGACY: unchanged | `warehouse:opname:write`, PJ | 200 | planned |
+| POST | `/api/app/warehouse/stock-opname/:slug/corrections` | New. Corrects the counts of several lines in one request | `warehouse:opname:write`, PJ | 201; 200 on a replay | planned |
+| GET | `/api/app/warehouse/stock-opname/:slug/corrections` | New. Returns the paged correction history | `warehouse:opname:read` | 200 | planned |
+| GET | `/api/app/warehouse/stock-opname/:slug/count-template` | ITEM: header `sku,counted_qty`, lines in `group` order. LEGACY: unchanged | `warehouse:opname:write` | 200 (`text/csv`) | planned |
+| POST | `/api/app/warehouse/stock-opname/:slug/counts/preview` | ITEM: matches each row by SKU among the lines. LEGACY: unchanged | `warehouse:opname:write`, PJ | 200 | planned |
+| POST | `/api/app/warehouse/stock-opname/:slug/finish` | ITEM: sets `initial_counted_qty` on each line where it is null. Recalculates the status. LEGACY: unchanged | `warehouse:opname:write`, PJ | 200 | planned |
+| POST | `/api/app/warehouse/stock-opname/:slug/post` | ITEM: posts through the opname-only item ledger entry point. LEGACY: unchanged | `warehouse:opname:write`, PJ | 200 | planned |
+| POST | `/api/app/warehouse/stock-opname/:slug/approve` | ITEM: the PJ may approve when the PJ also holds the approve key. LEGACY: the PJ may not approve | `warehouse:opname:approve` | 200 | planned |
+| POST | `/api/app/warehouse/stock-opname/:slug/return` | Unchanged for both domains. The PJ may not return an opname | `warehouse:opname:approve`, not PJ | 200 | planned |
+
+Unchanged routes: list `GET /`, `GET /:slug`, `GET /pj-options`, cancel, and the tolerance route.
+The list and the detail add only `stock_domain`. Cancel keeps its rules for both domains (flow.md).
+
+### Request fields
+
+| Request | Fields |
+|---|---|
+| Add item | `idempotency_key` (UUID), `item_id` (Item identity), `counted_qty` (required; FG whole, RM at most two decimals) |
+| Count save, ITEM | `items` (up to 1,000 entries, each `line_id` and `counted_qty`), optional `reason` (1–500, trimmed, not blank), optional `idempotency_key` (UUID) |
+| Corrections | `idempotency_key` (UUID), `reason` (1–500, trimmed, not blank), `items` (1 to 500 entries, each `line_id` and `counted_qty`; `line_id` unique in the request) |
+| Item options query | `search` (at most 100 characters), `take` (1–100, default 25) |
+| Corrections query | `page` (1 or more), `take` (`zListTake`, ADR 0026, default 25) |
+| Item list query, ITEM | `sortBy`: `group` (default), `sku`, `name`, `difference_pct`. `sortOrder` as today. LEGACY keeps `code` |
+
+The `line_id` value is the `StockOpnameItem` identity of the line. The request field `item_id` always means the `Item` identity.
+
+Strict bodies apply. An unknown field answers 422. A LEGACY count save with `reason` or `idempotency_key` answers 422.
+
+### Response fields
+
+| Part | Fields |
+|---|---|
+| Header | `stock_domain` (new). `stock_period` and `count_month` are null for an ITEM opname |
+| Line, ITEM | `id` (line identity), `item_id`, `item_type`, `sku`, `name`, `counted_qty`, `counted_at`, `system_qty`, `difference`, `difference_pct`, `within_tolerance`, `initial_counted_qty` |
+| Line, LEGACY | Unchanged: `id`, `entity_type`, `code`, `name`, and the count fields |
+| Item option | `id` (Item identity), `sku`, `name`, `item_type`, `cutoff_good_qty` |
+| Add item result | `item` (the line as above), `status`, `replayed` |
+| Corrections result | `status`, `corrections` (the correction rows of the request), `replayed` |
+| Correction row | `id`, `line_id`, `sku`, `name`, `before_qty`, `corrected_qty`, `reason`, `actor` (`id`, `name`), `created_at` |
+| Count preview, ITEM | `valid` (`line_id`, `sku`, `counted_qty`), `valid_count`, `rejected` (`line`, `sku`, `reason`) |
+| List row | Adds `stock_domain`. `stock_period` is null for an ITEM opname and shows as a dash |
+
+### Masking (L414)
+
+While `isResultHidden(opname)` is true, these fields are null or empty in every response path:
+
+| Field or part | Response paths |
+|---|---|
+| `system_qty`, `difference`, `difference_pct`, `within_tolerance` | Detail, items, add item result |
+| `initial_counted_qty` | Items, add item result |
+| `outside_count`, `accuracy_pct` | Detail summary, list row |
+| `cutoff_good_qty` | Item options |
+| `corrections` | Corrections result. The history query answers an empty page |
+
+`isResultHidden` is the rule in `stock-opname.shared.ts` (line 146). The count template and the count preview never return a system quantity.
+
+### Idempotency and replay
+
+| Action | Key storage | First answer | Replay with the same key and payload | Same key, other payload or actor |
+|---|---|---|---|---|
+| Add item | The new line stores the key and the request hash | 201, `replayed: false` | 200, the stored line, the current status, `replayed: true` | 409 `IDEMPOTENCY_CONFLICT` |
+| Corrections | Each correction row stores the request key and the hash. One key covers every line of the request | 201, `replayed: false` | 200, the stored rows, `replayed: true`. No new row | 409 `IDEMPOTENCY_CONFLICT` |
+| Count save with a key | Each correction row of that save stores the key | 200 | 200, no new correction row | 409 `IDEMPOTENCY_CONFLICT` |
+| Post and approve | Existing S11 pair on the opname | 200 | 200, `replayed: true` | Existing rule |
+
+The request hash covers the actor, as it does today. A key that answers a new post or approve on a posted opname still answers 409 `STOCK_OPNAME_STATUS_CONFLICT`.
+
+FS12 applies to add item and corrections. A client that loses the answer retries with the same key. It gets the stored result, not a second write. Other opname actions stay in backlog B5 (S7c1 decision m).
+
+### Count CSV, ITEM
+
+| Operation | Behavior |
+|---|---|
+| Template | Header `sku,counted_qty`. One row for each line, in `group` order. The count cell is empty |
+| Preview | Matches each row to a line by Item `sku`. An unknown SKU, or an item that is not a line, is a row error |
+| Save | Uses the count save request with `line_id` values from the preview. A changed line with an initial count needs `reason` |
+| Encoding and delimiter | ADR 0024 rules, as for the current count CSV. The duplicate and cell-safety rules of the current count CSV apply |
+
+LEGACY template, preview, and save keep their current behavior.
+
+### Error cases
+
+| Status | `code` | When |
+|---|---|---|
+| 409 | `STOCK_OPNAME_DOMAIN_INVALID` | Plan edit of a LEGACY opname. An ITEM-only route (add item, item options, corrections) on a LEGACY opname |
+| 409 | `STOCK_OPNAME_ITEM_EXISTS` | Add item: the item is an active line of this opname already |
+| 400 | `STOCK_OPNAME_ITEM_INVALID` | Add item: the item is inactive, or it is in the trash |
+| 409 | `STOCK_OPNAME_STATUS_CONFLICT` | Add item outside `COUNTING`, `COUNTED`, or `WAITING_APPROVAL`. Corrections outside `COUNTED` or `WAITING_APPROVAL`. Finish, post, or approve from another status |
+| 422 | `VALIDATION_ERROR`, `path` `reason` | Count save or corrections: a changed line with an initial count has no `reason`. Corrections: `reason` is blank |
+| 422 | `VALIDATION_ERROR`, one detail per line | Corrections: a line has no change, a `line_id` is unknown or repeated, or the line is not in this opname. Add item: `counted_qty` is missing |
+| 422 | `STOCK_OPNAME_ITEM_UNKNOWN` | Count save names a line that is not in this opname (existing code) |
+| 409 | `STOCK_WAREHOUSE_FROZEN` | Backstop only. The item ledger refuses a posting into a Warehouse with another active opname. The one-active index makes this case unreachable for the own opname |
+| 409 | `WAREHOUSE_STOCK_OPNAME_ACTIVE` | Warehouse type change while an active ITEM opname exists at that Warehouse |
+| 409 | `IDEMPOTENCY_CONFLICT` | A known key with another payload or actor (existing) |
+
+### Contract (stock-opname part)
+
+Names only. The contract lock writes the schemas.
+
+- Reuse `StockDomainEnumSchema` (`packages/shared/src/enums.ts:220`) for `stock_domain`.
+- Remove `stock_period` from `RequestCreateStockOpnameSchema` and `RequestUpdateStockOpnameSchema`.
+- Add `stock_domain` to the detail and list response schemas. Make `stock_period` nullable there.
+- Add an ITEM branch to `StockOpnameCountRowSchema`, next to the FG and RM branches.
+- Add `line_id` to the ITEM branch of the count row. Add optional `reason` and `idempotency_key` to `RequestSaveStockOpnameCountsSchema`.
+- Add `RequestAddStockOpnameItemSchema` and `ResponseAddStockOpnameItemSchema`.
+- Add `RequestStockOpnameCorrectionsSchema` and `ResponseStockOpnameCorrectionsSchema`.
+- Add `QueryStockOpnameCorrectionSchema` and the paged correction response schema.
+- Add `QueryStockOpnameItemOptionSchema` and `ResponseStockOpnameItemOptionSchema`.
+- Add `group` and `sku` to `STOCK_OPNAME_ITEM_SORT_KEYS`. Keep `code`.
+- Add the ITEM identity and `initial_counted_qty` to `ResponseStockOpnameItemSchema`. Make the LEGACY identity fields optional there.
+- Add the ITEM branch to the count preview response schema.
+
+### ARC decisions on the draft open points (2026-12-04, ARC)
+
+1. The item-stock `ui.md` S7c2 delta uses the names of this section: `initial_counted_qty`, `before_qty`, `corrected_qty`, `created_at`. The SA text is aligned in the same commit.
+2. The bulk correction request replaces the `:line_id` correction path of ADR 0025 (design Q1). ADR 0025 → Clarifications records it.
+3. An ITEM count save names its lines with `line_id`; the LEGACY count save keeps `item_id` (A30, no LEGACY contract change). The two request schemas are separate branches.
+4. `GET /:slug/items` defaults to `group` for ITEM only. LEGACY keeps its `code` order (A30).
+5. A LEGACY count save with `reason` or `idempotency_key` answers 422 (unknown field for that branch).
+6. ITEM-only routes on a LEGACY opname answer 409 `STOCK_OPNAME_DOMAIN_INVALID`. A same-key count save replay writes no new correction row.

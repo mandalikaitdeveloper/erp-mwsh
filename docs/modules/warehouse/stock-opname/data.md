@@ -120,3 +120,110 @@ The service reads code and name through the type.
   guard). The posting guard reads it after the Warehouse share lock.
 - `counted_qty` of an FG item has no decimals; an RM item has at most two (BR12). The shared
   schema checks it first; the migration CHECK is the backstop.
+
+## S7c2: item opname delta (planned)
+
+Status: planned. One migration writes this delta. It keeps every row. The production database is never reset, so the migration is data-preserving only. The decision record is [ADR 0025](../../../architecture/0025-item-stock-transfer-reservations-and-opname-shortage.md). The stock tables of items are in [item-stock data](../item-stock/data.md).
+
+### Header: `StockOpname` (`stock_opnames`)
+
+| Model (table) | Change | Rule or reason | Status |
+|---|---|---|---|
+| `StockOpname` | New column `stock_domain` (`StockDomain`), default `LEGACY`. Every existing row becomes `LEGACY` | Every new opname is `ITEM` (BR49) | planned |
+| `StockOpname` | `stock_period` becomes nullable | An ITEM opname has no month key | planned |
+| `StockOpname` | CHECK: `stock_domain` is `LEGACY` exactly when `stock_period` is not null | Keeps the period on LEGACY only | planned |
+| `StockOpname` | `count_month` stays nullable and stays null for an ITEM opname | No month key for ITEM (ADR 0023). The start action sets no month for ITEM | planned |
+| `StockOpname` | New unique key `(id, stock_domain)` | Target of the composite key of each line | planned |
+| `StockOpname` | Partial unique index on `(warehouse_id)` for active statuses is unchanged | One active opname per Warehouse, both domains (BR8 item-stock) | implemented |
+
+### Lines: `StockOpnameItem` (`stock_opname_items`)
+
+| Model (table) | Change | Rule or reason | Status |
+|---|---|---|---|
+| `StockOpnameItem` | New column `stock_domain`, default `LEGACY`, backfilled from the parent. Composite foreign key `(stock_opname_id, stock_domain)` to `stock_opnames(id, stock_domain)`, `ON DELETE RESTRICT` | Each line has the domain of its header | planned |
+| `StockOpnameItem` | New nullable columns `item_id` (the type of `items.id`) and `item_type` (`ItemType`). Composite foreign key `(item_id, item_type)` to `items(id, type)`, `ON DELETE RESTRICT` | Pins the item type to the item. A null value skips the check | planned |
+| `StockOpnameItem` | `entity_type` and `entity_id` become nullable | LEGACY identity only | planned |
+| `StockOpnameItem` | CHECK of the identity: a LEGACY line has `entity_type` and `entity_id` and no item identity. An ITEM line has `item_id` and `item_type` and no legacy identity | Exactly one identity family per line, matched to the domain | planned |
+| `StockOpnameItem` | Unique `(stock_opname_id, item_id)`. The legacy unique key stays | One line per item per opname. Null values stay distinct | planned |
+| `StockOpnameItem` | New nullable column `initial_counted_qty` `Decimal(18, 2)` | Set once at the first finish (BR59). Never overwritten | planned |
+| `StockOpnameItem` | New nullable columns `add_idempotency_key` (UUID, unique) and `add_request_hash` (`VarChar(64)`) | Replay of add item (S11). ARC decision 2 | planned |
+| `StockOpnameItem` | Quantity CHECKs `stock_opname_items_system_qty_check` and `stock_opname_items_counted_qty_check` are recreated. Each keeps the non-negative rule. The scale rule uses `COALESCE(entity_type::text, item_type::text) = 'RM'` | RM at two decimals and FG whole for both identity families. Null legacy identity does not fail the RM test | planned |
+| `StockOpnameItem` | CHECK on `initial_counted_qty`: not negative, with the same scale rule | Same scale as the count | planned |
+
+The `counted_by_id` and `counted_at` columns of the line serve ITEM lines without change.
+
+### Corrections (new): `StockOpnameCountCorrection` (`stock_opname_count_corrections`)
+
+| Column group | Content | Rule |
+|---|---|---|
+| Keys | `id` (UUID); `stock_opname_id` and `stock_opname_item_id` (both foreign keys, `ON DELETE RESTRICT`) | One correction row for each changed line |
+| Request | `idempotency_key` (UUID) and `request_hash` (`VarChar(64)`) | One key covers every line of one request |
+| Values | `before_qty` and `corrected_qty` (`Decimal(18, 2)`); `reason` (`VarChar(500)`) | `corrected_qty` differs from `before_qty`. Both not negative, with the scale rule of the line |
+| Actor | `actor_id` (foreign key to `accounts`, `ON DELETE RESTRICT`), `actor_name` and `actor_email` as snapshots | The name stays when the account changes |
+| Time | `created_at` | Server time |
+
+| Index or key | Purpose |
+|---|---|
+| Unique `(idempotency_key, stock_opname_item_id)` | Replay of a request, and one row per line per request |
+| `(stock_opname_id, created_at, id)` | Paged history, newest first |
+| `(stock_opname_item_id)` | Line history |
+
+The table has no update and no delete route. It is append-only.
+
+### Movement link: `ItemStockMovement` (`item_stock_movements`)
+
+| Model (table) | Change | Rule or reason | Status |
+|---|---|---|---|
+| `ItemStockMovement` | New nullable column `stock_opname_id` (UUID), foreign key to `stock_opnames(id)`, `ON DELETE RESTRICT`, indexed | The posting of an ITEM opname links each movement to its opname | planned |
+| `ItemStockMovement` | The two-way CHECK on the document links is replaced by a CHECK that allows at most one of `condition_document_id`, `stock_transfer_id`, and `stock_opname_id` | One document per movement | planned |
+
+### Enums
+
+| Prisma enum | `@erp/shared` export | Change |
+|---|---|---|
+| `StockDomain` | `STOCK_DOMAIN` (`packages/shared/src/enums.ts:120`) | Reused. No new value |
+| `ItemType` | Existing item enum | Reused for `item_type` |
+
+### Normalization and reference check
+
+| Model | Determinants | Check | Form |
+|---|---|---|---|
+| `StockOpnameItem` (ITEM line) | `id`; (`stock_opname_id`, `item_id`) | `system_qty` is a snapshot. `initial_counted_qty` is fixed after the first finish. `counted_qty` is the current count. Code and name come from `items` and are not copied | BCNF |
+| `StockOpnameCountCorrection` | `id`; (`idempotency_key`, `stock_opname_item_id`) | Before value, corrected value, reason, actor snapshot, and time describe one event. The history is separate from the current count | BCNF |
+
+Difference, difference percent, and tolerance result are not stored, as today (BR14, BR15).
+
+### Delete strategy
+
+| Model | Strategy | Reason |
+|---|---|---|
+| `StockOpnameCountCorrection` | Never deleted and never updated | Audit trail of the count (BR59) |
+| `StockOpnameItem` (ITEM) | Never deleted. An item with any line cannot be hard-deleted or cleaned | Item deletion and cleanup refuse an item with an opname line (item docs) |
+
+### Migration notes
+
+1. Add `stock_domain` with default `LEGACY` to the two tables. Existing rows become `LEGACY`.
+2. Backfill `stock_opname_items.stock_domain` from the parent in one statement.
+3. Add the composite foreign keys after the backfill. Add the unique keys `(id, stock_domain)` first.
+4. Drop NOT NULL on `stock_period`, `entity_type`, and `entity_id`. Every existing row keeps its values, so the new CHECKs pass.
+5. Add the identity CHECK, the domain CHECK, and the recreated quantity CHECKs. The quantity CHECKs use `COALESCE`, so a LEGACY row keeps its scale rule.
+6. Add the correction table with its keys. The table starts empty.
+7. Replace the movement CHECK on document links. The migration test must cover a LEGACY row and an ITEM row.
+
+### Test reset order
+
+`resetDatabase` deletes opname children before the opnames (`apps/api/src/test/setup.ts:162-165`). Add the correction rows first, before the decisions and the lines. Item movements that point to an opname must be deleted before the opnames.
+
+### Data rules
+
+- An ITEM opname has no `stock_period` and no `count_month`.
+- An ITEM line has one item identity, and its `item_type` matches the item.
+- `initial_counted_qty` is set once. A second finish keeps it.
+- A correction row is written only for a changed line whose `initial_counted_qty` is set.
+- The freeze has no column. The active opname row is the freeze, for both domains.
+
+### ARC decisions on the draft open points (2026-12-04, ARC)
+
+1. An ITEM opname stores `count_month` as null. The start action branches on `stock_domain`, and the decision service reads `count_month` only for LEGACY.
+2. The add-item replay uses the line columns `add_idempotency_key` and `add_request_hash` (S11). The contract lock confirms them.
+3. The correction unique key `(idempotency_key, stock_opname_item_id)` is global. A key reused by another actor answers 409 `IDEMPOTENCY_CONFLICT`.

@@ -714,7 +714,7 @@ These decisions come before the Elements tables (L326).
 | Count CSV | The template lists SKU in `group` order. The Upload CSV dialog stays in "Sedang dihitung". In a returned round, "Terapkan" asks "Alasan koreksi" when the file changes a counted row (settled point 2) | README BR62, BR64 |
 | Confirm texts | "Mulai hitung" names the frozen stock. "Posting" and "Approve" name the GOOD stock. Neither text names a month | README BR7, BR8, BR58 |
 | Transfer list | Yellow badge "Ditahan" next to the status for a held transfer | design Q3; README BR61; AC117 |
-| Transfer detail | Two Alerts: the hold (warning) and the freeze (info). Frozen steps are hidden. "Kurangi reservasi" and "Batalkan" stay | design Q3, Q4; README BR57, BR61 |
+| Transfer detail | Two Alerts: the hold (warning) and the freeze (info). Frozen and held steps are hidden (`next_steps` reason `WAREHOUSE_FROZEN` or `BOOKING_SHORTAGE`). "Kurangi reservasi" and "Batalkan" stay | design Q3, Q4; README BR57, BR61 |
 | Detail Gudang | Info Alert while an item opname is active, with a link to the opname | design Q4; README BR8 |
 | Adjust, reject, import Saldo Awal | Stay visible. A 409 `STOCK_WAREHOUSE_FROZEN` shows the server message in the panel or the wizard | design Q4; README AB5, AC9 |
 
@@ -781,7 +781,7 @@ Header actions per status (item opname). At most one primary action (DS-B01). A 
 | Header | `document_number`, `status`, `warehouse.name`, `scheduled_on`, `pj.name`, `tolerance_pct`, `started_at`, `posted_at`, `cancel_reason` | load → `GET /api/app/warehouse/stock-opname/:slug` (ARC: item marker) | `warehouse:opname:read` | – |
 | "Mulai hitung" | confirm: "Mulai hitung SO-…? Stok Gudang <nama>, untuk item dan stok lama, dibekukan sampai SO diposting atau dibatalkan. Stok Dipesan ikut disimpan." Button "Mulai hitung" | `POST .../:slug/start`; 409 → error toast with the server message | `warehouse:opname:write`, PJ | AC121, AC114 |
 | Ringkasan | `item_count`, `counted_count`; after the first "Selesai hitung": `outside_count`, `accuracy_pct` | – | `warehouse:opname:read` | – |
-| Item table | `sku` (first, bold), `name`, item type (only when FG and RM; ARC field name), `counted_qty`; after the first "Selesai hitung": `system_qty`, `difference`, `difference_pct`, `within_tolerance` (badge "Dalam toleransi" / "Di luar toleransi"), `initial_qty` (only when a row has a correction) | load → `GET .../:slug/items` (ARC: `initial_qty`; infinite, virtual) | `warehouse:opname:read` | AC123, AC114, AC115 |
+| Item table | `sku` (first, bold), `name`, item type (only when FG and RM; ARC field name), `counted_qty`; after the first "Selesai hitung": `system_qty`, `difference`, `difference_pct`, `within_tolerance` (badge "Dalam toleransi" / "Di luar toleransi"), `initial_counted_qty` ("Hitungan awal", only when a row has a correction) | load → `GET .../:slug/items` (infinite, virtual) | `warehouse:opname:read` | AC123, AC114, AC115 |
 | Cari, Hanya di luar toleransi, Belum dihitung | the tolerance filter shows only after the first "Selesai hitung" | `search`, `outside_only`, `uncounted_only` → same endpoint | `warehouse:opname:read` | AC120 |
 | Simpan hitungan | count of changed rows; in "Sedang dihitung" only. A changed row shows "Belum disimpan". In a returned round, a change to a counted row adds the required "Alasan koreksi" to the save bar (settled point 2; BR59) | `PUT .../:slug/counts` (ARC: reason field); 422 → the row field | `warehouse:opname:write`, PJ | AC34, AC115 |
 | Unduh template | CSV: `sku` in `group` order, empty `counted_qty` | `GET .../:slug/count-template` (ARC: item variant) | `warehouse:opname:write` | AC119, AC123 |
@@ -819,7 +819,7 @@ FO-AAA | Fragrance A | 8 | [10]
 | "Koreksi hitungan" | the count column becomes inputs: FG whole, RM two decimals | enter the mode; no request | `warehouse:opname:write`, PJ | AC115 |
 | Sticky bar "{n} baris diubah" | count of changed rows | – | `warehouse:opname:write`, PJ | AC115 |
 | "Alasan koreksi" | one reason for every changed row, required | form state | `warehouse:opname:write`, PJ | AC115 |
-| "Simpan koreksi" | each changed row: `prior_qty`, `new_qty`, the shared reason; status recalculated (COUNTED or WAITING_APPROVAL) | ARC: correction endpoint (`api.md`) | `warehouse:opname:write`, PJ | AC115 |
+| "Simpan koreksi" | each changed row: `line_id`, `counted_qty` (the server reads the prior value), the shared `reason`, `idempotency_key`; status recalculated (COUNTED or WAITING_APPROVAL) | `POST .../:slug/corrections` | `warehouse:opname:write`, PJ | AC115 |
 | "Batal" and leave | warning before leaving with unsaved changes: "Hitungan yang belum disimpan akan hilang." | – | – | AC115 |
 
 After a save, the header and the table reload.
@@ -828,7 +828,7 @@ After a save, the header and the table reload.
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Table "Riwayat koreksi" | SKU, name, `prior_qty` ("Hitungan sebelum"), `new_qty` ("Hitungan baru"), `reason` ("Alasan"), `actor.name` ("oleh"), `corrected_at` ("waktu"); one row per changed row | ARC: read endpoint (`api.md`) | `warehouse:opname:read` | AC115 |
+| Table "Riwayat koreksi" | `sku`, `name`, `before_qty` ("Hitungan sebelum"), `corrected_qty` ("Hitungan baru"), `reason` ("Alasan"), `actor.name` ("oleh"), `created_at` ("waktu"); one row per changed row; paged, 25 | `GET .../:slug/corrections` | `warehouse:opname:read` | AC115 |
 
 ### Elements: Dialog "Tambah barang"
 
@@ -842,10 +842,10 @@ Batal @muted | Tambah @primary
 
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Item picker | active items not yet listed, both types; shows SKU, name, and type | ARC: item options of the opname (blind count rule applies) | `warehouse:opname:write`, PJ | AC15 |
+| Item picker | active items not yet listed, both types; shows SKU, name, and type | `GET .../:slug/item-options` (`cutoff_good_qty` is null during blind count) | `warehouse:opname:write`, PJ | AC15 |
 | "Hitungan" | counted qty, required; FG whole, RM two decimals | form state | `warehouse:opname:write`, PJ | AC34 |
 | "Sistem" | GOOD at cutoff, or 0; hidden during blind count | – | `warehouse:opname:write`, PJ | AC15 |
-| "Tambah" | item id, counted qty, `idempotency_key` (one per dialog open, FS10) | ARC: new write on the opname (`api.md`) | `warehouse:opname:write`, PJ | AC15, AC34 |
+| "Tambah" | item id, counted qty, `idempotency_key` (one per dialog open, FS10) | `POST .../:slug/items` | `warehouse:opname:write`, PJ | AC15, AC34 |
 
 ### Elements: Transfer list (changed)
 
@@ -896,6 +896,7 @@ Alert: Gudang ini sedang stock opname SO-202612-00002. Posting stok ditolak samp
 |---|---|---|---|---|
 | Panel Adjust | 409 `STOCK_WAREHOUSE_FROZEN` message in the panel; the panel stays open | `POST /api/app/warehouse/item-stock/{fg,rm}/adjust` | `warehouse:item-stock:{fg,rm}:write` | AC9 |
 | Panel Reject | 409 message in the panel; the panel stays open | existing reject endpoint | `warehouse:item-stock:fg:reject` | – |
+| "Balik" on the reject document | 409 message in the reversal dialog; the dialog stays open | existing reversal endpoint | `warehouse:item-stock:fg:reverse-reject` | – |
 | Wizard Saldo Awal | 409 message in the wizard; the wizard stays on the step | existing import execute endpoint | existing import key (S7d) | – |
 
 ### Permission matrix (S7c2 delta)
