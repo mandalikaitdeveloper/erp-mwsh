@@ -53,16 +53,19 @@ same URL `take` (`apps/web/src/features/user/components/index.tsx:77`).
 
 | List | Change |
 |---|---|
-| QC handover, QC issue | The list read selects only the columns the list row shows and computes `item_count` and `total_qty` without the detail graph. The detail read keeps `handoverInclude` / `issueInclude` |
+| QC handover | The list read selects only the columns the list row shows and computes `item_count` and `total_qty` without the detail graph. The detail read keeps `handoverInclude` |
+| QC issue | The list read selects only the list columns and computes every list aggregate of today's mapper (`issued_qty`, `returned_qty`, `settled_qty`, `outstanding_qty`, `item_count`, `issue.service.ts:122`) from the item, return, and settlement rows, with the same status and type rules. The response stays the same. The detail read keeps `issueInclude` |
 | QC incoming | The list read loads only the list fields. The coverage read passes the page `po_item_id` values as one array parameter (`= ANY(${ids}::<type>[])`), not one bind per id (L132) |
 | Stock Opname list | `loadListAccuracies` stays one `GROUP BY` per page. EXPLAIN the default sort `updated_at desc` and the `document_number` search |
 | Prodev recommendation | `groupByRm` appends in place instead of a copy per push (linear, not quadratic) |
 | Forecast settings history | No SQL change. EXPLAIN the `actor` search |
 | Warehouse stock, outlet stock, integration client, act-as, anchor group, buffer, projection | No change needed: a fixed number of queries per request and no per-row read (audit); EXPLAIN only |
 
-Index rule: EXPLAIN (ANALYZE, BUFFERS) each list at take 500 on the test database with the
-seeded volume of its service test. Add an index migration only when the plan shows a sequential
-scan plus sort on a table that grows with use. The migration only adds indexes (no data change)
+Index rule: EXPLAIN (ANALYZE, BUFFERS) the page query and the count query of each list at take
+500, with each filter, search, and sort of that list, on the test database with the seeded
+volume of its service test. Add an index migration when a plan shows a sequential scan or a
+full sort on a table that grows with use (documents, stock, logs) for one of those inputs. A
+small master table (for example integration clients) may keep a sequential scan; the ledger says why. The migration only adds indexes (no data change)
 and runs `test:migration` on a disposable `_test` database. The EXPLAIN output goes into the
 plan ledger. ERP has no statement-count helper (T09), so the N+1 review is by hand and recorded.
 

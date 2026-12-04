@@ -59,7 +59,7 @@ migration is possible after the query review.
 | BR2 | Every paged list in ADR 0026 §2 (the 10 BROKEN rows, Warehouse stock, Anchor group, Buffer, Prodev recommendation) accepts `take` 1–500 with default 25, like the Forecast lists. Its select offers the `DataTable` default 10/25/50/100/250/500 | user, 2026-12-04 ("paged: default 25, bisa dipilih hingga 500"); `docs/modules/forecast/README.md:80` |
 | BR3 | Removed: no list keeps cap 100 (user, 2026-12-04) | user |
 | BR4 | A URL with an invalid list search key opens the screen with that key's default and keeps the valid keys | user Q3 |
-| BR5 | A BR2 list at take 500 reads each page with a bounded number of queries (no per-row query), and its count and page query use an index for each filter (D09, D10, L302) | user Q2 ("optimalisasi query") |
+| BR5 | A BR2 list at take 500 reads each page with a bounded number of queries (no per-row query), and its count and page query get an index where EXPLAIN shows a sequential scan or full sort on a growing table (ADR 0026 §3; D02, D09, D10, L302) | user Q2 ("optimalisasi query") |
 | BR6 | The `DataTable` default page sizes stay 10/25/50/100/250/500 | user Q2 ("seperti forecast") |
 
 ### Acceptance criteria
