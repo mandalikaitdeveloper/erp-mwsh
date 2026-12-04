@@ -48,9 +48,14 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| execute | T1 | claude:opus-5.5 | 0cc97a700 → 2e637390c | `parseTeam` on the working file; `check-positions --base f8bfb412f --head HEAD --pr-author mikaeladityan` | 0 | Both Kujangga addresses and Mikael → SA, ARC, BE, FE, QA; Epheyy → SA; Ragel → QA; check-positions 0 errors |
+| review r1 | T2 | codex:gpt-6-luna medium | 2e637390c | `codex exec -s read-only` | 0 | APPROVED, no findings: `docs/reviews/2026-12-04-team-kujangga-all-positions-design-r1.md` |
+| self-review ARC | T2 | claude:opus-5.5 | 2e637390c | plan mini checklist (`feature-plan`); `check:plan-gate`, `check:workflow` | 0 | plan-gate ok; workflow 0 error |
 
 ## Record
 
 QA report: n/a — documentation-only change, no endpoint, screen, or form change.
 
 Verify: documentation-only change, so no build or tests run (`AGENTS.md` → Testing policy).
+
+Lessons: none — no incident; `check:positions` needs `--base` outside CI, which its usage line states.
