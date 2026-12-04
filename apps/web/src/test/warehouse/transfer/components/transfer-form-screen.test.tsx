@@ -12,6 +12,7 @@ import { TransferForm } from "@/features/warehouse/transfer/components/transfer-
 const mocks = vi.hoisted(() => ({
   create: vi.fn(), edit: vi.fn(), submit: vi.fn(), submitCreated: vi.fn(),
   pending: false,
+  itemsPending: false,
   blockerStatus: "idle" as "idle" | "blocked",
   blockerOptions: undefined as undefined | { shouldBlockFn: () => boolean; enableBeforeUnload: () => boolean },
   proceed: vi.fn(), resetBlocker: vi.fn(),
@@ -41,6 +42,7 @@ vi.mock("@/features/warehouse/transfer/use.transfer", () => ({
   useFormTransferCreate: () => ({ mutateAsync: mocks.create, isPending: mocks.pending }),
   useFormTransferEdit: () => ({ mutateAsync: mocks.edit, isPending: mocks.pending }),
   useTransferItemOptions: (query?: { search?: string }) => {
+    if (mocks.itemsPending) return { data: [], isPending: true };
     const search = query?.search?.toLowerCase();
     if (!search) return { data: mocks.itemOptions };
     const cached = mocks.itemOptionResults.get(search);
@@ -64,7 +66,7 @@ beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
 });
-afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); mocks.pending = false; mocks.blockerStatus = "idle"; mocks.blockerOptions = undefined; mocks.sourceError = false; mocks.detailError = false; mocks.destinationPending = false; mocks.destinationOptions = [{ slug: "wh-b", name: "Gudang B", type: ["RAW_MATERIAL"] }]; mocks.warehouseQueries = []; });
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); mocks.pending = false; mocks.itemsPending = false; mocks.blockerStatus = "idle"; mocks.blockerOptions = undefined; mocks.sourceError = false; mocks.detailError = false; mocks.destinationPending = false; mocks.destinationOptions = [{ slug: "wh-b", name: "Gudang B", type: ["RAW_MATERIAL"] }]; mocks.warehouseQueries = []; });
 
 function renderForm(allowed: boolean, sourceWarehouse: string | null = "wh-a") {
   const store = createStore();
@@ -104,6 +106,13 @@ async function fillValidTransfer(qty = "1") {
 }
 
 describe("TransferForm", () => {
+  it("shows skeleton rows while items load", async () => {
+    mocks.itemsPending = true;
+    renderForm(true);
+    await goToItems();
+    expect(screen.getByLabelText("Memuat barang").querySelectorAll("[data-slot=skeleton]").length).toBeGreaterThan(0);
+  });
+
   it("requires an item type before source and item steps", () => {
     renderForm(true, null);
     expect(screen.getByRole("combobox", { name: "Jenis barang" }).textContent).toContain("Pilih jenis barang");

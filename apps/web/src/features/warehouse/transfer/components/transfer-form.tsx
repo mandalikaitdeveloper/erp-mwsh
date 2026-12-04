@@ -6,6 +6,7 @@ import { usePageTitle } from "@/components/providers/page-title";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import type { ResponseStockTransferDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Stepper } from "@/components/ui/stepper";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Can } from "@/components/auth/can";
@@ -178,7 +179,7 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
         <TextareaForm control={form.control} name="notes" label="Catatan" error={form.formState.errors.notes} maxLength={2000} />
       </TransferFormSection>}
       {step === 1 && <TransferFormSection title="Barang" action={<Button type="button" variant="outline" size="sm" onClick={() => itemFields.append({ item_id: "", stock_condition: "GOOD", qty: 1 })}><Plus aria-hidden="true" /> Tambah Barang</Button>}>
-        {itemOptions.isPending && <p className="text-sm text-muted-foreground">Memuat barang...</p>}
+        {itemOptions.isPending && <div aria-label="Memuat barang" className="space-y-2"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-full" /></div>}
         {itemOptions.isError && <Alert variant="destructive"><AlertDescription>Barang gagal dimuat. Coba lagi.</AlertDescription><Button type="button" variant="outline" size="sm" onClick={() => void itemOptions.refetch()}>Muat ulang</Button></Alert>}
         {!itemOptions.isPending && !itemOptions.isError && (itemOptions.data ?? []).length === 0 && !itemSearch && <p className="text-sm text-muted-foreground">Tidak ada stok Good tersedia di gudang ini</p>}
         {(form.formState.errors.items?.message || form.formState.errors.items?.root?.message) && <p role="alert" className="text-destructive text-xs">{form.formState.errors.items?.message || form.formState.errors.items?.root?.message}</p>}
