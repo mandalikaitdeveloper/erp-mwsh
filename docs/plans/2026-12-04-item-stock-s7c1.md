@@ -130,3 +130,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 |---|---|---|---|---|---|---|
 | self-review SA | – | claude:claude-opus-5-5 | `a4a2b8244` | `feature-design` step 6 part A | pass | SA hand-off note, README → Ready → "SA hand-off note, S7c1" |
 | self-review ARC | – | claude:claude-opus-5-5 | `d80da47d4` | `feature-plan` checklist | pass | Every task has Owner, REQUIRED SKILL, Rules, Verification; groups end with self-review and hand-off; every endpoint has a consumer (`ui.md` S7c1 Elements); every `ui.md` data name has a source (item-stock and transfer `api.md` S7c1); no path in two ownership rows; contract first (T16 depends on T6); every S7c1 BR and AC maps to a task (Coverage map); 28 task rows with 9 cells each (L159) |
+| review PLAN r1–r3 | – | codex:gpt-6-luna high | `257efad5f` → `5fc770986` | `codex exec -s read-only` | APPROVED at r3 | [record](../reviews/2026-12-04-item-stock-s7c1-plan-r1-r3.md) |
