@@ -234,6 +234,48 @@ describe("ITEM start: held-lock race with a ledger writer (AB3, T07)", () => {
         expect((await lines(opname.id))[`${P}race`]).toBe(17);
     });
 
+    test("the cutoff started_at is read after the Warehouse lock: it is not before the created_at of a movement that committed first (BR58)", async () => {
+        await warehouses();
+        const item = await newItem("FG", `${P}cutoff`, "IOST CUTOFF");
+        await postStock(ids.sby, [{ itemId: item, itemType: "FG", delta: 12 }]);
+        const opname = await planned();
+        let release!: () => void;
+        const gate = new Promise<void>((resolve) => { release = resolve; });
+        let locked!: () => void;
+        const lockedSignal = new Promise<void>((resolve) => { locked = resolve; });
+        // The writer takes the Warehouse lock first, waits until the start is queued behind it, and only then writes its
+        // movement. Its created_at is therefore later than the moment the start was called.
+        const writer = prisma.$transaction(async (tx) => {
+            await lockItemStockWarehouse(tx, ids.sby);
+            await lockItemStockItems(tx, [item]);
+            locked();
+            await gate;
+            await postItemStockEntries(tx, [{ item_id: item, item_type: "FG", warehouse_id: ids.sby, stock_condition: "GOOD", delta: 5 }], {
+                posting_group_id: randomUUID(), actor: "iost@test.local", reason: "Uji cutoff",
+            });
+        }, TX);
+        try {
+            await lockedSignal;
+            const waiting = await lockWaiters();
+
+            const starting = countService.start(opname.slug, systemActor, all);
+            await waitUntil(async () => (await lockWaiters()) > waiting);
+            // The movement is written at least 20 ms after the start call: a cutoff read before the lock cannot reach it.
+            await Bun.sleep(20);
+            release();
+            await writer;
+            const detail = await starting;
+
+            const last = await prisma.itemStockMovement.findFirstOrThrow({ where: { item_id: item, warehouse_id: ids.sby }, orderBy: { created_at: "desc" } });
+            expect(detail.started_at).not.toBeNull();
+            expect(detail.started_at!.getTime()).toBeGreaterThanOrEqual(last.created_at.getTime());
+            expect((await lines(opname.id))[`${P}cutoff`]).toBe(17);
+        } finally {
+            release();
+            await writer.catch(() => undefined);
+        }
+    });
+
     test("after the start, a ledger writer at the Warehouse is refused", async () => {
         await warehouses();
         const item = await newItem("FG", `${P}after`, "IOST AFTER");

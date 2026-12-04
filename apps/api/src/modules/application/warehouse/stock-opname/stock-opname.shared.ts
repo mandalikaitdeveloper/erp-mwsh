@@ -1,11 +1,11 @@
 import type { Context } from "hono";
-import { Prisma, type ItemType, type MovementEntityType, type StockOpnameStatus } from "@prisma/client";
+import { Prisma, type ItemType, type MovementEntityType, type StockDomain, type StockOpnameStatus } from "@prisma/client";
 import { buildWarehouseReadKey } from "@erp/shared/rbac/scoped-keys";
 import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../../../lib/errors.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { resolveWarehouseScope, warehouseScopeWhere, type WarehouseScope } from "../warehouse.shared.js";
 import type {
-    ResponseStockOpnameDTO, ResponseStockOpnameItemDTO, ResponseStockOpnameListItemDTO,
+    ResponseStockOpnameCorrectionDTO, ResponseStockOpnameDTO, ResponseStockOpnameItemDTO, ResponseStockOpnameListItemDTO,
 } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 import type {
     WarehouseNextStepCodeEnumDTO, WarehouseNextStepDTO, WarehouseNextStepPeranEnumDTO, WarehouseNextStepReasonEnumDTO,
@@ -327,6 +327,51 @@ export function toItemLineResponse(row: ItemLineRow, tolerancePct: Prisma.Decima
         initial_counted_qty: hidden || row.initial_counted_qty === null ? null : row.initial_counted_qty.toNumber(),
     };
 }
+
+/** An ITEM line as the Prisma row with its item joined (`item: { select: { sku, name } }`). The identity CHECK guarantees the item for an ITEM line. */
+export type ItemLineSource = Omit<ItemLineRow, "item_id" | "item_type" | "sku" | "name"> & {
+    item_id: string | null;
+    item_type: ItemType | null;
+    item: { sku: string; name: string } | null;
+};
+
+export function itemLineRowOf(row: ItemLineSource): ItemLineRow {
+    if (row.item_id === null || row.item_type === null || row.item === null) throw new Error("An ITEM stock opname line has no item identity");
+    return { ...row, item_id: row.item_id, item_type: row.item_type, sku: row.item.sku, name: row.item.name };
+}
+
+// ─── ITEM-only actions: add item, item options, corrections (S7c2) ──────
+/** The ITEM-only routes refuse a LEGACY opname (api.md rule 3, ARC decision 6). */
+export function assertItemDomain(opname: { stock_domain: StockDomain }): void {
+    if (opname.stock_domain !== "ITEM") throw domainInvalid("Aksi ini hanya untuk stock opname item");
+}
+
+/** An FG count is a whole number; the request schema allows two decimals because the type comes from the line (api.md → Request fields). */
+export const isFractionalFgCount = (type: ItemType, qty: number): boolean => type === "FG" && !Number.isInteger(qty);
+export const FG_WHOLE_MESSAGE = "Qty FG harus bilangan bulat";
+
+/** A quantity in the fixed two-decimal text of the columns and of the request hashes. */
+export const quantityText = (qty: Prisma.Decimal.Value): string => new Prisma.Decimal(qty).toFixed(2);
+
+export const likeEscape = (value: string): string => value.replace(/[\\%_]/g, (char) => `\\${char}`);
+
+export type CorrectionRow = {
+    id: string; stock_opname_item_id: string; before_qty: Prisma.Decimal; corrected_qty: Prisma.Decimal; reason: string;
+    actor_id: string; actor_name: string; created_at: Date;
+};
+
+/** One correction row of the history. `actor.name` is the stored snapshot, so no account lookup runs per row (D09). */
+export const toCorrectionResponse = (row: CorrectionRow, item: { sku: string; name: string }): ResponseStockOpnameCorrectionDTO => ({
+    id: row.id,
+    line_id: row.stock_opname_item_id,
+    sku: item.sku,
+    name: item.name,
+    before_qty: row.before_qty.toNumber(),
+    corrected_qty: row.corrected_qty.toNumber(),
+    reason: row.reason,
+    actor: { id: row.actor_id, name: row.actor_name },
+    created_at: row.created_at,
+});
 
 // ─── Next steps (BR20, flow.md → Next steps, N3, N4) ────────────────────
 // One table gives the open steps of one opname for one actor (`opnameNextSteps`). The same conditions in Prisma form

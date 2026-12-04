@@ -97,6 +97,7 @@ export type ItemOpnameLineOptions = {
     itemType: ItemType;
     systemQty: Prisma.Decimal.Value;
     countedQty?: Prisma.Decimal.Value | null;
+    initialCountedQty?: Prisma.Decimal.Value | null;
 };
 
 export type ItemOpnameRowOptions = {
@@ -106,6 +107,9 @@ export type ItemOpnameRowOptions = {
     lines?: ItemOpnameLineOptions[];
     scheduledOn?: string;
     tolerance?: Prisma.Decimal.Value;
+    /** A returned round: `countRound` above 1 with `finishedAt` set keeps the result visible while COUNTING. */
+    countRound?: number;
+    finishedAt?: Date | null;
 };
 
 /**
@@ -128,6 +132,8 @@ export async function createItemOpnameRow(options: ItemOpnameRowOptions) {
             count_month: null,
             started_by_id: status === "PLANNED" ? null : TEST_SUPERADMIN_ID,
             started_at: status === "PLANNED" ? null : new Date(),
+            count_round: options.countRound ?? 1,
+            finished_at: options.finishedAt ?? null,
             tolerance_pct: options.tolerance ?? 0,
             pj_account_id: options.pjId,
             created_by_id: TEST_SUPERADMIN_ID,
@@ -144,6 +150,7 @@ export async function createItemOpnameRow(options: ItemOpnameRowOptions) {
                 item_type: line.itemType,
                 system_qty: line.systemQty,
                 counted_qty: line.countedQty ?? null,
+                initial_counted_qty: line.initialCountedQty ?? null,
             })),
         });
     }

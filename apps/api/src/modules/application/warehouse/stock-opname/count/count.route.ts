@@ -5,9 +5,14 @@ import { rateLimiter } from "../../../../../middleware/rate.limit.js";
 import { validate } from "../../../../../lib/validator.js";
 import { PayloadTooLargeError } from "../../../../../lib/errors.js";
 import type { RequestUser } from "../../../../../types/index.js";
-import { ParamStockOpnameSchema, RequestFinishStockOpnameSchema, RequestSaveStockOpnameCountsSchema, RequestStartStockOpnameSchema } from "./count.schema.js";
+import {
+    ParamStockOpnameSchema, QueryStockOpnameCorrectionSchema, QueryStockOpnameItemOptionSchema, RequestAddStockOpnameItemSchema, RequestFinishStockOpnameSchema,
+    RequestSaveStockOpnameCountsSchema, RequestStartStockOpnameSchema, RequestStockOpnameCorrectionsSchema,
+} from "./count.schema.js";
 import { COUNT_CSV_MAX_BYTES } from "./count-csv.utils.js";
-import { finishHandler, previewHandler, saveCountsHandler, startHandler, templateHandler } from "./count.controller.js";
+import {
+    addItemHandler, correctionListHandler, correctionsHandler, finishHandler, itemOptionsHandler, previewHandler, saveCountsHandler, startHandler, templateHandler,
+} from "./count.controller.js";
 
 // 1 MB of CSV plus the multipart framing. The service refuses a file over 1 MB with the same 413.
 const UPLOAD_BODY_LIMIT_BYTES = COUNT_CSV_MAX_BYTES + 64 * 1024;
@@ -46,6 +51,36 @@ countRoute.post("/:slug/counts/preview",
     bodyLimit({ maxSize: UPLOAD_BODY_LIMIT_BYTES, onError: () => { throw new PayloadTooLargeError("Ukuran file melebihi 1 MB"); } }),
     validate("param", ParamStockOpnameSchema),
     previewHandler,
+);
+
+// S7c2 (ITEM opname only; a LEGACY opname answers 409 in the service). The service checks the PJ of add item and corrections.
+// Item options need the write key and the scope, not the PJ. The correction history is a read.
+countRoute.get("/:slug/item-options",
+    requirePerm("warehouse:opname:write"),
+    validate("param", ParamStockOpnameSchema),
+    validate("query", QueryStockOpnameItemOptionSchema),
+    itemOptionsHandler,
+);
+
+countRoute.post("/:slug/items",
+    requirePerm("warehouse:opname:write"),
+    validate("param", ParamStockOpnameSchema),
+    validate("json", RequestAddStockOpnameItemSchema),
+    addItemHandler,
+);
+
+countRoute.post("/:slug/corrections",
+    requirePerm("warehouse:opname:write"),
+    validate("param", ParamStockOpnameSchema),
+    validate("json", RequestStockOpnameCorrectionsSchema),
+    correctionsHandler,
+);
+
+countRoute.get("/:slug/corrections",
+    requirePerm("warehouse:opname:read"),
+    validate("param", ParamStockOpnameSchema),
+    validate("query", QueryStockOpnameCorrectionSchema),
+    correctionListHandler,
 );
 
 countRoute.post("/:slug/finish",
