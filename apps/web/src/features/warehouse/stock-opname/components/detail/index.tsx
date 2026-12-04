@@ -60,6 +60,8 @@ export function StockOpnameDetail({ slug }: Props) {
     const [discardCounts, setDiscardCounts] = useState(false);
     const [countReason, setCountReason] = useState("");
     const [correctionReason, setCorrectionReason] = useState("");
+    // True after "Tutup" on an uncertain outcome: the correction drafts and the reason stay while the mode is closed.
+    const [correctionHeld, setCorrectionHeld] = useState(false);
     // One slot per write command, owned here: the dialogs and bars mount and unmount, the attempt stays (FS12).
     const commandSlots = useStockOpnameCommandSlots();
     const returnedSave = useActionSaveReturnedStockOpnameCounts(slug, commandSlots.returnedSave);
@@ -96,13 +98,15 @@ export function StockOpnameDetail({ slug }: Props) {
     });
     // The correction mode ends when a refetch moves the status away from COUNTED and WAITING_APPROVAL (S2-F7). The state
     // is adjusted during render, so no render shows editable inputs of a status that no longer takes a correction.
-    if (correctionMode && opname !== undefined && opname.status !== "COUNTED" && opname.status !== "WAITING_APPROVAL") {
+    // It also ends the held correction drafts after "Tutup", when the mode is closed (r3 F1).
+    if ((correctionMode || correctionHeld) && opname !== undefined && opname.status !== "COUNTED" && opname.status !== "WAITING_APPROVAL") {
         setCorrectionMode(false);
+        setCorrectionHeld(false);
         setDrafts({});
         setRowErrors({});
         setCorrectionReason("");
     }
-    const leaveCorrectionMode = () => { setDrafts({}); setRowErrors({}); setCorrectionReason(""); setCorrectionMode(false); };
+    const leaveCorrectionMode = () => { setDrafts({}); setRowErrors({}); setCorrectionReason(""); setCorrectionHeld(false); setCorrectionMode(false); };
     const unsavedCount = Object.keys(drafts).length;
     const hasUnsaved = unsavedCount > 0;
     const requiresCountReason = Object.values(drafts).some((draft) => draft.previouslyCounted);
@@ -364,7 +368,7 @@ export function StockOpnameDetail({ slug }: Props) {
                     onOpenUpload={() => setActiveModal("upload")}
                 />
             )}
-            {correctionMode && <CorrectionModeBar slug={slug} slot={commandSlots.correction} drafts={drafts} reason={correctionReason} onReasonChange={setCorrectionReason} onLockChange={setCorrectionLocked} onErrors={setRowErrors} onCancel={leaveCorrectionMode} onClose={() => setCorrectionMode(false)} onSaved={() => { leaveCorrectionMode(); void refetch(); void itemsQuery.refetch(); }} />}
+            {correctionMode && <CorrectionModeBar slug={slug} slot={commandSlots.correction} drafts={drafts} reason={correctionReason} onReasonChange={setCorrectionReason} onLockChange={setCorrectionLocked} onErrors={setRowErrors} onCancel={leaveCorrectionMode} onClose={() => { setCorrectionHeld(true); setCorrectionMode(false); }} onSaved={() => { leaveCorrectionMode(); void refetch(); void itemsQuery.refetch(); }} />}
             {countUncertain && <MutationOutcomeNotice title="Status penyimpanan belum pasti" description="Kirim ulang untuk memastikan status." actionLabel="Periksa Data" disabled={returnedSave.isSaving} onAction={() => void returnedSave.checkData()} />}
             {!correctionMode && opname.stock_domain === "ITEM" && opname.status === "COUNTING" && opname.count_round > 1 && canActAsPj && (requiresCountReason || countUncertain) && <CorrectionBar saveLabel="Simpan hitungan" count={Object.keys(drafts).length} reason={countReason} onReasonChange={setCountReason} saving={actions.saveCounts.isPending || returnedSave.isSaving} uncertain={countUncertain} onResend={() => void handleSaveCounts()} onSave={() => void handleSaveCounts()} onCancel={() => setDiscardCounts(true)} />}
             <ConfirmDialog open={discardCounts} onOpenChange={setDiscardCounts} title={countUncertain ? "Tutup tanpa memastikan status?" : "Buang perubahan?"} description={countUncertain ? "Periksa status opname sebelum mencoba lagi." : "Hitungan yang belum disimpan akan hilang."} confirmLabel={countUncertain ? "Tutup" : "Buang"} onConfirm={() => { if (!countUncertain) { setDrafts({}); setRowErrors({}); setCountReason(""); } }} />

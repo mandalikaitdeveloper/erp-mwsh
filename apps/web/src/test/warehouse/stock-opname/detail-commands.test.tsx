@@ -28,7 +28,10 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
     return {
         ...actual,
         useNavigate: () => vi.fn(),
-        useBlocker: () => ({ status: "idle", proceed: vi.fn(), reset: vi.fn() }),
+        useBlocker: (options: { disabled?: boolean; enableBeforeUnload?: boolean }) => {
+            state.blocker = options;
+            return { status: "idle", proceed: vi.fn(), reset: vi.fn() };
+        },
         Link: ({ to, children, ...props }: { to: string; children: ReactNode }) => <a href={to} {...props}>{children}</a>,
     };
 });
@@ -51,6 +54,7 @@ const state = vi.hoisted(() => ({
     opname: null as ResponseStockOpnameDTO | null,
     items: [] as ResponseStockOpnameItemDTO[],
     options: [] as ResponseStockOpnameItemOptionDTO[],
+    blocker: null as { disabled?: boolean; enableBeforeUnload?: boolean } | null,
 }));
 const idle = () => ({ mutateAsync: vi.fn(), isPending: false });
 
@@ -114,7 +118,9 @@ function renderDetail() {
     const user: AuthUser = { id: "acc-pj", email: "pj@erp.local", status: "ACTIVE", role: "STAFF", is_system: false, permissions: ["warehouse:opname:read", "warehouse:opname:write"], profile: { first_name: "PJ", last_name: null, photo: null } };
     store.set(currentUserAtom, user);
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-    return render(<JotaiProvider store={store}><QueryClientProvider client={qc}><StockOpnameDetail slug="so-1" /></QueryClientProvider></JotaiProvider>);
+    // A fresh element per call, so `rerender(tree())` re-renders the page with the same store and query client.
+    const tree = () => <JotaiProvider store={store}><QueryClientProvider client={qc}><StockOpnameDetail slug="so-1" /></QueryClientProvider></JotaiProvider>;
+    return { ...render(tree()), tree };
 }
 
 const lost = () => new ApiOutcomeUnknownError("network", new Error("lost"));
@@ -172,10 +178,11 @@ describe("add item attempt lives in the page (FS10, FS12, FQ08)", () => {
 
 describe("correction mode (FS10, FS12, FQ08)", () => {
     async function startCorrection(value = "5") {
-        renderDetail();
+        const view = renderDetail();
         fireEvent.click(screen.getByRole("button", { name: "Koreksi hitungan" }));
         fireEvent.change(screen.getByLabelText("Hitungan SKU-1"), { target: { value } });
         fireEvent.change(screen.getByLabelText(/Alasan koreksi/), { target: { value: "Salah hitung" } });
+        return view;
     }
 
     it("sends the changed lines with the shared reason and a key", async () => {
@@ -226,5 +233,27 @@ describe("correction mode (FS10, FS12, FQ08)", () => {
         await waitFor(() => expect(service.correctCounts).toHaveBeenCalledTimes(2));
         const [first, second] = vi.mocked(service.correctCounts).mock.calls;
         expect(second?.[1]).toEqual(first?.[1]);
+    });
+
+    it("clears the held drafts and the reason when the status ends the correction after Tutup", async () => {
+        vi.mocked(service.correctCounts).mockRejectedValueOnce(lost());
+        const { rerender, tree } = await startCorrection();
+        fireEvent.click(screen.getByRole("button", { name: "Simpan koreksi" }));
+        await screen.findByRole("button", { name: "Kirim Ulang" });
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Tutup" }));
+        await waitFor(() => expect(screen.queryByLabelText(/Alasan koreksi/)).toBeNull());
+        expect(state.blocker?.disabled).toBe(false);
+
+        state.opname = { ...COUNTED, status: "POSTED" };
+        rerender(tree());
+        await waitFor(() => expect(state.blocker?.disabled).toBe(true));
+        expect(state.blocker?.enableBeforeUnload).toBe(false);
+
+        state.opname = COUNTED;
+        rerender(tree());
+        fireEvent.click(screen.getByRole("button", { name: "Koreksi hitungan" }));
+        expect((screen.getByLabelText("Hitungan SKU-1") as HTMLInputElement).value).toBe("3");
+        expect((screen.getByLabelText(/Alasan koreksi/) as HTMLTextAreaElement).value).toBe("");
     });
 });
