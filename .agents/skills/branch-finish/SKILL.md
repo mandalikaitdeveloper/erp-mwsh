@@ -148,8 +148,9 @@ List user-authorized skipped gates under "Not done" in the PR; close them on a f
 
 The end stop is the user's last stop (flow §5). Show in one message: the readiness level, the
 QA report path and its result, and the open items. With `QA report: n/a`, show the reason instead.
-In `team` mode the `QA` holder sends it with the QA sign-off. In `solo` mode, when a QA report
-exists, ask the black box sign-off here: `Black box OK? ya / revisi <apa>`.
+In `team` mode the `QA` holder sends it. The QA sign-off goes with it only when a QA report exists
+(flow §5). In `solo` mode, when a QA report exists, ask the black box sign-off here:
+`Black box OK? ya / revisi <apa>`.
 
 Push and PR only when the user says so in this session, or the plan's `Finish` (inline or
 orchestrator roster) says `push + draft PR`. Ask before the push otherwise.
