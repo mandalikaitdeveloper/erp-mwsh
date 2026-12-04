@@ -3,9 +3,9 @@
 Skill: backend-security-review
 Scope: apps/api (lib/item-stock-ledger.ts; warehouse/stock-opname count, decision, plan, shared; warehouse/transfer service and internal; warehouse/item-stock import service and worker; warehouse.service.ts; item/shared/item-trash.shared.ts; item/retention; with their tests; diff 033a8bb17..HEAD, HEAD c0b4659ec; packages/shared and prisma/ are the ARC contract lock 2b2f5cf45 and are read only here)
 Findings: F1 medium, pre-existing, made worse by BR60 (the approve, return, and post routes of the opname have no `forbidActAs`, S14, ADR 0007 line 48); F2 low (the add-item activity line carries the item SKU with control characters, S26, L139); F3 low (no `bodyLimit` on the count save, add-item, and corrections routes, S06); F4 low (the my-tasks hold set has no cap and enters `notIn`, S22, D10, L203); I1 to I7 info. No high finding.
-Remediation: none in this launch. The orchestrator dispositions each finding, and the continuation launch fixes the accepted ones, each with a failing test first. See "Dispositions and fix commits".
-Re-review: `bun run check:security -- --base a997d53ae --head HEAD` (merge base of `origin/staging`) before this file existed printed `security-quality: FAIL (0 finding(s), 1 evidence error(s))`. After this commit (`Status: PENDING`) it printed `security-quality: FAIL (0 finding(s), 1 evidence error(s))`: 0 code findings, and the evidence error is the open `Status` only. The scan on the final commit with `Status: PASS` is the orchestrator's task (O7).
-Status: PENDING
+Remediation: commit `1acdb70e5` (`fix(stock-opname): T15 security fixes (forbidActAs, SKU log text, bodyLimit)`) fixes F1 in part, F2, and F3, each with a failing test first. F1 (count save, add item, corrections, post) and F4 are rejected with evidence. See "Dispositions and fix commits".
+Re-review: after the fix commit, `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` exit 0, `bun run --cwd apps/api test:serial src/test/warehouse src/test/item src/test/lib src/test/middleware` exit 0 (3200 pass, 0 fail), `bun run check:parity` exit 0 (0 error, 0 warn). The `check:security` scan on the final commit is the orchestrator's task (O7). See "Commands and exit codes".
+Status: PASS
 
 Reviewer: BE position (team mode), session of 2026-12-04. Review of the BE track diff, base 033a8bb17, HEAD c0b4659ec. No probe ran against the database; each finding below comes from the code and from the tests that exist. Confidence labels follow the reading: **[Certain]** is code seen, **[Likely]** is inference from code and the ADR, **[Guessing]** is a gap in the information.
 
@@ -50,15 +50,28 @@ The 401 and 403 tests of the new routes are in `stock-opname.routes.test.ts:97-1
 
 ## Dispositions and fix commits
 
-This launch is the security checkpoint. It fixes nothing. The orchestrator gives each finding a disposition, and the continuation launch applies the accepted fixes.
+The orchestrator gave each finding a disposition on 2026-12-04. The continuation launch applied the accepted fixes, each with a failing test first.
 
 | ID | Disposition | Fix commit | Test, RED then GREEN |
 |---|---|---|---|
-| F1 | Open (needs an ARC decision on the route list) | – | – |
-| F2 | Open | – | – |
-| F3 | Open | – | – |
-| F4 | Open | – | – |
-| I1 to I7 | No action proposed | – | – |
+| F1 | Accepted in part: `forbidActAs` on approve and return. Rejected for the count save, add item, corrections, and post routes | `1acdb70e5` | `forbid-act-as.routes.test.ts`: the guarded list (exact) and `POST /api/app/warehouse/stock-opname/:slug/approve` and `/return answers 403 ACT_AS_BLOCKED`. RED: 3 failures (list, approve and return answered 422). GREEN: pass |
+| F2 | Accepted | `1acdb70e5` | `stock-opname.routes.test.ts`: "POST items: a SKU with a line break and a tab is stored in the activity line without control characters (T15 F2)". RED: the stored line held the line break and tab. GREEN: pass |
+| F3 | Accepted | `1acdb70e5` | `stock-opname.routes.test.ts`: "PUT counts, POST items, and POST corrections answer 413 for a body above 128 KiB, after the key check (T15 F3)". RED: 422 instead of 413. GREEN: pass |
+| F4 | Rejected with evidence | – | – |
+| I1 to I7 | No action | – | – |
+
+Run for RED and GREEN: `bun run --cwd apps/api test:serial src/test/middleware/forbid-act-as.routes.test.ts src/test/warehouse/stock-opname/stock-opname.routes.test.ts`. RED exit 1 (232 pass, 5 fail). GREEN exit 0 (237 pass, 0 fail).
+
+### F1 disposition (accepted in part)
+
+- **Done.** `decision.route.ts` has `forbidActAs` after `requirePerm("warehouse:opname:approve")` and before `validate` on approve and return. These two routes decide an approval (ADR 0007 line 48, BR7). The exact guarded-route list in `forbid-act-as.routes.test.ts` names both routes. The `test.each` cases give each route one act-as test (403 `ACT_AS_BLOCKED` for a target that holds every key), one 401 test, and one "normal token passes the guard" test. The "unauthorized call still answers 403 FORBIDDEN first" case (N4) includes both routes.
+- **Rejected for the count save (PUT `/:slug/counts`), add item (POST `/:slug/items`), corrections (POST `/:slug/corrections`), and post (POST `/:slug/post`).** These routes decide no approval. ADR 0007 accepted risk R1 says a business record written during act-as carries the target identity, and the activity log names the actor. Each of the four routes calls `logActivity` in its controller, and the log row stores the act-as email. The route list of BR7 holds approvals and signatures only. Residual risk: a correction row or a decision row names the target account, and only the activity log names the delegate (AB26). ARC accepts this under R1.
+
+### F4 disposition (rejected)
+
+- The set `heldTransferIds` holds only unsent ITEM transfers whose source key is short after an opname post. Its size follows the number of real shortages, not the size of the data.
+- A cap would hide held transfers from the my-tasks list. Plan note N5 forbids that.
+- The backend refuses a held progression with 409 whatever the list shows, so a long list adds cost but no integrity risk. **[Guessing]** that production reaches the PostgreSQL bind limit. Watch the held count on staging; the SQL form of the filter is the later fix, outside this branch.
 
 ## Checklist
 
@@ -135,4 +148,14 @@ Run from `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/item-stock-s7c2-be` in 
 | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck` | 0 | `tsc --noEmit`, no output |
 | `bun run check:security -- --base a997d53ae... --head HEAD` (after this commit, `Status: PENDING`) | 1 | `Evidence must contain exact Status: PASS` and `security-quality: FAIL (0 finding(s), 1 evidence error(s))`. The scan finds 0 code findings. The only error is the open `Status`. It turns to PASS after the dispositions, in the continuation launch and O7 |
 
-The test suites were not rerun in this launch. The reviewed tests are those of T7 to T14 (see the ledger rows of the plan on the orchestrator branch).
+Continuation launch (fix commit `1acdb70e5`), same worktree, 2026-12-04:
+
+| Command | Exit | Result |
+|---|---|---|
+| `bun run --cwd apps/api test:serial src/test/middleware/forbid-act-as.routes.test.ts src/test/warehouse/stock-opname/stock-opname.routes.test.ts` (RED, tests only) | 1 | 232 pass, 5 fail: the guarded list, approve, return, F2, F3 |
+| same command (GREEN, after the fix) | 0 | 237 pass, 0 fail |
+| `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` | 0 | conventions, arch, typecheck: 0 error |
+| `bun run --cwd apps/api test:serial src/test/warehouse src/test/item src/test/lib src/test/middleware` | 0 | 3200 pass, 0 fail |
+| `bun run check:parity` | 0 | `0 error, 0 warn` |
+
+The test suites were not rerun in the first launch. The reviewed tests are those of T7 to T14 (see the ledger rows of the plan on the orchestrator branch).
