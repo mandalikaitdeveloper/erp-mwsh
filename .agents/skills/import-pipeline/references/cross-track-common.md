@@ -19,7 +19,8 @@ Migration in the `contract` task, when one is needed:
 
 - Worker-owned: follow `orchestrator` O4 for the whole path. It applies the migration to the track
   test database and runs `bun run test:migration`.
-- Inline: create it per `backend-database` → Migration workflow (D01). Read its SQL, then apply it.
+- Inline: create it per `backend-database` → Migration workflow (D01). Read its SQL.
+  Apply it after the read.
   Apply it to the track test database before you check its status. Then run `bun run test:migration` from `apps/api`.
 
 Without a migration, drop these steps. Record the inspected model instead (flow §6.2 step 1).
