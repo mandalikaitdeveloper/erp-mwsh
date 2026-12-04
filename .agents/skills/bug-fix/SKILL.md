@@ -123,6 +123,8 @@ from the application before you edit code:
 - Keep the change inside one module where possible. Follow the layer skill for that file.
 - The failing test passes. The neighbor tests still pass.
 - Add a test for each sibling case the cause can also break, when it is cheap.
+- After each task commit, check the plan mini for `GitHub tracking: ya (issue #<n>)`. When it is there,
+  run `github-tracking` → Task committed on issue `#<n>`.
 
 ## 6. Escalate
 

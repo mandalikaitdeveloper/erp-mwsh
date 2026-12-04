@@ -26,9 +26,9 @@ grep -nE '\.(get|post|put|patch|delete)\(' apps/api/src/modules/application/<mod
 grep -n '\.route(' apps/api/src/modules/application/<module>/**/*.route.ts
 ```
 
-For inline work, run `git fetch origin main staging`. Then run
-`base=$(bun scripts/base-branch.ts --require) && mb=$(git merge-base "$base" HEAD) && bun run check:security -- --base "$mb" --head HEAD`.
-A missing PR base ref stops the chain.
+For inline work, run
+`base=$(bun scripts/base-branch.ts --fetch --require) && mb=$(git merge-base "$base" HEAD) && bun run check:security -- --base "$mb" --head HEAD`.
+`--fetch` updates the PR base ref first. A failed fetch or a missing ref stops the chain.
 Under the `orchestrator`, skip that scan in the worker; O7 runs it and checks the evidence.
 
 `check:security` sees committed changes only. Fetch `origin/main` and `origin/staging` before calculating

@@ -56,15 +56,15 @@ git ls-files --error-unmatch apps/web/src/routeTree.gen.ts
 git status --porcelain -- apps/web/src/routeTree.gen.ts
 
 # 6. Canonical greps (6a–6i) on lines added since the merge base with the PR base (`bun scripts/base-branch.ts`).
-#    Run `git fetch origin main staging` first. Without the PR base ref, the script stops with exit 2. Own tool call.
+#    The fetch step updates the PR base ref; a failed fetch stops the chain. Without the ref,
+#    verify-greps stops with exit 2. Own tool call.
 #    Add --include-ui when the diff touches src/components/ui/** (DS-S01 is gated there too).
-bun .agents/skills/frontend-verify/scripts/verify-greps.ts
+bun scripts/base-branch.ts --fetch --require >/dev/null && bun .agents/skills/frontend-verify/scripts/verify-greps.ts
 
 # 7. Security scan + evidence file (CI job SECURITY QUALITY, flow §7).
 #    The scan reads committed refs only. Commit source and evidence before running it (L158).
-#    --require stops (exit 1) when the PR base ref is missing; the && chain then skips the scan.
-git fetch origin main staging
-base=$(bun scripts/base-branch.ts --require) && mb=$(git merge-base "$base" HEAD) && \
+#    --fetch --require exits 1 on a failed fetch or a missing PR base ref; the && chain then skips the scan.
+base=$(bun scripts/base-branch.ts --fetch --require) && mb=$(git merge-base "$base" HEAD) && \
   bun run check:security -- --base "$mb" --head HEAD
 #    Then follow the scan loop of backend-code-review/references/gate-protocol.md.
 

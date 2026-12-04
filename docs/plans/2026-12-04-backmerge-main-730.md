@@ -31,8 +31,8 @@ Resolution rule per hunk (user, 2026-12-04: "Main + port staging"):
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | docs | ARC | skills, flow | the 21 conflict files, the 5 owner files, the 88 clean edits | `lessons-learned` (Merge two branches) | `python3 -I /tmp/skills-compaction/ids.py origin/staging` and `… origin/main` → lost=0, before>0; `bun .agents/skills/lessons-learned/scripts/lessons.ts merge-check` + `check`; `bun run check:workflow`; `bun test ./.agents/skills/github-tracking/scripts/gh.test.ts`; `bun scripts/check-protected-branch.ts --branch chore/backmerge-main-730 --base staging` | – |
-| T2 | docs | ARC | skills, scripts | the files of the out-of-scope findings (records r1–r3, r7); `scripts/base-branch.ts`, `.agents/skills/backend-verify/scripts/backend-verify.ts`, `.agents/skills/frontend-verify/scripts/verify-greps.ts`, `.agents/skills/github-tracking/scripts/gh.ts`, and their tests | `lessons-learned` | the T1 checks; `bun run test:scripts`; `bun test ./.agents/skills/backend-verify/scripts/ ./.agents/skills/frontend-verify/scripts/ ./.agents/skills/github-tracking/scripts/` | T1 |
+| T1 | docs | ARC | skills, flow | the 21 conflict files, the 5 owner files, the 88 clean edits | `lessons-learned` (Merge two branches) | Before the merge commit: `bun .agents/skills/lessons-learned/scripts/lessons.ts merge-check`. After it: `python3 -I /tmp/skills-compaction/ids.py origin/staging` and `python3 -I /tmp/skills-compaction/ids.py origin/main` (exit 0, lost=0, before>0); `bun .agents/skills/lessons-learned/scripts/lessons.ts check`; `bun run check:workflow`; `bun test ./.agents/skills/github-tracking/scripts/gh.test.ts`; `bun scripts/check-protected-branch.ts --branch chore/backmerge-main-730 --base staging`; `git grep -n 'merge-base origin/main' -- .agents AGENTS.md docs/ai-development-flow.md` prints no recipe for a staging-based branch | – |
+| T2 | docs | ARC | skills, scripts | the files of the out-of-scope findings (records r1–r3, r7, r8); `scripts/base-branch.ts`, `scripts/__tests__/base-branch.test.ts`, `.agents/skills/backend-verify/scripts/backend-verify.ts`, `.agents/skills/backend-verify/scripts/backend-verify.test.ts`, `.agents/skills/frontend-verify/scripts/verify-greps.ts`, `.agents/skills/frontend-verify/scripts/verify-greps.test.ts`, `.agents/skills/github-tracking/scripts/gh.ts`, `.agents/skills/github-tracking/scripts/gh.test.ts` | `lessons-learned` | both `ids.py` commands of T1 (exit 0, lost=0, before>0); `bun .agents/skills/lessons-learned/scripts/lessons.ts check`; `bun run check:workflow`; `bun run test:scripts`; `bun test ./.agents/skills/backend-verify/scripts/ ./.agents/skills/frontend-verify/scripts/ ./.agents/skills/github-tracking/scripts/`; the T1 `check-protected-branch` and `git grep` checks | T1 |
 | T3 | docs | QA | review | `docs/reviews/2026-12-04-backmerge-main-730-design-<slice>-r<n>.md` | `.agents/prompt-review.md` (DESIGN) | reviewer verdict APPROVED on the final commit; hand-off: PR into `staging` | T2 |
 
 ## Execution Context
@@ -70,9 +70,7 @@ its hand-off.
 
 ## Record
 
-Verify at e633a725a: the `verify | T2` ledger row. `ids.py` lost=0 for origin/staging and origin/main; `lessons.ts check` ok
-(44 active; the fold warning exists on staging); `check:workflow` 0 error; `test:scripts` 335 pass;
-skill script tests 53 pass; `check-protected-branch --base staging` exit 0.
+Verify: the last `verify | T2` ledger row holds the commands and the results.
 
 QA report: n/a — docs-only back-merge; the DESIGN review record replaces it.
 

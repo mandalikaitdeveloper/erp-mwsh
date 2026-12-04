@@ -2,7 +2,10 @@
 // The PR base of a branch (docs/ai-development-flow.md §2.0.1). `hotfix/*` and the `staging`
 // release PR target `main`; every other branch targets `staging`. Scripts use the printed ref
 // as the default diff base: `git merge-base "$(bun scripts/base-branch.ts)" HEAD`.
-// `--require` prints the PR base ref with no fallback; it exits 1 when that ref does not exist.
+// `--require` prints the full remote-tracking ref of the PR base (`refs/remotes/origin/<b>`), with no
+// fallback; it exits 1 when that ref does not exist. `--fetch` first fetches `main` and the PR base
+// with an explicit refspec, so a fetch config that tracks only `main` still updates the ref. A failed
+// fetch exits 1. Use both in a diff base: `base=$(bun scripts/base-branch.ts --fetch --require) && …`.
 // The team policy (docs/team.md) is read at `policyRef`: the PR base of the job branch, so a
 // session and the CI `positions` job read the same revision. The released state stays at `origin/main`.
 
@@ -25,11 +28,17 @@ export function baseRef(branch: string, hasRef: (ref: string) => boolean): strin
     return hasRef(ref) ? ref : `origin/${RELEASE_BRANCH}`;
 }
 
-/** The remote ref of the PR base, with no fallback. Throws when that ref does not exist. */
+/** The full remote-tracking ref of `name`. A short `origin/<name>` can resolve to a tag or a local branch first. */
+export const remoteRef = (name: string): string => `refs/remotes/origin/${name}`;
+
+/** The refspec that updates `remoteRef(name)` even when the fetch config tracks only `main`. */
+export const fetchRefspec = (name: string): string => `+refs/heads/${name}:${remoteRef(name)}`;
+
+/** The full remote-tracking ref of the PR base, with no fallback. Throws when that ref does not exist. */
 export function requiredBaseRef(branch: string, hasRef: (ref: string) => boolean): string {
-    const ref = `origin/${prBase(branch)}`;
+    const ref = remoteRef(prBase(branch));
     if (!hasRef(ref)) {
-        throw new Error(`${ref} does not exist. Run git fetch origin main staging first.`);
+        throw new Error(`${ref} does not exist. Run bun scripts/base-branch.ts --fetch --require.`);
     }
     return ref;
 }
@@ -81,6 +90,16 @@ if (import.meta.main) {
         // Strict mode: no fallback to origin/main; a missing PR base ref stops the caller.
         const head = git(["symbolic-ref", "--short", "-q", "HEAD"], process.cwd());
         const name = branch ?? (head.ok ? head.out : "");
+        if (process.argv.includes("--fetch")) {
+            // A failed fetch stops the caller: a stale local ref is never a diff base.
+            for (const target of new Set([RELEASE_BRANCH, prBase(name)])) {
+                const fetched = spawnSync("git", ["fetch", "-q", "origin", fetchRefspec(target)], { cwd: process.cwd(), stdio: ["ignore", "ignore", "inherit"] });
+                if (fetched.status !== 0) {
+                    console.error(`could not fetch origin/${target}`);
+                    process.exit(1);
+                }
+            }
+        }
         try {
             console.log(requiredBaseRef(name, (ref) => git(["rev-parse", "--verify", "-q", `${ref}^{commit}`], process.cwd()).ok));
         } catch (error) {

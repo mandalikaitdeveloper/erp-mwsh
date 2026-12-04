@@ -19,15 +19,15 @@ import { spawnSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { RELEASE_BRANCH, prBase } from "../../../../scripts/base-branch";
+import { RELEASE_BRANCH, fetchRefspec, prBase, remoteRef } from "../../../../scripts/base-branch";
 
 /**
- * The diff base ref of the security scan: the PR base of `branch` (flow §2.0.1). It fetches
+ * The diff base ref of the security scan: the full ref of the PR base of `branch` (flow §2.0.1). It fetches
  * origin/main and, for a staging-based branch, origin/staging. A failed fetch stops the step:
  * a staging-based branch never falls back to origin/main.
  */
 /** `git fetch` arguments that update `origin/<name>` even when the fetch config tracks only `main`. */
-export const fetchArgs = (name: string): string[] => ["fetch", "origin", `+refs/heads/${name}:refs/remotes/origin/${name}`];
+export const fetchArgs = (name: string): string[] => ["fetch", "origin", fetchRefspec(name)];
 
 export const securityBaseRef = (
     branch: string,
@@ -36,7 +36,7 @@ export const securityBaseRef = (
     for (const name of new Set([RELEASE_BRANCH, prBase(branch)])) {
         if (!fetchOk(name)) return { error: `could not fetch origin/${name}` };
     }
-    return { ref: `origin/${prBase(branch)}` };
+    return { ref: remoteRef(prBase(branch)) };
 };
 
 const here = dirname(fileURLToPath(import.meta.url));

@@ -43,7 +43,7 @@ bun .agents/skills/backend-verify/scripts/backend-verify.ts --only prisma,migrat
 | 8 | `test` | `bun run test` in `apps/api` (parallel workers, ADR 0011; needs `.env.test`, test Redis on 6380, real Postgres and Redis; an exported non-test `DATABASE_URL` is removed for this step). Run it alone: arch N1 times out when another suite runs beside it (L069) | T01–T08, T11 |
 | 9 | `parity` | `bun scripts/check-parity.ts --strict` (Prisma enums ↔ `@erp/shared/enums`, BE ↔ FE modules) | D06, H07 |
 | 10 | `web` | `bunx turbo run typecheck --filter=@erp/web` with `NODE_OPTIONS=--max-old-space-size=8192` (builds `@erp/api` first, then type-checks the web app against the new route types and schemas). Step 6 already type-checked the API, so this step omits `--filter=@erp/api`; `frontend-verify` step 0 runs both filters | H06 |
-| 11 | `security` | `git fetch origin main staging`; scan from the merge base of the PR base and `HEAD` (`scripts/base-branch.ts`, flow §2.0.1; BSEC001–BSEC005 + evidence) | S01, H02, D04, H04, J06 |
+| 11 | `security` | Fetch `main` and the PR base with an explicit refspec; a failed fetch stops the step. Scan from the merge base of `refs/remotes/origin/<PR base>` and `HEAD` (`scripts/base-branch.ts`, flow §2.0.1; BSEC001–BSEC005 + evidence) | S01, H02, D04, H04, J06 |
 | opt | `migration-test` | `bun run test:migration` in `apps/api` | D01, D13 |
 
 Steps `migrate`, `web`, and `security` may be skipped only when clearly irrelevant (no schema
@@ -65,8 +65,8 @@ Load tests are not part of this gate (T12). They run only after the user says ye
 
 ## Fixing failures
 
-Fetch `origin/main` and `origin/staging` first.
-Then run `check:security` with `--base` set to the merge base of the PR base and `HEAD` (L147).
+Run `base=$(bun scripts/base-branch.ts --fetch --require) && mb=$(git merge-base "$base" HEAD)`. A failed fetch stops it.
+Then run `check:security` with `--base "$mb"` (L147).
 
 | Fails at | Usual cause | Action |
 |---|---|---|

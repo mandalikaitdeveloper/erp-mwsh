@@ -133,11 +133,12 @@ Two long-lived branches exist. They change only through a pull request.
    2. Open the PR of that branch into `staging`.
    Without this step, the next back-merge removes the work from `staging`.
 5. `bun scripts/base-branch.ts` prints the PR base of the current branch (`origin/staging` or
-   `origin/main`). The repo scripts use it as their default base.
-   Run `git fetch origin main staging` first. Without `origin/staging`, the default mode prints
-   `origin/main`. `--require` prints the PR base ref only. It exits 1 when that ref is missing.
-   Use the strict form as the diff base: `base=$(bun scripts/base-branch.ts --require) &&
-   git merge-base "$base" HEAD`. `verify-greps.ts` exits 2 and `backend-verify.ts` exits 1 on a missing base.
+   `origin/main`). The repo scripts use it as their default base. Without `origin/staging`,
+   the default mode prints `origin/main`.
+   For a diff base, use the strict form: `base=$(bun scripts/base-branch.ts --fetch --require) &&
+   git merge-base "$base" HEAD`. `--fetch` fetches `main` and the PR base with an explicit refspec.
+   `--require` prints the full ref (`refs/remotes/origin/<base>`). A failed fetch or a missing ref
+   exits 1. `verify-greps.ts` exits 2 and `backend-verify.ts` exits 1 on a missing base.
 6. Team policy (`docs/team.md`) comes from the PR base of the job branch: `origin/staging`, or
    `origin/main` for `hotfix/*`. The released state comes from `origin/main`. A change to
    `docs/team.md` takes effect when its PR merges into the base.
@@ -156,12 +157,14 @@ An urgent change is a feature, refactor, or bugfix that must reach production be
 2. Write the line `Urgent: <reason> (user, <date>)` in the plan and in the PR body.
 3. Use the `hotfix/` prefix and start the branch from `main`. Keep the entry skill, tier, and
    gates of the change's own job type (§2.0 table).
-4. The branch holds no `staging`-only work. First run `git fetch origin main staging` and
-   `git rev-parse --verify origin/main && git rev-parse --verify origin/staging`; both must
-   exit 0. Then run `set -o pipefail` (bash and zsh), so a failed git query fails the check.
+4. The branch holds no `staging`-only work. First run `git fetch origin
+   +refs/heads/main:refs/remotes/origin/main +refs/heads/staging:refs/remotes/origin/staging`.
+   It must exit 0. Then run `git rev-parse --verify refs/remotes/origin/main && git rev-parse
+   --verify refs/remotes/origin/staging`; it must exit 0. Then run `set -o pipefail` (bash and zsh),
+   so a failed git query fails the check.
    Both checks print `0` and exit 0:
-   - same commits: `comm -12 <(git rev-list origin/main..origin/staging | sort) <(git rev-list origin/main..HEAD | sort) | wc -l`
-   - same patches (a cherry-pick): `git cherry HEAD origin/staging origin/main | awk '/^-/{n++} END{print n+0}'`
+   - same commits: `comm -12 <(git rev-list refs/remotes/origin/main..refs/remotes/origin/staging | sort) <(git rev-list refs/remotes/origin/main..HEAD | sort) | wc -l`
+   - same patches (a cherry-pick): `git cherry HEAD refs/remotes/origin/staging refs/remotes/origin/main | awk '/^-/{n++} END{print n+0}'`
 5. Work that started from `staging` moves its own commits onto `main` first. `<old base>` is the
    parent of the first commit of the change. Check that `git log --oneline <old base>..HEAD`
    lists only commits of the change. Then run `git rebase --onto origin/main <old base>`, rerun
@@ -289,9 +292,9 @@ Plan stop and the end):
    plan when the roster names `Doc reviewer: none` (inline only, §7). In one message, the
    user approves the design and the plan as one set, chooses the execution mode, and fills any
    `PENDING` roster field. The roster itself is asked earlier, in `start-feature` step 4.
-   **Plan stop** (Fast, Bug), after the board of the plan mini. In one message, the user
-   approves the plan mini (`ya` | `revisi <apa>`) and chooses one executor per track: `Main executor`
-   for one track, `be executor` and `fe executor` for two (Executor rule). The plan mini
+   **Plan stop** (Fast, Bug), after the board of the plan mini. One message holds both answers.
+   The user approves the plan mini (`ya` | `revisi <apa>`). The user also chooses one executor per
+   track: `Main executor` for one track, `be executor` and `fe executor` for two (Executor rule). The plan mini
    runs in mode 1. A `hotfix` has this stop too: keep the message short. No doc review comes
    before this stop; the reviewer of a Fast or Bug job reviews the final commit (§7).
 3. **End** (every tier): the finish report and the merge (`branch-finish`, `POLICY.md`). When a
@@ -332,8 +335,9 @@ and an `fe` track (§2.0). Each track gets its own question at the Plan stop.
   session makes the transport `cli` (`orchestrator`). A plan mini stays `inline`: hand it to the
   executor's session (`feature-plan/templates/plan-mini.md`).
 - **Mandatory gate:** a `PENDING` track executor blocks the tasks of its track (`feature-execute` §1).
-  A single-holder job asks the whole roster at the start. In team mode, fields of a later phase
-  stay `PENDING` until their holder asks them (`docs/team.md` → Roster per position). A session whose `agent:model` is not the executor of the track it
+  On Standard and Full, a single-holder job asks the whole roster at the start. In team mode on
+  Standard and Full, a field of a later phase stays `PENDING` until its holder answers it
+  (`docs/team.md` → Roster per position). A plan mini asks every track executor at the Plan stop. A session whose `agent:model` is not the executor of the track it
   builds stops and asks.
 
 **Position boundary** (team mode only; `docs/team.md` → Position boundary). A position stops
@@ -341,8 +345,9 @@ when its own work is done: self-review row, commit, and PR or hand-off. It never
 the work of another position. A session acts only for the positions of its git email
 (`bun run team:whoami` reads them at the PR base of the branch; `docs/team.md` → Position guard). The
 plan's `Positions:` line must also give them to its holder. It refuses other positions' work even when the user insists. A task whose `Owner` position the session does not hold is out of
-scope: stop and report the hand-off (next position and its holder). A holder of several
-positions gets the boundary question at the end of each phase on Standard and Full. The question,
+scope: stop and report the hand-off (next position and its holder). On Standard and Full, the
+boundary question comes at the end of a phase only when this session's holder also holds the
+next position (`docs/team.md` → Boundary question). The question,
 the holder choice, and the parallel `be` and `fe` option are in `docs/team.md` → Position boundary.
 
 Between the stops, the gates do not wait for the user. A security finding gets its disposition
@@ -378,8 +383,8 @@ The mode question: `Execution mode? 1 = Full execution, 2 = Step-by-step.`
 | Case | Rule |
 |---|---|
 | Two features at the same time | One branch and one worktree per feature (`start-feature`). Never two agents in one checkout on different branches |
-| One feature, both tracks (Standard, Full) | Backend ‖ frontend after the contract lock (§6.2). Each track runs in its own worktree and branch (`<branch>-be`, `<branch>-fe`, from the plan's branch). The orchestrator merges them back. In team mode the `BE` and `FE` holders own the two tracks. On Full they review each other's track PR (`docs/team.md` → Hand-offs) |
-| Two-track plan mini (Fast, Bug) | No contract lock. The tracks start after the Plan stop (`docs/team.md` → Position boundary). Transport stays `inline` (§5). Parallel tracks use one worktree each |
+| One feature, both tracks (Full) | Backend ‖ frontend after the contract lock (§6.2). Each track runs in its own worktree and branch (`<branch>-be`, `<branch>-fe`), from the contract SHA. In solo mode the orchestrator merges the tracks back after both tracks pass their gates (O7). In team mode the `BE` and `FE` holders own the two tracks and review each other's track PR. `ARC` merges each track PR into `<branch>` (`docs/team.md` → Hand-offs) |
+| Two-track plan mini (Fast, Bug) | No contract lock. The tracks start after the Plan stop (`docs/team.md` → Position boundary). Transport stays `inline` (§5). Parallel tracks use one worktree each, on `<branch>-be` and `<branch>-fe` from the approved plan commit (`docs/team.md` → Worktrees) |
 | Two backend modules in one feature | Parallel only when they share no file from §6.3 |
 | Review | A reviewer runs read-only and can run beside any writer |
 

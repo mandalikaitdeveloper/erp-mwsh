@@ -40,15 +40,16 @@ the refusal of `docs/team.md` → Position guard, even when the user insists.
       `bun scripts/check-protected-branch.ts --branch "$(git branch --show-current)" --base <pr-base>`
       exits 0. `<pr-base>` is `staging`, or `main` for `hotfix/*` (`bun scripts/base-branch.ts`).
 - [ ] `hotfix/*` only: the branch holds no `staging`-only work. Run flow §2.0.2 item 4 in full.
-      Run the fetch first. Then run the ref check; it must exit 0.
+      Run the fetch first. The fetch must exit 0.
+      Then run the ref check. It must exit 0.
       Then run both checks (same commits, same patches); each must print `0`.
       An urgent change has its `Urgent:` line in the plan and the PR (flow §2.0.2).
-- [ ] Team mode: `base=$(bun scripts/base-branch.ts --require) && mb=$(git merge-base "$base" HEAD) && bun run check:positions -- --base "$mb" --head HEAD`
+- [ ] Team mode: `base=$(bun scripts/base-branch.ts --fetch --require) && mb=$(git merge-base "$base" HEAD) && bun run check:positions -- --base "$mb" --head HEAD`
       exits 0. It is advisory, by commit email. The CI `positions` job decides with the PR author
       and the pusher of the head SHA (`docs/team.md` → Position guard). Solo mode passes; CI still guards
       `docs/team.md`.
 - [ ] Every commit subject is Conventional Commits:
-      `base=$(bun scripts/base-branch.ts --require) && bun scripts/check-commit-msg.ts --range "$base"..HEAD` exits 0. The repo has no
+      `base=$(bun scripts/base-branch.ts --fetch --require) && bun scripts/check-commit-msg.ts --range "$base"..HEAD` exits 0. The repo has no
       Git hooks (flow §8.2), so this step is the check. The script skips subjects that start
       with `Merge` or `Revert` (`checkSubject` in `scripts/check-commit-msg.ts`), so a
       track merge keeps git's default message (`orchestrator` O7).
@@ -78,11 +79,12 @@ twice on one commit:
 
 Then run the three repo checks below on the final commit; CI also runs the first two:
 
-1. Run `git fetch origin main staging`. Then scan when the branch changes production source under
+1. Scan when the branch changes production source under
    `apps/api/src/` or `apps/web/src/`. Test files and `/test/` folders do not count. The scan
    starts at the merge base of the PR base and `HEAD`. The command is
-   `base=$(bun scripts/base-branch.ts --require) && mb=$(git merge-base "$base" HEAD) && bun run check:security -- --base "$mb" --head HEAD`.
-   `--require` exits 1 when the PR base ref is missing, so the scan does not run on a wrong base.
+   `base=$(bun scripts/base-branch.ts --fetch --require) && mb=$(git merge-base "$base" HEAD) && bun run check:security -- --base "$mb" --head HEAD`.
+   `--fetch` updates the PR base ref first. A failed fetch or a missing ref exits 1, so the scan
+   does not run on a wrong or stale base.
    It scans the BSEC and FSEC patterns. It also needs a security evidence file in that diff,
    in the format of `feature-execute` §4 step 1. `--base <sha>` and `--head <sha>` change the range.
 2. `bun scripts/check-parity.ts --strict` — Prisma enums must equal the `@erp/shared` enums.
@@ -238,8 +240,9 @@ Branch cleanup setelah merge? 1 = hapus otomatis (default repo), 2 = simpan bran
 After the user reports the merge: `pr view --number <n>` for the merge SHA; on `2`, restore the
 branch at the head SHA. If the repo's auto-delete is off (`POLICY.md`), ask `hapus branch?`
 instead. Run `git push origin --delete <branch>` only on `ya`; that answer is the go-ahead
-that the Never list requires. When tracking is on, close the track issues still open and the
-milestone when every issue is closed (`github-tracking` → PR merged).
+that the Never list requires. When tracking is on, close the related issues that are still open.
+Close the milestone only when the plan records one and all its issues are closed
+(`github-tracking` → PR merged). A Fast or Bug job records an issue only, so it closes no milestone.
 
 Team mode (`docs/team.md`): a track PR targets `<branch>`, not `staging`, and the peer developer
 reviews it (`BE` ↔ `FE`). After its track PR, a `BE` or `FE` session stops and hands off to `QA`

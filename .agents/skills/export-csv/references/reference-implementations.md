@@ -8,7 +8,7 @@ Checked 2026-10-19. Twelve datasets have the typed report endpoints
 | Part | Copy from | Why |
 |---|---|---|
 | Shared report contract | `packages/shared/src/report/report.schema.ts` + `packages/shared/src/suppliers/supplier.schema.ts` (`SUPPLIER_REPORT_COLUMN_KEYS`, `RequestSupplierReportSchema`, `ResponseSupplierReportSchema`) | Generic union + strict per-dataset query; no paging fields |
-| BE service, controller, route | `apps/api/src/modules/application/suppliers/` (`reportRows`, `reportCsv`, `reportCsvHandler`, `/report/csv`) | Smallest complete case: read-only `RepeatableRead`, cap, membership 409, escaping, BOM, CRLF, activity log, `bodyLimit`. Do not copy its `Promise.all` id chunks; use set-based statements (L392) |
+| BE service, controller, route | `apps/api/src/modules/application/suppliers/` (`reportRows`, `reportCsv`, `reportCsvHandler`, `/report/csv`) | Smallest complete case: read-only `RepeatableRead`, cap, membership 409, escaping, BOM, CRLF, activity log, `bodyLimit`. Its `Promise.all` id chunks are an older pattern. A new report uses set-based statements (L392) |
 | BE with a dedicated export key | `apps/api/src/modules/application/inventory/issuance/fg/` | `inventory:fg-issuance:export` on CSV, read key on print |
 | BE with a reversible escape | `apps/api/src/modules/application/forecast/recipe/recipe-export.service.ts` | `encodeRecipeCsvText` keeps a formula-like cell importable |
 | FE service, builder, hook, buttons | `apps/web/src/features/suppliers/` (`supplier.service.ts`, `use.supplier.ts`, `components/index.tsx`) | `apiFetchBlob` + shared parse, `useActionTableReport`, `useTableReportSelection`, `GenericReportActions` |

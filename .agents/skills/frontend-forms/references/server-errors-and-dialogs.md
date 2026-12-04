@@ -25,13 +25,15 @@ export function handleApiFormError<T extends FieldValues>(
 - Each issue: the path (`"lines.0.qty"` or `["lines", 0, "qty"]`) becomes a dotted field name.
   `mapPath` renames it. A `null` from `mapPath` does not skip the issue: the helper falls back to
   the issue path. The field gets `setError(path, { type: "server", message })`.
-- A path goes to `setError` when every dotted segment is non-empty. This also holds when the form
-  shows no field for it. The user then sees no message.
-- An empty path, or a path with an empty segment (`"items..qty"`), goes to `onUnmappedIssue`.
-  Without that option, the helper drops the issue.
+- Without `mapPath`, or when it returns `null`, the helper uses the issue path. That path goes to
+  `setError` when every dotted segment is non-empty. This also holds when the form shows no field
+  for it. The user then sees no message.
+- An issue goes to `onUnmappedIssue` only when `mapPath` and the issue path give no field name.
+  Examples: an empty path, or a path with an empty segment (`"items..qty"`). Without that option,
+  the helper drops the issue.
 - A detail can name a field that the form does not show. `mapPath` cannot send it to the form
   message: a non-null result goes to `setError`, and `null` falls back to the issue path. Read the
-  details before the call and send that message to `setServerError` (example below).
+  details before the call (example below). Send that message to the form message.
 - It returns `true` when it handled at least one issue.
 
 Use the return value for the rest. For an S11 write, classify the result first with
@@ -43,31 +45,42 @@ The FF06 fallback:
 
 ```ts
 } catch (err) {                                    // setErrorToast = useSetAtom(errorAtom)
-    // A detail for a field that the form does not show goes to the form message.
-    const hidden = hiddenFieldMessage(err, ["supplier_id"]);   // local helper: narrows err.body.details (FT03)
-    if (hidden) setServerError(hidden);
+    // Collect every form-level message, then show them together (FF06).
+    const formMessages: string[] = [];
+    const hidden = hiddenFieldMessage(err, ["supplier_id"]);   // a detail for a field the form does not show
+    if (hidden) formMessages.push(hidden);
     const handled = handleApiFormError(err, form.setError, {
-        onUnmappedIssue: (message) => setServerError(message),        // form message (FF06)
+        onUnmappedIssue: (message) => formMessages.push(message),
     });
-    if (!handled && err instanceof Error) setErrorToast({ message: err.message });  // errorAtom toast (FF06)
+    if (formMessages.length > 0) setServerError(formMessages.join(" "));
+    if (!handled && !hidden && err instanceof Error) setErrorToast({ message: err.message });  // errorAtom toast (FF06)
 }
 ```
 
-The helper narrows the body with type guards (FT03):
+The helper uses the same checks as `handleApiFormError`: status 400 or 422, an array `details`,
+and a typed path (FT03). It joins the path only after that check:
 
 ```ts
 const hiddenFieldMessage = (err: unknown, hiddenFields: readonly string[]): string | null => {
-    if (!(err instanceof ApiClientError) || typeof err.body !== "object" || err.body === null) return null;
-    const details: unknown = "details" in err.body ? err.body.details : undefined;
+    if (!(err instanceof ApiClientError) || (err.status !== 400 && err.status !== 422)) return null;
+    if (typeof err.body !== "object" || err.body === null || !("details" in err.body)) return null;
+    const details: unknown = err.body.details;
     if (!Array.isArray(details)) return null;
     for (const issue of details) {
         if (typeof issue !== "object" || issue === null || !("path" in issue) || !("message" in issue)) continue;
-        const path = Array.isArray(issue.path) ? issue.path.join(".") : String(issue.path);
-        if (hiddenFields.includes(path) && typeof issue.message === "string") return issue.message;
+        const { path, message } = issue;
+        if (typeof message !== "string") continue;
+        const isTypedPath = typeof path === "string"
+            || (Array.isArray(path) && path.every((segment: unknown) => typeof segment === "string" || typeof segment === "number"));
+        if (!isTypedPath) continue;
+        if (hiddenFields.includes(Array.isArray(path) ? path.join(".") : path)) return message;
     }
     return null;
 };
 ```
+
+A hidden-field issue also reaches `setError` inside the helper, with no visible field. The form
+message above shows it.
 
 | Case | Where it shows |
 |---|---|
@@ -137,8 +150,9 @@ const blocker = useBlocker({
 - A side panel with changed data asks "Buang perubahan?" with `[Batal] [Buang]` (DS-O05).
   It asks on a close ("Batal", Esc, outside click) and on in-app navigation.
 - Send `onOpenChange(false)` of the `Sheet` and the "Batal" button to one close handler.
-- In that handler, apply DS-M07 first: while a save outcome is uncertain, ask the close question of DS-M07.
+- Ignore a close request while the save runs. Disable "Batal" during that time.
+- After the save ends, apply DS-M07 first: when the outcome is uncertain, ask the DS-M07 close question.
 - Otherwise call `guard.requestClose()`. It closes a clean panel at once and asks "Buang perubahan?" for a changed one.
-  Example: `closePanel` in `features/item/issuance/catat/catat-panel.tsx`.
+  Example: `closePanel` and the `busy` checks in `features/item/issuance/catat/catat-panel.tsx`.
 - Use `usePanelGuard` (`@/hooks/use-panel-guard.ts`). It covers the close, in-app navigation, and a tab close.
   Example of the two questions: `ItemPanelGuardDialogs` (`features/item/components/item-panel-guard-dialogs.tsx`).

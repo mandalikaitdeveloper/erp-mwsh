@@ -4,9 +4,9 @@
 //
 //   bun .agents/skills/frontend-verify/scripts/verify-greps.ts [--base <ref>] [--all] [--include-ui]
 //
-// Default scope: lines added since the merge base of <ref> (default: the PR base of the branch,
-// origin/staging, or origin/main for hotfix/*, by docs/ai-development-flow.md §2.0.1; no fallback:
-// a missing ref stops the run with exit 2) and HEAD, plus uncommitted and untracked files. apps/web has legacy deviations
+// Default scope: lines added since the merge base of <ref> and HEAD, plus uncommitted and untracked files.
+// The default <ref> is the full ref of the PR base: refs/remotes/origin/staging, or …/main for hotfix/*
+// (docs/ai-development-flow.md §2.0.1). A missing ref stops the run with exit 2; there is no fallback. apps/web has legacy deviations
 // (docs/DESIGN.md -> Known Deviations, ensureQueryData in existing routes). The gate blocks new
 // ones only. Fix an old one when you touch its line.
 //
@@ -20,7 +20,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { prBase } from "../../../../scripts/base-branch";
+import { prBase, remoteRef } from "../../../../scripts/base-branch";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -167,11 +167,11 @@ const git = (args: string[]): string | null => {
     return r.status === 0 ? r.stdout : null;
 };
 
-// The PR base ref of the checked-out branch (flow §2.0.1). No fallback to another branch:
-// a staging-based branch never diffs against origin/main.
+// The full remote-tracking ref of the PR base of the checked-out branch (flow §2.0.1). No fallback:
+// a staging-based branch never diffs against origin/main. A short name could resolve to a local branch.
 const prBaseRef = (): string => {
     const head = git(["symbolic-ref", "--short", "-q", "HEAD"]);
-    return `origin/${prBase(head ? head.trim() : "")}`;
+    return remoteRef(prBase(head ? head.trim() : ""));
 };
 
 const mergeBase = (): string => {
@@ -179,7 +179,7 @@ const mergeBase = (): string => {
     const mb = git(["merge-base", ref, "HEAD"]);
     if (mb) return mb.trim();
     console.error(
-        `verify-greps: cannot find a merge base with ${ref}. Run git fetch origin main staging, or pass --base <ref> or --all`,
+        `verify-greps: cannot find a merge base with ${ref}. Run bun scripts/base-branch.ts --fetch --require, or pass --base <ref> or --all`,
     );
     process.exit(2);
 };

@@ -32,8 +32,8 @@ Review the changed files plus the services, hooks, routes, and auth files they u
 first:
 
 ```bash
-git fetch origin main staging
-base=$(bun scripts/base-branch.ts --require) && git diff --name-only "$base"...HEAD -- apps/web/src   # stops when the PR base ref is missing
+# --fetch updates the PR base ref first; a failed fetch or a missing ref stops the chain.
+base=$(bun scripts/base-branch.ts --fetch --require) && git diff --name-only "$base"...HEAD -- apps/web/src
 grep -rnE 'apiFetch|apiFetchBlob|requirePermission|<Can|localStorage|sessionStorage|navigate\(|window\.location|dangerouslySetInnerHTML|import\.meta\.env' \
   apps/web/src/features/<module> apps/web/src/app/\(application\)/<module>
 ```
