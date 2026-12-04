@@ -81,6 +81,7 @@ its hand-off.
 | review-DESIGN | r15 | codex:gpt-6.2-sol high | c2b54ffe5 → 7cda4e506 | one slice y1 on the delta 6e9247f25..c2b54ffe5 | REVISE c2b54ffe5: 0 high, 1 medium open | `docs/reviews/2026-12-04-backmerge-main-730-design-y1-r15.md` |
 | review-DESIGN | r16 | codex:gpt-6.2-sol high | cc2e64cac → d9351ef87 | one slice z1 on the delta c2b54ffe5..cc2e64cac | REVISE cc2e64cac: 0 high, 1 medium open | `docs/reviews/2026-12-04-backmerge-main-730-design-z1-r16.md` |
 | review-DESIGN | r17 | codex:gpt-6.2-sol high | 1110c9050 → db51713e6 | one slice a1 on the delta cc2e64cac..1110c9050 | APPROVED 1110c9050: 0 high, 0 medium open; 2 low fixed | `docs/reviews/2026-12-04-backmerge-main-730-design-a1-r17.md` |
+| review-DESIGN | r18 | codex:gpt-6.2-sol high | e89d1e79a | one slice b1 on the delta 1110c9050..e89d1e79a | APPROVED e89d1e79a: 0 high, 0 medium open | `docs/reviews/2026-12-04-backmerge-main-730-design-b1-r18.md` |
 
 ## Record
 
