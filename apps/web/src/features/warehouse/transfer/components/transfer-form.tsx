@@ -154,11 +154,11 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
       const mapped = handleApiFormError(error, form.setError, { onUnmappedIssue: (message) => form.setError("root.server", { message }) });
       if (!mapped) form.setError("root.server", { message: error instanceof ApiClientError ? error.message : "Gagal menyimpan. Coba lagi." });
   };
-  const finishSave = async (savedTransfer: ResponseStockTransferDTO, data: TransferFormValues, request: "draft" | "submit", fingerprint: string) => {
+  const finishSave = async (savedTransfer: ResponseStockTransferDTO, data: TransferFormValues, request: "draft" | "submit", fingerprint: string, wrote = true) => {
     if (createdTransfer?.fingerprint !== fingerprint) setCreatedTransfer({ transfer: savedTransfer, fingerprint });
     form.reset(data);
     setLatestVersion(savedTransfer.version);
-    setNotification({ title: "Transfer Stok", message: "Perubahan transfer disimpan" });
+    if (request === "draft" && wrote) setNotification({ title: "Transfer Stok", message: "Perubahan transfer disimpan" });
     if (request === "submit") {
       if (transfer) await submit.mutateAsync({ expected_version: savedTransfer.version });
       else await submitCreated.mutateAsync({ slug: savedTransfer.slug, expected_version: savedTransfer.version });
@@ -172,7 +172,7 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
     pendingSave.current = { data, request, fingerprint };
     try {
       if (createdTransfer?.fingerprint === fingerprint) {
-        await finishSave(createdTransfer.transfer, data, request, fingerprint);
+        await finishSave(createdTransfer.transfer, data, request, fingerprint, false);
         return;
       }
       const result = transfer || createdTransfer

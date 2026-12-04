@@ -452,6 +452,20 @@ describe("TransferForm", () => {
     await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ source_warehouse_slug: "wh-a", destination_warehouse_slug: "wh-b", items: [{ item_id: "00000000-0000-4000-8000-000000000001", stock_condition: "GOOD", qty: 6 }] })));
   });
 
+  it("shows exactly one toast when saving and submitting", async () => {
+    mocks.create.mockResolvedValueOnce({ slug: "trf-a", version: 1 });
+    const { store } = renderForm(true);
+    const messages: string[] = [];
+    const unsubscribe = store.sub(notificationAtom, () => messages.push(store.get(notificationAtom).message));
+    mocks.submitCreated.mockImplementationOnce(async () => { store.set(notificationAtom, { title: "Transfer Stok", message: "Transfer diajukan" }); });
+    await fillValidTransfer();
+    fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Simpan dan Ajukan" }));
+    await waitFor(() => expect(mocks.submitCreated).toHaveBeenCalledTimes(1));
+    expect(messages).toEqual(["Transfer diajukan"]);
+    unsubscribe();
+  });
+
   it("announces a confirmed save", async () => {
     mocks.create.mockResolvedValue({ slug: "trf-a", version: 1 });
     const { store } = renderForm(true);
