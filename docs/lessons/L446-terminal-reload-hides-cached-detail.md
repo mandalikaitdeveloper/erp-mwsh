@@ -26,3 +26,5 @@ Review `docs/reviews/2026-12-04-qc-sampling-standard-plan-r2.md` findings F1 and
 2026-12-04, PLAN review r3: finding F1. A query key without the session scope can render the detail of the old session before the new read answers. Put the scope of `authScope` into the key, as the Tracking keys do. Test the change with the new read held open.
 
 2026-12-04, PLAN review r4: finding F1. The scope in the key is not enough. A scope that comes back finds its old entry, and a late read can still answer. Remove the entries of other scopes on each change, and guard each read with its scope.
+
+2026-12-04, PLAN review r5: finding F1. Bind the guard to one read, not to a scope value. A scope that comes back makes a value check true again for the old read.

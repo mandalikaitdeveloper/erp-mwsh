@@ -28,3 +28,5 @@ Review `docs/reviews/2026-12-04-qc-sampling-standard-plan-r1.md` finding F8. The
 2026-12-04, PLAN review r3: finding F4. Give the small input the same branches as the large one, or an equal count can fail on a correct build. Say what "one read" is in statements per table.
 
 2026-12-04, PLAN review r4: finding F6. Give both inputs the same kinds of rows, corrections included. Assert those kinds in each answer before the count comparison.
+
+2026-12-04, PLAN review r5: finding F2. State how many rows of each kind the large input has. Assert those counts in the answer before the comparison.

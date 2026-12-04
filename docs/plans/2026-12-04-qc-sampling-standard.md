@@ -275,12 +275,13 @@ Only decisions a skill template cannot show.
   - the saved-refresh mark: `onRefreshResult(false)` after a confirmed decision.
   A failed reload has two kinds, as
   `apps/web/src/features/purchase/tracking/components/tracking-detail.tsx:209-232` has them.
-  - Terminal: a 401, a 403, or a 404. The page hides the detail, the entry, the dialog, and every
+  - Terminal: a 403 or a 404 while the session scope stays. The page hides the detail, the entry, the dialog, and every
     payload value, whatever the cache or the recovery holds. It clears the two marks. An attempt
     stays in the slot, and the page shows only the notice "Status penyimpanan belum pasti" with
-    "Periksa Akses". The helper is `features/qc/incoming/incoming-errors.ts`. This state needs
-    an unchanged session scope. A 401 that ends its session changes the scope, and then the
-    scope rule below applies.
+    "Periksa Akses". The helper is `features/qc/incoming/incoming-errors.ts`. A reload answered
+    401 is not this state: the API client ends the session (`apps/web/src/lib/api.ts:281-319`),
+    so the scope changes and the scope rule below applies. The same holds for a 403 of an
+    inactive account.
   - Temporary: every other failure. Only while a recovery part holds for the current identity,
     the page keeps the last loaded detail, with the load error and "Coba lagi" above it. The
     dialog stays mounted. Without a recovery part the page shows `QCError`, as today.
@@ -329,6 +330,9 @@ Only decisions a skill template cannot show.
   ledger is plan metadata: each position writes its rows in its phase (flow §7), outside the
   `May write` of code. `scripts/team-queue.ts:110` reads all text under `## Ledger`.
   `Execution Context` is plan metadata too. Only the `ARC` holder's session writes it (T34, T8).
+  A review fix to the text of `README.md` or `ui.md` is `SA` work (`docs/team.md` → Path
+  ownership): it goes into its own `SA` follow-up commit, with a ledger row and a hand-off back
+  to `ARC`. `ARC` writes only the status cells of those two files, in the records step.
 - N15 (T20, T21, T22): slot owners of the four standard writes (FS12, L440). Create:
   `SamplingStandardListPage`. Save, publish, and delete: `SamplingStandardPage`. Each page stays
   mounted when its data changes: the draft probe finds a draft, the version loads as published,
@@ -337,15 +341,19 @@ Only decisions a skill template cannot show.
   "Kirim Ulang" shows only while the outcome layer allows a resend (`canResend`,
   `apps/web/src/hooks/use-command-outcome.ts:341`). "Periksa Data" reads again and never ends
   the attempt. The answer of the API to that key ends it: the replay, or a listed code. A
-  resend can lose access in two ways:
-  - A resend answered 403 keeps the session scope. The outcome layer blocks the attempt
-    (`:250-252`). The `Alert` shows "Periksa Akses" in place of "Kirim Ulang". The outcome stays
-    uncertain, and the key and the payload stay. "Periksa Akses" reads the page data again and
-    sends no write.
-  - A resend answered 401 ends the session of its request: the act-as session at
-    `apps/web/src/lib/api.ts:281-288`, or the account session at `:317-319`. So the session
-    scope changes, and the outcome layer drops the key and the payload (`:150-157`). The `Alert`
-    stays without "Kirim Ulang". The same holds for each other change of the session scope.
+  resend can be refused for access. The effect on the session decides, not the status code:
+  - The session scope stays, for example after a 403 of a permission check. The outcome layer
+    blocks the attempt (`:250-252`). The `Alert` shows "Periksa Akses" in place of "Kirim
+    Ulang". The outcome stays uncertain, and the key and the payload stay. "Periksa Akses"
+    reads the page data again and sends no write.
+  - The session scope changes. The API client ends the session in three cases: a 401 on an
+    act-as token (`apps/web/src/lib/api.ts:281-288`), a 401 that stays after the refresh
+    (`:291-319`), and a 403 `Account is not active` (`:105-111`,
+    `apps/web/src/features/auth/auth.bridge.ts:47-54`). The outcome layer then drops the key and
+    the payload (`:150-157`). The `Alert` stays without "Kirim Ulang". The same holds for each
+    other change of the session scope.
+  - A 401 that the refresh repairs is no refusal: the client sends the same request again with
+    its key (`apps/web/src/lib/api.ts:291-313`), and the page gets that answer.
 
   An uncertain "Simpan" keeps edit
   mode with its typed values, also when a load returns the version as published. A confirmed
@@ -376,7 +384,11 @@ Only decisions a skill template cannot show.
     during the request. Each refusal is an `ApiClientError` 401, which Query does not retry
     (`apps/web/src/lib/query.ts:8-13`). `incomingService.detail` passes the same check to
     `apiFetch` as `isCurrent` (`apps/web/src/lib/api.ts:145-150`). So a late 401 of the old
-    session cannot refresh or end the new one.
+    session cannot refresh or end the new one. The guard belongs to one read, not to a scope
+    value: it is false for good once the cleanup cancelled that read. So it stays false when
+    the same scope comes back (grants A, then B, then A), and the late 401 of that read starts
+    no refresh, sends no replay, and ends no session (`apps/web/src/lib/api.ts:262`,
+    `:281-319`).
 
   A new scope has no cache entry, so the page shows its loading state until its own read
   answers. Callers, search of 2026-12-04
@@ -543,7 +555,10 @@ case asserts the SQLSTATE and the constraint or guard name.
   that lot. One: the decision has no plan row; the
   test asserts one decision and no plan row, and `cleanupTracking()` passes. Two: the fixture
   adds a plan row; `cleanupTracking()` fails on the plan foreign key and removes nothing, then
-  `cleanupQcRows()` and `cleanupTracking()` pass. Also: at its start, after the preload reset,
+  `cleanupQcRows()` and `cleanupTracking()` pass. `cleanupQcRows()` removes the Incoming, so
+  `cleanupTracking()` no longer finds the QC warehouse of the fixture. The case then calls
+  `cleanupQcCoverageWarehouses()` (`apps/api/src/test/qc/qc.fixture.ts:183`) and asserts that
+  no warehouse of the fixture stays. Also: at its start, after the preload reset,
   the file finds no row in `qc_sampling_standards`.
 - T9.17 Migration (`qc-sampling-standard.migration.test.ts`), on the schema before the
   migration. The test builds a scratch schema with a copy of `qc_decisions` and its parent keys,
@@ -782,12 +797,14 @@ before and after.
   not corrected. A decision recorded without a plan has no plan field.
 - T14.9 The list answer has no `sampling_plan` and no `plan_key`.
 - T14.10 The detail answer parses with `ResponseQCIncomingSchema`.
-- T14.11 No N+1 (N11). Both inputs take the same branches. Each input has an item with an
-  empty `uom_snapshot`, a `PCS` lot with HOLD quantity left, a decided lot with a stored plan,
-  and one decision correction of the same kind. Small input: one item, two lots, and a version
-  with one range. Large input: five items of five RMs, ten lots, a version with 15 ranges, and
-  three decided lots. Before the comparison the test asserts, for each input, that the answer
-  holds one computed plan (row 6 of `api.md`) and one stored plan in a decision history. The
+- T14.11 No N+1 (N11). Both inputs take the same branches, and the large input repeats each
+  of them. Small input: one item with an empty `uom_snapshot`; one `PCS` lot with HOLD quantity
+  left; one decided lot with a stored plan; one decision correction; a version with one range.
+  Large input: five items of five RMs, each with an empty `uom_snapshot`; ten lots; five `PCS`
+  lots with HOLD quantity left, one of each RM; three decided lots with stored plans; one
+  decision correction of the same kind; a version with 15 ranges. Before the comparison the
+  test asserts the counts in each answer. Small: one computed plan (row 6 of `api.md`) and one
+  stored plan in a decision history. Large: five computed plans and three stored plans. The
   statement count is equal, the answer build included. Each trace shows exactly one statement
   on each of `qc_sampling_standards`, `qc_sampling_ranges`, and `qc_sampling_cells`: the one
   read of `flow.md`. Each trace shows exactly one statement on `qc_decision_sampling_plans`, in
@@ -920,6 +937,11 @@ before and after.
   is not the current scope sends no request and rejects with an `ApiClientError` 401. An answer
   that arrives after a scope change rejects in the same way, and no cache entry holds its data.
   `incomingService.detail` passes its guard to `apiFetch` as `isCurrent` (exact call list).
+  One more variant (`incoming-scope.test.ts`), with the real `apiFetch`, a stubbed `fetch`, and
+  the auth bridge, once for an account session and once for an act-as session. A `GET` of
+  scope A is held. The grants go from A to B and back to A. Then the held `GET` answers 401.
+  The guard of that read is still false. The read rejects. No refresh request and no replay go
+  out, and the active session stays, the act-as session included.
 
 ### T21 — version page, display mode
 
@@ -1163,20 +1185,21 @@ Page tests (`incoming-detail-decision.test.tsx`, N10):
   shows. The whole case sends exactly one decision request.
 - T24.20 Permission (FQ04): the entry hides without `qc:incoming:decide`, and without the read
   key of the PO category; it shows with both.
-- T24.21 Terminal reload on a page that holds an uncertain attempt, one case each for 401, 403,
-  and 404 (N10, FS01). The detail, the lots, the plan lines, the entry, and the open dialog
+- T24.21 Terminal reload on a page that holds an uncertain attempt, one case each for a 403
+  and a 404, with the session scope unchanged (N10, FS01). The detail, the lots, the plan lines, the entry, and the open dialog
   leave the screen. No value of the payload is in the document. The page shows the notice with
   "Periksa Akses" and no "Kirim Ulang". No decision request goes out. The same holds for the
   plan-changed mark and the saved-refresh mark: a 403 reload removes the dialog, the `Alert`,
-  and the detail. In each case the session scope stays. A 401 that ends its session is a
-  scope change (T24.22).
+  and the detail. A reload answered 401 ends its session; that is the fifth variant of
+  T24.22.
 - T24.22 Scope change on a page that holds an uncertain attempt (N10, N16), one case each on
   the same slug: another account; an act-as start; a changed grant list; a grant list that
-  changes and then returns to its first value. The read of the new scope is held open. From
-  the change until that read answers, after each render, the document holds no lot, no plan
-  line, no dialog, and no payload value of the old scope. The slot is empty, and no decision
-  request goes out. Then the held read answers: a 200 shows the new detail; a 403 shows the
-  access state.
+  changes and then returns to its first value; a reload answered 401 in an act-as session,
+  which ends that session (`apps/web/src/lib/api.ts:281-288`). The read of the new scope is
+  held open. From the change until that read answers, after each render, the document holds no
+  lot, no plan line, no dialog, and no payload value of the old scope. The slot is empty, and
+  no decision request goes out. Then the held read answers: a 200 shows the new detail; a 403
+  shows the access state.
 
 ### T27 and T28 — records
 
@@ -1347,7 +1370,8 @@ one table per track. A track branch adds rows only to its own table.
 | review-PLAN | r1 | codex:gpt-6.2-sol (high) | `9cfa1b2e2` | Orca worker `ctx_bd5ef4867980`, detached review worktree | REVISE; 2 high, 18 medium, 2 low open | `docs/reviews/2026-12-04-qc-sampling-standard-plan-r1.md`; 22 accepted, fixed in `86c933edb`; lessons L438–L445, and L397, L400, L431 extended |
 | review-PLAN | r2 | codex:gpt-6.2-sol (high) | `86c933edb` | Orca worker `ctx_97cd6b88b2e0`, detached review worktree | REVISE; 3 high, 20 medium, 2 low open | `docs/reviews/2026-12-04-qc-sampling-standard-plan-r2.md`; 25 accepted, fixed in `eb0da94b3`; new task T38; lessons L446–L451; L400, L430, L438–L441, L443, L445 extended |
 | review-PLAN | r3 | codex:gpt-6.2-sol (high) | `eb0da94b3` | Orca worker `ctx_aeaa56db8739`, detached review worktree | REVISE; 1 high, 8 medium, 3 low open | `docs/reviews/2026-12-04-qc-sampling-standard-plan-r3.md`; 12 accepted, fixed in `cc45806a0`; new tasks T39 and T40; lesson L452; L430, L439–L441, L445, L446 extended |
-| review-PLAN | r4 | codex:gpt-6.2-sol (high) | `cc45806a0` | Orca worker `ctx_96b90b401d37`, detached review worktree | REVISE; 1 high, 5 medium, 2 low open | `docs/reviews/2026-12-04-qc-sampling-standard-plan-r4.md`; 8 accepted, fixed in the next commit; T40 grows to key, cleanup, and guard; ARC PR 4; L430, L439–L441, L445, L446 extended |
+| review-PLAN | r4 | codex:gpt-6.2-sol (high) | `cc45806a0` | Orca worker `ctx_96b90b401d37`, detached review worktree | REVISE; 1 high, 5 medium, 2 low open | `docs/reviews/2026-12-04-qc-sampling-standard-plan-r4.md`; 8 accepted, fixed in `5863af2b9`; T40 grows to key, cleanup, and guard; ARC PR 4; L430, L439–L441, L445, L446 extended |
+| review-PLAN | r5 | codex:gpt-6.2-sol (high) | `5863af2b9` | Orca worker `ctx_ce3339ad3939`, detached review worktree | REVISE; 4 medium, 2 low open | `docs/reviews/2026-12-04-qc-sampling-standard-plan-r5.md`; 6 accepted. The plan fixes are in the next commit; the `ui.md` and README fixes wait for the `SA` follow-up. Review cap 5 reached with medium findings open: stop, the user decides the next step (`orchestrator` → Stop rules). Lesson L453; L430, L440, L441, L446 extended |
 
 ### be track (BE)
 

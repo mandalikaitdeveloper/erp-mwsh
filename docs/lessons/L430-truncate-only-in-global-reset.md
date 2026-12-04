@@ -28,3 +28,5 @@ Review `docs/reviews/2026-12-04-qc-sampling-standard-design-r2.md` finding F7. T
 2026-12-04, PLAN review r3: finding F5. A cleanup case must use the whole helper of the suite, not two of its steps. The first cleanup removes the fixture, so a second variant needs its own fixture. Check the unit of the seed: the Tracking seed uses KG.
 
 2026-12-04, PLAN review r4: finding F2. Before a fixture case names its rows, read the required relations of each table. A QC lot needs a receipt item.
+
+2026-12-04, PLAN review r5: finding F5. When a case changes the order of two cleanups, check what the second one can still find. Assert that each fixture row is gone.
