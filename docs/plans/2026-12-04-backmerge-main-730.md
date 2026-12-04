@@ -17,8 +17,9 @@ Modules: `-`
 `git merge origin/main` on `origin/staging` gives 21 conflicts (19 skill files, the flow,
 `docs/lessons/README.md`), 88 clean edits, and 5 new owner files (`gate-protocol.md`,
 `worktree-env.md`, `plan-checks.md`, `table-report-core.md`, `cross-track-common.md`).
-Resolution rule per hunk:
-1. Staging-only rules win: branch model §2.0.1/§2.0.2, `base-branch.ts` bases, `git fetch origin main staging`, staging lessons (L357, L378, L392, DS-O05 side panel, L148, export caps).
+Resolution rule per hunk (user, 2026-12-04: "Main + port staging"):
+0. The `main` (#730) structure and text win in every hunk.
+1. Staging-only rules are kept: branch model §2.0.1/§2.0.2, `base-branch.ts` bases, `git fetch origin main staging`, staging lessons (L357, L378, L392, DS-O05 side panel, L148, export caps).
 2. The #730 fixes win where staging still has the stale text (audit §A IDs).
 3. The #730 compaction applies: the inline text becomes a pointer to the owner file. Port every staging-only rule into that owner file first (example: the PR base scan into `gate-protocol.md`).
 4. Check the 88 clean edits and the 5 new owner files for stale `origin/main` bases and lost staging text.
@@ -34,11 +35,11 @@ Resolution rule per hunk:
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-04 (Plan stop, flow §5); resolution "Main + port staging"
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline
-- Main executor: PENDING
-- Code reviewer: PENDING (DESIGN review, other model family)
+- Main executor: claude:opus-5.5 (this session)
+- Code reviewer: codex:gpt-6.2-sol high (DESIGN review)
 - Review cap: 5
 - Finish: stop before push
 - Team mode: team
