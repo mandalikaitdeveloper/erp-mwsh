@@ -25,7 +25,7 @@ Findings:
   path: docs/plans/2026-12-04-qc-sampling-standard.md:75
   evidence: T24 belum menamai pemilik slot yang tetap terpasang atau verifikasi di halaman. IncomingDetailPage mengembalikan QCError saat refetch gagal dan melepas IncomingDetailView beserta dialog (apps/web/src/features/qc/incoming/components/incoming-detail.tsx:274,311–318). Tombol pembuka juga hilang ketika refetch sukses tetapi keputusan yang jawabannya hilang sudah menghabiskan seluruh HOLD (:55,67–68,185–188). Uji dialog dengan properti open yang diubah bisa lulus meski pengguna kehilangan cara membuka atau mengirim ulang percobaan. T23 memiliki path halaman, tetapi tidak memiliki verifikasi integrasi ini.
   fix: Jadikan halaman dan tes integrasinya bagian eksplisit dari T24. Tempatkan slot pada pemilik yang bertahan selama data tersembunyi. Uji keputusan yang menghabiskan HOLD dengan jawaban hilang, tutup, muat ulang gagal atau sukses, buka lagi, lalu kirim ulang payload dan key pertama. Uji juga sukses dengan refresh gagal, serta 409 dengan refresh gagal: tampilkan Muat Ulang dan tetap blokir submit.
-  disposition: Accepted. T24 now owns `incoming-detail.tsx` and the page test `incoming-detail-decision.test.tsx`. Note N10 names the slot owner (`IncomingDetailPage`) and the entry that stays while the slot holds an attempt. Cases T24.16–T24.19 cover the whole-HOLD decision with a good and a failed reload, the failed refresh after success, and the 409 with a failed reload. Lesson L448.
+  disposition: Accepted. T24 now owns `incoming-detail.tsx` and the page test `incoming-detail-decision.test.tsx`. Note N10 names the slot owner (`IncomingDetailPage`) and the entry that stays while the slot holds an attempt. Cases T24.16–T24.19 cover the whole-HOLD decision with a good and a failed reload, the failed refresh after success, and the 409 with a failed reload. Lesson L455.
 
 - id: F2
   severity: high
@@ -33,15 +33,15 @@ Findings:
   path: docs/plans/2026-12-04-qc-sampling-standard.md:66
   evidence: T15 menguji perubahan versi atau satuan yang sudah terjadi dan replay biasa. Tidak ada balapan keputusan dengan lock ditahan. Pemeriksaan berurutan bisa lulus walau pengecekan plan atau replay dijalankan sebelum PO, Incoming, dan lot terkunci. Urutan aktif ada di flow.md:95–107 dan incoming.service.ts:1482–1489.
   fix: Tambah skenario dua koneksi yang menahan lock keputusan, memastikan permintaan kedua menunggu, mengubah sumber plan sebelum lock dilepas, dan memeriksa 409 tanpa keputusan, posting stok, atau plan pada kasus key basi. Uji dua kiriman keputusan yang identik selama lock dipegang, dengan satu efek dan hasil pertama sebagai replay.
-  disposition: Accepted. T15 has a second test file for races. T15.11 holds the Incoming row lock, changes the plan source, and expects 409 with nothing stored. T15.12 sends two equal decisions under the held lock. Note N3 fixes the method (wait on `pg_locks`, no fixed sleep). Lesson L451.
+  disposition: Accepted. T15 has a second test file for races. T15.11 holds the Incoming row lock, changes the plan source, and expects 409 with nothing stored. T15.12 sends two equal decisions under the held lock. Note N3 fixes the method (wait on `pg_locks`, no fixed sleep). Lesson L458.
 
 - id: F3
   severity: medium
-  rule: D14, T07, L439, BR15
+  rule: D14, T07, L446, BR15
   path: docs/plans/2026-12-04-qc-sampling-standard.md:78
   evidence: T27 menyebut empat keadaan, tetapi tabel data.md:199–206 memuat enam. Draft yang sudah ada pada dua skenario T27 membuktikan hasil yang sama tanpa membuktikan lock. Tidak ada skenario seed mendahului create dan menahan create sampai dapat menyalin versi 1. Tidak ada no-op pada standar terbit berbeda dari seed, termasuk ketika ada draft. Perintah memberi nama SEED_TARGET_DB saja, sementara seed.ts:43–44 membandingkannya dengan DATABASE_URL. Dua seed penuh juga berjalan melalui penulisan akun dan penghapusan resep (seed.ts:145–170,350–376).
   fix: Jalankan uji seed pada database scratch yang dimigrasikan dengan DATABASE_URL dan SEED_TARGET_DB eksplisit. Pisahkan verifikasi wiring seed penuh dari uji transaksi sampling. Gunakan barrier pada lock untuk kedua urutan create–seed, dua seed, dan setiap keadaan awal. Bandingkan baris standar, matriks, dan identitas/version sebelum dan sesudah no-op.
-  disposition: Accepted. The first version step moves to a `BE` file with a header argument (note N6), so the six start states get permanent tests: new task T37, cases T37.1–T37.7, with a held table lock for both orders of create and step and for two steps. T27 is wiring only, with `DATABASE_URL` and `SEED_TARGET_DB` on a scratch database (T27.1). L439 extended.
+  disposition: Accepted. The first version step moves to a `BE` file with a header argument (note N6), so the six start states get permanent tests: new task T37, cases T37.1–T37.7, with a held table lock for both orders of create and step and for two steps. T27 is wiring only, with `DATABASE_URL` and `SEED_TARGET_DB` on a scratch database (T27.1). L446 extended.
 
 - id: F4
   severity: medium
@@ -49,7 +49,7 @@ Findings:
   path: docs/plans/2026-12-04-qc-sampling-standard.md:64
   evidence: T13 menguji 401/403 untuk enam route baru. T14/T15 tidak menamai uji route autentikasi kedua endpoint Incoming yang berubah (api.md:20–21). incoming.routes.test.ts:72–83,327–353 membuktikan 403 karena key QC hilang, tanpa uji 401 pada kedua path tersebut. incoming.service.test.ts:187–195 memberi bukti AB4 di layanan, dengan fixture tanpa sampling. T15 juga tidak menjelaskan bagaimana tes service membuktikan 422 validator untuk n, Ac, Re, atau digest tidak sah.
   fix: Beri satu task BE kepemilikan uji route Incoming. Sebutkan path uji 401 dan 403 per endpoint, 403 lintas kategori untuk detail dengan plan dan keputusan dengan key, dan 422 AC20/AB13 melalui app.request. Asersi tidak ada efek untuk permintaan yang ditolak.
-  disposition: Accepted. T14 and T15 list `incoming.routes.test.ts`. T14.12 and T15.16 name 401, 403 without the key, and 403 without the PO category grant. T15.15 sends the 422 cases of AC20, AB5, and AB13 through `app.request` and asserts no effect. AB4 now maps to T14.12 and T15.16. Lesson L447.
+  disposition: Accepted. T14 and T15 list `incoming.routes.test.ts`. T14.12 and T15.16 name 401, 403 without the key, and 403 without the PO category grant. T15.15 sends the 422 cases of AC20, AB5, and AB13 through `app.request` and asserts no effect. AB4 now maps to T14.12 and T15.16. Lesson L454.
 
 - id: F5
   severity: medium
@@ -57,7 +57,7 @@ Findings:
   path: docs/plans/2026-12-04-qc-sampling-standard.md:60
   evidence: T9 menyebut AB1 dan sebagian pagar, tetapi daftar uji eksplisit belum membedakan setiap aksi terlarang pada versi terbit, ranges, dan cells. Uji publish dengan gap tidak membuktikan overlap atau last range tertutup pada DB. Uji satu cell saat parent terkunci dan satu publish REPEATABLE READ belum membuktikan protokol sebaliknya, yaitu writer matrix memegang lock lalu publish menunggu dan memeriksa perubahan committed (data.md:136–169). Uji isolasi publish juga tidak membuktikan penolakan pada insert, mutasi published, dan matrix. Probe N1 hanya dicatat sebagai catatan, tanpa verifikasi bahwa probe dijalankan di T6.
   fix: Jadikan variasi UPDATE/DELETE published, INSERT/UPDATE/DELETE range dan cell, perpindahan tiap FK parent, overlap, last range tertutup, kedua arah perolehan lock, dan isolasi tiap jenis guard kasus terpisah. Jalankan probe N1 sebagai verifikasi T6 dan namai kegagalan guard yang dibuktikan.
-  disposition: Accepted. T9 lists one case per forbidden action: T9.3–T9.5 (published row, six matrix actions, parent move), T9.6 (gap, overlap, closed last range, open middle range, six cells, 51 ranges), T9.18–T9.21 (both lock orders), T9.24 (isolation per guard kind). The N1 probe is the Verification case T6.14 with its eight statements. Lesson L447.
+  disposition: Accepted. T9 lists one case per forbidden action: T9.3–T9.5 (published row, six matrix actions, parent move), T9.6 (gap, overlap, closed last range, open middle range, six cells, 51 ranges), T9.18–T9.21 (both lock orders), T9.24 (isolation per guard kind). The N1 probe is the Verification case T6.14 with its eight statements. Lesson L454.
 
 - id: F6
   severity: medium
@@ -65,7 +65,7 @@ Findings:
   path: docs/plans/2026-12-04-qc-sampling-standard.md:60
   evidence: T9 menyebut beberapa CHECK dan FK keputusan tetapi tidak menamai uji untuk kombinasi metadata status, kode/revisi kosong, batas AQL/range, PK/unique cell dan rentang, nomor versi, slug, serta unik scope+key. Pagar snapshot pada data.md:74–78 juga mencakup FK standar, sample_size ≤ lot_qty, full_inspection_reason tepat saat sample_size = lot_qty, dan batas nilai cell/range snapshot. AB14 meminta replay setelah percobaan ubah/hapus event, sedangkan T9 berhenti pada penolakan mutasi. T6 menjalankan migration suite tanpa uji baru yang membuktikan migrasi meninggalkan tabel standar kosong dan keputusan lama tetap tanpa plan (data.md:80–84,181–182).
   fix: Tambahkan uji constraint dengan satu data invalid per kasus dan asersi error yang tepat. Untuk tiap FK gunakan bukti independen dari trigger yang bisa menolak lebih dulu. Tambahkan replay setelah mutasi event ditolak serta uji migrasi data lama dan keadaan tanpa seed.
-  disposition: Accepted. T9.7–T9.10 give one invalid row per CHECK, T9.9 the five keys, T9.11 the foreign keys with a catalog read where a trigger refuses first, T9.13 the event rules. T11.19 replays after a refused event change (AB14). T9.17 is a new migration test on a database with an old decision. Lesson L447.
+  disposition: Accepted. T9.7–T9.10 give one invalid row per CHECK, T9.9 the five keys, T9.11 the foreign keys with a catalog read where a trigger refuses first, T9.13 the event rules. T11.19 replays after a refused event change (AB14). T9.17 is a new migration test on a database with an old decision. Lesson L454.
 
 - id: F7
   severity: medium
@@ -73,7 +73,7 @@ Findings:
   path: docs/plans/2026-12-04-qc-sampling-standard.md:62
   evidence: T11/T12 mencakup replay dan kiriman paralel empat mutasi, tetapi N3 memakai Promise.all saja untuk AB8 yang meminta held-lock (README.md:224). T12 hanya menyebut kiriman paralel publish, tanpa konflik body/slug publish, dan T11 tidak menamai konflik expected_version pada query delete atau penggunaan key yang sama oleh aktor lain. T15 membandingkan hash versi lama, tanpa menyatakan replay hasil yang disimpan oleh permintaan pra-deploy. T21 menguji 422 INCOMPLETE pada resend publish, tetapi tidak menamai EFFECTIVE_DATE_PAST. T19 menyebut FQ08, yang tidak menguji 404 generik. T20/T22 tidak menamai 404 generik pada resend create/save.
   fix: Prove urutan lock dan replay sebelum state guard dengan sesi yang benar-benar sedang menunggu. Untuk setiap operasi, uji satu efek/hasil, konflik field yang di-hash, dan isolasi per aktor. Isi fixture replay lama dan periksa hasil pertama yang kompatibel. Tambah 404 generik pada semua write serta kedua 422 domain publish di sisi FE. Bedakan jawaban pertama dan resend.
-  disposition: Accepted. T11.16 and T12.9 hold a lock so the second send waits on the key lock. T11.17 and T12.10 prove the replay before each state guard. T11.18 and T12.11 give the conflict fields per write and the actor scope. T15.14 replays a stored old-shape row. T19.4, T19.5, T20.9, T21.10, and T22.12 name the generic 404 and both publish codes on the page side. Lesson L451.
+  disposition: Accepted. T11.16 and T12.9 hold a lock so the second send waits on the key lock. T11.17 and T12.10 prove the replay before each state guard. T11.18 and T12.11 give the conflict fields per write and the actor scope. T15.14 replays a stored old-shape row. T19.4, T19.5, T20.9, T21.10, and T22.12 name the generic 404 and both publish codes on the page side. Lesson L458.
 
 - id: F8
   severity: medium
@@ -81,7 +81,7 @@ Findings:
   path: docs/plans/2026-12-04-qc-sampling-standard.md:65
   evidence: T14 menyebut satu read standar untuk beberapa lot, tetapi belum membuktikan ranges/cells dan snapshot ikut dimuat secara batch. T15 menyebut beberapa lot dengan snapshot kosong, tanpa asersi jumlah bacaan unit atau standar. storeResult juga memanggil loadIncoming (incoming.service.ts:459–463,1551), sehingga pemasangan hitung di kedua jalur dapat membaca standar lagi pada satu keputusan. T11 belum merekam review N+1 untuk list/detail standar. T19 menguji enam panggilan transport dan T24 menguji body keputusan, tetapi T23 belum membuktikan buka langkah/merender banyak lot tidak menambah panggilan detail atau standar. T09 meminta catatan helper yang belum ada, review manual, dan EXPLAIN ANALYZE.
   fix: Sebutkan jalur serta bukti jumlah panggilan yang bisa gagal pada T11, T14, T15, dan T23. Periksa seluruh keputusan termasuk pembentukan response/replay. Catat gap T09 dan hasil review/periksa rencana query yang diperlukan pada verifikasi BE.
-  disposition: Accepted. Note N11 cites the driver count that the repo already uses (`act-as-scope.test.ts:155-158`). T11.5, T14.11, and T15.17 compare the statement count of a small and a large input; T15.17 also counts one read of `qc_sampling_standards` with the answer build. T23.8 asserts one detail call for five lots. T16 records the D09 review by hand. Lesson L449.
+  disposition: Accepted. Note N11 cites the driver count that the repo already uses (`act-as-scope.test.ts:155-158`). T11.5, T14.11, and T15.17 compare the statement count of a small and a large input; T15.17 also counts one read of `qc_sampling_standards` with the answer build. T23.8 asserts one detail call for five lots. T16 records the D09 review by hand. Lesson L456.
 
 - id: F9
   severity: medium
@@ -89,7 +89,7 @@ Findings:
   path: docs/plans/2026-12-04-qc-sampling-standard.md:63
   evidence: T12 menamai AC7/8/26 dan nomor berikutnya, tetapi belum menjanjikan uji publish dengan expected_version basi, published guard service, atau before_state/after_state lengkap dari publish setelah memperoleh lock. Disposisi r3 :90 menempatkan uji snapshot di T11 dan T12. T11 menguji salinan aktif dan template, tetapi belum menamai fallback latest published saat tidak ada yang aktif, atau seluruh default template BR15 (README.md:245–249,315–325). AC10/11 memberi tanggal masukan, tetapi tes tidak menamai batas pergantian hari Asia/Jakarta dari jalur detail aktual.
   fix: Tambahkan skenario terpisah untuk lifecycle ini dan asersi bahwa kondisi salah membiarkan baris, versi, serta event tetap sama. Periksa semua default template, salinan lengkap, dan active date boundary melalui jalur yang memakai tanggal bisnis.
-  disposition: Accepted. T12.1 and T12.4 assert that a refused publish leaves the row, the version, and the events equal. T12.8 checks both states of the publish event under the lock. T11.1 and T10.5 check every template default; T11.2 and T11.3 the two copy sources. T14.3 runs the day change of Asia/Jakarta through the detail path with the system clock. Lesson L447.
+  disposition: Accepted. T12.1 and T12.4 assert that a refused publish leaves the row, the version, and the events equal. T12.8 checks both states of the publish event under the lock. T11.1 and T10.5 check every template default; T11.2 and T11.3 the two copy sources. T14.3 runs the day change of Asia/Jakarta through the detail path with the system clock. Lesson L454.
 
 - id: F10
   severity: medium
@@ -97,7 +97,7 @@ Findings:
   path: docs/plans/2026-12-04-qc-sampling-standard.md:66
   evidence: T6 menguji bentuk JSON lot_qty pada 999.999.999.999. T15 menyimpan sample_size 1.000.000 (AC31), bukan lot_qty pada batas penyimpanan yang disebut disposisi DESIGN r2 :50. T10 membedakan hash unit kosong dan ROLL, sedangkan T15 hanya menamai PCS→ROLL dan ROLL→ML sehingga cabang AC38 kosong→ROLL belum terbukti lewat keputusan. T14 juga belum menamai pemilihan snapshot keputusan terbaru yang tidak dikoreksi dan ketiadaan plan pada keputusan lama (api.md:91–102; README.md:315–321).
   fix: Uji lot_qty pada batas dari DB ke JSON, lot di atas batas yang tetap bisa diputus tanpa snapshot, dan unit kosong→ROLL dengan 409 sebelum kirim ulang yang sukses. Uji lebih dari satu keputusan, keputusan terkoreksi, dan keputusan lama tanpa snapshot. Pada path keputusan berlaku, asersi snapshot dan response menampilkan data server yang tepat.
-  disposition: Accepted. T14.5 and T15.4 run the bound 999.999.999.999 from the database to JSON and into the plan row, and a lot above it without a plan. T15.6 adds the empty unit to `ROLL` case. T14.8 covers two decisions, a corrected one, and an old decision without a plan. Lesson L447.
+  disposition: Accepted. T14.5 and T15.4 run the bound 999.999.999.999 from the database to JSON and into the plan row, and a lot above it without a plan. T15.6 adds the empty unit to `ROLL` case. T14.8 covers two decisions, a corrected one, and an old decision without a plan. Lesson L454.
 
 - id: F11
   severity: medium
@@ -105,7 +105,7 @@ Findings:
   path: docs/plans/2026-12-04-qc-sampling-standard.md:74
   evidence: AC10, AC11, AC14–AC16, AC25 serta tampilan Incoming AC31 hanya ditugaskan ke schema/kalkulasi/BE atau ke form edit. Semua mempunyai screen. AC36 Incoming di T23 menyebut catatan Ac saja, tanpa dua kuantitas, hasil, dan alasan LIMIT yang dirender. AC26 di T21 hanya menyebut Alert 422. AC29/T20 belum menyebut buka kembali setelah jawaban create hilang dan load versi gagal. AC30 hanya dibuktikan oleh helper range. AC37/38 di T24 hanya menamai teks unit; AC39 tidak menjanjikan asersi payload berikut dan kuantitas A. AC40 kasus kedua tidak menjanjikan asersi submit terblokir dan kuantitas A tetap ada.
   fix: Peta setiap klausa ke tes yang gagal bila nilai render atau request salah. Gunakan tabel kasus Incoming untuk versi, batas kuantitas, unit, alasan, dan hasil. Tambah sukses publish di layar, pemulihan load replay, interaksi hapus baris, serta payload/kuantitas setelah konfirmasi perubahan. Jadikan tabel cakupan AC menunjuk verifikasi tersebut.
-  disposition: Accepted. The AC table now points to case IDs. T23.1–T23.3 are table tests of the rendered text for AC10–AC17, AC25, AC31, AC36. T21.7 shows the publish success, T21.11 the create replay with a failed load, T22.7 the row removal by interaction, T24.10 and T24.12 the payload and the kept quantities. Lesson L447.
+  disposition: Accepted. The AC table now points to case IDs. T23.1–T23.3 are table tests of the rendered text for AC10–AC17, AC25, AC31, AC36. T21.7 shows the publish success, T21.11 the create replay with a failed load, T22.7 the row removal by interaction, T24.10 and T24.12 the payload and the kept quantities. Lesson L454.
 
 - id: F12
   severity: medium
@@ -113,7 +113,7 @@ Findings:
   path: docs/plans/2026-12-04-qc-sampling-standard.md:75
   evidence: T24 memberi pemeriksaan umum seluruh Elements/matriks, tanpa pemetaan bukti per row. T21 tidak menamai uji guard route versi atau periode dan aktor di Info Umum. T23 hanya menamai visual tab Pemeriksaan, padahal ui.md:135,138 meminta link Lihat Standar dan baris keputusan di Riwayat. T23/T24 tidak menamai asersi grant kategori untuk lihat plan dan decide (ui.md:148,153). T20 tidak menamai dialog pemulihan create atau kegagalan refresh setelah sukses. T21 belum menamai payload konfirmasi publish/delete dengan expected_version yang ditampilkan dan tampilan hasil publish (ui.md:114–115,211–212).
   fix: Peta row list dan penolakan menu ke T20, detail dan guard versi ke T21, edit ke T22, link/popover/Riwayat dan akses baca Incoming ke T23, serta dialog dan izin decide ke T24. Nama kontrol, data yang tampil, aksi, role allow/deny, dan bukti per row. Jalankan pemeriksaan akhir T24 terhadap pemetaan ini.
-  disposition: Accepted. The plan has a `UI coverage` table: each `Elements` row and each permission matrix line names its cases. T21.1 is the version route guard, T21.3 the actors of Info Umum, T23.5 and T23.7 the link and the Riwayat line, T14.12, T15.16, T23.8, and T24.20 the category grant, T20.8 and T21.6 the dialogs and payloads. Lesson L447.
+  disposition: Accepted. The plan has a `UI coverage` table: each `Elements` row and each permission matrix line names its cases. T21.1 is the version route guard, T21.3 the actors of Info Umum, T23.5 and T23.7 the link and the Riwayat line, T14.12, T15.16, T23.8, and T24.20 the category grant, T20.8 and T21.6 the dialogs and payloads. Lesson L454.
 
 - id: F13
   severity: medium
@@ -129,7 +129,7 @@ Findings:
   path: docs/plans/2026-12-04-qc-sampling-standard.md:92
   evidence: N1 mengatakan Prisma tidak dapat mendeklarasikan partial unique index, lalu T6 memerintahkan SQL manual. schema.prisma:4 mengaktifkan partialIndexes dan :1668 sudah memakai unique parsial berdasarkan status. backend-database/SKILL.md:64 dan references/performance.md:36 menyatakan cara yang sama.
   fix: Cantumkan partial unique index pada schema Prisma dan review hasil migrasi yang dihasilkan. Batasi SQL manual pada fitur yang tidak dinyatakan oleh schema. Beri N1 referensi ke kode saat ini.
-  disposition: Accepted. Note N1 now cites `schema.prisma:4` and `:1668`: the one-draft index is declared in `schema.prisma`. Hand-written SQL is only the CHECK rules and the six trigger functions. Lesson L452.
+  disposition: Accepted. Note N1 now cites `schema.prisma:4` and `:1668`: the one-draft index is declared in `schema.prisma`. Hand-written SQL is only the CHECK rules and the six trigger functions. Lesson L459.
 
 - id: F15
   severity: medium
@@ -137,7 +137,7 @@ Findings:
   path: docs/plans/2026-12-04-qc-sampling-standard.md:58
   evidence: T7 hanya mengubah setup.ts dan menjalankan dua file uji yang sudah ada. setup.reset.test.ts tidak membuat plan/event sampling dan qc/reset-database.test.ts:9–39 hanya memeriksa Surat Jalan. Jika TRUNCATE dihilangkan, tes tersebut masih dapat lulus. T9 juga tidak secara eksplisit membuktikan cleanupQcRows menghapus graf sampling berisi snapshot dan event. N2 hanya menyatakan prasyarat Tracking tanpa menamai test yang dapat membuktikan batasnya.
   fix: Tetapkan tes regresi yang mengisi kelima tabel dan mengaitkan sebuah plan ke keputusan, lalu buktikan kedua jalur reset/cleanup sesuai kepemilikan ARC dan BE. Verifikasi urutan hapus dan tidak ada transaksi setengah bersih. Uji data terisolasi atau dokumentasikan assertion yang membuktikan prasyarat Tracking.
-  disposition: Accepted. T7.1 is a probe that fails before the edit. T9.15 is the permanent test: it fills the five tables with a plan row on a decision and runs `resetDatabase()` and `cleanupQcRows()`. T9.16 and T15.18 cover the Tracking precondition. Lesson L447.
+  disposition: Accepted. T7.1 is a probe that fails before the edit. T9.15 is the permanent test: it fills the five tables with a plan row on a decision and runs `resetDatabase()` and `cleanupQcRows()`. T9.16 and T15.18 cover the Tracking precondition. Lesson L454.
 
 - id: F16
   severity: medium
@@ -145,7 +145,7 @@ Findings:
   path: docs/plans/2026-12-04-qc-sampling-standard.md:59
   evidence: T6 disebut contract/hand-off SHA, tetapi T8 mem-fork T7 dan menempatkan perubahan PRD contract-locked pada hand-off terpisah. Skill step 10 mengikat SHA hand-off dan status tersebut ke commit contract. T8 juga memberi daftar Files kosong untuk penulisan PRD. T17/T26 tidak menamai commit merge/ledger yang dimiliki ARC beserta status built; T27 dapat mulai sebelum FE selesai meski dikelompokkan sebagai ARC records. Tabel Per position :32 menunjuk setelah T28 untuk serah terima, sementara tugasnya T29. T5 mengklaim verifikasi plan pass pada SHA ef7663591 sebelum file plan ada; task approval commit wajib sebelum T6 tidak terlihat pada rantai dependensi.
   fix: Jadikan approval commit dan status planned prasyarat eksplisit. Selaraskan reset test dan contract hand-off dengan flow §6.2 tanpa memasukkan app source ke lock. Daftar penulis PRD/ledger, state built pada merge terakhir, satu fork yang benar, serta dependency kedua track sebelum records. Koreksi rujukan T29 dan evidence T5.
-  disposition: Accepted. New task T34 is the approval commit with its files; T6 depends on it. T6 writes the PRD row `contract-locked` in the contract commit. T7 is a separate ARC commit after the lock (flow §6.2 step 2) and is the fork SHA. New task T35 merges the track PRs, writes the ledger rows, and sets `built`; T27 and T28 depend on it. `Per position` names T29. The first `self-review ARC` row has the plan commit. Lesson L453.
+  disposition: Accepted. New task T34 is the approval commit with its files; T6 depends on it. T6 writes the PRD row `contract-locked` in the contract commit. T7 is a separate ARC commit after the lock (flow §6.2 step 2) and is the fork SHA. New task T35 merges the track PRs, writes the ledger rows, and sets `built`; T27 and T28 depend on it. `Per position` names T29. The first `self-review ARC` row has the plan commit. Lesson L460.
 
 - id: F17
   severity: medium
@@ -153,7 +153,7 @@ Findings:
   path: docs/plans/2026-12-04-qc-sampling-standard.md:79
   evidence: ARC dan QA ditugaskan ke orang berbeda, tetapi T6/T7/T27/T28 tidak mencatat verified signature atau jalur PR ARC. docs/team.md:315,332–333 menetapkan bukti tersebut pada integrasi. T30 dapat mulai setelah T29 saja. T31 meletakkan persetujuan CODE sebagai bagian laporan QA dan T33 baru menyebut full verify melalui branch-finish. O7/O7b dan docs/team.md:383 mengharuskan baseline integrasi dan CODE branch review sebelum penulisan laporan QA.
   fix: Nyatakan jalur atribusi commit ARC. Jadikan baseline integrasi dan persetujuan CODE gate setelah T29 sebelum T30/T31; letakkan pemeriksaan strict parity dari T24 di integrasi QA. Pakai ulang bukti baseline yang memenuhi branch-finish §2.
-  disposition: Accepted. New section `Commit attribution`: no signing key exists here, so `ARC` commits reach `<branch>` through a PR of the `ARC` holder. New section `Gate order` and new task T36: the QA holder runs the baseline and the CODE branch review before T30 and T31. The strict parity check moved from T24 to T36. Lesson L446. The path is an `ASSUMPTION` for the start bundle.
+  disposition: Accepted. New section `Commit attribution`: no signing key exists here, so `ARC` commits reach `<branch>` through a PR of the `ARC` holder. New section `Gate order` and new task T36: the QA holder runs the baseline and the CODE branch review before T30 and T31. The strict parity check moved from T24 to T36. Lesson L453. The path is an `ASSUMPTION` for the start bundle.
 
 - id: F18
   severity: medium
@@ -161,7 +161,7 @@ Findings:
   path: docs/plans/2026-12-04-qc-sampling-standard.md:61
   evidence: T10 benar memiliki exact-list test. Perintah check:golden membaca revision HEAD (scripts/check-golden-fixtures.ts:100–125,133–140). Bila dijalankan sebelum commit task, fixture baru tidak diperiksa. Verifikasi juga belum menunjukkan kapan PR dengan perubahan fixture memperoleh label golden-fixture-approved, yang diperiksa di CI (:79–80). N8 menamai AC, tetapi belum membedakan expected values yang benar-benar disetujui dari kasus yang baru akan ditulis (testing-policy.md:76–82).
   fix: Tampilkan expected values dan metadata kasus untuk persetujuan start bundle. Jalankan verifikasi diff pada commit T10 yang memuat fixture. Jadwalkan label pada setiap PR yang membawa perubahan golden pada waktunya; GitHub tracking tetap opsional.
-  disposition: Accepted. T10.6 holds the golden table: 18 cases with input, expected value, and source AC. Note N8 says which approval each value has, that `check:golden` runs after the T10 commit, and which PRs need the label (T17, T33). Lesson L450.
+  disposition: Accepted. T10.6 holds the golden table: 18 cases with input, expected value, and source AC. Note N8 says which approval each value has, that `check:golden` runs after the T10 commit, and which PRs need the label (T17, T33). Lesson L457.
 
 - id: F19
   severity: medium
@@ -177,7 +177,7 @@ Findings:
   path: docs/plans/2026-12-04-qc-sampling-standard.md:64
   evidence: T13 hanya mengatakan 413 di atas 64 KiB, tanpa menamai masing-masing POST create, PUT, dan POST publish atau asersi tidak terjadi penulisan. T6 menamai beberapa batas tetapi tidak semua numerik/teks yang disetujui (api.md:54–65), dan schema test saja tidak bisa menunjukkan bodyLimit mendahului validator. T13 menamai log PUT, sementara kedua POST juga perlu dilindungi (api.md:67–73).
   fix: Buat tabel kasus 413/422 per route dan batas schema. Pastikan body terlalu besar diuji hingga guard yang tepat, tanpa efek. Gunakan body sintetis diterima dan ditolak untuk membuktikan ketiga jalur tidak mencatat body, termasuk cabang raw-read yang dapat dicapai.
-  disposition: Accepted. T13.5 has one 413 case per body route, with a body that would also fail validation. T6.1–T6.9 list every bound of `api.md` → Request bounds, and T13.4 sends them through the route. T13.9 checks the request log of the three body routes, accepted and refused. Lesson L447.
+  disposition: Accepted. T13.5 has one 413 case per body route, with a body that would also fail validation. T6.1–T6.9 list every bound of `api.md` → Request bounds, and T13.4 sends them through the route. T13.9 checks the request log of the three body routes, accepted and refused. Lesson L454.
 
 - id: F21
   severity: low

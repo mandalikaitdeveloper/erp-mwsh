@@ -23,7 +23,7 @@ Findings:
   path: docs/plans/2026-12-04-qc-sampling-standard.md:443
   evidence: T6.5 memakai 0.0001 sebagai satu-satunya nilai empat desimal. Validasi yang hanya membatasi rentang ke 0.001–1000 lulus semua contoh itu. Validasi tersebut masih menerima 1.2345, yang dapat dibulatkan saat disimpan dan melanggar keputusan di data.md:94.
   fix: Pertahankan kontrol 0.001. Tambahkan pasangan nilai di dalam rentang, misalnya angka JSON 1.234 diterima dan 1.2345 ditolak.
-  disposition: Accepted. T6.5 adds a pair inside the range: 1,234 passes and 1,2345 fails. Lesson L447 (evidence line of 2026-12-05).
+  disposition: Accepted. T6.5 adds a pair inside the range: 1,234 passes and 1,2345 fails. Lesson L454 (evidence line of 2026-12-05).
 
 - id: F8
   severity: medium
@@ -31,7 +31,7 @@ Findings:
   path: docs/modules/qc/sampling-standard/data.md:95
   evidence: Pola CHECK yang baru memang menolak string kosong dan string yang hanya berisi whitespace. Baris Models di data.md:74 dan kontrak 422 di api.md:137 masih menyebut nilai kosong saja. N1 merujuk Models sebagai sumber CHECK. T9.7 dan T12.1 hanya memakai nilai kosong, sehingga pemeriksaan yang menerima tab atau baris baru sebagai kode dokumen atau revisi masih lulus.
   fix: Sebutkan string berisi whitespace saja pada baris Models dan kontrak 422. Tambahkan varian tab atau baris baru untuk setiap kolom di T9.7 dan T12.1. Pertahankan ekspektasi SQLSTATE 23514 untuk CHECK dan 422 SAMPLING_STANDARD_INCOMPLETE untuk service.
-  disposition: Accepted. `data.md` → Models and `api.md` → 422 `SAMPLING_STANDARD_INCOMPLETE` name a blank value (empty, or white space only). T9.7 adds a `document_code` of one tab and a `revision` of one line break (23514). T12.1 adds a document code of spaces only and a revision of one tab (422). BR5 says "filled"; no BR, AC, or AB row changes. Lesson L447.
+  disposition: Accepted. `data.md` → Models and `api.md` → 422 `SAMPLING_STANDARD_INCOMPLETE` name a blank value (empty, or white space only). T9.7 adds a `document_code` of one tab and a `revision` of one line break (23514). T12.1 adds a document code of spaces only and a revision of one tab (422). BR5 says "filled"; no BR, AC, or AB row changes. Lesson L454.
 
 - id: F9
   severity: low
@@ -55,7 +55,7 @@ Findings:
   path: docs/modules/qc/sampling-standard/data.md:95
   evidence: Keputusan baru juga menetapkan bentuk respons. T6.7 hanya memeriksa input. T13.10 di plan:795 memeriksa bahwa respons lolos skema bersama. Mapper yang mengirim null atau menghilangkan field, bersama skema respons yang membolehkannya, masih dapat lulus.
   fix: Tambahkan kontrol di T13.10 yang membaca draft dengan keempat field kosong. Periksa bahwa respons versi memiliki keempat key dengan nilai string kosong.
-  disposition: Accepted. T13.10 gets a control: a read of a draft with four empty text fields returns each key with the value `""`. Covered by lesson L447.
+  disposition: Accepted. T13.10 gets a control: a read of a draft with four empty text fields returns each key with the value `""`. Covered by lesson L454.
 
 - id: F12
   severity: low
@@ -65,13 +65,13 @@ Findings:
   fix: Sebutkan bahwa map: berlaku untuk key dan indeks dalam tabel Column decisions. Pertahankan pengecualian primary key dan foreign key.
   disposition: Accepted. The ledger row `plan-change T6 gaps` now names the unique keys and indexes of the `data.md` name table and keeps the exception. No lesson: a wording slip.
 
-Coverage: Saya meninjau delta ee92d7fcb..4bdaf4711, disposisi ronde 2, T6 dan T9–T13 yang dirujuk, T16, T19–T20, T22, Coverage, Execution Context, serta ledger. F3 tertutup oleh T13.11 yang meminta 200, take 500, dan tepat 500 item pada fixture T11.20 berisi satu draft dan 499 versi terbit. F5 tertutup oleh T20.13 yang mulai pada page 2 dan take 25, lalu memeriksa page=1 dan take=500 pada URL dan permintaan. F6 tertutup di L465:12–20, indeks pelajaran:499, dan Execution Context:1385. Runner paralel memakai localhost:5432. Guard migrasi juga menerima target CI 127.0.0.1:55439, database purchase_hardening_test, user purchase_test (test-environment.ts:88–93,122–127 dan test-parallel.ts:122–124).
+Coverage: Saya meninjau delta ee92d7fcb..4bdaf4711, disposisi ronde 2, T6 dan T9–T13 yang dirujuk, T16, T19–T20, T22, Coverage, Execution Context, serta ledger. F3 tertutup oleh T13.11 yang meminta 200, take 500, dan tepat 500 item pada fixture T11.20 berisi satu draft dan 499 versi terbit. F5 tertutup oleh T20.13 yang mulai pada page 2 dan take 25, lalu memeriksa page=1 dan take=500 pada URL dan permintaan. F6 tertutup di L472:12–20, indeks pelajaran:499, dan Execution Context:1385. Runner paralel memakai localhost:5432. Guard migrasi juga menerima target CI 127.0.0.1:55439, database purchase_hardening_test, user purchase_test (test-environment.ts:88–93,122–127 dan test-parallel.ts:122–124).
 
 Saya mencocokkan README (BR1, BR2, BR4, BR5, BR15, AC26–AC27, Codebase findings dan SOP decisions), ui.md (Elements, Pager dan Forms), api.md, flow.md dan data.md. Empat field teks memiliki satu bentuk kosong dalam keputusan baru. Saya tidak menemukan baris yang masih membolehkan null atau key opsional pada PUT. lot_max: null di T6.3 dan T13.4 adalah batas rentang terbuka. T10.5 dan T10.6 memakai AQL 4.0 dari template. G1–G18 tidak mengubah presisi AQL atau memakai null untuk empat field teks. Angka empat desimal hanya muncul sebagai input yang harus ditolak di T6.5.
 
 Pada schema.prisma di HEAD, QCAuditEvent.actor_id dan actor_email wajib dan memakai VarChar(36) serta VarChar(100) (:3742–3743). Account.id menghasilkan UUID 36 karakter secara default, dan kolom id bertipe String dengan penyimpanan TEXT. Account.email memiliki batas 100 (:257–258 dan migrasi 20260616071752_add_division_model:21–23). QCLot.accepted_qty benar Decimal(18,2) (:3252). QCDecision.created_at benar tersedia sebagai waktu plan (:3332). Delapan nama indeks dan unique key memiliki panjang 30–54 karakter. Bentuk snake_case dan akhiran _key serta _idx mengikuti indeks QC di migrasi 20261019090000_qc_incoming. Nama lengkap tanpa pemendekan untuk unique key event berjumlah 65 karakter. CHECK ~ '[^[:space:]]' membutuhkan satu karakter di luar kelas whitespace, sehingga string kosong dan string berisi spasi, tab, atau baris baru saja gagal.
 
-Saya mencocokkan ADR 0026 §§1, 3, 4 dengan N11, T11.20, T13.11, T16, T19.2, T20.13 dan Coverage AC27/Pager. Bukti page dan count pada take 500 mencakup semua pilihan filter. Saya memeriksa N1, N13, D07, D11–D14, docs/team.md → Path ownership dan flow §§5, 6.2, 6.4, 7. Kedua commit ARC menyentuh path yang diizinkan. T6 memegang skema, migrasi dan kontrak. T13 dan T20 tetap pada pemilik BE dan FE. L467 dan ledger cocok dengan batas fase A. Saya tidak menemukan temuan high di luar delta.
+Saya mencocokkan ADR 0026 §§1, 3, 4 dengan N11, T11.20, T13.11, T16, T19.2, T20.13 dan Coverage AC27/Pager. Bukti page dan count pada take 500 mencakup semua pilihan filter. Saya memeriksa N1, N13, D07, D11–D14, docs/team.md → Path ownership dan flow §§5, 6.2, 6.4, 7. Kedua commit ARC menyentuh path yang diizinkan. T6 memegang skema, migrasi dan kontrak. T13 dan T20 tetap pada pemilik BE dan FE. L474 dan ledger cocok dengan batas fase A. Saya tidak menemukan temuan high di luar delta.
 
 ### Coverage (owasp.md)
 - Idempotency: not found: flow.md mengunci scope dan key sebelum baca replay. T11.16–T11.19 dan T12.9–T12.11 mencakup replay, konflik dan penulisan tunggal.

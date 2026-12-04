@@ -22,7 +22,7 @@ Findings:
   path: docs/modules/qc/sampling-standard/ui.md:63
   evidence: Kondisi ketiga memeriksa lot baru dari detail, dan aksi pemulihan hanya mensyaratkan HOLD (ui.md:137). Incoming sekarang membatasi dialog ke `hold_qty > 0` dan `counted_at !== null` (apps/web/src/features/qc/incoming/components/incoming-decision-dialog.tsx:41–43). Jika detail memuat lot B yang masih HOLD dan belum dihitung, refresh dapat memblokir Simpan untuk lot A atau memasukkan B ke dialog sebelum B layak diputuskan. API menolak keputusan untuk lot yang belum dihitung (apps/api/src/modules/application/qc/incoming/incoming.service.ts:1492–1498). AC39 hanya menguji lot yang keluar karena HOLD habis.
   fix: Pakai himpunan lot yang sudah dihitung dan masih memiliki HOLD untuk membuka dialog, mendeteksi perubahan, dan menerima detail terbaru. Bandingkan keanggotaan berdasarkan slug. Tambahkan contoh B tetap di luar dialog sebelum dihitung, lalu masuk tanpa centang setelah dihitung dan dikonfirmasi.
-  disposition: Accepted. The dialog already limits its lots to counted lots with HOLD (`incoming-decision-dialog.tsx:41-43`). `ui.md` now names that one set for the open, for each comparison, and for the action, compared by slug. A lot with HOLD that is not counted raises no `Alert` and never enters. New AC40. Lesson: L437 extended.
+  disposition: Accepted. The dialog already limits its lots to counted lots with HOLD (`incoming-decision-dialog.tsx:41-43`). `ui.md` now names that one set for the open, for each comparison, and for the action, compared by slug. A lot with HOLD that is not counted raises no `Alert` and never enters. New AC40. Lesson: L444 extended.
 
 - id: F37
   severity: low
