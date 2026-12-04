@@ -124,7 +124,7 @@ names its commands; its test cases are in "Verification cases" below, by case ID
 | T20 | fe | FE | ui (list) | `components/layout/sidebar.config.ts`, `features/qc/sampling-standard/components/sampling-standard-list-page.tsx`, `features/qc/sampling-standard/components/sampling-standard-list-table.tsx`, `features/qc/sampling-standard/components/sampling-standard-create.tsx`, `test/qc/sampling-standard/sampling-standard-list-page.test.tsx`, `test/layout/sidebar.permissions.test.ts` | `frontend-design`, `frontend-ui`, `frontend-forms`, `frontend-auth`, `frontend-testing` | DS-F01, DS-G02, DS-G06, DS-B01, DS-M07, FD04, FS01, FS12, FU04, FU07, FQ04, FQ08, L400 | The version route exists and loads (T38), so the row link and the create navigation are typed. `bun run --cwd apps/web test:logic src/test/layout/sidebar.permissions.test.ts` (case T20.2) and `bun run --cwd apps/web test:ui src/test/qc/sampling-standard/sampling-standard-list-page.test.tsx` (cases T20.3–T20.10 and T20.12), all fail first. `bun run --cwd apps/web typecheck:heap`; `visual: /qc/sampling-standard` | T38, T21 |
 | T22 | fe | FE | form | `features/qc/sampling-standard/sampling-standard.schema.ts`, `features/qc/sampling-standard/sampling-standard-form.ts`, `features/qc/sampling-standard/components/sampling-standard-edit-form.tsx`, `features/qc/sampling-standard/components/sampling-standard-matrix-edit.tsx`, `features/qc/sampling-standard/components/sampling-standard-page.tsx`, `features/qc/sampling-standard/components/sampling-standard-actions.tsx` ("Ubah"), `test/qc/sampling-standard/sampling-standard-form.test.ts`, `test/qc/sampling-standard/sampling-standard-edit.test.tsx` | `frontend-forms`, `frontend-ui`, `frontend-testing` | DS-O02, DS-O03, DS-O05, DS-M07, FA08, FF01, FF02, FF04, FF06, FF07, FD09, FQ01, FQ08, L397 | `bun run --cwd apps/web test:logic src/test/qc/sampling-standard/sampling-standard-form.test.ts` (cases T22.1–T22.3) and `bun run --cwd apps/web test:ui src/test/qc/sampling-standard/sampling-standard-edit.test.tsx` (cases T22.4–T22.16), both fail first. `bun run --cwd apps/web typecheck:heap`; `visual: /qc/sampling-standard/$slug` in edit mode, desktop and phone width | T21 |
 | T23 | fe | FE | ui (Incoming plan) | `features/qc/incoming/components/incoming-lots.tsx`, `features/qc/incoming/components/incoming-sampling-plan.tsx`, `features/qc/incoming/components/incoming-detail.tsx`, `features/qc/components/qc-labels.ts`, `test/qc/incoming/incoming-lots.test.tsx`, `test/qc/incoming/incoming-detail.test.tsx`, `test/qc/incoming/incoming-sampling-plan.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-testing` | DS-G03, DS-B03, FD06, FD08, FD09, FU05, FU07, FQ02, FQ07, L217, L268 | `bun run --cwd apps/web test:ui src/test/qc/incoming` (cases T23.1–T23.8 fail first). `bun run --cwd apps/web typecheck:heap`; `visual: /qc/incoming/$slug` tabs Pemeriksaan and Riwayat | T38, T40 |
-| T24 | fe | FE | form (decision dialog) | `features/qc/incoming/incoming.service.ts`, `features/qc/incoming/incoming-forms.ts`, `features/qc/incoming/use.incoming.ts`, `features/qc/incoming/components/incoming-decision-dialog.tsx`, `features/qc/incoming/components/incoming-detail.tsx`, `features/qc/incoming/incoming-errors.ts`, `test/qc/incoming/incoming.service.test.ts`, `test/qc/incoming/incoming-forms.test.ts`, `test/qc/incoming/use.incoming.test.tsx`, `test/qc/incoming/incoming-decision-dialog.test.tsx`, `test/qc/incoming/incoming-detail-decision.test.tsx` | `frontend-forms`, `frontend-api-client`, `frontend-auth`, `frontend-testing`, `frontend-security-review` | DS-M07, FS01, FS09, FS10, FS12, FQ04, FQ07, FQ08, L135, L229, L230, L268, L307, L429 | `bun run --cwd apps/web test:logic src/test/qc/incoming` (cases T24.1–T24.3) and `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-decision-dialog.test.tsx src/test/qc/incoming/incoming-detail-decision.test.tsx` (cases T24.4–T24.22), all fail first. Then check each row of "UI coverage" against the components (L230). `bun run --cwd apps/web typecheck:heap`; `bun run --cwd apps/web build`; `bun run check:parity`; `visual: Keputusan Kualitas dialog` | T20, T22, T23 |
+| T24 | fe | FE | form (decision dialog) | `features/qc/incoming/incoming.service.ts`, `features/qc/incoming/incoming-forms.ts`, `features/qc/incoming/use.incoming.ts`, `features/qc/incoming/components/incoming-decision-dialog.tsx`, `features/qc/incoming/components/incoming-detail.tsx`, `features/qc/incoming/incoming-errors.ts`, `test/qc/incoming/incoming.service.test.ts`, `test/qc/incoming/incoming-forms.test.ts`, `test/qc/incoming/use.incoming.test.tsx`, `test/qc/incoming/incoming-decision-dialog.test.tsx`, `test/qc/incoming/incoming-detail-decision.test.tsx` | `frontend-forms`, `frontend-api-client`, `frontend-auth`, `frontend-testing`, `frontend-security-review` | DS-M07, FS01, FS09, FS10, FS12, FQ04, FQ07, FQ08, L135, L229, L230, L268, L307, L429 | `bun run --cwd apps/web test:logic src/test/qc/incoming` (cases T24.1–T24.3) and `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-decision-dialog.test.tsx src/test/qc/incoming/incoming-detail-decision.test.tsx` (cases T24.4–T24.23), all fail first. Then check each row of "UI coverage" against the components (L230). `bun run --cwd apps/web typecheck:heap`; `bun run --cwd apps/web build`; `bun run check:parity`; `visual: Keputusan Kualitas dialog` | T20, T22, T23 |
 | T25 | fe | FE | self-review | `docs/reviews/2026-12-04-qc-sampling-standard-fe-security.md` | `frontend-security-review` | – | Affected tests and `bun run --cwd apps/web typecheck:heap` green; the security evidence file; ledger row `self-review FE` with the security checklist. No full gate here | T24 |
 | T26 | fe | FE | hand-off | – | none (hand-off) | – | Track CODE review `APPROVED` (agent reviewer of another model family). Track PR `feature/qc-aql-engine-fe` → `feature/qc-aql-engine`; the push needs the user's go-ahead (L173). Next ARC (Kujangga) for T39 or T35. FE stops | T25 |
 | T39 | docs | ARC | docs (first track merge) | this plan (ledger row `hand-off <track>`, main table), `docs/prd/README.md` (the row: `Next`) | `orchestrator` | – | Runs when the first of T17 and T26 hands off; it does not wait for the other track. By the `ARC` holder's session, never a worker. The first track PR is merged, with the proof of Commit attribution. One commit: the ledger row `hand-off <track>`, and the PRD row keeps `contract-locked` with `Next` as the track that still runs. The commit goes through ARC PR 2, which merges at once. `git merge-base --is-ancestor <T39 SHA> origin/feature/qc-aql-engine` exits 0 | T8 |
@@ -278,17 +278,22 @@ Only decisions a skill template cannot show.
   - Terminal: a 403 or a 404 while the session scope stays. The page hides the detail, the entry, the dialog, and every
     payload value, whatever the cache or the recovery holds. It clears the two marks. An attempt
     stays in the slot, and the page shows only the notice "Status penyimpanan belum pasti" with
-    "Periksa Akses". The helper is `features/qc/incoming/incoming-errors.ts`. A reload answered
-    401 is not this state: the API client ends the session (`apps/web/src/lib/api.ts:281-319`),
-    so the scope changes and the scope rule below applies. The same holds for a 403 of an
-    inactive account.
+    "Periksa Akses". The helper is `features/qc/incoming/incoming-errors.ts`. A 401 that ends
+    the active session is not this state (`apps/web/src/lib/api.ts:281-319`): the page sees it
+    as a scope change, and the scope rule below applies. The same holds for a 403 of an inactive
+    account. A 401 that the refresh repairs gives the answer of the replay. The 401 of a
+    cancelled read is dropped (N16).
   - Temporary: every other failure. Only while a recovery part holds for the current identity,
     the page keeps the last loaded detail, with the load error and "Coba lagi" above it. The
     dialog stays mounted. Without a recovery part the page shows `QCError`, as today.
   A scope change ends the recovery: the outcome layer drops the attempt
   (`use-command-outcome.ts:150-157`), and the page clears the marks and closes the dialog. The
   detail key holds the scope (N16). So from the first render of the new scope the page shows its
-  loading state, never the detail of the old scope. While
+  loading state, never the detail of the old scope. That holds while the page stays mounted.
+  Two session changes also leave the page. An end of the act-as session resets the queries and
+  opens `/user` (`apps/web/src/features/me/act-as/use.act-as-session.ts:130-138`, mounted by the
+  app shell at `apps/web/src/app/(application)/route.tsx:102`). An inactive account opens the
+  login page (`apps/web/src/features/auth/auth.bridge.ts:48-54`). While
   the slot holds an attempt, the page shows the "Keputusan Kualitas" entry for an actor with the
   decide keys, also without a decidable lot. The saved-refresh mark shows the page `Alert`
   "Keputusan tersimpan. Data terbaru gagal dimuat." with "Muat Ulang"; the dialog is closed.
@@ -350,8 +355,10 @@ Only decisions a skill template cannot show.
     act-as token (`apps/web/src/lib/api.ts:281-288`), a 401 that stays after the refresh
     (`:291-319`), and a 403 `Account is not active` (`:105-111`,
     `apps/web/src/features/auth/auth.bridge.ts:47-54`). The outcome layer then drops the key and
-    the payload (`:150-157`). The `Alert` stays without "Kirim Ulang". The same holds for each
-    other change of the session scope.
+    the payload (`:150-157`). While the page stays mounted, the `Alert` stays without "Kirim
+    Ulang". The same holds for each other change of the session scope. Two of these changes
+    leave the page, and the `Alert` goes with it: the end of an act-as session opens `/user`,
+    and an inactive account opens `/login?notice=inactive` (N10).
   - A 401 that the refresh repairs is no refusal: the client sends the same request again with
     its key (`apps/web/src/lib/api.ts:291-313`), and the page gets that answer.
 
@@ -1190,16 +1197,23 @@ Page tests (`incoming-detail-decision.test.tsx`, N10):
   leave the screen. No value of the payload is in the document. The page shows the notice with
   "Periksa Akses" and no "Kirim Ulang". No decision request goes out. The same holds for the
   plan-changed mark and the saved-refresh mark: a 403 reload removes the dialog, the `Alert`,
-  and the detail. A reload answered 401 ends its session; that is the fifth variant of
-  T24.22.
-- T24.22 Scope change on a page that holds an uncertain attempt (N10, N16), one case each on
-  the same slug: another account; an act-as start; a changed grant list; a grant list that
-  changes and then returns to its first value; a reload answered 401 in an act-as session,
-  which ends that session (`apps/web/src/lib/api.ts:281-288`). The read of the new scope is
+  and the detail. A 401 that ends the active session is a scope change: T24.22 and T24.23
+  have it.
+- T24.22 Scope change on a page that holds an uncertain attempt and stays mounted (N10, N16),
+  one case each on the same slug: another account; an act-as start; a changed grant list; a
+  grant list that changes and then returns to its first value. The read of the new scope is
   held open. From the change until that read answers, after each render, the document holds no
   lot, no plan line, no dialog, and no payload value of the old scope. The slot is empty, and
   no decision request goes out. Then the held read answers: a 200 shows the new detail; a 403
   shows the access state.
+- T24.23 Act-as end by a reload (N10, N16). The page holds an uncertain attempt in an act-as
+  session, and the reload answers 401. The test uses the real `apiFetch` with a stubbed `fetch`
+  and the auth bridge, so the 401 itself ends the act-as session
+  (`apps/web/src/lib/api.ts:281-288`). After each render until the page unmounts, the document
+  holds no lot, no plan line, no dialog, and no payload value of the old scope. The slot is
+  empty, and no decision request goes out. The case asserts no later state of the page: the
+  app shell leaves it. `apps/web/src/test/auth/act-as-session.test.ts:340` proves the
+  navigation to `/user` and stays green.
 
 ### T27 and T28 — records
 
@@ -1239,7 +1253,7 @@ rendered value.
 | AC11 | T11.13, T14.3, T23.2 | AC31 | T6.6, T10.6 G12, T13.4, T15.3, T22.9, T23.1 |
 | AC12 | T10.6 G1, T14.4, T23.3 | AC32 | T10.4, T10.6 G15 and G16, T14.4, T14.8, T23.3, T23.4 |
 | AC13 | T10.6 G2 and G3, T14.1, T23.1 | AC33 | T12.5, T21.8, T22.10 |
-| AC14 | T10.6 G4 and G5, T14.2, T23.1, T23.5 | AC34 | T15.10, T15.12, T24.3, T24.14, T24.17–T24.19, T24.21, T24.22 |
+| AC14 | T10.6 G4 and G5, T14.2, T23.1, T23.5 | AC34 | T15.10, T15.12, T24.3, T24.14, T24.17–T24.19, T24.21–T24.23 |
 | AC15 | T10.6 G6, T23.1, T23.5 | AC35 | T15.5, T15.11, T24.5, T24.6, T24.7, T24.16 |
 | AC16 | T10.6 G7 and G8, T23.1 | AC36 | T6.4, T10.6 G17 and G18, T13.4, T22.9, T23.1, T23.6 |
 | AC17 | T10.6 G9, T23.1, T23.6 | AC37 | T15.6, T24.8 |
@@ -1254,7 +1268,7 @@ BR12 T6.11, T9.12, T15.1, T15.5–T15.8, T15.11 · BR13 T10.4, T14.4, T15.2 · B
 T21.5 · BR15 T10.5, T11.1–T11.3, T37.1–T37.7, T27.1 · BR16 T11.4, T20.4.
 
 AB coverage (T11): AB1 T9.3, T9.4, T11.9 · AB2 T12.6, T12.7 · AB3 T11.7 · AB4 T14.12, T15.16,
-T23.8, T24.21, T24.22 (T40.2 adds the loading phase at a scope change) ·
+T23.8, T24.21–T24.23 (T40.2 adds the loading phase at a scope change) ·
 AB5 T6.10, T15.15, T15.1 · AB6 T6.1, T13.4, T10.4, T14.4 · AB7 T11.10 · AB8 T11.16–T11.18,
 T12.9–T12.11, T19.4, T19.5, T20.8, T20.9, T21.10, T22.11, T22.12, T24.2 · AB9 T6.2, T6.7, T13.4, T13.5 · AB10
 T9.1, T9.6, T9.18–T9.24 · AB11 T11.15 · AB12 T9.11, T9.12 · AB13 T15.1, T15.5, T15.7, T15.15 ·
@@ -1291,7 +1305,7 @@ cases. T24 ends with a check of each row against the components.
 | Incoming: Rencana Sampling cell, no plan | T23.3 |
 | Incoming: Rencana Sampling cell, lot without HOLD | T23.4 |
 | Incoming: Langkah Hitung | T23.5, T23.6 |
-| Incoming: Keputusan Kualitas dialog, recovery on the page | T24.16–T24.19, T24.21, T24.22 |
+| Incoming: Keputusan Kualitas dialog, recovery on the page | T24.16–T24.19, T24.21–T24.23 |
 | Incoming: Keputusan Kualitas dialog, line per lot | T24.1, T24.4, T24.14 |
 | Incoming: Tampilkan Rencana Terbaru | T24.5–T24.13, T24.16 |
 | Incoming: Riwayat tab, decision line | T23.7 |
@@ -1372,7 +1386,8 @@ one table per track. A track branch adds rows only to its own table.
 | review-PLAN | r3 | codex:gpt-6.2-sol (high) | `eb0da94b3` | Orca worker `ctx_aeaa56db8739`, detached review worktree | REVISE; 1 high, 8 medium, 3 low open | `docs/reviews/2026-12-04-qc-sampling-standard-plan-r3.md`; 12 accepted, fixed in `cc45806a0`; new tasks T39 and T40; lesson L452; L430, L439–L441, L445, L446 extended |
 | review-PLAN | r4 | codex:gpt-6.2-sol (high) | `cc45806a0` | Orca worker `ctx_96b90b401d37`, detached review worktree | REVISE; 1 high, 5 medium, 2 low open | `docs/reviews/2026-12-04-qc-sampling-standard-plan-r4.md`; 8 accepted, fixed in `5863af2b9`; T40 grows to key, cleanup, and guard; ARC PR 4; L430, L439–L441, L445, L446 extended |
 | review-PLAN | r5 | codex:gpt-6.2-sol (high) | `5863af2b9` | Orca worker `ctx_ce3339ad3939`, detached review worktree | REVISE; 4 medium, 2 low open | `docs/reviews/2026-12-04-qc-sampling-standard-plan-r5.md`; 6 accepted. The plan fixes are in `99f3e1555`; the `ui.md` and README fixes are in the `SA` follow-up `03a4446c0`. Review cap 5 reached with medium findings open: stop (`orchestrator` → Stop rules). The user chose round 6 with the same reviewer (2026-12-04). Lesson L453; L430, L440, L441, L446 extended |
-| sa-follow-up | – | claude:fable | `99f3e1555` → `03a4446c0` | `ui.md` → States and README → Clarifications after PLAN review r5 (F3, F4, F6) | pass | Boundary question answered by the user on 2026-12-04: the `SA` holder continues, then hands back to `ARC`. Hand-off: `SA` → `ARC` (Kujangga) at `03a4446c0`. The review fix commits `86c933edb`, `eb0da94b3`, `cc45806a0`, and `5863af2b9` changed the text of these two files inside `ARC` commits (L453) |
+| sa-follow-up | r5 | claude:fable | `99f3e1555` → `03a4446c0` | `ui.md` → States and README → Clarifications after PLAN review r5 (F3, F4, F6) | pass | Boundary question answered by the user on 2026-12-04: the `SA` holder continues, then hands back to `ARC`. Hand-off: `SA` → `ARC` (Kujangga) at `03a4446c0`. The review fix commits `86c933edb`, `eb0da94b3`, `cc45806a0`, and `5863af2b9` changed the text of these two files inside `ARC` commits (L453) |
+| review-PLAN | r6 | codex:gpt-6.2-sol (high) | `88d6d3ca8` | Orca worker `ctx_6afd3517ea11`, detached review worktree | REVISE; 1 medium, 2 low open | `docs/reviews/2026-12-04-qc-sampling-standard-plan-r6.md`; 3 accepted. The reviewer confirms that the six findings of r5 are closed. The plan fixes are in the next commit; the `ui.md` and README fixes wait for the `SA` follow-up. Round 6 was the last allowed round: stop, the user decides the next step. New case T24.23; L440 extended |
 
 ### be track (BE)
 

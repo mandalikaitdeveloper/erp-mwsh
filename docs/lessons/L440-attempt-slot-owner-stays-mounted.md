@@ -30,3 +30,5 @@ Review `docs/reviews/2026-12-04-qc-sampling-standard-plan-r1.md` finding F1. The
 2026-12-04, PLAN review r4: finding F4. A 401 ends its session, so the attempt goes with the scope. Only a 403 keeps the key. Test that "Periksa Akses" reads and sends no write.
 
 2026-12-04, PLAN review r5: findings F3 and F4. Classify an access refusal by its effect on the session, not by its status code. Read the status handling of the API client first. A 403 of an inactive account ends the session. A 401 that the refresh repairs never reaches the page.
+
+2026-12-04, PLAN review r6: findings F1 to F3. Before a case asserts a page state after a session change, check that the page stays mounted. The end of an act-as session opens `/user`. An inactive account opens the login page.
