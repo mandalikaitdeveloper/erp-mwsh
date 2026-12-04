@@ -319,6 +319,11 @@ important:
 - Backend services and endpoints, `@erp/shared` contracts, frontend logic (service, queries,
   hooks), and every bug fix are test-first.
 - Presentation-only UI needs visual evidence, not a new test. Browser/E2E only after the user says yes.
+- This screenshot rule applies only to the frontend UI/UX redesign track.
+  Attach before-and-after screenshots of the redesigned screens directly to the GitHub PR description.
+  Show each pair side by side under **Before** and **After**. Use the same screen, sample data, state, and viewport size.
+  Include a separate pair for each affected layout (desktop or mobile).
+  Keep screenshot files outside the repository. Never commit them or use repository files as image links.
 - Documentation-only or skill-only changes run no build or tests.
 - Never skip, `.skip`, `.only`, or weaken a test or a gate to get green.
 - Destructive backend tests run only against a `_test` database and an isolated `REDIS_DB`
