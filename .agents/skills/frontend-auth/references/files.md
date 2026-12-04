@@ -69,10 +69,10 @@ Read the source, not an older excerpt. The bridge passes these callbacks:
 
 ## `src/features/auth/auth.guard.ts` — `resolveAuthToken`
 
-Read the source, not an older excerpt. It does these steps:
-- It returns a token, or null when no session exists. A 429 throws: a rate limit is not "no session".
-- The refresh runs through `refreshForCurrentSession` and `assertRefreshForOwnAccount`.
-- The browser and the server paths return different values. Read `resolveAuthToken` for each path.
+Rule: get a token only through `resolveAuthToken`. Details are in its source.
+- Browser: it checks the account (`assertRefreshForOwnAccount`), then stores the tokens.
+- Server: it returns the refreshed access token and stores nothing.
+- A 429 throws: a rate limit is not "no session". Other failures can return null.
 
 Both the shell guard and the login route use it, so both behave the same.
 

@@ -60,20 +60,13 @@ Never log tokens, passwords, password hashes, the `Authorization` header, cookie
 Log ids, slugs, counts, and outcomes.
 
 `requestLogger` (`src/middleware/request.logger.ts`) logs the query and the JSON body of
-POST/PUT/PATCH requests. It prefers the validated body. Without one (failed validation, or no JSON
-validator on the route), it re-reads a small JSON body raw (`mayReadRawBody`). `OMIT_BODY` in `src/app.ts` keeps the body of the auth, OIDC, password, and
-tracking paths out of the log.
+POST/PUT/PATCH requests. `mayReadRawBody` sets when it re-reads a raw body: at most
+`RAW_BODY_LOG_MAX_BYTES`, never on a 413. `serializeLogValue` (`src/lib/logger.ts`) redacts a key
+when `isSensitiveKey` finds a word of `SENSITIVE_WORDS` in it. It stops at the nesting depth it inspects.
 
-`serializeLogValue` (`src/lib/logger.ts`) keeps each key and replaces the value with
-`[REDACTED]` when `isSensitiveKey` matches. `isSensitiveKey` splits the key into words at `_`,
-`-`, and a lowercase or digit followed by an uppercase letter. It matches when one word is in
-`SENSITIVE_WORDS` (`password`, `token`, `secret`, `key`, `auth`, `authorization`, `cookie`,
-`credential`, `hash`, `customer`, `verifier`). A word match, not a prefix match: `author` stays
-visible. Nesting deeper than 5 levels is not redacted.
-
-Give a new secret field a name with one of those words, at nesting depth 5 or less. Otherwise
-extend `SENSITIVE_WORDS` in the same change (`pin`, `otp`). Put a route whose body holds a
-secret outside that reach in `OMIT_BODY`. Never log a body yourself.
+Give a new secret field a name with a `SENSITIVE_WORDS` word, within that depth. Or extend
+`SENSITIVE_WORDS` in the same change (`pin`, `otp`). Otherwise list the route in `OMIT_BODY`
+(`src/app.ts`). Never log a body yourself.
 
 ## S04 — Secrets come from the environment
 
@@ -178,7 +171,8 @@ clicks twice. Without a key, stock moves twice.
 ```ts
 const replay = await findReplay(prisma, scope, data.idempotency_key, requestHash);
 if (replay) return { document: replay, replayed: true };
-/* read-only pre-checks (date and period, item, location, balance): a request that cannot post uses no number */
+/* read-only pre-checks (date and period, item, location, balance): a request they refuse uses no number.
+   A race or a replay found after this call can still leave a gap in the sequence. */
 const documentNumber = await nextStockDocumentNumber("RJF");   // own statement, before the transaction
 try {
     const outcome = await prisma.$transaction(async (tx) => {
@@ -358,10 +352,10 @@ or the worker fetches it and leaks cloud credentials or internal data (OWASP API
   allows named private hosts. Outside production, `isDeliverableUrl` also accepts `http` on `localhost`.
 It pins the checked address, sets a timeout, and never follows a redirect.
 
-**Pattern** for a new user or setting URL: allow only `https` and a host allowlist. Resolve the
-host, then reject private, loopback, link-local, and metadata ranges on the resolved address
-(`checkDeliveryHost` shows this step). Disable redirects, or check each hop again. Set a timeout (C04) and a
-response size cap. Design it with the user first.
+**Pattern** for a new user or setting URL: allow only `https` and a host allowlist. Check the
+resolved address with `checkDeliveryHost`. Connect to that checked address, as
+`pinnedRequestOptions` does. Disable redirects. Set a timeout (C04) and a response size cap.
+Design it with the user first.
 
 **Test.** `http://127.0.0.1`, `http://169.254.169.254`, a host that resolves to `10.0.0.1`, and a
 redirect to an internal host are each rejected.

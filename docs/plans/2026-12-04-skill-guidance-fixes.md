@@ -75,6 +75,7 @@ its hand-off.
 | self-check | T3 | claude:opus-5.5 | 3e4a6ed41 → (this commit) | prompt-review → Workflow docs self-check (sentence length, twin files) | 1 long sentence, 1 twin conflict | Split the `app-and-state.md` sentence. Twin conflict: `apps/api` `test` takes a path and runs a scoped serial run (`scripts/test-parallel.ts` `planTestRun`); T1 G12 had picked raw `bun test`. All plan rows now use `bun run --cwd apps/api test <path>` |
 | review | T3 | codex:gpt-6.2-sol high | 0e02f0024 r1 | DESIGN review, 7 slices in parallel | REVISE x7 | `docs/reviews/2026-12-04-skill-guidance-fixes-design-s<1-7>-r1.md`. Fixed by four Claude forks on disjoint files and the parent. Rejected parts are out of scope: `AGENTS.md` A04 summary, `backend-verify` frontmatter, `gh.ts` comment, `docs/prd/README.md` status text (step 2 follow-ups) |
 | review | T3 | codex:gpt-6.2-sol high | d3037ba24 r2 | DESIGN delta review, 7 slices | APPROVED s6, s7; REVISE s1–s5 | `docs/reviews/2026-12-04-skill-guidance-fixes-design-s<1-7>-r2.md`. All 32 findings accepted and fixed by four forks |
+| review | T3 | codex:gpt-6.2-sol high | 180bee307 r3 | DESIGN delta review, 7 slices | APPROVED s4, s6, s7; REVISE s1, s2, s3, s5 | `docs/reviews/2026-12-04-skill-guidance-fixes-design-s<1-7>-r3.md`. All 18 findings accepted and fixed; S03, S21, and `resolveAuthToken` text cut to a short rule plus a symbol pointer |
 
 ## Record
 

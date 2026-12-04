@@ -31,9 +31,9 @@ the refusal of `docs/team.md` → Position guard, even when the user insists.
   `docs` job with a reviewer (flow §2.0) still needs its review record in `docs/reviews/` at
   the final commit.
 - Bug tier (`bugfix`, `hotfix`; a plan mini from `bug-fix`): the bug report goes in its `## Record`.
-  Its `## Ledger` keeps the `self-review` rows (`feature-plan/templates/plan-mini.md`). The security gate
-  is closed by the bug report's `Security:` entry in `## Record`; the code review gate by the `bug-fix` §7 review file at
-  the final commit (or `Review: none (user decision)`, or the user's hotfix decision).
+  Its `## Ledger` keeps the `self-review` rows (`feature-plan/templates/plan-mini.md`). The bug report's `Security:` entry
+  in `## Record` closes the security gate. The `bug-fix` §7 review file at the final commit closes the
+  code review gate (or `Review: none (user decision)`, or the user's hotfix decision).
 - [ ] `git status --short` is clean, or shows only files you will commit now.
 - [ ] The branch has a job-type prefix (`docs/ai-development-flow.md` §2.0), never `main`:
       `bun scripts/check-protected-branch.ts --branch "$(git branch --show-current)"` exits 0.

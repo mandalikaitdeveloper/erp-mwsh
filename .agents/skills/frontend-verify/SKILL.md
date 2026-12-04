@@ -27,7 +27,7 @@ The script names come from `apps/web/package.json` and the root `package.json` (
 Run every command from the repo root. Shell state does not persist between tool calls, so name
 the package with `--cwd` instead of changing directory.
 
-Parity in step 0: in a Full `fe` worktree before the `be` track merges, run
+Parity in step 0: a Full `fe` worktree can run before the `be` track merges. There, run
 `bun run check:parity` instead of the strict line (feature-plan rule 2). Enum mismatches still
 fail there; only module parity warns. Run the strict line after the merge.
 

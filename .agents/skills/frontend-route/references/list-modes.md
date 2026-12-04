@@ -40,8 +40,8 @@ feed: (params: Omit<QueryXDTO, "page" | "take">) =>
   next page (FU04). Details: `frontend-ui/references/data-table.md` → One core, three modes.
 - Never load every page in an effect for a list screen. `useAllChannels` (issuance) does that only
   to load the small channel catalog for the rekap pivot columns.
-- `maxPages` is optional. A cap drops the first pages from the list. A refetch reloads at most
-  the cached pages. Set it only for a list that keeps many pages in memory
+- `maxPages` is optional. A cap drops the first pages from the list. With cached pages, a refetch reloads at most those pages. With an empty cache, it starts at the first page.
+  Set it only for a list that keeps many pages in memory
   (stock opname items: 10). The PO lists set none. Record the choice in `ui.md`.
 - `page` never goes into the URL in modes 2 and 3. A reload starts at page 1.
 

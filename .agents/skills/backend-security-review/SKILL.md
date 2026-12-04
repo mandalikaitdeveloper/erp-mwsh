@@ -91,9 +91,8 @@ base when main may have advanced. On uncommitted work, read the BSEC rules below
       should not see; no credential or token field in any schema (BSEC004).
 - [ ] RBAC-gated fields are stripped with `hasPerm` in the controller.
 - [ ] Error messages carry no Prisma text, paths, or stacks; no hand-thrown 500.
-- [ ] Logs carry no secrets. A new secret body field has a name with one word in
-      `SENSITIVE_WORDS` (`isSensitiveKey`), at nesting depth 5 or less. Otherwise the route is in
-      `OMIT_BODY` (S03).
+- [ ] Logs carry no secrets. A new secret body field has a `SENSITIVE_WORDS` word in its name,
+      within the depth `serializeLogValue` inspects. Otherwise its route is in `OMIT_BODY` (S03).
 - [ ] Change rows and activity descriptions carry no secrets.
 
 ### 5. Configuration (S04, S07, S08)

@@ -66,9 +66,10 @@ fix the test and explain why in the commit message.
 - `bun run test` (`scripts/test-parallel.ts`, ADR 0011) has two modes:
   - no path: the regular suite in parallel workers, one database clone and one Redis index each;
   - `bun run test <path>`: a scoped serial run of those paths.
-  `bun run test:serial` runs the regular suite in one process. Both scripts skip
-  `src/test/migration/`; `bun run test:migration` runs it. Do not rely on file order or on
-  rows of another file.
+
+`bun run test:serial` runs the regular suite in one process. Both scripts skip
+`src/test/migration/`; `bun run test:migration` runs it. Do not rely on file order or on rows
+of another file.
 
 ## Integrity tests (T07–T12)
 

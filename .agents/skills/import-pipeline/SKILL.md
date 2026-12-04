@@ -77,7 +77,7 @@ expired `import_id`; 409 lock held or different request; 413 file or rows over t
 
 **Contract-lock order** (flow §6.2, `references/plan-rows.md` T1). The `contract` task commits,
 before any `fe` task starts:
-1. The Prisma change, only if the import writes a new table or column.
+1. The Prisma change and its migration, for any schema change (table, column, index, constraint).
 2. `import.schema.ts` and `import.schema.test.ts` in `packages/shared`.
 3. The permission key in `packages/shared/src/rbac/permissions.ts` (and the RBAC seed).
 
