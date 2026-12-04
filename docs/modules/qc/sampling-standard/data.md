@@ -150,14 +150,16 @@ The IQC schema was a reference (`iqc-mandalika/docs/modules/sampling/data.md`).
 - A delete without a visible parent passes. That case is the cascade of a draft delete in the
   same transaction.
 - Lock protocol (D14): a matrix trigger locks its parent standard row with `FOR SHARE NOWAIT`,
-  then reads the status. PostgreSQL locks the child row before a row trigger runs. So the trigger
-  does not wait for a row lock on the parent: that conflict fails the statement at once (SQLSTATE
+  then reads the status. For an update or a delete, PostgreSQL locks the child row before the
+  row trigger runs; an insert has no child row yet. So the trigger does not wait for a row lock
+  on the parent: that conflict fails the statement at once (SQLSTATE
   55P03), and no row-lock deadlock with a holder of the parent row forms.
 - `NOWAIT` covers row locks only. The statement can still wait for a table lock, for example a
   `TRUNCATE` or a schema change.
 - The order "standard row, then ranges, then cells" is the order of the service. The service
   holds the parent row lock before its first matrix statement, so it never meets the 55P03
-  failure. A direct writer locks its child row first; when it meets the failure, it sends again.
+  failure. A direct update or delete locks its child row first; when it meets the failure, the
+  writer sends again.
 - Isolation (D14): the insert, published, publish, and matrix guards refuse a transaction whose
   isolation level is not `read committed`. The guard functions are `VOLATILE`. At that level each
   of their queries takes a new snapshot, also after a lock wait. A `REPEATABLE READ` snapshot
@@ -182,10 +184,13 @@ The IQC schema was a reference (`iqc-mandalika/docs/modules/sampling/data.md`).
   account, so it is not a production step. A staging database gets version 1 when its operator
   runs the seed. Production publishes version 1 by hand.
 - The seed works in one `READ COMMITTED` transaction. It first locks `qc_sampling_standards` in
-  `SHARE ROW EXCLUSIVE` mode: a create, a save, a publish, and a second seed wait; reads and plan
-  inserts do not. Then it follows the table below.
+  `SHARE ROW EXCLUSIVE` mode. That lock holds back every insert, update, and delete on the
+  table, and a second holder of the same lock. A read, a row lock (`FOR UPDATE`, `FOR SHARE`),
+  and a plan insert do not wait. Then the seed follows the table below.
 - "Buat Versi Baru" takes the same table lock before it reads the source of its copy
-  (`flow.md`). So a create and the seed, or a create and a publication, run one after the other.
+  (`flow.md`). So the choice of that source runs apart from the seed and from every change of a
+  standard row. A publication can lock and read its draft while a create holds the table lock;
+  its `UPDATE` then waits.
 - The seed uses the database transition, not the API: insert the draft, insert the matrix, then
   set `PUBLISHED`. The insert, matrix, and publish guards apply. The service rule "effective date
   today or later" (`flow.md`) does not: the date 2026-07-13 is historical on purpose, because
