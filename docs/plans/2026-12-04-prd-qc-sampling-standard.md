@@ -101,9 +101,30 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| task | T1 | claude:fable | ba105d912 → 416a3d94a | `bun scripts/team-queue.ts`; `bun run check:workflow` | 0 | The row shows under `SA (Mikael, Epheyy)` as `qc [idea] QC sampling standard`; `workflow-check: 0 error` |
+| task | lesson L420 | claude:fable | 416a3d94a → 68c66a5f9 | `lessons.ts check` | 0 | `lessons: ok (420 lessons: 31 active, 382 folded, 7 retired)`; user correction 2026-12-04: the job base is `staging`, not `main` |
+| self-review FE | T1 | claude:fable | 68c66a5f9 | plan mini checklist (`feature-plan`); `check-protected-branch --base staging`; `check:positions`; `check-commit-msg`; `check:plan-gate`; `check:golden`; `check:bun` | 0 | see the Record |
 
 ## Record
 
 QA report: n/a — documentation-only change, no endpoint, screen, or form
 
-Lessons: PENDING (decided at the finish)
+Verify output at `68c66a5f9` (documentation-only: no build and no app test, `AGENTS.md` → Testing policy):
+
+- `bun scripts/check-protected-branch.ts --branch docs/prd-qc-sampling-standard --base staging`: exit 0
+- `bun run check:positions -- --base f8bfb412f --head HEAD`: `4 commit(s), 0 error(s)` (advisory; CI decides)
+- `bun scripts/check-commit-msg.ts --range origin/staging..HEAD`: `4 subject(s) ok`
+- `bun run check:plan-gate`: `plan-gate: ok (f8bfb412f..HEAD)`
+- `bun run check:golden`: `golden: ok (f8bfb412f..HEAD)`
+- `bun run check:bun`: `Bun 1.4.5: sesuai packageManager`
+- `bun run check:workflow`: `workflow-check: 0 error`
+- `bun run team:whoami` exits 1: its `git fetch` over SSH fails in this session. `origin/staging` was
+  fetched over HTTPS (`docs/team.md` → Position guard, L371) and read at `f8bfb412f`.
+
+Not committed, left in the working tree of the author: a discovery draft
+(`docs/modules/qc/sampling-standard/README.md`) and a hand-off note at the repository root. The
+draft was written before the base moved to `staging`. `SA` owns that path.
+
+Lessons: L420
+
+Fold due: 31 active lessons
