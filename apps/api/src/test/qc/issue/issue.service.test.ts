@@ -329,8 +329,8 @@ describe("Goods Issue idempotency and access", () => {
     });
 });
 
-describe("Goods Issue list rows (ADR 0026 §3: the list read stays equal to the detail read)", () => {
-    test("every list aggregate matches the exact quantities and the detail summary, across status and type cases", async () => {
+describe("Goods Issue list rows and detail (ADR 0026 §3: output pinned literally)", () => {
+    test("every list row and the detail read match the pinned output, across status and type cases", async () => {
         const lot = await seedCountedLot({ qty: 100, good: 40 });
         const version = async () => (await lotState(lot.lotSlug)).version;
         const lotItem = async (condition: "GOOD" | "HOLD", qty: number) => ({ lot_slug: lot.lotSlug, expected_lot_version: await version(), source_condition: condition, qty });
@@ -366,26 +366,68 @@ describe("Goods Issue list rows (ADR 0026 §3: the list read stays equal to the 
 
         expect(settledA.status).toBe("PARTIALLY_RETURNED");
         expect(reversedReturnB.status).toBe("POSTED");
-        const expected = new Map([
-            [createdA.slug, { issued_qty: 10, returned_qty: 0, settled_qty: 0, outstanding_qty: 10, item_count: 1 }],
-            [loanA.slug, { issued_qty: 10, returned_qty: 4, settled_qty: 1, outstanding_qty: 5, item_count: 2 }],
-            [loanB.slug, { issued_qty: 6, returned_qty: 0, settled_qty: 0, outstanding_qty: 6, item_count: 1 }],
-            [consumptionC.slug, { issued_qty: 5, returned_qty: 0, settled_qty: 0, outstanding_qty: 0, item_count: 1 }],
-            [reversedD.slug, { issued_qty: 2, returned_qty: 0, settled_qty: 0, outstanding_qty: 0, item_count: 1 }],
-        ]);
+        // Literal output captured from the code before the shared list/detail mapper (T4). Generated ids, names, and timestamps use matchers.
+        const text = expect.any(String);
+        // The expected values use matchers and plain strings, so they are not assignable to the DTO types: pass them through `pinned`.
+        const pinned = (value: unknown) => value as never;
+        const stamp = expect.any(Date);
+        const issueFields = (slug: string, overrides: Record<string, unknown>) => ({
+            created_at: stamp, created_by: "qc-system@test.local", custodian_location: "Lab R&D", due_date: jakartaDate(7),
+            issue_number: expect.stringMatching(/^QCG-\d{6}-\d{5}$/), notes: null, occurred_on: jakartaDate(), purpose: "SAMPLING", purpose_detail: null,
+            qc_warehouse: { name: text, slug: text }, reason: null, recipient_name: "Lab QC", reverse_reason: null, reversed_at: null, reversed_by: null,
+            slug, updated_at: stamp, ...overrides,
+        });
+        const summary = (issued_qty: number, returned_qty: number, settled_qty: number, outstanding_qty: number, item_count: number) => ({ issued_qty, returned_qty, settled_qty, outstanding_qty, item_count });
+        const expectedRows = [
+            issueFields(createdA.slug, { status: "POSTED", type: "LOAN", version: 1, summary: summary(10, 0, 0, 10, 1) }),
+            issueFields(loanA.slug, { status: "PARTIALLY_RETURNED", type: "LOAN", version: 3, summary: summary(10, 4, 1, 5, 2) }),
+            issueFields(loanB.slug, { status: "POSTED", type: "LOAN", version: 3, summary: summary(6, 0, 0, 6, 1) }),
+            issueFields(consumptionC.slug, { status: "POSTED", type: "CONSUMPTION", version: 1, custodian_location: null, due_date: null, reason: "Sampel uji", summary: summary(5, 0, 0, 0, 1) }),
+            issueFields(reversedD.slug, { status: "REVERSED", type: "LOAN", version: 2, reverse_reason: "Salah catat", reversed_at: stamp, reversed_by: "qc-system@test.local", summary: summary(2, 0, 0, 0, 1) }),
+        ];
 
         const list = await issueService.list(QueryQCIssueSchema.parse({ lot_slug: lot.lotSlug, take: 500 }), SYSTEM_ACTOR);
         expect(list.total).toBe(5);
         expect(list.take).toBe(500);
-        expect(list.items.map((row) => row.slug).sort()).toEqual([...expected.keys()].sort());
-        for (const row of list.items) {
-            expect(row.summary).toEqual(expected.get(row.slug)!);
-            // The list row is the detail without the detail-only fields.
-            const { items, corrections, timeline, attachments, ...rest } = await issueService.detail(row.slug, SYSTEM_ACTOR);
-            expect([items, corrections, timeline, attachments].every((part) => part !== undefined)).toBe(true);
-            expect(row).toEqual(rest);
-            expect(row).not.toHaveProperty("items");
-        }
-        expect(list.items.find((row) => row.slug === reversedD.slug)?.status).toBe("REVERSED");
+        // Newest first; a list row has no items, corrections, timeline, or attachments.
+        expect(list.items).toEqual(pinned([...expectedRows].reverse()));
+
+        const lotView = {
+            destination_kind: "RM", destination_warehouse: { name: text, slug: text }, fg: null, incoming_number: expect.stringMatching(/^QCI-\d{6}-\d{5}$/),
+            incoming_slug: text, lot_code: expect.stringMatching(/^LOT-\d{6}-\d{5}$/), po_number: text, po_slug: text, qc_warehouse: { name: text, slug: text },
+            rm: { code: text, name: text, slug: text, uom: "KG" }, sj_number: text, slug: lot.lotSlug, supplier_batch: null, version: 13,
+        };
+        const event = (overrides: Record<string, unknown>) => ({ created_at: stamp, created_by: "qc-system@test.local", occurred_on: jakartaDate(), reversed: false, slug: text, ...overrides });
+        const timelineEntry = (event_type: string, lot_slug: string | null) => ({ actor_email: "qc-system@test.local", created_at: stamp, event_type, lot_slug, slug: text });
+
+        // Detail A: a partial return on a GOOD item and a partial settlement on a HOLD item.
+        // Both items share one created_at, so their order is the random id order: sort by source_condition (GOOD, HOLD).
+        const detailA = await issueService.detail(loanA.slug, SYSTEM_ACTOR);
+        expect({ ...detailA, items: [...detailA.items!].sort((left, right) => left.source_condition.localeCompare(right.source_condition)) }).toEqual(pinned({
+            ...expectedRows[1],
+            items: [
+                { issued_qty: 8, lot: lotView, outstanding_qty: 4, returned_qty: 4, returns: [event({ notes: null, qty: 4 })], settled_qty: 0, settlements: [], slug: text, source_condition: "GOOD" },
+                { issued_qty: 2, lot: lotView, outstanding_qty: 1, returned_qty: 0, returns: [], settled_qty: 1, settlements: [event({ qty: 1, reason: "Habis dipakai" })], slug: text, source_condition: "HOLD" },
+            ],
+            corrections: [],
+            timeline: [timelineEntry("ISSUE_POSTED", null), timelineEntry("ISSUE_RETURNED", lot.lotSlug), timelineEntry("ISSUE_SETTLED", lot.lotSlug)],
+            attachments: [],
+        }));
+        // Detail B: a reversed return keeps the event flagged and adds a RETURN correction; outstanding is back to 6.
+        expect(await issueService.detail(loanB.slug, SYSTEM_ACTOR)).toEqual(pinned({
+            ...expectedRows[2],
+            items: [{ issued_qty: 6, lot: lotView, outstanding_qty: 6, returned_qty: 0, returns: [event({ notes: null, qty: 2, reversed: true })], settled_qty: 0, settlements: [], slug: text, source_condition: "HOLD" }],
+            corrections: [{ created_at: stamp, created_by: "qc-system@test.local", kind: "RETURN", occurred_on: jakartaDate(), reason: "Salah", slug: text, source_event_slug: text }],
+            timeline: [timelineEntry("ISSUE_POSTED", null), timelineEntry("ISSUE_RETURNED", lot.lotSlug), timelineEntry("ISSUE_RETURN_REVERSED", lot.lotSlug)],
+            attachments: [],
+        }));
+        // Detail D: a reversed issue keeps issued 2, shows outstanding 0, and adds an ISSUE correction.
+        expect(await issueService.detail(reversedD.slug, SYSTEM_ACTOR)).toEqual(pinned({
+            ...expectedRows[4],
+            items: [{ issued_qty: 2, lot: lotView, outstanding_qty: 0, returned_qty: 0, returns: [], settled_qty: 0, settlements: [], slug: text, source_condition: "HOLD" }],
+            corrections: [{ created_at: stamp, created_by: "qc-system@test.local", kind: "ISSUE", occurred_on: jakartaDate(), reason: "Salah catat", slug: text, source_event_slug: null }],
+            timeline: [timelineEntry("ISSUE_POSTED", null), timelineEntry("ISSUE_REVERSED", null)],
+            attachments: [],
+        }));
     });
 });

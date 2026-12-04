@@ -175,8 +175,8 @@ describe("Handover draft and GOOD allocation (QC-14, QC-17, QC-24)", () => {
     });
 });
 
-describe("Handover list rows (ADR 0026 §3: the list read stays equal to the detail read)", () => {
-    test("item_count, total_qty, and every row field match the detail across DRAFT, PENDING, CANCELLED, and RECEIVED", async () => {
+describe("Handover list rows (ADR 0026 §3: output pinned literally)", () => {
+    test("item_count, total_qty, and every row field match the pinned output across DRAFT, PENDING, CANCELLED, and RECEIVED", async () => {
         const keys = [
             PERMISSIONS.qc.handoverRead, PERMISSIONS.qc.handoverWrite, PERMISSIONS.qc.handoverSubmit, PERMISSIONS.qc.handoverApproveQc,
             PERMISSIONS.qc.handoverApproveRm, PERMISSIONS.qc.handoverReceive, ...LOCAL_PURCHASE_KEYS,
@@ -211,28 +211,64 @@ describe("Handover list rows (ADR 0026 §3: the list read stays equal to the det
         }, rmClerk)).handover;
 
         expect([draft.status, cancelled.status, pending.status, received.status]).toEqual(["DRAFT", "CANCELLED", "PENDING_QC_APPROVAL", "RECEIVED"]);
-        const expected = new Map([
-            [draft.slug, { item_count: 2, total_qty: 50 }],
-            [cancelled.slug, { item_count: 1, total_qty: 7 }],
-            [pending.slug, { item_count: 1, total_qty: 12 }],
-            [received.slug, { item_count: 1, total_qty: 9 }],
-        ]);
+        // Literal output captured from the code before the shared list/detail mapper (T4). Generated ids, names, and timestamps use matchers.
+        const text = expect.any(String);
+        // The expected values use matchers and plain strings, so they are not assignable to the DTO types: pass them through `pinned`.
+        const pinned = (value: unknown) => value as never;
+        const stamp = expect.any(Date);
+        const number = expect.stringMatching(/^QCH-\d{6}-\d{5}$/);
+        const handoverFields = (slug: string, overrides: Record<string, unknown>) => ({
+            cancel_reason: null, cancelled_at: null, cancelled_by: null, created_at: stamp, created_by: "list-maker@test.local", destination_kind: "RM",
+            destination_warehouse: { name: text, slug: text }, handover_number: number, notes: null, occurred_on: jakartaDate(), pending_stage: null,
+            receive_posting_group_id: null, received_at: null, received_by: null, reverse_posting_group_id: null, reverse_reason: null, reversed_at: null,
+            reversed_by: null, revision: 1, slug, source_warehouse: { name: text, slug: text }, surrendered_by: null, updated_at: stamp, ...overrides,
+        });
+        const expectedRows = [
+            handoverFields(draft.slug, { status: "DRAFT", version: 1, summary: { item_count: 2, total_qty: 50 } }),
+            handoverFields(cancelled.slug, { status: "CANCELLED", version: 2, summary: { item_count: 1, total_qty: 7 }, cancel_reason: "Salah", cancelled_at: stamp, cancelled_by: "list-maker@test.local" }),
+            handoverFields(pending.slug, { status: "PENDING_QC_APPROVAL", version: 2, summary: { item_count: 1, total_qty: 12 }, notes: "Catatan", pending_stage: "QC" }),
+            handoverFields(received.slug, {
+                status: "RECEIVED", version: 5, summary: { item_count: 1, total_qty: 9 }, receive_posting_group_id: text, received_at: stamp,
+                received_by: { email: "list-clerk@test.local", id: "44444444-0000-0000-0000-000000000004", name: "list-clerk@test.local" },
+                surrendered_by: { id: TEST_STAFF_ID, name: "staff@test.local" },
+            }),
+        ];
 
         const list = await handoverService.list(QueryQCHandoverSchema.parse({ take: 500 }), SYSTEM_ACTOR);
         expect(list.total).toBe(4);
         expect(list.take).toBe(500);
-        expect(list.items.map((row) => row.slug).sort()).toEqual([...expected.keys()].sort());
-        for (const row of list.items) {
-            expect(row.summary).toEqual(expected.get(row.slug)!);
-            // The list row is the detail without the detail-only fields.
-            const { items, approvals, timeline, attachments, ...rest } = await handoverService.detail(row.slug, SYSTEM_ACTOR);
-            expect([items, approvals, timeline, attachments].every((part) => part !== undefined)).toBe(true);
-            expect(row).toEqual(rest);
-            expect(row).not.toHaveProperty("items");
-        }
-        const receivedRow = list.items.find((row) => row.slug === received.slug)!;
-        expect(receivedRow.received_by).not.toBeNull();
-        expect(receivedRow.surrendered_by).not.toBeNull();
-        expect(list.items.find((row) => row.slug === cancelled.slug)?.cancel_reason).toBe("Salah");
+        // Newest first; a list row has no items, approvals, timeline, or attachments.
+        expect(list.items).toEqual(pinned([...expectedRows].reverse()));
+
+        const lotView = (version: number) => ({
+            destination_kind: "RM", destination_warehouse: { name: text, slug: text }, fg: null, incoming_number: expect.stringMatching(/^QCI-\d{6}-\d{5}$/),
+            incoming_slug: text, lot_code: expect.stringMatching(/^LOT-\d{6}-\d{5}$/), po_number: text, po_slug: text, qc_warehouse: { name: text, slug: text },
+            rm: { code: text, name: text, slug: text, uom: "KG" }, sj_number: text, slug: text, supplier_batch: null, version,
+        });
+        const timelineEntry = (actor_email: string, event_type: string) => ({ actor_email, created_at: stamp, event_type, lot_slug: null, slug: text });
+        const approval = (stage: "QC" | "RM", email: string, id: string) => ({
+            actor: { email, id, name: email }, created_at: stamp, decision: "APPROVED", effective: true, reason: null, revision: 1, slug: text, stage,
+        });
+
+        // Detail of the RECEIVED handover: one item, two effective approvals, five timeline entries.
+        expect(await handoverService.detail(received.slug, SYSTEM_ACTOR)).toEqual(pinned({
+            ...expectedRows[3],
+            items: [{ fg: null, lot: lotView(5), qty: 9, slug: text }],
+            approvals: [approval("QC", "list-qc@test.local", "44444444-0000-0000-0000-000000000002"), approval("RM", "list-rm@test.local", "44444444-0000-0000-0000-000000000003")],
+            timeline: [
+                timelineEntry("list-maker@test.local", "HANDOVER_CREATED"), timelineEntry("list-maker@test.local", "HANDOVER_SUBMITTED"),
+                timelineEntry("list-qc@test.local", "HANDOVER_QC_APPROVED"), timelineEntry("list-rm@test.local", "HANDOVER_RM_APPROVED"), timelineEntry("list-clerk@test.local", "HANDOVER_RECEIVED"),
+            ],
+            attachments: [],
+        }));
+        // Detail of the DRAFT handover: two items, no approvals. Both items share one created_at, so their order is the random id order: sort by qty.
+        const draftDetail = await handoverService.detail(draft.slug, SYSTEM_ACTOR);
+        expect({ ...draftDetail, items: [...draftDetail.items!].sort((left, right) => right.qty - left.qty) }).toEqual(pinned({
+            ...expectedRows[0],
+            items: [{ fg: null, lot: lotView(4), qty: 30, slug: text }, { fg: null, lot: lotView(4), qty: 20, slug: text }],
+            approvals: [],
+            timeline: [timelineEntry("list-maker@test.local", "HANDOVER_CREATED")],
+            attachments: [],
+        }));
     });
 });
