@@ -511,6 +511,7 @@ describe("TransferForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
     await screen.findByText("Versi lama");
     await waitFor(() => expect(mocks.invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ["warehouse.transfer", "detail", "transfer-a"] })));
+    await waitFor(() => expect(mocks.fetchDetail).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ["warehouse.transfer", "detail", "transfer-a"], staleTime: 0 })));
     fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
     await waitFor(() => expect(mocks.edit).toHaveBeenCalledTimes(2));
     expect(mocks.edit.mock.calls[0]?.[0]).toMatchObject({ expected_version: 3 });

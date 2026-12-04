@@ -259,11 +259,13 @@ describe("rangeLimitMessageOf (Ringkasan picker, DS-M02)", () => {
     });
 });
 
- it("uses group for both lists without a URL sort and toggles SKU", () => {
+describe("default sort", () => {
+  it("uses group for both lists without a URL sort and toggles SKU", () => {
     const search = validateItemStockSearch({});
     expect(toDaftarQuery(search).sortBy).toBe("group");
     expect(toRingkasanQuery(search).sortBy).toBe("group");
     const first = sortPatchOf(["sku", "name"], search, "sku");
     expect(first).toEqual({ sortBy: "sku", sortOrder: "asc", page: 1 });
     expect(sortPatchOf(["sku", "name"], { ...search, ...first }, "sku")).toEqual({ sortBy: "sku", sortOrder: "desc", page: 1 });
+});
 });
