@@ -793,9 +793,9 @@ before and after.
   an explicit `Content-Length`. Each case asserts three things:
   exactly one log entry exists for the path; its status is the answer status; it has no `body`.
 - T13.10 Every success answer parses with its shared response schema.
-- T13.11 Largest page through the route (AC27): `GET` with `take=500` returns 200 and `take`
-  500 with every row of its fixture. It is the positive control of the `take` 501 refusal of
-  T13.4.
+- T13.11 Largest page through the route (AC27), on the fixture of T11.20: `GET` without a
+  filter and with `take=500` returns 200, `take` 500, and exactly 500 items. It is the positive
+  control of the `take` 501 refusal of T13.4.
 
 ### T14 — Incoming read
 
@@ -1059,8 +1059,9 @@ T21.1 and T21.2 moved to T38.2 and T38.4.
   Akses"; "Kirim Ulang" is gone. The slot keeps the key and the payload. A click on "Periksa
   Akses" sends one list read and one probe read, and no `POST`.
 - T20.13 Page size (AC27): the size select offers 10, 25, 50, 100, 250, and 500
-  (`apps/web/src/components/ui/table/data-table-pagination.tsx:30`). A choice of 500 puts
-  `take=500` in the URL and in the request, and sets `page` to 1.
+  (`apps/web/src/components/ui/table/data-table-pagination.tsx:30`). The case starts on `page`
+  2 with `take` 25 and a list that has a second page. A choice of 500 puts `page=1` and
+  `take=500` in the URL and in the request.
 
 ### T22 — draft edit form
 
@@ -1381,7 +1382,7 @@ table per writer group (N14).
 - ARC PR 1 to ARC PR 4 (number, merge SHA): `PENDING`
 - Golden fixture approval (T10.6; name, date, table commit): the user (Kujangga), 2026-12-04, the table of `1359945ae` (G1–G18)
 - Base commit: `4199180f1` (`origin/staging` when the plan was written). PR base merged on 2026-12-04, before the contract lock: `origin/staging` `a997d53ae`, merge commit `13f5a516d` (L463). The lessons of this branch moved to L430–L461 first (`c803589e2`)
-- Environment per track (orchestrator O3, 2026-12-04). Development databases: container `erp-local-pg18`, 127.0.0.1:55441, PostgreSQL 18.6. Test databases: the host server, 127.0.0.1:5432, PostgreSQL 17.12. The migration tests and the parallel runner refuse every other port (`apps/api/src/test/test-environment.ts:88-93`, `apps/api/scripts/test-parallel.ts:122-124`; L465). Development Redis: 127.0.0.1:56390. Test Redis: container `erp-test-redis`, 127.0.0.1:6380, no persistence; parallel worker K uses index K (1 to 4), so only one runner uses `bun run --cwd apps/api test` at a time
+- Environment per track (orchestrator O3, 2026-12-04). Development databases: container `erp-local-pg18`, 127.0.0.1:55441, PostgreSQL 18.6. Test databases: the host server, 127.0.0.1:5432, PostgreSQL 17.12. The parallel runner refuses every other port (`apps/api/scripts/test-parallel.ts:122-124`). A migration test accepts this local form or the CI target on 55439 (`isMigrationTestDatabaseUrl`, `apps/api/src/test/test-environment.ts:122-127`; L465). Development Redis: 127.0.0.1:56390. Test Redis: container `erp-test-redis`, 127.0.0.1:6380, no persistence; parallel worker K uses index K (1 to 4), so only one runner uses `bun run --cwd apps/api test` at a time
   - `contract` (feature worktree, also the orchestrator probes T6.14 and T7.1): development `flamboyan_qcs_contract`, `REDIS_DB` 6; test `flamboyan_qcs_contract_test` on 5432, `REDIS_DB` 10; API port 3110. Command scope: T6 `test:migration`, T6.14, T7.1, and the T7 tests
   - `be`: development `flamboyan_qcs_be`, `REDIS_DB` 7; test `flamboyan_qcs_be_test` on 5432, `REDIS_DB` 11; API port 3120. Command scope: the tests of T9 to T17 and `test:migration` of T9
   - Parallel suite (T36): it needs a `_test` database on 5432 and makes the clones `<name>_w1` to `<name>_w4`. The `QA` holder's session reuses the `be` slot after that track settles (`orchestrator` O3 step 2)
@@ -1432,6 +1433,7 @@ one table per track. A track branch adds rows only to its own table.
 | sa-follow-up | d1 | claude:fable | `6979cd0ce` → `1983b51d8` | `ui.md` → Pager row and README → Clarifications after the PLAN delta review d1 (F3) | pass | Boundary question answered by the user on 2026-12-04: the `SA` holder continues, then hands back to `ARC`. Hand-off: `SA` → `ARC` (Kujangga) at `1983b51d8`. Next: delta round 2 on the fix diff, in parallel with T6 phase A |
 | launch | T6 phase A | claude:opus | `ee92d7fcb` | Orca worker `ctx_25e4ec251eb4`; `bunx prisma validate` on a scratch copy, exit 0 | failed (by the spec) | No repo file changed. The worker found 12 open choices in `data.md` (G1 to G12) and wrote a validated proposal under `/tmp/qc-sampling-standard/schema-proposal/`. Cause: the spec told the worker to stop for an open column type, but module docs name no column type by rule (L467) |
 | plan-change | T6 gaps | claude:fable | `ee92d7fcb` → the commit of this row | `data.md` → Column decisions and the index names; `api.md` → Request bounds; cases T6.5 and T6.7 | pass | `ARC` decided G1 to G12. Changes against the proposal: text columns are required with the default empty text (one form of an empty value), every Prisma key and index has a `map:` name (D13), and the event scope is 100 characters. The contract-visible ones: `aql` takes at most three decimals; an empty text is `""`, never `null` |
+| review-PLAN | d2 | codex:gpt-6.2-sol (high) | `ee92d7fcb` | Orca worker `ctx_7e50f9aa3386`, detached review worktree | REVISE; 1 medium, 2 low open | `docs/reviews/2026-12-04-qc-sampling-standard-plan-d2.md`; 3 accepted, fixed in the commit of this row. F1, F2, and F4 of d1 are closed. F3: T13.11 uses the 500 fixture. F5: T20.13 starts on page 2. F6: L465 names the CI target. The round did not read `791775057` (column decisions); delta round 3 reads it |
 
 ### be track (BE)
 
