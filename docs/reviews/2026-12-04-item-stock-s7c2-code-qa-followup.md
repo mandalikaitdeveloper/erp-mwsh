@@ -6,6 +6,7 @@ Reviewer: Codex CLI gpt-6-luna, effort high, `codex exec -s read-only`, detached
 |---|---|---|---|---|
 | F2 r1 | `9268f606a` | `git diff 53fc38b52..9268f606a` (fe: FS12 on plan create and edit) | REVISE, 1 medium | accepted: the update hook released an uncertain keyless PUT on 409 or 422; fixed in `a91d3f8bb` |
 | F2 r2 | `a91d3f8bb` | `git diff 9268f606a..a91d3f8bb` | APPROVED, 0 open | – |
+| Q8 | `6b3ddb3ab` | `git diff 1eb69ca4d..6b3ddb3ab` (be: import lock released in `finally` on a terminal attempt) | APPROVED, 0 open | – |
 | BR63 | `1eb69ca4d` | `git diff 90a280ec2..1eb69ca4d` (shared: permission key pin test) | APPROVED, 0 open | – |
 
 Known and accepted: the detail page edit dialog unmounts on close, so a dialog-owned edit attempt is lost there; the edit is a keyless PUT of absolute values, so a lost attempt cannot apply twice.
@@ -49,3 +50,14 @@ Findings:
 
 Coverage: Reviewed the supplied delta, compared both expected arrays with `permissions.ts`, and checked README BR63’s “no new permission key” requirement.
 Limitations: Tests and gates were not run, as requested.
+
+### Q8
+
+Verdict: APPROVED
+Summary: [Certain] The terminal-attempt release preserves retries, uses compare-and-delete, and leaves the failed-handler release as an idempotent backstop.
+
+Findings:
+- None.
+
+Coverage: Reviewed HEAD, the supplied diff, the import worker and tests, backend-jobs lock and retry guidance, and S7d/BR45 behavior.
+Limitations: Did not run tests or gates, as requested.
