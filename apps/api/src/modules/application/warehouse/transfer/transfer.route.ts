@@ -8,12 +8,12 @@ import {
     ParamStockTransferReceiptSchema, ParamStockTransferResolutionSchema, ParamStockTransferSchema,
     QueryStockTransferItemOptionSchema, QueryStockTransferPrintSchema, QueryStockTransferSchema, QueryStockTransferWarehouseOptionSchema,
     RequestStockTransferActionSchema, RequestStockTransferPrepareSchema, RequestStockTransferReceiptSchema,
-    RequestStockTransferResolutionSchema, RequestStockTransferSchema, validateStockTransferLines,
+    RequestStockTransferReservationReductionSchema, RequestStockTransferResolutionSchema, RequestStockTransferSchema, validateStockTransferLines,
 } from "./transfer.schema.js";
 import {
     approveLossHandler, approveReceiptHandler, approveSendHandler, cancelHandler, cancelResolutionHandler, confirmReturnHandler,
     createHandler, detailHandler, editHandler, itemOptionsHandler, listHandler, prepareHandler, printHandler,
-    recordResolutionHandler, rejectLossHandler, rejectReceiptHandler, rejectSendHandler, requestSendHandler, saveReceiptHandler,
+    recordResolutionHandler, reduceReservationHandler, rejectLossHandler, rejectReceiptHandler, rejectSendHandler, requestSendHandler, saveReceiptHandler,
     sendHandler, submitHandler, warehouseOptionsHandler,
 } from "./transfer.controller.js";
 import policyRoute from "./policy/policy.route.js";
@@ -54,6 +54,8 @@ transferRoute.put("/:slug", requirePerm(P.transferWrite), forbidActAs, validate(
 
 transferRoute.post("/:slug/submit", requirePerm(P.transferWrite), forbidActAs, validate("param", ParamStockTransferSchema), validate("json", PlainActionSchema), submitHandler);
 transferRoute.post("/:slug/cancel", requirePerm(P.transferWrite), forbidActAs, validate("param", ParamStockTransferSchema), validate("json", ReasonActionSchema), cancelHandler);
+// BR54: "Kurangi reservasi" uses the cancel key (`warehouse:transfer:write`) and the source Warehouse scope (checked in the service).
+transferRoute.post("/:slug/reservation-reductions", requirePerm(P.transferWrite), forbidActAs, validate("param", ParamStockTransferSchema), validate("json", RequestStockTransferReservationReductionSchema), reduceReservationHandler);
 transferRoute.post("/:slug/prepare", requirePerm(P.transferPrepare), forbidActAs, validate("param", ParamStockTransferSchema), validate("json", PrepareTransferSchema), prepareHandler);
 transferRoute.post("/:slug/request-send", requirePerm(P.transferPrepare), forbidActAs, validate("param", ParamStockTransferSchema), validate("json", RequestSendSchema), requestSendHandler);
 transferRoute.post("/:slug/approve", requirePerm(P.transferApproveSend), forbidActAs, validate("param", ParamStockTransferSchema), validate("json", PlainActionSchema), approveSendHandler);

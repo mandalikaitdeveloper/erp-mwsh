@@ -2,8 +2,10 @@ import { Prisma, type MovementEntityType, type StockTransferStatus } from "@pris
 import prisma from "../../../../config/prisma.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { nextStockDocumentNumber } from "../../../../lib/stock-document-number.js";
-import { changeItemStockReservations } from "../../../../lib/item-stock-ledger.js";
+import { changeItemStockReservations, lockItemStockItems, type ItemStockReservationEntry } from "../../../../lib/item-stock-ledger.js";
 import type {
+    RequestStockTransferReservationReductionDTO,
+    ResponseStockTransferEventDetailDTO,
     QueryStockTransferPrintDTO,
     ResponseStockTransferPrintDataDTO,
     RequestStockTransferPrepareDTO,
@@ -35,7 +37,7 @@ import {
     findReplay, storeResponse, writeEvent, assertLineInputs, assertWarehouseUsable, bumpCounters, decideReceipt, decideResolution, insertReceipt,
     insertResolution, isClosed, lineOf, loadLines, markSent, postMoves, preparedTotal, preparerIds, readPolicySwitches,
     receiptCheckerIds, savePrepared, actorInvalid, systemWarehouseId, takeSharedPolicyLock, freeQty,
-    type StockMove, type ItemSums, type LockedTransfer, type ResolvedActor, type TransferActor, type TransferClient,
+    type StockMove, type ItemSums, type LineRow, type LockedTransfer, type ResolvedActor, type TransferActor, type TransferClient,
     type TransferIdempotency,
 } from "./internal/transfer.shared.js";
 
@@ -359,6 +361,73 @@ export const cancel = async (slug: string, input: RequestStockTransferActionDTO,
             cancel_reason: reason, cancelled_by_id: actor.id, cancelled_by: actor.email, cancelled_at: new Date(),
         });
         await writeEvent(tx, { transfer_id: locked.id, action: "CANCEL", status_before: locked.status, status_after: "CANCELLED", reason, actor: who, idempotency });
+    });
+};
+
+// ─── Reservation reduction (BR54, AC108, AC109) ──────────────────────────────
+type ReductionPlan = { line: LineRow; item_id: string; item_type: NonNullable<LineRow["item_type"]>; target: Prisma.Decimal; position: number };
+
+const reductionRefused = (message: string, positions: readonly number[], code: string): ValidationError =>
+    new ValidationError(message, positions.map((position) => ({ path: ["lines", position, "reserved_qty"], message })), 422, code);
+
+/**
+ * Checks each target against the line it names: the line belongs to this transfer (IDOR on line_id), an FG target is a whole
+ * number (A2), and `prepared_qty` <= target < `reserved_qty`. The first refused rule answers for the whole request.
+ */
+function planReduction(entity: MovementEntityType, lines: readonly LineRow[], targets: RequestStockTransferReservationReductionDTO["lines"]): ReductionPlan[] {
+    const plan = targets.map((target, position): ReductionPlan => {
+        const line = lineOf(lines, target.line_id);
+        if (line.item_id === null || line.item_type === null) throw transferInvalid("Baris tidak punya item");
+        if (entity === "FG" && !Number.isInteger(target.reserved_qty)) throw quantityInvalid("Qty FG harus bilangan bulat");
+        return { line, item_id: line.item_id, item_type: line.item_type, target: dec(target.reserved_qty), position };
+    });
+    const belowPrepared = plan.filter((entry) => entry.target.lessThan(entry.line.prepared_qty)).map((entry) => entry.position);
+    if (belowPrepared.length > 0) throw reductionRefused("Reservasi tidak boleh di bawah qty yang sudah disiapkan", belowPrepared, "STOCK_TRANSFER_RESERVATION_BELOW_PREPARED");
+    const notLower = plan.filter((entry) => !entry.target.lessThan(entry.line.reserved_qty)).map((entry) => entry.position);
+    if (notLower.length > 0) throw reductionRefused("Reservasi baru harus di bawah reservasi saat ini", notLower, "VALIDATION_ERROR");
+    return plan;
+}
+
+/** Sets `reserved_qty` of several lines in one statement (D09). The line CHECKs bound it by the requested quantity. */
+async function saveReserved(tx: TransferClient, plan: readonly ReductionPlan[]): Promise<void> {
+    const values = plan.map((entry) => Prisma.sql`(${entry.line.id}::uuid, ${entry.target.toFixed(2)}::numeric)`);
+    await tx.$executeRaw`
+        UPDATE stock_transfer_items AS item
+        SET reserved_qty = changed.qty, updated_at = NOW() AT TIME ZONE 'UTC'
+        FROM (VALUES ${Prisma.join(values)}) AS changed(id, qty)
+        WHERE item.id = changed.id
+    `;
+}
+
+/**
+ * Lowers the reservation of ITEM lines before Send, with a reason (BR54, AC108, AC109). `requested_qty` and `prepared_qty` do
+ * not change. The release is a reservation-only ledger entry: no movement. Lock order of N3: transfer row, scope, replay,
+ * status and version, the source Warehouse FOR SHARE, the items FOR UPDATE (sorted), then the balances (ledger).
+ * A LEGACY document has no reservation, so it answers 409 (A30). The event keeps the old and new value of each line.
+ */
+export const reduceReservation = async (slug: string, input: RequestStockTransferReservationReductionDTO, actor: TransferActor): Promise<ResponseStockTransferDTO> => {
+    const reason = input.reason?.trim();
+    if (!reason) throw reasonRequired();
+    const idempotency = transferIdempotency("RESERVATION_REDUCED", actor, input.idempotency_key, {
+        slug, expected_version: input.expected_version, reason, lines: input.lines.map((line) => ({ line_id: line.line_id, reserved_qty: line.reserved_qty })),
+    });
+    return withTransfer(slug, actor, idempotency, "source", async (tx, locked, who) => {
+        assertStatus(locked, BEFORE_SEND, "Reservasi hanya dapat dikurangi sebelum transfer dikirim");
+        if (locked.stock_domain !== "ITEM") throw domainInvalid();
+        assertVersion(locked, input.expected_version);
+        const plan = planReduction(locked.entity_type, await loadLines(tx, locked.id), input.lines);
+        await lockWarehouses(tx, [locked.source_warehouse_id]);
+        await lockItemStockItems(tx, plan.map((entry) => entry.item_id));
+        await changeItemStockReservations(tx, plan.map((entry): ItemStockReservationEntry => ({
+            item_id: entry.item_id, item_type: entry.item_type, warehouse_id: locked.source_warehouse_id, stock_condition: "GOOD",
+            reserve_delta: entry.target.minus(entry.line.reserved_qty), path: ["lines", entry.position, "reserved_qty"],
+        })));
+        await saveReserved(tx, plan);
+        const details = plan.map((entry): ResponseStockTransferEventDetailDTO => ({
+            line_id: entry.line.id, item_id: entry.item_id, reserved_before: entry.line.reserved_qty.toNumber(), reserved_after: entry.target.toNumber(),
+        }));
+        await transition(tx, locked, BEFORE_SEND, locked.status);
+        await writeEvent(tx, { transfer_id: locked.id, action: "RESERVATION_REDUCED", status_before: locked.status, status_after: locked.status, reason, details, actor: who, idempotency });
     });
 };
 

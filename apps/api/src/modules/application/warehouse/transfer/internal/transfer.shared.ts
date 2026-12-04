@@ -1,6 +1,7 @@
 import { Prisma, type MovementEntityType, type StockDomain, type StockTransferStatus, type WarehouseStockRole, type WarehouseType } from "@prisma/client";
 import type {
     ResponseStockTransferDTO,
+    ResponseStockTransferEventDetailDTO,
     ResponseStockTransferEventDTO,
     ResponseStockTransferItemDTO,
     ResponseStockTransferReceiptDTO,
@@ -8,6 +9,7 @@ import type {
     StockTransferActorDTO,
     StockTransferStatusGroupEnumDTO,
 } from "../transfer.schema.js";
+import { ResponseStockTransferEventDetailSchema } from "../transfer.schema.js";
 import { warehouseScopeOf, type WarehouseScopeOfKeys } from "@erp/shared/rbac/warehouse-access";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
 import { jakartaToday } from "../../../../../lib/outlet-safety-stock.js";
@@ -105,7 +107,7 @@ export const transferIdempotency = (
 export const TRANSFER_ACTIONS = [
     "CREATE", "EDIT", "SUBMIT", "CANCEL", "PREPARE", "REQUEST_SEND", "APPROVE_SEND", "REJECT_SEND", "SEND",
     "RECEIPT_SAVE", "RECEIPT_APPROVE", "RECEIPT_REJECT", "RESOLUTION_RECORD", "RETURN_CONFIRM",
-    "LOSS_APPROVE", "LOSS_REJECT", "RESOLUTION_CANCEL",
+    "LOSS_APPROVE", "LOSS_REJECT", "RESOLUTION_CANCEL", "RESERVATION_REDUCED",
 ] as const;
 export type TransferAction = (typeof TRANSFER_ACTIONS)[number];
 
@@ -137,6 +139,8 @@ export type TransferEventInput = {
     status_before: StockTransferStatus | null;
     status_after: StockTransferStatus | null;
     reason?: string | null;
+    // Only a reservation reduction sets details (transfer data.md → S7c1); every other event stores null.
+    details?: ResponseStockTransferEventDetailDTO[] | null;
     actor: ResolvedActor;
     idempotency: TransferIdempotency;
 };
@@ -151,6 +155,7 @@ export async function writeEvent(tx: TransferClient, input: TransferEventInput):
                 status_before: input.status_before,
                 status_after: input.status_after,
                 reason: input.reason ?? null,
+                details: input.details ?? Prisma.DbNull,
                 actor_id: input.actor.id,
                 actor_email: input.actor.email,
                 actor_name: input.actor.name,
@@ -408,11 +413,18 @@ const mapResolution = (resolution: TransferDetailRow["resolutions"][number], nam
     created_at: resolution.created_at,
 });
 
+/** The line changes of a reservation reduction; every other event has none (null). */
+const eventDetails = (value: Prisma.JsonValue | null): ResponseStockTransferEventDetailDTO[] | null => {
+    const parsed = ResponseStockTransferEventDetailSchema.array().safeParse(value);
+    return parsed.success ? parsed.data : null;
+};
+
 const mapEvent = (event: TransferDetailRow["events"][number]): ResponseStockTransferEventDTO => ({
     action: event.action,
     status_before: event.status_before,
     status_after: event.status_after,
     reason: event.reason,
+    details: eventDetails(event.details),
     actor: { id: event.actor_id, email: event.actor_email, name: event.actor_name },
     created_at: event.created_at,
 });
