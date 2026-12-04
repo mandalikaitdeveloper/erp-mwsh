@@ -90,9 +90,9 @@ Notes:
 - Positions: SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N
 - QA report: `docs/qa/2026-12-04-datatable-page-size-cap.md` (endpoints and screens change)
 - Contract SHA: `PENDING`
-- Fork SHA: `PENDING`
-- Base commit: `PENDING`
-- Environment per track: `PENDING`
+- Fork SHA: the contract SHA (FE runs in `/tmp/wh-limit/fe`, a detached worktree)
+- Base commit: 9868cdb27
+- Environment per track: one worktree, tracks in turn for `apps/api` tests. Dev DB `flamboyan_wh694`, test DB `flamboyan_wh694_test`, test Redis 127.0.0.1:6391 index 2 (own server, no persistence; 6379 indexes 5–15 were in use, L105). FE runs Vitest only
 
 ## Discovery
 
