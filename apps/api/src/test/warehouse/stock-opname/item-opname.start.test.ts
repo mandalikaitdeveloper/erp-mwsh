@@ -7,7 +7,7 @@ import * as planService from "../../../modules/application/warehouse/stock-opnam
 import type { WarehouseScope } from "../../../modules/application/warehouse/warehouse.shared.js";
 import { ResponseStockOpnameItemSchema, ResponseStockOpnameSchema, type QueryStockOpnameItemDTO } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 import { cleanupItemStock, newItem, newScaleWarehouses, newWarehouse, postStock, seedScaleItems, trashItem } from "../item-stock/stock.fixture.js";
-import { PERM, actorOf, cleanupOpnames, cleanupRbacFixtures, createItemOpnameRow, createPerson, lockWaiters, systemActor, waitUntil, type Person } from "./fixtures.js";
+import { PERM, actorOf, cleanupOpnames, cleanupRbacFixtures, createItemOpnameRow, createPerson, lockWaiters, systemActor, trackResultRows, waitUntil, type Person } from "./fixtures.js";
 
 // "Mulai hitung" of an ITEM opname (BR13, BR58, BR64; AC15, AC34, AC114, AC121, AC123). The snapshot lists the active items of
 // the Warehouse type plus every other item with a nonzero balance in any condition, stores the GOOD on hand (Dipesan
@@ -372,5 +372,125 @@ describe("ITEM opname reads: group order and the blind count (BR64, BR10, AC123)
         expect(outside.total).toBe(1);
         expect(skus(byPct)[0]).toBe(`${P}sak-50`);
         expect(byPct.total).toBe(4);
+    });
+});
+
+// B4-F1 (S22): outside_only and the percent sort filter and sort in SQL before LIMIT and OFFSET. The reference below is the old
+// in-memory rule: every line in group order, filtered by the shared `within_tolerance`, a stable sort by percent (an undefined
+// percent counts as the largest), then the page. It reads the lines through the SQL paths that did not change.
+describe("ITEM opname reads: outside_only and difference_pct in SQL (B4-F1)", () => {
+    // [kind, sku, system, counted]: whole numbers for FG, two decimals for RM. Ties, system 0, an uncounted line, exact lines,
+    // the tolerance edge, and half-up rounding of a percent with a third decimal 5 (0.2 / 160 = 0.125%).
+    const MIXED: Array<["FG" | "RM", string, number, number | null]> = [
+        ["FG", "fg-a", 200, 196], ["FG", "fg-b", 200, 195], ["FG", "fg-c", 0, 5], ["FG", "fg-d", 0, 0], ["FG", "fg-e", 10, null],
+        ["FG", "fg-f", 10, 10], ["FG", "fg-g", 4, 6], ["FG", "fg-h", 10, 15], ["FG", "fg-i", 200, 300], ["FG", "fg-j", 10, 5],
+        ["RM", "rm-a", 3, 3.06], ["RM", "rm-b", 4, 4.09], ["RM", "rm-c", 160, 160.2], ["RM", "rm-d", 160, 159.8], ["RM", "rm-e", 0, null],
+    ];
+
+    async function seedMixed(tolerance: number) {
+        await warehouses();
+        const created = await Promise.all(MIXED.map(async ([kind, sku, system, counted]) => ({
+            itemId: await newItem(kind, `${P}${sku}`, `IOST ${sku.toUpperCase()}`), itemType: kind, systemQty: system, countedQty: counted,
+        })));
+        return createItemOpnameRow({
+            warehouseId: ids.sby, pjId: systemActor.id, status: "COUNTED", tolerance, finishedAt: new Date(), lines: created,
+        });
+    }
+
+    const skus = (page: { items: Array<{ sku?: string }> }) => page.items.map((item) => item.sku);
+
+    async function reference(slug: string, query: QueryStockOpnameItemDTO) {
+        const ranked = query.sortBy === "difference_pct";
+        const base = await planService.listItems(slug, { ...query, outside_only: false, sortBy: ranked ? "group" : query.sortBy, sortOrder: ranked ? "asc" : query.sortOrder, page: 1, take: 100 }, all);
+        const selected = base.items.filter((line) => !query.outside_only || (line.counted_qty !== null && line.within_tolerance === false));
+        if (ranked) {
+            const direction = query.sortOrder === "desc" ? -1 : 1;
+            const pct = (value: number | null) => value ?? Number.POSITIVE_INFINITY;
+            selected.sort((left, right) => direction * (pct(left.difference_pct) - pct(right.difference_pct)));
+        }
+        const skip = (query.page - 1) * query.take;
+        return { items: selected.slice(skip, skip + query.take), total: selected.length };
+    }
+
+    test("gives the same lines, order, and total as the in-memory rule for every filter, sort, tolerance, and page", async () => {
+        const opname = await seedMixed(0);
+        for (const tolerance of [0, 0.12, 0.13, 2]) {
+            await prisma.stockOpname.update({ where: { id: opname.id }, data: { tolerance_pct: tolerance } });
+            for (const outside_only of [false, true]) {
+                for (const sortBy of ["group", "sku", "name", "difference_pct"] as const) {
+                    for (const sortOrder of ["asc", "desc"] as const) {
+                        for (const [page, take] of [[1, 100], [1, 4], [2, 4], [4, 4], [9, 4]] as const) {
+                            const query = itemQuery({ outside_only, sortBy, sortOrder, page, take });
+
+                            const actual = await planService.listItems(opname.slug, query, all);
+
+                            const expected = await reference(opname.slug, query);
+                            expect({ tolerance, query, skus: skus(actual), total: actual.total }).toEqual({ tolerance, query, skus: skus(expected), total: expected.total });
+                            expect(actual.items).toEqual(expected.items);
+                        }
+                    }
+                }
+            }
+        }
+    }, 120_000);
+
+    test("applies the search and uncounted_only together with outside_only and the percent sort", async () => {
+        const opname = await seedMixed(2);
+
+        for (const query of [
+            itemQuery({ outside_only: true, search: "rm-", sortBy: "difference_pct", sortOrder: "desc" }),
+            itemQuery({ sortBy: "difference_pct", uncounted_only: true }),
+            itemQuery({ outside_only: true, uncounted_only: true }),
+        ]) {
+            const actual = await planService.listItems(opname.slug, query, all);
+
+            const expected = await reference(opname.slug, query);
+            expect({ skus: skus(actual), total: actual.total }).toEqual({ skus: skus(expected), total: expected.total });
+        }
+    });
+
+    test("puts the largest percent first on desc, an undefined percent counts as the largest, and ties keep the group order", async () => {
+        const opname = await seedMixed(2);
+
+        const desc = await planService.listItems(opname.slug, itemQuery({ sortBy: "difference_pct", sortOrder: "desc", outside_only: true }), all);
+        const asc = await planService.listItems(opname.slug, itemQuery({ sortBy: "difference_pct", sortOrder: "asc", outside_only: true }), all);
+
+        // fg-c has system 0 and count 5: no percent, outside. The +50% lines (fg-g, fg-h, fg-i) tie and keep the group order.
+        expect(desc.items[0]).toMatchObject({ sku: `${P}fg-c`, difference_pct: null, within_tolerance: false });
+        expect(asc.items.at(-1)).toMatchObject({ sku: `${P}fg-c`, difference_pct: null });
+        expect(asc.items.map((line) => line.difference_pct)).toEqual([-50, -2.5, 2.25, 50, 50, 50, null]);
+        expect(asc.items.filter((line) => line.difference_pct === 50).map((line) => line.sku))
+            .toEqual((await planService.listItems(opname.slug, itemQuery({ sortBy: "group" }), all)).items.filter((line) => line.difference_pct === 50).map((line) => line.sku));
+    });
+
+    test("loads only the requested page: no statement returns more rows than take", async () => {
+        const opname = await seedMixed(2);
+        const tracker = trackResultRows();
+        const { sizes } = tracker;
+        try {
+            const outside = await planService.listItems(opname.slug, itemQuery({ outside_only: true, take: 2 }), all);
+            const byPct = await planService.listItems(opname.slug, itemQuery({ sortBy: "difference_pct", take: 2 }), all);
+
+            expect(outside.items).toHaveLength(2);
+            expect(outside.total).toBeGreaterThan(2);
+            expect(byPct.items).toHaveLength(2);
+            expect(byPct.total).toBe(MIXED.length);
+            expect(sizes.length).toBeGreaterThan(0);
+            expect(Math.max(...sizes)).toBeLessThanOrEqual(2);
+        } finally {
+            tracker.stop();
+        }
+    });
+
+    test("keeps the blind count: outside_only and the percent sort are ignored while the result is hidden", async () => {
+        const opname = await seedMixed(2);
+        await prisma.stockOpname.update({ where: { id: opname.id }, data: { status: "COUNTING", finished_at: null, count_round: 1 } });
+
+        const page = await planService.listItems(opname.slug, itemQuery({ outside_only: true, sortBy: "difference_pct", sortOrder: "desc" }), all);
+        const group = await planService.listItems(opname.slug, itemQuery({ sortBy: "group", sortOrder: "desc" }), all);
+
+        expect(page.total).toBe(MIXED.length);
+        expect(skus(page)).toEqual(skus(group));
+        for (const line of page.items) expect(line).toMatchObject({ system_qty: null, difference: null, difference_pct: null, within_tolerance: null });
     });
 });

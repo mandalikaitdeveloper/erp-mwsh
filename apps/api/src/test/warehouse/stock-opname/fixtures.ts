@@ -1,4 +1,6 @@
+import { spyOn } from "bun:test";
 import type { ItemType, Prisma, StockOpnameStatus } from "@prisma/client";
+import { Client } from "pg";
 import prisma from "../../../config/prisma.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
 import { cleanupRbacFixtures, createAccountFixture, createRoleFixture } from "../../fixtures/rbac.js";
@@ -41,6 +43,38 @@ export async function cleanupOpnames(slugPrefix: string): Promise<void> {
 }
 
 export { cleanupRbacFixtures };
+
+/**
+ * Records the row count of every statement the pg client answers (S22). The spy forwards to the real client; no response is mocked.
+ * `stop()` restores the client. A list that reads every line before its page shows a count above `take`.
+ */
+export function trackResultRows(): { sizes: number[]; stop: () => void } {
+    const original = Client.prototype.query as unknown as (this: Client, ...args: unknown[]) => unknown;
+    const sizes: number[] = [];
+    const record = (answer: { rows?: unknown[] } | undefined) => {
+        if (Array.isArray(answer?.rows)) sizes.push(answer.rows.length);
+    };
+    // The pool calls the client with a callback; a direct call gets a promise. Both forms are recorded.
+    const spy = spyOn(Client.prototype, "query").mockImplementation(function (this: Client, ...args: unknown[]) {
+        const last = args.length - 1;
+        const callback = args[last];
+        if (typeof callback === "function") {
+            args[last] = (error: unknown, answer: { rows?: unknown[] } | undefined) => {
+                record(answer);
+                return (callback as (error: unknown, answer: unknown) => unknown)(error, answer);
+            };
+            return original.apply(this, args);
+        }
+        const result = original.apply(this, args);
+        if (!(result instanceof Promise)) return result;
+        return result.then((answer: { rows?: unknown[] }) => {
+            record(answer);
+            return answer;
+        });
+    } as never);
+    spy.mockClear();
+    return { sizes, stop: () => spy.mockRestore() };
+}
 
 // Held-lock race helpers (L042): a PrismaPromise is lazy, so start it with .then() before you wait for its lock.
 export async function lockWaiters(): Promise<number> {
