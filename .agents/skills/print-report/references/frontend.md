@@ -61,7 +61,8 @@ export function renderXReport(report: ResponseTableReportDTO, preparedBy?: Print
 }
 ```
 
-- File: `features/<module>/components/<x>-print.ts` (FA09 leaf name).
+- File: `features/<module>/<x>-print.ts` at the feature root when a hook imports it (FA04, L191);
+  `components/<x>-print.ts` only when components alone use it. FA09 leaf name.
 - Format values before you pass them (example: `formatProductSize` in `fg-print.ts`). The
   renderer escapes them (FS03).
 - One business document → `renderDocumentPrintHtml` with `fields`, `columns`, `rows`,
@@ -73,6 +74,7 @@ export function renderXReport(report: ResponseTableReportDTO, preparedBy?: Print
 
 - A4 landscape, grayscale, strong borders, a header that repeats on each page, zebra rows.
 - Signature block with three columns ("Dibuat Oleh", "Diketahui Oleh", "Disetujui Oleh").
+- Print CSS builders live in `src/lib/utils/print-report.ts`. A feature print keeps no CSS of its own.
 - Literal black, white, and slate values are allowed only in `src/lib/utils/print-report.ts`,
   `src/components/ui/print-report.tsx`, and `@media print` rules. The palette gate
   (`src/test/arch/palette.arch.test.ts`) checks Tailwind class names only, not CSS in strings.

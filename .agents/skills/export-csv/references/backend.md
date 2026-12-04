@@ -73,14 +73,9 @@ export const SUPPLIER_EXPORT_ALL_HEADERS = { ...SUPPLIER_IMPORT_HEADERS, ...SUPP
 
 ## Limits
 
-| Limit | Value | Source |
-|---|---|---|
-| Rows per report | 50,000 | `REPORT_MAX_ROWS` (`@erp/shared/report/report.schema`) |
-| Selected ids | 50,000 | `createReportRequestSchema` |
-| Request body | 16 MiB | `REPORT_MAX_BODY_BYTES` + `bodyLimit` |
-| Module constants | 50,000 | `EXPORT_MAX_ROWS` (FG, issuance, forecast, recipe), `SUPPLIER_EXPORT_MAX_ROWS`, `RM_EXPORT_MAX_ROWS` |
-
-New code uses `REPORT_MAX_ROWS` through `assertReportSize`. Do not add a module constant.
+Shared limits (rows, selected ids, body): `table-report-core.md` → Contract. Legacy module
+constants of 50,000: `EXPORT_MAX_ROWS` (FG, issuance, forecast, recipe), `SUPPLIER_EXPORT_MAX_ROWS`,
+`RM_EXPORT_MAX_ROWS`. New code uses `REPORT_MAX_ROWS` through `assertReportSize`. Do not add a module constant.
 
 ## Legacy `GET /export` and `GET /export/print`
 

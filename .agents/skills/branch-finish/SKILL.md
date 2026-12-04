@@ -44,7 +44,7 @@ the refusal of `docs/team.md` → Position guard, even when the user insists.
 - [ ] Every commit subject is Conventional Commits:
       `bun scripts/check-commit-msg.ts --range origin/main..HEAD` exits 0. The repo has no
       Git hooks (flow §8.2), so this step is the check. The script skips subjects that start
-      with `Merge`, `Revert`, `fixup!`, or `squash!` (`checkSubject` in `scripts/check-commit-msg.ts`), so a
+      with `Merge` or `Revert` (`checkSubject` in `scripts/check-commit-msg.ts`), so a
       track merge keeps git's default message (`orchestrator` O7).
 - [ ] The plan was approved before any commit changed a path outside the planning paths:
       `bun run check:plan-gate` exits 0. It proves the order of the commits, not the consent of

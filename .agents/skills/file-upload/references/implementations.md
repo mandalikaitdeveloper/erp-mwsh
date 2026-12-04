@@ -29,11 +29,12 @@ boundary helper `GetUploadedJsonFile` and `bodyLimit` with this skill.
 
 | Where | Drift | Standard |
 |---|---|---|
-| PO term document | No `idempotency_key` on upload or delete | QC pattern (S11, T08) for a new feature |
+| PO term document | No `idempotency_key` on upload or delete | QC pattern (S11, T08) for a new feature. Review only for the existing endpoint |
 | PO term document | `detectDocumentFile` + own checks: `FILE_TOO_LARGE`, `ValidationError` (422) for bad bytes | `assertDocumentFile`: `DOCUMENT_FILE_TOO_LARGE` 413, `DOCUMENT_FILE_INVALID` 400 |
 | PO term document FE (`term-document-list.tsx`) | Sets the presigned URL with no protocol check | Check `https:` as `useAttachmentDownload` does (FS03) |
 | `me/me.service.ts` `uploadPhoto` | DB row first, then `putObject` | S3 first, DB second, delete the object on failure (as `signature.service.ts`) |
 | `me` photo and signature | sharp conversion runs in the API request | C01: heavy image work belongs in a worker. Accepted today with a small `bodyLimit` (6 MiB photo, 3 MiB signature) and `maxSize` |
+| `me` photo | MIME allowlist only; no magic-byte check | Review only: sharp decode rejects non-images. A new upload checks magic bytes before decode (`hasAllowedImageSignature` in `signature.service.ts`) |
 | `me` photo | `deleteObject(oldKey).catch(() => {})` drops the error | Log the orphan key as the document features do |
 | FE `qc-attachment-files.ts` vs `term-document-files.ts` | Same size, validate, and default-title code twice | A third feature can extract a shared helper in `src/lib/utils/` with tests |
 | FE dropzones | Hidden native `<input type="file">` | No shadcn file input exists; keep it hidden behind a `Button` (DS-N03) |

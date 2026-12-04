@@ -90,7 +90,7 @@ Then route:
 - `feature` → steps 1–4 (step 4 on Standard or Full).
 - Any job that escalates to Standard or Full runs step 4 before its next edit.
 
-The escalation triggers that move a change off the Fast tier: `docs/ai-development-flow.md` §2.
+The escalation triggers that move a change off the Fast tier: `AGENTS.md` → Fast path (flow §2).
 
 **Step 1 — Check the active branch and the working tree.** The repo has no Git hooks
 (`docs/ai-development-flow.md` §8.2), so this step is the only check before the first commit.
@@ -130,7 +130,8 @@ Orca creates its own worktrees under `~/orca/workspaces/ERP-FLAMBOYAN/` with bra
 make the worktree ready.
 
 **Worktree setup.** Run `orchestrator/references/worktree-env.md` in every new worktree, from
-`git worktree add` or from Orca (never `test:setup` there, L091). A `docs` job that runs no build and no tests skips it.
+`git worktree add` or from Orca. Never run `test:setup` there (L091). A `docs` job that runs no
+build and no tests skips it.
 
 **Step 3 — Confirm the branch to the user:**
 

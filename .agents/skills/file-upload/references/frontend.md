@@ -28,7 +28,7 @@ export const upload = async (ownerType: OwnerTypeDTO, ownerSlug: string, data: {
 - `apiFetch(..., { formData })`: never set `Content-Type`; the browser sets the boundary
   (`src/lib/api.ts`).
 - Encode every path segment (`encodeURIComponent`).
-- A proxy (nginx) may answer 413 with HTML. Map it to "File terlalu besar untuk diunggah ke
+- A proxy (nginx) may answer 413 with HTML (the production nginx body limit is not verified). Map it to "File terlalu besar untuk diunggah ke
   server. Coba file yang lebih kecil." (`po.service.ts` → `uploadTermDocument`). This is the one
   allowed `.catch` in a service: it rethrows a clearer `ApiClientError` (FD03).
 

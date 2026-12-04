@@ -306,6 +306,19 @@ all: (params: Omit<QueryIssuanceChannelDTO, "page"> = {}) =>
     }),
 ```
 
+A list screen `feed` takes the query without `page` and `take`, and sets `take` itself
+(`purchase/po/po.queries.ts`):
+
+```ts
+feed: (query: Omit<QueryPurchaseOrderDTO, "page" | "take"> = {}) =>
+    infiniteQueryOptions({
+        queryKey: purchasePoKeys.feed(query),   // nests under the feature root key (FD05)
+        initialPageParam: 1,
+        queryFn: ({ pageParam }) => poService.list({ ...query, page: pageParam as number, take: 25 }),
+        getNextPageParam: (lastPage) => nextListPage(lastPage),
+    }),
+```
+
 Read pages with `q.data?.pages.flatMap((page) => page.items)`. A table in mode 2 or 3
 loads the next page through the `DataTable` `loadMore` prop. A card list (PO lists on mobile) uses
 `LoadMoreStatus` and `useLoadMoreSentinel` (`frontend-ui` `references/data-table.md`).
@@ -342,7 +355,7 @@ implementation: `useFormTrackingShipment` and the tracking shipment sheet.
   the backend scopes the key per actor, so it would run as a new command.
 - **Resend rejections.** List per command the error codes that the server raises after its replay check and nothing
   before it. Only those unlock the form (L305). A 429, a 401/403/404, the generic 422 `VALIDATION_ERROR` (the route validator
-  raises it too), a 409 `IDEMPOTENCY_CONFLICT`, and a 5xx keep the outcome uncertain. Prove each listed code by its
+  raises it too), a 409 `IDEMPOTENCY_CONFLICT`, a 400 outside the post-replay list, and a 5xx keep the outcome uncertain. Prove each listed code by its
   throw sites, not by a module-wide grep (review r3 F10 of the reference plan).
 - **Refresh after the commit.** Never return or await a refresh in `onSuccess`: a rejected `onSuccess` promise turns
   the committed mutation into `error`. Refresh after `mutateAsync` resolves. A refresh is fresh only when each target

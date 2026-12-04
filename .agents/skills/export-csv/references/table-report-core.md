@@ -22,14 +22,16 @@ The `contract` task commits these before the `fe` task starts (flow §6.2, H07).
 | Response | `ResponseTableReportSchema` → `{ title, columns[{key,label}], rows, total }` | Cells: string, finite number, boolean, null. `total === rows.length`. Row keys equal column keys. Strict, rows capped at 50,000: return a total row in its own field (L189) |
 | Dataset schema | `Request<X>ReportSchema`, `Response<X>ReportSchema`, `<X>_REPORT_COLUMN_KEYS` in `packages/shared/src/<module>/<scope>/<scope>.schema.ts` | Example: `packages/shared/src/suppliers/supplier.schema.ts`. Column keys are a `z.enum` (D05). Template: `export-csv/templates/export.schema.md` |
 | Report query | Strict `z.object` of filter and sort fields only | No `page`, `take`, `visibleColumns`, or legacy selection keys. JSON numbers and booleans; no `z.coerce` (H02) |
-| Permission keys | `packages/shared/src/rbac/permissions.ts` | The dataset read key, or a dedicated `*:export` key when CSV needs its own key |
+| Permission keys | `packages/shared/src/rbac/permissions.ts` | Report: the dataset read key, or a dedicated `*:export` key. Document print: `print-report` → Print permission key |
 
 The request DTO uses `z.input`; the response DTO uses `z.infer` (`docs/modules/table-reports.md`).
 
-Status codes and texts (`src/lib/table-report.ts`):
+Status codes and texts (`docs/modules/table-reports.md` → Errors and verification; the cap and
+membership helpers are in `src/lib/table-report.ts`):
 - 200: the file, or the print JSON.
 - 400: over the cap (`Data terlalu besar. Persempit filter; maksimal 50.000 baris.`), or no
   permitted column (`Tidak ada kolom laporan yang diizinkan.`).
+- 401: no or expired token.
 - 403: no permission.
 - 409: stale selection (`Pilihan data berubah. Refresh dan pilih ulang.`).
 - 413: body over 16 MiB (`Report body exceeds 16 MiB.`).
@@ -38,8 +40,10 @@ Status codes and texts (`src/lib/table-report.ts`):
 Contract-lock order:
 1. Add `<X>_REPORT_COLUMN_KEYS`, the query schema, and the request and response schemas with
    their `.schema.test.ts`. A report reads data only, so it has no migration.
-2. Add a permission key only when the dataset needs one (`*:export`, `*:print`).
-3. Run `bun run --cwd packages/shared gate` and `bun run check:parity`. Commit. Record the SHA.
+2. Add a permission key only when the dataset needs one (`*:export`). A document print key is a
+   `print-report` item.
+3. Verify and commit as flow §6.2 steps 4–5 say: the shared gate, `bun run check:parity`, and
+   `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (L247). Record the SHA.
 
 ```ts
 // packages/shared/src/<module>/<scope>.schema.ts
@@ -74,18 +78,19 @@ export type ResponseXReportDTO = z.infer<typeof ResponseXReportSchema>;
 ```ts
 xRoute.post("/report/csv",
     requirePerm("x:read"),                       // or the module *:export key
+    limitReports,                                // module report limiter (S15)
     bodyLimit({ maxSize: REPORT_MAX_BODY_BYTES, onError: () => { throw new PayloadTooLargeError("Report body exceeds 16 MiB."); } }),
     validate("json", RequestXReportSchema),
     reportCsvHandler,
 );
-xRoute.post("/report/print", /* same middleware */ reportPrintHandler);
+xRoute.post("/report/print", /* same middleware, same limitReports */ reportPrintHandler);
 ```
 
 - Register both before any `/:slug` route in the same router.
 - `bodyLimit` comes before `validate`, so an oversize body returns 413, not 422 (S06).
 - New code uses `requirePerm(PERMISSIONS.<group>.<key>)` from `@erp/shared/rbac/permissions`.
-- Use a dedicated `*:export` key when the business wants CSV separate from screen read
-  (issuance: `inventory:fg-issuance:export`). Print keeps the read key.
+- Use a dedicated `*:export` key when the business wants a report separate from screen read
+  (issuance: `inventory:fg-issuance:export`). Most existing print routes use the read key.
 - Rate limit (S15): `export-csv/references/backend.md` → Rate limit.
 
 ### Controller
@@ -109,8 +114,8 @@ export const reportRows = async (request: RequestXReportDTO): Promise<ResponseXR
     await tx.$executeRaw`SET TRANSACTION READ ONLY`;
     // one where builder for list, export, and print, so they never disagree
     // 1. resolve allowed columns (permission projection when the dataset has one)
-    // 2. count in id batches of 1,000 (C05) → assertReportSize(total)
-    // 3. SELECTED: total !== selected.length → assertSelectedMembership(selected, [])
+    // 2. ALL: one count of the filter. SELECTED: count per id batch of 1,000 (C05) and sum
+    // 3. assertReportSize(output rows); SELECTED: matched ids !== selected.length → assertSelectedMembership
     // 4. read rows in batches; SELECTED → assertSelectedMembership(selected, foundIds)
     // 5. order: whitelisted column + unique tie-break ("slug" ASC); Prisma.sql only
     // 6. map rows to exactly the returned column keys; null for empty cells
@@ -119,13 +124,15 @@ export const reportRows = async (request: RequestXReportDTO): Promise<ResponseXR
 ```
 
 - **Count first** (S18). `assertReportSize(count)` from `src/lib/table-report.ts` throws 400 above
-  `REPORT_MAX_ROWS`. Count expanded rows (for example recipe ingredients) before you load them.
+  `REPORT_MAX_ROWS`. The cap counts output rows: count expanded rows (recipe ingredients) before
+  you load them. Membership counts identities, not output rows (`recipe.service.ts` keeps both).
   Never read 200,000 rows and then refuse.
 - **One snapshot.** The count and the rows run in the same read-only `RepeatableRead` transaction.
 - **Membership** (S18). `assertSelectedMembership(selected, found)` throws 409 when an id is gone
   or outside the current filter. Never silently drop ids.
 - **No query per row** (D09). Use `in` batches of 1,000 ids or one `ANY(${ids}::text[])` query.
-- **Raw SQL** only with `Prisma.sql` and `Prisma.join`, and a whitelisted sort column (D04, D05).
+- **Raw SQL** only as a tagged template (D04): `Prisma.sql`, `Prisma.join`, or `ANY(${ids}::text[])`
+  for an id list. Sort only by a whitelisted column (D05).
 - **No columns allowed** → `BadRequestError("Tidak ada kolom laporan yang diizinkan.")`.
 - A permission that hides columns is checked in the service, not only in the route (S05). FG and
   RM strip forecast columns without `inventory:fg-forecast:read` / `inventory:rm-forecast:read`.
@@ -163,8 +170,9 @@ export const report = async (body: RequestXReportDTO): Promise<ResponseXReportDT
     }));
 ```
 
-- Parse the request before the call and the response after it. A drifted response fails here,
-  not in the renderer.
+- Parse the request before the call.
+- In the print service, parse the response after the call. A drifted response fails there, not in
+  the renderer. The CSV service returns a `Blob`.
 - `apiFetchBlob` (`@/lib/api`) returns the raw `Blob` and throws `ApiClientError` for a non-2xx
   response, with the JSON error message. No try/catch in the service (FD03).
 
@@ -183,6 +191,7 @@ export function buildXReportRequest(options: XReportOptions): RequestXReportDTO 
 export function useActionXReport() {
     const action = useActionTableReport<RequestXReportDTO, ResponseXReportDTO>({
         csv: xService.exportReportCsv, report: xService.report, filename: "<nama-dataset>.csv", render: renderXReport,
+        print: printTableReportInHost,                 // new and changed prints (print-report → Host flow, L057)
     });
     return {
         isPending: action.isPending,
@@ -211,11 +220,13 @@ const selection = useTableReportSelection({
         onPrint={() => void report.printPdf(reportOptions("ALL"))} />
 </Can>
 <DataTable …
-    renderSelectedActions={() => <GenericReportActions scope="SELECTED"
-        selectedCount={selection.selectedCount} isPending={report.isPending}
-        onClear={selection.clearSelection}
-        onCsv={() => void report.exportCsv(reportOptions("SELECTED"))}
-        onPrint={() => void report.printPdf(reportOptions("SELECTED"))} />} />
+    renderSelectedActions={() => <Can perm={PERMISSIONS.<group>.<readOrExportKey>}>
+        <GenericReportActions scope="SELECTED"
+            selectedCount={selection.selectedCount} isPending={report.isPending}
+            onClear={selection.clearSelection}
+            onCsv={() => void report.exportCsv(reportOptions("SELECTED"))}
+            onPrint={() => void report.printPdf(reportOptions("SELECTED"))} />
+    </Can>} />
 ```
 
 - The selection resets when the filters, the actor, or the dataset change. It stays across sort,

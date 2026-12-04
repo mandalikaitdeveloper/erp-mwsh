@@ -22,8 +22,8 @@ Orca also keeps worktrees of this repo under `~/orca/workspaces/ERP-FLAMBOYAN/` 
 which has no §2.0 prefix. Create track worktrees with `git worktree add` as above. To reuse an
 Orca worktree for a track, check out `<branch>-<track>` at the fork SHA in it first.
 
-Set up each `contract` and `be` worktree with `worktree-env.md`: env files, databases, the
-`env` prefix of each §2 worker command, dev server ports, and the clean-up after O7.
+Set up each `contract` and `be` worktree with `worktree-env.md`. It covers the env files, the
+databases, the `env` prefix of a §2 worker command, the dev server ports, and the clean-up.
 
 ## 2. `cli` transport
 
@@ -66,11 +66,7 @@ script stays for CI (`.github/workflows/sop-gate.yml` sets 4096). Add
 to `CLAUDE_WORKER_TOOLS` (they also match `Bash(bun run *)`).
 
 **Web typecheck needs the API declarations.** `apps/web` reads the API route types from
-`@erp/api/client` → `apps/api/dist/rpc.d.ts`. `dist/` is gitignored, so a new worktree has no such
-file and `tsc` falls back to the `apps/api` sources under the web rules (`noUnusedLocals`,
-`verbatimModuleSyntax`): about 30 false errors in `../api/src/`. Run
-`bun run --cwd apps/api build` once per worktree (after `bun install` and `prisma generate`), and
-again after an API route change, before any web typecheck (L024).
+`apps/api/dist/rpc.d.ts`. The build step and its timing: `worktree-env.md` step 7 (L024).
 
 ### Workers (write access)
 
@@ -266,8 +262,9 @@ Rows marked "other repo" ran in a sibling repo on this machine with the same CLI
 the same probe. They show the CLI behavior, not this repo's configuration. O3 probes a row
 again before its first use here.
 
-The table keeps the latest pass row per agent, transport, role, and model. Every run, failures
-included, and the machine facts are in `docs/testing/agent-transport-probes.md`. Add a new run there first.
+The table below is a summary: the latest pass row per agent, transport, role, and model.
+`docs/testing/agent-transport-probes.md` is the source of every run, failures included. In O3,
+read the latest run there for the same agent, transport, role, model, and CLI version. Add a new run there first.
 
 | Date | Agent (version) | Transport | Role | Model | Repo | Result |
 |---|---|---|---|---|---|---|

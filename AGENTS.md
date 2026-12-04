@@ -245,7 +245,7 @@ archunit tests in `apps/api/src/test/arch/`. The most important:
 - Wire schemas live only in `packages/shared/src/<module>/`. The backend schema file re-exports
   them; it adds only internal schemas (job payloads, CSV sanitizers). No `z.coerce.*`: use
   `zQueryNumber`, `zQueryBool`, and `zDate` from `@erp/shared`.
-- Controllers, routes, and schemas never import `config/prisma`; services do (arch D1).
+- Controllers, routes, and schemas never import `config/prisma`; services do (arch D1, rule A04).
   Two or more writes in one function use `prisma.$transaction`. A single write maps P2002/P2025 through `src/lib/prisma-errors.ts`.
 - No N+1 (no `await` in a loop over rows), no check-then-act race: catch P2002 or use an atomic
   `update` with a `where` guard. Raw SQL uses tagged templates only, never `$queryRawUnsafe`

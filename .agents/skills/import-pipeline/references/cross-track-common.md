@@ -5,10 +5,9 @@ These rules apply to `import-pipeline`, `export-csv`, `print-report`, `sheet-syn
 
 ## Tier
 
-- A new endpoint of these features is **Standard** at least (flow §2). A new permission key
-  stays Standard.
-- The change is **Full** when it has a backend and a frontend track, a new or changed
-  `@erp/shared` contract that both apps use, or more than one module.
+- flow §2 owns the tier rules. With several triggers, the highest tier applies.
+- A new endpoint of these features is **Standard** at least.
+- Full: a backend and a frontend track, an `@erp/shared` contract both apps use, or several modules.
 - Each skill names its own extra triggers.
 
 ## Contract lock
@@ -29,8 +28,9 @@ the parity check in the `fe` worktree) are in `feature-plan` → Task rules, rul
 
 Each skill lists its example task rows. Add the `self-review` and `hand-off` rows of each
 position group from the `feature-plan` template (`.agents/skills/feature-plan/templates/plan.md`).
-The `qa` rows exist only when `docs/qa/README.md` requires a QA report. Otherwise the plan
-records `QA report: n/a — <reason>`.
+The black box and white box rows exist only when `docs/qa/README.md` requires a QA report.
+Otherwise the plan records `QA report: n/a — <reason>`. The QA `self-review` and `hand-off`
+rows stay: `feature-plan` → Task rules, rule 0.
 
 ## Drift
 

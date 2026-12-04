@@ -1,6 +1,6 @@
 ---
 name: backend-verify
-description: Required quality gate before claiming any backend work is done. It runs the Bun pin check, Prisma validate/generate, and migrate status on the development and test databases. It runs check:conventions (R001–R013), check:arch (archunit), the API typecheck, and the @erp/shared gate. It runs the bun test suite in parallel workers against the test Postgres and Redis. It runs the BE↔FE parity check, the web typecheck against the new contract, and check:security. It reports results exactly as they came out. Use EVERY time before saying "done", "selesai", "sudah beres", before a commit or PR, after a backend refactor, or when the user asks "will CI pass?", "CI lolos?", even for a one-line change.
+description: Required quality gate before claiming any backend work is done. It runs the Bun pin check, Prisma validate/generate, and migrate status on the development and test databases. It runs check:conventions (R001–R013), check:arch (archunit), the API typecheck, and the @erp/shared gate. It runs the bun test suite in parallel workers against the test Postgres and Redis. It runs the BE↔FE parity check, the web typecheck against the new contract, and check:security. It reports results exactly as they came out. Use it EVERY time before saying "done", "selesai", or "sudah beres", and before a commit or PR. Also use it after a backend refactor. Use it when the user asks "will CI pass?" or "CI lolos?", even for a one-line change.
 ---
 
 # Backend Quality Gate
@@ -11,8 +11,8 @@ it later.
 
 ## Bounded verification
 
-`docs/conventions/testing-policy.md` → Bounded execution and verification owns the rules: affected
-tests while working, the full gate once at the end, reuse of valid evidence, and doc-only changes.
+`docs/conventions/testing-policy.md` → Bounded execution and verification owns the rules. They
+cover affected tests while working, the full gate once at the end, evidence reuse, and doc-only changes.
 
 - Affected backend tests: `bun run test <files>` from `apps/api` (L029).
 - Heavy steps (`test`, `arch`, `web`) compete for memory. Do not run them beside another agent's
@@ -85,7 +85,7 @@ Fetch `origin/main` and scan from its merge base with `HEAD` for `check:security
 | typecheck | Stale Prisma client, wrong DTO, unnarrowed `unknown` | `bunx prisma generate`; fix the types; never relax `tsconfig` (G05) |
 | test: `Destructive tests require …` | `.env.test` missing or not isolated | Create or fix `apps/api/.env.test` (`_test` database, own `REDIS_DB`) |
 | test: `ECONNREFUSED` | Postgres or Redis down, or a sandbox | Start the service; rerun outside the sandbox and record both runs; never mock |
-| test: `relation does not exist` | Test database not migrated | Same as the `migrate` row. `test:setup` hard-codes `flamboyan_test`; Prisma CLI loads `.env`, not `.env.test` (flow §6.4, L091) |
+| test: `relation does not exist` | Test database not migrated | Confirm the target first (flow §6.4). Worktree: `env DATABASE_URL=<.env.test url> bunx prisma migrate deploy` from `apps/api`. Main checkout: `bun run test:setup`, which hard-codes `flamboyan_test` (L091) |
 | parity | Prisma enum ≠ shared array, or a FE feature without a BE module | Update `@erp/shared/enums` or the module path |
 | web | Breaking contract change | Fix `apps/web` or restore compatibility (H06) |
 | security BSEC00x | Missing `requirePerm`, `c.req.json()`, raw SQL, token field, unparsed job | Fix the code (S01, H02, D04, H04, J06) |

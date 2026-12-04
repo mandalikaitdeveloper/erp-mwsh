@@ -27,7 +27,8 @@ clients use `/api/integration/v1/*` with an API key, `authenticateIntegration`, 
 `requireScope(scope)`, never a user token.
 
 **S01 exceptions** (authenticated-only under `me/`, global lookup read): the rules live in
-`../backend-dev-flow/references/rules/security.md` → S01, and their tests in T02 (`rules/testing.md`).
+`../backend-dev-flow/references/rules/security.md` → S01, and their tests in
+`../backend-dev-flow/references/rules/testing.md` → T02.
 
 ## Add a permission (checklist A)
 
@@ -45,9 +46,9 @@ clients use `/api/integration/v1/*` with an API key, `authenticateIntegration`, 
 6. Lock the key in the module docs (`docs/modules/<module>/api.md`) before the BE and FE tracks start.
 7. **Cross-track item, owned by the `fe` track.** The key MUST also match a scope in
    `SCOPE_DEFINITIONS` of `apps/web/src/features/rbac/permission/permission-scopes.ts`
-   (a `prefixes` or `exact` entry). Otherwise it falls into the `unknown` scope, and
-   the test "classifies every catalog item once and keeps unknown keys visible" in
-   `apps/web/src/test/rbac/permission-scopes.test.ts` fails in `bun run --cwd apps/web gate`.
+   (a `prefixes` or `exact` entry). Otherwise it falls into the `unknown` scope.
+   Then the test "covers the static registry without falling back to unknown" fails.
+   It lives in `apps/web/src/test/rbac/permission-scopes.test.ts` and runs in `bun run --cwd apps/web gate`.
    The contract track never writes `apps/web`. Put this item in the plan as an `fe` task that
    depends on the contract commit. Run that test once in the contract track to see the gap.
 

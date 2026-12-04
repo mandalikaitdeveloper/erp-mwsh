@@ -47,7 +47,7 @@ not report tenant isolation as checked; report it as n/a with S09.
 | API6 Unrestricted Access to Sensitive Business Flows | S15, S14, T11 | Rate limit on flows a script can abuse (login, export, integration, message send) |
 | API7 Server Side Request Forgery | S21 | No user-supplied URL today; a new one needs the allowlist and the private-address block |
 | API8 Security Misconfiguration | As A02 | As A02 |
-| API9 Improper Inventory Management | S24 | Public routes only `/health` and `modules/auth/`; every integration route in `docs/integration/openapi.v1.json`; Postman collection updated |
+| API9 Improper Inventory Management | S24 | Public routes: the S24 list; every integration route in `docs/integration/openapi.v1.json`; Postman collection updated |
 | API10 Unsafe Consumption of APIs | S23, C04 | BI exchange-rate and Google Sheets responses parsed, validated, timed out, and size-capped |
 
 ## Report block

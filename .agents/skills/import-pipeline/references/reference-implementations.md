@@ -31,10 +31,9 @@ follows the canonical files above. Where the older imports differ, the standard 
 7. **Result retention (J10).** No import writes its result to Postgres yet.
 8. **FE queries.** `skipToken`, not `enabled` (FD10). Stop polling on a terminal state and on
    401/403/429 (only recipe does). No local schema mirror (FD01).
-9. **FE controls.** A hidden native file input opened by a shadcn `Button`; `@/components/ui/progress`;
-   derive the step during render, not in a `useEffect` (FT05). Recipe still uses a native
-   `<progress>`, raw `<button>` option cards, and that effect.
-10. **Permission keys.** A dedicated `:import` key on all four routes and the route guard
-    (FG issuance). Older imports mix `read` and `create` keys.
+9. **FE controls.** Recipe still uses a native `<progress>`, raw `<button>` option cards, and a
+   `useEffect` for the step. The standard is in `references/frontend.md`.
+10. **Permission keys.** Older imports mix `read` and `create` keys per route. The rule is
+    `references/backend.md` → Endpoints: one key on all four routes and the route guard.
 
 Common drift rule: `cross-track-common.md` → Drift.

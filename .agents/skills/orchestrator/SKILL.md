@@ -76,16 +76,15 @@ execution mode in the start bundle: `Execution mode? 1 = Full execution, 2 = Ste
 In team mode the `SA` holder writes discovery, README, and `ui.md`; the `ARC` holder writes
 `api.md`, `data.md`, `flow.md`, and the plan (`docs/team.md`).
 
-**O3 — readiness.** Every roster row needs a passing smoke test in `references/transports.md`
-for the same agent, transport, model, and CLI version. Run the missing probes now. A failed
+**O3 — readiness.** Every roster row needs a passing smoke test for the same agent, transport,
+model, and CLI version: the latest run in `docs/testing/agent-transport-probes.md` (summary: `references/transports.md` §4). Run the missing probes now. A failed
 probe stops here; offer a verified alternative. Never add a broader permission flag without
 the user's explicit approval recorded in the plan.
 
 Also in O3, while the user is present:
-1. Create two Postgres databases per `contract` and `be` track from `Environment per track`
-   (`createdb` asks): a development database `flamboyan_<name>_<track>` for the worktree
-   `.env`, and a test database `flamboyan_<name>_<track>_test` for its `.env.test`
-   (naming rules: `references/worktree-env.md`). Workers cannot run `createdb`.
+1. Create two Postgres databases per `contract` and `be` track from `Environment per track`.
+   `createdb` asks for approval. Name them by `references/worktree-env.md` steps 3 and 4.
+   Workers cannot run `createdb`.
 2. Assign one test slot (one database and one `REDIS_DB` index) per owner. Write the table of
    slots in `Environment per track`: owner, database, `REDIS_DB`, command scope. Never give one
    slot to two runners at the same time. The orchestrator reuses the `be` slot in O7 only after
@@ -151,8 +150,9 @@ it in the plan as `Fork SHA`. Tracks: `<branch>-be`, `<branch>-fe` (and `<branch
 for a second backend module). Each worker gets its own test slot (`docs/ai-development-flow.md`
 §6.4). Set up each `be` worktree with the steps below, then launch the tracks in parallel.
 
-Worktree environment: run `references/worktree-env.md` in each `be` worktree here, and in the
-feature worktree before O4 with the `contract` databases (local URLs only, L218; distinct `REDIS_DB`, L123).
+Worktree environment: run `references/worktree-env.md` in each `be` worktree here. Run it in the
+feature worktree before O4 with the `contract` databases. Use local URLs only (L218) and a
+distinct `REDIS_DB` (L123).
 
 **O6 — tracks.** Each track runs its tasks up to its security checkpoint (after its last task;
 `feature-plan` rule 6), writes the security evidence file, and ends with `Outcome: checkpoint`.

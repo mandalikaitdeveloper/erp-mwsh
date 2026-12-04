@@ -18,7 +18,7 @@ Checked 2026-10-19. Twelve datasets have the typed report endpoints
 
 1. **Legacy paths.** Every report dataset still has a legacy `GET /export` (or `/export/csv`).
    Those handlers write no activity log, and the ExcelJS writer (supplier, fragrance, FG, RM) does
-   not escape formula cells. New code uses `POST /report/csv` (`references/backend.md` → Legacy).
+   not escape formula cells. New code uses `POST /report/csv` (`references/backend.md` → Legacy `GET /export` and `GET /export/print`).
 2. **Cap constants.** Module copies of 50,000 exist (`EXPORT_MAX_ROWS`, `SUPPLIER_EXPORT_MAX_ROWS`,
    `RM_EXPORT_MAX_ROWS`). New code uses `REPORT_MAX_ROWS` through `assertReportSize`.
 3. **Escaping marker.** Report writers prefix `'`. Only the recipe marker `'ERP-TEXT:` round-trips

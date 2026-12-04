@@ -1,8 +1,9 @@
 # Agent transport probes
 
-History of the smoke tests and model-fit runs behind `.agents/skills/orchestrator/references/transports.md` §4
+This file holds every smoke test and model-fit run behind `.agents/skills/orchestrator/references/transports.md` §4
 and `roster.md` §2. The skill keeps only the latest pass row per agent, transport, role, and model.
-Add each new run here first, then update the skill row.
+Add each new run here first. Then update the skill row. The active model recommendations are in
+`roster.md` §2; the model-fit lines below are history.
 
 ## Smoke test runs
 

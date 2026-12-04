@@ -14,8 +14,8 @@ The script names come from `apps/web/package.json` and the root `package.json` (
 
 ## Bounded verification
 
-`docs/conventions/testing-policy.md` → Bounded execution and verification owns the rules: affected
-tests while working, the full gate once at the end, reuse of valid evidence, and doc-only changes.
+`docs/conventions/testing-policy.md` → Bounded execution and verification owns the rules. They
+cover affected tests while working, the full gate once at the end, evidence reuse, and doc-only changes.
 
 - Affected frontend tests: `bun run --cwd apps/web test:logic src/test/<module>`.
 
@@ -86,7 +86,7 @@ Notes:
   as the route change. On a fully committed branch (`branch-finish`), the status line must be
   empty. Never edit the file by hand.
 - **Step 6.** The script header documents the scope and the flags (`--base`, `--all`,
-  `--include-ui`). A legacy line that you edit becomes an added line: fix it in the same change.
+  `--include-ui`). `--all` audits every line; legacy hits are expected, so report them only. A legacy line that you edit becomes an added line: fix it in the same change.
   `--include-ui` is required when the diff touches `src/components/ui/**` (DS-S01). The script
   test runs with `bun test ./.agents/skills/frontend-verify/scripts/verify-greps.test.ts`.
 - **Checks 6a–6i.** 6a FU02/DS-C01 palettes. 6b FU02/DS-C02 hex, `rgb()`, `hsl()`, `oklch()`

@@ -46,7 +46,7 @@ base when main may have advanced. On uncommitted work, read the BSEC rules below
       middleware (BSEC001). Public routes are listed in S24.
       The S01 exceptions are `me/` self-service routes and `GLOBAL_LOOKUP_READ_ROUTES` lists
       (`../backend-dev-flow/references/rules/security.md` → S01). For a global lookup list, check
-      that it returns reference names only. Check that `GET /:id` and the writes keep their key.
+      that it returns only the reference data S01 allows. Check that `GET /:id` and the writes keep their key.
 - [ ] The key matches the action: read / create or write / update / delete / restore; sensitive
       actions use their own key. Sub-routes (`/import/*`, `/export`, `/report/*`, `/sheet/*`,
       `/:slug/<action>`) included.
@@ -227,5 +227,5 @@ so in one line and list what was checked.
 
 ## Evidence file
 
-Write the evidence file and run the scan loop of `../backend-code-review/references/gate-protocol.md`
-→ Security evidence file and scan loop. Commit the source and the evidence before the scan (L158).
+Write the evidence file (`../backend-code-review/references/gate-protocol.md` → Security evidence
+file and scan loop). Commit the source and the evidence before the scan (L158). Then run the scan loop.

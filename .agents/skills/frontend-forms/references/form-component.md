@@ -114,9 +114,8 @@ useEffect(() => {
 }, [open, idempotencyKey, form]);
 ```
 
-Use `@/hooks/use-command-key` and `@/hooks/use-command-outcome` for a new form (FS12). The hook-state
-pattern of `useFormFGStockAdjust` is legacy: adopt FS12 when you touch that dialog. A key made per
-click or once per page is an anti-pattern (`frontend-dev-flow/references/anti-patterns.md`).
+The hook-state pattern of `useFormFGStockAdjust` above is legacy: adopt FS12 when you touch that dialog.
+A key made per click or once per page is an anti-pattern (`frontend-dev-flow/references/anti-patterns.md`).
 
 - The key lives in the request body as `idempotency_key`, as the shared schema defines it.
 - Never render the key and never put it in the URL.

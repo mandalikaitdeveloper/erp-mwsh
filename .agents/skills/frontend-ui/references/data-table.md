@@ -74,10 +74,11 @@ Modes 2 and 3 use the `loadMore` prop of `DataTable`. Build them from these part
   page per intersection while `hasNextPage && !isFetchingNextPage`. A card list outside `DataTable` uses
   `LoadMoreStatus` and the same hook with the viewport as root.
 - `maxPages` is optional. A cap drops the first pages from the list.
+- With cached pages, a refetch reloads at most those pages. With an empty cache, it starts at the first page.
 - Set `maxPages` only for a list that keeps many pages in memory. Stock opname items set 10; the PO lists set none.
 - Record the `maxPages` choice in `ui.md`.
 - Never auto-fetch every page in an effect for a list screen. `useAllChannels` in
-  `features/inventory/issuance/*` does that only to load the small channel catalog.
+  `features/inventory/issuance/*` does that only to load the small channel catalog for the rekap pivot columns.
 - Record the mode, page size, and the reason in `docs/modules/<module>/ui.md`.
 
 ## Table toolbar

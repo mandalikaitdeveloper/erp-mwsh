@@ -210,7 +210,7 @@ catch (err: unknown) {
 ## E03 — Constraint violations become business errors (R007)
 
 Do not check with a read and then write: another request can write between the two statements
-(TOCTOU). Let the constraint decide, catch, and map with the helpers of
+(TOCTOU). Let the constraint decide. Catch the Prisma error. Map it with the helpers of
 `src/lib/prisma-errors.ts` (table with mappings: `../errors.md`).
 
 Project standard: a duplicate (P2002) is **400** with a business message; a lock conflict, a

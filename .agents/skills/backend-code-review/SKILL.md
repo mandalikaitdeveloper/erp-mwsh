@@ -43,7 +43,7 @@ Gate position, reviewer, modes, severity, and report rules:
 | H01 | Wire schemas only in `@erp/shared`; BE `<feature>.schema.ts` re-exports; base pairs only. Export a base schema/DTO pair for different update bounds; derive the update body inline in the route (L155) | A local wire `z.object`, a `RequestCreate*`/`RequestUpdate*` export, or an exported `Partial<…>` DTO |
 | H02 | `validate("json", Schema)` + `getValidated`; no `z.coerce.*` | `c.req.json()` in a controller, a mutating route without `validate`, or any `z.coerce` |
 | H03 | `validate("param"\|"query", …)` with `zQueryNumber`/`zQueryBool` | Raw `c.req.param()`/`c.req.query()`, or a hand-written `transform(Number)` |
-| S01 | Every route registration starts with `requirePerm`/`requireAnyPerm`; S01 exceptions per `rules/security.md` → S01 | A route without it (BSEC001), a sub-route relying on the parent, or a new global lookup entry without an owner decision |
+| S01 | Every route registration starts with `requirePerm`/`requireAnyPerm`; S01 exceptions per `../backend-dev-flow/references/rules/security.md` → S01 | A route without it (BSEC001), a sub-route relying on the parent, or a new global lookup entry without an owner decision |
 | S02 | Every POST/PUT/PATCH/DELETE handler calls `logActivity` after success | Mutating handler without it (R002), or a new R002 exemption without a reason |
 | H05 | Controllers return `sendSuccess(c, data, status)` / `csvResponse` | Raw `c.json` (R004), or a wrong status (201 create, 202 job) |
 | A01 | Approved suffixes; route `export default` | Missing default export (R006), a rogue file type (N1) |
@@ -80,7 +80,7 @@ Gate position, reviewer, modes, severity, and report rules:
 | D12 | Conditional write with `count` check, or locked check-then-act; `expected_version` | Read status without a lock then a plain update; `count` ignored |
 | D13 | Each invariant has `@unique`, partial unique, or `CHECK` | Service-only check |
 | D14 | Check-then-act in one transaction with `FOR UPDATE` or an advisory lock; fixed lock order | Read and write in separate transactions, or a new lock outside the documented order |
-| T01/T02 | Tests per function, and per endpoint as T02 lists (S01 exception cases included) | Missing |
+| T01/T02 | Tests per function, and per endpoint as `../backend-dev-flow/references/rules/testing.md` → T02 lists (S01 exception cases included) | Missing |
 | T04 | Real test database; `spyOn` only for external IO | Prisma mocked, or `mock.module` on a shared module |
 | T07 | Race test for stock, money, status | Missing |
 | T08 | Idempotency tests: replay, conflict, parallel, per actor | Missing for an S11 endpoint |

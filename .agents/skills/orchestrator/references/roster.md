@@ -95,10 +95,10 @@ Show the model list per CLI under the question, shortened to the listed models.
 
 Model fit. Say it under the question when the user proposes the same model. The runs behind
 each line are in `docs/testing/agent-transport-probes.md` → Model fit.
-- Propose a Claude model (`claude-opus-5-5`) for a BE or FE executor. Haiku only for presentation-only UI,
+- Propose a Claude model (`claude-opus-5-5`) for an executor. Haiku only for presentation-only UI,
   with the orchestrator reading every test file it writes.
 - A Codex worker needs the sandbox bypass to commit in a linked worktree (L092, L093).
-- Propose `codex:gpt-6.1-sol` or newer as the doc reviewer (L083).
+- Propose `codex:gpt-6.1-sol` as the doc reviewer (L083).
 - Propose effort `high` for the doc reviewer (line 3). Record the effort in `Execution Context` (§6).
 
 ## 3. Validate the answers
@@ -108,10 +108,10 @@ each line are in `docs/testing/agent-transport-probes.md` → Model fit.
 | Installed | The agent CLI is missing | Ask again for that line |
 | Model exists | The model is not in that CLI's list | Ask again for that line |
 | Reviewer independence | Doc reviewer family = doc author family; code reviewer family = any executor family whose code it reviews | Ask again; explain the clash |
-| Smoke test | No passing row in `transports.md` for this agent, transport, and CLI version | Run the probe in O3 |
+| Smoke test | No passing run in `docs/testing/agent-transport-probes.md` for this agent, transport, model, and CLI version | Run the probe in O3 |
 | Orca agent id | Transport `orca` and the agent has no Orca id | Use `cli` for that row; record it |
 | Reviewer agent | OpenCode as a reviewer (its plan agent still writes files) | Ask again; offer Codex, Claude, or AGY |
-| Probe failed | The row's latest smoke test in `transports.md` is `fail` | Ask again, or fix per `transports.md` §5 first |
+| Probe failed | The latest run for this combination in `docs/testing/agent-transport-probes.md` is `fail` | Ask again, or fix per `transports.md` §5 first |
 
 ## 4. Model families
 

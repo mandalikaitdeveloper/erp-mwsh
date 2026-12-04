@@ -56,17 +56,9 @@ Never ask a worker to run prisma format; it realigns unrelated models. Run prism
 
 **MUST: read every generated `migration.sql` before you apply or commit it (L014).** Delete every
 `DROP INDEX`, `DROP CONSTRAINT`, or other drop that your change did not intend. Prefer
-`--create-only`, so you can read the file before it runs. Known drift: two raw-SQL indexes exist
-in the migrations but not in `schema.prisma`, so every `migrate dev` proposes to drop them:
-
-| Index | Created in | Can `schema.prisma` declare it? |
-|---|---|---|
-| `supplier_materials_one_preferred_per_rm` | `migrations/20260811121000_unique_preferred_supplier_per_rm/migration.sql` | Yes: `@@unique([raw_material_id], where: raw("is_preferred = TRUE"), map: "supplier_materials_one_preferred_per_rm")` on `SupplierMaterial` (`partialIndexes`, `schema.prisma` → `generator client`) |
-| `units_name_trgm_idx` | `migrations/20260914100000_add_unit_name_indexes/migration.sql` | Yes: `@@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "units_name_trgm_idx")` on `Unit`, like `raw_materials_name_trgm_idx` (`schema.prisma`) |
-
-Both declarations give an empty `prisma migrate diff` against a fully migrated database (checked
-2026-10-20). Until a task adds them to `schema.prisma`, delete their `DROP INDEX` lines by hand
-(`migrations/20261019090000_qc_incoming/migration.sql:6-7` records this). Declare a new raw index
+`--create-only`, so you can read the file before it runs. The two raw indexes that once caused
+such drops are now declared in `schema.prisma`: `units_name_trgm_idx` on `Unit` and
+`supplier_materials_one_preferred_per_rm` on `SupplierMaterial`. Declare a new raw index
 in `schema.prisma` when Prisma can express it. Use raw SQL only when it cannot (CHECK, expression index).
 
 Then from the repo root: `bun .agents/skills/backend-verify/scripts/backend-verify.ts --only prisma,migrate`

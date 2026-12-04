@@ -41,8 +41,7 @@ endpoint, permission, or shared schema changes.
 
 ## 2. Shared contract, backend, and frontend
 
-The request, the response, the `reportRows` service, the routes, the request builder, the action
-hook, the selection, the buttons, and the shared tests are shared with `export-csv`. Read
+`export-csv` shares the contract, the backend, the frontend, and the tests with this skill. Read
 `../export-csv/references/table-report-core.md` first. This skill adds the print parts.
 
 | Item | Source | Notes |
@@ -65,7 +64,7 @@ Details: `references/frontend.md`.
 | Layer | What | Skill | Rules |
 |---|---|---|---|
 | Gating | `<Can perm>` around print buttons; route guard already exists on the list | `frontend-auth` | FS01 |
-| Renderer | `render<X>Report(report, preparedBy)` in `<feature>/components/<x>-print.ts`; escape every value | `frontend-ui` | FS03, DS-P01 |
+| Renderer | `render<X>Report(report, preparedBy)`; location per FA04 (`references/frontend.md` → Renderer); escape every value | `frontend-ui` | FA04, FS03, DS-P01 |
 | Print flow | Host flow (`printTableReportInHost`) for new and changed prints; legacy popup (`printTableReport`) | `frontend-ui` | L057 |
 | Tests | Renderer escaping, popup or host helper | `frontend-testing` | FQ01, FQ07 |
 

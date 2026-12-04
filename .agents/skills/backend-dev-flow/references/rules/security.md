@@ -29,7 +29,7 @@ supplierRoute.post(
 - `requireSystem` (`src/middleware/system.ts`) limits a route to system positions.
 - Public routes: S24.
 
-This section is the only home of the two S01 exceptions. Their tests: T02 (`testing.md`).
+This section owns the two S01 exceptions. Their tests: T02 (`testing.md`).
 
 - **Authenticated-only.** A self-service handler under `modules/application/me/` has no
   `requirePerm` (BSEC001 skips that folder). It takes the account id from the token and reads or
@@ -231,7 +231,9 @@ Why: no password guessing, and no flood of an expensive endpoint.
 
 Pattern (`src/middleware/rate.limit.ts`, Redis sliding window):
 - A global limiter in `src/app.ts`: per account (from a valid access token) or per IP; temporary
-  block in production. It is off when `NODE_ENV=test`.
+  block in production.
+- Every `rateLimiter` use is off when `NODE_ENV=test`. The login attempt counter in
+  `auth.service.ts` still runs in tests.
 - Login: attempts per email + IP and per IP in a 15-minute window (`LOGIN_ATTEMPT_MAX`,
   `LOGIN_IP_ATTEMPT_MAX` in `auth.service.ts`, `TooManyRequestsError`).
 - Refresh: its own limiter keyed by the refresh token's account.
@@ -310,7 +312,9 @@ Each group has one credential and one middleware:
   path, a header, or a body field (S10).
 
 **Test.** A user access token on an integration route → 401 (`src/test/integration/integration-auth.test.ts`).
-An integration key, or a refresh token as the Bearer token, on one `/api/app/*` route → 401.
+An integration key on one `/api/app/*` route → 401 (`credential isolation` in
+`src/test/integration/catalog.routes.test.ts`). A refresh token as the Bearer token on one
+`/api/app/*` route → 401 (gap: § Gaps).
 
 ## S21 — No server-side request to a user-supplied URL (SSRF)
 
@@ -364,8 +368,7 @@ characters → 400 `INVALID_INPUT`.
 
 Why: a wrong BI rate must not price purchase orders (API10).
 
-Parse the response into a known shape and validate it. Set a timeout (C04) and cap the body
-size. Re-check a value that changes money or status before you store it. Example:
+Parse the response into a known shape. Validate it. Set a timeout (C04). Cap the body size. Re-check a value that changes money or status before you store it. Example:
 `parseLatestSellRate` keeps only finite, positive rates; the fetch has `AbortSignal.timeout`
 and a body cap (`BI_MAX_RESPONSE_BYTES`). Validate each sheet row with a schema before it changes a record.
 
@@ -442,12 +445,12 @@ Known places where ERP does not meet a rule today. A change that touches one fix
 
 | Rule | Gap | Fix trigger |
 |---|---|---|
-| S18 | The ExcelJS `exportCsv` path does not escape formula cells | A change to that export |
-| S20 | No route test sends an integration key or a refresh token to `/api/app/*`; `paseto.test.ts` checks `type` only at unit level | A change to `authenticate` or a new route group |
+| S18 | The ExcelJS `exportCsv` path does not escape formula cells | Fix it when you touch any export |
+| S20 | No route test sends a refresh token as the Bearer token to `/api/app/*`; `paseto.test.ts` checks `type` only at unit level | Add it when a change touches `authenticate` or adds a route group |
 | S22 | `src/config/prisma.ts` builds the `pg` pool with only `connectionString`: no `statement_timeout`, `idle_in_transaction_session_timeout`, or `connectionTimeoutMillis` (API and worker share it) | A separate task with the user's decision |
-| S22 | The 60 s Hono timeout returns 504 but does not cancel the query. Some request-path transactions set `timeout: 120_000` (`exportCsv`, `forecast.service.ts`) | Same task as the pool gap |
+| S22 | The 60 s Hono timeout returns 504 but does not cancel the query. Some request-path transactions set `timeout: 120_000` (`exportCsv`, `forecast.service.ts`) | A change that touches it fixes it or records it |
 | S22 | Not every shared `z.array` has `.max()` | Check each array in the change |
-| S23 | No range check of a new exchange rate against the last stored rate. `readRange` (`src/lib/google-sheets.ts`) casts sheet values to `string[][]` without a check | A change to the exchange-rate worker or a sheet import |
+| S23 | No range check of a new exchange rate against the last stored rate. `readRange` (`src/lib/google-sheets.ts`) casts sheet values to `string[][]` without a check | A change that touches either gap fixes it or records it |
 | S24 | No test compares the registered integration routes with the OpenAPI document | Review checks it by hand |
 | S25 | A Role (Jabatan) permission edit ends SSO sessions but revokes no ERP access token; the token keeps its permissions until `ACCESS_TOKEN_TTL_SEC` (default 900 s). Instant loss is an open decision | An approved design |
 

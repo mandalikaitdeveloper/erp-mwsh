@@ -139,7 +139,7 @@ Read the detail file for the reasons, examples, and the correct pattern.
 
 | ID | Rule | Enforced by |
 |---|---|---|
-| S01 | MUST put `requirePerm(key)` (or `requireAnyPerm`) on every application route, before `validate` and the handler; no route relies on a parent router. Exception, "authenticated-only": a self-service route under `modules/application/me/` that touches only the token's account rows (S05). Exception, "global lookup read": the `GET /` list of a master lookup in `GLOBAL_LOOKUP_READ_ROUTES` (`rules/security.md` → S01) | sec (BSEC001) + test (401/403; authenticated-only: 401 and own-row scope; global lookup read: 401 and 200 without a permission) + review |
+| S01 | MUST put `requirePerm(key)` (or `requireAnyPerm`) on every application route, before `validate` and the handler; no route relies on a parent router. Two exceptions, authenticated-only (`me/`) and global lookup read: `rules/security.md` → S01 | sec (BSEC001) + test (T02) + review |
 | S02 | MUST write the activity log on every mutating handler after the service succeeds (`logActivity`); a document with history also writes its change row in the same transaction | conv (R002) + test |
 | S03 | MUST NOT log secrets, tokens, or passwords; a body field that holds a secret MUST have a name with a `SENSITIVE_WORDS` word, within the depth `serializeLogValue` inspects; otherwise its route MUST be in `OMIT_BODY` | review |
 | S04 | MUST read secrets from `src/config/env.ts` (envalid) only; never commit `.env*` files with values | review |

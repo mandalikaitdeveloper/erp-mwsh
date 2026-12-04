@@ -86,7 +86,7 @@ export function ChargeCategoryList() {
     const table = useChargeCategoryTableState();
     const [formOpen, setFormOpen] = useState(false);
     const [editId, setEditId] = useState<number | null>(null);
-    const { data, meta, isLoading, isFetching } = useChargeCategoryQuery(table.queryParams);
+    const { data, meta, isLoading } = useChargeCategoryQuery(table.queryParams);
     const { remove } = useActionChargeCategory();
 
     const columns = useMemo(() => ChargeCategoryColumns({
@@ -108,7 +108,7 @@ export function ChargeCategoryList() {
                     {/* filter buttons: table.setActiveOnly(...) */}
                 </CardHeader>
                 <CardContent className="border-t border-border p-6">
-                    {isLoading || isFetching ? <TableSkeleton /> : (
+                    {isLoading ? <TableSkeleton /> : (   // initial load only; keep the table during a refetch (DS-M04)
                         <DataTable
                             tableId="charge-category-table"
                             columns={columns}

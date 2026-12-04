@@ -11,7 +11,7 @@ gitignored). An `fe` track that runs only Vitest needs no database and no Redis 
 
 1. Run `bun install` when `node_modules/` is missing. Orca worktrees already have it.
 2. Before the first backend test or migration, copy `apps/api/.env` and `apps/api/.env.test`
-   from the main checkout.
+   from the main checkout. A transport row can forbid the `.env` copy: read it first (`transports.md` §2).
 3. In `.env`, set `DATABASE_URL` to a development database of this worktree:
    `flamboyan_<short-name>`, or `flamboyan_<name>_<track>` for a pipeline track (`createdb` asks).
    - Never leave it on your own development database. The Prisma CLI reads only `.env`
@@ -28,13 +28,14 @@ gitignored). An `fe` track that runs only Vitest needs no database and no Redis 
      Each parallel worker uses the test Redis on 6380, with its worker id as the index.
    - Before you assign a `REDIS_DB` index, run `redis-cli -n <n> dbsize`. Use the index only at 0 (L105).
    - The API reads `REDIS_HOST`, `REDIS_PORT`, and `REDIS_DB` (`apps/api/src/config/env.ts`). It has no `REDIS_URL`.
-5. From `apps/api`, migrate both databases: `env DATABASE_URL=<dev url> bunx prisma migrate deploy`,
-   then the same with the test URL. Never use `bun run test:setup` here: it always targets
+   - When the track runs the API, set `PORT` to the track API port.
+5. From `apps/api`, migrate the development database: `env DATABASE_URL=<dev url> bunx prisma migrate deploy`.
+   Then run the same command with the test URL. Never use `bun run test:setup` here: it always targets
    `flamboyan_test` of the main checkout (L091).
 6. Run `bunx prisma generate` in `apps/api` before the first type check. It needs no `.env`.
    Without it, `tsc` reports `TS2305` on `@prisma/client`.
-7. Run `bun run --cwd apps/api build` before the first web typecheck, and again after an API
-   route change. It writes `apps/api/dist/rpc.d.ts`. `bun run --cwd apps/web gate` skips the
+7. Run `bun run --cwd apps/api build` before the first type check of the worktree, and again
+   after an API route change. It writes `apps/api/dist/rpc.d.ts`. `bun run --cwd apps/web gate` skips the
    Turbo `^build` step and reports false errors in `apps/api/src/` without it (L024).
 
 ## Exported variables
@@ -44,16 +45,25 @@ wins over both files, and `NODE_ENV=test` alone does not select the test databas
 
 - Pass `env DATABASE_URL=<dev or test db>` on every Prisma command in a worktree.
 - For a `cli` worker, put `env DATABASE_URL=<track test db> REDIS_DB=<n>` directly before the
-  agent binary, after `cd "$WT" &&` (for example `cd "$WT" && env DATABASE_URL=… REDIS_DB=… claude -p …`).
-  Before `env`, the `&&` would leave the agent without the values.
+  agent binary, after `cd "$WT" &&`. Before `env`, the `&&` would leave the agent without the values.
+  Example:
+
+  ```bash
+  cd "$WT" && env DATABASE_URL=… REDIS_DB=… claude -p …
+  ```
+
+- A transport row can need the opposite. The Codex sandbox-bypass worker runs with
+  `env -u DATABASE_URL -u REDIS_HOST -u REDIS_PORT -u REDIS_DB` in a worktree without `apps/api/.env`
+  (`transports.md` §2, Codex row).
 - Under Orca the worker reads the worktree files. Check that `env | grep -E '^(DATABASE_URL|REDIS_DB)='`
   prints nothing in the Orca terminal [Likely].
 
 ## Dev server ports
 
 The Vite dev server port is fixed to 3001 in `apps/web/package.json`. The `/api` proxy in
-`apps/web/vite.config.ts` targets `localhost:3000`. Two tracks that run the dev server at the
-same time need `bunx vite dev --port <p>` in `apps/web` and an API on port 3000 for the proxy.
+`apps/web/vite.config.ts` targets `localhost:3000`. Give each worktree its own API port and Vite
+port (L205). For browser QA, set `VITE_API_URL` to the worktree API origin: the proxy does not
+serve browser calls (L053; `frontend-testing` → browser verification).
 
 ## Clean up
 

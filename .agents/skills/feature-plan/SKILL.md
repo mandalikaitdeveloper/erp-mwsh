@@ -12,8 +12,7 @@ A plan says **who does what, in which order, checked how**. The layer skills say
 the code, so the plan does not repeat it. Templates: `templates/plan.md` (Standard, Full) and
 `templates/plan-mini.md` (Fast, Bug).
 
-Plan gate: until the plan is approved, write only the planning paths of flow §5 → Plan gate.
-"Skip the plan" from the user counts as the approval.
+Plan gate and "skip the plan": flow §5 → Plan gate.
 
 Owner (`docs/team.md`): `ARC` writes the plan, the plan mini included. In `solo` mode the one
 developer holds `ARC`.
@@ -65,14 +64,15 @@ developer holds `ARC`.
      A platform or architecture change writes an ADR in `docs/architecture/` with Mermaid
      blocks: topology, dependencies, request flow, and an ERD when tables change. A module
      change updates the module's `data.md` or `flow.md` instead. The change brief links them.
-3. **Write the tasks** as one table (rules below) in `docs/plans/YYYY-MM-DD-<topic>.md`.
+3. **Write the tasks** as one table (rules below) in `docs/plans/YYYY-MM-DD-<topic>.md`. Load
+   `references/plan-checks.md` first: its greps decide owner rows.
 4. **Write the ownership table** for every track (rules below).
 5. **Add `## Execution Context`** and an empty `## Ledger`. Copy the run shape and roster answers
    from `start-feature` step 4 (`Transport`, `Orchestrator`, executors, `Doc author`, reviewers,
    cap, finish, `GitHub tracking`, `Team mode`, `Positions`). Executor fields follow flow §5 →
    Executor rule. Keep `PENDING` for every field not decided yet. `Execution mode` is always
    `PENDING` here: the start bundle asks it.
-6. **Check** the plan against the checklist and `references/plan-checks.md`. Commit it (`docs(plan): <topic>`).
+6. **Check** the plan against the checklist, and run `references/plan-checks.md` again. Commit it (`docs(plan): <topic>`).
 7. **Approval:** load the `design-board` skill and run its render script with `--plan <plan>`
    (add `--module docs/modules/<module>` only when that folder exists, and `--doc <file>` for
    each ADR or design doc the brief links) and `--open`, so the user sees the diagrams and the

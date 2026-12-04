@@ -28,11 +28,12 @@ Checked against the code on 2026-10-19. Four mirrors exist:
 | Supplier `sheet.utils.ts` `findSupplierRow` | Row lookup falls back SLUG → CODE → PHONE | Slug only for new mirrors |
 | Routes: suppliers, fragrance | Status GET uses the update key | Read key for the status GET (FG, RM) |
 | Shared supplier sheet schema | Plain TS types and `state: z.string()` | Zod schemas + DTOs and a state `z.enum` (H01, G12), as FG |
-| `<X>SheetSyncFailure.action` | `VarChar(16)` free text | A new model uses a Prisma enum (G12) |
+| `<X>SheetSyncFailure.action` | `VarChar(16)` free text | Review only. A new model uses a Prisma enum (G12) |
 | `src/lib/google-sheets.ts` | No request timeout | Add a timeout when you touch it (C04). The class stays: tests `spyOn` its prototype |
 | FE `features/*/sheet/sheet.schema.ts` | Files that only re-export shared schemas | Import from `@erp/shared` directly (FD01) |
 | FE `use.sheet.ts` | `queryKey` in the hook, `enabled` flag, `useEffect` to reset polling, `use<X>SheetSync` names with `useMutation` | Query factory in `sheet.queries.ts` (FA06), `skipToken` (FD10), `useAction*` names (FD10) |
-| FE services and drawers | No response parse; `STATE_LABEL: Record<string, string>` | Parse with the shared schema (FD02); type labels with the shared enum (FU07) |
+| FE services | No response parse | Parse with the shared schema (FD02) |
+| FE drawers | `STATE_LABEL: Record<string, string>` | Type the labels with the shared enum (FU07) |
 
 One worker process runs today (`src/worker.ts`). `concurrency: 1` serializes only inside one
 process: ask before you run a second worker process. Common drift rule:

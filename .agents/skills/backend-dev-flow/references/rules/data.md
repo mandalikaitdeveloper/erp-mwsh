@@ -85,8 +85,8 @@ Column names cannot be bind parameters. The Query schema in `@erp/shared` lists 
 (`SUPPLIER_SORT_KEYS` + `z.enum`). The service maps each key to a fixed column:
 
 ```ts
-const SUPPLIER_SORT_KEYS = new Set(["updated_at", "created_at", "code", "name", "country"]);
-const sortKey = SUPPLIER_SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "updated_at";
+const SORT_KEYS = new Set<string>(SUPPLIER_SORT_KEYS);   // from @erp/shared, never a local list
+const sortKey = SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "updated_at";
 const orderBy: Prisma.SupplierOrderByWithRelationInput[] = [{ [sortKey]: sortDir }, { slug: "asc" }];
 
 // raw SQL: a switch that returns Prisma.sql fragments, never the input string

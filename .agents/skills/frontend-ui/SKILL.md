@@ -123,15 +123,13 @@ shared component (`src/components/ui/` for primitives, `src/components/` for com
 ## States (FU04)
 
 Every data view shows loading, empty, and error states.
-Which API result raises which error: `frontend-api-client` SKILL §6 Error mapping. This table owns where each state shows.
+Errors: `frontend-api-client` SKILL §6 Error mapping owns which API result shows where. This table owns the loading, empty, and success states.
 
 | State | Where | Component |
 |---|---|---|
 | Route loading | Route `pendingComponent` (`frontend-route`) | `TableSkeleton` or `Skeleton` blocks |
-| Query loading in a list | `isLoading \|\| isFetching` from the `use<X>Query` hook | `TableSkeleton` (`@/components/ui/usage/table.skeleton`) |
+| Query loading in a list | `isLoading` from the `use<X>Query` hook (no cached result); a refetch keeps the table (DS-M04) | `TableSkeleton` (`@/components/ui/usage/table.skeleton`) |
 | Empty | Inside the table body or the page | Indonesian message, with a create action when the user may create |
-| Route error | `defaultErrorComponent: RouteError` (`src/router.tsx`) | "Akses Ditolak" for 403, cleaned message otherwise (FS06) |
-| Mutation error | Form submit handler or `onError` of an action hook | Field errors via `handleApiFormError` (`frontend-forms`, FF06); other errors via `errorAtom` toast |
 | Mutation success | `onSuccess` of the feature hook | `notificationAtom` toast |
 | Pending submit | Submit or confirm button | `disabled` while pending, label "Menyimpan..." |
 | Infinite list | Last row of the table (`DataTable` `loadMore`) | `aria-live="polite"` count, sentinel, "Muat lagi" fallback |

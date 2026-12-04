@@ -29,7 +29,8 @@ POST /sheet/resync/:slug   POST /sheet/resync-failed   POST /sheet/resync-all   
    every action, also before a delete (a drifted sheet can delete the wrong row). A mismatch
    throws `ServiceUnavailableError` with expected versus actual. The job fails and the final
    attempt writes a failure row.
-3. **Rate limit: 60 requests per minute per user.** A bulk resync is ONE job that writes chunks
+3. **Rate limit: 60 requests per minute per user.** The number comes from the Google documentation;
+   no test in this repo checks it. A bulk resync is ONE job that writes chunks
    of 5,000 rows per `writeRange` call. Never loop a per-record enqueue or a per-row write.
 4. **Kill switch** `<X>_SHEET_SYNC_ENABLED`: the enqueue functions return early when off; the
    endpoints throw 503 "Sheet sync nonaktif". Tests run with it off.

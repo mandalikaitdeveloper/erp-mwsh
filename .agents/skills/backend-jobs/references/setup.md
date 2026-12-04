@@ -7,9 +7,8 @@ ioredis-compatible connection, and `Bun.redis` does not provide it (`src/config/
 
 ## Redis (J08)
 
-Rules: J08 (`../../backend-dev-flow/references/rules/jobs.md`). Local development uses the host Redis
-(no Docker) with `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_DB` from `apps/api/.env`.
-The production config needs `appendfsync everysec` with AOF and `maxmemory-policy noeviction`.
+Production Redis settings: `../../backend-dev-flow/references/rules/jobs.md` → J08. Local development uses
+the host Redis (no Docker) with `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_DB` from `apps/api/.env`.
 
 ## `src/config/queue.ts`
 
@@ -35,7 +34,7 @@ export const QUEUES = {
 
 ## Architecture tests (J07)
 
-`src/test/arch/queue.arch.test.ts` runs Q1–Q4 (rules: J07).
+`src/test/arch/queue.arch.test.ts` runs Q1–Q4 (`../../backend-dev-flow/references/rules/jobs.md` → J07).
 
 A processor that needs Redis (a lock release) uses `redisClient` from `src/config/redis.ts`.
 

@@ -42,7 +42,7 @@ Use the return value for the rest:
 | Case | Where it shows |
 |---|---|
 | 400 / 422 detail with a field path | Under the field |
-| Detail path that is not a form field | `mapPath` to the right field, or `onUnmappedIssue` → `errorAtom` toast |
+| Detail path that is not a form field | `mapPath` to the right field, or `onUnmappedIssue` → form message or `errorAtom` toast |
 | 409, 403, 4xx without details | Form message (`serverError` state in a `text-destructive` line) or `errorAtom` toast |
 | 429 | `errorAtom` toast; the legacy `FetchError` uses the text "Anda terlalu sering melakukan permintaan, coba lagi setelah 5 menit" |
 | 5xx, network | `errorAtom` toast; fields untouched. An S11 write uses the outcome layer instead (FS12, DS-M07; `frontend-api-client/references/client.md` → Mutation outcome states) |

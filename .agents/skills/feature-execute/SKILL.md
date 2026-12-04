@@ -45,12 +45,8 @@ Stop before any code when one of these fails:
         the transport and the roster; a worker never asks the roster.
 
 **Position check (team mode, before each task).** Read the task's `Owner` position and the
-plan's `Positions:` line. This session acts only for the positions its holder has. When the
-owner position belongs to another holder, stop and report the hand-off: the next position and
-its holder (`docs/team.md` → Position boundary). A holder of several positions continues only
-into positions it holds, in the order `SA` → `ARC` → `BE`/`FE` → `ARC` (records) → `QA`. The
-positions come from `bun run team:whoami`. Another position's task gets the refusal of
-`docs/team.md` → Position guard; the user cannot override it in chat. Solo mode skips this check.
+plan's `Positions:` line. Apply flow §5 → Position boundary: identity from `bun run team:whoami`,
+the refusal, and the hand-off order. Solo mode skips this check.
 
 ## 2. Preflight (once per track)
 

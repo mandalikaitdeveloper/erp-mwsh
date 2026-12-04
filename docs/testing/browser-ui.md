@@ -9,7 +9,7 @@ The run procedure and the ask-first question are in `frontend-testing` → Brows
 
 ## Setup
 
-1. Start the web app from `apps/web` with `bun run dev`.
+1. Get the yes and set up the worktree ports as `frontend-testing` → Browser and E2E gate says.
 2. Open the affected route with an authenticated account that has the right permissions. Record
    the role or permissions, the seed or fixture, and the URL.
 3. When no browser is available, run `bun run check` and report the browser verification as
@@ -29,8 +29,8 @@ The run procedure and the ask-first question are in `frontend-testing` → Brows
 | Accessibility | Semantic role and name, dialog focus trap, Escape, contrast, screen-reader text |
 | Print | Only when the scope prints: A4 preview, repeated header, readable in grayscale |
 
-Check only the states that the change touches. A data-fetching UI always includes the error,
-loading, and empty states.
+Check only the states that the change touches. Always verify the error, loading, and empty states
+of a data-fetching UI.
 
 ## Evidence format
 
@@ -43,6 +43,5 @@ Evidence: screenshot <path> / browser unavailable (reason)
 Result: pass | fail | blocked
 ```
 
-A presentation-only change does not need a component test by default. When a concrete behavior
-risk exists (submit, permission gate, keyboard, or conditional rendering), add an RTL test at the
-right layer. Do not add a snapshot only to raise coverage.
+A presentation-only change does not need a component test by default. A concrete behavior risk
+needs an RTL test at the right layer. Examples: submit, permission gate, keyboard, conditional rendering. Do not add a snapshot only to raise coverage.

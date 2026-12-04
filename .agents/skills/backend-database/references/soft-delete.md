@@ -107,8 +107,8 @@ Routes (register static paths before `/:slug`):
 
 ## 6. Retention job (NEW soft-delete tables)
 
-The limits (archive after 90 days without an FK reference, purge after 365 days) and the backlog
-tables are in D11. This section shows the code.
+The limits and the backlog tables: `../../backend-dev-flow/references/rules/data.md` → D11.
+This section shows the code.
 
 **Archive table.** Declare it in `schema.prisma`, so `migrate dev` does not propose a drop:
 

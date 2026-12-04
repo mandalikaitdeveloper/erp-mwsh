@@ -98,7 +98,7 @@ separation of duties), D12–D14 (conditional update or version check, invariant
 row locks), T07–T08 and T11 (race, idempotency, and abuse-case tests).
 
 The full catalog with IDs and reasons is `references/rules.md`; `AGENTS.md` → Backend rules
-holds the short form. Read `rules.md` before the first edit of a layer.
+holds the short form. Preflight step 4 says when to read it.
 
 ## References
 
