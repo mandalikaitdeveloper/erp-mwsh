@@ -74,7 +74,8 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Plan approved: user, 2026-12-04 (start bundle, flow §5)
+- Execution mode: 1 (Full execution, user 2026-12-04)
 - Transport: `inline` (subagents for Claude; `codex exec` for terra)
 - Orchestrator: none
 - Doc author: claude:opus (this session)
