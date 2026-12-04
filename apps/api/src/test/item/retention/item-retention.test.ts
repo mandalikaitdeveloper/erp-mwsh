@@ -19,6 +19,7 @@ import { newWarehouse, postStock } from "../../warehouse/item-stock/stock.fixtur
 
 const PREFIX = "IRT-";
 const STOCK_WAREHOUSE = "irt-gdg";
+const TRANSFER_SLUG = "irt-trf";
 const UNIT = `${PREFIX}UNIT`;
 const SIZE = 9923;
 const ACTOR = "item-retention-test@test.local";
@@ -86,6 +87,10 @@ async function holdTransaction(work: (tx: Parameters<Parameters<typeof prisma.$t
 }
 
 async function cleanup(): Promise<void> {
+    // Transfer lines and headers go before the items and the Warehouses (Restrict FKs, L144, BR19 S7c1).
+    await prisma.stockTransferItem.deleteMany({ where: { transfer: { slug: { startsWith: TRANSFER_SLUG } } } });
+    await prisma.stockTransfer.deleteMany({ where: { slug: { startsWith: TRANSFER_SLUG } } });
+    await prisma.warehouse.deleteMany({ where: { slug: { startsWith: TRANSFER_SLUG } } });
     // Lines go before the recipes and the recipes before the items (Restrict FKs, L144).
     await prisma.productionRecipeLine.deleteMany({
         where: { OR: [{ recipe: { item: { sku: { startsWith: PREFIX } } } }, { component: { sku: { startsWith: PREFIX } } }] },
@@ -139,6 +144,33 @@ describe("item retention: archive (AC11, BR9)", () => {
         expect(moved).toBe(0);
         expect(await liveIds()).toContain(`${PREFIX}STK`);
         expect(await archivedSkus()).not.toContain(`${PREFIX}STK`);
+    });
+
+    // S7c1 (BR19, item-stock data.md → Delete strategy S7c1): the only reference is one ITEM transfer line. It has no
+    // balance and no movement, so only the transfer check can skip it. Without that check the delete fails on the Restrict key.
+    test("skips a Trash item whose only reference is an ITEM transfer line; the other candidates move and the batch does not throw", async () => {
+        const kept = await seedTrashed(`${PREFIX}TRF`, 91);
+        const moved = await seedTrashed(`${PREFIX}PLAIN`, 91);
+        const [source, destination] = await Promise.all(["src", "dst"].map((name) =>
+            prisma.warehouse.create({ data: { slug: `${TRANSFER_SLUG}-${name}`, name: `IRT ${name}`, type: ["RAW_MATERIAL"] }, select: { id: true } })));
+        const transfer = await prisma.stockTransfer.create({
+            data: {
+                slug: `${TRANSFER_SLUG}-1`, document_number: "IRT-TRF-0001", entity_type: "RM", stock_domain: "ITEM",
+                source_warehouse_id: source!.id, destination_warehouse_id: destination!.id,
+                created_by_id: "aaaaaaaa-0000-0000-0000-0000000000a1", created_by: ACTOR,
+            },
+            select: { id: true },
+        });
+        await prisma.stockTransferItem.create({
+            data: { transfer_id: transfer.id, stock_domain: "ITEM", item_id: kept, item_type: "RM", stock_condition: "GOOD", requested_qty: 1 },
+        });
+
+        await expect(archiveTrashedItems(NOW)).resolves.toBe(1);
+
+        expect(await liveIds()).toEqual([`${PREFIX}TRF`]);
+        expect(await archivedSkus()).toEqual([`${PREFIX}PLAIN`]);
+        expect(await prisma.itemArchive.count({ where: { id: moved } })).toBe(1);
+        expect(await prisma.stockTransferItem.count({ where: { item_id: kept } })).toBe(1);
     });
 
     test("parent BR9, D11: the archive keeps Rencanakan Pembelian of an FG item", async () => {
