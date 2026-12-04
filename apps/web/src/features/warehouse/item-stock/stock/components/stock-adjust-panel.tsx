@@ -14,6 +14,7 @@ import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/com
 import { usePermissions } from "@/features/auth/use.permissions";
 import { usePanelGuard } from "@/hooks/use-panel-guard";
 import { useSingleFlight } from "@/hooks/use-single-flight";
+import { formatQuantity } from "@/lib/utils";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
 import { notificationAtom } from "@/shared/store";
@@ -107,7 +108,10 @@ export function StockAdjustPanel({ type, row, slot, onClose, onRefreshResult }: 
     // fields; other issues and messages go to the message line.
     const showRejection = (error: unknown) => {
         if (error instanceof ApiClientError && apiErrorCode(error) === "STOCK_INSUFFICIENT") {
-            form.setError("qty", { type: "server", message: error.message });
+            const body = error.body;
+            const details = typeof body === "object" && body !== null && "details" in body && Array.isArray(body.details) ? body.details : [];
+            const quantity = typeof details[0]?.available_qty === "number" ? details[0].available_qty : available;
+            form.setError("qty", { type: "server", message: `Melebihi stok tersedia (Tersedia: ${formatQuantity(quantity ?? 0)})` });
             return;
         }
         const handled = handleApiFormError(error, form.setError, { mapPath: mapAdjustPath, onUnmappedIssue: setPageMessage });
