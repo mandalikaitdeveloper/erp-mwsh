@@ -57,7 +57,7 @@ describe("daftarReportBody", () => {
         const body = daftarReportBody(search, ["sku", "actions"]);
 
         expect(body).toEqual({
-            query: { sortBy: "sku", sortOrder: "asc" },
+            query: { sortBy: "group", sortOrder: "asc" },
             columns: ["sku"],
         });
         expect(body.query).not.toHaveProperty("period_month");

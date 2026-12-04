@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ApiClientError } from "@/lib/api";
-import type { QueryItemStockTabDTO, ResponseItemStockTabDTO } from "@erp/shared/warehouse/item-stock/tab/tab.schema";
+import { QueryItemStockTabSchema, type QueryItemStockTabDTO, type ResponseItemStockTabDTO } from "@erp/shared/warehouse/item-stock/tab/tab.schema";
 import { WarehouseItemStockTabSection } from "@/features/warehouse/item-stock/tab/components/tab-section";
 import { PERMISSIONS } from "@/shared/permissions";
 
@@ -267,4 +267,15 @@ it("renders GOOD balance, reserved, and available in Detail Gudang", () => {
     renderSection();
     const row = screen.getByRole("row", { name: /FG-001/ });
     expect(Array.from(row.querySelectorAll("td")).map((cell) => cell.textContent?.trim()).slice(3, 5)).toEqual(["–", "–"]);
+});
+
+it("requests the shared default group and sorts SKU on successive clicks", () => {
+    const query = QueryItemStockTabSchema.parse({});
+    const view = renderSection(query);
+    expect(hooks.useWarehouseItemStockTab).toHaveBeenLastCalledWith(SLUG, expect.objectContaining({ sortBy: "group" }), true);
+    fireEvent.click(screen.getByRole("button", { name: /^SKU$/i }));
+    expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: "sku", sortOrder: "asc" }));
+    view.rerender(<WarehouseItemStockTabSection slug={SLUG} query={{ ...query, sortBy: "sku" }} navigate={navigate} />);
+    fireEvent.click(screen.getByRole("button", { name: /^SKU$/i }));
+    expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({ sortBy: "sku", sortOrder: "desc" }));
 });

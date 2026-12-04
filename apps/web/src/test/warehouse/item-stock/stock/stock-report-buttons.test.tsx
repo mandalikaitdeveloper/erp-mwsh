@@ -159,7 +159,7 @@ describe("Daftar report buttons", () => {
                 search: "GOR",
                 location_slug: "gfg-sby",
                 stock_condition: "GOOD",
-                sortBy: "sku",
+                sortBy: "group",
                 sortOrder: "asc",
             },
             columns: ["total_qty", "sku", "location_gfg-sby", "good_qty", "name"],
@@ -173,7 +173,7 @@ describe("Daftar report buttons", () => {
 
         await waitFor(() => expect(popup.document.write).toHaveBeenCalledTimes(1));
         expect(service.report).toHaveBeenCalledWith("fg", {
-            query: { sortBy: "sku", sortOrder: "asc" },
+            query: { sortBy: "group", sortOrder: "asc" },
             columns: ["sku", "name"],
         });
         const html = String(popup.document.write.mock.calls[0]?.[0]);
@@ -235,7 +235,7 @@ describe("Ringkasan report buttons", () => {
 
         await waitFor(() => expect(service.summaryReportCsv).toHaveBeenCalledTimes(1));
         expect(service.summaryReportCsv).toHaveBeenCalledWith("fg", {
-            query: { search: "GOR", period_month: "2026-10", period_month_to: "2026-11", sortBy: "sku", sortOrder: "asc" },
+            query: { search: "GOR", period_month: "2026-10", period_month_to: "2026-11", sortBy: "group", sortOrder: "asc" },
             columns: ["sku", "name", "opening", "in", "out", "closing", "available"],
         });
     });
@@ -247,7 +247,7 @@ describe("Ringkasan report buttons", () => {
 
         await waitFor(() => expect(service.summaryReportCsv).toHaveBeenCalledTimes(1));
         expect(service.summaryReportCsv).toHaveBeenCalledWith("fg", {
-            query: { search: "GOR", period_month: "2026-10", period_month_to: "2026-11", sortBy: "sku", sortOrder: "asc" },
+            query: { search: "GOR", period_month: "2026-10", period_month_to: "2026-11", sortBy: "group", sortOrder: "asc" },
             columns: ["closing", "sku", "available"],
         });
     });
@@ -302,7 +302,7 @@ describe("tab screens mount the report buttons", () => {
 
         await waitFor(() => expect(service.reportCsv).toHaveBeenCalledTimes(1));
         expect(service.reportCsv).toHaveBeenCalledWith("fg", {
-            query: { sortBy: "sku", sortOrder: "asc" },
+            query: { sortBy: "group", sortOrder: "asc" },
             columns: ["sku", "name", "location_gfg-sby", "good_qty", "good_reserved_qty", "good_available_qty", "good_shortage_qty", "reject_qty", "total_qty"],
         });
         expect(screen.getByRole("button", { name: /^Print PDF/ })).toBeDefined();
@@ -336,7 +336,7 @@ describe("tab screens mount the report buttons", () => {
 
         await waitFor(() => expect(service.summaryReportCsv).toHaveBeenCalledTimes(1));
         expect(service.summaryReportCsv).toHaveBeenCalledWith("fg", {
-            query: { period_month: "2026-10", period_month_to: "2026-11", sortBy: "sku", sortOrder: "asc" },
+            query: { period_month: "2026-10", period_month_to: "2026-11", sortBy: "group", sortOrder: "asc" },
             columns: ["sku", "name", "opening", "in", "out", "closing", "available"],
         });
     });
