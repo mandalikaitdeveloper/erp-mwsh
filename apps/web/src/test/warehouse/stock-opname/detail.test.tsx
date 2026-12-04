@@ -127,6 +127,7 @@ vi.mock("@/features/warehouse/stock-opname/use.stock-opname", () => ({
         refetch: hookMocks.refetchItems,
     }),
     useStockOpnameItemTableState: () => hookMocks.itemState,
+    useActionSaveReturnedStockOpnameCounts: () => ({ status: "idle", isSaving: false, acknowledge: vi.fn() }),
     useActionStockOpname: () => ({
         start: { mutateAsync: hookMocks.start, isPending: false },
         saveCounts: { mutateAsync: hookMocks.saveCounts, isPending: false },

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useBlocker } from "@tanstack/react-router";
 import { useAtomValue, useSetAtom } from "jotai";
 import { AlertTriangle, ArrowLeft } from "lucide-react";
@@ -20,6 +20,7 @@ import type {
 } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 import {
     useActionStockOpname,
+    useActionSaveReturnedStockOpnameCounts,
     useStockOpname,
     useStockOpnameItems,
     useStockOpnameCorrections,
@@ -40,6 +41,7 @@ import { StockOpnameDecisions } from "./decisions";
 import { CorrectionBar, CorrectionModeBar } from "./correction-bar";
 import { CorrectionHistory } from "./correction-history";
 import { AddItemDialog } from "./add-item-dialog";
+import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 interface Props {
     slug: string;
@@ -56,7 +58,9 @@ export function StockOpnameDetail({ slug }: Props) {
     const [historyPage, setHistoryPage] = useState(1);
     const [discardCounts, setDiscardCounts] = useState(false);
     const [countReason, setCountReason] = useState("");
-    const countKey = useRef("");
+    const returnedSave = useActionSaveReturnedStockOpnameCounts(slug);
+    const countUncertain = returnedSave.status === "uncertain" || returnedSave.resending;
+    useEffect(() => { const failure = returnedSave.firstSendFailure ?? returnedSave.postReplayRejection; if (failure) returnedSave.acknowledge(failure.key); }, [returnedSave.firstSendFailure, returnedSave.postReplayRejection, returnedSave.acknowledge]);
     const [activeModal, setActiveModal] = useState<StockOpnameDetailModal>(null);
     const [drafts, setDrafts] = useState<CountDraftMap>({});
     const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
@@ -117,7 +121,6 @@ export function StockOpnameDetail({ slug }: Props) {
             delete next[row.id];
             return next;
         });
-        if (!Object.keys(drafts).length) countKey.current = crypto.randomUUID();
         const savedText = row.counted_qty !== null ? String(row.counted_qty) : "";
         setDrafts((prev) => {
             if (raw.trim() === savedText) {
@@ -137,9 +140,12 @@ export function StockOpnameDetail({ slug }: Props) {
         }
         try {
             const body = validRows.every((row) => "line_id" in row)
-                ? { items: validRows.filter((row) => "line_id" in row), ...(opname?.count_round && opname.count_round > 1 && requiresCountReason ? { reason: countReason.trim(), idempotency_key: countKey.current } : {}) }
+                ? { items: validRows.filter((row) => "line_id" in row), ...(opname?.count_round && opname.count_round > 1 && requiresCountReason ? { reason: countReason.trim() } : {}) }
                 : { items: validRows.filter((row) => "item_id" in row) };
-            await actions.saveCounts.mutateAsync({ slug, body });
+            if (opname?.stock_domain === "ITEM" && opname.count_round > 1 && body.items.every((row) => "line_id" in row)) {
+                const result = countUncertain ? await returnedSave.resend() : await returnedSave.submit({ items: body.items.filter((row) => "line_id" in row), ...(requiresCountReason ? { reason: countReason.trim() } : {}) });
+                if (!result.sent) return;
+            } else await actions.saveCounts.mutateAsync({ slug, body });
             setDrafts({});
             setCountReason("");
             setRowErrors({});
@@ -155,7 +161,7 @@ export function StockOpnameDetail({ slug }: Props) {
             }
             handleActionError(err, "Gagal menyimpan hitungan");
         }
-    }, [actions.saveCounts, drafts, handleActionError, itemsQuery, slug, opname, countReason, requiresCountReason]);
+    }, [actions.saveCounts, drafts, handleActionError, itemsQuery, slug, opname, countReason, requiresCountReason, returnedSave, countUncertain]);
     const runAction = useCallback(
         async (fn: () => Promise<unknown>, fallback: string, options?: { skipToastOn422?: boolean }) => {
             try {
@@ -321,7 +327,7 @@ export function StockOpnameDetail({ slug }: Props) {
                     showResults={showResults}
                     canEditCount={(opname.status === "COUNTING" && canActAsPj) || correctionMode}
                     correctionMode={correctionMode}
-                    countReadOnly={correctionLocked || actions.saveCounts.isPending}
+                    countReadOnly={correctionLocked || actions.saveCounts.isPending || countUncertain || returnedSave.isSaving}
                     returnedRound={opname.stock_domain === "ITEM" && opname.count_round > 1 && opname.status === "COUNTING" && requiresCountReason}
                     onOpenAdd={opname.stock_domain === "ITEM" && canActAsPj && ["COUNTING", "COUNTED", "WAITING_APPROVAL"].includes(opname.status) && !correctionMode ? () => setAddOpen(true) : undefined}
                     canDownloadTemplate={opname.status === "COUNTING" && hasWrite}
@@ -345,8 +351,9 @@ export function StockOpnameDetail({ slug }: Props) {
                 />
             )}
             {correctionMode && <CorrectionModeBar slug={slug} drafts={drafts} onLockChange={setCorrectionLocked} onErrors={setRowErrors} onCancel={() => { setDrafts({}); setRowErrors({}); setCorrectionMode(false); }} onSaved={() => { setDrafts({}); setRowErrors({}); setCorrectionMode(false); void refetch(); void itemsQuery.refetch(); }} />}
-            {!correctionMode && opname.stock_domain === "ITEM" && opname.status === "COUNTING" && opname.count_round > 1 && canActAsPj && requiresCountReason && <CorrectionBar saveLabel="Simpan hitungan" count={Object.keys(drafts).length} reason={countReason} onReasonChange={setCountReason} saving={actions.saveCounts.isPending} onSave={() => void handleSaveCounts()} onCancel={() => setDiscardCounts(true)} />}
-            <ConfirmDialog open={discardCounts} onOpenChange={setDiscardCounts} title="Buang perubahan?" description="Hitungan yang belum disimpan akan hilang." confirmLabel="Buang" onConfirm={() => { setDrafts({}); setRowErrors({}); setCountReason(""); }} />
+            {countUncertain && <MutationOutcomeNotice title="Status penyimpanan belum pasti" description="Kirim ulang untuk memastikan status." actionLabel="Periksa Data" disabled={returnedSave.isSaving} onAction={() => void returnedSave.checkData()} />}
+            {!correctionMode && opname.stock_domain === "ITEM" && opname.status === "COUNTING" && opname.count_round > 1 && canActAsPj && (requiresCountReason || countUncertain) && <CorrectionBar saveLabel="Simpan hitungan" count={Object.keys(drafts).length} reason={countReason} onReasonChange={setCountReason} saving={actions.saveCounts.isPending || returnedSave.isSaving} uncertain={countUncertain} onResend={() => void handleSaveCounts()} onSave={() => void handleSaveCounts()} onCancel={() => setDiscardCounts(true)} />}
+            <ConfirmDialog open={discardCounts} onOpenChange={setDiscardCounts} title={countUncertain ? "Tutup tanpa memastikan status?" : "Buang perubahan?"} description={countUncertain ? "Periksa status opname sebelum mencoba lagi." : "Hitungan yang belum disimpan akan hilang."} confirmLabel={countUncertain ? "Tutup" : "Buang"} onConfirm={() => { if (!countUncertain) { setDrafts({}); setRowErrors({}); setCountReason(""); } }} />
             {opname.stock_domain === "ITEM" && showResults && corrections.isError && <Alert variant="destructive"><AlertTitle>Gagal memuat riwayat koreksi</AlertTitle><AlertDescription>Riwayat koreksi gagal dimuat. Coba lagi. <Button type="button" variant="outline" onClick={() => void corrections.refetch()}>Muat ulang</Button></AlertDescription></Alert>}
             {corrections.data?.items && (corrections.data?.total ?? 0) > 0 && <CorrectionHistory rows={corrections.data?.items ?? []} total={corrections.data?.total ?? 0} page={historyPage} onPageChange={setHistoryPage} />}
             <StockOpnameDecisions decisions={opname.decisions} />

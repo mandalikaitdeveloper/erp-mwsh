@@ -75,10 +75,12 @@ export const start = (slug: string): Promise<ResponseStockOpnameDTO> =>
 export const saveCounts = (
     slug: string,
     body: RequestSaveStockOpnameCountsDTO,
+    isCurrent?: () => boolean,
 ): Promise<ResponseStockOpnameDTO> =>
     apiFetch<ResponseStockOpnameDTO>(`${BASE}/${encodeURIComponent(slug)}/counts`, {
         method: "PUT",
         json: body,
+        ...(isCurrent ? { isCurrent, throwOnUnknownOutcome: true } : {}),
     });
 
 export const downloadTemplate = (slug: string): Promise<Blob> =>

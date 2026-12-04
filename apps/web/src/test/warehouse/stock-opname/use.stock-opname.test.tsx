@@ -44,6 +44,7 @@ import { STOCK_OPNAME_KEY } from "@/features/warehouse/stock-opname/stock-opname
 import {
     useActionAddStockOpnameItem,
     useActionCorrectStockOpnameCounts,
+    useActionSaveReturnedStockOpnameCounts,
     useStockOpnameItemTableState,
     useActionStockOpname,
     useStockOpnameTableState,
@@ -481,6 +482,17 @@ describe("item opname command outcomes", () => {
         }
         expect(service.mock.calls[0]?.[1]).toEqual(service.mock.calls[1]?.[1]);
         expect(service.mock.calls[0]?.[1].idempotency_key).toMatch(UUID_REGEX);
+    });
+    it("replays a returned-round save with the same key and payload", async () => {
+        const { wrapper } = setup();
+        const service = vi.mocked(stockOpnameService.saveCounts);
+        service.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new Error("lost"))).mockResolvedValueOnce(SAMPLE_DETAIL);
+        const { result } = renderHook(() => useActionSaveReturnedStockOpnameCounts("so-1"), { wrapper });
+        const payload = { items: [{ line_id: "33333333-3333-4333-8333-333333333333", counted_qty: 3 }], reason: "Koreksi hitungan" };
+        await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
+        await act(async () => { await result.current.resend(); });
+        expect(service.mock.calls[0]?.[1]).toEqual(service.mock.calls[1]?.[1]);
+        expect(service.mock.calls[0]?.[1]).toEqual(expect.objectContaining({ idempotency_key: expect.stringMatching(UUID_REGEX) }));
     });
     it("defaults ITEM table sorting to group", () => {
         const { wrapper } = setup();

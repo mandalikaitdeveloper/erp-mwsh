@@ -603,3 +603,20 @@ export function useActionCorrectStockOpnameCounts(slug: string, suppliedSlot?: C
         refreshQueryKeys: () => [stockOpnameQueries.detail(slug).queryKey],
     });
 }
+
+type ReturnedSaveAttempt = Omit<Extract<RequestSaveStockOpnameCountsDTO, { items: { line_id: string }[] }>, "idempotency_key">;
+
+export function useActionSaveReturnedStockOpnameCounts(slug: string) {
+    const slot = useCommandAttemptSlot<ReturnedSaveAttempt, string | null, string>();
+    const store = useStore();
+    useAtomValue(currentUserAtom);
+    const client = useQueryClient();
+    return useCommandOutcome<ReturnedSaveAttempt, ResponseStockOpnameDTO, string | null, string>({
+        slot, target: slug,
+        readIdentity: () => store.get(currentUserAtom)?.id ?? null,
+        ownsAttempt: (attempt) => attempt.target === slug,
+        execute: (body, key, isCurrent, target) => stockOpnameService.saveCounts(target, { ...body, idempotency_key: key }, isCurrent),
+        onCommit: () => { void client.invalidateQueries({ queryKey: [STOCK_OPNAME_KEY], type: "all" }); },
+        refreshQueryKeys: () => [stockOpnameQueries.detail(slug).queryKey],
+    });
+}

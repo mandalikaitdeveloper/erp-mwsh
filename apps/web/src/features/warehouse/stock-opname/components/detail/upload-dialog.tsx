@@ -23,7 +23,10 @@ import { ApiClientError } from "@/lib/api";
 import type { ResponseStockOpnameCountsPreviewDTO } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { useActionStockOpname, useStockOpname } from "../../use.stock-opname";
+import { useActionSaveReturnedStockOpnameCounts, useActionStockOpname, useStockOpname } from "../../use.stock-opname";
+
+import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
+import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 
 interface Props {
     slug: string;
@@ -37,7 +40,11 @@ export function StockOpnameUploadDialog({ slug, open, onOpenChange, onApplied }:
     const { previewCounts, saveCounts } = useActionStockOpname();
     const { opname } = useStockOpname(undefined, slug);
     const returned = opname?.stock_domain === "ITEM" && opname.count_round > 1;
-    const key = useRef("");
+    const returnedSave = useActionSaveReturnedStockOpnameCounts(slug);
+    const uncertain = returnedSave.status === "uncertain" || returnedSave.resending;
+    const [askClose, setAskClose] = useState(false);
+    useEffect(() => { const failure = returnedSave.firstSendFailure ?? returnedSave.postReplayRejection; if (failure) returnedSave.acknowledge(failure.key); }, [returnedSave.firstSendFailure, returnedSave.postReplayRejection, returnedSave.acknowledge]);
+    const close = (next: boolean) => { if (!next && uncertain) setAskClose(true); else onOpenChange(next); };
     const [reason, setReason] = useState("");
     const [reasonError, setReasonError] = useState(false);
     const [fileName, setFileName] = useState<string | null>(null);
@@ -45,8 +52,7 @@ export function StockOpnameUploadDialog({ slug, open, onOpenChange, onApplied }:
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
     useEffect(() => {
-        if (!open) return;
-        key.current = crypto.randomUUID();
+        if (!open || uncertain) return;
         setReason("");
         setReasonError(false);
         setFileName(null);
@@ -83,12 +89,14 @@ export function StockOpnameUploadDialog({ slug, open, onOpenChange, onApplied }:
         if (returned && !reason.trim()) { setReasonError(true); return; }
         setErrorMessage(null);
         try {
-            await saveCounts.mutateAsync({
-                slug,
-                body: preview.valid.every((row) => "line_id" in row)
-                    ? { items: preview.valid.filter((row) => "line_id" in row).map(({ line_id, counted_qty }) => ({ line_id, counted_qty })), ...(returned ? { reason: reason.trim(), idempotency_key: key.current } : {}) }
-                    : { items: preview.valid.filter((row) => "item_id" in row).map(({ item_id, entity_type, counted_qty }) => ({ item_id, entity_type, counted_qty })) },
-            });
+            if (returned) {
+                const result = uncertain ? await returnedSave.resend() : await returnedSave.submit({ items: preview.valid.filter((row) => "line_id" in row).map(({ line_id, counted_qty }) => ({ line_id, counted_qty })), reason: reason.trim() });
+                if (!result.sent) return;
+            } else {
+                await saveCounts.mutateAsync({ slug, body: preview.valid.every((row) => "line_id" in row)
+                    ? { items: preview.valid.filter((row) => "line_id" in row).map(({ line_id, counted_qty }) => ({ line_id, counted_qty })) }
+                    : { items: preview.valid.filter((row) => "item_id" in row).map(({ item_id, entity_type, counted_qty }) => ({ item_id, entity_type, counted_qty })) } });
+            }
             onApplied();
             onOpenChange(false);
         } catch (err: unknown) {
@@ -100,10 +108,11 @@ export function StockOpnameUploadDialog({ slug, open, onOpenChange, onApplied }:
         }
     };
 
-    const isBusy = previewCounts.isPending || saveCounts.isPending;
+    const isBusy = previewCounts.isPending || saveCounts.isPending || returnedSave.isSaving;
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
+        <>
+        <Dialog open={open} onOpenChange={close}>
             <DialogContent className="sm:max-w-2xl">
                 <DialogHeader className="flex flex-row items-center gap-3">
                     <div className="rounded-md bg-primary/10 p-2.5">
@@ -120,6 +129,7 @@ export function StockOpnameUploadDialog({ slug, open, onOpenChange, onApplied }:
                 </DialogHeader>
 
                 <div className="flex flex-col gap-4">
+                    {uncertain && <MutationOutcomeNotice title="Status penyimpanan belum pasti" description="Kirim ulang untuk memastikan status." actionLabel="Periksa Data" disabled={isBusy} onAction={() => void returnedSave.checkData()} />}
                     <Alert variant="warning">
                         <AlertTitle>Impor SKU lewat Excel</AlertTitle>
                         <AlertDescription className="text-xs">
@@ -142,7 +152,7 @@ export function StockOpnameUploadDialog({ slug, open, onOpenChange, onApplied }:
                             type="button"
                             variant="outline"
                             size="sm"
-                            disabled={isBusy}
+                            disabled={isBusy || uncertain}
                             onClick={() => fileInputRef.current?.click()}
                         >
                             {previewCounts.isPending ? (
@@ -165,7 +175,7 @@ export function StockOpnameUploadDialog({ slug, open, onOpenChange, onApplied }:
                         </Alert>
                     )}
 
-                    {preview && returned && <div><Label htmlFor="upload-reason">Alasan koreksi *</Label><Textarea id="upload-reason" value={reason} onChange={(event) => { setReason(event.target.value); setReasonError(false); }} />{reasonError && <p role="alert" className="text-destructive">Alasan koreksi wajib diisi</p>}</div>}
+                    {preview && returned && <div><Label htmlFor="upload-reason">Alasan koreksi *</Label><Textarea id="upload-reason" disabled={uncertain || isBusy} value={reason} onChange={(event) => { setReason(event.target.value); setReasonError(false); }} />{reasonError && <p role="alert" className="text-destructive">Alasan koreksi wajib diisi</p>}</div>}
 
                     {preview && (
                         <div className="flex flex-col gap-3">
@@ -209,7 +219,7 @@ export function StockOpnameUploadDialog({ slug, open, onOpenChange, onApplied }:
                     <Button
                         type="button"
                         variant="outline"
-                        onClick={() => onOpenChange(false)}
+                        onClick={() => close(false)}
                         disabled={isBusy}
                     >
                         Batal
@@ -217,7 +227,7 @@ export function StockOpnameUploadDialog({ slug, open, onOpenChange, onApplied }:
                     <Button
                         type="button"
                         variant="default"
-                        disabled={!preview || preview.valid_count === 0 || isBusy}
+                        disabled={!preview || preview.valid_count === 0 || isBusy || (uncertain && !returnedSave.canResend)}
                         onClick={() => void handleApply()}
                     >
                         {saveCounts.isPending ? (
@@ -226,11 +236,13 @@ export function StockOpnameUploadDialog({ slug, open, onOpenChange, onApplied }:
                                 Menerapkan...
                             </>
                         ) : (
-                            "Terapkan"
+                            uncertain ? "Kirim Ulang" : "Terapkan"
                         )}
                     </Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
+        <ConfirmDialog open={askClose} onOpenChange={setAskClose} title="Tutup tanpa memastikan status?" description="Periksa status opname sebelum mencoba lagi." confirmLabel="Tutup" onConfirm={() => onOpenChange(false)} />
+        </>
     );
 }
