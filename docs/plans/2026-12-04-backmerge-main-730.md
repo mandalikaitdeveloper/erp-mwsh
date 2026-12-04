@@ -1,0 +1,61 @@
+# Plan: back-merge PR #730 (main) into staging
+
+Date: 2026-12-04 · Branch: `chore/backmerge-main-730` (flow §2.0.1 item 3) · Tier: Fast · Job: chore
+Modules: `-`
+
+## Brief
+
+- Goal: bring PR #730 (skill guidance fixes and skills compaction, merged into `main` at
+  `b8ad4bde6`) into `staging`, so the next release PR does not undo staging rules or #730.
+- Expected result: one merge commit of `origin/main` on `staging`. Every rule ID of
+  `origin/staging` and `origin/main` stays. Each rule has one owner file.
+- Non-goals: new rules, a new fold of lessons, changes outside `.agents/`, `AGENTS.md`, the flow,
+  and `docs/lessons/`.
+
+## Design
+
+`git merge origin/main` on `origin/staging` gives 21 conflicts (19 skill files, the flow,
+`docs/lessons/README.md`), 88 clean edits, and 5 new owner files (`gate-protocol.md`,
+`worktree-env.md`, `plan-checks.md`, `table-report-core.md`, `cross-track-common.md`).
+Resolution rule per hunk:
+1. Staging-only rules win: branch model §2.0.1/§2.0.2, `base-branch.ts` bases, `git fetch origin main staging`, staging lessons (L357, L378, L392, DS-O05 side panel, L148, export caps).
+2. The #730 fixes win where staging still has the stale text (audit §A IDs).
+3. The #730 compaction applies: the inline text becomes a pointer to the owner file. Port every staging-only rule into that owner file first (example: the PR base scan into `gate-protocol.md`).
+4. Check the 88 clean edits and the 5 new owner files for stale `origin/main` bases and lost staging text.
+5. Lessons: `lessons-learned` → Merge two branches; L387–L390 from `main` keep their numbers unless staging uses them.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | docs | ARC | skills, flow | the 21 conflict files, the 5 owner files, the 88 clean edits | `lessons-learned` (Merge two branches) | `python3 -I /tmp/skills-compaction/ids.py origin/staging` and `… origin/main` → lost=0; `git grep -n 'merge-base origin/main' .agents` → only hotfix text | – |
+| T2 | docs | ARC | checks | – | `branch-finish` | `bun run check:workflow`; `bun .agents/skills/lessons-learned/scripts/lessons.ts merge-check` + `check`; `bun test ./.agents/skills/github-tracking/scripts/gh.test.ts`; `bun scripts/check-protected-branch.ts --branch chore/backmerge-main-730 --base staging` | T1 |
+| T3 | docs | QA | review | `docs/reviews/2026-12-04-backmerge-main-730-design-r<n>.md` | `.agents/prompt-review.md` (DESIGN) | reviewer verdict APPROVED on the final commit; hand-off: PR into `staging` | T2 |
+
+## Execution Context
+
+- Plan approved: PENDING
+- Execution mode: 1 (after the Plan stop; flow §5)
+- Transport: inline
+- Main executor: PENDING
+- Code reviewer: PENDING (DESIGN review, other model family)
+- Review cap: 5
+- Finish: stop before push
+- Team mode: team
+- Positions: SA=n/a; ARC=mikaeladityan.99@gmail.com; BE=n/a; FE=n/a; QA=mikaeladityan.99@gmail.com
+
+## Ledger
+
+Format: `docs/ai-development-flow.md` §7. Each position adds a `self-review <code>` row before
+its hand-off.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+
+## Record
+
+Fast: the verify output goes here.
+
+QA report: n/a — docs-only back-merge; the DESIGN review record replaces it.
+
+Lessons: PENDING
