@@ -125,7 +125,8 @@ above it. "Full execution" is an execution mode (§5), not a tier.
 
 A Fast change has a plan mini; its `## Ledger` holds the self-review rows. Commit it on the branch of its job type
 (§2.0). The verify output goes in the plan mini's `## Record` and the PR. `branch-finish` skips
-the checks that `branch-finish` §1 lists as Fast exceptions.
+the checks that `branch-finish` §1 lists as Fast exceptions. A Fast job with a reviewer still needs an `APPROVED`
+review record at the final commit (`branch-finish` §1).
 
 A Fast change that edits production source under `apps/api/src/` or `apps/web/src/` still needs
 the security evidence file that CI checks (§7, `bun run check:security`). The **Fast security

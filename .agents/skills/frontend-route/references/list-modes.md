@@ -10,8 +10,13 @@ One owner each:
 
 This file holds the route-side facts only.
 
+## Endpoint contract
+
 - The API list endpoint is offset-based: `page` and `take` in the query, `PaginatedResponse`
   (`items`, `total`, `page`, `take`, `query`) in the response. One endpoint serves all modes.
+
+## Route side per mode
+
 - Mode 1: `page` and `take` live in the URL. `setPage` and `setPageSize` come from the table
   state hook (`search-state.md`). A page size change resets `page: 1`.
 - Mode 1: `take` has a maximum in the shared query schema (for example 500). The page-size

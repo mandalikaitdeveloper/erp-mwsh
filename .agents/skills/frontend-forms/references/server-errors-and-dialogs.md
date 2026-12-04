@@ -31,11 +31,11 @@ export function handleApiFormError<T extends FieldValues>(
 Use the return value for the rest:
 
 ```ts
-} catch (err) {
+} catch (err) {                                    // setErrorToast = useSetAtom(errorAtom)
     const handled = handleApiFormError(err, form.setError, {
         onUnmappedIssue: (message) => setServerError(message),        // form message (FF06)
     });
-    if (!handled && err instanceof Error) setServerError(err.message);  // form message
+    if (!handled && err instanceof Error) setErrorToast({ message: err.message });  // errorAtom toast (FF06)
 }
 ```
 
@@ -43,7 +43,7 @@ Use the return value for the rest:
 |---|---|
 | 400 / 422 detail with a field path | Under the field |
 | Detail path that is not a form field | `mapPath` to the right field, or `onUnmappedIssue` → form message (FF06) |
-| 409, 403, 4xx without details | Form message (`serverError` state in a `text-destructive` line) or `errorAtom` toast |
+| 409, 403, 4xx without details | `errorAtom` toast (FF06) |
 | 429 | `errorAtom` toast; the legacy `FetchError` uses the text "Anda terlalu sering melakukan permintaan, coba lagi setelah 5 menit" |
 | 5xx, network | `errorAtom` toast; fields untouched. An S11 write uses the outcome layer instead (FS12, DS-M07; `frontend-api-client/references/client.md` → Mutation outcome states) |
 

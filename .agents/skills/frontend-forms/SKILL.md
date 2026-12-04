@@ -13,7 +13,7 @@ names equal the request DTO field names (FF03), so the converter stays small.
 @erp/shared Request<X>Schema ─► (FE) <X>FormSchema = Request<X>BaseSchema.extend({...}) + to<X>Request()
    ─► useForm({ resolver: zodResolver(schema), defaultValues })  +  <Form methods={form}>
    ─► submit: to<X>Request(values) → useForm<X>().create.mutateAsync(body) → service → apiFetch
-        → ApiClientError 400/422 → handleApiFormError → fields │ unmapped → form message / errorAtom toast
+        → ApiClientError 400/422 → handleApiFormError → fields │ unmapped detail → form message │ other → errorAtom toast
    ─► success: hook toast (notificationAtom) + invalidate root key; caller closes dialog or navigates
 ```
 
@@ -120,7 +120,7 @@ FQ02, FQ07).
 - [ ] Submit: converter → `useForm<X>` hook `mutateAsync` in try/catch (FF07).
 - [ ] Catch: `handleApiFormError(...)`; an unhandled error becomes a form message or a toast (FF06).
 - [ ] Submit button disabled while `isPending`, label "Menyimpan..." (FU04). UX only.
-- [ ] Dialog: reset on open, close only after success.
+- [ ] Dialog: reset on open; close as §6 says.
 - [ ] Mutations whose shared schema has `idempotency_key` follow FS10 and FS12 (`frontend-api-client/references/client.md`).
       The form side (read-only, "Kirim Ulang", close question, DS-M07) is in `references/form-component.md`.
 - [ ] Every field has a label; the error text uses `text-destructive` (FU05). UI text Indonesian (FU08).

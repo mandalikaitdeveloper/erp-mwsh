@@ -61,8 +61,8 @@ export function renderXReport(report: ResponseTableReportDTO, preparedBy?: Print
 }
 ```
 
-- A renderer that a hook imports sits at `features/<module>/<x>-print.ts` (FA04, L191).
-- A renderer that only components use may sit at `components/<x>-print.ts`.
+- Put a renderer that a hook imports at `features/<module>/<x>-print.ts` (FA04, L191).
+- Put a renderer that only components use at `components/<x>-print.ts`, if you prefer.
 - Name the file with the leaf name (FA09).
 - Format values before you pass them (example: `formatProductSize` in `fg-print.ts`). The
   renderer escapes them (FS03).
@@ -75,9 +75,9 @@ export function renderXReport(report: ResponseTableReportDTO, preparedBy?: Print
 
 - A4 landscape, grayscale, strong borders, a header that repeats on each page, zebra rows.
 - Signature block with three columns ("Dibuat Oleh", "Diketahui Oleh", "Disetujui Oleh").
-- Print CSS builders live in `src/lib/utils/print-report.ts`. A new print uses them.
-- The three legacy builders in `implementations.md` keep their own CSS until a feature change
-  touches them. Then move them to the shared builders.
+- Print CSS builders live in `src/lib/utils/print-report.ts`. Use the shared builders for new prints.
+- The three legacy builders in `implementations.md` keep their own CSS for now. When a feature
+  change touches a listed legacy builder, move that builder to the shared builders.
 - Literal black, white, and slate values are allowed only in `src/lib/utils/print-report.ts`,
   `src/components/ui/print-report.tsx`, and `@media print` rules. The palette gate
   (`src/test/arch/palette.arch.test.ts`) checks Tailwind class names only, not CSS in strings.

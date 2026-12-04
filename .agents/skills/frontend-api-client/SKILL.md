@@ -149,8 +149,9 @@ Strict split (FD10). A hook that calls `useMutation` is named `useForm*` or `use
 | 5xx, unparsable body | `ApiClientError` with `Request gagal (<status>)` or the backend message | Toast or `RouteError` (FS06) |
 | Rejected `fetch`, unreadable 2xx body, session change after the send — only with `throwOnUnknownOutcome: true` | `ApiOutcomeUnknownError` (without the flag: a raw `TypeError`, `null` data, or a 401) | Outcome layer: uncertain state, "Kirim Ulang" (FS12) |
 
-A route loader error of any status goes to the route `errorComponent`; `RouteError` is the default
-(`frontend-route/references/errors-and-pending.md`). Toast and form message apply to mutations and in-page queries.
+A loader error that leaves the route active goes to its `errorComponent`; `RouteError` is the default.
+The session redirects above still apply. Details: `frontend-route/references/errors-and-pending.md` →
+Errors, not found, and loading. Mutations and in-page queries use the Surfaces column above.
 
 - Catch as `unknown`, then narrow with `instanceof ApiClientError` (FT03). An S11 write narrows through
   `classifyMutationOutcome` (`@/lib/mutation-outcome`) and `instanceof ApiOutcomeUnknownError` instead.

@@ -115,8 +115,8 @@ useEffect(() => {
 ```
 
 The hook-state pattern of `useFormFGStockAdjust` above is legacy: adopt FS12 when you touch that dialog.
-A key made per click or once per page is an anti-pattern (`frontend-dev-flow/references/anti-patterns.md` →
-"Idempotency key created per click or per `mutate` call" and "Idempotency key made once per page").
+A key made per click or once per page is an anti-pattern. See `frontend-dev-flow/references/anti-patterns.md`:
+"Idempotency key created per click or per `mutate` call" and "Idempotency key made once per page".
 
 - The key lives in the request body as `idempotency_key`, as the shared schema defines it.
 - Never render the key and never put it in the URL.

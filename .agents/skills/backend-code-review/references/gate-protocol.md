@@ -49,7 +49,7 @@
 - A verify report's `Lessons:` line names only lessons written during this gate run.
   `lessons-learned` → Close-out runs once per job.
 - When `lessons.ts check` warns that the fold threshold is passed, add `Fold due: N active lessons`.
-- A verify report says which evidence it reused. Reuse follows `docs/conventions/testing-policy.md`
+- In the verify report, identify the evidence you reused. Reuse follows `docs/conventions/testing-policy.md`
   → Bounded execution and verification.
 - As a gate reviewer, give the verdict. The author applies the fixes.
 - Backend code review outside a gate (the user asked for a review): end with "Saya terapkan
@@ -83,7 +83,7 @@ Status: PASS
 3. Inline work: fetch `origin/main`.
 4. Calculate the merge base of `origin/main` and `HEAD`.
 5. Run `bun run check:security -- --base <merge-base> --head HEAD`.
-6. In a `bug-fix` job, put the output in the bug report's `Security:` line.
+6. For a bugfix or hotfix job, record the scan output in the bug report's `Security:` line.
 7. If `Re-review:` already holds this PASS output, stop.
 8. Otherwise put the output in `Re-review:`.
 9. Commit the evidence update. Run the scan again.

@@ -26,9 +26,9 @@ The `contract` task commits these before the `fe` task starts (flow §6.2, H07).
 
 The request DTO uses `z.input`; the response DTO uses `z.infer` (`docs/modules/table-reports.md`).
 
-Error statuses and texts: `docs/modules/table-reports.md` → Errors and verification owns them
+Error statuses and conditions: `docs/modules/table-reports.md` → Errors and verification owns them
 (400, 401, 403, 409, 413, 422). Success is 200 with the file or the print JSON. The cap and
-membership helpers are in `src/lib/table-report.ts`. A 400 for no permitted column uses
+membership helpers are in `src/lib/table-report.ts`. Local detail: a 400 for no permitted column uses
 `Tidak ada kolom laporan yang diizinkan.`
 
 Contract-lock order:
@@ -117,7 +117,8 @@ export const reportRows = async (request: RequestXReportDTO): Promise<ResponseXR
     // one where builder for list, export, and print, so they never disagree
     // 1. resolve allowed columns (permission projection when the dataset has one)
     // 2. ALL: one count of the filter. SELECTED: count per id batch of 1,000 (C05) and sum
-    // 3. assertReportSize(outputRowCount); SELECTED: matched ids !== selected.length → assertSelectedMembership(selected, [])
+    // 3. assertReportSize(outputRowCount)
+    // 3b. SELECTED: matched ids !== selected.length → assertSelectedMembership(selected, [])
     // 4. read rows in batches; SELECTED → assertSelectedMembership(selected, foundIds)
     // 5. order: whitelisted column + unique tie-break ("slug" ASC); Prisma.sql only
     // 6. map rows to exactly the returned column keys; null for empty cells

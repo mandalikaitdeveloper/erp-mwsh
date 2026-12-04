@@ -288,8 +288,10 @@ const query = useQuery({ ...chargeCategoryQueries.list({ is_active: true, sortBy
 
 - Explain in a comment why one page is complete (here: the server caps active categories at 200).
 - Merge the options the record already carries, so a retired option never blocks an edit.
-- A list with more than one page loads every page for a picker: `useActiveChannels` (`inventory/issuance/fg/use.issuance.ts`)
-  uses the `channelQueries.all` infinite query of § Infinite query. A list screen never does this.
+- A picker over a small catalog may load every page: `useActiveChannels` (`inventory/issuance/fg/use.issuance.ts`)
+  uses the `channelQueries.all` infinite query of § Infinite query. A screen may use it for a filter.
+- A picker over a large list searches on the server and shows the first page (`rm-picker.tsx`).
+- A list screen never auto-loads every row page: `frontend-ui/references/data-table.md` → One core, three modes.
 - A deliberate projection (selector fields only) uses the shared `ResponseXOptionDTO`. Parse
   `ResponseXOptionSchema.array()` at the service or query boundary.
 

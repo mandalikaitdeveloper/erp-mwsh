@@ -29,7 +29,8 @@ Each skill lists its example task rows. Add the `self-review` and `hand-off` row
 position group from the `feature-plan` template (`.agents/skills/feature-plan/templates/plan.md`).
 The black box and white box rows exist only when `docs/qa/README.md` requires a QA report.
 Otherwise the plan records `QA report: n/a — <reason>`. For that case, `feature-plan` → Task
-rules, rule 0 sets the QA rows: the QA self-review and hand-off rows only. Their Depends and
+rules, rule 0 sets the QA rows: the QA self-review and hand-off rows only. Do not copy the
+template's black box and white box rows, or their report file and sign-off. Their Depends and
 Verification name the tasks that exist.
 
 ## Drift
