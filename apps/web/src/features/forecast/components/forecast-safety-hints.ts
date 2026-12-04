@@ -8,7 +8,7 @@ const FORECAST_SAFETY_MODEL_DESCRIPTION =
 
 function forecastSafetyPercentageDescription(safetyWindowMonths: number | undefined): string {
     const window = safetyWindowMonths ?? "n";
-    return `${window} = Window Safety Stock (Pengaturan Forecast). Forecast setelah stok = hasil run setelah stok awal, tanpa Safety Stock Toko dan Gudang. Bila horizon lebih pendek, rata-rata memakai bulan yang ada. Nilai disimpan saat run. Safety Stock Toko dan Gudang tidak ada di kolom ini: keduanya sudah di dalam Forecast M1. ${RM_SAFETY_ACTIVE_TEXT}`;
+    return `${window} = Window Safety Stock (Pengaturan Forecast). Forecast setelah stok = hasil run setelah stok awal, tanpa Safety Stock Toko dan Gudang. Bila horizon lebih pendek, rata-rata memakai bulan yang ada. Nilai disimpan saat run. Safety Stock Toko dan Gudang tidak ada di kolom ini: keduanya sudah di dalam setiap bulan Forecast Percentage. ${RM_SAFETY_ACTIVE_TEXT}`;
 }
 
 export function forecastSafetyHint(showPercentages: boolean, safetyWindowMonths: number | undefined) {

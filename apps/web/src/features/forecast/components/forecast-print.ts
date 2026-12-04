@@ -244,7 +244,7 @@ const printForecastReport = (items: ResponseForecastDTO[], options: PrintForecas
         ...(active ? [
             ...periods.map((period) => ({ value: `FC ${periodLabel(period)}`, className: "forecast" })),
             { value: "TOTAL FORECAST", className: "total-forecast" }, { value: "SAFETY STOCK FC", className: "safety" },
-            { value: "SS TOKO (DI M1)", className: "safety" }, { value: "SS GUDANG (DI M1)", className: "safety" },
+            { value: "SS TOKO (PER BULAN)", className: "safety" }, { value: "SS GUDANG (PER BULAN)", className: "safety" },
             { value: "JML FC", className: "demand" },
             { value: "STOK FISIK", className: "stock" }, { value: "NEED PRODUCE", className: "need" },
         ] : [{ value: "MAPE" }]),
