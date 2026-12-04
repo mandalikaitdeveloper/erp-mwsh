@@ -52,6 +52,7 @@ Issue: mandalikaitdeveloper/erp-mwsh#694
 | build | T1 | claude:haiku | e5c0e8248 → d54be8f4c | `bun run --cwd apps/web vitest run src/test/warehouse/warehouse-detail-route.test.ts src/test/warehouse/stock/stock-section.test.tsx` | 1 → 0 | RED 3 failed (too_big take, invalid sortBy, sizes 250/500); GREEN 24 passed |
 | verify | T1 | claude:opus | d54be8f4c | same vitest command; `bun run --cwd apps/web typecheck` | 0; 0 | 24 passed; tsc clean (rerun by the coordinator) |
 | security | T1 | claude:opus | d54be8f4c → HEAD | `bun run check:security -- --base <merge-base> --head HEAD` | 0 | `docs/reviews/2026-12-04-warehouse-stock-page-size-fe-security.md`, PASS |
+| review | T1 | codex:gpt-6-luna medium | e43d56fcd | `codex exec -s read-only` (CODE r1) | 0 | APPROVED, `docs/reviews/2026-12-04-warehouse-stock-page-size-code-branch-r1.md` |
 
 ## Record
 
@@ -61,9 +62,9 @@ Fix: `pageLength` 10/25/50/100 on the stock table (L129); the route drops an inv
 Test: `warehouse detail stock search (#694)` (3 tests) and `offers only page sizes up to the stock query cap of 100 (#694)` — failed before, pass after.
 Verification: affected vitest 24 passed; web typecheck exit 0; security scan PASS. The full gate follows in `branch-finish` §2.
 Security: none — checked: guard unchanged, backend `take` cap stays authority, fallback never widens a value, no new rendering, storage, or dependency (`docs/reviews/2026-12-04-warehouse-stock-page-size-fe-security.md`).
-Review: PENDING
+Review: `docs/reviews/2026-12-04-warehouse-stock-page-size-code-branch-r1.md` — APPROVED at e43d56fcd (round 1, no findings)
 Related risks: other screens that use the `DataTable` default `pageLength` with a query cap below 500.
 
 QA report: n/a — solo mode
 
-Lessons: PENDING
+Lessons: none — the cause repeats L129 (`frontend-ui/references/data-table.md:55`); no new rule. Fold due: 41 active lessons
