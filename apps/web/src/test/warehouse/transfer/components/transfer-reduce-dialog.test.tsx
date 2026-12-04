@@ -58,6 +58,7 @@ describe("TransferReduceDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
     await screen.findByText("Versi lama");
     await waitFor(() => expect(query.invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ["warehouse.transfer", "detail", "transfer"] })));
+    await waitFor(() => expect(query.fetch).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ["warehouse.transfer", "detail", "transfer"], staleTime: 0 })));
     await waitFor(() => expect(screen.getByLabelText("Dipesan baru Barang")).toHaveProperty("value", "8"));
     fireEvent.change(screen.getByLabelText("Dipesan baru Barang"), { target: { value: "6" } });
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
