@@ -36,13 +36,18 @@ export function getStockOpnameListColumns({
                 />
             ),
             cell: ({ row }) => (
-                <Link
-                    to="/warehouse/stock-opname/$slug"
-                    params={{ slug: row.original.slug }}
-                    className="font-mono text-sm font-bold text-primary hover:underline"
-                >
-                    {row.original.document_number}
-                </Link>
+                <div className="flex items-center gap-2">
+                    <Link
+                        to="/warehouse/stock-opname/$slug"
+                        params={{ slug: row.original.slug }}
+                        className="font-mono text-sm font-bold text-primary hover:underline"
+                    >
+                        {row.original.document_number}
+                    </Link>
+                    {row.original.stock_domain === "LEGACY" && (
+                        <span className="rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground">Stok lama</span>
+                    )}
+                </div>
             ),
         },
         {

@@ -94,7 +94,7 @@ export function StockOpnameDetailDialogs({
                 open={activeModal === "start"}
                 onOpenChange={toggle("start")}
                 title={`Mulai hitung ${opname.document_number}?`}
-                description={`Stok Gudang ${opname.warehouse.name} dibekukan sampai SO diposting atau dibatalkan.`}
+                description={opname.stock_domain === "ITEM" ? `Stok Gudang ${opname.warehouse.name}, untuk item dan stok lama, dibekukan sampai SO diposting atau dibatalkan. Stok Dipesan ikut disimpan.` : `Stok Gudang ${opname.warehouse.name} dibekukan sampai SO diposting atau dibatalkan.`}
                 confirmLabel="Mulai hitung"
                 isPending={isStartPending}
                 onConfirm={onStart}
@@ -114,7 +114,7 @@ export function StockOpnameDetailDialogs({
                 open={activeModal === "post"}
                 onOpenChange={toggle("post")}
                 title={`Posting ${opname.document_number}?`}
-                description={`Selisih ${diffItemCount} item masuk ke stok ${countMonthLabel}.`}
+                description={opname.stock_domain === "ITEM" ? `Selisih ${diffItemCount} item masuk ke stok GOOD sekarang.` : `Selisih ${diffItemCount} item masuk ke stok ${countMonthLabel}.`}
                 confirmLabel="Posting"
                 isPending={isPostPending}
                 onConfirm={onPost}
@@ -124,7 +124,7 @@ export function StockOpnameDetailDialogs({
                 open={activeModal === "approve"}
                 onOpenChange={toggle("approve")}
                 title={`Approve dan posting ${opname.document_number}?`}
-                description={`${opname.summary.outside_count ?? 0} item di luar toleransi.`}
+                description={opname.stock_domain === "ITEM" ? `Selisih ${diffItemCount} item masuk ke stok GOOD sekarang. ${opname.summary.outside_count ?? 0} item di luar toleransi.` : `${opname.summary.outside_count ?? 0} item di luar toleransi.`}
                 confirmLabel="Approve"
                 isPending={isApprovePending}
                 onConfirm={onApprove}

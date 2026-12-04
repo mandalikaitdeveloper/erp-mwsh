@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Stepper } from "@/components/ui/stepper";
 import { NextStepCard } from "@/features/warehouse/components/next-step-card";
 import type { NextStepFinal } from "@/features/warehouse/next-step.labels";
+import { usePermissions } from "@/features/auth/use.permissions";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { cn, formatQuantity, formatWib } from "@/lib/utils";
@@ -20,9 +21,11 @@ interface Props {
     pendingAction: string | null;
     onEditPlan: () => void;
     onCancelClick: () => void;
+    onStartCorrection?: () => void;
+    isPjAccount?: boolean;
 }
 
-export function StockOpnameDetailHeader({ opname, isPjActor, pendingAction, onEditPlan, onCancelClick }: Props) {
+export function StockOpnameDetailHeader({ opname, isPjActor, pendingAction, onEditPlan, onCancelClick, isPjAccount = false, onStartCorrection }: Props) {
     const scheduledLabel = formatOpnameDate(opname.scheduled_on);
     const isBusy = pendingAction !== null;
 
@@ -70,6 +73,11 @@ export function StockOpnameDetailHeader({ opname, isPjActor, pendingAction, onEd
 
                     <div className="flex flex-col items-start gap-1.5 md:items-end shrink-0">
                         <div className="flex flex-wrap items-center gap-2">
+                            {opname.stock_domain === "ITEM" && isPjAccount && (opname.status === "COUNTED" || opname.status === "WAITING_APPROVAL") && (
+                                <Can perm={PERMISSIONS.warehouse.opnameWrite}>
+                                    <Button variant="outline" size="sm" disabled={isBusy} onClick={onStartCorrection}>Koreksi hitungan</Button>
+                                </Can>
+                            )}
                             {opname.status === "PLANNED" && (
                                 <>
                                     <Can perm={PERMISSIONS.warehouse.opnameWrite}>
@@ -117,18 +125,22 @@ export function StockOpnameDetailHeader({ opname, isPjActor, pendingAction, onEd
                     <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Tanggal jadwal</p>
                     <p className="text-sm font-medium text-foreground tabular-nums">{scheduledLabel}</p>
                 </div>
-                <div>
-                    <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Periode stok</p>
-                    <p className="text-sm font-medium text-foreground capitalize">
-                        {opname.stock_period ? formatYearMonthLabel(opname.stock_period) : "–"}
-                    </p>
-                </div>
-                <div>
-                    <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Bulan hitung</p>
-                    <p className="text-sm font-medium text-foreground capitalize">
-                        {opname.count_month ? formatYearMonthLabel(opname.count_month) : "—"}
-                    </p>
-                </div>
+                {opname.stock_domain !== "ITEM" && (
+                    <>
+                        <div>
+                            <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Periode stok</p>
+                            <p className="text-sm font-medium text-foreground capitalize">
+                                {opname.stock_period ? formatYearMonthLabel(opname.stock_period) : "–"}
+                            </p>
+                        </div>
+                        <div>
+                            <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Bulan hitung</p>
+                            <p className="text-sm font-medium text-foreground capitalize">
+                                {opname.count_month ? formatYearMonthLabel(opname.count_month) : "—"}
+                            </p>
+                        </div>
+                    </>
+                )}
                 <div>
                     <p className="text-[10px] font-extrabold uppercase text-muted-foreground">PJ SO</p>
                     <p className="text-sm font-medium text-foreground">{opname.pj.name}</p>
@@ -219,10 +231,12 @@ interface StepsProps {
     hasUnsaved: boolean;
     pendingAction: string | null;
     onOpen: (modal: StockOpnameDetailModal) => void;
+    isPjActor: boolean;
 }
 
 // Stepper and card "Menunggu" (BR21). The card holds the step actions (N8); each action shows by can_act only.
-export function StockOpnameSteps({ opname, hasUnsaved, pendingAction, onOpen }: StepsProps) {
+export function StockOpnameSteps({ opname, hasUnsaved, pendingAction, onOpen, isPjActor }: StepsProps) {
+    const permissions = usePermissions();
     const isBusy = pendingAction !== null;
     const stepper = opnameStepper(opname);
 
@@ -287,16 +301,12 @@ export function StockOpnameSteps({ opname, hasUnsaved, pendingAction, onOpen }: 
                                 )}
                                 Approve
                             </Button>
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                disabled={isBusy}
-                                onClick={() => onOpen("return")}
-                                className="font-bold"
-                            >
-                                <RotateCcw className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                                Kembalikan
-                            </Button>
+                            {(opname.stock_domain !== "ITEM" || !isPjActor) && (
+                                <Button variant="outline" size="sm" disabled={isBusy} onClick={() => onOpen("return")} className="font-bold">
+                                    <RotateCcw className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                                    Kembalikan
+                                </Button>
+                            )}
                         </div>
                     </Can>
                 );
@@ -317,7 +327,12 @@ export function StockOpnameSteps({ opname, hasUnsaved, pendingAction, onOpen }: 
                 />
             </div>
             <NextStepCard
-                steps={opname.next_steps ?? []}
+                steps={(opname.next_steps ?? []).map((step) =>
+                    opname.stock_domain === "ITEM" && step.code === "DECIDE" && isPjActor &&
+                    permissions.has(PERMISSIONS.warehouse.opnameApprove) && step.reason === "ACTOR_RULE"
+                        ? { ...step, can_act: true, reason: null }
+                        : step,
+                )}
                 final={opnameFinal(opname)}
                 scheduledOn={formatOpnameDate(opname.scheduled_on)}
                 renderAction={renderStepAction}

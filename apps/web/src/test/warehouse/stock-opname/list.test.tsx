@@ -194,6 +194,15 @@ afterEach(() => {
 });
 
 describe("StockOpnameList", () => {
+    it("marks legacy stock and shows a dash for a missing period", () => {
+        const legacy = { ...ROW, stock_domain: "LEGACY" as const, stock_period: null };
+        hookMocks.queryResult.data = [legacy];
+        hookMocks.queryResult.meta.items = [legacy];
+        renderList();
+        expect(screen.getByText("Stok lama")).toBeDefined();
+        expect(screen.getAllByRole("row")[1].querySelector('[data-column-id=\"stock_period\"]')?.textContent).toBe("–");
+    });
+
     it("renders document number link, status pill, and writes search filter to URL state", () => {
         renderList();
         const link = screen.getByRole("link", { name: "SO-202611-00001" });

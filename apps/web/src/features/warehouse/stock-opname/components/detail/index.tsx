@@ -21,6 +21,7 @@ import {
     useActionStockOpname,
     useStockOpname,
     useStockOpnameItems,
+    useStockOpnameCorrections,
     useStockOpnameItemTableState,
 } from "../../use.stock-opname";
 import { formatYearMonthLabel } from "../../stock-opname.schema";
@@ -67,6 +68,7 @@ export function StockOpnameDetail({ slug }: Props) {
         (opname.status === "CANCELLED" && opname.finished_at === null) ||
         (opname.summary.outside_count === null && opname.summary.accuracy_pct === null);
     const showResults = !isBlindRound;
+    const corrections = useStockOpnameCorrections(opname?.stock_domain === "ITEM" && showResults ? slug : "", { page: 1 });
 
     const effectiveItemParams = useMemo(
         () => ({
@@ -270,9 +272,8 @@ export function StockOpnameDetail({ slug }: Props) {
         .reverse()
         .find((decision) => decision.type === "RETURN");
 
-    const showEntityType =
-        opname.warehouse.type.length > 1 ||
-        new Set(itemsQuery.items.map((item) => item.entity_type)).size > 1;
+    const showEntityType = opname.warehouse.type.length > 1 ||
+        new Set(itemsQuery.items.map((item) => item.entity_type ?? item.item_type).filter(Boolean)).size > 1;
 
     const pendingAction = actions.start.isPending
         ? "start"
@@ -307,9 +308,11 @@ export function StockOpnameDetail({ slug }: Props) {
                 pendingAction={pendingAction}
                 onEditPlan={() => setActiveModal("edit")}
                 onCancelClick={() => setActiveModal("cancel")}
+                isPjAccount={isPjAccount}
+                onStartCorrection={() => {}}
             />
 
-            <StockOpnameSteps opname={opname} hasUnsaved={hasUnsaved} pendingAction={pendingAction} onOpen={setActiveModal} />
+            <StockOpnameSteps opname={opname} hasUnsaved={hasUnsaved} pendingAction={pendingAction} onOpen={setActiveModal} isPjActor={isPjAccount} />
 
             <StockOpnameDetailSummary
                 showReturnAlert={opname.status === "COUNTING"}
@@ -332,6 +335,8 @@ export function StockOpnameDetail({ slug }: Props) {
                     isLoading={itemsQuery.isLoading}
                     isError={itemsQuery.isError}
                     onRetry={() => void itemsQuery.refetch()}
+                    isItem={opname.stock_domain === "ITEM"}
+                    showInitialCount={(corrections.data?.total ?? 0) > 0}
                     showEntityType={showEntityType}
                     showResults={showResults}
                     canEditCount={opname.status === "COUNTING" && canActAsPj}

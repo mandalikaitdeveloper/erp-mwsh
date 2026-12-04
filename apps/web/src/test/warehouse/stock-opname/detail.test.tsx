@@ -64,6 +64,7 @@ vi.mock("@/components/providers/page-title", () => ({
 }));
 
 const hookMocks = vi.hoisted(() => ({
+    correctionsTotal: 0,
     opname: null as ResponseStockOpnameDTO | null,
     items: [] as ResponseStockOpnameItemDTO[],
     start: vi.fn(),
@@ -102,6 +103,7 @@ const hookMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/features/warehouse/stock-opname/use.stock-opname", () => ({
+    useStockOpnameCorrections: () => ({ data: { total: hookMocks.correctionsTotal } }),
     useStockOpname: () => ({
         opname: hookMocks.opname,
         opnames: undefined,
@@ -263,6 +265,7 @@ beforeEach(() => {
     perms.isSuperAdmin = false;
     blockerMock.lastConfig = null;
     blockerMock.status = "idle";
+    hookMocks.correctionsTotal = 0;
     hookMocks.opname = BASE_OPNAME;
     hookMocks.items = [BLIND_ITEM];
     hookMocks.start.mockReset();
@@ -283,6 +286,68 @@ afterEach(() => {
 });
 
 describe("StockOpnameDetail", () => {
+    it("renders item opname details and actions for the PJ approver", () => {
+        perms.held.add("warehouse:opname:approve");
+        hookMocks.correctionsTotal = 1;
+        hookMocks.opname = { ...BASE_OPNAME, stock_domain: "ITEM", stock_period: null, count_month: null, status: "WAITING_APPROVAL", finished_at: new Date(), summary: { item_count: 1, counted_count: 1, outside_count: 1, accuracy_pct: 0 }, next_steps: [nextStep("DECIDE", { canAct: false })] };
+        hookMocks.items = [{ ...BLIND_ITEM, entity_type: undefined, code: undefined, sku: "SKU-001", item_type: "FG", initial_counted_qty: 8, system_qty: 9, difference: 1, difference_pct: 11, within_tolerance: false }];
+        renderDetail("acc-pj");
+        expect(screen.queryByText("Periode stok")).toBeNull();
+        expect(screen.queryByText("Bulan hitung")).toBeNull();
+        expect(screen.getByRole("button", { name: "Approve" })).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Kembalikan" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Koreksi hitungan" })).toBeDefined();
+        expect(screen.getByRole("columnheader", { name: "SKU" })).toBeDefined();
+        expect(screen.getByText("SKU-001")).toBeDefined();
+        expect(screen.queryByRole("columnheader", { name: "Tipe" })).toBeNull();
+        expect(screen.getByRole("columnheader", { name: "Hitungan awal" })).toBeDefined();
+    });
+
+
+    it("shows type for a mixed warehouse and hides initial count without correction history", () => {
+        hookMocks.opname = { ...BASE_OPNAME, stock_domain: "ITEM", warehouse: { ...BASE_OPNAME.warehouse, type: ["FINISH_GOODS", "RAW_MATERIAL"] }, status: "COUNTED", finished_at: new Date(), summary: { item_count: 2, counted_count: 2, outside_count: 0, accuracy_pct: 100 } };
+        hookMocks.items = [{ ...BLIND_ITEM, entity_type: undefined, code: undefined, sku: "FG-1", item_type: "FG", initial_counted_qty: 8 }];
+        renderDetail("acc-pj");
+        expect(screen.getByRole("columnheader", { name: "Tipe" })).toBeDefined();
+        expect(screen.queryByRole("columnheader", { name: "Hitungan awal" })).toBeNull();
+    });
+
+    it("uses correction history even when the visible row is unchanged", () => {
+        hookMocks.correctionsTotal = 1;
+        hookMocks.opname = { ...BASE_OPNAME, stock_domain: "ITEM", status: "COUNTED", finished_at: new Date(), summary: { item_count: 1, counted_count: 1, outside_count: 0, accuracy_pct: 100 } };
+        hookMocks.items = [{ ...BLIND_ITEM, entity_type: undefined, code: undefined, sku: "FG-1", item_type: "FG", initial_counted_qty: 10 }];
+        renderDetail("acc-pj");
+        expect(screen.getByRole("columnheader", { name: "Hitungan awal" })).toBeDefined();
+        expect(screen.getAllByRole("row")[1].querySelector('[data-column-id="initial_counted_qty"]')?.textContent).toBe("—");
+    });
+
+    it("shows the item posting confirmation without a month", () => {
+        hookMocks.opname = { ...BASE_OPNAME, stock_domain: "ITEM", status: "COUNTED", finished_at: new Date(), summary: { item_count: 1, counted_count: 1, outside_count: 1, accuracy_pct: 0 }, next_steps: [nextStep("POST")] };
+        renderDetail("acc-pj");
+        fireEvent.click(screen.getByRole("button", { name: "Posting" }));
+        expect(screen.getByText("Selisih 1 item masuk ke stok GOOD sekarang.")).toBeDefined();
+    });
+
+    it("calls the correction callback for the PJ", () => {
+        const onStartCorrection = vi.fn();
+        render(<StockOpnameDetailHeader opname={{ ...BASE_OPNAME, stock_domain: "ITEM", status: "COUNTED" }} isPjActor isPjAccount pendingAction={null} onEditPlan={vi.fn()} onCancelClick={vi.fn()} onStartCorrection={onStartCorrection} />);
+        fireEvent.click(screen.getByRole("button", { name: "Koreksi hitungan" }));
+        expect(onStartCorrection).toHaveBeenCalledOnce();
+    });
+
+    it("shows the item start and approval confirmation texts", () => {
+        hookMocks.opname = { ...BASE_OPNAME, stock_domain: "ITEM", status: "PLANNED", next_steps: [nextStep("START")] };
+        const { unmount } = renderDetail("acc-pj");
+        fireEvent.click(screen.getByRole("button", { name: "Mulai hitung" }));
+        expect(screen.getByText("Stok Gudang Gudang FG SBY, untuk item dan stok lama, dibekukan sampai SO diposting atau dibatalkan. Stok Dipesan ikut disimpan.")).toBeDefined();
+        unmount();
+        perms.held.add("warehouse:opname:approve");
+        hookMocks.opname = { ...BASE_OPNAME, stock_domain: "ITEM", status: "WAITING_APPROVAL", summary: { item_count: 1, counted_count: 1, outside_count: 1, accuracy_pct: 0 }, next_steps: [nextStep("DECIDE")] };
+        renderDetail("acc-pj");
+        fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+        expect(screen.getByText("Selisih 1 item masuk ke stok GOOD sekarang. 1 item di luar toleransi.")).toBeDefined();
+    });
+
     it("hides system_qty, difference, accuracy, and tolerance filter in round 1 blind count (BR10)", () => {
         renderDetail("acc-pj");
         expect(screen.queryByText("Saldo sistem")).toBeNull();

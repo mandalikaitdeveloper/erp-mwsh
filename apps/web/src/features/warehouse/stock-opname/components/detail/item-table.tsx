@@ -32,6 +32,8 @@ interface Props {
     isLoading: boolean;
     isError: boolean;
     onRetry: () => void;
+    isItem: boolean;
+    showInitialCount: boolean;
     showEntityType: boolean;
     showResults: boolean;
     canEditCount: boolean;
@@ -66,6 +68,8 @@ export function StockOpnameItemTable({
     isLoading,
     isError,
     onRetry,
+    isItem,
+    showInitialCount,
     showEntityType,
     showResults,
     canEditCount,
@@ -93,13 +97,15 @@ export function StockOpnameItemTable({
     const columns = useMemo(
         () =>
             getStockOpnameItemColumns({
+                isItem,
+                showInitialCount,
                 showEntityType,
                 showResults,
                 sortBy,
                 sortOrder,
                 onSort,
             }),
-        [showEntityType, showResults, sortBy, sortOrder, onSort],
+        [isItem, showInitialCount, showEntityType, showResults, sortBy, sortOrder, onSort],
     );
 
     const countContextValue = useMemo(
@@ -234,7 +240,7 @@ export function StockOpnameItemTable({
                     <p className="py-10 text-center text-sm font-medium text-muted-foreground">
                         {search || outsideOnly || uncountedOnly
                             ? "Tidak ada item yang cocok dengan filter."
-                            : "Belum ada item pada stock opname ini."}
+                            : isItem ? "Belum ada barang di opname ini." : "Belum ada item pada stock opname ini."}
                     </p>
                 ) : (
                     <div className="flex flex-col gap-3">
