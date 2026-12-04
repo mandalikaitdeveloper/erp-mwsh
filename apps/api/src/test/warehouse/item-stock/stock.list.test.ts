@@ -1,8 +1,9 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import type { Prisma } from "@prisma/client";
 import { QueryItemStockSchema, ResponseItemStockSchema, type ResponseItemStockDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import prisma from "../../../config/prisma.js";
 import * as stockService from "../../../modules/application/warehouse/item-stock/stock/stock.service.js";
+import * as readShared from "../../../modules/application/warehouse/item-stock/stock/stock-read.shared.js";
 import type { ItemStockSnapshotClient } from "../../../modules/application/warehouse/item-stock/stock/stock-read.shared.js";
 import { countingTx } from "../../fixtures/counting-tx.js";
 import {
@@ -392,3 +393,183 @@ describe("GET /api/app/warehouse/item-stock/fg (Daftar, legacy stock rows, AC59)
     });
 });
 
+// S7c1 (BR51, BR55, AC104, AC110): Dipesan, Tersedia, and Kurang of GOOD stock on the Daftar. Reservations are stored values
+// of the balance row. The ledger entry point is covered by its own tests (T7), so this file sets the value on the test
+// database. A shortage (Dipesan above on hand) has no S7c1 writer, so the row is set directly (AC104).
+describe("GET /api/app/warehouse/item-stock/rm (Daftar, Dipesan, Tersedia, Kurang; BR51, BR55)", () => {
+    const R = "isr-";
+    const PRD = `${R}grm-prd`;
+    const KDN = `${R}grm-kdn`;
+    const QCW = `${R}grm-qc`;
+    const SKU = { aaa: `${R}FO-AAA`, two: `${R}FO-TWO`, qc: `${R}FO-QC`, hold: `${R}FO-HOLD`, mixed: `${R}FO-MIX` };
+    let token = "";
+    const ids: Record<string, string> = {};
+
+    const reserve = (itemId: string, warehouseId: string, qty: number) => prisma.itemStockBalance.updateMany({
+        where: { item_id: itemId, warehouse_id: warehouseId, stock_condition: "GOOD" },
+        data: { reserved_qty: qty },
+    });
+
+    beforeAll(async () => {
+        await cleanupItemStock(R);
+        const prd = await newWarehouse({ slug: PRD, name: "ISR Produksi", types: ["RAW_MATERIAL"] });
+        const kdn = await newWarehouse({ slug: KDN, name: "ISR Kedung", types: ["RAW_MATERIAL"] });
+        const qcw = await newWarehouse({ slug: QCW, name: "ISR QC", types: ["RAW_MATERIAL"], stockRole: "QC_INCOMING" });
+        for (const [key, sku] of Object.entries(SKU)) ids[key] = await newItem("RM", sku, `${R}${key}`);
+
+        // AC110: GOOD 10, Dipesan 8, REJECT 3 at one Warehouse.
+        await postStock(prd, [{ itemId: ids.aaa!, itemType: "RM", delta: 10 }, { itemId: ids.aaa!, itemType: "RM", condition: "REJECT", delta: 3 }]);
+        await reserve(ids.aaa!, prd, 8);
+        // N4: the first Warehouse is short (6 on hand, Dipesan 8), the second has room (10 on hand, Dipesan 4).
+        await postStock(prd, [{ itemId: ids.two!, itemType: "RM", delta: 6 }]);
+        await postStock(kdn, [{ itemId: ids.two!, itemType: "RM", delta: 10 }]);
+        await reserve(ids.two!, prd, 8);
+        await reserve(ids.two!, kdn, 4);
+        // BR51: GOOD at the QC Warehouse is never Tersedia. GOOD 2 at a STANDARD Warehouse is.
+        await postStock(qcw, [{ itemId: ids.qc!, itemType: "RM", delta: 5 }]);
+        await postStock(prd, [{ itemId: ids.qc!, itemType: "RM", delta: 2 }]);
+        // AC104: HOLD 5 is never Tersedia.
+        await postStock(prd, [{ itemId: ids.hold!, itemType: "RM", condition: "HOLD", delta: 5 }]);
+        // Two keys in one Warehouse and no reservation: GOOD 4, HOLD 1.
+        await postStock(prd, [{ itemId: ids.mixed!, itemType: "RM", delta: 4 }, { itemId: ids.mixed!, itemType: "RM", condition: "HOLD", delta: 1 }]);
+        token = await tokenWith([RM_READ]);
+    });
+
+    afterAll(() => cleanupItemStock(R));
+
+    const rows = async (params: Record<string, string> = {}) => {
+        const res = await get(`/api/app/warehouse/item-stock/rm?${query({ search: R, ...params })}`, token);
+        expect(res.status).toBe(200);
+        return ResponseItemStockSchema.parse((await res.json()).data);
+    };
+
+    test("AC110: GOOD 10 with Dipesan 8 and REJECT 3 shows Dipesan 8, Tersedia 2, Kurang 0 on the row and on the Warehouse entry", async () => {
+        const row = findRow((await rows()).items, SKU.aaa);
+
+        expect(row).toMatchObject({ good_qty: 10, good_reserved_qty: 8, good_available_qty: 2, good_shortage_qty: 0, reject_qty: 3, total_qty: 13 });
+        expect(row.balances).toEqual([expect.objectContaining({
+            location_slug: PRD, good_qty: 10, good_reserved_qty: 8, good_available_qty: 2, good_shortage_qty: 0, reject_qty: 3,
+        })]);
+    });
+
+    test("N4: a row adds the values of each Warehouse, it does not derive them from the summed totals", async () => {
+        const row = findRow((await rows()).items, SKU.two);
+
+        // Sum of totals would give on hand 16, Dipesan 12, Tersedia 4, Kurang 0. Per Warehouse: (0 + 6) and (2 + 0).
+        expect(row).toMatchObject({ good_qty: 16, good_reserved_qty: 12, good_available_qty: 6, good_shortage_qty: 2 });
+        expect(row.balances).toEqual(expect.arrayContaining([
+            expect.objectContaining({ location_slug: PRD, good_qty: 6, good_reserved_qty: 8, good_available_qty: 0, good_shortage_qty: 2 }),
+            expect.objectContaining({ location_slug: KDN, good_qty: 10, good_reserved_qty: 4, good_available_qty: 6, good_shortage_qty: 0 }),
+        ]));
+    });
+
+    test("AC104: Kurang is Dipesan minus on hand when Dipesan is above on hand, and Tersedia is 0", async () => {
+        const row = findRow((await rows({ location_slug: PRD })).items, SKU.two);
+
+        expect(row).toMatchObject({ good_qty: 6, good_reserved_qty: 8, good_available_qty: 0, good_shortage_qty: 2 });
+    });
+
+    test("the Lokasi filter limits the sums to that Warehouse", async () => {
+        const row = findRow((await rows({ location_slug: KDN })).items, SKU.two);
+
+        expect(row).toMatchObject({ good_qty: 10, good_reserved_qty: 4, good_available_qty: 6, good_shortage_qty: 0 });
+        expect(row.balances.map((balance) => balance.location_slug)).toEqual([KDN]);
+    });
+
+    test("BR51: GOOD at the QC Warehouse is on hand and never Tersedia", async () => {
+        const row = findRow((await rows()).items, SKU.qc);
+
+        expect(row).toMatchObject({ good_qty: 7, good_reserved_qty: 0, good_available_qty: 2, good_shortage_qty: 0 });
+        expect(row.balances).toEqual(expect.arrayContaining([
+            expect.objectContaining({ location_slug: QCW, good_qty: 5, good_available_qty: 0 }),
+            expect.objectContaining({ location_slug: PRD, good_qty: 2, good_available_qty: 2 }),
+        ]));
+    });
+
+    test("AC104: HOLD 5 alone gives Tersedia 0, and HOLD next to GOOD 4 does not add to Tersedia", async () => {
+        const body = await rows();
+
+        expect(findRow(body.items, SKU.hold)).toMatchObject({ good_qty: 0, hold_qty: 5, good_reserved_qty: 0, good_available_qty: 0, good_shortage_qty: 0 });
+        expect(findRow(body.items, SKU.mixed)).toMatchObject({ good_qty: 4, hold_qty: 1, good_reserved_qty: 0, good_available_qty: 4, good_shortage_qty: 0 });
+    });
+
+    test("an item with no stock shows Dipesan, Tersedia, and Kurang as 0", async () => {
+        await newItem("RM", `${R}FO-NEW`, `${R}new`);
+        const row = findRow((await rows({ search: `${R}FO-NEW` })).items, `${R}FO-NEW`);
+
+        expect(row).toMatchObject({ good_qty: 0, good_reserved_qty: 0, good_available_qty: 0, good_shortage_qty: 0 });
+        expect(row.balances).toEqual([]);
+    });
+
+    test("the Kondisi filter REJECT shows no Dipesan, Tersedia, or Kurang", async () => {
+        const row = findRow((await rows({ stock_condition: "REJECT" })).items, SKU.aaa);
+
+        expect(row).toMatchObject({ good_qty: 0, reject_qty: 3, good_reserved_qty: 0, good_available_qty: 0, good_shortage_qty: 0 });
+    });
+});
+
+describe("goodReservationOf (AC104, BR51 derived values)", () => {
+    test("on hand 6 and Dipesan 8: Tersedia 0 and Kurang 2", () => {
+        const value = readShared.goodReservationOf(6, 8, true);
+
+        expect([value.reserved.toNumber(), value.available.toNumber(), value.shortage.toNumber()]).toEqual([8, 0, 2]);
+    });
+
+    test("on hand 10 and Dipesan 8: Tersedia 2 and Kurang 0", () => {
+        const value = readShared.goodReservationOf("10", "8", true);
+
+        expect([value.reserved.toNumber(), value.available.toNumber(), value.shortage.toNumber()]).toEqual([8, 2, 0]);
+    });
+
+    test("on hand equal to Dipesan: Tersedia 0 and Kurang 0, and RM keeps two decimals", () => {
+        const equal = readShared.goodReservationOf("2.5", "2.5", true);
+        const decimals = readShared.goodReservationOf("10.75", "2.5", true);
+
+        expect([equal.available.toNumber(), equal.shortage.toNumber()]).toEqual([0, 0]);
+        expect([decimals.available.toNumber(), decimals.shortage.toNumber()]).toEqual([8.25, 0]);
+    });
+
+    test("a Warehouse that is not STANDARD adds 0 to all three values", () => {
+        const value = readShared.goodReservationOf(5, 0, false);
+
+        expect([value.reserved.toNumber(), value.available.toNumber(), value.shortage.toNumber()]).toEqual([0, 0, 0]);
+    });
+});
+
+describe("GET /api/app/warehouse/item-stock/rm (Daftar, balance read count F5)", () => {
+    const F = "isf-";
+
+    beforeAll(async () => {
+        await cleanupItemStock(F);
+        const prd = await newWarehouse({ slug: `${F}grm-prd`, name: "ISF Produksi", types: ["RAW_MATERIAL"] });
+        const solo = await newItem("RM", `${F}SOLO-01`, `${F}Solo 01`);
+        await postStock(prd, [{ itemId: solo, itemType: "RM", delta: 1 }]);
+        const lines: StockLine[] = [];
+        for (let index = 1; index <= 25; index++) {
+            const id = await newItem("RM", `${F}B-${String(index).padStart(2, "0")}`, `${F}Bulk ${index}`);
+            lines.push({ itemId: id, itemType: "RM", delta: 2 });
+        }
+        await postStock(prd, lines);
+    });
+
+    afterAll(() => cleanupItemStock(F));
+
+    test("F5: the page balance read runs the same number of times for 1 item and for 25 items", async () => {
+        const spy = spyOn(readShared, "readItemStockPageBalances");
+        try {
+            spy.mockClear();
+            const one = await stockService.list("RM", QueryItemStockSchema.parse({ search: `${F}SOLO`, take: 25 }));
+            const callsForOne = spy.mock.calls.length;
+            spy.mockClear();
+            const many = await stockService.list("RM", QueryItemStockSchema.parse({ search: `${F}B-`, take: 25 }));
+            const callsForMany = spy.mock.calls.length;
+
+            expect(one.items).toHaveLength(1);
+            expect(many.items).toHaveLength(25);
+            expect(callsForOne).toBeGreaterThan(0);
+            expect(callsForMany).toBe(callsForOne);
+        } finally {
+            spy.mockRestore();
+        }
+    });
+});

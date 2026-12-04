@@ -98,7 +98,7 @@ describe("report statement count does not grow with the rows (D09, S22)", () => 
         const big = await measure((db) => stockService.reportRingkasan("FG", { query: { search: `${C}big-`, ...range } }, db));
 
         expect(big.statements).toBe(small.statements);
-        expect(big.report.rows[1_200]).toMatchObject({ opening: 0, in: 6, out: 0, closing: 6, available: 6 });
+        expect(big.report.rows[1_200]).toMatchObject({ opening: 0, in: 6, out: 0, closing: 6, available: null });
     });
 });
 

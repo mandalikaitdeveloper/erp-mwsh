@@ -3,12 +3,14 @@ import prisma from "../../../config/prisma.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { transfers, rawTransfers } from "../../fixtures/transfer-api.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
-import { actorOf, cleanupTransferFixtures, seedRmStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
+import { actorOf, cleanupTransferFixtures, newLegacyTransfer, seedItemStock, seedRmStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
 import { serverPeriod, type TransferActor } from "../../../modules/application/warehouse/transfer/internal/transfer.shared.js";
 import type { ResponseStockTransferDTO } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 
 // Warehouse scope per side of each transfer action (docs/modules/warehouse/transfer, BR28-BR31, BR32):
 // AC41-AC48, AB11-AB13, AB16. A is the source, B the destination of T1; T2 goes from A to C; D has no route.
+// T1 and T2 are LEGACY documents (the API creates ITEM documents only, BR49), so the scope matrix runs on the old ledger (A30).
+// The create, item options, and edit cases use ITEM documents.
 const P = PERMISSIONS.warehouse;
 const TRANSFER_KEYS = [P.transferRead, P.transferWrite, P.transferPrepare, P.transferApproveSend, P.transferSend, P.transferReceive, P.transferApproveReceive, P.transferApproveLoss];
 const FORBIDDEN = { statusCode: 403, code: "STOCK_TRANSFER_SCOPE_FORBIDDEN" };
@@ -53,15 +55,22 @@ async function rmStock(locationId: string): Promise<number> {
     return row ? Number(row.qty) : 0;
 }
 const rowOf = (slug: string) => prisma.stockTransfer.findUniqueOrThrow({ where: { slug }, select: { status: true, version: true, _count: { select: { events: true } } } });
+// A create request of an ITEM document (BR49).
 const draftBody = (destination: string, over: { qty?: number } = {}) => ({
     entity_type: "RM" as const, source_warehouse_slug: fx.source.slug, destination_warehouse_slug: destination,
-    items: [{ item_slug: fx.rm.slug, stock_condition: "GOOD" as const, qty: over.qty ?? 40 }], idempotency_key: key(),
+    items: [{ item_id: fx.itemRm.id, qty: over.qty ?? 40 }], idempotency_key: key(),
 });
+
+/** A LEGACY draft of the RM, written by the fixture, read through the detail. */
+async function legacyDraft(destination: { id: string }, qty: number): Promise<ResponseStockTransferDTO> {
+    const created = await newLegacyTransfer({ entity_type: "RM", source: fx.source, destination, actor: all(10), lines: [{ item_id: fx.rm.id, qty }] });
+    return transfers.detail(created.slug, all(10));
+}
 
 /** T1: A to B, 40 requested. A holds 100. Created by an all-Warehouse maker. */
 async function draftT1(): Promise<ResponseStockTransferDTO> {
     await seedRmStock(fx.rm.id, fx.source.id, 100);
-    return transfers.create(draftBody(fx.destination.slug), all(10));
+    return legacyDraft(fx.destination, 40);
 }
 async function packingT1(): Promise<ResponseStockTransferDTO> {
     const t = await draftT1();
@@ -88,15 +97,15 @@ async function sentT1(): Promise<ResponseStockTransferDTO> {
 
 describe("create and item options: the source in scope (BR29, A17)", () => {
     test("AC41: RB cannot create from A, RA can; the item options of A answer 400 for RB", async () => {
-        await seedRmStock(fx.rm.id, fx.source.id, 100);
+        await seedItemStock(fx.itemRm, "RM", fx.source.id, 100);
 
         await expect(transfers.create(draftBody(fx.destination.slug), rb)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_INVALID", message: "Gudang tidak ditemukan" });
         expect(await prisma.stockTransfer.count({ where: { source_warehouse: { slug: { startsWith: "trf-t-" } } } })).toBe(0);
-        await expect(transfers.itemOptions({ source_warehouse: fx.source.slug, entity_type: "RM" }, rb)).rejects.toMatchObject({ statusCode: 400, message: "Gudang asal tidak ditemukan" });
+        await expect(transfers.itemOptions({ source_warehouse_slug: fx.source.slug, entity_type: "RM", take: 25 }, rb)).rejects.toMatchObject({ statusCode: 400, message: "Gudang asal tidak ditemukan" });
 
         const created = await transfers.create(draftBody(fx.destination.slug), ra);
         expect(created.status).toBe("DRAFT");
-        expect((await transfers.itemOptions({ source_warehouse: fx.source.slug, entity_type: "RM" }, ra)).map((item) => item.slug)).toEqual([fx.rm.slug]);
+        expect((await transfers.itemOptions({ source_warehouse_slug: fx.source.slug, entity_type: "RM", take: 25 }, ra)).map((item) => item.sku)).toEqual([fx.itemRm.sku]);
     });
 
     test("AC48: an actor with transfer keys and no Warehouse key reads nothing and creates nothing", async () => {
@@ -181,7 +190,7 @@ describe("side matrix of the writes (BR29, BR30; AC42-AC46, AB12)", () => {
         // A stale version never mutates, so the own-side calls prove the scope pass without a change.
         const v = (over: { reason?: string } = {}) => ({ idempotency_key: key(), expected_version: t1.version + 99, ...over });
         const sourceSide: Array<[string, (actor: TransferActor) => Promise<unknown>]> = [
-            ["edit", (a) => rawTransfers.edit(t1.slug, { notes: "x", ...v() }, a)],
+            ["edit", (a) => rawTransfers.edit(t1.slug, { entity_type: "RM", source_warehouse_slug: fx.source.slug, destination_warehouse_slug: fx.destination.slug, items: [{ item_id: fx.itemRm.id, qty: 1 }], notes: "x", ...v() }, a)],
             ["submit", (a) => rawTransfers.submit(t1.slug, v(), a)],
             ["cancel", (a) => rawTransfers.cancel(t1.slug, v({ reason: "salah" }), a)],
             ["prepare", (a) => rawTransfers.prepare(t1.slug, { items: [{ line_id: line, prepared_qty: 1 }], ...v() }, a)],
@@ -220,14 +229,18 @@ describe("side matrix of the writes (BR29, BR30; AC42-AC46, AB12)", () => {
     });
 
     test("an edit that names a source outside the scope answers 400, a system position and read-all pass", async () => {
-        const t1 = await draftT1();
+        // PUT takes the full create request and only ITEM documents (contract hand-off (a), (f)).
+        await seedItemStock(fx.itemRm, "RM", fx.source.id, 100);
+        const t1 = await transfers.create(draftBody(fx.destination.slug), all(10));
         const other = await prisma.warehouse.create({ data: { slug: `trf-t-e-${fx.source.slug.slice(-8)}`, name: "TRF-T E", type: ["RAW_MATERIAL"] }, select: { id: true, slug: true } });
         await prisma.warehouseSupply.create({ data: { warehouse_id: fx.destination.id, supplier_warehouse_id: other.id } });
+        await seedItemStock(fx.itemRm, "RM", other.id, 100);
+        const toOther = { ...draftBody(fx.destination.slug), source_warehouse_slug: other.slug, expected_version: t1.version };
 
-        await expect(transfers.edit(t1.slug, { source_warehouse_slug: other.slug, expected_version: t1.version, idempotency_key: key() }, ra))
+        await expect(transfers.edit(t1.slug, { ...toOther, idempotency_key: key() }, ra))
             .rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_INVALID", message: "Gudang tidak ditemukan" });
         const system: TransferActor = { ...actorOf("cccccccc-0000-0000-0000-000000000090", "sys@test.local", []), is_system: true };
-        const edited = await transfers.edit(t1.slug, { source_warehouse_slug: other.slug, expected_version: t1.version, idempotency_key: key() }, system);
+        const edited = await transfers.edit(t1.slug, { ...toOther, idempotency_key: key() }, system);
         expect(edited.source_warehouse.slug).toBe(other.slug);
     });
 });
@@ -235,7 +248,7 @@ describe("side matrix of the writes (BR29, BR30; AC42-AC46, AB12)", () => {
 describe("reads: list, counts, detail, print (BR31; AC47, AB11, AB13)", () => {
     async function twoTransfers(): Promise<{ t1: ResponseStockTransferDTO; t2: ResponseStockTransferDTO }> {
         const t1 = await draftT1();
-        const t2 = await transfers.create(draftBody(c.slug, { qty: 5 }), all(10));
+        const t2 = await legacyDraft(c, 5);
         return { t1, t2 };
     }
     const query = (over: Record<string, unknown> = {}) => ({ page: 1, take: 20, sortBy: "created_at" as const, sortOrder: "desc" as const, ...over });

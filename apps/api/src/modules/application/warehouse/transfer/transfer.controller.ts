@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import { sendSuccess } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
+import { withoutControlChars } from "../../../../lib/log-text.js";
 import type { RequestUser } from "../../../../types/index.js";
 import * as transferService from "./transfer.service.js";
 import type {
@@ -16,6 +17,7 @@ import type {
     RequestStockTransferDTO,
     RequestStockTransferPrepareDTO,
     RequestStockTransferReceiptDTO,
+    RequestStockTransferReservationReductionDTO,
     RequestStockTransferResolutionDTO,
     ResponseStockTransferDTO,
 } from "./transfer.schema.js";
@@ -62,6 +64,20 @@ export const submitHandler = async (c: TransferContext) => {
 export const cancelHandler = async (c: TransferContext) => {
     const data = await transferService.cancel(slugOf(c), actionOf(c), c.get("user"));
     if (!data.replayed) await logActivity(c, "UPDATE", label("Transfer stok dibatalkan:", data));
+    return reply(c, data);
+};
+
+// BR54: the log names the old and new values of each line, then the reason. The values come first because the log keeps 255 characters.
+const reductionLabel = (data: ResponseStockTransferDTO, reason: string): string => {
+    const event = [...(data.timeline ?? [])].reverse().find((entry) => entry.action === "RESERVATION_REDUCED");
+    const values = (event?.details ?? []).map((detail) => `${detail.reserved_before}→${detail.reserved_after}`).join(", ");
+    return `Reservasi transfer stok dikurangi ${data.document_number} (${values}). Alasan: ${withoutControlChars(reason)}`;
+};
+
+export const reduceReservationHandler = async (c: TransferContext) => {
+    const input = getValidated<RequestStockTransferReservationReductionDTO>(c, "json");
+    const data = await transferService.reduceReservation(slugOf(c), input, c.get("user"));
+    if (!data.replayed) await logActivity(c, "UPDATE", reductionLabel(data, input.reason));
     return reply(c, data);
 };
 

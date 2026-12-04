@@ -77,7 +77,7 @@ describe("Daftar report: CSV and print (BR36, AC49, AC50, AC53, AB13)", () => {
         const text = await csv(DAFTAR_CSV, { query: daftar, columns }, await tokenWith([FG_READ]));
 
         expect(text).toBe(lines([
-            "SKU,Nama,RPT Sidoarjo,GOOD,REJECT,Total",
+            "SKU,Nama,RPT Sidoarjo,Good,REJECT,Total",
             `${GOR}-10,${P}Gor 10,0,0,2,2`,
             `${GOR}-30,${P}Gor 30,10,14,0,14`,
             `${GOR}-5,${P}Gor 5,4,4,0,4`,
@@ -119,17 +119,17 @@ describe("Daftar report: CSV and print (BR36, AC49, AC50, AC53, AB13)", () => {
         const text = await csv(DAFTAR_CSV, { query: daftar }, await tokenWith([FG_READ]));
 
         expect(text).toBe(lines([
-            "SKU,Nama,RPT Cibubur,RPT Sidoarjo,GOOD,REJECT,Total",
-            `${GOR}-10,${P}Gor 10,2,0,0,2,2`,
-            `${GOR}-30,${P}Gor 30,4,10,14,0,14`,
-            `${GOR}-5,${P}Gor 5,0,4,4,0,4`,
+            "SKU,Nama,RPT Cibubur,RPT Sidoarjo,Good,Good Dipesan,Good Tersedia,Good Kurang,REJECT,Total",
+            `${GOR}-10,${P}Gor 10,2,0,0,0,0,0,2,2`,
+            `${GOR}-30,${P}Gor 30,4,10,14,0,14,0,0,14`,
+            `${GOR}-5,${P}Gor 5,0,4,4,0,4,0,0,4`,
         ]));
     });
 
     test("print JSON holds the same 3 rows with the same visible columns (AC50)", async () => {
         const report = await printed(DAFTAR_PRINT, { query: daftar, columns }, await tokenWith([FG_READ]));
 
-        expect(report.columns.map((column) => column.label)).toEqual(["SKU", "Nama", "RPT Sidoarjo", "GOOD", "REJECT", "Total"]);
+        expect(report.columns.map((column) => column.label)).toEqual(["SKU", "Nama", "RPT Sidoarjo", "Good", "REJECT", "Total"]);
         expect(report.total).toBe(3);
         expect(report.rows).toEqual([
             { sku: `${GOR}-10`, name: `${P}Gor 10`, [`location_${SBY}`]: 0, good_qty: 0, reject_qty: 2, total_qty: 2 },
@@ -236,6 +236,18 @@ describe("Ringkasan report: CSV and print (BR7, BR13, BR36, AC16)", () => {
         expect(report.rows[2]).toMatchObject({ sku: `${GOR}-5`, opening: 3, in: 1, closing: 4 });
     });
 
+    test("S7c1: a range that ends before the current month has no Tersedia: null in print and an empty cell in the CSV", async () => {
+        const past = { search: GOR, period_month: M1, period_month_to: M1 };
+        const token = await tokenWith([FG_READ]);
+
+        const report = await printed(RINGKASAN_PRINT, { query: past }, token);
+        const text = await csv(RINGKASAN_CSV, { query: past, columns: ["sku", "closing", "available"] }, token);
+
+        expect(report.rows.map((row) => row.available)).toEqual([null, null, null]);
+        expect(report.rows[2]).toMatchObject({ sku: `${GOR}-5`, opening: 0, in: 3, out: 0, closing: 3, available: null });
+        expect(text).toBe(lines(["SKU,Saldo Akhir,Tersedia", `${GOR}-10,0,`, `${GOR}-30,0,`, `${GOR}-5,3,`]));
+    });
+
     test("the sort of the screen applies to the report", async () => {
         const report = await printed(RINGKASAN_PRINT, { query: { ...range, sortBy: "sku", sortOrder: "desc" } }, await tokenWith([FG_READ]));
 
@@ -303,7 +315,7 @@ describe("RM report: CSV and print with 2-decimal quantities (BR36, AC49, AC50, 
         }, await RM_READ_TOKEN());
 
         expect(text).toBe(lines([
-            "SKU,Nama,RMR Produksi,GOOD,REJECT,Total",
+            "SKU,Nama,RMR Produksi,Good,REJECT,Total",
             `${FO},${R}Fo AAA,4.25,3.75,0.5,4.25`,
         ]));
     });
@@ -311,7 +323,7 @@ describe("RM report: CSV and print with 2-decimal quantities (BR36, AC49, AC50, 
     test("the RM Daftar print holds the same two-decimal values in the table schema (AC50)", async () => {
         const report = await printed(`${BASE}/rm/report/print`, { query: daftar, columns: ["sku", "good_qty", "reject_qty", "total_qty"] }, await RM_READ_TOKEN());
 
-        expect(report.columns.map((column) => column.label)).toEqual(["SKU", "GOOD", "REJECT", "Total"]);
+        expect(report.columns.map((column) => column.label)).toEqual(["SKU", "Good", "REJECT", "Total"]);
         expect(report.rows).toEqual([{ sku: FO, good_qty: 3.75, reject_qty: 0.5, total_qty: 4.25 }]);
     });
 
@@ -339,6 +351,79 @@ describe("RM report: CSV and print with 2-decimal quantities (BR36, AC49, AC50, 
             closing: 4.25,
             available: 3.75,
         }]);
+    });
+});
+
+describe("Daftar report: Dipesan, Tersedia, Kurang of GOOD (BR51, BR55, AC110)", () => {
+    const R = "rrv-";
+    const PRD = `${R}grm-prd`;
+    const KDN = `${R}grm-kdn`;
+    const AAA = `${R}FO-AAA`;
+    const TWO = `${R}FO-TWO`;
+    const daftar = { search: R };
+    const flat = ["sku", "good_qty", "good_reserved_qty", "good_available_qty", "good_shortage_qty", "reject_qty", "total_qty"];
+
+    const reserve = (itemId: string, warehouseId: string, qty: number) => prisma.itemStockBalance.updateMany({
+        where: { item_id: itemId, warehouse_id: warehouseId, stock_condition: "GOOD" },
+        data: { reserved_qty: qty },
+    });
+
+    // AC110: FO-AAA at PRD has GOOD 10, Dipesan 8, REJECT 3. N4: FO-TWO is short at PRD (6, Dipesan 8) and has room at KDN (10, Dipesan 4).
+    beforeAll(async () => {
+        await cleanupItemStock(R);
+        const prd = await newWarehouse({ slug: PRD, name: "RRV Produksi", types: ["RAW_MATERIAL"] });
+        const kdn = await newWarehouse({ slug: KDN, name: "RRV Kedung", types: ["RAW_MATERIAL"] });
+        const aaa = await newItem("RM", AAA, `${R}Fo AAA`);
+        const two = await newItem("RM", TWO, `${R}Fo TWO`);
+        await postStock(prd, [{ itemId: aaa, itemType: "RM", delta: 10 }, { itemId: aaa, itemType: "RM", condition: "REJECT", delta: 3 }]);
+        await postStock(prd, [{ itemId: two, itemType: "RM", delta: 6 }]);
+        await postStock(kdn, [{ itemId: two, itemType: "RM", delta: 10 }]);
+        await reserve(aaa, prd, 8);
+        await reserve(two, prd, 8);
+        await reserve(two, kdn, 4);
+    });
+
+    afterAll(async () => {
+        await cleanupItemStock(R);
+    });
+
+    test("AC110: the CSV shows Good 10, Good Dipesan 8, Good Tersedia 2, Good Kurang 0, and REJECT 3 in the order of the contract", async () => {
+        const text = await csv(`${BASE}/rm/report/csv`, { query: daftar, columns: flat }, await tokenWith([RM_READ]));
+
+        expect(text).toBe(lines([
+            "SKU,Good,Good Dipesan,Good Tersedia,Good Kurang,REJECT,Total",
+            `${AAA},10,8,2,0,3,13`,
+            `${TWO},16,12,6,2,0,16`,
+        ]));
+    });
+
+    test("AC110: the print JSON holds the same numbers and the labels of the CSV", async () => {
+        const report = await printed(`${BASE}/rm/report/print`, { query: daftar, columns: flat }, await tokenWith([RM_READ]));
+
+        expect(report.columns.map((column) => column.label)).toEqual(["SKU", "Good", "Good Dipesan", "Good Tersedia", "Good Kurang", "REJECT", "Total"]);
+        expect(report.rows).toEqual([
+            { sku: AAA, good_qty: 10, good_reserved_qty: 8, good_available_qty: 2, good_shortage_qty: 0, reject_qty: 3, total_qty: 13 },
+            { sku: TWO, good_qty: 16, good_reserved_qty: 12, good_available_qty: 6, good_shortage_qty: 2, reject_qty: 0, total_qty: 16 },
+        ]);
+    });
+
+    test("without columns the server picks the three new columns after Good, before REJECT (AB13)", async () => {
+        const report = await printed(`${BASE}/rm/report/print`, { query: daftar }, await tokenWith([RM_READ]));
+
+        expect(report.columns.map((column) => column.key)).toEqual([
+            "sku", "name", `location_${KDN}`, `location_${PRD}`,
+            "good_qty", "good_reserved_qty", "good_available_qty", "good_shortage_qty", "reject_qty", "total_qty",
+        ]);
+    });
+
+    test("N4: the report adds the values of each Warehouse, and the Lokasi filter limits the sums to one Warehouse", async () => {
+        const token = await tokenWith([RM_READ]);
+
+        const all = await printed(`${BASE}/rm/report/print`, { query: daftar, columns: flat }, token);
+        const kdn = await printed(`${BASE}/rm/report/print`, { query: { ...daftar, location_slug: KDN }, columns: flat }, token);
+
+        expect(all.rows[1]).toMatchObject({ sku: TWO, good_available_qty: 6, good_shortage_qty: 2 });
+        expect(kdn.rows).toEqual([{ sku: TWO, good_qty: 10, good_reserved_qty: 4, good_available_qty: 6, good_shortage_qty: 0, reject_qty: 0, total_qty: 10 }]);
     });
 });
 

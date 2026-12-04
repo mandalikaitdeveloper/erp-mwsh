@@ -105,7 +105,7 @@ describe("GET /api/app/warehouse/item-stock/summary (Ringkasan values)", () => {
         return ResponseItemStockSummarySchema.parse((await res.json()).data);
     };
 
-    const cells = (row: { opening_qty: number; in_qty: number; out_qty: number; closing_qty: number; available_qty: number }) =>
+    const cells = (row: { opening_qty: number; in_qty: number; out_qty: number; closing_qty: number; available_qty: number | null }) =>
         [row.opening_qty, row.in_qty, row.out_qty, row.closing_qty, row.available_qty];
 
     test("AC8: IN 10 two months ago, OUT 4 last month, IN 6 now: the range last month to now shows 10, 6, 4, 12, 12", async () => {
@@ -118,12 +118,12 @@ describe("GET /api/app/warehouse/item-stock/summary (Ringkasan values)", () => {
 
     test("AC9: the range of the two months before shows 0, 10, 4, 6, and a later OUT does not change it", async () => {
         const before = await summary("rm", { period_month: M2, period_month_to: M1 });
-        expect(cells(findRow(before.items, SKU.fo))).toEqual([0, 10, 4, 6, 6]);
+        expect(cells(findRow(before.items, SKU.fo))).toEqual([0, 10, 4, 6, null]);
 
         await postStock(prd, [{ itemId: ids.fo!, itemType: "RM", delta: -2 }]);
         const after = await summary("rm", { period_month: M2, period_month_to: M1 });
         // The current balance falls by 2, the past range stays (BR6).
-        expect(cells(findRow(after.items, SKU.fo))).toEqual([0, 10, 4, 6, 6]);
+        expect(cells(findRow(after.items, SKU.fo))).toEqual([0, 10, 4, 6, null]);
         const now = await summary("rm", { period_month: M0, period_month_to: M0 });
         expect(cells(findRow(now.items, SKU.fo))).toEqual([6, 6, 2, 10, 10]);
 
@@ -133,14 +133,14 @@ describe("GET /api/app/warehouse/item-stock/summary (Ringkasan values)", () => {
     test("AC10: a live item with no movement shows 0 in every column, and a trashed item is in no row", async () => {
         const body = await summary("rm", { period_month: M2, period_month_to: M1 });
 
-        expect(cells(findRow(body.items, SKU.none))).toEqual([0, 0, 0, 0, 0]);
+        expect(cells(findRow(body.items, SKU.none))).toEqual([0, 0, 0, 0, null]);
         const fg = await summary("fg", { period_month: M2, period_month_to: M1 });
         expect(fg.items.map((item) => item.sku)).not.toContain(SKU.del);
     });
 
     test("AC11: an IN at 23:30 Asia/Jakarta on the last day is in Masuk of that month and in Saldo Awal of the next", async () => {
         const inMonth = await summary("rm", { period_month: M1, period_month_to: M1 });
-        expect(cells(findRow(inMonth.items, SKU.late))).toEqual([0, 5, 0, 5, 5]);
+        expect(cells(findRow(inMonth.items, SKU.late))).toEqual([0, 5, 0, 5, null]);
 
         const next = await summary("rm", { period_month: M0, period_month_to: M0 });
         expect(cells(findRow(next.items, SKU.late))).toEqual([5, 0, 0, 5, 5]);
@@ -164,10 +164,10 @@ describe("GET /api/app/warehouse/item-stock/summary (Ringkasan values)", () => {
         expect(cells(findRow(body.items, SKU.gor))).toEqual([10, 0, 0, 10, 8]);
     });
 
-    test("BR7: Tersedia of a past range is GOOD at the end of that range", async () => {
+    test("S7c1: Tersedia of a range that ends before the current month is null, because the reservation history is not stored", async () => {
         const body = await summary("fg", { period_month: M1, period_month_to: M1 });
 
-        expect(cells(findRow(body.items, SKU.gor))).toEqual([0, 10, 0, 10, 10]);
+        expect(cells(findRow(body.items, SKU.gor))).toEqual([0, 10, 0, 10, null]);
     });
 
     test("BR7: every row holds Saldo Awal + Masuk − Keluar = Saldo Akhir over a range of 12 months", async () => {
@@ -192,6 +192,74 @@ describe("GET /api/app/warehouse/item-stock/summary (Ringkasan values)", () => {
 
         expect(body.period_month).toBe(M0);
         expect(body.period_month_to).toBe(M0);
+    });
+});
+
+describe("GET /api/app/warehouse/item-stock/summary (Tersedia and Dipesan, BR51)", () => {
+    const B = "isb-";
+    const SKU = { aaa: `${B}FO-AAA`, two: `${B}FO-TWO`, short: `${B}FO-SHORT`, qc: `${B}FO-QC` };
+    const ids: Record<string, string> = {};
+    let token = "";
+
+    const reserve = (itemId: string, warehouseId: string, qty: number) => prisma.itemStockBalance.updateMany({
+        where: { item_id: itemId, warehouse_id: warehouseId, stock_condition: "GOOD" },
+        data: { reserved_qty: qty },
+    });
+
+    beforeAll(async () => {
+        await cleanupItemStock(B);
+        const prd = await newWarehouse({ slug: `${B}grm-prd`, name: "ISB Produksi", types: ["RAW_MATERIAL"] });
+        const kdn = await newWarehouse({ slug: `${B}grm-kdn`, name: "ISB Kedung", types: ["RAW_MATERIAL"] });
+        const qcw = await newWarehouse({ slug: `${B}grm-qc`, name: "ISB QC", types: ["RAW_MATERIAL"], stockRole: "QC_INCOMING" });
+        for (const [key, sku] of Object.entries(SKU)) ids[key] = await newItem("RM", sku, `${B}${key}`);
+        // GOOD 10 and Dipesan 8: Tersedia 2.
+        await postStock(prd, [{ itemId: ids.aaa!, itemType: "RM", delta: 10 }]);
+        await reserve(ids.aaa!, prd, 8);
+        // Two Warehouses: short at the first (6, Dipesan 8), room at the second (10, Dipesan 4). Tersedia adds 0 and 6.
+        await postStock(prd, [{ itemId: ids.two!, itemType: "RM", delta: 6 }]);
+        await postStock(kdn, [{ itemId: ids.two!, itemType: "RM", delta: 10 }]);
+        await reserve(ids.two!, prd, 8);
+        await reserve(ids.two!, kdn, 4);
+        // On hand 6 and Dipesan 8: Tersedia 0, never negative.
+        await postStock(prd, [{ itemId: ids.short!, itemType: "RM", delta: 6 }]);
+        await reserve(ids.short!, prd, 8);
+        await postStock(qcw, [{ itemId: ids.qc!, itemType: "RM", delta: 5 }]);
+        token = await tokenWith([RM_READ]);
+    });
+
+    afterAll(() => cleanupItemStock(B));
+
+    const current = async () => {
+        const res = await get(`${BASE}/rm/summary?${query({ search: B })}`, token);
+        expect(res.status).toBe(200);
+        return ResponseItemStockSummarySchema.parse((await res.json()).data);
+    };
+
+    test("BR51: the current month shows Tersedia as on hand minus Dipesan, 2 for GOOD 10 with Dipesan 8", async () => {
+        const row = findRow((await current()).items, SKU.aaa);
+
+        expect([row.closing_qty, row.available_qty]).toEqual([10, 2]);
+    });
+
+    test("BR51: Tersedia adds the value of each Warehouse (0 and 6), it does not use the summed totals (4)", async () => {
+        const row = findRow((await current()).items, SKU.two);
+
+        expect([row.closing_qty, row.available_qty]).toEqual([16, 6]);
+    });
+
+    test("BR51: Dipesan above on hand gives Tersedia 0, and GOOD at the QC Warehouse stays 0", async () => {
+        const body = await current();
+
+        expect(findRow(body.items, SKU.short).available_qty).toBe(0);
+        expect(findRow(body.items, SKU.qc)).toMatchObject({ closing_qty: 5, available_qty: 0 });
+    });
+
+    test("BR51: a range that ends in the current month shows the current Tersedia, and one that ends earlier shows null", async () => {
+        const wide = await get(`${BASE}/rm/summary?${query({ search: B, period_month: monthKey(-2), period_month_to: monthKey(0) })}`, token);
+        const past = await get(`${BASE}/rm/summary?${query({ search: B, period_month: monthKey(-2), period_month_to: monthKey(-1) })}`, token);
+
+        expect(findRow(ResponseItemStockSummarySchema.parse((await wide.json()).data).items, SKU.aaa).available_qty).toBe(2);
+        expect(ResponseItemStockSummarySchema.parse((await past.json()).data).items.map((row) => row.available_qty)).toEqual([null, null, null, null]);
     });
 });
 

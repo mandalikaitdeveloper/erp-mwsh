@@ -162,7 +162,8 @@ const warehouseHasTransfer = (): ConflictError =>
 
 // Called under the Warehouse FOR UPDATE lock. A transfer create or edit holds FOR SHARE on the same
 // row while it reads the Warehouse, so the check and the write never both commit (flow.md → Lock order).
-// `entityTypes` narrows the check to transfers of those entity types (a type change).
+// `entityTypes` narrows the check to LEGACY transfers of those entity types (a type change). An ITEM transfer
+// may cross Warehouse types, so it never blocks a type change (item-stock README BR12).
 const assertNoOpenTransfer = async (
     tx: Prisma.TransactionClient,
     warehouseId: string,
@@ -172,7 +173,7 @@ const assertNoOpenTransfer = async (
         where: {
             ...namesWarehouse(warehouseId),
             status: OPEN_TRANSFER_STATUS,
-            ...(entityTypes && { entity_type: { in: [...entityTypes] } }),
+            ...(entityTypes && { stock_domain: "LEGACY", entity_type: { in: [...entityTypes] } }),
         },
         select: { id: true },
     });
