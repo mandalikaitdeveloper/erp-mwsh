@@ -14,8 +14,10 @@ import { ResponseTableReportSchema } from "../../../report/report.schema.js";
 // The tables have no link to the old stock (BR21): no response names fg_id, rm_id, or location_id.
 
 // D05: the service maps each key to a column; no other sort value reaches SQL.
-export const ITEM_STOCK_SORT_KEYS = ["sku", "name", "total_qty"] as const;
-export const ITEM_STOCK_SUMMARY_SORT_KEYS = ["sku", "name"] as const;
+// `group` orders the ROWS like the Forecast FG list and is the default (S7c1 decision k): FG by item name, then the
+// Forecast category rank and the size; RM by category name, then item name.
+export const ITEM_STOCK_SORT_KEYS = ["group", "sku", "name", "total_qty"] as const;
+export const ITEM_STOCK_SUMMARY_SORT_KEYS = ["group", "sku", "name"] as const;
 
 // Ringkasan and Kartu Stok read a month range of at most 12 months (api.md → Request rules).
 export const ITEM_STOCK_SUMMARY_MAX_MONTHS = 12;
@@ -55,7 +57,7 @@ export const QueryItemStockSchema = withListWindow(z.object({
   stock_condition: StockConditionEnumSchema.optional(),
   page,
   take,
-  sortBy: z.enum(ITEM_STOCK_SORT_KEYS).default("sku"),
+  sortBy: z.enum(ITEM_STOCK_SORT_KEYS).default("group"),
   sortOrder: sortOrder.default("asc"),
 }));
 export type QueryItemStockDTO = z.infer<typeof QueryItemStockSchema>;
@@ -94,7 +96,7 @@ export const QueryItemStockSummarySchema = withListWindow(z.object({
   period_month_to: periodMonthDefault,
   page,
   take,
-  sortBy: z.enum(ITEM_STOCK_SUMMARY_SORT_KEYS).default("sku"),
+  sortBy: z.enum(ITEM_STOCK_SUMMARY_SORT_KEYS).default("group"),
   sortOrder: sortOrder.default("asc"),
 }).superRefine(checkMonthRange));
 export type QueryItemStockSummaryDTO = z.infer<typeof QueryItemStockSummarySchema>;

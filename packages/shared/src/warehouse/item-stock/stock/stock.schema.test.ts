@@ -42,7 +42,7 @@ const adjust = (over: Record<string, unknown> = {}) => ({
 
 describe("QueryItemStockSchema (Daftar)", () => {
   test("applies the defaults", () => {
-    expect(QueryItemStockSchema.parse({})).toEqual({ page: 1, take: 25, sortBy: "sku", sortOrder: "asc" });
+    expect(QueryItemStockSchema.parse({})).toEqual({ page: 1, take: 25, sortBy: "group", sortOrder: "asc" });
   });
 
   // api.md → Request rules: a query ignores an unknown key, so an old link with period_month still loads.
@@ -62,8 +62,8 @@ describe("QueryItemStockSchema (Daftar)", () => {
     });
   });
 
-  test("takes the three sort keys of api.md and no other (D05)", () => {
-    expect([...ITEM_STOCK_SORT_KEYS]).toEqual(["sku", "name", "total_qty"]);
+  test("takes the four sort keys of api.md and no other (D05); group is the default (decision k)", () => {
+    expect([...ITEM_STOCK_SORT_KEYS]).toEqual(["group", "sku", "name", "total_qty"]);
     for (const sortBy of ITEM_STOCK_SORT_KEYS) expect(QueryItemStockSchema.safeParse({ sortBy }).success).toBe(true);
     expect(QueryItemStockSchema.safeParse({ sortBy: "updated_at" }).success).toBe(false);
     expect(QueryItemStockSchema.safeParse({ sortBy: "sku; DROP TABLE items" }).success).toBe(false);
@@ -87,9 +87,9 @@ describe("QueryItemStockSchema (Daftar)", () => {
 describe("QueryItemStockSummarySchema (Ringkasan)", () => {
   test("BR7: both months default to the current Asia/Jakarta month", () => {
     expect(QueryItemStockSummarySchema.parse({})).toEqual({
-      period_month: NOW, period_month_to: NOW, page: 1, take: 25, sortBy: "sku", sortOrder: "asc",
+      period_month: NOW, period_month_to: NOW, page: 1, take: 25, sortBy: "group", sortOrder: "asc",
     });
-    expect([...ITEM_STOCK_SUMMARY_SORT_KEYS]).toEqual(["sku", "name"]);
+    expect([...ITEM_STOCK_SUMMARY_SORT_KEYS]).toEqual(["group", "sku", "name"]);
   });
 
   test("a start month alone ends at the current month", () => {
@@ -258,6 +258,11 @@ describe("report requests (BR36, AB13)", () => {
       query: { search: "gor", location_slug: "gfg-sby", stock_condition: "GOOD", sortBy: "name", sortOrder: "desc" },
       columns: ["sku", "name", "total_qty"],
     }).success).toBe(true);
+  });
+
+  test("decision k: both report queries take the group sort key", () => {
+    expect(RequestItemStockReportSchema.safeParse({ query: { sortBy: "group", sortOrder: "desc" } }).success).toBe(true);
+    expect(RequestItemStockSummaryReportSchema.safeParse({ query: { sortBy: "group" } }).success).toBe(true);
   });
 
   test("AB13: selected_ids and scope are refused as unknown fields", () => {

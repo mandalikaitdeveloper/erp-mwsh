@@ -10,7 +10,7 @@ const ITEM_ID = "5f4d1c2e-7a40-4d0b-8f6c-2b1f1b0a9c3d";
 
 describe("QueryItemStockTabSchema (Detail Gudang tab, BR20)", () => {
   test("applies the defaults and leaves item_type to the service", () => {
-    expect(QueryItemStockTabSchema.parse({})).toEqual({ include_zero: false, page: 1, take: 25, sortBy: "sku", sortOrder: "asc" });
+    expect(QueryItemStockTabSchema.parse({})).toEqual({ include_zero: false, page: 1, take: 25, sortBy: "group", sortOrder: "asc" });
   });
 
   // api.md → Request rules: a query ignores an unknown key, so an old link with period_month still loads.
@@ -30,7 +30,7 @@ describe("QueryItemStockTabSchema (Detail Gudang tab, BR20)", () => {
   });
 
   test("takes the sort keys of the tab and no other (D05)", () => {
-    expect([...ITEM_STOCK_TAB_SORT_KEYS]).toEqual(["sku", "name", "good_qty", "hold_qty", "reject_qty", "total_qty", "updated_at"]);
+    expect([...ITEM_STOCK_TAB_SORT_KEYS]).toEqual(["group", "sku", "name", "good_qty", "hold_qty", "reject_qty", "total_qty", "updated_at"]);
     for (const sortBy of ITEM_STOCK_TAB_SORT_KEYS) expect(QueryItemStockTabSchema.safeParse({ sortBy }).success).toBe(true);
     expect(QueryItemStockTabSchema.safeParse({ sortBy: "code" }).success).toBe(false);
   });
