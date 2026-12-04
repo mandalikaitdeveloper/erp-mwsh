@@ -4,7 +4,8 @@ Scope: apps/api/src/modules/application/forecast, packages/shared/src/forecast
 Skill: backend-security-review
 Findings: none. No 🔴 or 🟡 finding in the diff `6834794bb..HEAD` (apps/api, packages/shared).
 Remediation: none needed.
-Re-review: pending orchestrator check:security run
+Re-review: `security-quality: PASS (37 changed files, 2 security scope(s))` on `039a989ed`.
+Status: PASS
 
 Review basis: production source only (`apps/api/src/modules/application/forecast/internal/forecast.mapper.utils.ts`, `forecast.read.shared.ts`, `recipe/recipe-bom.shared.ts`, `packages/shared/src/forecast/forecast-report.ts`). Test files were read for context only.
 

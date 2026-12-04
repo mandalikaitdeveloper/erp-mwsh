@@ -44,7 +44,7 @@ export const buildSalesHistoryMap = (
     return result;
 };
 
-/** Safety Stock Toko and Gudang of one FG. Both are added to gross M1 before the stock allocation. */
+/** Safety Stock Toko and Gudang of one FG. Both are added to the gross of every PERCENTAGE month that has a forecast row. The addition runs before the stock allocation. */
 export type ForecastSafetyAddition = {
     outlet: number;
     warehouse: number;
