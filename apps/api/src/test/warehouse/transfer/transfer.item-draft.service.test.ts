@@ -420,3 +420,51 @@ describe("T07, T08: races and keys on the reservation of drafts", () => {
         expect(await events(draft.slug)).toHaveLength(2);
     });
 });
+
+describe("ARC decision 1, N6: an edit keeps the reduced reservation of an unchanged line (ADR 0025, L415)", () => {
+    const reduceTo = (slug: string, version: number, lineId: string, target: number) =>
+        transferService.reduceReservation(slug, { expected_version: version, reason: "Stok kurang", lines: [{ line_id: lineId, reserved_qty: target }], idempotency_key: key() }, MAKER);
+
+    test("a note-only edit of a draft reduced from 6 to 3 keeps requested 6, reserved 3, and Dipesan 3", async () => {
+        await seedItemStock(fx.itemRm, "RM", fx.source.id, 10);
+        const draft = await transferService.create(itemDraft({ items: [{ item_id: fx.itemRm.id, qty: 6 }] }), MAKER);
+        const reduced = await reduceTo(draft.slug, 1, draft.items![0]!.id, 3);
+        expect(await rmBalance()).toEqual({ qty: 10, reserved: 3 });
+
+        const edited = await transferService.edit(draft.slug, itemEdit(reduced.version, { items: [{ item_id: fx.itemRm.id, qty: 6 }], notes: "Catatan baru" }), MAKER);
+
+        expect(edited.items?.[0]).toMatchObject({ requested_qty: 6, reserved_qty: 3 });
+        expect(await rmBalance()).toEqual({ qty: 10, reserved: 3 });
+        expect(Number((await prisma.stockTransferItem.findFirstOrThrow({ where: { transfer: { slug: draft.slug } } })).reserved_qty)).toBe(3);
+    });
+
+    test("a changed line targets its new request; an unchanged line of the same edit keeps its reduction", async () => {
+        await seedItemStock(fx.itemRm, "RM", fx.source.id, 10);
+        await seedItemStock(fx.itemRm2, "RM", fx.source.id, 10);
+        const draft = await transferService.create(itemDraft({ items: [{ item_id: fx.itemRm.id, qty: 6 }, { item_id: fx.itemRm2.id, qty: 4 }] }), MAKER);
+        const first = draft.items!.find((line) => line.item.id === fx.itemRm.id)!;
+        const reduced = await reduceTo(draft.slug, 1, first.id, 2);
+
+        const edited = await transferService.edit(draft.slug, itemEdit(reduced.version, { items: [{ item_id: fx.itemRm.id, qty: 6 }, { item_id: fx.itemRm2.id, qty: 5 }] }), MAKER);
+
+        const byItem = new Map(edited.items!.map((line) => [line.item.id, line]));
+        expect(byItem.get(fx.itemRm.id)).toMatchObject({ requested_qty: 6, reserved_qty: 2 });
+        expect(byItem.get(fx.itemRm2.id)).toMatchObject({ requested_qty: 5, reserved_qty: 5 });
+        expect(await rmBalance()).toEqual({ qty: 10, reserved: 2 });
+        expect(await itemBalance(fx.itemRm2.id, fx.source.id)).toEqual({ qty: 10, reserved: 5 });
+    });
+
+    test("a line edited to a new request books that request, even above or below the reduced reservation", async () => {
+        await seedItemStock(fx.itemRm, "RM", fx.source.id, 10);
+        const draft = await transferService.create(itemDraft({ items: [{ item_id: fx.itemRm.id, qty: 6 }] }), MAKER);
+        const reduced = await reduceTo(draft.slug, 1, draft.items![0]!.id, 3);
+
+        const raised = await transferService.edit(draft.slug, itemEdit(reduced.version, { items: [{ item_id: fx.itemRm.id, qty: 8 }] }), MAKER);
+        expect(raised.items?.[0]).toMatchObject({ requested_qty: 8, reserved_qty: 8 });
+        expect(await rmBalance()).toEqual({ qty: 10, reserved: 8 });
+
+        const lowered = await transferService.edit(draft.slug, itemEdit(raised.version, { items: [{ item_id: fx.itemRm.id, qty: 2 }] }), MAKER);
+        expect(lowered.items?.[0]).toMatchObject({ requested_qty: 2, reserved_qty: 2 });
+        expect(await rmBalance()).toEqual({ qty: 10, reserved: 2 });
+    });
+});

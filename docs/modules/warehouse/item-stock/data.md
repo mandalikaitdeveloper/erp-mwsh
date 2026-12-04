@@ -407,3 +407,54 @@ Status: implemented (docs/plans/2026-12-04-item-stock-s7c1.md).
 - Item soft Trash refuses an item in two cases (SOP decisions row 47). In the first case, an ITEM transfer names the item and its status is not COMPLETED or CANCELLED. In the second case, `reserved_qty > 0`. The answer is 409 `ITEM_HAS_ACTIVE_TRANSFER` (`api.md` → S7c1 delta). The check reads `item/shared/item-trash.shared.ts:91-123`.
 - `has_stock` also reads `stock_transfer_items.item_id`. So a permanent delete and the retention batch skip an item with transfer history. They do not fail on the Restrict foreign key.
 - Transfer history counts as stock history (BR19, BR31).
+
+## S7c2: opname link on movements and freeze data (implemented)
+
+Plan: [2026-12-04-item-stock-s7c2](../../../plans/2026-12-04-item-stock-s7c2.md) (approved 2026-12-04, start bundle, mode 1; implemented on `feature/item-stock-s7c2`, tracks merged at `b11b5be3f`).
+
+Status: implemented. The plan is not written yet. This section gives the item-stock data parts of S7c2. It covers the link from a movement to an opname, the quantity rule after an opname post, and the delete strategy. The opname tables (`stock_opnames` domain columns and `stock_opname_items`) are in the stock-opname `data.md`. The migration keeps every existing row.
+
+### Movement link to a stock opname
+
+| Model and field | Type and default | Constraints | Status |
+|---|---|---|---|
+| `ItemStockMovement.stock_opname_id` | `String? @db.Uuid`, default null | foreign key to `stock_opnames(id)`, `ON DELETE RESTRICT`, `ON UPDATE RESTRICT`; index `@@index([stock_opname_id])` (the pattern of `stock_transfer_id`) | implemented (S7c2) |
+
+Only the opname post sets this column. It sets the column on every movement of the post (`flow.md` → S7c2 Entries). Adjust, reject, import, and transfer movements leave it null.
+
+The foreign key targets only `stock_opnames(id)`. The movement row has no `stock_domain` column. The ledger entry point checks that the opname is an `ITEM` opname before it writes the link. The database does not check the domain.
+
+### CHECK of one document link
+
+- The S7c1 CHECK `item_stock_movements_transfer_document_check` allows two links. A movement names at most one of `condition_document_id` and `stock_transfer_id`.
+- The migration drops that CHECK. It adds one CHECK that allows at most one of three links: `condition_document_id`, `stock_transfer_id`, and `stock_opname_id`.
+- A movement with no link stays valid. Adjust and import movements have none.
+- Existing rows have null in the new column. So the new CHECK holds for them.
+
+### Quantity rule after an opname post
+
+| Term | Rule | Source | Status |
+|---|---|---|---|
+| `qty` | `>= 0` per balance key (existing CHECK) | `data.md` → S7a | implemented |
+| `reserved_qty` | `>= 0`, and `= 0` for every condition but GOOD (existing CHECKs) | `data.md` → S7c1 | implemented |
+| Shortage, `reserved_qty > qty` | allowed for GOOD only, and only after an opname post | ADR 0025 D7 | implemented (S7c2) |
+
+- The table has no CHECK between `qty` and `reserved_qty`. ADR 0025 D1 and the S7c1 CHECK note say so. The rule is a ledger rule, not a database rule.
+- A shortage can grow only in two ways: `qty` falls, or `reserved_qty` rises. The ledger refuses both for every entry except the opname post (`flow.md` → S7c1 Entries, rule 2). So the opname post is the only source of a shortage.
+- A later IN, an adjust IN, or a later opname post can shrink a shortage. A transfer cannot raise a reservation on a key that has a shortage.
+- The shortage is the value `good_shortage_qty` of `data.md` → S7c1. It is zero for all data before the opname post.
+
+### Delete strategy (S7c2)
+
+- The movement link uses `RESTRICT`. A movement that names an opname blocks the delete of that opname. Product flows never delete an opname header. A Cancel keeps the document.
+- An item with any line in an opname (of any status) keeps stock history. Its `stock_opname_items.item_id` uses `RESTRICT`, as the stock-opname `data.md` sets.
+- The reads that decide the item delete add the opname lines. The permanent delete reads them in the `has_stock` reason (`apps/api/src/modules/application/item/shared/item-trash.shared.ts:134`). The item Clean Trash batch reads them in its candidate query (`apps/api/src/modules/application/item/shared/item-trash.shared.ts:208`). The retention candidate query adds a `NOT EXISTS` on the opname lines (`apps/api/src/modules/application/item/retention/item-retention.service.ts:20-26`).
+- The foreign key of the opname line stays as the backstop. A missed case answers the generic 409 `CONFLICT`, not a server error.
+- A Warehouse with an opname header keeps its reference. Clean Trash prechecks that reference (`api.md` → S7c2 Error cases). The foreign key stays as the backstop.
+- The test reset deletes the movements that name an opname before the opname rows. It runs before it deletes items and Warehouses (`apps/api/src/test/setup.ts`). This follows the order that S7c1 uses for transfers.
+
+### Migration (S7c2 part)
+
+- The migration is data-preserving. It adds one nullable column, one foreign key, one index, and one replaced CHECK. It makes no backfill.
+- Rehearse the migration on a clone of the staging database first.
+- Production runs `migrate deploy` only. Production data is never reset.

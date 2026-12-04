@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import type { ResponseStockTransferDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
+import type { ResponseStockTransferDTO, StockTransferFrozenSideEnumDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
 import { Can } from "@/components/auth/can";
 import { ObjectPageSection, type ObjectPageSectionLink } from "@/components/layout/object-page";
 import { Button } from "@/components/ui/button";
@@ -13,9 +13,9 @@ import { formatTransferEventAction, transferConditionLabels, transferReceiptStat
 import { useActionTransferApproveReceipt, useActionTransferRejectReceipt, useActionTransferApproveLoss, useActionTransferRejectLoss, useActionTransferConfirmReturn, useActionTransferCancelResolution } from "../use.transfer";
 import { TransferDecisionDialog } from "./transfer-decision-dialog";
 
-interface TransferDetailSectionsProps { transfer: ResponseStockTransferDTO; sourceInScope: boolean; destinationInScope: boolean; onResolve: (lineId: string, maximum: number) => void; onPrintReceipt: (receiptId: string) => void }
-interface ReceiptRowProps { destinationName: string; slug: string; version: number; transferStatus: ResponseStockTransferDTO["status"]; destinationInScope: boolean; receipt: NonNullable<ResponseStockTransferDTO["receipts"]>[number]; items: NonNullable<ResponseStockTransferDTO["items"]>; onPrintReceipt: (receiptId: string) => void }
-interface ResolutionRowProps { slug: string; documentNumber: string; version: number; transferStatus: ResponseStockTransferDTO["status"]; sourceInScope: boolean; destinationInScope: boolean; resolution: NonNullable<ResponseStockTransferDTO["resolutions"]>[number]; items: NonNullable<ResponseStockTransferDTO["items"]> }
+interface TransferDetailSectionsProps { transfer: ResponseStockTransferDTO; sourceInScope: boolean; destinationInScope: boolean; frozenSides: readonly StockTransferFrozenSideEnumDTO[]; onResolve: (lineId: string, maximum: number) => void; onPrintReceipt: (receiptId: string) => void }
+interface ReceiptRowProps { destinationName: string; slug: string; version: number; transferStatus: ResponseStockTransferDTO["status"]; destinationInScope: boolean; destinationFrozen: boolean; receipt: NonNullable<ResponseStockTransferDTO["receipts"]>[number]; items: NonNullable<ResponseStockTransferDTO["items"]>; onPrintReceipt: (receiptId: string) => void }
+interface ResolutionRowProps { slug: string; documentNumber: string; version: number; transferStatus: ResponseStockTransferDTO["status"]; sourceInScope: boolean; sourceFrozen: boolean; destinationInScope: boolean; resolution: NonNullable<ResponseStockTransferDTO["resolutions"]>[number]; items: NonNullable<ResponseStockTransferDTO["items"]> }
 
 /** The anchors of the object page header; a section shows only when it has content. */
 export function transferDetailSectionLinks(transfer: ResponseStockTransferDTO): ObjectPageSectionLink[] {
@@ -41,8 +41,11 @@ const PIN_LEFT = "sticky left-0 z-10 border-r border-border";
 const PIN_RIGHT = "sticky right-0 z-10 border-l border-border";
 const QUANTITY_HEADS = ["Diminta", "Dipesan", "Disiapkan", "Menunggu", "Dikirim", "Diterima", "Kembali", "Hilang", "Selisih"];
 
-export function TransferDetailSections({ transfer, sourceInScope, destinationInScope, onResolve, onPrintReceipt }: TransferDetailSectionsProps) {
+export function TransferDetailSections({ transfer, sourceInScope, destinationInScope, frozenSides, onResolve, onPrintReceipt }: TransferDetailSectionsProps) {
   const numberClass = "text-right tabular-nums";
+  // A frozen side answers 409 to the actions that post stock there (BR57); the loss approval and the reject stay (no Warehouse check).
+  const sourceFrozen = frozenSides.includes("SOURCE");
+  const destinationFrozen = frozenSides.includes("DESTINATION");
   return <div className="flex flex-col gap-5">
     <ObjectPageSection id="barang" label="Barang">
       <SectionCard title="Barang">
@@ -77,15 +80,15 @@ export function TransferDetailSections({ transfer, sourceInScope, destinationInS
         </Table>
       </SectionCard>
     </ObjectPageSection>
-    {(transfer.receipts?.length ?? 0) > 0 && <ObjectPageSection id="penerimaan" label="Penerimaan"><SectionCard title="Penerimaan"><div className="flex flex-col gap-4">{transfer.receipts?.map((receipt) => <ReceiptRow key={receipt.id} destinationName={transfer.destination_warehouse.name} slug={transfer.slug} version={transfer.version} transferStatus={transfer.status} destinationInScope={destinationInScope} receipt={receipt} items={transfer.items ?? []} onPrintReceipt={onPrintReceipt} />)}</div></SectionCard></ObjectPageSection>}
-    {(transfer.resolutions?.length ?? 0) > 0 && <ObjectPageSection id="selisih" label="Selisih"><SectionCard title="Selisih"><div className="flex flex-col gap-3">{transfer.resolutions?.map((resolution) => <ResolutionRow key={resolution.id} slug={transfer.slug} documentNumber={transfer.document_number} version={transfer.version} transferStatus={transfer.status} sourceInScope={sourceInScope} destinationInScope={destinationInScope} resolution={resolution} items={transfer.items ?? []} />)}</div></SectionCard></ObjectPageSection>}
+    {(transfer.receipts?.length ?? 0) > 0 && <ObjectPageSection id="penerimaan" label="Penerimaan"><SectionCard title="Penerimaan"><div className="flex flex-col gap-4">{transfer.receipts?.map((receipt) => <ReceiptRow key={receipt.id} destinationName={transfer.destination_warehouse.name} slug={transfer.slug} version={transfer.version} transferStatus={transfer.status} destinationInScope={destinationInScope} destinationFrozen={destinationFrozen} receipt={receipt} items={transfer.items ?? []} onPrintReceipt={onPrintReceipt} />)}</div></SectionCard></ObjectPageSection>}
+    {(transfer.resolutions?.length ?? 0) > 0 && <ObjectPageSection id="selisih" label="Selisih"><SectionCard title="Selisih"><div className="flex flex-col gap-3">{transfer.resolutions?.map((resolution) => <ResolutionRow key={resolution.id} slug={transfer.slug} documentNumber={transfer.document_number} version={transfer.version} transferStatus={transfer.status} sourceInScope={sourceInScope} sourceFrozen={sourceFrozen} destinationInScope={destinationInScope} resolution={resolution} items={transfer.items ?? []} />)}</div></SectionCard></ObjectPageSection>}
     <ObjectPageSection id="riwayat" label="Riwayat">
       <SectionCard title="Riwayat"><div className="flex flex-col gap-3">{(transfer.timeline ?? []).map((event) => <div key={`${event.action}-${event.created_at}`} className="border-l-2 border-border pl-3 text-sm"><p className="font-semibold">{formatTransferEventAction(event.action)}</p><p className="text-muted-foreground">{event.actor.name} · {formatWib(event.created_at)}{event.reason ? ` · ${event.reason}` : ""}</p>{event.details?.map((detail) => <p key={detail.line_id}>{transfer.items?.find((item) => item.id === detail.line_id)?.item.name ?? detail.item_id}: {formatQuantity(detail.reserved_before)} → {formatQuantity(detail.reserved_after)}</p>)}</div>)}</div></SectionCard>
     </ObjectPageSection>
   </div>;
 }
 
-function ReceiptRow({ destinationName, slug, version, transferStatus, destinationInScope, receipt, items, onPrintReceipt }: ReceiptRowProps) {
+function ReceiptRow({ destinationName, slug, version, transferStatus, destinationInScope, destinationFrozen, receipt, items, onPrintReceipt }: ReceiptRowProps) {
   const [rejectOpen, setRejectOpen] = useState(false);
   const approve = useActionTransferApproveReceipt(slug, receipt.id);
   const reject = useActionTransferRejectReceipt(slug, receipt.id, rejectOpen);
@@ -99,7 +102,7 @@ function ReceiptRow({ destinationName, slug, version, transferStatus, destinatio
         {receipt.reject_reason && <p className="mt-1 text-xs text-destructive">Alasan penolakan: {receipt.reject_reason}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {destinationInScope && transferStatus === "IN_TRANSIT" && receipt.status === "PENDING_APPROVAL" && <Can perm={PERMISSIONS.warehouse.transferApproveReceive}><Button size="sm" disabled={approve.isPending} onClick={() => void approve.mutateAsync({ expected_version: version }).catch(() => undefined)}>Setujui</Button><Button size="sm" variant="outline" onClick={() => setRejectOpen(true)}>Tolak</Button></Can>}
+        {destinationInScope && transferStatus === "IN_TRANSIT" && receipt.status === "PENDING_APPROVAL" && <Can perm={PERMISSIONS.warehouse.transferApproveReceive}>{!destinationFrozen && <Button size="sm" disabled={approve.isPending} onClick={() => void approve.mutateAsync({ expected_version: version }).catch(() => undefined)}>Setujui</Button>}<Button size="sm" variant="outline" onClick={() => setRejectOpen(true)}>Tolak</Button></Can>}
         {receipt.status === "ACCEPTED" && <Can perm={PERMISSIONS.warehouse.transferRead}><Button size="sm" variant="outline" onClick={() => onPrintReceipt(receipt.id)}>Cetak Bukti Penerimaan #{receipt.sequence}</Button></Can>}
       </div>
     </div>
@@ -108,7 +111,7 @@ function ReceiptRow({ destinationName, slug, version, transferStatus, destinatio
   </div>;
 }
 
-function ResolutionRow({ slug, documentNumber, version, transferStatus, sourceInScope, destinationInScope, resolution, items }: ResolutionRowProps) {
+function ResolutionRow({ slug, documentNumber, version, transferStatus, sourceInScope, sourceFrozen, destinationInScope, resolution, items }: ResolutionRowProps) {
   const [approveOpen, setApproveOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
@@ -123,7 +126,7 @@ function ResolutionRow({ slug, documentNumber, version, transferStatus, sourceIn
       <p className="text-xs text-muted-foreground"><span className="tabular-nums">{formatQuantity(resolution.qty)}</span> unit · {resolution.reason}</p>
     </div>
     <div className="flex flex-wrap items-center gap-2">
-    {sourceInScope && transferStatus === "IN_TRANSIT" && resolution.status === "PENDING" && resolution.kind === "RETURN" && <Can perm={PERMISSIONS.warehouse.transferSend}><Button size="sm" disabled={confirm.isPending} onClick={() => void confirm.mutateAsync({ expected_version: version }).catch(() => undefined)}>Konfirmasi Kembali</Button></Can>}
+    {sourceInScope && !sourceFrozen && transferStatus === "IN_TRANSIT" && resolution.status === "PENDING" && resolution.kind === "RETURN" && <Can perm={PERMISSIONS.warehouse.transferSend}><Button size="sm" disabled={confirm.isPending} onClick={() => void confirm.mutateAsync({ expected_version: version }).catch(() => undefined)}>Konfirmasi Kembali</Button></Can>}
     {destinationInScope && transferStatus === "IN_TRANSIT" && resolution.status === "PENDING" && resolution.kind === "LOSS" && <Can perm={PERMISSIONS.warehouse.transferApproveLoss}><Button size="sm" disabled={approve.isPending} onClick={() => setApproveOpen(true)}>Setujui</Button><Button size="sm" variant="outline" onClick={() => setRejectOpen(true)}>Tolak</Button></Can>}
     {destinationInScope && transferStatus === "IN_TRANSIT" && resolution.status === "PENDING" && <Can perm={PERMISSIONS.warehouse.transferReceive}><Button size="sm" variant="outline" disabled={cancel.isPending} onClick={() => setCancelOpen(true)}>Batalkan</Button></Can>}
     </div>

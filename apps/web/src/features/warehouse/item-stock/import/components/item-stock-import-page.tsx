@@ -162,6 +162,8 @@ export function ItemStockImportPage({ type }: Props) {
         setError({ message: IMPORT_RATE_LIMIT_MESSAGE });
       } else if (isApiStatus(error, 404)) {
         setMessage("Pratinjau tidak ditemukan. Unggah file lagi.");
+      } else if (error instanceof ApiClientError && error.status === 409 && apiErrorCode(error) === "STOCK_WAREHOUSE_FROZEN") {
+        setMessage(error.message);
       } else if (isApiStatus(error, 409)) {
         setMessage("Import untuk gudang ini sedang berjalan. Coba lagi nanti.");
       } else if (error instanceof ApiClientError && apiErrorCode(error) === "IMPORT_NO_VALID_ROWS") {

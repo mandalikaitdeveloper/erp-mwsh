@@ -8,6 +8,7 @@ import {
     lockItemStockItems,
     lockItemStockWarehouse,
     postItemStockEntries,
+    postItemStockOpname,
     readItemStockBalances,
     type ItemStockContext,
     type ItemStockEntry,
@@ -16,7 +17,9 @@ import {
     type ItemStockReservationResult,
 } from "../../lib/item-stock-ledger.js";
 import { createItem } from "../../modules/application/item/shared/item.shared.js";
+import { TEST_SUPERADMIN_ID } from "../setup.js";
 import { countingTx } from "../fixtures/counting-tx.js";
+import { cleanupOpnames, createItemOpnameRow, createPlanRow } from "../warehouse/stock-opname/fixtures.js";
 import { holdLock, waitForLockWaiters } from "../fixtures/race.js";
 
 // Item stock ledger (docs/modules/warehouse/item-stock-live/flow.md → Ledger, Lock order). Service-level
@@ -34,6 +37,7 @@ let seq = 0;
 type Tx = Prisma.TransactionClient;
 
 async function cleanup(): Promise<void> {
+    await cleanupOpnames(PREFIX);
     await prisma.itemStockMovement.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     await prisma.itemStockBalance.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     await prisma.itemStockConditionDocument.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
@@ -630,15 +634,28 @@ describe("ledger refusals: targets, range, replay, and conflicts", () => {
         expect(await movementsOf(fg)).toEqual([]);
     });
 
+    // B1-F2 (D07): the limit is 9999999999999.99, 15 significant digits, so a quantity stays exact as a JS number in the refusal details.
     test("a delta that lifts the balance above the limit is refused with STOCK_QTY_OUT_OF_RANGE", async () => {
         const rm = await newItem("RM");
-        await post([entry(rm, "RM", "9999999999999999.99")], ctx("Setup"));
+        await post([entry(rm, "RM", "9999999999999.99")], ctx("Setup"));
 
         await expect(post([entry(rm, "RM", "0.01")]))
             .rejects.toMatchObject({ statusCode: 400, code: "STOCK_QTY_OUT_OF_RANGE" });
 
         expect(await movementsOf(rm)).toHaveLength(1);
-        expect(await balances(rm)).toEqual([9999999999999999.99]);
+        expect(await balances(rm)).toEqual([9999999999999.99]);
+    });
+
+    test("B1-F2: one delta above the limit is refused with STOCK_QTY_OUT_OF_RANGE, for RM and FG, and writes nothing", async () => {
+        const rm = await newItem("RM");
+        const fg = await newItem("FG");
+
+        await expect(post([entry(rm, "RM", "10000000000000")])).rejects.toMatchObject({ statusCode: 400, code: "STOCK_QTY_OUT_OF_RANGE" });
+        await expect(post([entry(fg, "FG", "10000000000000")])).rejects.toMatchObject({ statusCode: 400, code: "STOCK_QTY_OUT_OF_RANGE" });
+        await expect(post([entry(rm, "RM", "-10000000000000")])).rejects.toMatchObject({ statusCode: 400, code: "STOCK_QTY_OUT_OF_RANGE" });
+
+        expect(await movementsOf(rm)).toEqual([]);
+        expect(await movementsOf(fg)).toEqual([]);
     });
 
     test("a posting group reused for the same item and Warehouse is refused with STOCK_POSTING_CONFLICT", async () => {
@@ -682,7 +699,9 @@ describe("ledger refusals: targets, range, replay, and conflicts", () => {
         expect(await movementsOf(rm)).toHaveLength(1);
     });
 
-    test("a replay race on the idempotency key reaches the caller as the unique error", async () => {
+    // B1-F1 (S11, T08): two postings of different items race on one (scope, key). The item locks do not serialize them,
+    // so the ledger serializes them by the key and the loser answers from the committed winner, never with a raw P2002.
+    test("B1-F1: a parallel posting with the same scope and key and another payload answers 409 IDEMPOTENCY_CONFLICT with one effect", async () => {
         const first = await newItem("RM");
         const second = await newItem("RM");
         const key = randomUUID();
@@ -697,9 +716,54 @@ describe("ledger refusals: targets, range, replay, and conflicts", () => {
         }));
         await releaseWhenWaiting(held, 1, [pending]);
 
-        await expect(pending).rejects.toMatchObject({ code: "P2002" });
+        await expect(pending).rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
 
+        expect(await movementsOf(first)).toHaveLength(1);
         expect(await movementsOf(second)).toEqual([]);
+        expect(await balances(second)).toEqual([]);
+    });
+
+    test("B1-F1: a parallel posting with the same scope, key, and payload replays the winner with one effect", async () => {
+        const first = await newItem("RM");
+        const second = await newItem("RM");
+        const key = randomUUID();
+        const request = { scope: "ist-adjust", request_hash: "d".repeat(64) };
+        let winner: ItemStockPostingResult[] = [];
+        const held = await holdLock(async (tx) => {
+            await lockForPosting(tx, warehouse.id, [first]);
+            winner = await postItemStockEntries(tx, [entry(first, "RM", 5, { key })], ctx("Adjust", { idempotency: request }));
+        });
+        const pending = post([entry(second, "RM", 5, { key })], ctx("Adjust", { idempotency: request }));
+        await releaseWhenWaiting(held, 1, [pending]);
+
+        const replay = await pending;
+
+        expect(replay[0]!.movement_id).toBe(winner[0]!.movement_id);
+        expect(await movementsOf(first)).toHaveLength(1);
+        expect(await movementsOf(second)).toEqual([]);
+        expect(await balances(second)).toEqual([]);
+    });
+
+    test("B1-F1: the same key in another scope is not serialized and posts its own movement", async () => {
+        const first = await newItem("RM");
+        const second = await newItem("RM");
+        const key = randomUUID();
+        const held = await holdLock(async (tx) => {
+            await lockForPosting(tx, warehouse.id, [first]);
+            await postItemStockEntries(tx, [entry(first, "RM", 5, { key })], ctx("Adjust", {
+                idempotency: { scope: "ist-adjust", request_hash: "c".repeat(64) },
+            }));
+        });
+        try {
+            const other = await post([entry(second, "RM", 5, { key })], ctx("Adjust", {
+                idempotency: { scope: "ist-other", request_hash: "b".repeat(64) },
+            }));
+            expect(other[0]!.qty_after.toNumber()).toBe(5);
+        } finally {
+            await held.release();
+        }
+
+        expect(await movementsOf(second)).toHaveLength(1);
     });
 });
 
@@ -861,6 +925,25 @@ describe("S7c1: reservations on the GOOD balance (AC107, BR53)", () => {
 
         expect(await rowsOf(rm)).toEqual([{ condition: "GOOD", qty: 8, reserved: 8 }]);
         expect((await movementsOf(rm)).at(-1)).toMatchObject({ movement_type: "OUT", qty: 2, qty_before: 10, qty_after: 8 });
+    });
+
+    test("B1-F2: a refusal at the balance limit has every details value equal to its stored Decimal", async () => {
+        const rm = await stocked("RM", 0.01);
+        // 9999999999999.98 more brings the balance to the limit; the booking of 1234567890123.45 leaves Tersedia 8765432109876.54.
+        await post([entry(rm, "RM", "9999999999999.98")]);
+        await reserve([reservationEntry(rm, "RM", "1234567890123.45")]);
+
+        const error = await post([entry(rm, "RM", "-9999999999999.99")]).catch((reason: unknown) => reason);
+
+        const row = await prisma.itemStockBalance.findFirstOrThrow({ where: { item_id: rm, warehouse_id: warehouse.id, stock_condition: "GOOD" } });
+        const [detail] = (error as { details: Array<{ on_hand_qty: number; reserved_qty: number; available_qty: number }> }).details;
+        expect(error).toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT" });
+        expect(row.qty.toString()).toBe("9999999999999.99");
+        expect(row.reserved_qty.toString()).toBe("1234567890123.45");
+        expect(String(detail!.on_hand_qty)).toBe(row.qty.toString());
+        expect(String(detail!.reserved_qty)).toBe(row.reserved_qty.toString());
+        expect(String(detail!.available_qty)).toBe(row.qty.minus(row.reserved_qty).toString());
+        expect(row.qty.minus(row.reserved_qty).toString()).toBe("8765432109876.54");
     });
 
     test("an OUT of a key without a reservation keeps the old message and has Tersedia equal to the balance", async () => {
@@ -1143,5 +1226,286 @@ describe("T14 F5: a release is never refused for a shortage", () => {
         const rm = await shortage();
         await post([{ ...entry(rm, "RM", -2), reserve_delta: -4, consumes_reservation: true }]);
         expect(await stateOf(rm)).toEqual({ qty: 1, reserved: 6 });
+    });
+});
+
+
+// S7c2 (flow.md → S7c2 Entries; README BR8, AC9): the freeze check and the opname entry point.
+describe("S7c2: freeze of an active opname", () => {
+    const frozen = { id: "" };
+    const open = { id: "" };
+    const OPNAME = { warehouseId: "", pjId: TEST_SUPERADMIN_ID };
+
+    beforeAll(async () => {
+        frozen.id = (await prisma.warehouse.create({ data: { slug: `${PREFIX}gdg-frozen`, name: "IST Gudang Beku", type: ["FINISH_GOODS", "RAW_MATERIAL"] } })).id;
+        open.id = (await prisma.warehouse.create({ data: { slug: `${PREFIX}gdg-open`, name: "IST Gudang Bebas", type: ["FINISH_GOODS", "RAW_MATERIAL"] } })).id;
+        OPNAME.warehouseId = frozen.id;
+    });
+
+    // One active opname per Warehouse: every test removes its opname rows, then the next test starts clean.
+    async function resetOpnames(): Promise<void> {
+        await cleanupOpnames(PREFIX);
+    }
+
+    const postAt = (warehouseId: string, itemId: string, itemType: ItemType, delta: number, extra: Partial<ItemStockEntry> = {}, context: ItemStockContext = ctx()) =>
+        post([{ ...entry(itemId, itemType, delta, { warehouseId }), ...extra }], context);
+
+    const rowOf = (itemId: string, warehouseId: string) =>
+        prisma.itemStockBalance.findFirst({ where: { item_id: itemId, warehouse_id: warehouseId, stock_condition: "GOOD" } });
+    const movementCount = (itemId: string) => prisma.itemStockMovement.count({ where: { item_id: itemId } });
+
+    test("AC9: an entry at a Warehouse with an ITEM opname in COUNTING, COUNTED, or WAITING_APPROVAL answers 409 and changes nothing", async () => {
+        await resetOpnames();
+        const item = await newItem("FG");
+        await postAt(frozen.id, item, "FG", 10);
+        const opname = await createItemOpnameRow({ ...OPNAME, status: "COUNTING" });
+
+        for (const status of ["COUNTING", "COUNTED", "WAITING_APPROVAL"] as const) {
+            await prisma.stockOpname.update({ where: { id: opname.id }, data: { status } });
+            await expect(postAt(frozen.id, item, "FG", 3)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_WAREHOUSE_FROZEN" });
+            await expect(postAt(frozen.id, item, "FG", -3)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_WAREHOUSE_FROZEN" });
+        }
+
+        expect(Number((await rowOf(item, frozen.id))!.qty)).toBe(10);
+        expect(await movementCount(item)).toBe(1);
+        await resetOpnames();
+    });
+
+    test("the same entry at another Warehouse passes, and a PLANNED, POSTED, or CANCELLED opname does not freeze", async () => {
+        await resetOpnames();
+        const item = await newItem("FG");
+        const opname = await createItemOpnameRow({ ...OPNAME, status: "COUNTING" });
+
+        await postAt(open.id, item, "FG", 4);
+        for (const status of ["PLANNED", "POSTED", "CANCELLED"] as const) {
+            await prisma.stockOpname.update({ where: { id: opname.id }, data: { status } });
+            await postAt(frozen.id, item, "FG", 1);
+        }
+
+        expect(Number((await rowOf(item, open.id))!.qty)).toBe(4);
+        expect(Number((await rowOf(item, frozen.id))!.qty)).toBe(3);
+        await resetOpnames();
+    });
+
+    test("a LEGACY opname freezes the item ledger too (BR8: any domain)", async () => {
+        await resetOpnames();
+        const item = await newItem("RM");
+        await createPlanRow({ warehouseId: frozen.id, pjId: TEST_SUPERADMIN_ID, status: "COUNTING" });
+
+        await expect(postAt(frozen.id, item, "RM", 2)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_WAREHOUSE_FROZEN" });
+
+        expect(await rowOf(item, frozen.id)).toBeNull();
+        await resetOpnames();
+    });
+
+    test("the message names the Warehouse and the opname number", async () => {
+        await resetOpnames();
+        const item = await newItem("FG");
+        const opname = await createItemOpnameRow({ ...OPNAME, status: "COUNTING" });
+
+        await expect(postAt(frozen.id, item, "FG", 1)).rejects.toMatchObject({
+            message: expect.stringContaining(opname.document_number),
+        });
+        await expect(postAt(frozen.id, item, "FG", 1)).rejects.toMatchObject({ message: expect.stringContaining("IST Gudang Beku") });
+        await resetOpnames();
+    });
+
+    test("a mixed posting is refused whole when one entry is at a frozen Warehouse", async () => {
+        await resetOpnames();
+        const item = await newItem("FG");
+        await createItemOpnameRow({ ...OPNAME, status: "COUNTING" });
+
+        const mixed = prisma.$transaction(async (tx) => {
+            await lockItemStockWarehouse(tx, open.id);
+            await lockItemStockWarehouse(tx, frozen.id);
+            await lockItemStockItems(tx, [item]);
+            return postItemStockEntries(tx, [entry(item, "FG", 1, { warehouseId: open.id }), entry(item, "FG", 1, { warehouseId: frozen.id })], ctx());
+        }, TX);
+
+        await expect(mixed).rejects.toMatchObject({ statusCode: 409, code: "STOCK_WAREHOUSE_FROZEN" });
+        expect(await movementCount(item)).toBe(0);
+        await resetOpnames();
+    });
+
+    test("a Send entry (consumes_reservation) changes qty and is refused", async () => {
+        await resetOpnames();
+        const item = await newItem("FG");
+        await postAt(frozen.id, item, "FG", 10);
+        await prisma.$transaction(async (tx) => {
+            await lockForPosting(tx, frozen.id, [item]);
+            await changeItemStockReservations(tx, [{ item_id: item, item_type: "FG", warehouse_id: frozen.id, stock_condition: "GOOD", reserve_delta: 4 }]);
+        }, TX);
+        await createItemOpnameRow({ ...OPNAME, status: "COUNTING" });
+
+        await expect(postAt(frozen.id, item, "FG", -4, { reserve_delta: -4, consumes_reservation: true })).rejects.toMatchObject({
+            statusCode: 409, code: "STOCK_WAREHOUSE_FROZEN",
+        });
+
+        const row = (await rowOf(item, frozen.id))!;
+        expect({ qty: Number(row.qty), reserved: Number(row.reserved_qty) }).toEqual({ qty: 10, reserved: 4 });
+        await resetOpnames();
+    });
+
+    test("a stored replay returns its result under a freeze, and a new key at the same Warehouse is refused", async () => {
+        await resetOpnames();
+        const item = await newItem("FG");
+        const key = randomUUID();
+        const idempotency = { scope: "ist-freeze-replay", request_hash: "a".repeat(64) };
+        const first = await postAt(frozen.id, item, "FG", 5, { idempotency_key: key }, ctx("Adjust", { idempotency }));
+        await createItemOpnameRow({ ...OPNAME, status: "COUNTING" });
+
+        const replay = await postAt(frozen.id, item, "FG", 5, { idempotency_key: key }, ctx("Adjust", { idempotency }));
+        await expect(postAt(frozen.id, item, "FG", 5, { idempotency_key: randomUUID() }, ctx("Adjust", { idempotency }))).rejects.toMatchObject({
+            statusCode: 409, code: "STOCK_WAREHOUSE_FROZEN",
+        });
+
+        expect(replay[0]!.movement_id).toBe(first[0]!.movement_id);
+        expect(await movementCount(item)).toBe(1);
+        await resetOpnames();
+    });
+
+    test("a reservation entry that raises reserved_qty is refused; a release-only entry passes", async () => {
+        await resetOpnames();
+        const item = await newItem("FG");
+        await postAt(frozen.id, item, "FG", 10);
+        const reserve = (reserveDelta: number) => prisma.$transaction(async (tx) => {
+            await lockForPosting(tx, frozen.id, [item]);
+            return changeItemStockReservations(tx, [{ item_id: item, item_type: "FG", warehouse_id: frozen.id, stock_condition: "GOOD", reserve_delta: reserveDelta }]);
+        }, TX);
+        await reserve(4);
+        await createItemOpnameRow({ ...OPNAME, status: "COUNTING" });
+
+        await expect(reserve(1)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_WAREHOUSE_FROZEN" });
+        const released = await reserve(-3);
+
+        expect(released[0]).toMatchObject({ reserved_before: expect.anything() });
+        expect(Number(released[0]!.reserved_after)).toBe(1);
+        const row = (await rowOf(item, frozen.id))!;
+        expect({ qty: Number(row.qty), reserved: Number(row.reserved_qty) }).toEqual({ qty: 10, reserved: 1 });
+        await resetOpnames();
+    });
+});
+
+describe("S7c2: opname entry point (postItemStockOpname)", () => {
+    const wh = { id: "" };
+    const otherWh = { id: "" };
+
+    beforeAll(async () => {
+        wh.id = (await prisma.warehouse.create({ data: { slug: `${PREFIX}gdg-opname`, name: "IST Gudang Opname", type: ["FINISH_GOODS", "RAW_MATERIAL"] } })).id;
+        otherWh.id = (await prisma.warehouse.create({ data: { slug: `${PREFIX}gdg-opname2`, name: "IST Gudang Opname 2", type: ["FINISH_GOODS", "RAW_MATERIAL"] } })).id;
+    });
+
+    const seed = async (itemId: string, itemType: ItemType, qty: number) => {
+        await post([entry(itemId, itemType, qty, { warehouseId: wh.id })]);
+    };
+    const opnameFor = (warehouseId: string, status: "PLANNED" | "COUNTING" | "COUNTED" | "WAITING_APPROVAL" | "POSTED" | "CANCELLED" = "COUNTED") =>
+        createItemOpnameRow({ warehouseId, pjId: TEST_SUPERADMIN_ID, status });
+    const opnameEntry = (itemId: string, itemType: ItemType, delta: number, warehouseId = wh.id) =>
+        ({ item_id: itemId, item_type: itemType, warehouse_id: warehouseId, stock_condition: "GOOD", delta }) as const;
+    const postOpname = (opnameId: string, entries: ReturnType<typeof opnameEntry>[], warehouseId = wh.id) =>
+        prisma.$transaction(async (tx) => {
+            await lockForPosting(tx, warehouseId, entries.map((row) => row.item_id));
+            return postItemStockOpname(tx, opnameId, [...entries], { actor: ACTOR, reason: "Stock Opname uji" });
+        }, TX);
+    const stateOf = async (itemId: string) => {
+        const row = await prisma.itemStockBalance.findFirstOrThrow({ where: { item_id: itemId, warehouse_id: wh.id, stock_condition: "GOOD" } });
+        return { qty: Number(row.qty), reserved: Number(row.reserved_qty) };
+    };
+
+    test("posts counted minus system as GOOD movements that carry the opname id, and passes its own freeze", async () => {
+        await cleanupOpnames(PREFIX);
+        const down = await newItem("FG");
+        const up = await newItem("RM");
+        await seed(down, "FG", 10);
+        await seed(up, "RM", 2.5);
+        const opname = await opnameFor(wh.id);
+
+        const results = await postOpname(opname.id, [opnameEntry(down, "FG", -3), opnameEntry(up, "RM", 1.25)]);
+
+        expect(results.map((row) => [Number(row.qty_before), Number(row.qty_after)])).toEqual([[10, 7], [2.5, 3.75]]);
+        const movements = await prisma.itemStockMovement.findMany({ where: { stock_opname_id: opname.id }, orderBy: { id: "asc" } });
+        expect(movements).toHaveLength(2);
+        expect(movements.map((row) => [row.item_id, row.movement_type, Number(row.qty), row.stock_condition])).toEqual([
+            [down, "OUT", 3, "GOOD"],
+            [up, "IN", 1.25, "GOOD"],
+        ]);
+        expect(movements.every((row) => row.posting_group_id === opname.id && row.actor === ACTOR && row.condition_document_id === null && row.stock_transfer_id === null)).toBe(true);
+        expect(await stateOf(down)).toEqual({ qty: 7, reserved: 0 });
+        await cleanupOpnames(PREFIX);
+    });
+
+    test("may leave qty below reserved_qty and keeps reserved_qty (a shortage)", async () => {
+        await cleanupOpnames(PREFIX);
+        const item = await newItem("FG");
+        await seed(item, "FG", 10);
+        await prisma.$transaction(async (tx) => {
+            await lockForPosting(tx, wh.id, [item]);
+            await changeItemStockReservations(tx, [{ item_id: item, item_type: "FG", warehouse_id: wh.id, stock_condition: "GOOD", reserve_delta: 8 }]);
+        }, TX);
+        const opname = await opnameFor(wh.id);
+
+        await postOpname(opname.id, [opnameEntry(item, "FG", -6)]);
+
+        expect(await stateOf(item)).toEqual({ qty: 4, reserved: 8 });
+        await cleanupOpnames(PREFIX);
+    });
+
+    test("still refuses a negative balance and keeps the column range", async () => {
+        await cleanupOpnames(PREFIX);
+        const item = await newItem("FG");
+        await seed(item, "FG", 2);
+        const opname = await opnameFor(wh.id);
+
+        await expect(postOpname(opname.id, [opnameEntry(item, "FG", -3)])).rejects.toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT" });
+        await expect(postOpname(opname.id, [opnameEntry(item, "FG", 1.5)])).rejects.toMatchObject({ statusCode: 400, code: "STOCK_QTY_INVALID" });
+
+        expect(await stateOf(item)).toEqual({ qty: 2, reserved: 0 });
+        expect(await prisma.itemStockMovement.count({ where: { stock_opname_id: opname.id } })).toBe(0);
+        await cleanupOpnames(PREFIX);
+    });
+
+    test("refuses an unknown opname id, an opname of another Warehouse, an inactive opname, and a LEGACY opname", async () => {
+        await cleanupOpnames(PREFIX);
+        const item = await newItem("FG");
+        await seed(item, "FG", 10);
+        const otherActive = await opnameFor(otherWh.id, "COUNTING");
+        const legacy = await createPlanRow({ warehouseId: wh.id, pjId: TEST_SUPERADMIN_ID, status: "COUNTED" });
+
+        await expect(postOpname(randomUUID(), [opnameEntry(item, "FG", -1)])).rejects.toMatchObject({ statusCode: 404 });
+        await expect(postOpname(otherActive.id, [opnameEntry(item, "FG", -1)])).rejects.toMatchObject({ statusCode: 409, code: "STOCK_OPNAME_STATUS_CONFLICT" });
+        await expect(postOpname(legacy.id, [opnameEntry(item, "FG", -1)])).rejects.toMatchObject({ statusCode: 409, code: "STOCK_OPNAME_STATUS_CONFLICT" });
+        await prisma.stockOpname.delete({ where: { id: legacy.id } });
+        for (const status of ["PLANNED", "POSTED", "CANCELLED"] as const) {
+            const inactive = await opnameFor(wh.id, status);
+            await expect(postOpname(inactive.id, [opnameEntry(item, "FG", -1)])).rejects.toMatchObject({ statusCode: 409, code: "STOCK_OPNAME_STATUS_CONFLICT" });
+            await prisma.stockOpname.delete({ where: { id: inactive.id } });
+        }
+
+        expect(await stateOf(item)).toEqual({ qty: 10, reserved: 0 });
+        await cleanupOpnames(PREFIX);
+    });
+
+    test("a second post of the same opname id is refused by the posting group key and changes nothing", async () => {
+        await cleanupOpnames(PREFIX);
+        const item = await newItem("FG");
+        await seed(item, "FG", 10);
+        const opname = await opnameFor(wh.id);
+        await postOpname(opname.id, [opnameEntry(item, "FG", -2)]);
+
+        await expect(postOpname(opname.id, [opnameEntry(item, "FG", -2)])).rejects.toMatchObject({ statusCode: 409, code: "STOCK_POSTING_CONFLICT" });
+
+        expect(await stateOf(item)).toEqual({ qty: 8, reserved: 0 });
+        await cleanupOpnames(PREFIX);
+    });
+
+    test("refuses a missing or trashed item like the generic posting", async () => {
+        await cleanupOpnames(PREFIX);
+        const item = await newItem("FG");
+        await seed(item, "FG", 10);
+        const opname = await opnameFor(wh.id);
+        await prisma.item.update({ where: { id: item }, data: { deleted_at: new Date() } });
+
+        await expect(postOpname(opname.id, [opnameEntry(item, "FG", -1)])).rejects.toMatchObject({ statusCode: 404, code: "STOCK_ITEM_NOT_FOUND" });
+        await cleanupOpnames(PREFIX);
     });
 });

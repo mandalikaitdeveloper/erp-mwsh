@@ -3,6 +3,8 @@ import { zDate, zQueryNumber, withListWindow } from "../lib/boundary.js";
 import {
   WAREHOUSE_TYPE,
   OUTLET_TYPE,
+  StockDomainEnumSchema,
+  StockOpnameStatusEnumSchema,
   WarehouseStockRoleEnumSchema,
   type WarehouseStockRoleDTO,
   type WarehouseTypeDTO,
@@ -118,6 +120,16 @@ export const WarehouseSupplySummarySchema = z.object({
 });
 export type WarehouseSupplySummaryDTO = z.infer<typeof WarehouseSupplySummarySchema>;
 
+// The one opname of a Warehouse in the active set (COUNTING, COUNTED, WAITING_APPROVAL) of any stock_domain (S7c2,
+// item-stock api.md → Changed responses). The link uses the one opname detail route of both domains.
+export const ResponseWarehouseActiveOpnameSchema = z.object({
+  slug: z.string(),
+  document_number: z.string(),
+  status: StockOpnameStatusEnumSchema,
+  stock_domain: StockDomainEnumSchema,
+});
+export type ResponseWarehouseActiveOpnameDTO = z.infer<typeof ResponseWarehouseActiveOpnameSchema>;
+
 export const ResponseWarehouseSchema = z.object({
   slug: z.string(),
   name: z.string(),
@@ -138,6 +150,8 @@ export const ResponseWarehouseSchema = z.object({
   supplies_to: z.array(ResponseWarehouseRelatedSchema).optional(),
   // List rows only (H06: optional).
   supply_summary: WarehouseSupplySummarySchema.optional(),
+  // Detail only (S7c2, H06: optional): the active opname that freezes this Warehouse, or null when none.
+  active_opname: ResponseWarehouseActiveOpnameSchema.nullable().optional(),
 });
 export type ResponseWarehouseDTO = z.infer<typeof ResponseWarehouseSchema>;
 

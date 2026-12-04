@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { History, Trash2 } from "lucide-react";
 import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 import { ObjectPageBackLink, ObjectPageHeader } from "@/components/layout/object-page";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { StatusPill } from "@/components/ui/status-pill";
@@ -23,6 +24,7 @@ interface Props {
 export function WarehouseDetailHeader({ warehouse, isRemoving, isRestoring, onRemove, onRestore }: Props) {
     const isTrashed = warehouse.deleted_at != null;
     return (
+        <>
         <ObjectPageHeader
             backLink={<Link to="/warehouse"><ObjectPageBackLink>Kembali ke Daftar Gudang</ObjectPageBackLink></Link>}
             title={warehouse.name}
@@ -62,6 +64,8 @@ export function WarehouseDetailHeader({ warehouse, isRemoving, isRestoring, onRe
             }
             navigationLabel="Bagian Gudang"
         />
+        {warehouse.active_opname && <Alert><AlertDescription><p>Gudang ini sedang stock opname {warehouse.active_opname.document_number}. Posting stok ditolak sampai opname diposting atau dibatalkan.</p><Link className="text-primary underline" to="/warehouse/stock-opname/$slug" params={{ slug: warehouse.active_opname.slug }}>Lihat opname</Link></AlertDescription></Alert>}
+        </>
     );
 }
 

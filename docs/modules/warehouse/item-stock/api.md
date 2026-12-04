@@ -350,7 +350,7 @@ Decisions:
 |---|---|---|---|
 | 400 | `STOCK_INSUFFICIENT` | an OUT, a reject, or a reversal would make the live balance negative (BR5). Changed for S7b on the live model (2026-12-02): the live row of the key only; the message names the condition of the entry, for example "Saldo REJECT di gudang ini 4. Jumlah 5 melebihi saldo itu." | implemented (S7a; raised in `lib/item-stock-ledger.ts`) |
 | 400 | `STOCK_QTY_INVALID` | the service refuses a qty that is 0, negative, or not finite (`stock.service.ts` `adjust`), and the ledger refuses a value Decimal cannot read. A qty with too many decimals or an FG qty that is not whole never reaches the service: the route answers 422 `VALIDATION_ERROR` (see below). The 400 stays as the backstop (BR3) | implemented (S7a) |
-| 400 | `STOCK_QTY_OUT_OF_RANGE` | the balance would exceed the column range | implemented (S7a) |
+| 400 | `STOCK_QTY_OUT_OF_RANGE` | the change or the balance would exceed `QTY_LIMIT` 9,999,999,999,999.99 (lowered in S7c2, decision u, so refusal details stay exact) | implemented (S7a; limit S7c2) |
 | 400 | `STOCK_PERIOD_INVALID` | the month is in the future or older than the 6 months before the current month (BR14) | implemented (S7a) |
 | 400 | `STOCK_DATE_INVALID` | `occurred_on` of a reject is after today ("Tanggal tidak boleh melewati hari ini"), or older than the first day of the month six months before the current month ("Tanggal kejadian maksimal 6 bulan ke belakang"), in Asia/Jakarta (BR15, AC98). One code, two messages: the web shows the message at the field. Changed for S7b on the live model (2026-12-02): the old code gave the window no code (`BAD_REQUEST`, `reject.service.ts:74-76`) | implemented (S7b branch) |
 | 400 | `STOCK_LOCATION_INVALID` | the Warehouse is the QC Warehouse, the system "Dalam Perjalanan" Warehouse, or in Trash (BR14, BR15, BR45). On a reversal only the Trash case can occur, from the ledger (AC96) | implemented (S7a, adjust; S7d branch; S7b branch) |
@@ -447,3 +447,47 @@ Status: implemented (docs/plans/2026-12-04-item-stock-s7c1.md).
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
 | 2026-12-04 | S7c1 on item stock: the three GOOD fields on the Daftar and the tab, the report columns, and the `details` of `STOCK_INSUFFICIENT`. The status of `STOCK_INSUFFICIENT` stays 400. The item Trash answers 409 `ITEM_HAS_ACTIVE_TRANSFER`. | The three fields and the new code are additive. The status change is breaking for a client that reads 400 | docs/plans/2026-12-04-item-stock-s7c1.md (implemented) |
+
+## S7c2: freeze, opname posting, and guards (implemented)
+
+Plan: [2026-12-04-item-stock-s7c2](../../../plans/2026-12-04-item-stock-s7c2.md) (approved 2026-12-04, start bundle, mode 1; implemented on `feature/item-stock-s7c2`, tracks merged at `b11b5be3f`).
+
+Status: implemented. The plan is not written yet. This section lists the S7c2 changes to the item-stock responses, the freeze errors, and the guards. Opname endpoints are in the stock-opname `api.md`. Transfer endpoints are in the transfer `api.md`. Rows that do not appear here keep their text above and in "S7c1 delta".
+
+### Changed responses
+
+| Endpoint | Change | Permission | Success | Errors | Status |
+|---|---|---|---|---|---|
+| GET `/api/app/warehouse/:slug` (Warehouse detail) | Adds `active_opname`: an object with `slug`, `document_number`, `status`, and `stock_domain`, or null. The UI label names no domain, and the link uses the one opname detail route of both domains. It names the one opname of the Warehouse in the active set (`COUNTING`, `COUNTED`, `WAITING_APPROVAL`) of any `stock_domain`. A `PLANNED` opname is not active. The read takes one query, not one per row | the existing Warehouse detail read key, Warehouse scope | 200 | 401, 403, 404, 422, 429 | implemented (S7c2) |
+| POST `/{T}/adjust` | Answers 409 `STOCK_WAREHOUSE_FROZEN` when an active opname holds the Warehouse. A stored replay still answers 200, because the replay check runs first (`flow.md` → S7c2 Entries) | `write` | 201 (first), 200 (replay) | adds 409 | implemented (S7c2) |
+| POST `/fg/reject` | Answers 409 `STOCK_WAREHOUSE_FROZEN` in the same case. A stored replay still answers 200 | `fg:reject` | 201 (first), 200 (replay) | adds 409 | implemented (S7c2) |
+| POST `/fg/reject/:slug/reverse` | Answers 409 `STOCK_WAREHOUSE_FROZEN` in the same case. The reversal changes qty, so the ledger refuses it | `fg:reverse-reject` | 201 (first), 200 (replay) | adds 409 | implemented (S7c2) |
+| POST `/{T}/import/preview` | Answers 409 `STOCK_WAREHOUSE_FROZEN` when an active opname holds the Warehouse. No preview is stored. The check is advice; the worker repeats it | `write` | 200 | adds 409 | implemented (S7c2) |
+| POST `/{T}/import/execute` | Answers 409 `STOCK_WAREHOUSE_FROZEN` before the status and the job are written | `write` | 202 | adds 409 | implemented (S7c2) |
+| GET `/{T}/import/status/:import_id` | When the job stops by a freeze, `state` is `FAILED` and `failed_reason` is the fixed text of "Failed reason of a freeze" below. The `posted` count keeps the rows of the chunks that committed | `write` | 200 | unchanged | implemented (S7c2) |
+
+The 409 body holds the code and the Indonesian message of the error envelope (`apps/api/docs/ERROR_HANDLING.md`). The message names the Warehouse and the opname number. The text matches the legacy freeze message (`lib/stock-ledger.ts:202`).
+
+Failed reason of a freeze: "Gudang sedang stock opname. Baris yang sudah diposting tetap tersimpan." The text is fixed. It never shows the raw error (E04).
+
+### Error cases (S7c2)
+
+| Status | `code` | When | Status |
+|---|---|---|---|
+| 409 | `STOCK_WAREHOUSE_FROZEN` | An active opname of any `stock_domain` holds the Warehouse. The item ledger raises it for a write that changes qty or raises `reserved_qty`. The adjust, reject, reverse, and import services raise it before a write. A release-only reservation change passes. The S7c-only note of the S7a table no longer applies | implemented (S7c2) |
+| 409 | `ITEM_HAS_ACTIVE_OPNAME` | Soft Trash of an item that has a line in an active `ITEM` opname. The message is proposed as "Item masih dipakai stock opname yang belum selesai". It follows `ITEM_HAS_ACTIVE_TRANSFER` (`apps/api/src/modules/application/item/shared/item-trash.shared.ts:39`). New code | implemented (S7c2) |
+| 409 | `WAREHOUSE_STOCK_OPNAME_ACTIVE` | A type change of a Warehouse that has an active opname of either domain. The code is the existing code of the role change guard (`apps/api/src/modules/application/warehouse/warehouse.service.ts:107-115`). No new code | existing, extended to type change (S7c2) |
+| 409 | `WAREHOUSE_REFERENCED` | Clean Trash of a Warehouse that has an opname header. The check runs before the delete. The foreign key stays as the backstop | existing, precheck added (S7c2) |
+| 409 | `ITEM_HAS_STOCK` | Permanent delete of an item that has a line in any opname, of any status. The existing reason read gives the result (`apps/api/src/modules/application/item/shared/item-trash.shared.ts:134`) | existing, reason extended (S7c2) |
+
+Clean Trash of items and the retention job skip such an item. They answer no error for it (`apps/api/src/modules/application/item/shared/item-trash.shared.ts:208`, `apps/api/src/modules/application/item/retention/item-retention.service.ts:20-26`).
+
+### Contract (item-stock part, S7c2)
+
+- `active_opname` on the Warehouse detail is additive. No client breaks.
+- Three codes gain a new source: `STOCK_WAREHOUSE_FROZEN` for the import and the item writers, `WAREHOUSE_STOCK_OPNAME_ACTIVE` for the type change, and `WAREHOUSE_REFERENCED` for the precheck. `ITEM_HAS_ACTIVE_OPNAME` is new. All are additive.
+- The `failed_reason` text is server text. It adds no wire field.
+
+| Date | Change | Breaking (H06) | Plan |
+|---|---|---|---|
+| 2026-12-04 | S7c2 on item stock: `active_opname` on the Warehouse detail, the 409 `STOCK_WAREHOUSE_FROZEN` on the writers and the import, the frozen `failed_reason`, and the item Trash and Warehouse guards. Codes `ITEM_HAS_ACTIVE_OPNAME` (new) and the reused codes above | No. Additive fields and codes | plan pending (`feature-plan`) |

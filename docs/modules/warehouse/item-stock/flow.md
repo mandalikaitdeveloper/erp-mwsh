@@ -55,7 +55,7 @@ writer (README → Recommendation).  The old code selects its table from a const
 `postItemStockEntries` runs inside the caller's transaction, after the caller took the locks of the Lock order below. It
 never takes the Warehouse or item lock itself (the old ledger has the same contract). Steps, per batch of entries (set-based, no query in a loop, D09):
 
-1. Normalize each delta: not zero, FG whole numbers, RM two decimals, within the column range (BR3,
+1. Normalize each delta: not zero, FG whole numbers, RM two decimals, within `QTY_LIMIT` 9,999,999,999,999.99 (S7c2 decision u; BR3,
    `STOCK_QTY_INVALID`, `STOCK_QTY_OUT_OF_RANGE`).
 2. Replay by key: select the movements whose `(idempotency_scope, idempotency_key)` match an entry. A match with the same
    `request_hash` is a replay and the entry returns the stored movement. A match with another hash is
@@ -563,3 +563,77 @@ The ITEM transfer steps then take the locks of levels 2 to 4 in this order: Ware
 ### Replay of a reservation-only write (S7c1)
 
 A reservation-only write has no movement and no ledger idempotency key. It runs in the same transaction as its transfer event. The event holds the idempotency record and the stored response (`transfer/flow.md` → Idempotency). A replay returns that response before any ledger call, so it never reserves or releases twice (S11, AB28). Status: implemented (docs/plans/2026-12-04-item-stock-s7c1.md).
+
+## S7c2: freeze, opname posting, and guards (implemented)
+
+Plan: [2026-12-04-item-stock-s7c2](../../../plans/2026-12-04-item-stock-s7c2.md) (approved 2026-12-04, start bundle, mode 1; implemented on `feature/item-stock-s7c2`, tracks merged at `b11b5be3f`).
+
+Status: implemented. The plan is not written yet. This section extends "Item ledger" and "Lock order" for the freeze and the opname post. It also gives the import worker change and the guards. The rules of "S7c1: item ledger reservations" stay as written, except where this section names a change.
+
+### Entries (S7c2)
+
+1. The freeze check runs in `postItemStockEntries` after `findReplays` and before `assertLiveTargets` (`lib/item-stock-ledger.ts:224` and `:226`). The check is new in S7c2. It must run after the replay, so a stored result still returns.
+2. The check reads the active opnames of each Warehouse of the call. The active set is `COUNTING`, `COUNTED`, and `WAITING_APPROVAL`, of any `stock_domain`. The read runs under the Warehouse lock that the caller holds (Lock order). The legacy query already has no domain filter (`lib/stock-ledger.ts:187-207`). The item check repeats the same status set.
+3. The check refuses an entry that changes `qty`. It also refuses an entry that raises `reserved_qty`. A reduction of a reservation and a Cancel pass, because they only release. A Send refuses at its source entry, because that entry changes qty.
+4. A refusal answers 409 `STOCK_WAREHOUSE_FROZEN`. The refusal happens before any row changes. The message follows `api.md` → S7c2.
+5. A replay returns its stored movement before the check. A replay writes nothing. So a retry after the freeze began still gets its first result.
+6. No caller can skip the check with a flag. Only the opname post passes its opname id. The id lets the check accept that one opname as the active one. Generic entries never pass an id.
+7. The generic entry point keeps the shortage rule of S7c1 (`shortageGrew`, `lib/item-stock-ledger.ts:424-425` and `:469`). A call that grows a shortage is refused. The opname post does not use that rule.
+8. The opname post uses a separate entry point of `apps/api/src/lib/item-stock-ledger.ts`. The plan names it. It checks `qty >= 0`, `reserved_qty >= 0`, the column range, and the rules of step 9. It does not check the shortage rule.
+9. The opname post writes one GOOD movement for each changed key. The qty delta is the counted qty minus the system qty of that line. Each movement sets `stock_opname_id` (`data.md` → S7c2).
+10. The opname post does not change `reserved_qty`. A shortage that the post creates stays. Transfers show it through the hold of `api.md` in the transfer module.
+11. The opname post uses the opname id as the posting group id. The unique key `(posting_group_id, item_id, warehouse_id, stock_condition)` then blocks a second post of the same opname. A unique violation answers the stored result, as `reject.service.ts` `resolveConcurrent` does.
+12. A missing balance row opens at 0, as the ledger already does for a new key (`evaluateChanges`).
+
+### Opname post and its verification
+
+The opname service runs these checks in one transaction. It takes the locks of "Lock order (S7c2 row)" first.
+
+1. Re-read the opname row after its `FOR UPDATE` lock. The row must be an `ITEM` opname in `COUNTED` or `WAITING_APPROVAL`.
+2. Re-read the actor permission in the transaction. An approve needs `warehouse:opname:approve` (`ui.md` → S7c2 delta, Header actions). The PJ may approve when the actor holds it.
+3. Read the active opnames of the Warehouse under its `FOR SHARE` lock. The only active opname must be this opname.
+4. Check each live item and its type, as `assertLiveTargets` does. The item Trash guard of step 1 in "Guards (S7c2)" keeps an active line from being trashed. This check is a second line.
+5. Write the movements and balance rows of Entries 8 to 12.
+6. Set the opname status to `POSTED`, in the same transaction. The freeze ends at the commit, because the status leaves the active set.
+
+### Lock order (S7c2 row)
+
+| Level | Lock | Held by |
+|---|---|---|
+| 1 (S7c2) | the opname row `FOR UPDATE` | every opname action that writes: start, counts, corrections, add item, finish, post, approve, return, and cancel. The opname row lock comes before the Warehouse lock |
+
+Opname start takes the Warehouse `FOR NO KEY UPDATE` at level 2. This conflicts with the `FOR SHARE` of the ledger writers, so start waits for them. A writer either commits before the start, or it sees the freeze after the start commits. Start then takes the active item rows and the balance rows in ledger order (levels 3 and 4). It sets the cutoff `started_at` and the status in the same transaction.
+
+No cycle exists between the transfer row (level 1 of S7c1) and the opname row. Each action takes one row of level 1, then the Warehouse. No action takes a level-1 row after a Warehouse lock. [Kemungkinan Besar] The plan must check this list again.
+
+### Import worker (S7c2)
+
+1. The preview and the execute check the freeze with a plain read. Both answer 409 on a match (`api.md` → S7c2). These checks are advice.
+2. Each chunk takes the Warehouse `FOR SHARE` (Import Chunk b). It then runs the key lookup. The lookup keeps rows that already have a stored movement. A row that needs a new movement goes to the ledger.
+3. The ledger refuses a new movement under a freeze with 409 `STOCK_WAREHOUSE_FROZEN`. The chunk then writes nothing more.
+4. The code joins the codes that end the job without retry. It is added to `UNRECOVERABLE_CODES` (`apps/api/src/modules/application/warehouse/item-stock/import/queue/item-stock-import.worker.ts:50`). `toItemStockImportFailure` (`:53-59`) then wraps it as an `UnrecoverableError`. The job does not retry.
+5. The failed reason for this code is the fixed text of `api.md` → S7c2. The function `failedReasonOf` (`:179-180`) returns it for this code.
+6. The chunks that committed stay posted. The `posted` count keeps them, as the existing failure handler does. The Redis lock is freed by compare-and-delete (L364).
+7. A chunk with only replays writes nothing. A job of replays can reach `DONE` during a freeze. That state is correct, because no new row was posted. [Kemungkinan Besar]
+
+### Guards (S7c2)
+
+Each guard checks before its write, under the lock named in its item.
+
+1. Item soft Trash. Add a second guard next to the transfer guard (`apps/api/src/modules/application/item/shared/item-trash.shared.ts:46-58`). An item on a line of an active `ITEM` opname answers 409 `ITEM_HAS_ACTIVE_OPNAME`. It runs in the same transaction as the transfer guard, after the item row lock (`apps/api/src/modules/application/item/shared/item-trash.shared.ts:66-68`). The opname start takes the same item row lock (level 3), so the two serialize.
+2. Permanent delete. The `has_stock` reason reads the opname lines of any status (`apps/api/src/modules/application/item/shared/item-trash.shared.ts:134`). An item with a line answers the existing 409 `ITEM_HAS_STOCK`.
+3. Item Clean Trash and the retention job. Both skip an item with any opname line (`apps/api/src/modules/application/item/shared/item-trash.shared.ts:208`, `apps/api/src/modules/application/item/retention/item-retention.service.ts:20-26`). They add no error.
+4. Warehouse type change. The check goes into the type branch of `assertRoleAndTypeRules` (`apps/api/src/modules/application/warehouse/warehouse.service.ts:400-414`). It refuses with 409 `WAREHOUSE_STOCK_OPNAME_ACTIVE` when an opname of either domain is active at the Warehouse, like the role branch (`assertNoActiveStockOpname`, `:107-115`). Reuse that helper (ARC decision, 2026-12-04).
+5. Warehouse Clean Trash. A Warehouse with an opname header answers 409 `WAREHOUSE_REFERENCED`. The check runs before the delete, next to the transfer check (`apps/api/src/modules/application/warehouse/warehouse.service.ts:654-708`). The foreign key stays as the backstop.
+6. Import preview, execute, and chunk. These check the freeze as "Import worker (S7c2)" states.
+7. Item writers. The ledger refuses every qty change at a frozen Warehouse. This covers the adjust, the reject, the reject reversal, and the transfer movements. The transfer guards per side are in the transfer `flow.md`.
+
+### Rollout (S7c2)
+
+1. Ship the ledger freeze, the opname post entry point, and the opname routes in one release. An `ITEM` opname without the ledger freeze lets item writers change stock during a count.
+2. The freeze reads every active opname of any domain (Entries 2). After the deploy, an active `LEGACY` opname also freezes the item ledger. Check for active legacy opnames before the deploy window.
+3. The legacy writers do not change (BR30, D19). They already refuse at an active opname (`lib/stock-ledger.ts:277`).
+4. The migration (`data.md` → S7c2) is data-preserving. Rehearse it on a clone of the staging database. Production runs `migrate deploy` only.
+5. The user decides the deploy. This note sets the constraints only.
+
+As built (plan decision u, `8c21a7197`): `postItemStockEntries` takes a transaction advisory lock per idempotency (scope, key) before the replay read. A parallel request with the same key and another payload answers 409 `IDEMPOTENCY_CONFLICT`; with the same payload it replays the winner.

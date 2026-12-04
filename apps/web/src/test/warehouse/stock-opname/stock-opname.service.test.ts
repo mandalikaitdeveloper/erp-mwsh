@@ -14,7 +14,6 @@ import * as stockOpnameService from "@/features/warehouse/stock-opname/stock-opn
 import { STOCK_OPNAME_KEY, stockOpnameQueries } from "@/features/warehouse/stock-opname/stock-opname.queries";
 import {
     StockOpnameToleranceFormSchema,
-    buildStockPeriodChoices,
     parseCountInput,
     toStockOpnameToleranceRequest,
     toUpdateStockOpnameRequest,
@@ -58,7 +57,6 @@ describe("stock-opname service transport (FQ07)", () => {
         await stockOpnameService.create({
             warehouse_slug: "gfg-sby",
             scheduled_on: "2026-11-28",
-            stock_period: "2026-11",
             pj_account_id: "acc-1",
             idempotency_key: idempotencyKey,
         });
@@ -92,13 +90,14 @@ describe("stock-opname service transport (FQ07)", () => {
                     json: {
                         warehouse_slug: "gfg-sby",
                         scheduled_on: "2026-11-28",
-                        stock_period: "2026-11",
                         pj_account_id: "acc-1",
                         idempotency_key: idempotencyKey,
                     },
+                    isCurrent: undefined,
+                    throwOnUnknownOutcome: true,
                 },
             ],
-            ["/warehouse/stock-opname/so-202611-00001", { method: "PUT", json: { scheduled_on: "2026-11-29" } }],
+            ["/warehouse/stock-opname/so-202611-00001", { method: "PUT", json: { scheduled_on: "2026-11-29" }, isCurrent: undefined, throwOnUnknownOutcome: true }],
             ["/warehouse/stock-opname/so-202611-00001"],
             ["/warehouse/stock-opname/so-202611-00001/items", { searchParams: { page: 1, take: 100, uncounted_only: true } }],
             ["/warehouse/stock-opname/so-202611-00001/start", { method: "POST", json: {} }],
@@ -193,13 +192,6 @@ describe("stock-opname FE form schema and helpers", () => {
         expect(StockOpnameToleranceFormSchema.safeParse({ opname_tolerance_pct: "" }).success).toBe(false);
     });
 
-    it("builds current and next month stock period choices including year rollover", () => {
-        const decChoices = buildStockPeriodChoices("2026-12-15");
-        expect(decChoices.map((c) => c.value)).toEqual(["2026-12", "2027-01"]);
-        expect(decChoices[0]?.kind).toBe("Bulan hitung");
-        expect(decChoices[1]?.kind).toBe("Bulan berikutnya");
-    });
-
     it("validates FG whole numbers and RM up to two decimals in count cells", () => {
         expect(parseCountInput("15", "FG")).toEqual({ ok: true, value: 15 });
         expect(parseCountInput("0", "FG")).toEqual({ ok: true, value: 0 });
@@ -214,13 +206,28 @@ describe("stock-opname FE form schema and helpers", () => {
         expect(
             toUpdateStockOpnameRequest({
                 scheduled_on: "2026-11-28",
-                stock_period: "2026-12",
                 pj_account_id: "acc-1",
             }),
         ).toEqual({
             scheduled_on: "2026-11-28",
-            stock_period: "2026-12",
             pj_account_id: "acc-1",
         });
     });
+});
+
+it("sends item and correction requests with outcome protection", async () => {
+    apiFetchMock.mockClear();
+    const key = "11111111-1111-4111-8111-111111111111";
+    const add = { item_id: "22222222-2222-4222-8222-222222222222", counted_qty: 2, idempotency_key: key };
+    const correction = { items: [{ line_id: "33333333-3333-4333-8333-333333333333", counted_qty: 3 }], reason: "Koreksi hitungan", idempotency_key: key };
+    await stockOpnameService.itemOptions("so-1", { search: "sku" });
+    await stockOpnameService.corrections("so-1", { page: 1, take: 25 });
+    await stockOpnameService.addItem("so-1", add);
+    await stockOpnameService.correctCounts("so-1", correction);
+    expect(apiFetchMock.mock.calls).toEqual([
+        ["/warehouse/stock-opname/so-1/item-options", { searchParams: { search: "sku" } }],
+        ["/warehouse/stock-opname/so-1/corrections", { searchParams: { page: 1, take: 25 } }],
+        ["/warehouse/stock-opname/so-1/items", { method: "POST", json: add, isCurrent: undefined, throwOnUnknownOutcome: true }],
+        ["/warehouse/stock-opname/so-1/corrections", { method: "POST", json: correction, isCurrent: undefined, throwOnUnknownOutcome: true }],
+    ]);
 });

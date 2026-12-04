@@ -125,6 +125,16 @@ export function permanentDeleteRefusalText(error: unknown, sku: string, noun: st
   return inRecipe === undefined ? undefined : itemInRecipeMessage(subject, sku, inRecipe.recipes, inRecipe.total);
 }
 
+/**
+ * The server reason of a refused Trash (409 ITEM_HAS_ACTIVE_OPNAME or ITEM_HAS_ACTIVE_TRANSFER). The reply names the open
+ * opname or transfer, so no retry text follows. Undefined means another error: the caller shows its own text.
+ */
+export function trashActiveWorkText(error: unknown): string | undefined {
+  const code = apiErrorCode(error);
+  if (code !== "ITEM_HAS_ACTIVE_OPNAME" && code !== "ITEM_HAS_ACTIVE_TRANSFER") return undefined;
+  return error instanceof ApiClientError ? error.message : undefined;
+}
+
 function usedInRow(entry: unknown): ComponentUsedRow | undefined {
   if (typeof entry !== "object" || entry === null || !("sku" in entry) || typeof entry.sku !== "string") return undefined;
   const recipes = "recipes" in entry ? stringList(entry.recipes) : [];

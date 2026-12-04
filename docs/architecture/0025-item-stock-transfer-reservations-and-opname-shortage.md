@@ -118,6 +118,13 @@ The review records r1–r3 and lessons L412–L415 live on the local branch `fea
 - D8 creates item documents only. No user chooses a stock domain. `stock_domain` marks old documents (README BR49). Old documents stay readable and keep their current paths (A30). No new LEGACY document is created.
 - A frozen destination Warehouse lets Send run and holds Receive (BR57). This rule applies in S7c2.
 
+### 2026-12-04 (S7c2 design)
+
+- Count correction is one bulk request per save with one shared reason (user, S7c2 design Q1): `POST /stock-opname/:slug/corrections` with `line_id` per row. It replaces the `:line_id` correction path of "Item quantity and opname contract details". Each changed line still gets its own correction row.
+- Item opname documents only (README BR49): `POST /stock-opname` has no `stock_domain` input. `PUT` on a LEGACY plan answers 409 `STOCK_OPNAME_DOMAIN_INVALID`, like S7c1 decision f for transfers.
+- "Kembalikan" stays not-PJ; only approval may be self-approved (user, S7c2 design Q5; README BR60).
+- A Warehouse type change is refused while an opname of either domain is active at the Warehouse (ARC, 2026-12-04). This extends "refuses changes while an active item opname depends on the type".
+
 ## Sources
 
 - Repository: [ADR 0023](0023-live-stock-quantity-model.md), [item stock live data](../modules/warehouse/item-stock-live/data.md), [ledger](../../apps/api/src/lib/item-stock-ledger.ts), [transfer flow](../modules/warehouse/transfer/flow.md), [stock opname flow](../modules/warehouse/stock-opname/flow.md).

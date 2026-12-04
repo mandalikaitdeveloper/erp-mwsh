@@ -1,8 +1,9 @@
-import { Prisma, type MovementEntityType, type StockDomain, type StockTransferStatus, type WarehouseStockRole, type WarehouseType } from "@prisma/client";
+import { Prisma, type MovementEntityType, type StockDomain, type StockOpnameStatus, type StockTransferStatus, type WarehouseStockRole, type WarehouseType } from "@prisma/client";
 import type {
     ResponseStockTransferDTO,
     ResponseStockTransferEventDetailDTO,
     ResponseStockTransferEventDTO,
+    ResponseStockTransferFrozenSideDTO,
     ResponseStockTransferItemDTO,
     ResponseStockTransferReceiptDTO,
     ResponseStockTransferResolutionDTO,
@@ -15,7 +16,7 @@ import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, Validati
 import { jakartaToday } from "../../../../../lib/outlet-safety-stock.js";
 import { hashRequest } from "../../../../../lib/idempotency.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
-import { lockStockWarehouse, postStockEntries, type StockPostingEntry } from "../../../../../lib/stock-ledger.js";
+import { assertWarehouseNotFrozen, lockStockWarehouse, postStockEntries, type StockPostingEntry } from "../../../../../lib/stock-ledger.js";
 import type { RequestUser } from "../../../../../types/index.js";
 
 // Shared helpers of the warehouse transfer services. Helpers take the caller's transaction client;
@@ -34,6 +35,9 @@ export const actorInvalid = (message: string) => new ConflictError(message, "STO
 export const pendingExists = () => new ConflictError("Pemeriksaan penerimaan sebelumnya masih menunggu persetujuan", "STOCK_TRANSFER_PENDING_EXISTS");
 export const staleVersion = () => new ConflictError("Versi dokumen sudah berubah, muat ulang data", "STALE_VERSION");
 export const idempotencyConflict = () => new ConflictError("Idempotency key sudah dipakai untuk payload lain", "IDEMPOTENCY_CONFLICT");
+/** BR61: 409 with one entry per short key. `shortage_qty` is the Kurang of the key (reserved minus on hand). Nothing is written. */
+export const transferHeld = (details: readonly { sku: string; shortage_qty: number }[]) =>
+    new ConflictError("Transfer ditahan: stok Good di gudang asal kurang dari reservasi. Kurangi reservasi atau batalkan transfer.", "STOCK_TRANSFER_HELD", details);
 export const reasonRequired = () => new ValidationError("Alasan wajib diisi");
 export const routeInvalid = () => new BadRequestError("Gudang tujuan tidak dipasok dari gudang asal", "STOCK_TRANSFER_ROUTE_INVALID");
 export const scopeForbidden = (side: TransferSide) =>
@@ -64,6 +68,49 @@ export function assertTransferSide(locked: Pick<LockedTransfer, "source_slug" | 
     const destinationIn = slugInScope(scope, locked.destination_slug);
     if (!sourceIn && !destinationIn) throw transferNotFound();
     if (!(side === "source" ? sourceIn : destinationIn)) throw scopeForbidden(side);
+}
+
+// ─── Freeze (BR57, transfer flow.md → S7c2 side rule) ───────────────────────────
+/** The statuses of an opname that freezes its Warehouse (BR8). */
+export const ACTIVE_OPNAME_STATUSES = ["COUNTING", "COUNTED", "WAITING_APPROVAL"] as const satisfies readonly StockOpnameStatus[];
+
+/** The statuses before Send: a reservation is still held, and a hold can apply (BR61). */
+export const UNSENT_STATUSES = ["DRAFT", "PACKING_LIST", "PREPARED", "PENDING_SEND_APPROVAL", "READY_TO_SEND"] as const satisfies readonly StockTransferStatus[];
+
+/**
+ * BR57: 409 STOCK_WAREHOUSE_FROZEN when one of the Warehouses has an active opname. It reuses the guard of the stock ledger, so
+ * the text and the code are the same. Call it after the Warehouse lock of the step, before any write.
+ */
+export const assertNotFrozen = (tx: TransferClient, warehouseIds: readonly string[]): Promise<void> => assertWarehouseNotFrozen(tx, [...warehouseIds]);
+
+export type ActiveOpname = { warehouse_id: string; warehouse_name: string; opname_slug: string; document_number: string };
+
+/** The active opname of each given Warehouse, in one query (D09). A Warehouse without one is absent. */
+export async function activeOpnamesAt(client: TransferClient | Prisma.DefaultPrismaClient, warehouseIds: readonly string[]): Promise<Map<string, ActiveOpname>> {
+    const unique = [...new Set(warehouseIds)];
+    if (unique.length === 0) return new Map();
+    const rows = await client.$queryRaw<ActiveOpname[]>`
+        SELECT so.warehouse_id, w.name AS warehouse_name, so.slug AS opname_slug, so.document_number
+        FROM stock_opnames so
+        JOIN warehouses w ON w.id = so.warehouse_id
+        WHERE so.warehouse_id IN (${Prisma.join(unique)})
+          AND so.status::text = ANY(${[...ACTIVE_OPNAME_STATUSES]}::text[])
+        ORDER BY so.document_number DESC
+    `;
+    // One active opname per Warehouse is the rule. If data ever holds two, the lowest document number wins (the last row of the DESC order).
+    return new Map(rows.map((row) => [row.warehouse_id, row]));
+}
+
+/** The frozen sides of a transfer for the detail (api.md → Read additions): SOURCE first, then DESTINATION. */
+export function frozenSidesOf(
+    transfer: { source_warehouse_id: string; destination_warehouse_id: string },
+    active: ReadonlyMap<string, ActiveOpname>,
+): ResponseStockTransferFrozenSideDTO[] {
+    const sides = [["SOURCE", transfer.source_warehouse_id], ["DESTINATION", transfer.destination_warehouse_id]] as const;
+    return sides.flatMap(([side, id]) => {
+        const opname = active.get(id);
+        return opname ? [{ side, warehouse_name: opname.warehouse_name, opname_slug: opname.opname_slug, document_number: opname.document_number }] : [];
+    });
 }
 
 // ─── Dates ───────────────────────────────────────────────────────────────────

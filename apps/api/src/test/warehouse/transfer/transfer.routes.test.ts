@@ -8,7 +8,8 @@ import { forbidActAs } from "../../../middleware/act-as.js";
 import { ResponseStockTransferListSchema, ResponseStockTransferPrintDataSchema, ResponseStockTransferSchema, ResponseStockTransferWarehouseOptionSchema } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
 import { transfers } from "../../fixtures/transfer-api.js";
-import { actorOf, cleanupTransferFixtures, itemBalance, newLegacyTransfer, seedItemStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
+import { TRF_PREFIX, actorOf, cleanupTransferFixtures, itemBalance, newLegacyTransfer, seedItemStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
+import { PERM, cleanupOpnames, cleanupRbacFixtures, createPerson, postItemOpname, type Person } from "../stock-opname/fixtures.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 
 const BASE = "/api/app/warehouse/transfer";
@@ -673,5 +674,64 @@ describe("POST /:slug/reservation-reductions (BR54, AC108, AC109, S01, S02, S05,
         const res = await call("POST", PATH(t.slug), await tokenWith([P.transferWrite]), reductionBody(t, 1, { lines: [{ line_id: other.items![0]!.id, reserved_qty: 1 }] }));
         expect(res.status).toBe(400);
         expect(await itemBalance(fx.itemRm2.id, fx.source.id)).toEqual({ qty: 10, reserved: 6 });
+    });
+});
+
+describe("AB24, AC118: a held transfer through the routes (BR61)", () => {
+    const PREFIX = "tfr";
+    const NOT_FOUND = 404;
+    let pj: Person;
+    let approver: Person;
+    beforeEach(async () => {
+        await cleanupRbacFixtures(PREFIX);
+        pj = await createPerson(PREFIX, "pj", ["warehouse:read", PERM.read, PERM.write]);
+        approver = await createPerson(PREFIX, "approver", ["warehouse:read", PERM.read, PERM.approve]);
+    });
+    afterEach(async () => { await cleanupOpnames(TRF_PREFIX); await cleanupTransferFixtures(); await cleanupRbacFixtures(PREFIX); });
+
+    /** T1 (5, PACKING_LIST) and T2 (3, DRAFT) under on hand 10; an approved opname counts 6, so Dipesan 8 holds both. */
+    async function heldPair() {
+        await seedItemStock(fx.itemRm, "RM", fx.source.id, 10);
+        const maker = actorOf("dddddddd-0000-0000-0000-0000000000c1", "held-maker@test.local");
+        const body = (qty: number) => ({ entity_type: "RM" as const, source_warehouse_slug: fx.source.slug, destination_warehouse_slug: fx.destination.slug, items: [{ item_id: fx.itemRm.id, qty }], idempotency_key: key() });
+        const t1 = await transfers.submit((await transfers.create(body(5), maker)).slug, { idempotency_key: key() }, maker);
+        const t2 = await transfers.create(body(3), maker);
+        await postItemOpname({ warehouseId: fx.source.id, counts: { [fx.itemRm.id]: 6 }, pj, approver });
+        return { t1, t2 };
+    }
+
+    test("AB24: submit and prepare of a held transfer answer 409 STOCK_TRANSFER_HELD with the short key, and change nothing", async () => {
+        const { t1, t2 } = await heldPair();
+        const submit = await callV("POST", `/${t2.slug}/submit`, await tokenWith([P.transferWrite]), { idempotency_key: key() });
+        const prepare = await callV("POST", `/${t1.slug}/prepare`, await tokenWith([P.transferPrepare]), { items: [{ line_id: t1.items![0]!.id, prepared_qty: 5 }], idempotency_key: key() });
+
+        for (const res of [submit, prepare]) {
+            expect(res.status).toBe(409);
+            const body = (await res.json()) as { success: boolean; code: string; details: unknown };
+            expect(body).toMatchObject({ success: false, code: "STOCK_TRANSFER_HELD", details: [{ sku: fx.itemRm.sku, shortage_qty: 2 }] });
+        }
+        expect(await itemBalance(fx.itemRm.id, fx.source.id)).toEqual({ qty: 6, reserved: 8 });
+        expect((await prisma.stockTransfer.findUniqueOrThrow({ where: { slug: t2.slug } })).status).toBe("DRAFT");
+        expect((await prisma.stockTransfer.findUniqueOrThrow({ where: { slug: t1.slug } })).status).toBe("PACKING_LIST");
+    });
+
+    test("AC118: the list row and the detail carry held and Kurang for a reader of T1; a reader of another Warehouse gets neither the row nor the detail", async () => {
+        const { t1 } = await heldPair();
+        const away = await prisma.warehouse.create({ data: { slug: `${TRF_PREFIX}away`, name: "TRF-T away", type: ["RAW_MATERIAL"] }, select: { slug: true } });
+        const reader = (scope: string) => encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: [P.transferRead, `warehouse:read:${scope}`], is_system: false, email: "staff@test.local" });
+
+        const own = await call("GET", `/${t1.slug}`, await reader(fx.source.slug));
+        const ownList = await call("GET", "?take=100", await reader(fx.source.slug));
+        const strangerDetail = await call("GET", `/${t1.slug}`, await reader(away.slug));
+        const strangerList = await call("GET", "?take=100", await reader(away.slug));
+
+        expect(own.status).toBe(200);
+        const detail = ResponseStockTransferSchema.parse((await json(own)).data);
+        expect(detail).toMatchObject({ held: true });
+        expect(detail.items?.[0]?.shortage_qty).toBe(2);
+        const rows = ((await json(ownList)).data as unknown as { items: Array<{ slug: string; held?: boolean }> }).items;
+        expect(rows.find((row) => row.slug === t1.slug)?.held).toBe(true);
+        expect(strangerDetail.status).toBe(NOT_FOUND);
+        expect(((await json(strangerList)).data as unknown as { items: Array<{ slug: string }> }).items.map((row) => row.slug)).not.toContain(t1.slug);
     });
 });

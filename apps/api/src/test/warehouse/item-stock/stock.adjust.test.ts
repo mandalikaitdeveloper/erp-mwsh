@@ -1,10 +1,11 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import prisma from "../../../config/prisma.js";
 import { changeItemStockReservations, lockItemStockItems, lockItemStockWarehouse } from "../../../lib/item-stock-ledger.js";
 import { adjust } from "../../../modules/application/warehouse/item-stock/stock/stock.service.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { ensureSystemWarehouse } from "../../fixtures/system-warehouse.js";
+import { cleanupOpnames, createItemOpnameRow, createPlanRow } from "../stock-opname/fixtures.js";
 import { cleanupItemStock, newItem, newWarehouse, postStock, trashItem } from "./stock.fixture.js";
 
 // Service tests of the adjust posting (docs/modules/warehouse/item-stock/api.md → Adjust body, BR2–BR5, BR9, BR27;
@@ -31,6 +32,7 @@ type AdjustInput = {
 };
 
 beforeAll(async () => {
+    await cleanupOpnames(P);
     await cleanupItemStock(P);
     await newWarehouse({ slug: FG_WH, name: "ISA Gudang FG", types: ["FINISH_GOODS"] });
     await newWarehouse({ slug: RM_WH, name: "ISA Gudang RM", types: ["RAW_MATERIAL"] });
@@ -40,6 +42,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+    await cleanupOpnames(P);
     await cleanupItemStock(P);
 });
 
@@ -420,6 +423,78 @@ describe("item stock adjust: booked stock (AC107, BR53)", () => {
 
         expect(await balanceOf(itemId, RM_WH)).toBe(15);
         expect(await reservedOf(itemId, RM_WH)).toBe(8);
+    });
+});
+
+// S7c2 (README BR8, AC9): an active opname freezes the adjust at its Warehouse. The slug `isa-gfg-sby` plays the role of gfg-sby
+// and `isa-gfg-cbb` the role of gfg-cbb. The ledger raises the 409 after its own replay check (flow.md → S7c2 Entries 1, 5).
+describe("item stock adjust: freeze of an active opname (AC9, BR8)", () => {
+    const OTHER_WH = `${P}gfg-cbb`;
+
+    beforeAll(async () => {
+        await newWarehouse({ slug: OTHER_WH, name: "ISA Gudang FG CBB", types: ["FINISH_GOODS"] });
+    });
+
+    afterEach(async () => {
+        await cleanupOpnames(P);
+    });
+
+    const openOpname = async (status: "COUNTING" | "COUNTED" | "WAITING_APPROVAL" | "POSTED" | "CANCELLED") =>
+        createItemOpnameRow({ warehouseId: await warehouseId(FG_WH), pjId: TEST_SUPERADMIN_ID, status });
+
+    test("AC9: an ITEM opname in COUNTING, COUNTED, or WAITING_APPROVAL refuses the adjust with 409 and writes nothing", async () => {
+        const itemId = await freshItem("FG");
+        await postStock(await warehouseId(FG_WH), [{ itemId, itemType: "FG", delta: 10 }]);
+        const opname = await openOpname("COUNTING");
+
+        for (const status of ["COUNTING", "COUNTED", "WAITING_APPROVAL"] as const) {
+            await prisma.stockOpname.update({ where: { id: opname.id }, data: { status } });
+            await expect(adjust("FG", input(itemId, { location_slug: FG_WH, qty: 2 }), actor)).rejects.toMatchObject({
+                statusCode: 409, code: "STOCK_WAREHOUSE_FROZEN",
+            });
+            await expect(adjust("FG", input(itemId, { location_slug: FG_WH, mode: "OUT", qty: 2 }), actor)).rejects.toMatchObject({
+                statusCode: 409, code: "STOCK_WAREHOUSE_FROZEN",
+            });
+        }
+
+        expect(await balanceOf(itemId, FG_WH)).toBe(10);
+        expect(await adjustMovements(itemId)).toHaveLength(0);
+    });
+
+    test("AC9: the same adjust at another Warehouse succeeds, and after POSTED or CANCELLED it succeeds at the first one", async () => {
+        const itemId = await freshItem("FG");
+        const opname = await openOpname("COUNTING");
+
+        await adjust("FG", input(itemId, { location_slug: OTHER_WH, qty: 3 }), actor);
+        for (const status of ["POSTED", "CANCELLED"] as const) {
+            await prisma.stockOpname.update({ where: { id: opname.id }, data: { status } });
+            await adjust("FG", input(itemId, { location_slug: FG_WH, qty: 1 }), actor);
+        }
+
+        expect(await balanceOf(itemId, OTHER_WH)).toBe(3);
+        expect(await balanceOf(itemId, FG_WH)).toBe(2);
+    });
+
+    test("a LEGACY opname freezes the item adjust too", async () => {
+        const itemId = await freshItem("FG");
+        await createPlanRow({ warehouseId: await warehouseId(FG_WH), pjId: TEST_SUPERADMIN_ID, status: "COUNTING" });
+
+        await expect(adjust("FG", input(itemId, { location_slug: FG_WH }), actor)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_WAREHOUSE_FROZEN" });
+
+        expect(await balanceOf(itemId, FG_WH)).toBeNull();
+    });
+
+    test("a stored replay still answers under a freeze (api.md → S7c2)", async () => {
+        const itemId = await freshItem("FG");
+        const body = input(itemId, { location_slug: FG_WH, qty: 4 });
+        const first = await adjust("FG", body, actor);
+        await openOpname("COUNTING");
+
+        const replay = await adjust("FG", body, actor);
+
+        expect(replay.data.replayed).toBe(true);
+        expect(replay.data.movement.id).toBe(first.data.movement.id);
+        expect(await balanceOf(itemId, FG_WH)).toBe(4);
     });
 });
 

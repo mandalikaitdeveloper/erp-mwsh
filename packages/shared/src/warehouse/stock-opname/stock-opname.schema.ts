@@ -3,7 +3,9 @@ import { zDate, zQueryBool, zQueryNumber, withListWindow, zListTake } from "../.
 import { zPaginated } from "../../lib/paginated.js";
 import { hasMaxDecimals } from "../../lib/decimal.js";
 import {
+  ITEM_TYPE,
   MovementEntityTypeEnumSchema,
+  StockDomainEnumSchema,
   StockOpnameDecisionTypeEnumSchema,
   StockOpnameStatusEnumSchema,
   WAREHOUSE_TYPE,
@@ -33,44 +35,23 @@ const stockOpnameNote = z.string().trim().min(1, "Catatan wajib diisi").max(500,
 const searchText = (max: number) =>
   z.string().trim().max(max, `Pencarian maksimal ${max} karakter`).transform((value) => value || undefined).optional();
 
-const monthIndex = (yearMonth: string): number => {
-  const [year, month] = yearMonth.split("-").map(Number);
-  return (year ?? 0) * 12 + (month ?? 0);
-};
-
-// BR3: the stock period is the month of the scheduled date or the next month.
-export function validateStockOpnamePeriod(
-  value: { scheduled_on?: string; stock_period?: string },
-  ctx: z.RefinementCtx,
-): void {
-  if (value.scheduled_on === undefined || value.stock_period === undefined) return;
-  const gap = monthIndex(value.stock_period) - monthIndex(value.scheduled_on.slice(0, 7));
-  if (gap !== 0 && gap !== 1) {
-    ctx.addIssue({ code: "custom", path: ["stock_period"], message: "Periode stok harus bulan jadwal atau bulan berikutnya" });
-  }
-}
-
 // ─── Request ────────────────────────────────────────────────────────────
-export const RequestCreateStockOpnameSchema = z
-  .strictObject({
-    warehouse_slug: StockSlugSchema,
-    scheduled_on: StockBusinessDateSchema,
-    stock_period: StockOpnamePeriodSchema,
-    pj_account_id: accountId,
-    idempotency_key: StockOpnameIdempotencyKeySchema,
-  })
-  .superRefine(validateStockOpnamePeriod);
+// S7c2 (api.md rules 1, 2): every new opname is an ITEM opname. The request has no stock_domain and no stock_period.
+export const RequestCreateStockOpnameSchema = z.strictObject({
+  warehouse_slug: StockSlugSchema,
+  scheduled_on: StockBusinessDateSchema,
+  pj_account_id: accountId,
+  idempotency_key: StockOpnameIdempotencyKeySchema,
+});
 export type RequestCreateStockOpnameDTO = z.infer<typeof RequestCreateStockOpnameSchema>;
 
-// Edit of a planned opname (BR5). A change of only one of the two fields is checked by the service against the stored value.
+// Edit of a planned ITEM opname (BR5). A LEGACY opname answers 409 STOCK_OPNAME_DOMAIN_INVALID.
 export const RequestUpdateStockOpnameSchema = z
   .strictObject({
     scheduled_on: StockBusinessDateSchema.optional(),
-    stock_period: StockOpnamePeriodSchema.optional(),
     pj_account_id: accountId.optional(),
   })
-  .refine((value) => Object.values(value).some((field) => field !== undefined), "Minimal satu field harus diubah")
-  .superRefine(validateStockOpnamePeriod);
+  .refine((value) => Object.values(value).some((field) => field !== undefined), "Minimal satu field harus diubah");
 export type RequestUpdateStockOpnameDTO = z.infer<typeof RequestUpdateStockOpnameSchema>;
 
 // "Mulai hitung" and "Selesai hitung" carry no data; the strict body refuses any field.
@@ -84,21 +65,74 @@ export type RequestFinishStockOpnameDTO = z.infer<typeof RequestFinishStockOpnam
 const countRow = <T extends "FG" | "RM">(entityType: T, counted: z.ZodType<number>) =>
   z.strictObject({ item_id: z.uuid("Item tidak valid"), entity_type: z.literal(entityType), counted_qty: counted });
 
-export const StockOpnameCountRowSchema = z.discriminatedUnion("entity_type", [
+// LEGACY branch: unchanged since before S7c2 (A30, no LEGACY contract change).
+export const StockOpnameLegacyCountRowSchema = z.discriminatedUnion("entity_type", [
   countRow("FG", FGStockNonnegativeQuantitySchema),
   countRow("RM", RMStockNonnegativeQuantitySchema),
 ]);
+export type StockOpnameLegacyCountRowDTO = z.infer<typeof StockOpnameLegacyCountRowSchema>;
+
+// ITEM branch (S7c2, ARC decision 3): the line is named by `line_id`, the StockOpnameItem identity. The quantity has at
+// most two decimals here; the service checks that an FG line gets a whole number, because the type comes from the line.
+export const StockOpnameItemCountRowSchema = z.strictObject({
+  line_id: z.uuid("Baris tidak valid"),
+  counted_qty: RMStockNonnegativeQuantitySchema,
+});
+export type StockOpnameItemCountRowDTO = z.infer<typeof StockOpnameItemCountRowSchema>;
+
+export const StockOpnameCountRowSchema = z.union([StockOpnameLegacyCountRowSchema, StockOpnameItemCountRowSchema]);
 export type StockOpnameCountRowDTO = z.infer<typeof StockOpnameCountRowSchema>;
 
 export const STOCK_OPNAME_COUNTS_MAX = 1000;
-export const RequestSaveStockOpnameCountsSchema = z.strictObject({
-  items: z
-    .array(StockOpnameCountRowSchema)
-    .min(1, "Minimal 1 item")
-    .max(STOCK_OPNAME_COUNTS_MAX, `Maksimal ${STOCK_OPNAME_COUNTS_MAX} item per simpan`)
-    .refine((rows) => new Set(rows.map((row) => row.item_id)).size === rows.length, "Item tidak boleh berulang"),
+const countRows = <R extends z.ZodType>(row: R) =>
+  z.array(row).min(1, "Minimal 1 item").max(STOCK_OPNAME_COUNTS_MAX, `Maksimal ${STOCK_OPNAME_COUNTS_MAX} item per simpan`);
+
+export const RequestSaveStockOpnameLegacyCountsSchema = z.strictObject({
+  items: countRows(StockOpnameLegacyCountRowSchema).refine(
+    (rows) => new Set(rows.map((row) => row.item_id)).size === rows.length,
+    "Item tidak boleh berulang",
+  ),
 });
+export type RequestSaveStockOpnameLegacyCountsDTO = z.infer<typeof RequestSaveStockOpnameLegacyCountsSchema>;
+
+// The reason is the shared reason of every changed line that already has an initial count. The service requires it
+// (with the key) for such a line, and answers 422 `reason` when it is missing (api.md → Error cases).
+export const RequestSaveStockOpnameItemCountsSchema = z.strictObject({
+  items: countRows(StockOpnameItemCountRowSchema).refine(
+    (rows) => new Set(rows.map((row) => row.line_id)).size === rows.length,
+    "Baris tidak boleh berulang",
+  ),
+  reason: StockReasonSchema.optional(),
+  idempotency_key: StockOpnameIdempotencyKeySchema.optional(),
+});
+export type RequestSaveStockOpnameItemCountsDTO = z.infer<typeof RequestSaveStockOpnameItemCountsSchema>;
+
+// One body, two strict branches (ARC decision 3). A LEGACY save with `reason` or `idempotency_key` fits neither branch
+// of a LEGACY opname: the service refuses it with 422 (ARC decision 5).
+export const RequestSaveStockOpnameCountsSchema = z.union([RequestSaveStockOpnameLegacyCountsSchema, RequestSaveStockOpnameItemCountsSchema]);
 export type RequestSaveStockOpnameCountsDTO = z.infer<typeof RequestSaveStockOpnameCountsSchema>;
+
+// POST /:slug/items (S7c2): adds one active item as a line with a required count. FG whole and RM two decimals are
+// checked by the service, which knows the item type (api.md → Request fields).
+export const RequestAddStockOpnameItemSchema = z.strictObject({
+  idempotency_key: StockOpnameIdempotencyKeySchema,
+  item_id: z.guid("Item tidak valid"),
+  counted_qty: RMStockNonnegativeQuantitySchema,
+});
+export type RequestAddStockOpnameItemDTO = z.infer<typeof RequestAddStockOpnameItemSchema>;
+
+// POST /:slug/corrections (S7c2, BR59): corrects the counts of several lines with one reason and one key.
+export const STOCK_OPNAME_CORRECTIONS_MAX = 500;
+export const RequestStockOpnameCorrectionsSchema = z.strictObject({
+  idempotency_key: StockOpnameIdempotencyKeySchema,
+  reason: StockReasonSchema,
+  items: z
+    .array(StockOpnameItemCountRowSchema)
+    .min(1, "Minimal 1 baris")
+    .max(STOCK_OPNAME_CORRECTIONS_MAX, `Maksimal ${STOCK_OPNAME_CORRECTIONS_MAX} baris per koreksi`)
+    .refine((rows) => new Set(rows.map((row) => row.line_id)).size === rows.length, "Baris tidak boleh berulang"),
+});
+export type RequestStockOpnameCorrectionsDTO = z.infer<typeof RequestStockOpnameCorrectionsSchema>;
 
 // Post and approve: one key per dialog open (S11).
 export const RequestPostStockOpnameSchema = z.strictObject({ idempotency_key: StockOpnameIdempotencyKeySchema });
@@ -151,18 +185,35 @@ export const QueryStockOpnamePjOptionSchema = z.object({
 });
 export type QueryStockOpnamePjOptionDTO = z.infer<typeof QueryStockOpnamePjOptionSchema>;
 
-export const STOCK_OPNAME_ITEM_SORT_KEYS = ["code", "name", "difference_pct"] as const;
+// `code` is the LEGACY order; `group` and `sku` serve ITEM lines (S7c2, api.md → Request fields).
+export const STOCK_OPNAME_ITEM_SORT_KEYS = ["code", "name", "difference_pct", "group", "sku"] as const;
 
+// `sortBy` has no schema default: the schema cannot know the domain, and the default depends on it. The service uses
+// `group` for an ITEM opname and `code` for a LEGACY opname (ARC decision 4).
 export const QueryStockOpnameItemSchema = withListWindow(z.object({
   search: searchText(100),
   uncounted_only: zQueryBool.default(false),
   outside_only: zQueryBool.default(false),
   page: zQueryNumber.pipe(z.number().int().min(1, "Halaman minimal 1")).default(1),
   take: zQueryNumber.pipe(z.number().int().min(1, "Jumlah per halaman minimal 1").max(100, "Jumlah per halaman maksimal 100")).default(100),
-  sortBy: z.enum(STOCK_OPNAME_ITEM_SORT_KEYS).default("code"),
+  sortBy: z.enum(STOCK_OPNAME_ITEM_SORT_KEYS).optional(),
   sortOrder: z.enum(["asc", "desc"]).default("asc"),
 }));
 export type QueryStockOpnameItemDTO = z.infer<typeof QueryStockOpnameItemSchema>;
+
+// GET /:slug/item-options (S7c2): active items that are not yet a line. No paging: the list is a search box.
+export const QueryStockOpnameItemOptionSchema = z.object({
+  search: searchText(100),
+  take: zQueryNumber.pipe(z.number().int().min(1, "Jumlah minimal 1").max(100, "Jumlah maksimal 100")).default(25),
+});
+export type QueryStockOpnameItemOptionDTO = z.infer<typeof QueryStockOpnameItemOptionSchema>;
+
+// GET /:slug/corrections (S7c2): the paged history, newest first.
+export const QueryStockOpnameCorrectionSchema = withListWindow(z.object({
+  page: zQueryNumber.pipe(z.number().int().min(1, "Halaman minimal 1")).default(1),
+  take: zListTake,
+}));
+export type QueryStockOpnameCorrectionDTO = z.infer<typeof QueryStockOpnameCorrectionSchema>;
 
 export const ParamStockOpnameSchema = z.object({ slug: StockSlugSchema });
 export type ParamStockOpnameDTO = z.infer<typeof ParamStockOpnameSchema>;
@@ -174,10 +225,13 @@ const accountRef = z.object({ id: z.string(), name: z.string() });
 const stockOpnameFields = {
   slug: z.string(),
   document_number: z.string(),
+  // LEGACY = made before S7c2 (the web shows "Stok lama"); ITEM = item stock. Optional in the lock (L212).
+  stock_domain: StockDomainEnumSchema.optional(),
   status: StockOpnameStatusEnumSchema,
   warehouse: z.object({ slug: z.string(), name: z.string(), type: z.array(z.enum(WAREHOUSE_TYPE)) }),
   scheduled_on: StockBusinessDateSchema,
-  stock_period: StockOpnamePeriodSchema,
+  // Null for an ITEM opname: item stock has no month key (ADR 0023).
+  stock_period: StockOpnamePeriodSchema.nullable(),
   count_month: StockOpnamePeriodSchema.nullable(),
   count_round: z.number().int().min(1),
   tolerance_pct: z.number().min(0).max(100),
@@ -234,11 +288,16 @@ export type ResponseStockOpnameDTO = z.infer<typeof ResponseStockOpnameSchema>;
 export const ResponsePostStockOpnameSchema = ResponseStockOpnameSchema.extend({ replayed: z.boolean() });
 export type ResponsePostStockOpnameDTO = z.infer<typeof ResponsePostStockOpnameSchema>;
 
-// system_qty, difference, difference_pct, and within_tolerance are null while the result is hidden (BR10).
+// system_qty, difference, difference_pct, within_tolerance, and initial_counted_qty are null while the result is hidden (BR10).
+// `id` is the line identity (StockOpnameItem). A LEGACY line has entity_type and code; an ITEM line has item_id,
+// item_type, and sku (S7c2). Both identity families are optional in the lock (L212).
 export const ResponseStockOpnameItemSchema = z.object({
   id: z.uuid(),
-  entity_type: MovementEntityTypeEnumSchema,
-  code: z.string(),
+  entity_type: MovementEntityTypeEnumSchema.optional(),
+  code: z.string().optional(),
+  item_id: z.string().optional(),
+  item_type: z.enum(ITEM_TYPE).optional(),
+  sku: z.string().optional(),
   name: z.string(),
   counted_qty: RMStockBalanceQuantitySchema.nullable(),
   counted_at: zDate.nullable(),
@@ -246,23 +305,78 @@ export const ResponseStockOpnameItemSchema = z.object({
   difference: z.number().finite().nullable(),
   difference_pct: z.number().finite().nullable(),
   within_tolerance: z.boolean().nullable(),
+  // Set once at the first finish (BR59); null until then, while hidden, and on a LEGACY line.
+  initial_counted_qty: RMStockBalanceQuantitySchema.nullable().optional(),
 });
 export type ResponseStockOpnameItemDTO = z.infer<typeof ResponseStockOpnameItemSchema>;
 
-// Counts preview: writes nothing. valid rows carry entity_type so the save body is built from them.
+// Counts preview: writes nothing. A LEGACY valid row carries entity_type so the save body is built from it. An ITEM
+// valid row carries `line_id` and `sku` (S7c2, api.md → Response fields).
+const legacyPreviewValidRow = z.object({
+  item_id: z.uuid(),
+  entity_type: MovementEntityTypeEnumSchema,
+  code: z.string(),
+  counted_qty: RMStockNonnegativeQuantitySchema,
+});
+const itemPreviewValidRow = z.object({
+  line_id: z.uuid(),
+  sku: z.string(),
+  counted_qty: RMStockNonnegativeQuantitySchema,
+});
+const legacyPreviewRejectedRow = z.object({ line: z.number().int().min(1), code: z.string(), reason: z.string() });
+const itemPreviewRejectedRow = z.object({ line: z.number().int().min(1), sku: z.string(), reason: z.string() });
+
 export const ResponseStockOpnameCountsPreviewSchema = z.object({
-  valid: z.array(
-    z.object({
-      item_id: z.uuid(),
-      entity_type: MovementEntityTypeEnumSchema,
-      code: z.string(),
-      counted_qty: RMStockNonnegativeQuantitySchema,
-    }),
-  ),
+  valid: z.array(z.union([legacyPreviewValidRow, itemPreviewValidRow])),
   valid_count: z.number().int().min(0),
-  rejected: z.array(z.object({ line: z.number().int().min(1), code: z.string(), reason: z.string() })),
+  rejected: z.array(z.union([legacyPreviewRejectedRow, itemPreviewRejectedRow])),
 });
 export type ResponseStockOpnameCountsPreviewDTO = z.infer<typeof ResponseStockOpnameCountsPreviewSchema>;
+
+// GET /:slug/item-options (S7c2): an active item that is not yet a line. `cutoff_good_qty` is the GOOD on hand now; it
+// is null while the result is hidden (L414).
+export const ResponseStockOpnameItemOptionSchema = z.object({
+  id: z.string(),
+  sku: z.string(),
+  name: z.string(),
+  item_type: z.enum(ITEM_TYPE),
+  cutoff_good_qty: RMStockBalanceQuantitySchema.nullable(),
+});
+export type ResponseStockOpnameItemOptionDTO = z.infer<typeof ResponseStockOpnameItemOptionSchema>;
+
+// POST /:slug/items (S7c2): the new line, the status after the add, and the replay flag (S11).
+export const ResponseAddStockOpnameItemSchema = z.object({
+  item: ResponseStockOpnameItemSchema,
+  status: StockOpnameStatusEnumSchema,
+  replayed: z.boolean(),
+});
+export type ResponseAddStockOpnameItemDTO = z.infer<typeof ResponseAddStockOpnameItemSchema>;
+
+// One correction row (BR59). `actor.name` comes from the stored actor snapshot, so no account lookup runs per row (D09).
+export const ResponseStockOpnameCorrectionSchema = z.object({
+  id: z.uuid(),
+  line_id: z.uuid(),
+  sku: z.string(),
+  name: z.string(),
+  before_qty: RMStockBalanceQuantitySchema,
+  corrected_qty: RMStockBalanceQuantitySchema,
+  reason: z.string(),
+  actor: accountRef,
+  created_at: zDate,
+});
+export type ResponseStockOpnameCorrectionDTO = z.infer<typeof ResponseStockOpnameCorrectionSchema>;
+
+// POST /:slug/corrections: the rows of this request, empty while the result is hidden (L414).
+export const ResponseStockOpnameCorrectionsSchema = z.object({
+  status: StockOpnameStatusEnumSchema,
+  corrections: z.array(ResponseStockOpnameCorrectionSchema),
+  replayed: z.boolean(),
+});
+export type ResponseStockOpnameCorrectionsDTO = z.infer<typeof ResponseStockOpnameCorrectionsSchema>;
+
+// GET /:slug/corrections: the paged history, newest first. An empty page while the result is hidden.
+export const ResponseStockOpnameCorrectionListSchema = zPaginated(ResponseStockOpnameCorrectionSchema, QueryStockOpnameCorrectionSchema);
+export type ResponseStockOpnameCorrectionListDTO = z.infer<typeof ResponseStockOpnameCorrectionListSchema>;
 
 export const ResponseStockOpnamePjOptionSchema = z.object({
   id: z.string(),

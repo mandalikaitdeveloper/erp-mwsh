@@ -12,7 +12,7 @@ Status of every item in this file: implemented ([plan](../../../plans/2026-11-22
 ```mermaid
 flowchart LR
   menu["Sidebar: Stock Opname"] -->|"warehouse:opname:read"| list["/warehouse/stock-opname list"]
-  list -->|"+ Buat plan"| plan{{"Plan dialog"}}
+  list -->|"Rencanakan Opname"| plan{{"Plan dialog"}}
   plan -->|"Simpan"| detail["/warehouse/stock-opname/$slug"]
   list -->|"row"| detail
   detail -->|"Mulai hitung, Posting, Approve"| confirm{{"Confirm dialog"}}
@@ -54,7 +54,7 @@ monthly. Floorplan: list report. Loading mode: paged, 25 per page (user, Q16).
 
 ```wireframe
 Sidebar @sidebar | Stock Opname @primary
-Cari nomor | Gudang | Status | Periode stok | + Buat plan @primary
+Cari nomor | Gudang | Status | Periode stok | Rencanakan Opname @primary
 Table @table
 < 1 2 3 > @muted
 ```
@@ -64,7 +64,7 @@ Table @table
 | Sidebar item "Stock Opname" | – | open → `/warehouse/stock-opname` | `warehouse:opname:read` | AC2 |
 | Table row | `document_number` (first, bold), `warehouse.name`, `status` (pill), `scheduled_on`, `stock_period`, `pj.name`, `accuracy_pct` (after "Selesai hitung", else "–"), `updated_at` | open → `/warehouse/stock-opname/$slug`; list → `GET /api/app/warehouse/stock-opname` | `warehouse:opname:read` | AB4 |
 | Cari nomor, Gudang, Status, Periode stok | Gudang lists only the actor's `STANDARD` Warehouses | filter → same endpoint | `warehouse:opname:read` | AB4 |
-| + Buat plan | – | → Plan dialog | `warehouse:opname:write` (hidden otherwise) | AC1 |
+| Rencanakan Opname (button label as built; earlier text "+ Buat plan") | – | → Plan dialog | `warehouse:opname:write` (hidden otherwise) | AC1 |
 | Pager | `page`, `take`, `total` | change page → same endpoint | `warehouse:opname:read` | – |
 
 Status pill text: "Direncanakan", "Sedang dihitung", "Selesai dihitung", "Menunggu approval",

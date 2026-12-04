@@ -400,3 +400,7 @@ it("blocks another upload while the execute request runs", () => {
   render(<ItemStockImportPage type="fg" />);
   expect((screen.getByRole("button", { name: "Unggah file lain" }) as HTMLButtonElement).disabled).toBe(true);
 });
+
+it("keeps preview open and shows the frozen warehouse message", async () => { showPreviewStep(); const message = "Gudang sedang stock opname SO-001."; execute.mockRejectedValueOnce(new ApiClientError(409, message, { code: "STOCK_WAREHOUSE_FROZEN" })); render(<ItemStockImportPage type="fg" />); fireEvent.click(screen.getByRole("button", { name: "Jalankan Import" })); expect(await screen.findByText(message)).toBeTruthy(); expect(screen.getByRole("button", { name: "Jalankan Import" })).toBeTruthy(); });
+
+it("keeps upload open and shows the frozen warehouse message on preview", async () => { const message = "Gudang sedang stock opname SO-001."; preview.mockRejectedValueOnce(new ApiClientError(409, message, { code: "STOCK_WAREHOUSE_FROZEN" })); render(<ItemStockImportPage type="fg" />); upload(); expect(await screen.findByText(message)).toBeTruthy(); expect(screen.getByLabelText("File CSV")).toBeTruthy(); });

@@ -41,6 +41,7 @@ vi.mock("@/components/providers/page-title", () => ({
 }));
 
 const hookMocks = vi.hoisted(() => ({
+    idlePlanOutcome: () => ({ status: "idle", isSaving: false, resending: false, canResend: false, attempt: null, firstSendFailure: null, postReplayRejection: null, acknowledge: vi.fn(), checkData: vi.fn(), resend: vi.fn(), submit: vi.fn() }),
     listState: {
         search: "",
         setSearch: vi.fn(),
@@ -91,12 +92,8 @@ vi.mock("@/features/warehouse/stock-opname/use.stock-opname", () => ({
     useStockOpnameTableState: () => hookMocks.listState,
     useStockOpnameQuery: () => hookMocks.queryResult,
     useStockOpnamePjOptions: () => ({ data: [], isLoading: false }),
-    useFormStockOpname: () => ({
-        create: { mutateAsync: vi.fn(), isPending: false },
-        update: { mutateAsync: vi.fn(), isPending: false },
-        idempotencyKey: "11111111-1111-4111-8111-111111111111",
-        resetIdempotencyKey: vi.fn(),
-    }),
+    useActionCreateStockOpnamePlan: () => hookMocks.idlePlanOutcome(),
+    useActionUpdateStockOpnamePlan: () => hookMocks.idlePlanOutcome(),
 }));
 
 vi.mock("@/features/warehouse/use.warehouse", () => ({
@@ -194,6 +191,25 @@ afterEach(() => {
 });
 
 describe("StockOpnameList", () => {
+    it("marks a LEGACY row with the shared pill and its month", () => {
+        const legacy = { ...ROW, stock_domain: "LEGACY" as const, stock_period: "2026-11" };
+        hookMocks.queryResult.data = [legacy];
+        hookMocks.queryResult.meta.items = [legacy];
+        renderList();
+        const badge = screen.getByText("Stok lama");
+        expect(badge.className).toContain("rounded-full");
+        expect(screen.getAllByRole("row")[1].querySelector('[data-column-id="stock_period"]')?.textContent).toBe("November 2026");
+    });
+
+    it("marks no badge on an ITEM row and shows a dash for its missing period", () => {
+        const item = { ...ROW, stock_domain: "ITEM" as const, stock_period: null };
+        hookMocks.queryResult.data = [item];
+        hookMocks.queryResult.meta.items = [item];
+        renderList();
+        expect(screen.queryByText("Stok lama")).toBeNull();
+        expect(screen.getAllByRole("row")[1].querySelector('[data-column-id="stock_period"]')?.textContent).toBe("–");
+    });
+
     it("renders document number link, status pill, and writes search filter to URL state", () => {
         renderList();
         const link = screen.getByRole("link", { name: "SO-202611-00001" });

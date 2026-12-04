@@ -30,8 +30,16 @@ export const WarehouseNextStepPeranEnumSchema = z.enum(WAREHOUSE_NEXT_STEP_PERAN
 export type WarehouseNextStepPeranEnumDTO = z.infer<typeof WarehouseNextStepPeranEnumSchema>;
 
 // Why the actor cannot take the step: the first failing check, in this order. NOT_YET is an opname
-// before its scheduled date.
-export const WAREHOUSE_NEXT_STEP_REASONS = ["NO_PERMISSION", "OUT_OF_SCOPE", "ACTOR_RULE", "NOT_YET"] as const;
+// before its scheduled date. S7c2 (transfer api.md → Contract changes) adds WAREHOUSE_FROZEN (a frozen side Warehouse,
+// BR57) and BOOKING_SHORTAGE (a held transfer, BR61) before ACTOR_RULE; the enum is shared with the opname steps.
+export const WAREHOUSE_NEXT_STEP_REASONS = [
+  "NO_PERMISSION",
+  "OUT_OF_SCOPE",
+  "WAREHOUSE_FROZEN",
+  "BOOKING_SHORTAGE",
+  "ACTOR_RULE",
+  "NOT_YET",
+] as const;
 export const WarehouseNextStepReasonEnumSchema = z.enum(WAREHOUSE_NEXT_STEP_REASONS, { error: "Alasan langkah tidak valid" });
 export type WarehouseNextStepReasonEnumDTO = z.infer<typeof WarehouseNextStepReasonEnumSchema>;
 

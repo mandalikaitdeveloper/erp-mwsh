@@ -46,5 +46,9 @@ export const ITEM_STOCK_IMPORT_FAILED_TEXT = {
     PREVIEW_EXPIRED: "Pratinjau tidak ditemukan atau sudah kedaluwarsa.",
 } as const;
 
+// S7c2 (api.md → Failed reason of a freeze): an opname froze the Warehouse after the job started. The text is fixed.
+// Kept apart from the object above, because an S7d test pins that object to its two keys.
+export const ITEM_STOCK_IMPORT_FROZEN_FAILED_TEXT = "Gudang sedang stock opname. Baris yang sudah diposting tetap tersimpan.";
+
 // The sentence that names the first offending column of the header (AC71). It is added after the header text.
 export const itemStockImportUnknownColumnText = (column: string): string => ` Kolom tidak dikenal: ${column}.`;

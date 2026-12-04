@@ -5,7 +5,7 @@ import { printTableReportInHost } from "@/lib/utils/print-host";
 import { renderItemReport } from "@/features/item/item-print";
 import type { ApiClientError } from "@/lib/api";
 import { cleanTrashResultMessage } from "@/lib/clean-trash-message";
-import { permanentDeleteRefusalText } from "../item-messages";
+import { permanentDeleteRefusalText, trashActiveWorkText } from "../item-messages";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type {
   BulkOthersItemDTO,
@@ -107,7 +107,7 @@ export function useActionRmItem() {
       setNotif({ title: "Hapus Bahan Baku", message: `Bahan baku ${sku} dipindah ke Sampah` });
       invalidate();
     },
-    onError: () => setError({ message: "Bahan baku belum dipindah ke Sampah. Coba lagi." }),
+    onError: (error) => setError({ message: trashActiveWorkText(error) ?? "Bahan baku belum dipindah ke Sampah. Coba lagi." }),
   });
 
   const restore = useMutation<ResponseItemDTO, ApiClientError, { id: string; sku: string }>({

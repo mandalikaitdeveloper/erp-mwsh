@@ -283,3 +283,98 @@ An `ITEM` document does not need the Warehouse type (BR12).
 A type change of a Warehouse therefore ignores open `ITEM` documents.
 
 Status: implemented (docs/plans/2026-12-04-item-stock-s7c1.md).
+
+## S7c2: freeze and shortage hold on item transfers (implemented)
+
+Plan: [2026-12-04-item-stock-s7c2](../../../plans/2026-12-04-item-stock-s7c2.md) (approved 2026-12-04, start bundle, mode 1; implemented on `feature/item-stock-s7c2`, tracks merged at `b11b5be3f`).
+
+Every item in this section has the status `implemented`. The rules are BR57 and BR61. The endpoints, the read fields, and the error codes are in [api.md](api.md#s7c2-freeze-and-shortage-hold-on-item-transfers-implemented). The item ledger freeze guard is in [item-stock flow](../item-stock/flow.md). The numbers in "ARC decision" refer to the ARC decisions in api.md.
+
+### Side rule (freeze)
+
+A step refuses with 409 `STOCK_WAREHOUSE_FROZEN` only when it touches a frozen side. A frozen Warehouse that is not a side of the transfer blocks nothing.
+
+| Action | Side checked | Freeze refuses | Hold refuses | Note |
+|---|---|---|---|---|
+| Create draft | source | yes | no | Reserves stock. A new draft cannot make a key short |
+| Edit draft | current source, and new source when it changes | yes, also for a line that only goes down | yes, for a raise on a short key | BR57 refuses every edit. The reduction is the exception |
+| Submit | source | yes | yes | |
+| Prepare | source | yes | yes | |
+| Request send | source | yes | yes | |
+| Approve send | source | yes | yes | |
+| Reject send | none | no | no | No stock. ARC decision 3 |
+| Send | source | yes | yes | Posts source and transit |
+| Save receipt check | destination | yes | no | The transfer is sent, so no reservation is held |
+| Approve receipt | destination | yes | no | Posts destination stock. ARC decision 4 |
+| Reject receipt | none | no | no | No stock |
+| Record return or loss | none | no | no | No posting. ARC decision 3 |
+| Confirm return | source | yes | no | Posts source |
+| Approve loss | none | no | no | Posts from transit only. Transit is never a Warehouse with an opname |
+| Reject loss, cancel waiting outcome | none | no | no | No stock |
+| Cancel transfer | none | no | no | Releases reservation. BR57 exception |
+| Reservation reduction | none | no | no | Lowers reservation only. BR57 exception |
+
+Rules for the side table:
+
+- The freeze applies to `LEGACY` documents too. BR57 names a transfer, not a domain.
+- The hold applies to `ITEM` documents only. A `LEGACY` document has no reservation.
+- The service checks before any write. The item ledger checks again at each posting that changes `qty` or raises `reserved_qty`. A release-only entry passes the ledger.
+
+### Hold derivation
+
+The hold is derived. Nothing is stored. No status, reservation, event, or column records it.
+
+1. An `ITEM` transfer is unsent when its status is `DRAFT`, `PACKING_LIST`, `PREPARED`, `PENDING_SEND_APPROVAL`, or `READY_TO_SEND`.
+2. A balance key (item, source Warehouse, `GOOD`) is short when its `reserved_qty` is above its `qty`.
+3. A line is held when its key is short and the line has a `reserved_qty` above 0.
+4. A transfer is held when one of its lines is held. Its `shortage_qty` per line is the short amount of the key.
+
+The hold starts when a posting lowers on hand below the reservation. In S7c2 this is an approved opname that counts less (BR61). No reservation changes at that moment.
+
+The hold ends when on hand covers the reservation again. A user can also end it by lowering a reservation (Kurangi reservasi) or by cancelling a transfer. A change on another transfer of the same key also ends it, because the key total changes. No job runs and no hold expires.
+
+A held transfer keeps its status. It does not move back.
+
+### Check order for progressions
+
+SUBMIT, PREPARE, REQUEST_SEND, APPROVE_SEND, and SEND run this order on an existing transfer. It extends the S7c1 order in [Lock order for ITEM steps](#lock-order-for-item-steps).
+
+1. The approval policy lock, when the step takes it (existing).
+2. The transfer row `FOR UPDATE`. The scope check, the replay check, the status, the version, and the actor rules (existing).
+3. The Warehouses `FOR SHARE`, sorted by id (existing). Then the freeze check of the side of the step, on the frozen Warehouses that this lock read.
+4. The items `FOR UPDATE`, sorted (existing, `ITEM` only).
+5. The source balance rows of the transfer's `GOOD` keys `FOR UPDATE`, in key order (existing ledger order). Then the hold check: one short key refuses the step with 409 `STOCK_TRANSFER_HELD`.
+6. The write.
+
+A step that posts no stock (submit, prepare, request send, approve send) takes the balance locks in step 5 too. The item ledger takes the same locks on each posting. A posting in flight is therefore seen by the check, or it waits for the check.
+
+### Effect on my_tasks and task counts
+
+`status_group=my_tasks` keeps a transfer when one of its open steps passes the test. A step fails the test in these cases:
+
+- A source step (SUBMIT, PREPARE, REQUEST_SEND, APPROVE_SEND, SEND, CONFIRM_RETURN) and the source is frozen.
+- A destination step (RECEIVE, APPROVE_RECEIPT) and the destination is frozen. APPROVE_LOSS is not excluded by a freeze, because it has no Warehouse check.
+- A held transfer and the step is SUBMIT, PREPARE, REQUEST_SEND, APPROVE_SEND, or SEND.
+
+The count `group_counts.my_tasks` uses the same test. The transfer stays in its status group. Only the task view changes.
+
+The hold and freeze tests run in the database `where` of the filter. They do not loop per row. They use a subquery, so no id list with a cap can hide a held transfer (ARC decision 6).
+
+### Next steps: blocked steps
+
+The detail returns every open step (existing). A step that a frozen side or a hold blocks returns `can_act: false`. Its `reason` is `WAREHOUSE_FROZEN` for a frozen side, or `BOOKING_SHORTAGE` for a hold.
+
+- The first failing check gives the reason. The order is in api.md → Contract changes.
+- A held transfer shows its blocked progression step with `BOOKING_SHORTAGE`. The step is the one of its current status.
+- The list row holds only the steps with `can_act` true. A blocked step is absent from the list row.
+- The status does not change. The step returns when the block ends.
+
+### Edit of a held draft
+
+The edit rule compares each changed line with its current reservation.
+
+1. A frozen source refuses every edit with 409 `STOCK_WAREHOUSE_FROZEN` (BR57).
+2. On a short key, a line that keeps or lowers its reservation is allowed. A lower reservation can end the hold.
+3. On a short key, a line that raises its reservation is refused with 409 `STOCK_TRANSFER_HELD`. The existing available check does not catch every raise. It leaves out the transfer's own reservation. Example: on hand 6, reserved 8, of which this draft holds 3. Raising this draft to 4 passes the available check (6 − 5 = 1), but it raises the shortage.
+4. On a key that is not short, the existing available check applies (400 `STOCK_INSUFFICIENT`).
+5. An unchanged line keeps its reduced reservation. The S7c1 code does not do it yet; S7c2 fixes it (ARC decision 1).

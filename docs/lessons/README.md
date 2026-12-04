@@ -462,6 +462,8 @@ Historical menu search review replies and ledger rows retain their original iden
 | L432 | 2026-12-04 | backend | Scope an export or list assertion in a test to the rows that test created. | export, round-trip, serial, test, isolation, CSV, leftover, rows, order, linux | active |
 | L433 | 2026-12-04 | process | Before you edit from a subagent audit, check each claim against the code at HEAD. | audit, subagent, claim, explore, stale, skills | active |
 | L434 | 2026-12-04 | tooling | Resolve the PR base with `bun scripts/base-branch.ts --fetch --require`, never a short ref name. | base-branch, refspec, merge-base, origin/staging, fetch, --require, stale | active |
+| L435 | 2026-12-04 | shell | Chain git commit to an edit script with &&; never trust set -e to stop a failed heredoc. | set -e, heredoc, python, assert, commit, partial, zsh, amend | active |
+| L436 | 2026-12-04 | process | Scope a fix's test run to every folder holding a changed test or a caller of a changed hook. | test:ui, scope, folder, fix, hook, caller, my-tasks, baseline | active |
 
 Lesson ids on staging differ from main for these lessons:
 

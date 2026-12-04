@@ -26,8 +26,8 @@ import { ValidationError } from "../../../../lib/errors.js";
 import { ResponseStockTransferSchema } from "./transfer.schema.js";
 import { NEXT_STEP_INCLUDE, myTasksWhere, transferNextSteps } from "./internal/transfer-next-steps.shared.js";
 import {
-    assertItemSubmittable, assertItemWarehouseUsable, assertPreparedWithinReserved, domainInvalid, itemLineRows, itemOptionRows,
-    lockAndCheckItemWarehouses, postItemMoves, postItemSend, releaseItemReservations, replaceItemLines, reservationEntries, resolveItemLines,
+    assertItemSubmittable, assertItemWarehouseUsable, assertNoRaiseOnShortKey, assertNotHeld, assertPreparedWithinReserved, domainInvalid,
+    heldTransferIds, itemLineRows, itemOptionRows, keepReducedReservations, lineShortages, lockAndCheckItemWarehouses, postItemMoves, postItemSend, releaseItemReservations, replaceItemLines, reservationEntries, resolveItemLines,
 } from "./internal/transfer-item.shared.js";
 import {
     DETAIL_INCLUDE, STATUS_GROUPS, assertVersion, assertWarehousesUsable, detailActorIds, dec, groupOfStatus,
@@ -38,7 +38,7 @@ import {
     insertResolution, isClosed, lineOf, loadLines, markSent, postMoves, preparedTotal, preparerIds, readPolicySwitches,
     receiptCheckerIds, savePrepared, actorInvalid, systemWarehouseId, takeSharedPolicyLock, freeQty,
     type StockMove, type ItemSums, type LineRow, type LockedTransfer, type ResolvedActor, type TransferActor, type TransferClient,
-    type TransferIdempotency,
+    type TransferIdempotency, UNSENT_STATUSES, activeOpnamesAt, assertNotFrozen, frozenSidesOf,
 } from "./internal/transfer.shared.js";
 
 // Warehouse transfer (docs/modules/warehouse/transfer/). Every write is one transaction: locks, guard,
@@ -58,8 +58,21 @@ async function loadDetail(client: TransferClient | typeof prisma, where: Prisma.
 export const detail = async (slug: string, actor: TransferActor): Promise<ResponseStockTransferDTO> => {
     const row = await prisma.stockTransfer.findFirst({ where: { AND: [{ slug }, transferScopeWhere(scopeOfActor(actor))] }, include: DETAIL_INCLUDE });
     if (!row) throw transferNotFound();
-    // Every open step of the document (C5), from the rows that the detail already loaded.
-    return { ...mapDetail(row, await loadActorNames(prisma, detailActorIds(row))), next_steps: transferNextSteps(row, actor) };
+    const [names, shortages, active] = await Promise.all([
+        loadActorNames(prisma, detailActorIds(row)),
+        row.stock_domain === "ITEM" ? lineShortages(prisma, row, row.items) : Promise.resolve(new Map<string, number>()),
+        activeOpnamesAt(prisma, [row.source_warehouse_id, row.destination_warehouse_id]),
+    ]);
+    const held = row.stock_domain === "ITEM" && (UNSENT_STATUSES as readonly StockTransferStatus[]).includes(row.status) && shortages.size > 0;
+    const base = mapDetail(row, names);
+    // Every open step of the document (C5), from the rows that the detail already loaded. A blocked step stays, with its reason.
+    return {
+        ...base,
+        held,
+        frozen_sides: frozenSidesOf(row, active),
+        items: base.items?.map((line) => ({ ...line, shortage_qty: shortages.get(line.id) ?? 0 })),
+        next_steps: transferNextSteps({ ...row, held, source_frozen: active.has(row.source_warehouse_id), destination_frozen: active.has(row.destination_warehouse_id) }, actor),
+    };
 };
 
 // The scope condition is its own `AND` member, so no filter of the query can widen it (BR31, AB13).
@@ -109,13 +122,17 @@ export const list = async (query: QueryStockTransferDTO, actor: TransferActor): 
         myTasks.then((filter) => prisma.stockTransfer.count({ where: { AND: [base, filter] } })),
     ]);
     const ids = rows.map((row) => row.id);
-    const [sums, names] = await Promise.all([
+    const [sums, names, heldIds, active] = await Promise.all([
         ids.length === 0 ? Promise.resolve([]) : prisma.stockTransferItem.groupBy({
             by: ["transfer_id"], where: { transfer_id: { in: ids } }, _count: { _all: true },
             _sum: { requested_qty: true, prepared_qty: true, sent_qty: true, received_qty: true, returned_qty: true, lost_qty: true },
         }),
         loadActorNames(prisma, rows.flatMap((row) => [row.sent_by_id, row.cancelled_by_id])),
+        // S7c2: the hold and the freeze of the whole page, one query each (D09, N5).
+        heldTransferIds(prisma, ids),
+        activeOpnamesAt(prisma, rows.flatMap((row) => [row.source_warehouse_id, row.destination_warehouse_id])),
     ]);
+    const held = new Set(heldIds);
     const byTransfer = new Map<string, ItemSums>(sums.map((sum) => {
         const s = sum._sum;
         const zero = dec(0);
@@ -134,7 +151,9 @@ export const list = async (query: QueryStockTransferDTO, actor: TransferActor): 
         // C4: a row carries only the steps the actor can take now.
         items: rows.map((row) => ({
             ...mapHeader(row, byTransfer.get(row.id) ?? empty, names),
-            next_steps: transferNextSteps(row, actor).filter((step) => step.can_act),
+            held: held.has(row.id),
+            next_steps: transferNextSteps({ ...row, held: held.has(row.id), source_frozen: active.has(row.source_warehouse_id), destination_frozen: active.has(row.destination_warehouse_id) }, actor)
+                .filter((step) => step.can_act),
         })),
         total, page: query.page, take, query, group_counts,
     };
@@ -228,6 +247,8 @@ export const create = async (input: RequestStockTransferDTO, actor: TransferActo
         if (replay) return replayOf(tx, replay);
 
         const warehouses = await lockAndCheckItemWarehouses(tx, { source_slug: source_warehouse_slug, destination_slug: destination_warehouse_slug });
+        // BR57: a create reserves stock at the source, so a frozen source refuses it before any write.
+        await assertNotFrozen(tx, [warehouses.source_id]);
         const lines = await resolveItemLines(tx, entity_type, items);
         const entries = reservationEntries({ entity_type, warehouse_id: warehouses.source_id, lines });
         if (entries.length > 0) await changeItemStockReservations(tx, entries);
@@ -306,9 +327,14 @@ export const edit = async (slug: string, input: RequestStockTransferDTO, actor: 
         if (!slugInScope(scopeOfActor(actor), source_warehouse_slug)) throw transferInvalid("Gudang tidak ditemukan");
         const current = await tx.stockTransfer.findUniqueOrThrow({ where: { id: locked.id }, select: { notes: true } });
         const warehouses = await lockAndCheckItemWarehouses(tx, { source_slug: source_warehouse_slug, destination_slug: destination_warehouse_slug }, [locked.source_warehouse_id]);
-        const previous = (await loadLines(tx, locked.id)).flatMap((line) => (line.item_id === null ? [] : [{ item_id: line.item_id, reserved_qty: line.reserved_qty }]));
-        const lines = await resolveItemLines(tx, entity_type, items, previous.map((line) => line.item_id));
+        // BR57: every edit refuses at a frozen current or new source, also an edit that only lowers a line.
+        await assertNotFrozen(tx, [locked.source_warehouse_id, warehouses.source_id]);
+        const previous = (await loadLines(tx, locked.id)).flatMap((line) => (line.item_id === null ? [] : [{ item_id: line.item_id, requested_qty: line.requested_qty, reserved_qty: line.reserved_qty }]));
+        // N6: an unchanged line keeps its reduced reservation; a changed line targets its new request.
+        const lines = keepReducedReservations(await resolveItemLines(tx, entity_type, items, previous.map((line) => line.item_id)), previous);
         const entries = reservationEntries({ entity_type, warehouse_id: warehouses.source_id, lines }, { entity_type: locked.entity_type, warehouse_id: locked.source_warehouse_id, lines: previous });
+        // BR61, ARC decision 7: a raise on a short key answers 409 STOCK_TRANSFER_HELD before the ledger runs.
+        await assertNoRaiseOnShortKey(tx, entries);
         if (entries.length > 0) await changeItemStockReservations(tx, entries);
         await replaceItemLines(tx, locked.id, entity_type, lines);
         await transition(tx, locked, ["DRAFT"], "DRAFT", {
@@ -329,6 +355,8 @@ export const submit = async (slug: string, input: RequestStockTransferActionDTO,
         if (locked.stock_domain === "ITEM") {
             // BR54, AC109: Dipesan 0 on every line refuses the submit. The Warehouse checks follow in the same helper.
             await assertItemSubmittable(tx, locked);
+            await assertNotFrozen(tx, [locked.source_warehouse_id]);
+            await assertNotHeld(tx, locked);
         } else {
             // BR2, BR3, BR34: the Warehouses are locked FOR SHARE (level 3), then the pair is checked again on its committed state.
             const warehouses = await lockWarehouses(tx, [locked.source_warehouse_id, locked.destination_warehouse_id]);
@@ -337,13 +365,14 @@ export const submit = async (slug: string, input: RequestStockTransferActionDTO,
             if (!source || !destination) throw transferInvalid("Gudang tidak ditemukan");
             assertWarehousesUsable(locked.entity_type, source, destination);
             await assertSupplyRoute(tx, source.id, destination.id);
+            await assertNotFrozen(tx, [source.id]);
         }
         await transition(tx, locked, ["DRAFT"], "PACKING_LIST");
         await writeEvent(tx, { transfer_id: locked.id, action: "SUBMIT", status_before: "DRAFT", status_after: "PACKING_LIST", actor: who, idempotency });
     });
 };
 
-const BEFORE_SEND = ["DRAFT", "PACKING_LIST", "PREPARED", "PENDING_SEND_APPROVAL", "READY_TO_SEND"] as const satisfies readonly StockTransferStatus[];
+const BEFORE_SEND = UNSENT_STATUSES;
 
 /**
  * Cancels before send with a reason (BR5, AC6). No stock moves. An ITEM document also releases its whole reservation
@@ -443,6 +472,17 @@ export const reduceReservation = async (slug: string, input: RequestStockTransfe
 
 
 // ─── Prepare, request-send, and the send approval (BR6–BR10) ─────────────────
+/**
+ * BR57 and BR61 for a step that books or sends the source and posts nothing itself (prepare, request send, approve send). Order of
+ * transfer flow.md → Check order: the source Warehouse FOR SHARE, the freeze check, then (ITEM) the items, the balance rows, and the
+ * hold check. The caller has done the status, version, and actor checks. A LEGACY document has no reservation, so no hold.
+ */
+async function assertSourceOpen(tx: TransferClient, locked: LockedTransfer): Promise<void> {
+    await lockWarehouses(tx, [locked.source_warehouse_id]);
+    await assertNotFrozen(tx, [locked.source_warehouse_id]);
+    if (locked.stock_domain === "ITEM") await assertNotHeld(tx, locked);
+}
+
 const PREPARABLE = ["PACKING_LIST", "PREPARED"] as const satisfies readonly StockTransferStatus[];
 
 /** BR9: 0 to the packing list quantity per line; a line that is not named keeps its quantity. */
@@ -468,6 +508,7 @@ export const prepare = async (slug: string, input: RequestStockTransferPrepareDT
     return withTransfer(slug, actor, idempotency, "source", async (tx, locked, who) => {
         assertStatus(locked, PREPARABLE, "Qty hanya dapat disiapkan pada packing list");
         assertVersion(locked, input.expected_version);
+        await assertSourceOpen(tx, locked);
         await applyPrepared(tx, locked, items);
         await transition(tx, locked, PREPARABLE, "PREPARED");
         await writeEvent(tx, { transfer_id: locked.id, action: "PREPARE", status_before: locked.status, status_after: "PREPARED", actor: who, idempotency });
@@ -485,6 +526,7 @@ export const requestSend = async (slug: string, input: RequestStockTransferPrepa
     return withTransfer(slug, actor, idempotency, "source", async (tx, locked, who) => {
         assertStatus(locked, PREPARABLE, "Pengajuan kirim hanya dari packing list yang sudah disiapkan");
         assertVersion(locked, input.expected_version);
+        await assertSourceOpen(tx, locked);
         if (input.items) await applyPrepared(tx, locked, input.items);
         if ((await preparedTotal(tx, locked.id)).lessThanOrEqualTo(0)) throw quantityInvalid("Belum ada qty yang disiapkan untuk dikirim");
         const policy = await readPolicySwitches(tx);
@@ -508,6 +550,8 @@ async function decideSend(slug: string, input: RequestStockTransferActionDTO, ac
         assertStatus(locked, ["PENDING_SEND_APPROVAL"], "Persiapan tidak sedang menunggu persetujuan kirim");
         assertVersion(locked, input.expected_version);
         await assertNotPreparer(tx, locked.id, actor);
+        // BR57, BR61: the approval refuses at a frozen source or a hold. The reject posts nothing and passes (ARC decision 3).
+        if (decision === "APPROVE") await assertSourceOpen(tx, locked);
         const next = decision === "APPROVE" ? "READY_TO_SEND" : "PREPARED";
         await transition(tx, locked, ["PENDING_SEND_APPROVAL"], next);
         await writeEvent(tx, { transfer_id: locked.id, action, status_before: "PENDING_SEND_APPROVAL", status_after: next, reason: decision === "REJECT" ? reason : null, actor: who, idempotency });
@@ -581,9 +625,12 @@ export const send = async (slug: string, input: RequestStockTransferActionDTO, a
         assertVersion(locked, input.expected_version);
         const { route, warehouses } = await lockRoute(tx, locked);
         assertRouteUsable(locked, route, warehouses, ["source", "destination"]);
+        // BR57, BR61: the source is not frozen and not held. A frozen destination does not stop the Send (ARC decision 3, AC113).
+        await assertNotFrozen(tx, [route.source_id]);
+        if (locked.stock_domain === "ITEM") await assertNotHeld(tx, locked, { alsoWarehouseIds: [route.transit_id] });
         // An ITEM document posts the prepared quantity and releases the rest of its reservation in one step (BR52, AC105).
         const group = locked.stock_domain === "ITEM"
-            ? await postItemSend(tx, { id: locked.id, source_id: route.source_id, transit_id: route.transit_id }, { actor: actor.email, reason: `Transfer ${route.document_number}: kirim` })
+            ? await postItemSend(tx, { id: locked.id, source_id: route.source_id, transit_id: route.transit_id }, { actor: actor.email, reason: `Transfer ${route.document_number}: kirim` }, { locked: true })
             : await sendLegacy(tx, locked, route, actor);
         await markSent(tx, locked.id);
         await transition(tx, locked, ["READY_TO_SEND"], "IN_TRANSIT", { send_posting_group_id: group, sent_by_id: actor.id, sent_by: actor.email, sent_at: new Date() });
@@ -598,6 +645,9 @@ export const saveReceipt = async (slug: string, input: RequestStockTransferRecei
     return withTransfer(slug, actor, idempotency, "destination", async (tx, locked, who) => {
         assertStatus(locked, ["IN_TRANSIT"], "Penerimaan hanya untuk transfer yang sedang dalam perjalanan");
         assertVersion(locked, input.expected_version);
+        // BR57: the receipt check refuses at a frozen destination, also when it only waits for the approval. One lock for both branches.
+        const { route, warehouses } = await lockRoute(tx, locked);
+        await assertNotFrozen(tx, [route.destination_id]);
         if (await tx.stockTransferReceipt.findFirst({ where: { transfer_id: locked.id, status: "PENDING_APPROVAL" }, select: { id: true } })) throw pendingExists();
         assertLineInputs(locked.entity_type, input.items.map((item) => ({ line_id: item.line_id, qty: item.qty })));
         const lines = await loadLines(tx, locked.id);
@@ -615,7 +665,6 @@ export const saveReceipt = async (slug: string, input: RequestStockTransferRecei
             await insertReceipt(tx, { transfer_id: locked.id, sequence, approval_required: true, actor: who, posting_group_id: null, lines: lineQty });
             await bumpCounters(tx, lineQty.map((row) => ({ line_id: row.line_id, pending: row.qty })));
         } else {
-            const { route, warehouses } = await lockRoute(tx, locked);
             assertRouteUsable(locked, route, warehouses, ["destination"]);
             const group = await postStep(tx, locked, route, received.map(({ line, qty }) => ({ line, qty, from: route.transit_id, to: route.destination_id })), actor, "terima");
             await insertReceipt(tx, { transfer_id: locked.id, sequence, approval_required: false, actor: who, posting_group_id: group, lines: lineQty });
@@ -650,6 +699,8 @@ async function decideReceiptStep(slug: string, receiptId: string, input: Request
         if (decision === "APPROVE") {
             const { route, warehouses } = await lockRoute(tx, locked);
             assertRouteUsable(locked, route, warehouses, ["destination"]);
+            // BR57, ARC decision 4: the approval posts destination stock, so a frozen destination refuses it. The reject passes.
+            await assertNotFrozen(tx, [route.destination_id]);
             const group = await postStep(tx, locked, route, quantities.map(({ line, qty }) => ({ line, qty, from: route.transit_id, to: route.destination_id })), actor, "terima");
             await decideReceipt(tx, receipt.id, { ...decided, status: "ACCEPTED", posting_group_id: group });
             await bumpCounters(tx, quantities.map(({ line, qty }) => ({ line_id: line.id, pending: qty.negated(), received: qty })));
@@ -714,7 +765,11 @@ async function decideResolutionStep(slug: string, resolutionId: string, input: R
         const decided = { decided_by_id: actor.id, decided_by: actor.email, decided_at: new Date() };
         if (step === "RETURN_CONFIRM" || step === "LOSS_APPROVE") {
             const { route, warehouses } = await lockRoute(tx, locked);
-            if (step === "RETURN_CONFIRM") assertRouteUsable(locked, route, warehouses, ["source"]);
+            if (step === "RETURN_CONFIRM") {
+                assertRouteUsable(locked, route, warehouses, ["source"]);
+                // BR57: the return posts source stock. The loss approval posts from transit only and has no Warehouse check.
+                await assertNotFrozen(tx, [route.source_id]);
+            }
             const move = { line, qty: resolution.qty, from: route.transit_id, to: step === "RETURN_CONFIRM" ? route.source_id : null };
             const label = step === "RETURN_CONFIRM" ? "retur" : `selisih hilang (${resolution.reason})`;
             const group = await postStep(tx, locked, route, [move], actor, label);

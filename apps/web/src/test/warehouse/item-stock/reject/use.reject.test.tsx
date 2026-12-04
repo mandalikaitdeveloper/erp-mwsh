@@ -119,6 +119,23 @@ it("reuses the key after a confirmed failure with unchanged payload", async () =
  await act(async () => { await result.current.submit(payload); });
  expect(vi.mocked(service.reverse).mock.calls[0][1].idempotency_key).toBe(vi.mocked(service.reverse).mock.calls[1][1].idempotency_key);
 });
+it.each(["create", "reverse"] as const)("a 409 STOCK_WAREHOUSE_FROZEN on %s ends in a first send failure and offers no resend (BR57)", async (action) => {
+ const { wrapper } = setup();
+ const message = "Gudang sedang stock opname SO-001.";
+ const frozen = new ApiClientError(409, message, { code: "STOCK_WAREHOUSE_FROZEN", message });
+ const method = action === "create" ? vi.mocked(service.create) : vi.mocked(service.reverse);
+ method.mockRejectedValueOnce(frozen);
+ const { result } = renderHook(() => ({ create: useActionRejectFG(), reverse: useActionReverseReject("doc") }), { wrapper });
+ await act(async () => { await expect(action === "create" ? result.current.create.submit({ item_id: "item-1", location_slug: "loc", occurred_on: "2026-12-01", qty: 1, reason: "Cacat" }) : result.current.reverse.submit({ expected_version: 1, reason: "Salah" })).rejects.toBe(frozen); });
+ const failed = result.current[action];
+ expect(failed.status).toBe("failure");
+ expect(failed.firstSendFailure?.error).toBe(frozen);
+ expect(failed.canResend).toBe(false);
+ let resent: unknown;
+ await act(async () => { resent = await failed.resend(); });
+ expect(resent).toEqual({ sent: false, reason: "blocked" });
+ expect(method).toHaveBeenCalledTimes(1);
+});
 it.each([["reverse", "STALE_VERSION"], ["upload", "DOCUMENT_LIMIT_REACHED"], ["upload", "DOCUMENT_FILE_INVALID"]] as const)("shows %s post-replay rejection", async (action, code) => {
  const { wrapper } = setup();
  const method = action === "reverse" ? vi.mocked(service.reverse) : vi.mocked(service.upload);
