@@ -36,7 +36,7 @@ Modules: `-`
 
 ## Decisions
 
-Proposed; the Plan stop approves or revises them.
+Approved by the user at the Plan stop, 2026-12-04.
 
 - F2 `maxPages`: optional. Set it when the list keeps many pages in memory (stock opname: 10).
   The PO lists set none. Skills describe both and stop saying "required" or "set none". [Guessing]
@@ -49,13 +49,13 @@ Proposed; the Plan stop approves or revises them.
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-04 (Plan stop, flow §5); the four Decisions approved as proposed
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline. When the Main executor is not this session, hand the plan mini to that
   executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
-- Main executor: PENDING
-- Code reviewer: PENDING (another model family; DESIGN stage, flow §2.0)
-- Review cap: PENDING
+- Main executor: claude:opus-5.5 (this session)
+- Code reviewer: codex:gpt-6.2-sol high, DESIGN stage, slices in parallel (user, 2026-12-04)
+- Review cap: none, loop until APPROVED (user, 2026-12-04)
 - Finish: stop before push
 - Team mode: team, from `docs/team.md`
 - Positions: SA=n/a; ARC=Mikael; BE=n/a; FE=n/a; QA=n/a
