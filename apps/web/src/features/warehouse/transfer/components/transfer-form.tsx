@@ -90,7 +90,7 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
   };
   const transferMatchesSelection = Boolean(transfer && entity === transfer.entity_type && source === transfer.source_warehouse.slug);
   const destinationLoading = Boolean(source) && destinationWarehouses.isPending;
-  const destinationOptions = (destinationWarehouses.data ?? []).filter((w) => w.type.includes(entity === "FG" ? "FINISH_GOODS" : "RAW_MATERIAL"));
+  const destinationOptions = (destinationWarehouses.data ?? []).filter((w) => w.slug !== source);
   const savedDestinationOption = transferMatchesSelection && transfer && !destinationOptions.some((option) => option.slug === transfer.destination_warehouse.slug)
     ? { value: transfer.destination_warehouse.slug, label: transfer.destination_warehouse.name }
     : undefined;
