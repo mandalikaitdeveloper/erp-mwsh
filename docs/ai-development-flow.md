@@ -138,7 +138,7 @@ Two long-lived branches exist. They change only through a pull request.
    For a diff base, use the strict form: `base=$(bun scripts/base-branch.ts --fetch --require) &&
    git merge-base "$base" HEAD`. `--fetch` fetches `main` and the PR base with an explicit refspec.
    `--require` prints the full ref (`refs/remotes/origin/<base>`). A failed fetch or a missing ref
-   exits 1. `verify-greps.ts` exits 2 and `backend-verify.ts` exits 1 on a missing base.
+   exits 1. `verify-greps.ts` exits 2 and `backend-verify.ts` exits 1 on a missing base (L434).
 6. Team policy (`docs/team.md`) comes from the PR base of the job branch: `origin/staging`, or
    `origin/main` for `hotfix/*`. The released state comes from `origin/main`. A change to
    `docs/team.md` takes effect when its PR merges into the base.

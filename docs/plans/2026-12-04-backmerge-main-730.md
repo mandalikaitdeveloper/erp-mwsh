@@ -76,7 +76,8 @@ Verify: the last `verify | T2` ledger row holds the commands and the results.
 
 QA report: n/a — docs-only back-merge; the DESIGN review record replaces it.
 
-Lessons: none new. r1 fixed 12 accepted findings: staging rules that the merge did not port, and document structure.
+Lessons: L434 (below). r1 fixed 12 accepted findings: staging rules that the merge did not port, and document structure.
 The r3 fix removed a `text[]` sentence that the r2 fix added past the lesson text.
 L421 already sets `bun run check:workflow` before the push when AGENTS.md changed on both branches; it caught the budget overflow.
 main L390 is staging L433.
+L434: rounds 7 and 8 found that the base scripts used a short ref after a plain fetch (guard: `base-branch.ts --fetch --require` and its tests).
