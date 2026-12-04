@@ -13,7 +13,7 @@ The prompt also asks for all findings in one reply (`.agents/prompt-review.md`, 
 | Stage | Reviewer | Target | Saved as |
 |---|---|---|---|
 | DESIGN | doc reviewer | `docs/modules/<module>/` at the commit; for a workflow-docs job (flow §2.0) the saved `git diff <base>..<head>`, scripts included | `docs/reviews/<date>-<topic>-design-r<n>.md` |
-| PLAN | doc reviewer | the plan + module docs at the commit | `docs/reviews/<date>-<topic>-plan-r<n>.md` |
+| PLAN | doc reviewer | the plan + module docs at the commit. Standard: one combined DESIGN+PLAN round set on the module docs delta and the plan (flow §7) | `docs/reviews/<date>-<topic>-plan-r<n>.md` |
 | CODE track (Full only) | code reviewer | `git diff <fork-sha>..<track-head>`, saved to `/tmp/<topic>/review-<sha>.diff` (fork SHA: orchestrator O5) | `docs/reviews/<date>-<topic>-code-<track>-r<n>.md` |
 | CODE branch (Standard: the only CODE review, cap 2) | code reviewer | `git diff <base>..HEAD`, saved to `/tmp/<topic>/review-<sha>.diff` | `docs/reviews/<date>-<topic>-code-branch-r<n>.md` |
 

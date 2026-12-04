@@ -26,9 +26,8 @@ Do not use it for:
 - a CSV download → `export-csv`;
 - a generic queue question → `backend-jobs`.
 
-**Tier.** A new mirror is **Standard** at least: it adds a queue, a Prisma model, env keys, and
-endpoints. A new permission key stays Standard (flow §2). Full when two modules are involved or
-the change has a backend and a frontend track. A column change that edits the `@erp/shared`
+**Tier:** `../import-pipeline/references/cross-track-common.md` → Tier. A new mirror adds a queue,
+a Prisma model, env keys, and endpoints. A column change that edits the `@erp/shared`
 header contract is **Full** when the web app uses that contract (flow §2: a shared contract
 used by both apps); the import headers change with it. It is Standard only when one track
 changes and no shared contract changes.
@@ -104,7 +103,7 @@ A 409 on start means a job already runs: start polling, show no error.
 
 ## 5. Tests
 
-Test-first per `docs/conventions/testing-policy.md`.
+Common rules: `../import-pipeline/references/cross-track-common.md` → Tests and QA.
 - **Backend:** `spyOn(GoogleSheetsClient.prototype, …)`; never call Google. Cover append vs
   update in place, delete of a soft-deleted record, header mismatch throws, resync-all chunk
   ranges + progress + `clearRange` + failure resolve, the final-attempt failure row, the CRUD
@@ -112,27 +111,21 @@ Test-first per `docs/conventions/testing-policy.md`.
   unless a test turns it on.
 - **Frontend logic:** service calls (exact paths and methods), hook state: 503 → disabled,
   409 → polling, 404 → no toast, other errors → toast, polling stops at a terminal state.
-- **Component:** only for behavior risk: drawer button states and the link button without a URL
-  (FQ02).
-- **QA black box:** the drawer is a user-facing state. Add its cases to the QA report
-  (`docs/qa/`) when `docs/qa/README.md` requires a QA report. On Fast or Bug without a report, record the checks in the plan mini `## Record`.
+- **Component:** drawer button states and the link button without a URL (FQ02).
 
 ## 6. Plan task rows
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
 |---|---|---|---|---|---|---|---|---|
-| T1 | contract | ARC | migration | `apps/api/prisma/schema.prisma` (`<X>SheetSyncFailure`), migration | `sheet-sync`, `backend-database` | D01, D02 | `bunx prisma migrate dev` on the track DB; `bunx prisma generate` | – |
-| T2 | contract | ARC | shared contract | `packages/shared/src/<module>/sheet/sheet.schema.ts`, `.schema.test.ts` | `sheet-sync`, `backend-module` | H01, G12 | `cd packages/shared && bun test src/<module>/sheet` (fails first); `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (L247) | T1 |
-| T3 | be | BE | jobs | `<module>/sheet/{sheet.schema,sheet.utils,sheet.queue,sheet.service,sheet.worker}.ts`, `src/config/{queue,env}.ts`, `src/worker.ts`, `apps/api/src/test/<module>/sheet/` | `sheet-sync`, `backend-jobs`, `backend-testing` | J01–J07, J10, C03, C04, S18 | `bun run --cwd apps/api test src/test/<module>/sheet/` (fails first) | T2 |
-| T4 | be | BE | endpoint | `<module>/sheet/{sheet.controller,sheet.route}.ts`, `<module>.route.ts`, `<module>.service.ts` (enqueue hooks) | `sheet-sync`, `backend-endpoint`, `backend-auth` | S01, S02, H05 | route test 202/404/409/503/401/403 (fails first) | T3 |
-| T5 | fe | FE | api-client | `features/<module>/sheet/{sheet.service,sheet.queries,use.sheet}.ts`, `apps/web/src/test/<module>/sheet/` | `sheet-sync`, `frontend-api-client`, `frontend-testing` | FA02, FA06, FD10, FQ07 | `bun run --cwd apps/web test:logic src/test/<module>/sheet` (fails first) | T2 |
-| T6 | fe | FE | ui | `features/<module>/components/<x>-sheet-{link-button,sync-drawer}.tsx`, toolbar, `apps/web/.env.example` (`VITE_GOOGLE_<X>_SHEET_URL`) | `sheet-sync`, `frontend-ui`, `frontend-auth` | FU01, FU04, FU07, FS01, FS05 | `visual: drawer idle/running/failed/disabled` | T5 |
-| T7 | docs | ARC | docs | `docs/modules/<module>/{api,flow,ui}.md`, Postman | `module-documentation` | – | links resolve; `bun run --cwd apps/api postman:validate` | T4, T6 |
-| T8 | qa | QA | qa | `docs/qa/<YYYY-MM-DD>-<topic>.md` → Black box, White box | `frontend-testing`, `backend-testing`, `backend-security-review`, `frontend-security-review` | – | Per `docs/qa/README.md`: BB cases: drawer idle, running, failed, disabled, no permission; WB row per BR; every row PASS | T7 |
+| T1 | contract | ARC | migration, shared contract | `apps/api/prisma/migrations/<ts>_<name>/migration.sql` (when a migration is needed), `apps/api/prisma/schema.prisma` (`<X>SheetSyncFailure`; only when it changes), `packages/shared/src/<module>/sheet/sheet.schema.ts`, `.schema.test.ts` | `sheet-sync`, `backend-database`, `backend-module` | D01, D02, H01, G12 | One contract-lock commit (L111). For the migration, follow `import-pipeline/references/cross-track-common.md` → Contract lock. From `packages/shared`: `bun test src/<module>/sheet` (fails first). From the repo root: `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (flow §6.2 step 4, L247) | – |
+| T2 | be | BE | jobs | `<module>/sheet/{sheet.schema,sheet.utils,sheet.queue,sheet.service,sheet.worker}.ts`, `src/config/{queue,env}.ts`, `src/worker.ts`, `apps/api/src/test/<module>/sheet/` | `sheet-sync`, `backend-jobs`, `backend-testing` | J01–J07, J10, C03, C04, S18 | `bun run --cwd apps/api test src/test/<module>/sheet/` (fails first) | T1 |
+| T3 | be | BE | endpoint | `<module>/sheet/{sheet.controller,sheet.route}.ts`, `<module>.route.ts`, `<module>.service.ts` (enqueue hooks) | `sheet-sync`, `backend-endpoint`, `backend-auth` | S01, S02, H05 | route test 202/404/409/503/401/403 (fails first) | T2 |
+| T4 | fe | FE | api-client | `features/<module>/sheet/{sheet.service,sheet.queries,use.sheet}.ts`, `apps/web/src/test/<module>/sheet/` | `sheet-sync`, `frontend-api-client`, `frontend-testing` | FA02, FA06, FD10, FQ07 | `bun run --cwd apps/web test:logic src/test/<module>/sheet` (fails first) | T1 |
+| T5 | fe | FE | ui | `features/<module>/components/<x>-sheet-{link-button,sync-drawer}.tsx`, toolbar, `apps/web/.env.example` (`VITE_GOOGLE_<X>_SHEET_URL`) | `sheet-sync`, `frontend-ui`, `frontend-auth` | FU01, FU04, FU07, FS01, FS05 | `visual: drawer idle/running/failed/disabled` | T4 |
+| T6 | docs | ARC | docs | `docs/modules/<module>/{api,flow,ui}.md`, Postman | `module-documentation` | – | links resolve; `bun run --cwd apps/api postman:validate` | T3, T5 |
+| T7 | qa | QA | qa | `docs/qa/<YYYY-MM-DD>-<topic>.md` → Black box, White box | `frontend-testing`, `backend-testing`, `backend-security-review`, `frontend-security-review` | – | Per `docs/qa/README.md`: BB cases: drawer idle, running, failed, disabled, no permission; WB row per BR; every row PASS | T6 |
 
-Add the `self-review` and `hand-off` rows of each position group from the `feature-plan`
-template (`.agents/skills/feature-plan/templates/plan.md`). The `qa` row exists only when `docs/qa/README.md` requires a
-QA report; otherwise the plan records `QA report: n/a — <reason>`.
+Self-review, hand-off, and `qa` rows: `../import-pipeline/references/cross-track-common.md` → Plan rows.
 
 ## 7. Checklist
 
@@ -142,7 +135,7 @@ QA report; otherwise the plan records `QA report: n/a — <reason>`.
 - [ ] Per-record `jobId` is deterministic; resync-all uses one fixed `jobId` with `{ age: 3600 }` retention.
 - [ ] The enqueue functions return early when the kill switch is off and catch their own errors (G06).
 - [ ] CRUD calls `void enqueue…` after the write, outside any transaction (C03, J02).
-- [ ] User text in a cell that starts with `=`, `+`, `-`, or `@` gets a `'` prefix (S18).
+- [ ] Every write goes through `GoogleSheetsClient`, which escapes formula-like cells (S18).
 - [ ] Final failures go to `<X>SheetSyncFailure`; success resolves them (J10).
 - [ ] Every sheet route has its own `requirePerm`; POST routes write `logActivity` (S01, S02).
 - [ ] The drawer shows idle, running, failed, and disabled states; labels map the state enum (FU07).

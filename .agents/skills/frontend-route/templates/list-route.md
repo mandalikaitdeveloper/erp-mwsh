@@ -16,9 +16,9 @@ Record the answer in `ui.md` before you write code. Then copy the shared parts a
 
 | Part | Mode 1 `paged` | Mode 2 `infinite` | Mode 3 `infinite-virtual` |
 |---|---|---|---|
-| URL search | shared query schema | same schema; `page`/`take` ignored | same as mode 2 |
+| URL search | shared query schema | same schema; `stripSearchParams(["page", "take"])` removes both keys | same as mode 2 |
 | Loader | `query(...)` + `xQueries.list` | `infiniteQuery(...)` + `xQueries.feed` | same as mode 2 |
-| Component | `DataTable` with pager | `DataTable` + "Muat lagi" footer | `DataTable virtualize` + "Muat lagi" footer |
+| Component | `DataTable` with pager | `DataTable` + `loadMore` | `DataTable virtualize` + `loadMore` |
 
 Owned elsewhere, used here:
 - Service, query factory (`list`, `feed`, root key), feature hooks: `frontend-api-client` →
@@ -86,7 +86,7 @@ export function ChargeCategoryList() {
     const table = useChargeCategoryTableState();
     const [formOpen, setFormOpen] = useState(false);
     const [editId, setEditId] = useState<number | null>(null);
-    const { data, meta, isLoading, isFetching } = useChargeCategoryQuery(table.queryParams);
+    const { data, meta, isLoading } = useChargeCategoryQuery(table.queryParams);
     const { remove } = useActionChargeCategory();
 
     const columns = useMemo(() => ChargeCategoryColumns({
@@ -108,7 +108,7 @@ export function ChargeCategoryList() {
                     {/* filter buttons: table.setActiveOnly(...) */}
                 </CardHeader>
                 <CardContent className="border-t border-border p-6">
-                    {isLoading || isFetching ? <TableSkeleton /> : (
+                    {isLoading ? <TableSkeleton /> : (   // initial load only; keep the table during a refetch (DS-M04)
                         <DataTable
                             tableId="charge-category-table"
                             columns={columns}
@@ -139,6 +139,9 @@ export function ChargeCategoryList() {
 ## Mode 2 `infinite` — route file and component
 
 ```tsx
+import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
+// route: strip stale page and take from the URL (FD04), as purchase/po/index.tsx does
+search: { middlewares: [stripSearchParams(["page", "take"] as never)] },
 // loader: first page only; page and take never come from the URL
 loader: ({ context, deps }) => {
     const { page: _page, take: _take, ...filters } = deps.search;
@@ -150,29 +153,25 @@ loader: ({ context, deps }) => {
 // feature component (excerpt)
 const { page: _page, take: _take, ...filters } = table.queryParams;
 const feed = useInfiniteQuery(chargeCategoryQueries.feed(filters));
-const rows = feed.data?.pages.flatMap((p) => p.items) ?? [];      // derived in render (FT05)
+const rows = useMemo(() => feed.data?.pages.flatMap((p) => p.items) ?? [], [feed.data]);   // derived, not state (FT05)
 const total = feed.data?.pages[0]?.total ?? 0;
 
 <DataTable tableId="charge-category-feed" columns={columns} data={rows}
-    page={1} pageSize={rows.length || 1} total={rows.length}
-    onPageChange={() => {}} onPageSizeChange={() => {}} virtualize={false} />
-<DataTableLoadMore                               // new: components/ui/table/data-table-load-more.tsx (frontend-ui)
-    loaded={rows.length} total={total}
-    hasNextPage={feed.hasNextPage} isFetching={feed.isFetchingNextPage}
-    onLoadMore={() => void feed.fetchNextPage()} />
+    page={1} pageSize={rows.length || 1} total={rows.length} showPagination={false}
+    onPageChange={() => {}} onPageSizeChange={() => {}} virtualize={false}
+    loadMore={{ total, hasNextPage: feed.hasNextPage, isFetchingNextPage: feed.isFetchingNextPage,
+                onLoadMore: () => void feed.fetchNextPage() }} />
 ```
 
-- `chargeCategoryQueries.feed` is the `infiniteQueryOptions` from `references/list-modes.md`;
-  it does not exist in this feature yet.
-- `DataTable` always renders its pager today. Hiding it for modes 2 and 3 is part of the new
-  footer task in `frontend-ui`; agree the props there before you build the screen.
-- `DataTableLoadMore` shows "Muat lagi", a disabled state while fetching, and an
-  `aria-live="polite"` count "Menampilkan N dari total" (FU04).
+- `chargeCategoryQueries.feed` is the `infiniteQueryOptions` of `frontend-api-client/references/client.md`
+  → Infinite query; it does not exist in this feature yet. Real mode 3 screens: the purchase PO lists.
+- `loadMore` renders the live count "Menampilkan N dari total" and a "Muat lagi" fallback button (FU04).
+- A sentinel in the last row loads the next page (`frontend-ui` `data-table.md`).
 
 ## Mode 3 `infinite-virtual`
 
 Same route and query as mode 2. Pass `virtualize` (the default) to `DataTable`, so only the
-visible rows render. Keep the same footer.
+visible rows render. Keep the same `loadMore` prop.
 
 ## Checklist for a new list route
 
@@ -182,6 +181,6 @@ visible rows render. Keep the same footer.
 - [ ] The loader and the hook use the same factory call; new loader lines use `query` /
       `infiniteQuery` (FD05).
 - [ ] Table state hook owns the URL; filter changes reset `page: 1`; search debounces (FD04).
-- [ ] Mode 2/3: no `page` in the URL, "Muat lagi" button, live count, `maxPages` cap.
+- [ ] Mode 2/3: `stripSearchParams` removes `page` and `take`; the `DataTable` `loadMore` prop; a recorded `maxPages` choice.
 - [ ] Pending, empty, and error states (FU04). Indonesian text (FU08).
 - [ ] Tests: table state hook, query factory, service calls (FQ01, FQ07).

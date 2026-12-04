@@ -68,9 +68,9 @@ D07 owns the type table. These rules add to it:
 - Compare an expiry or a lock time with the database clock, not with `new Date()` of an API
   instance. Skew between the API and the worker can extend a lock.
 - Put the time test in the `where` of one tagged `$executeRaw` statement (D04, D12). Example:
-  `UPDATE ... SET locked_until = now() + interval '5 minutes' WHERE id = ${id} AND locked_until < now()`.
+  `UPDATE ... SET locked_until = NOW() AT TIME ZONE 'UTC' + interval '5 minutes' WHERE id = ${id} AND locked_until < NOW() AT TIME ZONE 'UTC'` (R010).
 - Throttle a write with one conditional statement:
-  `UPDATE ... SET last_used_at = now() WHERE id = ${id} AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')`.
+  `UPDATE ... SET last_used_at = NOW() AT TIME ZONE 'UTC' WHERE id = ${id} AND (last_used_at IS NULL OR last_used_at < NOW() AT TIME ZONE 'UTC' - interval '1 minute')`.
 - A check that depends on a row lock names its lock order in the module docs (D14,
   `queries.md` → Row locks).
 - Give each write action of a multi-step document its own idempotency record, not one slot per row. Store the key on the action's event row (S11, L239).

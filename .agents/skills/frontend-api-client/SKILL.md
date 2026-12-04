@@ -127,8 +127,8 @@ Strict split (FD10). A hook that calls `useMutation` is named `useForm*` or `use
 - **`skipToken`, never `enabled`, in a combined list + detail hook.** `enabled: false` blocks
   only automatic fetches. A manual `.refetch()` always runs. Details: `references/client.md`.
 - **`refetch` calls only the active query.** A `refetch()` on a `skipToken` query sets its
-  `error` state (`Missing queryFn`). Never `Promise.all([list.refetch(), detail.refetch()])`;
-  `use.charge-category.ts` still has that bug (`references/client.md`).
+  `error` state (`Missing queryFn`). Never `Promise.all([list.refetch(), detail.refetch()])`
+  in a combined hook; `use.charge-category.ts` shows the fix (`references/client.md`).
 - Debounce the search input with `useDebouncedUrlInput` from `@/shared/hooks`. Never
   `useState(search.search)` + `useDebounce` + an effect: the input does not follow back and
   forward navigation (`frontend-route/references/search-state.md`).
@@ -151,11 +151,15 @@ Strict split (FD10). A hook that calls `useMutation` is named `useForm*` or `use
 | 5xx, unparsable body | `ApiClientError` with `Request gagal (<status>)` or the backend message | Toast or `RouteError` (FS06) |
 | Rejected `fetch`, unreadable 2xx body, session change after the send — only with `throwOnUnknownOutcome: true` | `ApiOutcomeUnknownError` (without the flag: a raw `TypeError`, `null` data, or a 401) | Outcome layer: uncertain state, "Kirim Ulang" (FS12) |
 
+A loader error that leaves the route active goes to its `errorComponent`; `RouteError` is the default.
+The session redirects above still apply. Details: `frontend-route/references/errors-and-pending.md` →
+Errors, not found, and loading. Use the Surfaces column above for mutation errors. For a widget or in-page
+query error, follow `frontend-route/references/errors-and-pending.md` → Placement.
+
 - Catch as `unknown`, then narrow with `instanceof ApiClientError` (FT03). An S11 write narrows through
   `classifyMutationOutcome` (`@/lib/mutation-outcome`) and `instanceof ApiOutcomeUnknownError` instead.
-- An S11 write (shared request schema with `idempotency_key`) uses the outcome layer and `throwOnUnknownOutcome`.
-  Only a 4xx with a body or a 5xx with a domain code other than `INTERNAL_SERVER_ERROR` is a failure; every other
-  error after the send is uncertain (FS12, `references/client.md` → Mutation outcome states).
+- An S11 write (shared request schema with `idempotency_key`) uses the outcome layer and `throwOnUnknownOutcome`
+  (FS12). The classifier rules: `references/client.md` → Mutation outcome states.
 - `FetchError` / `ResponseError` (`@/lib/utils/error`) keep a legacy axios shape. Do not use
   them in new code.
 

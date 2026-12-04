@@ -61,14 +61,10 @@ Follow [Trash views](#trash-views) for deleted records (DS-B06).
 
 ## Trash views
 
-- Hide create, import, sync, export, print, column settings, and routine reload (DS-B06).
-- Keep search, filters, navigation back to the active list, and retry on load failure.
-- Show "Kosongkan Sampah" on the right with the list controls when cleanup is supported and permitted.
-- Confirm the full cleanup scope, including records outside the filter when applicable.
-- Keep permitted "Pulihkan" and "Hapus Permanen" actions in the row.
-- Use "Pilih aksi" when a row offers multiple actions. Use a direct button for one action.
-- Enable selection only for supported and permitted bulk Trash actions.
-- Clear selection when the user switches views.
+Follow `docs/DESIGN.md` → DS-B06; it lists every Trash rule. ERP details:
+- Its "view navigation" includes navigation back to the active list.
+- Use "Pilih aksi" when a row offers multiple actions.
+- Use a direct button when a row offers one action.
 
 ## Row actions and navigation
 

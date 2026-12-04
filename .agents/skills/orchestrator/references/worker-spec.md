@@ -69,12 +69,11 @@ Unit of this launch:
 
 Security row (when it is in this unit):
   - Run backend-security-review (be) or frontend-security-review (fe). Write every finding
-    with a proposed fix to the security evidence file, with the lines Scope:, Findings:,
-    Remediation:, Re-review:, and Status: (feature-execute §4 step 1). Commit it. End with
-    Outcome: checkpoint. Do not fix findings in this launch.
-  - Write the three lines check:security reads: the skill name, `Scope:` with apps/api or apps/web, and the exact `Status: PASS` (L240).
-  - Keep one final `Status:` line in a security evidence file; earlier sections write `Section result:` (L323).
-  - Start the evidence line with `Re-review:`; `check:security` matches only that line start (L341).
+    with a proposed fix to the security evidence file (feature-execute §4 step 1). check:security
+    reads the skill name, `Scope:` with apps/api or apps/web, and the exact `Status: PASS` (L240).
+    Keep one final `Status:` line; earlier sections write `Section result:` (L323). Start the
+    evidence line with `Re-review:`; check:security matches only that line start (L341).
+    Commit it. End with Outcome: checkpoint. Do not fix findings in this launch.
 
 Final report (last message), in this order:
   1. Changed files

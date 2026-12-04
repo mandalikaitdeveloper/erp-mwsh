@@ -9,7 +9,7 @@ Ask these questions in order. Stop at the first "yes".
 
 | # | Question | Floorplan |
 |---|---|---|
-| 1 | Is the task a long or unfamiliar create or edit, with 3 to 8 ordered steps? | Wizard |
+| 1 | Is the task long or unfamiliar, with 3 to 8 ordered steps (a create, an edit, or a process such as import)? | Wizard |
 | 2 | Does the task begin by entering or scanning the unique code of one known object? | Initial page |
 | 3 | Does the user open one object from a list or direct link, edit it, or create one directly? | Object page (or a side panel, see `object-and-form.md`) |
 | 4 | Does the user process a small, predefined queue of work items? | Worklist |
@@ -134,6 +134,7 @@ Use it for a long or unfamiliar create or edit task. ERP primitive: `Stepper`
 - Keep one title across all steps: "\<Objek\> Baru" or the process name.
 - Validate the fields of a step before the user leaves it. Validate everything again on submit.
 - End with a read-only summary. Give each summary section an edit action. Submit only there.
+- Show every form value that changes a total or payable in that summary (L195).
 - Label the last step button "Tinjau". Label the submit button with the real action.
 - Keep valid entries when users revisit a step. On return to review, show the effects of their edits on dependent values.
 - Mark a skippable step "(Opsional)".

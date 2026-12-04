@@ -99,7 +99,7 @@ Only when `GitHub tracking: yes`. Filled by `github-tracking` after the approval
 
 - Milestone: `PENDING`
 - Issues: `PENDING`
-- Branch cleanup: `PENDING` (repo setting not verified; `github-tracking` → Branch cleanup). A `keep` choice is a ledger `cleanup` row, never an edit here
+- Branch cleanup: `PENDING` (repo setting in `POLICY.md`; `github-tracking` → Branch cleanup). A `keep` choice is a ledger `cleanup` row, never an edit here
 
 ## Ledger
 

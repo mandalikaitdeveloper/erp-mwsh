@@ -189,6 +189,9 @@ Pass a specific `code` for every business case the frontend must tell apart:
 `new ConflictError("Versi dokumen sudah berubah, muat ulang data", "STALE_VERSION")`. The
 message is Indonesian and safe to show. Keep repeated errors in a module-private factory
 (`const staleVersion = () => new ConflictError(…, "STALE_VERSION")`).
+Codes are `UPPER_SNAKE`, prefixed by the area when shared names would clash
+(`STOCK_DOCUMENT_NOT_FOUND`). Add a new subclass only for a new HTTP status that several modules
+need. A new business case is a new `code`, not a new class.
 
 ## E02 — Map only what you expect
 
@@ -207,10 +210,8 @@ catch (err: unknown) {
 ## E03 — Constraint violations become business errors (R007)
 
 Do not check with a read and then write: another request can write between the two statements
-(TOCTOU). Let the constraint decide, catch, and map. `src/lib/prisma-errors.ts` provides
-`isPrismaUniqueError`, `isPrismaUniqueErrorOn(err, field)`, `isPrismaNotFoundError` (P2025),
-`isPrismaForeignKeyError` (P2003), `isPrismaTransactionStartTimeout` (P2028 pool wait), and
-`isPrismaSerializationError` (P2034/P2028).
+(TOCTOU). Let the constraint decide. Catch the Prisma error. Map it with the helpers of
+`src/lib/prisma-errors.ts` (table with mappings: `../errors.md`).
 
 Project standard: a duplicate (P2002) is **400** with a business message; a lock conflict, a
 foreign-key RESTRICT with children, a state or version conflict is **409**. R007 warns on a

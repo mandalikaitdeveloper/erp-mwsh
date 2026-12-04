@@ -27,7 +27,7 @@ Run: `bun run --cwd packages/shared gate`.
 `redisClient`, `ParseCSV`, `ImportCacheService`. Restore spies in `afterEach`. Never mock
 Prisma (T04). Use a unique fixture prefix per file (T06).
 
-Run: `NODE_ENV=test bun test --serial src/test/<module>/<scope>/import/` from `apps/api`.
+Run: `bun run --cwd apps/api test src/test/<module>/<scope>/import/` (a scoped serial run with the package timeout).
 
 ## Frontend (`apps/web/src/test/<module>/<scope>/import/`)
 
@@ -41,10 +41,10 @@ Run: `NODE_ENV=test bun test --serial src/test/<module>/<scope>/import/` from `a
 Permission gating test for the route guard (FQ04): `requirePermission(store, key)` throws
 without the key and passes with it.
 
-## UIT document
+## QA black box cases
 
-Write `docs/testing/<scope>-import-fe-uit.md` for a new wizard. Model:
-`docs/testing/forecast-recipe-fe-uit.md` (U02, U03, U17 rows). Minimum rows:
+The QA report (`docs/qa/`, plan row T10 of `plan-rows.md`) holds these cases for a new wizard. Write
+no new UIT document (`feature-plan` rule 5). Older examples: `docs/testing/forecast-recipe-fe-uit.md` (U02, U03, U17). Minimum cases:
 
 1. User without the key opens the import URL → redirect; API returns 403.
 2. Upload a valid file → preview counts match the file.
@@ -53,5 +53,7 @@ Write `docs/testing/<scope>-import-fe-uit.md` for a new wizard. Model:
 5. Foreign `import_id` in preview or status → 404, no data leak.
 6. Wait for the cache TTL (5 minutes) → execute shows the expired message.
 7. Worker stopped → status stays `queued`; start it → job completes.
+8. Job fails (for example a row that breaks a constraint) → status `failed`; the wizard shows the
+   failure and stops polling.
 
 Ask the user before any browser run (FQ06).

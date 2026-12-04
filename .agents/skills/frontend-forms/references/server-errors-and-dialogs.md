@@ -1,7 +1,6 @@
 # Frontend forms — server errors, dialogs, unsaved changes
 
-Moved from `SKILL.md` to keep the skill short. The rules it applies are listed in the skill;
-this file holds the details. Rules: FF06, FD03, FT03, FU04.
+Rules: FF06, FD03, FT03, FU04.
 
 ## 5. Server errors (FF06)
 
@@ -29,24 +28,29 @@ export function handleApiFormError<T extends FieldValues>(
 - An issue without a usable path goes to `onUnmappedIssue`. Without that option, it is dropped.
 - It returns `true` when it handled at least one issue.
 
-Use the return value for the rest:
+Use the return value for the rest. For an S11 write, classify the result first with
+`frontend-api-client/references/client.md` → Mutation outcome states. When the outcome stays uncertain,
+follow DS-M07. When it is a confirmed failure, apply the operation's own handling first (for example
+the `STALE_VERSION` message of the form). Use the example and the FF06 table below for the rest.
+
+The FF06 fallback:
 
 ```ts
-} catch (err) {
+} catch (err) {                                    // setErrorToast = useSetAtom(errorAtom)
     const handled = handleApiFormError(err, form.setError, {
-        onUnmappedIssue: (message) => setError({ message }),          // errorAtom toast
+        onUnmappedIssue: (message) => setServerError(message),        // form message (FF06)
     });
-    if (!handled && err instanceof Error) setServerError(err.message);  // form message
+    if (!handled && err instanceof Error) setErrorToast({ message: err.message });  // errorAtom toast (FF06)
 }
 ```
 
 | Case | Where it shows |
 |---|---|
 | 400 / 422 detail with a field path | Under the field |
-| Detail path that is not a form field | `mapPath` to the right field, or `onUnmappedIssue` → `errorAtom` toast |
-| 409, 403, 4xx without details | Form message (`serverError` state in a `text-destructive` line) or `errorAtom` toast |
+| Detail path that is not a form field | `mapPath` to the right field, or `onUnmappedIssue` → form message (FF06) |
+| 409, 403, 4xx without details | `errorAtom` toast (FF06). An S11 write classifies a 4xx without a body through the outcome layer first (FS12) |
 | 429 | `errorAtom` toast; the legacy `FetchError` uses the text "Anda terlalu sering melakukan permintaan, coba lagi setelah 5 menit" |
-| 5xx, network | `errorAtom` toast; fields untouched. An S11 write on the outcome layer follows `classifyMutationOutcome` instead: a lost answer, a 5xx without a domain code or with `INTERNAL_SERVER_ERROR`, or a non-API error shows the uncertain state (DS-M07); a 5xx with another domain code is a confirmed failure. A "Kirim Ulang" rejection resolves only through the command's post-replay codes (FS12) |
+| 5xx, network | `errorAtom` toast; fields untouched. For an S11 write, the outcome layer classifies it first (FS12; `frontend-api-client/references/client.md` → Mutation outcome states) |
 
 - `errorAtom` and `notificationAtom` live in `@/shared/store`. `ErrorToastProvider` and
   `NotificationToastProvider` (`@/components/providers`) render them with `sonner`. Features
@@ -65,8 +69,8 @@ Use the return value for the rest:
 - The form stays mounted; a `useEffect` on `open` calls `form.reset(...)` with the loaded
   record or the empty values (accepted effect, FT05). While the record loads, the submit
   button shows "Memuat..." and stays disabled.
-- Close only after `mutateAsync` resolves. A rejected mutation keeps the dialog open with the
-  errors on the fields.
+- Close automatically only after `mutateAsync` resolves. A rejected mutation keeps the dialog open with the
+  errors on the fields. A manual close follows DS-M07 while an outcome is uncertain.
 - On close, the parent clears the edited id: `onOpenChange={(open) => { setFormOpen(open); if (!open) setEditId(null); }}`.
 - A dialog with an idempotency key resets the key on open, except while an outcome is uncertain (FS12, `form-component.md`).
 - A confirmation without fields uses `ConfirmDialog`. A notice with one action uses
@@ -104,5 +108,5 @@ const blocker = useBlocker({
 - The browser shows its own dialog only for a tab close (`enableBeforeUnload`); it cannot be
   styled.
 - Add the guard to long page forms and to side-panel forms (DS-F04, DS-O05), not to a confirmation `Dialog`.
-- A side panel also asks "Buang perubahan?" with `[Buang] [Batal]` when the user closes it ("Batal", Esc, outside
+- A side panel also asks "Buang perubahan?" with `[Batal] [Buang]` when the user closes it ("Batal", Esc, outside
   click) with changed data: intercept `onOpenChange(false)` of the `Sheet` and open the question instead.

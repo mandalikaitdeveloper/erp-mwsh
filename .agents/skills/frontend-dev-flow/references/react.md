@@ -31,7 +31,7 @@ export function ChargeCategoryCard({ category, onEdit }: Props) {
             </Button>
             <Can perm={PERMISSIONS.master.chargeCategoryUpdate}>
                 <Button type="button" variant="outline" size="sm" onClick={() => onEdit(category.id)}>
-                    Edit
+                    Ubah
                 </Button>
             </Can>
             {expanded && <p className="text-[11px] text-muted-foreground">{category.slug}</p>}
@@ -71,9 +71,9 @@ export function ChargeCategoryCard({ category, onEdit }: Props) {
 
 ```tsx
 // Wrong: derived state through an effect
-useEffect(() => setTotal(qty * price), [qty, price]);
+useEffect(() => setLabel(`${code} · ${name}`), [code, name]);
 // Right
-const total = qty * price;
+const label = `${code} · ${name}`;
 
 // Wrong: fetch in an effect
 useEffect(() => { apiFetch("/x").then(setData); }, []);

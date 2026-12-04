@@ -31,8 +31,10 @@ catalog, so a checker message and a review finding name the same rule. In findin
 | R014 (`packages/shared` only) a paged list response is `zPaginated(...)` or a derivation; a hand-written `z.object` with `items` and `total`, or a local paging helper, fails. `r014-baseline.ts` holds only the integration page envelopes; a stale entry fails (ADR 0022, L348) | conv | H01 |
 | R010 raw SQL writes `NOW() AT TIME ZONE 'UTC'`; no bare `now()`, `CURRENT_TIMESTAMP`, `LOCALTIMESTAMP` (#147, `apps/api/docs/DATABASE.md` → Timestamps in raw SQL) | conv | D04 |
 | R011 inside a `$transaction` callback, every `TransactionClient` argument is the callback client, and no call uses the global `prisma` | conv | D03, A05 |
+| R012 a `void <call>` in production `src/**` ends in `.catch(h)` followed by zero or more `.finally(f)`, all callbacks safe, or its callee catches its own errors (`runBestEffort`) | conv | G06 |
+| R013 no global `Math.round`, `Math.floor`, `Math.ceil`, `Math.trunc`, or `Number#toFixed` in `src/modules/application/`; skips `R013_EXCLUDED_SCOPES` folders and `R013_EXEMPT` `{ file, member, reason }` entries (ADR 0017) | conv | D07, S12 |
 | L1, L2, L3 layer import direction | arch | A04 |
-| D1 only the service imports `config/prisma.ts` | arch | A04 |
+| D1 controller, route, and schema files do not import `config/prisma.ts`; forecast `internal/` files do not import the Prisma singleton | arch | A04 |
 | B1 `src/lib/**` does not import `src/modules/**` | arch | A08 |
 | C1, C2 no import cycles in modules / lib | arch | A03 |
 | N1 approved file suffix; N2, N2b canonical layer files only in modules, no repository layer | arch | A01, A05 |
@@ -86,7 +88,7 @@ Read the detail file for the reasons, examples, and the correct pattern.
 | A01 | MUST follow the module layout: `<feature>.{schema,service,controller,route}.ts`, approved suffixes only, route file `export default` | arch (N1, N2) + conv (R006) |
 | A02 | MUST NOT import another top-level feature from a service; share through `src/lib/` or `@erp/shared` | arch (S1) + review |
 | A03 | MUST keep imports acyclic in `src/modules/**` and `src/lib/**` | arch (C1, C2) |
-| A04 | MUST keep layers: route → controller → service → schema; only the service imports `config/prisma`; a service never imports `hono` | arch (L1–L3, D1) + review |
+| A04 | MUST keep layers: route → controller → service → schema; in a feature module only the service imports `config/prisma` (`src/lib/` primitives, workers, and bulk upserts may); a service never imports `hono` | arch (L1–L3, D1) + review |
 | A05 | MUST keep data access in the service (functional exports, no repository layer); a function that may join a caller's transaction takes `db: Prisma.TransactionClient = prisma` | arch (N2b) + conv (R011) + review |
 | A06 | MUST create singletons only in `src/config/` (`prisma`, `redisClient`, `bullConnection`, `env`) and mount routes only in the parent route; no DI container, no second `PrismaClient` | review |
 | A07 | MUST NOT create a class or interface with one implementation, or a static-class service; external IO stays in a small `src/lib/` module that tests can `spyOn` | review |
@@ -138,9 +140,9 @@ Read the detail file for the reasons, examples, and the correct pattern.
 
 | ID | Rule | Enforced by |
 |---|---|---|
-| S01 | MUST put `requirePerm(key)` (or `requireAnyPerm`) on every application route, before `validate` and the handler; no route relies on a parent router. Exception, "authenticated-only": a self-service route under `modules/application/me/` that touches only the token's account rows (S05). Exception, "global lookup read": the `GET /` list of a master lookup in `GLOBAL_LOOKUP_READ_ROUTES` (`rules/security.md` → S01) | sec (BSEC001) + test (401/403; authenticated-only: 401 and own-row scope; global lookup read: 401 and 200 without a permission) + review |
+| S01 | MUST put `requirePerm(key)` (or `requireAnyPerm`) on every application route, before `validate` and the handler; no route relies on a parent router. Two exceptions, authenticated-only (`me/`) and global lookup read: `rules/security.md` → S01 | sec (BSEC001) + test (T02) + review |
 | S02 | MUST write the activity log on every mutating handler after the service succeeds (`logActivity`); a document with history also writes its change row in the same transaction | conv (R002) + test |
-| S03 | MUST NOT log secrets, tokens, or passwords; a body field that holds a secret MUST match the logger's `SENSITIVE_KEY` redaction | review |
+| S03 | MUST NOT log secrets, tokens, or passwords; a body field that holds a secret MUST have a name with a `SENSITIVE_WORDS` word, within the depth `serializeLogValue` inspects; otherwise its route MUST be in `OMIT_BODY` | review |
 | S04 | MUST read secrets from `src/config/env.ts` (envalid) only; never commit `.env*` files with values | review |
 | S05 | MUST check row ownership or scope in the service when a permission alone is not enough (IDOR); out of scope → 404 | test + review |
 | S06 | MUST set `bodyLimit` on every route that accepts a large body, and check upload size before parsing | review |
@@ -158,10 +160,10 @@ Read the detail file for the reasons, examples, and the correct pattern.
 | S18 | MUST protect exports: read or `*:export` permission, `REPORT_MAX_ROWS` cap checked with `count()` before rendering, formula-injection escaping, and an activity log for report exports | test + review |
 | S19 | MUST validate uploads: size limit, type by magic bytes (`src/lib/document-file.ts`) or a MIME allowlist for CSV, random storage keys (`generateKey`), and presigned URLs for download | test + review |
 | S20 | MUST keep each identity on its own route group: `/api/app/*` accepts only a PASETO access token, `/api/integration/v1/*` only an integration API key, `/api/auth/refresh` only a refresh token. A credential of another kind → 401. Never read the identity or role from a path, header, or body field (OWASP API5) | test (cross-identity 401 per group) + review |
-| S21 | MUST NOT fetch a URL that a user, a setting, or a job payload supplies unless it passes a host and scheme allowlist, with private, loopback, link-local, and metadata addresses blocked after DNS resolution and no redirect to an unchecked host (SSRF, OWASP API7). ERP fetches only fixed hosts today | test + review |
+| S21 | MUST NOT fetch a URL that a user, a setting, or a job payload supplies unless it passes a host and scheme allowlist, with private, loopback, link-local, and metadata addresses blocked on the resolved address (`checkDeliveryHost`), a connection to that checked address (`pinnedRequestOptions`), and no redirect (SSRF, OWASP API7). Example of a per-client URL: the OIDC back-channel logout URI (`checkDeliveryHost`). The S3 endpoint is deployment config | test + review |
 | S22 | MUST bound the cost of every request: a database `statement_timeout` and pool connection timeout (gap: none today), the 60 s Hono `timeout` in `src/app.ts`, a hard `take` maximum (D10), `bodyLimit` on large bodies (S06), `.max()` on every array and string in the shared request schema, and an index for every free-text search (OWASP API4) | review + test (limits) |
 | S23 | MUST treat third-party responses (BI exchange-rate, Google Sheets) as untrusted input: parse and validate the shape, set a timeout (C04) and a body size cap, and re-check any value that changes money or status before it is stored (OWASP API10) | review |
-| S24 | MUST keep the deployed surface known: no debug, test, or documentation route in production without `authenticate` and a permission; the public routes stay `/health` and `modules/auth/`; every integration route is in `docs/integration/openapi.v1.json` (OWASP API9) | review + test (`openapi.test.ts`) |
+| S24 | MUST keep the deployed surface known: no debug, test, or documentation route in production without `authenticate` and a permission; the public routes stay `/health`, `modules/auth/`, and the OIDC provider (`/api/oidc`); every integration route is in `docs/integration/openapi.v1.json` (OWASP API9) | review + test (`openapi.test.ts`) |
 | S25 | MUST store credentials safely: passwords with argon2id (`src/lib/password.ts`); integration keys as a SHA-256 hash of a 256-bit secret; refresh tokens rotate per use and stay revocable in `refresh_tokens`; a password reset, password change, or role change revokes the account's refresh tokens (OWASP API2) | test + review |
 | S26 | MUST NOT write user input into a log message string, a header, or a redirect target unescaped: user values go into winston metadata fields (production logs are JSON), header values carry no CR or LF, and redirects go only to a fixed or allowlisted target | review |
 

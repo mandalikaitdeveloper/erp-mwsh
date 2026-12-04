@@ -1,7 +1,6 @@
 # Frontend forms — the form component and the idempotency key
 
-Moved from `SKILL.md` to keep the skill short. The rules it applies are listed in the skill;
-this file holds the code. Rules: FF01–FF08, FS10, FT05, FU04.
+Rules: FF01–FF08, FS10, FT05, FU04.
 
 ## 4. The form component — `ChargeCategoryFormDialog`
 
@@ -88,15 +87,14 @@ incoming / issue / handover, purchase receipt, document attachments). The backen
 first result for a reused key. The real pattern is `useFormFGStockAdjust(open)` in
 `features/inventory/fg/stock/use.stock.ts` with `FGStockAdjustDialog`:
 
-| Moment | Key |
-|---|---|
-| Dialog opens (`open` false → true) | New `crypto.randomUUID()`, except while an outcome is uncertain (FS12): the pending key stays |
-| Retry of the same payload after an error | Same key |
-| Retry with a changed payload | New key (the hook compares the payload without the key) |
-| Success | New key (`resetIdempotencyKey`) |
-| Answer lost (FS12): network, abort, unreadable 2xx, session change after the send, a 5xx without a domain code or with `INTERNAL_SERVER_ERROR`, a 4xx without a body, any non-`ApiClientError` after the send | Same key; the payload freezes; the form is read-only until the outcome resolves |
-| Dialog closed or unmounted while the outcome is uncertain | The close asks `Tutup tanpa memastikan status?`; "Tutup" drops the key. An unmount by a terminal read keeps the pending attempt in the page that stays mounted |
-| A resend rejected with any code outside the command's post-replay list (429, 400, 401/403/404, generic 422, 409 `IDEMPOTENCY_CONFLICT`, 5xx) | Same key; still uncertain. 401/403/404 also remove "Kirim Ulang" (BR6) |
+The key lifecycle (open, retry, changed payload, success) and the uncertain-outcome rules have one
+owner: `frontend-api-client/references/client.md` → Idempotency key (FS10) and Mutation outcome
+states (FS12). The form side adds:
+
+- While the outcome is uncertain, the form is read-only and the payload is frozen.
+- A close while uncertain asks `Tutup tanpa memastikan status?`. "Tutup" drops the key. An unmount
+  by a terminal read keeps the pending attempt in the page that stays mounted.
+- A resend rejected with 401, 403, or 404 also removes "Kirim Ulang" (BR6).
 
 New write forms take the key from `@/hooks/use-command-key` and the states from `@/hooks/use-command-outcome`. The
 reference is the tracking shipment sheet (`features/purchase/tracking/components/tracking-shipment-sheet.tsx`):
@@ -116,12 +114,9 @@ useEffect(() => {
 }, [open, idempotencyKey, form]);
 ```
 
-| Where the key lives | Retry of the same submit | Dialog reopened | Verdict |
-|---|---|---|---|
-| `@/hooks/use-command-key` + `@/hooks/use-command-outcome`, pending attempt held by the mounted parent while uncertain | Same key | New key, unless an outcome is uncertain (then the pending key) | **Use this** (FS12) |
-| Hook state, reset on open and on success (`useFormFGStockAdjust`) | Same key | New key | Legacy; adopt FS12 when the dialog is touched |
-| Created inside `mutationFn` for every call | New key on every click | New key | Defeats the backend check: a retry after a timeout applies twice |
-| Created once per page | Same key | Same key | A second entry replays the first response |
+The hook-state pattern of `useFormFGStockAdjust` above is legacy: adopt FS12 when you touch that dialog.
+A key made per click or once per page is an anti-pattern. See `frontend-dev-flow/references/anti-patterns.md`:
+"Idempotency key created per click or per `mutate` call" and "Idempotency key made once per page".
 
 - The key lives in the request body as `idempotency_key`, as the shared schema defines it.
 - Never render the key and never put it in the URL.

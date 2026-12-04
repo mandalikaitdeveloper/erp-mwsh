@@ -21,9 +21,7 @@ Do not use it for:
 - A file upload → `file-upload` or `import-pipeline`.
 - A Google Sheets mirror → `sheet-sync`.
 
-**Tier.** A new export endpoint is **Standard** at least (new endpoint, maybe a new
-`*:export` key). Endpoint plus button plus a new shared report schema is **Full**
-(`docs/ai-development-flow.md` §2).
+**Tier:** `../import-pipeline/references/cross-track-common.md` → Tier. A new `*:export` key stays Standard.
 
 ### Which export path
 
@@ -38,77 +36,46 @@ Do not use it for:
 Never export API list data in the browser from the loaded page: it holds one page only and
 skips the server cap and audit (FU06, S18).
 
-## 2. Shared contract
+## 2. Shared contract, backend, and frontend
 
-Files: `packages/shared/src/report/report.schema.ts` (generic) and the module schema
-`packages/shared/src/<module>/<scope>/<scope>.schema.ts`. Template: `templates/export.schema.md`.
+The request, the response, the `reportRows` service, the routes, the request builder, the action
+hook, the selection, and the buttons are shared with `print-report`. Read
+`references/table-report-core.md` first. This skill adds only the CSV parts.
 
 | Item | Source |
 |---|---|
-| `REPORT_MAX_ROWS = 50_000`, `REPORT_MAX_BODY_BYTES = 16 MiB` | `@erp/shared/report/report.schema` |
-| `REPORT_SCOPE = ["ALL", "SELECTED"]` | `packages/shared/src/enums.ts` |
-| `createReportRequestSchema(idSchema, querySchema, columnSchema)` | strict union on `scope`; `selected_ids` 1–50,000 unique |
-| `ResponseTableReportSchema` (`title`, `columns[{key,label}]`, `rows`, `total`) | print response; `total === rows.length` |
-| `<X>_REPORT_COLUMN_KEYS` | module schema; same keys as the export columns |
-| `Request<X>ReportSchema` / `Response<X>ReportSchema` + DTOs | module schema |
-| Report query | strict `z.object` of filter and sort fields only; no `page`, `take`, `visibleColumns` |
-| Header constants | `<X>_IMPORT_HEADERS` from the import contract (round trip) |
+| Header constants | `<X>_IMPORT_HEADERS` from the import contract (round trip; `references/backend.md`) |
 | Permission key | `<module>:<scope>:read`, or `<module>:<scope>:export` when CSV needs its own key |
 
-Return a report total row in its own field; ResponseTableReportSchema is strict and caps rows at 50,000 (L189).
 Before a design promises that an export imports again, list the source of each export column (L337).
 Build report rows in a fixed number of set-based statements; never fan out id chunks with `Promise.all` on one transaction (L392).
 
-Status codes: 200 file or print JSON; 400 over the cap (`"Data terlalu besar. Persempit
-filter; maksimal 50.000 baris."`) or no permitted column; 403; 409 stale selection
-(`"Pilihan data berubah. Refresh dan pilih ulang."`); 413 body over 16 MiB; 422 strict
-validation.
-
-**Contract-lock order** (flow §6.2). The `contract` task commits the module report schemas
-and their tests, the column keys, and any new `*:export` key before the `fe` task starts.
-
-## 3. Backend
+## 3. Backend (CSV only)
 
 Details and code: `references/backend.md`.
 
 | Layer | Work | Skill |
 |---|---|---|
-| Schema re-export | `<scope>.schema.ts` re-exports `Request/Response<X>Report*` | `backend-module` |
-| Service | `reportRows(request)` in one read-only `RepeatableRead` transaction; `count()` → `assertReportSize` → read in batches of 1,000 ids; `reportCsv(request)` → BOM + CRLF + escaped cells | `backend-endpoint`, `backend-database` |
-| Controller | `reportCsvHandler` → `logActivity` → `csvResponse(buffer, "<x>-report.csv")`; `reportPrintHandler` → `logActivity` → `sendSuccess` | `backend-endpoint` |
-| Route | `POST /report/csv`, `POST /report/print`: `requirePerm` → `bodyLimit(REPORT_MAX_BODY_BYTES)` → `validate("json", …)`; before `/:slug` | `backend-endpoint`, `backend-auth` |
+| Service | `reportCsv(request)` → `reportRows` → BOM + CRLF + escaped cells | `backend-endpoint` |
+| Controller | `reportCsvHandler` → `logActivity` → `csvResponse(buffer, "<x>-report.csv")` | `backend-endpoint` |
 | Tests | `apps/api/src/test/reports/` pattern | `backend-testing` |
 
 Implement a cited export cap with `assertReportSize` after a `count()`. Never write a new cap (L355).
 
-## 4. Frontend
+## 4. Frontend (CSV only)
 
-Details and code: `references/frontend.md`.
-
-| Layer | Work | Skill |
-|---|---|---|
-| Service | `exportReportCsv(body)` → `apiFetchBlob(…/report/csv, { method: "POST", json: Request<X>ReportSchema.parse(body) })`; `report(body)` → `Response<X>ReportSchema.parse(await apiFetch(…/report/print))` | `frontend-api-client` |
-| Request builder | `build<X>ReportRequest(options)`: drops `page`, `take`, `visibleColumns`; keeps only known column keys | `frontend-api-client` |
-| Hook | `useAction<X>Report()` on `useActionTableReport({ csv, report, filename, render })` | `frontend-api-client` |
-| Selection | `useTableReportSelection({ actor, dataset, query })` resets when filters, actor, or dataset change | `frontend-ui` |
-| Buttons | `GenericReportActions` (`scope="ALL"` in the toolbar, `scope="SELECTED"` in `renderSelectedActions`) inside `<Can perm={…}>` | `frontend-ui`, `frontend-auth` |
-| Tests | `apps/web/src/test/reports/` pattern | `frontend-testing` |
-
-States: `idle` → `pending` (both buttons disabled; `busy` ref drops a second click) → `done`
-(notification "CSV berhasil diunduh") or `error` (`errorAtom` with the server message).
-No polling and no cache invalidation: an export changes no data.
+Details: `references/frontend.md`. On `done` the hook shows the notification "CSV berhasil
+diunduh".
 
 Filename: the frontend `filename` decides the saved name, because the blob download ignores
 `Content-Disposition`. Use an Indonesian, kebab-case name (`pengeluaran-fg.csv`).
 
 ## 5. Tests
 
-List: `references/tests.md`. Minimum: shared request schema rejects (mixed scope, duplicate
-ids, paging fields); BE ALL and SELECTED rows, cap 400 before reading rows, 409 stale
-selection, 403, 413, BOM + CRLF + formula escaping, round trip into `<X>ImportRowSchema`;
-FE service exact call (FQ07), request builder, hook single-flight and error path.
-QA black box cases go in the QA report (`docs/qa/`) when `docs/qa/README.md` requires a QA report. On Fast or Bug without a report, record the checks in the plan mini `## Record`. The legacy
-`docs/testing/table-export-print-fe-uit.md` stays as history.
+List (shared and CSV cases): `references/tests.md`. CSV
+cases: BOM + CRLF + formula escaping, and the round trip into `<X>ImportRowSchema`.
+Common rules (test-first, QA black box): `../import-pipeline/references/cross-track-common.md`.
+The legacy `docs/testing/table-export-print-fe-uit.md` stays as history.
 
 ## 6. Plan task rows
 

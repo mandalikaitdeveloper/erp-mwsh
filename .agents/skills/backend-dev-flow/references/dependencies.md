@@ -63,9 +63,8 @@ S3 uses Bun's built-in `S3Client` (`src/lib/s3.ts`); do not add an AWS SDK.
 
 ## TypeScript config
 
-`apps/api/tsconfig.json`: `strict`, `noUncheckedIndexedAccess`, `useUnknownInCatchVariables`,
-`module`/`moduleResolution: nodenext`, `target: ES2022`, `types: ["bun"]`, `noEmit`.
-`tsconfig.build.json` emits `dist/` for the RPC declarations. Never relax these flags (G05).
+The `apps/api/tsconfig.json` flags: `rules/typescript-code.md` (intro). `target: ES2022`, `types: ["bun"]`,
+`noEmit`; `tsconfig.build.json` emits `dist/` for the RPC declarations. Never relax these flags (G05).
 
 ## `turbo.json`
 

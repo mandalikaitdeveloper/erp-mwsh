@@ -27,12 +27,13 @@ the refusal of `docs/team.md` → Position guard, even when the user insists.
       `Result: PENDING (user black box sign-off)` with every other row PASS. Write the result and
       the sign-off after the user's answer, before you claim `Ready for PR`.
 - Fast tier (plan mini): skip the gate, self-review, and QA items above. The verify output goes in the PR body. A
-  change to `apps/api/src/` or `apps/web/src/` needs the evidence file of the Fast security check (`docs/ai-development-flow.md` §2.1). A
-  `docs` job with a reviewer (flow §2.0) still needs its review record in `docs/reviews/` at
-  the final commit.
-- Bug tier (`bugfix`, or `hotfix` for a production bug, no plan): the bug report replaces the ledger. The security gate
-  is closed by its `Security:` section; the code review gate by the `bug-fix` §7 review file at
-  the final commit (or `Review: none (user decision)`, or the user's hotfix decision).
+  change to `apps/api/src/` or `apps/web/src/` needs the evidence file of the Fast security check (`docs/ai-development-flow.md` §2.1). Check the
+  ledger of a Fast job with a reviewer. Flow §2.1 and §7 set what its review record must show. The
+  approval holds for HEAD per `POLICY.md` → Manual merge rule, item 3. Flow §2.0 sets when a job has a reviewer.
+- Bug tier (`bugfix`, or `hotfix` for a production bug; a plan mini from `bug-fix`): the bug report goes in its `## Record`.
+  Its `## Ledger` keeps the `self-review` rows (`feature-plan/templates/plan-mini.md`). The bug report's `Security:` entry
+  in `## Record` closes the security gate. The `bug-fix` §7 review file at the final commit closes the
+  code review gate (or `Review: none (user decision)`, or the user's hotfix decision).
 - [ ] `git status --short` is clean, or shows only files you will commit now.
 - [ ] The branch has a job-type prefix (`docs/ai-development-flow.md` §2.0), never `main` or
       `staging`, and the PR base fits it (§2.0.1):
@@ -48,7 +49,7 @@ the refusal of `docs/team.md` → Position guard, even when the user insists.
 - [ ] Every commit subject is Conventional Commits:
       `bun scripts/check-commit-msg.ts --range "$(bun scripts/base-branch.ts)"..HEAD` exits 0. The repo has no
       Git hooks (flow §8.2), so this step is the check. The script skips subjects that start
-      with `Merge`, `Revert`, `fixup!`, or `squash!` (`scripts/check-commit-msg.ts:27`), so a
+      with `Merge` or `Revert` (`checkSubject` in `scripts/check-commit-msg.ts`), so a
       track merge keeps git's default message (`orchestrator` O7).
 - [ ] The plan was approved before any commit changed a path outside the planning paths:
       `bun run check:plan-gate` exits 0. It proves the order of the commits, not the consent of
@@ -79,13 +80,8 @@ Then run the three repo checks below on the final commit; CI also runs the first
 1. Run `git fetch origin main staging`. Scan the merge base of the PR base and `HEAD` when the branch changes production source under
    `apps/api/src/` or `apps/web/src/` (test files and `/test/` folders do not count). The
    command is `bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD`.
-   It scans the BSEC and FSEC patterns. It also needs a
-   security evidence file in that diff:
-   `docs/reviews/<date>-<topic>-<track>-security.md`, with the lines
-   `Scope:` (naming `apps/api` and/or `apps/web`), `Findings:`, `Remediation:`,
-   `Re-review:`, the exact line `Status: PASS`, and the skill name
-   `backend-security-review` or `frontend-security-review` for each scope.
-   `--base <sha>` and `--head <sha>` change the range.
+   It scans the BSEC and FSEC patterns. It also needs a security evidence file in that diff,
+   in the format of `feature-execute` §4 step 1. `--base <sha>` and `--head <sha>` change the range.
 2. `bun scripts/check-parity.ts --strict` — Prisma enums must equal the `@erp/shared` enums.
    Every frontend feature folder and route folder must match a backend module that has a
    `*.route.ts`.
@@ -157,9 +153,10 @@ Never claim a higher level than the evidence shows. A build does not prove UI be
 List user-authorized skipped gates under "Not done" in the PR; close them on a follow-up branch (L150).
 
 The end stop is the user's last stop (flow §5). Show in one message: the readiness level, the
-QA report path and its result, and the open items. In `team` mode the `QA` holder sends it with
-the QA sign-off. In `solo` mode ask the black box sign-off here: `Black box OK? ya / revisi
-<apa>`.
+QA report path and its result, and the open items. With `QA report: n/a`, show the reason instead.
+In `team` mode the `QA` holder sends it. If a QA report exists, include its sign-off in that
+message (flow §5). In `solo` mode, when a QA report exists, ask the black box sign-off here:
+`Black box OK? ya / revisi <apa>`.
 
 Push and PR only when the user says so in this session, or the plan's `Finish` (inline or
 orchestrator roster) says `push + draft PR`. Ask before the push otherwise.
@@ -222,8 +219,8 @@ merge, check each `POLICY.md` → Manual merge rule item and report its evidence
 
 With the §4 readiness report, before the push in §5, when the plan says `GitHub tracking: yes`,
 ask the branch cleanup choice once (`github-tracking` → Branch cleanup). A `keep` answer adds a
-ledger `cleanup` row, so commit it before the push and CI runs on that head. When the repo
-setting auto-deletes merged branches, the default applies and the question is skipped:
+ledger `cleanup` row, so commit it before the push and CI runs on that head. Ask it only when the
+repo auto-deletes merged branches. `POLICY.md` records that setting as off, so today it is skipped:
 
 ```text
 Branch cleanup setelah merge? 1 = hapus otomatis (default repo), 2 = simpan branch

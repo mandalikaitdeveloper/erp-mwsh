@@ -100,7 +100,11 @@ Detection rules:
    change (§2.0.2) or a normal job into `staging`.
 6. Check: `branch-finish` §1 runs `bun scripts/check-protected-branch.ts --branch <name> --base <pr-base>`.
    It refuses `main` and `staging`, a branch without a prefix from this table, a name that is
-   not kebab-case, and a wrong PR base (§2.0.1). The repo uses no Git hooks (§8.2).
+   not kebab-case, and a wrong PR base (§2.0.1). Use 2–4 lowercase words, with no personal names
+   or dates. The repo uses no Git hooks (§8.2).
+   The commit type follows the job: `feature` → `feat`; `bugfix`, `hotfix` for a production bug →
+   `fix`; `hotfix` for an urgent change (§2.0.2) → the type of its own job; `refactor` →
+   `refactor` or `perf`; `chore` → `build`, `ci`, or `chore`; `docs` → `docs`.
 7. A `chore` job that touches `.claude/`, `.gemini/`, `scripts/`, or `.github/workflows/` gets a
    reviewer from another model family, as a `docs` job does. These files enforce the workflow.
 
@@ -183,9 +187,10 @@ above it. "Full execution" is an execution mode (§5), not a tier.
 
 ### 2.1 Fast tier finish
 
-A Fast change has a plan mini and no ledger table. Commit it on the branch of its job type
+A Fast change has a plan mini; its `## Ledger` holds the self-review rows. Commit it on the branch of its job type
 (§2.0). The verify output goes in the plan mini's `## Record` and the PR. `branch-finish` skips
-its ledger and gate checks, unless the job has a reviewer (§2.0).
+the checks that `branch-finish` §1 lists as Fast exceptions. A Fast job with a reviewer still needs an `APPROVED`
+review record that holds for HEAD (`branch-finish` §1).
 
 A Fast change that edits production source under `apps/api/src/` or `apps/web/src/` still needs
 the security evidence file that CI checks (§7, `bun run check:security`). The **Fast security
@@ -383,9 +388,8 @@ The contract owner is the `ARC` position in team mode and the `Main executor` in
    `apps/api/prisma/migrations/`, and applies it to the owner's own database
    (`backend-database`). Run `bunx prisma generate` from `apps/api`. If the schema already covers
    the need, record the inspected model and the reason. Do not create an empty migration.
-   A pipeline worker cannot run `bunx prisma migrate dev`. Its migration task has two phases:
-   the worker edits the schema, the main session runs `migrate dev --create-only`, and the
-   worker reviews the SQL and commits (`orchestrator` O4).
+   A pipeline worker cannot run `bunx prisma migrate dev`: its migration task has two phases
+   (`orchestrator` O4).
 2. The same owner writes the wire contract in `packages/shared/src/<module>/` (Zod schemas, DTO
    types, enums in `packages/shared/src/enums.ts`) and its tests. New permission keys go into
    `packages/shared/src/rbac/permissions.ts`. The lock writes nothing under `apps/api/src/`:

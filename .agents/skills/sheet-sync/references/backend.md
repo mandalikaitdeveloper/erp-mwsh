@@ -1,6 +1,6 @@
 # Google Sheets Mirror — Backend
 
-Moved from `backend-jobs/references/sheet-sync.md` and checked against the code on 2026-10-19.
+Details of the `sheet-sync` skill, checked against the code on 2026-10-19.
 Canonical: `apps/api/src/modules/application/inventory/fg/sheet/` (service, queue, worker,
 schema, utils, route) for the structure, and `suppliers/sheet/sheet.queue.ts` for enqueue error
 handling. The drift between them is in `implementations.md`.
@@ -29,15 +29,17 @@ POST /sheet/resync/:slug   POST /sheet/resync-failed   POST /sheet/resync-all   
    every action, also before a delete (a drifted sheet can delete the wrong row). A mismatch
    throws `ServiceUnavailableError` with expected versus actual. The job fails and the final
    attempt writes a failure row.
-3. **Rate limit: 60 requests per minute per user.** A bulk resync is ONE job that writes chunks
+3. **Rate limit: 60 requests per minute per user.** The number comes from the Google documentation;
+   no test in this repo checks it. A bulk resync is ONE job that writes chunks
    of 5,000 rows per `writeRange` call. Never loop a per-record enqueue or a per-row write.
 4. **Kill switch** `<X>_SHEET_SYNC_ENABLED`: the enqueue functions return early when off; the
    endpoints throw 503 "Sheet sync nonaktif". Tests run with it off.
 5. **Best effort from CRUD:** `void enqueue<X>SheetSync(...)` after the write, outside the
    transaction (C03, J02). The enqueue function catches and logs its own errors (G06).
 6. **Formula safety:** `USER_ENTERED` turns a cell that starts with `=`, `+`, `-`, or `@` into a
-   formula. Prefix user text with `'` in `<x>ToDataRow` (S18). No current mirror does this yet;
-   new code must.
+   formula. `writeRange` and `appendRange` of `GoogleSheetsClient` pass each value through
+   `escapeSpreadsheetFormula` (S18). It prefixes `'` only to formula-like text; `-5` stays a number.
+   Do not add your own `'` prefix in `<x>ToDataRow`. Write every cell through the client.
 7. **Timeouts:** `GoogleSheetsClient` sets no request timeout today (C04). Pass a `timeout`
    option when you change the client.
 

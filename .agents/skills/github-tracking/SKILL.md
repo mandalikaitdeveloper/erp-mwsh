@@ -50,7 +50,7 @@ behind a permission prompt. Expect one prompt per issue and per comment. Only `l
 | Gates closed | `branch-finish` step 2 | `issue tick --task G1` (security) and `--task G2` (code review) per track issue |
 | PR opened | `branch-finish` step 5 | PR body gets `Closes #<issue>` per track issue it completes, and `Milestone: #<n>`. Split mode track PR: `--base <feature branch>` |
 | PR merged | `branch-finish` step 6 | `issue close` for any track or phase issue still open (`QA` closes its phase issue at the sign-off); `milestone close` when every issue is closed |
-| Branch cleanup | `branch-finish` step 6 | see below |
+| Branch cleanup | `branch-finish` §6. Auto-delete on: ask before the §5 push. Off (`POLICY.md`): ask `hapus branch?` after the merge | see below |
 
 A Standard-tier plan has one track: one track issue. A Fast or Bug job has no milestone and no
 phase issue. The plan mini and the bug report stay the record.
@@ -81,8 +81,8 @@ is the only part that changes later.
 
 ## Branch cleanup
 
-The value of the repo setting `delete_branch_on_merge` is not recorded yet. Ask the user once,
-or read it in the GitHub repo settings, and record it in `POLICY.md`. When it is on, at
+`POLICY.md` records the repo setting `delete_branch_on_merge` as off. If it changes, update
+`POLICY.md` first. When it is on, at
 `branch-finish` step 6, before the user merges, ask once:
 
 ```text

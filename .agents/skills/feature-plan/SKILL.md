@@ -12,9 +12,7 @@ A plan says **who does what, in which order, checked how**. The layer skills say
 the code, so the plan does not repeat it. Templates: `templates/plan.md` (Standard, Full) and
 `templates/plan-mini.md` (Fast, Bug).
 
-Plan gate (flow §5): until the plan is approved, change only `docs/plans/`, `docs/modules/`,
-`docs/architecture/` (ADR drafts), `docs/reviews/`, `docs/lessons/`, the `docs/prd/README.md` row, `.design-board/`, and `/tmp/<topic>/`. Every
-other path waits, on every tier. "Skip the plan" from the user counts as the approval.
+Plan gate and "skip the plan": flow §5 → Plan gate.
 
 Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan mini author follows
 `docs/team.md` → Position boundary → Plan mini author. The holder of every touched path writes it.
@@ -74,18 +72,18 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
      A platform or architecture change writes an ADR in `docs/architecture/` with Mermaid
      blocks: topology, dependencies, request flow, and an ERD when tables change. A module
      change updates the module's `data.md` or `flow.md` instead. The change brief links them.
-3. **Write the tasks** as one table (rules below) in `docs/plans/YYYY-MM-DD-<topic>.md`.
+3. **Write the tasks** as one table (rules below) in `docs/plans/YYYY-MM-DD-<topic>.md`. Load
+   `references/plan-checks.md` first: its greps decide owner rows.
 4. **Write the ownership table** for every track (rules below).
 5. **Add `## Execution Context`** and an empty `## Ledger`. Copy the run shape and roster answers
    from `start-feature` step 4 (`Transport`, `Orchestrator`, executors, `Doc author`, reviewers,
    cap, finish, `GitHub tracking`, `Team mode`, `Positions`). Team mode: the contract executor
    (`ARC`) and the `be` executor (`BE`) are two fields, also with one holder. In team mode
    `start-feature` step 4 asks only `Positions` and `GitHub tracking`. Each holder fills its own
-   fields at its phase start (`docs/team.md` → Position boundary → Roster per position). Keep
-   `PENDING` for every field not decided yet. `Execution mode` is always `PENDING` here: the start bundle
-   asks it. Every executor field follows the Executor rule (flow §5 →
-   Executor rule): never pre-filled, and a `PENDING` executor blocks execution.
-6. **Check** the plan against the checklist. Commit it (`docs(plan): <topic>`).
+   fields at its phase start (`docs/team.md` → Position boundary → Roster per position).
+   Executor fields follow flow §5 → Executor rule. Keep `PENDING` for every field not decided
+   yet. `Execution mode` is always `PENDING` here: the start bundle asks it.
+6. **Check** the plan against the checklist. Run `references/plan-checks.md` again. Commit the plan (`docs(plan): <topic>`).
 7. **Approval:** load the `design-board` skill and run its render script with `--plan <plan>`
    (add `--module docs/modules/<module>` only when that folder exists, and `--doc <file>` for
    each ADR or design doc the brief links) and `--open`, so the user sees the diagrams and the
@@ -142,6 +140,11 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
    hand-off row with the sign-off (`docs/qa/README.md`). Exception: a `solo` Standard or Full
    change with no endpoint, screen, or form change records `QA report: n/a — <reason>` in
    `Execution Context` and keeps only the QA self-review and hand-off rows.
+   For these two rows, write `–` in `Files`.
+   Make the self-review row depend on the `ARC` records hand-off.
+   Set its Verification to a check of the `n/a` reason.
+   Make the hand-off row depend on the self-review row.
+   Set its Verification to `branch-finish` and the end stop to the user, with no QA sign-off.
    Above the table, write the `## Per position` table: position, holder, tasks, done when,
    hand-off to.
 1. **One task = one commit** in one layer and one track. Self-review and hand-off rows add no
@@ -155,12 +158,8 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
    Every contract lock Verification runs `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (L247).
    On Full with a frontend track, the `contract` task comes first:
    Prisma model and migration in `apps/api/prisma/` (only when the schema changes; else record
-   the inspected model, flow §6.2 step 1). A worker cannot run `bunx prisma migrate dev`, so a
-   migration task that a worker owns has two phases (`orchestrator` O4): the worker edits
-   `schema.prisma` and stops (`Outcome: checkpoint`); the main session runs
-   `bunx prisma migrate dev --create-only --name <name>` (user-approved, `ask` list); the
-   worker reviews the SQL, removes unintended `DROP` statements (`backend-database`), applies
-   it, runs `test:migration`, and commits. A later `be` migration uses the same phases.
+   the inspected model, flow §6.2 step 1). A migration task that a worker owns runs in the two
+   phases of `orchestrator` O4. A later `be` migration uses the same phases.
    Then → `@erp/shared` schemas
    (`packages/shared/src/<module>/<scope>/<scope>.schema.ts` with its `.schema.test.ts`), enums
    in `packages/shared/src/enums.ts`, permission keys in
@@ -180,8 +179,9 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
    In a note, write the present code with `path:line` first, then the change and its task ID (L227).
    When a note fixes a shared hook gap, run `codegraph callers` on the hook; list every caller in the note (L229).
 5. **Docs last.** The records task (`ARC`) sets the module docs in `docs/modules/<module>/` to
-   `implemented`. It sets the PRD row to `qa` with `Next: QA`. In solo mode, `branch-finish` step 3
-   later sets `implemented` (`docs/prd/README.md` → Status values). When endpoints change, it also
+   `implemented`. Team mode: it sets the PRD row to `qa` with `Next: QA`. Solo mode: it sets the PRD row
+   to `implemented` with `Next: -`. The status edits land before the last CODE review (flow §7,
+   `feature-execute` §4 step 3); `branch-finish` §3 checks them. When endpoints change, it also
    updates the Postman collection (`module-documentation` → ERP records). It runs after the tracks merge and before the CODE
    branch review. UI scope gets black box cases in the QA report (`QA` group), not a new UIT
    document; a running scope whose plan already names a UIT document keeps it.
@@ -198,9 +198,6 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
 
 ## Ownership rules
 
-Before extending a shared constant object or a request converter, find exact-object assertions and list each affected test file (L148).
-Before adding a named DB constraint, find exact-list assertions of constraint names and list each test file (L148).
-Before adding a golden fixture set, list `golden-fixtures.arch.test.ts` and its exact folder list in the task files (L148).
 
 One row per track. A worker writes only its `May write` paths.
 
@@ -228,20 +225,7 @@ One row per track. A worker writes only its `May write` paths.
 - `docs` belongs to the plan owner on `<branch>`. Its tasks run after the tracks merge and
   before the last CODE review (flow §7), so the approved commit holds the status edits.
 - Two tracks never share a file. If they must, merge the two tasks into one track.
-- Before the plan commit, grep each file named in one ownership row against the folder rows of the other tracks (L228).
-- Before you write the table, grep tests and screens outside the module for each renamed label or
-  removed symbol. Give each hit an owner row (L055).
-- Before a plan changes a read value, grep tests outside the module that assert it; give each an owner row (L174).
-- Before a plan bounds a shared query field, grep `apps/api/src/test` for values above the new bound; list each file (L287).
-- Before you list a component file, check that the component has a caller: `codegraph callers <symbol>` (L103).
-- Before the plan adds a member to an `@erp/shared` union or enum, grep `apps/web` for its narrowings (L115). Solo mode: put each web fix in the contract-lock task. Team mode: `ARC` cannot write the BE- or FE-owned paths of `apps/api` and `apps/web`. `ARC` keeps its own paths there, such as `apps/api/prisma/**` and `apps/api/src/rpc.ts` (`docs/team.md` → Path ownership). List each caller fix in the hand-off with its type error. Make it the first task of the owning track (`fe` or `be`). The lock's Verification is the `packages/shared` gate plus the app type checks, with errors only in the listed callers (flow §6.2 step 4). The first track task's Verification is the type check of its app, green.
-- Before a task makes a field required or not null, grep every caller and literal fixture; list each file (L121).
-- Remove a shared schema that both tracks consume only after both tracks merge (L246). Give the removal its own contract-owner task: `ARC` in team mode, the `be` owner in solo mode.
-- Name a new FE feature folder by the BE module path; put `check-parity --strict` in the last `fe` task (L135).
-  Give each BE route folder its own FE folder; one FE folder for two BE folders fails parity (L135).
-- Before a plan hooks a side effect onto a write, grep that write repo-wide; list every call site (L167).
-- When a command becomes a field's only writer, remove that field from every other request schema and service (L216).
-- Before a plan replaces a package script, grep every caller that passes it arguments; keep their meaning (L278).
+- Before the plan commit, run the grep checks of `references/plan-checks.md` (L055, L103, L115, L121, L135, L148, L167, L174, L216, L228, L246, L278, L287).
 
 ## Checklist
 

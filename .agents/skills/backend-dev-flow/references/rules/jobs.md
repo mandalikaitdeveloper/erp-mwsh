@@ -9,24 +9,53 @@ in `src/worker.ts`. How-to: `../../../backend-jobs/SKILL.md`.
 `Worker`. The API process only adds jobs. A slow import or a crash in a processor then never
 affects request latency. Both processes use the same services and `src/config/` singletons.
 
-The API creates its `Queue` lazily (`getQueue()` in `*.queue.ts`, `getCleanupQueue()`), so
-`import app from "./app.js"` in a test opens no BullMQ socket.
+A new `*.queue.ts` creates its `Queue` lazily: `let queue` plus a `get<X>Queue()` function, as in
+`modules/auth/cleanup/cleanup.queue.ts`. Some older queue files create the `Queue` at module load
+(for example `supplier-import.queue.ts`). While they exist, `import app from "./app.js"` can open a
+BullMQ connection. Convert an older queue file when you touch it.
 
 ## J02 — Enqueue after the commit; no outbox
 
 Redis and Postgres do not share a transaction:
 - enqueue **inside** the transaction → the job can run before the commit, or for data that rolls back;
-- enqueue **after** the commit → the process can die between commit and enqueue, and the job is lost.
+- enqueue **after** the commit → the process can die between commit and enqueue, and the job is
+  lost with no record that it was needed.
 
 ERP enqueues after the commit and has no transactional outbox. Use these patterns:
 
 | Case | Pattern | Example |
 |---|---|---|
-| No DB change must stay consistent with the job | Enqueue directly from the service | Import execute (`enqueueSupplierImport`), forecast run |
+| The enqueue is the only business effect of the request | Enqueue from the service. Let an enqueue error fail the request, so the user can retry | Import execute (`enqueueSupplierImport`), forecast run |
 | Best-effort mirror of a DB change | `void enqueue…()` after the write; the enqueue function catches and logs; a recovery path exists | Sheet sync: failure table + `resync-failed` + `resync-all` |
-| A DB change whose job must never be lost | **Open decision.** Ask the user. Options: a Postgres outbox table and relay, or a status row that a repeatable job sweeps | — |
+| A DB change whose job must never be lost | **Open decision.** Ask the user; options below | — |
 
 Never call `queue.add` inside a `prisma.$transaction` callback (D03).
+
+Best-effort example. `enqueueSupplierSheetSync` catches and logs with its own `try/catch`;
+`src/queues/fg-sheet.queue.ts` uses `runBestEffort` (`src/lib/best-effort.ts`) for the FG sheet sync.
+The supplier import worker ends with `enqueueSupplierSheetResyncAll().catch(...)` when sheet sync is on.
+
+```ts
+const row = await prisma.supplier.create({ data: { ... } });
+void enqueueSupplierSheetSync({ action: "upsert", supplierId: row.id, slug: row.slug });   // after the write
+return mapResponse(row);
+```
+
+The enqueue function returns early when its kill switch is off, and catches and logs its own errors.
+
+If a database change must trigger a job that must never be lost, ask the user.
+An email that must go out is an example. Do not choose silently. The options are:
+1. **Postgres outbox table + relay.** Insert an outbox row in the same `$transaction`. A repeatable
+   job reads pending rows with `FOR UPDATE SKIP LOCKED`. It enqueues each with `jobId = outbox id`.
+   Then it marks the row sent. Delivery is at-least-once; processors stay idempotent (J03).
+2. **Status row + sweeper.** The change sets a status (`PENDING_SYNC`) in the same transaction. A
+   repeatable job sweeps rows in that status and processes them.
+
+Best effort with a recovery screen is not an option for such a job. Get the user's approval before you use
+manual recovery instead of the no-loss guarantee. The pattern is the sheet sync: a failure
+table and a resync action.
+
+Record the choice in `docs/architecture/` and the module docs before implementation.
 
 ## J03 — Idempotent processors, deterministic job ids
 
@@ -95,10 +124,11 @@ function (T01). `check:security` fails a `*.worker.ts` that reads `job.data` wit
 
 ## J08 — Redis for queues
 
-- ERP uses one Redis server: BullMQ, the import cache, rate-limit windows, and login counters
-  share it, separated by key prefix and `REDIS_DB`.
+- ERP uses one Redis server: BullMQ, the import cache, Redis locks, rate-limit windows, and login
+  counters share it, separated by key prefix and `REDIS_DB`.
 - Production needs `maxmemory-policy noeviction`: any other policy can delete queue keys under
-  memory pressure, and jobs disappear silently. Use AOF persistence so a restart keeps the queue.
+  memory pressure, and jobs disappear silently. Use AOF persistence (`appendonly yes`,
+  `appendfsync everysec`) so a restart keeps the queue.
   The server config is not in the repo; check it on the server before you rely on a queue.
 - Tests use a separate `REDIS_DB` (`.env.test`); `flushRedis()` flushes that index before and
   after the run.

@@ -26,18 +26,9 @@ Public endpoints are only `/api/auth/*` (login, refresh, logout) and `/health`. 
 clients use `/api/integration/v1/*` with an API key, `authenticateIntegration`, and
 `requireScope(scope)`, never a user token.
 
-**S01 exception, authenticated-only.** A self-service route under `modules/application/me/`
-("my profile", "change my password", "my address") has no `requirePerm`; BSEC001 skips that
-folder. It reads or writes only rows of the token's account, and another account's row returns
-404 (S05). Use it only when no permission key fits. Tests: 401 without a token, and own-row
-scope. No 403 test (`../backend-dev-flow/references/rules/security.md` → S01).
-
-**S01 exception, global lookup read.** The `GET /` list route of a master lookup that holds
-only reference data (unit, size, FG category, RM category, the latest exchange rates) has no
-`requirePerm`, because many screens read it. `GLOBAL_LOOKUP_READ_ROUTES` in `scripts/check-security-quality.ts` lists the
-route files; BSEC001 exempts only their `.get("/", ...)`. `GET /:id` and every write keep their
-key. A new entry needs an owner decision in a plan. Tests: 401 without a token, and 200 for a
-token without a permission (`is_system: false`). No 403 test for the list.
+**S01 exceptions** (authenticated-only under `me/`, global lookup read): the rules live in
+`../backend-dev-flow/references/rules/security.md` → S01, and their tests in
+`../backend-dev-flow/references/rules/testing.md` → T02.
 
 ## Add a permission (checklist A)
 
@@ -54,9 +45,10 @@ token without a permission (`is_system: false`). No 403 test for the list.
    (`SEED_TARGET_DB=<database name> bun run --cwd apps/api db:seed:rbac`).
 6. Lock the key in the module docs (`docs/modules/<module>/api.md`) before the BE and FE tracks start.
 7. **Cross-track item, owned by the `fe` track.** The key MUST also match a scope in
-   `SCOPE_DEFINITIONS` of `apps/web/src/features/rbac/permission/permission-scopes.ts:16`
-   (a `prefixes` or `exact` entry). Otherwise it falls into the `unknown` scope, and
-   `apps/web/src/test/rbac/permission-scopes.test.ts:58-62` fails in `bun run --cwd apps/web gate`.
+   `SCOPE_DEFINITIONS` of `apps/web/src/features/rbac/permission/permission-scopes.ts`
+   (a `prefixes` or `exact` entry). Otherwise it falls into the `unknown` scope.
+   Then the test "covers the static registry without falling back to unknown" fails.
+   It lives in `apps/web/src/test/rbac/permission-scopes.test.ts` and runs in `bun run --cwd apps/web gate`.
    The contract track never writes `apps/web`. Put this item in the plan as an `fe` task that
    depends on the contract commit. Run that test once in the contract track to see the gap.
 
@@ -87,9 +79,7 @@ Tokens come from `encryptAccess(...)` (`src/lib/paseto.ts`) with the seeded acco
 
 - [ ] No token → 401.
 - [ ] Token **without** the key and `is_system: false` → 403. A system token bypasses
-      `requirePerm`, so it can never prove a 403. (Not for a route under `me/`: it has no
-      permission. Test 401 and own-row scope instead. Not for a global lookup read list: test
-      200 for a token without a permission instead.)
+      `requirePerm`, so it can never prove a 403. S01 exceptions test as T02 says.
 - [ ] Token with exactly the needed key (`is_system: false`) → success. Use the system token only
       for setup and broad happy paths; it hides a wrong key choice.
 - [ ] A read-only token on a write route → 403.
@@ -109,4 +99,5 @@ Tokens come from `encryptAccess(...)` (`src/lib/paseto.ts`) with the seeded acco
 | Assuming a new key works for superadmin because the seed enumerates keys | Fine today only because of the `is_system` bypass | The bypass is the guarantee; keep it |
 | Actor taken from the request body | A user acts as someone else | `(c.get("user") as RequestUser).email` / `.id` |
 | Permission checked only in the frontend | The API is open to any client | The backend `requirePerm` is the boundary |
+| Backend gated, no frontend layer | Read-only users see pages and buttons that always 403 | `frontend-auth` checklist |
 | A role save drops the keys of a scope that a mode hides | The keys are lost when the mode flips back | The server keeps that scope's stored keys under the role lock (L357) |

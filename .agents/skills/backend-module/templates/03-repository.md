@@ -9,12 +9,12 @@ folder (N2b). The service is the data-access layer (A05). Keep the reusable quer
 import prisma from "../../../config/prisma.js";
 import { Prisma, type Supplier } from "@prisma/client";
 import { GetPagination } from "../../../lib/utils/pagination.js";
-import type { QuerySupplierDTO, ResponseSupplierDTO } from "./supplier.schema.js";
+import { SUPPLIER_SORT_KEYS, type QuerySupplierDTO, type ResponseSupplierDTO } from "./supplier.schema.js";
 
 // ── Private helpers ──────────────────────────────────────────────────────────
 
-/** Sort whitelist (D05). The Query schema limits sortBy too; this is the second guard. */
-const SUPPLIER_SORT_KEYS = new Set(["updated_at", "created_at", "code", "name", "country"]);
+/** Sort whitelist (D05): built from the shared contract keys, never a local list. */
+const SORT_KEYS = new Set<string>(SUPPLIER_SORT_KEYS);
 
 /** One `where` builder for list, export, and report, so filters never drift between them. */
 const buildListWhere = (query: QuerySupplierDTO): Prisma.SupplierWhereInput => ({
@@ -31,7 +31,7 @@ const buildListWhere = (query: QuerySupplierDTO): Prisma.SupplierWhereInput => (
 
 /** Stable order: the chosen column, then the unique slug (D10). */
 const buildOrderBy = (query: QuerySupplierDTO): Prisma.SupplierOrderByWithRelationInput[] => {
-    const sortKey = SUPPLIER_SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "updated_at";
+    const sortKey = SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "updated_at";
     const sortDir = query.sortOrder === "asc" ? "asc" : "desc";
     return [{ [sortKey]: sortDir }, { slug: "asc" }];
 };

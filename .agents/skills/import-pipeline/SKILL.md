@@ -43,9 +43,7 @@ Do not use it for:
 - A CSV or print download → `export-csv`.
 - A Google Sheets mirror after the import → `sheet-sync` (the worker only enqueues one resync-all).
 
-**Tier.** A new import endpoint is **Standard** at least (new endpoint, new permission key).
-An import with its wizard is **Full**: both tracks plus a new `@erp/shared` contract
-(`docs/ai-development-flow.md` §2).
+**Tier:** `references/cross-track-common.md` → Tier. An import with its wizard is **Full**.
 
 ## 2. Shared contract
 
@@ -75,14 +73,14 @@ Error codes the wizard handles: 400 bad file, header, or expired preview; 403; 4
 expired `import_id`; 409 lock held or different request; 413 file or rows over the limit
 (when the route uses `GetUploadedFile(c, 413)`).
 
-**Contract-lock order** (flow §6.2, `references/plan-rows.md` T1–T2). The `contract` task commits,
+**Contract-lock order** (flow §6.2, `references/plan-rows.md` T1). The `contract` task commits,
 before any `fe` task starts:
-1. The Prisma change, only if the import writes a new table or column.
+1. The migration, for any change that needs one: a Prisma schema change (table, column, index, constraint) or SQL only (`CHECK`, backfill; D01).
+   Add `schema.prisma` when it changes. Both go in the one contract-lock commit.
 2. `import.schema.ts` and `import.schema.test.ts` in `packages/shared`.
 3. The permission key in `packages/shared/src/rbac/permissions.ts` (and the RBAC seed).
 
-The contract lock registers no route. The `be` track mounts `import.route.ts` with real
-handlers, `requirePerm`, and `validate` (plan-rows T5).
+The `be` track mounts `import.route.ts` (plan-rows T4; `references/cross-track-common.md` → Contract lock).
 
 ## 3. Backend
 
@@ -121,7 +119,7 @@ module root keys once per `import_id` (FD05).
 
 ## 5. Tests
 
-Test-first per `docs/conventions/testing-policy.md`. List: `references/tests.md`.
+Common rules: `references/cross-track-common.md` → Tests and QA. List: `references/tests.md`.
 
 - BE: preview happy path, invalid rows, row cap, header missing, foreign owner 404, execute lock
   409, execute without cache 400 or 404, two parallel executes → one job, status 404, worker
@@ -129,8 +127,8 @@ Test-first per `docs/conventions/testing-policy.md`. List: `references/tests.md`
 - Shared: row schema parse and reject, boundary values, header constants.
 - FE logic: service request mapping (FQ07), `skipToken` gate, polling stops at terminal states
   and on 401/403/429, wizard state transitions, invalidation after `completed`.
-- UIT doc: `docs/testing/<scope>-import-fe-uit.md` for a new wizard (permission, foreign id,
-  expired preview, both modes, failed job).
+- QA black box (`docs/qa/`, plan row T10): the cases of `references/tests.md` → QA black box cases.
+  No new UIT document (`feature-plan` rule 5).
 
 ## 6. Plan task rows
 
@@ -164,6 +162,6 @@ Copy and adapt: `references/plan-rows.md`.
 | Local `ImportMode` type or header array in `apps/web` | Import from `@erp/shared` (FD01) |
 | `enabled: !!id` in the query factory | `queryFn: id ? … : skipToken` (FD10) |
 | `useEffect` to copy status into a step state | Derive the step during render (FT05) |
-| Native `<progress>` or hidden native file input | `@/components/ui/progress`, `@/components/ui/input` (FU01) |
+| Native `<progress>`; a visible native file input | `@/components/ui/progress`; a hidden `type="file"` input opened by a shadcn `Button` (`file-upload` frontend, FU01) |
 
 Canonical implementations and the drift between the nine imports: `references/reference-implementations.md`.
