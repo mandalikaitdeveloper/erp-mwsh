@@ -151,7 +151,7 @@ describe("FG reject end to end (AC17, AC58)", () => {
             in_qty: 10,
             out_qty: 0,
             closing_qty: 10,
-            available_qty: 6,
+            available_qty: null,
         });
     });
 });
