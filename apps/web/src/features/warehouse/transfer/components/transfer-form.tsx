@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
@@ -18,7 +18,7 @@ import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { Form } from "@/components/ui/form/main";
-import { ApiClientError, apiErrorCode } from "@/lib/api";
+import { ApiClientError, ApiOutcomeUnknownError, apiErrorCode } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
 import { useFormTransferCreate, useFormTransferEdit, useTransferItemOptions, useTransferWarehouses, useActionTransferSubmit, useActionTransferSubmitCreated } from "../use.transfer";
 import { transferConditionLabels, transferEntityLabels } from "../transfer.labels";
@@ -46,11 +46,16 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
   const [saved, setSaved] = useState(false);
   const create = useFormTransferCreate();
   const edit = useFormTransferEdit(transfer?.slug ?? createdTransfer?.transfer.slug ?? "");
+  const pendingSave = useRef<{ data: TransferFormValues; request: "draft" | "submit"; fingerprint: string } | null>(null);
+  const uncertain = create.status === "uncertain" || create.resending || edit.status === "uncertain" || edit.resending;
+  const uncertainRef = useRef(uncertain);
+  uncertainRef.current = uncertain;
+  const activeOutcome = create.status === "uncertain" || create.resending ? create : edit;
   const submit = useActionTransferSubmit(transfer?.slug ?? "", true);
   const submitCreated = useActionTransferSubmitCreated();
   const form = useForm<TransferFormValues>({ resolver: zodResolver(TransferFormSchema), defaultValues: { entity_type: transfer?.entity_type, source_warehouse_slug: transfer?.source_warehouse.slug ?? sourceWarehouse ?? "", destination_warehouse_slug: transfer?.destination_warehouse.slug ?? "", notes: transfer?.notes ?? "", items: transfer?.items?.map((line) => ({ item_id: line.item.id ?? "", stock_condition: "GOOD" as const, qty: line.requested_qty })) ?? [] } });
   const { isDirty } = form.formState;
-  const blocker = useBlocker({ shouldBlockFn: () => isDirty && !saved, enableBeforeUnload: () => isDirty && !saved, withResolver: true });
+  const blocker = useBlocker({ shouldBlockFn: () => (isDirty || uncertain) && !saved, enableBeforeUnload: () => (isDirty || uncertain) && !saved, withResolver: true });
   const itemFields = useFieldArray({ control: form.control, name: "items" });
   const entity = form.watch("entity_type");
   const source = form.watch("source_warehouse_slug");
@@ -98,30 +103,11 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
   };
 
   useEffect(() => {
-    if (transfer) form.reset({ entity_type: transfer.entity_type, source_warehouse_slug: transfer.source_warehouse.slug, destination_warehouse_slug: transfer.destination_warehouse.slug, notes: transfer.notes ?? "", items: transfer.items?.map((line) => ({ item_id: line.item.id ?? "", stock_condition: "GOOD" as const, qty: line.requested_qty })) ?? [] });
+    if (transfer && !uncertainRef.current) form.reset({ entity_type: transfer.entity_type, source_warehouse_slug: transfer.source_warehouse.slug, destination_warehouse_slug: transfer.destination_warehouse.slug, notes: transfer.notes ?? "", items: transfer.items?.map((line) => ({ item_id: line.item.id ?? "", stock_condition: "GOOD" as const, qty: line.requested_qty })) ?? [] });
   }, [form, transfer]);
 
-  const save = async (data: TransferFormValues, request: "draft" | "submit") => {
-    const body = toTransferRequest(data);
-    let saved: ResponseStockTransferDTO | undefined;
-    try {
-      const fingerprint = JSON.stringify(body);
-      saved = transfer
-        ? await edit.mutateAsync({ ...body, expected_version: transfer.version })
-        : createdTransfer?.fingerprint === fingerprint
-          ? createdTransfer.transfer
-          : createdTransfer
-            ? await edit.mutateAsync({ ...body, expected_version: createdTransfer.transfer.version })
-            : await create.mutateAsync(body);
-      if (!transfer && createdTransfer?.fingerprint !== fingerprint) setCreatedTransfer({ transfer: saved, fingerprint });
-      form.reset(data);
-      if (request === "submit") {
-        if (transfer) await submit.mutateAsync({ expected_version: saved.version });
-        else await submitCreated.mutateAsync({ slug: saved.slug, expected_version: saved.version });
-      }
-      setSaved(true);
-      await navigate({ to: "/warehouse/transfer/$slug", params: { slug: saved.slug }, ignoreBlocker: true });
-    } catch (error) {
+  const showSaveError = (error: unknown, data: TransferFormValues) => {
+    if (error instanceof ApiOutcomeUnknownError) return;
       if (error instanceof ApiClientError && apiErrorCode(error) === "STOCK_INSUFFICIENT") {
         setStep(1);
         const body = error.body;
@@ -147,9 +133,45 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
       }
       const mapped = handleApiFormError(error, form.setError, { onUnmappedIssue: (message) => form.setError("root.server", { message }) });
       if (!mapped) form.setError("root.server", { message: error instanceof ApiClientError ? error.message : "Gagal menyimpan. Coba lagi." });
+  };
+  const finishSave = async (savedTransfer: ResponseStockTransferDTO, data: TransferFormValues, request: "draft" | "submit", fingerprint: string) => {
+    if (!transfer && createdTransfer?.fingerprint !== fingerprint) setCreatedTransfer({ transfer: savedTransfer, fingerprint });
+    form.reset(data);
+    if (request === "submit") {
+      if (transfer) await submit.mutateAsync({ expected_version: savedTransfer.version });
+      else await submitCreated.mutateAsync({ slug: savedTransfer.slug, expected_version: savedTransfer.version });
+    }
+    setSaved(true);
+    await navigate({ to: "/warehouse/transfer/$slug", params: { slug: savedTransfer.slug }, ignoreBlocker: true });
+  };
+  const save = async (data: TransferFormValues, request: "draft" | "submit") => {
+    const body = toTransferRequest(data);
+    const fingerprint = JSON.stringify(body);
+    pendingSave.current = { data, request, fingerprint };
+    try {
+      if (!transfer && createdTransfer?.fingerprint === fingerprint) {
+        await finishSave(createdTransfer.transfer, data, request, fingerprint);
+        return;
+      }
+      const result = transfer || createdTransfer
+        ? await edit.submit({ ...body, expected_version: transfer?.version ?? createdTransfer?.transfer.version })
+        : await create.submit(body);
+      if (result.sent) await finishSave(result.response, data, request, fingerprint);
+    } catch (error) { showSaveError(error, data); }
+  };
+  const resend = async () => {
+    const pending = pendingSave.current;
+    if (!pending) return;
+    try {
+      const result = await activeOutcome.resend();
+      if (result.sent) await finishSave(result.response, pending.data, pending.request, pending.fingerprint);
+    } catch (error) {
+      if (error instanceof ApiClientError && ["STOCK_INSUFFICIENT", "STALE_VERSION", "STOCK_TRANSFER_STATE_INVALID", "STOCK_TRANSFER_DOMAIN_INVALID"].includes(apiErrorCode(error) ?? "")) showSaveError(error, pending.data);
     }
   };
-  const busy = create.isPending || edit.isPending || submit.isPending || submitCreated.isPending;
+  useEffect(() => { const failure = create.firstSendFailure ?? create.postReplayRejection; if (failure) create.acknowledge(failure.key); }, [create.firstSendFailure, create.postReplayRejection, create.acknowledge]);
+  useEffect(() => { const failure = edit.firstSendFailure ?? edit.postReplayRejection; if (failure) edit.acknowledge(failure.key); }, [edit.firstSendFailure, edit.postReplayRejection, edit.acknowledge]);
+  const busy = create.isSaving || edit.isSaving || submit.isPending || submitCreated.isPending;
 
   const lineFieldClass = "md:[&_label]:sr-only";
   return <TransferFormPage
@@ -161,22 +183,22 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
   >
     <Form methods={form} noValidate onSubmit={form.handleSubmit((data) => save(data, "draft"))}>
       <div className="flex flex-col gap-5">
-      <Stepper aria-label="Langkah transfer" steps={[{ id: "information", label: "Informasi Transfer" }, { id: "items", label: "Barang" }, { id: "review", label: "Ringkasan" }]} current={step} onStepSelect={setStep} />
+      <fieldset disabled={uncertain} className="contents"><Stepper aria-label="Langkah transfer" steps={[{ id: "information", label: "Informasi Transfer" }, { id: "items", label: "Barang" }, { id: "review", label: "Ringkasan" }]} current={step} onStepSelect={setStep} />
       {step === 0 && <TransferFormSection title="Informasi Transfer">
         <div className="grid gap-4 md:grid-cols-3">
-          <SelectForm control={form.control} name="entity_type" label="Jenis barang" placeholder="Pilih jenis barang" error={form.formState.errors.entity_type} options={[{ value: "RM", label: transferEntityLabels.RM }, { value: "FG", label: transferEntityLabels.FG }]} onValueChange={(value) => requestChange("entity_type", value, entity)} />
+          <SelectForm control={form.control} name="entity_type" disabled={uncertain} label="Jenis barang" placeholder="Pilih jenis barang" error={form.formState.errors.entity_type} options={[{ value: "RM", label: transferEntityLabels.RM }, { value: "FG", label: transferEntityLabels.FG }]} onValueChange={(value) => requestChange("entity_type", value, entity)} />
           <div className="space-y-1.5">
-            <SelectForm control={form.control} name="source_warehouse_slug" label="Gudang asal" placeholder="Pilih gudang asal" disabled={!entity || sourceWarehouses.isError} error={form.formState.errors.source_warehouse_slug} options={sourceOptions.map((w) => ({ value: w.slug, label: w.name }))} onValueChange={(value) => requestChange("source_warehouse_slug", value, source)} />
+            <SelectForm control={form.control} name="source_warehouse_slug" label="Gudang asal" placeholder="Pilih gudang asal" disabled={uncertain || !entity || sourceWarehouses.isError} error={form.formState.errors.source_warehouse_slug} options={sourceOptions.map((w) => ({ value: w.slug, label: w.name }))} onValueChange={(value) => requestChange("source_warehouse_slug", value, source)} />
             {sourceWarehouses.isError && <Alert variant="destructive"><AlertDescription>Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.</AlertDescription><Button type="button" variant="outline" size="sm" onClick={() => void sourceWarehouses.refetch()}>Coba Lagi</Button></Alert>}
           </div>
           <div className="space-y-1.5">
-            <SelectForm control={form.control} name="destination_warehouse_slug" label="Gudang tujuan" placeholder={destinationLoading ? "Memuat..." : "Pilih gudang tujuan"} disabled={!entity || !source || destinationLoading || destinationWarehouses.isError} isLoading={destinationLoading} error={form.formState.errors.destination_warehouse_slug} options={destinationSelectOptions} />
+            <SelectForm control={form.control} name="destination_warehouse_slug" label="Gudang tujuan" placeholder={destinationLoading ? "Memuat..." : "Pilih gudang tujuan"} disabled={uncertain || !entity || !source || destinationLoading || destinationWarehouses.isError} isLoading={destinationLoading} error={form.formState.errors.destination_warehouse_slug} options={destinationSelectOptions} />
             {source && !destinationWarehouses.isPending && !destinationWarehouses.isError && destinationOptions.length === 0 && !savedDestinationOption && <div className="space-y-1 text-xs text-muted-foreground"><p>Belum ada gudang yang dipasok dari gudang ini. Atur gudang yang dipasok di Detail Gudang.</p><Button asChild type="button" variant="link" size="sm" className="h-auto p-0"><Link to="/warehouse/$slug" params={{ slug: source }}>Buka Detail Gudang</Link></Button></div>}
             {source && destinationWarehouses.isError && <div role="alert" className="text-xs text-destructive"><p>Gudang tujuan gagal dimuat. Coba lagi.</p><Button type="button" variant="link" size="sm" className="h-auto p-0 text-destructive" onClick={() => void destinationWarehouses.refetch()}>Coba Lagi</Button></div>}
           </div>
         </div>
         {(!entity || !source) && <p className="text-sm text-muted-foreground">Pilih jenis barang dan gudang asal dulu</p>}
-        <TextareaForm control={form.control} name="notes" label="Catatan" error={form.formState.errors.notes} maxLength={2000} />
+        <TextareaForm control={form.control} name="notes" disabled={uncertain} label="Catatan" error={form.formState.errors.notes} maxLength={2000} />
       </TransferFormSection>}
       {step === 1 && <TransferFormSection title="Barang" action={<Button type="button" variant="outline" size="sm" onClick={() => itemFields.append({ item_id: "", stock_condition: "GOOD", qty: 1 })}><Plus aria-hidden="true" /> Tambah Barang</Button>}>
         {itemOptions.isPending && <div aria-label="Memuat barang" className="space-y-2"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-full" /></div>}
@@ -198,14 +220,14 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
             : currentOptions;
           const availableQty = rowOption?.good_available_qty ?? 0;
           return <div key={field.id} className={`grid items-start gap-3 rounded-md border border-border p-3 md:grid-cols-[2fr_1fr_1fr_5.5rem] ${lineFieldClass}`}>
-            <div className="min-w-0 space-y-1"><SelectForm control={form.control} name={`items.${index}.item_id`} label="Barang" error={form.formState.errors.items?.[index]?.item_id} options={rowOptions.map((item) => ({ value: item.item_id, label: item.name, description: `${item.sku ? `SKU/Barcode: ${item.sku}` : "SKU/Barcode belum tersedia"} · Tersedia ${item.good_available_qty}` }))} canSearching placeholder="Pilih barang" onSearchChange={handleItemSearchChange} onValueChange={(slug) => {
+            <div className="min-w-0 space-y-1"><SelectForm control={form.control} name={`items.${index}.item_id`} disabled={uncertain} label="Barang" error={form.formState.errors.items?.[index]?.item_id} options={rowOptions.map((item) => ({ value: item.item_id, label: item.name, description: `${item.sku ? `SKU/Barcode: ${item.sku}` : "SKU/Barcode belum tersedia"} · Tersedia ${item.good_available_qty}` }))} canSearching placeholder="Pilih barang" onSearchChange={handleItemSearchChange} onValueChange={(slug) => {
               const picked = currentOptions.find((item) => item.item_id === slug);
               if (picked) setSelectedOptions((current) => new Map(current).set(slug, picked));
             }} />
             {rowOption && <p className="break-words text-xs text-muted-foreground">{rowOption.sku ? `SKU/Barcode: ${rowOption.sku}` : "SKU/Barcode belum tersedia"}</p>}</div>
             <div className="text-sm text-success">Good</div>
             <div className="space-y-1">
-              <InputForm control={form.control} name={`items.${index}.qty`} label="Jumlah" error={form.formState.errors.items?.[index]?.qty} type="number" min="0.01" step={entity === "FG" ? 1 : 0.01} className="text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
+              <InputForm control={form.control} name={`items.${index}.qty`} disabled={uncertain} label="Jumlah" error={form.formState.errors.items?.[index]?.qty} type="number" min="0.01" step={entity === "FG" ? 1 : 0.01} className="text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
               {rowOption && row.qty > availableQty && <p className="text-xs text-destructive">Jumlah melebihi stok tersedia.</p>}
               <p className="text-xs text-muted-foreground">Tersedia: <span className="tabular-nums">{formatQuantity(availableQty)}</span></p>
             </div>
@@ -220,10 +242,12 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
         {rows.map((row, index) => <p key={itemFields.fields[index]?.id}>{selectedOptions.get(row.item_id)?.name ?? itemOptions.data?.find((item) => item.item_id === row.item_id)?.name ?? savedOptions.get(row.item_id)?.name ?? row.item_id} · SKU/Barcode: {selectedOptions.get(row.item_id)?.sku || itemOptions.data?.find((item) => item.item_id === row.item_id)?.sku || savedOptions.get(row.item_id)?.sku || "belum tersedia"} · <span className={row.stock_condition === "GOOD" ? "text-success" : "text-destructive"}>{transferConditionLabels.GOOD}</span> · {formatQuantity(row.qty)}</p>)}
         <div className="flex gap-2"><Button type="button" variant="outline" onClick={() => setStep(0)}>Ubah Informasi</Button><Button type="button" variant="outline" onClick={() => setStep(1)}>Ubah Barang</Button></div>
       </TransferFormSection>}
+      </fieldset>
+      {uncertain && <Alert><AlertDescription>Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali.</AlertDescription></Alert>}
       {form.formState.errors.root?.server?.message && <p role="alert" className="text-destructive">{form.formState.errors.root.server.message}</p>}
-      <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" onClick={() => navigate({ to: "/warehouse/transfer" })}>Batal</Button>{step > 0 && <Button type="button" variant="outline" onClick={() => setStep(step - 1)}>Kembali</Button>}<Can perm={PERMISSIONS.warehouse.transferWrite}>{TransferFormSchema.safeParse(form.getValues()).success && <Button type="submit" variant="outline" disabled={busy}>{busy ? "Menyimpan..." : "Simpan Draf"}</Button>}{step < 2 ? <Button type="button" onClick={async () => { const fields = step === 0 ? ["entity_type", "source_warehouse_slug", "destination_warehouse_slug"] as const : ["items"] as const; if (await form.trigger(fields)) setStep(step + 1); }}>Lanjut</Button> : <Button type="button" disabled={busy} onClick={form.handleSubmit((data) => save(data, "submit"), (errors) => setStep(errors.entity_type || errors.source_warehouse_slug || errors.destination_warehouse_slug || errors.notes ? 0 : 1))}>Simpan dan Ajukan</Button>}</Can></div>
+      <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" onClick={() => navigate({ to: "/warehouse/transfer" })}>Batal</Button>{step > 0 && <Button type="button" variant="outline" onClick={() => setStep(step - 1)}>Kembali</Button>}<Can perm={PERMISSIONS.warehouse.transferWrite}>{uncertain ? <Button type="button" disabled={!activeOutcome.canResend || busy} onClick={() => void resend()}>Kirim Ulang</Button> : <>{TransferFormSchema.safeParse(form.getValues()).success && <Button type="submit" variant="outline" disabled={busy}>{busy ? "Menyimpan..." : "Simpan Draf"}</Button>}{step < 2 ? <Button type="button" onClick={async () => { const fields = step === 0 ? ["entity_type", "source_warehouse_slug", "destination_warehouse_slug"] as const : ["items"] as const; if (await form.trigger(fields)) setStep(step + 1); }}>Lanjut</Button> : <Button type="button" disabled={busy} onClick={form.handleSubmit((data) => save(data, "submit"), (errors) => setStep(errors.entity_type || errors.source_warehouse_slug || errors.destination_warehouse_slug || errors.notes ? 0 : 1))}>Simpan dan Ajukan</Button>}</>}</Can></div>
       <ConfirmDialog open={Boolean(pendingChange)} onOpenChange={(open) => { if (!open) setPendingChange(undefined); }} title="Ubah pilihan dan hapus barang?" description="Perubahan ini akan menghapus semua barang yang sudah dipilih." confirmLabel="Ubah" onConfirm={() => { if (pendingChange) applyChange(pendingChange.field, pendingChange.value); }} />
-      <ConfirmDialog open={blocker.status === "blocked"} onOpenChange={(open) => { if (!open) blocker.reset?.(); }} title="Buang perubahan?" description="Perubahan yang belum disimpan akan hilang." confirmLabel="Buang" onConfirm={() => blocker.proceed?.()} />
+      <ConfirmDialog open={blocker.status === "blocked"} onOpenChange={(open) => { if (!open) blocker.reset?.(); }} title={uncertain ? "Tutup tanpa memastikan status?" : "Buang perubahan?"} description={uncertain ? "Periksa status transfer sebelum mencoba lagi." : "Perubahan yang belum disimpan akan hilang."} confirmLabel={uncertain ? "Tutup" : "Buang"} onConfirm={() => blocker.proceed?.()} />
       </div>
     </Form>
   </TransferFormPage>;

@@ -164,6 +164,19 @@ const transferCalls = [
 afterEach(() => apiFetchMock.mockReset());
 
 describe("warehouse transfer service", () => {
+  it("passes the identity guard for outcome-aware commands", async () => {
+    const isCurrent = () => true;
+    const reduction = { lines: [{ line_id: "line-a", reserved_qty: 1 }], reason: "Alasan", expected_version: 4, idempotency_key: "key" };
+    apiFetchMock.mockResolvedValue({} as never);
+    await transferService.create(transferBody, isCurrent);
+    await transferService.edit(slug, transferBody, isCurrent);
+    await transferService.reduceReservation(slug, reduction, isCurrent);
+    expect(apiFetchMock.mock.calls).toEqual([
+      ["/warehouse/transfer", { method: "POST", json: transferBody, throwOnUnknownOutcome: true, isCurrent }],
+      ["/warehouse/transfer/trf%2F1", { method: "PUT", json: transferBody, throwOnUnknownOutcome: true, isCurrent }],
+      ["/warehouse/transfer/trf%2F1/reservation-reductions", { method: "POST", json: reduction, throwOnUnknownOutcome: true, isCurrent }],
+    ]);
+  });
   it.each(transferCalls)("$name calls apiFetch exactly once", async ({ call, expected }) => {
     apiFetchMock.mockResolvedValueOnce({} as never);
 

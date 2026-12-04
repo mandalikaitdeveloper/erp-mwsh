@@ -373,6 +373,15 @@ describe("reservation reduction outcome", () => {
     await act(async () => { await expect(result.current.resend()).rejects.toBeInstanceOf(ApiClientError); });
     expect(result.current.status).toBe("uncertain");
   });
+  it.each(["STALE_VERSION", "STOCK_TRANSFER_STATE_INVALID", "STOCK_TRANSFER_RESERVATION_BELOW_PREPARED"])("unlocks a listed post-replay rejection %s", async (code) => {
+    const { wrapper } = makeWrapper(); serviceMock.reduceReservation.mockRejectedValueOnce(lost()).mockRejectedValueOnce(new ApiClientError(409, "Ditolak", { code }));
+    const { result } = renderHook(() => transferHooks.useActionReduceTransferReservation("trf-a"), { wrapper });
+    await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
+    await act(async () => { await expect(result.current.resend()).rejects.toBeInstanceOf(ApiClientError); });
+    expect(result.current.postReplayRejection).toBeTruthy();
+    act(() => { if (result.current.postReplayRejection) result.current.acknowledge(result.current.postReplayRejection.key); });
+    expect(result.current.attempt).toBeNull();
+  });
   it("sends nothing after the identity changes", async () => {
     const { wrapper, store } = makeWrapper(); store.set(currentUserAtom, user);
     serviceMock.reduceReservation.mockRejectedValueOnce(lost());
@@ -417,6 +426,15 @@ describe("create outcome", () => {
     await act(async () => { await expect(result.current.resend()).rejects.toBeInstanceOf(ApiClientError); });
     expect(result.current.status).toBe("uncertain");
   });
+  it.each(["STOCK_INSUFFICIENT", "STALE_VERSION", "STOCK_TRANSFER_STATE_INVALID", "STOCK_TRANSFER_DOMAIN_INVALID"])("unlocks a listed post-replay rejection %s", async (code) => {
+    const { wrapper } = makeWrapper(); serviceMock.create.mockRejectedValueOnce(lost()).mockRejectedValueOnce(new ApiClientError(409, "Ditolak", { code }));
+    const { result } = renderHook(() => transferHooks.useFormTransferCreate(), { wrapper });
+    await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
+    await act(async () => { await expect(result.current.resend()).rejects.toBeInstanceOf(ApiClientError); });
+    expect(result.current.postReplayRejection).toBeTruthy();
+    act(() => { if (result.current.postReplayRejection) result.current.acknowledge(result.current.postReplayRejection.key); });
+    expect(result.current.attempt).toBeNull();
+  });
   it("does not resend after identity change", async () => {
     const { wrapper, store } = makeWrapper(); store.set(currentUserAtom, user); serviceMock.create.mockRejectedValueOnce(lost());
     const { result } = renderHook(() => transferHooks.useFormTransferCreate(), { wrapper });
@@ -425,7 +443,11 @@ describe("create outcome", () => {
     expect(serviceMock.create).toHaveBeenCalledTimes(1);
   });
   it("keeps success after refresh failure", async () => {
-    const { wrapper } = makeWrapper(); serviceMock.create.mockResolvedValueOnce({ slug: "trf-a" });
+    const { wrapper, queryClient } = makeWrapper();
+    const key = warehouseTransferKeys.list({ page: 1 });
+    queryClient.setQueryDefaults(key, { queryFn: () => Promise.reject(new Error("refresh failed")) });
+    queryClient.setQueryData(key, { items: [] });
+    serviceMock.create.mockResolvedValueOnce({ slug: "trf-a" });
     const { result } = renderHook(() => transferHooks.useFormTransferCreate(), { wrapper });
     await act(async () => { expect((await result.current.submit(payload)).sent).toBe(true); });
     await waitFor(() => expect(result.current.status).toBe("refresh-failed"));
@@ -457,6 +479,15 @@ describe("edit outcome", () => {
     await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
     await act(async () => { await expect(result.current.resend()).rejects.toBeInstanceOf(ApiClientError); });
     expect(result.current.status).toBe("uncertain");
+  });
+  it.each(["STOCK_INSUFFICIENT", "STALE_VERSION", "STOCK_TRANSFER_STATE_INVALID", "STOCK_TRANSFER_DOMAIN_INVALID"])("unlocks a listed post-replay rejection %s", async (code) => {
+    const { wrapper } = makeWrapper(); serviceMock.edit.mockRejectedValueOnce(lost()).mockRejectedValueOnce(new ApiClientError(409, "Ditolak", { code }));
+    const { result } = renderHook(() => transferHooks.useFormTransferEdit("trf-a"), { wrapper });
+    await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
+    await act(async () => { await expect(result.current.resend()).rejects.toBeInstanceOf(ApiClientError); });
+    expect(result.current.postReplayRejection).toBeTruthy();
+    act(() => { if (result.current.postReplayRejection) result.current.acknowledge(result.current.postReplayRejection.key); });
+    expect(result.current.attempt).toBeNull();
   });
   it("does not resend after identity change", async () => {
     const { wrapper, store } = makeWrapper(); store.set(currentUserAtom, user); serviceMock.edit.mockRejectedValueOnce(lost());

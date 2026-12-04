@@ -12,6 +12,8 @@ import { TransferForm } from "@/features/warehouse/transfer/components/transfer-
 const mocks = vi.hoisted(() => ({
   create: vi.fn(), edit: vi.fn(), submit: vi.fn(), submitCreated: vi.fn(),
   pending: false,
+  outcomeStatus: "idle",
+  resend: vi.fn(),
   itemsPending: false,
   blockerStatus: "idle" as "idle" | "blocked",
   blockerOptions: undefined as undefined | { shouldBlockFn: () => boolean; enableBeforeUnload: () => boolean },
@@ -39,8 +41,8 @@ vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate, useBlock
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: (title: string) => { document.title = title; } }));
 vi.mock("@/features/warehouse/transfer/use.transfer", () => ({
   useTransferDetail: () => mocks.detailError ? ({ isPending: false, isError: true, refetch: vi.fn() }) : ({ data: undefined, isPending: false, isError: false, refetch: vi.fn() }),
-  useFormTransferCreate: () => ({ mutateAsync: mocks.create, isPending: mocks.pending }),
-  useFormTransferEdit: () => ({ mutateAsync: mocks.edit, isPending: mocks.pending }),
+  useFormTransferCreate: () => ({ submit: async (body: unknown) => ({ sent: true, response: await mocks.create(body) }), status: mocks.outcomeStatus, isSaving: mocks.pending, canResend: true, resend: mocks.resend, acknowledge: vi.fn() }),
+  useFormTransferEdit: () => ({ submit: async (body: unknown) => ({ sent: true, response: await mocks.edit(body) }), status: "idle", isSaving: mocks.pending, canResend: false, resend: mocks.resend, acknowledge: vi.fn() }),
   useTransferItemOptions: (query?: { search?: string }) => {
     if (mocks.itemsPending) return { data: [], isPending: true };
     const search = query?.search?.toLowerCase();
@@ -66,7 +68,7 @@ beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
 });
-afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); mocks.pending = false; mocks.itemsPending = false; mocks.blockerStatus = "idle"; mocks.blockerOptions = undefined; mocks.sourceError = false; mocks.detailError = false; mocks.destinationPending = false; mocks.destinationOptions = [{ slug: "wh-b", name: "Gudang B", type: ["RAW_MATERIAL"] }]; mocks.warehouseQueries = []; });
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); mocks.pending = false; mocks.outcomeStatus = "idle"; mocks.itemsPending = false; mocks.blockerStatus = "idle"; mocks.blockerOptions = undefined; mocks.sourceError = false; mocks.detailError = false; mocks.destinationPending = false; mocks.destinationOptions = [{ slug: "wh-b", name: "Gudang B", type: ["RAW_MATERIAL"] }]; mocks.warehouseQueries = []; });
 
 function renderForm(allowed: boolean, sourceWarehouse: string | null = "wh-a") {
   const store = createStore();
@@ -106,6 +108,13 @@ async function fillValidTransfer(qty = "1") {
 }
 
 describe("TransferForm", () => {
+  it("locks the form and offers resend while the result is uncertain", () => {
+    mocks.outcomeStatus = "uncertain";
+    renderForm(true);
+    expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeDefined();
+    expect(screen.getByRole("combobox", { name: "Jenis barang" })).toHaveProperty("disabled", true);
+  });
+
   it("shows skeleton rows while items load", async () => {
     mocks.itemsPending = true;
     renderForm(true);

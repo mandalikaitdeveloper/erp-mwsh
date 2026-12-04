@@ -149,7 +149,7 @@ export function useFormTransferCreate() {
     postReplayCodes: TRANSFER_POST_REPLAY_CODES,
     execute: (body, key, isCurrent) => transferService.create({ ...body, idempotency_key: key }, isCurrent),
     onCommit: () => { void client.invalidateQueries({ queryKey: warehouseTransferKeys.all, refetchType: "none" }); void client.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" }); },
-    refreshQueryKeys: [warehouseTransferKeys.lists()],
+    refreshQueryKeys: () => client.getQueryCache().findAll({ queryKey: warehouseTransferKeys.lists() }).map((query) => query.queryKey),
   });
 }
 export function useFormTransferEdit(slug: string) {
