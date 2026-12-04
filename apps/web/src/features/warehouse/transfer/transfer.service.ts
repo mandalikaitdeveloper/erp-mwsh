@@ -56,4 +56,4 @@ export const approveLoss = (slug: string, id: string, body: RequestStockTransfer
 export const rejectLoss = (slug: string, id: string, body: RequestStockTransferActionDTO): Promise<ResponseStockTransferDTO> => post(slugPath(slug, `/resolutions/${encodeURIComponent(id)}/reject`), body);
 export const cancelResolution = (slug: string, id: string, body: RequestStockTransferActionDTO): Promise<ResponseStockTransferDTO> => post(slugPath(slug, `/resolutions/${encodeURIComponent(id)}/cancel`), body);
 
-export const reduceReservation = (slug: string, body: RequestStockTransferReservationReductionDTO): Promise<ResponseStockTransferDTO> => post(slugPath(slug, "/reservation-reductions"), body);
+export const reduceReservation = (slug: string, body: RequestStockTransferReservationReductionDTO, isCurrent?: () => boolean): Promise<ResponseStockTransferDTO> => apiFetch(slugPath(slug, "/reservation-reductions"), { method: "POST", json: body, throwOnUnknownOutcome: true, ...(isCurrent ? { isCurrent } : {}) });

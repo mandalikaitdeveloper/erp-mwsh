@@ -77,7 +77,7 @@ const transferCalls = [
   {
     name: "reduce reservation",
     call: () => transferService.reduceReservation(slug, { lines: [{ line_id: "line-a", reserved_qty: 1 }], reason: "Alasan", expected_version: 4, idempotency_key: "reduction-key" }),
-    expected: [expectedPost("/warehouse/transfer/trf%2F1/reservation-reductions", { lines: [{ line_id: "line-a", reserved_qty: 1 }], reason: "Alasan", expected_version: 4, idempotency_key: "reduction-key" })],
+    expected: [["/warehouse/transfer/trf%2F1/reservation-reductions", { method: "POST", json: { lines: [{ line_id: "line-a", reserved_qty: 1 }], reason: "Alasan", expected_version: 4, idempotency_key: "reduction-key" }, throwOnUnknownOutcome: true }]],
   },
   {
     name: "submit",
