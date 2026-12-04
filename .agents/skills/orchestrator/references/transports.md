@@ -235,8 +235,9 @@ orca orchestration worker-release --dispatch <id> --json
 
 ## 4. Smoke tests
 
-A roster row is usable only with a passing row here for the same agent, transport, model, and
-CLI version. Run the probe in a scratch worktree on a throwaway branch.
+This section owns the pass rule. A roster row is usable only when the latest run in
+`docs/testing/agent-transport-probes.md` passed for the same agent, transport, role, model, and CLI version.
+Run the probe in a scratch worktree on a throwaway branch.
 
 Worker probe spec:
 

@@ -22,28 +22,23 @@ The `contract` task commits these before the `fe` task starts (flow §6.2, H07).
 | Response | `ResponseTableReportSchema` → `{ title, columns[{key,label}], rows, total }` | Cells: string, finite number, boolean, null. `total === rows.length`. Row keys equal column keys. Strict, rows capped at 50,000: return a total row in its own field (L189) |
 | Dataset schema | `Request<X>ReportSchema`, `Response<X>ReportSchema`, `<X>_REPORT_COLUMN_KEYS` in `packages/shared/src/<module>/<scope>/<scope>.schema.ts` | Example: `packages/shared/src/suppliers/supplier.schema.ts`. Column keys are a `z.enum` (D05). Template: `export-csv/templates/export.schema.md` |
 | Report query | Strict `z.object` of filter and sort fields only | No `page`, `take`, `visibleColumns`, or legacy selection keys. JSON numbers and booleans; no `z.coerce` (H02) |
-| Permission keys | `packages/shared/src/rbac/permissions.ts` | Report: the dataset read key, or a dedicated `*:export` key. Document print: `print-report` → Print permission key |
+| Permission keys | `packages/shared/src/rbac/permissions.ts` | Report: the dataset read key, or a dedicated `*:export` key. Document print: `print-report` §2 → Print permission key row |
 
 The request DTO uses `z.input`; the response DTO uses `z.infer` (`docs/modules/table-reports.md`).
 
-Status codes and texts (`docs/modules/table-reports.md` → Errors and verification; the cap and
-membership helpers are in `src/lib/table-report.ts`):
-- 200: the file, or the print JSON.
-- 400: over the cap (`Data terlalu besar. Persempit filter; maksimal 50.000 baris.`), or no
-  permitted column (`Tidak ada kolom laporan yang diizinkan.`).
-- 401: no or expired token.
-- 403: no permission.
-- 409: stale selection (`Pilihan data berubah. Refresh dan pilih ulang.`).
-- 413: body over 16 MiB (`Report body exceeds 16 MiB.`).
-- 422: strict validation.
+Error statuses and texts: `docs/modules/table-reports.md` → Errors and verification owns them
+(400, 401, 403, 409, 413, 422). Success is 200 with the file or the print JSON. The cap and
+membership helpers are in `src/lib/table-report.ts`. A 400 for no permitted column uses
+`Tidak ada kolom laporan yang diizinkan.`
 
 Contract-lock order:
 1. Add `<X>_REPORT_COLUMN_KEYS`, the query schema, and the request and response schemas with
    their `.schema.test.ts`. A report reads data only, so it has no migration.
 2. Add a permission key only when the dataset needs one (`*:export`). A document print key is a
    `print-report` item.
-3. Verify and commit as flow §6.2 steps 4–5 say: the shared gate, `bun run check:parity`, and
-   `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (L247). Record the SHA.
+3. Verify as flow §6.2 step 4 says: the shared gate, `bun run check:parity`, and
+   `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (L247).
+4. Commit as flow §6.2 step 5 says. Record the SHA.
 
 ```ts
 // packages/shared/src/<module>/<scope>.schema.ts
@@ -77,13 +72,20 @@ export type ResponseXReportDTO = z.infer<typeof ResponseXReportSchema>;
 
 ```ts
 xRoute.post("/report/csv",
-    requirePerm("x:read"),                       // or the module *:export key
+    requirePerm("x:read"),                       // CSV: the read key, or the dataset *:export key
     limitReports,                                // module report limiter (S15)
     bodyLimit({ maxSize: REPORT_MAX_BODY_BYTES, onError: () => { throw new PayloadTooLargeError("Report body exceeds 16 MiB."); } }),
     validate("json", RequestXReportSchema),
     reportCsvHandler,
 );
-xRoute.post("/report/print", /* same middleware, same limitReports */ reportPrintHandler);
+xRoute.post(
+    "/report/print",
+    requirePerm("x:read"),                       // print: the dataset read key (docs/modules/table-reports.md)
+    limitReports,
+    bodyLimit({ maxSize: REPORT_MAX_BODY_BYTES, onError: () => { throw new PayloadTooLargeError("Report body exceeds 16 MiB."); } }),
+    validate("json", RequestXReportSchema),
+    reportPrintHandler,
+);
 ```
 
 - Register both before any `/:slug` route in the same router.
@@ -115,7 +117,7 @@ export const reportRows = async (request: RequestXReportDTO): Promise<ResponseXR
     // one where builder for list, export, and print, so they never disagree
     // 1. resolve allowed columns (permission projection when the dataset has one)
     // 2. ALL: one count of the filter. SELECTED: count per id batch of 1,000 (C05) and sum
-    // 3. assertReportSize(output rows); SELECTED: matched ids !== selected.length → assertSelectedMembership
+    // 3. assertReportSize(outputRowCount); SELECTED: matched ids !== selected.length → assertSelectedMembership(selected, [])
     // 4. read rows in batches; SELECTED → assertSelectedMembership(selected, foundIds)
     // 5. order: whitelisted column + unique tie-break ("slug" ASC); Prisma.sql only
     // 6. map rows to exactly the returned column keys; null for empty cells
@@ -131,8 +133,8 @@ export const reportRows = async (request: RequestXReportDTO): Promise<ResponseXR
 - **Membership** (S18). `assertSelectedMembership(selected, found)` throws 409 when an id is gone
   or outside the current filter. Never silently drop ids.
 - **No query per row** (D09). Use `in` batches of 1,000 ids or one `ANY(${ids}::text[])` query.
-- **Raw SQL** only as a tagged template (D04): `Prisma.sql`, `Prisma.join`, or `ANY(${ids}::text[])`
-  for an id list. Sort only by a whitelisted column (D05).
+- **Raw SQL** only as a tagged template (D04). Inside it, bind an id list with `Prisma.join` or
+  `ANY(${ids}::text[])`. Sort only by a whitelisted column (D05).
 - **No columns allowed** → `BadRequestError("Tidak ada kolom laporan yang diizinkan.")`.
 - A permission that hides columns is checked in the service, not only in the route (S05). FG and
   RM strip forecast columns without `inventory:fg-forecast:read` / `inventory:rm-forecast:read`.

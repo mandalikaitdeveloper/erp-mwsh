@@ -18,10 +18,10 @@ rekap, forecast FG/Others/RM, recipe table (`docs/modules/table-reports.md`).
 
 | Where | Drift | Standard |
 |---|---|---|
-| `features/purchase/po/components/po-print.ts`, `features/purchase/po/candidates/candidates-print.ts`, `features/forecast/components/forecast-print.ts` | Own `escapeHtml`, own CSS, literal slate colors outside the DS-P01 exception list | New document prints use `renderDocumentPrintHtml`. Move a builder when you touch it for a feature change (`references/frontend.md` → Print layout rules) |
+| `features/purchase/po/components/po-print.ts`, `features/purchase/po/candidates/candidates-print.ts`, `features/forecast/components/forecast-print.ts` | Own `escapeHtml`, own CSS, literal slate colors outside the DS-P01 exception list | New document prints use `renderDocumentPrintHtml`. Move a builder when you touch it for a feature change (`./frontend.md` → Print layout rules) |
 | `components/ui/print-report.tsx` (`PrintReport`) | No feature imports it | Do not use it for new work. Popup HTML is the standard |
 | `features/*/components/print-*-list.ts`, `printFGList`, `printRMList`, `print*IssuanceList` | Legacy GET `/export-rows` or client-row print paths | New prints use `POST /report/print` |
-| `features/suppliers/use.supplier.ts` | Imports its renderer from `components/print-supplier-list` | Legacy. A new renderer that a hook imports sits at the feature root (FA04) |
+| `features/suppliers/use.supplier.ts` | Imports its renderer from `components/print-supplier-list` | Legacy import. Renderer location: FA04 (`frontend-dev-flow/references/rules.md`) |
 | `printTableReport` vs `printHandover` | Table report opens the popup before the request; handover loads data first, then opens on click | Both are valid: open in the click handler, never after an `await` |
 
 Common drift rule: `../../import-pipeline/references/cross-track-common.md` → Drift.

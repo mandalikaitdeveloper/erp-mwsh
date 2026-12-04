@@ -14,6 +14,7 @@ gitignored). An `fe` track that runs only Vitest needs no database and no Redis 
    from the main checkout. A transport row can forbid the `.env` copy: read it first (`transports.md` §2).
 3. In `.env`, set `DATABASE_URL` to a development database of this worktree:
    `flamboyan_<short-name>`, or `flamboyan_<name>_<track>` for a pipeline track (`createdb` asks).
+   Skip this step when the transport row forbids `.env`. Then no `apps/api/.env` exists at the worker launch.
    - Never leave it on your own development database. The Prisma CLI reads only `.env`
      (`apps/api/prisma.config.ts` loads `dotenv/config`), so a Prisma command changes that database.
    - Before you reuse a copied `DATABASE_URL`, read its host. Build the new URL from a local URL only (L218).
@@ -34,9 +35,11 @@ gitignored). An `fe` track that runs only Vitest needs no database and no Redis 
    `flamboyan_test` of the main checkout (L091).
 6. Run `bunx prisma generate` in `apps/api` before the first type check. It needs no `.env`.
    Without it, `tsc` reports `TS2305` on `@prisma/client`.
-7. Run `bun run --cwd apps/api build` before the first type check of the worktree, and again
-   after an API route change. It writes `apps/api/dist/rpc.d.ts`. `bun run --cwd apps/web gate` skips the
-   Turbo `^build` step and reports false errors in `apps/api/src/` without it (L024).
+7. Run `bun run --cwd apps/api build` before the first web type check of the worktree.
+   Under the orchestrator, O4 and O5 set this point for each track. Run it again after an API route change.
+   It writes `apps/api/dist/rpc.d.ts`. `bun run --cwd apps/web gate` skips the Turbo `^build` step.
+   Without `dist/rpc.d.ts`, `tsc` reads the API source (`@erp/api/client` falls back to `src/rpc.ts`).
+   The web options `noUnusedLocals` and `verbatimModuleSyntax` then report false errors in `apps/api/src/` (L024).
 
 ## Exported variables
 
@@ -63,7 +66,7 @@ wins over both files, and `NODE_ENV=test` alone does not select the test databas
 The Vite dev server port is fixed to 3001 in `apps/web/package.json`. The `/api` proxy in
 `apps/web/vite.config.ts` targets `localhost:3000`. Give each worktree its own API port and Vite
 port (L205). For browser QA, set `VITE_API_URL` to the worktree API origin: the proxy does not
-serve browser calls (L053; `frontend-testing` → browser verification).
+serve browser calls (L053; `frontend-testing` → Browser and E2E gate (FQ06), step 4).
 
 ## Clean up
 

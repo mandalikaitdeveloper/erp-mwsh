@@ -46,7 +46,7 @@ export function getSupplierImportQueue(): Queue<SupplierImportJobPayload> {
 export const enqueueSupplierImport = async (importId: string, mode: ImportMode, actorEmail: string): Promise<void> => {
     await getSupplierImportQueue().add("supplier-import", { import_id: importId, mode, actorEmail }, {
         jobId: importId,                                    // a double click creates one job (J03)
-        attempts: 3, backoff: { type: "exponential", delay: 5000 },   // options and reasons: rules/jobs.md → J05
+        attempts: 3, backoff: { type: "exponential", delay: 5000 },   // options and reasons: ../../backend-dev-flow/references/rules/jobs.md → J05
         removeOnComplete: { age: 3600, count: 100 }, removeOnFail: false,
     });
 };

@@ -72,7 +72,7 @@ developer holds `ARC`.
    cap, finish, `GitHub tracking`, `Team mode`, `Positions`). Executor fields follow flow §5 →
    Executor rule. Keep `PENDING` for every field not decided yet. `Execution mode` is always
    `PENDING` here: the start bundle asks it.
-6. **Check** the plan against the checklist, and run `references/plan-checks.md` again. Commit it (`docs(plan): <topic>`).
+6. **Check** the plan against the checklist. Run `references/plan-checks.md` again. Commit the plan (`docs(plan): <topic>`).
 7. **Approval:** load the `design-board` skill and run its render script with `--plan <plan>`
    (add `--module docs/modules/<module>` only when that folder exists, and `--doc <file>` for
    each ADR or design doc the brief links) and `--open`, so the user sees the diagrams and the

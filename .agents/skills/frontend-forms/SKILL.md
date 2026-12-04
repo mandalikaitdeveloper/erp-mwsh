@@ -90,7 +90,7 @@ key pattern (FS10): `references/form-component.md`.
   code are in `references/server-errors-and-dialogs.md`.
 - A 5xx or a lost answer on an S11 write uses the outcome layer (FS12,
   `frontend-api-client/references/client.md` → Mutation outcome states).
-- Dialog state and reset: `references/server-errors-and-dialogs.md` §6. Success is the condition for the automatic close after a submit.
+- Dialog state, reset, and closing: `references/server-errors-and-dialogs.md` §6.
 - No ERP screen uses an unsaved-changes guard yet. Use the `useBlocker` pattern for a long page form.
 
 Bind a server-set field error to the rejected value; clear it on change and restore it on return (L196).

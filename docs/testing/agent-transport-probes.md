@@ -50,8 +50,8 @@ does not use `gh` (`github-tracking` → `scripts/gh.ts`).
 
 ## Model fit
 
-Model fit, from the ERP QC incoming pipeline (2026-10-19). Say it under the question when the
-user proposes the same model:
+Probe results from the ERP QC incoming pipeline (2026-10-19), kept as history. The active guidance is
+`orchestrator/references/roster.md` §2.
 - `claude:claude-haiku-4-5` as the FE executor wrote placeholder tests (`typeof` checks only),
   dropped endpoint cases, and left 17 TypeScript errors. The user moved the FE track to
   `claude:claude-opus-5-5`. Haiku is acceptable only for presentation-only UI tasks, with the

@@ -32,8 +32,10 @@ follows the canonical files above. Where the older imports differ, the standard 
 8. **FE queries.** `skipToken`, not `enabled` (FD10). Stop polling on a terminal state and on
    401/403/429 (only recipe does). No local schema mirror (FD01).
 9. **FE controls.** Recipe still uses a native `<progress>`, raw `<button>` option cards, and a
-   `useEffect` for the step. The standard is in `references/frontend.md`.
+   `useEffect` for the step. The standard is in `references/frontend.md` → Hooks (step state
+   derived during render) and → Components (file input, buttons, progress).
 10. **Permission keys.** Older imports mix `read` and `create` keys per route. The rule is
-    `references/backend.md` → Endpoints: one key on all four routes and the route guard.
+    `references/backend.md` → Endpoints: one key on all four routes. The route guard uses the
+    same key: `references/frontend.md` → Route and entry.
 
 Common drift rule: `cross-track-common.md` → Drift.

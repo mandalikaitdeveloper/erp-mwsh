@@ -288,6 +288,8 @@ const query = useQuery({ ...chargeCategoryQueries.list({ is_active: true, sortBy
 
 - Explain in a comment why one page is complete (here: the server caps active categories at 200).
 - Merge the options the record already carries, so a retired option never blocks an edit.
+- A list with more than one page loads every page for a picker: `useActiveChannels` (`inventory/issuance/fg/use.issuance.ts`)
+  uses the `channelQueries.all` infinite query of § Infinite query. A list screen never does this.
 - A deliberate projection (selector fields only) uses the shared `ResponseXOptionDTO`. Parse
   `ResponseXOptionSchema.array()` at the service or query boundary.
 
@@ -354,8 +356,9 @@ implementation: `useFormTrackingShipment` and the tracking shipment sheet.
   and passes `isCurrent`. A mutation that waited offline (`networkMode` `online`) must not go out as another account:
   the backend scopes the key per actor, so it would run as a new command.
 - **Resend rejections.** List per command the error codes that the server raises after its replay check and nothing
-  before it. Only those unlock the form (L305). A 429, a 401/403/404, the generic 422 `VALIDATION_ERROR` (the route validator
-  raises it too), a 409 `IDEMPOTENCY_CONFLICT`, a 400 outside the post-replay list, and a 5xx keep the outcome uncertain. Prove each listed code by its
+  before it. Only those unlock the form (L305). These keep the outcome uncertain: a 429, a 401/403/404, a 409 `IDEMPOTENCY_CONFLICT`, and a 5xx.
+  The generic 422 `VALIDATION_ERROR` also keeps it uncertain, because the route validator raises it too.
+  So does a 400 outside the post-replay list. Prove each listed code by its
   throw sites, not by a module-wide grep (review r3 F10 of the reference plan).
 - **Refresh after the commit.** Never return or await a refresh in `onSuccess`: a rejected `onSuccess` promise turns
   the committed mutation into `error`. Refresh after `mutateAsync` resolves. A refresh is fresh only when each target

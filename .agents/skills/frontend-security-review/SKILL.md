@@ -13,7 +13,7 @@ Position in the flow: route + forms + UI + auth tasks, after each task passes it
 (`../frontend-dev-flow/references/rules.md`).
 
 The backend is the authorization boundary (`requirePerm` on every route, `backend-auth`). S01
-exceptions: `../backend-dev-flow/references/rules/security.md` → S01 (their tests: `rules/testing.md` → T02). This
+exceptions: `../backend-dev-flow/references/rules/security.md` → S01 (their tests: `../backend-dev-flow/references/rules/testing.md` → T02). This
 gate covers what exists only in the browser: the token and the session bootstrap, what the
 page stores and renders, redirects, and what the client sends as an authority.
 

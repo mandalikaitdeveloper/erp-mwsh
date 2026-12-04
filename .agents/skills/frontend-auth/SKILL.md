@@ -101,7 +101,7 @@ Backend: authenticate → requireActive → requirePerm("module:feature:action")
    `warehouse:`, `user:`, `system:`); `master:` has none, so every new `master:<feature>:` key
    needs its own entry. Without it the key falls to `unknown`.
    Then the test "covers the static registry without falling back to unknown" fails.
-   It lives in `src/test/rbac/permission-scopes.test.ts` and runs in `bun run --cwd apps/web test:logic`. This file belongs
+   It lives in `src/test/rbac/permission-scopes.test.ts` and runs in `bun run --cwd apps/web test:logic`. `permission-scopes.ts` belongs
    to the `fe` track (`feature-plan` → Ownership).
 
 ## Checklist B — gate a screen (all three, or the feature works only for superadmin)

@@ -33,7 +33,7 @@ Use the return value for the rest:
 ```ts
 } catch (err) {
     const handled = handleApiFormError(err, form.setError, {
-        onUnmappedIssue: (message) => setError({ message }),          // errorAtom toast
+        onUnmappedIssue: (message) => setServerError(message),        // form message (FF06)
     });
     if (!handled && err instanceof Error) setServerError(err.message);  // form message
 }
@@ -42,7 +42,7 @@ Use the return value for the rest:
 | Case | Where it shows |
 |---|---|
 | 400 / 422 detail with a field path | Under the field |
-| Detail path that is not a form field | `mapPath` to the right field, or `onUnmappedIssue` → form message or `errorAtom` toast |
+| Detail path that is not a form field | `mapPath` to the right field, or `onUnmappedIssue` → form message (FF06) |
 | 409, 403, 4xx without details | Form message (`serverError` state in a `text-destructive` line) or `errorAtom` toast |
 | 429 | `errorAtom` toast; the legacy `FetchError` uses the text "Anda terlalu sering melakukan permintaan, coba lagi setelah 5 menit" |
 | 5xx, network | `errorAtom` toast; fields untouched. An S11 write uses the outcome layer instead (FS12, DS-M07; `frontend-api-client/references/client.md` → Mutation outcome states) |
@@ -64,8 +64,8 @@ Use the return value for the rest:
 - The form stays mounted; a `useEffect` on `open` calls `form.reset(...)` with the loaded
   record or the empty values (accepted effect, FT05). While the record loads, the submit
   button shows "Memuat..." and stays disabled.
-- Close only after `mutateAsync` resolves. A rejected mutation keeps the dialog open with the
-  errors on the fields.
+- Close automatically only after `mutateAsync` resolves. A rejected mutation keeps the dialog open with the
+  errors on the fields. A manual close follows DS-M07 while an outcome is uncertain.
 - On close, the parent clears the edited id: `onOpenChange={(open) => { setFormOpen(open); if (!open) setEditId(null); }}`.
 - A dialog with an idempotency key resets the key on open, except while an outcome is uncertain (FS12, `form-component.md`).
 - A confirmation without fields uses `ConfirmDialog`. A notice with one action uses

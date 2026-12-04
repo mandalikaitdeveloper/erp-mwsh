@@ -122,7 +122,7 @@ After the last task of a track:
    add the `self-review <BE|FE>` ledger row.
 
    The security evidence file is the file that `bun run check:security`
-   (`scripts/check-security-quality.ts`) reads:
+   (`scripts/check-security-quality.ts`) reads. Its name pattern is owned by flow §7:
    `docs/reviews/YYYY-MM-DD-<topic>-<track>-security.md`. The script finds
    it only under that folder and only with that file-name ending. It must contain these lines:
    `Scope:` (names `apps/api` and/or `apps/web`), `Findings:`, `Remediation:`, `Re-review:`,

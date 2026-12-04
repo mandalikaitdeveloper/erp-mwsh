@@ -49,7 +49,8 @@
 - A verify report's `Lessons:` line names only lessons written during this gate run.
   `lessons-learned` → Close-out runs once per job.
 - When `lessons.ts check` warns that the fold threshold is passed, add `Fold due: N active lessons`.
-- A verify report names each step whose evidence it reused (`docs/conventions/testing-policy.md`).
+- A verify report says which evidence it reused. Reuse follows `docs/conventions/testing-policy.md`
+  → Bounded execution and verification.
 - As a gate reviewer, give the verdict. The author applies the fixes.
 - Backend code review outside a gate (the user asked for a review): end with "Saya terapkan
   perbaikannya?" Then wait.
@@ -58,7 +59,7 @@
 
 Write the review record named in `feature-execute` §4 in every run shape. A change to production
 source also needs the evidence file that `bun run check:security` reads
-(`scripts/check-security-quality.ts`, `EVIDENCE_ROOT`):
+(`scripts/check-security-quality.ts`, `EVIDENCE_ROOT`). Flow §7 owns the name pattern; the table applies it:
 
 | Side | Source path | Evidence file |
 |---|---|---|
@@ -70,7 +71,7 @@ The file holds these labels:
 ```
 Scope: <apps/api or apps/web paths; frontend: apps/web/src/features/<module>, apps/web/src/app/(application)/<module>>
 Skill: <backend-security-review or frontend-security-review>
-Findings: <none, or a numbered list with file:line and rule IDs>
+Findings: <none, or a list with rule IDs; frontend: a numbered list with file:line and rule ID>
 Remediation: <the fix per finding, or "none needed">
 Re-review: <what was checked again after the fixes, with the scan output>
 Status: PASS
@@ -82,12 +83,12 @@ Status: PASS
 3. Inline work: fetch `origin/main`.
 4. Calculate the merge base of `origin/main` and `HEAD`.
 5. Run `bun run check:security -- --base <merge-base> --head HEAD`.
-6. If `Re-review:` already holds this PASS output, stop.
-7. Otherwise put the output in `Re-review:`. In a `bug-fix` job, also put it in the bug report's
-   `Security:` line.
-8. Commit the evidence update. Run the scan again.
-9. If the scan prints the same PASS line, stop. Do not edit the evidence for an identical PASS line.
-10. If it fails or differs, fix the cause. Commit, then repeat from step 5.
+6. In a `bug-fix` job, put the output in the bug report's `Security:` line.
+7. If `Re-review:` already holds this PASS output, stop.
+8. Otherwise put the output in `Re-review:`.
+9. Commit the evidence update. Run the scan again.
+10. If the scan prints the same PASS line, stop. Do not edit the evidence for an identical PASS line.
+11. If it fails or differs, fix the cause. Commit the fix. Repeat from step 5.
 
 Fast security check (flow §2.1): with no high or medium finding, continue without a stop.
 Standard and Full: continue to the code review gate without a user stop.

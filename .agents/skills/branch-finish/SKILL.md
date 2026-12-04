@@ -28,8 +28,8 @@ the refusal of `docs/team.md` → Position guard, even when the user insists.
       the sign-off after the user's answer, before you claim `Ready for PR`.
 - Fast tier (plan mini): skip the gate, self-review, and QA items above. The verify output goes in the PR body. A
   change to `apps/api/src/` or `apps/web/src/` needs the evidence file of the Fast security check (`docs/ai-development-flow.md` §2.1). A
-  `docs` job with a reviewer (flow §2.0) still needs its review record in `docs/reviews/` at
-  the final commit.
+  Fast job with a reviewer (flow §2.0: a `docs` or `chore` job on the listed paths) still needs
+  its review record in `docs/reviews/` at the final commit.
 - Bug tier (`bugfix`, `hotfix`; a plan mini from `bug-fix`): the bug report goes in its `## Record`.
   Its `## Ledger` keeps the `self-review` rows (`feature-plan/templates/plan-mini.md`). The bug report's `Security:` entry
   in `## Record` closes the security gate. The `bug-fix` §7 review file at the final commit closes the

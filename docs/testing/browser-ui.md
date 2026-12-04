@@ -9,11 +9,12 @@ The run procedure and the ask-first question are in `frontend-testing` → Brows
 
 ## Setup
 
-1. Get the yes and set up the worktree ports as `frontend-testing` → Browser and E2E gate says.
+1. Run `frontend-testing` → Browser and E2E gate first: the yes, the case matrix and script,
+   the fixtures, the worktree ports, and the login.
 2. Open the affected route with an authenticated account that has the right permissions. Record
    the role or permissions, the seed or fixture, and the URL.
-3. When no browser is available, run `bun run check` and report the browser verification as
-   `unavailable`, not as a pass.
+3. When no browser is available, run `bun run check`.
+4. Report the browser verification as `unavailable`, not as a pass.
 
 ## Verification matrix
 
@@ -29,8 +30,8 @@ The run procedure and the ask-first question are in `frontend-testing` → Brows
 | Accessibility | Semantic role and name, dialog focus trap, Escape, contrast, screen-reader text |
 | Print | Only when the scope prints: A4 preview, repeated header, readable in grayscale |
 
-Check only the states that the change touches. Always verify the error, loading, and empty states
-of a data-fetching UI.
+Check the states that the change touches. For a data-fetching UI, also check the error, loading,
+and empty states.
 
 ## Evidence format
 

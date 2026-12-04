@@ -80,6 +80,6 @@ const retry = async () => {
 - A detail route builds a small skeleton from `Card` and `bg-muted ... animate-pulse` blocks
   (`WarehouseDetailPending`), or `Skeleton` (`@/components/ui/skeleton`).
 - Inside the list component, `isLoading` (no cached result yet) shows `TableSkeleton` in the card body.
-  A background refetch keeps the table visible (DS-M04; `frontend-api-client/references/client.md`).
+  A background refetch keeps the table visible (DS-M04; `frontend-api-client/references/client.md` → Update a loaded list after a save).
 - Empty list: a message in the table area, with the create action when `<Can>` allows it, and
   a reset-filter action when filters are active.

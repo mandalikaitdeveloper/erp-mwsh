@@ -1,6 +1,6 @@
 # Plan checks — greps before the plan commit
 
-Load it before `feature-plan` step 3, and run the checks again at step 6 before the commit.
+Load it before `feature-plan` step 3. Run the checks again at step 6, before the commit.
 Each check finds a caller, test, or file that needs an owner row. Each line names its lesson.
 
 ## Shared constants, constraints, and fixtures
@@ -21,8 +21,8 @@ Each check finds a caller, test, or file that needs an owner row. Each line name
 - Before a task makes a field required or not null, grep every caller and literal fixture. List each file (L121).
 - Remove a shared schema that both tracks consume only after both tracks merge (L246).
   Give the removal its own contract-owner task: `ARC` in team mode, the `be` owner in solo mode.
-- Name a new FE feature folder by the BE module path (L135). Put `bun run check:parity` in the
-  last `fe` task. The strict check runs after the merge (rule 2, `orchestrator` O7).
+- Name a new FE feature folder by the BE module path (L135). Put the parity check in the last `fe` task.
+  `feature-plan` Task rules, rule 2, owns its command and order.
   Give each BE route folder its own FE folder; one FE folder for two BE folders fails parity (L135).
 - Before a plan hooks a side effect onto a write, grep that write repo-wide. List every call site (L167).
 - When a command becomes a field's only writer, remove that field from every other request schema and service (L216).

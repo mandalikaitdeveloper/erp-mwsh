@@ -9,12 +9,12 @@ folder (N2b). The service is the data-access layer (A05). Keep the reusable quer
 import prisma from "../../../config/prisma.js";
 import { Prisma, type Supplier } from "@prisma/client";
 import { GetPagination } from "../../../lib/utils/pagination.js";
-import type { QuerySupplierDTO, ResponseSupplierDTO } from "./supplier.schema.js";
+import { SUPPLIER_SORT_KEYS, type QuerySupplierDTO, type ResponseSupplierDTO } from "./supplier.schema.js";
 
 // ── Private helpers ──────────────────────────────────────────────────────────
 
 /** Sort whitelist (D05): built from the shared contract keys, never a local list. */
-const SORT_KEYS = new Set<string>(SUPPLIER_SORT_KEYS);   // import { SUPPLIER_SORT_KEYS } from "@erp/shared/suppliers/supplier.schema"
+const SORT_KEYS = new Set<string>(SUPPLIER_SORT_KEYS);
 
 /** One `where` builder for list, export, and report, so filters never drift between them. */
 const buildListWhere = (query: QuerySupplierDTO): Prisma.SupplierWhereInput => ({

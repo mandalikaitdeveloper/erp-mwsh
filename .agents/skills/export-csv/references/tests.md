@@ -18,7 +18,7 @@ Service (real test database, T04):
 1. ALL returns every row of the filter in the requested order, not one page.
 2. SELECTED returns only the selected rows, in the requested sort, with the id tie-break.
 3. Over 50,000 output rows → 400 before any row is read. Use real rows in the test database, as
-   `master-reports.service.test.ts` does ("preflights final emitted rows"); never spy on Prisma (T04).
+   `master-reports.service.test.ts` does ("preflights final emitted rows"). Never spy on Prisma (T04).
 4. A selected id that is gone, or outside the filter → 409.
 5. Column projection: a mix of permitted and forbidden columns returns only the permitted ones; no
    permitted column → 400.
@@ -26,10 +26,13 @@ Service (real test database, T04):
    escaped, a cell with a comma or quote is quoted.
 7. Round trip: export → parse CSV → `<X>ImportRowSchema.safeParse(row)` succeeds for every row.
 
-Routes (`app.request`, T02): CSV 200 with `text/csv; charset=utf-8` and `attachment`; print 200
-with the `sendSuccess` envelope; 401; 403 without the key; 413 over 16 MiB, also for a body that
-would fail validation (413 before validation, S06); 422 for mixed scope, duplicate ids, or another
-strict-schema failure; the activity log row exists after a call.
+Routes (`app.request`, T02):
+- CSV 200 with `text/csv; charset=utf-8` and `attachment`.
+- Print 200 with the `sendSuccess` envelope.
+- 401 without a valid token; 403 without the key.
+- 413 over 16 MiB, also for a body that would fail validation (413 before validation, S06).
+- 422 for mixed scope, duplicate ids, or another strict-schema failure.
+- The activity log row exists after a call.
 
 `src/lib/table-report.ts` has its own test: `apps/api/src/test/lib/table-report.test.ts`.
 

@@ -76,8 +76,8 @@ execution mode in the start bundle: `Execution mode? 1 = Full execution, 2 = Ste
 In team mode the `SA` holder writes discovery, README, and `ui.md`; the `ARC` holder writes
 `api.md`, `data.md`, `flow.md`, and the plan (`docs/team.md`).
 
-**O3 — readiness.** Every roster row needs a passing smoke test for the same agent, transport,
-model, and CLI version: the latest run in `docs/testing/agent-transport-probes.md` (summary: `references/transports.md` §4). Run the missing probes now. A failed
+**O3 — readiness.** Every roster row needs a passing smoke test (pass rule: `references/transports.md` §4;
+runs: `docs/testing/agent-transport-probes.md`). Run the missing probes now. A failed
 probe stops here; offer a verified alternative. Never add a broader permission flag without
 the user's explicit approval recorded in the plan.
 

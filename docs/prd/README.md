@@ -27,7 +27,7 @@ track branches never write this file; it is outside every track ownership row
 | `built` | Every track PR is merged into `<branch>`; the records step waits | `ARC` | `ARC` on `<branch>`, in the commit that records the last track hand-off |
 | `qa` | Records done: module docs status, PRD row, Postman | `QA` | `ARC`, the records task |
 | `qa-passed` | QA report with a final `Result: PASS` and a named, dated QA sign-off; the merge waits | `USER` | Nobody writes it. `team:queue` derives it from a `qa` row and its plan's QA report. A PRD edit after the CODE approval would break `POLICY.md` → Manual merge rule, item 3 |
-| `implemented` | Team mode: merged to `main`, released. Solo mode: the records edits are done | `-` | Team mode: derived by `team:queue` when the QA report at `origin/main` has the final PASS and the sign-off; the next branch that touches the row may also write it. Solo mode: the records edits (`feature-plan` → Task rules, rule 5) |
+| `implemented` | Team mode: merged to `main`, released. Solo mode: the records edits are done | `-` | Team mode: `team:queue` derives it when the QA report at `origin/main` has the final PASS and the sign-off. The next branch that touches the row may also write it. Solo mode: the records edits (`feature-plan` → Task rules, rule 5) |
 
 `Next` names who acts on the row now: a position code, `USER` for an approval or a merge, or
 `-` when nothing waits. Two positions are written `BE, FE`. `bun run team:queue` reads this

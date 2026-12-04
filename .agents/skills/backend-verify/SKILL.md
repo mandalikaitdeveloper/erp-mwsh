@@ -85,7 +85,7 @@ Fetch `origin/main` and scan from its merge base with `HEAD` for `check:security
 | typecheck | Stale Prisma client, wrong DTO, unnarrowed `unknown` | `bunx prisma generate`; fix the types; never relax `tsconfig` (G05) |
 | test: `Destructive tests require …` | `.env.test` missing or not isolated | Create or fix `apps/api/.env.test` (`_test` database, own `REDIS_DB`) |
 | test: `ECONNREFUSED` | Postgres or Redis down, or a sandbox | Start the service; rerun outside the sandbox and record both runs; never mock |
-| test: `relation does not exist` | Test database not migrated | Confirm the target first (flow §6.4). Worktree: `env DATABASE_URL=<.env.test url> bunx prisma migrate deploy` from `apps/api`. Main checkout: `bun run test:setup`, which hard-codes `flamboyan_test` (L091) |
+| test: `relation does not exist` | Test database not migrated | Confirm the target first (flow §6.4). Worktree: `env DATABASE_URL=<.env.test url> bunx prisma migrate deploy` from `apps/api`. Main checkout: `bun run --cwd apps/api test:setup`, which hard-codes `flamboyan_test` (L091) |
 | parity | Prisma enum ≠ shared array, or a FE feature without a BE module | Update `@erp/shared/enums` or the module path |
 | web | Breaking contract change | Fix `apps/web` or restore compatibility (H06) |
 | security BSEC00x | Missing `requirePerm`, `c.req.json()`, raw SQL, token field, unparsed job | Fix the code (S01, H02, D04, H04, J06) |
@@ -101,7 +101,7 @@ Backend verification:
 - bun ✅  prisma ✅  migrate ✅ (development + test: up to date)
 - conventions ✅ (0 error, 1 warn R007)  arch ✅  typecheck ✅
 - shared ✅  test ✅ (412 pass)  parity ✅
-- web ✅  security ✅ PASS (merge-base origin/main; evidence docs/reviews/<date>-<topic>-security.md)
+- web ✅  security ✅ PASS (merge-base origin/main; evidence docs/reviews/<date>-<topic>-be-security.md)
 - migration-test ⏭️ not requested (no migration change)
 - bun audit ⏭️ no dependency change
 - T09: manual N+1 review of supplier.list — no query in a loop
