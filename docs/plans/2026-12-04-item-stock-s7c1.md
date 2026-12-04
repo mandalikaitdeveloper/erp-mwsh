@@ -114,7 +114,7 @@ No path is in two rows. The FE track reuses `DataTable`, the dialog pattern of `
 - Review cap: 5 per stage (Full). Finish: push + draft PR into `staging` + CI check (user, start bundle). The user merges. GitHub tracking: yes (milestone #62).
 - QA report: `docs/qa/2026-12-04-item-stock-s7c1.md`. QA scope: black box AC12, AC14, AC33, AC99–AC111, AC122 (transfer part; the opname part is S7c2), AB9, AB25, AB27, AB28; white box BR11, BR12, BR30 (create closure), BR31, BR49–BR56, SOP 40–47. AC104 is a unit case.
 - Contract SHA: `PENDING`. Fork SHA: `PENDING`. Base commit: `f8bfb412f`.
-- Environment per track: `PENDING` (worktree databases and `.env` files are not set up yet).
+- Environment per track: contract (this worktree) dev DB `flamboyan_s7cv2` (Redis index 7), test DB `flamboyan_s7cv2_test` (`test:serial` slot: test Redis port 6380 index 15, `dbsize` 0 on 2026-12-04, L105; parallel runs use 6380 index K per worker). Dev Redis 6379 index 7 held 7 leftover ERP queue keys; no 6379 index was empty, and tests never flush the dev index. Track worktrees `-be` and `-fe` get their own DBs at the fork (`flamboyan_s7cv2_be`, `flamboyan_s7cv2_be_test`).
 
 ## GitHub
 
