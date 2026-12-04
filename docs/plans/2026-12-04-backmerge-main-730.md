@@ -74,7 +74,7 @@ its hand-off.
 | review-DESIGN | r10 | codex:gpt-6.2-sol high | 0fa60ce7c → 3d1d7adbe | 3 slices t1–t3 on the delta f085ac01e..0fa60ce7c | REVISE 0fa60ce7c: 0 high, 4 medium open (t3 APPROVED) | `docs/reviews/2026-12-04-backmerge-main-730-design-t1-r10.md` … `docs/reviews/2026-12-04-backmerge-main-730-design-t3-r10.md`; dispositions in each record |
 | verify | T2 | claude:opus-5.5 | 3d1d7adbe | the T2 Verification commands | 0 | ids.py e3df68786 and b8ad4bde6 (full SHAs in T1): exit 0, lost=0 (before 642 and 576); lessons ok; workflow 0 error; test:scripts 346 pass; skill scripts 55 pass; protected 0; `git grep` exit 1 (pass); `base-branch.ts --fetch --require` prints `refs/remotes/origin/staging` |
 | review-DESIGN | r11 | codex:gpt-6.2-sol high | 52220aea5 → 92a3dcca6 | one slice u1 on the delta 0fa60ce7c..52220aea5 | REVISE 52220aea5: 0 high, 3 medium open | `docs/reviews/2026-12-04-backmerge-main-730-design-u1-r11.md` |
-| verify | T2 | claude:opus-5.5 | 92a3dcca6 | the T2 Verification commands | 0 | ids.py both parents: exit 0, lost=0; lessons ok; workflow 0 error; test:scripts 346 pass; skill scripts 55 pass; `git grep` exit 1 (pass) |
+| verify | T2 | claude:opus-5.5 | 92a3dcca6 | the T2 Verification commands | 0 | ids.py both parents: exit 0, lost=0, before 642 (e3df68786) and 576 (b8ad4bde6); lessons ok; workflow 0 error; test:scripts 346 pass; skill scripts 55 pass; `check-protected-branch --base staging` exit 0; `git grep` exit 1 (pass) |
 
 ## Record
 

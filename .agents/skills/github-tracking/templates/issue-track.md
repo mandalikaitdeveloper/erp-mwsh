@@ -15,7 +15,8 @@ Branch: `<branch>` (track worktree `<branch>-<track>` when parallel)
 - [ ] G2 Code review by another model family or the other developer
 
 A Fast job has no code review gate. In its issue, write the G2 line as `G2 n/a (Fast tier)`, with no box.
-When no security check applies (no production source changes), write `G1 n/a (no production source)`, with no box.
+A Fast job whose tracks change no production source has no security check. There, write `G1 n/a (no production source)`, with no box.
+Every other tier keeps the G1 box.
 
 ### Done when
 
