@@ -570,8 +570,10 @@ describe("getAllPages and nextLink", () => {
 });
 
 describe("mergeResolutionFiles (real git)", () => {
+    // A CI runner has no git user.email, so every git call in this test passes the identity.
+    const gitEnv = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t.test", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t.test" };
     const run = (cwd: string, ...args: string[]) => {
-        const r = Bun.spawnSync(["git", ...args], { cwd, env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t.test", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t.test" } });
+        const r = Bun.spawnSync(["git", ...args], { cwd, env: gitEnv });
         if (r.exitCode !== 0) throw new Error(r.stderr.toString());
         return r.stdout.toString().trim();
     };
@@ -607,7 +609,8 @@ describe("mergeResolutionFiles (real git)", () => {
             run(dir, "reset", "-q", "--hard", "HEAD~1");
             writeFileSync(join(dir, "shared.ts"), "A\nb\nc\nd\ne\nX\n");
             run(dir, "commit", "-q", "-am", "feature conflicting edit");
-            Bun.spawnSync(["git", "merge", "-q", "--no-edit", "main"], { cwd: dir });
+            // The merge stops on the conflict (non-zero exit), so it does not go through `run`.
+            Bun.spawnSync(["git", "merge", "-q", "--no-edit", "main"], { cwd: dir, env: gitEnv });
             writeFileSync(join(dir, "shared.ts"), "A\nb\nc\nd\ne\nF\n");
             run(dir, "add", "shared.ts");
             run(dir, "commit", "-q", "--no-edit");

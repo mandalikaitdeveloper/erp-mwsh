@@ -393,3 +393,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L382 | 2026-12-04 | process | Before a plan changes a computed value, grep tests by each caller of the changed helper, not only field names. | plan, ownership, test, grep, caller, projection | active |
 | L383 | 2026-12-04 | review | Pin a characterization test to literal output captured from the old code, never to a second output of one mapper. | characterization, mapper, select, include, refactor, toEqual, detail, list | active |
 | L384 | 2026-12-04 | tooling | Create a scratch worker worktree on a named track branch; a detached HEAD fails the start-feature gate. | worktree, detached, HEAD, codex, terra, worker, start-feature, branch | active |
+| L385 | 2026-12-04 | tooling | Pass the git author and committer env to every git call in a script test; hosted runners have no user.email. | git, identity, user.email, spawnSync, merge, runner, check-positions, test:scripts | active |
