@@ -23,6 +23,8 @@ import { errorAtom, notificationAtom } from "@/shared/store";
 import * as transferService from "./transfer.service";
 import { transferQueries, warehouseTransferKeys } from "./transfer.queries";
 import { warehouseMyTasksKeys } from "@/features/warehouse/my-tasks/my-tasks.queries";
+import { ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/item-stock/stock/stock.queries";
+import { ITEM_STOCK_TAB_QUERY_ROOT } from "@/features/warehouse/item-stock/tab/tab.queries";
 import { forecastKeys } from "@/features/forecast/forecast.queries";
 import { forecastOthersKeys } from "@/features/forecast/others/others.queries";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
@@ -97,6 +99,7 @@ function useTransferAction<T extends IdempotentBody>(
   postsStock = false,
   inlineErrors = false,
   detailSlug = scope,
+  inlineNothingReserved = false,
 ) {
   const queryClient = useQueryClient();
   const setNotification = useSetAtom(notificationAtom);
@@ -120,6 +123,10 @@ function useTransferAction<T extends IdempotentBody>(
       setNotification({ title: "Transfer Stok", message: "Perubahan transfer disimpan" });
       await queryClient.invalidateQueries({ queryKey: warehouseTransferKeys.all, type: "all" });
       await queryClient.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" });
+      if (data.stock_domain === "ITEM") await Promise.all([
+        queryClient.invalidateQueries({ queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" }),
+        queryClient.invalidateQueries({ queryKey: [ITEM_STOCK_TAB_QUERY_ROOT], type: "all" }),
+      ]);
       if (postsStock) await Promise.all([
         queryClient.invalidateQueries({ queryKey: data.entity_type === "RM" ? ["inventory.rm.stock"] : ["inventory.fg.stock"], type: "all" }),
         queryClient.invalidateQueries({ queryKey: data.entity_type === "RM" ? ["inventory.rm.stock.summary"] : ["inventory.fg.stock.summary"], type: "all" }),
@@ -134,6 +141,7 @@ function useTransferAction<T extends IdempotentBody>(
       if (error.status === 403 && apiErrorCode(error) === "STOCK_TRANSFER_SCOPE_FORBIDDEN") {
         await queryClient.invalidateQueries({ queryKey: warehouseTransferKeys.detail(detailSlug), type: "all" });
       }
+      if (inlineNothingReserved && error.status === 409 && apiErrorCode(error) === "STOCK_TRANSFER_NOTHING_RESERVED") return;
       if (!inlineErrors || ![400, 409, 422].includes(error.status)) setError({ message: error.message || "Gagal menyimpan transfer" });
     },
   });
@@ -148,7 +156,7 @@ export function useFormTransferCreate() {
     slot, readIdentity: () => store.get(currentUserAtom)?.id ?? null, target: null,
     postReplayCodes: TRANSFER_POST_REPLAY_CODES,
     execute: (body, key, isCurrent) => transferService.create({ ...body, idempotency_key: key }, isCurrent),
-    onCommit: () => { void client.invalidateQueries({ queryKey: warehouseTransferKeys.all, refetchType: "none" }); void client.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" }); },
+    onCommit: () => { void client.invalidateQueries({ queryKey: warehouseTransferKeys.all, refetchType: "none" }); void client.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" }); void client.invalidateQueries({ queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" }); void client.invalidateQueries({ queryKey: [ITEM_STOCK_TAB_QUERY_ROOT], type: "all" }); },
     refreshQueryKeys: () => client.getQueryCache().findAll({ queryKey: warehouseTransferKeys.lists() }).map((query) => query.queryKey),
   });
 }
@@ -161,11 +169,13 @@ export function useFormTransferEdit(slug: string) {
     ownsAttempt: (attempt) => attempt.target === slug,
     postReplayCodes: TRANSFER_POST_REPLAY_CODES,
     execute: (body, key, isCurrent, target) => transferService.edit(target, { ...body, idempotency_key: key }, isCurrent),
-    onCommit: () => { void client.invalidateQueries({ queryKey: warehouseTransferKeys.all, refetchType: "none" }); void client.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" }); },
-    refreshQueryKeys: [warehouseTransferKeys.detail(slug)],
+    onCommit: () => { void client.invalidateQueries({ queryKey: warehouseTransferKeys.all, refetchType: "none" }); void client.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" }); void client.invalidateQueries({ queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" }); void client.invalidateQueries({ queryKey: [ITEM_STOCK_TAB_QUERY_ROOT], type: "all" }); },
+    refreshQueryKeys: () => client.getQueryCache().find({ queryKey: warehouseTransferKeys.detail(slug), exact: true })
+      ? [warehouseTransferKeys.detail(slug)]
+      : client.getQueryCache().findAll({ queryKey: warehouseTransferKeys.lists() }).map((query) => query.queryKey),
   });
 }
-export function useActionTransferSubmit(slug: string, inlineErrors = false) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.submit(slug, body), slug, true, false, inlineErrors); }
+export function useActionTransferSubmit(slug: string, inlineErrors = false) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.submit(slug, body), slug, true, false, inlineErrors, slug, true); }
 export function useActionTransferSubmitCreated() {
   const queryClient = useQueryClient();
   const setNotification = useSetAtom(notificationAtom);
@@ -214,7 +224,9 @@ export function useActionReduceTransferReservation(slug: string, suppliedSlot?: 
     ownsAttempt: (attempt) => attempt.target === slug,
     postReplayCodes: ["STALE_VERSION", "STOCK_TRANSFER_STATE_INVALID", "STOCK_TRANSFER_RESERVATION_BELOW_PREPARED"],
     execute: (body, key, isCurrent, target) => transferService.reduceReservation(target, { ...body, idempotency_key: key }, isCurrent),
-    onCommit: () => { void client.invalidateQueries({ queryKey: warehouseTransferKeys.all, refetchType: "none" }); void client.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" }); },
-    refreshQueryKeys: [warehouseTransferKeys.detail(slug)],
+    onCommit: () => { void client.invalidateQueries({ queryKey: warehouseTransferKeys.all, refetchType: "none" }); void client.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" }); void client.invalidateQueries({ queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" }); void client.invalidateQueries({ queryKey: [ITEM_STOCK_TAB_QUERY_ROOT], type: "all" }); },
+    refreshQueryKeys: () => client.getQueryCache().find({ queryKey: warehouseTransferKeys.detail(slug), exact: true })
+      ? [warehouseTransferKeys.detail(slug)]
+      : client.getQueryCache().findAll({ queryKey: warehouseTransferKeys.lists() }).map((query) => query.queryKey),
   });
 }
