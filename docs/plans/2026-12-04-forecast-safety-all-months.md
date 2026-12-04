@@ -138,3 +138,11 @@ Notes:
 | fix be | T9 | claude:haiku (Orca `ctx_ad2c9802eb5e`) | `2128944da` → `91cc630fc` | recipe folder tests; API typecheck | 0 | Full API run found `recipe-bom.paired-gross.test.ts:96` (M2 PERCENTAGE, BR24) outside the plan files; expectations 900 → 1,180; 240 pass |
 | records | T16 | claude:opus | → `e14ce40b2` | – | 0 | fg-safety-stock docs implemented; method-scope BR3 and api.md:12; PRD row `qa` |
 | integrate | – | claude:opus | → `906033817` | `git merge --no-ff` be fix | 0 | Integrated head for the baseline and the CODE review |
+| self-review BE | – | claude:haiku | `2128944da` | `backend-security-review` checklist | 0 | `docs/reviews/2026-12-04-forecast-safety-all-months-be-security.md`: no finding; exact `Status: PASS` was missing (L240), fixed in `0ff62d04e` |
+| self-review FE | – | claude:haiku | `25a72e937` | `frontend-security-review` checklist | 0 | `docs/reviews/2026-12-04-forecast-safety-all-months-fe-security.md`: no finding; Re-review `aadbe8c24` |
+| baseline O7 | – | claude:opus | `906033817` | check:bun; api gate; shared gate; api test (8,903 pass); parity --strict; web gate (4,268 pass); web test:ui; check:security | 0 except security | security FAIL: be evidence had no exact `Status: PASS` line (L240, no new lesson) |
+| review CODE r1 | – | codex:gpt-6-luna (medium) | `906033817` | `codex exec -s read-only`, 5 slices | 0 | S2–S5 APPROVED; S1 2 low (stale comments), accepted (`docs/reviews/2026-12-04-forecast-safety-all-months-code-branch-r1.md`), no lesson |
+| fix be | – | claude:haiku (Orca `ctx_15af04271369`) | `906033817` → `039a989ed`, `0ff62d04e` | API typecheck; mapper + recipe tests (76 pass); check:security | 0 | Comments fixed; be evidence `Status: PASS`; security PASS (37 files) |
+| fix fe | – | claude:haiku (Orca `ctx_f4fb5381eed0`) | → `aadbe8c24` | check:security | 0 | fe Re-review recorded: PASS (38 files) |
+| review CODE r2 | – | codex:gpt-6-luna (medium) | `004d6be5b` | `codex exec -s read-only`, delta | 0 | APPROVED (`docs/reviews/2026-12-04-forecast-safety-all-months-code-branch-r2.md`) |
+| self-review QA | – | claude:opus | `004d6be5b` | `docs/qa/README.md` checklist | 0 | `docs/qa/2026-12-04-forecast-safety-all-months.md`: 13 BB, 6 WB PASS; black box sign-off pending user. Lessons: L382 (missed paired-gross owner); L240 (Status line); plan r1 F3 is the L382 class |
