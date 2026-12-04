@@ -26,3 +26,5 @@ Review `docs/reviews/2026-12-04-qc-sampling-standard-plan-r1.md` finding F16. Th
 2026-12-04, PLAN review r2: findings F5, F6, and F9. The fork SHA is the contract commit (`orchestrator` O5); a later `ARC` commit reaches the worktrees by a fast-forward. The PRD file is outside every track row, and its `Next` changes at the first track merge. The QA sign-off is in the report commit that the final review reads.
 
 2026-12-04, PLAN review r3: findings F2 and F12. A status write at the first track hand-off needs its own task and its own ARC PR. Without them it waits for the last track. A SHA record in the plan is a metadata commit with its own row.
+
+2026-12-04, PLAN review r4: finding F3. The last track hand-off needs its own ARC PR too. The records start only after that merge.

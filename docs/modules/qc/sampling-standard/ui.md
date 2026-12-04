@@ -215,9 +215,12 @@ Roles come from `README.md` → Actors and permissions. A system position passes
   "Kirim Ulang" above its content, in every load state of the page. "Periksa Data" reads again
   and keeps the uncertain state. The answer of the API to "Kirim Ulang" ends it. An uncertain
   "Simpan" keeps edit mode, also when a load returns the version as published.
-- A "Kirim Ulang" answered 401 or 403: the `Alert` stays and shows "Periksa Akses" in place of
-  "Kirim Ulang". The status stays uncertain. A change of the session (account, act-as, or
-  grants) drops the key and the payload: the `Alert` stays without "Kirim Ulang" (FS12).
+- A "Kirim Ulang" answered 403, with the session unchanged: the `Alert` stays and shows "Periksa
+  Akses" in place of "Kirim Ulang". The status stays uncertain. "Periksa Akses" reads the data
+  again and sends no write.
+- A "Kirim Ulang" answered 401 ends its session. That change and each other change of the
+  session (account, act-as, or grants) drop the key and the payload. The `Alert` stays without
+  "Kirim Ulang" (FS12).
 - No permission: the route shows "Akses Ditolak" (`RouteError`). The manage controls are hidden,
   not disabled.
 - Phone: the matrix scrolls inside its container with the range column fixed. The page itself

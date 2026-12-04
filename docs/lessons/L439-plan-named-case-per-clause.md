@@ -26,3 +26,5 @@ Review `docs/reviews/2026-12-04-qc-sampling-standard-plan-r1.md` findings F4, F5
 2026-12-04, PLAN review r2: findings F11, F12, F14, F16, F21, and F22. A named case can still pass on a wrong build. Give each bound its own invalid row and a valid control at the bound. Compare the stored rows before and after each refusal. Add a positive control to each access refusal. Assert the rendered value of each AC variant, not only the first one.
 
 2026-12-04, PLAN review r3: findings F3 and F9. A 422 case must name its code: a domain 422 takes another path than a validation 422. Copy the result of a UI rule from `ui.md` with a worked example, not in new words.
+
+2026-12-04, PLAN review r4: finding F5. A case marked fail first must fail on the present code. Assert the new value, such as the exact key, not a count that already holds.

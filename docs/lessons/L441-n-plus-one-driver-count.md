@@ -26,3 +26,5 @@ Review `docs/reviews/2026-12-04-qc-sampling-standard-plan-r1.md` finding F8. The
 2026-12-04, PLAN review r2: finding F18. Vary every source of a loop in the large input: items, units, ranges, and stored rows. Read the statement trace per table, count the replay path too, and record the gap "T09 helper missing" with `EXPLAIN ANALYZE`.
 
 2026-12-04, PLAN review r3: finding F4. Give the small input the same branches as the large one, or an equal count can fail on a correct build. Say what "one read" is in statements per table.
+
+2026-12-04, PLAN review r4: finding F6. Give both inputs the same kinds of rows, corrections included. Assert those kinds in each answer before the count comparison.

@@ -403,6 +403,15 @@ Review record: `docs/reviews/2026-12-04-qc-sampling-standard-design-r4.md`.
   session ends a decision recovery, and the page shows its loading state, never the old detail.
 - The Incoming detail key gets the session scope (plan note N16), as the Tracking keys have it.
 
+### Session 2026-12-04 — PLAN review r4
+
+- The review changed no BR, AC, or AB row. Its 8 findings are in
+  `docs/reviews/2026-12-04-qc-sampling-standard-plan-r4.md`.
+- The scope in the key is not enough alone. The Incoming detail also gets a cleanup of the
+  other scopes and a guard around its read, as Tracking has them (plan note N16).
+- `ui.md` → States: a "Kirim Ulang" answered 403 shows "Periksa Akses", which only reads. A
+  "Kirim Ulang" answered 401 ends its session, so the key and the payload go.
+
 ## Ready
 
 Ready: 2026-12-04, Kujangga (`SA`)

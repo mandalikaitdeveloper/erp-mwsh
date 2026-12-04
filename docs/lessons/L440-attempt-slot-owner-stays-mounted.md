@@ -26,3 +26,5 @@ Review `docs/reviews/2026-12-04-qc-sampling-standard-plan-r1.md` finding F1. The
 2026-12-04, PLAN review r2: findings F2 and F23. The outcome layer releases the slot on success and on acknowledge. A recovery state after them needs its own owner on the page. Name the slot owner of every write of the plan, and test "Periksa Data" when the data changed.
 
 2026-12-04, PLAN review r3: findings F6 and F7. Offer "Kirim Ulang" only while the outcome layer allows a resend (`canResend`). Test each recovery action by a click that sends its read, not by a background load.
+
+2026-12-04, PLAN review r4: finding F4. A 401 ends its session, so the attempt goes with the scope. Only a 403 keeps the key. Test that "Periksa Akses" reads and sends no write.
