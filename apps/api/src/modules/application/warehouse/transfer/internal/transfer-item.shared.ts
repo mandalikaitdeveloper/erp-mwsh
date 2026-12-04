@@ -55,7 +55,8 @@ export async function lockAndCheckItemWarehouses(
     return { source_id: source.id, destination_id: destination.id };
 }
 
-export type ResolvedItemLine = { item_id: string; qty: number };
+/** `qty` is the request of the line. `reserved_qty` is what the line holds: the request, or the kept reduction of an edit (N6). */
+export type ResolvedItemLine = { item_id: string; qty: number; reserved_qty: number };
 
 /**
  * The lines of a draft request, checked against the item master: GOOD only (BR50), one line per item, FG whole numbers (A2),
@@ -77,15 +78,31 @@ export async function resolveItemLines(
         if (!row || row.deleted_at !== null) throw transferInvalid("Item tidak ditemukan");
         if (row.type !== entity) throw transferInvalid(`Item harus bertipe ${entity} sesuai jenis dokumen`);
         if (entity === "FG" && !Number.isInteger(line.qty)) throw quantityInvalid("Qty FG harus bilangan bulat");
-        return { item_id: line.item_id, qty: line.qty };
+        // A new draft reserves its whole request (BR50). An edit then keeps a reduction of an unchanged line (`keepReducedReservations`).
+        return { item_id: line.item_id, qty: line.qty, reserved_qty: line.qty };
     });
 }
 
-/** The rows of the new lines. The draft reserves its whole requested quantity (BR50), so `reserved_qty` equals `requested_qty`. */
+/**
+ * N6, ARC decision 1 (ADR 0025 line 105, L415): an edit keeps `reserved_qty` of a line with the same item and the same request.
+ * A changed or new line targets its new request. A line that a user reduced before is therefore not restored by an edit.
+ */
+export function keepReducedReservations(
+    lines: readonly ResolvedItemLine[],
+    previous: readonly { item_id: string; requested_qty: Prisma.Decimal; reserved_qty: Prisma.Decimal }[],
+): ResolvedItemLine[] {
+    const byItem = new Map(previous.map((line) => [line.item_id, line]));
+    return lines.map((line) => {
+        const before = byItem.get(line.item_id);
+        return before && before.requested_qty.equals(line.qty) ? { ...line, reserved_qty: before.reserved_qty.toNumber() } : line;
+    });
+}
+
+/** The rows of the new lines. A draft reserves its whole requested quantity (BR50); an edit can keep a lower reservation (N6). */
 export const itemLineRows = (transferId: string, entity: MovementEntityType, lines: readonly ResolvedItemLine[]): Prisma.StockTransferItemCreateManyInput[] =>
     lines.map((line) => ({
         transfer_id: transferId, stock_domain: "ITEM", item_id: line.item_id, item_type: entity,
-        stock_condition: "GOOD", requested_qty: line.qty, reserved_qty: line.qty,
+        stock_condition: "GOOD", requested_qty: line.qty, reserved_qty: line.reserved_qty,
     }));
 
 /** One statement removes the old lines and one inserts the new ones, in the caller's transaction (D03). */
@@ -111,7 +128,7 @@ export function reservationEntries(
             warehouse_id: previous!.warehouse_id, item_id: line.item_id, item_type: previous!.entity_type, qty: line.reserved_qty.negated(),
         })),
         ...next.lines.map((line, index) => ({
-            warehouse_id: next.warehouse_id, item_id: line.item_id, item_type: next.entity_type, qty: dec(line.qty), path: ["items", index, "qty"],
+            warehouse_id: next.warehouse_id, item_id: line.item_id, item_type: next.entity_type, qty: dec(line.reserved_qty), path: ["items", index, "qty"],
         })),
     ];
     const byKey = new Map<string, Booking>();

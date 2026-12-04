@@ -27,7 +27,7 @@ import { ResponseStockTransferSchema } from "./transfer.schema.js";
 import { NEXT_STEP_INCLUDE, myTasksWhere, transferNextSteps } from "./internal/transfer-next-steps.shared.js";
 import {
     assertItemSubmittable, assertItemWarehouseUsable, assertPreparedWithinReserved, domainInvalid, itemLineRows, itemOptionRows,
-    lockAndCheckItemWarehouses, postItemMoves, postItemSend, releaseItemReservations, replaceItemLines, reservationEntries, resolveItemLines,
+    keepReducedReservations, lockAndCheckItemWarehouses, postItemMoves, postItemSend, releaseItemReservations, replaceItemLines, reservationEntries, resolveItemLines,
 } from "./internal/transfer-item.shared.js";
 import {
     DETAIL_INCLUDE, STATUS_GROUPS, assertVersion, assertWarehousesUsable, detailActorIds, dec, groupOfStatus,
@@ -306,8 +306,9 @@ export const edit = async (slug: string, input: RequestStockTransferDTO, actor: 
         if (!slugInScope(scopeOfActor(actor), source_warehouse_slug)) throw transferInvalid("Gudang tidak ditemukan");
         const current = await tx.stockTransfer.findUniqueOrThrow({ where: { id: locked.id }, select: { notes: true } });
         const warehouses = await lockAndCheckItemWarehouses(tx, { source_slug: source_warehouse_slug, destination_slug: destination_warehouse_slug }, [locked.source_warehouse_id]);
-        const previous = (await loadLines(tx, locked.id)).flatMap((line) => (line.item_id === null ? [] : [{ item_id: line.item_id, reserved_qty: line.reserved_qty }]));
-        const lines = await resolveItemLines(tx, entity_type, items, previous.map((line) => line.item_id));
+        const previous = (await loadLines(tx, locked.id)).flatMap((line) => (line.item_id === null ? [] : [{ item_id: line.item_id, requested_qty: line.requested_qty, reserved_qty: line.reserved_qty }]));
+        // N6: an unchanged line keeps its reduced reservation; a changed line targets its new request.
+        const lines = keepReducedReservations(await resolveItemLines(tx, entity_type, items, previous.map((line) => line.item_id)), previous);
         const entries = reservationEntries({ entity_type, warehouse_id: warehouses.source_id, lines }, { entity_type: locked.entity_type, warehouse_id: locked.source_warehouse_id, lines: previous });
         if (entries.length > 0) await changeItemStockReservations(tx, entries);
         await replaceItemLines(tx, locked.id, entity_type, lines);
