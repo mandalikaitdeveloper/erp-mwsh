@@ -34,7 +34,7 @@ afterEach(() => {
 
 describe("parseProdevDetailSearch", () => {
     it("keeps the first tab and the paging defaults when the URL has no params", () => {
-        expect(parseProdevDetailSearch({})).toEqual({ tab: "ringkasan", page: 1, take: 20 });
+        expect(parseProdevDetailSearch({})).toEqual({ tab: "ringkasan", page: 1, take: 25 });
     });
 
     it("reads tab, page, take, search, and the Work Order period from string params", () => {
@@ -47,12 +47,12 @@ describe("parseProdevDetailSearch", () => {
         expect(parseProdevDetailSearch({ page: "0", take: "1000", month: "13", year: "1999", search: "x".repeat(101) })).toEqual({
             tab: "ringkasan",
             page: 1,
-            take: 20,
+            take: 25,
         });
     });
 
     it("drops a period that has only one of month and year", () => {
-        expect(parseProdevDetailSearch({ month: "5" })).toEqual({ tab: "ringkasan", page: 1, take: 20 });
+        expect(parseProdevDetailSearch({ month: "5" })).toEqual({ tab: "ringkasan", page: 1, take: 25 });
     });
 });
 
@@ -60,7 +60,7 @@ describe("useProdevRecommendationState", () => {
     it("reads the defaults and the current month when the URL has no params", () => {
         const { result } = renderHook(() => useProdevRecommendationState());
 
-        expect(result.current.queryParams).toEqual({ page: 1, take: 20, search: undefined });
+        expect(result.current.queryParams).toEqual({ page: 1, take: 25, search: undefined });
         expect(result.current.period).toEqual({ month: MONTH, year: YEAR });
         expect(result.current.search).toBe("");
     });

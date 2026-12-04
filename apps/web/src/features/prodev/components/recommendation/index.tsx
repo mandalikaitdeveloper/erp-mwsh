@@ -16,8 +16,6 @@ import { RecommendationSignOff } from "./recommendation-sign-off";
 import { RecommendationTable } from "./recommendation-table";
 import { WorkOrderDialog } from "./work-order-dialog";
 
-// Rekomendasi RM list mode: paged, 20 rows (ui.md, FD04).
-const PAGE_SIZES = [10, 20, 50, 100];
 
 interface Props {
     id: string;
@@ -122,9 +120,8 @@ export function RecommendationTab({ id, canEdit }: Props) {
                             />
                             <DataTablePagination
                                 page={queryParams.page ?? 1}
-                                take={queryParams.take ?? 20}
+                                take={queryParams.take ?? 25}
                                 total={total}
-                                pageLength={PAGE_SIZES}
                                 onPageChange={changePage}
                                 onPageSizeChange={(next) => {
                                     setSelected(new Set());

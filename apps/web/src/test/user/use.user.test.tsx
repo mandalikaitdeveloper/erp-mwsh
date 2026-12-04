@@ -4,6 +4,12 @@ import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+    ...await importOriginal<typeof import("@tanstack/react-router")>(),
+    useNavigate: () => vi.fn(),
+    useSearch: () => ({}),
+}));
+
 vi.mock("@/features/user/user.service", () => ({
     list: vi.fn(),
     detail: vi.fn(),
@@ -83,4 +89,10 @@ it("ChangeRoleDialog excludes system Roles by requesting excludeSystem: true", (
 
     render(<ChangeRoleDialog user={user} open={true} onClose={() => {}} />, { wrapper });
     expect(spy).toHaveBeenCalledWith({ excludeSystem: true });
+});
+
+it("defaults the user table to 25 rows", () => {
+    const { result } = renderHook(() => userHooks.useUserTableState());
+    expect(result.current.take).toBe(25);
+    expect(result.current.queryParams.take).toBe(25);
 });

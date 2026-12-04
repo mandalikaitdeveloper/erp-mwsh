@@ -21,8 +21,6 @@ import { WAREHOUSE_TYPE_LABELS } from "../../warehouse.constants";
 // The rate limiter answers in English; UI text is Indonesian (QA Q6). The limit is 30 reads in 60 s.
 const TOO_MANY_REQUESTS_MESSAGE = "Terlalu banyak permintaan stok. Tunggu sebentar, lalu coba lagi.";
 
-// The largest choice equals the stock query take cap (L129).
-const STOCK_PAGE_SIZES = [10, 25, 50, 100];
 
 const ITEM_TYPE_OF: Record<WarehouseTypeDTO, WarehouseStockItemType> = {
     FINISH_GOODS: "FG",
@@ -168,7 +166,6 @@ export function WarehouseStockSection({ slug, warehouseTypes, query, navigate }:
                         data={data?.items ?? []}
                         page={query.page}
                         pageSize={query.take}
-                        pageLength={STOCK_PAGE_SIZES}
                         total={data?.total ?? 0}
                         onPageChange={(page) => navigate({ ...query, page })}
                         onPageSizeChange={(take) => patch({ take })}

@@ -152,11 +152,11 @@ describe("WarehouseStockSection", () => {
         expect(screen.getByText("September 2026")).toBeDefined();
     });
 
-    it("offers only page sizes up to the stock query cap of 100 (#694)", () => {
+    it("offers all supported page sizes", () => {
         renderSection(["FINISH_GOODS"]);
         fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
         const sizes = screen.getAllByRole("option").map((option) => option.textContent);
-        expect(sizes).toEqual(["10", "25", "50", "100"]);
+        expect(sizes).toEqual(["10", "25", "50", "100", "250", "500"]);
     });
 
     it("renders two rows that share a code with distinct row ids (QA Q1)", () => {

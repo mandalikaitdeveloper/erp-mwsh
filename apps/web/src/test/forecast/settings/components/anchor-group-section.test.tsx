@@ -331,26 +331,16 @@ describe("AnchorGroupSection", () => {
         expect(trigger.getAttribute("type")).toBe("button");
     });
 
-    test("passes pageLength limited to contract values (<= 100) and ensures each option parses in URL schema (C16)", () => {
+    test("offers page sizes accepted by the URL schema", () => {
+        tableStateMock.queryParams.take = 25;
         renderWithProviders(<AnchorGroupSection />);
-
-        expect(capturedDataTableProps.length).toBeGreaterThan(0);
-        const lastProps = capturedDataTableProps[capturedDataTableProps.length - 1];
-        expect(lastProps.pageLength).toEqual([10, 20, 50, 100]);
-
-        // Regression: ensure all offered pageLength values parse validly in URL schema
-        for (const size of lastProps.pageLength ?? []) {
-            expect(size).toBeLessThanOrEqual(100);
-            const parsed = ForecastSettingsSearchSchema.safeParse({ section: "anchor", take: size });
-            expect(parsed.success).toBe(true);
-            if (parsed.success) {
-                expect(parsed.data.take).toBe(size);
-            }
+        fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
+        const sizes = screen.getAllByRole("option").map((option) => Number(option.textContent));
+        expect(sizes).toEqual([10, 25, 50, 100, 250, 500]);
+        for (const take of sizes) {
+            expect(ForecastSettingsSearchSchema.safeParse({ section: "anchor", take }).success).toBe(true);
         }
-
-        // Regression: values > 100 fail the URL schema
-        expect(ForecastSettingsSearchSchema.safeParse({ section: "anchor", take: 250 }).success).toBe(false);
-        expect(ForecastSettingsSearchSchema.safeParse({ section: "anchor", take: 500 }).success).toBe(false);
+        expect(ForecastSettingsSearchSchema.safeParse({ section: "anchor", take: 501 }).success).toBe(false);
     });
 
     test("renders % Safety column header and value (A1.4 step 2)", () => {

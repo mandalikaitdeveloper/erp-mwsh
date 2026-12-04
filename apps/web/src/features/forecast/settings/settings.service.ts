@@ -1,5 +1,6 @@
 import { apiFetch } from "@/lib/api";
 import { z } from "zod";
+import { LIST_TAKE_MAX } from "@erp/shared/lib/boundary";
 import type { PaginatedResponse } from "@erp/shared";
 import { ResponseForecastSettingSchema } from "@erp/shared/forecast/settings/settings.schema";
 import type {
@@ -89,7 +90,7 @@ const parsePage = <T, Q extends object>(
         items: z.array(itemParser),
         total: z.number().int().nonnegative(),
         page: z.number().int().positive(),
-        take: z.number().int().min(1).max(100),
+        take: z.number().int().min(1).max(LIST_TAKE_MAX),
         query: z.unknown(),
     }).strict().parse(data);
     return { ...page, query: queryParser(page.query) };
