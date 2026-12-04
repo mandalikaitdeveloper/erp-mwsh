@@ -20,13 +20,13 @@ the plans already written.
 
 | Code | Position | Holder | Git email | GitHub login |
 |---|---|---|---|---|
-| `SA` | System Analyst | Mikael, Epheyy | mikaeladityan.99@gmail.com, 157876986+Epheyy@users.noreply.github.com | mikaeladityan, Epheyy |
-| `ARC` | System Architect | Mikael | mikaeladityan.99@gmail.com | mikaeladityan |
-| `BE` | Backend developer | Mikael | mikaeladityan.99@gmail.com | mikaeladityan |
+| `SA` | System Analyst | Mikael, Kujangga, Epheyy | mikaeladityan.99@gmail.com, kujanggumelar@gmail.com, 77563399+kujangga@users.noreply.github.com, 157876986+Epheyy@users.noreply.github.com | mikaeladityan, kujangga, Epheyy |
+| `ARC` | System Architect | Mikael, Kujangga | mikaeladityan.99@gmail.com, kujanggumelar@gmail.com, 77563399+kujangga@users.noreply.github.com | mikaeladityan, kujangga |
+| `BE` | Backend developer | Mikael, Kujangga | mikaeladityan.99@gmail.com, kujanggumelar@gmail.com, 77563399+kujangga@users.noreply.github.com | mikaeladityan, kujangga |
 | `FE` | Frontend developer | Kujangga, Mikael | kujanggumelar@gmail.com, 77563399+kujangga@users.noreply.github.com, mikaeladityan.99@gmail.com | kujangga, mikaeladityan |
-| `QA` | QA Security | Mikael, Ragel Listiyono | mikaeladityan.99@gmail.com, 143491291+ragellistiyono@users.noreply.github.com | mikaeladityan, ragellistiyono |
+| `QA` | QA Security | Mikael, Kujangga, Ragel Listiyono | mikaeladityan.99@gmail.com, kujanggumelar@gmail.com, 77563399+kujangga@users.noreply.github.com, 143491291+ragellistiyono@users.noreply.github.com | mikaeladityan, kujangga, ragellistiyono |
 
-- Kujangga is the primary FE developer. Mikael also holds FE as a fullstack developer.
+- Kujangga holds every position as a fullstack developer, as Mikael does.
 - Mikael is the project lead. Mikael holds every position as `ARC` and fullstack developer.
 - Epheyy holds `SA`. Ragel Listiyono holds `QA`.
 - Each holder sets `git config user.email` to the registered address. Epheyy and Ragel use their
