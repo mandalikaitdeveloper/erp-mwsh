@@ -46,8 +46,13 @@ Coverage: Clear.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| T1 | T1 | claude:opus-5.5 | b8ad4bde6 → 70762336a | `vitest print-signature.test.ts` red (4 failed), then `test:logic`, `test:ui` | 0 | logic 4284 passed, ui 3296 passed |
+| T2 | T2 | claude:opus-5.5 | b8ad4bde6 → 70762336a | `grep "Direktur / COO" apps docs/modules` | 0 | only the 2026-11-24 history line keeps COO |
+| security | – | claude:opus-5.5 | ff0e20220 | `check:security` | 0 | PASS (24 changed files) |
 
 ## Record
+
+Verify: `apps/web` check:conventions 0 errors; test:logic and test:ui green. The web tsc has 1 error that already exists on `main` (`apps/api/src/modules/application/forecast/internal/forecast.mapper.utils.ts:97`, unused `index`). This change does not cause it.
 
 QA report: n/a — text-only change.
 
