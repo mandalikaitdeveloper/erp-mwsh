@@ -132,6 +132,8 @@ Common data for AC1–AC2: stored gross M1 1,000 and M2 900 (PERCENTAGE); Sales 
 | AC26 | A FINALIZED period with PERCENTAGE M1–M3, p 20 → 30, Sales M−1 800. Then Gudang 160 → 240 in all three months on the next read; no forecast row changes. | BR25 |
 | AC27 | AC7 data with FG M2 100 (PERCENTAGE): gross 103 and 103, stock 150, recipe 2. Then FG forecast 0 and 56, RM need 0 and 112, RM safety 18. Before: 53 and 106. | BR26 |
 | AC28 | Negative: an anchor member with Toko and Gudang and PERCENTAGE M1–M3. Then its projection equals the projection without them in every month. An `RM_ENGINE` RM shows no change. | BR26 |
+| AC29 | Mixed window from separate runs: M1 MODEL with stored final 1,000, M2 PERCENTAGE with stored gross 900, Toko 120, Gudang 160, opening stock 500. Then gross M1 1,000 and M2 1,180; final M1 500 and M2 1,180; Need Produce 500; Total Fc 1,680; Total Demand 1,680 (MODEL M1, BR7). `safety_stock_outlet` 120 and `safety_stock_warehouse` 160; only M2 shows the note. The Need Produce sort uses 500 (no addition, the M1 row is MODEL). | BR24, BR27 |
+| AC30 | The window starts at run month 2 (January 2027) of a run that started in December 2026. December 2026 issuance 900, p 20, no Outlet Sales file for December. Then Gudang = ROUND(900 × 20 ÷ 100) = 180, Toko 0; stored gross January 900 and February 950 with stock 0 give gross 1,080 and 1,130. The Recipe BOM projection of the same window uses 1,080 and 1,130. | BR2, BR24, BR26 |
 | AC17 | An RM report without `columns`. Then one Safety Stock column. | `rm/rm-planning.read.test.ts` → "a report without `columns`…" |
 
 Test paths start at `apps/api/src/test/forecast/` (API) and `apps/web/src/test/forecast/` (web).
@@ -205,7 +207,7 @@ Change of 2026-11-17 (run horizon on the table, BR18, BR21–BR23).
 - Q: Toko of M2–Mn? → A: the same value as M1.
 - Q: When is it computed? → A: on a run of n months, M1–Mn all hold Toko and Gudang. Recorded as live on read for the months of the window (BR25), because a run of n months gives rows for M1–Mn.
 - Q: Which months get it? → A: each month with a PERCENTAGE row of a regular FG (BR24).
-- ASSUMPTION: "M1" stays the first month of the opened window, as today; a window that starts at run month 3 takes Toko and Gudang from the month before that start. — owner: user.
+- ASSUMPTION: "M1" stays the first month of the opened window, as today; a window that starts after the run start takes Toko and Gudang from the month before that start (AC30). — owner: user.
 - ASSUMPTION: the Gudang percentage p and Toko are not split per month; reports and CSV show the per-month final with the addition, and add no new column. — owner: user.
 
 ### Session 2026-11-17
