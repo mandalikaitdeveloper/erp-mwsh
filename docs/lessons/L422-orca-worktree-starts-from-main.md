@@ -1,4 +1,4 @@
-# L420 — An Orca worktree starts from main, not from the job base
+# L422 — An Orca worktree starts from main, not from the job base
 
 Date: 2026-12-04 · Area: process · Source: user · Status: active
 Keywords: orca, worktree, base, staging, main, team.md, whoami, solo, stale, start-feature
