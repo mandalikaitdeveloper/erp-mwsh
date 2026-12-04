@@ -394,7 +394,11 @@ function planReduction(entity: MovementEntityType, lines: readonly LineRow[], ta
     return plan;
 }
 
-/** Sets `reserved_qty` of several lines in one statement (D09). The line CHECKs bound it by the requested quantity. */
+/**
+ * Sets `reserved_qty` of several lines in one statement (D09). `planReduction` keeps each target below the current value, which
+ * is at most `requested_qty`. The CHECKs `stock_transfer_items_reserved_check` (not negative) and
+ * `stock_transfer_items_reserved_le_requested_check` (not above `requested_qty`, T14 F4) back this up.
+ */
 async function saveReserved(tx: TransferClient, plan: readonly ReductionPlan[]): Promise<void> {
     const values = plan.map((entry) => Prisma.sql`(${entry.line.id}::uuid, ${entry.target.toFixed(2)}::numeric)`);
     await tx.$executeRaw`
