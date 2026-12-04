@@ -41,7 +41,7 @@ and `pr view` are safe to pre-approve.
 | Gates closed | `branch-finish` step 2 | `issue tick --task G1` (security) and `--task G2` (code review) per track issue |
 | PR opened | `branch-finish` step 5 | PR body gets `Closes #<issue>` per track issue it completes, and `Milestone: #<n>`. A track PR into a feature branch (not `main`): `--base <feature branch>` |
 | PR merged | `branch-finish` step 6 | `issue close` for any track issue still open; `milestone close` when every track issue is closed |
-| Branch cleanup | `branch-finish` §6, asked with the §4 readiness report before the §5 push | see below |
+| Branch cleanup | `branch-finish` §6. Auto-delete on: ask before the §5 push. Off (`POLICY.md`): ask `hapus branch?` after the merge | see below |
 
 A Standard-tier plan has one track: one issue. A Bug-tier fix has a plan mini and no milestone;
 the bug report is the record. Do not create issues for it unless the user asks.

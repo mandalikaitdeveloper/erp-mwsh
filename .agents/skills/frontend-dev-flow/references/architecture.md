@@ -116,7 +116,7 @@ apps/web/
 Naming: folders and files are kebab-case. Feature files use the leaf folder name only
 (`features/inventory/fg/fg.service.ts`), never the parent prefix (FA09). Plural and singular
 follow the backend (`features/suppliers/supplier.schema.ts` is a documented exception).
-Auxiliary widget files may carry their own name (`features/prodev/projection.queries.ts`).
+Auxiliary widget files may carry their own name (`features/prodev/option.queries.ts`).
 
 ## React and TanStack habits, mapped
 

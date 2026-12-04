@@ -29,8 +29,8 @@ Stop before any code when one of these fails:
 - [ ] **Executor rule** (flow §5): each track executor was asked as a choice with no default.
       No task runs while any track executor is `PENDING`. If this session's `agent:model` is not
       the executor of the track it builds, stop and ask.
-- [ ] `Code reviewer` is not the agent and model family of any executor whose code it reviews
-      (`.agents/prompt-review.md` rule 0).
+- [ ] `Code reviewer` uses a model family that differs from each executor whose code it reviews
+      (`.agents/prompt-review.md` rule 0). A builder never reviews its own code (rule 1).
 - [ ] Every task row has `REQUIRED SKILL` and `Verification`. If not, stop and fix the plan.
       A `hand-off` row has `none (hand-off)`, and the `QA` self-review row has
       `none (QA checklist: docs/qa/README.md)`. Both load no skill (`feature-plan` → Task rules).
@@ -63,8 +63,8 @@ mode skips this check.
    (`pg_isready && redis-cli ping`). Check these targets before any runner or Prisma command:
    - `apps/api/.env` and `apps/api/.env.test` exist in this worktree (both are gitignored; copy
      them from the main checkout).
-   - `bun test` loads `.env.test` on top of `.env`. Its `DATABASE_URL` names a database with
-     `_test` in the name and differs from the `.env` `DATABASE_URL`. Its `REDIS_DB` differs
+   - `bun test` loads `.env.test` on top of `.env`. Its `DATABASE_URL` names a database whose name
+     ends with `_test` or contains `_test_`, and differs from the `.env` `DATABASE_URL`. Its `REDIS_DB` differs
      from the `.env` value. `assertTestEnvironment` in `apps/api/src/test/test-environment.ts` refuses other targets.
    - In a track worktree, the `.env` `DATABASE_URL` names the track development database
      (`flamboyan_<name>_<track>`), never the developer's own development database
@@ -196,7 +196,7 @@ more CODE review after both tracks passed their gates (inline) or merged (§5 st
 reviewer, same `Review cap`, on `git diff <base>..HEAD`. It checks every item that a frontend gate
 marked "verify after merge" (route method, `validate(...)`, `requirePerm(...)` key) against the real
 routes. Before the review, the author runs `bun scripts/check-parity.ts --strict` on the merged
-branch and gives the output to the reviewer; the reviewer runs no gate
+branch. The author gives the output to the reviewer. The reviewer runs no gate
 (`.agents/prompt-review.md` → reviewer prompt, item 6). Under the `orchestrator`, O7 is this review. The status edits of step 3 come before it.
 
 A finding is a claim, not an order. Check it against the code before you accept it. Reject it

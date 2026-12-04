@@ -31,9 +31,9 @@ the package with `--cwd` instead of changing directory.
 # 0. Contract — required when packages/shared changed (flow §6.2).
 bun run --cwd packages/shared gate
 NODE_OPTIONS=--max-old-space-size=8192 bunx turbo run typecheck --filter=@erp/api --filter=@erp/web   # turbo builds @erp/api (dist/rpc.d.ts) first
-bun scripts/check-parity.ts --strict     # Prisma enums ↔ @erp/shared, BE ↔ FE module parity (as CI).
-                                         # In an fe worktree before the be track merges, run
-                                         # `bun run check:parity` (warnings only; feature-plan rule 2)
+bun scripts/check-parity.ts --strict     # Prisma enums ↔ @erp/shared, BE ↔ FE module parity (as CI)
+# Full fe worktree before the be track merges: run `bun run check:parity` instead (feature-plan rule 2).
+# Enum mismatches still fail there; only module parity warns. Run --strict after the merge.
 
 # 1. Conventions, architecture, types. `check` = check:conventions (ts-morph F001-F008, FS1)
 #    + check:arch (Vitest + archunit: FL1-FL3, FN1, F005 contract, palette DS-C01/C03/C04/T01)

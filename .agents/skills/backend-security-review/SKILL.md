@@ -92,7 +92,8 @@ base when main may have advanced. On uncommitted work, read the BSEC rules below
 - [ ] RBAC-gated fields are stripped with `hasPerm` in the controller.
 - [ ] Error messages carry no Prisma text, paths, or stacks; no hand-thrown 500.
 - [ ] Logs carry no secrets. A new body field that holds a secret matches the logger's
-      `SENSITIVE_WORDS` (`isSensitiveKey`; `requestLogger` logs validated JSON bodies).
+      `SENSITIVE_WORDS`: at least one word of the field name is in that set (`isSensitiveKey`).
+      `requestLogger` logs JSON bodies.
 - [ ] Change rows and activity descriptions carry no secrets.
 
 ### 5. Configuration (S04, S07, S08)
@@ -168,8 +169,8 @@ Stock, money, and document status are fraud targets. Apply every check that fits
       slow or unbounded query as a finding (S22).
 - [ ] Third-party responses (BI exchange-rate, Google Sheets) are parsed, validated,
       size-capped, and timed out, and re-checked before they change money or status (S23, C04).
-- [ ] No debug, test, or documentation route is served; public routes stay `/health` and
-      `modules/auth/`. A new integration route is in `docs/integration/openapi.v1.json` (S24).
+- [ ] No debug, test, or documentation route is served; public routes stay `/health`,
+      `modules/auth/`, and `/api/oidc`. A new integration route is in `docs/integration/openapi.v1.json` (S24).
 - [ ] Passwords go through `src/lib/password.ts` (argon2id). Integration keys are stored as a
       hash. A password, key, or role change revokes the account's refresh tokens (S25).
 - [ ] Write a revocation time in the revoking transaction, and take it and every compared time from the Postgres clock (S25, ADR 0010, L276).
@@ -257,7 +258,8 @@ Stop when it prints the same PASS line. If it fails or differs, fix, commit, and
 the `orchestrator`, the worker commits source and evidence; O7 runs the scan and records its
 output in the ledger. If it differs from `Re-review:`, the orchestrator sends a fix dispatch to
 the evidence owner, who updates and commits the file before the scan runs again.
-`Status: PASS` only when no open finding remains (the same rule as `frontend-security-review`). Fast security check (flow §2.1): with no high
+`Status: PASS` only when no open finding remains, as in `frontend-security-review`. An open finding
+has no disposition (fixed, or accepted with a reason, flow §2.1). Fast security check (flow §2.1): with no high
 or medium finding, continue without a stop.
 Standard and Full: then continue to the code review gate without a user stop. Under the
 `orchestrator`, the security launch of a worker ends with `Outcome: checkpoint` and fixes

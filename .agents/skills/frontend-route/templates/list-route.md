@@ -16,7 +16,7 @@ Record the answer in `ui.md` before you write code. Then copy the shared parts a
 
 | Part | Mode 1 `paged` | Mode 2 `infinite` | Mode 3 `infinite-virtual` |
 |---|---|---|---|
-| URL search | shared query schema | same schema; `page`/`take` ignored | same as mode 2 |
+| URL search | shared query schema | same schema; `stripSearchParams(["page", "take"])` removes both keys | same as mode 2 |
 | Loader | `query(...)` + `xQueries.list` | `infiniteQuery(...)` + `xQueries.feed` | same as mode 2 |
 | Component | `DataTable` with pager | `DataTable` + "Muat lagi" footer | `DataTable virtualize` + "Muat lagi" footer |
 
@@ -139,6 +139,8 @@ export function ChargeCategoryList() {
 ## Mode 2 `infinite` — route file and component
 
 ```tsx
+// route: strip stale page and take from the URL (FD04), as purchase/po/index.tsx does
+search: { middlewares: [stripSearchParams(["page", "take"] as never)] },
 // loader: first page only; page and take never come from the URL
 loader: ({ context, deps }) => {
     const { page: _page, take: _take, ...filters } = deps.search;
@@ -162,8 +164,8 @@ const total = feed.data?.pages[0]?.total ?? 0;
 
 - `chargeCategoryQueries.feed` is the `infiniteQueryOptions` from `references/list-modes.md`;
   it does not exist in this feature yet. Real mode 3 screens: the purchase PO lists.
-- `loadMore` renders the live count "Menampilkan N dari total", the busy text, a sentinel that
-  loads the next page, and a "Muat lagi" fallback button (FU04; `frontend-ui` `data-table.md`).
+- `loadMore` renders the live count "Menampilkan N dari total" and a "Muat lagi" fallback button (FU04).
+- A sentinel in the last row loads the next page (`frontend-ui` `data-table.md`).
 
 ## Mode 3 `infinite-virtual`
 
@@ -178,6 +180,6 @@ visible rows render. Keep the same `loadMore` prop.
 - [ ] The loader and the hook use the same factory call; new loader lines use `query` /
       `infiniteQuery` (FD05).
 - [ ] Table state hook owns the URL; filter changes reset `page: 1`; search debounces (FD04).
-- [ ] Mode 2/3: no `page` in the URL, the `DataTable` `loadMore` prop, a recorded `maxPages` choice.
+- [ ] Mode 2/3: `stripSearchParams` removes `page` and `take`; the `DataTable` `loadMore` prop; a recorded `maxPages` choice.
 - [ ] Pending, empty, and error states (FU04). Indonesian text (FU08).
 - [ ] Tests: table state hook, query factory, service calls (FQ01, FQ07).

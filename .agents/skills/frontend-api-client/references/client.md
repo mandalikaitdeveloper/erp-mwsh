@@ -184,8 +184,8 @@ export function useChargeCategory(params?: QueryChargeCategoryDTO, id?: number) 
 }
 ```
 
-**Combined hook `refetch`.** One of the two queries is always on `skipToken`. A `refetch()` on it
-sends no request, but the query goes to the `error` state with `Missing queryFn`
+**Combined hook `refetch`.** At most one of the two queries is active; both are on `skipToken` when
+neither argument is valid. A `refetch()` on a `skipToken` query sends no request, but the query goes to the `error` state with `Missing queryFn`
 (`@tanstack/query-core` 5.104 `ensureQueryFn`), and the combined `isError` turns true. Refetch
 only the active query, as `use.charge-category.ts` does:
 `refetch: async () => { if (isListActive) await list.refetch(); if (isDetailActive) await detail.refetch(); }`.
@@ -202,6 +202,8 @@ refetch of that query still sets its `error` state (bug above). So gate the quer
 `use.charge-category.ts`, and the `refetch` from the example above, not from those files.
 
 WRITE — create and update:
+
+Adapted from `use.charge-category.ts`: the toast text follows DS-W03, the source still says "berhasil".
 
 ```ts
 export function useFormChargeCategory() {
@@ -304,8 +306,9 @@ all: (params: Omit<QueryIssuanceChannelDTO, "page"> = {}) =>
     }),
 ```
 
-Read pages with `q.data?.pages.flatMap((page) => page.items)`. A list screen in mode 2 or 3
-loads the next page through the `DataTable` `loadMore` prop (`frontend-ui` `references/data-table.md`).
+Read pages with `q.data?.pages.flatMap((page) => page.items)`. A table in mode 2 or 3
+loads the next page through the `DataTable` `loadMore` prop. A card list (PO lists on mobile) uses
+`LoadMoreStatus` and `useLoadMoreSentinel` (`frontend-ui` `references/data-table.md`).
 
 ## Idempotency key (FS10)
 

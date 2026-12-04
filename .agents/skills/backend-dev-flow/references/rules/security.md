@@ -59,12 +59,20 @@ handlers); each entry carries its reason. Documents with history also write a ch
 Never log tokens, passwords, password hashes, the `Authorization` header, cookies, or API keys.
 Log ids, slugs, counts, and outcomes.
 
-`requestLogger` (`src/middleware/request.logger.ts`) logs the validated query and the JSON body
-of POST/PUT/PATCH requests. `src/lib/logger.ts` (`isSensitiveKey`) splits each key into words at `_`,
-`-`, and a case change, and redacts the key when one word is in `SENSITIVE_WORDS` (`password`,
-`token`, `secret`, `key`, `auth`, `authorization`, `cookie`, `credential`, `hash`, `customer`,
-`verifier`). A word match, not a prefix match: `author` stays visible. A new secret field with
-another name (`pin`, `otp`) MUST be renamed to match, or `SENSITIVE_WORDS` MUST be extended in the same change. Never log a body yourself.
+`requestLogger` (`src/middleware/request.logger.ts`) logs the query and the JSON body of
+POST/PUT/PATCH requests. It prefers the validated body. A small body that failed validation is
+re-read raw. `OMIT_BODY` in `src/app.ts` keeps the body of the auth, OIDC, password, and
+tracking paths out of the log.
+
+`serializeLogValue` (`src/lib/logger.ts`) keeps each key and replaces the value with
+`[REDACTED]` when `isSensitiveKey` matches. `isSensitiveKey` splits the key into words at `_`,
+`-`, and a lowercase or digit followed by an uppercase letter. It matches when one word is in
+`SENSITIVE_WORDS` (`password`, `token`, `secret`, `key`, `auth`, `authorization`, `cookie`,
+`credential`, `hash`, `customer`, `verifier`). A word match, not a prefix match: `author` stays
+visible. Nesting deeper than 5 levels is not redacted.
+
+Give a new secret field a name with one of those words. Otherwise extend `SENSITIVE_WORDS` in
+the same change (`pin`, `otp`). Never log a body yourself.
 
 ## S04 — Secrets come from the environment
 
@@ -159,8 +167,10 @@ clicks twice. Without a key, stock moves twice.
    SHA-256 of the sorted fields).
 4. Replay check first: a row with the same scope and key → same hash returns the first result
    with `replayed: true`; another hash throws 409 `IDEMPOTENCY_CONFLICT`.
-5. In the transaction: take the row locks (lock order of `src/lib/stock-ledger.ts`), check the replay again, then write the effect with
-   `idempotency_scope`, `idempotency_key`, `request_hash` on the effect row.
+5. In the transaction, check the replay again, then write the effect. The order of lock and
+   re-check differs per operation. `stock.service.ts` locks the item first (`lockStockItem`).
+   `reject.service.ts` re-checks first. The effect row carries `idempotency_scope`,
+   `idempotency_key`, and `request_hash`.
    `@@unique([idempotency_scope, idempotency_key])` is the final judge.
 6. A concurrent identical request that loses the unique race catches P2002 and returns the
    winner's result (`resolveConcurrent`).
@@ -168,6 +178,7 @@ clicks twice. Without a key, stock moves twice.
 ```ts
 const replay = await findReplay(prisma, scope, data.idempotency_key, requestHash);
 if (replay) return { document: replay, replayed: true };
+/* read-only pre-checks (item, location, balance): a request that cannot post uses no number */
 const documentNumber = await nextStockDocumentNumber("RJF");   // own statement, before the transaction
 try {
     const outcome = await prisma.$transaction(async (tx) => {
@@ -228,8 +239,9 @@ balance; a second reversal → 409; a posting outside the period window → 400.
   The actor's access is read from the database in the same transaction, never from token claims.
 - The change row holds `before` and `after` (`purchaseOrderChange`).
 
-**Test.** The creator decides their own document → 403 (H05). The QC handover still answers 400
-`QC_APPROVAL_ACTOR_INVALID` (`qc.shared.ts`); keep it until that module changes. An actor
+**Test.** The rule: the creator decides their own document → 403 (H05). The QC handover
+approval answers 400 `QC_APPROVAL_ACTOR_INVALID` today (`approvalActorInvalid` in `qc.shared.ts`).
+That is its current contract. Change it to 403 only in an approved change to that approval contract. An actor
 without a key assigns a role that has it → 403. The change row has `before`, `after`, and `reason`.
 
 ## S15 — Rate limits and lockout
@@ -333,15 +345,19 @@ An integration key on one `/api/app/*` route → 401. A refresh token as the Bea
 **Why.** A setting or a job payload holds `http://169.254.169.254/` or an internal host. The API
 or the worker fetches it and leaks cloud credentials or internal data (OWASP API7).
 
-**Current state.** ERP fetches only fixed hosts:
+**Current state.** ERP fetches fixed hosts, plus one configured URL:
 - BI exchange rates: a constant base URL; only the currency and dates go into the query string
-  (`src/modules/application/master/exchange-rate/exchange-rate.worker.ts`).
+  (`buildRateUrl` in `src/modules/application/master/exchange-rate/exchange-rate.worker.ts`).
 - Google Sheets: the `googleapis` client; the spreadsheet id and tab name come from `env.ts`
   (`src/modules/application/suppliers/sheet/sheet.service.ts`), never from a request.
 - S3: Bun `S3Client` with the bucket and endpoint from `env.ts` (`src/lib/s3.ts`).
   `presignUrl` signs a key that the server generated (`generateKey`, S19).
+- OIDC back-channel logout: `deliverBackchannelLogout` (`src/modules/oidc/queue/sso-session.service.ts`)
+  posts to the client's `sso_backchannel_logout_uri`. `isDeliverableUrl` and `checkDeliveryHost`
+  check the scheme, resolve the host, and refuse private addresses. `OIDC_BACKCHANNEL_ALLOWED_HOSTS`
+  allows named private hosts. It pins the checked address, sets a timeout, and never follows a redirect.
 
-**Pattern** (for the first feature that needs a user or setting URL): allow only `https` and a
+**Pattern** (copy `checkDeliveryHost` for a new user or setting URL): allow only `https` and a
 host allowlist. Resolve the host, then reject private, loopback, link-local, and metadata ranges
 on the resolved address. Disable redirects, or check each hop again. Set a timeout (C04) and a
 response size cap. Design it with the user first.
@@ -401,8 +417,11 @@ check. Validate each sheet row with a schema before it changes a record.
 attacker a map or a control panel (OWASP API9).
 
 **Pattern.**
-- Public routes are only `/health` (`src/app.ts`) and the routes in `src/modules/auth/`.
-  Every other route sits under `authenticate` or `authenticateIntegration`.
+- Public routes are only `/health` (`src/app.ts`), the routes in `src/modules/auth/`, and the
+  OIDC provider under `/api/oidc` (`src/modules/oidc/oidc.routes.ts`, ADR 0006). Discovery and
+  JWKS are public by design. The token endpoint checks the client credentials. The logout
+  endpoint checks the signed `id_token_hint`. Every other route sits under `authenticate` or
+  `authenticateIntegration`.
 - The API serves no documentation, debug, or job-board route. The integration OpenAPI document is
   a committed file (`docs/integration/openapi.v1.json`, written by
   `bun run --cwd apps/api integration:openapi`), not a route. The Postman collection is a file
@@ -422,7 +441,7 @@ session that survives a password change keeps a thief logged in (OWASP API2).
 **Pattern.**
 - Passwords: `hashPassword` uses argon2id through `Bun.password` (`src/lib/password.ts`).
   Login verifies a dummy hash for an unknown account, so timing does not reveal it
-  (`auth.service.ts`).
+  (`login` in `auth.service.ts`).
 - Integration keys: only the SHA-256 hash of a 256-bit random secret is stored
   (`src/lib/integration-key.ts`). The lookup is by hash; revoked and expired keys fail.
 - Refresh tokens: PASETO v3.local; the `refresh_tokens` row holds the `jti`, family, and expiry.
@@ -460,9 +479,11 @@ response. A user-controlled redirect sends a user to a phishing page.
   and duration in the message; the query and body go to metadata and pass the redaction.
 - Header values come from code constants or validated values. `Content-Disposition` file names
   are built from fixed text, `Date.now()`, or validated numbers (`csvResponse` callers), or are
-  encoded with `encodeURIComponent` (`reject.service.ts`). Never put raw user text in a header.
-- The API sends no redirect today. A new redirect goes only to a fixed path or an allowlisted
-  origin. The web app checks `next` itself (FS04).
+  encoded with `encodeURIComponent` (`getAttachmentDownload` in `reject.service.ts`). Never put raw user text in a header.
+- The only API redirect is the OIDC logout 302 (`logout.controller.ts`). `redirectTarget` in
+  `logout.service.ts` accepts a `post_logout_redirect_uri` only on the origin of the client's
+  `sso_launch_url`; otherwise it uses the fixed login URL. A new redirect goes only to a fixed
+  path or an allowlisted origin. The web app checks `next` itself (FS04).
 - `requestId` (`src/middleware/request.ts`) echoes a client `x-request-id` without a format
   check. Treat the request id in logs as client data, not as proof.
 

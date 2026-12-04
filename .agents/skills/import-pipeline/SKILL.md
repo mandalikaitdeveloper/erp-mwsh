@@ -75,14 +75,14 @@ Error codes the wizard handles: 400 bad file, header, or expired preview; 403; 4
 expired `import_id`; 409 lock held or different request; 413 file or rows over the limit
 (when the route uses `GetUploadedFile(c, 413)`).
 
-**Contract-lock order** (flow §6.2, `references/plan-rows.md` T1–T2). The `contract` task commits,
+**Contract-lock order** (flow §6.2, `references/plan-rows.md` T1). The `contract` task commits,
 before any `fe` task starts:
 1. The Prisma change, only if the import writes a new table or column.
 2. `import.schema.ts` and `import.schema.test.ts` in `packages/shared`.
 3. The permission key in `packages/shared/src/rbac/permissions.ts` (and the RBAC seed).
 
 The contract lock registers no route. The `be` track mounts `import.route.ts` with real
-handlers, `requirePerm`, and `validate` (plan-rows T5).
+handlers, `requirePerm`, and `validate` (plan-rows T4).
 
 ## 3. Backend
 
@@ -129,8 +129,8 @@ Test-first per `docs/conventions/testing-policy.md`. List: `references/tests.md`
 - Shared: row schema parse and reject, boundary values, header constants.
 - FE logic: service request mapping (FQ07), `skipToken` gate, polling stops at terminal states
   and on 401/403/429, wizard state transitions, invalidation after `completed`.
-- QA black box (`docs/qa/`, plan row `qa`): permission, foreign id, expired preview, both modes,
-  failed job. No new UIT document (`feature-plan` rule 5).
+- QA black box (`docs/qa/`, plan row T9): the cases of `references/tests.md` → QA black box cases.
+  No new UIT document (`feature-plan` rule 5).
 
 ## 6. Plan task rows
 

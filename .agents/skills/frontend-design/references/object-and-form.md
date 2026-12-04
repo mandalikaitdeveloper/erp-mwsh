@@ -144,9 +144,9 @@ See `ux-writing.md` → Placeholders and helper text. A placeholder is never the
 
 - A long page form warns when "Batal" or in-app navigation would drop unsaved changes (DS-O05).
 - Skip the warning when nothing changed.
-- The navigation guard asks "Tinggalkan halaman tanpa menyimpan?" with `[Tinggalkan] [Batal]`,
+- The navigation guard asks "Tinggalkan halaman tanpa menyimpan?" with `[Batal] [Tinggalkan]`,
   as in the `frontend-forms` recipe.
-- The page "Batal" action on a changed form asks "Buang perubahan?" with `[Buang] [Batal]`.
+- The page "Batal" action on a changed form asks "Buang perubahan?" with `[Batal] [Buang]`.
 - A dialog form has no guard. It closes without a warning.
 - **ERP:** no screen has a guard yet. Build it with the `useBlocker` recipe in
   `frontend-forms` → `references/server-errors-and-dialogs.md` §7. Ask the user before you add

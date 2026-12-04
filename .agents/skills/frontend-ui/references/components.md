@@ -114,7 +114,7 @@ export function ChargeCategoryList() {
 
 Filter row: `flex flex-col gap-4 rounded-md border border-border bg-muted/50 p-4
 md:flex-row md:items-center md:justify-between`. Search and select surfaces use `bg-card`,
-`h-9 text-xs`. Search and filters on the left. Bulk actions sit in the table toolbar next to the selection count (DS-B02). The create action sits
+`h-9 text-xs`. Search and filters on the left. Actions for selected rows sit in the table toolbar next to the selection count (DS-B02). The create action sits
 beside the page title, as in the skeleton above (DS-F02). Show the
 reset button only when a filter is active.
 

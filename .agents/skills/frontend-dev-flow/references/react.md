@@ -71,9 +71,9 @@ export function ChargeCategoryCard({ category, onEdit }: Props) {
 
 ```tsx
 // Wrong: derived state through an effect
-useEffect(() => setTotal(qty * price), [qty, price]);
+useEffect(() => setLabel(`${code} · ${name}`), [code, name]);
 // Right
-const total = qty * price;
+const label = `${code} · ${name}`;
 
 // Wrong: fetch in an effect
 useEffect(() => { apiFetch("/x").then(setData); }, []);

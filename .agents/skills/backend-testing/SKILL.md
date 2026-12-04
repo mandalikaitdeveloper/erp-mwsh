@@ -81,7 +81,8 @@ Rules:
 - In an env validation test, spawn the child bun with cwd apps/api so Bun loads apps/api/.env.test (L171).
 - Prisma CLI does not read `.env.test`: `bun run test:setup` migrates the test database with an
   inline URL. Never run it from a worktree: it targets `flamboyan_test` of the main checkout (L091,
-  `backend-verify`). In a worktree, run `env DATABASE_URL=<test url> bunx prisma migrate deploy`.
+  `backend-verify`). In a worktree, run from `apps/api`:
+  `env DATABASE_URL=<DATABASE_URL of this worktree's apps/api/.env.test> bunx prisma migrate deploy`.
 - One runner per test database and Redis index at a time (`docs/ai-development-flow.md` §6.4).
   Record the owner before you start; release it after the process exits.
 - When a new table restricts its RM, delete its child rows in every RM fixture cleanup, revisions first (L133).
@@ -93,15 +94,16 @@ cd apps/api
 bun run test                                                     # full suite: scripts/test-parallel.ts, 4 parallel workers (ADR 0011), 60 s timeout, migration tests excluded
 bun run test src/test/suppliers/                                 # scoped serial run of those paths (same script)
 bun run test:serial                                              # full suite in one serial process
-NODE_ENV=test bun test --serial src/test/suppliers/supplier.service.test.ts   # one file
-NODE_ENV=test bun test --serial --test-name-pattern "IDEMPOTENCY" src/test/inventory/fg/stock/
+bun run test src/test/suppliers/supplier.service.test.ts        # one file
+bun run test --test-name-pattern=IDEMPOTENCY src/test/inventory/fg/stock/   # flags pass through
 bun run test:migration                                           # migration contracts, own result
 bun run check:arch                                               # architecture tests (no database)
 bun run --cwd ../../packages/shared test                         # contract tests
 ```
 
-Run the affected files while you work, with the package timeout:
-`bun run test <files>` from `apps/api` (a scoped serial run with the package timeout, L029). Plan rows use `bun run --cwd apps/api test <path>`. Run the full suite once in `backend-verify`.
+Run the affected files while you work: `bun run test <files>` from `apps/api`.
+That is a scoped serial run with the package timeout of 60 s (L029).
+Plan rows use `bun run --cwd apps/api test <path>`. Run the full suite once in `backend-verify`.
 While the full suite runs, start no other `bun test`: the preload wipes the shared test database (L063).
 An `ARCH_ONLY=1` run waits too: parallel load times out arch N1 (L069).
 Never edit a test file while a suite runs; wait for its exit, or edit a copy elsewhere. `bun test` loads each file only when the run reaches it (L198).

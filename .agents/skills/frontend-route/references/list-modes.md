@@ -38,10 +38,10 @@ feed: (params: Omit<QueryXDTO, "page" | "take">) =>
 - `DataTable` owns the footer and the loading: pass `loadMore` and `showPagination={false}`.
   It renders the `aria-live` count, the "Muat lagi" fallback button, and a sentinel that loads the
   next page (FU04). Details: `frontend-ui/references/data-table.md` → One core, three modes.
-- Never load every page in an effect for a list screen. The `useAllChannels` picker hook does
-  that only for a small option list.
-- `maxPages` is optional. A cap drops the first pages from the list, and every loaded page
-  refetches after an invalidation. Set it only for a list that keeps many pages in memory
+- Never load every page in an effect for a list screen. `useAllChannels` (issuance) does that only
+  to load the small channel catalog for the rekap pivot columns.
+- `maxPages` is optional. A cap drops the first pages from the list. When the query refetches,
+  the number of cached pages sets how many pages reload. Set it only for a list that keeps many pages in memory
   (stock opname items: 10). The PO lists set none. Record the choice in `ui.md`.
 - `page` never goes into the URL in modes 2 and 3. A reload starts at page 1.
 

@@ -59,39 +59,21 @@ The API sets the cookie with `httpOnly: true`, `sameSite: "Strict"`, `path: "/ap
 `@/lib/api` never imports `features/`. The bridge injects the store instead. `getRouter()`
 calls `registerAuthBridge()` once (idempotent).
 
-```ts
-setAuthBridge({
-    getToken: () => jotaiStore.get(accessTokenAtom),
-    refresh: async () => {
-        const tokens = await dedupRefresh(() => authService.refresh());
-        jotaiStore.set(setTokensAtom, tokens);
-    },
-    onAuthFail: () => jotaiStore.set(clearSessionAtom),
-    onAccountInactive: () => {
-        jotaiStore.set(clearSessionAtom);
-        if (typeof window !== "undefined") window.location.assign("/login?notice=inactive");
-    },
-});
-```
+Read the source; do not copy an older excerpt. The bridge passes these callbacks:
+- `getToken` reads `effectiveTokenAtom` (the act-as token during act-as).
+- `refresh` calls `dedupRefresh(run, currentRefreshSession(store))`, bound to the session that asked.
+  `assertRefreshForOwnAccount` refuses tokens of another account. A stale caller applies nothing.
+- `onActAsEnded` and `onActAsBlocked` handle the act-as 401 and the blocked message.
+- `onAuthFail` clears the session; `onAccountInactive` sends the tab to `/login?notice=inactive`.
 
 ## `src/features/auth/auth.guard.ts` — `resolveAuthToken`
 
-```ts
-export async function resolveAuthToken(store: Store): Promise<string | null> {
-    if (!isServer) {
-        const existing = store.get(accessTokenAtom);
-        if (existing) return existing;
-    }
-    try {
-        const tokens = await dedupRefresh(() => authService.refresh());
-        if (!isServer) store.set(setTokensAtom, tokens);   // never persist on the server (FA07)
-        return tokens.accessToken;
-    } catch (err) {
-        if (err instanceof ApiClientError && err.status === 429) throw err; // rate limit ≠ no session
-        return null;
-    }
-}
-```
+Read the source; do not copy an older excerpt. It does these steps:
+- In the browser, it returns `effectiveTokenAtom` when set (the act-as token during act-as).
+- Otherwise it calls `refreshForCurrentSession`, bound to the current refresh session.
+- Before it applies new tokens, `assertRefreshForOwnAccount` refuses tokens of another account.
+- It returns the live `effectiveTokenAtom`, not the refreshed token. A stale session returns null.
+- A 429 throws (rate limit is not "no session"). Other errors return null.
 
 Both the shell guard and the login route use it, so both behave the same.
 
@@ -188,8 +170,10 @@ const LoginSearchSchema = z.object({
 ```
 
 - `ssr: false`. `beforeLoad` returns early for `notice=inactive` (else `/login` ↔ `/` loops,
-  because refresh does not check the account status). A 429 keeps the user on the page. A
-  token redirects to `/`.
+  because refresh does not check the account status).
+- It also returns early for `notice=account_changed` or `hasAccountChanged(context.store)`: no refresh
+  and no redirect, so this tab does not become another tab's account.
+- Otherwise a 429 keeps the user on the page, and a token redirects to `/`.
 - `LoginForm` submit: `login.mutateAsync(data)` → safe `next` check → `await router.invalidate()`
   → `navigate({ to: safeNext })`. Errors: `handleApiFormError(error, form.setError)`; a non-400
   error shows as a form-level `Alert`.

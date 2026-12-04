@@ -1,6 +1,6 @@
 # Google Sheets Mirror — Backend
 
-Moved from `backend-jobs/references/sheet-sync.md` and checked against the code on 2026-10-19.
+Details of the `sheet-sync` skill, checked against the code on 2026-10-19.
 Canonical: `apps/api/src/modules/application/inventory/fg/sheet/` (service, queue, worker,
 schema, utils, route) for the structure, and `suppliers/sheet/sheet.queue.ts` for enqueue error
 handling. The drift between them is in `implementations.md`.
@@ -36,8 +36,9 @@ POST /sheet/resync/:slug   POST /sheet/resync-failed   POST /sheet/resync-all   
 5. **Best effort from CRUD:** `void enqueue<X>SheetSync(...)` after the write, outside the
    transaction (C03, J02). The enqueue function catches and logs its own errors (G06).
 6. **Formula safety:** `USER_ENTERED` turns a cell that starts with `=`, `+`, `-`, or `@` into a
-   formula. `GoogleSheetsClient` escapes every written cell (`escapeSpreadsheetFormula`, S18).
-   Do not add your own `'` prefix in `<x>ToDataRow`, and do not write cells around the client.
+   formula. `writeRange` and `appendRange` of `GoogleSheetsClient` pass each value through
+   `escapeSpreadsheetFormula` (S18). It prefixes `'` only to formula-like text; `-5` stays a number.
+   Do not add your own `'` prefix in `<x>ToDataRow`. Write every cell through the client.
 7. **Timeouts:** `GoogleSheetsClient` sets no request timeout today (C04). Pass a `timeout`
    option when you change the client.
 

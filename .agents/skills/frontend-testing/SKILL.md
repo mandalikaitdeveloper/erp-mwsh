@@ -165,7 +165,7 @@ After a yes:
    A limited-permission case stays browser-not-run when only a super-admin session ran (L054).
 8. Record evidence with the format in `docs/testing/browser-ui.md`. Store screenshots, the
    harness and its state under `.design-board/qa/<topic>/`, never `/tmp`: a restart deletes `/tmp` (L208).
-   For `scripts/browser_session.py`, set `E2E_SHOT_DIR` to that folder; its default is `.design-board/qa/browser-evidence/`.
+   For `.agents/skills/frontend-testing/scripts/browser_session.py`, set `E2E_SHOT_DIR` to that folder; its default is `.design-board/qa/browser-evidence/`.
    `.design-board/` is gitignored; never commit the evidence. Never delete under `apps/` (flow §8.1).
 
 Optional TestSprite: never a replacement for Vitest or browser evidence. Ask exactly
@@ -191,6 +191,6 @@ confirmed environment, account, scope, and data boundary. Otherwise record
 | File | Read when |
 |---|---|
 | `references/patterns.md` | Writing any test: service, query factory, hook, idempotency key, schema, permission guard, component, arch and convention tests, browser script |
-| `scripts/browser_session.py` | Browser verification after the gate |
+| `scripts/browser_session.py` (in this skill folder) | Browser verification after the gate |
 | `docs/conventions/testing-policy.md` | Deciding whether a change needs a test, and how much to rerun |
 | `docs/testing/browser-ui.md` | Visual or browser verification: matrix and evidence format |

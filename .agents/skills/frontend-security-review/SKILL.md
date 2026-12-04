@@ -1,6 +1,6 @@
 ---
 name: frontend-security-review
-description: 'Security gate for apps/web (TanStack Start + PASETO Bearer) before tests are finalized; its evidence scan runs after commit. Checks the three permission layers against the backend requirePerm, token storage (in-memory access token, httpOnly refresh cookie, no Web Storage), the jotai store on the server, the refresh and 401/429 contract, redirect safety for next, XSS and print HTML escaping, VITE_ env exposure, error leakage, client-trust and integrity (no owner, status, or totals as authority, idempotency_key lifecycle, no personal data in URLs), uploads and downloads, and bun audit; then writes the evidence file that check:security reads. Use when a frontend feature is done, when auth, tokens, redirects, guards, or env vars changed, or for "aman tidak?" about apps/web, "security review frontend", "cek XSS", "audit halaman", "double submit".'
+description: 'Security gate for apps/web (TanStack Start + PASETO Bearer) after the track tasks pass their Verification; its evidence scan runs after commit. Checks the three permission layers against the backend requirePerm, token storage (in-memory access token, httpOnly refresh cookie, no Web Storage), the jotai store on the server, the refresh and 401/429 contract, redirect safety for next, XSS and print HTML escaping, VITE_ env exposure, error leakage, client-trust and integrity (no owner, status, or totals as authority, idempotency_key lifecycle, no personal data in URLs), uploads and downloads, and bun audit; then writes the evidence file that check:security reads. Use when a frontend feature is done, when auth, tokens, redirects, guards, or env vars changed, or for "aman tidak?" about apps/web, "security review frontend", "cek XSS", "audit halaman", "double submit".'
 ---
 
 # Frontend Security Review (Gate)
@@ -13,8 +13,8 @@ the final review of the whole branch (`docs/team.md`).
 Fast tier: the same checklist runs as the Fast security check (`docs/ai-development-flow.md` §2.1); it stops only for a high or medium
 finding.
 
-Position in the flow: route + forms + UI + auth → **security review** → tests completed → code
-review → verify. Rules: FS01–FS12, FA02, FA07, FD03, FF05, FF07, FF08
+Position in the flow: route + forms + UI + auth tasks, each with its tests → **security review** →
+code review → verify (flow §3, `feature-execute` §4). Rules: FS01–FS12, FA02, FA07, FD03, FF05, FF07, FF08
 (`../frontend-dev-flow/references/rules.md`).
 
 The backend is the authorization boundary (`requirePerm` on every route, `backend-auth`). S01

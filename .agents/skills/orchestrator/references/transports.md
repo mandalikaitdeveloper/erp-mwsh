@@ -32,11 +32,11 @@ In the worktree `.env`, set:
   `DATABASE_URL` changes the database that `.env` names.
 
 In the worktree `.env.test`, set:
-- `DATABASE_URL` → the track test database `flamboyan_<name>_<track>_test` (the name must
-  contain `_test`; `assertTestEnvironment` (`apps/api/src/test/test-environment.ts`) refuses other names). It must
-  differ from the `.env` value: `assertTestEnvironment` refuses a test target with the same
-  host, port, and database as `.env` ("Destructive tests cannot target the development
-  database");
+- `DATABASE_URL` → the track test database `flamboyan_<name>_<track>_test`. The name must end
+  with `_test` or contain `_test_`; `assertTestEnvironment` (`apps/api/src/test/test-environment.ts`)
+  refuses other names. Use a value that differs from the `.env` value. The guard refuses a test
+  target with the same host, port, and database as `.env`. Its error is:
+  "Destructive tests cannot target the development database";
 - `REDIS_DB` → the track index (flow §6.4). It must differ from the `REDIS_DB` of the worktree
   `.env`. The API has no `REDIS_URL`; it reads `REDIS_HOST`, `REDIS_PORT`, and `REDIS_DB`;
 - `PORT` → the track API port, when the track runs the API.

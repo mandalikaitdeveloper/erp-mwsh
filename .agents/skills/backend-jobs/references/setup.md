@@ -100,7 +100,8 @@ build. Never run processors inside the API process (J01).
 
 ## Tests and the worker
 
-Route and service tests import `app` and services, never `src/worker.ts`. Queues used by the API
-are created lazily, so importing `app` opens no BullMQ connection. Processors are tested by
+Route and service tests import `app` and services, never `src/worker.ts`. A new queue is created
+lazily (J01). Some older queue files still create their queue at module load, so importing `app`
+can open a BullMQ connection. Processors are tested by
 calling the exported process function with a minimal job object (`backend-testing` →
 `references/integrity.md` → Jobs).

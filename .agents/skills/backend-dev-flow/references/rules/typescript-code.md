@@ -2,7 +2,7 @@
 
 `apps/api/tsconfig.json` sets `strict`, `noUncheckedIndexedAccess`, `useUnknownInCatchVariables`,
 and `module: nodenext`. `bun run check:conventions` (`apps/api/scripts/check-conventions.ts`,
-rules in `scripts/conventions/`) enforces R001–R013; `rules.md` → Checker code maps each to its rule. When a check rejects code, fix
+rules in `scripts/conventions/`) enforces R001–R013; `rules.md` → Checker codes maps each to its rule. When a check rejects code, fix
 the code. Do not weaken the check. The repo has no ESLint and no Prettier: review covers the rest.
 
 ## G01 — No `any` (R001)

@@ -176,8 +176,8 @@ state, and an error state (FU04).
 - [ ] `loaderDeps` returns the search; the loader and the hook use the same factory call.
 - [ ] New or changed loader lines use `context.queryClient.query` / `infiniteQuery` (FD05, FD07).
 - [ ] Independent queries run in `Promise.all` (FD06).
-- [ ] The list mode is recorded in `ui.md`. Mode 2/3 has no `page` in the URL, the `DataTable`
-      `loadMore` prop, and a recorded `maxPages` choice (FD04, FU04).
+- [ ] The list mode is recorded in `ui.md`. Mode 2/3 strips `page` and `take` from the URL
+      (`stripSearchParams`), uses the `DataTable` `loadMore` prop, and records the `maxPages` choice (FD04, FU04).
 - [ ] Filter changes reset `page: 1`; the search input debounces.
 - [ ] Mutations invalidate the feature root key, then navigate or close the dialog (FD05, FF07).
 - [ ] Pending, empty, and error states exist (FU04).

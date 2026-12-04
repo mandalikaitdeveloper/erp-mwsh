@@ -1,7 +1,9 @@
 # A Job Inside a Feature — `queue/<feature>-<job>.{queue,worker}.ts`
 
 Example: the supplier import (`src/modules/application/suppliers/import/`). The same shape serves
-any feature job.
+any feature job. The queue file below is the template for a new queue: it is lazy (J01). The real
+`supplier-import.queue.ts` still creates its queue at module load; the repo's lazy example is
+`getRefreshTokenCleanupQueue()` in `modules/auth/cleanup/cleanup.queue.ts`.
 
 ```
 suppliers/import/

@@ -36,7 +36,7 @@ The commit that fixed it, the review file that found it, or the test that proves
 ## Worked example
 
 ```markdown
-# L002 — Keep one review slice under 30 files
+# L002 — Keep one review slice at 10 files or fewer
 
 Date: 2026-10-20 · Area: review · Source: review · Status: active
 Keywords: codex, BLOCKED, truncated, slice, review prompt

@@ -11,7 +11,7 @@ it later.
 
 ## Bounded verification
 
-- While working: run only the affected tests (`NODE_ENV=test bun test --serial <files>` from `apps/api`).
+- While working: run only the affected tests (`bun run test <files>` from `apps/api`; L029).
 - At the end: run the full gate below once.
 - After a small follow-up fix: rerun the steps whose inputs changed; keep valid evidence for the
   rest and say which evidence you reused (`docs/conventions/testing-policy.md`).

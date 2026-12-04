@@ -30,7 +30,8 @@ the refusal of `docs/team.md` → Position guard, even when the user insists.
   change to `apps/api/src/` or `apps/web/src/` needs the evidence file of the Fast security check (`docs/ai-development-flow.md` §2.1). A
   `docs` job with a reviewer (flow §2.0) still needs its review record in `docs/reviews/` at
   the final commit.
-- Bug tier (`bugfix`, `hotfix`; a plan mini from `bug-fix`): the bug report in its `## Record` replaces the ledger. The security gate
+- Bug tier (`bugfix`, `hotfix`; a plan mini from `bug-fix`): the bug report goes in its `## Record`.
+  Its `## Ledger` keeps the `self-review` rows (`feature-plan/templates/plan-mini.md`). The security gate
   is closed by its `Security:` section; the code review gate by the `bug-fix` §7 review file at
   the final commit (or `Review: none (user decision)`, or the user's hotfix decision).
 - [ ] `git status --short` is clean, or shows only files you will commit now.

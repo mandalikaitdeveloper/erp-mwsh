@@ -42,7 +42,7 @@ say that it is a self-review, and be stricter, not looser.
    (`docs/conventions/discovery.md` §1, §4).
 4. Run the tool checks that are cheap and decisive.
    A read-only cross-family reviewer (the code review gate, flow §7) does not run them
-   (`.agents/prompt-review.md` rule 6): the author runs them and puts the output in the review
+   (`.agents/prompt-review.md` → reviewer prompt, item 6): the author runs them and puts the output in the review
    spec. The reviewer reads that evidence.
    ```bash
    bun run --cwd apps/api check:conventions        # R001–R013 (G01, S02, D03, H05, H01, A01, E03, G02, H02, D04, D03/A05, G06, D07)
