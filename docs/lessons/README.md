@@ -450,3 +450,5 @@ Historical menu search review replies and ledger rows retain their original iden
 
 On staging, the PO number format lessons L375–L381 from main are L413–L419.
 The Redis owner rule L367 from main is already folded as L378 on staging.
+| L420 | 2026-12-04 | process | Read each issue's milestone and title, then close it one by one; never bulk close. | github, issue, close, milestone, bulk, github-tracking, 694 | active |
+| L421 | 2026-12-04 | review | Put each source with its tests and the lock or constraint file it depends on in one review slice. | review, slice, CHECK, migration, lock, claim, CODE, test | active |

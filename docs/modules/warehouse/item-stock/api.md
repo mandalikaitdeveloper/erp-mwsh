@@ -404,18 +404,18 @@ exist in the old stock or the item module.
 | 2026-12-02 | S7b on the live model (ARC design): the reject contract of the 2026-11-30 design changes before any code exists (`packages/shared/src/warehouse/item-stock/` holds `stock`, `tab`, and `import` only, checked 2026-12-02), so no client reads the earlier shape. The contract lock adds `packages/shared/src/warehouse/item-stock/reject/` (`reject.schema.ts`: request, response, query, and param pairs for create, reverse, list, and detail; `reject-attachment.schema.ts`; `reject-date.ts` with the pure function `rejectDateBounds`). The schemas import the primitives of `inventory/stock-condition` and `inventory/document-attachment` (date, reason, notes, FG quantity, size and type constants), never their DTOs or the old document shapes (BR21). The reject body has no month, no time, no `location_type`, and no item slug; the response has `posted_at` and no `created_at`, `posting_group_id`, or `deleted_at`. The upload has no `expected_version` and no version bump. `ItemStockContext` of `lib/item-stock-ledger.ts` gains the optional field `condition_document_id` (`data.md` → Link from a movement to its document); adjust and import do not send it. One migration (additive: two tables, the column `condition_document_id` with its foreign key, index, and CHECK on `item_stock_movements`, the enum values `IRJ` and `IRR`). No new error code name (`STOCK_DATE_INVALID` now covers the window), no new permission key, two new rate-limit uses (the upload namespace `warehouse-item-stock-reject-upload`, and the reject routes on the existing read and write namespaces) | no | TBD (`feature-plan`) |
 | 2026-12-02 | S7d contract fix I8 (commit `02b720dc8`, found by the BE security checkpoint): `row_number` of the preview rows and the status rows is the physical line of the file, so empty lines count. The bound moves from 10,001 to `ITEM_STOCK_IMPORT_MAX_LINE_NUMBER`, equal to the byte limit. The preview of a file with 9,000 data rows and 1,500 empty lines between them answers 200 and not 500. The change loosens a bound on a response, and no client existed before this branch | no | [`docs/plans/2026-12-02-item-stock-opening-import.md`](../../../plans/2026-12-02-item-stock-opening-import.md) |
 
-## S7c1 delta (planned)
+## S7c1 delta (implemented)
 
-Status: planned (docs/plans/2026-12-04-item-stock-s7c1.md). This section lists the S7c1 changes to the item-stock reads, the writes that check stock, the item Trash rule, and the contract. Endpoints of the transfer are in the transfer `api.md`. Rows that do not appear here keep their text above.
+Status: implemented (docs/plans/2026-12-04-item-stock-s7c1.md). This section lists the S7c1 changes to the item-stock reads, the writes that check stock, the item Trash rule, and the contract. Endpoints of the transfer are in the transfer `api.md`. Rows that do not appear here keep their text above.
 
 ### Reads and reports
 
 | Endpoint | Change | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|
-| GET `/{T}` (Daftar) | Each row adds `good_reserved_qty`, `good_available_qty`, and `good_shortage_qty`. Each `locations[].balances` entry adds the same three. A row adds the per-Warehouse values of the listed STANDARD Warehouses (BR51). QC and IN_TRANSIT Warehouses add 0 | `read` | 200 | 401, 403, 422, 429 | planned (docs/plans/2026-12-04-item-stock-s7c1.md) |
-| GET `/api/app/warehouse/:slug/item-stock` (Detail Gudang tab) | Each row adds the same three fields | `warehouse:stock:read` and Warehouse scope | 200 | 401, 403, 404, 422, 429 | planned (docs/plans/2026-12-04-item-stock-s7c1.md) |
-| POST `/{T}/report/csv` and POST `/{T}/report/print` (Daftar) | The columns "Good", "Good Dipesan", "Good Tersedia", and "Good Kurang" (BR55). The Print PDF uses the same columns | `read` | 200 | 400, 401, 403, 413, 422, 429 | planned (docs/plans/2026-12-04-item-stock-s7c1.md) |
-| GET `/{T}/summary` (Ringkasan) | "Tersedia" is the current Tersedia when the range ends in the current Asia/Jakarta month. For a range that ends before the current month, the value is `null`. Reservation history is not stored (ADR 0025) | `read` | 200 | 401, 403, 422, 429 | planned (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| GET `/{T}` (Daftar) | Each row adds `good_reserved_qty`, `good_available_qty`, and `good_shortage_qty`. Each `locations[].balances` entry adds the same three. A row adds the per-Warehouse values of the listed STANDARD Warehouses (BR51). QC and IN_TRANSIT Warehouses add 0 | `read` | 200 | 401, 403, 422, 429 | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| GET `/api/app/warehouse/:slug/item-stock` (Detail Gudang tab) | Each row adds the same three fields | `warehouse:stock:read` and Warehouse scope | 200 | 401, 403, 404, 422, 429 | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| POST `/{T}/report/csv` and POST `/{T}/report/print` (Daftar) | The columns "Good", "Good Dipesan", "Good Tersedia", and "Good Kurang" (BR55). The Print PDF uses the same columns | `read` | 200 | 400, 401, 403, 413, 422, 429 | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| GET `/{T}/summary` (Ringkasan) | "Tersedia" is the current Tersedia when the range ends in the current Asia/Jakarta month. For a range that ends before the current month, the value is `null` (`available_qty` is `number | null`). Reservation history is not stored (ADR 0025) | `read` | 200 | 401, 403, 422, 429 | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
 
 The field name of the Ringkasan value is set by the contract lock.
 
@@ -423,26 +423,26 @@ The field name of the Ringkasan value is set by the contract lock.
 
 | Endpoint | Change | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|
-| POST `/{T}/adjust` and POST `/fg/reject` | An OUT or a reject that takes booked GOOD stock answers 400 `STOCK_INSUFFICIENT`. The `details` hold `on_hand_qty`, `reserved_qty`, and `available_qty` (`flow.md` → S7c1, rule 2). The adjust and reject panels read `available_qty` | `write` and `fg:reject` | as today | 400, 401, 403, 404, 409, 413, 422, 429 | planned (docs/plans/2026-12-04-item-stock-s7c1.md) |
-| Item soft Trash (existing route of the item module, `item/shared/item-trash.shared.ts:91-123`) | Refuses an item that an ITEM transfer names with a status other than COMPLETED or CANCELLED, or that has `reserved_qty > 0`. The item module owns this route. The rule is listed here because it reads stock | as today | 200 | 409 `ITEM_HAS_ACTIVE_TRANSFER` (new) | planned (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| POST `/{T}/adjust` and POST `/fg/reject` | An OUT or a reject that takes booked GOOD stock answers 400 `STOCK_INSUFFICIENT`. The `details` hold `on_hand_qty`, `reserved_qty`, and `available_qty` (`flow.md` → S7c1, rule 2). The adjust and reject panels read `available_qty` | `write` and `fg:reject` | as today | 400, 401, 403, 404, 409, 413, 422, 429 | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| Item soft Trash (existing route of the item module, `item/shared/item-trash.shared.ts:91-123`) | Refuses an item that an ITEM transfer names with a status other than COMPLETED or CANCELLED, or that has `reserved_qty > 0`. The item module owns this route. The rule is listed here because it reads stock | as today | 200 | 409 `ITEM_HAS_ACTIVE_TRANSFER` (new) | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
 
 ### Error cases (S7c1)
 
 | Status | `code` | When | Status |
 |---|---|---|---|
-| 400 | `STOCK_INSUFFICIENT` | The code and its status 400 stay (H06). The ledger raises it for an OUT, a reject, or a reservation that the balance cannot cover (`flow.md` → S7c1). Each entry of `details` holds `on_hand_qty`, `reserved_qty`, and `available_qty`, and the index of the request line when the caller gives one | planned (docs/plans/2026-12-04-item-stock-s7c1.md) |
-| 409 | `ITEM_HAS_ACTIVE_TRANSFER` | Soft Trash of an item in an active ITEM transfer, or of an item with `reserved_qty > 0`. Message "Item masih dipakai transfer stok yang belum selesai" | planned (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| 400 | `STOCK_INSUFFICIENT` | The code and its status 400 stay (H06). The ledger raises it for an OUT, a reject, or a reservation that the balance cannot cover (`flow.md` → S7c1). Each entry of `details` holds `on_hand_qty`, `reserved_qty`, and `available_qty`, and the index of the request line when the caller gives one | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| 409 | `ITEM_HAS_ACTIVE_TRANSFER` | Soft Trash of an item in an active ITEM transfer, or of an item with `reserved_qty > 0`. Message "Item masih dipakai transfer stok yang belum selesai" | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
 
 ### Contract (item-stock part)
 
-Status: planned (docs/plans/2026-12-04-item-stock-s7c1.md).
+Status: implemented (docs/plans/2026-12-04-item-stock-s7c1.md).
 
 - `packages/shared/src/warehouse/item-stock/stock/stock.schema.ts`: the three GOOD fields on each Daftar row and each `locations[].balances` entry, and the report column list.
 - `packages/shared/src/warehouse/item-stock/tab/tab.schema.ts`: the three GOOD fields on each tab row.
 - The `details` shape of `STOCK_INSUFFICIENT` names the three fields above.
-- The enum `StockDomain` is in `data.md` → S7c1: reservations on item stock (planned).
+- The enum `StockDomain` is in `data.md` → S7c1: reservations on item stock (implemented).
 - The item options query and response, and the transfer fields, are in the transfer `api.md`.
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-12-04 | S7c1 on item stock: the three GOOD fields on the Daftar and the tab, the report columns, and the `details` of `STOCK_INSUFFICIENT`. The status of `STOCK_INSUFFICIENT` stays 400. The item Trash answers 409 `ITEM_HAS_ACTIVE_TRANSFER`. | The three fields and the new code are additive. The status change is breaking for a client that reads 400 | docs/plans/2026-12-04-item-stock-s7c1.md (planned) |
+| 2026-12-04 | S7c1 on item stock: the three GOOD fields on the Daftar and the tab, the report columns, and the `details` of `STOCK_INSUFFICIENT`. The status of `STOCK_INSUFFICIENT` stays 400. The item Trash answers 409 `ITEM_HAS_ACTIVE_TRANSFER`. | The three fields and the new code are additive. The status change is breaking for a client that reads 400 | docs/plans/2026-12-04-item-stock-s7c1.md (implemented) |
