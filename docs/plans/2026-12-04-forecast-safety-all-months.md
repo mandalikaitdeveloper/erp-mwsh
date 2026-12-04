@@ -122,3 +122,6 @@ Notes:
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | self-review SA | – | claude:opus | `5ddf8974d` | `bun /tmp/forecast-safety-all-months/check.ts` | 0 | Every BR24–BR27 has an AC; AC25, AC28 negative; all example numbers match `allocateStock` |
+| review PLAN r1 | T4 | codex:gpt-6-luna (medium) | `ea634106e` | `codex exec -s read-only` | 0 | REVISE: F1, F3 medium, F2 low; all accepted (`docs/reviews/2026-12-04-forecast-safety-all-months-plan-r1.md`) |
+| review PLAN r2 | T4 | codex:gpt-6-luna (medium) | `d6fe88204` | `codex exec -s read-only` | 0 | APPROVED (`docs/reviews/2026-12-04-forecast-safety-all-months-plan-r2.md`) |
+| self-review ARC | – | claude:opus | `d6fe88204` | plan checklist | 0 | Every task has Owner, REQUIRED SKILL, Rules, Verification; be and fe share no path; BR24–BR27 and AC23–AC30 map to T7–T10, T13, T18; no schema or permission change |
