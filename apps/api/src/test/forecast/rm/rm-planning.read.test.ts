@@ -308,7 +308,7 @@ test("a report without `columns` shows one Safety Stock column: no outlet and no
     expect(explicit.rows[0]).not.toHaveProperty("total_safety_stock");
 });
 
-test("Outlet SS goes into Forecast M1 and reaches RM once, through the BOM month need", async () => {
+test("Outlet SS goes into every PERCENTAGE month of Forecast and reaches RM once, through the BOM month need (BR24)", async () => {
     const { mkdtemp, mkdir, writeFile, rm: remove } = await import("node:fs/promises");
     const { tmpdir } = await import("node:os");
     const { join } = await import("node:path");
@@ -327,14 +327,15 @@ test("Outlet SS goes into Forecast M1 and reaches RM once, through the BOM month
         const period = { start_month: 10, start_year: 2026, horizon: 2 };
         const recipes = await recipeService.list({ ...period, search: `${FG_PREFIX}CORE`, recipe_state: "with_recipe" });
         const calculation = recipes.items[0]!.calculation!;
-        // FG: M1 100 + Toko 3 = 103, stock 150 leaves 47 for M2 → forecast [0, 53]. Without Toko: [0, 50].
-        expect(calculation.forecast.map(month => month.amount.value)).toEqual([0, 53, 0, 0]);
+        // FG: M1 100 + Toko 3 = 103, stock 150 leaves 47. M2 is PERCENTAGE too: 100 + Toko 3 = 103 − 47 = 56 (BR24).
+        expect(calculation.forecast.map(month => month.amount.value)).toEqual([0, 56, 0, 0]);
         expect(calculation.safety_stock.value).toBe(9);
         expect(calculation.safety_source).toBe("FORECAST");
         // One Safety Stock line: the response holds no outlet line and no total.
         expect(calculation).not.toHaveProperty("safety_stock_outlet");
         expect(calculation).not.toHaveProperty("total_safety_stock");
-        expect(calculation.ingredients[0]!.monthly.map(month => month.amount.value)).toEqual([0, 106, 0, 0]);
+        // Ingredient 2 × FG forecast: M2 112 (BR24).
+        expect(calculation.ingredients[0]!.monthly.map(month => month.amount.value)).toEqual([0, 112, 0, 0]);
         expect(calculation.ingredients[0]!.safety_stock.value).toBe(18);
         expect(calculation.ingredients[0]!).not.toHaveProperty("total_safety_stock");
         const recipeReportRequest: import("@erp/shared/forecast/recipe/recipe.schema").RequestFGRecipeTableReportDTO = { scope: "SELECTED", selected_ids: [recipes.items[0]!.fg_slug],
@@ -348,23 +349,24 @@ test("Outlet SS goes into Forecast M1 and reaches RM once, through the BOM month
         expect(material.safety_source).toBe("FORECAST");
         expect(material.totals.safety_stock.value).toBe(18);
         expect(material.totals).not.toHaveProperty("total_safety_stock");
-        // Month need 106 + safety 18. Before: 100 + 18 + outlet line 6. Toko counts once in both.
-        expect(material.total_requirement).toBe(124);
-        expect(material.stock_gap).toBe(-74);
+        // Month need 112 + safety 18 (M2 has Toko, BR24). Stock 50 − 130 = −80.
+        expect(material.total_requirement).toBe(130);
+        expect(material.stock_gap).toBe(-80);
         const list = await withRmPlanningSnapshot(prisma, db => getForecastRm(db, { ...period, search: RM_PREFIX }));
         const detail = await withRmPlanningSnapshot(prisma, db => getForecastRmDetail(db, rmSlug, 10, 2026, 2));
         for (const row of [list.items[0]!, detail]) {
-            expect(row.planning?.monthly.map(month => month.source_need)).toEqual([0, 106]);
+            expect(row.planning?.monthly.map(month => month.source_need)).toEqual([0, 112]);
             expect(row.planning?.safety_stock).toBe(18);
             expect(row).not.toHaveProperty("safety_stock_outlet");
             expect(row).not.toHaveProperty("total_safety_stock");
             expect(row.effective_safety_stock).toBe(18);
             expect(row.net_stock).toBe(32);
-            expect(row.recommendation_quantity).toBe(74);
+            // 112 + 18 − 50 = 80 (BR24: M2 need includes Toko).
+            expect(row.recommendation_quantity).toBe(80);
         }
         const { reportRows } = await import("../../../modules/application/forecast/rm/rm-forecast.service.js");
         const report = await reportRows({ scope: "SELECTED", selected_ids: [rmSlug], columns: ["safety_stock", "recommendation"], query: period });
-        expect(report.rows[0]).toEqual({ safety_stock: 18, recommendation: 74 });
+        expect(report.rows[0]).toEqual({ safety_stock: 18, recommendation: 80 });
         await setMode(false);
         await prisma.rMForecast.create({ data: {
             rm_id: rmId, month: 10, year: 2026, base_forecast: 100, final_forecast: 100,
@@ -385,20 +387,92 @@ test("Outlet SS goes into Forecast M1 and reaches RM once, through the BOM month
     }
 });
 
-test("AC16: Toko and Gudang reach the BOM and RM only through a PERCENTAGE M1 row (BR3)", async () => {
+test("AC16: Toko and Gudang reach the BOM and RM in each PERCENTAGE month (BR3, BR24)", async () => {
     const { rmSlug } = await seedActivePlanningFixture();
     const previous = await prisma.forecastSetting.findUniqueOrThrow({ where: { id: FORECAST_SETTING_ID }, select: { warehouse_safety_stock_percentage: true } });
     const period = { start_month: 10, start_year: 2026, horizon: 2 };
     try {
         await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: { warehouse_safety_stock_percentage: 20 } });
         const recipes = async () => (await recipeService.list({ ...period, search: `${FG_PREFIX}CORE`, recipe_state: "with_recipe" })).items[0]!.calculation!;
-        // Sales M−1 (September) is 120, so Gudang = ROUND(120 × 20 ÷ 100) = 24. Stock 150 and M1 100: [0, 100 + 24 − 150 + 100] = [0, 74].
+        // Sales M−1 (September) is 120, so Gudang = ROUND(120 × 20 ÷ 100) = 24. Both months are PERCENTAGE (BR24):
+        // M1 100 + 24 − 150 leaves 26 of stock; M2 100 + 24 − 26 = 98.
+        expect((await recipes()).forecast.map(month => month.amount.value)).toEqual([0, 98, 0, 0]);
+        expect((await recipes()).ingredients[0]!.monthly.map(month => month.amount.value)).toEqual([0, 196, 0, 0]);
+
+        // M1 is now MODEL, so it gets no addition. M2 is still PERCENTAGE and gets 24 (BR24): 100 + 24 − 50 = 74.
+        await prisma.forecast.updateMany({ where: { fg: { code: `${FG_PREFIX}CORE` }, month: 10, year: 2026 }, data: { model_used: "LINEAR_REGRESSION" } });
         expect((await recipes()).forecast.map(month => month.amount.value)).toEqual([0, 74, 0, 0]);
         expect((await recipes()).ingredients[0]!.monthly.map(month => month.amount.value)).toEqual([0, 148, 0, 0]);
+    } finally {
+        await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: previous });
+    }
+});
 
-        await prisma.forecast.updateMany({ where: { fg: { code: `${FG_PREFIX}CORE` }, month: 10, year: 2026 }, data: { model_used: "LINEAR_REGRESSION" } });
-        expect((await recipes()).forecast.map(month => month.amount.value)).toEqual([0, 50, 0, 0]);
-        expect((await recipes()).ingredients[0]!.monthly.map(month => month.amount.value)).toEqual([0, 100, 0, 0]);
+test("AC27: a PERCENTAGE M3 gets Toko 3 too: FG 0, 56, 103, RM need 0, 112, 206, Safety 18 (BR24, BR26)", async () => {
+    const { mkdtemp, mkdir, writeFile, rm: remove } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const root = await mkdtemp(join(tmpdir(), "rm-outlet-percentage-"));
+    const previous = process.env.OUTLET_JSON_STORAGE_DIR;
+    const { rmSlug } = await seedActivePlanningFixture();
+    const fg = await prisma.finishGood.findUniqueOrThrow({ where: { slug: `${FG_PREFIX}core`.toLowerCase() } });
+    await prisma.forecast.create({ data: {
+        fg_id: fg.id, month: 12, year: 2026,
+        base_forecast: new Prisma.Decimal(100), final_forecast: new Prisma.Decimal(100),
+        model_used: "PERCENTAGE", status: "DRAFT",
+        forecast_for: monthDate(12, 2026), generated_in: monthDate(10, 2026),
+    } });
+    const outlet = await prisma.outlet.create({ data: { code: "RMPR-OUTLET-27", slug: "rmpr-outlet-27", name: "Planning outlet AC27" } });
+    const period = { start_month: 10, start_year: 2026, horizon: 3 };
+    try {
+        await mkdir(join(root, "sales"));
+        // Same Outlet Sales as the Oct test above: sample SD 3.5 × Z80 = 2.95 → Toko 3 in every PERCENTAGE month.
+        await writeFile(join(root, "sales/2026-09.json"), JSON.stringify([10, 15, 12, 18].map((quantity, index) => ({
+            outlet_code: outlet.code, product_code: `${FG_PREFIX}CORE`, date: `2026-09-${String(1 + index * 7).padStart(2, "0")}`, quantity,
+        }))));
+        process.env.OUTLET_JSON_STORAGE_DIR = root;
+        const recipes = await recipeService.list({ ...period, search: `${FG_PREFIX}CORE`, recipe_state: "with_recipe" });
+        const calculation = recipes.items[0]!.calculation!;
+        // M1 103 leaves 47 of stock; M2 103 − 47 = 56; M3 keeps 103 (BR24). The recipe read has 4 columns; the 4th is 0.
+        expect(calculation.forecast.map(month => month.amount.value)).toEqual([0, 56, 103, 0]);
+        expect(calculation.ingredients[0]!.monthly.map(month => month.amount.value)).toEqual([0, 112, 206, 0]);
+        expect(calculation.safety_stock.value).toBe(9);
+        const list = await withRmPlanningSnapshot(prisma, db => getForecastRm(db, { ...period, search: RM_PREFIX }));
+        const detail = await withRmPlanningSnapshot(prisma, db => getForecastRmDetail(db, rmSlug, 10, 2026, 3));
+        for (const row of [list.items[0]!, detail]) {
+            expect(row.planning?.monthly.map(month => month.source_need)).toEqual([0, 112, 206]);
+            expect(row.planning?.safety_stock).toBe(18);
+        }
+    } finally {
+        if (previous === undefined) delete process.env.OUTLET_JSON_STORAGE_DIR;
+        else process.env.OUTLET_JSON_STORAGE_DIR = previous;
+        await prisma.outlet.delete({ where: { id: outlet.id } });
+        await remove(root, { recursive: true, force: true });
+    }
+});
+
+test("AC28: an RM_ENGINE RM shows no change with Gudang 24 on; its planning equals the read with Gudang 0 (BR11, BR26)", async () => {
+    const { rmId, rmSlug } = await seedActivePlanningFixture();
+    await setMode(false);
+    await prisma.rMForecast.createMany({
+        data: [10, 11, 12].map((month) => ({
+            rm_id: rmId, month, year: 2026, status: "DRAFT",
+            base_forecast: new Prisma.Decimal(100), final_forecast: new Prisma.Decimal(100),
+            forecast_for: monthDate(month, 2026), generated_in: monthDate(month, 2026),
+        })),
+    });
+    const previous = await prisma.forecastSetting.findUniqueOrThrow({ where: { id: FORECAST_SETTING_ID }, select: { warehouse_safety_stock_percentage: true } });
+    try {
+        // Sales M−1 (September) is 120, so Gudang = ROUND(120 × 20 ÷ 100) = 24.
+        await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: { warehouse_safety_stock_percentage: 20 } });
+        const withGudang = await getForecastRmDetail(prisma, rmSlug, 10, 2026, 3);
+        await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: { warehouse_safety_stock_percentage: 0 } });
+        const withoutGudang = await getForecastRmDetail(prisma, rmSlug, 10, 2026, 3);
+
+        expect(withGudang.planning?.source).toBe("RM_ENGINE");
+        expect(withGudang.planning?.monthly.map(month => month.source_need)).toEqual([100, 100, 100]);
+        expect(withGudang.planning).toEqual(withoutGudang.planning);
+        expect(withGudang.effective_safety_stock).toBe(withoutGudang.effective_safety_stock);
     } finally {
         await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: previous });
     }
