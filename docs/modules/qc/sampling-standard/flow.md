@@ -18,32 +18,51 @@ latest `effective_from` on or before today in Asia/Jakarta, then the highest `ve
 
 | Transition | Who | Guard | Side effects | Status |
 |---|---|---|---|---|
-| none → DRAFT | Kepala QC | No draft exists: the partial unique index decides, P2002 → 409 (BR3, D13, E03) | Copy of the active version, else of the latest published version, else the built-in template (BR15). Event row, activity log | planned |
-| DRAFT → DRAFT | Kepala QC | One conditional write on `status = DRAFT` and `version = expected_version`, count 0 → 409 (D12). That write locks the draft row before the matrix changes | Ranges and cells replaced in the same transaction (D03). `version` + 1. Event row, activity log | planned |
-| DRAFT → PUBLISHED | Kepala QC | The draft row is locked (`FOR UPDATE`), then `expected_version`, BR5 (document fields, ranges, cells), and the effective date are checked (D14). The publish guard of the database checks the matrix again (`data.md`) | `version_number` = highest number + 1, `published_by`, `published_at`. Event row, activity log | planned |
-| DRAFT → deleted | Kepala QC | One conditional delete on `status = DRAFT` and `version = expected_version`. Count 0 → 404 for an unknown slug, 409 `SAMPLING_STANDARD_PUBLISHED` or 409 `STALE_VERSION` for a row that exists (D12) | Ranges and cells go with the cascade. Event row, activity log | planned |
+| none → DRAFT | Kepala QC | No draft exists: the partial unique index decides, P2002 → 409 (BR3, D13, E03) | Copy of the active version, else of the latest published version, else the built-in template (BR15). Event row with `after_state`, activity log | planned |
+| DRAFT → DRAFT | Kepala QC | One conditional write on `status = DRAFT` and `version = expected_version`, count 0 → 409 (D12). That write locks the draft row before the matrix changes | Ranges and cells replaced in the same transaction (D03). `version` + 1. Event row with both states, activity log | planned |
+| DRAFT → PUBLISHED | Kepala QC | The draft row is locked (`FOR UPDATE`), then `expected_version`, BR5 (document fields, ranges, cells), and the effective date are checked (D14). The publish guard of the database checks the matrix again (`data.md`) | `version_number` = highest number + 1, `published_by`, `published_at`. Event row with both states, activity log | planned |
+| DRAFT → deleted | Kepala QC | One conditional delete on `status = DRAFT` and `version = expected_version`. Count 0 → 404 for an unknown slug, 409 `SAMPLING_STANDARD_PUBLISHED` or 409 `STALE_VERSION` for a row that exists (D12) | Ranges and cells go with the cascade. Event row with `before_state`, activity log | planned |
 
-Lock order (D14): each sampling standard write locks the standard row first, then changes its
-ranges, then its cells. The matrix triggers take the same order (`data.md` → Lock protocol). The
-decision write keeps its order (PO, Incoming, lots, warehouse) and takes no lock on a standard: a
-published version cannot change, and a draft is never the active version.
+Lock order (D14): each sampling standard write takes the lock of its idempotency key, then locks
+the standard row, then changes its ranges, then its cells. A matrix trigger never waits for the
+standard row (`data.md` → Lock protocol). Each write is one `READ COMMITTED` transaction; the
+database guards refuse another isolation level. The decision write keeps its order (PO, Incoming,
+lots, warehouse) and takes no lock on a standard: a published version cannot change, and a draft
+is never the active version.
 
 ## Idempotency of the four standard writes (S11)
 
 Each write carries an `idempotency_key` (UUID). The service uses the QC helpers `qcScope` and
 `qcRequestHash` (`apps/api/src/modules/application/qc/internal/qc.shared.ts:158-162`).
 
-1. Before any state guard, the service reads `qc_sampling_standard_events` by scope and key. The
-   scope is the operation and the actor.
-2. A row with the same request hash is a replay: the answer is the stored first result with
+- Scope: the operation and the actor.
+- Request hash: the slug of the path (empty for create), the validated body, and the validated
+  query of the delete (`expected_version`). So one key with another slug is a conflict.
+
+The transaction of each write does these steps in this order:
+
+1. It takes a transaction-scoped advisory lock on scope and key (`pg_advisory_xact_lock`, as
+   `apps/api/src/modules/integration/stock-document/stock-document.service.ts:152`). A parallel
+   send of the same key waits here. The decision write reads its replay under the Incoming row
+   lock for the same reason. A create has no row to lock, so the key is the lock.
+2. It reads `qc_sampling_standard_events` by scope and key. The read comes after the lock, so it
+   sees the event of a first send that is committed.
+3. A row with the same request hash is a replay: the answer is the stored `result` with
    `replayed: true`. A row with another hash answers 409 `IDEMPOTENCY_CONFLICT`.
-3. Without a row, the write runs. Its event row, with the first result, is inserted in the same
-   transaction as the effect.
-4. Two parallel sends of one key: the unique key lets one insert pass. The other transaction
-   rolls back, then answers as a replay.
+4. Without a row, the state guards of the transition run, then the write. Its event row is
+   inserted in the same transaction. The unique key on scope and key stays as the database
+   guard (D13).
 
 So a resend after a lost answer returns the first result, also when another session changed,
-published, or deleted the draft in between. The page never reads a 409 or a 404 as a success.
+published, or deleted the draft in between. Two parallel sends of one key give one effect and the
+same result.
+
+Every state refusal comes from step 4: 404 `NOT_FOUND`, 409 `STALE_VERSION`, 409
+`SAMPLING_STANDARD_DRAFT_EXISTS`, 409 `SAMPLING_STANDARD_PUBLISHED`, 422
+`SAMPLING_STANDARD_INCOMPLETE`, and 422 `SAMPLING_STANDARD_EFFECTIVE_DATE_PAST`. Such an answer
+to a resend proves that the key stored no effect. The page lists exactly these codes as
+`postReplayCodes` (`apps/web/src/hooks/use-command-outcome.ts:246`): a confirmed failure. Any
+other refusal of a resend keeps the outcome uncertain.
 
 ## Main flow — plan of a lot
 
@@ -55,10 +74,10 @@ sequenceDiagram
     U->>W: open /qc/incoming/$slug
     W->>A: GET /api/app/qc/incoming/:slug
     A->>A: read the Incoming, read the active version once, compute the plan per lot with HOLD
-    A-->>W: 200 with sampling_standard and sampling_plan per lot
+    A-->>W: 200 with sampling_plan and its plan_key per lot
     U->>W: Keputusan Kualitas, submit
-    W->>A: POST /api/app/qc/incoming/:slug/decisions (with sampling_standard_slug)
-    A->>A: one transaction: locks as today, version check, decisions, plan row per decided lot, audit
+    W->>A: POST /api/app/qc/incoming/:slug/decisions (sampling_plan_key per item)
+    A->>A: one transaction: locks and stale checks as today, plan check, decisions, plan row per decided lot, audit
     A-->>W: 201 (a replay of the same key: 200)
 ```
 
@@ -73,10 +92,25 @@ sequenceDiagram
   active version once per request. No query runs per lot (D09).
 - The decision write computes each plan from `accepted_qty` of the locked lot and the version
   that is active on the server business date (`serverBusinessDate()`, as the decision date).
-- Version check (BR12): when the request carries `sampling_standard_slug`, the service compares
-  it with the slug of that active version (null when none is active). A difference answers 409
-  `SAMPLING_STANDARD_CHANGED`. Nothing is stored. A request without the field skips the check;
-  the web app always sends it.
+- Plan check (BR12): the service computes the plan of each locked lot and its key (`api.md` →
+  Plan key). It compares that key with `sampling_plan_key` of the item. A difference answers 409
+  `SAMPLING_PLAN_CHANGED`. Nothing is stored. An item without the field skips the check.
+- Order of the decision write: the PO and Incoming locks, the replay read under those locks
+  (`apps/api/src/modules/application/qc/incoming/incoming.service.ts:1485`), the existing stale
+  checks, the lot locks, then the plan check. So a resend that waited for a first send is a
+  replay. `SAMPLING_PLAN_CHANGED` on a resend proves that the key stored nothing; the dialog
+  lists it as a `postReplayCodes` value.
+- The unit of the plan check is the unit at the decision. With an empty `uom_snapshot` it is the
+  current unit name of the RM. A rename of that unit changes the key, so the decision is refused
+  (`apps/api/src/modules/application/master/unit/unit.service.ts:125-140` raises no lot version).
+- Request hash of the decision (S11): the hash of an item gets `sampling_plan_key` only when the
+  item has the field. An item without it keeps the present hash shape
+  (`apps/api/src/modules/application/qc/incoming/incoming.service.ts:1455-1463`), so a retry
+  that started before the deploy still replays. `qcRequestHash` reads an absent value as null
+  (`qc.shared.ts:148-159`); the service therefore adds the property itself only when it is
+  present.
+- One key with another `sampling_plan_key`, or with the field on one send and not on the other,
+  answers 409 `IDEMPOTENCY_CONFLICT`.
 - A replay of a decision (S11, existing) returns the first result. It stores no second plan.
 
 ## Main flow — publish
@@ -88,7 +122,7 @@ sequenceDiagram
     participant A as apps/api
     K->>W: Terbitkan, confirm
     W->>A: POST /api/app/qc/sampling-standard/:slug/publish (expected_version, idempotency_key)
-    A->>A: replay check, then one transaction: lock the draft, check version, BR5, date, set PUBLISHED and the number, event row
+    A->>A: one transaction: key lock, replay check, lock the draft, check version, BR5, date, set PUBLISHED and the number, event row
     A-->>W: 200 with the published version
     W->>W: toast, the page shows Terbit
 ```

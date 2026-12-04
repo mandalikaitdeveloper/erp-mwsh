@@ -23,7 +23,7 @@ its sampling plan: the units to inspect (n unit) and the limits Ac and Re.
 - Who has it: Kepala QC (owns the standard) and QC staff (inspect and decide lots).
 - Outcome: Kepala QC publishes a new version of the standard in the ERP. Every `PCS` lot shows
   its plan with the calculation steps. Every new decision keeps the plan that applied.
-- Success signal: a new version takes effect without a deploy; AC1–AC36 pass.
+- Success signal: a new version takes effect without a deploy; AC1–AC37 pass.
 - Direction (user 2026-12-04): the ERP replaces the IQC application. This change is the first
   step. It does not change the IQC repository.
 - Non-goals of this change: box sampling (box count, box numbers, units per box); inspection
@@ -74,6 +74,19 @@ its sampling plan: the units to inspect (n unit) and the limits Ac and Re.
 - Exists: the "Keputusan Kualitas" dialog shows a lost answer as a failure
   (`incoming-decision-dialog.tsx:111-118`). `docs/DESIGN.md:931` lists it as a known deviation and
   says to adopt DS-M07 and FS12 when the dialog is touched.
+- Exists: that dialog follows each reload of the detail while it is open and keeps the typed
+  values (`apps/web/src/features/qc/incoming/components/incoming-decision-dialog.tsx:74-91`). So
+  a plan line read from the live detail can change without a sign.
+- Exists: a lot unit falls back to the current unit name of the RM when the Incoming item has no
+  snapshot (`apps/api/src/modules/application/qc/incoming/incoming.service.ts:337`). A unit
+  rename raises no lot version (`apps/api/src/modules/application/master/unit/unit.service.ts:125-140`).
+- Exists: the decision write reads its replay again under the Incoming row lock
+  (`incoming.service.ts:1485`). A key lock without a row uses `pg_advisory_xact_lock`
+  (`apps/api/src/modules/integration/stock-document/stock-document.service.ts:152`).
+- Exists: the request logger keeps a validated body and reads a refused small JSON body again
+  (`apps/api/src/middleware/request.logger.ts:38-47`). `OMIT_BODY` names the paths without a
+  body in the log (`apps/api/src/app.ts:77`).
+- Exists: the QC transactions run at `READ COMMITTED` (`incoming.service.ts:145`).
 - Reuse: `BUSINESS_TIME_ZONE` = `Asia/Jakarta` for the effective date (`packages/shared/src/lib/period-month.ts:11`).
 - Affected: the Incoming detail response and page, and the decision write path, gain the plan.
 - Not found in the ERP: a box count, a quantity per box, an inspection level, a defect count, a
@@ -142,7 +155,7 @@ Out of scope: the non-goals in Problem and impact. Each one is a later change.
 | BR9 | Lookup: the cell of the active version, its default level, and the range that holds the lot quantity gives n unit, Ac, and Re. A lot below the first range uses the first range | IQC sampling BR6 | pure calculation | planned |
 | BR10 | Full inspection: a lot at or below the full-inspection limit, or not larger than n unit of its cell, is inspected in full (n unit = lot) with the Ac of its cell. At a full inspection Ac is at most n unit − 1. Re is Ac + 1 | IQC sampling BR6; user 2026-12-04 (Ac below n unit, review r1) | pure calculation | planned |
 | BR11 | The plan shows its calculation steps with the values of the lot | IQC sampling BR9; user 2026-12-04 (scope) | pure calculation, page | planned |
-| BR12 | Until a decision, the plan is computed on read from the active version. Each quality decision stores the plan that applied (version, level, range, the cell values, n unit, Ac, Re, lot quantity). A stored plan never changes. A decision is refused when the active version is not the version that the operator saw; the operator checks the new plan and sends again | user 2026-12-04 (also review r1) | service, DB constraint | planned |
+| BR12 | Until a decision, the plan is computed on read from the active version. Each quality decision stores the plan that applied (version, level, range, the cell values, n unit, Ac, Re, lot quantity). A stored plan never changes. A decision is refused when the plan of a decided lot is not the plan that the operator saw, for any cause; the operator checks the new plan and sends again | user 2026-12-04 (also review r1, review r2) | service, DB constraint | planned |
 | BR13 | A lot without a plan can still be decided. The page shows one reason; the decision stores no plan. Reasons, in this order: a unit that is empty or not `PCS`, a `PCS` quantity that is not a whole number, a `PCS` quantity above 999.999.999.999, or no active version | user 2026-12-04 | service, page | planned |
 | BR14 | Only an actor with `qc:sampling-standard:manage` creates, edits, deletes, or publishes. A reader of Incoming sees the versions, the draft too (read-only), and the plans | user 2026-12-04 (draft read: review r1) | route, page | planned |
 | BR15 | The product holds one built-in template: the 105 cells of IK.QC.01.01 Rev 00 (ISO 2859-1:1999, AQL 4.0, levels S1–III), without a document code or a revision. The first draft of a deployment starts from it. Kepala QC fills the document fields and publishes version 1. The development seed publishes IK.QC.01.01 Rev 00 as version 1 (Level III, full-inspection limit 3, effective 2026-07-13) | user 2026-12-04 (second answer); `sampling.fixtures.ts:27-58` | service, seed | planned |
@@ -170,7 +183,7 @@ All examples use version 1 (BR15) unless they say otherwise.
 | AC14 | BR9 | Given a counted `PCS` lot of 10.000, then the plan shows 315 pcs, Ac 21 / Re 22 from the range 3.201–10.000 × Level III; a lot of 600.000 shows 315 pcs, Ac 21 / Re 22 from the range ≥ 500.001 | `/qc/incoming/$slug` | calculation test + API test |
 | AC15 | BR9, BR10 | Given a counted `PCS` lot of 1, then the plan uses the first range (2–8) and shows 1 pcs (100 %), Ac 0 / Re 1 | `/qc/incoming/$slug` | calculation test |
 | AC16 | BR10 | Given a counted `PCS` lot of 3, then the plan shows 3 pcs (100 %), Ac 0 / Re 1; a lot of 10 shows 3 pcs, Ac 0 / Re 1 | `/qc/incoming/$slug` | calculation test |
-| AC17 | BR10 | Given an active version whose cell 16–25 × Level III has n 20, Ac 1, and a counted lot of 18, then the plan shows 18 pcs (100 %), Ac 1 / Re 2 | `/qc/incoming/$slug` | calculation test |
+| AC17 | BR10 | Given an active version whose cell 16–25 × Level III has n 20, Ac 1, and a counted lot of 18, then the plan shows 18 pcs (100 %), Ac 1 / Re 2. The lot is above the limit 3, so the steps show only the cause "lot tidak lebih besar dari n sel" | `/qc/incoming/$slug` | calculation test |
 | AC18 | BR11 | Given the lot of AC14 (10.000), when the reader opens the steps, then they show the lot 10.000, Level III, the range 3.201–10.000, and the result 315 pcs, Ac 21 / Re 22 | `/qc/incoming/$slug` | calculation test + FE UI test |
 | AC19 | BR12 | Given a lot of 10.000 decided on 2026-12-05 under version 1, and version 2 (cell n 200, Ac 14) effective 2026-12-10, when a reader opens the lot on 2026-12-11, then the decision still shows version 1, 315 pcs, Ac 21 / Re 22 | `/qc/incoming/$slug` | API test + QA black box |
 | AC20 | BR12 | Given a client that sends n unit, Ac, or Re in the decision request, then the API answers 422 and stores no decision, no stock posting, and no plan | - | API test |
@@ -182,16 +195,17 @@ All examples use version 1 (BR15) unless they say otherwise.
 | AC26 | BR5, BR15 | Given the draft of AC1, when Kepala QC publishes it with an empty "Kode Dokumen", then publish is refused. After Kepala QC enters IK.QC.01.01, Rev 00, Level III, limit 3, and today as the effective date, publish succeeds: the version is version 1 and is active | `/qc/sampling-standard/$slug` | API test + QA black box |
 | AC27 | BR16 | Given one draft and 20 published versions, when a reader opens the list, then page 1 shows 20 rows (the draft, then versions 20 to 2) and page 2 shows version 1. A request with `page` 101 and `take` 100 returns 422 | `/qc/sampling-standard` | API test + FE UI test |
 | AC28 | BR14 | Given a draft and a user with `qc:incoming:read` and without `qc:sampling-standard:manage`, when the user opens the list, the filter "Draft", and the draft by its slug, then each shows the draft, and no edit, publish, or delete control shows | `/qc/sampling-standard`, `/qc/sampling-standard/$slug` | API test + FE UI test |
-| AC29 | BR3 | Given the answer of "Buat Versi Baru" is lost, when Kepala QC sends again, then the same draft opens and one draft exists. When another session published that draft before the resend, then the resend still returns the first draft and creates no second draft | `/qc/sampling-standard` | API test + FE logic test |
+| AC29 | BR3 | Given the answer of "Buat Versi Baru" is lost, when Kepala QC sends again, then the same draft opens and one draft exists. When another session published that draft before the resend, then the resend still returns the first draft and creates no second draft; the page loads that version and shows it as published, without draft controls. When another session deleted that draft before the resend, then the resend returns the first draft, no draft exists, and the page shows the not-found state | `/qc/sampling-standard`, `/qc/sampling-standard/$slug` | API test + FE logic test |
 | AC30 | BR5 | Given a draft in edit mode with the ranges 2–8, 9–15, and 16 "dan seterusnya", when Kepala QC removes the last row, then the ranges are 2–8 and 9 "dan seterusnya". When Kepala QC removes the first row instead, then the ranges are 2–15 and 16 "dan seterusnya" | `/qc/sampling-standard/$slug` | FE logic test |
 | AC31 | BR10 | Given an active version with the matrix of version 1 and full-inspection limit 1.000.000, and a counted `PCS` lot of 1.000.000, then the plan shows 1.000.000 pcs (100 %), Ac 21 / Re 22, and a decision stores that plan. Given a draft, when Kepala QC saves full-inspection limit 1.000.001, then the field shows an error and nothing is saved | `/qc/incoming/$slug`, `/qc/sampling-standard/$slug` | calculation test + API test |
 | AC32 | BR13 | Given a `PCS` lot counted as 0, then the plan cell shows "—". Given a lot whose unit is empty, then the cell shows "Tidak berlaku" with "Satuan kosong". Given a lot with unit `ROLL` and no active version, then the one reason is the unit | `/qc/incoming/$slug` | calculation test + API test |
 | AC33 | BR2 | Given a draft open in edit mode, and another session publishes it, when Kepala QC clicks "Simpan", then nothing is saved and the page shows the published version without draft controls | `/qc/sampling-standard/$slug` | API test + FE UI test |
 | AC34 | BR12 | Given the answer of a decision (GOOD 100 of a lot with HOLD 150) is lost, when the operator closes the dialog and opens it again, then the dialog shows the uncertain attempt. "Kirim Ulang" returns the first result, and one decision with one plan exists | `/qc/incoming/$slug` | FE logic test + FE UI test |
-| AC35 | BR12 | Given a counted `PCS` lot of 10.000 open in "Keputusan Kualitas" with the plan of version 1 (315 pcs), and version 2 (cell n 200, Ac 14) becomes active, when the operator submits, then the API refuses with "Standar sampling berubah" and stores nothing. After the reload the dialog shows 200 pcs, Ac 14 / Re 15, and the next submit stores the plan of version 2 | `/qc/incoming/$slug` | API test + FE UI test |
-| AC36 | BR5, BR10 | Given a draft, when Kepala QC saves a cell with n 3 and Ac 3, then the cell shows an error and nothing is saved. Given an active version whose cell 2–8 × Level III has n 5, Ac 2, then a counted lot of 2 shows 2 pcs (100 %), Ac 1 / Re 2, and a lot of 1 shows 1 pcs (100 %), Ac 0 / Re 1 | `/qc/sampling-standard/$slug`, `/qc/incoming/$slug` | shared schema test + calculation test + FE UI test |
+| AC35 | BR12 | Given a counted `PCS` lot of 10.000 open in "Keputusan Kualitas" with the plan of version 1 (315 pcs), and version 2 (cell n 200, Ac 14) becomes active, when the operator submits, then the API refuses with "Rencana sampling berubah" and stores nothing. The dialog still shows 315 pcs. After "Tampilkan Rencana Terbaru" the line shows 200 pcs, Ac 14 / Re 15 with "Rencana berubah", and the next submit stores the plan of version 2. When the detail reloads in the background before the submit, then the dialog still shows 315 pcs with the same warning, and "Simpan" sends no request before "Tampilkan Rencana Terbaru" | `/qc/incoming/$slug` | API test + FE UI test |
+| AC36 | BR5, BR10 | Given a draft, when Kepala QC saves a cell with n 3 and Ac 3, then the cell shows an error and nothing is saved. Given an active version with full-inspection limit 3 whose cell 2–8 × Level III has n 5, Ac 2, then a counted lot of 2 shows 2 pcs (100 %), Ac 1 / Re 2, and a lot of 1 shows 1 pcs (100 %), Ac 0 / Re 1. Both conditions of BR10 hold for each lot, and the steps show the one cause "lot tidak melebihi batas inspeksi penuh" | `/qc/sampling-standard/$slug`, `/qc/incoming/$slug` | shared schema test + calculation test + FE UI test |
+| AC37 | BR7, BR12, BR13 | Given a counted lot of 150 whose Incoming item has no unit snapshot and whose RM unit is `PCS`, open in "Keputusan Kualitas" with the plan 32 pcs, Ac 3 / Re 4, and the name of that unit changes to `ROLL`, when the operator submits, then the API refuses with "Rencana sampling berubah" and stores nothing. After "Tampilkan Rencana Terbaru" the line shows "Rencana sampling tidak berlaku: Satuan ROLL", and the next submit stores the decision without a plan | `/qc/incoming/$slug` | API test + FE UI test |
 
-QA scope: report needed: black box AC1–AC36, white box BR1–BR16.
+QA scope: report needed: black box AC1–AC37, white box BR1–BR16.
 
 ## Abuse cases
 
@@ -204,12 +218,14 @@ QA scope: report needed: black box AC1–AC36, white box BR1–BR16.
 | AB5 | Tampered plan | A client sends n unit, Ac, or Re with a decision | 422; no decision, no stock posting, no plan. A valid request stores the server calculation (AC19) | BR12, S10, H02 | API test | planned |
 | AB6 | Costly matrix | A draft with thousands of ranges, or a lot quantity above the safe range | Refused by a fixed cap; the lot shows no plan | C01 | API test | planned |
 | AB7 | Stale edit | Two sessions edit the draft; the second saves old data | 409 `STALE_VERSION` | D12 | API test | planned |
-| AB8 | Lost answer resend | The answer of a standard write is lost; another session changes, publishes, or deletes the draft; the client sends again. Or one key comes with another body | The resend returns the first result and has no second effect. Another body: 409 `IDEMPOTENCY_CONFLICT` | S11, DS-M07 | API test | planned |
+| AB8 | Lost answer resend | The answer of a standard write is lost; another session changes, publishes, or deletes the draft; the client sends again. Or two sends of one key run in parallel. Or one key comes with another body or another slug | The resend returns the first result and has no second effect. Parallel sends: one effect, and each answer is the first result. Another body or slug: 409 `IDEMPOTENCY_CONFLICT`. A state refusal comes only after the key check | S11, T08, DS-M07 | API test (held lock) | planned |
 | AB9 | Oversized body | A body above 64 KiB, a range with eight cells or one level twice, or a text above its maximum | 413 or 422; nothing saved | S06, S22 | API test + shared schema test | planned |
-| AB10 | Guard bypass | A direct database write: an insert with `PUBLISHED`, an update to `PUBLISHED` with a gap or a missing cell, or a cell change while a publication holds the row lock | The database refuses each; the cell change waits, then fails | BR2, BR5, D13, D14 | API test (database, held lock) | planned |
+| AB10 | Guard bypass | A direct database write: an insert with `PUBLISHED`; an update to `PUBLISHED` with a gap, a missing cell, or 51 ranges; a cell change while a save, a delete, or a publication holds the row lock; a publish from a `REPEATABLE READ` transaction after another session deleted a cell | The database refuses each. The cell change fails at once and no deadlock forms. A publish with 50 ranges passes | BR2, BR5, C01, D13, D14 | API test (database, held lock, two connections) | planned |
 | AB11 | Delete races save | Session A confirms "Hapus Draft" on row version 4; session B saves version 5 first | 409 `STALE_VERSION`; the draft of B stays | D12 | API test | planned |
 | AB12 | Changed stored plan | A direct update or delete of a stored plan row, or a delete of its decision | The database refuses it | BR12, S13 | API test (database) | planned |
-| AB13 | Stale standard | A client sends a decision with the slug of a version that is no longer active | 409 `SAMPLING_STANDARD_CHANGED`; nothing stored | BR12 | API test | planned |
+| AB13 | Stale plan | A client sends a decision item with a plan key that is not the key of the plan on the locked lot: another version is active, the unit changed, or the key is invented | 409 `SAMPLING_PLAN_CHANGED`; nothing stored for any item | BR12, S10 | API test | planned |
+| AB14 | Changed history | A direct update or delete of a row of `qc_sampling_standard_events` | The database refuses it. A later replay returns the same first result | S11, S17 | API test (database) | planned |
+| AB15 | Decision key reuse | One idempotency key of a decision comes again with another plan key, or once with the field and once without it. Or a retry without the field, started before the deploy, comes after it | 409 `IDEMPOTENCY_CONFLICT`. The old retry is a replay of its first result | S11, T08, H06 | API test | planned |
 
 ## Approach
 
@@ -235,15 +251,17 @@ revision stay empty.
 |---|---|---|
 | D11 | Draft: hard delete. Published version and stored plan: never deleted | BR2, BR4, BR12 |
 | D12 | Draft save, publish, and delete each match `status` and `expected_version`, in one conditional write or under the row lock. Stale → 409 `STALE_VERSION` | AB7, AB11 |
-| D13 | Partial unique index for the one draft; unique `version_number`; CHECK rules on rows (Ac below n unit); insert guard, publish guard with the range policy, matrix guard, and frozen plan guard (`data.md` → Data rules) | BR2, BR3, BR5, BR12, AB1, AB3, AB10, AB12 |
-| D14 | Each standard write locks the standard row first. Publish checks BR5 and the date under that lock. The matrix triggers lock the parent `FOR SHARE` before they read its status | AB2, AB10 |
+| D13 | Partial unique index for the one draft; unique `version_number`; CHECK rules on rows (Ac below n unit); insert guard, publish guard with the range policy and the limit of 50 ranges, matrix guard, and frozen plan guard (`data.md` → Data rules) | BR2, BR3, BR5, BR12, AB1, AB3, AB10, AB12 |
+| D14 | Each standard write takes its key lock, then the standard row lock. Publish checks BR5 and the date under that lock. A matrix trigger locks the parent `FOR SHARE NOWAIT` before it reads its status. The guards refuse an isolation level that is not `read committed`. The seed takes a table lock | AB2, AB8, AB10 |
 | D10, FD04 | Paged list, take ≤ 100, fixed order, no dynamic sort | user 2026-12-04 |
 | S05 | The standard has no row scope. The plan of a lot keeps the PO category grant of the Incoming detail | AB4 |
-| S10 | The server computes and stores the plan. The decision request carries only the slug of the version that the operator saw; the server compares it and never stores from it | BR12, AB5, AB13 |
-| S11 | Applied to the four standard writes: an `idempotency_key`, scope and key unique in `qc_sampling_standard_events`, the first result stored in the transaction of the write (`flow.md` → Idempotency) | AB8, DS-M07 |
-| S14 | One dedicated key, `qc:sampling-standard:manage`, for the four writes; it is apart from the Incoming keys (user 2026-12-04). No second approver (user 2026-12-04). The event rows are the history of the standard | BR14 |
+| S10 | The server computes and stores the plan. A decision item carries only the key of the plan that the operator saw; the server compares it with its own plan on the locked lot and never stores from it | BR12, AB5, AB13 |
+| S11 | Applied to the four standard writes: an `idempotency_key`; a lock on scope and key before the replay read and every state guard; a request hash of slug, body, and delete query; scope and key unique in `qc_sampling_standard_events`; the first result stored in the transaction of the write (`flow.md` → Idempotency). The decision hash gets the plan key only when the item has it | AB8, AB15, DS-M07 |
+| S14 | One dedicated key, `qc:sampling-standard:manage`, for the four writes; it is apart from the Incoming keys (user 2026-12-04). No second approver (user 2026-12-04). The event rows are the history of the standard: each holds the state before and after its write. No reason field: the user asked for none, and "Catatan" of the version holds the note of a change `[Guessing]` | BR14, AB14 |
+| S17 | `qc_sampling_standard_events` is append-only: a trigger refuses every update and delete. No endpoint writes it apart from the four writes | AB14 |
+| S03 | The request log keeps no body of a sampling standard request (`api.md` → Request bounds). The actor label is the account email, as in Incoming | `api.md` |
 | S06, S22, C01 | `bodyLimit` 64 KiB; at most 50 ranges; exactly seven cells per range; a maximum on every number and text; `withListWindow` on the list; one lookup per lot (`api.md` → Request bounds) | AB6, AB9 |
-| H06 | Additive only: optional `sampling_standard` and `sampling_plan` on plain `z.object` response schemas, and one optional field on the decision request | `api.md` → Contract changes |
+| H06 | Additive only: optional `sampling_plan` on plain `z.object` response schemas, and one optional field on the decision item. A request without the field keeps its hash shape | `api.md` → Contract changes |
 | J02 | No job | The calculation is bounded and synchronous |
 | A02, A09 | Calculation and active version reader in `qc/internal/`; the calculation file is pure | `flow.md` |
 | T13 | A golden fixture set for the plan calculation. Its cases are AC rows with values computed by hand; the user approves them in the start bundle | ADR 0019 |
@@ -256,16 +274,16 @@ revision stay empty.
 | C1 | Problem and outcome | Clear | user request and answers 2026-12-04; Problem and impact |
 | C2 | Actors, permissions, scope | Clear | user 2026-12-04 (Kepala QC alone); key name and level are an ASSUMPTION |
 | C3 | Scope and non-goals | Clear | user 2026-12-04 (rounds 1–4) |
-| C4 | Rules and examples | Clear | BR1–BR16, AC1–AC36 |
+| C4 | Rules and examples | Clear | BR1–BR16, AC1–AC37 |
 | C5 | Data, lifecycle, delete strategy | Clear | BR2, BR4: published never deleted; a draft is hard-deleted (user 2026-12-04) |
 | C6 | States and transitions | Clear | BR2, BR3: `DRAFT → PUBLISHED`; a draft can be deleted |
 | C7 | UX flow and list mode | Clear | paged list (user 2026-12-04); screens named in Scope; layout in `ui.md` |
-| C8 | Edge, failure, and abuse cases | Clear | AC15–AC17, AC21, AC22, AC29–AC36; AB1–AB13 |
+| C8 | Edge, failure, and abuse cases | Clear | AC15–AC17, AC21, AC22, AC29–AC37; AB1–AB15 |
 | C9 | Integrations and background work | N/A | the calculation is synchronous and bounded; no job, no external call |
-| C10 | Non-functional, privacy, compliance | Clear | activity log on every write (S02); no personal data; 105 cells per version |
+| C10 | Non-functional, privacy, compliance | Clear | activity log on every write (S02); the only personal data is the account email of the actor, shown to readers of Incoming as today; no request body in the log; 105 cells per version |
 | C11 | Impact on modules and the contract | Clear | Incoming detail response and decision write (additive, H06); `rbac` key |
 | C12 | Terminology | Partial | new terms are an ASSUMPTION row; the user accepted the open item at the Ready stop; a plan task adds them to `docs/product-context.md` (L366) |
-| C13 | Completion signal | Clear | AC1–AC36 |
+| C13 | Completion signal | Clear | AC1–AC37 |
 
 ## Clarifications
 
@@ -312,11 +330,24 @@ Review record: `docs/reviews/2026-12-04-qc-sampling-standard-design-r1.md`.
 - Q (review F5): Relation of Ac and n unit? → A: Ac is below n unit in every cell, also at a full inspection (user). BR5 and BR10 changed
 - Q (review F15): Who sees the draft? → A: every reader of Incoming, read-only (user). BR14 changed
 - BR13 now names the reason "quantity above 999.999.999.999". It was the ASSUMPTION row above, accepted at the Ready stop. An empty unit counts as a unit that is not `PCS` (BR7)
-- ASSUMPTION: a decision request without `sampling_standard_slug` skips the version check, so a browser tab with the old code still works after a deploy; the web app always sends the field
-- ASSUMPTION: the version check also runs for a decision that holds no `PCS` lot; such a decision gets one refusal after a version change
+- ASSUMPTION: a decision item without the plan key skips the plan check, so a browser tab with the old code still works after a deploy; the web app always sends the field (field renamed in review r2)
 - ASSUMPTION: the text bounds are 50 (Kode Dokumen), 20 (Revisi), 200 (Dasar Standar), and 1.000 (Catatan) characters; AQL is at most 1.000; the full-inspection limit is at most 1.000.000 `[Guessing]`
 - ASSUMPTION: the "Keputusan Kualitas" dialog adopts the uncertain-outcome states of DS-M07 in this change; the "Hitung Kuantitas" dialog does not
 - ASSUMPTION: the golden fixture cases of the plan calculation are the AC rows; the approval of the start bundle is their approval (T13)
+
+### Session 2026-12-04 — DESIGN review r2
+
+Review record: `docs/reviews/2026-12-04-qc-sampling-standard-design-r2.md`.
+
+- Q (review F4): The plan that the operator saw differs from the plan on the locked lot, by a background reload or a unit rename? → A: refuse when the plan of a lot differs, for any cause (user). BR12, AB13, and AC35 changed; AC37 added
+- The check is per lot now. A decision that holds no lot with a changed plan is not refused after a version change. This replaces the ASSUMPTION of review r1 about a decision without a `PCS` lot
+- ASSUMPTION: the dialog keeps the plans of its open and replaces them only on "Tampilkan Rencana Terbaru"
+- ASSUMPTION: the UI terms "Tampilkan Rencana Terbaru" and "Rencana berubah" are new
+- ASSUMPTION: when both causes of a full inspection hold, the steps show the limit cause (AC36)
+- ASSUMPTION: the actor label of a version is the account email, as the Incoming detail shows it today
+- ASSUMPTION: the request log keeps no body of a sampling standard request; the event row is the record of the content
+- ASSUMPTION: the development seed does nothing when any version exists, a draft too (`data.md` → Seed)
+- ASSUMPTION: an event row has no reason field (S14) `[Guessing]`; the start bundle shows it
 
 ## Ready
 
