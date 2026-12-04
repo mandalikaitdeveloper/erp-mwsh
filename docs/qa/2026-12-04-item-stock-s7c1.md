@@ -2,14 +2,14 @@
 
 Date: 2026-12-04 · Branch: `feature/item-stock-s7c-v2` · Plan: [2026-12-04-item-stock-s7c1](../plans/2026-12-04-item-stock-s7c1.md)
 Modules: [item stock](../modules/warehouse/item-stock/README.md) (S7c1 rows), [transfer](../modules/warehouse/transfer/README.md), [supply](../modules/warehouse/supply/README.md) (BR2)
-Head commit: `fa2f38f34` · Team mode: team · QA holder: Mikael
+Head commit: `07981335c` (merge of the last code commit `b1408cb84`) · Team mode: team · QA holder: Mikael
 Result: PASS · Sign-off: Mikael, 2026-12-04 (QA); the user confirms at the end stop
 
 <!-- Head commit: the last code commit that QA tested. The report commit is always a later commit (L384). -->
 
 Scope: plan `Execution Context` → QA scope. Black box AC12, AC14, AC33, AC99–AC111, AC122 (transfer part; the opname part is S7c2), AB9, AB25, AB27, AB28. White box BR11, BR12, BR30 (create closure), BR31, BR49–BR56, SOP 40–47, and the AppError codes of the changed service functions.
 
-Runs 3 and 4 used the servers at `fa2f38f34`. The production code is the same as at `07981335c` (merge of the last code commit `b1408cb84`). The later commits `bf7430e1f` and `b5fd04b02` change only docs (L384).
+Runs 3 and 4 used the servers at `fa2f38f34`, a docs commit on top of the head commit `07981335c`, so the tested code is the head commit code. Every commit after `07981335c` changes only files under `docs/` (L384): `fa2f38f34` (records), `bf7430e1f` (`docs/modules/warehouse/item-stock/README.md`), `b5fd04b02` (`docs/reviews/2026-12-04-item-stock-s7c1-code-fe-qa-r1.md`), and the report commits (this report and the plan ledger). Check: `git diff --stat 07981335c..HEAD -- apps packages` is empty.
 
 ## Environment
 
