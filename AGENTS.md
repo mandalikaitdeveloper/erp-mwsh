@@ -114,15 +114,15 @@ For Explain or Question to me, docs, specs, plans, skills, code comments, API de
 .
 ├─ apps/api/
 │  ├─ src/{app,server,worker,rpc}.ts
-│  ├─ src/config/             # env.ts (envalid), prisma.ts, redis.ts, queue.ts (QUEUES)
-│  ├─ src/middleware/         # auth (authenticate), active, permission (requirePerm), rate.limit, error.handler, ...
-│  ├─ src/lib/                # business-agnostic helpers: paseto, errors, api.response, prisma-errors, s3, logger, rbac/, ...
-│  ├─ src/modules/auth/       # login, refresh, logout
-│  ├─ src/modules/application/<module>/   # <feature>.{schema,service,controller,route}.ts (+ queue/, import/, sheet/)
-│  ├─ src/modules/integration/            # server-to-server integration API
-│  ├─ src/queues/             # shared BullMQ processors (activity log, exchange rate)
-│  ├─ src/test/               # bun test suites, arch/ (archunit), conventions/, migration/
-│  ├─ prisma/                 # schema.prisma, migrations/, seed.ts, seed-data/
+│  ├─ src/config/ # env.ts (envalid), prisma.ts, redis.ts, queue.ts (QUEUES)
+│  ├─ src/middleware/ # auth (authenticate), active, permission (requirePerm), rate.limit, error.handler, ...
+│  ├─ src/lib/ # business-agnostic helpers: paseto, errors, api.response, prisma-errors, s3, logger, rbac/, ...
+│  ├─ src/modules/auth/ # login, refresh, logout
+│  ├─ src/modules/application/<module>/ # <feature>.{schema,service,controller,route}.ts (+ queue/, import/, sheet/)
+│  ├─ src/modules/integration/ # server-to-server integration API
+│  ├─ src/queues/ # shared BullMQ processors (activity log, exchange rate)
+│  ├─ src/test/ # bun test suites, arch/ (archunit), conventions/, migration/
+│  ├─ prisma/ # schema.prisma, migrations/, seed.ts, seed-data/
 │  ├─ scripts/                # check-conventions.ts, gen-feature.ts, integration and Postman scripts
 │  └─ docs/                   # legacy API docs per module (application/<module>/)
 ├─ apps/web/
@@ -323,9 +323,9 @@ important:
 - Backend services and endpoints, `@erp/shared` contracts, frontend logic (service, queries,
   hooks), and every bug fix are test-first.
 - Presentation-only UI needs visual evidence, not a new test. Browser/E2E only after the user says yes.
-- Frontend UI/UX redesign track only: attach before-and-after screenshots of redesigned screens to the PR description.
+- Frontend UI/UX redesign track only: attach before-and-after screenshots of the redesigned screens directly to the GitHub PR description.
   Show each pair side by side under **Before** and **After**: same screen, sample data, state, and viewport size.
-  Use one pair per affected layout (desktop or mobile). Keep the files out of the repository; never commit them or link repository files as images.
+  Use one pair per affected layout (desktop or mobile). Keep the files outside the repository; never commit them or link repository files as images.
 - Documentation-only or skill-only changes run no build or tests.
 - Never skip, `.skip`, `.only`, or weaken a test or a gate to get green.
 - Destructive backend tests run only against a `_test` database and an isolated `REDIS_DB`
