@@ -28,10 +28,10 @@ Origin: regression of PR #719 (ADR 0026, `docs/plans/2026-12-04-datatable-page-s
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-04 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline
-- Main executor: PENDING
+- Main executor: claude:sonnet (user, 2026-12-04)
 - Code reviewer: codex:gpt-6-luna medium (second Codex account)
 - Review cap: 2 (hotfix)
 - Finish: push + PR to `main` + CI check, then a back-merge PR into `staging` (user, 2026-12-04)
