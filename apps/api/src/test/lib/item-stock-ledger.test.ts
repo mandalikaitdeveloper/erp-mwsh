@@ -634,15 +634,28 @@ describe("ledger refusals: targets, range, replay, and conflicts", () => {
         expect(await movementsOf(fg)).toEqual([]);
     });
 
+    // B1-F2 (D07): the limit is 9999999999999.99, 15 significant digits, so a quantity stays exact as a JS number in the refusal details.
     test("a delta that lifts the balance above the limit is refused with STOCK_QTY_OUT_OF_RANGE", async () => {
         const rm = await newItem("RM");
-        await post([entry(rm, "RM", "9999999999999999.99")], ctx("Setup"));
+        await post([entry(rm, "RM", "9999999999999.99")], ctx("Setup"));
 
         await expect(post([entry(rm, "RM", "0.01")]))
             .rejects.toMatchObject({ statusCode: 400, code: "STOCK_QTY_OUT_OF_RANGE" });
 
         expect(await movementsOf(rm)).toHaveLength(1);
-        expect(await balances(rm)).toEqual([9999999999999999.99]);
+        expect(await balances(rm)).toEqual([9999999999999.99]);
+    });
+
+    test("B1-F2: one delta above the limit is refused with STOCK_QTY_OUT_OF_RANGE, for RM and FG, and writes nothing", async () => {
+        const rm = await newItem("RM");
+        const fg = await newItem("FG");
+
+        await expect(post([entry(rm, "RM", "10000000000000")])).rejects.toMatchObject({ statusCode: 400, code: "STOCK_QTY_OUT_OF_RANGE" });
+        await expect(post([entry(fg, "FG", "10000000000000")])).rejects.toMatchObject({ statusCode: 400, code: "STOCK_QTY_OUT_OF_RANGE" });
+        await expect(post([entry(rm, "RM", "-10000000000000")])).rejects.toMatchObject({ statusCode: 400, code: "STOCK_QTY_OUT_OF_RANGE" });
+
+        expect(await movementsOf(rm)).toEqual([]);
+        expect(await movementsOf(fg)).toEqual([]);
     });
 
     test("a posting group reused for the same item and Warehouse is refused with STOCK_POSTING_CONFLICT", async () => {
@@ -912,6 +925,25 @@ describe("S7c1: reservations on the GOOD balance (AC107, BR53)", () => {
 
         expect(await rowsOf(rm)).toEqual([{ condition: "GOOD", qty: 8, reserved: 8 }]);
         expect((await movementsOf(rm)).at(-1)).toMatchObject({ movement_type: "OUT", qty: 2, qty_before: 10, qty_after: 8 });
+    });
+
+    test("B1-F2: a refusal at the balance limit has every details value equal to its stored Decimal", async () => {
+        const rm = await stocked("RM", 0.01);
+        // 9999999999999.98 more brings the balance to the limit; the booking of 1234567890123.45 leaves Tersedia 8765432109876.54.
+        await post([entry(rm, "RM", "9999999999999.98")]);
+        await reserve([reservationEntry(rm, "RM", "1234567890123.45")]);
+
+        const error = await post([entry(rm, "RM", "-9999999999999.99")]).catch((reason: unknown) => reason);
+
+        const row = await prisma.itemStockBalance.findFirstOrThrow({ where: { item_id: rm, warehouse_id: warehouse.id, stock_condition: "GOOD" } });
+        const [detail] = (error as { details: Array<{ on_hand_qty: number; reserved_qty: number; available_qty: number }> }).details;
+        expect(error).toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT" });
+        expect(row.qty.toString()).toBe("9999999999999.99");
+        expect(row.reserved_qty.toString()).toBe("1234567890123.45");
+        expect(String(detail!.on_hand_qty)).toBe(row.qty.toString());
+        expect(String(detail!.reserved_qty)).toBe(row.reserved_qty.toString());
+        expect(String(detail!.available_qty)).toBe(row.qty.minus(row.reserved_qty).toString());
+        expect(row.qty.minus(row.reserved_qty).toString()).toBe("8765432109876.54");
     });
 
     test("an OUT of a key without a reservation keeps the old message and has Tersedia equal to the balance", async () => {

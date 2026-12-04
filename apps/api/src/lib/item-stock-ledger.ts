@@ -106,8 +106,9 @@ export type ItemStockInsufficientDetail = ItemStockKey & {
     available_qty: number;
 };
 
-// DECIMAL(18,2) holds 16 whole digits and 2 decimals (data.md → Models).
-const QTY_LIMIT = new Prisma.Decimal("9999999999999999.99");
+// The limit of one change and of one balance: 13 whole digits and 2 decimals, 15 significant digits. A JS number keeps such a value
+// exact, so the numbers of STOCK_INSUFFICIENT details equal the stored Decimal (D07). The column DECIMAL(18,2) is wider on purpose.
+const QTY_LIMIT = new Prisma.Decimal("9999999999999.99");
 const ZERO = new Prisma.Decimal(0);
 
 const invalidQty = () => new BadRequestError("Jumlah stok tidak valid", "STOCK_QTY_INVALID");
