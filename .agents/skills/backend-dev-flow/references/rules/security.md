@@ -60,8 +60,8 @@ Never log tokens, passwords, password hashes, the `Authorization` header, cookie
 Log ids, slugs, counts, and outcomes.
 
 `requestLogger` (`src/middleware/request.logger.ts`) logs the query and the JSON body of
-POST/PUT/PATCH requests. `mayReadRawBody` sets when it re-reads a raw body: at most
-`RAW_BODY_LOG_MAX_BYTES`, never on a 413. `serializeLogValue` (`src/lib/logger.ts`) redacts a key
+POST/PUT/PATCH requests. For a raw JSON reread, `mayReadRawBody` checks `Content-Length`
+against `RAW_BODY_LOG_MAX_BYTES` and skips HTTP 413 responses. `serializeLogValue` (`src/lib/logger.ts`) redacts a key
 when `isSensitiveKey` finds a word of `SENSITIVE_WORDS` in it. It stops at the nesting depth it inspects.
 
 Give a new secret field a name with a `SENSITIVE_WORDS` word, within that depth. Or extend

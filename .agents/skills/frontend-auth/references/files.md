@@ -69,8 +69,8 @@ Read the source, not an older excerpt. The bridge passes these callbacks:
 
 ## `src/features/auth/auth.guard.ts` — `resolveAuthToken`
 
-Rule: get a token only through `resolveAuthToken`. Details are in its source.
-- Browser: it checks the account (`assertRefreshForOwnAccount`), then stores the tokens.
+Rule: use `resolveAuthToken` for the route session bootstrap. Details are in its source.
+- Browser, on refresh: it checks the account (`assertRefreshForOwnAccount`), then stores the tokens.
 - Server: it returns the refreshed access token and stores nothing.
 - A 429 throws: a rate limit is not "no session". Other failures can return null.
 

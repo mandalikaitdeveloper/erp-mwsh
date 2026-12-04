@@ -76,6 +76,7 @@ its hand-off.
 | review | T3 | codex:gpt-6.2-sol high | 0e02f0024 r1 | DESIGN review, 7 slices in parallel | REVISE x7 | `docs/reviews/2026-12-04-skill-guidance-fixes-design-s<1-7>-r1.md`. Fixed by four Claude forks on disjoint files and the parent. Rejected parts are out of scope: `AGENTS.md` A04 summary, `backend-verify` frontmatter, `gh.ts` comment, `docs/prd/README.md` status text (step 2 follow-ups) |
 | review | T3 | codex:gpt-6.2-sol high | d3037ba24 r2 | DESIGN delta review, 7 slices | APPROVED s6, s7; REVISE s1–s5 | `docs/reviews/2026-12-04-skill-guidance-fixes-design-s<1-7>-r2.md`. All 32 findings accepted and fixed by four forks |
 | review | T3 | codex:gpt-6.2-sol high | 180bee307 r3 | DESIGN delta review, 7 slices | APPROVED s4, s6, s7; REVISE s1, s2, s3, s5 | `docs/reviews/2026-12-04-skill-guidance-fixes-design-s<1-7>-r3.md`. All 18 findings accepted and fixed; S03, S21, and `resolveAuthToken` text cut to a short rule plus a symbol pointer |
+| review | T3 | codex:gpt-6.2-sol high | 566dbd661 r4 | DESIGN delta review, 6 slices (s7 unchanged since its APPROVED) | APPROVED s2, s4, s6; REVISE s1, s3, s5 | `docs/reviews/2026-12-04-skill-guidance-fixes-design-s<1-6>-r4.md`. Three medium findings fixed inline with the reviewer wording |
 
 ## Record
 

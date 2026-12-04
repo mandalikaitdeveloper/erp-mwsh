@@ -1,9 +1,9 @@
 # Import Pipeline — Plan Task Rows
 
 Copy into the `feature-plan` task table. Replace `<module>`, `<scope>`, and `<X>`. T1 is the
-contract lock: one task and one commit (L111). Keep its migration part for any Prisma schema
-change: a table, a column, an index, or a constraint. Without a schema change, drop the migration
-files and commands. Then record the inspected model in the plan (flow §6.2 step 1). Full tier: every `fe` task depends on T1 (contract SHA).
+contract lock: one task and one commit (L111). Keep its migration part when the change needs a
+migration. That is a Prisma schema change, or SQL only (a `CHECK`, a backfill; D01). List `schema.prisma` only when it changes.
+Without a migration, drop the migration files and commands. Then record the inspected model in the plan (flow §6.2 step 1). Full tier: every `fe` task depends on T1 (contract SHA).
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
 |---|---|---|---|---|---|---|---|---|
