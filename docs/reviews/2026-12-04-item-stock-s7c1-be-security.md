@@ -1,10 +1,10 @@
 # Security review: item stock S7c1, BE track (T14)
 
 Skill: backend-security-review
-Scope: apps/api (warehouse/transfer with internal/transfer-item.shared.ts, lib/item-stock-ledger.ts, warehouse/item-stock/stock and tab, item/shared/item-trash.shared.ts, item/retention, warehouse.service.ts, with their tests; diff 9688d6b34..HEAD; packages/shared and prisma unchanged by this track)
+Scope: apps/api (warehouse/transfer with internal/transfer-item.shared.ts, lib/item-stock-ledger.ts, warehouse/item-stock/stock and tab, item/shared/item-trash.shared.ts, item/retention, warehouse.service.ts, with their tests; diff 9688d6b34..HEAD; packages/shared unchanged; the continuation adds one hand-made migration, prisma/migrations/20261204074143_item_stock_s7c1_reserved_le_requested)
 Findings: F1 low (the reduction activity line carries the reason with control characters, S26, L139); F2 low (the reduction service accepts a duplicate `line_id`, D13); F3 low (no `bodyLimit` on the new route, S06); F4 low (no DB CHECK `reserved_qty <= requested_qty`, and a wrong code comment, D13); F5 medium (a release is refused on a key whose on-hand is below Dipesan, BR53, S7c2 trigger, unreachable in S7c1); I1 to I6 info. No high finding.
-Remediation: none in this launch. T14 is a checkpoint and fixes nothing. Each finding has a disposition and a proposed fix in the Findings table. The continuation launch applies F1, F2, F3, F5, and the comment of F4, each test-first. F4 CHECK goes to ARC.
-Re-review: before the evidence file existed, `bun run check:security -- --base 9688d6b34 --head HEAD` printed `security-quality: FAIL (0 finding(s), 1 evidence error(s))`. After commit d6806af86 the same command printed `security-quality: PASS (44 changed files, 1 security scope(s))` (exit 0). The test runs are in "Commands and exit codes".
+Remediation: F1 to F5 are fixed in the continuation launch (ARC decision (j)), each with a failing test first, one commit each: F5 69b271d52, F2 7eed68b52, F1 e713c98c7, F3 9f12fb9fe, F4 comment abb2af81d, F4 CHECK 4f7475e82. I1 to I6: no action. The table "Dispositions and fix commits" gives the detail.
+Re-review: before the evidence file existed, `bun run check:security -- --base 9688d6b34 --head HEAD` printed `security-quality: FAIL (0 finding(s), 1 evidence error(s))`. After commit d6806af86 the same command printed `security-quality: PASS (44 changed files, 1 security scope(s))` (exit 0). After the fixes, the scan on the final commit is in "Re-review after the fixes". The test runs are in "Commands and exit codes".
 Status: PASS
 
 Reviewer: BE position (team mode), session of 2026-12-04. Review of the BE track diff, base 9688d6b34 (contract SHA, fork SHA), HEAD 26ba229a3. Probes ran in `/tmp/item-stock-s7c-v2/t14-probe.test.ts` (scratch, not in the repo). The test slot is flamboyan_s7cv2_be_test, Redis 6380 index 9.
@@ -43,6 +43,21 @@ The permission of the new route matches api.md (transfer) row "POST `/:slug/rese
 | I4 | Info | S14 | `transfer.route.ts:57-58` | Any holder of the write key with scope on the source can lower the reservation of any document there, not only their own. BR54 sets this rule. The actor, reason, and old and new values go to the event and the activity log. A target cannot go below `prepared_qty`. | No action. Product decision of BR54. |
 | I5 | Info | S02, S14 | `transfer.controller.ts:70-74` | The activity log keeps 255 characters (`activity-logger.ts:36-39`). The values come first, then the reason. A reduction of about 33 lines or more cuts the reason from the log line. The event row keeps the full reason and every value (`details`), and it is the change row of S14. | No action. The controller comment states the limit. |
 | I6 | Info | S15 | `transfer.route.ts:58` | The new route has no limiter of its own, as the other transfer write routes. S15 names login, refresh, integration, export, and message endpoints only. The global limiter applies. | No action. |
+
+## Dispositions and fix commits
+
+Continuation launch of T14 (ARC decision (j)). Each fix has a failing test first. The RED run of F5 comes from a mutation: the ledger change was reverted with `git apply -R`, the tests ran, and the change was applied again.
+
+| ID | Disposition | Fix commit | Test, RED then GREEN |
+|---|---|---|---|
+| F5 | Fixed. A key is refused only when its shortage (`reserved − qty`) grows beyond `max(0, shortage before the call)`. `qty_after >= 0` and `reserved_after >= 0` stay per entry. A release, a reduction, and the remainder of a Send pass on a key in shortage; a new booking and an OUT stay refused (`item-stock-ledger.ts`, `shortageGrew`). The flow.md text of Entries 2 needs an ARC update (T23). | `69b271d52` | `item-stock-ledger.test.ts` (3 cases: release 4 and 10 pass; +1 and OUT 1 refused; Send remainder passes) and `transfer.reduction.service.test.ts` (Cancel and reduction in shortage). RED: 4 fail (`Tersedia GOOD di gudang ini 0. Jumlah 0 melebihi stok yang tersedia.`). GREEN: 800 pass, 0 fail. |
+| F2 | Fixed. `planReduction` refuses a repeated `line_id` with 422 `VALIDATION_ERROR`; the detail path is `["lines", position, "line_id"]`. | `7eed68b52` | `transfer.reduction.service.test.ts` → "T14 F2". RED: `Expected promise that rejects`, the call resolved. GREEN: 26 pass, 0 fail. |
+| F1 | Fixed. `reductionLabel` passes `reason` through `withoutControlChars` (`lib/log-text.ts`). The event keeps the reason as sent. | `e713c98c7` | `transfer.routes.test.ts` → "T14 F1". RED: the description held the line break and the tab. GREEN: 151 pass, 0 fail. |
+| F3 | Fixed. The JSON write routes of `transfer.route.ts` have `bodyLimit` of 64 KiB (413 `PayloadTooLargeError`) after `forbidActAs` and before `validate`. The limit is 64 KiB, not the 32 KiB of the proposal: the largest valid body is about 25 KB (100 lines, notes of 2,000 characters with escapes). The two routes of `policy/policy.route.ts` are not in this fix; their bodies are one switch and a reason. | `9f12fb9fe` | `transfer.routes.test.ts` → "T14 F3" (reduction route and create answer 413; a normal body answers 200). RED: `Expected: 413 Received: 422`. GREEN: 669 pass, 0 fail (whole transfer folder and `forbid-act-as.routes.test.ts`). |
+| F4 | Fixed in two commits. Comment of `saveReserved` now names the service guard and the CHECKs. The new hand-made migration `20261204074143_item_stock_s7c1_reserved_le_requested` adds `stock_transfer_items_reserved_le_requested_check` (`"reserved_qty" <= "requested_qty"`). No `schema.prisma` change. `SELECT count(*) ... WHERE reserved_qty > requested_qty` printed 0 on the dev and test databases before the apply. It was applied with `prisma migrate deploy` on both. | `abb2af81d` (comment), `4f7475e82` (CHECK) | `item-stock-s7c1.migration.test.ts` → "T14 F4" (4 cases). RED: 3 fail (the data case passes). GREEN: `test:migration` 641 pass, 0 fail. |
+| I1 to I6 | No action. The reasons are in the Findings table. | – | – |
+
+Rollout note for the CHECK (production data is never reset): the column `reserved_qty` is new in S7c1, LEGACY lines keep 0, and ITEM lines exist only after S7c1 ships. The migration adds a constraint and changes no row. Rehearse it on a clone of the staging database, as the S7c1 rollout notes say.
 
 ## Checklist
 
@@ -116,4 +131,18 @@ Run from the worktree root. Test slot `flamboyan_s7cv2_be_test`, Redis 6380 inde
 5. Probes (scratch): `NODE_ENV=test bun test --serial /tmp/item-stock-s7c-v2/t14-probe.test.ts`. P1 fail by design (the control characters reach the log: F1). P2, P3, P4 pass (they print the outputs quoted in the Findings). P5 pass (prints the refusal quoted in F5).
 6. `bun run check:security -- --base 9688d6b34 --head HEAD` on commit d6806af86 (the evidence commit): exit 0, `security-quality: PASS (44 changed files, 1 security scope(s))`.
 
-Commits: `d6806af86` (`docs(reviews): item stock s7c1 be security (T14)`, this file), then one follow-up commit that records the scan output above. The scan runs again on the follow-up commit and prints the same line.
+Commits of the checkpoint launch: `d6806af86` (`docs(reviews): item stock s7c1 be security (T14)`, this file), then `6dbc5ed9c` (records the scan output above; the scan printed the same line on it).
+
+## Re-review after the fixes
+
+Continuation launch, same test slot (`flamboyan_s7cv2_be_test`, Redis 6380 index 9). Commands, from the worktree root:
+
+1. Fix commits (see "Dispositions and fix commits"): `69b271d52`, `7eed68b52`, `e713c98c7`, `9f12fb9fe`, `abb2af81d`, `4f7475e82`. Each has a RED run before and a GREEN run after, quoted in the table.
+2. `psql <dev database> -tAc "SELECT count(*) FROM stock_transfer_items WHERE reserved_qty > requested_qty"` and the same on the test database: 0 and 0, before the migration.
+3. `env DATABASE_URL=<value of apps/api/.env> bunx prisma migrate deploy` and the same with `apps/api/.env.test`: exit 0 on both, `All migrations have been successfully applied.`
+4. `bun run --cwd apps/api test:migration`: exit 0, 641 pass, 0 fail.
+5. `bun run --cwd apps/api test:serial src/test/warehouse/transfer src/test/lib/item-stock-ledger.test.ts src/test/warehouse/item-stock`: exit 0, 1238 pass, 0 fail, 73 files.
+6. `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate`: exit 0 (`check:conventions` 0 error, 0 warn; `check:arch` 80 pass, 0 fail; `tsc --noEmit` no error).
+7. `bun run check:security -- --base 9688d6b34 --head HEAD` on commit 4f7475e82 (the six fixes, before this file changed): exit 0, `security-quality: PASS (46 changed files, 1 security scope(s))`. It prints the same line on the commit that holds this section.
+
+Re-checked after the fixes: S26 (no control character in any transfer log line), S06 and S22 (body limit before `validate`), D13 (CHECK plus service guard), BR53 (an OUT and a new booking on a key in shortage stay refused; only a release passes). No new finding. Status stays PASS.
