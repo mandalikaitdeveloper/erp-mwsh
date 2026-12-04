@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { Provider } from "jotai";
 import { createStore } from "jotai/vanilla";
+import { notificationAtom } from "@/shared/store";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { PERMISSIONS } from "@/shared/permissions";
 import { ApiClientError } from "@/lib/api";
@@ -75,7 +76,7 @@ function renderForm(allowed: boolean, sourceWarehouse: string | null = "wh-a") {
   const store = createStore();
   store.set(currentUserAtom, { id: "u1", email: "staff@example.test", status: "ACTIVE", role: "staff", permissions: allowed ? [PERMISSIONS.warehouse.transferWrite] : [], profile: { first_name: "Staff", last_name: null, photo: null } });
   const view = render(<Provider store={store}><TransferForm sourceWarehouse={sourceWarehouse ?? undefined} /></Provider>);
-  return { ...view, refresh: () => view.rerender(<Provider store={store}><TransferForm sourceWarehouse={sourceWarehouse ?? undefined} /></Provider>) };
+  return { ...view, store, refresh: () => view.rerender(<Provider store={store}><TransferForm sourceWarehouse={sourceWarehouse ?? undefined} /></Provider>) };
 }
 
 function renderEditForm(transfer: Parameters<typeof TransferForm>[0]["transfer"]) {
@@ -357,14 +358,21 @@ describe("TransferForm", () => {
   it("shows saved item labels and stock in edit mode", async () => {
     renderEditForm({
       slug: "transfer-a", document_number: "TRF-EDIT-001", entity_type: "RM", source_warehouse: { slug: "wh-a" }, destination_warehouse: { slug: "wh-b" },
-      items: [{ item: { id: "00000000-0000-4000-8000-000000000099", sku: "RM-S", name: "Barang Tersimpan" }, stock_condition: "GOOD", requested_qty: 1 }],
+      items: [{ item: { id: "00000000-0000-4000-8000-000000000099", sku: "RM-S", name: "Barang Tersimpan" }, stock_condition: "GOOD", requested_qty: 1, reserved_qty: 3 }],
     } as NonNullable<Parameters<typeof TransferForm>[0]["transfer"]>);
     fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
     await screen.findByRole("button", { name: "Tambah Barang" });
     expect(document.title).toBe("Ubah Transfer Stok: TRF-EDIT-001");
     expect(document.querySelector<HTMLButtonElement>('[id="items.0.item_id"]')?.textContent).toContain("Barang Tersimpan");
     expect(screen.getByRole("spinbutton", { name: "Jumlah" })).toBeDefined();
-    expect(screen.getByText(/Tersedia:/).textContent).toBe("Tersedia: 0");
+    expect(screen.getByText(/Tersedia:/).textContent).toBe("Tersedia: 3");
+  });
+
+  it("adds a saved reservation to the available option", async () => {
+    renderEditForm({ slug: "transfer-a", document_number: "TRF-1", entity_type: "RM", source_warehouse: { slug: "wh-a" }, destination_warehouse: { slug: "wh-b" }, items: [{ item: { id: "00000000-0000-4000-8000-000000000001", name: "Barang A" }, requested_qty: 6, reserved_qty: 3 }] } as NonNullable<Parameters<typeof TransferForm>[0]["transfer"]>);
+    fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+    expect((await screen.findByText(/Tersedia:/)).textContent).toBe("Tersedia: 8");
+    expect(screen.queryByText("Jumlah melebihi stok tersedia.")).toBeNull();
   });
 
   it("filters server results and keeps selected item label during search", async () => {
@@ -394,6 +402,14 @@ describe("TransferForm", () => {
     await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ source_warehouse_slug: "wh-a", destination_warehouse_slug: "wh-b", items: [{ item_id: "00000000-0000-4000-8000-000000000001", stock_condition: "GOOD", qty: 6 }] })));
   });
 
+  it("announces a confirmed save", async () => {
+    mocks.create.mockResolvedValue({ slug: "trf-a", version: 1 });
+    const { store } = renderForm(true);
+    await fillValidTransfer();
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
+    await waitFor(() => expect(store.get(notificationAtom).message).toBe("Perubahan transfer disimpan"));
+  });
+
   it("creates once and retries create-then-submit against saved draft", async () => {
     mocks.create.mockResolvedValue({ slug: "trf-a", version: 3 });
     mocks.submitCreated.mockRejectedValueOnce(new ApiClientError(500, "Gagal sementara")).mockResolvedValueOnce({ slug: "trf-a" });
@@ -408,6 +424,20 @@ describe("TransferForm", () => {
     expect(mocks.create).toHaveBeenCalledTimes(1);
     expect(mocks.submitCreated).toHaveBeenNthCalledWith(1, { slug: "trf-a", expected_version: 3 });
     expect(mocks.submitCreated).toHaveBeenNthCalledWith(2, { slug: "trf-a", expected_version: 3 });
+  });
+
+  it("retries an unchanged edit with the saved version", async () => {
+    mocks.edit.mockResolvedValue({ slug: "transfer-a", version: 4 });
+    mocks.submit.mockRejectedValueOnce(new ApiClientError(500, "Gagal sementara")).mockResolvedValueOnce({});
+    renderEditForm({ slug: "transfer-a", document_number: "TRF-1", version: 3, entity_type: "RM", source_warehouse: { slug: "wh-a" }, destination_warehouse: { slug: "wh-b" }, items: [{ item: { id: "00000000-0000-4000-8000-000000000001", name: "Barang A" }, stock_condition: "GOOD", requested_qty: 1, reserved_qty: 1 }] } as NonNullable<Parameters<typeof TransferForm>[0]["transfer"]>);
+    fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Lanjut" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Simpan dan Ajukan" }));
+    await screen.findByText("Gagal sementara");
+    fireEvent.click(screen.getByRole("button", { name: "Simpan dan Ajukan" }));
+    await waitFor(() => expect(mocks.submit).toHaveBeenCalledTimes(2));
+    expect(mocks.edit).toHaveBeenCalledTimes(1);
+    expect(mocks.submit.mock.calls).toEqual([[{ expected_version: 4 }], [{ expected_version: 4 }]]);
   });
 
   it("maps API validation details onto quantity field", async () => {

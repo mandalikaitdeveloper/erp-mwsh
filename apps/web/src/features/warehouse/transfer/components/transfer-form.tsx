@@ -1,3 +1,5 @@
+import { useSetAtom } from "jotai";
+import { notificationAtom } from "@/shared/store";
 import { useEffect, useRef, useState } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -19,6 +21,7 @@ import { SelectForm } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { Form } from "@/components/ui/form/main";
 import { ApiClientError, ApiOutcomeUnknownError, apiErrorCode } from "@/lib/api";
+import { stockInsufficientAvailable, stockInsufficientMessage } from "@/features/warehouse/item-stock/stock/stock-insufficient";
 import { handleApiFormError } from "@/lib/utils/error";
 import { useFormTransferCreate, useFormTransferEdit, useTransferItemOptions, useTransferWarehouses, useActionTransferSubmit, useActionTransferSubmitCreated } from "../use.transfer";
 import { transferConditionLabels, transferEntityLabels } from "../transfer.labels";
@@ -37,6 +40,7 @@ export function TransferForm(props: Props) {
 
 function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
   const navigate = useNavigate();
+  const setNotification = useSetAtom(notificationAtom);
   usePageTitle(transfer ? `Ubah Transfer Stok: ${transfer.document_number}` : "Transfer Stok Baru");
   const sourceWarehouses = useTransferWarehouses({ purpose: "source" });
   const [createdTransfer, setCreatedTransfer] = useState<{ transfer: ResponseStockTransferDTO; fingerprint: string }>();
@@ -92,6 +96,7 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
     item_id: line.item.id ?? "", sku: line.item.sku ?? "", name: line.item.name,
     good_qty: 0, good_reserved_qty: 0, good_available_qty: 0,
   }]));
+  const availableFor = (itemId: string, available: number) => available + (transferMatchesSelection ? transfer?.items?.find((line) => line.item.id === itemId)?.reserved_qty ?? 0 : 0);
   const rememberVisibleSelections = () => {
     const selectedIds = new Set(rows.map((row) => row.item_id).filter(Boolean));
     const visibleSelections = (itemOptions.data ?? []).filter((option) => selectedIds.has(option.item_id));
@@ -117,7 +122,7 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
           if (typeof detail !== "object" || detail === null || !Array.isArray(detail.path) || detail.path[0] !== "items" || !Number.isInteger(detail.path[1]) || detail.path[2] !== "qty" || typeof detail.available_qty !== "number") continue;
           const index = detail.path[1] as number;
           if (index < 0 || index >= data.items.length) continue;
-          form.setError(`items.${index}.qty`, { type: "server", message: `Melebihi stok tersedia (Tersedia: ${formatQuantity(detail.available_qty)})` });
+          form.setError(`items.${index}.qty`, { type: "server", message: stockInsufficientMessage(stockInsufficientAvailable({ body: { details: [detail] } }, 0)) });
           mapped = true;
         }
         if (mapped) return;
@@ -135,8 +140,9 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
       if (!mapped) form.setError("root.server", { message: error instanceof ApiClientError ? error.message : "Gagal menyimpan. Coba lagi." });
   };
   const finishSave = async (savedTransfer: ResponseStockTransferDTO, data: TransferFormValues, request: "draft" | "submit", fingerprint: string) => {
-    if (!transfer && createdTransfer?.fingerprint !== fingerprint) setCreatedTransfer({ transfer: savedTransfer, fingerprint });
+    if (createdTransfer?.fingerprint !== fingerprint) setCreatedTransfer({ transfer: savedTransfer, fingerprint });
     form.reset(data);
+    setNotification({ title: "Transfer Stok", message: "Perubahan transfer disimpan" });
     if (request === "submit") {
       if (transfer) await submit.mutateAsync({ expected_version: savedTransfer.version });
       else await submitCreated.mutateAsync({ slug: savedTransfer.slug, expected_version: savedTransfer.version });
@@ -149,12 +155,12 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
     const fingerprint = JSON.stringify(body);
     pendingSave.current = { data, request, fingerprint };
     try {
-      if (!transfer && createdTransfer?.fingerprint === fingerprint) {
+      if (createdTransfer?.fingerprint === fingerprint) {
         await finishSave(createdTransfer.transfer, data, request, fingerprint);
         return;
       }
       const result = transfer || createdTransfer
-        ? await edit.submit({ ...body, expected_version: transfer?.version ?? createdTransfer?.transfer.version })
+        ? await edit.submit({ ...body, expected_version: createdTransfer?.transfer.version ?? transfer?.version })
         : await create.submit(body);
       if (result.sent) await finishSave(result.response, data, request, fingerprint);
     } catch (error) { showSaveError(error, data); }
@@ -218,9 +224,9 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
           const rowOptions = rowOption && !currentOptions.some((item) => item.item_id === row.item_id)
             ? [rowOption, ...currentOptions]
             : currentOptions;
-          const availableQty = rowOption?.good_available_qty ?? 0;
+          const availableQty = availableFor(row.item_id, rowOption?.good_available_qty ?? 0);
           return <div key={field.id} className={`grid items-start gap-3 rounded-md border border-border p-3 md:grid-cols-[2fr_1fr_1fr_5.5rem] ${lineFieldClass}`}>
-            <div className="min-w-0 space-y-1"><SelectForm control={form.control} name={`items.${index}.item_id`} disabled={uncertain} label="Barang" error={form.formState.errors.items?.[index]?.item_id} options={rowOptions.map((item) => ({ value: item.item_id, label: item.name, description: `${item.sku ? `SKU/Barcode: ${item.sku}` : "SKU/Barcode belum tersedia"} · Tersedia ${item.good_available_qty}` }))} canSearching placeholder="Pilih barang" onSearchChange={handleItemSearchChange} onValueChange={(slug) => {
+            <div className="min-w-0 space-y-1"><SelectForm control={form.control} name={`items.${index}.item_id`} disabled={uncertain} label="Barang" error={form.formState.errors.items?.[index]?.item_id} options={rowOptions.map((item) => ({ value: item.item_id, label: item.name, description: `${item.sku ? `SKU/Barcode: ${item.sku}` : "SKU/Barcode belum tersedia"} · Tersedia ${formatQuantity(availableFor(item.item_id, item.good_available_qty))}` }))} canSearching placeholder="Pilih barang" onSearchChange={handleItemSearchChange} onValueChange={(slug) => {
               const picked = currentOptions.find((item) => item.item_id === slug);
               if (picked) setSelectedOptions((current) => new Map(current).set(slug, picked));
             }} />
