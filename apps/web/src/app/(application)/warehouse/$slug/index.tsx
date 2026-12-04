@@ -4,6 +4,7 @@ import { z } from "zod";
 import { zQueryNumber } from "@erp/shared/lib/boundary";
 import { QueryItemStockTabSchema, type QueryItemStockTabDTO } from "@erp/shared/warehouse/item-stock/tab/tab.schema";
 import { AlertTriangle } from "lucide-react";
+import { parseListSearch } from "@/lib/list-search";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ApiClientError } from "@/lib/api";
@@ -20,7 +21,7 @@ const OpnamePageSchema = zQueryNumber.pipe(z.number().int().min(1)).catch(1);
 export const Route = createFileRoute("/(application)/warehouse/$slug/")({
     // `tab` and `opname_page` are page state; the Stok section owns the other keys (FD04).
     validateSearch: (search: Record<string, unknown> & SearchSchemaInput) => ({
-        ...QueryItemStockTabSchema.parse(search),
+        ...parseListSearch(QueryItemStockTabSchema, search),
         tab: WarehouseDetailTabSchema.parse(search.tab),
         opname_page: OpnamePageSchema.parse(search.opname_page),
     }),

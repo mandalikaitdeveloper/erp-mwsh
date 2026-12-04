@@ -698,6 +698,7 @@ model ForecastConfigHistory {
   @@index([entity_type, created_at])
   @@index([group_id, created_at])
   @@index([actor_email, created_at])
+  @@index([actor_email(ops: raw("gin_trgm_ops"))], type: Gin, map: "forecast_config_histories_actor_email_trgm_idx")
   @@map("forecast_config_histories")
 }
 
@@ -3179,6 +3180,7 @@ model QCIncoming {
   @@index([sj_date])
   @@index([incoming_number(ops: raw("gin_trgm_ops"))], type: Gin, map: "qc_incomings_incoming_number_trgm_idx")
   @@index([sj_number(ops: raw("gin_trgm_ops"))], type: Gin, map: "qc_incomings_sj_number_trgm_idx")
+  @@index([created_at])
   @@map("qc_incomings")
 }
 
@@ -3780,6 +3782,8 @@ model StockOpname {
 
   @@index([warehouse_id, status])
   @@index([status, updated_at])
+  @@index([updated_at])
+  @@index([document_number(ops: raw("gin_trgm_ops"))], type: Gin, map: "stock_opnames_document_number_trgm_idx")
   @@index([stock_period])
   @@index([pj_account_id])
   @@index([created_by_id])

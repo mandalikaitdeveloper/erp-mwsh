@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { Prisma, type QCAuditEventType, type QCDestinationKind, type QCIncomingStatus } from "@prisma/client";
-import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
+import { PurchaseOrderCategory, type PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
 import { ResponseQCAttachmentSchema, type ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import type { QCLotReferenceDTO } from "@erp/shared/qc/incoming/incoming.schema";
@@ -75,6 +75,10 @@ export const hasPurchaseCategory = (actor: QCActor, supplier: SupplierCategory, 
 
 export const readablePurchaseCategories = (actor: QCActor): PurchaseOrderCategoryDTO[] =>
     (Object.keys(CATEGORY_PERMISSIONS) as PurchaseOrderCategoryDTO[]).filter((category) => holds(actor, CATEGORY_PERMISSIONS[category].read));
+
+/** True when the actor reads every PO category, so a category filter on a list matches every row. */
+export const readsEveryPurchaseCategory = (categories: readonly PurchaseOrderCategoryDTO[]): boolean =>
+    PurchaseOrderCategory.every((category) => categories.includes(category));
 
 export const supplierCategoryWhere = (categories: readonly PurchaseOrderCategoryDTO[]): Prisma.SupplierWhereInput => ({
     OR: categories.map((category): Prisma.SupplierWhereInput =>

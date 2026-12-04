@@ -72,7 +72,7 @@ const sectionSchema = z.enum(FORECAST_SETTINGS_SECTION_VALUES);
 // optionality) so frontend validation can never drift weaker than the shared
 // wire schema — including the history date-range rule delegated below.
 // Pagination defaults are omitted at the shared URL level so each section
-// applies its own section-specific default (anchor: 20 per ui.md, history: 25).
+// applies its own section-specific default.
 const sharedPaginationSearchFields = z.object({
     page: QueryRmAnchorGroupSchema.shape.page.unwrap().removeDefault().optional(),
     take: QueryRmAnchorGroupSchema.shape.take.unwrap().removeDefault().optional(),
@@ -441,7 +441,7 @@ export function useAnchorGroupTableState() {
     const queryParams = useMemo<QueryRmAnchorGroupDTO>(
         () => ({
             page: search.page ?? 1,
-            take: search.take ?? 20,
+            take: search.take ?? 25,
             search: search.search || undefined,
         }),
         [search.page, search.take, search.search],
@@ -478,7 +478,7 @@ export function useBufferTableState() {
     const queryParams = useMemo<QueryRmForecastBufferDTO>(
         () => ({
             page: search.page ?? 1,
-            take: search.take ?? 20,
+            take: search.take ?? 25,
             search: search.search || undefined,
             is_active: search.is_active,
         }),

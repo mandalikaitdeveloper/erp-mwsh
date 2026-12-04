@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { parseListSearch } from "@/lib/list-search";
 import { requirePermission } from "@/features/auth/require-permission";
 import { PERMISSIONS } from "@/shared/permissions";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
@@ -8,7 +9,7 @@ import { ProdevProjectionScreen } from "@/features/prodev/components/screen";
 
 // validateSearch comes first: TypeScript infers `deps.search` from the options in source order.
 export const Route = createFileRoute("/(application)/prodev/")({
-    validateSearch: (search) => QueryProdevProjectionSchema.parse(search),
+    validateSearch: (search) => parseListSearch(QueryProdevProjectionSchema, search),
     loaderDeps: ({ search }) => ({ search }),
     loader: ({ context, deps }) =>
         context.queryClient.query({ ...projectionQueries.list(deps.search), staleTime: "static" }),

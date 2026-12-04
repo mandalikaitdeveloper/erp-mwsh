@@ -6,7 +6,7 @@ import {
   ForecastHistoryActionEnumSchema,
   ForecastHistoryEntityEnumSchema,
 } from "../../enums.js";
-import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow, zListTake } from "../../lib/boundary.js";
 
 const calendarDateSchema = z
   .string()
@@ -104,7 +104,7 @@ export const QueryForecastHistorySchema = withListWindow(
       start_date: calendarDateSchema.optional(),
       end_date: calendarDateSchema.optional(),
       page: zQueryNumber.pipe(z.number().int().min(1)).default(1),
-      take: zQueryNumber.pipe(z.number().int().min(1).max(100)).default(25),
+      take: zListTake,
     })
     .strict()
     .superRefine((value, ctx) => {

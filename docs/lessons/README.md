@@ -449,6 +449,10 @@ Historical menu search review replies and ledger rows retain their original iden
 | L419 | 2026-12-02 | tooling | Before the full API suite, check that a Redis answers on 6379; the AC5 isolation test connects there. | redis, 6379, isolation, AC5, full-suite, docker, test-parallel, parallel-redis-isolation | retired |
 | L420 | 2026-12-04 | process | Before a plan changes a computed value, grep tests by each caller of the changed helper, not only field names. | plan, ownership, test, grep, caller, projection | active |
 | L421 | 2026-12-04 | process | After a merge that changes AGENTS.md on both sides, run bun run check:workflow before the push. | back-merge, staging, AGENTS.md, check:workflow, budget, L266 | active |
+| L422 | 2026-12-04 | review | Pin a characterization test to literal output captured from the old code, never to a second output of one mapper. | characterization, mapper, select, include, refactor, toEqual, detail, list | active |
+| L423 | 2026-12-04 | tooling | Create a scratch worker worktree on a named track branch; a detached HEAD fails the start-feature gate. | worktree, detached, HEAD, codex, terra, worker, start-feature, branch | active |
+| L424 | 2026-12-04 | tooling | Pass the git author and committer env to every git call in a script test; hosted runners have no user.email. | git, identity, user.email, spawnSync, merge, runner, check-positions, test:scripts | active |
+| L425 | 2026-12-04 | tooling | Run turbo gate with --concurrency=1 and a 6 GB heap on the hosted CI runner. | sop-gate, turbo, concurrency, heap, OOM, 137, NODE_OPTIONS, max-old-space-size | active |
 
 On staging, the PO number format lessons L375–L381 from main are L413–L419.
 On staging, the forecast safety lesson L382 from main is L420.

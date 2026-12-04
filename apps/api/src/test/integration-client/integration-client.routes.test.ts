@@ -36,6 +36,17 @@ describe("integration-client routes", () => {
         expect((await app.request(BASE)).status).toBe(401);
     });
 
+    test("list take: 500 is accepted, 501 is 422 VALIDATION_ERROR, and no take answers 25 (ADR 0026)", async () => {
+        const take = (search: string) => app.request(`${BASE}${search}`, { headers: auth(readToken) });
+        const max = await take("?take=500");
+        expect(max.status).toBe(200);
+        expect(((await max.json()) as { data: { take: number } }).data.take).toBe(500);
+        const over = await take("?take=501");
+        expect(over.status).toBe(422);
+        expect(((await over.json()) as { code: string }).code).toBe("VALIDATION_ERROR");
+        expect(((await (await take("")).json()) as { data: { take: number } }).data.take).toBe(25);
+    });
+
     test("full admin round trip; plaintext key only in the create response", async () => {
         const created = await post("", superToken, { code: "it_pos", name: "POS", domain: "pos.example.test", scopes: ["integration:catalog:read"] });
         expect(created.status).toBe(201);

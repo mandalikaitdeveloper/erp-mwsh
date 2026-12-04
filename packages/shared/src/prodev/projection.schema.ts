@@ -4,14 +4,14 @@ import { zDate, withListWindow } from "../lib/boundary.js";
 import { GenderEnumSchema, ProdevProjectionStatusEnumSchema } from "../enums.js";
 import {
   MAX_PRODEV_BOM_ITEMS, MAX_PRODEV_MEMBERS, prodevBomItemRequest, prodevBomItemResponse, prodevFgCode, prodevFgRef, prodevFgSlug,
-  prodevGroupAbbreviation, prodevPageFields, prodevRole, prodevSalesMonth, prodevSearch, prodevVersion,
+  prodevGroupAbbreviation, prodevListPageFields, prodevRole, prodevSalesMonth, prodevSearch, prodevVersion,
 } from "./prodev.fields.js";
 
 export const ParamProdevProjectionSchema = z.object({ id: z.guid("Proyeksi tidak valid") });
 export type ParamProdevProjectionDTO = z.infer<typeof ParamProdevProjectionSchema>;
 
 export const QueryProdevProjectionSchema = withListWindow(z.object({
-  ...prodevPageFields,
+  ...prodevListPageFields,
   search: prodevSearch.optional(),
   status: ProdevProjectionStatusEnumSchema.optional(),
   sortBy: z.enum(["created_at", "launch"]).default("created_at"),

@@ -50,7 +50,7 @@ export function BufferSection() {
     // Delete can leave the current page past the last page: step back.
     useEffect(() => {
         if (isLoading || !response) return;
-        const totalPages = Math.max(1, Math.ceil(response.total / (queryParams.take ?? 20)));
+        const totalPages = Math.max(1, Math.ceil(response.total / (queryParams.take ?? 25)));
         if ((queryParams.page ?? 1) > totalPages) setPage(totalPages);
     }, [isLoading, response, queryParams.page, queryParams.take, setPage]);
 
@@ -233,8 +233,7 @@ export function BufferSection() {
                     columns={columns}
                     data={buffers}
                     page={queryParams.page ?? 1}
-                    pageSize={queryParams.take ?? 20}
-                    pageLength={[10, 20, 50, 100]}
+                    pageSize={queryParams.take ?? 25}
                     total={total}
                     onPageChange={setPage}
                     onPageSizeChange={setPageSize}

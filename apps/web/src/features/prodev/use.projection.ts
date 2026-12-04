@@ -47,7 +47,7 @@ export function useProdevProjection(params?: QueryProdevProjectionDTO, id?: stri
     const listActive = params !== undefined && !id;
     const detailActive = !!id && params === undefined;
     const list = useQuery({
-        queryKey: projectionQueries.list(params ?? { page: 1, take: 20, sortBy: "created_at", sortOrder: "desc" }).queryKey,
+        queryKey: projectionQueries.list(params ?? { page: 1, take: 25, sortBy: "created_at", sortOrder: "desc" }).queryKey,
         queryFn: listActive ? projectionQueries.list(params).queryFn : skipToken,
         staleTime: 30_000,
     });
@@ -188,7 +188,7 @@ export function useProdevRecommendationState() {
     );
     const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(search.search ?? "", commitSearch);
 
-    const { page = 1, take = 20, search: committedSearch, month, year } = search;
+    const { page = 1, take = 25, search: committedSearch, month, year } = search;
     const queryParams = useMemo<QueryProdevRecommendationDTO>(
         () => ({ page, take, search: committedSearch }),
         [page, take, committedSearch],

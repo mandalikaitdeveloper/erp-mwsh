@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { createFileRoute, Link, type SearchSchemaInput } from "@tanstack/react-router";
 import { AlertTriangle } from "lucide-react";
+import { parseListSearch } from "@/lib/list-search";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ApiClientError } from "@/lib/api";
@@ -14,7 +15,7 @@ import { shouldFetchOutletStock } from "@/features/outlet/stock/stock-access";
 import { OutletDetail } from "@/features/outlet/components/detail";
 
 export const Route = createFileRoute("/(application)/outlet/$slug/")({
-    validateSearch: (search: Record<string, unknown> & SearchSchemaInput) => QueryOutletStockDetailSchema.parse(search),
+    validateSearch: (search: Record<string, unknown> & SearchSchemaInput) => parseListSearch(QueryOutletStockDetailSchema, search),
     beforeLoad: ({ context }) =>
         requirePermission(context.store, [PERMISSIONS.outlet.read, PERMISSIONS.outlet.stockRead]),
     loaderDeps: ({ search }) => ({ search }),

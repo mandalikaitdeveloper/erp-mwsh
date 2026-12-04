@@ -3,7 +3,10 @@ import prisma from "../../../config/prisma.js";
 import * as handoverService from "../../../modules/application/qc/handover/handover.service.js";
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import { QueryQCHandoverSchema } from "@erp/shared/qc/handover/handover.schema";
+import { TEST_STAFF_ID } from "../../setup.js";
 import { balanceOf, cleanupQcIncoming, jakartaDate, jakartaPeriod, LOCAL_PURCHASE_KEYS, seedQcContext, seedQcWarehouse, staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
+import { seedLotInCategory } from "../qc-category.fixture.js";
 import { lotState, receiveAndCount, seedCountedLot, type CountedLot } from "../qc-flow.fixture.js";
 
 beforeEach(cleanupQcIncoming);
@@ -170,5 +173,144 @@ describe("Handover draft and GOOD allocation (QC-14, QC-17, QC-24)", () => {
         await expect(handoverService.create(input, localOnly)).rejects.toMatchObject({ statusCode: 403 });
         expect(await handoverService.revise(first.handover.slug, reviseInput, localOnly)).toEqual({ handover: revised.handover, replayed: true });
         expect(await handoverService.create(input, both)).toEqual({ handover: first.handover, replayed: true });
+    });
+});
+
+describe("Handover list rows (ADR 0026 §3: output pinned literally)", () => {
+    test("item_count, total_qty, and every row field match the pinned output across DRAFT, PENDING, CANCELLED, and RECEIVED", async () => {
+        const keys = [
+            PERMISSIONS.qc.handoverRead, PERMISSIONS.qc.handoverWrite, PERMISSIONS.qc.handoverSubmit, PERMISSIONS.qc.handoverApproveQc,
+            PERMISSIONS.qc.handoverApproveRm, PERMISSIONS.qc.handoverReceive, ...LOCAL_PURCHASE_KEYS,
+        ];
+        const maker = staffActor(keys, "44444444-0000-0000-0000-000000000001", "list-maker@test.local");
+        const qcHead = staffActor(keys, "44444444-0000-0000-0000-000000000002", "list-qc@test.local");
+        const rmHead = staffActor(keys, "44444444-0000-0000-0000-000000000003", "list-rm@test.local");
+        const rmClerk = staffActor(keys, "44444444-0000-0000-0000-000000000004", "list-clerk@test.local");
+        const make = async (lot: CountedLot, qty: number, notes?: string) => (await handoverService.create({ ...draftInput(lot, qty), ...(notes && { notes }) }, maker)).handover;
+
+        // Draft with two lots: item_count 2, total_qty 50.
+        const ctx = await seedQcContext({ ordered: [50] });
+        const first = { ctx, ...(await receiveAndCount(ctx, 30, { good: 30 })) };
+        const second = await receiveAndCount(ctx, 20, { good: 20 });
+        const draft = (await handoverService.create(draftInput(first, 0, {
+            items: [{ lot_slug: first.lotSlug, expected_lot_version: 3, qty: 30 }, { lot_slug: second.lotSlug, expected_lot_version: 3, qty: 20 }],
+        }), maker)).handover;
+        // Cancelled.
+        const cancelled = (await handoverService.cancel((await make(await seedCountedLot({ qty: 10, good: 10 }), 7)).slug, {
+            expected_version: 1, idempotency_key: crypto.randomUUID(), reason: "Salah",
+        }, maker)).handover;
+        // Pending QC approval, with notes.
+        const pendingDraft = await make(await seedCountedLot({ qty: 12, good: 12 }), 12, "Catatan");
+        const pending = (await handoverService.submit(pendingDraft.slug, { expected_version: 1, idempotency_key: crypto.randomUUID() }, maker)).handover;
+        // Received: surrendered_by and received_by are set.
+        const draftR = await make(await seedCountedLot({ qty: 15, good: 15 }), 9);
+        const submittedR = (await handoverService.submit(draftR.slug, { expected_version: 1, idempotency_key: crypto.randomUUID() }, maker)).handover;
+        const qcR = (await handoverService.approveQc(draftR.slug, { expected_version: submittedR.version, expected_revision: 1, idempotency_key: crypto.randomUUID() }, qcHead)).handover;
+        const rmR = (await handoverService.approveRm(draftR.slug, { expected_version: qcR.version, expected_revision: 1, idempotency_key: crypto.randomUUID() }, rmHead)).handover;
+        const received = (await handoverService.receive(draftR.slug, {
+            expected_version: rmR.version, expected_revision: rmR.revision, idempotency_key: crypto.randomUUID(), surrendered_by_user_slug: TEST_STAFF_ID,
+        }, rmClerk)).handover;
+
+        expect([draft.status, cancelled.status, pending.status, received.status]).toEqual(["DRAFT", "CANCELLED", "PENDING_QC_APPROVAL", "RECEIVED"]);
+        // Literal output captured from the code before the shared list/detail mapper (T4). Generated ids, names, and timestamps use matchers.
+        const text = expect.any(String);
+        // The expected values use matchers and plain strings, so they are not assignable to the DTO types: pass them through `pinned`.
+        const pinned = (value: unknown) => value as never;
+        const stamp = expect.any(Date);
+        const number = expect.stringMatching(/^QCH-\d{6}-\d{5}$/);
+        const handoverFields = (slug: string, overrides: Record<string, unknown>) => ({
+            cancel_reason: null, cancelled_at: null, cancelled_by: null, created_at: stamp, created_by: "list-maker@test.local", destination_kind: "RM",
+            destination_warehouse: { name: text, slug: text }, handover_number: number, notes: null, occurred_on: jakartaDate(), pending_stage: null,
+            receive_posting_group_id: null, received_at: null, received_by: null, reverse_posting_group_id: null, reverse_reason: null, reversed_at: null,
+            reversed_by: null, revision: 1, slug, source_warehouse: { name: text, slug: text }, surrendered_by: null, updated_at: stamp, ...overrides,
+        });
+        const expectedRows = [
+            handoverFields(draft.slug, { status: "DRAFT", version: 1, summary: { item_count: 2, total_qty: 50 } }),
+            handoverFields(cancelled.slug, { status: "CANCELLED", version: 2, summary: { item_count: 1, total_qty: 7 }, cancel_reason: "Salah", cancelled_at: stamp, cancelled_by: "list-maker@test.local" }),
+            handoverFields(pending.slug, { status: "PENDING_QC_APPROVAL", version: 2, summary: { item_count: 1, total_qty: 12 }, notes: "Catatan", pending_stage: "QC" }),
+            handoverFields(received.slug, {
+                status: "RECEIVED", version: 5, summary: { item_count: 1, total_qty: 9 }, receive_posting_group_id: text, received_at: stamp,
+                received_by: { email: "list-clerk@test.local", id: "44444444-0000-0000-0000-000000000004", name: "list-clerk@test.local" },
+                surrendered_by: { id: TEST_STAFF_ID, name: "staff@test.local" },
+            }),
+        ];
+
+        const list = await handoverService.list(QueryQCHandoverSchema.parse({ take: 500 }), SYSTEM_ACTOR);
+        expect(list.total).toBe(4);
+        expect(list.take).toBe(500);
+        // Newest first; a list row has no items, approvals, timeline, or attachments.
+        expect(list.items).toEqual(pinned([...expectedRows].reverse()));
+
+        const lotView = (version: number) => ({
+            destination_kind: "RM", destination_warehouse: { name: text, slug: text }, fg: null, incoming_number: expect.stringMatching(/^QCI-\d{6}-\d{5}$/),
+            incoming_slug: text, lot_code: expect.stringMatching(/^LOT-\d{6}-\d{5}$/), po_number: text, po_slug: text, qc_warehouse: { name: text, slug: text },
+            rm: { code: text, name: text, slug: text, uom: "KG" }, sj_number: text, slug: text, supplier_batch: null, version,
+        });
+        const timelineEntry = (actor_email: string, event_type: string) => ({ actor_email, created_at: stamp, event_type, lot_slug: null, slug: text });
+        const approval = (stage: "QC" | "RM", email: string, id: string) => ({
+            actor: { email, id, name: email }, created_at: stamp, decision: "APPROVED", effective: true, reason: null, revision: 1, slug: text, stage,
+        });
+
+        // Detail of the RECEIVED handover: one item, two effective approvals, five timeline entries.
+        expect(await handoverService.detail(received.slug, SYSTEM_ACTOR)).toEqual(pinned({
+            ...expectedRows[3],
+            items: [{ fg: null, lot: lotView(5), qty: 9, slug: text }],
+            approvals: [approval("QC", "list-qc@test.local", "44444444-0000-0000-0000-000000000002"), approval("RM", "list-rm@test.local", "44444444-0000-0000-0000-000000000003")],
+            timeline: [
+                timelineEntry("list-maker@test.local", "HANDOVER_CREATED"), timelineEntry("list-maker@test.local", "HANDOVER_SUBMITTED"),
+                timelineEntry("list-qc@test.local", "HANDOVER_QC_APPROVED"), timelineEntry("list-rm@test.local", "HANDOVER_RM_APPROVED"), timelineEntry("list-clerk@test.local", "HANDOVER_RECEIVED"),
+            ],
+            attachments: [],
+        }));
+        // Detail of the DRAFT handover: two items, no approvals. Both items share one created_at, so their order is the random id order: sort by qty.
+        const draftDetail = await handoverService.detail(draft.slug, SYSTEM_ACTOR);
+        expect({ ...draftDetail, items: [...draftDetail.items!].sort((left, right) => right.qty - left.qty) }).toEqual(pinned({
+            ...expectedRows[0],
+            items: [{ fg: null, lot: lotView(4), qty: 30, slug: text }, { fg: null, lot: lotView(4), qty: 20, slug: text }],
+            approvals: [],
+            timeline: [timelineEntry("list-maker@test.local", "HANDOVER_CREATED")],
+            attachments: [],
+        }));
+    });
+});
+
+describe("Handover list category scope (ADR 0026 §3, Q1)", () => {
+    const query = { page: 1, take: 25, sortBy: "created_at" as const, sortOrder: "desc" as const };
+    const ALL_READ_KEYS = [PERMISSIONS.qc.handoverRead, "purchase:po:local:read", "purchase:po:import:read", "purchase:po:fragrance:read"];
+    const draft = async (lot: CountedLot) => (await handoverService.create(draftInput(lot, 1), SYSTEM_ACTOR)).handover.slug;
+
+    test("an actor with all three read keys and a system actor list the same handovers and total", async () => {
+        const slugs = [await draft(await seedCountedLot({ qty: 10, good: 10 })), await draft(await seedCountedLot({ qty: 10, good: 10, category: "IMPORT" })), await draft(await seedCountedLot({ qty: 10, good: 10, category: "FRAGRANCE" }))];
+        const all = await handoverService.list(query, staffActor(ALL_READ_KEYS));
+        const system = await handoverService.list(query, SYSTEM_ACTOR);
+        expect(all.total).toBe(3);
+        expect([...all.items.map((item) => item.slug)].sort()).toEqual([...slugs].sort());
+        expect(all.items).toEqual(system.items);
+        expect(system.total).toBe(3);
+    });
+
+    test("a LOCAL-only actor does not see a handover of an IMPORT or FRAGRANCE PO", async () => {
+        const local = await draft(await seedCountedLot({ qty: 10, good: 10 }));
+        await draft(await seedCountedLot({ qty: 10, good: 10, category: "IMPORT" }));
+        await draft(await seedCountedLot({ qty: 10, good: 10, category: "FRAGRANCE" }));
+        const result = await handoverService.list(query, staffActor([PERMISSIONS.qc.handoverRead, ...LOCAL_PURCHASE_KEYS]));
+        expect(result.items.map((item) => item.slug)).toEqual([local]);
+        expect(result.total).toBe(1);
+    });
+
+    test("a handover with lots of LOCAL and FRAGRANCE stays hidden from a LOCAL + IMPORT actor, and the total matches", async () => {
+        const ctx = await seedQcContext({ ordered: [30] });
+        const first = { ctx, ...(await receiveAndCount(ctx, 30, { good: 30 })) };
+        const second = await seedLotInCategory(ctx, "FRAGRANCE", 20, 20);
+        const mixed = (await handoverService.create(draftInput(first, 0, {
+            items: [{ lot_slug: first.lotSlug, expected_lot_version: 3, qty: 1 }, { lot_slug: second.lotSlug, expected_lot_version: 3, qty: 1 }],
+        }), SYSTEM_ACTOR)).handover.slug;
+        const pureLocal = await draft(await seedCountedLot({ qty: 10, good: 10 }));
+        const hidden = await handoverService.list(query, staffActor([PERMISSIONS.qc.handoverRead, "purchase:po:local:read", "purchase:po:import:read"]));
+        expect(hidden.items.map((item) => item.slug)).toEqual([pureLocal]);
+        expect(hidden.total).toBe(1);
+        const visible = await handoverService.list(query, staffActor(ALL_READ_KEYS));
+        expect(visible.items.map((item) => item.slug).sort()).toEqual([mixed, pureLocal].sort());
+        expect(visible.total).toBe(2);
     });
 });

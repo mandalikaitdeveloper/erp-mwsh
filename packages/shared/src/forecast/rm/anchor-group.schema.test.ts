@@ -152,9 +152,9 @@ describe("anchor group request contract", () => {
 });
 
 describe("anchor group query and param contract", () => {
-  test("list query converts page and take from the URL and caps take at 100", () => {
+  test("list query converts page and take from the URL and caps take at 500", () => {
     expect(QueryRmAnchorGroupSchema.parse({ page: "2", take: "100", search: " abs " })).toEqual({ page: 2, take: 100, search: "abs" });
-    expect(QueryRmAnchorGroupSchema.safeParse({ take: "101" }).success).toBe(false);
+    expect(QueryRmAnchorGroupSchema.safeParse({ take: "501" }).success).toBe(false);
     expect(QueryRmAnchorGroupSchema.safeParse({ page: "0" }).success).toBe(false);
     expect(QueryRmAnchorGroupSchema.safeParse({ page: "x" }).success).toBe(false);
   });

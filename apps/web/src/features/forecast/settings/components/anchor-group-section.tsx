@@ -42,7 +42,7 @@ export function AnchorGroupSection() {
     useEffect(() => {
         if (!isLoading && response) {
             const currentTotal = response.total;
-            const currentTake = queryParams.take ?? 20;
+            const currentTake = queryParams.take ?? 25;
             const totalPages = Math.max(1, Math.ceil(currentTotal / currentTake));
             const currentPage = queryParams.page ?? 1;
             if (currentPage > totalPages) {
@@ -283,8 +283,7 @@ export function AnchorGroupSection() {
                     columns={columns}
                     data={groups}
                     page={queryParams.page ?? 1}
-                    pageSize={queryParams.take ?? 20}
-                    pageLength={[10, 20, 50, 100]}
+                    pageSize={queryParams.take ?? 25}
                     total={total}
                     onPageChange={setPage}
                     onPageSizeChange={setPageSize}
