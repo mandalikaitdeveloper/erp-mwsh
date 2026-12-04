@@ -2,7 +2,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:tes
 import app from "../../app.js";
 import prisma from "../../config/prisma.js";
 import { transfers } from "../fixtures/transfer-api.js";
+import { archiveTrashedItems } from "../../modules/application/item/retention/item-retention.service.js";
 import { actorOf, cleanupTransferFixtures, seedItemStock, seedTransferFixture, type TransferFixture } from "../fixtures/transfer.js";
+import { TEST_SUPERADMIN_ID } from "../setup.js";
+import { cleanupOpnames, createItemOpnameRow } from "../warehouse/stock-opname/fixtures.js";
 import {
     cleanupItemStock,
     newItem,
@@ -28,6 +31,9 @@ beforeAll(async () => {
 });
 
 async function cleanup(): Promise<void> {
+    // S7c2: an opname line is a Restrict key of the item and its header of the Warehouse, so they go first.
+    await cleanupOpnames(P);
+    await prisma.$executeRaw`DELETE FROM items_archive WHERE sku LIKE ${`${P}%`}`;
     await prisma.itemIssuance.deleteMany({ where: { item: { sku: { startsWith: P } } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: ISSUANCE_CHANNEL } });
     await cleanupItemStock(P);
@@ -198,5 +204,81 @@ describe("item stock delete guard: transfers (S7c1, BR19, BR31)", () => {
         expect(response.status).toBe(200);
         expect(((await response.json()) as { data: { count: number; skipped: number } }).data).toMatchObject({ skipped: 1 });
         expect(await prisma.item.count({ where: { id: item } })).toBe(1);
+    });
+});
+
+describe("item stock delete guard: opnames (S7c2, flow.md → Guards 1 to 3)", () => {
+    let rmToken = "";
+    let warehouseId = "";
+    const soft = (id: string) => app.request(`/api/app/item/rm/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${rmToken}` } });
+    const deletedAt = async (id: string) => (await prisma.item.findUniqueOrThrow({ where: { id }, select: { deleted_at: true } })).deleted_at;
+    const lineOf = (itemId: string, status: "COUNTING" | "COUNTED" | "WAITING_APPROVAL" | "POSTED" | "CANCELLED") =>
+        createItemOpnameRow({ warehouseId, pjId: TEST_SUPERADMIN_ID, status, lines: [{ itemId, itemType: "RM", systemQty: 0 }] });
+
+    beforeEach(async () => {
+        rmToken = await tokenWith(["item:rm:read", "item:rm:delete"]);
+        warehouseId = (await prisma.warehouse.findUniqueOrThrow({ where: { slug: WAREHOUSE }, select: { id: true } })).id;
+    });
+
+    test.each(["COUNTING", "COUNTED", "WAITING_APPROVAL"] as const)("soft Trash of an item on a line of a %s ITEM opname answers 409 ITEM_HAS_ACTIVE_OPNAME and keeps the item live", async (status) => {
+        const item = await newItem("RM", "idg-o-01", "IDG O 01");
+        await lineOf(item, status);
+
+        const response = await soft(item);
+
+        expect(response.status).toBe(409);
+        expect(await response.json()).toMatchObject({ code: "ITEM_HAS_ACTIVE_OPNAME", message: "Item masih dipakai stock opname yang belum selesai" });
+        expect(await deletedAt(item)).toBeNull();
+    });
+
+    test.each(["POSTED", "CANCELLED"] as const)("soft Trash is allowed when the only opname line belongs to a %s opname", async (status) => {
+        const item = await newItem("RM", "idg-o-02", "IDG O 02");
+        await lineOf(item, status);
+
+        expect((await soft(item)).status).toBe(200);
+        expect(await deletedAt(item)).not.toBeNull();
+    });
+
+    test("a permanent delete of an item with a line in a POSTED opname answers 409 ITEM_HAS_STOCK and keeps the item and its line", async () => {
+        const item = await newItem("RM", "idg-o-03", "IDG O 03");
+        await lineOf(item, "POSTED");
+        await trashItem(item);
+
+        const response = await permanent(item);
+
+        expect(response.status).toBe(409);
+        expect(await response.json()).toMatchObject({ code: "ITEM_HAS_STOCK" });
+        expect(await prisma.item.count({ where: { id: item } })).toBe(1);
+        expect(await prisma.stockOpnameItem.count({ where: { item_id: item } })).toBe(1);
+    });
+
+    test("Clean Trash skips an item with an opname line, counts it, and deletes the item without one", async () => {
+        const withLine = await newItem("RM", "idg-o-04", "IDG O 04");
+        const free = await newItem("RM", "idg-o-05", "IDG O 05");
+        await lineOf(withLine, "CANCELLED");
+        await trashItem(withLine);
+        await trashItem(free);
+
+        const response = await cleanTrash();
+
+        expect(response.status).toBe(200);
+        expect(((await response.json()) as { data: unknown }).data).toEqual({ count: 1, skipped: 1 });
+        expect(await prisma.item.count({ where: { id: withLine } })).toBe(1);
+        expect(await prisma.item.count({ where: { id: free } })).toBe(0);
+        expect(await prisma.stockOpnameItem.count({ where: { item_id: withLine } })).toBe(1);
+    });
+
+    test("the retention job skips an item with an opname line and archives the item without one", async () => {
+        const withLine = await newItem("RM", "idg-o-06", "IDG O 06");
+        const free = await newItem("RM", "idg-o-07", "IDG O 07");
+        await lineOf(withLine, "POSTED");
+        await trashItem(withLine);
+        await trashItem(free);
+
+        await archiveTrashedItems(new Date(Date.now() + 100 * 86_400_000));
+
+        expect(await prisma.item.count({ where: { id: withLine } })).toBe(1);
+        expect(await prisma.item.count({ where: { id: free } })).toBe(0);
+        expect(await prisma.stockOpnameItem.count({ where: { item_id: withLine } })).toBe(1);
     });
 });

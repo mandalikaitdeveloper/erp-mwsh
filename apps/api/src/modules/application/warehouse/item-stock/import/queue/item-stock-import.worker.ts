@@ -4,7 +4,7 @@ import { bullConnection, QUEUES } from "../../../../../../config/queue.js";
 import { AppError } from "../../../../../../lib/errors.js";
 import { logger } from "../../../../../../lib/logger.js";
 import { ImportCacheService } from "../../../../../../lib/utils/import.cache.js";
-import { ITEM_STOCK_IMPORT_FAILED_TEXT } from "../import-messages.shared.js";
+import { ITEM_STOCK_IMPORT_FAILED_TEXT, ITEM_STOCK_IMPORT_FROZEN_FAILED_TEXT } from "../import-messages.shared.js";
 import {
     buildItemStockImportRequestHash,
     chunkItemStockImportRows,
@@ -46,8 +46,10 @@ type StatusRow = ItemStockImportStatusCacheDTO["rows"][number];
 const PAYLOAD_INVALID = "ITEM_STOCK_IMPORT_PAYLOAD_INVALID";
 const PREVIEW_MISSING = "ITEM_STOCK_IMPORT_PREVIEW_MISSING";
 const PREVIEW_CHANGED = "ITEM_STOCK_IMPORT_PREVIEW_CHANGED";
+const WAREHOUSE_FROZEN = "STOCK_WAREHOUSE_FROZEN";
 // Defects, not transient states: another request hash under one key, and a quantity the ledger refuses (flow.md → Failure).
-const UNRECOVERABLE_CODES: ReadonlySet<string> = new Set(["IDEMPOTENCY_CONFLICT", "STOCK_QTY_INVALID", "STOCK_QTY_OUT_OF_RANGE"]);
+// S7c2 (flow.md → Import worker 4): a freeze that began after the execute ends the job at once. A retry would meet it again.
+const UNRECOVERABLE_CODES: ReadonlySet<string> = new Set(["IDEMPOTENCY_CONFLICT", "STOCK_QTY_INVALID", "STOCK_QTY_OUT_OF_RANGE", WAREHOUSE_FROZEN]);
 
 /**
  * Maps the error of an attempt. A defect becomes `UnrecoverableError` with its code. A database timeout,
@@ -177,7 +179,9 @@ const isFinalFailure = (job: FailedJob, error: Error): boolean =>
     error instanceof UnrecoverableError || error.name === "UnrecoverableError" || job.attemptsMade >= (job.opts.attempts ?? 1);
 
 const failedReasonOf = (error: Error): string =>
-    error.message === PREVIEW_MISSING ? ITEM_STOCK_IMPORT_FAILED_TEXT.PREVIEW_EXPIRED : ITEM_STOCK_IMPORT_FAILED_TEXT.GENERIC;
+    error.message === PREVIEW_MISSING ? ITEM_STOCK_IMPORT_FAILED_TEXT.PREVIEW_EXPIRED
+    : error.message === WAREHOUSE_FROZEN ? ITEM_STOCK_IMPORT_FROZEN_FAILED_TEXT
+    : ITEM_STOCK_IMPORT_FAILED_TEXT.GENERIC;
 
 /**
  * The `failed` handler (flow.md → Failure). After the final attempt it writes `FAILED` with the fixed `failed_reason`
