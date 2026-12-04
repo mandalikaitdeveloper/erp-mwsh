@@ -55,17 +55,22 @@ its hand-off.
 | merge | T1 | claude:opus-5.5 | e3df68786 → 79792d83d | `git merge origin/main`; 21 conflicts resolved per Design 0–5; ports: gate-protocol PR base, worktree-env L344, plan-checks L148, actions-and-messages L375, worker-spec L323/L341, probes doc rows; main L390 → L433 | 0 | `ids.py origin/staging` lost=0; `ids.py origin/main` lost=0; lesson-id meaning check: no main-side mismatch |
 | check | T2 | claude:opus-5.5 | 79792d83d | `lessons.ts merge-check`; `lessons.ts check`; `check:workflow`; `gh.test.ts`; `check-protected-branch --base staging` | 0 | merge-check: L115/L135 known false positive (reworded rows in plan-checks.md); check ok (44 active, fold warning pre-existing); workflow 0 error; gh 16 pass; protected exit 0 |
 | self-review ARC | T1–T2 | claude:opus-5.5 | 79792d83d | grep of removed staging lines (staging, base-branch, urgent, §2.0.1/2) and added main lines (origin/main, trunk) | 0 | every removed staging rule has an owner; no added main-only branch text |
-| review r1 | T3 | codex:gpt-6.2-sol high | 30dcc634b → 419e664da | 5 slices a–e, read-only | 0 | REVISE; 12 merge-caused findings fixed, 43 out of scope (`docs/reviews/2026-12-04-backmerge-main-730-design-<a–e>-r1.md`) |
-| review r2 | T3 | codex:gpt-6.2-sol high | 419e664da → 295352082 | slices x, y on the delta | 0 | REVISE; 7 fixed, 1 out of scope (`…-design-x-r2.md`, `…-design-y-r2.md`) |
-| review r3 | T3 | codex:gpt-6.2-sol high | 295352082 → b1ce389eb | slice z on the delta | 0 | REVISE; 1 fixed (revert), 2 out of scope (`…-design-z-r3.md`) |
-| review r4 | T3 | codex:gpt-6.2-sol high | b1ce389eb | slice z on the delta | 0 | APPROVED (`…-design-z-r4.md`) |
+| review-DESIGN | r1 | codex:gpt-6.2-sol high | 30dcc634b → 419e664da | 5 slices a–e, read-only | REVISE 30dcc634b: 0 high, 27 medium raised; 0 open after the dispositions | `docs/reviews/2026-12-04-backmerge-main-730-design-a-r1.md` … `docs/reviews/2026-12-04-backmerge-main-730-design-e-r1.md`: 12 fixed, 43 out of scope |
+| review-DESIGN | r2 | codex:gpt-6.2-sol high | 419e664da → 295352082 | slices x, y on the delta | REVISE 419e664da: 0 high, 5 medium raised; 0 open after the dispositions | `docs/reviews/2026-12-04-backmerge-main-730-design-x-r2.md`, `docs/reviews/2026-12-04-backmerge-main-730-design-y-r2.md`: 7 fixed, 1 out of scope |
+| review-DESIGN | r3 | codex:gpt-6.2-sol high | 295352082 → b1ce389eb | slice z on the delta | REVISE 295352082: 0 high, 2 medium raised; 0 open after the dispositions | `docs/reviews/2026-12-04-backmerge-main-730-design-z-r3.md`: 1 fixed, 2 out of scope |
+| review-DESIGN | r4 | codex:gpt-6.2-sol high | b1ce389eb | slice z on the delta | APPROVED b1ce389eb, 0 open | `docs/reviews/2026-12-04-backmerge-main-730-design-z-r4.md` |
 | verify | T2 | claude:opus-5.5 | b1ce389eb | `lessons.ts check`; `check:workflow`; `gh.test.ts`; `check-protected-branch --base staging`; `ids.py origin/staging`, `ids.py origin/main` | 0 | lessons ok (44 active; fold warning pre-existing); workflow 0 error (AGENTS.md 32764 bytes); gh 16 pass; protected 0; lost=0 for both refs |
-| self-review QA | T3 | claude:opus-5.5 | b1ce389eb | review records r1–r4; dispositions checked against origin/staging and origin/main | 0 | APPROVED r4; 46 findings out of scope (text unchanged from a parent), listed in the r1–r3 records |
+| self-review QA | T3 | claude:opus-5.5 | b1ce389eb | review records r1–r4; dispositions checked against origin/staging and origin/main | 0 | APPROVED r4. 46 findings out of scope, with the reason per finding in the r1–r3 records: text unchanged from a parent, the L392 batch conflict that exists on staging, and the AGENTS.md budget |
 
 ## Record
 
-Fast: the verify output is the `verify` ledger row.
+Verify at b1ce389eb: `lessons.ts check` ok (44 active; the fold warning exists on staging); `check:workflow` 0 error
+(AGENTS.md 32764 bytes); `gh.test.ts` 16 pass; `check-protected-branch --base staging` exit 0; `ids.py` lost=0 for
+origin/staging and origin/main.
 
 QA report: n/a — docs-only back-merge; the DESIGN review record replaces it.
 
-Lessons: none new. Each accepted finding was a one-step port slip that the review caught; the AGENTS.md budget overflow is L421. main L390 is staging L433.
+Lessons: none new. The r1 findings were rules that the merge did not port; the review caught each one.
+The r3 fix removed a `text[]` sentence that the r2 fix added past the lesson text.
+L421 already sets `check:workflow` after a back-merge that changes AGENTS.md; it caught the budget overflow.
+main L390 is staging L433.
