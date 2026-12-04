@@ -82,15 +82,17 @@ Open points for `SA` and `ARC`:
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-04 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline
-- Main executor: PENDING
+- Main executor: claude:fable (this session), chosen by the user at the Plan stop
 - Code reviewer: none (a `docs` job that touches only `docs/prd/README.md` and `docs/plans/`; flow §2.0)
 - Review cap: n/a
 - Finish: stop before push
 - Team mode: team
 - Positions: SA=n/a; ARC=n/a; BE=n/a; FE=Kujangga; QA=n/a
+- Holder choice (Plan stop): T1 → Kujangga (`FE`), this session
+- GitHub tracking: no
 
 ## Ledger
 
