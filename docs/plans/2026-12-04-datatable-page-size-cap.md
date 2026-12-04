@@ -235,3 +235,4 @@ Ready: 2026-12-04, user
 | merge | – | claude:opus | b7cf677f7 → c979440c4 | `git merge origin/main` | 0 | clean merge (#708 and later); our migration still sorts last (L138) |
 | verify | all | claude:opus | c979440c4 | `check:bun`; `apps/api gate`; `packages/shared gate`; `apps/api test`; `test:migration`; `check-parity --strict`; `apps/web gate`; `test:ui`; `apps/web build`; `check:security`; `verify-greps --include-ui` | 0 | api gate 0 error, 74 arch; shared 2265; api 8919 pass; migration 486; parity 0; web logic 4283; UI 3295; build ok; security PASS (110 files, 2 scopes); greps no hit |
 | lessons | close-out | claude:opus | c979440c4 → HEAD | `lessons.ts check` | 0 | L383 (characterization test pins literal output), L384 (worker worktree on a track branch); fold due: 44 active lessons |
+| hand-off | T16 | user | 5555de741 | end stop | 0 | black box OK; push + PR to main; Q1 (QC count scope anti-join) to be done on this branch before the PR is ready |

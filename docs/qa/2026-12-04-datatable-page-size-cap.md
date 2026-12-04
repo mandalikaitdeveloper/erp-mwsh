@@ -3,7 +3,7 @@
 Date: 2026-12-04 · Branch: `bugfix/warehouse-stock-page-size` · Plan: [2026-12-04-datatable-page-size-cap](../plans/2026-12-04-datatable-page-size-cap.md)
 Modules: platform ([ADR 0026](../architecture/0026-paged-list-take-500.md)); deltas in prodev, act-as, warehouse, forecast
 Head commit: see the plan ledger row `qa` · Team mode: solo · QA holder: Mikael Aditya N
-Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
+Result: PASS · Sign-off: user, 2026-12-04 (black box)
 
 ## Environment
 
@@ -64,7 +64,7 @@ APPROVED (`docs/reviews/2026-12-04-datatable-page-size-cap-code-fe.md`).
 
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
-| Q1 | low | EXPLAIN T7 | QC issue and handover count runs a category-scope anti-join (20–50 ms at 20k documents). It exists before this branch and does not depend on `take`; a fix changes an authorization filter | BE | open — user decision at the end stop |
+| Q1 | low | EXPLAIN T7 | QC issue and handover count runs a category-scope anti-join (20–50 ms at 20k documents). It exists before this branch and does not depend on `take`; a fix changes an authorization filter | BE | in progress on this branch (user, 2026-12-04) |
 | Q2 | low | BB1 | The first QA spec expected 57 rows; 57 includes zero-stock rows (`include_zero=true`). The app is right | QA | fixed (spec) |
 
 ## Sign-off
@@ -73,4 +73,4 @@ APPROVED (`docs/reviews/2026-12-04-datatable-page-size-cap-code-fe.md`).
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: Mikael Aditya N (agent run), 2026-12-04. Black box sign-off (solo mode): pending.
+QA sign-off: Mikael Aditya N (agent run), 2026-12-04. Black box sign-off (solo mode): user, 2026-12-04.
