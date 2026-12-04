@@ -78,6 +78,7 @@ its hand-off.
 | review | T3 | codex:gpt-6.2-sol high | 180bee307 r3 | DESIGN delta review, 7 slices | APPROVED s4, s6, s7; REVISE s1, s2, s3, s5 | `docs/reviews/2026-12-04-skill-guidance-fixes-design-s<1-7>-r3.md`. All 18 findings accepted and fixed; S03, S21, and `resolveAuthToken` text cut to a short rule plus a symbol pointer |
 | review | T3 | codex:gpt-6.2-sol high | 566dbd661 r4 | DESIGN delta review, 6 slices (s7 unchanged since its APPROVED) | APPROVED s2, s4, s6; REVISE s1, s3, s5 | `docs/reviews/2026-12-04-skill-guidance-fixes-design-s<1-6>-r4.md`. Three medium findings fixed inline with the reviewer wording |
 | review | T3 | codex:gpt-6.2-sol high | aaa8285ed r5 | DESIGN delta review, s1 s3 s5 | APPROVED s1, s5; REVISE s3 | `docs/reviews/2026-12-04-skill-guidance-fixes-design-s<1,3,5>-r5.md`. One medium fixed inline |
+| review | T3 | codex:gpt-6.2-sol high | 727e4803c r6 | DESIGN delta review, s3 | REVISE | `docs/reviews/2026-12-04-skill-guidance-fixes-design-s3-r6.md`. Two mediums fixed inline |
 
 ## Record
 
