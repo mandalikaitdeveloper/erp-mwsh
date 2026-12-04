@@ -1,3 +1,4 @@
+import { parseListSearch } from "@/lib/list-search";
 import { useCallback, useMemo } from "react";
 import { createFileRoute, Link, type SearchSchemaInput } from "@tanstack/react-router";
 import { z } from "zod";
@@ -17,20 +18,10 @@ import { buildWarehouseReadKey } from "@erp/shared/rbac/scoped-keys";
 // F2: the history page of the tab Stock Opname. A value that is not a positive integer falls back to page 1.
 const OpnamePageSchema = zQueryNumber.pipe(z.number().int().min(1)).catch(1);
 
-// An invalid stock key falls back to its default, like opname_page (#694).
-function parseStockSearch(search: Record<string, unknown>): QueryWarehouseStockDTO {
-    const result = QueryWarehouseStockSchema.safeParse(search);
-    if (result.success) return result.data;
-    const invalidKeys = new Set<PropertyKey>(result.error.issues.map((issue) => issue.path[0]));
-    const kept = Object.fromEntries(Object.entries(search).filter(([key]) => !invalidKeys.has(key)));
-    const retry = QueryWarehouseStockSchema.safeParse(kept);
-    return retry.success ? retry.data : QueryWarehouseStockSchema.parse({});
-}
-
 export const Route = createFileRoute("/(application)/warehouse/$slug/")({
     // `tab` and `opname_page` are page state; the Stok section owns the other keys (FD04).
     validateSearch: (search: Record<string, unknown> & SearchSchemaInput) => ({
-        ...parseStockSearch(search),
+        ...parseListSearch(QueryWarehouseStockSchema, search),
         tab: WarehouseDetailTabSchema.parse(search.tab),
         opname_page: OpnamePageSchema.parse(search.opname_page),
     }),

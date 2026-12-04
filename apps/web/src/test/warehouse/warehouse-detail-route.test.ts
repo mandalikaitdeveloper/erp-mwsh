@@ -89,8 +89,8 @@ describe("warehouse detail route search (F2, opname_page)", () => {
 });
 
 describe("warehouse detail stock search (#694)", () => {
-    test("take above the stock cap of 100 falls back to the default 25 and keeps the other valid keys", () => {
-        const result = validateSearch({ take: "500", sortBy: "name", include_zero: "true" });
+    test("take above the stock cap of 500 falls back to the default 25 and keeps the other valid keys", () => {
+        const result = validateSearch({ take: "501", sortBy: "name", include_zero: "true" });
         expect(result.take).toBe(25);
         expect(result.sortBy).toBe("name");
         expect(result.include_zero).toBe(true);
@@ -100,6 +100,10 @@ describe("warehouse detail stock search (#694)", () => {
         const result = validateSearch({ sortBy: "nope", take: "50" });
         expect(result.sortBy).toBe("code");
         expect(result.take).toBe(50);
+    });
+
+    test("take 500 stays 500", () => {
+        expect(validateSearch({ take: "500" }).take).toBe(500);
     });
 
     test("take 100 stays 100", () => {
