@@ -450,6 +450,8 @@ Status: implemented (docs/plans/2026-12-04-item-stock-s7c1.md).
 
 ## S7c2: freeze, opname posting, and guards (planned)
 
+Plan: [2026-12-04-item-stock-s7c2](../../../plans/2026-12-04-item-stock-s7c2.md) (approved 2026-12-04, start bundle, mode 1).
+
 Status: planned. The plan is not written yet. This section lists the S7c2 changes to the item-stock responses, the freeze errors, and the guards. Opname endpoints are in the stock-opname `api.md`. Transfer endpoints are in the transfer `api.md`. Rows that do not appear here keep their text above and in "S7c1 delta".
 
 ### Changed responses

@@ -566,6 +566,8 @@ A reservation-only write has no movement and no ledger idempotency key. It runs 
 
 ## S7c2: freeze, opname posting, and guards (planned)
 
+Plan: [2026-12-04-item-stock-s7c2](../../../plans/2026-12-04-item-stock-s7c2.md) (approved 2026-12-04, start bundle, mode 1).
+
 Status: planned. The plan is not written yet. This section extends "Item ledger" and "Lock order" for the freeze and the opname post. It also gives the import worker change and the guards. The rules of "S7c1: item ledger reservations" stay as written, except where this section names a change.
 
 ### Entries (S7c2)

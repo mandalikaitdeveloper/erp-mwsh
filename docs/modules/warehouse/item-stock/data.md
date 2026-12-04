@@ -410,6 +410,8 @@ Status: implemented (docs/plans/2026-12-04-item-stock-s7c1.md).
 
 ## S7c2: opname link on movements and freeze data (planned)
 
+Plan: [2026-12-04-item-stock-s7c2](../../../plans/2026-12-04-item-stock-s7c2.md) (approved 2026-12-04, start bundle, mode 1).
+
 Status: planned. The plan is not written yet. This section gives the item-stock data parts of S7c2. It covers the link from a movement to an opname, the quantity rule after an opname post, and the delete strategy. The opname tables (`stock_opnames` domain columns and `stock_opname_items`) are in the stock-opname `data.md`. The migration keeps every existing row.
 
 ### Movement link to a stock opname

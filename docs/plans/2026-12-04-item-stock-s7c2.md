@@ -89,7 +89,7 @@ No two tracks share a file. A contract change after the lock goes through ARC an
 - Tier: Full. Run shape: pipeline. Transport: orca. Orchestrator: claude:claude-opus-5-5 (medium).
 - Team mode: team. Positions: SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael.
 - Doc author: claude:haiku (subagents). Doc reviewer: codex:gpt-6-luna medium.
-- Execution mode: PENDING (start bundle).
+- Execution mode: 1 = Full execution (user, start bundle 2026-12-04). The user approved the module docs and the plan as one set at `41ac93381`.
 - Contract executor (ARC): claude:sonnet-5.5. be executor (BE): claude:sonnet-5.5. fe executor (FE): codex:gpt-6.1-terra (short `$skill` specs, L391). (User, 2026-12-04: "Sama dengan S7c1".)
 - Code reviewer: be codex:gpt-6-luna effort high, slices of at most 5 files in parallel; fe claude:claude-opus-5-5 medium (never the author family).
 - QA executor: claude:haiku. QA final review: codex:gpt-6-luna effort high.
@@ -102,7 +102,7 @@ No two tracks share a file. A contract change after the lock goes through ARC an
 
 - Milestone: #63
 - Phase issues: SA #725 (closed), ARC #726, BE #727, FE #728, QA #729
-- Issues: PENDING (track issues after the plan approval)
+- Issues: contract #731, be #732, fe #733, docs #734
 - Branch cleanup: ask after merge (repo auto-delete off, memory; confirm in `POLICY.md` at `branch-finish`)
 
 ## Ledger

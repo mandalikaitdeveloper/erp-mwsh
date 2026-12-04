@@ -691,7 +691,9 @@ Role × action. Each role lists the keys it holds; Warehouse scope applies as in
 
 ## S7c2 delta: opname on items, freeze, shortage hold (planned)
 
-Written by SA on 2026-12-04 (`feature-design` step 6 part A). Requirements: README BR8, BR13, BR30, BR31, BR57–BR64; AC9, AC15, AC34, AC112–AC123. Design answers: README → Clarifications → Session 2026-12-04 (S7c2), design Q1–Q5. Plan: planned. A screen or text that this section does not name keeps its current design: [stock opname ui.md](../stock-opname/ui.md), [transfer ui.md](../transfer/ui.md), and the S7c1 delta of this file. ARC fills the cells marked "ARC" (endpoint and field names) in `api.md`. Every new opname is an item opname. An old opname (before S7c2) shows the muted badge "Stok lama" and keeps its actions (A30).
+Plan: [2026-12-04-item-stock-s7c2](../../../plans/2026-12-04-item-stock-s7c2.md) (approved 2026-12-04, start bundle, mode 1).
+
+Written by SA on 2026-12-04 (`feature-design` step 6 part A). Requirements: README BR8, BR13, BR30, BR31, BR57–BR64; AC9, AC15, AC34, AC112–AC123. Design answers: README → Clarifications → Session 2026-12-04 (S7c2), design Q1–Q5. Plan: [2026-12-04-item-stock-s7c2](../../../plans/2026-12-04-item-stock-s7c2.md). A screen or text that this section does not name keeps its current design: [stock opname ui.md](../stock-opname/ui.md), [transfer ui.md](../transfer/ui.md), and the S7c1 delta of this file. ARC fills the cells marked "ARC" (endpoint and field names) in `api.md`. Every new opname is an item opname. An old opname (before S7c2) shows the muted badge "Stok lama" and keeps its actions (A30).
 
 Two points that the first draft left open are settled from existing rules (SA, 2026-12-04):
 

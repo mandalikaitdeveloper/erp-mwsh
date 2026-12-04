@@ -214,6 +214,8 @@ Status of every row: implemented (docs/plans/2026-12-04-item-stock-s7c1.md).
 
 ## S7c2: freeze and shortage hold on item transfers (planned)
 
+Plan: [2026-12-04-item-stock-s7c2](../../../plans/2026-12-04-item-stock-s7c2.md) (approved 2026-12-04, start bundle, mode 1).
+
 Every row in this section has the status `planned`. The rules apply to `ITEM` and `LEGACY` documents. A row that says `ITEM` applies to `ITEM` documents only. The names follow `@erp/shared`. The Zod types follow the contract lock. The step order and the side of each step are in [flow.md](flow.md#s7c2-freeze-and-shortage-hold-on-item-transfers-planned).
 
 Terms in this section:

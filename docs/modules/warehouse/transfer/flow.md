@@ -286,6 +286,8 @@ Status: implemented (docs/plans/2026-12-04-item-stock-s7c1.md).
 
 ## S7c2: freeze and shortage hold on item transfers (planned)
 
+Plan: [2026-12-04-item-stock-s7c2](../../../plans/2026-12-04-item-stock-s7c2.md) (approved 2026-12-04, start bundle, mode 1).
+
 Every item in this section has the status `planned`. The rules are BR57 and BR61. The endpoints, the read fields, and the error codes are in [api.md](api.md#s7c2-freeze-and-shortage-hold-on-item-transfers-planned). The item ledger freeze guard is in [item-stock flow](../item-stock/flow.md). The numbers in "ARC decision" refer to the ARC decisions in api.md.
 
 ### Side rule (freeze)

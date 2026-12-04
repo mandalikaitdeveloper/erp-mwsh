@@ -123,6 +123,8 @@ The service reads code and name through the type.
 
 ## S7c2: item opname delta (planned)
 
+Plan: [2026-12-04-item-stock-s7c2](../../../plans/2026-12-04-item-stock-s7c2.md) (approved 2026-12-04, start bundle, mode 1).
+
 Status: planned. One migration writes this delta. It keeps every row. The production database is never reset, so the migration is data-preserving only. The decision record is [ADR 0025](../../../architecture/0025-item-stock-transfer-reservations-and-opname-shortage.md). The stock tables of items are in [item-stock data](../item-stock/data.md).
 
 ### Header: `StockOpname` (`stock_opnames`)

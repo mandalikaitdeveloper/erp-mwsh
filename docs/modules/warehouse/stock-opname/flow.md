@@ -156,6 +156,8 @@ empty. A job left in `FG_STOCK_IMPORT` or `RM_STOCK_IMPORT` finds no worker.
 
 ## S7c2: item opname flow (planned)
 
+Plan: [2026-12-04-item-stock-s7c2](../../../plans/2026-12-04-item-stock-s7c2.md) (approved 2026-12-04, start bundle, mode 1).
+
 Status of every item in this section: planned. The opname status graph is the same for both domains. The guards and the side effects differ by `stock_domain`. The API routes are in [api.md](api.md#s7c2-item-opname-delta-planned).
 
 ### Branch rule by `stock_domain`

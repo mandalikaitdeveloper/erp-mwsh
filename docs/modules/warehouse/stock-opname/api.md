@@ -155,6 +155,8 @@ See the [SKU CSV plan](../../../plans/2026-12-02-stock-opname-sku-csv.md).
 
 ## S7c2: item opname delta (planned)
 
+Plan: [2026-12-04-item-stock-s7c2](../../../plans/2026-12-04-item-stock-s7c2.md) (approved 2026-12-04, start bundle, mode 1).
+
 Status: planned. Sources: [ADR 0025](../../../architecture/0025-item-stock-transfer-reservations-and-opname-shortage.md), item-stock README BR8, BR13, BR30, BR31, BR49, BR57–BR64, and the [S7c2 delta](../item-stock/ui.md#s7c2-delta-opname-on-items-freeze-shortage-hold-planned) of the item-stock screens.
 
 Terms in this section:
