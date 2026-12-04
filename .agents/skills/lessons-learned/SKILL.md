@@ -112,6 +112,8 @@ Use its own branch `docs/lessons-fold-YYYY-MM-DD` (job type `docs`, flow §2.0).
    the rule as a command line of the owner file, with a short reason. The line must stand
    alone. Compare the line with the lesson rule word by word: keep every condition, such as
    "in the same commit". Count the words of each new line (max 20 for an instruction).
+   Merge the rule into an existing bullet of the owner when one covers the same step. Append a
+   new line only when no bullet fits. Never append a list of one-off "Before X, grep Y" lines.
 5. Show the fold table to the user and stop for approval. Delete nothing before it:
 
    | Lesson | Decision | Owner file → section | New or changed line |

@@ -9,7 +9,7 @@ Paths are under `apps/web/src/`. Import with `@/`.
 | `<select>`, `<option>`, `<datalist>` | `Select`; in a form `SelectForm`; filter `SelectFilter` (`components/ui/form/select.tsx`); searchable → `Command` + `Popover` or `EnhancedCreatableCombobox` (`form/createable.combobox.tsx`) |
 | `<input type="date\|month\|week\|datetime-local\|time">` | `DatePickerForm`, `DateRangePickerFilter` (`form/date-picker.tsx`), `MonthPicker`, `MonthRangePicker`; time → DS-N04 |
 | `<input type="checkbox">` | `Checkbox` / `CheckboxForm`; on/off → `Switch` |
-| `<input type="radio">` | shadcn `RadioGroup` (not installed yet → DS-N04) |
+| `<input type="radio">` | shadcn `RadioGroup` (`components/ui/radio-group.tsx`) |
 | `<input type="range">` | `Slider`, `SliderForm`, `RangeSliderForm` |
 | Raw `<button>` | `Button` with `variant` / `size`; clickable card → `Button variant="ghost"` or `asChild` |
 | Raw `<input>`, `<textarea>` | `Input` / `InputForm`, `Textarea` / `TextareaForm` (`form/text.area.tsx`) |
@@ -82,7 +82,7 @@ Toasts go through jotai atoms in `@/shared/store`, not direct `toast()` calls in
 ```ts
 const setNotif = useSetAtom(notificationAtom);
 const setError = useSetAtom(errorAtom);
-setNotif({ title: "Jenis Biaya PO", message: "Jenis biaya berhasil ditambahkan" });
+setNotif({ title: "Jenis Biaya PO", message: "Jenis biaya ditambahkan" });
 setError({ message: err.message || "Gagal menghapus jenis biaya" });
 ```
 
@@ -91,31 +91,16 @@ the `details` list.
 
 ## Page skeleton and filter row
 
-```tsx
-export function ChargeCategoryList() {
-    usePageTitle("Jenis Biaya PO");
-    const table = useChargeCategoryTableState();
-    return (
-        <div className="flex w-full flex-col gap-5">
-            <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
-                <div>
-                    <h1 className="text-2xl font-bold tracking-tight text-foreground">Jenis Biaya PO</h1>
-                    <p className="text-sm text-muted-foreground">...</p>
-                </div>
-                <Can perm={PERMISSIONS.master.chargeCategoryCreate}>
-                    <Button size="sm"><Plus className="mr-2 size-4" /> Tambah Jenis Biaya</Button>
-                </Can>
-            </div>
-            <Card className="rounded-md border-border shadow-none">...</Card>
-        </div>
-    );
-}
-```
+The full list example is `frontend-route/templates/list-route.md` → Mode 1 `paged` — list component.
+Page header: a wrapper `flex flex-col justify-between gap-4 md:flex-row md:items-center`. On the left,
+an `h1` (`text-2xl font-bold tracking-tight text-foreground`) and a `text-sm text-muted-foreground`
+description. On the right, the create `Button size="sm"` behind `<Can>`. Below it, the list
+`Card` (`rounded-md border-border shadow-none`).
 
 Filter row: `flex flex-col gap-4 rounded-md border border-border bg-muted/50 p-4
 md:flex-row md:items-center md:justify-between`. Search and select surfaces use `bg-card`,
-`h-9 text-xs`. Search and filters on the left; bulk actions on the right. The create action sits
-beside the page title, as in the skeleton above (DS-F02). Show the
+`h-9 text-xs`. Search and filters on the left. Actions for selected rows sit in the table toolbar next to the selection count (DS-B02). The create action sits
+beside the page title, as in the header above (DS-F02). Show the
 reset button only when a filter is active.
 
 ## Dialog header
@@ -143,18 +128,9 @@ Action classes:
 
 ## `ConfirmDialog` (FF08)
 
-```tsx
-<ConfirmDialog
-    trigger={<Button variant="outline" size="sm" className="border-destructive/30 text-destructive hover:bg-destructive/10"><Trash2 className="mr-1 size-3.5" /> Hapus</Button>}
-    title="Hapus Jenis Biaya"
-    description={`Hapus jenis biaya "${row.original.name}"?`}
-    confirmLabel="Hapus"
-    variant="destructive"
-    onConfirm={() => onDelete(row.original.id)}
-/>
-```
-
-`onConfirm` may return a promise; the dialog shows its own loading state and closes on success.
+The one example and its rules: `frontend-route/templates/form-routes.md` → Destructive actions.
+Style a destructive row trigger as `variant="outline"` with
+`border-destructive/30 text-destructive hover:bg-destructive/10`.
 
 ## Status pill
 

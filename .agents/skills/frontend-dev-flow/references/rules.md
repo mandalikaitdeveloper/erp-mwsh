@@ -26,7 +26,6 @@ Machine rule IDs from the existing gates (keep them; they appear in tool output)
 | FS1 no cross-feature `.service.ts` import | conventions, error | FA03 |
 | FL1–FL3 layer direction | arch | FA04 |
 | FN1 leaf-prefix file names | arch | FA09 |
-| FA10 | MAY round a number for display (`toFixed`, `Intl.NumberFormat`, `Math.round` of a progress percent). MUST NOT compute a business value (a total, a price, a rate, a stock balance) on the client: the backend computes it with `Prisma.Decimal`, and the client shows the value it receives (D07, ADR 0016) | review |
 | DS-C01, DS-C03, DS-C04, DS-T01 | arch (`palette.arch.test.ts`) | FU02 |
 
 Docs for the existing gates: `docs/conventions/frontend-check-conventions.md` and
@@ -46,12 +45,13 @@ Terms used below:
 | FA01 | MUST put feature logic in `src/features/<module>/` (sub-module: `src/features/<module>/<sub>/`), with the same path as the backend module in `apps/api/src/modules/application/<module>/`. Route files in `src/app/(application)/<module>/` only declare `beforeLoad`, `validateSearch`, `loaderDeps`, `loader`, `pendingComponent`, and a page component that renders the feature component | review |
 | FA02 | MUST call the API only from a service (`<feature>.service.ts`) through `apiFetch` / `apiFetchBlob` (`@/lib/api`). Auth endpoints go only through `features/auth/auth.service.ts`. Components, hooks, routes, and loaders never call `fetch`, `apiFetch`, or `axios` directly | verify (6e) + review |
 | FA03 | MAY import another feature's queries, hooks, labels, types, and components. MUST NOT import another feature's `.service.ts`. Keep feature dependencies acyclic | conventions (FS1) + review |
-| FA04 | MUST keep the layer direction: `@erp/shared` schema (+ FE `*.schema.ts` / `*.labels.ts`) → `<feature>.service.ts` → `<feature>.queries.ts` → `use.<feature>.ts` → components → route files. A lower layer never imports an upper layer | arch (FL1–FL3) + review |
+| FA04 | MUST keep the layer direction: `@erp/shared` schema (+ FE `*.schema.ts` / `*.labels.ts`) → `<feature>.service.ts` → `<feature>.queries.ts` → `use.<feature>.ts` → components → route files. A lower layer never imports an upper layer. Keep a renderer that a hook imports at the feature root, not in `components/` (L191) | arch (FL1–FL3) + review |
 | FA05 | MUST import across folders with the `@/` alias (`@/features/master/unit/unit.queries`). `tsconfig.json` also maps `#/`, but no code uses it; do not mix the two. No `../../` across feature folders | review |
 | FA06 | MUST use TanStack Query as the only cache for server data. `getRouter()` (`src/router.tsx`) creates the `QueryClient` with `MakeQueryClient()` and wires `setupRouterSsrQueryIntegration`. `queryKey` and `queryFn` live only in the query factory. No SWR, no Apollo, no module-level data cache | review |
 | FA07 | MUST NOT write request or user data into module-level state on the server. `jotaiStore` (`@/lib/store`) is one instance per process: on the server, never `store.set` a token or a user (see `resolveAuthToken` in `features/auth/auth.guard.ts`). The protected shell `(application)/route.tsx` and `(auth)/login.tsx` run with `ssr: false` | review |
 | FA08 | SHOULD keep a component file at 400 lines or less. Split it with `frontend-ui` → "Splitting a large component (FA08)" | conventions (F003, warn) |
 | FA09 | MUST name feature files with the leaf folder name only: `<leaf>.schema.ts`, `<leaf>.service.ts`, `<leaf>.queries.ts`, `use.<leaf>.ts`, `<leaf>.labels.ts`. Never repeat an ancestor folder (`inventory.fg.schema.ts` inside `features/inventory/fg/` is wrong). Folders and files are kebab-case | arch (FN1) |
+| FA10 | MAY round a number for display (`toFixed`, `Intl.NumberFormat`, `Math.round` of a progress percent). MUST NOT compute a business value (a total, a price, a rate, a stock balance) on the client. The client shows the value that the backend sends. The backend number types and their exceptions are in D07 and ADR 0016 | review |
 
 ## FT — TypeScript and React
 

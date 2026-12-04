@@ -5,30 +5,8 @@ description: 'Review React 19 and TanStack Start code in apps/web against the fr
 
 # Frontend Code Review (Gate)
 
-On the Standard, Full, and Bug tiers this is a **fixed gate** at the end of a frontend feature. The
-reviewer is another model family than the builder. The loop runs until the first `APPROVED`
-verdict closes the gate: the author fixes the accepted findings and sends the next round. The gate
-does not wait for the user. It stops only for a blocker of `docs/ai-development-flow.md` §5 (a
-review cap reached with high or medium findings open, `BLOCKED`, a reviewer failure twice).
-Team mode: the builder of each position reviews its own work first, a peer position runs this
-CODE review, and the QA position runs the final review of the whole branch (`docs/team.md`).
-The Fast tier has no code review gate (flow §2.1); use this skill there only when the user asks.
-
-## Modes
-
-- **Pending change** — `git diff` and `git diff --staged` (or `git diff <base>...HEAD`).
-- **Files** — the files the user names, plus the route and feature files they depend on.
-- **Snippet** — only the pasted code; say which rules could not be checked without context.
-
-The gate review of a feature runs in the plan's `Code reviewer`, a different model family
-(`.agents/prompt-review.md`, flow §7). A self-review never closes the gate. If you review code
-you wrote, say so, and be stricter.
-
-## Severity
-
-- 🔴 **Critical** — a MUST / MUST NOT rule is violated, or a gate was skipped.
-- 🟡 **Should fix** — a SHOULD rule without a reason comment, or a real maintenance risk.
-- 🟢 **Nit** — style or naming that no rule covers.
+Gate position, reviewer, modes, severity, and report rules:
+`../backend-code-review/references/gate-protocol.md`. Use this skill for frontend (`apps/web`) code only.
 
 ## Procedure
 
@@ -36,9 +14,9 @@ you wrote, say so, and be stricter.
    and cite `DS-xxx` IDs next to FU IDs. Open `architecture.md`, `react.md`, or
    `anti-patterns.md` only to confirm a finding.
 2. Confirm the earlier gates ran. Flag 🔴 if visibly skipped:
-   - `frontend-security-review` with its evidence file
-     (`docs/reviews/*-fe-security.md`, `Status: PASS`) for any change to
-     `apps/web/src/`;
+   - `frontend-security-review` with its evidence file for a change to production source under
+     `apps/web/src/`: `docs/reviews/YYYY-MM-DD-<topic>-fe-security.md` (one record per gate,
+     flow §7). The format and the labels the scan needs are in `feature-execute` §4 step 1;
    - `frontend-auth` Checklist B for each new or changed gated screen: route guard, `<Can>` on
      write controls, sidebar `perm:`. A missing layer is 🔴: the feature works only for
      super-admins;
@@ -47,9 +25,8 @@ you wrote, say so, and be stricter.
 3. For each new or changed list screen, open `docs/modules/<module>/ui.md`. Find the recorded
    list loading mode (`paged`, `infinite`, or `infinite-virtual`). Check the code against it.
 4. Check the diff against the high-miss table, then the rest of the catalog.
-5. Run the cheap, decisive checks from the repo root. A read-only cross-family reviewer (the
-   code review gate, flow §7) does not run them (`.agents/prompt-review.md`): the author runs
-   them and puts the output in the review spec. The reviewer reads that evidence.
+5. Run the cheap, decisive checks from the repo root. A read-only reviewer reads the author's
+   output instead (`../backend-code-review/references/gate-protocol.md`).
    ```bash
    bun run --cwd apps/web check   # conventions F001-F008/FS1, arch FL/FN/F005/palette, tsc
    bun .agents/skills/frontend-verify/scripts/verify-greps.ts   # 6a-6i on added lines
@@ -152,4 +129,4 @@ list mode in ui.md <recorded / not applicable / MISSING>, check <clean / N error
 design greps <clean / N matches>.
 ```
 
-No findings → write "No issues found", list the rules checked, and the gate status line.
+Follow the report rules of `../backend-code-review/references/gate-protocol.md`.

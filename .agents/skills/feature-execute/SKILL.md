@@ -25,15 +25,17 @@ Stop before any code when one of these fails:
       `Transport`, `Main executor` (team mode with two tracks: `be executor` and `fe executor`),
       `Code reviewer`, `Review cap`, `Finish`, `Team mode`, and `Positions`
       (`feature-plan/templates/plan-mini.md`); its `QA report` line is in `## Record`.
-      If one is `PENDING`, ask the `start-feature` step 4 question with the mode question.
-      Team mode on Standard and Full: each holder asks its own `PENDING` fields at the start of
-      its phase (`docs/team.md` → Roster per position).
+      Standard and Full, single-holder job: if a field is `PENDING`, ask the `start-feature` step 4
+      question with the mode question. Team mode on Standard and Full: check only the fields of the
+      active phase. Fields of a later phase stay `PENDING` until their holder answers them
+      (`docs/team.md` → Roster per position). A plan mini runs in mode 1. A `PENDING` executor of a
+      plan mini goes back to the Plan stop (flow §5).
       Never fill a role from detection, an earlier run, or silence.
 - [ ] **Executor rule** (flow §5): each track executor was asked as a choice with no default.
-      No task runs while any track executor is `PENDING`. If this session's `agent:model` is not
+      A `PENDING` executor blocks the tasks of its own track. If this session's `agent:model` is not
       the executor of the track it builds, stop and ask.
-- [ ] `Code reviewer` is not the agent and model family of any executor whose code it reviews
-      (`.agents/prompt-review.md` rule 1).
+- [ ] `Code reviewer` uses a model family that differs from each executor whose code it reviews
+      (`.agents/prompt-review.md` rule 0). A builder never reviews its own code (rule 1).
 - [ ] Every task row has `REQUIRED SKILL` and `Verification`. If not, stop and fix the plan.
       A `hand-off` row has `none (hand-off)`, and the `QA` self-review row has
       `none (QA checklist: docs/qa/README.md)`. Both load no skill (`feature-plan` → Task rules).
@@ -48,11 +50,8 @@ Stop before any code when one of these fails:
         the transport and the roster; a worker never asks the roster.
 
 **Position check (team mode, before each task).** Read the task's `Owner` position and the
-plan's `Positions:` line. This session acts only for the positions its holder has. When the
-owner position belongs to another holder, stop and report the hand-off: the next position and
-its holder (`docs/team.md` → Position boundary). After the last task of a position, a holder of
-the next position gets the boundary question (`docs/team.md` → Position boundary). Solo mode
-skips this check.
+plan's `Positions:` line. Apply flow §5 → Position boundary: identity from `bun run team:whoami`,
+the refusal, and the hand-off order. Solo mode skips this check.
 
 ## 2. Preflight (once per track)
 
@@ -63,20 +62,8 @@ skips this check.
    edits the PRD. `docs/prd/README.md` is outside every track's `May write`.
 1. Run `feature-context-load` for the track.
 2. Check the environment the track needs. `be` and `contract` need Postgres and Redis
-   (`pg_isready && redis-cli ping`). Check these targets before any runner or Prisma command:
-   - `apps/api/.env` and `apps/api/.env.test` exist in this worktree (both are gitignored; copy
-     them from the main checkout).
-   - `bun test` loads `.env.test` on top of `.env`. Its `DATABASE_URL` names a database with
-     `_test` in the name and differs from the `.env` `DATABASE_URL`. Its `REDIS_DB` differs
-     from the `.env` value. `apps/api/src/test/test-environment.ts:15-31` refuses other targets.
-   - In a track worktree, the `.env` `DATABASE_URL` names the track development database
-     (`flamboyan_<name>_<track>`), never the developer's own development database
-     (`orchestrator` O5, "Worktree environment").
-   - The Prisma CLI reads only `.env` (`apps/api/prisma.config.ts` loads `dotenv/config`). Pass
-     `env DATABASE_URL=<track dev db>` or `<track test db>` on every Prisma command.
-     `NODE_ENV=test` alone does not select the test database.
-   - In a new worktree, run `bunx prisma generate` in `apps/api` before the first type check
-     [Likely: fresh worktrees showed spurious TypeScript errors without it, 2026-10-20].
+   (`pg_isready && redis-cli ping`). Before any runner or Prisma command, check the worktree
+   against `orchestrator/references/worktree-env.md` (env files, database names, `REDIS_DB`, `prisma generate`).
    - The targets match `Environment per track` in the plan. Inline plan owner: when
      `Base commit` or `Environment per track` is `PENDING`, write the current `HEAD` and this
      checkout's test database and `REDIS_DB` index there (flow §6.4) before the first task.
@@ -122,8 +109,12 @@ Take tasks in `Depends` order. For each task:
    the next task commit, or alone as `docs(<module>): ledger`. The plan's ledger is always
    writable for the plan owner, outside every task's `Files`. A subagent does not write the
    plan. It puts its rows in its final report, and the coordinator copies them in.
-9. When the plan's `GitHub tracking` is `yes`: `github-tracking` → Task committed
-   (`issue tick`). A failed tick is reported in the ledger row, not retried; the commit stands.
+9. Tick the task when the plan's `GitHub tracking` is `yes`, or `ya (issue #<n>)` on a plan mini.
+   Run `github-tracking` → Task committed (`issue tick`).
+   A plan mini ticks its issue `#<n>`; a full plan ticks the track issue.
+   A two-track plan mini shares one issue. Each track reports its task id to the plan mini author.
+   The author alone runs every tick on that issue, one at a time.
+   Report a failed tick in the ledger row. Do not retry it; the commit stands.
    Pipeline workers never tick (no network, no keychain in the sandbox): the orchestrator ticks
    each task after it accepts the worker report, together with the ledger row.
 
@@ -141,9 +132,9 @@ After the last task of a track:
    add the `self-review <BE|FE>` ledger row.
 
    The security evidence file is the file that `bun run check:security`
-   (`scripts/check-security-quality.ts`) reads:
-   `docs/reviews/YYYY-MM-DD-<topic>-<track>-security.md`. The script finds
-   it only under that folder and only with that file-name ending. It must contain these lines:
+   (`scripts/check-security-quality.ts`) reads. Flow §7 owns its name pattern; the table in `backend-code-review/references/gate-protocol.md`
+   → Security evidence file and scan loop gives the `<track>` value per side. The script finds it only under `docs/reviews/` and only
+   with the `-security.md` ending. It must contain these lines:
    `Scope:` (names `apps/api` and/or `apps/web`), `Findings:`, `Remediation:`, `Re-review:`,
    and the exact line `Status: PASS` when every finding has its disposition. It must name
    `backend-security-review` for `apps/api` scope and `frontend-security-review` for
@@ -179,18 +170,15 @@ The gates do not wait for the user in either mode; they stop only for a blocker 
 example a review cap reached with high or medium findings open). Never skip a gate because the
 track was small.
 
-**Position guard (team mode).** Before each task, compare the task's `Owner` with the positions
-of `bun run team:whoami`. Another position's task → refuse with the wording of `docs/team.md` →
-Position guard and stop. The user cannot override this in chat.
-
 **Hand-off (team mode).** Full: after the track's peer CODE review is `APPROVED`. Standard:
 after the track's affected tests, type check, and security gate pass; its only CODE review runs
 later on the whole branch. Then commit, open or update the track PR, and report the hand-off to
 `ARC`. The track branch never edits `docs/prd/README.md`. `ARC` merges the track PR into
 `<branch>` and writes the `hand-off <track>` ledger row there. After the last track, `ARC` sets
 the row to `built` with `Next: ARC` in the same commit (`docs/team.md` → Hand-offs). One
-position writes the row at a time, so the two tracks never conflict on it. The hand-off also closes
-the phase issue and comments for the next holder (`github-tracking` → Moments). Then ask the
+position writes the row at a time, so the two tracks never conflict on it. On Standard and Full
+with `GitHub tracking: yes`, the hand-off also closes the phase issue. It then comments for the
+next holder (`github-tracking` → Moments). Then ask the
 boundary question when this holder also holds the next position (`docs/team.md` → Position
 boundary). Without that, stop. Order: track peer reviews
 (Full only) → track PRs merged → `ARC` records → `QA` runs the full gate once and starts the CODE
@@ -203,8 +191,8 @@ more CODE review after both tracks passed their gates (inline) or merged (§5 st
 reviewer, same `Review cap`, on `git diff <base>..HEAD`. It checks every item that a frontend gate
 marked "verify after merge" (route method, `validate(...)`, `requirePerm(...)` key) against the real
 routes. Before the review, the author runs `bun scripts/check-parity.ts --strict` on the merged
-branch and gives the output to the reviewer; the reviewer runs no gate
-(`.agents/prompt-review.md` rule 6). Under the `orchestrator`, O7 is this review. The status edits of step 3 come before it.
+branch. The author gives the output to the reviewer. The reviewer runs no gate
+(`.agents/prompt-review.md` → reviewer prompt, item 6). Under the `orchestrator`, O7 is this review. The status edits of step 3 come before it.
 
 A finding is a claim, not an order. Check it against the code before you accept it. Reject it
 only with evidence: a `path:line`, a test, or a rule ID. Ask when the finding is unclear; do
@@ -225,7 +213,7 @@ cross-agent review, or a roster, use `orchestrator`.
 4. Never let two subagents write the same path. Never edit a subagent's files yourself; send
    the fix back to it.
 5. Merge each finished track with `git merge --no-ff <track-branch>`, without `-m`. Git's
-   default subject `Merge branch '<track-branch>'` passes `scripts/check-commit-msg.ts:27`;
+   default subject `Merge branch '<track-branch>'` passes `checkSubject` in `scripts/check-commit-msg.ts`;
    a custom subject such as `merge: ...` fails `branch-finish` §1. A conflict means the
    ownership failed: stop and report.
 
@@ -248,8 +236,8 @@ before you dispatch again or take over its work.
 When every task and both gates are closed, report the ledger and go to `branch-finish`. Team
 mode: go to `branch-finish` only when this session holds `QA`, and the QA report is PASS or the
 plan records `QA report: n/a — <reason>` where `docs/qa/README.md` → When a report is required
-allows it (Fast, Bug). Otherwise end with the hand-off, after the boundary question of
-`docs/team.md` → Position boundary.
+allows it (Fast, Bug). Otherwise end with the hand-off. On Standard and Full, ask the boundary
+question first when this holder also holds the next position (`docs/team.md` → Boundary question).
 Do not run the full verify gates here; `branch-finish` runs them once on the final code.
 Under the `orchestrator`, O7 runs them once as a baseline before the CODE review. The final
 verify is `branch-finish` §2. It reuses the O7 output only when every later commit is a

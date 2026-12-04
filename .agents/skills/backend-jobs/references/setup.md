@@ -7,20 +7,8 @@ ioredis-compatible connection, and `Bun.redis` does not provide it (`src/config/
 
 ## Redis (J08)
 
-Local development uses the host Redis (no Docker), with `REDIS_HOST`, `REDIS_PORT`,
-`REDIS_PASSWORD`, `REDIS_DB` from `apps/api/.env`. Tests use another `REDIS_DB` from
-`apps/api/.env.test`; `flushRedis()` flushes that index before and after the run.
-
-One Redis server holds BullMQ queues, the import cache, Redis locks, rate-limit windows, and
-login counters. Production therefore needs:
-
-```conf
-maxmemory-policy noeviction
-appendonly yes
-appendfsync everysec
-```
-
-The production Redis config is not in the repo. Check it on the server before you rely on a queue.
+Production Redis settings: `../../backend-dev-flow/references/rules/jobs.md` → J08. Local development uses
+the host Redis (no Docker) with `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_DB` from `apps/api/.env`.
 
 ## `src/config/queue.ts`
 
@@ -46,11 +34,7 @@ export const QUEUES = {
 
 ## Architecture tests (J07)
 
-`src/test/arch/queue.arch.test.ts`:
-- Q1: a `*.queue.ts` file does not import ioredis.
-- Q2: a `*.queue.ts` file references `bullConnection`.
-- Q3: `src/worker.ts` does not import ioredis.
-- Q4: a `*.processor.ts` file does not import ioredis.
+`src/test/arch/queue.arch.test.ts` runs Q1–Q4 (`../../backend-dev-flow/references/rules/jobs.md` → J07).
 
 A processor that needs Redis (a lock release) uses `redisClient` from `src/config/redis.ts`.
 
@@ -100,7 +84,8 @@ build. Never run processors inside the API process (J01).
 
 ## Tests and the worker
 
-Route and service tests import `app` and services, never `src/worker.ts`. Queues used by the API
-are created lazily, so importing `app` opens no BullMQ connection. Processors are tested by
+Route and service tests import `app` and services, never `src/worker.ts`. A new queue is created
+lazily (J01). Some older queue files still create their queue at module load, so importing `app`
+can open a BullMQ connection. Processors are tested by
 calling the exported process function with a minimal job object (`backend-testing` →
 `references/integrity.md` → Jobs).

@@ -13,7 +13,7 @@ names equal the request DTO field names (FF03), so the converter stays small.
 @erp/shared Request<X>Schema ─► (FE) <X>FormSchema = Request<X>BaseSchema.extend({...}) + to<X>Request()
    ─► useForm({ resolver: zodResolver(schema), defaultValues })  +  <Form methods={form}>
    ─► submit: to<X>Request(values) → useForm<X>().create.mutateAsync(body) → service → apiFetch
-        → ApiClientError 400/422 → handleApiFormError → fields │ unmapped → form message / errorAtom toast
+        → ApiClientError 400/422 → handleApiFormError → fields │ unmapped detail → form message │ other → errorAtom toast
    ─► success: hook toast (notificationAtom) + invalidate root key; caller closes dialog or navigates
 ```
 
@@ -88,14 +88,15 @@ When a flag hides a form field, submit its loaded value, not the current form va
 
 ## 5. Server errors, dialogs, unsaved changes
 
-| Case | Rule | Code |
-|---|---|---|
-| 400 / 422 with `details` | `handleApiFormError(error, form.setError, options)` → `setError(path, { type: "server" })` per issue (FF06) | `references/server-errors-and-dialogs.md` |
-| Detail path not a form field | `mapPath` renames it; `onUnmappedIssue` sends it to a form message or `errorAtom` | same |
-| 409, 403, other 4xx without details | form message (`serverError` state) or `errorAtom` toast | same |
-| 5xx, network | `errorAtom` toast; fields untouched. An S11 write uses the outcome layer instead: uncertain state, read-only form, "Kirim Ulang" (FS12) | same; `frontend-api-client/references/client.md` → Mutation outcome states |
-| Form in a side panel (`Sheet`, DS-F04) | the panel owns `open`; the form resets when it opens; close on success only; with changed data, ask "Buang perubahan?" before it closes (DS-O05) | same |
-| Unsaved changes | no ERP screen uses a guard yet; `useBlocker` pattern for long page forms | same |
+- Map 400 and 422 `details` onto fields with `handleApiFormError` (FF06). The case table and the
+  code are in `references/server-errors-and-dialogs.md`.
+- A 5xx or a lost answer on an S11 write uses the outcome layer (FS12,
+  `frontend-api-client/references/client.md` → Mutation outcome states).
+- Dialog state, reset, and closing: `references/server-errors-and-dialogs.md` §6.
+- A form in a side panel (`Sheet`, DS-F04) follows §6 too. With changed data, it asks "Buang
+  perubahan?" before it closes (DS-O05; §7).
+- Unsaved changes: the PO form has the first page guard; the item module adds the first
+  side-panel guard. Use the `useBlocker` pattern of §7 for a long page form.
 
 Bind a server-set field error to the rejected value; clear it on change and restore it on return (L196).
 
@@ -122,13 +123,14 @@ FQ02, FQ07).
 - [ ] `useForm<FormValues>({ resolver: zodResolver(schema), defaultValues })`; `<Form methods>`;
       only `*Form` wrappers (FF01, FU01).
 - [ ] Submit: converter → `useForm<X>` hook `mutateAsync` in try/catch (FF07).
-- [ ] Catch: `handleApiFormError(...)`; an unhandled error becomes a form message or a toast (FF06).
+- [ ] Catch: an S11 write classifies the error first (FS12). An uncertain outcome follows DS-M07
+      and stops there. A confirmed failure gets the operation's own handling first. Call
+      `handleApiFormError(...)` only for an error that is still not handled. The FF06 table sets where it shows.
 - [ ] Submit button disabled while `isPending`, label "Menyimpan..." (FU04). UX only.
-- [ ] Dialog: reset on open, close only after success.
-- [ ] Mutations whose shared schema has `idempotency_key`: one key per dialog open, reused on
-      retry, reset after success (FS10). While the outcome is uncertain: the key and payload stay,
-      the fields are read-only, the footer primary is "Kirim Ulang", and a close asks
-      "Tutup tanpa memastikan status?" (FS12, DS-M07).
+- [ ] Dialog: reset the form when the dialog opens.
+- [ ] Dialog close: `references/server-errors-and-dialogs.md` → Forms in dialogs.
+- [ ] Mutations whose shared schema has `idempotency_key` follow FS10 and FS12 (`frontend-api-client/references/client.md`).
+      The form side (read-only, "Kirim Ulang", close question, DS-M07) is in `references/form-component.md`.
 - [ ] Every field has a label; the error text uses `text-destructive` (FU05). UI text Indonesian (FU08).
 - [ ] Destructive actions through `ConfirmDialog` (FF08).
 - [ ] Tests: schema, converter, hook, one 400/422 render test (FQ01, FQ02).
