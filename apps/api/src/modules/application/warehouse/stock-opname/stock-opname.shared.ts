@@ -380,6 +380,7 @@ export const toCorrectionResponse = (row: CorrectionRow, item: { sku: string; na
 /** The loaded fields that the steps read. The list and the detail load the opname with `opnameInclude`. */
 export type OpnameNextStepSnapshot = {
     status: StockOpnameStatus;
+    stock_domain: StockDomain;
     scheduled_on: string;
     pj_account_id: string;
     pj_name: string;
@@ -430,9 +431,10 @@ const OPNAME_STEPS: readonly OpnameStep[] = [
     {
         code: "DECIDE", label: "Setujui atau kembalikan", peran: "Kepala Gudang", key: OPNAME_APPROVE_KEY, pj: false,
         open: (s) => s.status === "WAITING_APPROVAL",
-        // BR18: the approver is never the PJ, a system position included.
-        allowed: (s, actor) => actor.id !== s.pj_account_id,
-        where: (actorId) => ({ status: "WAITING_APPROVAL", pj_account_id: { not: actorId } }),
+        // BR18: the approver is never the PJ, a system position included. BR60: an ITEM opname lets its PJ approve with the key
+        // (the approve key is the step key). "Kembalikan" stays not-PJ in the service (decision.service.ts).
+        allowed: (s, actor) => s.stock_domain === "ITEM" || actor.id !== s.pj_account_id,
+        where: (actorId) => ({ status: "WAITING_APPROVAL", OR: [{ stock_domain: "ITEM" }, { pj_account_id: { not: actorId } }] }),
     },
 ];
 
@@ -486,12 +488,14 @@ export function opnameMyTasksWhere(actor: OpnameActor, scope: WarehouseScope, to
 /** The step snapshot of a loaded opname row (`opnameInclude`). */
 export const opnameNextStepSnapshot = (row: {
     status: StockOpnameStatus;
+    stock_domain: StockDomain;
     scheduled_on: Date;
     pj_account_id: string;
     pj: Parameters<typeof accountName>[0];
     warehouse: { slug: string; name: string };
 }): OpnameNextStepSnapshot => ({
     status: row.status,
+    stock_domain: row.stock_domain,
     scheduled_on: dayText(row.scheduled_on),
     pj_account_id: row.pj_account_id,
     pj_name: accountName(row.pj),
