@@ -24,6 +24,9 @@ export const transferStatusClasses: Record<StockTransferStatusDTO, string> = {
   CANCELLED: "border-destructive/30 bg-destructive/10 text-destructive",
 };
 
+// The "Ditahan" pill of a transfer held by an opname shortage (BR61): the list row and the detail header share it.
+export const transferHeldClasses = "border-warning/30 bg-warning/10 text-warning";
+
 export const transferStatusGroupLabels: Record<StockTransferListViewEnumDTO | "all", string> = {
   my_tasks: "Perlu Tindakan Saya",
   all: "Semua",

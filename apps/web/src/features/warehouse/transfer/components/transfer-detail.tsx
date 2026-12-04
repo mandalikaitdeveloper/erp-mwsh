@@ -27,7 +27,7 @@ import { formatQuantity, formatWib } from "@/lib/utils";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { transferQueries } from "../transfer.queries";
 import { renderTransferPrintHtml } from "../transfer-print";
-import { transferEntityLabels, transferPrintLabels, transferStatusClasses, transferStatusLabels } from "../transfer.labels";
+import { transferEntityLabels, transferHeldClasses, transferPrintLabels, transferStatusClasses, transferStatusLabels } from "../transfer.labels";
 import { useActionTransferApproveSend, useActionTransferCancel, useTransferDetail, useActionTransferRejectSend, useActionTransferRequestSend, useActionTransferResolveDifference, useActionTransferSend, useActionTransferSubmit } from "../use.transfer";
 import { TransferReduceDialog } from "./transfer-reduce-dialog";
 import { TransferDecisionDialog } from "./transfer-decision-dialog";
@@ -127,6 +127,10 @@ export function TransferDetail({ slug }: TransferDetailProps) {
   const warehouseScope = warehouseScopeOf(permissions.perms, permissions.isSuperAdmin);
   const sourceInScope = warehouseScope.all || warehouseScope.slugs.includes(transfer.source_warehouse.slug);
   const destinationInScope = warehouseScope.all || warehouseScope.slugs.includes(transfer.destination_warehouse.slug);
+  // An opname freezes a side and a shortage holds the transfer (BR57, BR61): the server answers 409 to the actions below
+  // while it lasts, so the screen hides them like the card hides its steps. "Kurangi reservasi" and "Batalkan" stay.
+  const frozenSides = (transfer.frozen_sides ?? []).map((entry) => entry.side);
+  const sourceFrozen = frozenSides.includes("SOURCE");
   const canPrintDeliveryNote = transfer.status === "IN_TRANSIT" || transfer.status === "COMPLETED";
   const hasAcceptedReceipt = transfer.receipts?.some((receipt) => receipt.status === "ACCEPTED") === true;
   const hasAcceptedReceiptDifference = hasAcceptedReceipt && transfer.items?.some((item) => item.sent_qty > item.received_qty) === true;
@@ -165,16 +169,16 @@ export function TransferDetail({ slug }: TransferDetailProps) {
       navigationLabel="Bagian Transfer Stok"
       backLink={<Link to="/warehouse/transfer"><ObjectPageBackLink>Kembali ke Daftar Transfer</ObjectPageBackLink></Link>}
       title={transfer.document_number}
-      statuses={<span className="inline-flex items-center gap-2"><StatusPill className={transferStatusClasses[transfer.status]}>{transferStatusLabels[transfer.status]}</StatusPill>{transfer.stock_domain === "LEGACY" && <StatusPill className="border-border bg-muted text-muted-foreground">Stok lama</StatusPill>}{transfer.held && <StatusPill className="border-warning/30 bg-warning/10 text-warning">Ditahan</StatusPill>}</span>}
+      statuses={<span className="inline-flex items-center gap-2"><StatusPill className={transferStatusClasses[transfer.status]}>{transferStatusLabels[transfer.status]}</StatusPill>{transfer.stock_domain === "LEGACY" && <StatusPill className="border-border bg-muted text-muted-foreground">Stok lama</StatusPill>}{transfer.held && <StatusPill className={transferHeldClasses}>Ditahan</StatusPill>}</span>}
       subtitle={`${transfer.source_warehouse.name} → ${transfer.destination_warehouse.name} · ${transferEntityLabels[transfer.entity_type]}`}
       note={<dl className="mt-2 hidden grid-cols-2 gap-x-6 gap-y-2 md:grid">
         {keyFacts}
       </dl>}
       sections={detailSections}
       actions={<div className="flex w-full shrink-0 flex-wrap items-center justify-end gap-2 md:w-auto"><Can perm={PERMISSIONS.warehouse.transferRead}>{hasPrintOptions && <DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="outline" size="sm"><Printer className="h-4 w-4" aria-hidden="true" />Cetak</Button></DropdownMenuTrigger><DropdownMenuContent align="end">{canPrintPackingList && <DropdownMenuItem onSelect={() => void runPrint("PACKING_LIST")}>{transferPrintLabels.PACKING_LIST}</DropdownMenuItem>}{canPrintDeliveryNote && <DropdownMenuItem onSelect={() => void runPrint("DELIVERY_NOTE")}>{transferPrintLabels.DELIVERY_NOTE}</DropdownMenuItem>}{canPrintDifferenceReport && <DropdownMenuItem onSelect={() => void runPrint("DIFFERENCE_REPORT")}>{transferPrintLabels.DIFFERENCE_REPORT}</DropdownMenuItem>}{acceptedReceipts.map((receipt) => <DropdownMenuItem key={receipt.id} onSelect={() => void runPrint("RECEIPT_PROOF", receipt.id)}>Cetak Bukti Penerimaan #{receipt.sequence}</DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu>}</Can>
-      {sourceInScope && transfer.stock_domain !== "LEGACY" && transfer.status === "DRAFT" && <Can perm={PERMISSIONS.warehouse.transferWrite}><Button size="sm" variant="outline" asChild><Link to="/warehouse/transfer/$slug/edit" params={{ slug }}>Ubah</Link></Button></Can>}
+      {sourceInScope && !sourceFrozen && transfer.stock_domain !== "LEGACY" && transfer.status === "DRAFT" && <Can perm={PERMISSIONS.warehouse.transferWrite}><Button size="sm" variant="outline" asChild><Link to="/warehouse/transfer/$slug/edit" params={{ slug }}>Ubah</Link></Button></Can>}
       {sourceInScope && transfer.stock_domain === "ITEM" && transfer.items?.some((item) => (item.reserved_qty ?? 0) > item.prepared_qty) && ["DRAFT", "PACKING_LIST", "PREPARED", "PENDING_SEND_APPROVAL", "READY_TO_SEND"].includes(transfer.status) && <Can perm={PERMISSIONS.warehouse.transferWrite}><Button size="sm" variant="outline" onClick={() => setReduceOpen(true)}>Kurangi reservasi</Button></Can>}
-      {sourceInScope && transfer.status === "PREPARED" && <Can perm={PERMISSIONS.warehouse.transferPrepare}><Button size="sm" variant="outline" onClick={() => void navigate({ to: "/warehouse/transfer/$slug/prepare", params: { slug } })}>Ubah Persiapan</Button></Can>}
+      {sourceInScope && !sourceFrozen && !transfer.held && transfer.status === "PREPARED" && <Can perm={PERMISSIONS.warehouse.transferPrepare}><Button size="sm" variant="outline" onClick={() => void navigate({ to: "/warehouse/transfer/$slug/prepare", params: { slug } })}>Ubah Persiapan</Button></Can>}
       {sourceInScope && ["DRAFT", "PACKING_LIST", "PREPARED", "PENDING_SEND_APPROVAL", "READY_TO_SEND"].includes(transfer.status) && <Can perm={PERMISSIONS.warehouse.transferWrite}><Button size="sm" variant="outline" onClick={() => setDialog("cancel")}>Batalkan</Button></Can>}</div>}
     />
     {transfer.held && <Alert variant="warning"><AlertDescription><p className="font-semibold">Stok kurang setelah stock opname</p>{transfer.items?.filter((item) => (item.shortage_qty ?? 0) > 0).map((item) => <p key={item.id}>{item.item.sku ?? item.item.code}: Kurang {formatQuantity(item.shortage_qty ?? 0)}</p>)}<p>Kurangi reservasi atau batalkan transfer ini.</p></AlertDescription></Alert>}
@@ -186,7 +190,7 @@ export function TransferDetail({ slug }: TransferDetailProps) {
       <Stepper aria-label="Langkah transfer" steps={TRANSFER_STEPS} current={stepper.current} skipped={stepper.skipped} stoppedLabel={stepper.stoppedLabel} />
     </div>
     {insufficientStockMessage && <Alert variant="destructive"><AlertDescription><p>{insufficientStockMessage}</p>{insufficientStockLines.length > 0 && <ul className="list-disc pl-5">{insufficientStockLines.map((line) => <li key={line}>{line}</li>)}</ul>}</AlertDescription></Alert>}
-    <TransferDetailSections transfer={transfer} sourceInScope={sourceInScope} destinationInScope={destinationInScope} onResolve={(lineId, maximum) => setResolution({ lineId, maximum })} onPrintReceipt={(receiptId) => void runPrint("RECEIPT_PROOF", receiptId)} />
+    <TransferDetailSections transfer={transfer} sourceInScope={sourceInScope} destinationInScope={destinationInScope} frozenSides={frozenSides}onResolve={(lineId, maximum) => setResolution({ lineId, maximum })} onPrintReceipt={(receiptId) => void runPrint("RECEIPT_PROOF", receiptId)} />
     {reduceOpen && <TransferReduceDialog onRefreshResult={(fresh) => setReductionRefreshFailed(!fresh)} slot={reductionSlot} open slug={slug} version={transfer.version} documentNumber={transfer.document_number} entityType={transfer.entity_type} items={transfer.items ?? []} onOpenChange={setReduceOpen} />}
     {dialog === "send" && <ConfirmDialog open title={`Kirim ${transfer.document_number} (${transfer.summary.total_prepared} barang)?`} description={`Kirim ${transfer.summary.total_prepared} barang dari ${transfer.document_number}?`} confirmLabel="Kirim" isPending={send.isPending} onOpenChange={(open) => !open && setDialog(null)} onConfirm={async () => { try { await send.mutateAsync({ expected_version: transfer.version }); setDialog(null); } catch (error) { if (error instanceof ApiClientError && apiErrorCode(error) === "STOCK_INSUFFICIENT") { setInsufficientStockMessage(error.message); setInsufficientStockLines(stockShortLines(error.body)); setDialog(null); return; } throw error; } }} />}
     <TransferDecisionDialog open={dialog === "reject" || dialog === "cancel"} title={dialog === "reject" ? `Tolak Transfer Stok ${transfer.document_number}?` : `Batalkan Transfer Stok ${transfer.document_number}?`} requiresReason confirmLabel={dialog === "reject" ? "Tolak" : "Batalkan Transfer Stok"} cancelLabel={dialog === "reject" ? "Batal" : "Kembali"} destructive={dialog === "cancel"} summary={`${transfer.document_number} · ${transfer.status === "DRAFT" || transfer.status === "PACKING_LIST" ? transfer.summary.total_requested : transfer.summary.total_prepared} barang`} pending={reject.isPending || cancel.isPending} onOpenChange={(open) => { if (!open) setDialog(null); }} onConfirm={(body) => decide(dialog === "reject" ? "reject" : "cancel", body)} />

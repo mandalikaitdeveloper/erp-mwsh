@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { PERMISSIONS } from "@/shared/permissions";
 import { currentUserAtom } from "@/features/auth/auth.store";
+import { transferHeldClasses } from "@/features/warehouse/transfer/transfer.labels";
 
 const tableStateMock = vi.fn();
 const listMock = vi.fn();
@@ -246,4 +247,4 @@ function nextStep(label: string) {
   return { code: "APPROVE_SEND", label, peran: "Kepala Gudang", warehouse: { slug: "gfg-sby", name: "Pusat SBY" }, can_act: true, reason: null };
 }
 
- it("shows a hold badge only on held transfers", () => { listMock.mockReturnValue({ data: { ...emptyData, total: 1, items: [transferRow({ held: true })] }, isLoading: false, isFetching: false }); renderList([PERMISSIONS.warehouse.transferRead]); expect(screen.getByText("Ditahan")).toBeTruthy(); cleanup(); listMock.mockReturnValue({ data: { ...emptyData, total: 1, items: [transferRow({ held: false })] }, isLoading: false, isFetching: false }); renderList([PERMISSIONS.warehouse.transferRead]); expect(screen.queryByText("Ditahan")).toBeNull(); });
+ it("shows a hold badge only on held transfers", () => { listMock.mockReturnValue({ data: { ...emptyData, total: 1, items: [transferRow({ held: true })] }, isLoading: false, isFetching: false }); renderList([PERMISSIONS.warehouse.transferRead]); expect(screen.getByText("Ditahan").className).toContain(transferHeldClasses); cleanup(); listMock.mockReturnValue({ data: { ...emptyData, total: 1, items: [transferRow({ held: false })] }, isLoading: false, isFetching: false }); renderList([PERMISSIONS.warehouse.transferRead]); expect(screen.queryByText("Ditahan")).toBeNull(); });
