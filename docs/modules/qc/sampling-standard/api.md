@@ -74,7 +74,9 @@ accepted write (`data.md`). The decision request keeps its log rule: its new fie
 
 ## Sampling plan in the Incoming detail
 
-The lot field `sampling_plan` is a discriminated union on its state (G12):
+The lot field `sampling_plan` is a discriminated union on its state (G12). The field names are
+in `packages/shared/src/qc/incoming/incoming.schema.ts` (`QCSamplingPlanSchema`): `state` is
+`APPLICABLE` or `NOT_APPLICABLE`, and the provisional mark is `is_provisional`.
 
 | State | Carries | Rule |
 |---|---|---|
@@ -97,7 +99,9 @@ The server decides the state of a lot in this fixed order. The first row that fi
 | 5 | No version is active | not applicable, `NO_ACTIVE_STANDARD` |
 | 6 | Otherwise | applicable, computed from the active version. The lot quantity is `accepted_qty` after the count; before it, `received_qty` with the provisional mark (BR8) |
 
-The decision field `sampling_plan` always holds the stored plan, or is absent. A decision stores
+The decision field `sampling_plan` always holds the stored plan, or is absent. A stored plan has
+the applicable fields with `is_provisional` as `false`: a decision needs a counted lot
+(`apps/api/src/modules/application/qc/incoming/incoming.service.ts:1510`). A decision stores
 a plan only when its lot is in row 6 at the decision. The Incoming list response omits both
 fields.
 

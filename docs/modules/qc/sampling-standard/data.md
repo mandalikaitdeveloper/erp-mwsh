@@ -115,6 +115,43 @@ Primary keys and foreign keys keep the Prisma default names (`<table>_pkey`,
 `<table>_<column>_fkey`). The default name of the event unique key is longer than 63
 characters, so it has a short name.
 
+Names of the CHECK rules (D13). They live in the migration SQL only; `schema.prisma` shows no
+CHECK (L261). Each refusal has SQLSTATE 23514, and a row with one wrong field fails on one name:
+
+| Table | Name | Rule |
+|---|---|---|
+| `qc_sampling_standards` | `qc_sampling_standards_draft_fields_check` | A draft has no `version_number`, `published_by`, or `published_at` |
+| `qc_sampling_standards` | `qc_sampling_standards_published_fields_check` | A published row has all three, and a `document_code` and a `revision` that are not blank |
+| `qc_sampling_standards` | `qc_sampling_standards_aql_check` | 0 < `aql` ≤ 1,000 |
+| `qc_sampling_standards` | `qc_sampling_standards_full_inspection_limit_check` | 0 ≤ `full_inspection_limit` ≤ 1,000,000 |
+| `qc_sampling_ranges` | `qc_sampling_ranges_lot_bounds_check` | The bounds of `lot_min` and `lot_max` |
+| `qc_sampling_cells` | `qc_sampling_cells_sample_size_check` | 1 ≤ `sample_size` ≤ 1,000,000 |
+| `qc_sampling_cells` | `qc_sampling_cells_ac_check` | 0 ≤ `ac` < `sample_size` |
+| `qc_decision_sampling_plans` | `qc_decision_sampling_plans_lot_qty_check` | `lot_qty` is whole and 1 to 999,999,999,999 |
+| `qc_decision_sampling_plans` | `qc_decision_sampling_plans_sample_size_check` | 1 ≤ `sample_size` ≤ 1,000,000, and `sample_size` ≤ `lot_qty` |
+| `qc_decision_sampling_plans` | `qc_decision_sampling_plans_ac_check` | 0 ≤ `ac` < `sample_size` |
+| `qc_decision_sampling_plans` | `qc_decision_sampling_plans_cell_check` | The cell rules, on `cell_sample_size` and `cell_ac` |
+| `qc_decision_sampling_plans` | `qc_decision_sampling_plans_lot_bounds_check` | The range rule, on `lot_min` and `lot_max` |
+| `qc_decision_sampling_plans` | `qc_decision_sampling_plans_full_inspection_reason_check` | `full_inspection_reason` is set exactly when `sample_size` = `lot_qty` |
+| `qc_sampling_standard_events` | `qc_sampling_standard_events_states_check` | The states of each event type (Data rules). A state that is present is a JSON object |
+
+Guard functions (Data rules). They live in the migration SQL only. Each trigger has the name of
+its function and fires `BEFORE` each row. Each refusal has SQLSTATE 23514 and one rule name. The
+message starts with the rule name: the driver adapter drops the constraint field
+(`apps/api/src/lib/prisma-errors.ts:99-107`).
+
+| Function and trigger | Table | Events | Rule names, in the order of the checks |
+|---|---|---|---|
+| `qc_sampling_standards_insert_guard` | `qc_sampling_standards` | insert | `qc_sampling_read_committed`, `qc_sampling_standards_insert_as_draft` |
+| `qc_sampling_standards_state_guard` | `qc_sampling_standards` | update, delete | `qc_sampling_read_committed`, `qc_sampling_standards_published_frozen`, `qc_sampling_standards_publish_ranges` |
+| `qc_sampling_ranges_guard` | `qc_sampling_ranges` | insert, update, delete | `qc_sampling_read_committed`, `qc_sampling_matrix_parent_move`, `qc_sampling_matrix_draft_parent` |
+| `qc_sampling_cells_guard` | `qc_sampling_cells` | insert, update, delete | `qc_sampling_read_committed`, `qc_sampling_matrix_parent_move`, `qc_sampling_matrix_draft_parent` |
+| `qc_decision_sampling_plans_frozen_guard` | `qc_decision_sampling_plans` | update, delete | `qc_decision_sampling_plans_frozen` |
+| `qc_sampling_standard_events_append_only_guard` | `qc_sampling_standard_events` | update, delete | `qc_sampling_standard_events_append_only` |
+
+The lock failure of a matrix guard keeps its own SQLSTATE 55P03 and has no rule name. The
+isolation rule refuses every level that is not `read committed`.
+
 ## Enums
 
 | Prisma enum | `@erp/shared` export | Values | Status |
