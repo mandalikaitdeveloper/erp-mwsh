@@ -64,6 +64,7 @@ vi.mock("@/components/providers/page-title", () => ({
 }));
 
 const hookMocks = vi.hoisted(() => ({
+    idlePlanOutcome: () => ({ status: "idle", isSaving: false, resending: false, canResend: false, attempt: null, firstSendFailure: null, postReplayRejection: null, acknowledge: vi.fn(), checkData: vi.fn(), resend: vi.fn(), submit: vi.fn() }),
     correctionsTotal: 0,
     opname: null as ResponseStockOpnameDTO | null,
     items: [] as ResponseStockOpnameItemDTO[],
@@ -146,12 +147,8 @@ vi.mock("@/features/warehouse/stock-opname/use.stock-opname", () => ({
         approveIdempotencyKey: "22222222-2222-4222-8222-222222222222",
         resetApproveIdempotencyKey: vi.fn(),
     }),
-    useFormStockOpname: () => ({
-        create: { mutateAsync: vi.fn(), isPending: false },
-        update: { mutateAsync: vi.fn(), isPending: false },
-        idempotencyKey: "33333333-3333-4333-8333-333333333333",
-        resetIdempotencyKey: vi.fn(),
-    }),
+    useActionCreateStockOpnamePlan: () => hookMocks.idlePlanOutcome(),
+    useActionUpdateStockOpnamePlan: () => hookMocks.idlePlanOutcome(),
     useStockOpnamePjOptions: (warehouseSlug: string, search?: string) => {
         hookMocks.pjOptionsSpy(warehouseSlug, search);
         return { data: [], isLoading: false };

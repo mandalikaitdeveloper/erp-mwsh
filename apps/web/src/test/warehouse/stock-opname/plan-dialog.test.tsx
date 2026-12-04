@@ -1,10 +1,9 @@
 /** @vitest-environment jsdom */
-import { useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider as JotaiProvider } from "jotai";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { errorAtom } from "@/shared/store";
 import type { ResponseStockOpnameDTO } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 
@@ -24,32 +23,15 @@ const { createMock, updateMock, pjOptionsSpy, warehouseSpy } = vi.hoisted(() => 
     warehouseSpy: vi.fn(),
 }));
 
-vi.mock("@/features/warehouse/stock-opname/use.stock-opname", () => ({
-    useFormStockOpname: () => {
-        const [idempotencyKey, setIdempotencyKey] = useState("11111111-1111-4111-8111-111111111111");
-        const keyRef = useRef(idempotencyKey);
-        const lastPayloadRef = useRef<string | null>(null);
-        return {
-            create: {
-                mutateAsync: async (body: Record<string, unknown>) => {
-                    const { idempotency_key: explicitKey, ...rest } = body;
-                    const serialized = JSON.stringify(rest);
-                    let activeKey = (typeof explicitKey === "string" && explicitKey) || keyRef.current;
-                    if (lastPayloadRef.current !== null && lastPayloadRef.current !== serialized) {
-                        activeKey = "22222222-2222-4222-8222-222222222222";
-                        keyRef.current = activeKey;
-                        setIdempotencyKey(activeKey);
-                    }
-                    lastPayloadRef.current = serialized;
-                    return createMock({ ...rest, idempotency_key: activeKey });
-                },
-                isPending: false,
-            },
-            update: { mutateAsync: updateMock, isPending: false },
-            idempotencyKey,
-            resetIdempotencyKey: vi.fn(),
-        };
-    },
+// The service is the seam: the real create and edit hooks (FS12 outcome layer) run against it.
+vi.mock("@/features/warehouse/stock-opname/stock-opname.service", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/features/warehouse/stock-opname/stock-opname.service")>()),
+    create: createMock,
+    update: updateMock,
+}));
+
+vi.mock("@/features/warehouse/stock-opname/use.stock-opname", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/features/warehouse/stock-opname/use.stock-opname")>()),
     useStockOpnamePjOptions: (warehouseSlug: string, search?: string) => {
         pjOptionsSpy(warehouseSlug, search);
         return {
@@ -117,20 +99,32 @@ function renderDialog(
     const store = createStore();
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const onOpenChange = vi.fn();
-    const result = render(
+    const tree = (isOpen: boolean) => (
         <JotaiProvider store={store}>
             <QueryClientProvider client={qc}>
                 <StockOpnamePlanDialog
-                    open={open}
+                    open={isOpen}
                     onOpenChange={onOpenChange}
                     opname={opname ?? null}
                     fixedWarehouse={fixedWarehouse}
                 />
             </QueryClientProvider>
-        </JotaiProvider>,
+        </JotaiProvider>
     );
-    return { ...result, store, onOpenChange };
+    const result = render(tree(open));
+    return { ...result, store, onOpenChange, setOpen: (isOpen: boolean) => result.rerender(tree(isOpen)) };
 }
+
+const lost = () => new ApiOutcomeUnknownError("network", new Error("lost"));
+const UNCERTAIN_TITLE = "Status penyimpanan belum pasti";
+
+async function fillCreate() {
+    fireEvent.click(screen.getByRole("combobox", { name: /gudang/i }));
+    fireEvent.click(await screen.findByText("Gudang FG SBY"));
+    fireEvent.click(screen.getByRole("combobox", { name: /pj so/i }));
+    fireEvent.click(await screen.findByText("Budi Santoso"));
+}
+const isDisabled = (name: RegExp) => (screen.getByRole("combobox", { name }) as HTMLButtonElement).disabled;
 
 beforeEach(() => {
     if (typeof globalThis.ResizeObserver === "undefined") {
@@ -183,7 +177,12 @@ describe("StockOpnamePlanDialog", () => {
     });
 
     it("surfaces 409 conflict error via errorAtom toast", async () => {
-        updateMock.mockRejectedValueOnce(new ApiClientError(409, "Plan sudah dimulai dan tidak dapat diubah"));
+        updateMock.mockRejectedValueOnce(
+            new ApiClientError(409, "Plan sudah dimulai dan tidak dapat diubah", {
+                code: "STOCK_OPNAME_STATUS_CONFLICT",
+                message: "Plan sudah dimulai dan tidak dapat diubah",
+            }),
+        );
 
         const { store } = renderDialog(EXISTING_OPNAME);
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
@@ -213,7 +212,7 @@ describe("StockOpnamePlanDialog", () => {
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
         await waitFor(() => {
-            expect(createMock).toHaveBeenCalledWith(expect.objectContaining({ warehouse_slug: "gfg-sby", pj_account_id: "acc-1" }));
+            expect(createMock).toHaveBeenCalledWith(expect.objectContaining({ warehouse_slug: "gfg-sby", pj_account_id: "acc-1" }), expect.any(Function));
         });
     });
 
@@ -229,63 +228,124 @@ describe("StockOpnamePlanDialog", () => {
         expect(warehouseSpy).toHaveBeenCalledWith(undefined);
     });
 
-    it("preserves other field values and server error while rotating idempotency key on retry after field edit (FS10, FT05)", async () => {
-        createMock
-            .mockImplementationOnce(
-                () =>
-                    new Promise((_, reject) => {
-                        setTimeout(() => reject(new ApiClientError(500, "Gagal sementara")), 10);
-                    }),
-            )
-            .mockImplementationOnce(
-                () =>
-                    new Promise((_, reject) => {
-                        setTimeout(() => reject(new ApiClientError(500, "Masih gagal")), 10);
-                    }),
-            );
+    it("freezes the create form after an uncertain answer and resends the same key and payload (FS10, FS12, F2)", async () => {
+        createMock.mockRejectedValueOnce(lost()).mockResolvedValueOnce({ slug: "so-202611-00002" });
+        const { onOpenChange } = renderDialog(null, true);
+        await fillCreate();
 
-        renderDialog(null, true);
-
-        // Select Gudang
-        fireEvent.click(screen.getByRole("combobox", { name: /gudang/i }));
-        fireEvent.click(await screen.findByText("Gudang FG SBY"));
-
-        // Select PJ SO
-        fireEvent.click(screen.getByRole("combobox", { name: /pj so/i }));
-        fireEvent.click(await screen.findByText("Budi Santoso"));
-
-        // First submit fails
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
-        await waitFor(() => {
-            expect(createMock).toHaveBeenCalledTimes(1);
-            expect(screen.getByText("Gagal sementara")).toBeDefined();
-        });
-        expect(createMock).toHaveBeenNthCalledWith(1, {
+        expect(await screen.findByText(UNCERTAIN_TITLE)).toBeDefined();
+        expect(createMock).toHaveBeenCalledTimes(1);
+
+        // The fields are read-only and the submit button gave way to "Kirim Ulang": no changed payload can leave.
+        expect(isDisabled(/gudang/i)).toBe(true);
+        expect(isDisabled(/pj so/i)).toBe(true);
+        expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
+
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(createMock).toHaveBeenCalledTimes(2));
+        const [first, second] = createMock.mock.calls;
+        expect(first?.[0]).toEqual({
             warehouse_slug: "gfg-sby",
             scheduled_on: "2026-11-28",
             pj_account_id: "acc-1",
-            idempotency_key: "11111111-1111-4111-8111-111111111111",
+            idempotency_key: expect.stringMatching(/^[0-9a-f-]{36}$/),
         });
+        expect(second?.[0]).toEqual(first?.[0]);
+        await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+        expect(navigateMock).toHaveBeenCalledWith({ to: "/warehouse/stock-opname/$slug", params: { slug: "so-202611-00002" } });
+    });
 
-        // Change the PJ and resubmit.
+    it("keeps the uncertain create attempt when the dialog closes and opens again (FS12, DS-M07)", async () => {
+        createMock.mockRejectedValueOnce(lost()).mockResolvedValueOnce({ slug: "so-202611-00002" });
+        const { onOpenChange, setOpen } = renderDialog(null, true);
+        await fillCreate();
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        await screen.findByText(UNCERTAIN_TITLE);
+
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        expect(await screen.findByText("Tutup tanpa memastikan status?")).toBeDefined();
+        expect(onOpenChange).not.toHaveBeenCalledWith(false);
+        fireEvent.click(screen.getByRole("button", { name: "Tutup" }));
+        expect(onOpenChange).toHaveBeenCalledWith(false);
+
+        setOpen(false);
+        await waitFor(() => expect(screen.queryByText(UNCERTAIN_TITLE)).toBeNull());
+        setOpen(true);
+
+        // The reopened dialog shows the held payload read-only; only a resend may send it.
+        expect(await screen.findByText(UNCERTAIN_TITLE)).toBeDefined();
+        expect(screen.getByRole("combobox", { name: /gudang/i }).textContent).toContain("Gudang FG SBY");
+        expect(screen.getByRole("combobox", { name: /pj so/i }).textContent).toContain("Budi Santoso");
+        expect(isDisabled(/pj so/i)).toBe(true);
+        expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(createMock).toHaveBeenCalledTimes(2));
+        expect(createMock.mock.calls[1]?.[0]).toEqual(createMock.mock.calls[0]?.[0]);
+    });
+
+    it("sends a changed create payload with a new key after a 4xx answer released the first key (FS10, F2)", async () => {
+        createMock
+            .mockRejectedValueOnce(new ApiClientError(422, "PJ tidak valid", { code: "STOCK_OPNAME_PJ_INVALID", message: "PJ tidak valid" }))
+            .mockResolvedValueOnce({ slug: "so-202611-00002" });
+        renderDialog(null, true);
+        await fillCreate();
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        expect(await screen.findByText("PJ tidak valid")).toBeDefined();
+        expect(screen.queryByText(UNCERTAIN_TITLE)).toBeNull();
+        expect(isDisabled(/pj so/i)).toBe(false);
+
         fireEvent.click(screen.getByRole("combobox", { name: /pj so/i }));
         fireEvent.click(await screen.findByText("Siti Aminah"));
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
-        await waitFor(() => {
-            expect(createMock).toHaveBeenCalledTimes(2);
-            expect(screen.getByText("Masih gagal")).toBeDefined();
-        });
+        await waitFor(() => expect(createMock).toHaveBeenCalledTimes(2));
+        expect(createMock.mock.calls[1]?.[0]).toEqual(expect.objectContaining({ pj_account_id: "acc-2" }));
+        expect(createMock.mock.calls[1]?.[0].idempotency_key).not.toBe(createMock.mock.calls[0]?.[0].idempotency_key);
+    });
 
-        // New key sent and other field values preserved without reset
-        expect(createMock).toHaveBeenNthCalledWith(2, {
-            warehouse_slug: "gfg-sby",
-            scheduled_on: "2026-11-28",
-            pj_account_id: "acc-2",
-            idempotency_key: "22222222-2222-4222-8222-222222222222",
-        });
-        expect(screen.getByRole("combobox", { name: /gudang/i }).textContent).toContain("Gudang FG SBY");
+    it("maps a listed post-replay code of a create resend onto the PJ field and unlocks the form (FS12)", async () => {
+        createMock
+            .mockRejectedValueOnce(lost())
+            .mockRejectedValueOnce(new ApiClientError(422, "PJ tidak valid", { code: "STOCK_OPNAME_PJ_INVALID", message: "PJ tidak valid" }));
+        renderDialog(null, true);
+        await fillCreate();
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
+
+        expect(await screen.findByText("PJ tidak valid")).toBeDefined();
+        await waitFor(() => expect(screen.getByRole("button", { name: "Simpan" })).toBeDefined());
+        expect(screen.queryByText(UNCERTAIN_TITLE)).toBeNull();
+        expect(isDisabled(/pj so/i)).toBe(false);
+    });
+
+    it("freezes the edit form after an uncertain answer and resends the same payload (FS12, F2)", async () => {
+        updateMock.mockRejectedValueOnce(lost()).mockResolvedValueOnce(EXISTING_OPNAME);
+        const { onOpenChange, setOpen } = renderDialog(EXISTING_OPNAME);
+        fireEvent.click(screen.getByRole("combobox", { name: /pj so/i }));
+        fireEvent.click(await screen.findByText("Siti Aminah"));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        expect(await screen.findByText(UNCERTAIN_TITLE)).toBeDefined();
+        expect(isDisabled(/pj so/i)).toBe(true);
+        expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
+
+        // Close and open again: the held edit stays and shows its payload.
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Tutup" }));
+        expect(onOpenChange).toHaveBeenCalledWith(false);
+        setOpen(false);
+        setOpen(true);
+        expect(await screen.findByText(UNCERTAIN_TITLE)).toBeDefined();
         expect(screen.getByRole("combobox", { name: /pj so/i }).textContent).toContain("Siti Aminah");
+
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(2));
+        for (const call of updateMock.mock.calls) {
+            expect(call[0]).toBe("so-202611-00001");
+            expect(call[1]).toEqual({ scheduled_on: "2026-11-28", pj_account_id: "acc-2" });
+        }
+        await waitFor(() => expect(onOpenChange).toHaveBeenCalledTimes(2));
     });
 
     it("maps 422 STOCK_OPNAME_PJ_INVALID onto pj_account_id on plan create submit (FF06)", async () => {
@@ -308,15 +368,27 @@ describe("StockOpnamePlanDialog", () => {
         expect(onOpenChange).not.toHaveBeenCalledWith(false);
     });
 
-    it("shows server error message in alert when plan edit fails with non-409/422 ApiClientError (FF06)", async () => {
-        updateMock.mockRejectedValueOnce(new ApiClientError(500, "Server sedang sibuk"));
+    it("shows server error message in alert when plan edit fails with a confirmed non-409/422 ApiClientError (FF06)", async () => {
+        updateMock.mockRejectedValueOnce(new ApiClientError(400, "Permintaan ditolak", { message: "Permintaan ditolak" }));
 
         const { onOpenChange } = renderDialog(EXISTING_OPNAME);
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
         await waitFor(() => {
-            expect(screen.getByRole("alert").textContent).toBe("Server sedang sibuk");
+            expect(screen.getByRole("alert").textContent).toBe("Permintaan ditolak");
         });
         expect(onOpenChange).not.toHaveBeenCalledWith(false);
+        expect(screen.queryByText(UNCERTAIN_TITLE)).toBeNull();
+    });
+
+    it("treats a 5xx answer without a domain code as uncertain, not as a failure (FS12)", async () => {
+        updateMock.mockRejectedValueOnce(new ApiClientError(500, "Server sedang sibuk"));
+
+        renderDialog(EXISTING_OPNAME);
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        expect(await screen.findByText(UNCERTAIN_TITLE)).toBeDefined();
+        expect(screen.queryByText("Server sedang sibuk")).toBeNull();
+        expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeDefined();
     });
 });
