@@ -94,9 +94,9 @@ Notes (only decisions a skill template cannot show):
 
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
-| contract | ARC (Mikael); executor PENDING | `feature/item-stock-s7c-v2` | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `apps/api/src/test/setup.ts`, `apps/api/src/test/migration/`, `packages/shared/src/enums.ts`, `packages/shared/src/warehouse/transfer/`, `packages/shared/src/warehouse/item-stock/stock/`, `packages/shared/src/warehouse/item-stock/tab/` | routes, services, `apps/web/` |
-| be | BE (Mikael); executor PENDING | `feature/item-stock-s7c-v2-be` | `apps/api/src/lib/item-stock-ledger.ts`, `apps/api/src/modules/application/warehouse/transfer/`, `apps/api/src/modules/application/warehouse/item-stock/stock/`, `apps/api/src/modules/application/warehouse/item-stock/tab/`, `apps/api/src/modules/application/warehouse/warehouse.service.ts`, `apps/api/src/modules/application/item/shared/item-trash.shared.ts`, `apps/api/src/test/lib/item-stock-ledger.test.ts`, `apps/api/src/test/warehouse/transfer/`, `apps/api/src/test/warehouse/item-stock/`, `apps/api/src/test/fixtures/transfer.ts`, `apps/api/src/test/item/item-stock-delete-guard.test.ts`, `docs/reviews/2026-12-04-item-stock-s7c1-be-security.md` | `apps/web/`, `packages/`, `apps/api/prisma/` |
-| fe | FE (Mikael); executor PENDING | `feature/item-stock-s7c-v2-fe` | `apps/web/src/features/warehouse/transfer/`, `apps/web/src/features/warehouse/item-stock/stock/`, `apps/web/src/features/warehouse/item-stock/tab/`, `apps/web/src/features/warehouse/item-stock/reject/components/reject-form.tsx`, `apps/web/src/test/warehouse/transfer/`, `apps/web/src/test/warehouse/item-stock/`, `docs/reviews/2026-12-04-item-stock-s7c1-fe-security.md` | `apps/api/`, `packages/` |
+| contract | ARC (Mikael); executor claude:sonnet-5.5 | `feature/item-stock-s7c-v2` | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `apps/api/src/test/setup.ts`, `apps/api/src/test/migration/`, `packages/shared/src/enums.ts`, `packages/shared/src/warehouse/transfer/`, `packages/shared/src/warehouse/item-stock/stock/`, `packages/shared/src/warehouse/item-stock/tab/` | routes, services, `apps/web/` |
+| be | BE (Mikael); executor claude:sonnet-5.5 | `feature/item-stock-s7c-v2-be` | `apps/api/src/lib/item-stock-ledger.ts`, `apps/api/src/modules/application/warehouse/transfer/`, `apps/api/src/modules/application/warehouse/item-stock/stock/`, `apps/api/src/modules/application/warehouse/item-stock/tab/`, `apps/api/src/modules/application/warehouse/warehouse.service.ts`, `apps/api/src/modules/application/item/shared/item-trash.shared.ts`, `apps/api/src/test/lib/item-stock-ledger.test.ts`, `apps/api/src/test/warehouse/transfer/`, `apps/api/src/test/warehouse/item-stock/`, `apps/api/src/test/fixtures/transfer.ts`, `apps/api/src/test/item/item-stock-delete-guard.test.ts`, `docs/reviews/2026-12-04-item-stock-s7c1-be-security.md` | `apps/web/`, `packages/`, `apps/api/prisma/` |
+| fe | FE (Mikael); executor codex:gpt-6.1-terra | `feature/item-stock-s7c-v2-fe` | `apps/web/src/features/warehouse/transfer/`, `apps/web/src/features/warehouse/item-stock/stock/`, `apps/web/src/features/warehouse/item-stock/tab/`, `apps/web/src/features/warehouse/item-stock/reject/components/reject-form.tsx`, `apps/web/src/test/warehouse/transfer/`, `apps/web/src/test/warehouse/item-stock/`, `docs/reviews/2026-12-04-item-stock-s7c1-fe-security.md` | `apps/api/`, `packages/` |
 | docs | ARC (Mikael), orchestrator session | `feature/item-stock-s7c-v2`, after the tracks merge | `docs/modules/warehouse/item-stock/`, `docs/modules/warehouse/transfer/`, `docs/prd/README.md`, Postman collection, `docs/lessons/`, the plan's ledger | `apps/*/src/`, `packages/` |
 | qa | QA (Mikael) | `feature/item-stock-s7c-v2`, after the records commit | `docs/qa/2026-12-04-item-stock-s7c1.md`, its review records in `docs/reviews/`, the plan's ledger | `apps/`, `packages/`, `docs/modules/` |
 
@@ -107,11 +107,11 @@ No path is in two rows. The FE track reuses `DataTable`, the dialog pattern of `
 - Tier: Full. Run shape: pipeline. Transport: orca. Orchestrator: claude:claude-opus-5-5 (medium).
 - Team mode: team. Positions: SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael.
 - Doc author: claude:haiku (subagents). Doc reviewer: codex:gpt-6-luna medium.
-- Execution mode: `PENDING`.
-- Contract executor (ARC): `PENDING` (user roster 2026-12-04 proposes claude:sonnet-5.5). be executor (BE): `PENDING` (roster proposes claude:sonnet-5.5). fe executor (FE): `PENDING` (roster proposes codex:gpt-6.1-terra, short `$skill` specs, L391).
-- Code reviewer: `PENDING` (roster proposes be codex:gpt-6-luna medium in slices of at most 5 files; fe claude:claude-opus-5-5 medium).
-- QA executor: `PENDING` (roster proposes claude:haiku). QA final review: `PENDING` (roster proposes codex:gpt-6-luna medium).
-- Review cap: 5 per stage (Full). Finish: `PENDING`. GitHub tracking: yes (milestone #62).
+- Execution mode: 1 = Full execution (user, start bundle 2026-12-04).
+- Contract executor (ARC): claude:sonnet-5.5. be executor (BE): claude:sonnet-5.5. fe executor (FE): codex:gpt-6.1-terra (short `$skill` specs, L391). (User, start bundle 2026-12-04: roster.)
+- Code reviewer: be codex:gpt-6-luna effort high, slices of at most 5 files in parallel; fe claude:claude-opus-5-5 medium (never the author family). (User, start bundle: roster with Codex reviews at effort high.)
+- QA executor: claude:haiku. QA final review: codex:gpt-6-luna effort high.
+- Review cap: 5 per stage (Full). Finish: push + draft PR into `staging` + CI check (user, start bundle). The user merges. GitHub tracking: yes (milestone #62).
 - QA report: `docs/qa/2026-12-04-item-stock-s7c1.md`. QA scope: black box AC12, AC14, AC33, AC99–AC111, AC122 (transfer part; the opname part is S7c2), AB9, AB25, AB27, AB28; white box BR11, BR12, BR30 (create closure), BR31, BR49–BR56, SOP 40–47. AC104 is a unit case.
 - Contract SHA: `PENDING`. Fork SHA: `PENDING`. Base commit: `f8bfb412f`.
 - Environment per track: `PENDING` (worktree databases and `.env` files are not set up yet).
@@ -119,7 +119,7 @@ No path is in two rows. The FE track reuses `DataTable`, the dialog pattern of `
 ## GitHub
 
 - Milestone: #62 `item-stock-s7c-v2`
-- Issues: SA #703 (closed), ARC #704, BE #705, FE #706, QA #707
+- Issues: phase SA #703 (closed), ARC #704, BE #705, FE #706, QA #707; track contract #711, be #712, fe #713
 - Branch cleanup: `PENDING`
 
 ## Ledger
@@ -131,3 +131,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | self-review SA | – | claude:claude-opus-5-5 | `a4a2b8244` | `feature-design` step 6 part A | pass | SA hand-off note, README → Ready → "SA hand-off note, S7c1" |
 | self-review ARC | – | claude:claude-opus-5-5 | `d80da47d4` | `feature-plan` checklist | pass | Every task has Owner, REQUIRED SKILL, Rules, Verification; groups end with self-review and hand-off; every endpoint has a consumer (`ui.md` S7c1 Elements); every `ui.md` data name has a source (item-stock and transfer `api.md` S7c1); no path in two ownership rows; contract first (T16 depends on T6); every S7c1 BR and AC maps to a task (Coverage map); 28 task rows with 9 cells each (L159) |
 | review PLAN r1–r3 | – | codex:gpt-6-luna high | `257efad5f` → `5fc770986` | `codex exec -s read-only` | APPROVED at r3 | [record](../reviews/2026-12-04-item-stock-s7c1-plan-r1-r3.md) |
+| start bundle | – | user | `feaa77719` | AskUserQuestion | approved | Design and plan approved; mode 1; roster executors; Codex reviews at effort high; Finish push + draft PR + CI |
