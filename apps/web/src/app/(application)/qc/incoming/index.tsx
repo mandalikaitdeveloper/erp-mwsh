@@ -1,6 +1,6 @@
-import { parseListSearch } from "@/lib/list-search";
 import { createFileRoute } from "@tanstack/react-router";
 import { QueryQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
+import { parseListSearch } from "@/lib/list-search";
 import { requirePermission } from "@/features/auth/require-permission";
 import { incomingQueries } from "@/features/qc/incoming/incoming.queries";
 import { IncomingListPage } from "@/features/qc/incoming/components";

@@ -1,5 +1,5 @@
-import { parseListSearch } from "@/lib/list-search";
 import { createFileRoute } from "@tanstack/react-router";
+import { parseListSearch } from "@/lib/list-search";
 import { QueryUserSchema } from "@/features/user/user.schema";
 import { UserManagementPage } from "@/features/user/components";
 import { prefetchUserManagement, requireUserManagementAccess } from "@/features/user/user-access";

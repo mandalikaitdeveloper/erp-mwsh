@@ -1,6 +1,6 @@
-import { parseListSearch } from "@/lib/list-search";
 import { createFileRoute } from "@tanstack/react-router";
 import { QueryQCIssueSchema } from "@erp/shared/qc/issue/issue.schema";
+import { parseListSearch } from "@/lib/list-search";
 import { requirePermission } from "@/features/auth/require-permission";
 import { issueQueries } from "@/features/qc/issue/issue.queries";
 import { IssueListPage } from "@/features/qc/issue/components";

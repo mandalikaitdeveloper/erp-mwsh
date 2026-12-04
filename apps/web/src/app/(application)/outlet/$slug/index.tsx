@@ -1,7 +1,7 @@
-import { parseListSearch } from "@/lib/list-search";
 import { useCallback } from "react";
 import { createFileRoute, Link, type SearchSchemaInput } from "@tanstack/react-router";
 import { AlertTriangle } from "lucide-react";
+import { parseListSearch } from "@/lib/list-search";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ApiClientError } from "@/lib/api";

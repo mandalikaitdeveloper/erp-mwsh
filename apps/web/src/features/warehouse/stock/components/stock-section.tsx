@@ -21,7 +21,6 @@ import { WAREHOUSE_TYPE_LABELS } from "../../warehouse.constants";
 // The rate limiter answers in English; UI text is Indonesian (QA Q6). The limit is 30 reads in 60 s.
 const TOO_MANY_REQUESTS_MESSAGE = "Terlalu banyak permintaan stok. Tunggu sebentar, lalu coba lagi.";
 
-
 const ITEM_TYPE_OF: Record<WarehouseTypeDTO, WarehouseStockItemType> = {
     FINISH_GOODS: "FG",
     RAW_MATERIAL: "RM",

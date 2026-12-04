@@ -1,5 +1,5 @@
-import { parseListSearch } from "@/lib/list-search";
 import { createFileRoute } from "@tanstack/react-router";
+import { parseListSearch } from "@/lib/list-search";
 import { settingsQueries } from "@/features/forecast/settings/settings.queries";
 import { ForecastSettingsPage } from "@/features/forecast/settings/components/settings-page";
 import { ForecastSettingsSearchSchema } from "@/features/forecast/settings/use.settings";

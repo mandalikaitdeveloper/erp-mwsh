@@ -10,7 +10,6 @@ import type { ResponseRmAnchorGroupDTO } from "@erp/shared/forecast/rm/anchor-gr
 import { ForecastSettingsSearchSchema } from "@/features/forecast/settings/use.settings";
 
 type DataTableCapturedProps = {
-    pageLength?: number[];
     pageSize?: number;
     onPageSizeChange?: (size: number) => void;
 };
@@ -22,7 +21,6 @@ vi.mock("@/components/ui/table/data", async (importOriginal) => {
         ...actual,
         DataTable: <TData, TValue>(props: ComponentProps<typeof actual.DataTable<TData, TValue>>) => {
             capturedDataTableProps.push({
-                pageLength: props.pageLength,
                 pageSize: props.pageSize,
                 onPageSizeChange: props.onPageSizeChange,
             });
@@ -107,7 +105,7 @@ interface HookState {
 const tableStateMock = vi.hoisted(() => ({
     search: "",
     setSearch: vi.fn(),
-    queryParams: { page: 1, take: 20, search: undefined as string | undefined },
+    queryParams: { page: 1, take: 25, search: undefined as string | undefined },
     setPage: vi.fn(),
     setPageSize: vi.fn(),
     debouncedSearch: "",
@@ -227,7 +225,7 @@ describe("AnchorGroupSection", () => {
         permissionState.permissions.clear();
         permissionState.permissions.add(PERMISSIONS.forecast.read);
         tableStateMock.search = "";
-        tableStateMock.queryParams = { page: 1, take: 20, search: undefined };
+        tableStateMock.queryParams = { page: 1, take: 25, search: undefined };
         hookState.data = { items: mockData, total: 2, page: 1, take: 20, query: {} };
         hookState.isLoading = false;
         hookState.isError = false;
@@ -332,11 +330,12 @@ describe("AnchorGroupSection", () => {
     });
 
     test("offers page sizes accepted by the URL schema", () => {
-        tableStateMock.queryParams.take = 25;
         renderWithProviders(<AnchorGroupSection />);
         fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
         const sizes = screen.getAllByRole("option").map((option) => Number(option.textContent));
         expect(sizes).toEqual([10, 25, 50, 100, 250, 500]);
+        fireEvent.click(screen.getByRole("option", { name: "500" }));
+        expect(tableStateMock.setPageSize).toHaveBeenCalledWith(500);
         for (const take of sizes) {
             expect(ForecastSettingsSearchSchema.safeParse({ section: "anchor", take }).success).toBe(true);
         }

@@ -16,7 +16,6 @@ import { RecommendationSignOff } from "./recommendation-sign-off";
 import { RecommendationTable } from "./recommendation-table";
 import { WorkOrderDialog } from "./work-order-dialog";
 
-
 interface Props {
     id: string;
     canEdit: boolean;
