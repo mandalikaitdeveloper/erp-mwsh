@@ -744,7 +744,7 @@ flowchart LR
 
 ```wireframe
 Stock Opname @primary
-Cari nomor | Gudang | Status | Periode stok | + Buat plan @primary
+Cari nomor | Gudang | Status | Periode stok | Rencanakan Opname @primary
 SO-202611-00001 | Stok lama @muted | Selesai dihitung
 Table @table
 < 1 2 3 > @muted
