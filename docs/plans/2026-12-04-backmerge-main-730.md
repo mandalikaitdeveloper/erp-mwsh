@@ -76,6 +76,7 @@ its hand-off.
 | review-DESIGN | r11 | codex:gpt-6.2-sol high | 52220aea5 → 92a3dcca6 | one slice u1 on the delta 0fa60ce7c..52220aea5 | REVISE 52220aea5: 0 high, 3 medium open | `docs/reviews/2026-12-04-backmerge-main-730-design-u1-r11.md` |
 | verify | T2 | claude:opus-5.5 | 92a3dcca6 | the T2 Verification commands | 0 | ids.py both parents: exit 0, lost=0, before 642 (e3df68786) and 576 (b8ad4bde6); lessons ok; workflow 0 error; test:scripts 346 pass; skill scripts 55 pass; `check-protected-branch --base staging` exit 0; `git grep` exit 1 (pass) |
 | review-DESIGN | r12 | codex:gpt-6.2-sol high | ac583f5f7 → 532aca6b3 | one slice v1 on the delta 52220aea5..ac583f5f7 | REVISE ac583f5f7: 0 high, 2 medium open | `docs/reviews/2026-12-04-backmerge-main-730-design-v1-r12.md` |
+| review-DESIGN | r13 | codex:gpt-6.2-sol high | 31569bef8 → 2ace4b9c2 | one slice w1 on the delta ac583f5f7..31569bef8 | REVISE 31569bef8: 0 high, 2 medium open | `docs/reviews/2026-12-04-backmerge-main-730-design-w1-r13.md` |
 
 ## Record
 
