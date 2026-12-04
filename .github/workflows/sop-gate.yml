@@ -150,7 +150,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.gate == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       DATABASE_URL: postgresql://user:pass@localhost:5432/db
     steps:
@@ -177,10 +177,12 @@ jobs:
         run: bunx prisma generate
         working-directory: apps/api
 
+      # One gate at a time: three parallel tsc runs with a 4 GB heap each ran the hosted runner out of
+      # memory (exit 137, L386).
       - name: Monorepo SOP gate (BE/FE conventions, architecture, types, logic and shared tests)
-        run: bunx turbo run gate
+        run: bunx turbo run gate --concurrency=1
         env:
-          NODE_OPTIONS: --max-old-space-size=4096
+          NODE_OPTIONS: --max-old-space-size=6144
 
       - name: BE-FE parity gate
         run: bun scripts/check-parity.ts --strict
