@@ -793,6 +793,42 @@ describe("GET /api/app/forecast/:fg_id", () => {
     });
 });
 
+describe("GET list and detail: safety addition per PERCENTAGE month (BR24, BR27)", () => {
+    test("200 list and detail return safety_addition 160 in M1–M3 of a PERCENTAGE FG (Toko 0, Gudang from Sales Oct 800 at 20%)", async () => {
+        const code = `${FG_PREFIX}PCT3`;
+        const fg = await prisma.finishGood.create({ data: { code, slug: code.toLowerCase(), name: "Forecast RT PCT3", updated_by: ROUTE_ACTOR_EMAIL } });
+        for (const [month, year, base] of [[11, 2026, 1000], [12, 2026, 900], [1, 2027, 800]] as const) {
+            await prisma.forecast.create({
+                data: {
+                    fg_id: fg.id, month, year, model_used: "PERCENTAGE", status: "DRAFT", base_forecast: base, final_forecast: base,
+                    need_produce: 0, is_actionable: month === 11, forecast_for: new Date(Date.UTC(year, month - 1, 1)),
+                    generated_in: new Date("2026-10-01T00:00:00.000Z"),
+                },
+            });
+        }
+        const channel = await prisma.issuanceChannel.create({ data: { code: `${CH_PREFIX}PCT3`, name: "RT PCT3", created_by: ROUTE_ACTOR_EMAIL } });
+        await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 10, qty: 800, created_by: ROUTE_ACTOR_EMAIL } });
+        const previous = await prisma.forecastSetting.findUniqueOrThrow({ where: { id: 1 }, select: { warehouse_safety_stock_percentage: true } });
+        await prisma.forecastSetting.update({ where: { id: 1 }, data: { warehouse_safety_stock_percentage: 20 } });
+
+        try {
+            const list = await app.request(`/api/app/forecast?search=${encodeURIComponent(code)}&start_month=11&start_year=2026&horizon=3`, { headers: auth(readToken) });
+            expect(list.status).toBe(200);
+            const listItem = ForecastListEnvelopeSchema.parse(await list.json()).data.items.find((row) => row.fg_slug === fg.slug)!;
+            expect(listItem.monthly_data.map((month) => month.safety_addition)).toEqual([160, 160, 160]);
+            expect(listItem.monthly_data.map((month) => month.gross_forecast)).toEqual([1160, 1060, 960]);
+
+            const detail = await app.request(`/api/app/forecast/${fg.slug}?month=11&year=2026&horizon=3`, { headers: auth(readToken) });
+            expect(detail.status).toBe(200);
+            const detailData = ResponseForecastSchema.parse((await detail.json() as { data: unknown }).data);
+            expect(detailData.monthly_data.map((month) => month.safety_addition)).toEqual([160, 160, 160]);
+            expect(detailData.monthly_data.map((month) => month.gross_forecast)).toEqual([1160, 1060, 960]);
+        } finally {
+            await prisma.forecastSetting.update({ where: { id: 1 }, data: { warehouse_safety_stock_percentage: previous.warehouse_safety_stock_percentage } });
+        }
+    });
+});
+
 describe("PATCH /api/app/forecast/manual-update", () => {
     test("200 stores additional_ratio and logs UPDATE", async () => {
         const fg = await seedFgWithHistory("MU");

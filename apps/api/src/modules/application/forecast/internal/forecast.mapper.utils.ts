@@ -44,7 +44,7 @@ export const buildSalesHistoryMap = (
     return result;
 };
 
-/** Safety Stock Toko and Gudang of one FG. Both are added to gross M1 before the stock allocation. */
+/** Safety Stock Toko and Gudang of one FG. Both are added to the gross of every PERCENTAGE month that has a forecast row. The addition runs before the stock allocation. */
 export type ForecastSafetyAddition = {
     outlet: number;
     warehouse: number;
@@ -66,18 +66,19 @@ export const resolveSafetyAddition = (
 });
 
 /**
- * The one decision for the Toko and Gudang addition of an FG for one opened period (method-scope BR3, BR4).
- * An FG Others gets none. A regular FG gets them only when its M1 row is PERCENTAGE; no M1 row gives none.
- * The FG list, the detail, the `need_produce` sort, and the BOM projection all call it.
+ * The one decision for the Toko and Gudang addition of an FG for one read (method-scope BR3, BR4, BR24).
+ * An FG Others gets none. A regular FG gets them when any window month row is PERCENTAGE; the mapper then adds
+ * them to each PERCENTAGE month only. The FG list, the detail, the `need_produce` sort (M1 row only), and the
+ * BOM projection call it.
  */
 export const resolveFgSafetyAddition = (
-    scope: { isOthers: boolean; m1ModelUsed: ForecastRow["model_used"] | null | undefined },
+    scope: { isOthers: boolean; hasPercentageMonth: boolean },
     fgCode: string | null,
     salesPreviousMonth: number,
     outletSafetyStock: ReadonlyMap<string, number>,
     warehousePercentage: number,
 ): ForecastSafetyAddition =>
-    !scope.isOthers && scope.m1ModelUsed === "PERCENTAGE"
+    !scope.isOthers && scope.hasPercentageMonth
         ? resolveSafetyAddition(fgCode, salesPreviousMonth, outletSafetyStock, warehousePercentage)
         : NO_SAFETY_ADDITION;
 
@@ -91,8 +92,8 @@ export function buildForecastResponse(
     safetyAddition: ForecastSafetyAddition = NO_SAFETY_ADDITION,
     isOthers = false,
 ): ResponseForecastDTO {
-    // Live on read, never stored: the engines and the write paths keep base and final without it.
-    const m1Addition = safetyAddition.outlet + safetyAddition.warehouse;
+    // Live on read, never stored (BR25): the engines and the write paths keep base and final without it.
+    const addition = safetyAddition.outlet + safetyAddition.warehouse;
     const grossByMonth = monthsWindow.map((m, index) => {
         const f = fgForecasts.find(
             (x) => x.month === m.month && x.year === m.year,
@@ -117,7 +118,8 @@ export function buildForecastResponse(
                       perMonthAddRatio;
                   return baseFc * (1 + previewRatio / 100);
               })();
-        const safetyAdditionQty = index === 0 ? m1Addition : 0;
+        // BR24: each PERCENTAGE month with a stored row gets the addition; a month without a row or with a MODEL row gets 0.
+        const safetyAdditionQty = f?.model_used === "PERCENTAGE" ? addition : 0;
         // A stored forecast can be negative (legacy rows); the addition starts from 0, like the allocation.
         const gross = safetyAdditionQty > 0 ? Math.max(0, storedGross) + safetyAdditionQty : storedGross;
         return { f, ssRatio, addSsRatio, baseFc, perMonthAddRatio, isActionable, gross, safetyAdditionQty };

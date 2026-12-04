@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Link } from "@tanstack/react-router";
 import { AlertTriangle, Eye } from "lucide-react";
@@ -24,6 +24,7 @@ export function PurchaseOrderListTable({
     onPageChange,
     onPageSizeChange,
     loadMore,
+    renderToolbar,
 }: {
     rows: Row[];
     total: number;
@@ -32,6 +33,7 @@ export function PurchaseOrderListTable({
     onPageChange: (page: number) => void;
     onPageSizeChange: (size: number) => void;
     loadMore?: LoadMoreState;
+    renderToolbar?: (settings: ReactNode) => ReactNode;
 }) {
     const { hasAll } = usePermissions();
     const columns = useMemo<ColumnDef<Row>[]>(() => [
@@ -159,6 +161,7 @@ export function PurchaseOrderListTable({
     return (
         <DataTable
             tableId="purchase-po-list"
+            renderToolbar={renderToolbar}
             showPagination={false}
             columns={columns}
             data={rows}
