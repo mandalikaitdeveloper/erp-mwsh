@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
-import type { ItemType, StockCondition } from "@prisma/client";
+import type { ItemType, MovementEntityType, StockCondition } from "@prisma/client";
 import prisma from "../../config/prisma.js";
 import { lockItemStockItems, lockItemStockWarehouse, postItemStockEntries } from "../../lib/item-stock-ledger.js";
+import { nextStockDocumentNumber } from "../../lib/stock-document-number.js";
 import { createItem } from "../../modules/application/item/shared/item.shared.js";
 import type { TransferActor } from "../../modules/application/warehouse/transfer/internal/transfer.shared.js";
-import { serverPeriod } from "../../modules/application/warehouse/transfer/internal/transfer.shared.js";
+import { resolveActor, serverPeriod, transferIdempotency, writeEvent } from "../../modules/application/warehouse/transfer/internal/transfer.shared.js";
 
 // Fixtures of the warehouse transfer suites. Every row carries one prefix, so cleanup is scoped.
 export const TRF_PREFIX = "trf-t-";
@@ -64,6 +65,46 @@ export async function newTransferItem(type: ItemType, sku: string): Promise<{ id
         ? await createItem({ type: "FG", data: { sku, name: `TRF-T ${sku}`, category: "TRF-T Kategori", unit: "TRF-T UNIT", size: ITEM_FG_SIZE, gender: "WOMEN" } }, FIXTURE_ACTOR)
         : await createItem({ type: "RM", data: { sku, name: `TRF-T ${sku}`, category: "TRF-T Kategori", unit: "TRF-T UNIT" } }, FIXTURE_ACTOR);
     return { id: dto.id, sku };
+}
+
+export type LegacyTransferInput = {
+    entity_type: MovementEntityType;
+    source: { id: string };
+    destination: { id: string };
+    // `item_id` is the id of the old raw material (RM) or finish good (FG), as the old create stored it.
+    lines: Array<{ item_id: string; stock_condition?: "GOOD" | "REJECT"; qty: number }>;
+    actor: TransferActor;
+    notes?: string;
+};
+
+/**
+ * Writes a LEGACY draft the way the old create did: header (stock_domain LEGACY, DRAFT, version 1, a TRF document number),
+ * lines (rm_id or fg_id, reserved_qty 0), and the CREATE event. The API no longer creates LEGACY documents (BR49), so the
+ * suites of the old ledger build them here (A30). Test code only.
+ */
+export async function newLegacyTransfer(input: LegacyTransferInput): Promise<{ id: string; slug: string }> {
+    return prisma.$transaction(async (tx) => {
+        const documentNumber = await nextStockDocumentNumber("TRF", tx, serverPeriod().key);
+        const created = await tx.stockTransfer.create({
+            data: {
+                slug: documentNumber.toLowerCase(), document_number: documentNumber, entity_type: input.entity_type, stock_domain: "LEGACY", status: "DRAFT",
+                source_warehouse_id: input.source.id, destination_warehouse_id: input.destination.id,
+                notes: input.notes?.trim() || null, created_by_id: input.actor.id, created_by: input.actor.email,
+            },
+            select: { id: true, slug: true },
+        });
+        // The line key is (transfer_id, stock_domain), so the lines go in as their own statement.
+        await tx.stockTransferItem.createMany({
+            data: input.lines.map((line) => ({
+                transfer_id: created.id, stock_domain: "LEGACY" as const,
+                ...(input.entity_type === "RM" ? { rm_id: line.item_id } : { fg_id: line.item_id }),
+                stock_condition: line.stock_condition ?? "GOOD", requested_qty: line.qty,
+            })),
+        });
+        const idempotency = transferIdempotency("CREATE", input.actor, randomUUID(), { legacy_fixture: created.slug });
+        await writeEvent(tx, { transfer_id: created.id, action: "CREATE", status_before: null, status_after: "DRAFT", actor: await resolveActor(tx, input.actor), idempotency });
+        return created;
+    });
 }
 
 /** Puts item stock through the item ledger, the only writer of item balances (item-stock SOP 11). */
