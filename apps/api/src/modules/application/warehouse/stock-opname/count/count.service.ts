@@ -11,7 +11,8 @@ import {
     monthText, opnameNotFound, periodFits, quantityText, scopedOpnameWhere, statusConflict, summarizeItems, toCorrectionResponse,
     toItemLineResponse, warehouseInvalid, type ItemLineRow, type OpnameActor, type OpnameClient,
 } from "../stock-opname.shared.js";
-import { COUNT_CSV_MAX_BYTES, buildCountTemplate, parseCountCsv, parseCountedQty } from "./count-csv.utils.js";
+import { ITEM_STOCK_GROUP_JOINS, itemStockGroupOrder } from "../../item-stock/stock/stock-read.shared.js";
+import { COUNT_CSV_MAX_BYTES, buildCountTemplate, parseCountCsv, parseCountedQty, parseItemCountCsv, type ParsedCountRow } from "./count-csv.utils.js";
 import type {
     QueryStockOpnameCorrectionDTO, QueryStockOpnameItemOptionDTO, RequestAddStockOpnameItemDTO, RequestSaveStockOpnameCountsDTO,
     RequestSaveStockOpnameItemCountsDTO, RequestStockOpnameCorrectionsDTO, ResponseAddStockOpnameItemDTO,
@@ -305,9 +306,21 @@ export const saveCounts = async (slug: string, data: RequestSaveStockOpnameCount
 
 // The template shows only a SKU and an empty count cell. RM items without a barcode stay on screen.
 export const countTemplate = async (slug: string, scope: WarehouseScope): Promise<CountTemplateFile> => {
-    const opname = await prisma.stockOpname.findFirst({ where: scopedOpnameWhere(slug, scope), select: { id: true, status: true, document_number: true } });
+    const opname = await prisma.stockOpname.findFirst({ where: scopedOpnameWhere(slug, scope), select: { id: true, status: true, document_number: true, stock_domain: true } });
     if (!opname) throw opnameNotFound();
     if (opname.status !== "COUNTING") throw statusConflict("Template hitungan hanya tersedia saat status Sedang dihitung");
+    if (opname.stock_domain === "ITEM") {
+        // BR64: the rows follow the group order of the item table. One statement reads them (D09).
+        const skus = await prisma.$queryRaw<Array<{ sku: string }>>`
+            SELECT i.sku
+            FROM stock_opname_items AS line
+            JOIN items AS i ON i.id = line.item_id
+            ${ITEM_STOCK_GROUP_JOINS}
+            WHERE line.stock_opname_id = ${opname.id}::uuid
+            ORDER BY ${itemStockGroupOrder("asc")}
+        `;
+        return { csv: buildCountTemplate(skus), filename: `${opname.document_number}-template-hitungan.csv` };
+    }
     const items = legacyLines(await prisma.stockOpnameItem.findMany({ where: { stock_opname_id: opname.id }, select: { id: true, entity_type: true, entity_id: true } }));
     const identities = await loadItemIdentities(prisma, items);
     const rows = items
@@ -317,13 +330,56 @@ export const countTemplate = async (slug: string, scope: WarehouseScope): Promis
     return { csv: buildCountTemplate(rows), filename: `${opname.document_number}-template-hitungan.csv` };
 };
 
+/**
+ * Preview of an ITEM opname (BR62): each row is keyed by SKU among the lines of this opname, so a SKU of another opname or of an
+ * item that is no line is a row error (IDOR). An empty count cell is skipped. The last valid row of a SKU wins; the earlier one
+ * is rejected as "duplikat". Writes nothing: "Terapkan" sends the valid rows to saveCounts, which owns the reason and the key.
+ */
+async function previewItemCounts(opnameId: string, parsed: ParsedCountRow[]): Promise<ResponseStockOpnameCountsPreviewDTO> {
+    const lines = await prisma.stockOpnameItem.findMany({
+        where: { stock_opname_id: opnameId },
+        select: { id: true, item_type: true, item: { select: { sku: true } } },
+    });
+    const bySku = new Map<string, { id: string; item_type: ItemType; sku: string }>();
+    for (const line of lines) {
+        if (line.item_type !== null && line.item !== null) bySku.set(line.item.sku.trim(), { id: line.id, item_type: line.item_type, sku: line.item.sku });
+    }
+
+    const rejected: Array<{ line: number; sku: string; reason: string }> = [];
+    const lastByLine = new Map<string, { line: number; line_id: string; sku: string; counted_qty: number }>();
+    for (const row of parsed) {
+        if (row.counted_qty === "") continue;
+        if (row.sku === "") {
+            rejected.push({ line: row.line, sku: row.sku, reason: "SKU kosong. Isi SKU dari template." });
+            continue;
+        }
+        const line = bySku.get(row.sku.trim());
+        if (!line) {
+            rejected.push({ line: row.line, sku: row.sku, reason: "SKU tidak ditemukan di Stock Opname ini. Cocokkan dengan template dan simpan sebagai teks di Excel." });
+            continue;
+        }
+        const qty = parseCountedQty(line.item_type, row.counted_qty);
+        if ("reason" in qty) {
+            rejected.push({ line: row.line, sku: row.sku, reason: qty.reason });
+            continue;
+        }
+        const earlier = lastByLine.get(line.id);
+        if (earlier) rejected.push({ line: earlier.line, sku: earlier.sku, reason: "duplikat" });
+        lastByLine.set(line.id, { line: row.line, line_id: line.id, sku: line.sku, counted_qty: qty.qty });
+    }
+    const valid = [...lastByLine.values()].sort((left, right) => left.line - right.line).map(({ line_id, sku, counted_qty }) => ({ line_id, sku, counted_qty }));
+    rejected.sort((left, right) => left.line - right.line);
+    return { valid, valid_count: valid.length, rejected };
+}
+
 // CSV preview: parses in memory and writes nothing (AC16). "Terapkan" sends the valid rows to saveCounts.
 export const previewCounts = async (slug: string, file: Buffer, actor: OpnameActor, scope: WarehouseScope): Promise<ResponseStockOpnameCountsPreviewDTO> => {
     if (file.length > COUNT_CSV_MAX_BYTES) throw new PayloadTooLargeError("Ukuran file melebihi 1 MB");
-    const opname = await prisma.stockOpname.findFirst({ where: scopedOpnameWhere(slug, scope), select: { id: true, status: true, pj_account_id: true } });
+    const opname = await prisma.stockOpname.findFirst({ where: scopedOpnameWhere(slug, scope), select: { id: true, status: true, pj_account_id: true, stock_domain: true } });
     if (!opname) throw opnameNotFound();
     assertPj(actor, opname);
     if (opname.status !== "COUNTING") throw statusConflict("Unggah hitungan hanya saat status Sedang dihitung");
+    if (opname.stock_domain === "ITEM") return previewItemCounts(opname.id, parseItemCountCsv(file));
     const parsed = parseCountCsv(file);
     const items = legacyLines(await prisma.stockOpnameItem.findMany({ where: { stock_opname_id: opname.id }, select: { id: true, entity_type: true, entity_id: true } }));
     const identities = await loadItemIdentities(prisma, items);
