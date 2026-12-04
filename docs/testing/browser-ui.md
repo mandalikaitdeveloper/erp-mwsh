@@ -10,7 +10,7 @@ The run procedure and the ask-first question are in `frontend-testing` → Brows
 ## Setup
 
 1. Get the user's yes first (`frontend-testing` → Browser and E2E gate).
-2. Then prepare the case matrix, script, fixtures, worktree ports, and login with that gate's setup steps.
+2. Follow steps 1–5 under "After a yes" in that gate.
 3. Open the affected route with an authenticated account that has the right permissions. Record
    the role or permissions, the seed or fixture, and the URL.
 4. If no browser is available, run `bun run check`. Then report the browser verification as

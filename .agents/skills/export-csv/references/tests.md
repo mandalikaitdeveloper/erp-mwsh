@@ -29,8 +29,8 @@ Service (real test database, T04):
 Routes (`app.request`, T02):
 - CSV 200 with `text/csv; charset=utf-8` and `attachment`.
 - Print 200 with the `sendSuccess` envelope.
-- 401 for a request without a token (T02).
-- 403 for an `is_system: false` token without the route key.
+- Assert 401 for a request without a token (T02).
+- Assert 403 for an `is_system: false` token that lacks the route key.
 - 413 over 16 MiB, also for a body that would fail validation (413 before validation, S06).
 - 422 for mixed scope, duplicate ids, or another strict-schema failure.
 - The activity log row exists after a call.

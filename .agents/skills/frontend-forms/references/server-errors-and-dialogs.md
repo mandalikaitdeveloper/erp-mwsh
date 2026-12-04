@@ -28,7 +28,8 @@ export function handleApiFormError<T extends FieldValues>(
 - An issue without a usable path goes to `onUnmappedIssue`. Without that option, it is dropped.
 - It returns `true` when it handled at least one issue.
 
-Use the return value for the rest:
+Use the return value for the rest. An S11 write first goes through `frontend-api-client/references/client.md` →
+Mutation outcome states; the fallback below is for other writes:
 
 ```ts
 } catch (err) {                                    // setErrorToast = useSetAtom(errorAtom)
@@ -43,7 +44,7 @@ Use the return value for the rest:
 |---|---|
 | 400 / 422 detail with a field path | Under the field |
 | Detail path that is not a form field | `mapPath` to the right field, or `onUnmappedIssue` → form message (FF06) |
-| 409, 403, 4xx without details | `errorAtom` toast (FF06) |
+| 409, 403, 4xx without details | `errorAtom` toast (FF06). An S11 write classifies a 4xx without a body through the outcome layer first (FS12) |
 | 429 | `errorAtom` toast; the legacy `FetchError` uses the text "Anda terlalu sering melakukan permintaan, coba lagi setelah 5 menit" |
 | 5xx, network | `errorAtom` toast; fields untouched. An S11 write uses the outcome layer instead (FS12, DS-M07; `frontend-api-client/references/client.md` → Mutation outcome states) |
 

@@ -62,7 +62,7 @@ export function renderXReport(report: ResponseTableReportDTO, preparedBy?: Print
 ```
 
 - Put a renderer that a hook imports at `features/<module>/<x>-print.ts` (FA04, L191).
-- Put a renderer that only components use at `components/<x>-print.ts`, if you prefer.
+- If only components use a renderer, you may put it at `components/<x>-print.ts`.
 - Name the file with the leaf name (FA09).
 - Format values before you pass them (example: `formatProductSize` in `fg-print.ts`). The
   renderer escapes them (FS03).

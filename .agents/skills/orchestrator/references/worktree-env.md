@@ -36,7 +36,7 @@ gitignored). An `fe` track that runs only Vitest needs no database and no Redis 
 6. Run `bunx prisma generate` in `apps/api` before the first type check. It needs no `.env`.
    Without it, `tsc` reports `TS2305` on `@prisma/client`.
 7. Run `bun run --cwd apps/api build` before the first web type check of the worktree.
-   Under the orchestrator (O4, O5), a `be` or `contract` worktree runs it before its first type check.
+   Under O4 and O5, run the API build before the first type check in each `be` or `contract` worktree.
    Run it again after an API route change.
    It writes `apps/api/dist/rpc.d.ts`. `bun run --cwd apps/web gate` skips the Turbo `^build` step.
    Without `dist/rpc.d.ts`, `tsc` reads the API source (`@erp/api/client` falls back to `src/rpc.ts`).

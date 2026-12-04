@@ -120,7 +120,8 @@ FQ02, FQ07).
 - [ ] Submit: converter → `useForm<X>` hook `mutateAsync` in try/catch (FF07).
 - [ ] Catch: `handleApiFormError(...)`; an unhandled error becomes a form message or a toast (FF06).
 - [ ] Submit button disabled while `isPending`, label "Menyimpan..." (FU04). UX only.
-- [ ] Dialog: reset on open; close as §6 says.
+- [ ] Dialog: reset the form when the dialog opens.
+- [ ] Dialog close: `references/server-errors-and-dialogs.md` → Forms in dialogs.
 - [ ] Mutations whose shared schema has `idempotency_key` follow FS10 and FS12 (`frontend-api-client/references/client.md`).
       The form side (read-only, "Kirim Ulang", close question, DS-M07) is in `references/form-component.md`.
 - [ ] Every field has a label; the error text uses `text-destructive` (FU05). UI text Indonesian (FU08).

@@ -28,10 +28,8 @@ the parity check in the `fe` worktree) are in `feature-plan` → Task rules, rul
 Each skill lists its example task rows. Add the `self-review` and `hand-off` rows of each
 position group from the `feature-plan` template (`.agents/skills/feature-plan/templates/plan.md`).
 The black box and white box rows exist only when `docs/qa/README.md` requires a QA report.
-Otherwise the plan records `QA report: n/a — <reason>`. For that case, `feature-plan` → Task
-rules, rule 0 sets the QA rows: the QA self-review and hand-off rows only. Do not copy the
-template's black box and white box rows, or their report file and sign-off. Their Depends and
-Verification name the tasks that exist.
+Otherwise the plan records `QA report: n/a — <reason>`, and `feature-plan` → Task rules, rule 0
+sets the QA rows. Do not copy the template's black box and white box rows.
 
 ## Drift
 

@@ -288,10 +288,11 @@ const query = useQuery({ ...chargeCategoryQueries.list({ is_active: true, sortBy
 
 - Explain in a comment why one page is complete (here: the server caps active categories at 200).
 - Merge the options the record already carries, so a retired option never blocks an edit.
-- A picker over a small catalog may load every page: `useActiveChannels` (`inventory/issuance/fg/use.issuance.ts`)
-  uses the `channelQueries.all` infinite query of § Infinite query. A screen may use it for a filter.
+- `useActiveChannels` (`inventory/issuance/fg/use.issuance.ts`) is the existing small-catalog case. It loads the
+  channel catalog through the `channelQueries.all` infinite query of § Infinite query. `nextListPage` still bounds its pages.
+  A screen may use it for a filter.
 - A picker over a large list searches on the server and shows the first page (`rm-picker.tsx`).
-- A list screen never auto-loads every row page: `frontend-ui/references/data-table.md` → One core, three modes.
+- A list screen loads row pages as `frontend-ui/references/data-table.md` → One core, three modes says.
 - A deliberate projection (selector fields only) uses the shared `ResponseXOptionDTO`. Parse
   `ResponseXOptionSchema.array()` at the service or query boundary.
 
@@ -388,9 +389,7 @@ Use this pattern when a loaded list must show a confirmed change immediately.
 - Revalidate ambiguous bulk results. Let the server supply the order, page boundaries, and total.
 - Respect each cached query's filters. Remove a cached row when its confirmed value excludes it.
 - Let revalidation insert rows into filtered pages.
-- Keep the table visible and controls usable during background revalidation (DS-M04).
-- Show the refresh indicator on a loaded list only during a user-requested refresh.
-- Use a skeleton when the list has no cached result and its initial query is pending.
+- Table visibility during revalidation: `frontend-route/references/errors-and-pending.md` → Pending (DS-M04).
 - Hold the list response in a regression test. Assert the new value, the mounted table, and the idle refresh indicator.
 
 ## Cross-feature invalidation

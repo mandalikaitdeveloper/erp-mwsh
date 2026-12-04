@@ -60,11 +60,9 @@ Probe results from the ERP QC incoming pipeline (2026-10-19), kept as history. T
 - `codex:gpt-6.1-sol` and `codex:gpt-6-luna` (effort medium) as the read-only code reviewer:
   every round returned a parsable verdict.
 - `codex:gpt-6-luna` as the fe executor (2026-11-06, `prodev-fg-from-reference`): it stopped itself in
-  the first task with red tests and no commit. The user moved fe to `claude:opus`. A Codex worker also needed the sandbox bypass to commit in a
-  linked worktree (L092, L093).
+  the first task with red tests and no commit. The user moved fe to `claude:opus` (L093). A Codex worker also needed the sandbox bypass to commit in a
+  linked worktree (L092).
 - Doc reviewer, 2026-11-05 Prodev DESIGN loop: `codex:gpt-6-luna` (high) found 3–7 findings per
   round for 4 rounds; `codex:gpt-6.1-sol` (medium) found 16 in one reply (L083).
 - Doc reviewer, 2026-10-20 flow trial: the PLAN reviewer at effort `medium` found one new medium
   finding per round for 6 rounds, so the loop hit the cap.
-
-The active proposals for models and effort are in `orchestrator/references/roster.md` §2.

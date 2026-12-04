@@ -50,8 +50,10 @@ An email that must go out is an example. Do not choose silently. The options are
    Then it marks the row sent. Delivery is at-least-once; processors stay idempotent (J03).
 2. **Status row + sweeper.** The change sets a status (`PENDING_SYNC`) in the same transaction. A
    repeatable job sweeps rows in that status and processes them.
-3. **Best effort + recovery screen.** Get the user's approval before you use manual recovery.
-   The pattern is the sheet sync: a failure table and a resync action.
+
+Best effort with a recovery screen is not an option for such a job. Use it only when the user
+approves manual recovery instead of the no-loss guarantee. The pattern is the sheet sync: a failure
+table and a resync action.
 
 Record the choice in `docs/architecture/` and the module docs before implementation.
 
