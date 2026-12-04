@@ -31,7 +31,9 @@ Modules: `-`
 
 Approved by the user at the Plan stop, 2026-12-04.
 
-- Fold: on this branch (user). The fold table still stops for user approval before any lesson file is deleted.
+- Fold: on this branch (user). Revised 2026-12-04: T2 is skipped (user). `origin/staging` already folds or renumbers
+  the 46 active `main` lessons L321–L386 (up to L425); a second fold here would conflict on every lesson file at the
+  back-merge. The fold reaches `main` with the next staging release.
 - C3 `export-csv` + `print-report`: keep both skills. Move their shared contract, service, and
   request-builder text into one reference that both load. A merge would rename a skill that
   plans, `feature-plan`, and `AGENTS.md` cite. [Likely]
@@ -71,6 +73,7 @@ its hand-off.
 |---|---|---|---|---|---|---|
 | build | T1 pass 1 | claude:opus-5.5 + 5 forks | 0387f9325 → 554589f06 | `ids.py`; `lessons.ts check`; `check:workflow` | lost=0; ok; 0 | 175,977 → 168,327 words (−4.3%). New shared references: gate-protocol, cross-track-common, table-report-core, worktree-env, plan-checks; probe log `docs/testing/agent-transport-probes.md`. Lesson index rows L189, L191, L195 repointed to their new owners. C2 stopped at 460 lines: the rest is rule content |
 | build | T1 pass 2 | claude:opus-5.5 + 5 forks | 554589f06 → (this commit) | `ids.py`; `lessons.ts check`; `check:workflow`; `gh.test.ts` | lost=0; ok; 0; 3 pass | 168,330 words. Line-number sweep: 0 citations left except two report-format examples; two stale test names fixed (`backend-auth`, `frontend-auth`). Verify `Lessons:` text one owner; S01 and list-mode restatements → pointers; sheet-sync and file-upload plan rows follow L111 (adds words). Backend has no compaction left without cutting rule content |
+| skip | T2 | claude:opus-5.5 | c198e4fae | `lessons.ts audit`; `git ls-tree origin/staging docs/lessons/` | – | Fold draft: 0 fold, 47 keep (L298: an open branch changes the files). Staging has 36 active lessons and no L321–L386 files. User skipped T2. Open: `L387` here collides with `L387`/`L388` of PR #722 (`hotfix/forecast-group-page-size`); renumber at merge (`lessons-learned` → Merge two branches) |
 
 ## Record
 
