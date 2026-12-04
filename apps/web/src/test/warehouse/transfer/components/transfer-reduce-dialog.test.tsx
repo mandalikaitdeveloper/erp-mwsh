@@ -1,12 +1,15 @@
 /** @vitest-environment jsdom */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider, createStore } from "jotai";
+import { ApiClientError } from "@/lib/api";
 import { notificationAtom } from "@/shared/store";
 import { describe, expect, it, vi } from "vitest";
 import { TransferReduceDialog } from "@/features/warehouse/transfer/components/transfer-reduce-dialog";
 
-const mutate = vi.hoisted(() => vi.fn(async () => ({ sent: true })));
-const outcome = vi.hoisted(() => ({ status: "idle", isSaving: false, canResend: false, resend: vi.fn(), firstSendFailure: null, postReplayRejection: null, acknowledge: vi.fn() }));
+const query = vi.hoisted(() => ({ invalidate: vi.fn(async () => undefined), fetch: vi.fn(async () => ({ version: 2 })) }));
+vi.mock("@tanstack/react-query", async (original) => ({ ...await original<typeof import("@tanstack/react-query")>(), useQueryClient: () => ({ invalidateQueries: query.invalidate, fetchQuery: query.fetch }) }));
+const mutate = vi.hoisted(() => vi.fn(async (_body: { lines: { line_id: string; reserved_qty: number }[]; reason: string; expected_version: number }) => ({ sent: true })));
+const outcome = vi.hoisted(() => ({ status: "idle", isSaving: false, canResend: false, resend: vi.fn(), checkData: vi.fn(), firstSendFailure: null, postReplayRejection: null, acknowledge: vi.fn() }));
 vi.mock("@/features/warehouse/transfer/use.transfer", () => ({ useActionReduceTransferReservation: () => ({ ...outcome, submit: mutate }) }));
 
 describe("TransferReduceDialog", () => {
@@ -30,10 +33,37 @@ describe("TransferReduceDialog", () => {
     expect(screen.queryByText("internal secret")).toBeNull();
   });
 
+  it("reloads the version after a stale reduction", async () => {
+    mutate.mockClear(); query.invalidate.mockClear();
+    mutate.mockRejectedValueOnce(new ApiClientError(409, "Versi lama", { code: "STALE_VERSION" })).mockResolvedValueOnce({ sent: true });
+    render(<Provider><TransferReduceDialog open slug="transfer" version={1} documentNumber="TRF-1" items={[{ id: "00000000-0000-4000-8000-000000000001", item: { name: "Barang" }, reserved_qty: 8, prepared_qty: 5 }]} onOpenChange={() => undefined} /></Provider>);
+    fireEvent.change(screen.getByLabelText("Dipesan baru Barang"), { target: { value: "6" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Alasan*" }), { target: { value: "Perubahan" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await screen.findByText("Versi lama");
+    await waitFor(() => expect(query.invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ["warehouse.transfer", "detail", "transfer"] })));
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(2));
+    expect(mutate.mock.calls[1]?.[0]).toMatchObject({ expected_version: 2 });
+  });
+
   it("locks the dialog while an answer is uncertain", () => {
     outcome.status = "uncertain"; outcome.canResend = true;
     render(<Provider><TransferReduceDialog open slug="transfer" version={1} documentNumber="TRF-1" items={[{ id: "00000000-0000-4000-8000-000000000001", item: { name: "Barang" }, reserved_qty: 8, prepared_qty: 5 }]} onOpenChange={() => undefined} /></Provider>);
+    expect(screen.getByText("Status penyimpanan belum pasti")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Periksa Data" }));
+    expect(outcome.checkData).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeDefined();
+    expect(screen.getByLabelText("Dipesan baru Barang")).toHaveProperty("disabled", true);
+    outcome.status = "idle"; outcome.canResend = false;
+  });
+
+  it("shows an unlisted resend rejection and keeps the dialog locked", async () => {
+    outcome.status = "uncertain"; outcome.canResend = true;
+    outcome.resend.mockRejectedValueOnce(new ApiClientError(429, "Terlalu banyak permintaan"));
+    render(<Provider><TransferReduceDialog open slug="transfer" version={1} documentNumber="TRF-1" items={[{ id: "00000000-0000-4000-8000-000000000001", item: { name: "Barang" }, reserved_qty: 8, prepared_qty: 5 }]} onOpenChange={() => undefined} /></Provider>);
+    fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+    expect(await screen.findByText("Terlalu banyak permintaan")).toBeDefined();
     expect(screen.getByLabelText("Dipesan baru Barang")).toHaveProperty("disabled", true);
     outcome.status = "idle"; outcome.canResend = false;
   });

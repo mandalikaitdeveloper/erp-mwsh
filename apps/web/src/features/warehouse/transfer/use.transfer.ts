@@ -212,13 +212,14 @@ export function useActionTransferRejectLoss(slug: string, id: string, open = tru
 export function useActionTransferCancelResolution(slug: string, id: string, open = true) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.cancelResolution(slug, id, body), `${slug}:${id}`, open, false, false, slug); }
 
 export type ReductionAttempt = Omit<RequestStockTransferReservationReductionDTO, "idempotency_key">;
-export function useActionReduceTransferReservation(slug: string, suppliedSlot?: CommandAttemptSlot<ReductionAttempt, string | null, string>) {
+export function useActionReduceTransferReservation(slug: string, suppliedSlot?: CommandAttemptSlot<ReductionAttempt, string | null, string>, onRefreshResult?: (fresh: boolean) => void) {
   const localSlot = useCommandAttemptSlot<ReductionAttempt, string | null, string>();
   const store = useStore();
   useAtomValue(currentUserAtom);
   const client = useQueryClient();
   return useCommandOutcome<ReductionAttempt, ResponseStockTransferDTO, string | null, string>({
     slot: suppliedSlot ?? localSlot,
+    onRefreshResult,
     readIdentity: () => store.get(currentUserAtom)?.id ?? null,
     target: slug,
     ownsAttempt: (attempt) => attempt.target === slug,

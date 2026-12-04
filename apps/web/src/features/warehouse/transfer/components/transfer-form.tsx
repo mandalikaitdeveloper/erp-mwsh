@@ -4,7 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { transferQueries, warehouseTransferKeys } from "../transfer.queries";
 import { usePageTitle } from "@/components/providers/page-title";
+import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import type { ResponseStockTransferDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
 import { Button } from "@/components/ui/button";
@@ -40,6 +43,10 @@ export function TransferForm(props: Props) {
 
 function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [latestVersion, setLatestVersion] = useState(transfer?.version);
+  const [refreshingVersion, setRefreshingVersion] = useState(false);
+  const [versionValid, setVersionValid] = useState(true);
   const setNotification = useSetAtom(notificationAtom);
   usePageTitle(transfer ? `Ubah Transfer Stok: ${transfer.document_number}` : "Transfer Stok Baru");
   const sourceWarehouses = useTransferWarehouses({ purpose: "source" });
@@ -48,12 +55,11 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
   const [step, setStep] = useState(0);
   const [pendingChange, setPendingChange] = useState<{ field: "entity_type" | "source_warehouse_slug"; value: string }>();
   const [saved, setSaved] = useState(false);
+  const [resendError, setResendError] = useState<string>();
   const create = useFormTransferCreate();
   const edit = useFormTransferEdit(transfer?.slug ?? createdTransfer?.transfer.slug ?? "");
   const pendingSave = useRef<{ data: TransferFormValues; request: "draft" | "submit"; fingerprint: string } | null>(null);
   const uncertain = create.status === "uncertain" || create.resending || edit.status === "uncertain" || edit.resending;
-  const uncertainRef = useRef(uncertain);
-  uncertainRef.current = uncertain;
   const activeOutcome = create.status === "uncertain" || create.resending ? create : edit;
   const submit = useActionTransferSubmit(transfer?.slug ?? "", true);
   const submitCreated = useActionTransferSubmitCreated();
@@ -107,11 +113,20 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
     setItemSearch(search);
   };
 
-  useEffect(() => {
-    if (transfer && !uncertainRef.current) form.reset({ entity_type: transfer.entity_type, source_warehouse_slug: transfer.source_warehouse.slug, destination_warehouse_slug: transfer.destination_warehouse.slug, notes: transfer.notes ?? "", items: transfer.items?.map((line) => ({ item_id: line.item.id ?? "", stock_condition: "GOOD" as const, qty: line.requested_qty })) ?? [] });
-  }, [form, transfer]);
 
   const showSaveError = (error: unknown, data: TransferFormValues) => {
+    const editSlug = transfer?.slug ?? createdTransfer?.transfer.slug;
+    if (editSlug && error instanceof ApiClientError && ["STALE_VERSION", "STOCK_TRANSFER_STATE_INVALID"].includes(apiErrorCode(error) ?? "")) {
+      setCreatedTransfer((current) => current ? { ...current, fingerprint: "" } : current);
+      setVersionValid(false);
+      setLatestVersion(undefined);
+      setRefreshingVersion(true);
+      void queryClient.invalidateQueries({ queryKey: warehouseTransferKeys.detail(editSlug), refetchType: "none" })
+        .then(() => queryClient.fetchQuery(transferQueries.detail(editSlug)))
+        .then((fresh) => { setLatestVersion(fresh.version); setVersionValid(true); })
+        .catch(() => form.setError("root.server", { message: "Data terbaru gagal dimuat. Muat ulang halaman untuk mencoba lagi." }))
+        .finally(() => setRefreshingVersion(false));
+    }
     if (error instanceof ApiOutcomeUnknownError) return;
       if (error instanceof ApiClientError && apiErrorCode(error) === "STOCK_INSUFFICIENT") {
         setStep(1);
@@ -142,6 +157,7 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
   const finishSave = async (savedTransfer: ResponseStockTransferDTO, data: TransferFormValues, request: "draft" | "submit", fingerprint: string) => {
     if (createdTransfer?.fingerprint !== fingerprint) setCreatedTransfer({ transfer: savedTransfer, fingerprint });
     form.reset(data);
+    setLatestVersion(savedTransfer.version);
     setNotification({ title: "Transfer Stok", message: "Perubahan transfer disimpan" });
     if (request === "submit") {
       if (transfer) await submit.mutateAsync({ expected_version: savedTransfer.version });
@@ -160,7 +176,7 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
         return;
       }
       const result = transfer || createdTransfer
-        ? await edit.submit({ ...body, expected_version: createdTransfer?.transfer.version ?? transfer?.version })
+        ? await edit.submit({ ...body, expected_version: latestVersion ?? createdTransfer?.transfer.version })
         : await create.submit(body);
       if (result.sent) await finishSave(result.response, data, request, fingerprint);
     } catch (error) { showSaveError(error, data); }
@@ -169,15 +185,17 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
     const pending = pendingSave.current;
     if (!pending) return;
     try {
+      setResendError(undefined);
       const result = await activeOutcome.resend();
       if (result.sent) await finishSave(result.response, pending.data, pending.request, pending.fingerprint);
     } catch (error) {
       if (error instanceof ApiClientError && ["STOCK_INSUFFICIENT", "STALE_VERSION", "STOCK_TRANSFER_STATE_INVALID", "STOCK_TRANSFER_DOMAIN_INVALID"].includes(apiErrorCode(error) ?? "")) showSaveError(error, pending.data);
+      else if (error instanceof ApiClientError) setResendError(error.message);
     }
   };
   useEffect(() => { const failure = create.firstSendFailure ?? create.postReplayRejection; if (failure) create.acknowledge(failure.key); }, [create.firstSendFailure, create.postReplayRejection, create.acknowledge]);
   useEffect(() => { const failure = edit.firstSendFailure ?? edit.postReplayRejection; if (failure) edit.acknowledge(failure.key); }, [edit.firstSendFailure, edit.postReplayRejection, edit.acknowledge]);
-  const busy = create.isSaving || edit.isSaving || submit.isPending || submitCreated.isPending;
+  const busy = refreshingVersion || !versionValid || create.isSaving || edit.isSaving || submit.isPending || submitCreated.isPending;
 
   const lineFieldClass = "md:[&_label]:sr-only";
   return <TransferFormPage
@@ -189,6 +207,7 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
   >
     <Form methods={form} noValidate onSubmit={form.handleSubmit((data) => save(data, "draft"))}>
       <div className="flex flex-col gap-5">
+      {uncertain && <MutationOutcomeNotice title="Status penyimpanan belum pasti" description={resendError ?? "Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali."} actionLabel="Periksa Data" disabled={activeOutcome.isSaving} onAction={() => void activeOutcome.checkData()} />}
       <fieldset disabled={uncertain} className="contents"><Stepper aria-label="Langkah transfer" steps={[{ id: "information", label: "Informasi Transfer" }, { id: "items", label: "Barang" }, { id: "review", label: "Ringkasan" }]} current={step} onStepSelect={setStep} />
       {step === 0 && <TransferFormSection title="Informasi Transfer">
         <div className="grid gap-4 md:grid-cols-3">
@@ -249,7 +268,6 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
         <div className="flex gap-2"><Button type="button" variant="outline" onClick={() => setStep(0)}>Ubah Informasi</Button><Button type="button" variant="outline" onClick={() => setStep(1)}>Ubah Barang</Button></div>
       </TransferFormSection>}
       </fieldset>
-      {uncertain && <Alert><AlertDescription>Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali.</AlertDescription></Alert>}
       {form.formState.errors.root?.server?.message && <p role="alert" className="text-destructive">{form.formState.errors.root.server.message}</p>}
       <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" onClick={() => navigate({ to: "/warehouse/transfer" })}>Batal</Button>{step > 0 && <Button type="button" variant="outline" onClick={() => setStep(step - 1)}>Kembali</Button>}<Can perm={PERMISSIONS.warehouse.transferWrite}>{uncertain ? <Button type="button" disabled={!activeOutcome.canResend || busy} onClick={() => void resend()}>Kirim Ulang</Button> : <>{TransferFormSchema.safeParse(form.getValues()).success && <Button type="submit" variant="outline" disabled={busy}>{busy ? "Menyimpan..." : "Simpan Draf"}</Button>}{step < 2 ? <Button type="button" onClick={async () => { const fields = step === 0 ? ["entity_type", "source_warehouse_slug", "destination_warehouse_slug"] as const : ["items"] as const; if (await form.trigger(fields)) setStep(step + 1); }}>Lanjut</Button> : <Button type="button" disabled={busy} onClick={form.handleSubmit((data) => save(data, "submit"), (errors) => setStep(errors.entity_type || errors.source_warehouse_slug || errors.destination_warehouse_slug || errors.notes ? 0 : 1))}>Simpan dan Ajukan</Button>}</>}</Can></div>
       <ConfirmDialog open={Boolean(pendingChange)} onOpenChange={(open) => { if (!open) setPendingChange(undefined); }} title="Ubah pilihan dan hapus barang?" description="Perubahan ini akan menghapus semua barang yang sudah dipilih." confirmLabel="Ubah" onConfirm={() => { if (pendingChange) applyChange(pendingChange.field, pendingChange.value); }} />

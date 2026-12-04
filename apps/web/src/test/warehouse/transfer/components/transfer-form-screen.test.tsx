@@ -12,10 +12,11 @@ import { TransferForm } from "@/features/warehouse/transfer/components/transfer-
 
 const mocks = vi.hoisted(() => ({
   create: vi.fn(), edit: vi.fn(), submit: vi.fn(), submitCreated: vi.fn(),
+  invalidate: vi.fn(), fetchDetail: vi.fn(),
   pending: false,
   outcomeStatus: "idle",
   editOutcomeStatus: "idle",
-  resend: vi.fn(),
+  resend: vi.fn(), checkData: vi.fn(),
   itemsPending: false,
   blockerStatus: "idle" as "idle" | "blocked",
   blockerOptions: undefined as undefined | { shouldBlockFn: () => boolean; enableBeforeUnload: () => boolean },
@@ -39,12 +40,13 @@ const mocks = vi.hoisted(() => ({
   itemOptionResults: new Map<string, Array<{ item_id: string; sku: string; name: string; good_qty: number; good_reserved_qty: number; good_available_qty: number }>>(),
 }));
 const navigate = vi.hoisted(() => vi.fn());
+vi.mock("@tanstack/react-query", async (original) => ({ ...await original<typeof import("@tanstack/react-query")>(), useQueryClient: () => ({ invalidateQueries: mocks.invalidate, fetchQuery: mocks.fetchDetail }) }));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate, useBlocker: (options: typeof mocks.blockerOptions) => { mocks.blockerOptions = options; return { status: mocks.blockerStatus, proceed: mocks.proceed, reset: mocks.resetBlocker }; }, Link: ({ to, params, children }: { to: string; params?: { slug: string }; children: ReactNode }) => <a href={to === "/warehouse/$slug" ? `/warehouse/${params?.slug}` : to}>{children}</a> }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: (title: string) => { document.title = title; } }));
 vi.mock("@/features/warehouse/transfer/use.transfer", () => ({
   useTransferDetail: () => mocks.detailError ? ({ isPending: false, isError: true, refetch: vi.fn() }) : ({ data: undefined, isPending: false, isError: false, refetch: vi.fn() }),
-  useFormTransferCreate: () => ({ submit: async (body: unknown) => ({ sent: true, response: await mocks.create(body) }), status: mocks.outcomeStatus, isSaving: mocks.pending, canResend: true, resend: mocks.resend, acknowledge: vi.fn() }),
-  useFormTransferEdit: () => ({ submit: async (body: unknown) => ({ sent: true, response: await mocks.edit(body) }), status: mocks.editOutcomeStatus, isSaving: mocks.pending, canResend: true, resend: mocks.resend, acknowledge: vi.fn() }),
+  useFormTransferCreate: () => ({ submit: async (body: unknown) => ({ sent: true, response: await mocks.create(body) }), status: mocks.outcomeStatus, isSaving: mocks.pending, canResend: true, resend: mocks.resend, checkData: mocks.checkData, acknowledge: vi.fn() }),
+  useFormTransferEdit: () => ({ submit: async (body: unknown) => ({ sent: true, response: await mocks.edit(body) }), status: mocks.editOutcomeStatus, isSaving: mocks.pending, canResend: true, resend: mocks.resend, checkData: mocks.checkData, acknowledge: vi.fn() }),
   useTransferItemOptions: (query?: { search?: string }) => {
     if (mocks.itemsPending) return { data: [], isPending: true };
     const search = query?.search?.toLowerCase();
@@ -113,8 +115,26 @@ describe("TransferForm", () => {
   it("locks the form and offers resend while the result is uncertain", () => {
     mocks.outcomeStatus = "uncertain";
     renderForm(true);
+    expect(screen.getByText("Status penyimpanan belum pasti")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Periksa Data" }));
+    expect(mocks.checkData).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeDefined();
     expect(screen.getByRole("combobox", { name: "Jenis barang" })).toHaveProperty("disabled", true);
+  });
+
+  it("shows an unlisted resend rejection while keeping the form locked", async () => {
+    mocks.create.mockRejectedValueOnce(new ApiClientError(503, "Tidak pasti"));
+    mocks.resend.mockRejectedValueOnce(new ApiClientError(429, "Terlalu banyak permintaan"));
+    renderForm(true);
+    await fillValidTransfer();
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+    mocks.outcomeStatus = "uncertain";
+    // A rerender represents the outcome hook publishing uncertainty.
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Jumlah" }), { target: { value: "2" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
+    expect(await screen.findByText("Terlalu banyak permintaan")).toBeDefined();
+    expect(screen.getByRole("spinbutton", { name: "Jumlah" })).toHaveProperty("disabled", true);
   });
 
   it("locks the edit form while the result is uncertain", () => {
@@ -424,6 +444,20 @@ describe("TransferForm", () => {
     expect(mocks.create).toHaveBeenCalledTimes(1);
     expect(mocks.submitCreated).toHaveBeenNthCalledWith(1, { slug: "trf-a", expected_version: 3 });
     expect(mocks.submitCreated).toHaveBeenNthCalledWith(2, { slug: "trf-a", expected_version: 3 });
+  });
+
+  it("reloads the version after a stale edit and sends it on retry", async () => {
+    mocks.invalidate.mockResolvedValue(undefined);
+    mocks.edit.mockRejectedValueOnce(new ApiClientError(409, "Versi lama", { code: "STALE_VERSION" })).mockResolvedValueOnce({ slug: "transfer-a", version: 5 });
+    mocks.fetchDetail.mockResolvedValueOnce({ version: 4 });
+    renderEditForm({ slug: "transfer-a", document_number: "TRF-1", version: 3, entity_type: "RM", source_warehouse: { slug: "wh-a" }, destination_warehouse: { slug: "wh-b" }, items: [{ item: { id: "00000000-0000-4000-8000-000000000001", name: "Barang A" }, stock_condition: "GOOD", requested_qty: 1, reserved_qty: 1 }] } as NonNullable<Parameters<typeof TransferForm>[0]["transfer"]>);
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
+    await screen.findByText("Versi lama");
+    await waitFor(() => expect(mocks.invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ["warehouse.transfer", "detail", "transfer-a"] })));
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
+    await waitFor(() => expect(mocks.edit).toHaveBeenCalledTimes(2));
+    expect(mocks.edit.mock.calls[0]?.[0]).toMatchObject({ expected_version: 3 });
+    expect(mocks.edit.mock.calls[1]?.[0]).toMatchObject({ expected_version: 4 });
   });
 
   it("retries an unchanged edit with the saved version", async () => {

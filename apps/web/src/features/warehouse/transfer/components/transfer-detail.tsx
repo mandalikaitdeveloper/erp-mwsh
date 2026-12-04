@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Printer } from "lucide-react";
+import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { ObjectPageBackLink, ObjectPageHeader } from "@/components/layout/object-page";
@@ -85,6 +86,7 @@ function stockShortLines(body: unknown): string[] {
 export function TransferDetail({ slug }: TransferDetailProps) {
   const [dialog, setDialog] = useState<"reject" | "cancel" | "send" | null>(null);
   const [reduceOpen, setReduceOpen] = useState(false);
+  const [reductionRefreshFailed, setReductionRefreshFailed] = useState(false);
   const reductionSlot = useCommandAttemptSlot<ReductionAttempt, string | null, string>();
   const [nothingReserved, setNothingReserved] = useState(false);
   const [resolution, setResolution] = useState<{ lineId: string; maximum: number } | null>(null);
@@ -105,7 +107,7 @@ export function TransferDetail({ slug }: TransferDetailProps) {
   const cancel = useActionTransferCancel(slug, dialog === "cancel");
   const resolveDifference = useActionTransferResolveDifference(slug, resolution !== null);
   if (transferQuery.isPending) return <div aria-label="Memuat transfer" className="space-y-3"><Skeleton className="h-10 w-1/2" /><Skeleton className="h-64 w-full" /></div>;
-  if (transferQuery.isError || !transfer) return <Alert variant="destructive"><AlertDescription>Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.</AlertDescription><Button type="button" variant="outline" onClick={() => void transferQuery.refetch()}>Coba Lagi</Button></Alert>;
+  if (!transfer) return <Alert variant="destructive"><AlertDescription>Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.</AlertDescription><Button type="button" variant="outline" onClick={() => void transferQuery.refetch()}>Coba Lagi</Button></Alert>;
   const runPrint = async (kind: StockTransferPrintKindEnumDTO, receipt?: string) => {
     try {
       if (kind === "RECEIPT_PROOF" && !receipt) return;
@@ -158,6 +160,7 @@ export function TransferDetail({ slug }: TransferDetailProps) {
     }
   };
   return <div className="flex w-full flex-col gap-5">
+    {reductionRefreshFailed && <MutationOutcomeNotice description="Transfer tersimpan. Data terbaru gagal dimuat." actionLabel="Muat Ulang" onAction={() => void transferQuery.refetch().then((result) => { if (!result.isError) setReductionRefreshFailed(false); })} />}
     <ObjectPageHeader
       navigationLabel="Bagian Transfer Stok"
       backLink={<Link to="/warehouse/transfer"><ObjectPageBackLink>Kembali ke Daftar Transfer</ObjectPageBackLink></Link>}
@@ -182,7 +185,7 @@ export function TransferDetail({ slug }: TransferDetailProps) {
     </div>
     {insufficientStockMessage && <Alert variant="destructive"><AlertDescription><p>{insufficientStockMessage}</p>{insufficientStockLines.length > 0 && <ul className="list-disc pl-5">{insufficientStockLines.map((line) => <li key={line}>{line}</li>)}</ul>}</AlertDescription></Alert>}
     <TransferDetailSections transfer={transfer} sourceInScope={sourceInScope} destinationInScope={destinationInScope} onResolve={(lineId, maximum) => setResolution({ lineId, maximum })} onPrintReceipt={(receiptId) => void runPrint("RECEIPT_PROOF", receiptId)} />
-    {reduceOpen && <TransferReduceDialog slot={reductionSlot} open slug={slug} version={transfer.version} documentNumber={transfer.document_number} items={transfer.items ?? []} onOpenChange={setReduceOpen} />}
+    {reduceOpen && <TransferReduceDialog onRefreshResult={(fresh) => setReductionRefreshFailed(!fresh)} slot={reductionSlot} open slug={slug} version={transfer.version} documentNumber={transfer.document_number} items={transfer.items ?? []} onOpenChange={setReduceOpen} />}
     {dialog === "send" && <ConfirmDialog open title={`Kirim ${transfer.document_number} (${transfer.summary.total_prepared} barang)?`} description={`Kirim ${transfer.summary.total_prepared} barang dari ${transfer.document_number}?`} confirmLabel="Kirim" isPending={send.isPending} onOpenChange={(open) => !open && setDialog(null)} onConfirm={async () => { try { await send.mutateAsync({ expected_version: transfer.version }); setDialog(null); } catch (error) { if (error instanceof ApiClientError && apiErrorCode(error) === "STOCK_INSUFFICIENT") { setInsufficientStockMessage(error.message); setInsufficientStockLines(stockShortLines(error.body)); setDialog(null); return; } throw error; } }} />}
     <TransferDecisionDialog open={dialog === "reject" || dialog === "cancel"} title={dialog === "reject" ? `Tolak Transfer Stok ${transfer.document_number}?` : `Batalkan Transfer Stok ${transfer.document_number}?`} requiresReason confirmLabel={dialog === "reject" ? "Tolak" : "Batalkan Transfer Stok"} cancelLabel={dialog === "reject" ? "Batal" : "Kembali"} destructive={dialog === "cancel"} summary={`${transfer.document_number} · ${transfer.status === "DRAFT" || transfer.status === "PACKING_LIST" ? transfer.summary.total_requested : transfer.summary.total_prepared} barang`} pending={reject.isPending || cancel.isPending} onOpenChange={(open) => { if (!open) setDialog(null); }} onConfirm={(body) => decide(dialog === "reject" ? "reject" : "cancel", body)} />
     {resolution && <TransferResolutionDialog open lineId={resolution.lineId} itemName={transfer.items?.find((item) => item.id === resolution.lineId)?.item.name ?? "Barang"} entityType={transfer.entity_type} maximum={resolution.maximum} pending={resolveDifference.isPending} onOpenChange={(open) => !open && setResolution(null)} onSave={(body) => resolveDifference.mutateAsync({ ...body, expected_version: transfer.version })} />}
