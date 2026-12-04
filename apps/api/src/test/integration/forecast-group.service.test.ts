@@ -327,13 +327,13 @@ describe("member caps (BR14, N5)", () => {
 
     test("heavy 4-byte members stop at 3 MiB of serialized members, later sections shrink to none (AC21)", async () => {
         await cleanupForecastGroupFixtures();
-        const glyphs = (index: number) => Array.from({ length: 3 }, (_, i) => String.fromCodePoint(0x1f600 + Math.floor(index / 80 ** (2 - i)) % 80)).join("");
-        const heavy = (index: number) => "😀".repeat(97) + glyphs(index); // 100 characters, 400 bytes
+        // Unique ASCII code of 100 characters (finish_goods.code is VARCHAR(100)); the emoji name keeps 400 bytes.
+        const code = (index: number) => `${P}-h-${String(index).padStart(5, "0")}`.padEnd(100, "a");
         const groups = await Promise.all(Array.from({ length: 10 }, (_, i) => createGroup(`${P} heavy ${String(i).padStart(2, "0")}`)));
         await createFgs(groups.flatMap((group, g) => Array.from({ length: 500 }, (_, m) => {
             const index = g * 500 + m;
             return {
-                code: heavy(index), name: "😀".repeat(100), groupId: group.id,
+                code: code(index), name: "😀".repeat(100), groupId: group.id,
                 slug: `${P}-h-${String(index).padStart(5, "0")}-${"a".repeat(150)}`.slice(0, 150),
             };
         })));

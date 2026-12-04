@@ -1,4 +1,4 @@
-# L387 — Verify subagent audit claims before editing
+# L390 — Verify subagent audit claims before editing
 
 Date: 2026-12-04 · Area: process · Source: execution · Status: active
 Keywords: audit, subagent, claim, explore, stale, skills

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Pool } from "pg";
 import { assertBenchTarget, type BenchTarget } from "../../../scripts/benchmark/guard.js";
@@ -350,8 +351,9 @@ describe("bottleneckCandidates (BR8, AC15)", () => {
 });
 
 describe("writeReport", () => {
-    const root = "/tmp/large-data-benchmark/report-test";
-    beforeAll(() => { rmSync(root, { recursive: true, force: true }); mkdirSync(root, { recursive: true }); });
+    // A unique directory per run: a fixed /tmp path can belong to another user on a shared runner (EACCES).
+    let root = "";
+    beforeAll(() => { root = mkdtempSync(join(tmpdir(), "large-data-benchmark-report-")); });
     afterAll(() => rmSync(root, { recursive: true, force: true }));
 
     test("writes one raw JSON file per run and merges the sizes of the same date into one report", async () => {

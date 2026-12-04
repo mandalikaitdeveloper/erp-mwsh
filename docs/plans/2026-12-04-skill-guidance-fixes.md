@@ -88,6 +88,6 @@ Documentation-only change: no build and no tests (testing policy). `bun run chec
 
 QA report: n/a — skill text only, no endpoint, screen, or form change
 
-Lessons: L387. The G12 slip (raw `bun test` chosen over the scoped script) was a one-step slip found by the twin check: no lesson.
+Lessons: L390. The G12 slip (raw `bun test` chosen over the scoped script) was a one-step slip found by the twin check: no lesson.
 
 Fold due: 47 active lessons
