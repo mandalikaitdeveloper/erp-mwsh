@@ -59,8 +59,8 @@
 
 Write the review record named in `feature-execute` §4 in every run shape. A change to production
 source also needs the evidence file that `bun run check:security` reads
-(`scripts/check-security-quality.ts`, `EVIDENCE_ROOT`). Flow §7 owns the name pattern
-`docs/reviews/<date>-<topic>-<track>-security.md`. The table gives `<track>` per side:
+(`scripts/check-security-quality.ts`, `EVIDENCE_ROOT`). Flow §7 owns the file name pattern.
+The table gives `<track>` per side:
 
 | Side | Source path | `<track>` value |
 |---|---|---|

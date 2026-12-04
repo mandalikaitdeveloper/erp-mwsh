@@ -288,11 +288,11 @@ const query = useQuery({ ...chargeCategoryQueries.list({ is_active: true, sortBy
 
 - Explain in a comment why one page is complete (here: the server caps active categories at 200).
 - Merge the options the record already carries, so a retired option never blocks an edit.
-- `useActiveChannels` (`inventory/issuance/fg/use.issuance.ts`) is the existing small-catalog case. It loads the
-  channel catalog through the `channelQueries.all` infinite query of § Infinite query. `nextListPage` still bounds its pages.
+- `useActiveChannels` (`inventory/issuance/fg/use.issuance.ts`) is the existing small-catalog case. It loads
+  active channels through the `channelQueries.all` infinite query of § Infinite query. `nextListPage` still bounds its pages.
   A screen may use it for a filter.
 - A picker over a large list searches on the server and shows the first page (`rm-picker.tsx`).
-- A list screen loads row pages as `frontend-ui/references/data-table.md` → One core, three modes says.
+- For list pagination, see `frontend-ui/references/data-table.md` → One core, three modes.
 - A deliberate projection (selector fields only) uses the shared `ResponseXOptionDTO`. Parse
   `ResponseXOptionSchema.array()` at the service or query boundary.
 

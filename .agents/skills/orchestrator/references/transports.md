@@ -237,7 +237,8 @@ orca orchestration worker-release --dispatch <id> --json
 
 This section owns the pass rule. A roster row is usable only when the latest run in
 `docs/testing/agent-transport-probes.md` passed for the same agent, transport, role, model, and CLI version.
-With no matching run, or a latest run that failed, the row is not usable until O3 runs the probe.
+With no matching run, the row is not usable until O3 runs the probe and it passes.
+When the latest run failed, O3 stops (`orchestrator` O3).
 Run the probe in a scratch worktree on a throwaway branch.
 
 Worker probe spec:

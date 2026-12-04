@@ -28,8 +28,9 @@ export function handleApiFormError<T extends FieldValues>(
 - An issue without a usable path goes to `onUnmappedIssue`. Without that option, it is dropped.
 - It returns `true` when it handled at least one issue.
 
-Use the return value for the rest. An S11 write first goes through `frontend-api-client/references/client.md` →
-Mutation outcome states; the fallback below is for other writes:
+Use the return value for the rest. For an S11 write, apply `frontend-api-client/references/client.md` →
+Mutation outcome states first. When it settles on a confirmed failure, use the example and the FF06 table below.
+When the outcome stays uncertain, follow DS-M07 instead:
 
 ```ts
 } catch (err) {                                    // setErrorToast = useSetAtom(errorAtom)

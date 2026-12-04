@@ -151,8 +151,8 @@ Strict split (FD10). A hook that calls `useMutation` is named `useForm*` or `use
 
 A loader error that leaves the route active goes to its `errorComponent`; `RouteError` is the default.
 The session redirects above still apply. Details: `frontend-route/references/errors-and-pending.md` →
-Errors, not found, and loading. Mutation errors use the Surfaces column above. A widget or in-page
-query error follows `frontend-route/references/errors-and-pending.md` → Placement.
+Errors, not found, and loading. Use the Surfaces column above for mutation errors. For a widget or in-page
+query error, follow `frontend-route/references/errors-and-pending.md` → Placement.
 
 - Catch as `unknown`, then narrow with `instanceof ApiClientError` (FT03). An S11 write narrows through
   `classifyMutationOutcome` (`@/lib/mutation-outcome`) and `instanceof ApiOutcomeUnknownError` instead.
