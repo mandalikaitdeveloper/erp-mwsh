@@ -52,6 +52,9 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| merge | T1 | claude:opus-5.5 | e3df68786 → 79792d83d | `git merge origin/main`; 21 conflicts resolved per Design 0–5; ports: gate-protocol PR base, worktree-env L344, plan-checks L148, actions-and-messages L375, worker-spec L323/L341, probes doc rows; main L390 → L433 | 0 | `ids.py origin/staging` lost=0; `ids.py origin/main` lost=0; lesson-id meaning check: no main-side mismatch |
+| check | T2 | claude:opus-5.5 | 79792d83d | `lessons.ts merge-check`; `lessons.ts check`; `check:workflow`; `gh.test.ts`; `check-protected-branch --base staging` | 0 | merge-check: L115/L135 known false positive (reworded rows in plan-checks.md); check ok (44 active, fold warning pre-existing); workflow 0 error; gh 16 pass; protected exit 0 |
+| self-review ARC | T1–T2 | claude:opus-5.5 | 79792d83d | grep of removed staging lines (staging, base-branch, urgent, §2.0.1/2) and added main lines (origin/main, trunk) | 0 | every removed staging rule has an owner; no added main-only branch text |
 
 ## Record
 
