@@ -174,52 +174,7 @@ export function useStockOpnamePjOptions(warehouseSlug: string, search?: string) 
     });
 }
 
-// 2. WRITE — plan create & edit (FS10 for create)
-export function useFormStockOpname(open?: boolean) {
-    const setNotif = useSetAtom(notificationAtom);
-    const qc = useQueryClient();
-    const { key: idempotencyKey, resetKey: resetIdempotencyKey, resolveKey } = useIdempotencyKey(open);
-
-    const invalidate = () =>
-        Promise.all([
-            qc.invalidateQueries({ queryKey: [STOCK_OPNAME_KEY], type: "all" }),
-            qc.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" }),
-        ]);
-
-    const create = useMutation<
-        ResponseStockOpnameDTO,
-        ApiClientError,
-        Omit<RequestCreateStockOpnameDTO, "idempotency_key"> & { idempotency_key?: string }
-    >({
-        mutationKey: [STOCK_OPNAME_KEY, "create"],
-        mutationFn: (body) => {
-            const { idempotency_key: explicitKey, ...rest } = body;
-            const activeKey = resolveKey(rest, explicitKey);
-            return stockOpnameService.create({ ...rest, idempotency_key: activeKey });
-        },
-        onSuccess: () => {
-            setNotif({ title: "Plan Stock Opname", message: "Plan stock opname dibuat" });
-            resetIdempotencyKey();
-            void invalidate();
-        },
-    });
-
-    const update = useMutation<
-        ResponseStockOpnameDTO,
-        ApiClientError,
-        { slug: string; body: RequestUpdateStockOpnameDTO }
-    >({
-        mutationKey: [STOCK_OPNAME_KEY, "update"],
-        mutationFn: ({ slug, body }) => stockOpnameService.update(slug, body),
-        onSuccess: () => {
-            setNotif({ title: "Plan Stock Opname", message: "Plan stock opname diperbarui" });
-            void invalidate();
-        },
-    });
-
-    return { create, update, idempotencyKey, resetIdempotencyKey };
-}
-
+// 2. WRITE — warehouse tolerance. Plan create and edit are outcome hooks (FS12) below.
 export function useFormStockOpnameTolerance() {
     const setNotif = useSetAtom(notificationAtom);
     const qc = useQueryClient();
@@ -582,10 +537,14 @@ export function useStockOpnameCorrections(slug: string, params: Partial<QuerySto
     return useQuery({ ...options, queryFn: slug ? options.queryFn : skipToken });
 }
 
+type PlanCreateAttempt = Omit<RequestCreateStockOpnameDTO, "idempotency_key">;
+type PlanUpdateAttempt = RequestUpdateStockOpnameDTO;
 type AddAttempt = Omit<RequestAddStockOpnameItemDTO, "idempotency_key">;
 type CorrectionAttempt = Omit<RequestStockOpnameCorrectionsDTO, "idempotency_key">;
 type ReturnedSaveAttempt = Omit<Extract<RequestSaveStockOpnameCountsDTO, { items: { line_id: string }[] }>, "idempotency_key">;
 
+export type StockOpnamePlanCreateSlot = CommandAttemptSlot<PlanCreateAttempt, string | null, string>;
+export type StockOpnamePlanUpdateSlot = CommandAttemptSlot<PlanUpdateAttempt, string | null, string>;
 export type StockOpnameAddSlot = CommandAttemptSlot<AddAttempt, string | null, string>;
 export type StockOpnameCorrectionSlot = CommandAttemptSlot<CorrectionAttempt, string | null, string>;
 export type StockOpnameReturnedSaveSlot = CommandAttemptSlot<ReturnedSaveAttempt, string | null, string>;
@@ -605,6 +564,48 @@ const refreshAfterItemCommand = (client: QueryClient) => {
     void client.invalidateQueries({ queryKey: [STOCK_OPNAME_KEY], type: "all" });
     void client.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" });
 };
+
+// Create has no record to name its target, so its attempt carries this fixed target.
+const PLAN_CREATE_TARGET = "plan-create";
+// Codes that plan.service `create` raises after its idempotency replay check and before any write (WAREHOUSE_INVALID,
+// PJ_INVALID): a resend that gets one proves the first send did not commit. A 404, 429, and the generic 422
+// VALIDATION_ERROR stay uncertain (L305).
+const PLAN_CREATE_POST_REPLAY_CODES = ["STOCK_OPNAME_WAREHOUSE_INVALID", "STOCK_OPNAME_PJ_INVALID"] as const;
+// The edit is a PUT of absolute values with no replay check, so a later send cannot apply the command twice. Its
+// domain refusals therefore unlock the form: the plan left PLANNED, or the PJ lost the right (plan.service `update`).
+const PLAN_UPDATE_POST_REPLAY_CODES = ["STOCK_OPNAME_STATUS_CONFLICT", "STOCK_OPNAME_PJ_INVALID"] as const;
+
+export function useActionCreateStockOpnamePlan(suppliedSlot?: StockOpnamePlanCreateSlot) {
+    const localSlot = useCommandAttemptSlot<PlanCreateAttempt, string | null, string>();
+    const store = useStore();
+    useAtomValue(currentUserAtom);
+    const client = useQueryClient();
+    return useCommandOutcome<PlanCreateAttempt, ResponseStockOpnameDTO, string | null, string>({
+        slot: suppliedSlot ?? localSlot, target: PLAN_CREATE_TARGET,
+        readIdentity: () => store.get(currentUserAtom)?.id ?? null,
+        ownsAttempt: (attempt) => attempt.target === PLAN_CREATE_TARGET,
+        postReplayCodes: PLAN_CREATE_POST_REPLAY_CODES,
+        execute: (body, key, isCurrent) => stockOpnameService.create({ ...body, idempotency_key: key }, isCurrent),
+        onCommit: () => refreshAfterItemCommand(client),
+    });
+}
+
+export function useActionUpdateStockOpnamePlan(slug: string, suppliedSlot?: StockOpnamePlanUpdateSlot) {
+    const localSlot = useCommandAttemptSlot<PlanUpdateAttempt, string | null, string>();
+    const store = useStore();
+    useAtomValue(currentUserAtom);
+    const client = useQueryClient();
+    return useCommandOutcome<PlanUpdateAttempt, ResponseStockOpnameDTO, string | null, string>({
+        slot: suppliedSlot ?? localSlot, target: slug,
+        readIdentity: () => store.get(currentUserAtom)?.id ?? null,
+        ownsAttempt: (attempt) => attempt.target === slug,
+        postReplayCodes: PLAN_UPDATE_POST_REPLAY_CODES,
+        // The edit contract has no idempotency key; the key only names the attempt in the slot.
+        execute: (body, _key, isCurrent, target) => stockOpnameService.update(target, body, isCurrent),
+        onCommit: () => refreshAfterItemCommand(client),
+        refreshQueryKeys: () => [stockOpnameQueries.detail(slug).queryKey],
+    });
+}
 
 export function useActionAddStockOpnameItem(slug: string, suppliedSlot?: StockOpnameAddSlot) {
     const localSlot = useCommandAttemptSlot<AddAttempt, string | null, string>();

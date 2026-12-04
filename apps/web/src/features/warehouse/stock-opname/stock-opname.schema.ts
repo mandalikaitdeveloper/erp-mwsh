@@ -3,6 +3,7 @@ import { format } from "date-fns";
 import { id as idLocale } from "date-fns/locale";
 import {
     RequestAddStockOpnameItemSchema,
+    RequestCreateStockOpnameSchema,
     RequestStockOpnameToleranceSchema,
     type RequestAddStockOpnameItemDTO,
     type RequestCreateStockOpnameDTO,
@@ -68,6 +69,10 @@ export function toStockOpnameToleranceRequest(
         opname_tolerance_pct: parsed ?? 0,
     };
 }
+
+// The plan form holds no idempotency key: the outcome layer (FS12) owns the key of the create attempt.
+export const StockOpnamePlanFormSchema = RequestCreateStockOpnameSchema.omit({ idempotency_key: true });
+export type StockOpnamePlanFormValues = z.input<typeof StockOpnamePlanFormSchema>;
 
 export function toUpdateStockOpnameRequest(
     values: Pick<RequestCreateStockOpnameDTO, "scheduled_on" | "pj_account_id">,

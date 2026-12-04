@@ -24,7 +24,7 @@ import { warehouseQueries } from "@/features/warehouse/warehouse.queries";
 import * as transferService from "@/features/warehouse/transfer/transfer.service";
 import * as stockOpnameService from "@/features/warehouse/stock-opname/stock-opname.service";
 import { useActionTransferApproveSend, useActionTransferSubmitCreated } from "@/features/warehouse/transfer/use.transfer";
-import { useActionAddStockOpnameItem, useActionCorrectStockOpnameCounts, useActionSaveReturnedStockOpnameCounts, useActionStockOpname, useFormStockOpname, useFormStockOpnameTolerance } from "@/features/warehouse/stock-opname/use.stock-opname";
+import { useActionAddStockOpnameItem, useActionCorrectStockOpnameCounts, useActionCreateStockOpnamePlan, useActionSaveReturnedStockOpnameCounts, useActionStockOpname, useFormStockOpnameTolerance } from "@/features/warehouse/stock-opname/use.stock-opname";
 
 const MY_TASKS_INVALIDATION = { queryKey: ["warehouse.my-tasks"], type: "all" };
 
@@ -98,9 +98,9 @@ describe("stock-opname mutations refresh the menu count (BR17, N10)", () => {
         const { wrapper, invalidate } = setup();
         vi.mocked(stockOpnameService.create).mockResolvedValueOnce({} as never);
 
-        const { result } = renderHook(() => useFormStockOpname(true), { wrapper });
+        const { result } = renderHook(() => useActionCreateStockOpnamePlan(), { wrapper });
         await act(async () => {
-            await result.current.create.mutateAsync({
+            await result.current.submit({
                 warehouse_slug: "gfg-sby",
                 scheduled_on: "2026-11-28",
                 pj_account_id: "acc-1",

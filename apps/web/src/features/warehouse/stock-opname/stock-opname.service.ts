@@ -45,14 +45,15 @@ export const pjOptions = (
         searchParams: { warehouse: params.warehouse, search: params.search },
     });
 
-export const create = (body: RequestCreateStockOpnameDTO): Promise<ResponseStockOpnameDTO> =>
-    apiFetch<ResponseStockOpnameDTO>(BASE, { method: "POST", json: body });
+export const create = (body: RequestCreateStockOpnameDTO, isCurrent?: () => boolean): Promise<ResponseStockOpnameDTO> =>
+    apiFetch<ResponseStockOpnameDTO>(BASE, { method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true });
 
 export const update = (
     slug: string,
     body: RequestUpdateStockOpnameDTO,
+    isCurrent?: () => boolean,
 ): Promise<ResponseStockOpnameDTO> =>
-    apiFetch<ResponseStockOpnameDTO>(`${BASE}/${encodeURIComponent(slug)}`, { method: "PUT", json: body });
+    apiFetch<ResponseStockOpnameDTO>(`${BASE}/${encodeURIComponent(slug)}`, { method: "PUT", json: body, isCurrent, throwOnUnknownOutcome: true });
 
 export const detail = (slug: string): Promise<ResponseStockOpnameDTO> =>
     apiFetch<ResponseStockOpnameDTO>(`${BASE}/${encodeURIComponent(slug)}`);
