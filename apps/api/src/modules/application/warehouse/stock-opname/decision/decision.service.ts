@@ -1,8 +1,9 @@
-import type { MovementEntityType } from "@prisma/client";
+import type { MovementEntityType, StockDomain } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import prisma from "../../../../../config/prisma.js";
 import { AppError, ForbiddenError } from "../../../../../lib/errors.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
+import { lockItemStockItems, lockItemStockWarehouse, postItemStockOpname, type ItemStockOpnameEntry } from "../../../../../lib/item-stock-ledger.js";
 import { lockStockWarehouse, openStockPeriods, postStockEntries, stockRequestHash, type StockPostingEntry } from "../../../../../lib/stock-ledger.js";
 import type { WarehouseScope } from "../../warehouse.shared.js";
 import {
@@ -30,16 +31,54 @@ async function currentAuthority(tx: OpnameClient, actor: OpnameActor): Promise<O
 }
 
 // BR18: the approver is any approve-key holder except the PJ account, a system position included (AB5).
+// "Kembalikan" always uses this rule (BR60: the return stays not-PJ for both domains).
 function assertApprover(authority: OpnameActor, opname: { pj_account_id: string }): void {
     if (!hasKey(authority, OPNAME_APPROVE_KEY)) throw new ForbiddenError(`Permission required: ${OPNAME_APPROVE_KEY}`);
     if (authority.id === opname.pj_account_id) throw new ForbiddenError("PJ tidak dapat menyetujui atau mengembalikan stock opname sendiri");
 }
 
+// BR60: an ITEM opname may be approved by its own PJ when the PJ holds the approve key (an S14 exception that the user approved,
+// AB26 accepted risk). The key is read from `authority`, which the caller loaded inside the transaction. LEGACY keeps BR18.
+function assertCanApprove(authority: OpnameActor, opname: { pj_account_id: string; stock_domain: StockDomain }): void {
+    if (opname.stock_domain === "ITEM") {
+        if (!hasKey(authority, OPNAME_APPROVE_KEY)) throw new ForbiddenError(`Permission required: ${OPNAME_APPROVE_KEY}`);
+        return;
+    }
+    assertApprover(authority, opname);
+}
+
 const requestHashOf = (slug: string, kind: PostKind, actor: OpnameActor): string =>
     stockRequestHash({ slug, action: kind, actor_id: actor.id });
 
+// BR20, BR58, BR61 (item-stock flow.md → S7c2 Opname post). The counted quantity minus the line's system quantity, as GOOD entries of
+// one call. A zero difference writes nothing, and the post never changes a reservation. The opname id is the posting group (the ledger).
+async function postItemDifferences(tx: OpnameClient, opname: LockedOpname, actor: OpnameActor): Promise<void> {
+    // Lock order: the opname row (taken), the Warehouse FOR SHARE (level 2), then the items FOR UPDATE.
+    await lockItemStockWarehouse(tx, opname.warehouse_id);
+    const lines = await tx.stockOpnameItem.findMany({
+        where: { stock_opname_id: opname.id },
+        select: { item_id: true, item_type: true, system_qty: true, counted_qty: true },
+    });
+    const entries: ItemStockOpnameEntry[] = [];
+    const itemIds: string[] = [];
+    for (const line of lines) {
+        if (line.item_id === null || line.item_type === null) throw new Error("An ITEM stock opname line has no item identity");
+        itemIds.push(line.item_id);
+        if (line.counted_qty === null) throw statusConflict("Ada item yang belum dihitung");
+        const delta = line.counted_qty.minus(line.system_qty);
+        if (delta.isZero()) continue;
+        entries.push({ item_id: line.item_id, item_type: line.item_type, warehouse_id: opname.warehouse_id, stock_condition: "GOOD", delta });
+    }
+    await lockItemStockItems(tx, itemIds);
+    // The ledger refuses an empty list; a difference of 0 on every line posts nothing (BR20).
+    if (entries.length > 0) {
+        await postItemStockOpname(tx, opname.id, entries, { actor: actor.email, reason: `Stock Opname ${opname.document_number}` });
+    }
+}
+
 // BR20, BR21 (flow.md → Posting). Runs inside the transaction of post and approve, after the opname row lock.
 async function postDifferences(tx: OpnameClient, opname: LockedOpname, actor: OpnameActor, postingGroupId: string): Promise<void> {
+    if (opname.stock_domain === "ITEM") return postItemDifferences(tx, opname, actor);
     if (!opname.count_month) throw statusConflict("Stock opname belum dimulai");
     // Lock order level 2: the Warehouse share lock, like every other stock writer.
     await lockStockWarehouse(tx, opname.warehouse_id);
@@ -85,7 +124,8 @@ async function postOpname(
         const outcome = await prisma.$transaction(async (tx) => {
             const opname = await lockOpname(tx, slug, scope);
             // S14: the approver is checked before the replay answer, so a revoked key gets no result back.
-            if (kind === "approve") assertApprover(await currentAuthority(tx, actor), opname);
+            // BR60: for an ITEM opname the PJ may approve with the key; the key is the one the Role holds now (S14).
+            if (kind === "approve") assertCanApprove(await currentAuthority(tx, actor), opname);
             // A replay is read after the lock: an identical request that held it has committed its key (S11).
             if (opname.post_idempotency_key === key) {
                 if (opname.post_request_hash !== requestHash) throw idempotencyConflict();
@@ -101,7 +141,8 @@ async function postOpname(
             const taken = await tx.stockOpname.findFirst({ where: { post_idempotency_key: key, id: { not: opname.id } }, select: { id: true } });
             if (taken) throw idempotencyConflict();
 
-            const postingGroupId = randomUUID();
+            // An ITEM post uses the opname id as the posting group, so the movements and the header name the same group (the ledger).
+            const postingGroupId = opname.stock_domain === "ITEM" ? opname.id : randomUUID();
             await postDifferences(tx, opname, actor, postingGroupId);
             if (kind === "approve") {
                 await tx.stockOpnameDecision.create({ data: { stock_opname_id: opname.id, type: "APPROVE", round: opname.count_round, decided_by_id: actor.id } });

@@ -424,8 +424,8 @@ describe("ITEM count, add item, and correction routes (S7c2)", () => {
     const itemOf = async (sku: string, type: "FG" | "RM" = "FG") => newItem(type, `${ITEM_SKU}${sku}`, `Route ${sku}`);
 
     // An ITEM opname in `status` with PJ `people.pj`; each line is counted, and has its initial count once the first count ended.
-    async function itemOpname(status: "COUNTING" | "COUNTED" | "WAITING_APPROVAL", options: { round?: number; tolerance?: number } = {}) {
-        const a = await itemOf("a");
+    async function itemOpname(status: "COUNTING" | "COUNTED" | "WAITING_APPROVAL", options: { round?: number; tolerance?: number; itemId?: string } = {}) {
+        const a = options.itemId ?? await itemOf("a");
         const done = status !== "COUNTING" || (options.round ?? 1) > 1;
         const opname = await createItemOpnameRow({
             warehouseId: ids.wh, pjId: people.pj.id, status, tolerance: options.tolerance ?? 5, countRound: options.round ?? 1, finishedAt: done ? new Date() : null,
@@ -606,6 +606,29 @@ describe("ITEM count, add item, and correction routes (S7c2)", () => {
         expect(ok.status).toBe(200);
         expect(legacyBody.status).toBe(422);
         expect(await prisma.stockOpnameCountCorrection.count({ where: { stock_opname_id: opname.id } })).toBe(1);
+    });
+
+    test("POST approve and return of an ITEM opname: the PJ with the approve key approves it, cannot return it, and a user without the key gets 403 (BR60, AC116)", async () => {
+        const a = await itemOf("dec-a");
+        await postStock(ids.wh, [{ itemId: a, itemType: "FG", delta: 10 }]);
+        const { opname } = await itemOpname("WAITING_APPROVAL", { tolerance: 5, itemId: a });
+
+        const noKey = await call("POST", `${base}/${opname.slug}/approve`, tokens.planner, { idempotency_key: key() });
+        const pjReturn = await call("POST", `${base}/${opname.slug}/return`, tokens.pj, { note: "Hitung ulang" });
+        const approveKey = key();
+        const approved = await call("POST", `${base}/${opname.slug}/approve`, tokens.pj, { idempotency_key: approveKey });
+        const approvedBody = await json(approved);
+        const replay = await json(await call("POST", `${base}/${opname.slug}/approve`, tokens.pj, { idempotency_key: approveKey }));
+
+        expect(noKey.status).toBe(403);
+        expect(pjReturn.status).toBe(403);
+        expect(approved.status).toBe(200);
+        expect(ResponsePostStockOpnameSchema.safeParse(approvedBody.data).success).toBe(true);
+        expect(approvedBody.data).toMatchObject({ status: "POSTED", replayed: false, decisions: [{ type: "APPROVE", decided_by: { id: people.pj.id } }] });
+        expect(replay.data.replayed).toBe(true);
+        expect(await logCount(people.pj, `${opname.document_number}: disetujui dan diposting`)).toBe(1);
+        const moved = await prisma.itemStockMovement.findMany({ where: { stock_opname_id: opname.id } });
+        expect(moved.map((row) => [row.movement_type, row.qty.toNumber(), row.actor])).toEqual([["OUT", 2, people.pj.email]]);
     });
 
     test("ITEM-only routes answer 409 STOCK_OPNAME_DOMAIN_INVALID on a LEGACY opname", async () => {
