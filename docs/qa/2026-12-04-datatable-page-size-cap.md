@@ -47,6 +47,7 @@ Data limits: the seed has no QC documents, projections, or opnames, so BB6, BB7,
 | WB6 | BR5 | `qc/handover/handover.service.ts`, `qc/issue/issue.service.ts` (list `select`) | list and detail output equal the pre-change output | `handover.service.test.ts`, `issue.service.test.ts` (literal pins; bite check) | PASS | |
 | WB7 | BR5 | `qc/incoming/incoming.service.ts`; `purchase/internal/purchase.coverage.shared.ts` (`= ANY(text[])`) | empty list, many POs, 1,500 ids | `incoming.service.test.ts`; callers' tests in `src/test/purchase` | PASS | |
 | WB8 | BR5 | migration `20261204045617_paged_list_indexes` | add-only | `test:migration` 486 pass; EXPLAIN before/after in the ledger | PASS | |
+| WB10 | BR5, Q1 | `qc/internal/qc.shared.ts` (`readsEveryPurchaseCategory`), `issue.service.ts`, `handover.service.ts` list | all categories → no `every` filter; one or two → filter kept | `src/test/qc/qc.shared.categories.test.ts`; issue and handover service tests (LOCAL-only, mixed-category, all-category, system) | PASS | |
 | WB9 | BR5 | `prodev/recommendation/recommendation.service.ts` (`groupByRm`) | append in place | `src/test/prodev` 262 pass | PASS | |
 
 ## Security review
@@ -64,7 +65,7 @@ APPROVED (`docs/reviews/2026-12-04-datatable-page-size-cap-code-fe.md`).
 
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
-| Q1 | low | EXPLAIN T7 | QC issue and handover count runs a category-scope anti-join (20–50 ms at 20k documents). It exists before this branch and does not depend on `take`; a fix changes an authorization filter | BE | in progress on this branch (user, 2026-12-04) |
+| Q1 | low | EXPLAIN T7 | QC issue and handover count runs a category-scope anti-join (20–50 ms at 20k documents). It exists before this branch and does not depend on `take`; a fix changes an authorization filter | BE | fixed in `fae0ab981` (T17; CODE review r3 APPROVED) |
 | Q2 | low | BB1 | The first QA spec expected 57 rows; 57 includes zero-stock rows (`include_zero=true`). The app is right | QA | fixed (spec) |
 
 ## Sign-off
