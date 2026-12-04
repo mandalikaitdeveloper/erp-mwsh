@@ -1,7 +1,10 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { useCallback, useMemo } from "react";
-import { useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom, useStore } from "jotai";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { useCommandOutcome } from "@/hooks/use-command-outcome";
+import { useCommandAttemptSlot, type CommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import type {
   QueryStockTransferDTO,
@@ -174,4 +177,20 @@ export function useActionTransferApproveLoss(slug: string, id: string, open = tr
 export function useActionTransferRejectLoss(slug: string, id: string, open = true) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.rejectLoss(slug, id, body), `${slug}:${id}`, open, false, true, slug); }
 export function useActionTransferCancelResolution(slug: string, id: string, open = true) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.cancelResolution(slug, id, body), `${slug}:${id}`, open, false, false, slug); }
 
-export function useActionReduceTransferReservation(slug: string, open = true) { return useTransferAction<RequestStockTransferReservationReductionDTO>((body) => transferService.reduceReservation(slug, body), slug, open, false, true); }
+export type ReductionAttempt = Omit<RequestStockTransferReservationReductionDTO, "idempotency_key">;
+export function useActionReduceTransferReservation(slug: string, suppliedSlot?: CommandAttemptSlot<ReductionAttempt, string | null, string>) {
+  const localSlot = useCommandAttemptSlot<ReductionAttempt, string | null, string>();
+  const store = useStore();
+  useAtomValue(currentUserAtom);
+  const client = useQueryClient();
+  return useCommandOutcome<ReductionAttempt, ResponseStockTransferDTO, string | null, string>({
+    slot: suppliedSlot ?? localSlot,
+    readIdentity: () => store.get(currentUserAtom)?.id ?? null,
+    target: slug,
+    ownsAttempt: (attempt) => attempt.target === slug,
+    postReplayCodes: ["STALE_VERSION", "STOCK_TRANSFER_STATE_INVALID", "STOCK_TRANSFER_RESERVATION_BELOW_PREPARED"],
+    execute: (body, key, isCurrent, target) => transferService.reduceReservation(target, { ...body, idempotency_key: key }, isCurrent),
+    onCommit: () => { void client.invalidateQueries({ queryKey: warehouseTransferKeys.all, refetchType: "none" }); void client.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" }); },
+    refreshQueryKeys: [warehouseTransferKeys.detail(slug)],
+  });
+}

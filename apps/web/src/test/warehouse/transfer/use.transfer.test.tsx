@@ -23,7 +23,8 @@ import * as transferService from "@/features/warehouse/transfer/transfer.service
 import * as transferHooks from "@/features/warehouse/transfer/use.transfer";
 import { useActionTransferApproveLoss, useActionTransferApproveReceipt, useActionTransferCancelResolution, useActionTransferRequestSend, useActionTransferRejectSend, useActionTransferSend, useActionTransferSubmit, useActionTransferSubmitCreated, useTransferTableState } from "@/features/warehouse/transfer/use.transfer";
 import { notificationAtom, errorAtom } from "@/shared/store";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import { currentUserAtom } from "@/features/auth/auth.store";
 import { transferQueries, warehouseTransferKeys } from "@/features/warehouse/transfer/transfer.queries";
 
 function makeWrapper() {
@@ -344,18 +345,49 @@ type MutationHandle = { mutateAsync: (variables: Record<string, unknown>) => Pro
 
 
 
-it("reuses reduction key on retry and replaces it after reopening", async () => {
-  const action = vi.spyOn(transferService, "reduceReservation").mockRejectedValue(new Error("temporary failure"));
-  const { wrapper } = makeWrapper();
-  const { result, rerender } = renderHook(({ open }: { open: boolean }) => transferHooks.useActionReduceTransferReservation("trf-a", open), { initialProps: { open: true }, wrapper });
-  const body = { lines: [{ line_id: "line-a", reserved_qty: 2 }], reason: "Alasan", expected_version: 4 };
-  await act(async () => { await expect(result.current.mutateAsync(body)).rejects.toThrow(); });
-  await act(async () => { await expect(result.current.mutateAsync(body)).rejects.toThrow(); });
-  const key = action.mock.calls[0]?.[1].idempotency_key;
-  expect(key).toMatch(/^[0-9a-f-]{36}$/i);
-  expect(action.mock.calls).toEqual([["trf-a", { ...body, idempotency_key: key }], ["trf-a", { ...body, idempotency_key: key }]]);
-  rerender({ open: false });
-  rerender({ open: true });
-  await act(async () => { await expect(result.current.mutateAsync(body)).rejects.toThrow(); });
-  expect(action.mock.calls[2]?.[1].idempotency_key).not.toBe(key);
+describe("reservation reduction outcome", () => {
+  const payload = { lines: [{ line_id: "line-a", reserved_qty: 1 }], reason: "Alasan", expected_version: 4 };
+  const lost = () => new ApiOutcomeUnknownError("network", new Error("lost"));
+  const user = { id: "user-a", email: "a@example.com", status: "ACTIVE" as const, role: "STAFF", permissions: [], profile: { first_name: "A", last_name: null, photo: null } };
+  it("unlocks a confirmed rejection", async () => {
+    const { wrapper } = makeWrapper();
+    serviceMock.reduceReservation.mockRejectedValueOnce(new ApiClientError(400, "Invalid", { code: "INVALID" })).mockResolvedValueOnce({ slug: "trf-a" });
+    const { result } = renderHook(() => transferHooks.useActionReduceTransferReservation("trf-a"), { wrapper });
+    await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiClientError); });
+    act(() => { if (result.current.firstSendFailure) result.current.acknowledge(result.current.firstSendFailure.key); });
+    await act(async () => { await result.current.submit(payload); });
+    expect(serviceMock.reduceReservation.mock.calls[0][1]).toEqual(serviceMock.reduceReservation.mock.calls[1][1]);
+  });
+  it("resends the same key and payload after a lost answer", async () => {
+    const { wrapper } = makeWrapper();
+    serviceMock.reduceReservation.mockRejectedValueOnce(lost()).mockResolvedValueOnce({ slug: "trf-a" });
+    const { result } = renderHook(() => transferHooks.useActionReduceTransferReservation("trf-a"), { wrapper });
+    await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
+    expect(result.current.status).toBe("uncertain");
+    await act(async () => { await result.current.resend(); });
+    expect(serviceMock.reduceReservation.mock.calls[0][1]).toEqual(serviceMock.reduceReservation.mock.calls[1][1]);
+  });
+  it.each([429, 422])("keeps uncertainty after resend rejection %s", async (status) => {
+    const { wrapper } = makeWrapper();
+    serviceMock.reduceReservation.mockRejectedValueOnce(lost()).mockRejectedValueOnce(new ApiClientError(status, "Invalid", {}));
+    const { result } = renderHook(() => transferHooks.useActionReduceTransferReservation("trf-a"), { wrapper });
+    await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
+    await act(async () => { await expect(result.current.resend()).rejects.toBeInstanceOf(ApiClientError); });
+    expect(result.current.status).toBe("uncertain");
+  });
+  it("sends nothing after the identity changes", async () => {
+    const { wrapper, store } = makeWrapper(); store.set(currentUserAtom, user);
+    serviceMock.reduceReservation.mockRejectedValueOnce(lost());
+    const { result } = renderHook(() => transferHooks.useActionReduceTransferReservation("trf-a"), { wrapper });
+    await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
+    act(() => store.set(currentUserAtom, { ...user, id: "user-b" }));
+    await act(async () => { await result.current.resend(); });
+    expect(serviceMock.reduceReservation).toHaveBeenCalledTimes(1);
+  });
+  it("keeps a confirmed success when refresh fails", async () => {
+    const { wrapper } = makeWrapper(); serviceMock.reduceReservation.mockResolvedValueOnce({ slug: "trf-a" });
+    const { result } = renderHook(() => transferHooks.useActionReduceTransferReservation("trf-a"), { wrapper });
+    await act(async () => { expect((await result.current.submit(payload)).sent).toBe(true); });
+    await waitFor(() => expect(result.current.status).toBe("refresh-failed"));
+  });
 });
