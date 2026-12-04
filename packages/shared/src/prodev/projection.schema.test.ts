@@ -173,11 +173,11 @@ describe("Projection param and list query", () => {
   test("accepts the documented params and string numbers from the URL", () => {
     const parsed = QueryProdevProjectionSchema.parse({ page: "2", take: "50", search: "aur", status: "OPEN", sortBy: "launch", sortOrder: "asc" });
     expect(parsed).toEqual({ page: 2, take: 50, search: "aur", status: "OPEN", sortBy: "launch", sortOrder: "asc" });
-    expect(QueryProdevProjectionSchema.parse({})).toEqual({ page: 1, take: 20, sortBy: "created_at", sortOrder: "desc" });
+    expect(QueryProdevProjectionSchema.parse({})).toEqual({ page: 1, take: 25, sortBy: "created_at", sortOrder: "desc" });
   });
 
-  test("rejects take 0 and 101, page 0, an unknown status, an unknown sort, and a long search", () => {
-    for (const query of [{ take: 0 }, { take: 101 }, { page: 0 }, { status: "DONE" }, { sortBy: "name" }, { sortOrder: "up" }, { search: "x".repeat(101) }]) {
+  test("rejects take 0 and 501, page 0, an unknown status, an unknown sort, and a long search", () => {
+    for (const query of [{ take: 0 }, { take: 501 }, { page: 0 }, { status: "DONE" }, { sortBy: "name" }, { sortOrder: "up" }, { search: "x".repeat(101) }]) {
       expect(QueryProdevProjectionSchema.safeParse(query).success).toBe(false);
     }
   });
@@ -247,7 +247,7 @@ describe("Projection responses", () => {
   });
 
   test("list wraps items with the paging fields and the echoed query", () => {
-    const list = { items: [row], total: 1, page: 1, take: 20, query: { page: 1, take: 20, sortBy: "created_at", sortOrder: "desc" } };
+    const list = { items: [row], total: 1, page: 1, take: 20, query: { page: 1, take: 25, sortBy: "created_at", sortOrder: "desc" } };
     expect(ResponseListProdevProjectionSchema.parse(list).items).toHaveLength(1);
     expect(ResponseListProdevProjectionSchema.safeParse({ ...list, total: -1 }).success).toBe(false);
   });

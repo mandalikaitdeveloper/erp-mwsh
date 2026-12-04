@@ -55,13 +55,13 @@ describe("buffer section URL state", () => {
         expect(parsed.is_active).toBe(false);
     });
 
-    it("buffer table state defaults to take 20 and page 1", () => {
+    it("buffer table state defaults to take 25 and page 1", () => {
         searchState = { section: "buffer" };
         const { result } = renderHook(() => useBufferTableState(), { wrapper: makeWrapper() });
 
         expect(result.current.queryParams).toEqual({
             page: 1,
-            take: 20,
+            take: 25,
             search: undefined,
             is_active: undefined,
         });

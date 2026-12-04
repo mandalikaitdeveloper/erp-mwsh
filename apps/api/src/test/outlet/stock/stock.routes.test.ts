@@ -92,9 +92,21 @@ test("two GOOD rows of 600,000,000 return 200 and pass the shared response schem
 
 test("invalid query returns 422 and unknown slug returns 404", async () => {
     expect((await get("?period_month=2026-13", stock)).status).toBe(422);
-    expect((await get("?take=101", stock)).status).toBe(422);
+    expect((await get("?take=501", stock)).status).toBe(422);
     expect((await get("/ostkr-a?include_zero=yes", stock)).status).toBe(422);
     expect((await get("/ostkr-missing", stock)).status).toBe(404);
+});
+
+test("summary and detail take: 500 is accepted, 501 is 422 VALIDATION_ERROR, and no take answers 25 (ADR 0026)", async () => {
+    for (const path of ["", "/ostkr-a"]) {
+        const max = await get(`${path}?take=500`, stock);
+        expect(max.status).toBe(200);
+        expect((await max.json()).data.take).toBe(500);
+        const over = await get(`${path}?take=501`, stock);
+        expect(over.status).toBe(422);
+        expect((await over.json()).code).toBe("VALIDATION_ERROR");
+        expect((await (await get(path, stock)).json()).data.take).toBe(25);
+    }
 });
 
 test("GET /outlet/:slug still resolves after the /stock mount", async () => {

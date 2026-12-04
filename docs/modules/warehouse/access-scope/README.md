@@ -269,7 +269,7 @@ QA scope: report needed: black box AC1–AC36, white box BR1–BR18.
 | D11 | No change: Warehouse keeps soft delete with `deleted_at` | The feature adds a guard (BR11), not a delete strategy |
 | S01 | The warehouse read routes keep `requirePerm("warehouse:read", ...)` with a new option that also accepts one scoped key of that prefix | `requireAnyPerm` accepts only static keys; the name `requirePerm` keeps BSEC001 unchanged (`scripts/check-security-quality.ts:83`) |
 | S05 | The row scope is applied in the service; out of scope answers 404 | A slug from the client must never read another Warehouse (BR4) |
-| D10 | The stock table is paged: 25 per page, at most 100, with the item id as the last sort key | ASSUMPTION (Q18); same as the outlet stock view |
+| D10 | The stock table is paged: 25 per page, at most 500 (user 2026-12-04, ADR 0026), with the item id as the last sort key | ASSUMPTION (Q18); same as the outlet stock view |
 | S22 | The stock read has a rate limit, as the outlet stock view | It is an aggregate read per request |
 | H06 | Additive contract only: new key, new schemas, longer key limit | No deployed client breaks ([api.md](api.md) → Contract changes) |
 | – | No Prisma model and no migration | Keys live in `Role.permissions`; the roles table is small, so the BR11 lookup needs no index |

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow, zListTake } from "../../lib/boundary.js";
 import { hasMaxDecimals } from "../../lib/decimal.js";
 import {
   PurchaseOrderCategory,
@@ -364,7 +364,7 @@ export const QueryQCIncomingSchema = withListWindow(z.object({
   date_from: StockBusinessDateSchema.optional(),
   date_to: StockBusinessDateSchema.optional(),
   page: zQueryNumber.pipe(z.number().int().min(1, "Halaman minimal 1")).default(1),
-  take: zQueryNumber.pipe(z.number().int().min(1, "Jumlah per halaman minimal 1").max(100, "Jumlah per halaman maksimal 100")).default(25),
+  take: zListTake,
   sortBy: z.enum(QC_INCOMING_SORT_KEYS).default("created_at"),
   sortOrder: z.enum(["asc", "desc"]).default("desc"),
 }));

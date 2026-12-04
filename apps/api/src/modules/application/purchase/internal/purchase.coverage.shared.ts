@@ -230,7 +230,7 @@ export async function loadSupplierCoverage(db: SupplierCoverageDb, poIds: readon
 /** Per-item supplier coverage of the given PO items. */
 export async function loadSupplierCoverageForItems(db: SupplierCoverageDb, poItemIds: readonly string[]): Promise<SupplierCoverageRow[]> {
     if (poItemIds.length === 0) return [];
-    return loadCoverage(db, Prisma.sql`poi.id IN (${Prisma.join([...poItemIds])})`);
+    return loadCoverage(db, Prisma.sql`poi.id = ANY(${[...poItemIds]}::text[])`);
 }
 
 /** Recomputes the PO status from persisted coverage inside the caller's transaction. */

@@ -89,7 +89,7 @@ describe("buffer param and query", () => {
   });
 
   test("query defaults and bounds", () => {
-    expect(QueryRmForecastBufferSchema.parse({})).toEqual({ page: 1, take: 20 });
+    expect(QueryRmForecastBufferSchema.parse({})).toEqual({ page: 1, take: 25 });
     expect(QueryRmForecastBufferSchema.parse({ page: "2", take: "100", search: " a ", is_active: "true" })).toEqual({
       page: 2,
       take: 100,
@@ -97,7 +97,7 @@ describe("buffer param and query", () => {
       is_active: true,
     });
     expect(QueryRmForecastBufferSchema.parse({ is_active: "false" }).is_active).toBe(false);
-    expect(QueryRmForecastBufferSchema.safeParse({ take: "101" }).success).toBe(false);
+    expect(QueryRmForecastBufferSchema.safeParse({ take: "501" }).success).toBe(false);
     expect(QueryRmForecastBufferSchema.safeParse({ page: "0" }).success).toBe(false);
     expect(QueryRmForecastBufferSchema.safeParse({ is_active: "maybe" }).success).toBe(false);
   });

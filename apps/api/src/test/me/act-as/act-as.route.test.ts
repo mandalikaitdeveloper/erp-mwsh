@@ -302,6 +302,16 @@ describe("GET /targets (BR13, AC25, AB10)", () => {
 
     test("422 for a bad page size", async () => {
         expect((await call("GET", "/targets?take=0", tokens.budi!)).status).toBe(422);
-        expect((await call("GET", "/targets?take=101", tokens.budi!)).status).toBe(422);
+        expect((await call("GET", "/targets?take=501", tokens.budi!)).status).toBe(422);
+    });
+
+    test("take: 500 is accepted, 501 is 422 VALIDATION_ERROR, and no take answers 25 (ADR 0026)", async () => {
+        const max = await call("GET", "/targets?take=500", tokens.budi!);
+        expect(max.status).toBe(200);
+        expect((await dataOf<{ take: number }>(max)).take).toBe(500);
+        const over = await call("GET", "/targets?take=501", tokens.budi!);
+        expect(over.status).toBe(422);
+        expect(await codeOf(over)).toBe("VALIDATION_ERROR");
+        expect((await dataOf<{ take: number }>(await call("GET", "/targets", tokens.budi!))).take).toBe(25);
     });
 });

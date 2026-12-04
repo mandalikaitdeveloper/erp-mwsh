@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryBool, zQueryNumber, withListWindow } from "../../lib/boundary.js";
+import { zDate, zQueryBool, zQueryNumber, withListWindow, zListTake } from "../../lib/boundary.js";
 import { hasMaxDecimals } from "../../lib/decimal.js";
 
 // Bounds mirror the CHECK rm_forecast_buffers_percentage_check of migration
@@ -56,7 +56,7 @@ export type ParamRmForecastBufferDTO = z.infer<typeof ParamRmForecastBufferSchem
 
 export const QueryRmForecastBufferSchema = withListWindow(z.object({
   page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),
-  take: zQueryNumber.pipe(z.number().int().min(1).max(100)).default(20).optional(),
+  take: zListTake.optional(),
   search: z.string().trim().max(100).optional(),
   is_active: zQueryBool.optional(),
 }));

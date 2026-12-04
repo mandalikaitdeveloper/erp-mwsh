@@ -10,7 +10,6 @@ import type { ResponseRmAnchorGroupDTO } from "@erp/shared/forecast/rm/anchor-gr
 import { ForecastSettingsSearchSchema } from "@/features/forecast/settings/use.settings";
 
 type DataTableCapturedProps = {
-    pageLength?: number[];
     pageSize?: number;
     onPageSizeChange?: (size: number) => void;
 };
@@ -22,7 +21,6 @@ vi.mock("@/components/ui/table/data", async (importOriginal) => {
         ...actual,
         DataTable: <TData, TValue>(props: ComponentProps<typeof actual.DataTable<TData, TValue>>) => {
             capturedDataTableProps.push({
-                pageLength: props.pageLength,
                 pageSize: props.pageSize,
                 onPageSizeChange: props.onPageSizeChange,
             });
@@ -107,7 +105,7 @@ interface HookState {
 const tableStateMock = vi.hoisted(() => ({
     search: "",
     setSearch: vi.fn(),
-    queryParams: { page: 1, take: 20, search: undefined as string | undefined },
+    queryParams: { page: 1, take: 25, search: undefined as string | undefined },
     setPage: vi.fn(),
     setPageSize: vi.fn(),
     debouncedSearch: "",
@@ -168,7 +166,7 @@ const hookState = vi.hoisted((): HookState => ({
         ],
         total: 2,
         page: 1,
-        take: 20,
+        take: 25,
         query: {},
     },
     isLoading: false,
@@ -227,8 +225,8 @@ describe("AnchorGroupSection", () => {
         permissionState.permissions.clear();
         permissionState.permissions.add(PERMISSIONS.forecast.read);
         tableStateMock.search = "";
-        tableStateMock.queryParams = { page: 1, take: 20, search: undefined };
-        hookState.data = { items: mockData, total: 2, page: 1, take: 20, query: {} };
+        tableStateMock.queryParams = { page: 1, take: 25, search: undefined };
+        hookState.data = { items: mockData, total: 2, page: 1, take: 25, query: {} };
         hookState.isLoading = false;
         hookState.isError = false;
     });
@@ -249,7 +247,7 @@ describe("AnchorGroupSection", () => {
     });
 
     test("shows empty state when no groups exist", () => {
-        hookState.data = { items: [], total: 0, page: 1, take: 20, query: {} };
+        hookState.data = { items: [], total: 0, page: 1, take: 25, query: {} };
         renderWithProviders(<AnchorGroupSection />);
         expect(screen.getByText("Belum ada grup anchor")).toBeTruthy();
     });
@@ -280,13 +278,13 @@ describe("AnchorGroupSection", () => {
 
     test("uses URL state for page, take, and search with accessible input (C1, C12)", () => {
         tableStateMock.search = "kertas";
-        tableStateMock.queryParams = { page: 2, take: 20, search: "kertas" };
+        tableStateMock.queryParams = { page: 2, take: 25, search: "kertas" };
 
         renderWithProviders(<AnchorGroupSection />);
 
         expect(useAnchorGroupsMock).toHaveBeenCalledWith({
             page: 2,
-            take: 20,
+            take: 25,
             search: "kertas",
         });
 
@@ -296,8 +294,8 @@ describe("AnchorGroupSection", () => {
     });
 
     test("navigates to previous page when delete leaves page empty and page > 1 (C2)", () => {
-        tableStateMock.queryParams = { page: 2, take: 20, search: undefined };
-        hookState.data = { items: [], total: 20, page: 2, take: 20, query: {} };
+        tableStateMock.queryParams = { page: 2, take: 25, search: undefined };
+        hookState.data = { items: [], total: 20, page: 2, take: 25, query: {} };
 
         renderWithProviders(<AnchorGroupSection />);
 
@@ -314,7 +312,7 @@ describe("AnchorGroupSection", () => {
             ],
             total: 1,
             page: 1,
-            take: 20,
+            take: 25,
             query: {},
         };
 
@@ -331,26 +329,17 @@ describe("AnchorGroupSection", () => {
         expect(trigger.getAttribute("type")).toBe("button");
     });
 
-    test("passes pageLength limited to contract values (<= 100) and ensures each option parses in URL schema (C16)", () => {
+    test("offers page sizes accepted by the URL schema", () => {
         renderWithProviders(<AnchorGroupSection />);
-
-        expect(capturedDataTableProps.length).toBeGreaterThan(0);
-        const lastProps = capturedDataTableProps[capturedDataTableProps.length - 1];
-        expect(lastProps.pageLength).toEqual([10, 20, 50, 100]);
-
-        // Regression: ensure all offered pageLength values parse validly in URL schema
-        for (const size of lastProps.pageLength ?? []) {
-            expect(size).toBeLessThanOrEqual(100);
-            const parsed = ForecastSettingsSearchSchema.safeParse({ section: "anchor", take: size });
-            expect(parsed.success).toBe(true);
-            if (parsed.success) {
-                expect(parsed.data.take).toBe(size);
-            }
+        fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
+        const sizes = screen.getAllByRole("option").map((option) => Number(option.textContent));
+        expect(sizes).toEqual([10, 25, 50, 100, 250, 500]);
+        fireEvent.click(screen.getByRole("option", { name: "500" }));
+        expect(tableStateMock.setPageSize).toHaveBeenCalledWith(500);
+        for (const take of sizes) {
+            expect(ForecastSettingsSearchSchema.safeParse({ section: "anchor", take }).success).toBe(true);
         }
-
-        // Regression: values > 100 fail the URL schema
-        expect(ForecastSettingsSearchSchema.safeParse({ section: "anchor", take: 250 }).success).toBe(false);
-        expect(ForecastSettingsSearchSchema.safeParse({ section: "anchor", take: 500 }).success).toBe(false);
+        expect(ForecastSettingsSearchSchema.safeParse({ section: "anchor", take: 501 }).success).toBe(false);
     });
 
     test("renders % Safety column header and value (A1.4 step 2)", () => {
@@ -363,7 +352,7 @@ describe("AnchorGroupSection", () => {
             ],
             total: 1,
             page: 1,
-            take: 20,
+            take: 25,
             query: {},
         };
 
