@@ -110,7 +110,11 @@ export function getWarehouseItemStockTabColumns(props: Props): ColumnDef<Item>[]
             ),
             cell: ({ row }) => <span className="text-sm text-foreground">{row.original.name}</span>,
         },
-        qtyColumn({ ...qty, id: "good_qty", label: "GOOD", sortKey: "good_qty", read: (row) => row.good_qty }),
+        { id: "good", header: "Good", columns: [
+            qtyColumn({ ...qty, id: "good_qty", label: "Saldo", sortKey: "good_qty", read: (row) => row.good_qty }),
+            { id: "good_reserved_qty", meta: { label: "Dipesan", getCellClassName: () => "text-right tabular-nums" }, header: () => <div className="text-right">Dipesan</div>, cell: ({ row }) => row.original.good_reserved_qty == null ? "–" : format(row.original.good_reserved_qty) },
+            { id: "good_available_qty", meta: { label: "Tersedia", getCellClassName: () => "text-right tabular-nums" }, header: () => <div className="text-right">Tersedia</div>, cell: ({ row }) => <div>{row.original.good_available_qty == null ? "–" : format(row.original.good_available_qty)}{(row.original.good_shortage_qty ?? 0) > 0 && <div className="text-xs text-destructive">Kurang {format(row.original.good_shortage_qty ?? 0)}</div>}</div> },
+        ] },
     ];
     if (props.showHold) {
         columns.push(qtyColumn({ ...qty, id: "hold_qty", label: "HOLD", sortKey: "hold_qty", read: (row) => row.hold_qty }));

@@ -18,6 +18,8 @@ interface Props {
     onFileChange: (file: File | null) => void;
 }
 export function RejectForm({ form, row, locations, disabled, locationsLoading, locationsEmpty, today, onFileChange }: Props) {
+    const location = form.watch("location_slug");
+    const available = row.balances.find((balance) => balance.location_slug === location)?.good_available_qty;
     const { errors } = useFormState({ control: form.control });
     return <>
         <div className="grid gap-1.5"><span className="text-[10px] font-extrabold uppercase text-muted-foreground">Item</span><p>{row.sku} — {row.name}</p></div>
@@ -26,6 +28,7 @@ export function RejectForm({ form, row, locations, disabled, locationsLoading, l
             description="Tanggal pada dokumen. Stok berubah saat Simpan." error={errors.occurred_on}
             isDateDisabled={(date) => isRejectDateDisabled(date, today)} />
         <InputForm name="qty" label="Jumlah Reject" required inputMode="numeric" autoFocus disabled={disabled} />
+        {available != null && <p className="text-sm text-muted-foreground">Tersedia: {available}</p>}
         <InputForm name="reason" label="Alasan" required maxLength={500} disabled={disabled} />
         <TextareaForm name="notes" label="Catatan" maxLength={2000} disabled={disabled} error={errors.notes} />
         <Controller name="file" control={form.control} render={({ field }) => <RejectFileField value={field.value} onChange={(file) => { field.onChange(file); onFileChange(file); }} disabled={disabled} />} />

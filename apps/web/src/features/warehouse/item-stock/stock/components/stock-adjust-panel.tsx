@@ -79,6 +79,9 @@ export function StockAdjustPanel({ type, row, slot, onClose, onRefreshResult }: 
             : { item_id: row.item_id, location_slug: "", mode: "IN", qty: "", reason: "" },
     });
 
+    const selectedLocation = form.watch("location_slug");
+    const mode = form.watch("mode");
+    const available = row.balances.find((balance) => balance.location_slug === selectedLocation)?.good_available_qty;
     const uncertain = outcome.status === "uncertain" || outcome.resending;
     const saving = outcome.isSaving;
     // Another row's attempt holds the slot: this panel is read-only until that attempt is confirmed (FS12).
@@ -254,6 +257,7 @@ export function StockAdjustPanel({ type, row, slot, onClose, onRefreshResult }: 
                                 autoFocus
                                 disabled={fieldsDisabled}
                             />
+                            {mode === "OUT" && available != null && <p className="text-sm text-muted-foreground">Tersedia: {available}</p>}
                             <InputForm
                                 name="reason"
                                 label="Alasan"
