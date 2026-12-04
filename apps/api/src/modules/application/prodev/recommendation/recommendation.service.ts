@@ -37,7 +37,11 @@ const roundQuantity = (value: Prisma.Decimal.Value): number => Math.round(Number
 
 const groupByRm = <Row extends { rm_id: string }>(rows: Row[]): Map<string, Row[]> => {
     const groups = new Map<string, Row[]>();
-    for (const row of rows) groups.set(row.rm_id, [...(groups.get(row.rm_id) ?? []), row]);
+    for (const row of rows) {
+        const group = groups.get(row.rm_id);
+        if (group) group.push(row);
+        else groups.set(row.rm_id, [row]);
+    }
     return groups;
 };
 
