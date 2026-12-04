@@ -454,3 +454,8 @@ Historical menu search review replies and ledger rows retain their original iden
 On staging, the PO number format lessons L375–L381 from main are L413–L419.
 On staging, the forecast safety lesson L382 from main is L420.
 The Redis owner rule L367 from main is already folded as L378 on staging.
+| L423 | 2026-12-04 | docs | Before a design calls a resend safe, name where the identity and result of the first attempt are stored. | idempotency, resend, lost answer, postReplayCodes, use-command-outcome, DS-M07, S11, state guard, design | active |
+| L424 | 2026-12-04 | docs | Before a design touches an existing screen, grep `docs/DESIGN.md` Known Deviations for its file; plan the listed adoption. | known deviations, DESIGN.md, DS-M07, FS12, touched dialog, outcome, design, ui.md | active |
+| L425 | 2026-12-04 | database | When a trigger reads the status of another row, lock that row first and guard the status transition itself. | trigger, FOR SHARE, parent, status, MVCC, publish guard, insert guard, D13, D14, immutable, matrix | active |
+| L426 | 2026-12-04 | database | Bound each input of a stored snapshot so its CHECK accepts every result that the read can show. | snapshot, CHECK, bound, limit, decision, insert fails, D13, S22, full inspection | active |
+| L427 | 2026-12-04 | docs | When a write stores a value from master data that the user saw, ask what a change before submit does. | master data, version, view, submit, snapshot, stale, confirm, BR12, discovery, active version | active |

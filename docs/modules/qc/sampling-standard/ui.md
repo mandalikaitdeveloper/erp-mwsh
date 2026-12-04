@@ -46,18 +46,20 @@ Entry per role:
 | Screen | Decision | Rules |
 |---|---|---|
 | Menu | Fourth entry "Standar Sampling" in the sidebar group "QC Incoming", after "Penyerahan RM" (user 2026-12-04). It shows with `qc:incoming:read` | DS-L06, FS01 |
-| List | Task: Kepala QC or a reader finds a version of the standard, a few times per year. Floorplan: list report. Fiori: a version is not a work item, so no worklist. Title "Standar Sampling". Filter row: one select "Status". Paged (user 2026-12-04). A row click opens the version; a row has one action, so no row menu | DS-F01, F02, G01, G04, FD04 |
+| List | Task: Kepala QC or a reader finds a version of the standard, a few times per year. Floorplan: list report. Fiori: a version is not a work item, so no worklist. Title "Standar Sampling". Filter row: one select "Status". Paged (user 2026-12-04). The version label is a link that opens the version, so the keyboard reaches it; a row click does the same. A row has one action, so no row menu. A filter change sets `page` back to 1 | DS-F01, F02, G01, G02, G04, A02, FD04 |
 | List primary action | "Buat Versi Baru" beside the title, only with `qc:sampling-standard:manage` and only while no draft exists (BR3). It copies the active version and opens the draft in edit mode. No confirmation: a draft can be deleted | DS-B01, M03, W01 |
 | Version page | Task: read one version with its matrix, or edit the draft. Floorplan: object page; it fails the side-panel test (a table of 15 rows × 15 values). Title "Standar Sampling: Versi <n>" or "Standar Sampling: Draft". Status pill "Draft" or "Terbit", and the pill "Aktif" on the active version. Two sections, so no section navigation: "Info Umum", then "Matriks AQL" | DS-F01, F03, F04 |
 | Display and edit | One layout for both modes. "Ubah" switches a draft to edit mode without a new history entry. Edit mode shows the footer "Simpan" (success) and "Batal". The whole draft saves in one request | DS-F03, O03, B02 |
 | Header actions | Draft in display mode: "Terbitkan" (primary), "Ubah" (outline), "Hapus Draft" (destructive). A published version shows no action. Edit mode hides all three | DS-B01, B02, O04 |
-| Matriks AQL | Fiori grid table case: the cell and its place matter more than the line. ERP block: the `Table` primitive in its own scroll container with a sticky first column. Rows are lot ranges, columns are the levels S1, S2, S3, S4, I, II, III. A display cell reads "n · Ac / Re". The default level column header reads "<level> · Default". Numbers align right. 15 rows show without paging | DS-G03, L05, A05 |
-| Range editing | Each row edits only "Sampai" (user 2026-12-04). "Dari" of a row is the "Sampai" of the row above plus 1. "Dari" of the first row is an input. The last row reads "dan seterusnya". The row menu "Aksi baris" has "Pecah Rentang" and "Keluarkan Rentang" (hidden on the only row). A removed row needs no confirmation: "Batal" restores it | DS-G04, M03, W01 |
-| Cell editing | In edit mode a cell has two inputs, "n" and "Ac", and the text "Re <Ac + 1>". Validation runs on "Simpan" and marks each failing cell | DS-O02, O03, M01 |
+| Matriks AQL | Fiori grid table case: the cell and its place matter more than the line. ERP block: the `Table` primitive in its own scroll container with a sticky first column. Rows are lot ranges, columns are the levels S1, S2, S3, S4, I, II, III. A display cell reads "n · Ac / Re"; the three values come from the API. The default level column header reads "<level> · Default". Numbers align right. 15 rows show without paging | DS-G03, L05, A05 |
+| Range editing | Each row edits only "Sampai" (user 2026-12-04). "Dari" of a row is the "Sampai" of the row above plus 1. "Dari" of the first row is an input. The last row reads "dan seterusnya". The row menu "Aksi baris" has "Pecah Rentang" and "Keluarkan Rentang" (hidden on the only row). After a removal of the first row, the next row takes its "Dari". After a removal of a middle row, the row below starts where the removed row started. After a removal of the last row, the row above becomes the open row "dan seterusnya". A removed row needs no confirmation: "Batal" restores it | DS-G04, O04, M03, W01 |
+| Cell editing | In edit mode a cell has two inputs, "n" and "Ac", and the text "Re <Ac + 1>" as a preview of the typed Ac. Validation runs on "Simpan" and marks each failing cell: n below 1, Ac below 0, or Ac not below n ("Ac harus lebih kecil dari n") | DS-O02, O03, M01, FD09 |
 | Terbitkan | Confirm dialog: publish cannot be undone. Title "Terbitkan standar sampling?". Text "Versi ini berlaku mulai <tanggal>. Versi yang terbit tidak dapat diubah atau dihapus." Buttons "Terbitkan" and "Batal". Success: toast "Standar sampling versi <n> diterbitkan" | DS-M02, M03, W04 |
-| Hapus Draft | Confirm dialog "Hapus draft standar sampling?" with "Hapus" (destructive) and "Batal". Success: toast "Draft dihapus", then the list | DS-M03, B04 |
+| Hapus Draft | Confirm dialog "Hapus draft standar sampling?" with "Hapus" (destructive) and "Batal". It deletes the row version that the page loaded. Success: toast "Draft dihapus", then the list | DS-M03, B04 |
+| Lost answer of a write | The four writes follow DS-M07 through the shared outcome layer (`@/hooks/use-command-outcome`, FS12). "Simpan": the page keeps edit mode with read-only fields, a warning `Alert` above "Info Umum", and the footer primary "Kirim Ulang". "Buat Versi Baru", "Terbitkan", and "Hapus Draft": a dialog with the same `Alert` and "Kirim Ulang" (for "Buat Versi Baru" the dialog opens only for this state). "Kirim Ulang" sends the same key and body | DS-M07, FS10, FS12 |
 | Unsaved changes | "Batal" on a changed draft asks "Buang perubahan?" ("Buang", "Batal"). In-app navigation asks "Tinggalkan halaman tanpa menyimpan?" ("Tinggalkan", "Batal") | DS-O05 |
 | Rencana Sampling in Incoming | New column "Rencana Sampling" in the lot table of each item, between "Selisih" and "Pekerjaan lot", and one line per lot in the "Keputusan Kualitas" dialog (user 2026-12-04). The steps open in a popover from the text button "Langkah Hitung". No new page message: a lot without a plan shows its reason as text in the cell | DS-F01, M01, B03 |
+| Keputusan Kualitas dialog (touched) | The dialog adopts DS-M07 and FS12, as `docs/DESIGN.md` → Known Deviations requires for a touched write dialog. The page slot keeps the key, the payload, and the attempt while the outcome is uncertain, also after a close and a new open. A 409 `SAMPLING_STANDARD_CHANGED` is a confirmed failure: the dialog shows a warning `Alert`, the detail reloads, and the typed quantities stay. The "Hitung Kuantitas" dialog is not touched and stays in the backlog | DS-M07, FS10, FS12 |
 
 ## Elements
 
@@ -74,9 +76,10 @@ Table @table
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Table row | version label ("Versi <n>" or "Draft", bold), `document_code`, `revision`, `default_level`, `aql`, `effective_from`, `status`, active mark, `published_by`, `published_at` | list → `GET /api/app/qc/sampling-standard?status&page&take`. Open → `/qc/sampling-standard/$slug` | `qc:incoming:read` | AC1, AC24 |
-| Status select | options "Semua status", "Draft", "Terbit" | filter → `status` param | `qc:incoming:read` | AC24 |
-| Buat Versi Baru | shows while `GET /api/app/qc/sampling-standard?status=DRAFT&take=1` returns no row | `POST /api/app/qc/sampling-standard` → edit mode of the new draft | `qc:sampling-standard:manage` | AC1, AC3, AC4, AC6, AC23 |
+| Table row | version label ("Versi <n>" or "Draft", bold, a link), `document_code`, `revision`, `default_level`, `aql`, `effective_from`, `status`, the active mark from `is_active`, `published_by`, `published_at` | list → `GET /api/app/qc/sampling-standard?status&page&take`. Open → `/qc/sampling-standard/$slug` | `qc:incoming:read` | AC1, AC24, AC27, AC28 |
+| Status select | options "Semua status", "Draft", "Terbit" | filter → `status` param, `page` back to 1 | `qc:incoming:read` | AC24, AC28 |
+| Pager | `page`, `take`, the total from the paged answer | page → `page` param | `qc:incoming:read` | AC27 |
+| Buat Versi Baru | shows while `GET /api/app/qc/sampling-standard?status=DRAFT&take=1` returns no row | `POST /api/app/qc/sampling-standard` with an `idempotency_key` → edit mode of the new draft | `qc:sampling-standard:manage` | AC1, AC3, AC4, AC6, AC23, AC29 |
 
 Order: the draft first, then published versions by version number, newest first.
 
@@ -97,18 +100,18 @@ The last wireframe row shows in edit mode only.
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Load | every field of BR1, `status`, `version_number`, active mark, `created_by`, `created_at`, `published_by`, `published_at`, the row version for the stale check | `GET /api/app/qc/sampling-standard/:slug` | `qc:incoming:read` | AC1 |
+| Load | every field of BR1, `status`, `version_number`, `is_active`, `created_by`, `created_at`, `published_by`, `published_at`, `version` (the row version for the stale check) | `GET /api/app/qc/sampling-standard/:slug` | `qc:incoming:read` | AC1, AC28 |
 | Info Umum | `effective_from`, `default_level`, `aql`, `full_inspection_limit`, `document_code`, `revision`, `basis`, `notes`. Display mode adds "Dibuat oleh", "Diterbitkan oleh" with their times | – | read | AC1 |
-| Matriks AQL (display) | per range: `lot_min`, `lot_max` ("dan seterusnya" when empty). Per level cell: `sample_size`, `ac`, and Re as `ac` + 1 | – | read | AC1 |
+| Matriks AQL (display) | per range: `lot_min`, `lot_max` ("dan seterusnya" when empty). Per level cell: `sample_size`, `ac`, and `re` | – | read | AC1 |
 | Ubah | draft only | → edit mode | `qc:sampling-standard:manage` | AC5, AC23 |
 | Info Umum (edit) | the eight inputs. "Level Inspeksi" is a select of the seven levels. "Tanggal Berlaku" has today as its minimum date | – | manage | AC5 |
-| Matriks AQL (edit) | first row "Dari" input. Per row "Sampai" input. Per cell inputs "n" and "Ac" | – | manage | AC5, AC9 |
+| Matriks AQL (edit) | first row "Dari" input. Per row "Sampai" input. Per cell inputs "n" and "Ac", and the preview "Re" | – | manage | AC5, AC9, AC36 |
 | Aksi baris → Pecah Rentang | splits the row: the row keeps its cells and gets an empty "Sampai". The new row below takes the old "Sampai" and a copy of the cells | – (form state) | manage | AC5 |
-| Aksi baris → Keluarkan Rentang | removes the row. The row below starts where the removed row started | – (form state) | manage | AC5 |
-| Simpan | the whole draft with its row version | `PUT /api/app/qc/sampling-standard/:slug` → display mode, toast "Perubahan disimpan" | `qc:sampling-standard:manage` | AC2, AC5, AC9 |
+| Aksi baris → Keluarkan Rentang | removes the row. The row below starts where the removed row started. Without a row below, the row above becomes the open row | – (form state) | manage | AC5, AC30 |
+| Simpan | the whole draft, `expected_version` from `version`, an `idempotency_key` | `PUT /api/app/qc/sampling-standard/:slug` → display mode, toast "Perubahan disimpan" | `qc:sampling-standard:manage` | AC2, AC5, AC9, AC31, AC33, AC36 |
 | Batal | – | → display mode. Asks first when the form changed | manage | – |
-| Terbitkan | the confirm dialog shows `effective_from` | `POST /api/app/qc/sampling-standard/:slug/publish` | `qc:sampling-standard:manage` | AC7, AC8, AC10, AC11, AC23, AC26 |
-| Hapus Draft | – | confirm → `DELETE /api/app/qc/sampling-standard/:slug` → list | `qc:sampling-standard:manage` | AC2, AC6, AC23 |
+| Terbitkan | the confirm dialog shows `effective_from`. It sends `expected_version` from `version` and an `idempotency_key` | `POST /api/app/qc/sampling-standard/:slug/publish` | `qc:sampling-standard:manage` | AC7, AC8, AC10, AC11, AC23, AC26 |
+| Hapus Draft | sends `expected_version` from `version` and an `idempotency_key` | confirm → `DELETE /api/app/qc/sampling-standard/:slug` → list | `qc:sampling-standard:manage` | AC2, AC6, AC23 |
 
 ### Incoming detail `/qc/incoming/$slug` — delta
 
@@ -125,11 +128,11 @@ Keputusan Kualitas dialog: HOLD 150 Pcs · Sampel 32 pcs · Ac 3 / Re 4
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Rencana Sampling cell, lot with HOLD | plan of the lot from the active version: `sample_size`, `ac`, `re`, full-inspection mark "(100%)", provisional mark "Sementara" | read → `GET /api/app/qc/incoming/:slug` (existing, additive) | `qc:incoming:read` + PO category grant | AC10–AC17, AC25 |
-| Rencana Sampling cell, no plan | "Tidak berlaku" and the reason: "Satuan <uom>", "Qty lot PCS bukan bilangan bulat", "Standar sampling belum berlaku", or "Qty lot di luar batas hitung" | same read | same | AC12, AC21, AC22, AC25 |
-| Rencana Sampling cell, lot without HOLD | the plan stored with the latest decision that is not corrected, and "Versi <n>". "—" when that decision has no stored plan | same read | same | AC19 |
-| Langkah Hitung (text button, popover) | lot quantity and its source ("Hasil hitung" or "Terima fisik, sementara"), version label with `document_code` and `revision`, `level`, the range, `sample_size`, `ac`, `re`, the sentence "Terima bila cacat paling banyak <Ac>. Tolak bila cacat <Re> atau lebih." | "Lihat Standar" → `/qc/sampling-standard/$slug` | same | AC18 |
-| Keputusan Kualitas dialog, line per lot | "HOLD <qty> · Sampel <n> pcs · Ac <Ac> / Re <Re>". Without a plan: "Rencana sampling tidak berlaku: <reason>" | submit → `POST /api/app/qc/incoming/:slug/decisions` (existing request, no new field) | `qc:incoming:decide` + PO category grant | AC19, AC20, AC21, AC22 |
+| Rencana Sampling cell, lot with HOLD | plan of the lot from the active version: `sample_size`, `ac`, `re`, the mark "(100%)" when `full_inspection` is set, the provisional mark "Sementara" | read → `GET /api/app/qc/incoming/:slug` (existing, additive) | `qc:incoming:read` + PO category grant | AC10–AC17, AC25, AC31, AC36 |
+| Rencana Sampling cell, no plan | "Tidak berlaku" and the one reason that the API sends: "Satuan <uom>" ("Satuan kosong" for an empty unit), "Qty lot PCS bukan bilangan bulat", "Qty lot di luar batas hitung", or "Standar sampling belum berlaku" | same read | same | AC12, AC21, AC22, AC25, AC32 |
+| Rencana Sampling cell, lot without HOLD | the plan stored with the latest decision that is not corrected, and "Versi <n>". "—" when the lot has no such plan (also a lot counted as 0) | same read | same | AC19, AC32 |
+| Langkah Hitung (text button, popover) | lot quantity and its source ("Hasil hitung" or "Terima fisik, sementara"), version label with `document_code` and `revision`, `level`, the range, the cell values `cell_sample_size` and `cell_ac`, the result `sample_size`, `ac`, `re`, and the sentence "Terima bila cacat paling banyak <Ac>. Tolak bila cacat <Re> atau lebih." A full inspection adds its cause from `full_inspection`: "Inspeksi penuh: lot tidak melebihi batas inspeksi penuh." or "Inspeksi penuh: lot tidak lebih besar dari n sel." When `ac` is below `cell_ac`: "Ac dibatasi di bawah jumlah sampel." | "Lihat Standar" → `/qc/sampling-standard/$slug` | same | AC17, AC18, AC36 |
+| Keputusan Kualitas dialog, line per lot | "HOLD <qty> · Sampel <n> pcs · Ac <Ac> / Re <Re>". Without a plan: "Rencana sampling tidak berlaku: <reason>". The submit sends `sampling_standard_slug` from `sampling_standard` of the detail (null when none is active) | submit → `POST /api/app/qc/incoming/:slug/decisions` (existing request, one new optional field) | `qc:incoming:decide` + PO category grant | AC19, AC20, AC21, AC22, AC34, AC35 |
 | Riwayat tab, decision line | adds "· Sampel <n> pcs · Ac <Ac> / Re <Re> · Versi <n>" when the decision has a stored plan | same read | `qc:incoming:read` | AC19 |
 
 ## Permission matrix
@@ -139,6 +142,7 @@ Roles come from `README.md` → Actors and permissions. A system position passes
 | Action (permission) | Reader of Incoming | QC staff | Kepala QC | Account without `qc:incoming:read` |
 |---|---|---|---|---|
 | See the menu, the list, and a version (`qc:incoming:read`) | allow | allow | allow | deny |
+| See the draft in the list, the filter, and its page, read-only (`qc:incoming:read`) | allow | allow | allow | deny |
 | See the plan of a lot (`qc:incoming:read` + PO category grant) | allow | allow | allow | deny |
 | Create a draft (`qc:sampling-standard:manage`) | deny | deny | allow | deny |
 | Edit a draft (`qc:sampling-standard:manage`) | deny | deny | allow | deny |
@@ -166,8 +170,10 @@ Roles come from `README.md` → Actors and permissions. A system position passes
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| Draft edit | `document_code`, `revision`, `basis`, `aql`, `default_level`, `full_inspection_limit`, `effective_from`, `notes`, `ranges[]` (`lot_min`, `lot_max`, `cells[]` with `level`, `sample_size`, `ac`), the row version | 422 → the field or the cell. 409 stale version → page `Alert`. 409 published → page `Alert` | planned |
-| Terbitkan | none (the stored draft) | 422 → page `Alert` with the first cause. 409 → page `Alert` | planned |
+| Draft edit | `document_code`, `revision`, `basis`, `aql`, `default_level`, `full_inspection_limit`, `effective_from`, `notes`, `ranges[]` (`lot_min`, `lot_max`, `cells[]` with `level`, `sample_size`, `ac`), `expected_version` (hidden, from `version` of the detail), `idempotency_key` | 422 → the field or the cell. 409 stale version → page `Alert`. 409 published → the page reloads as a published version. 413 → page `Alert` | planned |
+| Terbitkan | no visible field. Hidden: `expected_version` from `version` of the detail, `idempotency_key` | 422 → page `Alert` with the first cause. 409 stale version → page `Alert`. 409 published → the page reloads as a published version | planned |
+| Hapus Draft | no visible field. Hidden: `expected_version` from `version` of the detail, `idempotency_key` | 409 stale version → page `Alert`, the draft stays. 409 published → the page reloads as a published version | planned |
+| Keputusan Kualitas (existing, delta) | one new hidden field: `sampling_standard_slug` | 409 `SAMPLING_STANDARD_CHANGED` → dialog `Alert`, the detail reloads | planned |
 
 ## States
 
@@ -177,18 +183,33 @@ Roles come from `README.md` → Actors and permissions. A system position passes
 - List, filter without a match: "Standar sampling tidak ditemukan" and "Ubah filter."
 - List and version load error: "Standar sampling tidak dapat dimuat" with "Coba lagi".
 - First load: `TableSkeleton` for the list, a skeleton of the two sections for the version.
-- A draft that is gone (deleted or published in another session): the version route shows the
-  standard not-found state. A published slug still opens.
-- Stale draft on "Simpan" (409): `Alert` "Draft sudah diubah di sesi lain. Muat ulang untuk
-  melihat data terbaru." with "Muat Ulang". The form keeps the typed values until the reload.
+- A draft that another session deleted: the version route shows the standard not-found state.
+- A draft that another session published: the slug stays. The page reloads and shows the
+  published version without draft controls, with the `Alert` "Draft ini sudah diterbitkan di
+  sesi lain." A typed change is lost; the published version cannot take it.
+- Stale draft on "Simpan", "Terbitkan", or "Hapus Draft" (409 `STALE_VERSION`): `Alert` "Draft
+  sudah diubah di sesi lain. Muat ulang untuk melihat data terbaru." with "Muat Ulang". The form
+  keeps the typed values until the reload. A stale delete removes nothing.
 - Publish refused (422): `Alert` above "Info Umum" with the cause, for example "Standar tidak
   dapat diterbitkan. Tanggal berlaku sudah lewat. Ubah tanggal berlaku."
 - Busy: "Menyimpan...", "Menerbitkan...", "Menghapus..." on the acting button only.
-- A write whose answer is lost shows the uncertain outcome of DS-M07. "Kirim Ulang" sends the
-  same request. A 409 or 404 that proves the first attempt landed counts as success, and the page
-  reloads (`flow.md` → publish).
+- A write whose answer is lost shows the uncertain outcome of DS-M07: the `Alert` "Status
+  penyimpanan belum pasti" with "Periksa Data", and the primary "Kirim Ulang". "Kirim Ulang"
+  sends the same key and body; the API returns the first result (`flow.md` → Idempotency). A 409
+  or a 404 answer to a resend is a confirmed failure, never a success.
+- A confirmed write whose refresh fails: the success toast, then the `Alert` "Standar sampling
+  tersimpan. Data terbaru gagal dimuat." with "Muat Ulang" (DS-M07).
 - No permission: the route shows "Akses Ditolak" (`RouteError`). The manage controls are hidden,
   not disabled.
 - Phone: the matrix scrolls inside its container with the range column fixed. The page itself
   never scrolls sideways (DS-L05).
 - Incoming detail: the plan cell has no loading state of its own; it loads with the detail.
+- "Keputusan Kualitas", standard changed (409 `SAMPLING_STANDARD_CHANGED`): warning `Alert` in
+  the dialog, "Standar sampling berubah sejak halaman dibuka. Periksa rencana sampling terbaru,
+  lalu simpan lagi." The detail reloads, the plan lines show the new values, and the typed
+  quantities stay. The next submit is a new request with a new key.
+- "Keputusan Kualitas", lost answer: the dialog stays open and read-only with the DS-M07 `Alert`
+  and "Kirim Ulang". A close asks "Tutup tanpa memastikan status?". A new open of the dialog for
+  this Incoming shows the same uncertain attempt, not an empty form, until the outcome is known.
+  "Periksa Data" reloads the detail. A confirmed decision whose refresh fails shows the toast and
+  the `Alert` "Keputusan tersimpan. Data terbaru gagal dimuat." with "Muat Ulang".
