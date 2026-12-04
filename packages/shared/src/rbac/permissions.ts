@@ -235,6 +235,7 @@ const CATALOG = {
     handoverCancel: { key: "qc:handover:cancel", description: "Batalkan penyerahan sebelum diterima", group: "QC — Penyerahan RM" },
     handoverReverse: { key: "qc:handover:reverse", description: "Balik penyerahan yang sudah diterima", group: "QC — Penyerahan RM" },
     handoverPrint: { key: "qc:handover:print", description: "Cetak dokumen penyerahan", group: "QC — Penyerahan RM" },
+    samplingStandardManage: { key: "qc:sampling-standard:manage", description: "Buat, ubah, hapus, dan terbitkan versi standar sampling", group: "QC — Standar Sampling" },
   },
   user: {
     read: { key: "user:read", description: "Lihat daftar & detail user" },

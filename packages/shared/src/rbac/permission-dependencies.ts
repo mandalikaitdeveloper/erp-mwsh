@@ -201,6 +201,8 @@ export const PERMISSION_PREREQUISITES = {
   "qc:handover:cancel": ["qc:handover:read"],
   "qc:handover:reverse": ["qc:handover:read"],
   "qc:handover:print": ["qc:handover:read"],
+  // The scope has no read key: the standard is read with qc:incoming:read (README → Actors and permissions).
+  "qc:sampling-standard:manage": ["qc:incoming:read"],
   "user:read": [],
   "user:create": ["user:read"],
   "user:update": ["user:read"],

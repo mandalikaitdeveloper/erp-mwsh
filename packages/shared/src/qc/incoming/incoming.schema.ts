@@ -7,9 +7,11 @@ import {
   PurchaseOrderStatus,
   QCAuditEventTypeEnumSchema,
   QCDestinationKindEnumSchema,
+  QCFullInspectionReasonEnumSchema,
   QCIncomingCorrectionKindEnumSchema,
   QCIncomingCoverageRuleEnumSchema,
   QCIncomingStatusEnumSchema,
+  QCInspectionLevelEnumSchema,
 } from "../../enums.js";
 import { PurchaseItemQuantitiesSchema } from "../../purchase/po/item-quantities.schema.js";
 import {
@@ -85,6 +87,86 @@ export const QCTimelineEventSchema = z.object({
 });
 export type QCTimelineEventDTO = z.infer<typeof QCTimelineEventSchema>;
 
+// ─── Sampling plan of a lot (docs/modules/qc/sampling-standard/api.md → Sampling plan, Plan key) ──
+// Wire form of plan_key and sampling_plan_key: SHA-256 as 64 lower-case hexadecimal characters (BR12, AB13).
+export const QC_SAMPLING_PLAN_KEY_PATTERN = /^[0-9a-f]{64}$/;
+export const QCSamplingPlanKeySchema = z.string().regex(QC_SAMPLING_PLAN_KEY_PATTERN, "Kunci rencana sampling tidak valid");
+export type QCSamplingPlanKeyDTO = z.infer<typeof QCSamplingPlanKeySchema>;
+
+// A whole lot quantity below 2^53, so a JSON number holds it exactly.
+export const QC_SAMPLING_PLAN_MAX_LOT_QTY = 999_999_999_999;
+
+// The reasons of rows 2 to 5 of the state table, in the order the server checks them (BR7, BR13).
+export const QCSamplingPlanReason = ["UNIT_NOT_PCS", "QTY_NOT_WHOLE", "QTY_ABOVE_LIMIT", "NO_ACTIVE_STANDARD"] as const;
+export const QCSamplingPlanReasonSchema = z.enum(QCSamplingPlanReason);
+export type QCSamplingPlanReasonDTO = z.infer<typeof QCSamplingPlanReasonSchema>;
+
+// The fields of an applicable plan, live (row 6) or stored with a decision (row 1).
+const samplingPlanFields = {
+  state: z.literal("APPLICABLE"),
+  standard: z.object({
+    slug: z.string(),
+    version_number: z.number().int().positive(),
+    document_code: z.string(),
+    revision: z.string(),
+  }),
+  level: QCInspectionLevelEnumSchema,
+  // The range of the cell; lot_max null is the open last range.
+  lot_min: z.number().int().positive(),
+  lot_max: z.number().int().positive().nullable(),
+  lot_qty: z.number().int().min(1).max(QC_SAMPLING_PLAN_MAX_LOT_QTY),
+  // True before the count: the lot quantity is received_qty ("Sementara", BR8).
+  is_provisional: z.boolean(),
+  cell_sample_size: z.number().int().positive(),
+  cell_ac: z.number().int().nonnegative(),
+  sample_size: z.number().int().positive(),
+  ac: z.number().int().nonnegative(),
+  re: z.number().int().positive(),
+  // Null when the plan is not a full inspection (BR10).
+  full_inspection: QCFullInspectionReasonEnumSchema.nullable(),
+};
+
+// Live plan, row 6: computed on read from the active version.
+export const QCSamplingPlanApplicableSchema = z.object({
+  ...samplingPlanFields,
+  plan_key: QCSamplingPlanKeySchema,
+});
+export type QCSamplingPlanApplicableDTO = z.infer<typeof QCSamplingPlanApplicableSchema>;
+
+// Live plan, rows 2 to 5. unit is the effective unit text that UNIT_NOT_PCS shows ("" for a lot without a unit).
+export const QCSamplingPlanNotApplicableSchema = z.discriminatedUnion("reason", [
+  z.object({
+    state: z.literal("NOT_APPLICABLE"),
+    reason: z.literal("UNIT_NOT_PCS"),
+    unit: z.string(),
+    plan_key: QCSamplingPlanKeySchema,
+  }),
+  z.object({
+    state: z.literal("NOT_APPLICABLE"),
+    reason: QCSamplingPlanReasonSchema.exclude(["UNIT_NOT_PCS"]),
+    plan_key: QCSamplingPlanKeySchema,
+  }),
+]);
+export type QCSamplingPlanNotApplicableDTO = z.infer<typeof QCSamplingPlanNotApplicableSchema>;
+
+// Live plan of a lot with HOLD quantity, discriminated on its state (G12).
+export const QCSamplingPlanLiveSchema = z.discriminatedUnion("state", [
+  QCSamplingPlanApplicableSchema,
+  QCSamplingPlanNotApplicableSchema,
+]);
+export type QCSamplingPlanLiveDTO = z.infer<typeof QCSamplingPlanLiveSchema>;
+
+// Stored plan, row 1: the plan stored with a decision. It never carries plan_key.
+export const QCSamplingPlanStoredSchema = z.object({
+  ...samplingPlanFields,
+  plan_key: z.never().optional(),
+});
+export type QCSamplingPlanStoredDTO = z.infer<typeof QCSamplingPlanStoredSchema>;
+
+// Lot field: the live plan, or the stored plan of a lot without HOLD quantity.
+export const QCSamplingPlanSchema = z.union([QCSamplingPlanLiveSchema, QCSamplingPlanStoredSchema]);
+export type QCSamplingPlanDTO = z.infer<typeof QCSamplingPlanSchema>;
+
 // ─── Request items ───────────────────────────────────────────────────────────
 // Create/edit send sj_qty; receive sends received_qty and an optional supplier batch.
 // Routes pick the item fields of their operation (for example, create picks po_item_slug and sj_qty).
@@ -117,6 +199,8 @@ export const QCIncomingDecisionItemInputSchema = z.strictObject({
   reject_qty: RMStockNonnegativeQuantitySchema,
   reason: StockReasonSchema.optional(),
   notes: StockNotesSchema.optional(),
+  // Additive (BR12): plan_key of the plan the operator saw. Without it the server skips the plan check of the lot.
+  sampling_plan_key: QCSamplingPlanKeySchema.optional(),
 });
 export type QCIncomingDecisionItemInputDTO = z.input<typeof QCIncomingDecisionItemInputSchema>;
 
@@ -239,6 +323,8 @@ const QCIncomingDecisionResponseSchema = z.object({
   created_by: z.string(),
   created_at: zDate,
   reversed: z.boolean(),
+  // Additive: the plan stored with this decision; absent when no plan applied (BR12, BR13).
+  sampling_plan: QCSamplingPlanStoredSchema.optional(),
 });
 
 const QCIncomingCorrectionResponseSchema = z.object({
@@ -274,6 +360,9 @@ const QCIncomingLotResponseSchema = z.object({
   corrections: z.array(QCIncomingCorrectionResponseSchema),
   // Additive: the paired FG of the lot RM when the incoming goes to an FG warehouse.
   fg: QCFinishedGoodReferenceSchema.nullable().optional(),
+  // Additive: the live plan of a lot with HOLD, else the stored plan of its latest decision that is not corrected.
+  // Absent when no plan exists. The list response omits it (api.md → state table).
+  sampling_plan: QCSamplingPlanSchema.optional(),
 });
 
 const QCIncomingItemResponseSchema = z.object({
