@@ -3,7 +3,8 @@ import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import {
   cleanTrashDescription, componentUsedMessage, componentUsedRefusal, DISCARD_CANCEL_LABEL,
   DISCARD_CONFIRM_LABEL, DISCARD_TITLE, itemHasRecipeMessage, itemHasSuppliersSkus, itemInRecipeDetails,
-  itemInRecipeMessage, recipeNoteText, SIZE_NOT_FOUND_MESSAGE, trashRecipeOutcomeText, trashRecipeRefusalText,
+  itemInRecipeMessage, recipeNoteText, SIZE_NOT_FOUND_MESSAGE, trashActiveWorkText, trashRecipeOutcomeText,
+  trashRecipeRefusalText,
 } from "@/features/item/item-messages";
 
 const conflict = (body: unknown) => new ApiClientError(409, "Conflict", body);
@@ -15,6 +16,19 @@ describe("Indonesian item panel texts (DS-O05, BR9, BR11)", () => {
 
   it("says Ukuran tidak ditemukan when no size matches the typed text (BR9)", () => {
     expect(SIZE_NOT_FOUND_MESSAGE).toBe("Ukuran tidak ditemukan");
+  });
+});
+
+describe("trashActiveWorkText, the refused Trash of an item with open stock work (W4-F1)", () => {
+  it.each(["ITEM_HAS_ACTIVE_OPNAME", "ITEM_HAS_ACTIVE_TRANSFER"])("returns the server message of a 409 %s", (code) => {
+    const error = new ApiClientError(409, "Alasan dari server", { success: false, code, message: "Alasan dari server" });
+
+    expect(trashActiveWorkText(error)).toBe("Alasan dari server");
+  });
+
+  it("returns undefined for any other conflict or a non-API error", () => {
+    expect(trashActiveWorkText(conflict({ success: false, code: "CONFLICT", message: "Item sudah ada di Trash" }))).toBeUndefined();
+    expect(trashActiveWorkText(new Error("network"))).toBeUndefined();
   });
 });
 
