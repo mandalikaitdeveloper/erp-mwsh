@@ -328,3 +328,64 @@ describe("Goods Issue idempotency and access", () => {
         expect(visible.items[0]?.items).toBeUndefined();
     });
 });
+
+describe("Goods Issue list rows (ADR 0026 §3: the list read stays equal to the detail read)", () => {
+    test("every list aggregate matches the exact quantities and the detail summary, across status and type cases", async () => {
+        const lot = await seedCountedLot({ qty: 100, good: 40 });
+        const version = async () => (await lotState(lot.lotSlug)).version;
+        const lotItem = async (condition: "GOOD" | "HOLD", qty: number) => ({ lot_slug: lot.lotSlug, expected_lot_version: await version(), source_condition: condition, qty });
+        const base = (type: "CONSUMPTION" | "LOAN") => ({
+            type, purpose: "SAMPLING" as const, occurred_on: jakartaDate(), recipient_name: "Lab QC", idempotency_key: crypto.randomUUID(),
+            ...(type === "CONSUMPTION" ? { reason: "Sampel uji" } : { custodian_location: "Lab R&D", due_date: jakartaDate(7) }),
+        });
+        const eventItem = async (itemSlug: string, qty: number) => ({ issue_item_slug: itemSlug, qty, expected_lot_version: await version() });
+
+        // A: a two-item LOAN with a partial return on item 1 and a partial settlement on item 2.
+        const createdA = (await issueService.create({ ...base("LOAN"), items: [await lotItem("GOOD", 10)] }, SYSTEM_ACTOR)).issue;
+        const loanA = (await issueService.create({ ...base("LOAN"), items: [await lotItem("GOOD", 8), await lotItem("HOLD", 2)] }, SYSTEM_ACTOR)).issue;
+        const [itemA1, itemA2] = [loanA.items!.find((item) => item.source_condition === "GOOD")!, loanA.items!.find((item) => item.source_condition === "HOLD")!];
+        const returnedA = (await issueService.recordReturns(loanA.slug, {
+            expected_version: loanA.version, idempotency_key: crypto.randomUUID(), event_items: [await eventItem(itemA1.slug, 4)],
+        }, SYSTEM_ACTOR)).issue;
+        const settledA = (await issueService.recordSettlements(loanA.slug, {
+            expected_version: returnedA.version, idempotency_key: crypto.randomUUID(), reason: "Habis dipakai", event_items: [await eventItem(itemA2.slug, 1)],
+        }, SYSTEM_ACTOR)).issue;
+        // B: a LOAN whose only return is reversed (a correction row): returned goes back to 0.
+        const loanB = (await issueService.create({ ...base("LOAN"), items: [await lotItem("HOLD", 6)] }, SYSTEM_ACTOR)).issue;
+        const returnedB = (await issueService.recordReturns(loanB.slug, {
+            expected_version: loanB.version, idempotency_key: crypto.randomUUID(), event_items: [await eventItem(loanB.items![0]!.slug, 2)],
+        }, SYSTEM_ACTOR)).issue;
+        const reversedReturnB = (await issueService.reverseReturn(loanB.slug, returnedB.items![0]!.returns[0]!.slug, {
+            expected_version: returnedB.version, idempotency_key: crypto.randomUUID(), reason: "Salah",
+        }, SYSTEM_ACTOR)).issue;
+        // C: a CONSUMPTION never has an outstanding quantity.
+        const consumptionC = (await issueService.create({ ...base("CONSUMPTION"), items: [await lotItem("HOLD", 5)] }, SYSTEM_ACTOR)).issue;
+        // D: a reversed LOAN keeps issued as history and shows outstanding 0.
+        const loanD = (await issueService.create({ ...base("LOAN"), items: [await lotItem("HOLD", 2)] }, SYSTEM_ACTOR)).issue;
+        const reversedD = (await issueService.reverse(loanD.slug, { expected_version: loanD.version, idempotency_key: crypto.randomUUID(), reason: "Salah catat" }, SYSTEM_ACTOR)).issue;
+
+        expect(settledA.status).toBe("PARTIALLY_RETURNED");
+        expect(reversedReturnB.status).toBe("POSTED");
+        const expected = new Map([
+            [createdA.slug, { issued_qty: 10, returned_qty: 0, settled_qty: 0, outstanding_qty: 10, item_count: 1 }],
+            [loanA.slug, { issued_qty: 10, returned_qty: 4, settled_qty: 1, outstanding_qty: 5, item_count: 2 }],
+            [loanB.slug, { issued_qty: 6, returned_qty: 0, settled_qty: 0, outstanding_qty: 6, item_count: 1 }],
+            [consumptionC.slug, { issued_qty: 5, returned_qty: 0, settled_qty: 0, outstanding_qty: 0, item_count: 1 }],
+            [reversedD.slug, { issued_qty: 2, returned_qty: 0, settled_qty: 0, outstanding_qty: 0, item_count: 1 }],
+        ]);
+
+        const list = await issueService.list(QueryQCIssueSchema.parse({ lot_slug: lot.lotSlug, take: 500 }), SYSTEM_ACTOR);
+        expect(list.total).toBe(5);
+        expect(list.take).toBe(500);
+        expect(list.items.map((row) => row.slug).sort()).toEqual([...expected.keys()].sort());
+        for (const row of list.items) {
+            expect(row.summary).toEqual(expected.get(row.slug)!);
+            // The list row is the detail without the detail-only fields.
+            const { items, corrections, timeline, attachments, ...rest } = await issueService.detail(row.slug, SYSTEM_ACTOR);
+            expect([items, corrections, timeline, attachments].every((part) => part !== undefined)).toBe(true);
+            expect(row).toEqual(rest);
+            expect(row).not.toHaveProperty("items");
+        }
+        expect(list.items.find((row) => row.slug === reversedD.slug)?.status).toBe("REVERSED");
+    });
+});

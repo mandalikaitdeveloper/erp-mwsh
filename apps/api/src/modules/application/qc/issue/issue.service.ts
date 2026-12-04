@@ -92,12 +92,24 @@ const issueInclude = {
 } satisfies Prisma.QCIssueInclude;
 type IssueRow = Prisma.QCIssueGetPayload<{ include: typeof issueInclude }>;
 
+// The list row reads only the columns it shows plus the item quantities of its summary: no lot chain, returns, settlements, corrections, audit events, or attachments.
+const issueListSelect = {
+    slug: true, issue_number: true, type: true, purpose: true, purpose_detail: true, status: true, version: true, occurred_on: true,
+    recipient_name: true, custodian_location: true, due_date: true, reason: true, notes: true, reversed_by: true, reversed_at: true,
+    reverse_reason: true, created_by: true, created_at: true, updated_at: true,
+    qc_warehouse: { select: { slug: true, name: true } },
+    items: { select: { issued_qty: true, returned_qty: true, settled_qty: true } },
+} satisfies Prisma.QCIssueSelect;
+type IssueListRow = Prisma.QCIssueGetPayload<{ select: typeof issueListSelect }>;
+
 const outstandingOf = (item: { issued_qty: Prisma.Decimal; returned_qty: Prisma.Decimal; settled_qty: Prisma.Decimal }, type: QCIssueType) =>
     type === "LOAN" ? item.issued_qty.minus(item.returned_qty).minus(item.settled_qty) : new Prisma.Decimal(0);
 
-function mapIssue(row: IssueRow, detail: boolean): ResponseQCIssueDTO {
-    // A reversed issue has no outstanding loan; the issued, returned, and settled quantities stay as history.
-    const outstanding = (item: IssueRow["items"][number]) => row.status === "REVERSED" ? ZERO : outstandingOf(item, row.type);
+// A reversed issue has no outstanding loan; the issued, returned, and settled quantities stay as history.
+const itemOutstanding = (row: Pick<IssueListRow, "status" | "type">, item: IssueListRow["items"][number]) =>
+    row.status === "REVERSED" ? ZERO : outstandingOf(item, row.type);
+
+function mapIssueListRow(row: IssueListRow): ResponseQCIssueDTO {
     return {
         slug: row.slug,
         issue_number: row.issue_number,
@@ -123,49 +135,54 @@ function mapIssue(row: IssueRow, detail: boolean): ResponseQCIssueDTO {
             issued_qty: toQty(sumDecimal(row.items, (item) => item.issued_qty)),
             returned_qty: toQty(sumDecimal(row.items, (item) => item.returned_qty)),
             settled_qty: toQty(sumDecimal(row.items, (item) => item.settled_qty)),
-            outstanding_qty: toQty(sumDecimal(row.items, outstanding)),
+            outstanding_qty: toQty(sumDecimal(row.items, (item) => itemOutstanding(row, item))),
             item_count: row.items.length,
         },
-        ...(detail && {
-            items: row.items.map((item) => ({
-                slug: item.slug,
-                lot: toLotReference(item.lot),
-                source_condition: item.source_condition,
-                issued_qty: toQty(item.issued_qty),
-                returned_qty: toQty(item.returned_qty),
-                settled_qty: toQty(item.settled_qty),
-                outstanding_qty: toQty(outstanding(item)),
-                returns: item.returns.map((entry) => ({
-                    slug: entry.slug, qty: toQty(entry.qty), notes: entry.notes, occurred_on: dateOnly(entry.occurred_on),
-                    created_by: entry.created_by, created_at: entry.created_at, reversed: entry.corrections.length > 0,
-                })),
-                settlements: item.settlements.map((entry) => ({
-                    slug: entry.slug, qty: toQty(entry.qty), reason: entry.reason, occurred_on: dateOnly(entry.occurred_on),
-                    created_by: entry.created_by, created_at: entry.created_at, reversed: entry.corrections.length > 0,
-                })),
+    };
+}
+
+function mapIssue(row: IssueRow): ResponseQCIssueDTO {
+    const outstanding = (item: IssueRow["items"][number]) => itemOutstanding(row, item);
+    return {
+        ...mapIssueListRow(row),
+        items: row.items.map((item) => ({
+            slug: item.slug,
+            lot: toLotReference(item.lot),
+            source_condition: item.source_condition,
+            issued_qty: toQty(item.issued_qty),
+            returned_qty: toQty(item.returned_qty),
+            settled_qty: toQty(item.settled_qty),
+            outstanding_qty: toQty(outstanding(item)),
+            returns: item.returns.map((entry) => ({
+                slug: entry.slug, qty: toQty(entry.qty), notes: entry.notes, occurred_on: dateOnly(entry.occurred_on),
+                created_by: entry.created_by, created_at: entry.created_at, reversed: entry.corrections.length > 0,
             })),
-            corrections: row.corrections.map((correction) => ({
-                slug: correction.slug,
-                kind: correction.kind,
-                source_event_slug: correction.source_return?.slug ?? correction.source_settlement?.slug ?? null,
-                reason: correction.reason,
-                occurred_on: dateOnly(correction.occurred_on),
-                created_by: correction.created_by,
-                created_at: correction.created_at,
+            settlements: item.settlements.map((entry) => ({
+                slug: entry.slug, qty: toQty(entry.qty), reason: entry.reason, occurred_on: dateOnly(entry.occurred_on),
+                created_by: entry.created_by, created_at: entry.created_at, reversed: entry.corrections.length > 0,
             })),
-            timeline: row.audit_events.map((event) => ({
-                slug: event.slug, event_type: event.event_type, lot_slug: event.lot?.slug ?? null,
-                actor_email: event.actor_email, created_at: event.created_at,
-            })),
-            attachments: row.attachments.map((attachment) => toQcAttachment(attachment)),
-        }),
+        })),
+        corrections: row.corrections.map((correction) => ({
+            slug: correction.slug,
+            kind: correction.kind,
+            source_event_slug: correction.source_return?.slug ?? correction.source_settlement?.slug ?? null,
+            reason: correction.reason,
+            occurred_on: dateOnly(correction.occurred_on),
+            created_by: correction.created_by,
+            created_at: correction.created_at,
+        })),
+        timeline: row.audit_events.map((event) => ({
+            slug: event.slug, event_type: event.event_type, lot_slug: event.lot?.slug ?? null,
+            actor_email: event.actor_email, created_at: event.created_at,
+        })),
+        attachments: row.attachments.map((attachment) => toQcAttachment(attachment)),
     };
 }
 
 async function loadIssue(client: QCClient, id: string): Promise<ResponseQCIssueDTO> {
     const row = await client.qCIssue.findUnique({ where: { id }, include: issueInclude });
     if (!row) throw qcNotFound("Goods Issue tidak ditemukan");
-    return mapIssue(row, true);
+    return mapIssue(row);
 }
 
 /** LOAN status from the item quantities (contract §8); CONSUMPTION stays POSTED until it is reversed. */
@@ -316,17 +333,17 @@ export const list = async (query: QueryQCIssueDTO, actor: QCActor): Promise<Pagi
     if (query.search) and.push({ issue_number: { startsWith: query.search.toUpperCase() } });
     const where: Prisma.QCIssueWhereInput = { AND: and };
     const [rows, total] = await Promise.all([
-        prisma.qCIssue.findMany({ where, include: issueInclude, skip, take, orderBy: [{ [query.sortBy]: query.sortOrder }, { id: "asc" }] }),
+        prisma.qCIssue.findMany({ where, select: issueListSelect, skip, take, orderBy: [{ [query.sortBy]: query.sortOrder }, { id: "asc" }] }),
         prisma.qCIssue.count({ where }),
     ]);
-    return { items: rows.map((row) => mapIssue(row, false)), total, page: query.page, take, query };
+    return { items: rows.map(mapIssueListRow), total, page: query.page, take, query };
 };
 
 export const detail = async (slug: string, actor: QCActor): Promise<ResponseQCIssueDTO> => {
     const row = await prisma.qCIssue.findUnique({ where: { slug }, include: issueInclude });
     if (!row) throw qcNotFound("Goods Issue tidak ditemukan");
     assertLotCategories(actor, row.items.map((item) => item.lot));
-    return mapIssue(row, true);
+    return mapIssue(row);
 };
 
 // ─── Create ──────────────────────────────────────────────────────────────────

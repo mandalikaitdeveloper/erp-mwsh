@@ -3,6 +3,8 @@ import prisma from "../../../config/prisma.js";
 import * as handoverService from "../../../modules/application/qc/handover/handover.service.js";
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import { QueryQCHandoverSchema } from "@erp/shared/qc/handover/handover.schema";
+import { TEST_STAFF_ID } from "../../setup.js";
 import { balanceOf, cleanupQcIncoming, jakartaDate, jakartaPeriod, LOCAL_PURCHASE_KEYS, seedQcContext, seedQcWarehouse, staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
 import { lotState, receiveAndCount, seedCountedLot, type CountedLot } from "../qc-flow.fixture.js";
 
@@ -170,5 +172,67 @@ describe("Handover draft and GOOD allocation (QC-14, QC-17, QC-24)", () => {
         await expect(handoverService.create(input, localOnly)).rejects.toMatchObject({ statusCode: 403 });
         expect(await handoverService.revise(first.handover.slug, reviseInput, localOnly)).toEqual({ handover: revised.handover, replayed: true });
         expect(await handoverService.create(input, both)).toEqual({ handover: first.handover, replayed: true });
+    });
+});
+
+describe("Handover list rows (ADR 0026 §3: the list read stays equal to the detail read)", () => {
+    test("item_count, total_qty, and every row field match the detail across DRAFT, PENDING, CANCELLED, and RECEIVED", async () => {
+        const keys = [
+            PERMISSIONS.qc.handoverRead, PERMISSIONS.qc.handoverWrite, PERMISSIONS.qc.handoverSubmit, PERMISSIONS.qc.handoverApproveQc,
+            PERMISSIONS.qc.handoverApproveRm, PERMISSIONS.qc.handoverReceive, ...LOCAL_PURCHASE_KEYS,
+        ];
+        const maker = staffActor(keys, "44444444-0000-0000-0000-000000000001", "list-maker@test.local");
+        const qcHead = staffActor(keys, "44444444-0000-0000-0000-000000000002", "list-qc@test.local");
+        const rmHead = staffActor(keys, "44444444-0000-0000-0000-000000000003", "list-rm@test.local");
+        const rmClerk = staffActor(keys, "44444444-0000-0000-0000-000000000004", "list-clerk@test.local");
+        const make = async (lot: CountedLot, qty: number, notes?: string) => (await handoverService.create({ ...draftInput(lot, qty), ...(notes && { notes }) }, maker)).handover;
+
+        // Draft with two lots: item_count 2, total_qty 50.
+        const ctx = await seedQcContext({ ordered: [50] });
+        const first = { ctx, ...(await receiveAndCount(ctx, 30, { good: 30 })) };
+        const second = await receiveAndCount(ctx, 20, { good: 20 });
+        const draft = (await handoverService.create(draftInput(first, 0, {
+            items: [{ lot_slug: first.lotSlug, expected_lot_version: 3, qty: 30 }, { lot_slug: second.lotSlug, expected_lot_version: 3, qty: 20 }],
+        }), maker)).handover;
+        // Cancelled.
+        const cancelled = (await handoverService.cancel((await make(await seedCountedLot({ qty: 10, good: 10 }), 7)).slug, {
+            expected_version: 1, idempotency_key: crypto.randomUUID(), reason: "Salah",
+        }, maker)).handover;
+        // Pending QC approval, with notes.
+        const pendingDraft = await make(await seedCountedLot({ qty: 12, good: 12 }), 12, "Catatan");
+        const pending = (await handoverService.submit(pendingDraft.slug, { expected_version: 1, idempotency_key: crypto.randomUUID() }, maker)).handover;
+        // Received: surrendered_by and received_by are set.
+        const draftR = await make(await seedCountedLot({ qty: 15, good: 15 }), 9);
+        const submittedR = (await handoverService.submit(draftR.slug, { expected_version: 1, idempotency_key: crypto.randomUUID() }, maker)).handover;
+        const qcR = (await handoverService.approveQc(draftR.slug, { expected_version: submittedR.version, expected_revision: 1, idempotency_key: crypto.randomUUID() }, qcHead)).handover;
+        const rmR = (await handoverService.approveRm(draftR.slug, { expected_version: qcR.version, expected_revision: 1, idempotency_key: crypto.randomUUID() }, rmHead)).handover;
+        const received = (await handoverService.receive(draftR.slug, {
+            expected_version: rmR.version, expected_revision: rmR.revision, idempotency_key: crypto.randomUUID(), surrendered_by_user_slug: TEST_STAFF_ID,
+        }, rmClerk)).handover;
+
+        expect([draft.status, cancelled.status, pending.status, received.status]).toEqual(["DRAFT", "CANCELLED", "PENDING_QC_APPROVAL", "RECEIVED"]);
+        const expected = new Map([
+            [draft.slug, { item_count: 2, total_qty: 50 }],
+            [cancelled.slug, { item_count: 1, total_qty: 7 }],
+            [pending.slug, { item_count: 1, total_qty: 12 }],
+            [received.slug, { item_count: 1, total_qty: 9 }],
+        ]);
+
+        const list = await handoverService.list(QueryQCHandoverSchema.parse({ take: 500 }), SYSTEM_ACTOR);
+        expect(list.total).toBe(4);
+        expect(list.take).toBe(500);
+        expect(list.items.map((row) => row.slug).sort()).toEqual([...expected.keys()].sort());
+        for (const row of list.items) {
+            expect(row.summary).toEqual(expected.get(row.slug)!);
+            // The list row is the detail without the detail-only fields.
+            const { items, approvals, timeline, attachments, ...rest } = await handoverService.detail(row.slug, SYSTEM_ACTOR);
+            expect([items, approvals, timeline, attachments].every((part) => part !== undefined)).toBe(true);
+            expect(row).toEqual(rest);
+            expect(row).not.toHaveProperty("items");
+        }
+        const receivedRow = list.items.find((row) => row.slug === received.slug)!;
+        expect(receivedRow.received_by).not.toBeNull();
+        expect(receivedRow.surrendered_by).not.toBeNull();
+        expect(list.items.find((row) => row.slug === cancelled.slug)?.cancel_reason).toBe("Salah");
     });
 });
