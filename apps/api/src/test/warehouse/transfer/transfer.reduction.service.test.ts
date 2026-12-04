@@ -359,3 +359,34 @@ describe("S11: a replay returns the stored response and lowers nothing twice (F3
         await expect(rawTransfers.reduceReservation(t.slug, input, U.approver)).rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
     });
 });
+
+// T14 F5: a key with on-hand 3 and Dipesan 10 (S7c2 can leave it; here a direct balance update builds it) still lets a document
+// release its own reservation. No S7c1 posting can create this state.
+describe("T14 F5: Cancel and a reduction work on a key in shortage", () => {
+    async function shortageOf(): Promise<{ a: ResponseStockTransferDTO; b: ResponseStockTransferDTO }> {
+        await seedItemStock(fx.itemRm, "RM", fx.source.id, 10);
+        const a = await draft([{ item: fx.itemRm, qty: 6 }]);
+        const b = await draft([{ item: fx.itemRm, qty: 4 }]);
+        await prisma.itemStockBalance.updateMany({ where: { item_id: fx.itemRm.id, warehouse_id: fx.source.id, stock_condition: "GOOD" }, data: { qty: 3 } });
+        expect(await sourceOf(fx.itemRm)).toEqual({ qty: 3, reserved: 10 });
+        return { a, b };
+    }
+
+    test("Cancel of one document releases its reservation while the key stays short", async () => {
+        const { a } = await shortageOf();
+
+        const cancelled = await transfers.cancel(a.slug, { reason: "Batal", idempotency_key: key() }, U.maker);
+
+        expect(cancelled.status).toBe("CANCELLED");
+        expect(await sourceOf(fx.itemRm)).toEqual({ qty: 3, reserved: 4 });
+    });
+
+    test("a reduction that still leaves the key short passes; a reduction down to the on-hand passes too", async () => {
+        const { b } = await shortageOf();
+
+        const lowered = await reduce(b, [{ line_id: lineIds(b)[0]!, reserved_qty: 3 }]);
+
+        expect(lowered.items![0]).toMatchObject({ requested_qty: 4, reserved_qty: 3 });
+        expect(await sourceOf(fx.itemRm)).toEqual({ qty: 3, reserved: 9 });
+    });
+});

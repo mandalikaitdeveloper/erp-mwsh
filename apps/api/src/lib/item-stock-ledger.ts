@@ -420,9 +420,15 @@ function applyChanges(changes: Change[], locked: BalanceRow[], steps: Steps): Ma
     return rows;
 }
 
+// BR53 with T14 F5: after is refused when qty_after < reserved_after and the shortage is above max(0, before shortage).
+const shortageGrew = (initial: KeyState, after: KeyState): boolean =>
+    after.reserved.minus(after.qty).greaterThan(Prisma.Decimal.max(initial.reserved.minus(initial.qty), ZERO));
+
 /**
  * The rule of one call (flow.md → S7c1 Entries 2–3). Per key, entry by entry, in key order: qty_after >= 0 (BR3) and
- * reserved_after >= 0. After the last entry of the key: qty_after >= reserved_after (BR53). A refused key stops there, and the
+ * reserved_after >= 0. After the last entry of the key: qty_after >= reserved_after (BR53), or the shortage (reserved − qty) did
+ * not grow in this call. So a release (Cancel, reduction, the remainder of a Send) is never refused for a shortage (T14 F5);
+ * a key that was already short stays short, but gets no new booking and no OUT. A refused key stops there, and the
  * other keys still run, so the details name every refused entry. The caller's rows change only for a key that passed.
  */
 function evaluateChanges(changes: Change[], rows: Map<string, MutableRow>, steps: Steps): void {
@@ -438,6 +444,7 @@ function evaluateChanges(changes: Change[], rows: Map<string, MutableRow>, steps
         let row = rows.get(key);
         let refused = false;
         let last: { change: Change; before: KeyState } | undefined;
+        const initial: KeyState = { qty: row?.qty ?? ZERO, reserved: row?.reserved ?? ZERO };
         for (const change of group) {
             const before: KeyState = { qty: row?.qty ?? ZERO, reserved: row?.reserved ?? ZERO };
             const after: KeyState = { qty: before.qty.plus(change.qty), reserved: before.reserved.plus(change.reserve) };
@@ -459,7 +466,7 @@ function evaluateChanges(changes: Change[], rows: Map<string, MutableRow>, steps
             steps.set(change, { before, after });
             last = { change, before };
         }
-        if (!refused && last && row!.qty.lessThan(row!.reserved)) failures.push({ change: last.change, before: last.before, release: false });
+        if (!refused && last && shortageGrew(initial, row!)) failures.push({ change: last.change, before: last.before, release: false });
     }
     if (failures.length > 0) throw insufficient(failures);
 }

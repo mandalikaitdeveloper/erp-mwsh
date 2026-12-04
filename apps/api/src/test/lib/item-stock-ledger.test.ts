@@ -1096,3 +1096,52 @@ describe("S7c1: reservations on the GOOD balance (AC107, BR53)", () => {
         ]);
     });
 });
+
+// T14 F5: a key whose on-hand is below Dipesan (a shortage, as S7c2 can leave it) refuses a change that makes the shortage
+// grow, and never refuses a release. The state is built with a direct balance update, as no S7c1 posting can create it.
+describe("T14 F5: a release is never refused for a shortage", () => {
+    async function shortage(): Promise<string> {
+        const rm = await newItem("RM");
+        await post([entry(rm, "RM", 10)], ctx("Setup"));
+        await prisma.$transaction(async (tx) => {
+            await lockForPosting(tx, warehouse.id, [rm]);
+            await changeItemStockReservations(tx, [{ item_id: rm, item_type: "RM", warehouse_id: warehouse.id, stock_condition: "GOOD", reserve_delta: 10 }]);
+        }, TX);
+        await prisma.itemStockBalance.updateMany({ where: { item_id: rm, warehouse_id: warehouse.id, stock_condition: "GOOD" }, data: { qty: 3 } });
+        return rm;
+    }
+    const release = (rm: string, qty: number) => prisma.$transaction(async (tx) => {
+        await lockForPosting(tx, warehouse.id, [rm]);
+        return changeItemStockReservations(tx, [{ item_id: rm, item_type: "RM", warehouse_id: warehouse.id, stock_condition: "GOOD", reserve_delta: -qty }]);
+    }, TX);
+    const stateOf = async (rm: string) => {
+        const row = await prisma.itemStockBalance.findFirstOrThrow({ where: { item_id: rm, warehouse_id: warehouse.id, stock_condition: "GOOD" } });
+        return { qty: Number(row.qty), reserved: Number(row.reserved_qty) };
+    };
+
+    test("on hand 3 and Dipesan 10: a release of 4 passes and a release of 10 passes", async () => {
+        const rm = await shortage();
+        await release(rm, 4);
+        expect(await stateOf(rm)).toEqual({ qty: 3, reserved: 6 });
+        const rest = await shortage();
+        await release(rest, 10);
+        expect(await stateOf(rest)).toEqual({ qty: 3, reserved: 0 });
+    });
+
+    test("on hand 3 and Dipesan 10: a reservation of +1 and an OUT of 1 make the shortage grow and are refused", async () => {
+        const rm = await shortage();
+        const reserveMore = prisma.$transaction(async (tx) => {
+            await lockForPosting(tx, warehouse.id, [rm]);
+            return changeItemStockReservations(tx, [{ item_id: rm, item_type: "RM", warehouse_id: warehouse.id, stock_condition: "GOOD", reserve_delta: 1 }]);
+        }, TX);
+        await expect(reserveMore).rejects.toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT" });
+        await expect(post([entry(rm, "RM", -1)])).rejects.toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT" });
+        expect(await stateOf(rm)).toEqual({ qty: 3, reserved: 10 });
+    });
+
+    test("a Send remainder passes: OUT 2 that consumes 4 of the reservation never grows the shortage", async () => {
+        const rm = await shortage();
+        await post([{ ...entry(rm, "RM", -2), reserve_delta: -4, consumes_reservation: true }]);
+        expect(await stateOf(rm)).toEqual({ qty: 1, reserved: 6 });
+    });
+});
