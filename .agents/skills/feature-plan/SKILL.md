@@ -245,7 +245,7 @@ One row per track. A worker writes only its `May write` paths.
       plan's Discovery section. Otherwise record `n/a — <reason>` where `docs/qa/README.md` allows it.
 - [ ] `Positions` names a holder or `n/a` for every position; no needed position is `PENDING`
       (team mode).
-- [ ] No `fe` task can start before the contract SHA (Full with a frontend track).
+- [ ] No `fe` task can start before its hand-off SHA: the contract SHA when the plan has contract tasks, else the Fork SHA (Full with a frontend track).
 - [ ] Every file in §6.3 that the plan touches has one owner.
 - [ ] No two tracks list the same path.
 - [ ] Every acceptance criterion and every business rule from the module docs maps to a task's `Verification` (L007).

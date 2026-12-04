@@ -159,11 +159,12 @@ Tahap <POS> selesai (hand-off SHA <sha>). Anda juga memegang <NEXT>.
 2 = Berhenti: commit, push, hand-off ke <holder lain atau sesi lain>
 ```
 
-At the `ARC` hand-off, when this holder holds `BE` and `FE`, the agent asks this question. The hand-off
-SHA is the contract SHA, or the Fork SHA when the plan has no contract tasks:
+When `ARC` hands off a plan with a `be` and an `fe` track, and this holder holds `BE` and `FE`, the
+agent asks this question. The hand-off SHA is the contract SHA, or the Fork SHA when the plan has no
+contract tasks:
 
 ```text
-Contract lock selesai (<sha>). Anda memegang BE dan FE.
+Hand-off ARC selesai (<sha>). Anda memegang BE dan FE.
 1 = Jalankan be dan fe paralel (worker per track, worktree per track)
 2 = Lanjut be saja
 3 = Lanjut fe saja
