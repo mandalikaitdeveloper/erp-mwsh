@@ -455,7 +455,7 @@ describe("TransferForm", () => {
   it("shows exactly one toast when saving and submitting", async () => {
     mocks.create.mockResolvedValueOnce({ slug: "trf-a", version: 1 });
     const { store } = renderForm(true);
-    const messages: string[] = [];
+    const messages: ReactNode[] = [];
     const unsubscribe = store.sub(notificationAtom, () => messages.push(store.get(notificationAtom).message));
     mocks.submitCreated.mockImplementationOnce(async () => { store.set(notificationAtom, { title: "Transfer Stok", message: "Transfer diajukan" }); });
     await fillValidTransfer();
