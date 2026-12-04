@@ -30,6 +30,7 @@ const mocks = vi.hoisted(() => ({
     { slug: "wh-a", name: "Gudang A", type: ["RAW_MATERIAL"] },
     { slug: "wh-b", name: "Gudang B", type: ["RAW_MATERIAL"] },
     { slug: "wh-c", name: "Gudang C", type: ["RAW_MATERIAL"] },
+    { slug: "wh-fg", name: "Gudang FG", type: ["FINISH_GOODS"] },
   ],
   itemOptions: [
     { item_id: "00000000-0000-4000-8000-000000000001", sku: "RM-1", name: "Barang A", good_qty: 5, good_reserved_qty: 0, good_available_qty: 5 },
@@ -313,13 +314,27 @@ describe("TransferForm", () => {
     expect(screen.getByRole("button", { name: "Coba Lagi" })).toBeDefined();
     expect(screen.queryByText("Failed to fetch")).toBeNull();
   });
+  it("offers an FG source for an RM transfer", async () => {
+    renderForm(true, null);
+    await chooseType();
+    fireEvent.click(screen.getByRole("combobox", { name: "Gudang asal" }));
+    expect(await screen.findByRole("option", { name: "Gudang FG" })).toBeDefined();
+  });
+
+  it("shows the FG source from warehouse detail for an RM transfer", async () => {
+    renderForm(true, "wh-fg");
+    await chooseType();
+    expect(screen.getByRole("combobox", { name: "Gudang asal" }).textContent).toContain("Gudang FG");
+  });
+
   it("offers an FG warehouse on the supply route for an RM transfer", async () => {
-    mocks.destinationOptions = [{ slug: "wh-fg", name: "Pusat SBY", type: ["FINISH_GOODS"] }];
+    mocks.destinationOptions = [{ slug: "wh-a", name: "Gudang A", type: ["RAW_MATERIAL"] }, { slug: "wh-fg", name: "Pusat SBY", type: ["FINISH_GOODS"] }];
     renderForm(true);
     await chooseType();
     await waitFor(() => expect(mocks.warehouseQueries).toContainEqual({ purpose: "destination", source_warehouse: "wh-a" }));
     fireEvent.click(screen.getByRole("combobox", { name: "Gudang tujuan" }));
     expect(await screen.findByRole("option", { name: "Pusat SBY" })).toBeDefined();
+    expect(screen.queryByRole("option", { name: "Gudang A" })).toBeNull();
   });
 
   it("loads source in actor scope and destination from selected source", async () => {
