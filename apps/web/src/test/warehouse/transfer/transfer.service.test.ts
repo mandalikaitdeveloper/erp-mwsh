@@ -67,7 +67,7 @@ const transferCalls = [
   {
     name: "create",
     call: () => transferService.create(transferBody),
-    expected: [expectedPost("/warehouse/transfer", transferBody)],
+    expected: [["/warehouse/transfer", { method: "POST", json: transferBody, throwOnUnknownOutcome: true }]],
   },
   {
     name: "edit uses PUT",

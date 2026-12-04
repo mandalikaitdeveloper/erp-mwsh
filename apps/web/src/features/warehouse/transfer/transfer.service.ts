@@ -36,7 +36,7 @@ export const detail = (slug: string): Promise<ResponseStockTransferDTO> =>
 export const printData = (slug: string, query: QueryStockTransferPrintDTO): Promise<ResponseStockTransferPrintDataDTO> =>
   apiFetch<ResponseStockTransferPrintDataDTO>(slugPath(slug, "/print"), { searchParams: query });
 
-export const create = (body: RequestStockTransferDTO): Promise<ResponseStockTransferDTO> => post(BASE, body);
+export const create = (body: RequestStockTransferDTO, isCurrent?: () => boolean): Promise<ResponseStockTransferDTO> => apiFetch(BASE, { method: "POST", json: body, throwOnUnknownOutcome: true, ...(isCurrent ? { isCurrent } : {}) });
 export const edit = (slug: string, body: RequestStockTransferDTO): Promise<ResponseStockTransferDTO> =>
   apiFetch<ResponseStockTransferDTO>(slugPath(slug), { method: "PUT", json: body });
 

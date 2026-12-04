@@ -139,7 +139,19 @@ function useTransferAction<T extends IdempotentBody>(
   });
 }
 
-export function useFormTransferCreate() { return useTransferAction<RequestStockTransferDTO>(transferService.create, "create", true, false, true); }
+const TRANSFER_POST_REPLAY_CODES = ["STOCK_INSUFFICIENT", "STALE_VERSION", "STOCK_TRANSFER_STATE_INVALID", "STOCK_TRANSFER_DOMAIN_INVALID"] as const;
+export function useFormTransferCreate() {
+  const slot = useCommandAttemptSlot<ActionVariables<RequestStockTransferDTO>, string | null, null>();
+  const store = useStore(); useAtomValue(currentUserAtom);
+  const client = useQueryClient();
+  return useCommandOutcome<ActionVariables<RequestStockTransferDTO>, ResponseStockTransferDTO, string | null, null>({
+    slot, readIdentity: () => store.get(currentUserAtom)?.id ?? null, target: null,
+    postReplayCodes: TRANSFER_POST_REPLAY_CODES,
+    execute: (body, key, isCurrent) => transferService.create({ ...body, idempotency_key: key }, isCurrent),
+    onCommit: () => { void client.invalidateQueries({ queryKey: warehouseTransferKeys.all, refetchType: "none" }); void client.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" }); },
+    refreshQueryKeys: [warehouseTransferKeys.lists()],
+  });
+}
 export function useFormTransferEdit(slug: string) { return useTransferAction<RequestStockTransferDTO>((body) => transferService.edit(slug, body), slug, true, false, true); }
 export function useActionTransferSubmit(slug: string, inlineErrors = false) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.submit(slug, body), slug, true, false, inlineErrors); }
 export function useActionTransferSubmitCreated() {
