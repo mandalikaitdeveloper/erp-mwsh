@@ -453,3 +453,4 @@ Historical menu search review replies and ledger rows retain their original iden
 On staging, the PO number format lessons L375–L381 from main are L413–L419.
 On staging, the forecast safety lesson L382 from main is L420.
 The Redis owner rule L367 from main is already folded as L378 on staging.
+| L420 | 2026-12-04 | process | In an Orca worktree, move the branch to the job base before any read; Orca starts it from `main`. | orca, worktree, base, staging, main, team.md, whoami, solo, stale, start-feature | active |
