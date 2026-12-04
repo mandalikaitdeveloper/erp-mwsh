@@ -1,0 +1,24 @@
+# L440 — The attempt slot owner stays mounted
+
+Date: 2026-12-04 · Area: frontend · Source: review · Status: active
+Keywords: slot, uncertain, FS12, DS-M07, dialog, reopen, refetch error, unmount, entry button, use-command-attempt-slot
+
+## Symptom
+
+The PLAN reviewer found F1 (high). The decision dialog had to show an uncertain attempt again after a close. The page removes the dialog when a reload fails, and it hides the open button when no lot has HOLD. A lost decision of the whole HOLD then had no way back.
+
+## Cause
+
+The plan tested the dialog with its `open` property. It did not ask which component owns the slot, or what shows the entry when the data that enables it is gone.
+
+## Rule
+
+Keep the attempt slot of a write in a component that stays mounted when the data hides or fails.
+
+## Guard
+
+None yet. Follow-up for the next lessons fold: add the line to `.agents/skills/frontend-forms/SKILL.md`, beside L307. A skill edit needs its own `docs/` branch and review (flow §2.0).
+
+## Evidence
+
+Review `docs/reviews/2026-12-04-qc-sampling-standard-plan-r1.md` finding F1. The fix is plan note N10 and cases T24.17–T24.19.

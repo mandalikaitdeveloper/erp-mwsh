@@ -367,6 +367,18 @@ Review record: `docs/reviews/2026-12-04-qc-sampling-standard-design-r4.md`.
 
 - The lots of "Keputusan Kualitas" stay the counted lots with HOLD, as today. A lot that is outside that set before and after a reload raises no warning (AC40). A lot of the dialog that leaves the set, for example by a reversed count, raises the warning
 
+### Session 2026-12-04 — PLAN review r1
+
+- The review changed no BR, AC, or AB row. Its 22 findings are in
+  `docs/reviews/2026-12-04-qc-sampling-standard-plan-r1.md`.
+- Author finding while planning T6: `api.md` → Request bounds gets two rows of the database
+  rules of `data.md`. One `lot_min` comes once in a request, and `lot_max` is empty or at least
+  `lot_min`. Without them a save reaches the unique key or the CHECK of the range and answers 500.
+- `ASSUMPTION`: the first version step of the seed writes no event row (plan note N6). An event
+  needs an idempotency key, and the seed has none.
+- `ASSUMPTION`: `ARC` commits reach `feature/qc-aql-engine` through a PR of the `ARC` holder
+  (plan → Commit attribution). This checkout has no signing key.
+
 ## Ready
 
 Ready: 2026-12-04, Kujangga (`SA`)

@@ -22,3 +22,5 @@ None yet. The orchestrator moved the file to T18 after the failure. The `feature
 ## Evidence
 
 Plan ledger of `docs/plans/2026-12-02-item-stock-opening-import.md`: the rows `launch | T16` (terra failed once with partial changes, continuation `ctx_a6aa4bfa17ca` succeeded at `9b2384337`) and `deviation | T16 → T18`. The hook sits in the commit `1ee8770d5` (T18, with the route files).
+
+2026-12-04: the PLAN reviewer of the QC sampling standard found F13. The rule also holds for a typed link and a navigation. The list task opened a version route that a later task created. Record: `docs/reviews/2026-12-04-qc-sampling-standard-plan-r1.md`.

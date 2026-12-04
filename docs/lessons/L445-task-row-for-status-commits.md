@@ -1,0 +1,24 @@
+# L445 — A task row for each status commit
+
+Date: 2026-12-04 · Area: process · Source: review · Status: active
+Keywords: plan, approval commit, PRD, contract-locked, built, hand-off SHA, track merge, ledger, team mode
+
+## Symptom
+
+The PLAN reviewer found F16 (medium). The plan had no row for the approval commit. It wrote the PRD status `contract-locked` in a hand-off row without files. It named no commit for the track merges and the status `built`.
+
+## Cause
+
+The author treated these commits as side effects of other rows. `feature-plan` steps 9 and 10 and `docs/team.md` → Hand-offs bind each status to one commit. A row without `Files` cannot show the writer.
+
+## Rule
+
+Give the approval commit, each PRD status write, and each track merge a task row with its files.
+
+## Guard
+
+None yet. Follow-up for the next lessons fold: add the line to `.agents/skills/feature-plan/SKILL.md`. A skill edit needs its own `docs/` branch and review (flow §2.0).
+
+## Evidence
+
+Review `docs/reviews/2026-12-04-qc-sampling-standard-plan-r1.md` finding F16. The fix is tasks T34, T6, and T35 of the plan.

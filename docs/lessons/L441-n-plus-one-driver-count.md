@@ -1,0 +1,24 @@
+# L441 — Prove no N+1 with the driver count
+
+Date: 2026-12-04 · Area: backend · Source: review · Status: active
+Keywords: N+1, D09, T09, statement count, pg.Client, spyOn, query, plan, Verification
+
+## Symptom
+
+The PLAN reviewer found F8 (medium). The plan claimed "one read of the standard for several lots" and named no test that fails on a query per lot.
+
+## Cause
+
+Rule T09 says the ERP has no statement-count helper. The author took that as "no proof is possible". Three tests already count statements at the driver with `spyOn(pg.Client.prototype, "query")`.
+
+## Rule
+
+Prove no N+1 with the driver statement count: equal for a small and a large input.
+
+## Guard
+
+None yet. Follow-up for the next lessons fold: correct rule T09 in `.agents/skills/backend-dev-flow/references/rules.md` and name the pattern. A skill edit needs its own `docs/` branch and review (flow §2.0).
+
+## Evidence
+
+Review `docs/reviews/2026-12-04-qc-sampling-standard-plan-r1.md` finding F8. The pattern is `apps/api/src/test/rbac/act-as-scope.test.ts:155-158`. The fix is plan note N11.

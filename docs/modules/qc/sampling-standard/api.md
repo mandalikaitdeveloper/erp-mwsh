@@ -56,9 +56,9 @@ Re = Ac + 1). A write answer is the detail plus `replayed`.
 | Part | Bound |
 |---|---|
 | Body of `POST` create, `PUT`, and publish | `bodyLimit` 64 KiB before validation → 413 `PAYLOAD_TOO_LARGE` |
-| `ranges` | 1 to 50 rows |
+| `ranges` | 1 to 50 rows; no `lot_min` twice |
 | `cells` of a range | exactly seven, one per level, no level twice |
-| `lot_min`, `lot_max` | whole, 1 to 1,000,000,000 |
+| `lot_min`, `lot_max` | whole, 1 to 1,000,000,000; `lot_max` is empty or at least `lot_min` |
 | `sample_size`, `ac` | whole; 1 ≤ `sample_size` ≤ 1,000,000; 0 ≤ `ac` < `sample_size` (BR5) |
 | `aql` | above 0, at most 1,000 |
 | `full_inspection_limit` | whole, 0 to 1,000,000 |
