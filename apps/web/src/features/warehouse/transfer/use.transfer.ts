@@ -1,7 +1,10 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { useCallback, useMemo } from "react";
-import { useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom, useStore } from "jotai";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { useCommandOutcome } from "@/hooks/use-command-outcome";
+import { useCommandAttemptSlot, type CommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import type {
   QueryStockTransferDTO,
@@ -11,6 +14,7 @@ import type {
   RequestStockTransferPrepareDTO,
   RequestStockTransferReceiptDTO,
   RequestStockTransferResolutionDTO,
+  RequestStockTransferReservationReductionDTO,
 } from "@erp/shared/warehouse/transfer/transfer.schema";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { apiErrorCode, type ApiClientError } from "@/lib/api";
@@ -19,6 +23,8 @@ import { errorAtom, notificationAtom } from "@/shared/store";
 import * as transferService from "./transfer.service";
 import { transferQueries, warehouseTransferKeys } from "./transfer.queries";
 import { warehouseMyTasksKeys } from "@/features/warehouse/my-tasks/my-tasks.queries";
+import { ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/item-stock/stock/stock.queries";
+import { ITEM_STOCK_TAB_QUERY_ROOT } from "@/features/warehouse/item-stock/tab/tab.queries";
 import { forecastKeys } from "@/features/forecast/forecast.queries";
 import { forecastOthersKeys } from "@/features/forecast/others/others.queries";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
@@ -38,7 +44,7 @@ export function useTransferWarehouses(query: QueryStockTransferWarehouseOptionDT
 }
 
 export function useTransferItemOptions(query: QueryStockTransferItemOptionDTO | undefined) {
-  const options = transferQueries.itemOptions(query ?? { source_warehouse: "", entity_type: "RM" });
+  const options = transferQueries.itemOptions(query ?? { source_warehouse_slug: "", entity_type: "RM", take: 25 });
   return useQuery({ ...options, queryFn: query ? options.queryFn : skipToken });
 }
 
@@ -93,6 +99,7 @@ function useTransferAction<T extends IdempotentBody>(
   postsStock = false,
   inlineErrors = false,
   detailSlug = scope,
+  inlineNothingReserved = false,
 ) {
   const queryClient = useQueryClient();
   const setNotification = useSetAtom(notificationAtom);
@@ -116,6 +123,10 @@ function useTransferAction<T extends IdempotentBody>(
       setNotification({ title: "Transfer Stok", message: "Perubahan transfer disimpan" });
       await queryClient.invalidateQueries({ queryKey: warehouseTransferKeys.all, type: "all" });
       await queryClient.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" });
+      if (data.stock_domain === "ITEM") await Promise.all([
+        queryClient.invalidateQueries({ queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" }),
+        queryClient.invalidateQueries({ queryKey: [ITEM_STOCK_TAB_QUERY_ROOT], type: "all" }),
+      ]);
       if (postsStock) await Promise.all([
         queryClient.invalidateQueries({ queryKey: data.entity_type === "RM" ? ["inventory.rm.stock"] : ["inventory.fg.stock"], type: "all" }),
         queryClient.invalidateQueries({ queryKey: data.entity_type === "RM" ? ["inventory.rm.stock.summary"] : ["inventory.fg.stock.summary"], type: "all" }),
@@ -130,14 +141,41 @@ function useTransferAction<T extends IdempotentBody>(
       if (error.status === 403 && apiErrorCode(error) === "STOCK_TRANSFER_SCOPE_FORBIDDEN") {
         await queryClient.invalidateQueries({ queryKey: warehouseTransferKeys.detail(detailSlug), type: "all" });
       }
+      if (inlineNothingReserved && error.status === 409 && apiErrorCode(error) === "STOCK_TRANSFER_NOTHING_RESERVED") return;
       if (!inlineErrors || ![400, 409, 422].includes(error.status)) setError({ message: error.message || "Gagal menyimpan transfer" });
     },
   });
 }
 
-export function useFormTransferCreate() { return useTransferAction<RequestStockTransferDTO>(transferService.create, "create", true, false, true); }
-export function useFormTransferEdit(slug: string) { return useTransferAction<RequestStockTransferDTO>((body) => transferService.edit(slug, body), slug, true, false, true); }
-export function useActionTransferSubmit(slug: string, inlineErrors = false) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.submit(slug, body), slug, true, false, inlineErrors); }
+const TRANSFER_POST_REPLAY_CODES = ["STOCK_INSUFFICIENT", "STALE_VERSION", "STOCK_TRANSFER_STATE_INVALID", "STOCK_TRANSFER_DOMAIN_INVALID"] as const;
+export function useFormTransferCreate() {
+  const slot = useCommandAttemptSlot<ActionVariables<RequestStockTransferDTO>, string | null, null>();
+  const store = useStore(); useAtomValue(currentUserAtom);
+  const client = useQueryClient();
+  return useCommandOutcome<ActionVariables<RequestStockTransferDTO>, ResponseStockTransferDTO, string | null, null>({
+    slot, readIdentity: () => store.get(currentUserAtom)?.id ?? null, target: null,
+    postReplayCodes: TRANSFER_POST_REPLAY_CODES,
+    execute: (body, key, isCurrent) => transferService.create({ ...body, idempotency_key: key }, isCurrent),
+    onCommit: () => { void client.invalidateQueries({ queryKey: warehouseTransferKeys.all, refetchType: "none" }); void client.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" }); void client.invalidateQueries({ queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" }); void client.invalidateQueries({ queryKey: [ITEM_STOCK_TAB_QUERY_ROOT], type: "all" }); },
+    refreshQueryKeys: () => client.getQueryCache().findAll({ queryKey: warehouseTransferKeys.lists() }).map((query) => query.queryKey),
+  });
+}
+export function useFormTransferEdit(slug: string) {
+  const slot = useCommandAttemptSlot<ActionVariables<RequestStockTransferDTO>, string | null, string>();
+  const store = useStore(); useAtomValue(currentUserAtom);
+  const client = useQueryClient();
+  return useCommandOutcome<ActionVariables<RequestStockTransferDTO>, ResponseStockTransferDTO, string | null, string>({
+    slot, readIdentity: () => store.get(currentUserAtom)?.id ?? null, target: slug,
+    ownsAttempt: (attempt) => attempt.target === slug,
+    postReplayCodes: TRANSFER_POST_REPLAY_CODES,
+    execute: (body, key, isCurrent, target) => transferService.edit(target, { ...body, idempotency_key: key }, isCurrent),
+    onCommit: () => { void client.invalidateQueries({ queryKey: warehouseTransferKeys.all, refetchType: "none" }); void client.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" }); void client.invalidateQueries({ queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" }); void client.invalidateQueries({ queryKey: [ITEM_STOCK_TAB_QUERY_ROOT], type: "all" }); },
+    refreshQueryKeys: () => client.getQueryCache().find({ queryKey: warehouseTransferKeys.detail(slug), exact: true })
+      ? [warehouseTransferKeys.detail(slug)]
+      : client.getQueryCache().findAll({ queryKey: warehouseTransferKeys.lists() }).map((query) => query.queryKey),
+  });
+}
+export function useActionTransferSubmit(slug: string, inlineErrors = false) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.submit(slug, body), slug, true, false, inlineErrors, slug, true); }
 export function useActionTransferSubmitCreated() {
   const queryClient = useQueryClient();
   const setNotification = useSetAtom(notificationAtom);
@@ -172,3 +210,24 @@ export function useActionTransferConfirmReturn(slug: string, id: string) { retur
 export function useActionTransferApproveLoss(slug: string, id: string, open = true) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.approveLoss(slug, id, body), `${slug}:${id}`, open, true, false, slug); }
 export function useActionTransferRejectLoss(slug: string, id: string, open = true) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.rejectLoss(slug, id, body), `${slug}:${id}`, open, false, true, slug); }
 export function useActionTransferCancelResolution(slug: string, id: string, open = true) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.cancelResolution(slug, id, body), `${slug}:${id}`, open, false, false, slug); }
+
+export type ReductionAttempt = Omit<RequestStockTransferReservationReductionDTO, "idempotency_key">;
+export function useActionReduceTransferReservation(slug: string, suppliedSlot?: CommandAttemptSlot<ReductionAttempt, string | null, string>, onRefreshResult?: (fresh: boolean) => void) {
+  const localSlot = useCommandAttemptSlot<ReductionAttempt, string | null, string>();
+  const store = useStore();
+  useAtomValue(currentUserAtom);
+  const client = useQueryClient();
+  return useCommandOutcome<ReductionAttempt, ResponseStockTransferDTO, string | null, string>({
+    slot: suppliedSlot ?? localSlot,
+    onRefreshResult,
+    readIdentity: () => store.get(currentUserAtom)?.id ?? null,
+    target: slug,
+    ownsAttempt: (attempt) => attempt.target === slug,
+    postReplayCodes: ["STALE_VERSION", "STOCK_TRANSFER_STATE_INVALID", "STOCK_TRANSFER_RESERVATION_BELOW_PREPARED"],
+    execute: (body, key, isCurrent, target) => transferService.reduceReservation(target, { ...body, idempotency_key: key }, isCurrent),
+    onCommit: () => { void client.invalidateQueries({ queryKey: warehouseTransferKeys.all, refetchType: "none" }); void client.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" }); void client.invalidateQueries({ queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" }); void client.invalidateQueries({ queryKey: [ITEM_STOCK_TAB_QUERY_ROOT], type: "all" }); },
+    refreshQueryKeys: () => client.getQueryCache().find({ queryKey: warehouseTransferKeys.detail(slug), exact: true })
+      ? [warehouseTransferKeys.detail(slug)]
+      : client.getQueryCache().findAll({ queryKey: warehouseTransferKeys.lists() }).map((query) => query.queryKey),
+  });
+}

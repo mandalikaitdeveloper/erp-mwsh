@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ITEM_TYPE } from "../../../enums.js";
-import { zDate, zQueryBool, zQueryNumber, withListWindow } from "../../../lib/boundary.js";
+import { LIST_TAKE_MAX, zDate, zListTake, zQueryBool, zQueryNumber, withListWindow } from "../../../lib/boundary.js";
 import { zPaginated } from "../../../lib/paginated.js";
 
 // Detail Gudang tab "Stok" for item stock (docs/modules/warehouse/item-stock/api.md → Tab).
@@ -8,12 +8,10 @@ import { zPaginated } from "../../../lib/paginated.js";
 // the live balance (item-stock-live api.md). The old tab (`warehouse/stock/stock.schema.ts`) stays unchanged (BR30, AC23).
 
 // D05: the service maps each key to a column; no other sort value reaches SQL.
-export const ITEM_STOCK_TAB_SORT_KEYS = ["sku", "name", "good_qty", "hold_qty", "reject_qty", "total_qty", "updated_at"] as const;
+// `group` is the default row order of the Forecast FG list (S7c1 decision k).
+export const ITEM_STOCK_TAB_SORT_KEYS = ["group", "sku", "name", "good_qty", "hold_qty", "reject_qty", "total_qty", "updated_at"] as const;
 
 const page = zQueryNumber.pipe(z.number().int("Halaman harus bilangan bulat").min(1, "Halaman minimal 1")).default(1);
-const take = zQueryNumber
-  .pipe(z.number().int("Jumlah per halaman harus bilangan bulat").min(1, "Jumlah per halaman minimal 1").max(100, "Jumlah per halaman maksimal 100"))
-  .default(25);
 const search = z
   .string()
   .trim()
@@ -33,8 +31,8 @@ export const QueryItemStockTabSchema = withListWindow(z.object({
   search,
   include_zero: zQueryBool.default(false),
   page,
-  take,
-  sortBy: z.enum(ITEM_STOCK_TAB_SORT_KEYS).default("sku"),
+  take: zListTake,
+  sortBy: z.enum(ITEM_STOCK_TAB_SORT_KEYS).default("group"),
   sortOrder: z.enum(["asc", "desc"]).default("asc"),
 }));
 export type QueryItemStockTabDTO = z.infer<typeof QueryItemStockTabSchema>;
@@ -52,6 +50,10 @@ export const ResponseItemStockTabItemSchema = z.object({
   hold_qty: qty,
   reject_qty: qty,
   total_qty: qty,
+  // S7c1 (BR55): Dipesan, Tersedia, and Kurang of GOOD stock in this Warehouse. Optional in the lock (L212).
+  good_reserved_qty: qty.optional(),
+  good_available_qty: qty.optional(),
+  good_shortage_qty: qty.optional(),
   updated_at: zDate,
 });
 export type ResponseItemStockTabItemDTO = z.infer<typeof ResponseItemStockTabItemSchema>;
@@ -60,6 +62,6 @@ export const ResponseItemStockTabSchema = zPaginated(ResponseItemStockTabItemSch
   warehouse: z.object({ slug: z.string(), name: z.string() }),
   // Totals of the filtered set, not of the page.
   totals: z.object({ total_good: qty, total_hold: qty, total_reject: qty }),
-  take: z.number().int().min(1).max(100),
+  take: z.number().int().min(1).max(LIST_TAKE_MAX),
 });
 export type ResponseItemStockTabDTO = z.infer<typeof ResponseItemStockTabSchema>;

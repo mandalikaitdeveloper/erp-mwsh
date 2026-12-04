@@ -42,7 +42,7 @@ const adjust = (over: Record<string, unknown> = {}) => ({
 
 describe("QueryItemStockSchema (Daftar)", () => {
   test("applies the defaults", () => {
-    expect(QueryItemStockSchema.parse({})).toEqual({ page: 1, take: 25, sortBy: "sku", sortOrder: "asc" });
+    expect(QueryItemStockSchema.parse({})).toEqual({ page: 1, take: 25, sortBy: "group", sortOrder: "asc" });
   });
 
   // api.md → Request rules: a query ignores an unknown key, so an old link with period_month still loads.
@@ -62,8 +62,8 @@ describe("QueryItemStockSchema (Daftar)", () => {
     });
   });
 
-  test("takes the three sort keys of api.md and no other (D05)", () => {
-    expect([...ITEM_STOCK_SORT_KEYS]).toEqual(["sku", "name", "total_qty"]);
+  test("takes the four sort keys of api.md and no other (D05); group is the default (decision k)", () => {
+    expect([...ITEM_STOCK_SORT_KEYS]).toEqual(["group", "sku", "name", "total_qty"]);
     for (const sortBy of ITEM_STOCK_SORT_KEYS) expect(QueryItemStockSchema.safeParse({ sortBy }).success).toBe(true);
     expect(QueryItemStockSchema.safeParse({ sortBy: "updated_at" }).success).toBe(false);
     expect(QueryItemStockSchema.safeParse({ sortBy: "sku; DROP TABLE items" }).success).toBe(false);
@@ -71,12 +71,21 @@ describe("QueryItemStockSchema (Daftar)", () => {
 
   test("refuses a bad condition, take, search length, and a window above 10,000 rows", () => {
     for (const bad of [
-      { stock_condition: "BAD" }, { take: "101" }, { take: "0" },
+      { stock_condition: "BAD" }, { take: "501" }, { take: "0" },
       { page: "0" }, { search: "x".repeat(101) }, { page: "101", take: "100" },
     ]) {
       expect(QueryItemStockSchema.safeParse(bad).success).toBe(false);
     }
     expect(QueryItemStockSchema.safeParse({ page: "100", take: "100" }).success).toBe(true);
+  });
+
+  test("ADR 0026: take 1 to 500 is accepted, 501 is refused, and the default is 25", () => {
+    expect(QueryItemStockSchema.parse({ take: "500" }).take).toBe(500);
+    expect(QueryItemStockSchema.parse({ take: 250 }).take).toBe(250);
+    expect(QueryItemStockSchema.parse({}).take).toBe(25);
+    expect(QueryItemStockSchema.safeParse({ take: "501" }).success).toBe(false);
+    expect(QueryItemStockSchema.safeParse({ page: "20", take: "500" }).success).toBe(true);
+    expect(QueryItemStockSchema.safeParse({ page: "21", take: "500" }).success).toBe(false);
   });
 
   test("a blank search becomes undefined", () => {
@@ -87,9 +96,9 @@ describe("QueryItemStockSchema (Daftar)", () => {
 describe("QueryItemStockSummarySchema (Ringkasan)", () => {
   test("BR7: both months default to the current Asia/Jakarta month", () => {
     expect(QueryItemStockSummarySchema.parse({})).toEqual({
-      period_month: NOW, period_month_to: NOW, page: 1, take: 25, sortBy: "sku", sortOrder: "asc",
+      period_month: NOW, period_month_to: NOW, page: 1, take: 25, sortBy: "group", sortOrder: "asc",
     });
-    expect([...ITEM_STOCK_SUMMARY_SORT_KEYS]).toEqual(["sku", "name"]);
+    expect([...ITEM_STOCK_SUMMARY_SORT_KEYS]).toEqual(["group", "sku", "name"]);
   });
 
   test("a start month alone ends at the current month", () => {
@@ -124,6 +133,14 @@ describe("QueryItemStockSummarySchema (Ringkasan)", () => {
 
   test("refuses a window above 10,000 rows", () => {
     expect(QueryItemStockSummarySchema.safeParse({ page: "101", take: "100" }).success).toBe(false);
+  });
+
+  test("ADR 0026: take 1 to 500 is accepted, 501 is refused, and the default is 25", () => {
+    expect(QueryItemStockSummarySchema.parse({ take: "500" }).take).toBe(500);
+    expect(QueryItemStockSummarySchema.parse({}).take).toBe(25);
+    expect(QueryItemStockSummarySchema.safeParse({ take: "501" }).success).toBe(false);
+    expect(QueryItemStockSummarySchema.safeParse({ take: "0" }).success).toBe(false);
+    expect(QueryItemStockSummarySchema.safeParse({ page: "21", take: "500" }).success).toBe(false);
   });
 });
 
@@ -260,6 +277,11 @@ describe("report requests (BR36, AB13)", () => {
     }).success).toBe(true);
   });
 
+  test("decision k: both report queries take the group sort key", () => {
+    expect(RequestItemStockReportSchema.safeParse({ query: { sortBy: "group", sortOrder: "desc" } }).success).toBe(true);
+    expect(RequestItemStockSummaryReportSchema.safeParse({ query: { sortBy: "group" } }).success).toBe(true);
+  });
+
   test("AB13: selected_ids and scope are refused as unknown fields", () => {
     for (const schema of [RequestItemStockReportSchema, RequestItemStockSummaryReportSchema]) {
       expect(schema.safeParse({ selected_ids: [ITEM_ID] }).success).toBe(false);
@@ -273,6 +295,16 @@ describe("report requests (BR36, AB13)", () => {
     expect(RequestItemStockReportSchema.safeParse({ columns: ["sku", "sku"] }).success).toBe(false);
     expect(RequestItemStockReportSchema.safeParse({ columns: [] }).success).toBe(false);
     expect(RequestItemStockSummaryReportSchema.safeParse({ columns: ["sku", "location_gfg-sby"] }).success).toBe(false);
+  });
+
+  test("BR55: the Daftar report accepts the three GOOD reservation columns; the Ringkasan report does not", () => {
+    expect(RequestItemStockReportSchema.safeParse({
+      columns: ["sku", "name", "good_qty", "good_reserved_qty", "good_available_qty", "good_shortage_qty"],
+    }).success).toBe(true);
+    for (const column of ["good_reserved_qty", "good_available_qty", "good_shortage_qty"]) {
+      expect(RequestItemStockSummaryReportSchema.safeParse({ columns: [column] }).success).toBe(false);
+    }
+    expect(RequestItemStockReportSchema.safeParse({ columns: ["good_reserved_qty", "good_reserved_qty"] }).success).toBe(false);
   });
 
   test("a Warehouse column of Daftar and the movement columns of Ringkasan are accepted", () => {
@@ -328,7 +360,10 @@ describe("report requests (BR36, AB13)", () => {
   });
 
   test("the fixed column keys match api.md", () => {
-    expect([...ITEM_STOCK_REPORT_COLUMN_KEYS]).toEqual(["sku", "name", "good_qty", "hold_qty", "reject_qty", "total_qty"]);
+    // S7c1 (BR55): the CSV and the Print PDF carry Good, Good Dipesan, Good Tersedia, and Good Kurang.
+    expect([...ITEM_STOCK_REPORT_COLUMN_KEYS]).toEqual([
+      "sku", "name", "good_qty", "good_reserved_qty", "good_available_qty", "good_shortage_qty", "hold_qty", "reject_qty", "total_qty",
+    ]);
     expect([...ITEM_STOCK_SUMMARY_REPORT_COLUMN_KEYS]).toEqual(["sku", "name", "opening", "in", "out", "closing", "available"]);
   });
 
@@ -355,10 +390,37 @@ describe("response schemas", () => {
     expect("last_balance" in ResponseItemStockSchema.shape.items.element.shape).toBe(false);
   });
 
-  test("Daftar response refuses a negative page and a take above 100", () => {
+  // L212: the three GOOD fields are optional in the lock, so a response written before S7c1 still parses.
+  test("BR55: Daftar rows and balances hold Dipesan, Tersedia, and Kurang as optional GOOD fields", () => {
+    const reserved = { good_reserved_qty: 4, good_available_qty: 6, good_shortage_qty: 0 };
+    const body = {
+      items: [{
+        item_id: ITEM_ID, sku: "GOR-30", name: "Gordon 30",
+        balances: [{ location_slug: "gfg-sby", good_qty: 10, hold_qty: 0, reject_qty: 2, total_qty: 12, ...reserved }],
+        good_qty: 10, hold_qty: 0, reject_qty: 2, total_qty: 12, ...reserved,
+      }],
+      locations: [{ slug: "gfg-sby", name: "Gudang FG Surabaya" }],
+      total: 1, page: 1, take: 25,
+    };
+    const parsed = ResponseItemStockSchema.parse(body);
+    expect(parsed.items[0]).toMatchObject(reserved);
+    expect(parsed.items[0]?.balances[0]).toMatchObject(reserved);
+    // Written before S7c1: no new field.
+    const { good_reserved_qty: _r, good_available_qty: _a, good_shortage_qty: _s, ...oldRow } = body.items[0]!;
+    expect(ResponseItemStockSchema.safeParse({ ...body, items: [{ ...oldRow, balances: [{ location_slug: "gfg-sby", good_qty: 10, hold_qty: 0, reject_qty: 2, total_qty: 12 }] }] }).success).toBe(true);
+    for (const key of ["good_reserved_qty", "good_available_qty", "good_shortage_qty"]) {
+      expect(ResponseItemStockSchema.safeParse({ ...body, items: [{ ...body.items[0]!, [key]: -1 }] }).success).toBe(false);
+      expect(ResponseItemStockSchema.safeParse({
+        ...body, items: [{ ...body.items[0]!, balances: [{ ...body.items[0]!.balances[0]!, [key]: -1 }] }],
+      }).success).toBe(false);
+    }
+  });
+
+  test("Daftar response refuses a negative page and a take above 500 (ADR 0026)", () => {
     const base = { items: [], locations: [], total: 0 };
     expect(ResponseItemStockSchema.safeParse({ ...base, page: 0, take: 25 }).success).toBe(false);
-    expect(ResponseItemStockSchema.safeParse({ ...base, page: 1, take: 101 }).success).toBe(false);
+    expect(ResponseItemStockSchema.safeParse({ ...base, page: 1, take: 500 }).success).toBe(true);
+    expect(ResponseItemStockSchema.safeParse({ ...base, page: 1, take: 501 }).success).toBe(false);
   });
 
   test("BR7: Ringkasan response rows hold opening, in, out, closing, and available", () => {
@@ -370,6 +432,19 @@ describe("response schemas", () => {
     expect(Object.keys(ResponseItemStockSummarySchema.shape.items.element.shape)).toEqual([
       "item_id", "sku", "name", "opening_qty", "in_qty", "out_qty", "closing_qty", "available_qty",
     ]);
+  });
+
+  // item-stock api.md → S7c1: for a range that ends before the current month, Tersedia is null (no reservation history).
+  test("BR51: the Ringkasan available_qty is null for a past range and a number for the current range", () => {
+    const body = (available: number | null) => ({
+      items: [{ item_id: ITEM_ID, sku: "GOR-30", name: "Gordon 30", opening_qty: 10, in_qty: 5, out_qty: 3, closing_qty: 12, available_qty: available }],
+      period_month: monthsAgo(2), period_month_to: monthsAgo(1), total: 1, page: 1, take: 25,
+    });
+    expect(ResponseItemStockSummarySchema.safeParse(body(null)).success).toBe(true);
+    expect(ResponseItemStockSummarySchema.safeParse(body(10)).success).toBe(true);
+    expect(ResponseItemStockSummarySchema.safeParse(body(-1)).success).toBe(false);
+    const { available_qty: _omitted, ...withoutAvailable } = body(1).items[0]!;
+    expect(ResponseItemStockSummarySchema.safeParse({ ...body(1), items: [withoutAvailable] }).success).toBe(false);
   });
 
   test("Ringkasan response refuses the old months array shape", () => {

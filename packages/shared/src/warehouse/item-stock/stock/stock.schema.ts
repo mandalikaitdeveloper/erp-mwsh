@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { StockConditionEnumSchema } from "../../../enums.js";
-import { zDate, zQueryNumber, withListWindow } from "../../../lib/boundary.js";
+import { LIST_TAKE_MAX, zDate, zListTake, zQueryNumber, withListWindow } from "../../../lib/boundary.js";
 import { hasMaxDecimals } from "../../../lib/decimal.js";
 import { zPaginated } from "../../../lib/paginated.js";
 import { PeriodMonthSchema, currentPeriodMonth, periodMonthDiff } from "../../../lib/period-month.js";
@@ -14,8 +14,10 @@ import { ResponseTableReportSchema } from "../../../report/report.schema.js";
 // The tables have no link to the old stock (BR21): no response names fg_id, rm_id, or location_id.
 
 // D05: the service maps each key to a column; no other sort value reaches SQL.
-export const ITEM_STOCK_SORT_KEYS = ["sku", "name", "total_qty"] as const;
-export const ITEM_STOCK_SUMMARY_SORT_KEYS = ["sku", "name"] as const;
+// `group` orders the ROWS like the Forecast FG list and is the default (S7c1 decision k): FG by item name, then the
+// Forecast category rank and the size; RM by category name, then item name.
+export const ITEM_STOCK_SORT_KEYS = ["group", "sku", "name", "total_qty"] as const;
+export const ITEM_STOCK_SUMMARY_SORT_KEYS = ["group", "sku", "name"] as const;
 
 // Ringkasan and Kartu Stok read a month range of at most 12 months (api.md → Request rules).
 export const ITEM_STOCK_SUMMARY_MAX_MONTHS = 12;
@@ -24,13 +26,17 @@ export const ITEM_STOCK_REASON_MAX_LENGTH = 500;
 export const ITEM_STOCK_QTY_MAX = 1_000_000_000;
 
 // Report columns. Daftar adds one `location_<slug>` column per Warehouse of the view. Ringkasan has fixed columns.
-export const ITEM_STOCK_REPORT_COLUMN_KEYS = ["sku", "name", "good_qty", "hold_qty", "reject_qty", "total_qty"] as const;
+// S7c1 (BR55): Good Dipesan, Good Tersedia, and Good Kurang follow the Good column. Ringkasan keeps its own columns.
+export const ITEM_STOCK_REPORT_COLUMN_KEYS = [
+  "sku", "name", "good_qty", "good_reserved_qty", "good_available_qty", "good_shortage_qty", "hold_qty", "reject_qty", "total_qty",
+] as const;
 export const ITEM_STOCK_SUMMARY_REPORT_COLUMN_KEYS = ["sku", "name", "opening", "in", "out", "closing", "available"] as const;
 
 const LOCATION_COLUMN = /^location_[A-Za-z0-9._-]{1,255}$/;
 
 const page = zQueryNumber.pipe(z.number().int("Halaman harus bilangan bulat").min(1, "Halaman minimal 1")).default(1);
-const take = zQueryNumber
+// Kartu Stok keeps 1–100: it is a movement list outside the lists of ADR 0026 §2 and decision n.
+const cardTake = zQueryNumber
   .pipe(z.number().int("Jumlah per halaman harus bilangan bulat").min(1, "Jumlah per halaman minimal 1").max(100, "Jumlah per halaman maksimal 100"))
   .default(25);
 const search = z
@@ -51,8 +57,8 @@ export const QueryItemStockSchema = withListWindow(z.object({
   location_slug: locationSlug.optional(),
   stock_condition: StockConditionEnumSchema.optional(),
   page,
-  take,
-  sortBy: z.enum(ITEM_STOCK_SORT_KEYS).default("sku"),
+  take: zListTake,
+  sortBy: z.enum(ITEM_STOCK_SORT_KEYS).default("group"),
   sortOrder: sortOrder.default("asc"),
 }));
 export type QueryItemStockDTO = z.infer<typeof QueryItemStockSchema>;
@@ -90,8 +96,8 @@ export const QueryItemStockSummarySchema = withListWindow(z.object({
   period_month: periodMonthDefault,
   period_month_to: periodMonthDefault,
   page,
-  take,
-  sortBy: z.enum(ITEM_STOCK_SUMMARY_SORT_KEYS).default("sku"),
+  take: zListTake,
+  sortBy: z.enum(ITEM_STOCK_SUMMARY_SORT_KEYS).default("group"),
   sortOrder: sortOrder.default("asc"),
 }).superRefine(checkMonthRange));
 export type QueryItemStockSummaryDTO = z.infer<typeof QueryItemStockSummarySchema>;
@@ -108,7 +114,7 @@ export const QueryItemStockCardSchema = withListWindow(z.object({
   period_month: periodMonthDefault,
   period_month_to: periodMonthDefault,
   page,
-  take,
+  take: cardTake,
 }).superRefine(checkMonthRange));
 export type QueryItemStockCardDTO = z.infer<typeof QueryItemStockCardSchema>;
 
@@ -144,6 +150,14 @@ const qty = z.number().finite().min(0);
 
 const locationRef = z.object({ slug: z.string(), name: z.string() });
 
+// S7c1 (BR51, BR55, item-stock data.md → Quantity terms): Dipesan, Tersedia, and Kurang of GOOD stock. A row adds the
+// per-Warehouse values of the listed STANDARD Warehouses. The fields are optional in the lock (L212); a later task makes them required.
+const ItemStockReservationFields = {
+  good_reserved_qty: qty.optional(),
+  good_available_qty: qty.optional(),
+  good_shortage_qty: qty.optional(),
+};
+
 export const ResponseItemStockItemSchema = z.object({
   item_id: z.string(),
   sku: z.string(),
@@ -154,18 +168,20 @@ export const ResponseItemStockItemSchema = z.object({
     hold_qty: qty,
     reject_qty: qty,
     total_qty: qty,
+    ...ItemStockReservationFields,
   })),
   good_qty: qty,
   hold_qty: qty,
   reject_qty: qty,
   total_qty: qty,
+  ...ItemStockReservationFields,
 });
 export type ResponseItemStockItemDTO = z.infer<typeof ResponseItemStockItemSchema>;
 
 // `locations` are the Warehouses that have stock on the page, in name order.
 export const ResponseItemStockSchema = zPaginated(ResponseItemStockItemSchema).extend({
   locations: z.array(locationRef),
-  take: z.number().int().min(1).max(100),
+  take: z.number().int().min(1).max(LIST_TAKE_MAX),
 });
 export type ResponseItemStockDTO = z.infer<typeof ResponseItemStockSchema>;
 
@@ -174,18 +190,20 @@ export const ResponseItemStockSummaryItemSchema = z.object({
   sku: z.string(),
   name: z.string(),
   // Saldo Awal + Masuk − Keluar = Saldo Akhir (README BR7). Tersedia is GOOD at live STANDARD Warehouses.
+  // S7c1: Tersedia is the current Tersedia when the range ends in the current month, and null when it ends earlier
+  // (the reservation history is not stored, ADR 0025). The field stays required: a service that sends a number still fits.
   opening_qty: qty,
   in_qty: qty,
   out_qty: qty,
   closing_qty: qty,
-  available_qty: qty,
+  available_qty: qty.nullable(),
 });
 export type ResponseItemStockSummaryItemDTO = z.infer<typeof ResponseItemStockSummaryItemSchema>;
 
 export const ResponseItemStockSummarySchema = zPaginated(ResponseItemStockSummaryItemSchema).extend({
   period_month: PeriodMonthSchema,
   period_month_to: PeriodMonthSchema,
-  take: z.number().int().min(1).max(100),
+  take: z.number().int().min(1).max(LIST_TAKE_MAX),
 });
 export type ResponseItemStockSummaryDTO = z.infer<typeof ResponseItemStockSummarySchema>;
 

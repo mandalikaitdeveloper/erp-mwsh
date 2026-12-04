@@ -122,10 +122,10 @@ describe("QueryStockOpnameSchema (D05, D10)", () => {
         expect(parsed).toMatchObject({ search: "SO-2026", warehouse: "gfg-sby", status: "COUNTING", stock_period: "2026-12", page: 2, take: 100 });
     });
 
-    test("refuses a sort key outside the whitelist, a long search, and a take above 100", () => {
+    test("refuses a sort key outside the whitelist, a long search, and a take above 500", () => {
         expect(ok(QueryStockOpnameSchema, { sortBy: "tolerance_pct" })).toBe(false);
         expect(ok(QueryStockOpnameSchema, { search: "x".repeat(51) })).toBe(false);
-        expect(ok(QueryStockOpnameSchema, { take: "101" })).toBe(false);
+        expect(ok(QueryStockOpnameSchema, { take: "501" })).toBe(false);
         expect(ok(QueryStockOpnameSchema, { page: "0" })).toBe(false);
         expect(ok(QueryStockOpnameSchema, { status: "DONE" })).toBe(false);
         expect(ok(QueryStockOpnameSchema, { stock_period: "2026-1" })).toBe(false);

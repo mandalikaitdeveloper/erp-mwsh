@@ -472,7 +472,7 @@ describe("ForecastSettingsSearchSchema & useAnchorGroupTableState (C1)", () => {
         expect(parsed.page).toBe(2);
     });
 
-    it("parses ?section=anchor and TableState consumes default take 20 (C1)", () => {
+    it("parses ?section=anchor and TableState consumes default take 25 (C1)", () => {
         const parsed = ForecastSettingsSearchSchema.parse({
             section: "anchor",
         });
@@ -482,7 +482,7 @@ describe("ForecastSettingsSearchSchema & useAnchorGroupTableState (C1)", () => {
         const { wrapper } = makeWrapper();
         const { result } = renderHook(() => useAnchorGroupTableState(), { wrapper });
 
-        expect(result.current.queryParams.take).toBe(20);
+        expect(result.current.queryParams.take).toBe(25);
     });
 
     it("useAnchorGroupTableState initializes from search state and updates URL on page change", () => {
@@ -493,7 +493,7 @@ describe("ForecastSettingsSearchSchema & useAnchorGroupTableState (C1)", () => {
         expect(result.current.search).toBe("kertas");
         expect(result.current.queryParams).toEqual({
             page: 2,
-            take: 20,
+            take: 25,
             search: "kertas",
         });
 

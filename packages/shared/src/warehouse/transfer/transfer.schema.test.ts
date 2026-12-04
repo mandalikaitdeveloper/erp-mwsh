@@ -13,6 +13,8 @@ import {
   RequestStockTransferActionSchema,
   RequestStockTransferPrepareSchema,
   RequestStockTransferReceiptSchema,
+  RequestStockTransferReservationReductionBaseSchema,
+  RequestStockTransferReservationReductionSchema,
   RequestStockTransferResolutionSchema,
   RequestStockTransferSchema,
   ResponseStockTransferItemOptionSchema,
@@ -25,6 +27,8 @@ import {
   validateStockTransferLines,
 } from "./transfer.schema.js";
 import {
+  STOCK_DOMAIN,
+  StockDomainEnumSchema,
   StockTransferReceiptStatus,
   StockTransferResolutionKind,
   StockTransferResolutionStatus,
@@ -50,7 +54,9 @@ const updateRequest = RequestStockTransferSchema.required({
   entity_type: true, source_warehouse_slug: true, destination_warehouse_slug: true, items: true, expected_version: true,
 }).superRefine(validateStockTransferLines);
 
-const line = { item_slug: "botol-30ml", stock_condition: "GOOD", qty: 40 };
+const ITEM = "7f0c9b1e-3b6a-4c1d-8e2f-1a2b3c4d5e6f";
+const itemId = (index: number): string => `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
+const line = { item_id: ITEM, qty: 40 };
 const validCreate = {
   entity_type: "RM", source_warehouse_slug: "gudang-a", destination_warehouse_slug: "gudang-b", items: [line], idempotency_key: KEY,
 };
@@ -72,10 +78,36 @@ describe("create and edit request (AC1, AC5, AB7)", () => {
     expect(ok(createRequest, validCreate)).toBe(true);
   });
 
-  test("refuses HOLD with a validation issue on the line condition (AC5)", () => {
-    const result = createRequest.safeParse({ ...validCreate, items: [{ ...line, stock_condition: "HOLD" }] });
-    expect(result.success).toBe(false);
-    expect(issuePaths(result)).toContain("items.0.stock_condition");
+  test("refuses HOLD and REJECT with a validation issue on the line condition (AC5, AC102)", () => {
+    for (const stock_condition of ["HOLD", "REJECT"]) {
+      const result = createRequest.safeParse({ ...validCreate, items: [{ ...line, stock_condition }] });
+      expect(result.success).toBe(false);
+      expect(issuePaths(result)).toContain("items.0.stock_condition");
+    }
+  });
+
+  test("an ITEM line takes item_id and qty; stock_condition is optional and only the literal GOOD (BR50)", () => {
+    expect(ok(createRequest, validCreate)).toBe(true);
+    expect(ok(createRequest, { ...validCreate, items: [{ ...line, stock_condition: "GOOD" }] })).toBe(true);
+    const refused = createRequest.safeParse({ ...validCreate, items: [{ ...line, stock_condition: "good" }] });
+    expect(refused.success).toBe(false);
+    expect(refused.success ? "" : refused.error.issues[0]?.message).toBe("Saat ini transfer hanya untuk kondisi Good");
+  });
+
+  test("a line that names item_slug, rm_id, or fg_id is refused (AC99, BR49)", () => {
+    for (const extra of [{ item_slug: "botol-30ml" }, { rm_id: ITEM }, { fg_id: ITEM }]) {
+      const result = createRequest.safeParse({ ...validCreate, items: [{ ...line, ...extra }] });
+      expect(result.success).toBe(false);
+    }
+    // A legacy line shape, with item_slug and no item_id, fails on the missing item_id too.
+    const legacy = createRequest.safeParse({ ...validCreate, items: [{ item_slug: "botol-30ml", stock_condition: "GOOD", qty: 40 }] });
+    expect(legacy.success).toBe(false);
+    expect(issuePaths(legacy)).toContain("items.0.item_id");
+  });
+
+  test("item_id must be a UUID", () => {
+    expect(ok(createRequest, { ...validCreate, items: [{ ...line, item_id: "botol-30ml" }] })).toBe(false);
+    expect(ok(createRequest, { ...validCreate, items: [{ ...line, item_id: "" }] })).toBe(false);
   });
 
   test("refuses an unknown body key such as sent_qty, status, or version (AB7)", () => {
@@ -99,7 +131,7 @@ describe("create and edit request (AC1, AC5, AB7)", () => {
 
   test("holds 1 to 100 lines (A1)", () => {
     expect(ok(createRequest, { ...validCreate, items: [] })).toBe(false);
-    const many = (count: number) => Array.from({ length: count }, (_, index) => ({ ...line, item_slug: `rm-${index}` }));
+    const many = (count: number) => Array.from({ length: count }, (_, index) => ({ ...line, item_id: itemId(index) }));
     expect(ok(createRequest, { ...validCreate, items: many(100) })).toBe(true);
     expect(ok(createRequest, { ...validCreate, items: many(101) })).toBe(false);
   });
@@ -111,16 +143,21 @@ describe("create and edit request (AC1, AC5, AB7)", () => {
     expect(ok(createRequest, { ...validCreate, items: [{ ...line, qty: 0.25 }] })).toBe(true);
   });
 
-  test("an item and condition pair appears once; the same item may appear with another condition", () => {
+  test("an item appears once; an explicit GOOD does not make a second line (BR50)", () => {
     const duplicate = createRequest.safeParse({ ...validCreate, items: [line, { ...line, qty: 5 }] });
     expect(duplicate.success).toBe(false);
     expect(issuePaths(duplicate)).toContain("items.1");
-    expect(ok(createRequest, { ...validCreate, items: [line, { ...line, stock_condition: "REJECT" }] })).toBe(true);
+    expect(ok(createRequest, { ...validCreate, items: [line, { ...line, stock_condition: "GOOD", qty: 5 }] })).toBe(false);
+    expect(ok(createRequest, { ...validCreate, items: [line, { ...line, item_id: itemId(2) }] })).toBe(true);
   });
 
-  test("entity_type is RM or FG", () => {
+  test("entity_type is RM or FG, and it is required with no default (BR49)", () => {
     expect(ok(createRequest, { ...validCreate, entity_type: "FG" })).toBe(true);
     expect(ok(createRequest, { ...validCreate, entity_type: "XX" })).toBe(false);
+    const { entity_type: _entityType, ...withoutType } = validCreate;
+    const missing = RequestStockTransferSchema.safeParse(withoutType);
+    expect(missing.success).toBe(false);
+    expect(issuePaths(missing)).toContain("entity_type");
   });
 });
 
@@ -250,10 +287,15 @@ describe("query (list, item options, print)", () => {
     expect(ok(QueryStockTransferSchema, { entity_type: "XX" })).toBe(false);
   });
 
-  test("item options need the source Warehouse and the entity type", () => {
-    expect(ok(QueryStockTransferItemOptionSchema, { source_warehouse: "gudang-a", entity_type: "RM" })).toBe(true);
+  test("item options need the source Warehouse and the entity type; take is 1 to 100 (api.md → S7c1)", () => {
+    expect(ok(QueryStockTransferItemOptionSchema, { source_warehouse_slug: "gudang-a", entity_type: "RM" })).toBe(true);
     expect(ok(QueryStockTransferItemOptionSchema, { entity_type: "RM" })).toBe(false);
-    expect(ok(QueryStockTransferItemOptionSchema, { source_warehouse: "gudang-a" })).toBe(false);
+    expect(ok(QueryStockTransferItemOptionSchema, { source_warehouse_slug: "gudang-a" })).toBe(false);
+    const query = QueryStockTransferItemOptionSchema.parse({ source_warehouse_slug: "gudang-a", entity_type: "FG", search: "  parfum ", take: "30" });
+    expect(query).toMatchObject({ search: "parfum", take: 30 });
+    expect(QueryStockTransferItemOptionSchema.parse({ source_warehouse_slug: "gudang-a", entity_type: "FG" }).take).toBeGreaterThan(0);
+    expect(ok(QueryStockTransferItemOptionSchema, { source_warehouse_slug: "gudang-a", entity_type: "FG", take: 0 })).toBe(false);
+    expect(ok(QueryStockTransferItemOptionSchema, { source_warehouse_slug: "gudang-a", entity_type: "FG", take: 101 })).toBe(false);
   });
 
   test("print takes one of four kinds, and a receipt id for the bukti penerimaan", () => {
@@ -383,10 +425,116 @@ describe("responses", () => {
 
   test("warehouse and item options", () => {
     expect(ok(ResponseStockTransferWarehouseOptionSchema, { slug: "gudang-a", name: "Gudang A", type: ["RAW_MATERIAL"] })).toBe(true);
-    expect(ok(ResponseStockTransferItemOptionSchema, {
-      slug: "botol-30ml", code: "RM-001", name: "Botol 30ml", good_qty: 100, reject_qty: 0,
-    })).toBe(true);
-    expect(ok(ResponseStockTransferItemOptionSchema, { slug: "botol-30ml", code: null, name: "Botol", good_qty: -1, reject_qty: 0 })).toBe(false);
+    const option = { item_id: ITEM, sku: "RM-001", name: "Botol 30ml", good_qty: 100, good_reserved_qty: 40, good_available_qty: 60 };
+    expect(ok(ResponseStockTransferItemOptionSchema, option)).toBe(true);
+    expect(ok(ResponseStockTransferItemOptionSchema, { ...option, good_available_qty: -1 })).toBe(false);
+    expect(ok(ResponseStockTransferItemOptionSchema, { ...option, good_reserved_qty: -1 })).toBe(false);
+  });
+});
+
+describe("S7c1 responses: stock domain, ITEM lines, and event details (L212)", () => {
+  const itemLine = {
+    ...itemResponse,
+    stock_domain: "ITEM",
+    item: { id: ITEM, sku: "FG-001", name: "Parfum A", type: "FG" },
+    reserved_qty: 4,
+  };
+
+  test("StockDomain holds LEGACY and ITEM, as the Prisma enum", () => {
+    expect([...STOCK_DOMAIN]).toEqual(["LEGACY", "ITEM"]);
+    expect(StockDomainEnumSchema.parse("ITEM")).toBe("ITEM");
+    expect(ok(StockDomainEnumSchema, "item")).toBe(false);
+    expect(ok(StockDomainEnumSchema, "")).toBe(false);
+  });
+
+  test("a header and a line made before S7c1 still parse without the new fields (AC100)", () => {
+    expect(ok(ResponseStockTransferSchema, { ...transferResponse, items: [itemResponse] })).toBe(true);
+    const parsed = ResponseStockTransferSchema.parse({ ...transferResponse, items: [itemResponse] });
+    expect(parsed.stock_domain).toBeUndefined();
+    expect(parsed.items?.[0]?.reserved_qty).toBeUndefined();
+  });
+
+  test("a LEGACY header keeps its line shape with reserved_qty 0", () => {
+    const parsed = ResponseStockTransferSchema.parse({
+      ...transferResponse, stock_domain: "LEGACY", items: [{ ...itemResponse, stock_domain: "LEGACY", reserved_qty: 0 }],
+    });
+    expect(parsed.stock_domain).toBe("LEGACY");
+    expect(parsed.items?.[0]?.item.slug).toBe("botol-30ml");
+  });
+
+  test("an ITEM header carries item { id, sku, name, type } and reserved_qty on each line (BR50)", () => {
+    const parsed = ResponseStockTransferSchema.parse({ ...transferResponse, status: "DRAFT", stock_domain: "ITEM", entity_type: "FG", items: [itemLine] });
+    expect(parsed.stock_domain).toBe("ITEM");
+    expect(parsed.items?.[0]?.item).toMatchObject({ id: ITEM, sku: "FG-001", name: "Parfum A", type: "FG" });
+    expect(parsed.items?.[0]?.reserved_qty).toBe(4);
+  });
+
+  test("refuses an unknown stock_domain, a negative reserved_qty, and an unknown item type", () => {
+    expect(ok(ResponseStockTransferSchema, { ...transferResponse, stock_domain: "OTHER" })).toBe(false);
+    expect(ok(ResponseStockTransferSchema, { ...transferResponse, items: [{ ...itemLine, reserved_qty: -1 }] })).toBe(false);
+    expect(ok(ResponseStockTransferSchema, { ...transferResponse, items: [{ ...itemLine, item: { ...itemLine.item, type: "XX" } }] })).toBe(false);
+  });
+
+  test("an event holds optional details of a reservation reduction; other events leave them null or absent", () => {
+    const event = { action: "RESERVATION_REDUCED", status_before: "DRAFT", status_after: "DRAFT", reason: "Stok rusak", actor: person, created_at: NOW };
+    const details = [{ line_id: LINE, item_id: ITEM, reserved_before: 4, reserved_after: 2 }];
+    const parsed = ResponseStockTransferSchema.parse({ ...transferResponse, timeline: [event, { ...event, action: "send", details: null }, { ...event, details }] });
+    expect(parsed.timeline?.[0]?.details).toBeUndefined();
+    expect(parsed.timeline?.[1]?.details).toBeNull();
+    expect(parsed.timeline?.[2]?.details).toEqual(details);
+    expect(ok(ResponseStockTransferSchema, { ...transferResponse, timeline: [{ ...event, details: [{ line_id: LINE, item_id: ITEM, reserved_before: 4 }] }] })).toBe(false);
+  });
+});
+
+describe("reservation reduction request (BR50, AC108, AC109)", () => {
+  const reduction = { lines: [{ line_id: LINE, reserved_qty: 2 }], reason: "Stok kurang", expected_version: 3, idempotency_key: KEY };
+
+  test("accepts one or more lines, a target of 0, and a trimmed reason", () => {
+    expect(ok(RequestStockTransferReservationReductionSchema, reduction)).toBe(true);
+    expect(ok(RequestStockTransferReservationReductionSchema, { ...reduction, lines: [{ line_id: LINE, reserved_qty: 0 }, { line_id: LINE_2, reserved_qty: 1.5 }] })).toBe(true);
+    expect(RequestStockTransferReservationReductionSchema.parse({ ...reduction, reason: "  Stok kurang " }).reason).toBe("Stok kurang");
+  });
+
+  test("refuses no line, a duplicate line, a negative target, and more than 2 decimals", () => {
+    expect(ok(RequestStockTransferReservationReductionSchema, { ...reduction, lines: [] })).toBe(false);
+    const duplicate = RequestStockTransferReservationReductionSchema.safeParse({ ...reduction, lines: [{ line_id: LINE, reserved_qty: 1 }, { line_id: LINE, reserved_qty: 2 }] });
+    expect(duplicate.success).toBe(false);
+    expect(issuePaths(duplicate)).toContain("lines.1");
+    expect(ok(RequestStockTransferReservationReductionSchema, { ...reduction, lines: [{ line_id: LINE, reserved_qty: -1 }] })).toBe(false);
+    expect(ok(RequestStockTransferReservationReductionSchema, { ...reduction, lines: [{ line_id: LINE, reserved_qty: 1.005 }] })).toBe(false);
+    expect(ok(RequestStockTransferReservationReductionSchema, { ...reduction, lines: [{ line_id: "1", reserved_qty: 1 }] })).toBe(false);
+  });
+
+  test("the reason is required, 1 to 500 characters", () => {
+    const { reason: _reason, ...withoutReason } = reduction;
+    expect(ok(RequestStockTransferReservationReductionSchema, withoutReason)).toBe(false);
+    expect(ok(RequestStockTransferReservationReductionSchema, { ...reduction, reason: "   " })).toBe(false);
+    expect(ok(RequestStockTransferReservationReductionSchema, { ...reduction, reason: "x".repeat(500) })).toBe(true);
+    expect(ok(RequestStockTransferReservationReductionSchema, { ...reduction, reason: "x".repeat(501) })).toBe(false);
+  });
+
+  test("expected_version and idempotency_key are required", () => {
+    const { expected_version: _version, ...withoutVersion } = reduction;
+    const { idempotency_key: _key, ...withoutKey } = reduction;
+    expect(ok(RequestStockTransferReservationReductionSchema, withoutVersion)).toBe(false);
+    expect(ok(RequestStockTransferReservationReductionSchema, withoutKey)).toBe(false);
+    expect(ok(RequestStockTransferReservationReductionSchema, { ...reduction, expected_version: 0 })).toBe(false);
+    expect(ok(RequestStockTransferReservationReductionSchema, { ...reduction, idempotency_key: "abc" })).toBe(false);
+  });
+
+  test("a body key such as requested_qty or prepared_qty is refused (the reduction changes only reserved_qty)", () => {
+    expect(ok(RequestStockTransferReservationReductionSchema, { ...reduction, requested_qty: 1 })).toBe(false);
+    expect(ok(RequestStockTransferReservationReductionSchema, { ...reduction, lines: [{ line_id: LINE, reserved_qty: 1, prepared_qty: 1 }] })).toBe(false);
+  });
+
+  test("the unrefined base allows .pick and .partial for the dialog form (L397)", () => {
+    const form = RequestStockTransferReservationReductionBaseSchema.pick({ lines: true, reason: true });
+    expect(ok(form, { lines: [{ line_id: LINE, reserved_qty: 2 }], reason: "Stok kurang" })).toBe(true);
+    expect(ok(RequestStockTransferReservationReductionBaseSchema.partial(), {})).toBe(true);
+    // The base does not hold the duplicate check; the refined request does.
+    const dup = { ...reduction, lines: [{ line_id: LINE, reserved_qty: 1 }, { line_id: LINE, reserved_qty: 2 }] };
+    expect(ok(RequestStockTransferReservationReductionBaseSchema, dup)).toBe(true);
+    expect(ok(RequestStockTransferReservationReductionSchema, dup)).toBe(false);
   });
 });
 

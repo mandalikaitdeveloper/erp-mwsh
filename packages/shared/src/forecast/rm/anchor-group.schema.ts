@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { RM_ANCHOR_ROLES } from "../../enums.js";
-import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow, zListTake } from "../../lib/boundary.js";
 import { hasMaxDecimals } from "../../lib/decimal.js";
 
 // Bounds mirror the CHECK constraints of migration 20261021050812_rm_anchor_groups.
@@ -86,7 +86,7 @@ export type ParamRmAnchorGroupDTO = z.infer<typeof ParamRmAnchorGroupSchema>;
 
 export const QueryRmAnchorGroupSchema = withListWindow(z.object({
   page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),
-  take: zQueryNumber.pipe(z.number().int().min(1).max(100)).default(20).optional(),
+  take: zListTake.optional(),
   search: z.string().trim().max(150).optional(),
 }));
 export type QueryRmAnchorGroupDTO = z.infer<typeof QueryRmAnchorGroupSchema>;

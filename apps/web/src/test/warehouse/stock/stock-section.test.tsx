@@ -152,6 +152,13 @@ describe("WarehouseStockSection", () => {
         expect(screen.getByText("September 2026")).toBeDefined();
     });
 
+    it("offers all supported page sizes", () => {
+        renderSection(["FINISH_GOODS"]);
+        fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
+        const sizes = screen.getAllByRole("option").map((option) => option.textContent);
+        expect(sizes).toEqual(["10", "25", "50", "100", "250", "500"]);
+    });
+
     it("renders two rows that share a code with distinct row ids (QA Q1)", () => {
         const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
         const row = rmData.items[0];

@@ -8008,7 +8008,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/transfer/item-options?source_warehouse=gudang-rm&entity_type=RM",
+                  "raw": "{{base_url}}/api/app/warehouse/transfer/item-options?source_warehouse_slug=gudang-rm&entity_type=RM&take=25",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -8021,7 +8021,7 @@
                   ],
                   "query": [
                     {
-                      "key": "source_warehouse",
+                      "key": "source_warehouse_slug",
                       "value": "gudang-rm"
                     },
                     {
@@ -8029,9 +8029,8 @@
                       "value": "RM"
                     },
                     {
-                      "key": "search",
-                      "value": "botol",
-                      "disabled": true
+                      "key": "take",
+                      "value": "25"
                     }
                   ]
                 }
@@ -8068,7 +8067,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"entity_type\": \"RM\",\n  \"source_warehouse_slug\": \"gudang-rm\",\n  \"destination_warehouse_slug\": \"gudang-rm-2\",\n  \"notes\": \"Pindah stok botol\",\n  \"items\": [\n    {\n      \"item_slug\": \"botol-30ml\",\n      \"stock_condition\": \"GOOD\",\n      \"qty\": 40\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}"
+                  "raw": "{\n  \"entity_type\": \"RM\",\n  \"source_warehouse_slug\": \"gudang-rm\",\n  \"destination_warehouse_slug\": \"gudang-rm-2\",\n  \"notes\": \"Pindah stok botol\",\n  \"items\": [\n    {\n      \"item_id\": \"{{item_id}}\",\n      \"stock_condition\": \"GOOD\",\n      \"qty\": 40\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}"
                 }
               },
               "response": [
@@ -8247,7 +8246,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"entity_type\": \"RM\",\n  \"source_warehouse_slug\": \"gudang-rm\",\n  \"destination_warehouse_slug\": \"gudang-rm-2\",\n  \"notes\": \"Pindah stok botol\",\n  \"items\": [\n    {\n      \"item_slug\": \"botol-30ml\",\n      \"stock_condition\": \"GOOD\",\n      \"qty\": 40\n    }\n  ],\n  \"expected_version\": 1,\n  \"idempotency_key\": \"{{$guid}}\"\n}"
+                  "raw": "{\n  \"entity_type\": \"RM\",\n  \"source_warehouse_slug\": \"gudang-rm\",\n  \"destination_warehouse_slug\": \"gudang-rm-2\",\n  \"notes\": \"Pindah stok botol\",\n  \"items\": [\n    {\n      \"item_id\": \"{{item_id}}\",\n      \"stock_condition\": \"GOOD\",\n      \"qty\": 40\n    }\n  ],\n  \"expected_version\": 1,\n  \"idempotency_key\": \"{{$guid}}\"\n}"
                 }
               },
               "response": []
@@ -8367,6 +8366,44 @@
                   "mode": "raw",
                   "raw": "{\n  \"expected_version\": 1,\n  \"idempotency_key\": \"{{$guid}}\",\n  \"reason\": \"Alasan keputusan\"\n}"
                 }
+              },
+              "response": []
+            },
+            {
+              "name": "Reduce Reservation (Kurangi Reservasi)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/transfer/{{transfer_slug}}/reservation-reductions",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "transfer",
+                    "{{transfer_slug}}",
+                    "reservation-reductions"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"lines\": [\n    { \"line_id\": \"{{transfer_line_id}}\", \"reserved_qty\": 6 }\n  ],\n  \"reason\": \"Stok sebagian dipakai produksi\",\n  \"expected_version\": 1,\n  \"idempotency_key\": \"{{$guid}}\"\n}"
+                },
+                "description": "S7c1 (BR54, AC108): lowers the GOOD reservation of ITEM lines before Send. Needs warehouse:transfer:write and the source Warehouse scope. prepared_qty <= reserved_qty < current reserved_qty. Errors: 403 STOCK_TRANSFER_SCOPE_FORBIDDEN, 409 STOCK_TRANSFER_DOMAIN_INVALID (LEGACY), 409 STOCK_TRANSFER_STATE_INVALID, 409 STALE_VERSION, 409 IDEMPOTENCY_CONFLICT, 422 STOCK_TRANSFER_RESERVATION_BELOW_PREPARED, 422 VALIDATION_ERROR."
               },
               "response": []
             },

@@ -1,3 +1,4 @@
+import { stockInsufficientAvailable, stockInsufficientMessage } from "../stock-insufficient";
 import { useEffect, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, type Path } from "react-hook-form";
@@ -14,6 +15,7 @@ import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/com
 import { usePermissions } from "@/features/auth/use.permissions";
 import { usePanelGuard } from "@/hooks/use-panel-guard";
 import { useSingleFlight } from "@/hooks/use-single-flight";
+import { formatQuantity } from "@/lib/utils";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
 import { notificationAtom } from "@/shared/store";
@@ -79,6 +81,9 @@ export function StockAdjustPanel({ type, row, slot, onClose, onRefreshResult }: 
             : { item_id: row.item_id, location_slug: "", mode: "IN", qty: "", reason: "" },
     });
 
+    const selectedLocation = form.watch("location_slug");
+    const mode = form.watch("mode");
+    const available = row.balances.find((balance) => balance.location_slug === selectedLocation)?.good_available_qty;
     const uncertain = outcome.status === "uncertain" || outcome.resending;
     const saving = outcome.isSaving;
     // Another row's attempt holds the slot: this panel is read-only until that attempt is confirmed (FS12).
@@ -104,7 +109,7 @@ export function StockAdjustPanel({ type, row, slot, onClose, onRefreshResult }: 
     // fields; other issues and messages go to the message line.
     const showRejection = (error: unknown) => {
         if (error instanceof ApiClientError && apiErrorCode(error) === "STOCK_INSUFFICIENT") {
-            form.setError("qty", { type: "server", message: error.message });
+            form.setError("qty", { type: "server", message: stockInsufficientMessage(stockInsufficientAvailable(error, available)) });
             return;
         }
         const handled = handleApiFormError(error, form.setError, { mapPath: mapAdjustPath, onUnmappedIssue: setPageMessage });
@@ -246,6 +251,7 @@ export function StockAdjustPanel({ type, row, slot, onClose, onRefreshResult }: 
                                 disabled={fieldsDisabled}
                                 error={form.formState.errors.mode}
                             />
+                            <div className="grid gap-1.5">
                             <InputForm
                                 name="qty"
                                 label="Qty"
@@ -254,6 +260,8 @@ export function StockAdjustPanel({ type, row, slot, onClose, onRefreshResult }: 
                                 autoFocus
                                 disabled={fieldsDisabled}
                             />
+                            {mode === "OUT" && available != null && <p className="text-sm text-muted-foreground tabular-nums">Tersedia: {formatQuantity(available)}</p>}
+                            </div>
                             <InputForm
                                 name="reason"
                                 label="Alasan"

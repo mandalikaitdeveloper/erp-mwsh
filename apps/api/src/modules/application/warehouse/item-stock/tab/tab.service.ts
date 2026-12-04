@@ -4,7 +4,7 @@ import { NotFoundError } from "../../../../../lib/errors.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import { NOT_SYSTEM_WAREHOUSE, scopedSlugWhere, type WarehouseScope } from "../../warehouse.shared.js";
 import { likePattern } from "../../stock/stock.utils.js";
-import { ITEM_STOCK_READ_TX, beginItemStockRead } from "../stock/stock-read.shared.js";
+import { ITEM_STOCK_GROUP_JOINS, ITEM_STOCK_READ_TX, beginItemStockRead, goodReservationOf, itemStockGroupOrder } from "../stock/stock-read.shared.js";
 import type { QueryItemStockTabDTO, ResponseItemStockTabDTO } from "./tab.schema.js";
 
 // Detail Gudang tab "Stok" for item stock (docs/modules/warehouse/item-stock-live/api.md → Endpoints, README BR5;
@@ -12,19 +12,26 @@ import type { QueryItemStockTabDTO, ResponseItemStockTabDTO } from "./tab.schema
 // and the items and Warehouse tables only (BR21). Quantities leave the database as text (S12) and become numbers
 // here, the same as the item stock lists.
 // The tab never filters by Warehouse type: both item types show in every Warehouse (BR27, BR33).
-
-// D05: each sort key maps to a fixed SQL fragment. No other value reaches SQL.
-const SORT: Record<QueryItemStockTabDTO["sortBy"], Prisma.Sql> = {
-    sku: Prisma.sql`i.sku`,
-    name: Prisma.sql`i.name`,
-    good_qty: Prisma.sql`COALESCE(t.good_qty, 0)`,
-    hold_qty: Prisma.sql`COALESCE(t.hold_qty, 0)`,
-    reject_qty: Prisma.sql`COALESCE(t.reject_qty, 0)`,
-    total_qty: Prisma.sql`COALESCE(t.total_qty, 0)`,
-    updated_at: Prisma.sql`COALESCE(t.updated_at, i.updated_at)`,
-};
+// S7c1 (BR51, BR55): a row also shows Dipesan, Tersedia, and Kurang of GOOD stock in this one Warehouse. The Warehouse
+// gives its own values, so there is no sum over Warehouses here. A Warehouse that is not STANDARD shows 0 in all three.
 
 const direction = (order: "asc" | "desc") => (order === "desc" ? Prisma.sql`DESC` : Prisma.sql`ASC`);
+
+const columnOrder = (column: Prisma.Sql) => (order: "asc" | "desc"): Prisma.Sql =>
+    Prisma.sql`${column} ${direction(order)}, i.sku ASC, i.id ASC`;
+
+// D05: each sort key maps to a fixed ORDER BY fragment. No other value reaches SQL. `group` is the row order of the
+// Forecast FG list (S7c1 decision k): the page statement joins the category and the size for it.
+const SORT: Record<QueryItemStockTabDTO["sortBy"], (order: "asc" | "desc") => Prisma.Sql> = {
+    group: itemStockGroupOrder,
+    sku: columnOrder(Prisma.sql`i.sku`),
+    name: columnOrder(Prisma.sql`i.name`),
+    good_qty: columnOrder(Prisma.sql`COALESCE(t.good_qty, 0)`),
+    hold_qty: columnOrder(Prisma.sql`COALESCE(t.hold_qty, 0)`),
+    reject_qty: columnOrder(Prisma.sql`COALESCE(t.reject_qty, 0)`),
+    total_qty: columnOrder(Prisma.sql`COALESCE(t.total_qty, 0)`),
+    updated_at: columnOrder(Prisma.sql`COALESCE(t.updated_at, i.updated_at)`),
+};
 
 // One row per item: its live condition sums of one Warehouse.
 const liveRowsCte = (warehouseId: string): Prisma.Sql => Prisma.sql`
@@ -33,6 +40,7 @@ const liveRowsCte = (warehouseId: string): Prisma.Sql => Prisma.sql`
                COALESCE(SUM(b.qty) FILTER (WHERE b.stock_condition = 'GOOD'), 0) AS good_qty,
                COALESCE(SUM(b.qty) FILTER (WHERE b.stock_condition = 'HOLD'), 0) AS hold_qty,
                COALESCE(SUM(b.qty) FILTER (WHERE b.stock_condition = 'REJECT'), 0) AS reject_qty,
+               COALESCE(SUM(b.reserved_qty) FILTER (WHERE b.stock_condition = 'GOOD'), 0) AS reserved_qty,
                COALESCE(SUM(b.qty), 0) AS total_qty,
                MAX(b.updated_at) AS updated_at
         FROM item_stock_balances b
@@ -43,9 +51,10 @@ const liveRowsCte = (warehouseId: string): Prisma.Sql => Prisma.sql`
 type TabFilter = { itemType: ItemType | undefined; search: string | undefined; includeZero: boolean };
 
 // Live items only (BR40). Without include_zero, an item shows when its live total in this Warehouse is not 0.
-const tabFrom = (filter: TabFilter): Prisma.Sql => Prisma.sql`
+const tabFrom = (filter: TabFilter, extraJoin: Prisma.Sql = Prisma.empty): Prisma.Sql => Prisma.sql`
     FROM items i
     LEFT JOIN live_rows t ON t.item_id = i.id
+    ${extraJoin}
     WHERE i.deleted_at IS NULL
     ${filter.itemType ? Prisma.sql`AND i.type = ${filter.itemType}::"ItemType"` : Prisma.empty}
     ${filter.search
@@ -61,6 +70,7 @@ type TabPageRow = {
     good_txt: string;
     hold_txt: string;
     reject_txt: string;
+    reserved_txt: string;
     total_txt: string;
     updated_at: Date;
 };
@@ -89,7 +99,7 @@ export async function readTab(
         // BR24, BR40: a Warehouse outside the scope, in Trash, or the system Warehouse answers like a missing one.
         const found = await tx.warehouse.findFirst({
             where: { AND: [scopedSlugWhere(slug, scope), { deleted_at: null }, NOT_SYSTEM_WAREHOUSE] },
-            select: { id: true, slug: true, name: true },
+            select: { id: true, slug: true, name: true, stock_role: true },
         });
         if (!found) throw new NotFoundError("Gudang tidak ditemukan");
 
@@ -99,10 +109,11 @@ export async function readTab(
                    COALESCE(t.good_qty, 0)::text AS good_txt,
                    COALESCE(t.hold_qty, 0)::text AS hold_txt,
                    COALESCE(t.reject_qty, 0)::text AS reject_txt,
+                   COALESCE(t.reserved_qty, 0)::text AS reserved_txt,
                    COALESCE(t.total_qty, 0)::text AS total_txt,
                    COALESCE(t.updated_at, i.updated_at) AS updated_at
-            ${tabFrom(filter)}
-            ORDER BY ${SORT[query.sortBy]} ${direction(query.sortOrder)}, i.sku ASC, i.id ASC
+            ${tabFrom(filter, ITEM_STOCK_GROUP_JOINS)}
+            ORDER BY ${SORT[query.sortBy](query.sortOrder)}
             LIMIT ${query.take} OFFSET ${skip}`;
         // Totals of the filtered set, not of the page.
         const totalRows = await tx.$queryRaw<TabTotalsRow[]>`
@@ -118,17 +129,23 @@ export async function readTab(
     const summary = totals[0];
     return {
         warehouse: { slug: warehouse.slug, name: warehouse.name },
-        items: rows.map((row) => ({
-            item_id: row.item_id,
-            sku: row.sku,
-            name: row.name,
-            item_type: row.item_type,
-            good_qty: toNumber(row.good_txt),
-            hold_qty: toNumber(row.hold_txt),
-            reject_qty: toNumber(row.reject_txt),
-            total_qty: toNumber(row.total_txt),
-            updated_at: row.updated_at,
-        })),
+        items: rows.map((row) => {
+            const reservation = goodReservationOf(row.good_txt, row.reserved_txt, warehouse.stock_role === "STANDARD");
+            return {
+                item_id: row.item_id,
+                sku: row.sku,
+                name: row.name,
+                item_type: row.item_type,
+                good_qty: toNumber(row.good_txt),
+                hold_qty: toNumber(row.hold_txt),
+                reject_qty: toNumber(row.reject_txt),
+                total_qty: toNumber(row.total_txt),
+                good_reserved_qty: reservation.reserved.toNumber(),
+                good_available_qty: reservation.available.toNumber(),
+                good_shortage_qty: reservation.shortage.toNumber(),
+                updated_at: row.updated_at,
+            };
+        }),
         totals: {
             total_good: toNumber(summary?.total_good ?? "0"),
             total_hold: toNumber(summary?.total_hold ?? "0"),

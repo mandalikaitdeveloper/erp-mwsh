@@ -28,6 +28,7 @@ import {
     qcRequestHash,
     qcScope,
     readablePurchaseCategories,
+    readsEveryPurchaseCategory,
     resolveBusinessDate,
     staleVersion,
     stateInvalid,
@@ -107,9 +108,21 @@ const handoverInclude = {
 } satisfies Prisma.QCHandoverInclude;
 type HandoverRow = Prisma.QCHandoverGetPayload<{ include: typeof handoverInclude }>;
 
+// The list row reads only the columns it shows plus the item quantities of its summary: no lot chain, approvals, audit events, or attachments.
+const handoverListSelect = {
+    slug: true, handover_number: true, status: true, version: true, revision: true, destination_kind: true, occurred_on: true, notes: true,
+    created_by: true, created_at: true, updated_at: true, cancel_reason: true, cancelled_by: true, cancelled_at: true,
+    surrendered_by_id: true, surrendered_by_name: true, received_by_id: true, received_by: true, received_by_name: true, received_at: true,
+    receive_posting_group_id: true, reversed_by_id: true, reversed_by: true, reversed_at: true, reverse_reason: true, reverse_posting_group_id: true,
+    source_warehouse: { select: { slug: true, name: true } },
+    destination_warehouse: { select: { slug: true, name: true } },
+    items: { select: { qty: true } },
+} satisfies Prisma.QCHandoverSelect;
+type HandoverListRow = Prisma.QCHandoverGetPayload<{ select: typeof handoverListSelect }>;
+
 const pendingStage = (status: QCHandoverStatus) => (status === "PENDING_QC_APPROVAL" ? "QC" : status === "PENDING_RM_APPROVAL" ? "RM" : null);
 
-function mapHandover(row: HandoverRow, detail: boolean): ResponseQCHandoverDTO {
+function mapHandoverListRow(row: HandoverListRow): ResponseQCHandoverDTO {
     return {
         slug: row.slug,
         handover_number: row.handover_number,
@@ -138,29 +151,33 @@ function mapHandover(row: HandoverRow, detail: boolean): ResponseQCHandoverDTO {
         reverse_posting_group_id: row.reverse_posting_group_id,
         pending_stage: pendingStage(row.status),
         summary: { item_count: row.items.length, total_qty: toQty(sumDecimal(row.items, (item) => item.qty)) },
-        ...(detail && {
-            // README BR5: after receive, the FG the item posted; before receive, the FG the lot becomes.
-            items: row.items.map((item) => {
-                const lot = toLotReference(item.lot);
-                return { slug: item.slug, lot, qty: toQty(item.qty), fg: item.fg ?? lot.fg ?? null };
-            }),
-            approvals: row.approvals.map((approval) => ({
-                slug: approval.slug,
-                revision: approval.revision,
-                stage: approval.stage,
-                decision: approval.decision,
-                reason: approval.reason,
-                actor: { id: approval.actor_id, email: approval.actor_email, name: approval.actor_name },
-                created_at: approval.created_at,
-                // Approvals of an older revision stay visible as history but no longer count.
-                effective: approval.revision === row.revision,
-            })),
-            timeline: row.audit_events.map((event) => ({
-                slug: event.slug, event_type: event.event_type, lot_slug: event.lot?.slug ?? null,
-                actor_email: event.actor_email, created_at: event.created_at,
-            })),
-            attachments: row.attachments.map((attachment) => toQcAttachment(attachment)),
+    };
+}
+
+function mapHandover(row: HandoverRow): ResponseQCHandoverDTO {
+    return {
+        ...mapHandoverListRow(row),
+        // README BR5: after receive, the FG the item posted; before receive, the FG the lot becomes.
+        items: row.items.map((item) => {
+            const lot = toLotReference(item.lot);
+            return { slug: item.slug, lot, qty: toQty(item.qty), fg: item.fg ?? lot.fg ?? null };
         }),
+        approvals: row.approvals.map((approval) => ({
+            slug: approval.slug,
+            revision: approval.revision,
+            stage: approval.stage,
+            decision: approval.decision,
+            reason: approval.reason,
+            actor: { id: approval.actor_id, email: approval.actor_email, name: approval.actor_name },
+            created_at: approval.created_at,
+            // Approvals of an older revision stay visible as history but no longer count.
+            effective: approval.revision === row.revision,
+        })),
+        timeline: row.audit_events.map((event) => ({
+            slug: event.slug, event_type: event.event_type, lot_slug: event.lot?.slug ?? null,
+            actor_email: event.actor_email, created_at: event.created_at,
+        })),
+        attachments: row.attachments.map((attachment) => toQcAttachment(attachment)),
     };
 }
 
@@ -170,7 +187,7 @@ async function loadHandoverRow(client: QCClient, where: Prisma.QCHandoverWhereUn
     return row;
 }
 
-const loadHandover = async (client: QCClient, id: string): Promise<ResponseQCHandoverDTO> => mapHandover(await loadHandoverRow(client, { id }), true);
+const loadHandover = async (client: QCClient, id: string): Promise<ResponseQCHandoverDTO> => mapHandover(await loadHandoverRow(client, { id }));
 
 // ─── Transaction helpers ─────────────────────────────────────────────────────
 /** The first result of the mutation, or null when a concurrent identical request committed first. */
@@ -355,7 +372,11 @@ export const list = async (query: QueryQCHandoverDTO, actor: QCActor): Promise<P
     const { skip, take } = GetPagination(query.page, query.take);
     const categories = readablePurchaseCategories(actor);
     if (categories.length === 0) return { items: [], total: 0, page: query.page, take, query };
-    const and: Prisma.QCHandoverWhereInput[] = [{ items: { every: { lot: { incoming: { po: { supplier: supplierCategoryWhere(categories) } } } } } }];
+    const and: Prisma.QCHandoverWhereInput[] = [];
+    // ADR 0026 §3 (Q1): with every category readable the filter is a tautology, so skip it.
+    if (!readsEveryPurchaseCategory(categories)) {
+        and.push({ items: { every: { lot: { incoming: { po: { supplier: supplierCategoryWhere(categories) } } } } } });
+    }
     if (query.status) and.push({ status: query.status });
     if (query.pending_stage) and.push({ status: query.pending_stage === "QC" ? "PENDING_QC_APPROVAL" : "PENDING_RM_APPROVAL" });
     if (query.source_warehouse_slug) and.push({ source_warehouse: { slug: query.source_warehouse_slug } });
@@ -369,16 +390,16 @@ export const list = async (query: QueryQCHandoverDTO, actor: QCActor): Promise<P
     if (query.search) and.push({ handover_number: { startsWith: query.search.toUpperCase() } });
     const where: Prisma.QCHandoverWhereInput = { AND: and };
     const [rows, total] = await Promise.all([
-        prisma.qCHandover.findMany({ where, include: handoverInclude, skip, take, orderBy: [{ [query.sortBy]: query.sortOrder }, { id: "asc" }] }),
+        prisma.qCHandover.findMany({ where, select: handoverListSelect, skip, take, orderBy: [{ [query.sortBy]: query.sortOrder }, { id: "asc" }] }),
         prisma.qCHandover.count({ where }),
     ]);
-    return { items: rows.map((row) => mapHandover(row, false)), total, page: query.page, take, query };
+    return { items: rows.map(mapHandoverListRow), total, page: query.page, take, query };
 };
 
 export const detail = async (slug: string, actor: QCActor): Promise<ResponseQCHandoverDTO> => {
     const row = await loadHandoverRow(prisma, { slug });
     assertLotCategories(actor, row.items.map((item) => item.lot));
-    return mapHandover(row, true);
+    return mapHandover(row);
 };
 
 // ─── Draft, revise, submit, cancel (Q09) ─────────────────────────────────────
@@ -880,7 +901,7 @@ export const printData = async (slug: string, actor: QCActor): Promise<ResponseQ
         sj_date: dateOnly(item.lot.incoming.sj_date),
     }]));
     return {
-        handover: mapHandover(row, true),
+        handover: mapHandover(row),
         suppliers: [...suppliers.values()],
         references: [...references.values()],
         signatures: QC_HANDOVER_SIGNATURE_POSITIONS.map((position) => ({ position, ...byPosition[position] })),

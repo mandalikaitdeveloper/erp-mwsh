@@ -776,6 +776,17 @@ describe("forecast settings options, bootstrap, percentages, and history routes"
         expect(history.items[0]).toMatchObject({ entity_type: "PERCENTAGE", actor_email: ACTOR, reason: "route growth" });
     });
 
+    test("history take: 500 is accepted, 501 is 422 VALIDATION_ERROR, and no take answers 25 (ADR 0026)", async () => {
+        const take = (search: string) => app.request(`${BASE}/history${search}`, { headers: auth(readToken) });
+        const max = await take("?take=500");
+        expect(max.status).toBe(200);
+        expect(((await max.json()) as { data: { take: number } }).data.take).toBe(500);
+        const over = await take("?take=501");
+        expect(over.status).toBe(422);
+        expect(((await over.json()) as { code: string }).code).toBe("VALIDATION_ERROR");
+        expect(((await (await take("")).json()) as { data: { take: number } }).data.take).toBe(25);
+    });
+
     test("validates every query and mutation composition at the route boundary", async () => {
         expect((await app.request(`${BASE}/fg-options?take=101`, { headers: auth(readToken) })).status).toBe(422);
         expect((await app.request(`${BASE}/groups/bootstrap-preview`, { method: "POST", headers: json(readToken), body: JSON.stringify({ search: "x".repeat(101) }) })).status).toBe(422);

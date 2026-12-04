@@ -69,10 +69,15 @@ describe("settingsService.listGroups", () => {
         await expect(settingsService.listGroups()).rejects.toThrow();
     });
 
+    it("accepts a response page with take 500", async () => {
+        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 500, query: { page: 1, take: 500 } } as never);
+        expect((await settingsService.listHistory({ page: 1, take: 500 })).take).toBe(500);
+    });
+
     it.each([
         ["total", -1],
         ["page", 0],
-        ["take", 101],
+        ["take", 501],
         ["query", { page: 0, take: 25 }],
     ])("rejects malformed paginated %s", async (field, value) => {
         apiFetchMock.mockResolvedValueOnce({

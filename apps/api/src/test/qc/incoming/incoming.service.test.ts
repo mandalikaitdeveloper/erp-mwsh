@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
-import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
+import { loadSupplierCoverage, loadSupplierCoverageForItems } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
+import { QueryQCIncomingSchema } from "../../../modules/application/qc/incoming/incoming.schema.js";
+import { seedCountedLot } from "../qc-flow.fixture.js";
 import { seedOrderedPo } from "../../purchase/receipt/receipt.fixtures.js";
 import {
     cleanupQcIncoming,
     createInput,
+    jakartaDate,
     LOCAL_PURCHASE_KEYS,
     QC_INCOMING_KEYS,
     seedQcContext,
@@ -222,5 +225,64 @@ describe("QC Incoming PO quantity", () => {
         expect({ open: coverage?.open_qty.toNumber(), active: coverage?.active_incoming_qty.toNumber() }).toEqual({ open: 100, active: 60 });
         const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: ctx.po.po_id } });
         expect(po).toMatchObject({ status: "ORDERED", version: 1 });
+    });
+});
+
+describe("QC Incoming list rows (ADR 0026 §3: the list read stays equal to the detail read)", () => {
+    test("summary and coverage of a seeded page match the exact quantities and the detail, across statuses", async () => {
+        // A: AWAITING_RECEIPT on a two-item PO (allocation only, no lot).
+        const ctxA = await seedQcContext({ ordered: [100, 50] });
+        const awaiting = (await incomingService.create(createInput(ctxA, {
+            items: [{ po_item_slug: ctxA.po.po_item_slugs[0]!, sj_qty: 60 }, { po_item_slug: ctxA.po.po_item_slugs[1]!, sj_qty: 30 }],
+        }), SYSTEM_ACTOR)).incoming;
+        // B: received, counted, and decided (GOOD 25, REJECT 5, HOLD 10 stays in QUALITY_CHECK).
+        const counted = (await seedCountedLot({ qty: 40, good: 25, reject: 5 })).incoming;
+        // C: received, then the RECEIVE correction cancels the document and drops its lot from the summary.
+        const ctxC = await seedQcContext({ ordered: [100] });
+        const created = (await incomingService.create(createInput(ctxC, { items: [{ po_item_slug: ctxC.po.po_item_slugs[0]!, sj_qty: 20 }] }), SYSTEM_ACTOR)).incoming;
+        const received = (await incomingService.receive(created.slug, {
+            expected_version: 1, expected_po_version: ctxC.po.version, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
+            items: [{ po_item_slug: ctxC.po.po_item_slugs[0]!, received_qty: 20 }],
+        }, SYSTEM_ACTOR)).incoming;
+        const cancelled = (await incomingService.correct(received.slug, {
+            expected_version: received.version, expected_po_version: received.po.version, idempotency_key: crypto.randomUUID(),
+            correction_kind: "RECEIVE", source_event_slug: received.items![0]!.lots[0]!.slug, reason: "Salah PO",
+        }, SYSTEM_ACTOR)).incoming;
+        expect([awaiting.status, counted.status, cancelled.status]).toEqual(["AWAITING_RECEIPT", "QUALITY_CHECK", "CANCELLED"]);
+
+        const list = await incomingService.list(QueryQCIncomingSchema.parse({ take: 500 }), SYSTEM_ACTOR);
+        expect(list.total).toBe(3);
+        expect(list.take).toBe(500);
+        const row = (slug: string) => list.items.find((item) => item.slug === slug)!;
+        expect(row(awaiting.slug).summary).toMatchObject({ sj_qty: 90, received_qty: 0, lot_count: 0, counted_lot_count: 0, supplier_open_qty: 150 });
+        expect(row(counted.slug).summary).toMatchObject({
+            sj_qty: 40, received_qty: 40, accepted_qty: 40, good_qty: 25, hold_qty: 10, reject_qty: 5, lot_count: 1, counted_lot_count: 1, supplier_open_qty: 0,
+        });
+        expect(row(cancelled.slug).summary).toMatchObject({ sj_qty: 20, received_qty: 0, hold_qty: 0, lot_count: 0, supplier_open_qty: 100 });
+        for (const item of list.items) {
+            // The list row is the detail without the detail-only fields.
+            const { items, timeline, attachments, ...rest } = await incomingService.detail(item.slug, SYSTEM_ACTOR);
+            expect(items).toBeDefined();
+            expect(item).toEqual(rest);
+            expect(item).not.toHaveProperty("items");
+        }
+    });
+});
+
+describe("loadSupplierCoverageForItems binds the item ids as one array (L132)", () => {
+    test("returns one row per PO item across POs, ignores unknown ids, and answers [] for no ids", async () => {
+        const ctxA = await seedQcContext({ ordered: [100, 50] });
+        const ctxB = await seedQcContext({ ordered: [40] });
+        const ids = [...ctxA.po.po_item_ids, ...ctxB.po.po_item_ids];
+
+        const rows = await loadSupplierCoverageForItems(prisma, [...ids, "00000000-0000-4000-8000-000000000000"]);
+
+        expect(new Set(rows.map((row) => row.po_item_id))).toEqual(new Set(ids));
+        expect(rows.map((row) => row.open_qty.toNumber()).sort((a, b) => a - b)).toEqual([40, 50, 100]);
+        expect(rows.every((row) => row.active_incoming_qty.toNumber() === 0)).toBe(true);
+        expect(await loadSupplierCoverageForItems(prisma, [])).toEqual([]);
+        // A page-sized id list is one bind parameter, not one per id.
+        const many = Array.from({ length: 1500 }, (_, index) => `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`);
+        expect((await loadSupplierCoverageForItems(prisma, [...many, ...ids])).length).toBe(3);
     });
 });

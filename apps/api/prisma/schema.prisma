@@ -162,6 +162,12 @@ enum StockTransferStatus {
   CANCELLED
 }
 
+// Marks a stock transfer document (item-stock data.md → S7c1). LEGACY = made before S7c1 on fg_stocks or rm_stocks; ITEM = item stock.
+enum StockDomain {
+  LEGACY
+  ITEM
+}
+
 enum StockTransferReceiptStatus {
   PENDING_APPROVAL
   ACCEPTED
@@ -698,6 +704,7 @@ model ForecastConfigHistory {
   @@index([entity_type, created_at])
   @@index([group_id, created_at])
   @@index([actor_email, created_at])
+  @@index([actor_email(ops: raw("gin_trgm_ops"))], type: Gin, map: "forecast_config_histories_actor_email_trgm_idx")
   @@map("forecast_config_histories")
 }
 
@@ -1570,11 +1577,13 @@ model StockDocumentAttachment {
 
 // Warehouse transfer document (docs/modules/warehouse/transfer/data.md). Never deleted; a draft is cancelled.
 // Quantity, status, and actor CHECKs live in the stock_transfers migration (D13).
+// stock_domain: every row before S7c1 is LEGACY; a new create is ITEM (transfer data.md → S7c1). @@unique([id, stock_domain]) is the target of the line key.
 model StockTransfer {
   id                       String              @id @default(uuid()) @db.Uuid
   slug                     String              @unique @db.VarChar(255)
   document_number          String              @unique @db.VarChar(30)
   entity_type              MovementEntityType
+  stock_domain             StockDomain         @default(LEGACY)
   status                   StockTransferStatus @default(DRAFT)
   version                  Int                 @default(1)
   source_warehouse_id      String              @db.VarChar(255)
@@ -1601,7 +1610,9 @@ model StockTransfer {
   receipts              StockTransferReceipt[]
   resolutions           StockTransferResolution[]
   events                StockTransferEvent[]
+  item_stock_movements  ItemStockMovement[]
 
+  @@unique([id, stock_domain])
   @@index([source_warehouse_id, created_at])
   @@index([destination_warehouse_id, created_at])
   @@index([status, created_at])
@@ -1609,14 +1620,19 @@ model StockTransfer {
   @@map("stock_transfers")
 }
 
-// One line: exactly one of rm_id and fg_id (CHECK). The counters are stored sums (data.md → Normalization).
+// One line. LEGACY: exactly one of rm_id and fg_id. ITEM: item_id and item_type (CHECK stock_transfer_items_identity_check, hand-written SQL, D13).
+// The counters are stored sums (data.md → Normalization). reserved_qty is the GOOD reservation at the source (S7c1).
 model StockTransferItem {
   id              String         @id @default(uuid()) @db.Uuid
   transfer_id     String         @db.Uuid
+  stock_domain    StockDomain    @default(LEGACY)
   rm_id           String?
   fg_id           String?
+  item_id         String?
+  item_type       ItemType?
   stock_condition StockCondition
   requested_qty   Decimal        @db.Decimal(18, 2)
+  reserved_qty    Decimal        @default(0) @db.Decimal(18, 2)
   prepared_qty    Decimal        @default(0) @db.Decimal(18, 2)
   sent_qty        Decimal        @default(0) @db.Decimal(18, 2)
   received_qty    Decimal        @default(0) @db.Decimal(18, 2)
@@ -1626,19 +1642,25 @@ model StockTransferItem {
   created_at      DateTime       @default(now())
   updated_at      DateTime       @updatedAt
 
-  transfer      StockTransfer              @relation(fields: [transfer_id], references: [id], onDelete: Restrict)
+  // Composite key (transfer_id, stock_domain): a line has the domain of its header (S7c1).
+  transfer      StockTransfer              @relation(fields: [transfer_id, stock_domain], references: [id, stock_domain], onDelete: Restrict, onUpdate: Restrict)
   raw_material  RawMaterial?               @relation(fields: [rm_id], references: [id], onDelete: Restrict)
   finish_good   FinishGood?                @relation(fields: [fg_id], references: [id], onDelete: Restrict)
+  // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (S7c1).
+  item          Item?                      @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
   receipt_items StockTransferReceiptItem[]
   resolutions   StockTransferResolution[]
 
   @@unique([transfer_id, rm_id, stock_condition])
   @@unique([transfer_id, fg_id, stock_condition])
+  // NULL item_id values stay distinct, so legacy lines do not collide (S7c1).
+  @@unique([transfer_id, item_id, stock_condition])
   // Target of the composite key of a return or loss (transfer data.md, AB17).
   @@unique([id, transfer_id])
   @@index([transfer_id])
   @@index([rm_id])
   @@index([fg_id])
+  @@index([item_id])
   @@map("stock_transfer_items")
 }
 
@@ -1719,6 +1741,8 @@ model StockTransferEvent {
   status_before     StockTransferStatus?
   status_after      StockTransferStatus?
   reason            String?              @db.VarChar(500)
+  // A reservation reduction writes [{ line_id, item_id, reserved_before, reserved_after }]. Other events leave it null (S7c1).
+  details           Json?
   // Actor snapshot: history must not change with an account rename.
   actor_id          String               @db.VarChar(36)
   actor_email       String               @db.VarChar(100)
@@ -3179,6 +3203,7 @@ model QCIncoming {
   @@index([sj_date])
   @@index([incoming_number(ops: raw("gin_trgm_ops"))], type: Gin, map: "qc_incomings_incoming_number_trgm_idx")
   @@index([sj_number(ops: raw("gin_trgm_ops"))], type: Gin, map: "qc_incomings_sj_number_trgm_idx")
+  @@index([created_at])
   @@map("qc_incomings")
 }
 
@@ -3780,6 +3805,8 @@ model StockOpname {
 
   @@index([warehouse_id, status])
   @@index([status, updated_at])
+  @@index([updated_at])
+  @@index([document_number(ops: raw("gin_trgm_ops"))], type: Gin, map: "stock_opnames_document_number_trgm_idx")
   @@index([stock_period])
   @@index([pj_account_id])
   @@index([created_by_id])
@@ -3888,6 +3915,7 @@ model Item {
   stock_balances       ItemStockBalance[]
   stock_movements      ItemStockMovement[]
   stock_condition_documents ItemStockConditionDocument[]
+  stock_transfer_items      StockTransferItem[]
 
   @@unique([id, type])
   @@index([type, deleted_at, status, updated_at])
@@ -4015,6 +4043,8 @@ model ItemSupplier {
 // Item stock balance (docs/modules/warehouse/item-stock/data.md, item-stock-live/data.md). One live balance per item, Warehouse, and condition (BR1, ADR 0023).
 // item_type is a copy of items.type, pinned by the composite foreign key (D13). It has no link to fg_stocks or rm_stocks (BR21).
 // CHECKs item_stock_balances_qty_check and item_stock_balances_fg_whole_qty_check are hand-written SQL in the migration (D13).
+// reserved_qty (S7c1) is the GOOD quantity held by drafts of item transfers. CHECKs item_stock_balances_reserved_{qty,good,fg_whole}_check are hand-written SQL (D13).
+// No CHECK reserved_qty <= qty: ADR 0025 D1 lets S7c2 leave a shortage.
 model ItemStockBalance {
   id              Int            @id @default(autoincrement())
   item_id         String
@@ -4022,6 +4052,7 @@ model ItemStockBalance {
   warehouse_id    String
   stock_condition StockCondition
   qty             Decimal        @default(0) @db.Decimal(18, 2)
+  reserved_qty    Decimal        @default(0) @db.Decimal(18, 2)
   created_at      DateTime       @default(now())
   updated_at      DateTime       @updatedAt
 
@@ -4037,6 +4068,8 @@ model ItemStockBalance {
 // CHECKs item_stock_movements_{qty,fg_whole_qty,arithmetic,after,idempotency}_check are hand-written SQL in the migration (D13).
 // condition_document_id is set by an S7b document posting (reject, reversal); adjust and import leave it null.
 // CHECK item_stock_movements_document_group_check (condition_document_id IS NULL OR = posting_group_id) is hand-written SQL (D13).
+// stock_transfer_id (S7c1) is set by the send, receipt, return, and loss movements of an ITEM transfer.
+// CHECK item_stock_movements_transfer_document_check (not both condition_document_id and stock_transfer_id) is hand-written SQL (D13).
 // The idempotency columns are set together or not at all.
 model ItemStockMovement {
   id                Int            @id @default(autoincrement())
@@ -4053,6 +4086,7 @@ model ItemStockMovement {
   actor             String         @db.VarChar(100)
   posting_group_id  String         @db.Uuid
   condition_document_id String?    @db.Uuid
+  stock_transfer_id String?        @db.Uuid
   idempotency_scope String?        @db.VarChar(64)
   idempotency_key   String?        @db.Uuid
   request_hash      String?        @db.VarChar(64)
@@ -4062,6 +4096,7 @@ model ItemStockMovement {
   item      Item      @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
   warehouse Warehouse @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
   condition_document ItemStockConditionDocument? @relation(fields: [condition_document_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  stock_transfer     StockTransfer?              @relation(fields: [stock_transfer_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([posting_group_id, item_id, warehouse_id, stock_condition])
   @@unique([idempotency_scope, idempotency_key])
@@ -4070,6 +4105,7 @@ model ItemStockMovement {
   @@index([warehouse_id, created_at])
   @@index([created_at])
   @@index([condition_document_id])
+  @@index([stock_transfer_id])
   @@map("item_stock_movements")
 }
 

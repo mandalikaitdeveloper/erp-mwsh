@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { transfers } from "../../fixtures/transfer-api.js";
 import { ResponseStockTransferPrintDataSchema, type ResponseStockTransferDTO } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
-import { actorOf, cleanupTransferFixtures, seedRmStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
+import { actorOf, cleanupTransferFixtures, seedItemStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
 
 const maker = actorOf("cccccccc-0000-0000-0000-000000000001", "p1-maker@test.local");
 const preparer = actorOf("cccccccc-0000-0000-0000-000000000002", "p2-prep@test.local");
@@ -10,7 +10,7 @@ const approver = actorOf("cccccccc-0000-0000-0000-000000000003", "p3-approver@te
 const receiver = actorOf("cccccccc-0000-0000-0000-000000000004", "p4-receiver@test.local");
 
 let fx: TransferFixture;
-beforeEach(async () => { await cleanupTransferFixtures(); await resetTransferPolicy(); await ensureSystemWarehouse(); fx = await seedTransferFixture(); await seedRmStock(fx.rm.id, fx.source.id, 100); });
+beforeEach(async () => { await cleanupTransferFixtures(); await resetTransferPolicy(); await ensureSystemWarehouse(); fx = await seedTransferFixture(); await seedItemStock(fx.itemRm, "RM", fx.source.id, 100); });
 afterEach(async () => { await cleanupTransferFixtures(); await resetTransferPolicy(); });
 
 const key = () => crypto.randomUUID();
@@ -19,7 +19,7 @@ const act = (expected_version?: number) => ({ idempotency_key: key(), ...(expect
 async function draft(): Promise<ResponseStockTransferDTO> {
     return transfers.create({
         entity_type: "RM", source_warehouse_slug: fx.source.slug, destination_warehouse_slug: fx.destination.slug,
-        items: [{ item_slug: fx.rm.slug, stock_condition: "GOOD", qty: 40 }], idempotency_key: key(),
+        items: [{ item_id: fx.itemRm.id, qty: 40 }], idempotency_key: key(),
     }, maker);
 }
 

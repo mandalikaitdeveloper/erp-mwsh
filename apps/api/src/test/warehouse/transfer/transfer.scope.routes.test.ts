@@ -5,11 +5,11 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { ResponseStockTransferListSchema } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
-import { transfers } from "../../fixtures/transfer-api.js";
-import { actorOf, cleanupTransferFixtures, seedRmStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
+import { actorOf, cleanupTransferFixtures, newLegacyTransfer, seedItemStock, seedRmStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 
 // Warehouse scope over HTTP (transfer README BR28-BR31; AC26, AC41, AC47, AB11): T1 goes from A to B, T2 from A to C.
+// T1 and T2 are LEGACY documents written by the fixture (the API creates ITEM documents only, BR49). A create request names item_id.
 const BASE = "/api/app/warehouse/transfer";
 const P = PERMISSIONS.warehouse;
 const TRANSFER_KEYS = [P.transferRead, P.transferWrite, P.transferPrepare, P.transferApproveSend, P.transferSend, P.transferReceive, P.transferApproveReceive, P.transferApproveLoss];
@@ -35,12 +35,12 @@ beforeEach(async () => {
     await seedRmStock(fx.rm.id, fx.source.id, 100);
     const c = await prisma.warehouse.create({ data: { slug: `trf-t-c-${fx.source.slug.slice(-8)}`, name: "TRF-T C", type: ["RAW_MATERIAL"] }, select: { id: true, slug: true } });
     await prisma.warehouseSupply.create({ data: { warehouse_id: c.id, supplier_warehouse_id: fx.source.id } });
-    const draft = (destination: string) => ({
-        entity_type: "RM" as const, source_warehouse_slug: fx.source.slug, destination_warehouse_slug: destination,
-        items: [{ item_slug: fx.rm.slug, stock_condition: "GOOD" as const, qty: 5 }], idempotency_key: key(),
+    await seedItemStock(fx.itemRm, "RM", fx.source.id, 100);
+    const legacy = async (destination: { id: string }) => ({
+        ...(await newLegacyTransfer({ entity_type: "RM", source: fx.source, destination, actor: maker, lines: [{ item_id: fx.rm.id, qty: 5 }] })), version: 1,
     });
-    t1 = await transfers.create(draft(fx.destination.slug), maker);
-    t2 = await transfers.create(draft(c.slug), maker);
+    t1 = await legacy(fx.destination);
+    t2 = await legacy(c);
 });
 afterEach(async () => { await cleanupTransferFixtures(); await resetTransferPolicy(); });
 
@@ -92,11 +92,11 @@ describe("writes outside the scope", () => {
 
         const create = await call("POST", "/", token, {
             entity_type: "RM", source_warehouse_slug: fx.source.slug, destination_warehouse_slug: fx.destination.slug,
-            items: [{ item_slug: fx.rm.slug, stock_condition: "GOOD", qty: 1 }], idempotency_key: key(),
+            items: [{ item_id: fx.itemRm.id, qty: 1 }], idempotency_key: key(),
         });
         expect(create.status).toBe(400);
         expect(((await create.json()) as { code: string }).code).toBe("STOCK_TRANSFER_INVALID");
-        const options = await call("GET", `/item-options?source_warehouse=${fx.source.slug}&entity_type=RM`, token);
+        const options = await call("GET", `/item-options?source_warehouse_slug=${fx.source.slug}&entity_type=RM`, token);
         expect(options.status).toBe(400);
     });
 
@@ -113,7 +113,7 @@ describe("writes outside the scope", () => {
     test("AC26: a token with a scope but without warehouse:transfer:write answers 403, no token answers 401", async () => {
         const body = {
             entity_type: "RM", source_warehouse_slug: fx.source.slug, destination_warehouse_slug: fx.destination.slug,
-            items: [{ item_slug: fx.rm.slug, stock_condition: "GOOD", qty: 1 }], idempotency_key: key(),
+            items: [{ item_id: fx.itemRm.id, qty: 1 }], idempotency_key: key(),
         };
         const noWrite = await tokenWith([P.transferRead, P.read]);
 

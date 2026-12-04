@@ -33,6 +33,28 @@ const wrongState = (transition: TrashTransition) =>
         "CONFLICT",
     );
 
+// Item stock data.md → Delete strategy S7c1, SOP decisions row 47. A live item stays out of Trash while an ITEM transfer
+// that is not COMPLETED or CANCELLED names it, or while one of its balances holds `reserved_qty > 0`.
+const activeTransferError = () =>
+    new ConflictError("Item masih dipakai transfer stok yang belum selesai", "ITEM_HAS_ACTIVE_TRANSFER");
+
+// Locks the live row of the type, then reads the guard in its own statement (it sees the commits made before it starts).
+// A missing row is not an error here: the conditional write after it answers 404 or 409.
+async function assertNoActiveTransfer(tx: Prisma.TransactionClient, type: ItemTypeValue, id: string): Promise<void> {
+    const locked = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM items WHERE id = ${id} AND type = ${type}::"ItemType" AND deleted_at IS NULL FOR UPDATE`;
+    if (locked.length === 0) return;
+    const [guard] = await tx.$queryRaw<Array<{ active: boolean }>>`
+        SELECT (
+            EXISTS (
+                SELECT 1 FROM stock_transfer_items i JOIN stock_transfers t ON t.id = i.transfer_id
+                WHERE i.item_id = ${id} AND i.stock_domain = 'ITEM'::"StockDomain" AND t.status NOT IN ('COMPLETED', 'CANCELLED')
+            )
+            OR EXISTS (SELECT 1 FROM item_stock_balances WHERE item_stock_balances.item_id = ${id} AND item_stock_balances.reserved_qty > 0)
+        ) AS active`;
+    if (guard?.active) throw activeTransferError();
+}
+
 // D12: one conditional write on (id, type, expected Trash state). A count of 0 means 404 or 409.
 const changeTrashState = async (
     transition: TrashTransition,
@@ -41,6 +63,9 @@ const changeTrashState = async (
     actorEmail: string,
 ): Promise<ResponseItemDTO> =>
     prisma.$transaction(async (tx) => {
+        // S7c1 (item-stock data.md → Delete strategy S7c1): the item row lock comes first, then the guard reads in a new
+        // statement. A transfer create or a posting holds the same row lock, so the guard sees each committed line (D14).
+        if (transition === "TRASH") await assertNoActiveTransfer(tx, type, id);
         const { count } = await tx.item.updateMany({
             where: { id, type, deleted_at: transition === "TRASH" ? null : { not: null } },
             data: {
@@ -77,6 +102,7 @@ export const trashItemWithRecipe = (
         if (!locked) throw itemNotFound();
         if (locked.deleted_at !== null) throw wrongState("TRASH");
         if (locked.version !== version) throw staleVersion();
+        await assertNoActiveTransfer(tx, "FG", id);
         const removedLines = await deleteRecipeOfItem(tx, id);
         const { count } = await tx.item.updateMany({
             where: { id, type: "FG", deleted_at: null },
@@ -88,7 +114,7 @@ export const trashItemWithRecipe = (
         return { item: { ...mapItem(row), recipe_line_count: 0 }, removedLines };
     });
 
-// The four reasons that keep a Trash item (BR26, BR19): issuance, item stock history, the FG recipe, and a use as component.
+// The four reasons that keep a Trash item (BR26, BR19): issuance, item stock history (balance, movement, or transfer line), the FG recipe, and a use as component.
 type TrashReasons = { has_issuance: boolean; has_stock: boolean; has_recipe: boolean; is_component: boolean };
 
 // D14: locks the Trash row of the type first. The lock waits for a recipe save that holds the row.
@@ -104,7 +130,8 @@ const readTrashReasons = (tx: Prisma.TransactionClient, id: string) => tx.$query
     SELECT
         EXISTS (SELECT 1 FROM item_issuances WHERE item_issuances.item_id = items.id) AS has_issuance,
         (EXISTS (SELECT 1 FROM item_stock_balances WHERE item_stock_balances.item_id = items.id)
-            OR EXISTS (SELECT 1 FROM item_stock_movements WHERE item_stock_movements.item_id = items.id)) AS has_stock,
+            OR EXISTS (SELECT 1 FROM item_stock_movements WHERE item_stock_movements.item_id = items.id)
+            OR EXISTS (SELECT 1 FROM stock_transfer_items WHERE stock_transfer_items.item_id = items.id)) AS has_stock,
         EXISTS (SELECT 1 FROM production_recipes WHERE production_recipes.item_id = items.id) AS has_recipe,
         EXISTS (SELECT 1 FROM production_recipe_lines WHERE production_recipe_lines.component_item_id = items.id) AS is_component
     FROM items
@@ -177,7 +204,8 @@ export async function cleanItemTrashIn(tx: Prisma.TransactionClient, type: ItemT
         SELECT id,
             EXISTS (SELECT 1 FROM item_issuances WHERE item_issuances.item_id = items.id) AS has_issuance,
             (EXISTS (SELECT 1 FROM item_stock_balances WHERE item_stock_balances.item_id = items.id)
-                OR EXISTS (SELECT 1 FROM item_stock_movements WHERE item_stock_movements.item_id = items.id)) AS has_stock,
+                OR EXISTS (SELECT 1 FROM item_stock_movements WHERE item_stock_movements.item_id = items.id)
+                OR EXISTS (SELECT 1 FROM stock_transfer_items WHERE stock_transfer_items.item_id = items.id)) AS has_stock,
             EXISTS (SELECT 1 FROM production_recipes WHERE production_recipes.item_id = items.id) AS has_recipe,
             EXISTS (SELECT 1 FROM production_recipe_lines WHERE production_recipe_lines.component_item_id = items.id) AS is_component
         FROM items

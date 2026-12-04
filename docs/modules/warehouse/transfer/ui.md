@@ -534,3 +534,7 @@ Existing permission matrix and endpoint tables above remain in force. No new acc
 ### Item and actor clarity
 
 Show item name and SKU/Barcode together on each selected line. If the code is absent, show “SKU/Barcode belum tersedia”. In detail, pair the sender with the source warehouse. For each receipt show the destination warehouse, the person who recorded it, and the deciding person when present. Keep each receipt separate.
+
+## S7c1: transfer on items (planned, 2026-12-04)
+
+The S7c1 changes of these screens (item type without default, item picker with GOOD Tersedia, "Dipesan", "Kurangi reservasi", badge "Stok lama") are in [item stock ui.md → S7c1 delta](../item-stock/ui.md#s7c1-delta-transfer-on-items-good-only-planned). Requirements: [item stock README](../item-stock/README.md) BR49–BR56.

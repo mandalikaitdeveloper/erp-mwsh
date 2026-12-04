@@ -142,3 +142,72 @@ that needs a database read answers 400 or 409 from the service.
 | 2026-11-22 | New error codes `STOCK_TRANSFER_ROUTE_INVALID` (400) and `STOCK_TRANSFER_SCOPE_FORBIDDEN` (403) | no | [plan](../../../plans/2026-11-22-warehouse-transfer-scope-supply.md) |
 | 2026-11-22 | `packages/shared/src/rbac/permission-dependencies.ts`: every `warehouse:transfer:*` key also needs `warehouse:read`; `packages/shared/src/rbac/warehouse-access.ts` gains the list of keys that need Warehouse access and the scope helper (README SOP A02). `GET /api/app/rbac/permissions` returns the new `depends_on` | no (additive) | [plan](../../../plans/2026-11-22-warehouse-transfer-scope-supply.md) |
 | 2026-11-21 | Stok RM and Stok FG replies, with no code change in `inventory`: the location breakdown gains the row "Dalam Perjalanan", and its GOOD stock counts in `available_qty` | no (same shape) | [plan](../../../plans/2026-11-21-warehouse-transfer.md) |
+
+## S7c1: item transfer delta (implemented)
+
+Every endpoint and error in this section has the status `implemented (docs/plans/2026-12-04-item-stock-s7c1.md)`.
+This section lists names only. The Zod types are in `@erp/shared` after the contract lock.
+The rules here apply to `ITEM` documents. `LEGACY` documents keep the rows above (A30).
+
+### Endpoints for ITEM documents
+
+| Method | Path | Request | Response | Permission | Errors | Status |
+|---|---|---|---|---|---|---|
+| POST | `/` | `entity_type` (required, `FG` or `RM`, no default), `source_warehouse_slug`, `destination_warehouse_slug`, `notes`, `items: [{ item_id, qty }]` with optional `stock_condition` (literal `GOOD`), `idempotency_key`. Each item is active and of type `entity_type`. The legacy `item_slug` line is no longer accepted (AC99) | 201, the new draft (read additions below) | `warehouse:transfer:write` | 400 `VALIDATION_ERROR`, 400 `STOCK_INSUFFICIENT`; see Error cases below | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| PUT | `/:slug` | The create request, with `expected_version`. The resulting lines replace the old lines | 200 | `warehouse:transfer:write` | 400 `STOCK_INSUFFICIENT` (all lines and reservations unchanged), 409 `STALE_VERSION`, 409 `STOCK_TRANSFER_STATE_INVALID`, 409 `STOCK_TRANSFER_DOMAIN_INVALID` for a `LEGACY` document (the edit is closed; cancel and create an ITEM transfer) | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| POST | `/:slug/submit` | No change | 200 | `warehouse:transfer:write` | 409 `STOCK_TRANSFER_NOTHING_RESERVED` (every line has `reserved_qty = 0`). `next_steps` then omit SUBMIT | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| POST | `/:slug/prepare`, `/:slug/request-send` | The prepared quantities. Each `prepared_qty` is at most the line `reserved_qty` | 200 | existing permission of the row | 422 `STOCK_TRANSFER_PREPARED_ABOVE_RESERVED` with `details[].path = ["items", i, "prepared_qty"]` | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| POST | `/:slug/send` | No change | 200 | `warehouse:transfer:send` | Existing rows. A replay posts nothing twice (AC105, AC12) | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| POST | `/:slug/cancel` | The reason, as today | 200 | `warehouse:transfer:write` | Existing rows. A second cancel answers 409 `STOCK_TRANSFER_STATE_INVALID` and releases nothing (AC106, AB28) | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| POST | `/:slug/reservation-reductions` (new) | `lines: [{ line_id, reserved_qty }]` (1 to n), `reason` (1–500, required), `expected_version`, `idempotency_key`. Each target: `prepared_qty` ≤ target < current `reserved_qty` | 200, the transfer detail | `warehouse:transfer:write` and source scope | 403 `STOCK_TRANSFER_SCOPE_FORBIDDEN`, 409 `STOCK_TRANSFER_DOMAIN_INVALID`, 409 `STOCK_TRANSFER_STATE_INVALID`, 422 `STOCK_TRANSFER_RESERVATION_BELOW_PREPARED`, 422 `VALIDATION_ERROR`, 409 `STALE_VERSION`, 409 `IDEMPOTENCY_CONFLICT` | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| GET | `/item-options` | ITEM only. Query: `entity_type` (required), `source_warehouse_slug`, `search`, `take` (1 to 100, default 25). Rows: `item_id`, `sku`, `name`, `good_qty`, `good_reserved_qty`, `good_available_qty`. Only rows with `good_available_qty > 0` | 200, the rows | as the existing row | as the existing row | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
+
+Notes for the reservation reduction:
+
+- `requested_qty` and `prepared_qty` do not change.
+- The request writes the event `RESERVATION_REDUCED` with `reason`, the actor snapshot, and `details`.
+- The request writes an activity log row.
+- The action works in statuses before Send only (AC108, AC109, AB28).
+
+Every transfer write route above takes a body of at most 64 KiB. A larger body answers 413 `PAYLOAD_TOO_LARGE`, before the body is parsed.
+
+Receipt, return, and loss rows keep their permissions and errors. Their item postings carry `stock_transfer_id` (see flow).
+
+### Read additions for ITEM documents
+
+Status of every row: implemented (docs/plans/2026-12-04-item-stock-s7c1.md).
+
+| Read | Addition |
+|---|---|
+| List row | `stock_domain`. The web shows the badge "Stok lama" for `LEGACY` (AC100) |
+| Detail | `stock_domain`. An `ITEM` line has `item: { id, sku, name, type }` and `reserved_qty`. A `LEGACY` line keeps its current item shape and `reserved_qty = 0` |
+| Events | `details`. Only a reservation reduction writes it. Other events leave it null |
+| Print (Packing List, Surat Jalan) | SKU and name for `ITEM` lines |
+| `my_tasks` and next steps | Unchanged, except SUBMIT is not offered for an `ITEM` draft whose lines all have `reserved_qty = 0` |
+
+### Error cases for ITEM documents
+
+Status of every row: implemented (docs/plans/2026-12-04-item-stock-s7c1.md).
+
+| Status | `code` | When |
+|---|---|---|
+| 422 | `VALIDATION_ERROR` | `stock_condition` is not `GOOD` (schema literal; `validator.ts:10`). Message "Saat ini transfer hanya untuk kondisi Good" |
+| 400 | `STOCK_INSUFFICIENT` (exists) | Create or edit: available stock (Tersedia) is below a line quantity. `details[].path` names the line (`["items", i, "qty"]`). Nothing is written (AC101–AC103). Same status as at Send (BR11, H06) |
+| 409 | `STOCK_TRANSFER_NOTHING_RESERVED` | Submit: every line has `reserved_qty = 0` (AC109) |
+| 422 | `STOCK_TRANSFER_PREPARED_ABOVE_RESERVED` | Prepare or request-send: a `prepared_qty` is above the line `reserved_qty`. `details[].path = ["items", i, "prepared_qty"]` (AC105, AB27) |
+| 409 | `STOCK_TRANSFER_DOMAIN_INVALID` | Reservation reduction or edit (PUT) of a `LEGACY` document |
+| 403 | `STOCK_TRANSFER_SCOPE_FORBIDDEN` (exists) | Reservation reduction: the source is outside the actor's scope |
+| 422 | `STOCK_TRANSFER_RESERVATION_BELOW_PREPARED` | Reservation reduction: a target is below `prepared_qty`. No change is made |
+| 422 | `VALIDATION_ERROR` (exists) | Reservation reduction: a target is not lower than the current `reserved_qty` |
+| 409 | `STOCK_TRANSFER_STATE_INVALID` (exists) | An action that the status does not allow, such as a second cancel or a reduction after Send |
+| 413 | `PAYLOAD_TOO_LARGE` (exists) | Any transfer write route: a body above 64 KiB. Refused before the body is parsed (`transfer.route.ts:44-48`) |
+
+### Contract changes (implemented)
+
+| Change | Breaking (H06) | Status |
+|---|---|---|
+| Create and edit request: `entity_type` required. `ITEM` lines use `item_id` and `qty`. Optional literal `GOOD`. The `item_slug` line is not accepted (AC99) | Yes, by design (BR49). Ships with the web change in the same PR | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| New `POST /:slug/reservation-reductions` and its request schema `RequestStockTransferReservationReductionSchema` in `packages/shared/src/warehouse/transfer/transfer.schema.ts` | no (additive) | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| Response additions: `stock_domain`, the `ITEM` line `item` and `reserved_qty`, and the event `details` | no (additive) | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| Item options query and response, ITEM branch | no (additive) | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |
+| New error codes `STOCK_TRANSFER_NOTHING_RESERVED`, `STOCK_TRANSFER_PREPARED_ABOVE_RESERVED`, `STOCK_TRANSFER_RESERVATION_BELOW_PREPARED`, `STOCK_TRANSFER_DOMAIN_INVALID`. Added to the shared error list if one exists | no | implemented (docs/plans/2026-12-04-item-stock-s7c1.md) |

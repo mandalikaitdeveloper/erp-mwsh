@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
@@ -12,7 +12,7 @@ const { useNavigateMock, useSearchMock, serviceMock } = vi.hoisted(() => ({
     list: vi.fn(), detail: vi.fn(), warehouseOptions: vi.fn(), itemOptions: vi.fn(), printData: vi.fn(),
     create: vi.fn(), edit: vi.fn(), submit: vi.fn(), requestSend: vi.fn(), approveSend: vi.fn(), rejectSend: vi.fn(), cancel: vi.fn(),
     prepare: vi.fn(), send: vi.fn(), receive: vi.fn(), approveReceipt: vi.fn(), rejectReceipt: vi.fn(), resolveDifference: vi.fn(),
-    confirmReturn: vi.fn(), approveLoss: vi.fn(), rejectLoss: vi.fn(), cancelResolution: vi.fn(),
+    reduceReservation: vi.fn(), confirmReturn: vi.fn(), approveLoss: vi.fn(), rejectLoss: vi.fn(), cancelResolution: vi.fn(),
   },
 }));
 
@@ -23,7 +23,11 @@ import * as transferService from "@/features/warehouse/transfer/transfer.service
 import * as transferHooks from "@/features/warehouse/transfer/use.transfer";
 import { useActionTransferApproveLoss, useActionTransferApproveReceipt, useActionTransferCancelResolution, useActionTransferRequestSend, useActionTransferRejectSend, useActionTransferSend, useActionTransferSubmit, useActionTransferSubmitCreated, useTransferTableState } from "@/features/warehouse/transfer/use.transfer";
 import { notificationAtom, errorAtom } from "@/shared/store";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { warehouseMyTasksKeys } from "@/features/warehouse/my-tasks/my-tasks.queries";
+import { ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/item-stock/stock/stock.queries";
+import { ITEM_STOCK_TAB_QUERY_ROOT } from "@/features/warehouse/item-stock/tab/tab.queries";
 import { transferQueries, warehouseTransferKeys } from "@/features/warehouse/transfer/transfer.queries";
 
 function makeWrapper() {
@@ -39,7 +43,7 @@ describe("transfer query factories and read hooks", () => {
   it("nests query keys and separates parameterized entries", () => {
     expect(transferQueries.list({ page: 1 }).queryKey.slice(0, warehouseTransferKeys.all.length)).toEqual(warehouseTransferKeys.all);
     expect(transferQueries.list({ page: 1 }).queryKey).not.toEqual(transferQueries.list({ page: 2 }).queryKey);
-    expect(transferQueries.itemOptions({ source_warehouse: "wh-a", entity_type: "RM" }).queryKey.slice(0, warehouseTransferKeys.all.length)).toEqual(warehouseTransferKeys.all);
+    expect(transferQueries.itemOptions({ source_warehouse_slug: "wh-a", entity_type: "RM", take: 25 }).queryKey.slice(0, warehouseTransferKeys.all.length)).toEqual(warehouseTransferKeys.all);
     expect(transferQueries.detail("trf-a").queryKey).toEqual(warehouseTransferKeys.detail("trf-a"));
   });
 
@@ -67,9 +71,9 @@ describe("transfer query factories and read hooks", () => {
     expect(transferService.warehouseOptions).toHaveBeenCalledWith({ purpose: "source" });
     expect(transferQueries.warehouses({ purpose: "destination", source_warehouse: "wh-a" }).queryKey)
       .toContainEqual({ purpose: "destination", source_warehouse: "wh-a" });
-    const itemOptions = renderHook(() => transferHooks.useTransferItemOptions({ source_warehouse: "wh-a", entity_type: "RM" }), { wrapper });
+    const itemOptions = renderHook(() => transferHooks.useTransferItemOptions({ source_warehouse_slug: "wh-a", entity_type: "RM", take: 25 }), { wrapper });
     await act(async () => { await itemOptions.result.current.refetch(); });
-    expect(transferService.itemOptions).toHaveBeenCalledWith({ source_warehouse: "wh-a", entity_type: "RM" });
+    expect(transferService.itemOptions).toHaveBeenCalledWith({ source_warehouse_slug: "wh-a", entity_type: "RM", take: 25 });
   });
 });
 
@@ -186,6 +190,25 @@ describe("dialog idempotency scope", () => {
 });
 
 describe("stock posting invalidation", () => {
+  it.each([
+    ["cancel", () => transferHooks.useActionTransferCancel("trf-a")],
+    ["send", () => transferHooks.useActionTransferSend("trf-a")],
+    ["receive", () => transferHooks.useActionTransferReceive("trf-a")],
+    ["approveReceipt", () => transferHooks.useActionTransferApproveReceipt("trf-a", "receipt-a")],
+    ["confirmReturn", () => transferHooks.useActionTransferConfirmReturn("trf-a", "resolution-a")],
+    ["approveLoss", () => transferHooks.useActionTransferApproveLoss("trf-a", "resolution-a")],
+  ] as const)("invalidates item stock roots after ITEM %s", async (name, hook) => {
+    serviceMock[name].mockResolvedValueOnce({ slug: "trf-a", entity_type: "RM", stock_domain: "ITEM" });
+    const { queryClient, wrapper } = makeWrapper();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const useHook: () => unknown = hook;
+    const { result } = renderHook(() => useHook(), { wrapper });
+    await act(async () => { await (result.current as MutationHandle).mutateAsync({ expected_version: 1, items: [] }); });
+    expect(invalidate.mock.calls.map(([arg]) => arg).filter((arg) => arg?.queryKey?.[0] === ITEM_STOCK_QUERY_ROOT || arg?.queryKey?.[0] === ITEM_STOCK_TAB_QUERY_ROOT)).toEqual([
+      { queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" },
+      { queryKey: [ITEM_STOCK_TAB_QUERY_ROOT], type: "all" },
+    ]);
+  });
   it("invalidates matching FG stock and forecast caches after send", async () => {
     vi.spyOn(transferService, "send").mockResolvedValue({ slug: "transfer-1", entity_type: "FG" } as never);
     const { queryClient, wrapper } = makeWrapper();
@@ -216,6 +239,15 @@ describe("stock posting invalidation", () => {
 });
 
 describe("useActionTransferSubmit scope", () => {
+  it("does not toast when nothing is reserved", async () => {
+    serviceMock.submit.mockRejectedValueOnce(new ApiClientError(409, "Nothing reserved", { code: "STOCK_TRANSFER_NOTHING_RESERVED" }));
+    const { store, wrapper } = makeWrapper();
+    const initial = store.get(errorAtom);
+    const { result } = renderHook(() => useActionTransferSubmit("trf-a"), { wrapper });
+    await act(async () => { await expect(result.current.mutateAsync({ expected_version: 1 })).rejects.toBeInstanceOf(ApiClientError); });
+    expect(store.get(errorAtom)).toEqual(initial);
+  });
+
   it("uses a distinct idempotency key when bound transfer slug changes", async () => {
     const action = vi.spyOn(transferService, "submit").mockRejectedValueOnce(new Error("temporary failure")).mockRejectedValueOnce(new Error("temporary failure"));
     const { wrapper } = makeWrapper();
@@ -304,8 +336,6 @@ describe("transfer mutation hook wiring", () => {
     for (const service of Object.values(serviceMock)) service.mockResolvedValue(response);
     const body = { expected_version: 1, reason: "Alasan", items: [], entity_type: "RM", source_warehouse_slug: "wh-a", destination_warehouse_slug: "wh-b", line_id: "line-a", kind: "RETURN", qty: 1 };
     const cases = [
-      ["create", () => transferHooks.useFormTransferCreate(), (m: MutationHandle) => m.mutateAsync(body)],
-      ["edit", () => transferHooks.useFormTransferEdit("trf-a"), (m: MutationHandle) => m.mutateAsync(body)],
       ["submit", () => transferHooks.useActionTransferSubmit("trf-a"), (m: MutationHandle) => m.mutateAsync(body)],
       ["submit", () => transferHooks.useActionTransferSubmitCreated(), (m: MutationHandle) => m.mutateAsync({ slug: "trf-a", ...body })],
       ["requestSend", () => transferHooks.useActionTransferRequestSend("trf-a"), (m: MutationHandle) => m.mutateAsync(body)],
@@ -342,3 +372,233 @@ describe("transfer mutation hook wiring", () => {
 
 type MutationHandle = { mutateAsync: (variables: Record<string, unknown>) => Promise<unknown> };
 
+
+
+describe("reservation reduction outcome", () => {
+  const payload = { lines: [{ line_id: "line-a", reserved_qty: 1 }], reason: "Alasan", expected_version: 4 };
+  const lost = () => new ApiOutcomeUnknownError("network", new Error("lost"));
+  const user = { id: "user-a", email: "a@example.com", status: "ACTIVE" as const, role: "STAFF", permissions: [], profile: { first_name: "A", last_name: null, photo: null } };
+  it("invalidates commit keys after reduction", async () => {
+    const { wrapper, queryClient } = makeWrapper();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    serviceMock.reduceReservation.mockResolvedValueOnce({ slug: "trf-a" });
+    const { result } = renderHook(() => transferHooks.useActionReduceTransferReservation("trf-a"), { wrapper });
+    await act(async () => { await result.current.submit(payload); });
+    expect(invalidate.mock.calls.map(([arg]) => arg)).toEqual([
+      { queryKey: warehouseTransferKeys.all, refetchType: "none" },
+      { queryKey: warehouseMyTasksKeys.all, type: "all" },
+      { queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" },
+      { queryKey: [ITEM_STOCK_TAB_QUERY_ROOT], type: "all" },
+    ]);
+  });
+  it("does not send a queued offline command after identity changes", async () => {
+    const { wrapper, store, queryClient } = makeWrapper();
+    queryClient.mount(); store.set(currentUserAtom, user); onlineManager.setOnline(false);
+    const { result } = renderHook(() => transferHooks.useActionReduceTransferReservation("trf-a"), { wrapper });
+    let pending: Promise<unknown> = Promise.resolve();
+    act(() => { pending = result.current.submit(payload).catch(() => undefined); });
+    await waitFor(() => expect(result.current.status).toBe("saving"));
+    act(() => store.set(currentUserAtom, { ...user, id: "user-b" }));
+    await waitFor(() => expect(result.current.status).toBe("uncertain"));
+    await act(async () => { onlineManager.setOnline(true); await pending; });
+    expect(serviceMock.reduceReservation).not.toHaveBeenCalled();
+    queryClient.unmount();
+  });
+  it("unlocks a confirmed rejection", async () => {
+    const { wrapper } = makeWrapper();
+    serviceMock.reduceReservation.mockRejectedValueOnce(new ApiClientError(400, "Invalid", { code: "INVALID" })).mockResolvedValueOnce({ slug: "trf-a" });
+    const { result } = renderHook(() => transferHooks.useActionReduceTransferReservation("trf-a"), { wrapper });
+    await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiClientError); });
+    act(() => { if (result.current.firstSendFailure) result.current.acknowledge(result.current.firstSendFailure.key); });
+    await act(async () => { await result.current.submit(payload); });
+    expect(serviceMock.reduceReservation.mock.calls[0][1]).toEqual(serviceMock.reduceReservation.mock.calls[1][1]);
+  });
+  it("resends the same key and payload after a lost answer", async () => {
+    const { wrapper } = makeWrapper();
+    serviceMock.reduceReservation.mockRejectedValueOnce(lost()).mockResolvedValueOnce({ slug: "trf-a" });
+    const { result } = renderHook(() => transferHooks.useActionReduceTransferReservation("trf-a"), { wrapper });
+    await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
+    expect(result.current.status).toBe("uncertain");
+    await act(async () => { await result.current.resend(); });
+    expect(serviceMock.reduceReservation.mock.calls[0][1]).toEqual(serviceMock.reduceReservation.mock.calls[1][1]);
+  });
+  it.each([429, 422])("keeps uncertainty after resend rejection %s", async (status) => {
+    const { wrapper } = makeWrapper();
+    serviceMock.reduceReservation.mockRejectedValueOnce(lost()).mockRejectedValueOnce(new ApiClientError(status, "Invalid", {}));
+    const { result } = renderHook(() => transferHooks.useActionReduceTransferReservation("trf-a"), { wrapper });
+    await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
+    await act(async () => { await expect(result.current.resend()).rejects.toBeInstanceOf(ApiClientError); });
+    expect(result.current.status).toBe("uncertain");
+  });
+  it.each(["STALE_VERSION", "STOCK_TRANSFER_STATE_INVALID", "STOCK_TRANSFER_RESERVATION_BELOW_PREPARED"])("unlocks a listed post-replay rejection %s", async (code) => {
+    const { wrapper } = makeWrapper(); serviceMock.reduceReservation.mockRejectedValueOnce(lost()).mockRejectedValueOnce(new ApiClientError(409, "Ditolak", { code }));
+    const { result } = renderHook(() => transferHooks.useActionReduceTransferReservation("trf-a"), { wrapper });
+    await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
+    await act(async () => { await expect(result.current.resend()).rejects.toBeInstanceOf(ApiClientError); });
+    expect(result.current.postReplayRejection).toBeTruthy();
+    act(() => { if (result.current.postReplayRejection) result.current.acknowledge(result.current.postReplayRejection.key); });
+    expect(result.current.attempt).toBeNull();
+  });
+  it("sends nothing after the identity changes", async () => {
+    const { wrapper, store } = makeWrapper(); store.set(currentUserAtom, user);
+    serviceMock.reduceReservation.mockRejectedValueOnce(lost());
+    const { result } = renderHook(() => transferHooks.useActionReduceTransferReservation("trf-a"), { wrapper });
+    await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
+    act(() => store.set(currentUserAtom, { ...user, id: "user-b" }));
+    await act(async () => { await result.current.resend(); });
+    expect(serviceMock.reduceReservation).toHaveBeenCalledTimes(1);
+  });
+  it("keeps a confirmed success when refresh fails", async () => {
+    const { wrapper, queryClient } = makeWrapper(); serviceMock.reduceReservation.mockResolvedValueOnce({ slug: "trf-a" });
+    const key = warehouseTransferKeys.detail("trf-a");
+    queryClient.setQueryDefaults(key, { queryFn: () => Promise.reject(new Error("refresh failed")) });
+    queryClient.setQueryData(key, { slug: "trf-a" });
+    const { result } = renderHook(() => transferHooks.useActionReduceTransferReservation("trf-a"), { wrapper });
+    await act(async () => { expect((await result.current.submit(payload)).sent).toBe(true); });
+    await waitFor(() => expect(result.current.status).toBe("refresh-failed"));
+  });
+});
+
+
+describe("create outcome", () => {
+  const payload = { entity_type: "FG" as const, source_warehouse_slug: "a", destination_warehouse_slug: "b", items: [{ item_id: "00000000-0000-4000-8000-000000000001", stock_condition: "GOOD" as const, qty: 1 }] };
+  const lost = () => new ApiOutcomeUnknownError("network", new Error("lost"));
+  const user = { id: "user-a", email: "a@example.com", status: "ACTIVE" as const, role: "STAFF", permissions: [], profile: { first_name: "A", last_name: null, photo: null } };
+  it("invalidates item stock on create commit", async () => {
+    const { wrapper, queryClient } = makeWrapper();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    serviceMock.create.mockResolvedValueOnce({ slug: "trf-a", stock_domain: "ITEM" });
+    const { result } = renderHook(() => transferHooks.useFormTransferCreate(), { wrapper });
+    await act(async () => { await result.current.submit(payload); });
+    expect(invalidate.mock.calls.map(([arg]) => arg)).toEqual([
+      { queryKey: warehouseTransferKeys.all, refetchType: "none" },
+      { queryKey: warehouseMyTasksKeys.all, type: "all" },
+      { queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" },
+      { queryKey: [ITEM_STOCK_TAB_QUERY_ROOT], type: "all" },
+    ]);
+  });
+  it("unlocks a confirmed rejection", async () => {
+    const { wrapper } = makeWrapper(); serviceMock.create.mockRejectedValueOnce(new ApiClientError(400, "Invalid", {})).mockResolvedValueOnce({ slug: "trf-a" });
+    const { result } = renderHook(() => transferHooks.useFormTransferCreate(), { wrapper });
+    await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiClientError); });
+    act(() => { if (result.current.firstSendFailure) result.current.acknowledge(result.current.firstSendFailure.key); });
+    await act(async () => { await result.current.submit(payload); });
+    expect(serviceMock.create.mock.calls[0][0]).toEqual(serviceMock.create.mock.calls[1][0]);
+  });
+  it("resends the same key and payload", async () => {
+    const { wrapper } = makeWrapper(); serviceMock.create.mockRejectedValueOnce(lost()).mockResolvedValueOnce({ slug: "trf-a" });
+    const { result } = renderHook(() => transferHooks.useFormTransferCreate(), { wrapper });
+    await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
+    expect(result.current.status).toBe("uncertain"); await act(async () => { await result.current.resend(); });
+    expect(serviceMock.create.mock.calls[0][0]).toEqual(serviceMock.create.mock.calls[1][0]);
+  });
+  it.each([429, 422])("remains uncertain after resend rejection %s", async (status) => {
+    const { wrapper } = makeWrapper(); serviceMock.create.mockRejectedValueOnce(lost()).mockRejectedValueOnce(new ApiClientError(status, "Invalid", {}));
+    const { result } = renderHook(() => transferHooks.useFormTransferCreate(), { wrapper });
+    await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
+    await act(async () => { await expect(result.current.resend()).rejects.toBeInstanceOf(ApiClientError); });
+    expect(result.current.status).toBe("uncertain");
+  });
+  it.each(["STOCK_INSUFFICIENT", "STALE_VERSION", "STOCK_TRANSFER_STATE_INVALID", "STOCK_TRANSFER_DOMAIN_INVALID"])("unlocks a listed post-replay rejection %s", async (code) => {
+    const { wrapper } = makeWrapper(); serviceMock.create.mockRejectedValueOnce(lost()).mockRejectedValueOnce(new ApiClientError(409, "Ditolak", { code }));
+    const { result } = renderHook(() => transferHooks.useFormTransferCreate(), { wrapper });
+    await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
+    await act(async () => { await expect(result.current.resend()).rejects.toBeInstanceOf(ApiClientError); });
+    expect(result.current.postReplayRejection).toBeTruthy();
+    act(() => { if (result.current.postReplayRejection) result.current.acknowledge(result.current.postReplayRejection.key); });
+    expect(result.current.attempt).toBeNull();
+  });
+  it("does not resend after identity change", async () => {
+    const { wrapper, store } = makeWrapper(); store.set(currentUserAtom, user); serviceMock.create.mockRejectedValueOnce(lost());
+    const { result } = renderHook(() => transferHooks.useFormTransferCreate(), { wrapper });
+    await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
+    act(() => store.set(currentUserAtom, { ...user, id: "user-b" })); await act(async () => { await result.current.resend(); });
+    expect(serviceMock.create).toHaveBeenCalledTimes(1);
+  });
+  it("keeps success after refresh failure", async () => {
+    const { wrapper, queryClient } = makeWrapper();
+    const key = warehouseTransferKeys.list({ page: 1 });
+    queryClient.setQueryDefaults(key, { queryFn: () => Promise.reject(new Error("refresh failed")) });
+    queryClient.setQueryData(key, { items: [] });
+    serviceMock.create.mockResolvedValueOnce({ slug: "trf-a" });
+    const { result } = renderHook(() => transferHooks.useFormTransferCreate(), { wrapper });
+    await act(async () => { expect((await result.current.submit(payload)).sent).toBe(true); });
+    await waitFor(() => expect(result.current.status).toBe("refresh-failed"));
+  });
+});
+
+describe("edit outcome", () => {
+  const payload = { expected_version: 1, entity_type: "FG" as const, source_warehouse_slug: "a", destination_warehouse_slug: "b", items: [{ item_id: "00000000-0000-4000-8000-000000000001", stock_condition: "GOOD" as const, qty: 1 }] };
+  const lost = () => new ApiOutcomeUnknownError("network", new Error("lost"));
+  const user = { id: "user-a", email: "a@example.com", status: "ACTIVE" as const, role: "STAFF", permissions: [], profile: { first_name: "A", last_name: null, photo: null } };
+  it("refreshes cached detail successfully and invalidates commit keys", async () => {
+    const { wrapper, queryClient } = makeWrapper();
+    const key = warehouseTransferKeys.detail("trf-a");
+    queryClient.setQueryDefaults(key, { queryFn: () => Promise.resolve({ slug: "trf-a" }) });
+    queryClient.setQueryData(key, { slug: "trf-a" });
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    serviceMock.edit.mockResolvedValueOnce({ slug: "trf-a" });
+    const { result } = renderHook(() => transferHooks.useFormTransferEdit("trf-a"), { wrapper });
+    await act(async () => { await result.current.submit(payload); });
+    await waitFor(() => expect(result.current.status).toBe("success"));
+    expect(invalidate.mock.calls.map(([arg]) => arg)).toEqual([
+      { queryKey: warehouseTransferKeys.all, refetchType: "none" },
+      { queryKey: warehouseMyTasksKeys.all, type: "all" },
+      { queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" },
+      { queryKey: [ITEM_STOCK_TAB_QUERY_ROOT], type: "all" },
+    ]);
+  });
+  it("does not fail refresh when detail is absent", async () => {
+    const { wrapper } = makeWrapper(); serviceMock.edit.mockResolvedValueOnce({ slug: "trf-a" });
+    const { result } = renderHook(() => transferHooks.useFormTransferEdit("trf-a"), { wrapper });
+    await act(async () => { await result.current.submit(payload); });
+    await waitFor(() => expect(result.current.status).toBe("success"));
+  });
+  it("unlocks a confirmed rejection", async () => {
+    const { wrapper } = makeWrapper(); serviceMock.edit.mockRejectedValueOnce(new ApiClientError(400, "Invalid", {})).mockResolvedValueOnce({ slug: "trf-a" });
+    const { result } = renderHook(() => transferHooks.useFormTransferEdit("trf-a"), { wrapper });
+    await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiClientError); });
+    act(() => { if (result.current.firstSendFailure) result.current.acknowledge(result.current.firstSendFailure.key); });
+    await act(async () => { await result.current.submit(payload); });
+    expect(serviceMock.edit.mock.calls[0][1]).toEqual(serviceMock.edit.mock.calls[1][1]);
+  });
+  it("resends the same key and payload", async () => {
+    const { wrapper } = makeWrapper(); serviceMock.edit.mockRejectedValueOnce(lost()).mockResolvedValueOnce({ slug: "trf-a" });
+    const { result } = renderHook(() => transferHooks.useFormTransferEdit("trf-a"), { wrapper });
+    await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
+    expect(result.current.status).toBe("uncertain"); await act(async () => { await result.current.resend(); });
+    expect(serviceMock.edit.mock.calls[0][1]).toEqual(serviceMock.edit.mock.calls[1][1]);
+  });
+  it.each([429, 422])("remains uncertain after resend rejection %s", async (status) => {
+    const { wrapper } = makeWrapper(); serviceMock.edit.mockRejectedValueOnce(lost()).mockRejectedValueOnce(new ApiClientError(status, "Invalid", {}));
+    const { result } = renderHook(() => transferHooks.useFormTransferEdit("trf-a"), { wrapper });
+    await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
+    await act(async () => { await expect(result.current.resend()).rejects.toBeInstanceOf(ApiClientError); });
+    expect(result.current.status).toBe("uncertain");
+  });
+  it.each(["STOCK_INSUFFICIENT", "STALE_VERSION", "STOCK_TRANSFER_STATE_INVALID", "STOCK_TRANSFER_DOMAIN_INVALID"])("unlocks a listed post-replay rejection %s", async (code) => {
+    const { wrapper } = makeWrapper(); serviceMock.edit.mockRejectedValueOnce(lost()).mockRejectedValueOnce(new ApiClientError(409, "Ditolak", { code }));
+    const { result } = renderHook(() => transferHooks.useFormTransferEdit("trf-a"), { wrapper });
+    await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
+    await act(async () => { await expect(result.current.resend()).rejects.toBeInstanceOf(ApiClientError); });
+    expect(result.current.postReplayRejection).toBeTruthy();
+    act(() => { if (result.current.postReplayRejection) result.current.acknowledge(result.current.postReplayRejection.key); });
+    expect(result.current.attempt).toBeNull();
+  });
+  it("does not resend after identity change", async () => {
+    const { wrapper, store } = makeWrapper(); store.set(currentUserAtom, user); serviceMock.edit.mockRejectedValueOnce(lost());
+    const { result } = renderHook(() => transferHooks.useFormTransferEdit("trf-a"), { wrapper });
+    await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
+    act(() => store.set(currentUserAtom, { ...user, id: "user-b" })); await act(async () => { await result.current.resend(); });
+    expect(serviceMock.edit).toHaveBeenCalledTimes(1);
+  });
+  it("keeps success after refresh failure", async () => {
+    const { wrapper, queryClient } = makeWrapper(); serviceMock.edit.mockResolvedValueOnce({ slug: "trf-a" });
+    const key = warehouseTransferKeys.detail("trf-a");
+    queryClient.setQueryDefaults(key, { queryFn: () => Promise.reject(new Error("refresh failed")) });
+    queryClient.setQueryData(key, { slug: "trf-a" });
+    const { result } = renderHook(() => transferHooks.useFormTransferEdit("trf-a"), { wrapper });
+    await act(async () => { expect((await result.current.submit(payload)).sent).toBe(true); });
+    await waitFor(() => expect(result.current.status).toBe("refresh-failed"));
+  });
+});

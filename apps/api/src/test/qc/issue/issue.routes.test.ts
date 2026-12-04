@@ -70,6 +70,17 @@ describe("POST /qc/issue", () => {
 });
 
 describe("GET and event routes /qc/issue", () => {
+    test("list take: 500 is accepted, 501 is 422 VALIDATION_ERROR, and no take answers 25 (ADR 0026)", async () => {
+        const take = (search: string) => app.request(`${BASE}${search}`, { headers: auth(tokens.readOnly) });
+        const max = await take("?take=500");
+        expect(max.status).toBe(200);
+        expect(((await max.json()) as { data: { take: number } }).data.take).toBe(500);
+        const over = await take("?take=501");
+        expect(over.status).toBe(422);
+        expect(((await over.json()) as { code: string }).code).toBe("VALIDATION_ERROR");
+        expect(((await (await take("")).json()) as { data: { take: number } }).data.take).toBe(25);
+    });
+
     test("read needs qc:issue:read; returns, settlements, and reversals need their own keys", async () => {
         const created = await (await send(tokens.staff, BASE, loanBody())).json() as IssueBody;
         const slug = created.data.slug;

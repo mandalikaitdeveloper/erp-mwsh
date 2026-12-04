@@ -16,7 +16,7 @@ const transferBody = {
   source_warehouse_slug: "gudang-a",
   destination_warehouse_slug: "gudang-b",
   notes: "Transfer antar gudang",
-  items: [{ item_slug: "item-a", stock_condition: "GOOD" as const, qty: 3 }],
+  items: [{ item_id: "00000000-0000-4000-8000-000000000001", stock_condition: "GOOD" as const, qty: 3 }],
   idempotency_key: "transfer-key",
 };
 const prepareBody = {
@@ -51,8 +51,8 @@ const transferCalls = [
   },
   {
     name: "itemOptions",
-    call: () => transferService.itemOptions({ source_warehouse: "gudang-a", entity_type: "FG" }),
-    expected: [["/warehouse/transfer/item-options", { searchParams: { source_warehouse: "gudang-a", entity_type: "FG" } }]],
+    call: () => transferService.itemOptions({ source_warehouse_slug: "gudang-a", entity_type: "FG", take: 25 }),
+    expected: [["/warehouse/transfer/item-options", { searchParams: { source_warehouse_slug: "gudang-a", entity_type: "FG", take: 25 } }]],
   },
   {
     name: "detail encodes slug",
@@ -67,12 +67,17 @@ const transferCalls = [
   {
     name: "create",
     call: () => transferService.create(transferBody),
-    expected: [expectedPost("/warehouse/transfer", transferBody)],
+    expected: [["/warehouse/transfer", { method: "POST", json: transferBody, throwOnUnknownOutcome: true }]],
   },
   {
     name: "edit uses PUT",
     call: () => transferService.edit(slug, { ...transferBody, expected_version: 4 }),
-    expected: [["/warehouse/transfer/trf%2F1", { method: "PUT", json: { ...transferBody, expected_version: 4 } }]],
+    expected: [["/warehouse/transfer/trf%2F1", { method: "PUT", json: { ...transferBody, expected_version: 4 }, throwOnUnknownOutcome: true }]],
+  },
+  {
+    name: "reduce reservation",
+    call: () => transferService.reduceReservation(slug, { lines: [{ line_id: "line-a", reserved_qty: 1 }], reason: "Alasan", expected_version: 4, idempotency_key: "reduction-key" }),
+    expected: [["/warehouse/transfer/trf%2F1/reservation-reductions", { method: "POST", json: { lines: [{ line_id: "line-a", reserved_qty: 1 }], reason: "Alasan", expected_version: 4, idempotency_key: "reduction-key" }, throwOnUnknownOutcome: true }]],
   },
   {
     name: "submit",
@@ -159,6 +164,19 @@ const transferCalls = [
 afterEach(() => apiFetchMock.mockReset());
 
 describe("warehouse transfer service", () => {
+  it("passes the identity guard for outcome-aware commands", async () => {
+    const isCurrent = () => true;
+    const reduction = { lines: [{ line_id: "line-a", reserved_qty: 1 }], reason: "Alasan", expected_version: 4, idempotency_key: "key" };
+    apiFetchMock.mockResolvedValue({} as never);
+    await transferService.create(transferBody, isCurrent);
+    await transferService.edit(slug, transferBody, isCurrent);
+    await transferService.reduceReservation(slug, reduction, isCurrent);
+    expect(apiFetchMock.mock.calls).toEqual([
+      ["/warehouse/transfer", { method: "POST", json: transferBody, throwOnUnknownOutcome: true, isCurrent }],
+      ["/warehouse/transfer/trf%2F1", { method: "PUT", json: transferBody, throwOnUnknownOutcome: true, isCurrent }],
+      ["/warehouse/transfer/trf%2F1/reservation-reductions", { method: "POST", json: reduction, throwOnUnknownOutcome: true, isCurrent }],
+    ]);
+  });
   it.each(transferCalls)("$name calls apiFetch exactly once", async ({ call, expected }) => {
     apiFetchMock.mockResolvedValueOnce({} as never);
 

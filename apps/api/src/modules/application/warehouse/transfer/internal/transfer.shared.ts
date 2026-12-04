@@ -1,6 +1,7 @@
-import { Prisma, type MovementEntityType, type StockTransferStatus, type WarehouseStockRole, type WarehouseType } from "@prisma/client";
+import { Prisma, type MovementEntityType, type StockDomain, type StockTransferStatus, type WarehouseStockRole, type WarehouseType } from "@prisma/client";
 import type {
     ResponseStockTransferDTO,
+    ResponseStockTransferEventDetailDTO,
     ResponseStockTransferEventDTO,
     ResponseStockTransferItemDTO,
     ResponseStockTransferReceiptDTO,
@@ -8,6 +9,7 @@ import type {
     StockTransferActorDTO,
     StockTransferStatusGroupEnumDTO,
 } from "../transfer.schema.js";
+import { ResponseStockTransferEventDetailSchema } from "../transfer.schema.js";
 import { warehouseScopeOf, type WarehouseScopeOfKeys } from "@erp/shared/rbac/warehouse-access";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
 import { jakartaToday } from "../../../../../lib/outlet-safety-stock.js";
@@ -105,7 +107,7 @@ export const transferIdempotency = (
 export const TRANSFER_ACTIONS = [
     "CREATE", "EDIT", "SUBMIT", "CANCEL", "PREPARE", "REQUEST_SEND", "APPROVE_SEND", "REJECT_SEND", "SEND",
     "RECEIPT_SAVE", "RECEIPT_APPROVE", "RECEIPT_REJECT", "RESOLUTION_RECORD", "RETURN_CONFIRM",
-    "LOSS_APPROVE", "LOSS_REJECT", "RESOLUTION_CANCEL",
+    "LOSS_APPROVE", "LOSS_REJECT", "RESOLUTION_CANCEL", "RESERVATION_REDUCED",
 ] as const;
 export type TransferAction = (typeof TRANSFER_ACTIONS)[number];
 
@@ -137,6 +139,8 @@ export type TransferEventInput = {
     status_before: StockTransferStatus | null;
     status_after: StockTransferStatus | null;
     reason?: string | null;
+    // Only a reservation reduction sets details (transfer data.md → S7c1); every other event stores null.
+    details?: ResponseStockTransferEventDetailDTO[] | null;
     actor: ResolvedActor;
     idempotency: TransferIdempotency;
 };
@@ -151,6 +155,7 @@ export async function writeEvent(tx: TransferClient, input: TransferEventInput):
                 status_before: input.status_before,
                 status_after: input.status_after,
                 reason: input.reason ?? null,
+                details: input.details ?? Prisma.DbNull,
                 actor_id: input.actor.id,
                 actor_email: input.actor.email,
                 actor_name: input.actor.name,
@@ -197,14 +202,14 @@ export async function lockIdempotencyKey(tx: TransferClient, idempotency: Transf
 
 // ─── Locks and guards ────────────────────────────────────────────────────────
 export type LockedTransfer = {
-    id: string; slug: string; status: StockTransferStatus; version: number; entity_type: MovementEntityType;
+    id: string; slug: string; status: StockTransferStatus; version: number; entity_type: MovementEntityType; stock_domain: StockDomain;
     source_warehouse_id: string; destination_warehouse_id: string; source_slug: string; destination_slug: string;
 };
 
 /** Locks the transfer row FOR UPDATE (level 2), and reads the slugs of its two Warehouses. A missing slug is a 404. */
 export async function lockTransfer(tx: TransferClient, slug: string): Promise<LockedTransfer> {
     const [row] = await tx.$queryRaw<LockedTransfer[]>`
-        SELECT t.id, t.slug, t.status, t.version, t.entity_type, t.source_warehouse_id, t.destination_warehouse_id,
+        SELECT t.id, t.slug, t.status, t.version, t.entity_type, t.stock_domain, t.source_warehouse_id, t.destination_warehouse_id,
                sw.slug AS source_slug, dw.slug AS destination_slug
         FROM stock_transfers t
         JOIN warehouses sw ON sw.id = t.source_warehouse_id
@@ -293,6 +298,7 @@ export const DETAIL_INCLUDE = {
         include: {
             raw_material: { select: { slug: true, barcode: true, name: true } },
             finish_good: { select: { slug: true, code: true, name: true } },
+            item: { select: { id: true, sku: true, name: true, type: true } },
         },
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
     },
@@ -316,14 +322,19 @@ export const openQty = (item: Pick<ItemRow, "sent_qty" | "received_qty" | "retur
 export type ItemSums = { count: number; requested: Prisma.Decimal; prepared: Prisma.Decimal; sent: Prisma.Decimal; open: Prisma.Decimal };
 
 const mapItem = (item: ItemRow): ResponseStockTransferItemDTO => {
-    const ref = item.raw_material
+    // S7c1: an ITEM line names the item master row; a LEGACY line keeps the old record shape (A30).
+    const ref = item.item
+        ? { id: item.item.id, sku: item.item.sku, name: item.item.name, type: item.item.type }
+        : item.raw_material
         ? { slug: item.raw_material.slug, code: item.raw_material.barcode, name: item.raw_material.name }
         : { slug: item.finish_good?.slug ?? "", code: item.finish_good?.code ?? null, name: item.finish_good?.name ?? "" };
     return {
         id: item.id,
+        stock_domain: item.stock_domain,
         item: ref,
         stock_condition: item.stock_condition === "REJECT" ? "REJECT" : "GOOD",
         requested_qty: toQty(item.requested_qty),
+        reserved_qty: toQty(item.reserved_qty),
         prepared_qty: toQty(item.prepared_qty),
         sent_qty: toQty(item.sent_qty),
         received_qty: toQty(item.received_qty),
@@ -347,6 +358,7 @@ export function mapHeader(row: TransferHeaderRow, sums: ItemSums, names: Map<str
         slug: row.slug,
         document_number: row.document_number,
         entity_type: row.entity_type,
+        stock_domain: row.stock_domain,
         status: row.status,
         version: row.version,
         source_warehouse: { slug: row.source_warehouse.slug, name: row.source_warehouse.name },
@@ -401,11 +413,18 @@ const mapResolution = (resolution: TransferDetailRow["resolutions"][number], nam
     created_at: resolution.created_at,
 });
 
+/** The line changes of a reservation reduction; every other event has none (null). */
+const eventDetails = (value: Prisma.JsonValue | null): ResponseStockTransferEventDetailDTO[] | null => {
+    const parsed = ResponseStockTransferEventDetailSchema.array().safeParse(value);
+    return parsed.success ? parsed.data : null;
+};
+
 const mapEvent = (event: TransferDetailRow["events"][number]): ResponseStockTransferEventDTO => ({
     action: event.action,
     status_before: event.status_before,
     status_after: event.status_after,
     reason: event.reason,
+    details: eventDetails(event.details),
     actor: { id: event.actor_id, email: event.actor_email, name: event.actor_name },
     created_at: event.created_at,
 });

@@ -10,7 +10,7 @@ import type { Prisma } from "@prisma/client";
 import { warehouseRoleKeys } from "@erp/shared/rbac/warehouse-roles";
 import { transfers } from "../../fixtures/transfer-api.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
-import { cleanupTransferFixtures, seedRmStock, seedTransferFixture, TRF_PREFIX, type TransferFixture } from "../../fixtures/transfer.js";
+import { cleanupTransferFixtures, seedItemStock, seedTransferFixture, TRF_PREFIX, type TransferFixture } from "../../fixtures/transfer.js";
 
 // "Perlu Tindakan Saya" (README BR16, flow.md → Next steps). The sby, bdg, and cbb Warehouses are the fixture
 // Warehouses. Actors hold the keys of the Peran Gudang presets (`warehouseRoleKeys`) and a scope key per Warehouse.
@@ -41,11 +41,11 @@ const linesOf = (t: ResponseStockTransferDTO) => (t.items ?? []).map((item) => i
 const stepsOf = async (slug: string, actor: TransferActor) => (await detail(slug, actor)).next_steps ?? [];
 const brief = (steps: Awaited<ReturnType<typeof stepsOf>>) => steps.map((step) => [step.code, step.can_act, step.reason]);
 
-// Flow helpers. The wrappers in transfer-api fill expected_version for the actions that take it.
+// The documents are ITEM documents (BR49). Flow helpers: the wrappers in transfer-api fill expected_version for the actions that take it.
 async function draft(creator: TransferActor, qty = 40, source = fx.source, destination = fx.destination): Promise<ResponseStockTransferDTO> {
     return transfers.create({
         entity_type: "RM", source_warehouse_slug: source.slug, destination_warehouse_slug: destination.slug,
-        items: [{ item_slug: fx.rm.slug, stock_condition: "GOOD", qty }], idempotency_key: key(),
+        items: [{ item_id: fx.itemRm.id, qty }], idempotency_key: key(),
     }, creator);
 }
 
@@ -82,11 +82,11 @@ beforeEach(async () => {
     await ensureSystemWarehouse();
     fx = await seedTransferFixture();
     // Stock covers every send of the fixtures below (35 per transfer, several transfers per test).
-    await seedRmStock(fx.rm.id, fx.source.id, 1000);
+    await seedItemStock(fx.itemRm, "RM", fx.source.id, 1000);
     // The gfg-cbb Warehouse of AB2: it supplies Pusat SBY and holds stock to send.
     cbb = await prisma.warehouse.create({ data: { slug: `${TRF_PREFIX}cbb-${fx.source.slug.slice(-8)}`, name: "TRF-T CBB", type: ["RAW_MATERIAL"] }, select: { id: true, slug: true } });
     await prisma.warehouseSupply.create({ data: { warehouse_id: fx.source.id, supplier_warehouse_id: cbb.id } });
-    await seedRmStock(fx.rm.id, cbb.id, 1000);
+    await seedItemStock(fx.itemRm, "RM", cbb.id, 1000);
     // Scope of the README accounts: Ani and Dedi are staff, Budi and Citra are heads; Ani and Budi hold sby, Citra and Dedi hold bdg.
     A = {
         ani: staff("cccccccc-0000-4000-8000-0000000000a1", "ani@test.local", [fx.source.slug]),

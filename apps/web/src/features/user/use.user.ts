@@ -148,7 +148,7 @@ export function useUserTableState() {
 
     const queryParams = useMemo<QueryUserDTO>(
         () => ({
-            take: search.take ?? 20,
+            take: search.take ?? 25,
             page: search.page ?? 1,
             search: search.search,
             role_id: search.role_id,
@@ -163,7 +163,7 @@ export function useUserTableState() {
         status: search.status,
         roleId: search.role_id,
         page: search.page ?? 1,
-        take: search.take ?? 20,
+        take: search.take ?? 25,
         queryParams,
         setPage: (p: number) => patch({ page: p }),
         setPageSize: (t: number) => patch({ take: t, page: 1 }),

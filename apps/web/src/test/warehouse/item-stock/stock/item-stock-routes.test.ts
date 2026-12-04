@@ -95,7 +95,7 @@ describe.each(ROUTES)("%s item stock route validateSearch (FD04)", (_label, rout
             period_month: "2026-13",
             tab: "arsip",
             page: "abc",
-            take: 500,
+            take: 501,
             stock_condition: "XYZ",
         });
 
@@ -262,7 +262,7 @@ describe.each(CARD_ROUTES)("%s Kartu Stok route validateSearch (FD04)", (_label,
     });
 
     it("falls back to the default of each invalid key and keeps its valid siblings", () => {
-        const search = validateSearchOf(route, { location_slug: "gfg-sby", stock_condition: "XYZ", page: "abc", take: 500, period_month: "2026-13" });
+        const search = validateSearchOf(route, { location_slug: "gfg-sby", stock_condition: "XYZ", page: "abc", take: 501, period_month: "2026-13" });
 
         expect(search).toMatchObject({ location_slug: "gfg-sby", stock_condition: "GOOD", page: 1, take: 25 });
         expect(search.period_month).toBeUndefined();

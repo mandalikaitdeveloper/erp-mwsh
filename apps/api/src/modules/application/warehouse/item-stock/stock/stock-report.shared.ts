@@ -13,7 +13,10 @@ export type ReportLocation = { slug: string; name: string };
 const DAFTAR_LABELS = new Map<string, string>([
     ["sku", "SKU"],
     ["name", "Nama"],
-    ["good_qty", "GOOD"],
+    ["good_qty", "Good"],
+    ["good_reserved_qty", "Good Dipesan"],
+    ["good_available_qty", "Good Tersedia"],
+    ["good_shortage_qty", "Good Kurang"],
     ["hold_qty", "HOLD"],
     ["reject_qty", "REJECT"],
     ["total_qty", "Total"],
@@ -31,8 +34,8 @@ export const locationsOf = (rows: readonly ItemStockPageBalanceRow[]): ReportLoc
     return [...bySlug.values()].sort((left, right) => left.name.localeCompare(right.name) || left.slug.localeCompare(right.slug));
 };
 
-// Daftar columns (ui.md → Columns (Daftar)): SKU, Nama, one column per Warehouse of the view, GOOD, HOLD (only when the
-// view holds some), REJECT, Total. A requested column keeps the order of the request (AB13: the server picks the defaults).
+// Daftar columns (ui.md → Columns (Daftar), S7c1 BR55): SKU, Nama, one column per Warehouse of the view, Good, Good Dipesan,
+// Good Tersedia, Good Kurang, HOLD (only when the view holds some), REJECT, Total. A requested column keeps the order of the request (AB13: the server picks the defaults).
 export const daftarColumns = (
     requested: readonly string[] | undefined,
     locations: readonly ReportLocation[],
@@ -44,6 +47,9 @@ export const daftarColumns = (
         "name",
         ...locations.map((location) => locationColumnKey(location.slug)),
         "good_qty",
+        "good_reserved_qty",
+        "good_available_qty",
+        "good_shortage_qty",
         ...(options.showHold ? ["hold_qty"] : []),
         "reject_qty",
         "total_qty",

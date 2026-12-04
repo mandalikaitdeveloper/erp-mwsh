@@ -43,7 +43,8 @@ test("filters options, sends only one supply field, and maps server 400 to the f
 
     fireEvent.click(await screen.findByRole("combobox"));
     expect(await screen.findByRole("option", { name: /Gudang fg-b/ })).toBeDefined();
-    expect(screen.queryByRole("option", { name: /Gudang rm-b|Gudang qc-b|Gudang trash-b/ })).toBeNull();
+    expect(await screen.findByRole("option", { name: /Gudang rm-b/ })).toBeDefined();
+    expect(screen.queryByRole("option", { name: /Gudang qc-b|Gudang trash-b/ })).toBeNull();
     fireEvent.click(screen.getByRole("option", { name: /Gudang fg-b/ }));
     fireEvent.keyDown(document, { key: "Escape" });
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
@@ -55,7 +56,7 @@ test("filters options, sends only one supply field, and maps server 400 to the f
 test("uses supply options hook and shows required helper text", async () => {
     renderDialog(vi.fn());
     expect(await screen.findByRole("combobox")).toBeDefined();
-    expect(screen.getByText("Hanya gudang STANDARD dengan tipe yang sama yang dapat dipilih.")).toBeDefined();
+    expect(screen.getByText("Hanya gudang STANDARD yang dapat dipilih.")).toBeDefined();
     expect(useWarehouseSupplyOptions).toHaveBeenCalledWith(true);
     expect(useWarehouseForm).toHaveBeenCalled();
 });

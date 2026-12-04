@@ -120,7 +120,7 @@ describe("Riwayat Reject list: rows, paging, and sort (A29, AC56)", () => {
     test("the list window: a page above 10,000 rows is refused, and the last page inside it is allowed", () => {
         expect(QueryItemStockRejectSchema.safeParse({ page: 401, take: 25 }).success).toBe(false);
         expect(QueryItemStockRejectSchema.safeParse({ page: 400, take: 25 }).success).toBe(true);
-        expect(QueryItemStockRejectSchema.safeParse({ take: 101 }).success).toBe(false);
+        expect(QueryItemStockRejectSchema.safeParse({ take: 501 }).success).toBe(false);
     });
 });
 

@@ -31,10 +31,10 @@ test("status: can_start and session are required", () => {
   expect(ResponseActAsStatusSchema.safeParse({ can_start: "yes", session: null }).success).toBe(false);
 });
 
-test("target query: defaults are page 1 and take 20", () => {
+test("target query: defaults are page 1 and take 25", () => {
   const parsed = QueryActAsTargetSchema.parse({});
   expect(parsed.page).toBe(1);
-  expect(parsed.take).toBe(20);
+  expect(parsed.take).toBe(25);
   expect(parsed.search).toBeUndefined();
 });
 
@@ -43,8 +43,8 @@ test("target query: string numbers from the URL pass", () => {
   expect(parsed).toEqual({ search: "budi", page: 2, take: 100 });
 });
 
-test("target query: take outside 1 to 100 fails", () => {
-  for (const take of [0, 101, "0", "101", -1, 1.5]) {
+test("target query: take outside 1 to 500 fails", () => {
+  for (const take of [0, 501, "0", "501", -1, 1.5]) {
     expect(QueryActAsTargetSchema.safeParse({ take }).success, String(take)).toBe(false);
   }
 });

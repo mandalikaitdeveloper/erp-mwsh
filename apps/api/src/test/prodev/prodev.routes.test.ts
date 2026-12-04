@@ -193,13 +193,26 @@ describe("reads with prodev:read", () => {
     }
   });
 
+  test("projection list and recommendation take: 500 is accepted, 501 is 422 VALIDATION_ERROR, and no take answers 25 (ADR 0026)", async () => {
+    const { projection } = await seed();
+    for (const path of ["/projections", `/projections/${projection.id}/recommendation`]) {
+      const max = await call("GET", `${path}?take=500`, { token: tokens.read });
+      expect(max.status).toBe(200);
+      expect(((await data(max)) as { take: number }).take).toBe(500);
+      const over = await call("GET", `${path}?take=501`, { token: tokens.read });
+      expect(over.status).toBe(422);
+      expect(((await over.json()) as { code: string }).code).toBe("VALIDATION_ERROR");
+      expect(((await data(await call("GET", path, { token: tokens.read }))) as { take: number }).take).toBe(25);
+    }
+  });
+
   test("404 for an unknown Projection and 422 for a malformed id or query", async () => {
     const read = tokens.read;
     for (const suffix of ["", "/sales", "/bom", "/forecast", "/recommendation"]) {
       expect((await call("GET", `/projections/${UNKNOWN_ID}${suffix}`, { token: read })).status).toBe(404);
     }
     expect((await call("GET", "/projections/not-a-uuid", { token: read })).status).toBe(422);
-    expect((await call("GET", "/projections?take=101", { token: read })).status).toBe(422);
+    expect((await call("GET", "/projections?take=501", { token: read })).status).toBe(422);
     expect((await call("GET", "/projections?status=BOGUS", { token: read })).status).toBe(422);
   });
 });

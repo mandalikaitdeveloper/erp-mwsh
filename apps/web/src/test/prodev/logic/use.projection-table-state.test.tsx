@@ -33,7 +33,7 @@ describe("useProdevTableState", () => {
 
         expect(result.current.queryParams).toEqual({
             page: 1,
-            take: 20,
+            take: 25,
             search: undefined,
             status: undefined,
             sortBy: "created_at",

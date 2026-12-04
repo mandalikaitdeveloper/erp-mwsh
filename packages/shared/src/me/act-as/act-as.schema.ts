@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow, zListTake } from "../../lib/boundary.js";
 
 // The account that the actor acts as (docs/modules/act-as/api.md → Target row).
 const ActAsTargetIdentitySchema = z.object({
@@ -27,9 +27,7 @@ export const QueryActAsTargetSchema = withListWindow(z.object({
   page: zQueryNumber
     .pipe(z.number().int().min(1))
     .default(1),
-  take: zQueryNumber
-    .pipe(z.number().int().min(1).max(100))
-    .default(20),
+  take: zListTake,
 }));
 export type QueryActAsTargetDTO = z.infer<typeof QueryActAsTargetSchema>;
 

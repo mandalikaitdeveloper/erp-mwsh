@@ -146,6 +146,20 @@ describe("GET /fg/reject (AC56)", () => {
         expect(res.status).toBe(200);
         expect(ResponseItemStockRejectListSchema.safeParse((await res.json()).data).success).toBe(true);
     });
+
+    test("ADR 0026: take=500 answers 200 with take 500, take=501 answers 422 VALIDATION_ERROR, and no take answers 25", async () => {
+        const token = await tokenWith([READ, REJECT]);
+
+        const max = await get(`${BASE}?take=500`, token);
+        expect(max.status).toBe(200);
+        expect((await max.json()).data.take).toBe(500);
+
+        const over = await get(`${BASE}?take=501`, token);
+        expect(over.status).toBe(422);
+        expect((await over.json()).code).toBe("VALIDATION_ERROR");
+
+        expect((await (await get(BASE, token)).json()).data.take).toBe(25);
+    });
 });
 
 describe("GET /fg/reject/:slug", () => {

@@ -37,3 +37,5 @@ The orchestrator sends one "lanjutkan" after a `failed` with no blocker. A secon
 Plan ledger of `docs/plans/2026-12-01-item-stock-live.md`: T13 launches `ctx_824c0a85521b` and `ctx_0339e43612e0`, both `failed` with a clean worktree.
 
 Plan ledger of `docs/plans/2026-12-02-item-stock-opening-import.md`: T18 on terra (`ctx_be957adac578`) `failed` with no change, root cause above; the same task passed on claude:sonnet (`ctx_3be107b50332`). With the short spec above, terra finished T19, T20, T21, T22, and T32. T19 is `ctx_0e44c450f9b8` and T20 is `ctx_2c45cf14bcfc`. T20 needed one continuation (`ctx_be8b7a6706ef`) for missing Verification cases. The Codex session log (`~/.codex/sessions/2026/12/02/`) holds the token counts.
+
+2026-12-04 S7c1 fe track: terra stopped after the read phase on T16, T18, and the T21 fix. It also stopped on batch A, batch C1, and the r2 low batch. One "lanjutkan" with numbered small steps finished each. The r2 low batch hit the Codex weekly limit at the end. (Plan ledger of `docs/plans/2026-12-04-item-stock-s7c1.md`: rows T16, T18, T21 fix, fix CODE fe r1, fix CODE fe r2 lows.)
