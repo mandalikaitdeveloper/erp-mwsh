@@ -47,6 +47,7 @@ Origin: regression of PR #719 (ADR 0026, `docs/plans/2026-12-04-datatable-page-s
 | build | T2 | claude:sonnet | b5e8a1bd6 → 32fe7960e | `bun run --cwd apps/web test:ui -- src/test/forecast/settings`; `test:logic -- src/test/forecast/settings`; web typecheck | 1 → 0 | RED: options `[25,50,100]`; GREEN: ui 238, logic 124, typecheck 0 |
 | security | T1–T2 | claude:opus | 32fe7960e | `docs/reviews/2026-12-04-forecast-group-page-size-security.md` | 0 | PASS |
 | verify | all | claude:opus | b724bb608 | `check:bun`; shared gate; api gate; api test; parity; web gate; `test:ui`; greps; `check:security --base <merge-base origin/main>`; commit-msg; plan-gate; protected-branch | 0 | shared 2266; api 8928 pass; web logic 4284; UI 3296; security PASS (11 files); first security run had an empty base (`scripts/base-branch.ts` is staging-only), rerun with origin/main |
+| fix | CI | claude:opus | d93824c4a → HEAD | cherry-pick from staging: 6af72a22d (benchmark fixtures reset), 31ec389c4 (restore the QC incoming S3 fake), 2c60a324a (BR14 AC21 ASCII seed; the COLLATE "C" production commits a8313419e and 66e56a0b4 stay on staging); `bun run --cwd apps/api test:serial` | 0 | CI run 47315778441: hosted runner + REDIS_DB fixed 4 of 9; serial local run 8928 pass, 0 fail; the RM CSV round-trip passes locally in both time zones |
 
 ## Record
 
