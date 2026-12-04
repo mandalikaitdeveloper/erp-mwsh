@@ -83,6 +83,38 @@ plain values, because the events of a deleted draft stay.
 `lot_qty` has the column type of `QCLot.accepted_qty` (`schema.prisma:3252`), so the value is
 copied without a conversion. A plan exists only for a whole quantity (BR13).
 
+### Column decisions (contract lock)
+
+`ARC` decided these on 2026-12-05. Phase A of the contract lock found them open. `schema.prisma`
+is the source of each column type.
+
+| Item | Decision | Reason |
+|---|---|---|
+| Event actor | The id and the email of the actor, both required | The form of `QCAuditEvent` (`schema.prisma:3742-3743`) |
+| `aql` | At most three decimals | The ISO 2859-1 steps need at most three (0.010, 0.065). The request schema refuses a fourth decimal, so Postgres never rounds a value |
+| `document_code`, `revision`, `basis`, `notes` | Required text with the default empty text. An empty value is `""` in the row, the request, and the response; never `null` | One form of an empty value. The publish CHECK refuses a blank `document_code` or `revision` with `~ '[^[:space:]]'` (L131) |
+| `aql`, `default_level`, `full_inspection_limit`, `effective_from` | Required on a draft too | The template fills them, and a save replaces the whole draft |
+| `updated_at` | On `qc_sampling_standards` only | D07. The other four tables never update a row |
+| `created_at` | On the standard and the event only | `qc_decisions.created_at` dates a plan row. A range and a cell live and die with their draft |
+| Event `result` | Required | Each accepted write has an answer to replay |
+
+Names of the Prisma-declared keys and indexes (D13), each with `map:`:
+
+| Table | Name | Columns |
+|---|---|---|
+| `qc_sampling_standards` | `qc_sampling_standards_slug_key` | `slug`, unique |
+| `qc_sampling_standards` | `qc_sampling_standards_version_number_key` | `version_number`, unique |
+| `qc_sampling_standards` | `qc_sampling_standards_one_draft_key` | `status` where `status = 'DRAFT'`, unique |
+| `qc_sampling_standards` | `qc_sampling_standards_active_idx` | `status`, `effective_from`, `version_number` |
+| `qc_sampling_ranges` | `qc_sampling_ranges_standard_id_lot_min_key` | `standard_id`, `lot_min`, unique |
+| `qc_decision_sampling_plans` | `qc_decision_sampling_plans_standard_id_idx` | `standard_id` |
+| `qc_sampling_standard_events` | `qc_sampling_standard_events_idempotency_key` | `idempotency_scope`, `idempotency_key`, unique |
+| `qc_sampling_standard_events` | `qc_sampling_standard_events_standard_id_created_at_idx` | `standard_id`, `created_at` |
+
+Primary keys and foreign keys keep the Prisma default names (`<table>_pkey`,
+`<table>_<column>_fkey`). The default name of the event unique key is longer than 63
+characters, so it has a short name.
+
 ## Enums
 
 | Prisma enum | `@erp/shared` export | Values | Status |

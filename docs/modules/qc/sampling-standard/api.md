@@ -60,9 +60,9 @@ Re = Ac + 1). A write answer is the detail plus `replayed`.
 | `cells` of a range | exactly seven, one per level, no level twice |
 | `lot_min`, `lot_max` | whole, 1 to 1,000,000,000. `lot_max` is at least `lot_min`, or the JSON value `null` for the open range. A request must send the key; a response sends the same form |
 | `sample_size`, `ac` | whole; 1 ≤ `sample_size` ≤ 1,000,000; 0 ≤ `ac` < `sample_size` (BR5) |
-| `aql` | above 0, at most 1,000 |
+| `aql` | above 0, at most 1,000, with at most three decimals (`data.md` → Column decisions) |
 | `full_inspection_limit` | whole, 0 to 1,000,000 |
-| `document_code`, `revision`, `basis`, `notes` | at most 50, 20, 200, and 1,000 characters |
+| `document_code`, `revision`, `basis`, `notes` | at most 50, 20, 200, and 1,000 characters. An empty value is `""`, never `null`; a request must send each key |
 
 Request log (S03): the log keeps no body of a sampling standard request. This change adds one
 `omitBody` row for `/api/app/qc/sampling-standard` to `OMIT_BODY` (`apps/api/src/app.ts:77`). The

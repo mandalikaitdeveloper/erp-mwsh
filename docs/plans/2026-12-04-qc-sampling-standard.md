@@ -440,11 +440,13 @@ Each case is one test, or one row of a table test. A case fails when its behavio
   an empty text fails. An open range with `lot_min` 1.000.000.000 passes; 1.000.000.001 fails.
 - T6.4 `sample_size` 0 fails (AC9), 1 and 1.000.000 pass, 1.000.001 fails. `ac` −1 fails (AC9).
   `ac` equal to `sample_size` fails (AC36: n 3, Ac 3). `ac` one below `sample_size` passes.
-- T6.5 `aql` 0 fails, 1.000 passes, a value above 1.000 fails.
+- T6.5 `aql` 0 fails, 1.000 passes, a value above 1.000 fails. 0,001 passes; 0,0001 fails: a
+  fourth decimal (`data.md` → Column decisions).
 - T6.6 `full_inspection_limit` −1 fails, 0 and 1.000.000 pass, 1.000.001 fails (AC31), a
   fraction fails.
 - T6.7 Text: `document_code` 50 passes and 51 fails; `revision` 20 and 21; `basis` 200 and 201;
-  `notes` 1.000 and 1.001 (AB9).
+  `notes` 1.000 and 1.001 (AB9). An empty text passes for each of the four; `null` and a
+  missing key fail (`api.md` → Request bounds).
 - T6.8 List query: `page` 0 fails; `take` 0 and 501 fail, and `take` 500 passes; a missing
   `take` gives 25. The field is `zListTake` (ADR 0026). `page` 101 with `take` 100 fails
   (AC27); an unknown `status` fails.
@@ -1428,6 +1430,8 @@ one table per track. A track branch adds rows only to its own table.
 | plan-change | ADR 0026 | claude:fable | `3189b3891` → the commit of this row | `api.md` → Request bounds, README → SOP decisions, cases T6.8, T11.4, T11.5, T13.4, T19.2, T20.4 | pass | The same decision in the `ARC` files. The user asked for one delta review round by `codex:gpt-6.2-sol` before the contract lock |
 | review-PLAN | d1 | codex:gpt-6.2-sol (high) | `c346d640e` | Orca worker `ctx_60cbff3a1dc1`, detached review worktree | REVISE; 1 high, 2 medium, 1 low open | `docs/reviews/2026-12-04-qc-sampling-standard-plan-d1.md`; 4 accepted, fixed in the commit of this row. F1: the test slots move to port 5432. F2 and F3: cases T11.20, T13.11, T20.13 and the `EXPLAIN` step of N11. F4: one citation. The `ui.md` Pager row is in the `SA` follow-up. The reviewer found no stale code claim after the merge. Lessons L465, L466 |
 | sa-follow-up | d1 | claude:fable | `6979cd0ce` → `1983b51d8` | `ui.md` → Pager row and README → Clarifications after the PLAN delta review d1 (F3) | pass | Boundary question answered by the user on 2026-12-04: the `SA` holder continues, then hands back to `ARC`. Hand-off: `SA` → `ARC` (Kujangga) at `1983b51d8`. Next: delta round 2 on the fix diff, in parallel with T6 phase A |
+| launch | T6 phase A | claude:opus | `ee92d7fcb` | Orca worker `ctx_25e4ec251eb4`; `bunx prisma validate` on a scratch copy, exit 0 | failed (by the spec) | No repo file changed. The worker found 12 open choices in `data.md` (G1 to G12) and wrote a validated proposal under `/tmp/qc-sampling-standard/schema-proposal/`. Cause: the spec told the worker to stop for an open column type, but module docs name no column type by rule (L467) |
+| plan-change | T6 gaps | claude:fable | `ee92d7fcb` → the commit of this row | `data.md` → Column decisions and the index names; `api.md` → Request bounds; cases T6.5 and T6.7 | pass | `ARC` decided G1 to G12. Changes against the proposal: text columns are required with the default empty text (one form of an empty value), every Prisma key and index has a `map:` name (D13), and the event scope is 100 characters. The contract-visible ones: `aql` takes at most three decimals; an empty text is `""`, never `null` |
 
 ### be track (BE)
 
