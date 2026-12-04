@@ -79,11 +79,15 @@ its hand-off.
 | review | T3 | codex:gpt-6.2-sol high | 566dbd661 r4 | DESIGN delta review, 6 slices (s7 unchanged since its APPROVED) | APPROVED s2, s4, s6; REVISE s1, s3, s5 | `docs/reviews/2026-12-04-skill-guidance-fixes-design-s<1-6>-r4.md`. Three medium findings fixed inline with the reviewer wording |
 | review | T3 | codex:gpt-6.2-sol high | aaa8285ed r5 | DESIGN delta review, s1 s3 s5 | APPROVED s1, s5; REVISE s3 | `docs/reviews/2026-12-04-skill-guidance-fixes-design-s<1,3,5>-r5.md`. One medium fixed inline |
 | review | T3 | codex:gpt-6.2-sol high | 727e4803c r6 | DESIGN delta review, s3 | REVISE | `docs/reviews/2026-12-04-skill-guidance-fixes-design-s3-r6.md`. Two mediums fixed inline |
+| review | T3 | codex:gpt-6.2-sol high | 36037e4bf r7 | DESIGN delta review, s3 | APPROVED | All 7 slices APPROVED, each bound to its commit, with no slice file changed after its approval: s7 at 180bee307, s2 s4 s6 at 566dbd661, s1 s5 at aaa8285ed, s3 at 36037e4bf |
+| self-review ARC | T3 | claude:opus-5.5 | 36037e4bf | feature-plan checklist (plan mini); `bun run check:workflow`; `lessons.ts check` | 0, 0 | Every audit §A item is fixed or kept with a reason in the ledger. Step 2 follow-ups: `AGENTS.md` A04 summary of `config/prisma` imports; `docs/prd/README.md` solo `implemented` text; `gh.ts` "split mode" comment; `backend-verify` frontmatter length; flow §2.1 "no ledger table" sentence (W1); B11 sort-key lists; G14 typecheck filters |
 
 ## Record
 
-Fast: the verify output goes here. Documentation-only change: no build and no tests (testing policy).
+Documentation-only change: no build and no tests (testing policy). `bun run check:workflow`: 0 error. `lessons.ts check`: ok (warns 47 active lessons; fold is its own branch).
 
 QA report: n/a — skill text only, no endpoint, screen, or form change
 
-Lessons: <L0NN | none — reason>
+Lessons: L387. The G12 slip (raw `bun test` chosen over the scoped script) was a one-step slip found by the twin check: no lesson.
+
+Fold due: 47 active lessons
