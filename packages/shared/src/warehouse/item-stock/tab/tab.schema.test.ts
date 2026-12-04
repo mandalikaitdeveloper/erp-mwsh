@@ -69,6 +69,18 @@ describe("ResponseItemStockTabSchema", () => {
     expect(ResponseItemStockTabSchema.safeParse(page([row(), row({ item_id: "a", item_type: "RM", good_qty: 2.5, total_qty: 4.5, hold_qty: 0 })])).success).toBe(true);
   });
 
+  // L212: the three GOOD fields are optional in the lock, so the tab accepts a row written before S7c1.
+  test("BR55: a row holds Dipesan, Tersedia, and Kurang of GOOD as optional fields", () => {
+    const reserved = { good_reserved_qty: 4, good_available_qty: 6, good_shortage_qty: 0 };
+    const parsed = ResponseItemStockTabSchema.parse(page([row(reserved)]));
+    expect(parsed.items[0]).toMatchObject(reserved);
+    expect(ResponseItemStockTabSchema.parse(page([row()])).items[0]?.good_reserved_qty).toBeUndefined();
+    expect(ResponseItemStockTabSchema.safeParse(page([row({ item_type: "RM", good_qty: 2.5, good_reserved_qty: 1.25, good_available_qty: 1.25, good_shortage_qty: 0 })])).success).toBe(true);
+    for (const key of ["good_reserved_qty", "good_available_qty", "good_shortage_qty"]) {
+      expect(ResponseItemStockTabSchema.safeParse(page([row({ [key]: -1 })])).success).toBe(false);
+    }
+  });
+
   test("refuses an item_type outside FG and RM and a missing item_id", () => {
     expect(ResponseItemStockTabSchema.safeParse(page([row({ item_type: "OTHER" })])).success).toBe(false);
     const { item_id: _omitted, ...withoutId } = row();

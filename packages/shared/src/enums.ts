@@ -116,6 +116,8 @@ export const StockTransferStatus = [
   "COMPLETED",
   "CANCELLED",
 ] as const;
+// Marks a stock transfer document: LEGACY = made before S7c1 on fg_stocks or rm_stocks, ITEM = item stock (transfer data.md → S7c1).
+export const STOCK_DOMAIN = ["LEGACY", "ITEM"] as const;
 export const StockTransferReceiptStatus = ["PENDING_APPROVAL", "ACCEPTED", "REJECTED"] as const;
 export const StockTransferResolutionKind = ["RETURN", "LOSS"] as const;
 export const StockTransferResolutionStatus = ["PENDING", "DONE", "REJECTED", "CANCELLED"] as const;
@@ -215,6 +217,7 @@ export const RMStockConditionEnumSchema = z.enum(RMStockCondition, { error: "Kon
 export const FGStockConditionEnumSchema = z.enum(FGStockCondition, { error: "Kondisi FG harus GOOD atau REJECT" });
 export const WarehouseStockRoleEnumSchema = z.enum(WarehouseStockRole, { error: "Peran gudang tidak valid" });
 export const StockTransferStatusEnumSchema = z.enum(StockTransferStatus, { error: "Status transfer stok tidak valid" });
+export const StockDomainEnumSchema = z.enum(STOCK_DOMAIN, { error: "Domain stok tidak valid" });
 export const StockTransferReceiptStatusEnumSchema = z.enum(StockTransferReceiptStatus, { error: "Status pemeriksaan penerimaan tidak valid" });
 export const StockTransferResolutionKindEnumSchema = z.enum(StockTransferResolutionKind, { error: "Jenis penyelesaian selisih harus RETURN atau LOSS" });
 export const StockTransferResolutionStatusEnumSchema = z.enum(StockTransferResolutionStatus, { error: "Status penyelesaian selisih tidak valid" });
@@ -291,6 +294,7 @@ export type RMStockConditionDTO = z.infer<typeof RMStockConditionEnumSchema>;
 export type FGStockConditionDTO = z.infer<typeof FGStockConditionEnumSchema>;
 export type WarehouseStockRoleDTO = z.infer<typeof WarehouseStockRoleEnumSchema>;
 export type StockTransferStatusDTO = z.infer<typeof StockTransferStatusEnumSchema>;
+export type StockDomainDTO = z.infer<typeof StockDomainEnumSchema>;
 export type StockTransferReceiptStatusDTO = z.infer<typeof StockTransferReceiptStatusEnumSchema>;
 export type StockTransferResolutionKindDTO = z.infer<typeof StockTransferResolutionKindEnumSchema>;
 export type StockTransferResolutionStatusDTO = z.infer<typeof StockTransferResolutionStatusEnumSchema>;

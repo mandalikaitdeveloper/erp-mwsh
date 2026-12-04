@@ -52,6 +52,10 @@ export const ResponseItemStockTabItemSchema = z.object({
   hold_qty: qty,
   reject_qty: qty,
   total_qty: qty,
+  // S7c1 (BR55): Dipesan, Tersedia, and Kurang of GOOD stock in this Warehouse. Optional in the lock (L212).
+  good_reserved_qty: qty.optional(),
+  good_available_qty: qty.optional(),
+  good_shortage_qty: qty.optional(),
   updated_at: zDate,
 });
 export type ResponseItemStockTabItemDTO = z.infer<typeof ResponseItemStockTabItemSchema>;

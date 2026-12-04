@@ -24,7 +24,10 @@ export const ITEM_STOCK_REASON_MAX_LENGTH = 500;
 export const ITEM_STOCK_QTY_MAX = 1_000_000_000;
 
 // Report columns. Daftar adds one `location_<slug>` column per Warehouse of the view. Ringkasan has fixed columns.
-export const ITEM_STOCK_REPORT_COLUMN_KEYS = ["sku", "name", "good_qty", "hold_qty", "reject_qty", "total_qty"] as const;
+// S7c1 (BR55): Good Dipesan, Good Tersedia, and Good Kurang follow the Good column. Ringkasan keeps its own columns.
+export const ITEM_STOCK_REPORT_COLUMN_KEYS = [
+  "sku", "name", "good_qty", "good_reserved_qty", "good_available_qty", "good_shortage_qty", "hold_qty", "reject_qty", "total_qty",
+] as const;
 export const ITEM_STOCK_SUMMARY_REPORT_COLUMN_KEYS = ["sku", "name", "opening", "in", "out", "closing", "available"] as const;
 
 const LOCATION_COLUMN = /^location_[A-Za-z0-9._-]{1,255}$/;
@@ -144,6 +147,14 @@ const qty = z.number().finite().min(0);
 
 const locationRef = z.object({ slug: z.string(), name: z.string() });
 
+// S7c1 (BR51, BR55, item-stock data.md → Quantity terms): Dipesan, Tersedia, and Kurang of GOOD stock. A row adds the
+// per-Warehouse values of the listed STANDARD Warehouses. The fields are optional in the lock (L212); a later task makes them required.
+const ItemStockReservationFields = {
+  good_reserved_qty: qty.optional(),
+  good_available_qty: qty.optional(),
+  good_shortage_qty: qty.optional(),
+};
+
 export const ResponseItemStockItemSchema = z.object({
   item_id: z.string(),
   sku: z.string(),
@@ -154,11 +165,13 @@ export const ResponseItemStockItemSchema = z.object({
     hold_qty: qty,
     reject_qty: qty,
     total_qty: qty,
+    ...ItemStockReservationFields,
   })),
   good_qty: qty,
   hold_qty: qty,
   reject_qty: qty,
   total_qty: qty,
+  ...ItemStockReservationFields,
 });
 export type ResponseItemStockItemDTO = z.infer<typeof ResponseItemStockItemSchema>;
 
@@ -174,11 +187,13 @@ export const ResponseItemStockSummaryItemSchema = z.object({
   sku: z.string(),
   name: z.string(),
   // Saldo Awal + Masuk − Keluar = Saldo Akhir (README BR7). Tersedia is GOOD at live STANDARD Warehouses.
+  // S7c1: Tersedia is the current Tersedia when the range ends in the current month, and null when it ends earlier
+  // (the reservation history is not stored, ADR 0025). The field stays required: a service that sends a number still fits.
   opening_qty: qty,
   in_qty: qty,
   out_qty: qty,
   closing_qty: qty,
-  available_qty: qty,
+  available_qty: qty.nullable(),
 });
 export type ResponseItemStockSummaryItemDTO = z.infer<typeof ResponseItemStockSummaryItemSchema>;
 
