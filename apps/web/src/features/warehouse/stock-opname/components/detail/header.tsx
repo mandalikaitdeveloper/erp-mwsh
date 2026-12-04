@@ -120,7 +120,7 @@ export function StockOpnameDetailHeader({ opname, isPjActor, pendingAction, onEd
                 <div>
                     <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Periode stok</p>
                     <p className="text-sm font-medium text-foreground capitalize">
-                        {formatYearMonthLabel(opname.stock_period)}
+                        {opname.stock_period ? formatYearMonthLabel(opname.stock_period) : "–"}
                     </p>
                 </div>
                 <div>

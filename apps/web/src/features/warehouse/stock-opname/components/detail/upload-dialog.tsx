@@ -74,13 +74,9 @@ export function StockOpnameUploadDialog({ slug, open, onOpenChange, onApplied }:
         try {
             await saveCounts.mutateAsync({
                 slug,
-                body: {
-                    items: preview.valid.map(({ item_id, entity_type, counted_qty }) => ({
-                        item_id,
-                        entity_type,
-                        counted_qty,
-                    })),
-                },
+                body: preview.valid.every((row) => "line_id" in row)
+                    ? { items: preview.valid.filter((row) => "line_id" in row).map(({ line_id, counted_qty }) => ({ line_id, counted_qty })) }
+                    : { items: preview.valid.filter((row) => "item_id" in row).map(({ item_id, entity_type, counted_qty }) => ({ item_id, entity_type, counted_qty })) },
             });
             onApplied();
             onOpenChange(false);
@@ -176,12 +172,12 @@ export function StockOpnameUploadDialog({ slug, open, onOpenChange, onApplied }:
                                         </TableHeader>
                                         <TableBody>
                                             {preview.rejected.map((row) => (
-                                                <TableRow key={`${row.line}-${row.code}`}>
+                                                <TableRow key={`${row.line}-${"sku" in row ? row.sku : row.code}`}>
                                                     <TableCell className="font-mono text-xs tabular-nums">
                                                         {row.line}
                                                     </TableCell>
                                                     <TableCell className="font-mono text-xs font-bold">
-                                                        {row.code || "—"}
+                                                        {("sku" in row ? row.sku : row.code) || "—"}
                                                     </TableCell>
                                                     <TableCell className="text-xs text-destructive">
                                                         {row.reason}

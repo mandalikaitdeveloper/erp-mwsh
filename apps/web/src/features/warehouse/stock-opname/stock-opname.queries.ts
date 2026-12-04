@@ -2,6 +2,8 @@ import { nextListPage } from "@erp/shared/lib/boundary";
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import type {
     QueryStockOpnameDTO,
+    QueryStockOpnameCorrectionDTO,
+    QueryStockOpnameItemOptionDTO,
     QueryStockOpnameItemDTO,
     QueryStockOpnamePjOptionDTO,
 } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
@@ -40,6 +42,12 @@ export const stockOpnameQueries = {
             maxPages: STOCK_OPNAME_ITEMS_MAX_PAGES,
             staleTime: options?.staleTime ?? 30_000,
         }),
+    corrections: (slug: string, params: Partial<QueryStockOpnameCorrectionDTO> = {}) => {
+        const query = { page: 1, ...params, take: 25 };
+        return queryOptions({ queryKey: [STOCK_OPNAME_KEY, "corrections", slug, query], queryFn: () => stockOpnameService.corrections(slug, query) });
+    },
+    itemOptions: (slug: string, params: Partial<QueryStockOpnameItemOptionDTO> = {}) =>
+        queryOptions({ queryKey: [STOCK_OPNAME_KEY, "item-options", slug, params], queryFn: () => stockOpnameService.itemOptions(slug, params) }),
     pjOptions: (params: QueryStockOpnamePjOptionDTO) =>
         queryOptions({
             queryKey: [STOCK_OPNAME_KEY, "pj-options", params],

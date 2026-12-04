@@ -6,6 +6,8 @@ import { createStore, Provider as JotaiProvider } from "jotai";
 import type { ReactNode } from "react";
 
 vi.mock("@/features/warehouse/stock-opname/stock-opname.service", () => ({
+    addItem: vi.fn(),
+    correctCounts: vi.fn(),
     list: vi.fn(),
     pjOptions: vi.fn(),
     create: vi.fn(),
@@ -40,6 +42,9 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
 import * as stockOpnameService from "@/features/warehouse/stock-opname/stock-opname.service";
 import { STOCK_OPNAME_KEY } from "@/features/warehouse/stock-opname/stock-opname.queries";
 import {
+    useActionAddStockOpnameItem,
+    useActionCorrectStockOpnameCounts,
+    useStockOpnameItemTableState,
     useActionStockOpname,
     useStockOpnameTableState,
     useFormStockOpname,
@@ -49,7 +54,7 @@ import {
     useStockOpnamePjOptions,
 } from "@/features/warehouse/stock-opname/use.stock-opname";
 import { notificationAtom } from "@/shared/store";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import type { ResponseStockOpnameDTO, ResponseStockOpnameListItemDTO } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -257,7 +262,6 @@ describe("useFormStockOpname FS10 idempotency lifecycle and invalidation", () =>
         const payload = {
             warehouse_slug: "gfg-sby",
             scheduled_on: "2026-11-28",
-            stock_period: "2026-11",
             pj_account_id: "acc-1",
         };
         vi.mocked(stockOpnameService.create).mockRejectedValueOnce(new Error("Network"));
@@ -285,7 +289,7 @@ describe("useFormStockOpname FS10 idempotency lifecycle and invalidation", () =>
         // Changed payload gets a new key
         vi.mocked(stockOpnameService.create).mockResolvedValueOnce(SAMPLE_DETAIL);
         await act(async () => {
-            await result.current.create.mutateAsync({ ...payload, stock_period: "2026-12" });
+            await result.current.create.mutateAsync({ ...payload, scheduled_on: "2026-12-01" });
         });
 
         const changedKey = vi.mocked(stockOpnameService.create).mock.calls[2]?.[0].idempotency_key;
@@ -457,5 +461,30 @@ describe("useActionStockOpname FS10 post/approve lifecycle and invalidation", ()
             ([arg]) => JSON.stringify(arg) === JSON.stringify({ queryKey: [STOCK_OPNAME_KEY], type: "all" }),
         );
         expect(opnameInvalidations).toHaveLength(5);
+    });
+});
+
+
+describe("item opname command outcomes", () => {
+    it.each(["add", "correction"] as const)("replays %s with the same key and payload", async (kind) => {
+        const { wrapper } = setup();
+        const service = kind === "add" ? vi.mocked(stockOpnameService.addItem) : vi.mocked(stockOpnameService.correctCounts);
+        service.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new Error("lost"))).mockResolvedValueOnce({} as never);
+        const { result } = renderHook(() => ({ add: useActionAddStockOpnameItem("so-1"), correction: useActionCorrectStockOpnameCounts("so-1") }), { wrapper });
+        const payload = kind === "add" ? { item_id: "22222222-2222-4222-8222-222222222222", counted_qty: 2 } : { items: [{ line_id: "33333333-3333-4333-8333-333333333333", counted_qty: 3 }], reason: "Koreksi hitungan" };
+        if (kind === "add") {
+            await act(async () => { await expect(result.current.add.submit(payload as { item_id: string; counted_qty: number })).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
+            await act(async () => { await result.current.add.resend(); });
+        } else {
+            await act(async () => { await expect(result.current.correction.submit(payload as { items: { line_id: string; counted_qty: number }[]; reason: string })).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
+            await act(async () => { await result.current.correction.resend(); });
+        }
+        expect(service.mock.calls[0]?.[1]).toEqual(service.mock.calls[1]?.[1]);
+        expect(service.mock.calls[0]?.[1].idempotency_key).toMatch(UUID_REGEX);
+    });
+    it("defaults ITEM table sorting to group", () => {
+        const { wrapper } = setup();
+        const { result } = renderHook(() => useStockOpnameItemTableState("so-1", "ITEM"), { wrapper });
+        expect(result.current.queryParams.sortBy).toBe("group");
     });
 });

@@ -68,11 +68,10 @@ export function toStockOpnameToleranceRequest(
 }
 
 export function toUpdateStockOpnameRequest(
-    values: Pick<RequestCreateStockOpnameDTO, "scheduled_on" | "stock_period" | "pj_account_id">,
+    values: Pick<RequestCreateStockOpnameDTO, "scheduled_on" | "pj_account_id">,
 ): RequestUpdateStockOpnameDTO {
     return {
         scheduled_on: values.scheduled_on,
-        stock_period: values.stock_period,
         pj_account_id: values.pj_account_id,
     };
 }

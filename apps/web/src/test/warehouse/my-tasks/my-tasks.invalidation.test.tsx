@@ -75,7 +75,6 @@ describe("stock-opname mutations refresh the menu count (BR17, N10)", () => {
             await result.current.create.mutateAsync({
                 warehouse_slug: "gfg-sby",
                 scheduled_on: "2026-11-28",
-                stock_period: "2026-11",
                 pj_account_id: "acc-1",
             });
         });

@@ -58,7 +58,6 @@ describe("stock-opname service transport (FQ07)", () => {
         await stockOpnameService.create({
             warehouse_slug: "gfg-sby",
             scheduled_on: "2026-11-28",
-            stock_period: "2026-11",
             pj_account_id: "acc-1",
             idempotency_key: idempotencyKey,
         });
@@ -92,7 +91,6 @@ describe("stock-opname service transport (FQ07)", () => {
                     json: {
                         warehouse_slug: "gfg-sby",
                         scheduled_on: "2026-11-28",
-                        stock_period: "2026-11",
                         pj_account_id: "acc-1",
                         idempotency_key: idempotencyKey,
                     },
@@ -214,13 +212,28 @@ describe("stock-opname FE form schema and helpers", () => {
         expect(
             toUpdateStockOpnameRequest({
                 scheduled_on: "2026-11-28",
-                stock_period: "2026-12",
                 pj_account_id: "acc-1",
             }),
         ).toEqual({
             scheduled_on: "2026-11-28",
-            stock_period: "2026-12",
             pj_account_id: "acc-1",
         });
     });
+});
+
+it("sends item and correction requests with outcome protection", async () => {
+    apiFetchMock.mockClear();
+    const key = "11111111-1111-4111-8111-111111111111";
+    const add = { item_id: "22222222-2222-4222-8222-222222222222", counted_qty: 2, idempotency_key: key };
+    const correction = { items: [{ line_id: "33333333-3333-4333-8333-333333333333", counted_qty: 3 }], reason: "Koreksi hitungan", idempotency_key: key };
+    await stockOpnameService.itemOptions("so-1", { search: "sku" });
+    await stockOpnameService.corrections("so-1", { page: 1, take: 25 });
+    await stockOpnameService.addItem("so-1", add);
+    await stockOpnameService.correctCounts("so-1", correction);
+    expect(apiFetchMock.mock.calls).toEqual([
+        ["/warehouse/stock-opname/so-1/item-options", { searchParams: { search: "sku" } }],
+        ["/warehouse/stock-opname/so-1/corrections", { searchParams: { page: 1, take: 25 } }],
+        ["/warehouse/stock-opname/so-1/items", { method: "POST", json: add, isCurrent: undefined, throwOnUnknownOutcome: true }],
+        ["/warehouse/stock-opname/so-1/corrections", { method: "POST", json: correction, isCurrent: undefined, throwOnUnknownOutcome: true }],
+    ]);
 });

@@ -118,7 +118,7 @@ export function getStockOpnameListColumns({
             ),
             cell: ({ row }) => (
                 <span className="text-xs font-medium text-foreground capitalize">
-                    {formatYearMonthLabel(row.original.stock_period)}
+                    {row.original.stock_period ? formatYearMonthLabel(row.original.stock_period) : "–"}
                 </span>
             ),
         },

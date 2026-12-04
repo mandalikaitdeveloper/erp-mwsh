@@ -57,7 +57,7 @@ export function StockOpnameDetail({ slug }: Props) {
         postOpen: activeModal === "post",
         approveOpen: activeModal === "approve",
     });
-    const itemState = useStockOpnameItemTableState(slug);
+    const itemState = useStockOpnameItemTableState(slug, opname?.stock_domain);
 
     const isStarted = opname !== undefined && opname.started_at !== null && opname.status !== "PLANNED";
     const isBlindRound =
@@ -121,7 +121,7 @@ export function StockOpnameDetail({ slug }: Props) {
                 delete next[row.id];
                 return next;
             }
-            return { ...prev, [row.id]: { raw, entity_type: row.entity_type } };
+            return { ...prev, [row.id]: { raw, entity_type: row.entity_type ?? row.item_type ?? "RM", itemLine: !row.entity_type } };
         });
     }, []);
 
@@ -135,7 +135,10 @@ export function StockOpnameDetail({ slug }: Props) {
         }
 
         try {
-            await actions.saveCounts.mutateAsync({ slug, body: { items: validRows } });
+            const body = validRows.every((row) => "line_id" in row)
+                ? { items: validRows.filter((row) => "line_id" in row) }
+                : { items: validRows.filter((row) => "item_id" in row) };
+            await actions.saveCounts.mutateAsync({ slug, body });
             setDrafts({});
             setRowErrors({});
             setUncountedAlert(null);
@@ -287,7 +290,7 @@ export function StockOpnameDetail({ slug }: Props) {
             : 0;
     const countMonthLabel = opname.count_month
         ? formatYearMonthLabel(opname.count_month)
-        : formatYearMonthLabel(opname.stock_period);
+        : opname.stock_period ? formatYearMonthLabel(opname.stock_period) : "–";
 
     return (
         <div className="flex w-full flex-col gap-5">

@@ -37,7 +37,9 @@ export function buildValidatedCountRows(drafts: CountDraftMap): {
             errors[itemId] = parsed.message;
             continue;
         }
-        validRows.push({ item_id: itemId, entity_type: draft.entity_type, counted_qty: parsed.value });
+        validRows.push(draft.itemLine
+            ? { line_id: itemId, counted_qty: parsed.value }
+            : { item_id: itemId, entity_type: draft.entity_type, counted_qty: parsed.value });
     }
 
     return { validRows, errors };
@@ -72,7 +74,7 @@ export function mapCountRowServerErrors(
         const match = /^items\.(\d+)/.exec(path);
         if (!match) continue;
         const row = submittedRows[Number(match[1])];
-        if (row) mapped[row.item_id] = issue.message;
+        if (row) mapped["line_id" in row ? row.line_id : row.item_id] = issue.message;
     }
     return mapped;
 }

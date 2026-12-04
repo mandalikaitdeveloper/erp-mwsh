@@ -8,7 +8,7 @@ import type {
     ResponseStockOpnameItemDTO,
 } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 
-export type CountDraftMap = Record<string, { raw: string; entity_type: "FG" | "RM" }>;
+export type CountDraftMap = Record<string, { raw: string; entity_type: "FG" | "RM"; itemLine?: boolean }>;
 
 export interface StockOpnameCountContextValue {
     canEditCount: boolean;
@@ -65,7 +65,7 @@ function StockOpnameCountCell({ row }: CellContext<ResponseStockOpnameItemDTO, u
     if (!canEditCount) {
         return (
             <div className="text-right font-mono text-sm tabular-nums text-foreground">
-                {formatItemQty(item.counted_qty, item.entity_type)}
+                {formatItemQty(item.counted_qty, item.entity_type ?? item.item_type ?? "RM")}
             </div>
         );
     }
@@ -185,7 +185,7 @@ export function getStockOpnameItemColumns({
                 header: () => <div className="text-right">Saldo sistem</div>,
                 cell: ({ row }) => (
                     <div className="text-right font-mono text-sm tabular-nums text-foreground">
-                        {formatItemQty(row.original.system_qty, row.original.entity_type)}
+                        {formatItemQty(row.original.system_qty, row.original.entity_type ?? row.original.item_type ?? "RM")}
                     </div>
                 ),
             },
@@ -206,7 +206,7 @@ export function getStockOpnameItemColumns({
                                       : "text-foreground",
                             )}
                         >
-                            {formatSignedDiff(diff, row.original.entity_type)}
+                            {formatSignedDiff(diff, row.original.entity_type ?? row.original.item_type ?? "RM")}
                         </div>
                     );
                 },

@@ -28,3 +28,20 @@ describe("stockOpnameQueries.items getNextPageParam", () => {
         expect(getNext(last(3, 100, 250), [] as never, 3, [])).toBeUndefined();
     });
 });
+
+it("uses paged correction history and item options keys", () => {
+    expect(stockOpnameQueries.corrections("so-1", { page: 2 }).queryKey).toEqual([STOCK_OPNAME_KEY, "corrections", "so-1", { page: 2, take: 25 }]);
+    expect(stockOpnameQueries.itemOptions("so-1", { search: "abc" }).queryKey).toEqual([STOCK_OPNAME_KEY, "item-options", "so-1", { search: "abc" }]);
+});
+
+it("keeps item pages at 100 and uses the requested freshness", async () => {
+    const service = await import("@/features/warehouse/stock-opname/stock-opname.service");
+    const counting = stockOpnameQueries.items("so-1", { sortBy: "group" }, { staleTime: 0 });
+    const settled = stockOpnameQueries.items("so-1", { sortBy: "group" });
+    expect(counting.staleTime).toBe(0);
+    expect(settled.staleTime).toBe(30_000);
+    expect(counting.initialPageParam).toBe(1);
+    if (!counting.queryFn) throw new Error("Missing query function");
+    await counting.queryFn({ pageParam: 1, queryKey: counting.queryKey, direction: "forward", signal: new AbortController().signal, meta: undefined, client: undefined as never });
+    expect(service.items).toHaveBeenCalledWith("so-1", { sortBy: "group", page: 1, take: 100 });
+});
