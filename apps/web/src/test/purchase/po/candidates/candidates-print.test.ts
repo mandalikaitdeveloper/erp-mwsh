@@ -47,7 +47,7 @@ describe("renderCandidatesPrintHtml", () => {
         expect(html).toContain("Budi Santoso");
         expect(html).toContain("Staff Purchasing");
         expect(html).toContain("( Head Dept / Manager )");
-        expect(html).toContain("( Direktur / COO )");
+        expect(html).toContain("( Direktur / CSCO )");
         expect(html).toContain('onclick="window.print()"');
     });
 
@@ -185,7 +185,7 @@ describe("candidates print with approver boxes (AC24, AC25)", () => {
         expect(html).toContain("Nama C");
         expect(html).toContain('<img class="sign-img" src="https://files.example.com/c.png"');
         expect(html).toContain("repeat(3");
-        expect(html).toContain("( Direktur / COO )");
+        expect(html).toContain("( Direktur / CSCO )");
         expect(html).not.toContain("( Head Dept / Manager )");
     });
 
@@ -194,7 +194,7 @@ describe("candidates print with approver boxes (AC24, AC25)", () => {
 
         expect(html.match(/Diketahui Oleh/g)).toHaveLength(1);
         expect(html).toContain("( Head Dept / Manager )");
-        expect(html).toContain("( Direktur / COO )");
+        expect(html).toContain("( Direktur / CSCO )");
         expect(html).not.toContain("<img");
     });
 
@@ -232,7 +232,7 @@ describe("candidates print with approver boxes (AC24, AC25)", () => {
         await printCandidates({ category: "IMPORT", period: { month: 10, year: 2026 }, rows: [idrRow] });
         const html = await host.printHtmlInHost.mock.calls[0]![0]();
 
-        expect(html).toContain("( Direktur / COO )");
+        expect(html).toContain("( Direktur / CSCO )");
     });
 
     test("F2: a partial print adds the note; a whole print does not", () => {

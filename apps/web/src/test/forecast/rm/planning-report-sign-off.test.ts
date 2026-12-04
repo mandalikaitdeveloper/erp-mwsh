@@ -39,7 +39,7 @@ describe("RM Recommendation print with signatures (AC28, AC33)", () => {
         expect(html.match(/Disetujui Oleh/g)).toHaveLength(1);
         expect(html).toContain("Nama C");
         expect(html).not.toContain("Nama D");
-        expect(html).toContain("( Direktur / COO )");
+        expect(html).toContain("( Direktur / CSCO )");
         expect(html).toContain("23 Nov 2026");
     });
 
@@ -63,7 +63,7 @@ describe("RM Recommendation print with signatures (AC28, AC33)", () => {
         const html = renderRmPlanningTableReport(input("FFO"), undefined, { ...signOff, approver_sign_off: null });
 
         expect([...html.matchAll(/class="sign-title">([^<]*)</g)].map((m) => m[1])).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:"]);
-        expect(html).toContain("( Direktur / COO )");
+        expect(html).toContain("( Direktur / CSCO )");
     });
 
     it("keeps the static area without a sign-off", () => {
@@ -97,19 +97,19 @@ describe("RM Recommendation print, partial note (F2)", () => {
         expect(renderRmPlanningTableReport(input("FFO"), undefined, signOff)).not.toContain("Tanda tangan berlaku");
     });
 
-    it("shows ( Direktur / COO ) once and never a double wrap, with an approver", () => {
+    it("shows ( Direktur / CSCO ) once and never a double wrap, with an approver", () => {
         const html = renderRmPlanningTableReport(input("FFO"), undefined, signOff);
 
-        expect(html.match(/\( Direktur \/ COO \)/g)).toHaveLength(1);
+        expect(html.match(/\( Direktur \/ CSCO \)/g)).toHaveLength(1);
         expect(html).not.toContain("( (");
         expect(html).not.toContain(") )");
     });
 
-    it("shows ( Head Dept / Manager ) and ( Direktur / COO ) once each and no double wrap, without an approver", () => {
+    it("shows ( Head Dept / Manager ) and ( Direktur / CSCO ) once each and no double wrap, without an approver", () => {
         const html = renderRmPlanningTableReport(input("FFO"), undefined, { ...signOff, approver_sign_off: null });
 
         expect(html.match(/\( Head Dept \/ Manager \)/g)).toHaveLength(1);
-        expect(html.match(/\( Direktur \/ COO \)/g)).toHaveLength(1);
+        expect(html.match(/\( Direktur \/ CSCO \)/g)).toHaveLength(1);
         expect(html).not.toContain("( (");
         expect(html).not.toContain(") )");
     });
@@ -119,7 +119,7 @@ describe("RM Recommendation print, partial note (F2)", () => {
 
         expect(html.match(/\( PPIC \)/g)).toHaveLength(1);
         expect(html.match(/\( Head Dept \/ Manager \)/g)).toHaveLength(1);
-        expect(html.match(/\( Direktur \/ COO \)/g)).toHaveLength(1);
+        expect(html.match(/\( Direktur \/ CSCO \)/g)).toHaveLength(1);
         expect(html).not.toContain("( (");
     });
 });

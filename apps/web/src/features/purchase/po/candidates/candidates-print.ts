@@ -68,7 +68,7 @@ const staticSignatureArea = (preparedBy: PrintReportIdentity | undefined): strin
         <div class="sig-box">
             <p class="sig-title">Disetujui Oleh:</p>
             <div class="sig-line"></div>
-            <p class="sig-role">( Direktur / COO )</p>
+            <p class="sig-role">( Direktur / CSCO )</p>
         </div>
     </div>`;
 
