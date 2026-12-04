@@ -123,7 +123,7 @@ Test-first per `docs/conventions/testing-policy.md`.
 |---|---|---|---|---|---|---|---|---|
 | T1 | contract | ARC | migration | `apps/api/prisma/schema.prisma` (`<X>SheetSyncFailure`), migration | `sheet-sync`, `backend-database` | D01, D02 | `bunx prisma migrate dev` on the track DB; `bunx prisma generate` | – |
 | T2 | contract | ARC | shared contract | `packages/shared/src/<module>/sheet/sheet.schema.ts`, `.schema.test.ts` | `sheet-sync`, `backend-module` | H01, G12 | `cd packages/shared && bun test src/<module>/sheet` (fails first); `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (L247) | T1 |
-| T3 | be | BE | jobs | `<module>/sheet/{sheet.schema,sheet.utils,sheet.queue,sheet.service,sheet.worker}.ts`, `src/config/{queue,env}.ts`, `src/worker.ts`, `apps/api/src/test/<module>/sheet/` | `sheet-sync`, `backend-jobs`, `backend-testing` | J01–J07, J10, C03, C04, S18 | `bun run --cwd apps/api test src/test/<module>/sheet/` (fails first) | T2 |
+| T3 | be | BE | jobs | `<module>/sheet/{sheet.schema,sheet.utils,sheet.queue,sheet.service,sheet.worker}.ts`, `src/config/{queue,env}.ts`, `src/worker.ts`, `apps/api/src/test/<module>/sheet/` | `sheet-sync`, `backend-jobs`, `backend-testing` | J01–J07, J10, C03, C04, S18 | `cd apps/api && NODE_ENV=test bun test --serial --timeout 60000 src/test/<module>/sheet/` (fails first) | T2 |
 | T4 | be | BE | endpoint | `<module>/sheet/{sheet.controller,sheet.route}.ts`, `<module>.route.ts`, `<module>.service.ts` (enqueue hooks) | `sheet-sync`, `backend-endpoint`, `backend-auth` | S01, S02, H05 | route test 202/404/409/503/401/403 (fails first) | T3 |
 | T5 | fe | FE | api-client | `features/<module>/sheet/{sheet.service,sheet.queries,use.sheet}.ts`, `apps/web/src/test/<module>/sheet/` | `sheet-sync`, `frontend-api-client`, `frontend-testing` | FA02, FA06, FD10, FQ07 | `bun run --cwd apps/web test:logic src/test/<module>/sheet` (fails first) | T2 |
 | T6 | fe | FE | ui | `features/<module>/components/<x>-sheet-{link-button,sync-drawer}.tsx`, toolbar, `apps/web/.env.example` (`VITE_GOOGLE_<X>_SHEET_URL`) | `sheet-sync`, `frontend-ui`, `frontend-auth` | FU01, FU04, FU07, FS01, FS05 | `visual: drawer idle/running/failed/disabled` | T5 |
@@ -142,7 +142,7 @@ QA report; otherwise the plan records `QA report: n/a — <reason>`.
 - [ ] Per-record `jobId` is deterministic; resync-all uses one fixed `jobId` with `{ age: 3600 }` retention.
 - [ ] The enqueue functions return early when the kill switch is off and catch their own errors (G06).
 - [ ] CRUD calls `void enqueue…` after the write, outside any transaction (C03, J02).
-- [ ] User text in a cell that starts with `=`, `+`, `-`, or `@` gets a `'` prefix (S18).
+- [ ] Every write goes through `GoogleSheetsClient`, which escapes formula-like cells (S18).
 - [ ] Final failures go to `<X>SheetSyncFailure`; success resolves them (J10).
 - [ ] Every sheet route has its own `requirePerm`; POST routes write `logActivity` (S01, S02).
 - [ ] The drawer shows idle, running, failed, and disabled states; labels map the state enum (FU07).

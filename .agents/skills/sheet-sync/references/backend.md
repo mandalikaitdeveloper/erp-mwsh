@@ -36,8 +36,8 @@ POST /sheet/resync/:slug   POST /sheet/resync-failed   POST /sheet/resync-all   
 5. **Best effort from CRUD:** `void enqueue<X>SheetSync(...)` after the write, outside the
    transaction (C03, J02). The enqueue function catches and logs its own errors (G06).
 6. **Formula safety:** `USER_ENTERED` turns a cell that starts with `=`, `+`, `-`, or `@` into a
-   formula. Prefix user text with `'` in `<x>ToDataRow` (S18). No current mirror does this yet;
-   new code must.
+   formula. `GoogleSheetsClient` escapes every written cell (`escapeSpreadsheetFormula`, S18).
+   Do not add your own `'` prefix in `<x>ToDataRow`, and do not write cells around the client.
 7. **Timeouts:** `GoogleSheetsClient` sets no request timeout today (C04). Pass a `timeout`
    option when you change the client.
 

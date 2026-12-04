@@ -60,10 +60,11 @@ Never log tokens, passwords, password hashes, the `Authorization` header, cookie
 Log ids, slugs, counts, and outcomes.
 
 `requestLogger` (`src/middleware/request.logger.ts`) logs the validated query and the JSON body
-of POST/PUT/PATCH requests. `src/lib/logger.ts` redacts every key that matches `SENSITIVE_KEY`
-(`password`, `token`, `secret`, `key`, `api_key`, `authorization`, `cookie`, `auth`,
-`credential`, `hash` as a prefix). A new secret field with another name (`pin`, `otp`) MUST be
-renamed to match, or the pattern MUST be extended in the same change. Never log a body yourself.
+of POST/PUT/PATCH requests. `src/lib/logger.ts` (`isSensitiveKey`) splits each key into words at `_`,
+`-`, and a case change, and redacts the key when one word is in `SENSITIVE_WORDS` (`password`,
+`token`, `secret`, `key`, `auth`, `authorization`, `cookie`, `credential`, `hash`, `customer`,
+`verifier`). A word match, not a prefix match: `author` stays visible. A new secret field with
+another name (`pin`, `otp`) MUST be renamed to match, or `SENSITIVE_WORDS` MUST be extended in the same change. Never log a body yourself.
 
 ## S04 — Secrets come from the environment
 
@@ -134,7 +135,7 @@ loads prices and rules from the database and sets the rest:
 
 - `updated_by` / `created_by` = the token's email (`(c.get("user") as RequestUser).email`), passed
   as `actorEmail`.
-- Document numbers come from a locked sequence (`nextDocumentNumber`, `purchaseDocumentSequence`).
+- Document numbers come from an atomic sequence (`nextStockDocumentNumber` in `src/lib/stock-document-number.ts`, `purchaseDocumentSequence`).
 - Status and condition transitions are set by the service ("The server sets GOOD → REJECT, the
   actor, and the status").
 - Timestamps come from `@default(now())`/`@updatedAt`; `occurred_on` from the client is checked
@@ -158,7 +159,7 @@ clicks twice. Without a key, stock moves twice.
    SHA-256 of the sorted fields).
 4. Replay check first: a row with the same scope and key → same hash returns the first result
    with `replayed: true`; another hash throws 409 `IDEMPOTENCY_CONFLICT`.
-5. In the transaction: take the document lock, check the replay again, then write the effect with
+5. In the transaction: take the row locks (lock order of `src/lib/stock-ledger.ts`), check the replay again, then write the effect with
    `idempotency_scope`, `idempotency_key`, `request_hash` on the effect row.
    `@@unique([idempotency_scope, idempotency_key])` is the final judge.
 6. A concurrent identical request that loses the unique race catches P2002 and returns the
@@ -167,9 +168,9 @@ clicks twice. Without a key, stock moves twice.
 ```ts
 const replay = await findReplay(prisma, scope, data.idempotency_key, requestHash);
 if (replay) return { document: replay, replayed: true };
+const documentNumber = await nextStockDocumentNumber("RJF");   // own statement, before the transaction
 try {
     const outcome = await prisma.$transaction(async (tx) => {
-        const documentNumber = await nextDocumentNumber(tx, "RJF");                 // lock
         const concurrent = await findReplay(tx, scope, data.idempotency_key, requestHash);
         if (concurrent) return { replay: concurrent };
         /* effect rows carry idempotency_scope, idempotency_key, request_hash */
@@ -227,7 +228,8 @@ balance; a second reversal → 409; a posting outside the period window → 400.
   The actor's access is read from the database in the same transaction, never from token claims.
 - The change row holds `before` and `after` (`purchaseOrderChange`).
 
-**Test.** The creator decides their own document → 400 `QC_APPROVAL_ACTOR_INVALID` (handover). An actor
+**Test.** The creator decides their own document → 403 (H05). The QC handover still answers 400
+`QC_APPROVAL_ACTOR_INVALID` (`qc.shared.ts`); keep it until that module changes. An actor
 without a key assigns a role that has it → 403. The change row has `before`, `after`, and `reason`.
 
 ## S15 — Rate limits and lockout
@@ -312,16 +314,16 @@ user call functions they do not hold (OWASP API5).
 
 **Pattern.** Each group has one credential and one middleware:
 - `/api/app/*`: `authenticate` (`src/middleware/auth.ts`) accepts only a PASETO access token.
-  `decryptAccess` rejects any token whose `type` is not `"access"` (`src/lib/paseto.ts:49`), so a
+  `decryptAccess` rejects any token whose `type` is not `"access"` (`src/lib/paseto.ts`), so a
   refresh token or an integration key is 401.
-- `/api/integration/v1/*`: `authenticateIntegration` (`src/middleware/integration-auth.ts:42`)
-  accepts only an `erp_<prefix>_<secret>` key (`src/lib/integration-key.ts:4`). A user token
+- `/api/integration/v1/*`: `authenticateIntegration` (`src/middleware/integration-auth.ts`)
+  accepts only an `erp_<prefix>_<secret>` key (`src/lib/integration-key.ts`). A user token
   does not match the key pattern, so it is 401 `INTEGRATION_UNAUTHORIZED`.
 - `/api/auth/refresh`: only a refresh token (`decryptRefresh`, `type: "refresh"`).
 - The actor, role, permissions, and `is_system` come from the verified credential. Never from a
   path, a header, or a body field (S10).
 
-**Test.** A user access token on an integration route → 401 (`src/test/integration/integration-auth.test.ts:42`).
+**Test.** A user access token on an integration route → 401 (`src/test/integration/integration-auth.test.ts`).
 An integration key on one `/api/app/*` route → 401. A refresh token as the Bearer token on one
 `/api/app/*` route → 401. Gap: no route test covers the last two today (`paseto.test.ts` covers the
 `type` check only at unit level). Add both when a change touches `authenticate` or adds a route group.
@@ -333,10 +335,10 @@ or the worker fetches it and leaks cloud credentials or internal data (OWASP API
 
 **Current state.** ERP fetches only fixed hosts:
 - BI exchange rates: a constant base URL; only the currency and dates go into the query string
-  (`src/modules/application/master/exchange-rate/exchange-rate.worker.ts:5`, `:15`).
+  (`src/modules/application/master/exchange-rate/exchange-rate.worker.ts`).
 - Google Sheets: the `googleapis` client; the spreadsheet id and tab name come from `env.ts`
-  (`src/modules/application/suppliers/sheet/sheet.service.ts:33`), never from a request.
-- S3: Bun `S3Client` with the bucket and endpoint from `env.ts` (`src/lib/s3.ts:5`).
+  (`src/modules/application/suppliers/sheet/sheet.service.ts`), never from a request.
+- S3: Bun `S3Client` with the bucket and endpoint from `env.ts` (`src/lib/s3.ts`).
   `presignUrl` signs a key that the server generated (`generateKey`, S19).
 
 **Pattern** (for the first feature that needs a user or setting URL): allow only `https` and a
@@ -356,21 +358,21 @@ table holds pool connections. Then every user waits (OWASP API4).
 - Database: `statement_timeout` and `idle_in_transaction_session_timeout` on every API and
   worker connection, and a pool `connectionTimeoutMillis`. A job that needs longer sets
   `SET LOCAL statement_timeout` inside its transaction.
-- Request: the Hono `timeout(60000)` in `src/app.ts:76` stays on (504 after 60 s).
+- Request: the Hono `timeout(60000)` in `src/app.ts` stays on (504 after 60 s).
 - Lists: `take` has a hard maximum in the shared Query schema (D10). `GetPagination`
-  (`src/lib/utils/pagination.ts:1`) does not cap `take`; the schema must.
+  (`src/lib/utils/pagination.ts`) does not cap `take`; the schema must.
 - Bodies: `bodyLimit` on routes that read a large body (S06); auth routes cap at 16 KiB.
 - Request schemas: every array and string in `@erp/shared` has `.max()`.
 - Search: free-text search on a large table uses a `gin_trgm_ops` index
-  (`raw_materials_name_trgm_idx`, `prisma/schema.prisma:834`) or a prefix match.
-- `sanitizer` (`src/middleware/sanitizer.ts:5`) rejects a query value over 2,000 characters.
+  (`raw_materials_name_trgm_idx`, `prisma/schema.prisma`) or a prefix match.
+- `sanitizer` (`src/middleware/sanitizer.ts`) rejects a query value over 2,000 characters.
 
 **Gaps today.**
-- `src/config/prisma.ts:6` builds the `pg` pool with only `connectionString`: no
+- `src/config/prisma.ts` builds the `pg` pool with only `connectionString`: no
   `statement_timeout`, no `idle_in_transaction_session_timeout`, no `connectionTimeoutMillis`.
   The API and the worker share this file. A slow query runs until it ends.
 - The 60 s Hono timeout returns 504 but does not cancel the query. Some request-path interactive
-  transactions set `timeout: 120_000` (`exportCsv`, `forecast.service.ts:107`), longer than the request.
+  transactions set `timeout: 120_000` (`exportCsv`, `forecast.service.ts`), longer than the request.
 - Not every shared `z.array` has `.max()`. Check each array in the change.
 
 Review flags a new unbounded query, array, or string. Fixing the pool gap is a separate task
@@ -389,9 +391,8 @@ stores a wrong exchange rate that later prices purchase orders (OWASP API10).
 the body size. Re-check a value that changes money or status before you store it.
 
 **Current state.** `parseLatestSellRate` checks the XML shape and keeps only finite, positive
-rates (`exchange-rate.worker.ts:33`). Gaps: `fetch(url)` at `exchange-rate.worker.ts:63` has no
-`AbortSignal.timeout` (C04) and no body size cap; no range check against the last stored rate.
-`readRange` (`src/lib/google-sheets.ts:21`) casts the sheet values to `string[][]` without a
+rates. The fetch has `AbortSignal.timeout` (C04) and a body cap (`BI_MAX_RESPONSE_BYTES`). Gap: no
+range check against the last stored rate. `readRange` (`src/lib/google-sheets.ts`) casts the sheet values to `string[][]` without a
 check. Validate each sheet row with a schema before it changes a record.
 
 ## S24 — Known deployed surface
@@ -400,7 +401,7 @@ check. Validate each sheet row with a schema before it changes a record.
 attacker a map or a control panel (OWASP API9).
 
 **Pattern.**
-- Public routes are only `/health` (`src/app.ts:92`) and the routes in `src/modules/auth/`.
+- Public routes are only `/health` (`src/app.ts`) and the routes in `src/modules/auth/`.
   Every other route sits under `authenticate` or `authenticateIntegration`.
 - The API serves no documentation, debug, or job-board route. The integration OpenAPI document is
   a committed file (`docs/integration/openapi.v1.json`, written by
@@ -419,16 +420,16 @@ registered integration routes with the document. Review checks it by hand.
 session that survives a password change keeps a thief logged in (OWASP API2).
 
 **Pattern.**
-- Passwords: `hashPassword` uses argon2id through `Bun.password` (`src/lib/password.ts:2`).
+- Passwords: `hashPassword` uses argon2id through `Bun.password` (`src/lib/password.ts`).
   Login verifies a dummy hash for an unknown account, so timing does not reveal it
-  (`auth.service.ts:96`).
+  (`auth.service.ts`).
 - Integration keys: only the SHA-256 hash of a 256-bit random secret is stored
-  (`src/lib/integration-key.ts:11`). The lookup is by hash; revoked and expired keys fail.
+  (`src/lib/integration-key.ts`). The lookup is by hash; revoked and expired keys fail.
 - Refresh tokens: PASETO v3.local; the `refresh_tokens` row holds the `jti`, family, and expiry.
   Each refresh rotates the row in one transaction; a reused token revokes the family
-  (`auth.service.ts:174`).
-- Revocation: a password reset (`user.service.ts:255`), a password change
-  (`me.service.ts:64`), and a role change (`account.service.ts:71`) revoke the account's refresh
+  (`auth.service.ts`).
+- Revocation: a password reset (`user.service.ts`), a password change
+  (`me.service.ts`), and a role change (`account.service.ts`) revoke the account's refresh
   tokens.
 - Never compare a password, token, or key with `===` on the secret.
 
@@ -455,14 +456,14 @@ response. A user-controlled redirect sends a user to a phishing page.
 - Put user values in winston metadata (`logger.info("Supplier created", { slug })`), never in
   the message string. Production uses `winston.format.json()` (`src/lib/logger.ts`), which
   escapes control characters in every field. The development format prints the message as is.
-- `requestLogger` (`src/middleware/request.logger.ts:24`) puts only the method, path, status,
+- `requestLogger` (`src/middleware/request.logger.ts`) puts only the method, path, status,
   and duration in the message; the query and body go to metadata and pass the redaction.
 - Header values come from code constants or validated values. `Content-Disposition` file names
   are built from fixed text, `Date.now()`, or validated numbers (`csvResponse` callers), or are
-  encoded with `encodeURIComponent` (`reject.service.ts:442`). Never put raw user text in a header.
+  encoded with `encodeURIComponent` (`reject.service.ts`). Never put raw user text in a header.
 - The API sends no redirect today. A new redirect goes only to a fixed path or an allowlisted
   origin. The web app checks `next` itself (FS04).
-- `requestId` (`src/middleware/request.ts:4`) echoes a client `x-request-id` without a format
+- `requestId` (`src/middleware/request.ts`) echoes a client `x-request-id` without a format
   check. Treat the request id in logs as client data, not as proof.
 
 **Test.** A body field `"A\nINFO forged"` produces one JSON log line in the production format.

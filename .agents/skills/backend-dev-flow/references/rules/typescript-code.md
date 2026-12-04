@@ -2,7 +2,7 @@
 
 `apps/api/tsconfig.json` sets `strict`, `noUncheckedIndexedAccess`, `useUnknownInCatchVariables`,
 and `module: nodenext`. `bun run check:conventions` (`apps/api/scripts/check-conventions.ts`,
-rules in `scripts/conventions/`) enforces R001, R008, and R009. When a check rejects code, fix
+rules in `scripts/conventions/`) enforces R001–R013; `rules.md` → Checker code maps each to its rule. When a check rejects code, fix
 the code. Do not weaken the check. The repo has no ESLint and no Prettier: review covers the rest.
 
 ## G01 — No `any` (R001)
@@ -178,8 +178,7 @@ that has a recovery path: sheet sync records final failures and has resync endpo
 
 Every `fetch` gets `signal: AbortSignal.timeout(ms)`. Every SDK client gets its timeout
 option. A hung dependency must not hold a request, a worker slot, or a transaction.
-Known gap: `src/modules/application/master/exchange-rate/exchange-rate.worker.ts` calls
-`fetch(url)` with no timeout. Fix it when you touch that file.
+Example: `exchange-rate.worker.ts` passes `AbortSignal.timeout` and caps the body (`BI_MAX_RESPONSE_BYTES`).
 
 ## C05 — Bound parallel work
 

@@ -37,7 +37,8 @@ you wrote, say so, and be stricter.
    `anti-patterns.md` only to confirm a finding.
 2. Confirm the earlier gates ran. Flag 🔴 if visibly skipped:
    - `frontend-security-review` with its evidence file
-     (`docs/reviews/*-fe-security.md`, `Status: PASS`) for any change to
+     (`docs/reviews/*-security.md` that covers the frontend change, `Status: PASS`; the scan accepts
+     any `*-security.md`, so a combined BE+FE file counts) for any change to
      `apps/web/src/`;
    - `frontend-auth` Checklist B for each new or changed gated screen: route guard, `<Can>` on
      write controls, sidebar `perm:`. A missing layer is 🔴: the feature works only for

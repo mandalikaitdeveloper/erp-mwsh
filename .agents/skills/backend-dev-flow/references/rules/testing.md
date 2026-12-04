@@ -63,7 +63,7 @@ fix the test and explain why in the commit message.
   up by that prefix in `beforeEach`/`afterEach`. Never a blanket `deleteMany()` on a shared table
   in a new test.
 - No dependence on file order, wall-clock time, or row order without `orderBy`.
-- The suite runs serially (`--serial`). Do not rely on parallel test files.
+- `bun run test` runs parallel workers (`scripts/test-parallel.ts`, ADR 0011): one database clone and one Redis index per worker. Do not rely on test file order or on rows of another file. `test:serial` runs the whole suite in one process.
 
 ## Integrity tests (T07–T12)
 

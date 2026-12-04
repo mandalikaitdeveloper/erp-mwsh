@@ -129,8 +129,8 @@ Test-first per `docs/conventions/testing-policy.md`. List: `references/tests.md`
 - Shared: row schema parse and reject, boundary values, header constants.
 - FE logic: service request mapping (FQ07), `skipToken` gate, polling stops at terminal states
   and on 401/403/429, wizard state transitions, invalidation after `completed`.
-- UIT doc: `docs/testing/<scope>-import-fe-uit.md` for a new wizard (permission, foreign id,
-  expired preview, both modes, failed job).
+- QA black box (`docs/qa/`, plan row `qa`): permission, foreign id, expired preview, both modes,
+  failed job. No new UIT document (`feature-plan` rule 5).
 
 ## 6. Plan task rows
 
@@ -164,6 +164,6 @@ Copy and adapt: `references/plan-rows.md`.
 | Local `ImportMode` type or header array in `apps/web` | Import from `@erp/shared` (FD01) |
 | `enabled: !!id` in the query factory | `queryFn: id ? … : skipToken` (FD10) |
 | `useEffect` to copy status into a step state | Derive the step during render (FT05) |
-| Native `<progress>` or hidden native file input | `@/components/ui/progress`, `@/components/ui/input` (FU01) |
+| Native `<progress>`; a visible native file input | `@/components/ui/progress`; a hidden `type="file"` input opened by a shadcn `Button` (`file-upload` frontend, FU01) |
 
 Canonical implementations and the drift between the nine imports: `references/reference-implementations.md`.

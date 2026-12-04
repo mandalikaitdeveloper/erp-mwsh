@@ -76,10 +76,10 @@ pauses the ERP tab until the dialog closes (L057). New and changed prints use th
 
 ## Host flow (`printTableReportInHost`, L057)
 
-Forecast RM is the first user: `useActionTableReport({ ..., print: printTableReportInHost })` in
-`features/forecast/rm/use.planning-report.ts`. The helper is in
-`features/forecast/components/print-host.ts`. Move it to `src/lib/utils/` when a second module
-uses it. Protocol: `docs/plans/2026-10-28-print-popup-low-spec-render.md` N2.
+Users: `features/forecast/rm/use.planning-report.ts` and
+`features/forecast/sales-analytics/use.sales-analytics-report.ts` pass
+`print: printTableReportInHost` to `useActionTableReport`. The helper is in
+`src/lib/utils/print-host.ts` (test: `src/test/lib/print-host.test.ts`). Protocol: `docs/plans/2026-10-28-print-popup-low-spec-render.md` N2.
 
 1. In the click: one job id (`crypto.randomUUID()`), one `BroadcastChannel` named
    `erp-print:<job id>`, then `window.open("/print-host.html#<job id>", "_blank", "noopener")`.

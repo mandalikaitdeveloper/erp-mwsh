@@ -86,13 +86,13 @@ export async function bootstrapSupplierRetention(): Promise<void> {
 
 Rules:
 - One queue per module in `QUEUES` (`<module>-retention`, J07), registered with `registerQueue` and a
-  bootstrap call in `src/worker.ts`, as `QUEUES.FX_RATE` is (`src/worker.ts:55-56`).
+  bootstrap call in `src/worker.ts`, as `QUEUES.FX_RATE` is (`src/worker.ts`).
 - Run at night, outside working hours. Each batch is its own transaction, so a run never holds a
   long lock.
 - Idempotent: a repeated tick finds no old rows and moves nothing (J03).
 - A batch that fails on a `Restrict` FK rolls back alone. Let the job fail and retry on the next tick.
 - Write the activity log entry as `system@system.local` with action `CLEAN`
-  (`src/queues/activity-log.processor.ts:27-31`).
+  (`src/queues/activity-log.processor.ts`).
 - Test the service functions against the test database (`soft-delete.md` §5). The processor test
   passes a fake job `{ name: "retention" }`.
 

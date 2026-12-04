@@ -177,7 +177,7 @@ export async function archiveTrashedSuppliers(now: Date): Promise<number> {
             RETURNING s.*
         )
         INSERT INTO suppliers_archive (id, slug, /* every column */ deleted_at, archived_at)
-        SELECT id, slug, /* every column */ deleted_at, now() FROM moved`,
+        SELECT id, slug, /* every column */ deleted_at, NOW() AT TIME ZONE 'UTC' FROM moved`,
         { maxWait: 10_000, timeout: 60_000 });
 }
 

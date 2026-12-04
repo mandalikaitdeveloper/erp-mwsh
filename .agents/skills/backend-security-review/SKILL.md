@@ -92,7 +92,7 @@ base when main may have advanced. On uncommitted work, read the BSEC rules below
 - [ ] RBAC-gated fields are stripped with `hasPerm` in the controller.
 - [ ] Error messages carry no Prisma text, paths, or stacks; no hand-thrown 500.
 - [ ] Logs carry no secrets. A new body field that holds a secret matches the logger's
-      `SENSITIVE_KEY` pattern (`requestLogger` logs validated JSON bodies).
+      `SENSITIVE_WORDS` (`isSensitiveKey`; `requestLogger` logs validated JSON bodies).
 - [ ] Change rows and activity descriptions carry no secrets.
 
 ### 5. Configuration (S04, S07, S08)
@@ -257,7 +257,7 @@ Stop when it prints the same PASS line. If it fails or differs, fix, commit, and
 the `orchestrator`, the worker commits source and evidence; O7 runs the scan and records its
 output in the ledger. If it differs from `Re-review:`, the orchestrator sends a fix dispatch to
 the evidence owner, who updates and commits the file before the scan runs again.
-`Status: PASS` only when no 🔴 finding remains. Fast security check (flow §2.1): with no high
+`Status: PASS` only when no open finding remains (the same rule as `frontend-security-review`). Fast security check (flow §2.1): with no high
 or medium finding, continue without a stop.
 Standard and Full: then continue to the code review gate without a user stop. Under the
 `orchestrator`, the security launch of a worker ends with `Outcome: checkpoint` and fixes

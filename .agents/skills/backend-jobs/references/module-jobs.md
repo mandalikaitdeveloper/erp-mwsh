@@ -33,10 +33,16 @@ Ids, mode, and the actor email only (J04). The rows stay in the Redis import cac
 import { Queue } from "bullmq";
 import { bullConnection, QUEUES } from "../../../../../config/queue.js";
 
-export const supplierImportQueue = new Queue<SupplierImportJobPayload>(QUEUES.SUPPLIER_IMPORT, { connection: bullConnection });
+let queue: Queue<SupplierImportJobPayload> | undefined;
+
+// Lazy: importing app.ts must not open a BullMQ socket (J01).
+export function getSupplierImportQueue(): Queue<SupplierImportJobPayload> {
+    if (!queue) queue = new Queue<SupplierImportJobPayload>(QUEUES.SUPPLIER_IMPORT, { connection: bullConnection });
+    return queue;
+}
 
 export const enqueueSupplierImport = async (importId: string, mode: ImportMode, actorEmail: string): Promise<void> => {
-    await supplierImportQueue.add("supplier-import", { import_id: importId, mode, actorEmail }, {
+    await getSupplierImportQueue().add("supplier-import", { import_id: importId, mode, actorEmail }, {
         jobId: importId,                                    // a double click creates one job (J03)
         attempts: 3,
         backoff: { type: "exponential", delay: 5000 },
@@ -107,7 +113,7 @@ Another feature that needs this job calls a function of the owning feature throu
 
 ```ts
 export const getStatus = async (importId: string, requesterEmail: string): Promise<ResponseSupplierImportStatusDTO> => {
-    const job = await supplierImportQueue.getJob(importId);
+    const job = await getSupplierImportQueue().getJob(importId);
     if (!job || job.data.actorEmail !== requesterEmail) throw new NotFoundError("Job import tidak ditemukan");   // owner check (S05)
     const state = (await job.getState()) as ImportJobState;
     return { import_id: importId, state, progress: Number(job.progress ?? 0), ...(job.returnvalue && { result: job.returnvalue }), ...(job.failedReason && { failedReason: job.failedReason }) };

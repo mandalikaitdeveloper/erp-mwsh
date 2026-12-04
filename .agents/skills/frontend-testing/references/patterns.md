@@ -316,7 +316,7 @@ render `RouterProvider` inside `QueryClientProvider`, and assert `router.state.l
 
 ## Browser script (after the gate)
 
-`scripts/browser_session.py` logs in and yields a page. Keep your own script, its state, and
+`.agents/skills/frontend-testing/scripts/browser_session.py` logs in and yields a page. Keep your own script, its state, and
 its screenshots under `.design-board/qa/<topic>/`, never `/tmp` (L208). Put the helper directory
 on `PYTHONPATH`:
 

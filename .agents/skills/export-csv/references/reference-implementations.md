@@ -32,7 +32,7 @@ Backend:
    other routes in the same file use `PERMISSIONS.*`.
 6. **Server filenames.** `supplier-report.csv`, `fgissuance-report.csv`,
    `rmForecast-report.csv`: mixed style. The FE filename wins, so this has no user effect.
-7. **Rate limit (S15).** No export or report route has `rateLimiter`.
+7. **Rate limit (S15).** `sales-analytics.route.ts` and `forecast/discontinue/material/material.route.ts` have a report `rateLimiter`; most older report routes do not.
 8. **Recipe legacy CSV** builds `new Response(…)` by hand instead of `csvResponse`.
 
 Frontend:

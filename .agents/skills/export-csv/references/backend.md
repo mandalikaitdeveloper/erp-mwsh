@@ -139,7 +139,7 @@ escaping and the log in the same task.
 
 ## Rate limit (S15)
 
-S15 asks for a rate limit on export endpoints. No report or export route has one today
-(`rateLimiter` in `src/middleware/rate.limit.ts` is used by auth, integration, and outlet
-routes). Add `rateLimiter({ namespace: "<x>-report", … })` to a new report route, or record the
-gap in the plan.
+S15 asks for a rate limit on export endpoints. Copy `limitReports` of
+`forecast/sales-analytics/sales-analytics.route.ts` (`rateLimiter` from
+`src/middleware/rate.limit.ts`, namespace `<x>-report`) to a new report route. Older report
+routes have none; record that gap in the plan when you touch one.

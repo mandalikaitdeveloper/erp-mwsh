@@ -9,8 +9,10 @@ in `src/worker.ts`. How-to: `../../../backend-jobs/SKILL.md`.
 `Worker`. The API process only adds jobs. A slow import or a crash in a processor then never
 affects request latency. Both processes use the same services and `src/config/` singletons.
 
-The API creates its `Queue` lazily (`getQueue()` in `*.queue.ts`, `getCleanupQueue()`), so
-`import app from "./app.js"` in a test opens no BullMQ socket.
+A new `*.queue.ts` creates its `Queue` lazily (`let queue` plus a `get<X>Queue()` function, as in
+`modules/auth/cleanup/cleanup.queue.ts`), so `import app from "./app.js"` in a test opens no BullMQ
+socket. Some older queue files (for example `supplier-import.queue.ts`) still create the `Queue` at
+module load; convert one when you touch it.
 
 ## J02 — Enqueue after the commit; no outbox
 

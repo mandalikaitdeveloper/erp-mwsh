@@ -80,7 +80,8 @@ add it to `apps/api/.env.example` with a placeholder, and add it to the CI `env:
 | `start` / `worker` | `bun src/server.ts` / `bun src/worker.ts` | Production processes |
 | `typecheck` | `tsc --noEmit` | G13 |
 | `build` | `prisma generate && tsc -p tsconfig.build.json` | Emits `dist/` (RPC declarations for `@erp/api/client`) |
-| `test` | `bun ../../scripts/check-bun-version.ts && NODE_ENV=test bun test --serial --timeout 60000 --path-ignore-patterns '**/migration/**'` | Full suite |
+| `test` | `bun ../../scripts/check-bun-version.ts && bun scripts/test-parallel.ts` | Full suite in parallel workers (ADR 0011) |
+| `test:serial` | `bun ../../scripts/check-bun-version.ts && NODE_ENV=test bun test --serial --timeout 60000 --path-ignore-patterns '**/migration/**'` | Full suite in one process |
 | `test:migration` | `NODE_ENV=test bun test --serial src/test/migration/` | Migration contracts on a disposable database |
 | `test:setup` | `prisma generate` + `prisma migrate deploy` against `flamboyan_test` | Prepare the test database |
 | `check:conventions` | `bun scripts/check-conventions.ts` | R001–R013 (`--rule R002` for one rule) |

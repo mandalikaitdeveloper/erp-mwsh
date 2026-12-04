@@ -30,7 +30,6 @@ Checked against the code on 2026-10-19. Four mirrors exist:
 | Routes: suppliers, fragrance | Status GET uses the update key | Read key for the status GET (FG, RM) |
 | Shared supplier sheet schema | Plain TS types and `state: z.string()` | Zod schemas + DTOs and a state `z.enum` (H01, G12), as FG |
 | `<X>SheetSyncFailure.action` | `VarChar(16)` free text | Review only. A new model uses a Prisma enum (G12) |
-| All `sheet.utils.ts` | No `'` prefix for formula-like text with `USER_ENTERED` | Escape user text (S18) |
 | `src/lib/google-sheets.ts` | No request timeout; a class with one implementation | Add a timeout when you touch it (C04). The class stays: tests `spyOn` its prototype |
 | FE `features/*/sheet/sheet.schema.ts` | Files that only re-export shared schemas | Import from `@erp/shared` directly (FD01) |
 | FE `use.sheet.ts` | `queryKey` in the hook, `enabled` flag, `useEffect` to reset polling, hook names `use<X>SheetSync` / `use<X>ResyncAll` with `useMutation` | Query factory in `sheet.queries.ts` (FA06), `skipToken` (FD10), `useAction*` names (FD10) |

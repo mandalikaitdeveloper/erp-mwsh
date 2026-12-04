@@ -151,7 +151,7 @@ After a yes:
    The Vite `/api` proxy does not serve browser calls (L053).
    Before the check, read the cwd of each dev port process (`lsof -p <pid> | grep cwd`); use this worktree's own port when it differs (L252).
 5. After a scripted API QA run, clear the `login_attempts:*` keys in this worktree's dev `REDIS_DB` before browser login (L269).
-   Log in with `scripts/browser_session.py` (`login()` and `shot()`). Before you judge a
+   Log in with `.agents/skills/frontend-testing/scripts/browser_session.py` (`login()` and `shot()`). Before you judge a
    page, wait for one of its elements (`page.wait_for_selector(...)`). Do not wait for
    `networkidle`: it never settles on the Vite dev server.
 6. Run the matrix in one server and browser lifecycle. On failure, capture URL, screenshot,

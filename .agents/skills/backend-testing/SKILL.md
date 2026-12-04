@@ -80,7 +80,8 @@ Rules:
 - Never override `DATABASE_URL` or `REDIS_DB` on the command line to make tests run. Fix `.env.test`.
 - In an env validation test, spawn the child bun with cwd apps/api so Bun loads apps/api/.env.test (L171).
 - Prisma CLI does not read `.env.test`: `bun run test:setup` migrates the test database with an
-  inline URL.
+  inline URL. Never run it from a worktree: it targets `flamboyan_test` of the main checkout (L091,
+  `backend-verify`). In a worktree, run `env DATABASE_URL=<test url> bunx prisma migrate deploy`.
 - One runner per test database and Redis index at a time (`docs/ai-development-flow.md` §6.4).
   Record the owner before you start; release it after the process exits.
 - When a new table restricts its RM, delete its child rows in every RM fixture cleanup, revisions first (L133).
@@ -100,7 +101,7 @@ bun run --cwd ../../packages/shared test                         # contract test
 ```
 
 Run the affected files while you work, with the package timeout:
-`bun test --serial --timeout 60000 <files>` (L029). Run the full suite once in `backend-verify`.
+`cd apps/api && NODE_ENV=test bun test --serial --timeout 60000 <files>` (L029). Plan rows use the same form. Run the full suite once in `backend-verify`.
 While the full suite runs, start no other `bun test`: the preload wipes the shared test database (L063).
 An `ARCH_ONLY=1` run waits too: parallel load times out arch N1 (L069).
 Never edit a test file while a suite runs; wait for its exit, or edit a copy elsewhere. `bun test` loads each file only when the run reaches it (L198).
@@ -115,22 +116,6 @@ Never `.skip`, `.only`, `.todo`, or weaken a test to get green (T05).
 3. Rerun the same command with network access to localhost (an escalated run).
 4. Record both results and the diagnosis. Never claim a pass from a run that could not reach its
    services, and never switch to mocks to get around the sandbox.
-
-## Known gaps (recorded 2026-10-20, not fixed)
-
-These tests fail for reasons outside the change under test. Report them as known gaps. Never
-weaken their guards to get green (T05).
-
-| Test | Cause | Effect |
-|---|---|---|
-| `src/test/migration/purchase-database-contract.test.ts:21`, `purchase-index-plans.test.ts:22` | Accept only `/flamboyan_test` locally (or the CI `purchase_hardening_test`) | `test:migration` fails on any other test database, for example a track database `flamboyan_test_be` |
-| `src/test/migration/rbac-org-structure.migration.test.ts:9` | Accepts only `/flamboyan_test` or `/flamboyan_rbac_test` | Same |
-| `src/test/forecast/settings/forecast-growth.seed.test.ts:14` | Spawns `bun prisma/seed.ts` with `process.env`. The seed guard `assertSeedTarget` (`src/lib/seed-guard.ts`, commit `5181c7a9`) refuses to run without `SEED_TARGET_DB` | `bun run test` fails unless the shell exports `SEED_TARGET_DB=<test database name>` |
-
-Workarounds until a fix:
-1. Run `test:migration` on a slot whose test database is `flamboyan_test`, or record the
-   failure as this known gap.
-2. Run the full suite with `SEED_TARGET_DB=<name in DATABASE_URL of .env.test>`.
 
 ## Style (T06)
 

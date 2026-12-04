@@ -30,8 +30,10 @@ catalog, so a checker message and a review finding name the same rule. In findin
 | R009 no `z.coerce.*` (also in `packages/shared`) | conv | H02 |
 | R010 raw SQL writes `NOW() AT TIME ZONE 'UTC'`; no bare `now()`, `CURRENT_TIMESTAMP`, `LOCALTIMESTAMP` (#147, `apps/api/docs/DATABASE.md` → Timestamps in raw SQL) | conv | D04 |
 | R011 inside a `$transaction` callback, every `TransactionClient` argument is the callback client, and no call uses the global `prisma` | conv | D03, A05 |
+| R012 a `void` call has a callee that catches its own errors (best-effort enqueue, `runBestEffort`) | conv | G06 |
+| R013 no `Math.*` rounding or `Number#toFixed` in `src/modules/application/` outside `R013_EXCLUDED_SCOPES` (ADR 0017) | conv | D07, S12 |
 | L1, L2, L3 layer import direction | arch | A04 |
-| D1 only the service imports `config/prisma.ts` | arch | A04 |
+| D1 controller, route, and schema files do not import `config/prisma.ts`; forecast `internal/` files do not import the Prisma singleton | arch | A04 |
 | B1 `src/lib/**` does not import `src/modules/**` | arch | A08 |
 | C1, C2 no import cycles in modules / lib | arch | A03 |
 | N1 approved file suffix; N2, N2b canonical layer files only in modules, no repository layer | arch | A01, A05 |
@@ -139,7 +141,7 @@ Read the detail file for the reasons, examples, and the correct pattern.
 |---|---|---|
 | S01 | MUST put `requirePerm(key)` (or `requireAnyPerm`) on every application route, before `validate` and the handler; no route relies on a parent router. Exception, "authenticated-only": a self-service route under `modules/application/me/` that touches only the token's account rows (S05). Exception, "global lookup read": the `GET /` list of a master lookup in `GLOBAL_LOOKUP_READ_ROUTES` (`rules/security.md` → S01) | sec (BSEC001) + test (401/403; authenticated-only: 401 and own-row scope; global lookup read: 401 and 200 without a permission) + review |
 | S02 | MUST write the activity log on every mutating handler after the service succeeds (`logActivity`); a document with history also writes its change row in the same transaction | conv (R002) + test |
-| S03 | MUST NOT log secrets, tokens, or passwords; a body field that holds a secret MUST match the logger's `SENSITIVE_KEY` redaction | review |
+| S03 | MUST NOT log secrets, tokens, or passwords; a body field that holds a secret MUST contain a word of the logger's `SENSITIVE_WORDS` (`isSensitiveKey`) | review |
 | S04 | MUST read secrets from `src/config/env.ts` (envalid) only; never commit `.env*` files with values | review |
 | S05 | MUST check row ownership or scope in the service when a permission alone is not enough (IDOR); out of scope → 404 | test + review |
 | S06 | MUST set `bodyLimit` on every route that accepts a large body, and check upload size before parsing | review |

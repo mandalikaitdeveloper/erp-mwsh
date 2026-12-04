@@ -1,6 +1,6 @@
 ---
 name: backend-verify
-description: Required quality gate before claiming any backend work is done — runs the Bun pin check, Prisma validate/generate, migrate status on the development and test databases, check:conventions (R001–R013), check:arch (archunit), the API typecheck, the @erp/shared gate, the serial bun test suite against the test Postgres and Redis, the BE↔FE parity check, the web typecheck against the new contract, and check:security, then reports results exactly as they came out. Use EVERY time before saying "done", "selesai", "sudah beres", before a commit or PR, after a backend refactor, or when the user asks "will CI pass?", "CI lolos?", even for a one-line change.
+description: Required quality gate before claiming any backend work is done — runs the Bun pin check, Prisma validate/generate, migrate status on the development and test databases, check:conventions (R001–R013), check:arch (archunit), the API typecheck, the @erp/shared gate, the bun test suite in parallel workers against the test Postgres and Redis, the BE↔FE parity check, the web typecheck against the new contract, and check:security, then reports results exactly as they came out. Use EVERY time before saying "done", "selesai", "sudah beres", before a commit or PR, after a backend refactor, or when the user asks "will CI pass?", "CI lolos?", even for a one-line change.
 ---
 
 # Backend Quality Gate
@@ -42,7 +42,7 @@ bun .agents/skills/backend-verify/scripts/backend-verify.ts --only prisma,migrat
 | 5 | `arch` | `bun run check:arch` in `apps/api` (`ARCH_ONLY=1`, no database) | A01–A08, J07 |
 | 6 | `typecheck` | `bun run typecheck:heap` in `apps/api` | G13 |
 | 7 | `shared` | `bun run gate` in `packages/shared` (R009 + `tsc` + `bun test`) | H01, H02 |
-| 8 | `test` | `bun run test` in `apps/api` (serial, needs `.env.test`, real Postgres and Redis; an exported non-test `DATABASE_URL` is removed for this step). Run it alone: arch N1 times out when another suite runs beside it (L069) | T01–T08, T11 |
+| 8 | `test` | `bun run test` in `apps/api` (parallel workers, ADR 0011; needs `.env.test`, test Redis on 6380, real Postgres and Redis; an exported non-test `DATABASE_URL` is removed for this step). Run it alone: arch N1 times out when another suite runs beside it (L069) | T01–T08, T11 |
 | 9 | `parity` | `bun scripts/check-parity.ts --strict` (Prisma enums ↔ `@erp/shared/enums`, BE ↔ FE modules) | D06, H07 |
 | 10 | `web` | `bunx turbo run typecheck --filter=@erp/web` with `NODE_OPTIONS=--max-old-space-size=8192` (builds `@erp/api` first, then type-checks the web app against the new route types and schemas) | H06 |
 | 11 | `security` | `git fetch origin main`; scan from `git merge-base origin/main HEAD` (BSEC001–BSEC005 + evidence) | S01, H02, D04, H04, J06 |
