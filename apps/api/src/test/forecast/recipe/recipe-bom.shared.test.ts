@@ -278,7 +278,7 @@ describe("loadBomProjection", () => {
     expect(entry?.projection.history.map((row) => row.amount.value)).toEqual([650, 700, 750, 800]);
   });
 
-  test("Toko and Gudang go into Forecast M1 before the allocation; anchor group members get none (BR4, BR9)", async () => {
+  test("Toko and Gudang go into every PERCENTAGE month before the allocation; anchor group members get none (BR4, BR9, BR24)", async () => {
     const regular = await createFG("ADD-REGULAR");
     const member = await createFG("ADD-MEMBER");
     for (const fg of [regular, member]) {
@@ -293,8 +293,8 @@ describe("loadBomProjection", () => {
 
     const projection = await loadBomProjection(prisma, [regular.id, member.id], ANCHOR, outlet, new Set([member.id]));
 
-    // Regular: 1000 + Toko 120 + Gudang 160 − stock 500 = 780; M2 keeps 900.
-    expect(projection.get(regular.id)!.projection.forecast.map((row) => row.amount.value)).toEqual([780, 900, 0, 0]);
+    // Regular: 1000 + Toko 120 + Gudang 160 − stock 500 = 780. M2 is PERCENTAGE, so it gets 900 + 280 = 1180 (BR24).
+    expect(projection.get(regular.id)!.projection.forecast.map((row) => row.amount.value)).toEqual([780, 1180, 0, 0]);
     // Member: gross forecast, no Toko, no Gudang.
     expect(projection.get(member.id)!.projection.forecast.map((row) => row.amount.value)).toEqual([1000, 900, 0, 0]);
 
@@ -320,7 +320,7 @@ describe("loadBomProjection", () => {
     expect(projection.get(linear.id)!.projection.forecast[0]?.amount.value).toBe(1000);
   });
 
-  test("an FG Others and an FG without an M1 row get no Toko and no Gudang (BR3, BR4)", async () => {
+  test("an FG Others gets no Toko and no Gudang; a PERCENTAGE M2 of an FG without an M1 row gets 280 (BR3, BR4, BR24)", async () => {
     const others = await createFG("ADD-OTHERS", { isOthers: true });
     const noRow = await createFG("ADD-NOROW");
     await createForecast(others.id, 10, 2026, { base: 1000, model: "PERCENTAGE" });
@@ -333,7 +333,38 @@ describe("loadBomProjection", () => {
     const projection = await loadBomProjection(prisma, [others.id, noRow.id], ANCHOR, outlet);
 
     expect(projection.get(others.id)!.projection.forecast.map((row) => row.amount.value)).toEqual([1000, 0, 0, 0]);
-    expect(projection.get(noRow.id)!.projection.forecast.map((row) => row.amount.value)).toEqual([0, 900, 0, 0]);
+    // noRow has no M1 row, so M1 gets 0. Its M2 is PERCENTAGE: 900 + Toko 120 + Gudang 160 = 1180 (BR24).
+    expect(projection.get(noRow.id)!.projection.forecast.map((row) => row.amount.value)).toEqual([0, 1180, 0, 0]);
+  });
+
+  test("AC29: a Model M1 gets no Toko and Gudang; a PERCENTAGE M2 gets 280 before the opening stock runs (BR24, BR26)", async () => {
+    const fg = await createFG("AC29");
+    await createForecast(fg.id, 10, 2026, { base: 1000, final: 1000, model: "LINEAR_REGRESSION" });
+    await createForecast(fg.id, 11, 2026, { base: 900, model: "PERCENTAGE" });
+    // Sales M−1 (September) is 800, so Gudang = ROUND(800 × 20 ÷ 100) = 160. Toko 120 comes from the outlet map.
+    await createIssuance(fg.id, "AC29", [700, 800]);
+    await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "BOM-FC-LOC", period_month: anchorDate(10, 2026), qty: 500 } });
+    await pinSetting({ warehouse_safety_stock_percentage: 20 });
+    const outlet = new Map([[fg.code, 120]]);
+
+    const entry = (await loadBomProjection(prisma, [fg.id], ANCHOR, outlet, undefined, new Set([fg.id]))).get(fg.id)!;
+
+    expect(entry.grossForecast!.map((row) => row.amount.value)).toEqual([1000, 1180, 0, 0]);
+    expect(entry.projection.forecast.map((row) => row.amount.value)).toEqual([500, 1180, 0, 0]);
+  });
+
+  test("AC30: a window that starts in January 2027 takes Gudang 180 from the December 2026 issuance; both PERCENTAGE months get it (BR2, BR24, BR26)", async () => {
+    const fg = await createFG("AC30");
+    await createForecast(fg.id, 1, 2027, { base: 900, model: "PERCENTAGE" });
+    await createForecast(fg.id, 2, 2027, { base: 950, model: "PERCENTAGE" });
+    const channel = await prisma.issuanceChannel.create({ data: { code: `${CHANNEL_PREFIX}AC30`, name: "BOM actual", created_by: ACTOR } });
+    await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 12, qty: 900, created_by: ACTOR } });
+    await pinSetting({ warehouse_safety_stock_percentage: 20 });
+
+    const projection = await loadBomProjection(prisma, [fg.id], { start_month: 1, start_year: 2027, horizon: 2 }, new Map());
+
+    // Gudang = ROUND(900 × 20 ÷ 100) = 180; Toko 0 (no Outlet Sales file for December); opening stock 0.
+    expect(projection.get(fg.id)!.projection.forecast.map((row) => row.amount.value)).toEqual([1080, 1130]);
   });
 
   test("uses the stock of the exact anchor month and ignores earlier and later snapshots (rm-stock BR10)", async () => {

@@ -87,7 +87,7 @@ const pickDay = (iso: string) => {
 };
 
 // Amend PO number section (BR6–BR14). Clock is pinned to 2026-11-25 (business month November 2026).
-describe("AmendDrawer section Tanggal & Nomor PO", () => {
+describe("AmendDrawer section Tanggal dan Nomor PO", () => {
     beforeEach(() => {
         vi.useFakeTimers({ toFake: ["Date"] });
         vi.setSystemTime(new Date("2026-11-25T03:00:00Z"));
@@ -129,30 +129,41 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
         render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo({ category: "FRAGRANCE", number_series: null })} />, { wrapper });
         expect(screen.getByText("Prefix nomor PO fragrance belum diatur. Hubungi administrator sistem.")).toBeDefined();
         expect(screen.queryByRole("button", { name: "Tanggal PO" })).toBeNull();
-        expect(screen.queryByRole("combobox", { name: "Nomor PO" })).toBeNull();
+        expect(screen.queryByRole("radiogroup", { name: "Penomoran PO" })).toBeNull();
         expect(screen.getByLabelText("Catatan perubahan")).toHaveProperty("disabled", false);
     });
 
     test("a conforming number does not offer Format baru", () => {
         render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo({ po_number: "POL20261103007" })} />, { wrapper });
-        fireEvent.click(screen.getByRole("combobox", { name: "Nomor PO" }));
-        expect(screen.queryByRole("option", { name: "Format baru" })).toBeNull();
-        expect(screen.getByRole("option", { name: "Urutan manual" })).toBeDefined();
+        expect(screen.queryByRole("radio", { name: "Pakai format baru" })).toBeNull();
+        expect(screen.getByRole("radio", { name: "Isi urutan manual" })).toBeDefined();
+        expect(screen.getByRole("radio", { name: "Pertahankan nomor", checked: true })).toBeDefined();
+        expect(screen.queryByRole("textbox", { name: "Urutan PO" })).toBeNull();
+    });
+
+    test("the down arrow selects the next numbering mode and reveals its input", async () => {
+        render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo({ po_number: "POL20261103007" })} />, { wrapper });
+        const keep = screen.getByRole("radio", { name: "Pertahankan nomor" });
+        act(() => keep.focus());
+        fireEvent.keyDown(keep, { key: "ArrowDown" });
+        const manual = await screen.findByRole("radio", { name: "Isi urutan manual", checked: true });
+        fireEvent.keyUp(manual, { key: "ArrowDown" });
+        expect(document.activeElement).toBe(manual);
+        expect(screen.getByRole("textbox", { name: "Urutan PO" })).toBeDefined();
     });
 
     test("Format baru resets to Otomatis when the date changes (AC62)", () => {
         render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
-        fireEvent.click(screen.getByRole("combobox", { name: "Nomor PO" }));
-        fireEvent.click(screen.getByRole("option", { name: "Format baru" }));
+        fireEvent.click(screen.getByRole("radio", { name: "Pakai format baru" }));
         pickDay("2026-10-31");
-        expect(screen.getByRole("combobox", { name: "Nomor PO" }).textContent).toContain("Otomatis");
+        expect(screen.getByRole("radio", { name: "Buat nomor otomatis", checked: true })).toBeDefined();
+        expect(screen.queryByRole("radio", { name: "Pakai format baru" })).toBeNull();
     });
 
     test("Format baru sends the automatic choice and an idempotency key", async () => {
         amendMock.mockResolvedValueOnce({ slug: "po-a" });
         render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
-        fireEvent.click(screen.getByRole("combobox", { name: "Nomor PO" }));
-        fireEvent.click(screen.getByRole("option", { name: "Format baru" }));
+        fireEvent.click(screen.getByRole("radio", { name: "Pakai format baru" }));
         fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Format baru" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
         await waitFor(() => expect(amendMock).toHaveBeenCalledTimes(1));
@@ -166,11 +177,9 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
         fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Ubah tanggal" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
         expect(await screen.findByText("Periksa data")).toBeDefined();
-        fireEvent.click(screen.getByRole("combobox", { name: "Nomor PO" }));
-        fireEvent.click(screen.getByRole("option", { name: "Urutan manual" }));
-        fireEvent.change(screen.getByLabelText("Tiga digit urutan nomor PO"), { target: { value: "123" } });
-        fireEvent.click(screen.getByRole("combobox", { name: "Nomor PO" }));
-        fireEvent.click(screen.getByRole("option", { name: "Otomatis" }));
+        fireEvent.click(screen.getByRole("radio", { name: "Isi urutan manual" }));
+        fireEvent.change(screen.getByRole("textbox", { name: "Urutan PO" }), { target: { value: "123" } });
+        fireEvent.click(screen.getByRole("radio", { name: "Buat nomor otomatis" }));
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
         await waitFor(() => expect(amendMock).toHaveBeenCalledTimes(2));
         expect(amendMock.mock.calls[0]?.[1]).toEqual(amendMock.mock.calls[1]?.[1]);
@@ -189,29 +198,28 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
     test("a taken automatic number with a root path stays visible in the sheet alert", async () => {
         amendMock.mockRejectedValueOnce(new ApiClientError(409, "Nomor PO sudah dipakai", { code: "PURCHASE_ORDER_NUMBER_TAKEN", details: [{ path: ["po_number_change"], message: "Nomor PO sudah dipakai" }] }));
         render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
-        fireEvent.click(screen.getByRole("combobox", { name: "Nomor PO" }));
-        fireEvent.click(screen.getByRole("option", { name: "Format baru" }));
+        fireEvent.click(screen.getByRole("radio", { name: "Pakai format baru" }));
         fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Format baru" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
         expect(await screen.findByText("Nomor PO sudah dipakai")).toBeDefined();
     });
 
-    test("a number mode validation error marks the select invalid", async () => {
+    test("a number mode validation error describes the radio group error", async () => {
         amendMock.mockRejectedValueOnce(new ApiClientError(400, "Validasi gagal", { code: "VALIDATION_ERROR", details: [{ path: ["po_number_change"], message: "Pilihan tidak valid" }] }));
         render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
-        fireEvent.click(screen.getByRole("combobox", { name: "Nomor PO" }));
-        fireEvent.click(screen.getByRole("option", { name: "Format baru" }));
+        fireEvent.click(screen.getByRole("radio", { name: "Pakai format baru" }));
         fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Format baru" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
         expect(await screen.findByText("Pilihan tidak valid")).toBeDefined();
-        expect(screen.getByRole("combobox", { name: "Nomor PO" }).getAttribute("aria-invalid")).toBe("true");
+        const group = screen.getByRole("radiogroup", { name: "Penomoran PO" });
+        expect(group.getAttribute("aria-invalid")).toBe("true");
+        expect(document.getElementById(group.getAttribute("aria-describedby") ?? "")?.textContent).toBe("Pilihan tidak valid");
     });
 
     test("a sequence validation path in automatic mode remains visible in the sheet alert", async () => {
         amendMock.mockRejectedValueOnce(new ApiClientError(400, "Validasi gagal", { code: "VALIDATION_ERROR", details: [{ path: ["po_number_change", "sequence"], message: "Urutan tidak valid" }] }));
         render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
-        fireEvent.click(screen.getByRole("combobox", { name: "Nomor PO" }));
-        fireEvent.click(screen.getByRole("option", { name: "Format baru" }));
+        fireEvent.click(screen.getByRole("radio", { name: "Pakai format baru" }));
         fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Format baru" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
         expect(await screen.findByText("Urutan tidak valid")).toBeDefined();
@@ -229,6 +237,7 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
         pickDay("2026-10-31");
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
         expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+        expect(within(screen.getByRole("radiogroup", { name: "Penomoran PO" })).getAllByRole("radio").every((option) => option.hasAttribute("disabled"))).toBe(true);
         expect(screen.getByLabelText("Catatan perubahan").closest("fieldset")?.disabled).toBe(true);
         fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
         await waitFor(() => expect(amendMock).toHaveBeenCalledTimes(2));
@@ -281,7 +290,7 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
         fireEvent.click(screen.getByText("Toggle test sheet"));
         expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
         expect((screen.getByLabelText("Catatan perubahan") as HTMLTextAreaElement).value).toBe("Ubah tanggal");
-        expect(screen.getByText(/Nomor setelah disimpan: POL20261031…/)).toBeDefined();
+        expect(screen.getByRole("status", { name: "Nomor setelah disimpan" }).textContent).toContain("POL20261031…");
         fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
         await waitFor(() => expect(amendMock).toHaveBeenCalledTimes(2));
         await waitFor(() => expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull());
@@ -317,7 +326,7 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
     test("puts the section first in the sheet, before Detail perubahan", () => {
         render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
 
-        const section = screen.getByText("Tanggal & Nomor PO");
+        const section = screen.getByRole("heading", { name: "Tanggal dan Nomor PO" });
         const details = screen.getByText("Detail perubahan");
         expect(section.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
@@ -332,7 +341,7 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
 
         expect(screen.getByText(text)).toBeDefined();
         expect(screen.queryByRole("button", { name: "Tanggal PO" })).toBeNull();
-        expect(screen.queryByRole("combobox", { name: "Nomor PO" })).toBeNull();
+        expect(screen.queryByRole("radiogroup", { name: "Penomoran PO" })).toBeNull();
         expect(screen.getByLabelText("Catatan perubahan")).toHaveProperty("disabled", false);
     });
 
@@ -341,7 +350,7 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
 
         pickDay("2026-10-31");
 
-        expect(screen.getByText(/Nomor setelah disimpan: POL20261031… \(nomor baru otomatis saat disimpan\)/)).toBeDefined();
+        expect(screen.getByRole("status", { name: "Nomor setelah disimpan" }).textContent).toBe("POL20261031… (nomor baru otomatis saat disimpan)");
     });
 
     test("a changed day in the same month previews an automatic number", () => {
@@ -350,7 +359,7 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
         pickDay("2026-11-20");
 
         expect(within(poDateField()).queryByText(/nomor baru otomatis/)).toBeNull();
-        expect(screen.getByText(/Nomor setelah disimpan: POL20261120…/)).toBeDefined();
+        expect(screen.getByRole("status", { name: "Nomor setelah disimpan" }).textContent).toContain("POL20261120…");
     });
 
     test("manual mode sends the typed sequence with the new date", async () => {
@@ -358,10 +367,12 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
         render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
 
         pickDay("2026-10-31");
-        fireEvent.click(screen.getByRole("combobox", { name: "Nomor PO" }));
-        fireEvent.click(screen.getByRole("option", { name: "Urutan manual" }));
-        expect(screen.getByLabelText("Tiga digit urutan nomor PO").parentElement?.textContent).toContain("POL20261031");
-        fireEvent.change(screen.getByLabelText("Tiga digit urutan nomor PO"), { target: { value: "050" } });
+        fireEvent.click(screen.getByRole("radio", { name: "Isi urutan manual" }));
+        expect(screen.getByRole("textbox", { name: "Urutan PO" }).parentElement?.textContent).toContain("POL20261031");
+        const preview = screen.getByRole("status", { name: "Nomor setelah disimpan" });
+        expect(preview.textContent).toBe("");
+        fireEvent.change(screen.getByRole("textbox", { name: "Urutan PO" }), { target: { value: "050" } });
+        expect(preview.textContent).toBe("POL20261031050");
         fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "PO Open Oktober" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
 
@@ -374,9 +385,8 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
         render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
 
         pickDay("2026-10-31");
-        fireEvent.click(screen.getByRole("combobox", { name: "Nomor PO" }));
-        fireEvent.click(screen.getByRole("option", { name: "Urutan manual" }));
-        const input = screen.getByLabelText("Tiga digit urutan nomor PO") as HTMLInputElement;
+        fireEvent.click(screen.getByRole("radio", { name: "Isi urutan manual" }));
+        const input = screen.getByRole("textbox", { name: "Urutan PO" }) as HTMLInputElement;
         expect(input.maxLength).toBe(3);
         fireEvent.change(input, { target: { value: "12a34b5678" } });
         expect(input.value).toBe("123");
@@ -387,16 +397,23 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
         render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
 
         pickDay("2026-10-31");
-        fireEvent.click(screen.getByRole("combobox", { name: "Nomor PO" }));
-        fireEvent.click(screen.getByRole("option", { name: "Urutan manual" }));
-        if (digits !== "") fireEvent.change(screen.getByLabelText("Tiga digit urutan nomor PO"), { target: { value: digits } });
+        fireEvent.click(screen.getByRole("radio", { name: "Isi urutan manual" }));
+        if (digits !== "") fireEvent.change(screen.getByRole("textbox", { name: "Urutan PO" }), { target: { value: digits } });
         fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "PO Open Oktober" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
 
-        const field = screen.getByLabelText("Tiga digit urutan nomor PO").parentElement;
-        expect(await within(field!).findByText("Isi 3 digit urutan (001–999)")).toBeDefined();
+        const input = screen.getByRole("textbox", { name: "Urutan PO" });
+        const error = await screen.findByText("Isi 3 digit urutan (001–999)");
+        expect(input.getAttribute("aria-describedby")?.split(" ")).toContain(error.id);
+        expect(input.getAttribute("aria-invalid")).toBe("true");
+        expect(screen.getByRole("status", { name: "Nomor setelah disimpan" }).textContent).toBe("");
         expect(screen.queryByText("Periksa data amend")).toBeNull();
         expect(amendMock).not.toHaveBeenCalled();
+
+        fireEvent.change(input, { target: { value: "005" } });
+        expect(screen.queryByText("Isi 3 digit urutan (001–999)")).toBeNull();
+        expect(input.getAttribute("aria-invalid")).toBeNull();
+        expect(screen.getByRole("status", { name: "Nomor setelah disimpan" }).textContent).toBe("POL20261031005");
     });
 
     test("a taken manual number shows Nomor PO sudah dipakai on the number field, not a stale notice (AC66)", async () => {
@@ -405,15 +422,14 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
         render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
 
         pickDay("2026-10-31");
-        fireEvent.click(screen.getByRole("combobox", { name: "Nomor PO" }));
-        fireEvent.click(screen.getByRole("option", { name: "Urutan manual" }));
-        fireEvent.change(screen.getByLabelText("Tiga digit urutan nomor PO"), { target: { value: "005" } });
+        fireEvent.click(screen.getByRole("radio", { name: "Isi urutan manual" }));
+        fireEvent.change(screen.getByRole("textbox", { name: "Urutan PO" }), { target: { value: "005" } });
         fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "PO Open Oktober" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
 
         await waitFor(() => expect(amendMock).toHaveBeenCalledTimes(1));
-        const field = screen.getByLabelText("Tiga digit urutan nomor PO").parentElement;
-        expect(await within(field!).findByText(message)).toBeDefined();
+        const error = await screen.findByText(message);
+        expect(screen.getByRole("textbox", { name: "Urutan PO" }).getAttribute("aria-describedby")?.split(" ")).toContain(error.id);
     });
 
     // The summary previews the prefix and the digits typed so far.
@@ -421,9 +437,8 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
         render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
 
         pickDay("2026-10-31");
-        fireEvent.click(screen.getByRole("combobox", { name: "Nomor PO" }));
-        fireEvent.click(screen.getByRole("option", { name: "Urutan manual" }));
-        fireEvent.change(screen.getByLabelText("Tiga digit urutan nomor PO"), { target: { value: "12" } });
+        fireEvent.click(screen.getByRole("radio", { name: "Isi urutan manual" }));
+        fireEvent.change(screen.getByRole("textbox", { name: "Urutan PO" }), { target: { value: "12" } });
 
         const summary = screen.getByLabelText("Ringkasan amend");
         expect(summary.textContent).toContain("PO-202611-0007 → POL2026103112");

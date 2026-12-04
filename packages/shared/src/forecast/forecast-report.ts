@@ -49,8 +49,8 @@ export function buildForecastReportColumns(items: ResponseForecastDTO[], ids: re
         // FC Safety only. Safety Stock Toko and Gudang are inside Forecast M1 and Total Forecast, so they
         // get their own columns and never add to this one.
         safety_stock: [{ label: "SAFETY STOCK FC", tone: "safety", value: (item) => item.safety_stock }],
-        safety_stock_outlet: [{ label: "SS TOKO (DI M1)", tone: "safety", value: (item) => item.safety_stock_outlet }],
-        safety_stock_warehouse: [{ label: "SS GUDANG (DI M1)", tone: "safety", value: (item) => item.safety_stock_warehouse }],
+        safety_stock_outlet: [{ label: "SS TOKO (PER BULAN)", tone: "safety", value: (item) => item.safety_stock_outlet }],
+        safety_stock_warehouse: [{ label: "SS GUDANG (PER BULAN)", tone: "safety", value: (item) => item.safety_stock_warehouse }],
         // PURE adds the FC Safety that the response counts outside Total Forecast: 0 for a MODEL row.
         total_demand: [{ label: "JML FC", tone: "demand", value: (item) => pure ? grossTotal(item) + (item.total_demand - item.total_forecast) : item.total_demand }],
         current_stock: [{ label: "STOK FISIK", tone: "stock", value: (item) => item.current_stock }],

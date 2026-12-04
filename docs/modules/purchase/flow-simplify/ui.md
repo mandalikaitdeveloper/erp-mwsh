@@ -31,16 +31,16 @@ List report at `/purchase/po`. One Purchasing menu opens “Kebutuhan WO” by d
 
 ```wireframe
 Pesanan Pembelian | Buat PO @primary
-Kategori: Fragrance | Impor | Lokal (only with two or more readable categories)
+Kategori PO | Fragrance · Impor · Lokal
 Kebutuhan WO | Draf | Menunggu Persetujuan | Terbuka | Selesai | Dibatalkan | Semua
 Tab Kebutuhan WO: Kebutuhan dari WO (kategori aktif) · Periode WO · Cetak / PDF @table
-Document tabs: [Cari PO / bahan baku] [Periode PO] [Filter] [Reset] [Per PO | Per Item] @table
+Document tabs: [Cari PO / bahan baku] [Periode PO] [Filter] [Reset] [Per PO | Per Item] [Kolom] @table
 ```
 
 | Element | Data and action | Endpoint | Permission | AC |
 |---|---|---|---|---|
-| Category | One readable category at a time; no “Semua kategori”. A URL without a category redirects to the first readable category: Fragrance, Impor, Lokal. Hide the switch for one readable category. | Route guard | Category PO read | AC30 |
-| Status, search | Query and active filters. Open record by its identifier. | GET /purchase/po | Category PO read | AC25, AC26 |
+| Category | One readable category at a time; no “Semua kategori”. A URL without a category redirects to the first readable category: Fragrance, Impor, Lokal. Show one readable category as text. For multiple choices, show labeled segments below the page title and check the active choice. | Route guard | Category PO read | AC30 |
+| Status, search | Place stage tabs at the top of the list panel. Keep the active stage and filters when the category changes. Open record by its identifier. | GET /purchase/po | Category PO read | AC25, AC26 |
 | Buat PO | Two choices with equal emphasis: “Buat PO dari WO” and “Buat PO Manual”. | Local navigation | Category draft capability | AC19 |
 | Kebutuhan WO | Show the Kebutuhan dari WO card of the active category. No `status` and no `scope` in the URL open this tab. The route loads no PO feed here. | GET /purchase/po/candidates/{bucket} | Category PO read | AC29, AC30 |
 | Draf | Show the draft list of the active category. `status=DRAFT` opens this tab. | GET /purchase/po | Category PO read | AC29, AC30 |

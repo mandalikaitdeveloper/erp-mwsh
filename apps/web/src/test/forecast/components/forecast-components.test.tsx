@@ -313,6 +313,47 @@ describe("ForecastMonthCell tooltip", () => {
         permissionState.permissions = new Set(["forecast:adjust"]);
     });
 
+    test("names M1 as the source of the Gudang percentage in a later Percentage month", async () => {
+        const m2: ResponseForecastDTO["monthly_data"][number] = {
+            month: 2, year: 2026, base_forecast: 900, gross_forecast: 1180, safety_addition: 280, final_forecast: 1180,
+            trend: "STABLE", status: "DRAFT", is_actionable: true,
+            additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0,
+            system_ratio: 0, model_used: "PERCENTAGE", mape: null, actual_sales: null,
+        };
+        render(<ForecastMonthCell period={{ month: 2, year: 2026 }} isFirstMonth={false} row={{
+            ...row, monthly_data: [m2], safety_stock_outlet: 120, safety_stock_warehouse: 160, safety_stock_warehouse_percentage: 20,
+        }} />, { wrapper });
+
+        const trigger = document.querySelector('[data-slot="tooltip-trigger"]');
+        if (!trigger) throw new Error("Tooltip trigger not rendered");
+        fireEvent.pointerMove(trigger, { pointerType: "mouse" });
+        fireEvent.pointerEnter(trigger, { pointerType: "mouse" });
+
+        const tooltip = await screen.findByRole("tooltip");
+        expect(within(tooltip).getByText("Safety Stock Gudang (20% × Sales M−1, nilai M1)")).toBeTruthy();
+        expect(within(tooltip).getByText(/Safety Stock Toko dan Gudang masuk setiap bulan Forecast Percentage, nilainya sama dengan M1\./)).toBeTruthy();
+    });
+
+    test("keeps the M1 Gudang wording without the M1 value suffix", async () => {
+        const m1: ResponseForecastDTO["monthly_data"][number] = {
+            month: 1, year: 2026, base_forecast: 1000, gross_forecast: 1280, safety_addition: 280, final_forecast: 780,
+            trend: "STABLE", status: "DRAFT", is_actionable: true,
+            additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0,
+            system_ratio: 0, model_used: "PERCENTAGE", mape: null, actual_sales: null,
+        };
+        render(<ForecastMonthCell period={{ month: 1, year: 2026 }} row={{
+            ...row, monthly_data: [m1], safety_stock_outlet: 120, safety_stock_warehouse: 160, safety_stock_warehouse_percentage: 20,
+        }} />, { wrapper });
+
+        const trigger = document.querySelector('[data-slot="tooltip-trigger"]');
+        if (!trigger) throw new Error("Tooltip trigger not rendered");
+        fireEvent.pointerMove(trigger, { pointerType: "mouse" });
+        fireEvent.pointerEnter(trigger, { pointerType: "mouse" });
+
+        const tooltip = await screen.findByRole("tooltip");
+        expect(within(tooltip).getByText("Safety Stock Gudang (20% × Sales M−1)")).toBeTruthy();
+    });
+
     test("shows a structured light formula breakdown on hover", async () => {
         const finalizedRow: ResponseForecastDTO = {
             ...row,

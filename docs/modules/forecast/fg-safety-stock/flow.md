@@ -10,8 +10,8 @@ Each demand source has one home, so nothing counts twice (L026):
 | Value | Source | Where it is added | Counted in |
 |---|---|---|---|
 | Stored gross M1 | `forecasts` (MODEL `final_forecast`, PERCENTAGE `base_forecast`) or the preview | Forecast M1 gross | M1 |
-| Safety Stock Toko | Outlet Sales file of M−1 | Forecast M1 gross (BR4) | M1 only |
-| Safety Stock Gudang | `fg_issuances` of M−1 × p | Forecast M1 gross (BR4) | M1 only |
+| Safety Stock Toko | Outlet Sales file of M−1 | The gross of every PERCENTAGE month (BR4, BR24) | Every PERCENTAGE month, the same M1 value |
+| Safety Stock Gudang | `fg_issuances` of M−1 × p | The gross of every PERCENTAGE month (BR4, BR24) | Every PERCENTAGE month, the same M1 value |
 | FC Safety | M1 forecast and `fg_safety_stocks` | Forecast FG uses BR7. With FG Forecast active, the BOM uses BR8a. | The Model FG total includes first-month safety in M1. The BOM separates that safety for a regular Model FG. |
 | Mean issuance of N months | `fg_issuances`, the N months to M−1 | BOM safety line when FG Forecast is inactive (BR8b) | Recipe BOM, materials, anchor RM |
 | Opening FG stock | `loadOpeningFgStock` | Stock allocation | Allocation only |
@@ -78,12 +78,40 @@ sequenceDiagram
     S->>B: FG ids, period, anchor member FG ids
     B->>B: settings, forecasts, opening stock, issuance; active: M1 fg_safety_stocks rows
     B->>M: stored rows; Toko and Gudang (none for anchor members, BR9)
-    M-->>B: gross per month (M1 with Toko and Gudang)
+    M-->>B: gross per month (each PERCENTAGE month with Toko and Gudang, BR24)
     B-->>S: forecast months and the BOM safety line of the mode
     S->>S: members: safety = group percentage (anchor-group BR14)
     S->>S: x recipe lines, sum per RM
     S-->>R: month need and one Safety Stock
 ```
+
+## Toko and Gudang per month (BR24–BR27, implemented 2026-12-04)
+
+One FG-level decision gives the values. One month-level check decides where they go. Need Produce
+stays the M1 final, so the Need Produce sort keeps its M1-only path.
+
+```mermaid
+flowchart TD
+    A[FG row and its window rows] --> B{FG Others?}
+    B -- yes --> Z[No addition in any month]
+    B -- no --> C{Any window month PERCENTAGE?}
+    C -- no --> Z
+    C -- yes --> D[Toko from M-1 file, Gudang = ROUND Sales M-1 x p / 100]
+    D --> E{This month row PERCENTAGE?}
+    E -- no --> F[Gross = stored gross]
+    E -- yes --> G[Gross = max 0, stored gross + Toko + Gudang]
+    F --> H[allocateStock over all months]
+    G --> H
+    H --> I[Final per month; Need Produce = final M1]
+```
+
+| Caller | Today (`path:line`) | Change |
+|---|---|---|
+| `buildForecastResponse` | `internal/forecast.mapper.utils.ts:120` adds at index 0 only | Add at every month whose row is PERCENTAGE |
+| `resolveFgSafetyAddition` | `internal/forecast.mapper.utils.ts:73-82` reads the M1 `model_used` | Reads whether any window month is PERCENTAGE |
+| Forecast FG list and detail | `internal/forecast.read.shared.ts:466-474`, `:570` pass the M1 row | Pass the window rows |
+| BOM projection | `recipe/recipe-bom.shared.ts:163-171` passes the M1 row | Pass the window rows; anchor members keep none (BR9) |
+| Need Produce sort | `internal/forecast.read.shared.ts:244` reads the M1 row | No change: Need Produce is M1 only |
 
 ## Need Produce sort
 

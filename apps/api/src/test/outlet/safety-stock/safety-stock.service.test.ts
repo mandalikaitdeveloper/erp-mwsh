@@ -186,7 +186,7 @@ test("Forecast FG reads M−1 Outlet SS consistently in list, selected report an
         const report = await reportRows(request);
         expect(report.rows).toEqual([{ fg_code: `${prefix}FG-1`, safety_stock: fg.safety_stock, safety_stock_outlet: 2 }]);
         const csv = (await reportCsv(request)).toString("utf8");
-        expect(csv).toContain("KODE,SIZE,TYPE,SAFETY STOCK FC,SS TOKO (DI M1)");
+        expect(csv).toContain("KODE,SIZE,TYPE,SAFETY STOCK FC,SS TOKO (PER BULAN)");
         expect(csv).toContain(`,${fg.safety_stock},2\r\n`);
         expect(csv).not.toContain("(FC ");
     } finally {
