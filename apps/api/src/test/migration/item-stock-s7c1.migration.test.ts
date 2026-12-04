@@ -248,6 +248,37 @@ describe("S7c1 migration: reservation and condition CHECKs on the line (BR50)", 
   });
 });
 
+// T14 F4: 20261204074143_item_stock_s7c1_reserved_le_requested adds stock_transfer_items_reserved_le_requested_check.
+describe("T14 F4: stock_transfer_items_reserved_le_requested_check", () => {
+  test("no line of this database reserves more than it requests", async () => {
+    const { rows } = await client.query<{ total: string }>(`SELECT count(*)::text AS total FROM "stock_transfer_items" WHERE "reserved_qty" > "requested_qty"`);
+    expect(rows[0]!.total).toBe("0");
+  });
+
+  test("a reservation above the requested quantity is refused; equal, below, and 0 are accepted", async () => {
+    const f = await fixtures();
+    const item = await insertHeader(f, "ITEM");
+    expect(await refused(() => insertLine(itemLine(f, item, { requested: 5, reserved: 6 })))).toContain("stock_transfer_items_reserved_le_requested_check");
+    expect(await refused(() => insertLine(itemLine(f, item, { requested: 5, reserved: 5 })))).toBe("");
+    const second = await insertHeader(f, "ITEM");
+    expect(await refused(() => insertLine(itemLine(f, second, { requested: 5, reserved: 0 })))).toBe("");
+  });
+
+  test("an update that raises reserved_qty above requested_qty is refused", async () => {
+    const f = await fixtures();
+    const item = await insertHeader(f, "ITEM");
+    await insertLine(itemLine(f, item, { requested: 5, reserved: 5 }));
+    expect(await refused(() => client.query(`UPDATE "stock_transfer_items" SET "reserved_qty" = 6 WHERE "transfer_id" = $1`, [item]))).toContain(
+      "stock_transfer_items_reserved_le_requested_check",
+    );
+  });
+
+  test("the CHECK is listed among the constraints of the line", async () => {
+    const { rows } = await client.query<{ conname: string }>(`SELECT conname FROM pg_constraint WHERE conrelid = 'stock_transfer_items'::regclass AND contype = 'c'`);
+    expect(rows.map((row) => row.conname)).toContain("stock_transfer_items_reserved_le_requested_check");
+  });
+});
+
 describe("S7c1 migration: keys of the line (BR49)", () => {
   test("the line has the domain of its header: an ITEM line under a LEGACY header, and the reverse, is refused", async () => {
     const f = await fixtures();
