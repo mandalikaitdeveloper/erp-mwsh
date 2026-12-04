@@ -229,3 +229,6 @@ Ready: 2026-12-04, user
 | review | T8 | codex:gpt-6-luna medium | 24b86f60b, 209b3abd0 | `codex exec -s read-only`, 5 slices then delta | 0 | r1 3 APPROVED, 2 REVISE (S1, S3 medium, fixed); r2 APPROVED; `docs/reviews/2026-12-04-datatable-page-size-cap-code-be-r1.md`, `-r2.md` |
 | hand-off | T8, T11 | claude:opus | 5b12e76ce | gates closed | 0 | BE and FE hand off to ARC records |
 | records | T12 | claude:opus | 5b12e76ce → HEAD | `rg -n "ADR 0026, planned" docs/modules` | 1 (no match) | module doc deltas implemented; ADR 0026 Accepted with the index result and the anchor 400 note |
+| qa | T13 | claude:haiku + claude:opus | f51f0c051 | Orca browser live QA (`:3002` → `:3100`, `flamboyan_wh694`) | 0 | BB1–BB13 PASS; screenshots checked by the coordinator; `docs/qa/2026-12-04-datatable-page-size-cap.md` |
+| qa | T14 | claude:opus | f51f0c051 | white box per BR1–BR6 | 0 | WB1–WB9 PASS; Q1 (QC count, pre-existing) open for the user |
+| self-review QA | T15 | claude:opus | f51f0c051 | `docs/qa/README.md` checklist | 0 | Result PENDING (user black box sign-off) |
