@@ -98,8 +98,8 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
-- Transport: `PENDING` (`orca` | `cli`)
+- Execution mode: `1` (Full execution; user 2026-12-04)
+- Transport: `orca` (user 2026-12-04)
 - Orchestrator: `claude:opus` (this session)
 - Doc author: `claude:opus` (this session)
 - Doc reviewer: `codex:gpt-6-luna` (effort medium)
