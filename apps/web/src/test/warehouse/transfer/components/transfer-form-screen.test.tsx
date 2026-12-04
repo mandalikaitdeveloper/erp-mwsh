@@ -490,6 +490,19 @@ describe("TransferForm", () => {
     expect(mocks.submitCreated).toHaveBeenNthCalledWith(2, { slug: "trf-a", expected_version: 3 });
   });
 
+  it("retries a failed version reload without showing a saving label", async () => {
+    mocks.invalidate.mockResolvedValue(undefined);
+    mocks.edit.mockRejectedValueOnce(new ApiClientError(409, "Versi lama", { code: "STALE_VERSION" }));
+    mocks.fetchDetail.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ version: 4 });
+    renderEditForm({ slug: "transfer-a", document_number: "TRF-1", version: 3, entity_type: "RM", source_warehouse: { slug: "wh-a" }, destination_warehouse: { slug: "wh-b" }, items: [{ item: { id: "00000000-0000-4000-8000-000000000001", name: "Barang A" }, stock_condition: "GOOD", requested_qty: 1, reserved_qty: 1 }] } as NonNullable<Parameters<typeof TransferForm>[0]["transfer"]>);
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
+    const reload = await screen.findByRole("button", { name: "Muat Ulang" });
+    expect(screen.getByRole("button", { name: "Simpan Draf" })).toHaveProperty("disabled", true);
+    expect(screen.queryByText("Menyimpan...")).toBeNull();
+    fireEvent.click(reload);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Simpan Draf" })).toHaveProperty("disabled", false));
+  });
+
   it("reloads the version after a stale edit and sends it on retry", async () => {
     mocks.invalidate.mockResolvedValue(undefined);
     mocks.edit.mockRejectedValueOnce(new ApiClientError(409, "Versi lama", { code: "STALE_VERSION" })).mockResolvedValueOnce({ slug: "transfer-a", version: 5 });

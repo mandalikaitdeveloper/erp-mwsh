@@ -114,18 +114,21 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
   };
 
 
+  const reloadVersion = (slug: string) => {
+    setRefreshingVersion(true);
+    void queryClient.invalidateQueries({ queryKey: warehouseTransferKeys.detail(slug), refetchType: "none" })
+      .then(() => queryClient.fetchQuery(transferQueries.detail(slug)))
+      .then((fresh) => { setLatestVersion(fresh.version); setVersionValid(true); form.clearErrors("root.server"); })
+      .catch(() => form.setError("root.server", { message: "Data terbaru gagal dimuat. Coba lagi." }))
+      .finally(() => setRefreshingVersion(false));
+  };
   const showSaveError = (error: unknown, data: TransferFormValues) => {
     const editSlug = transfer?.slug ?? createdTransfer?.transfer.slug;
     if (editSlug && error instanceof ApiClientError && ["STALE_VERSION", "STOCK_TRANSFER_STATE_INVALID"].includes(apiErrorCode(error) ?? "")) {
       setCreatedTransfer((current) => current ? { ...current, fingerprint: "" } : current);
       setVersionValid(false);
       setLatestVersion(undefined);
-      setRefreshingVersion(true);
-      void queryClient.invalidateQueries({ queryKey: warehouseTransferKeys.detail(editSlug), refetchType: "none" })
-        .then(() => queryClient.fetchQuery(transferQueries.detail(editSlug)))
-        .then((fresh) => { setLatestVersion(fresh.version); setVersionValid(true); })
-        .catch(() => form.setError("root.server", { message: "Data terbaru gagal dimuat. Muat ulang halaman untuk mencoba lagi." }))
-        .finally(() => setRefreshingVersion(false));
+      reloadVersion(editSlug);
     }
     if (error instanceof ApiOutcomeUnknownError) return;
       if (error instanceof ApiClientError && apiErrorCode(error) === "STOCK_INSUFFICIENT") {
@@ -269,7 +272,8 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
       </TransferFormSection>}
       </fieldset>
       {form.formState.errors.root?.server?.message && <p role="alert" className="text-destructive">{form.formState.errors.root.server.message}</p>}
-      <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" onClick={() => navigate({ to: "/warehouse/transfer" })}>Batal</Button>{step > 0 && <Button type="button" variant="outline" onClick={() => setStep(step - 1)}>Kembali</Button>}<Can perm={PERMISSIONS.warehouse.transferWrite}>{uncertain ? <Button type="button" disabled={!activeOutcome.canResend || busy} onClick={() => void resend()}>Kirim Ulang</Button> : <>{TransferFormSchema.safeParse(form.getValues()).success && <Button type="submit" variant="outline" disabled={busy}>{busy ? "Menyimpan..." : "Simpan Draf"}</Button>}{step < 2 ? <Button type="button" onClick={async () => { const fields = step === 0 ? ["entity_type", "source_warehouse_slug", "destination_warehouse_slug"] as const : ["items"] as const; if (await form.trigger(fields)) setStep(step + 1); }}>Lanjut</Button> : <Button type="button" disabled={busy} onClick={form.handleSubmit((data) => save(data, "submit"), (errors) => setStep(errors.entity_type || errors.source_warehouse_slug || errors.destination_warehouse_slug || errors.notes ? 0 : 1))}>Simpan dan Ajukan</Button>}</>}</Can></div>
+      {!versionValid && !refreshingVersion && <Button type="button" variant="outline" onClick={() => { const slug = transfer?.slug ?? createdTransfer?.transfer.slug; if (slug) reloadVersion(slug); }}>Muat Ulang</Button>}
+      <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" onClick={() => navigate({ to: "/warehouse/transfer" })}>Batal</Button>{step > 0 && <Button type="button" variant="outline" onClick={() => setStep(step - 1)}>Kembali</Button>}<Can perm={PERMISSIONS.warehouse.transferWrite}>{uncertain ? <Button type="button" disabled={!activeOutcome.canResend || busy} onClick={() => void resend()}>Kirim Ulang</Button> : <>{TransferFormSchema.safeParse(form.getValues()).success && <Button type="submit" variant="outline" disabled={busy}>{(refreshingVersion || create.isSaving || edit.isSaving || submit.isPending || submitCreated.isPending) ? "Menyimpan..." : "Simpan Draf"}</Button>}{step < 2 ? <Button type="button" onClick={async () => { const fields = step === 0 ? ["entity_type", "source_warehouse_slug", "destination_warehouse_slug"] as const : ["items"] as const; if (await form.trigger(fields)) setStep(step + 1); }}>Lanjut</Button> : <Button type="button" disabled={busy} onClick={form.handleSubmit((data) => save(data, "submit"), (errors) => setStep(errors.entity_type || errors.source_warehouse_slug || errors.destination_warehouse_slug || errors.notes ? 0 : 1))}>Simpan dan Ajukan</Button>}</>}</Can></div>
       <ConfirmDialog open={Boolean(pendingChange)} onOpenChange={(open) => { if (!open) setPendingChange(undefined); }} title="Ubah pilihan dan hapus barang?" description="Perubahan ini akan menghapus semua barang yang sudah dipilih." confirmLabel="Ubah" onConfirm={() => { if (pendingChange) applyChange(pendingChange.field, pendingChange.value); }} />
       <ConfirmDialog open={blocker.status === "blocked"} onOpenChange={(open) => { if (!open) blocker.reset?.(); }} title={uncertain ? "Tutup tanpa memastikan status?" : "Buang perubahan?"} description={uncertain ? "Periksa status transfer sebelum mencoba lagi." : "Perubahan yang belum disimpan akan hilang."} confirmLabel={uncertain ? "Tutup" : "Buang"} onConfirm={() => blocker.proceed?.()} />
       </div>
