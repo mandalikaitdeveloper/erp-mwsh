@@ -53,6 +53,7 @@ Issue: mandalikaitdeveloper/erp-mwsh#694
 | verify | T1 | claude:opus | d54be8f4c | same vitest command; `bun run --cwd apps/web typecheck` | 0; 0 | 24 passed; tsc clean (rerun by the coordinator) |
 | security | T1 | claude:opus | d54be8f4c → HEAD | `bun run check:security -- --base <merge-base> --head HEAD` | 0 | `docs/reviews/2026-12-04-warehouse-stock-page-size-fe-security.md`, PASS |
 | review | T1 | codex:gpt-6-luna medium | e43d56fcd | `codex exec -s read-only` (CODE r1) | 0 | APPROVED, `docs/reviews/2026-12-04-warehouse-stock-page-size-code-branch-r1.md` |
+| verify | T1 | claude:opus | d6c52e276 | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`; `bun run --cwd apps/web test:ui`; `verify-greps.ts --include-ui`; `check-parity --strict`; `check:bun`; `check:security` | 0 | gate: conventions 0 error 1 warn (pre-existing F005), 4269 logic tests; UI 3289 tests; greps no hit; parity 0/0; Bun 1.4.5; security PASS (7 files) |
 
 ## Record
 
