@@ -49,8 +49,20 @@ Issue: mandalikaitdeveloper/erp-mwsh#694
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T1 | claude:haiku | e5c0e8248 → d54be8f4c | `bun run --cwd apps/web vitest run src/test/warehouse/warehouse-detail-route.test.ts src/test/warehouse/stock/stock-section.test.tsx` | 1 → 0 | RED 3 failed (too_big take, invalid sortBy, sizes 250/500); GREEN 24 passed |
+| verify | T1 | claude:opus | d54be8f4c | same vitest command; `bun run --cwd apps/web typecheck` | 0; 0 | 24 passed; tsc clean (rerun by the coordinator) |
+| security | T1 | claude:opus | d54be8f4c → HEAD | `bun run check:security -- --base <merge-base> --head HEAD` | 0 | `docs/reviews/2026-12-04-warehouse-stock-page-size-fe-security.md`, PASS |
 
 ## Record
+
+Bug: Warehouse detail shows "Gagal memuat data gudang" when the stock URL has `take` above 100 (issue #694).
+Root cause: the stock `DataTable` offered the default page sizes up to 500, but `QueryWarehouseStockSchema` caps `take` at 100, so the route `validateSearch` threw — evidence: `stock-section.tsx:162`, `data-table-pagination.tsx:30`, `stock.schema.ts:16`, `$slug/index.tsx:24`, probe (100 ok, 250/500 `too_big`).
+Fix: `pageLength` 10/25/50/100 on the stock table (L129); the route drops an invalid stock key and uses its default (d54be8f4c).
+Test: `warehouse detail stock search (#694)` (3 tests) and `offers only page sizes up to the stock query cap of 100 (#694)` — failed before, pass after.
+Verification: affected vitest 24 passed; web typecheck exit 0; security scan PASS. The full gate follows in `branch-finish` §2.
+Security: none — checked: guard unchanged, backend `take` cap stays authority, fallback never widens a value, no new rendering, storage, or dependency (`docs/reviews/2026-12-04-warehouse-stock-page-size-fe-security.md`).
+Review: PENDING
+Related risks: other screens that use the `DataTable` default `pageLength` with a query cap below 500.
 
 QA report: n/a — solo mode
 
