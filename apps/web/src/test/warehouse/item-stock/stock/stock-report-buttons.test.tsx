@@ -303,7 +303,7 @@ describe("tab screens mount the report buttons", () => {
         await waitFor(() => expect(service.reportCsv).toHaveBeenCalledTimes(1));
         expect(service.reportCsv).toHaveBeenCalledWith("fg", {
             query: { sortBy: "sku", sortOrder: "asc" },
-            columns: ["sku", "name", "location_gfg-sby", "good_qty", "reject_qty", "total_qty"],
+            columns: ["sku", "name", "location_gfg-sby", "good_qty", "good_reserved_qty", "good_available_qty", "good_shortage_qty", "reject_qty", "total_qty"],
         });
         expect(screen.getByRole("button", { name: /^Print PDF/ })).toBeDefined();
     });

@@ -119,7 +119,7 @@ describe("tab Stok: HOLD shows when a row on the page is held (ui.md, hold_qty w
     it("shows the HOLD column and the Hold total on an FG page with a held row", () => {
         state({ data: answer([{ ...FG_ROW, hold_qty: 2 }]) });
         renderSection();
-        expect(screen.getByText("HOLD")).toBeDefined();
+        expect(screen.getByText("Hold")).toBeDefined();
         expect(screen.getByTestId("stock-summary").textContent).toContain("Hold");
     });
 
@@ -127,7 +127,7 @@ describe("tab Stok: HOLD shows when a row on the page is held (ui.md, hold_qty w
         state({ data: answer([{ ...RM_ROW, hold_qty: 0 }]) });
         renderSection({ ...QUERY, item_type: "RM" });
         expect(screen.getByText("RM-001")).toBeDefined();
-        expect(screen.queryByText("HOLD")).toBeNull();
+        expect(screen.queryByText("Hold")).toBeNull();
         expect(screen.getByTestId("stock-summary").textContent).not.toContain("Hold");
     });
 });
@@ -246,4 +246,25 @@ describe("tab Stok: states (AC25)", () => {
         expect(screen.getByText("Stok gagal dimuat. Coba lagi.")).toBeDefined();
         expect(screen.getByRole("button", { name: "Coba lagi" })).toBeDefined();
     });
+});
+
+
+it("renders GOOD balance, reserved, and available in Detail Gudang", () => {
+    state({ data: answer([{ ...FG_ROW, good_reserved_qty: 8, good_available_qty: 2, good_shortage_qty: 0 }]) });
+    renderSection();
+    const row = screen.getByRole("row", { name: /FG-001/ });
+    const cells = Array.from(row.querySelectorAll("td")).map((cell) => cell.textContent?.trim());
+    expect(cells.slice(2, 5)).toEqual(["10", "8", "2"]);
+    expect(screen.getByRole("columnheader", { name: "Good" })).toBeTruthy();
+});
+
+ it("shows shortage and missing availability in Detail Gudang", () => {
+    state({ data: answer([{ ...FG_ROW, good_reserved_qty: 8, good_available_qty: 2, good_shortage_qty: 2 }]) });
+    const view = renderSection();
+    expect(screen.getByText("Kurang 2").classList.contains("text-destructive")).toBe(true);
+    view.unmount();
+    state({ data: answer([{ ...FG_ROW, good_reserved_qty: undefined, good_available_qty: undefined }]) });
+    renderSection();
+    const row = screen.getByRole("row", { name: /FG-001/ });
+    expect(Array.from(row.querySelectorAll("td")).map((cell) => cell.textContent?.trim()).slice(3, 5)).toEqual(["–", "–"]);
 });

@@ -110,14 +110,18 @@ export function getWarehouseItemStockTabColumns(props: Props): ColumnDef<Item>[]
             ),
             cell: ({ row }) => <span className="text-sm text-foreground">{row.original.name}</span>,
         },
-        qtyColumn({ ...qty, id: "good_qty", label: "GOOD", sortKey: "good_qty", read: (row) => row.good_qty }),
+        { id: "good", header: "Good", columns: [
+            { ...qtyColumn({ ...qty, id: "good_qty", label: "Saldo", sortKey: "good_qty", read: (row) => row.good_qty }), meta: { label: "Good Saldo" } },
+            { id: "good_reserved_qty", meta: { label: "Good Dipesan", getCellClassName: () => "text-right tabular-nums" }, header: () => <div className="text-right">Dipesan</div>, cell: ({ row }) => <div className={cn("text-right font-mono tabular-nums text-sm font-medium", row.original.good_reserved_qty != null && row.original.good_reserved_qty <= 0 && "text-muted-foreground font-normal")}>{row.original.good_reserved_qty == null ? "–" : format(row.original.good_reserved_qty)}</div> },
+            { id: "good_available_qty", meta: { label: "Good Tersedia", getCellClassName: () => "text-right tabular-nums" }, header: () => <div className="text-right">Tersedia</div>, cell: ({ row }) => <div className={cn("text-right font-mono tabular-nums text-sm font-medium", row.original.good_available_qty != null && row.original.good_available_qty <= 0 && "text-muted-foreground font-normal")}>{row.original.good_available_qty == null ? "–" : format(row.original.good_available_qty)}{(row.original.good_shortage_qty ?? 0) > 0 && <div className="text-xs text-destructive">Kurang {format(row.original.good_shortage_qty ?? 0)}</div>}</div> },
+        ] },
     ];
     if (props.showHold) {
-        columns.push(qtyColumn({ ...qty, id: "hold_qty", label: "HOLD", sortKey: "hold_qty", read: (row) => row.hold_qty }));
+        columns.push(qtyColumn({ ...qty, id: "hold_qty", label: "Hold", sortKey: "hold_qty", read: (row) => row.hold_qty }));
     }
     columns.push(
-        qtyColumn({ ...qty, id: "reject_qty", label: "REJECT", sortKey: "reject_qty", read: (row) => row.reject_qty }),
-        qtyColumn({ ...qty, id: "total_qty", label: "TOTAL", sortKey: "total_qty", read: (row) => row.total_qty, strong: true }),
+        qtyColumn({ ...qty, id: "reject_qty", label: "Reject", sortKey: "reject_qty", read: (row) => row.reject_qty }),
+        qtyColumn({ ...qty, id: "total_qty", label: "Total", sortKey: "total_qty", read: (row) => row.total_qty, strong: true }),
     );
     return columns;
 }

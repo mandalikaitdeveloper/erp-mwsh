@@ -10,7 +10,7 @@ export function buildTransferPrintDocument(data: ResponseStockTransferPrintDataD
   const items = transfer.items ?? [];
   const rows = items.map((item, index) => ({
     no: index + 1,
-    item: `${item.item.code ?? ""} ${item.item.name}`.trim(),
+    item: `${item.item.sku ?? item.item.code ?? ""} ${item.item.name}`.trim(),
     condition: transferConditionLabels[item.stock_condition],
     requested: item.requested_qty,
     prepared: item.prepared_qty,

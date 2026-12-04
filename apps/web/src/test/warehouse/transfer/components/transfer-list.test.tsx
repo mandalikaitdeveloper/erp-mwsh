@@ -230,6 +230,10 @@ describe("TransferList", () => {
   });
 });
 
+describe("legacy transfer list", () => {
+  it("marks an old stock row", () => { listMock.mockReturnValue({ data: { ...emptyData, total: 1, items: [transferRow({ stock_domain: "LEGACY" })] }, isLoading: false, isFetching: false, isError: false }); renderList([PERMISSIONS.warehouse.transferRead]); expect(screen.getByText("Stok lama")).toBeDefined(); });
+});
+
 function transferRow(overrides: Record<string, unknown>) {
   return {
     slug: "trf-1", document_number: "TRF-0001", entity_type: "RM", status: "PENDING_SEND_APPROVAL", created_at: "2026-11-27T01:00:00.000Z",
