@@ -1,6 +1,7 @@
 # QC — sampling standard and sampling plan per lot
 
-Status: ready (discovery passed the Ready stop; no plan yet; branch `feature/qc-aql-engine`)
+Status: ready (discovery passed the Ready stop; `ui.md` requirements written; no plan yet; branch `feature/qc-aql-engine`)
+Files: [ui](ui.md)
 Owner modules: backend `apps/api/src/modules/application/qc/` (new feature folder, and `incoming/`); contract `packages/shared/src/qc/`; frontend `apps/web/src/features/qc/`
 Base path: `/api/app/qc`
 Plans: none yet (`feature-plan` adds it)
@@ -141,11 +142,11 @@ All examples use version 1 (BR15) unless they say otherwise.
 | AC2 | BR2 | Given published version 1, when a client sends an edit or a delete for it, then the API refuses it and version 1 does not change | - | API test |
 | AC3 | BR3 | Given no draft, when Kepala QC clicks "Buat Versi Baru", then a draft opens with the 105 cells and settings of the active version | `/qc/sampling-standard` | API test + QA black box |
 | AC4 | BR3 | Given one draft, when a client asks for a second draft, then the API refuses it and one draft remains | - | API test |
-| AC5 | BR4 | Given a draft, when Kepala QC sets the cell 281–500 × Level III to n 50, Ac 5 and saves, then the draft shows n 50, Ac 5, Re 6 | `/qc/sampling-standard` | API test + FE UI test |
-| AC6 | BR4 | Given a draft, when Kepala QC deletes it, then the draft is gone and "Buat Versi Baru" shows again | `/qc/sampling-standard` | API test |
-| AC7 | BR5 | Given a draft with ranges 2–8 and 10–15 (9 is missing), when Kepala QC publishes, then publish is refused with a message that names the gap | `/qc/sampling-standard` | API test |
-| AC8 | BR5 | Given a draft whose last range is 500.001–900.000, when Kepala QC publishes, then publish is refused: the last range needs no upper bound | `/qc/sampling-standard` | API test |
-| AC9 | BR5 | Given a draft with a cell n 0 or Ac −1, when Kepala QC saves, then the field shows an error and nothing is saved | `/qc/sampling-standard` | shared schema test |
+| AC5 | BR4 | Given a draft, when Kepala QC sets the cell 281–500 × Level III to n 50, Ac 5 and saves, then the draft shows n 50, Ac 5, Re 6 | `/qc/sampling-standard/$slug` | API test + FE UI test |
+| AC6 | BR4 | Given a draft, when Kepala QC deletes it, then the draft is gone and "Buat Versi Baru" shows again | `/qc/sampling-standard/$slug`, `/qc/sampling-standard` | API test |
+| AC7 | BR5 | Given a stored draft with ranges 2–8 and 10–15 (9 is missing), when a client publishes it, then publish is refused with a message that names the gap. The screen cannot build this draft (`ui.md` → Range editing) | - | API test |
+| AC8 | BR5 | Given a stored draft whose last range is 500.001–900.000, when a client publishes it, then publish is refused: the last range needs no upper bound | - | API test |
+| AC9 | BR5 | Given a draft with a cell n 0 or Ac −1, when Kepala QC saves, then the field shows an error and nothing is saved | `/qc/sampling-standard/$slug` | shared schema test |
 | AC10 | BR6 | Given version 2 published with effective date 2026-12-10, when a reader opens a lot on 2026-12-09 (Asia/Jakarta), then the plan uses version 1; on 2026-12-10 it uses version 2 | `/qc/incoming/$slug` | API test |
 | AC11 | BR6 | Given versions 2 and 3 both published with effective date 2026-12-10, when a reader opens a lot on 2026-12-10, then the plan uses version 3 | `/qc/incoming/$slug` | API test |
 | AC12 | BR7 | Given a lot with unit `ML`, when a reader opens the detail, then n unit and Ac / Re show "Tidak berlaku" | `/qc/incoming/$slug` | shared test + FE UI test |
@@ -216,6 +217,11 @@ QA scope: report needed: black box AC1–AC25, white box BR1–BR16.
 - Q: Drafts? → A: one draft at a time; a draft can be deleted (user)
 - Q: A lot with unit `ROLL` (5 RM rows in the production copy)? → A: `PCS` only; `ROLL`, `ML`, and `KG` show "Tidak berlaku" (user)
 - Q: Position holders of this job? → A: SA, ARC, BE, FE = Kujangga; QA = Mikael (user)
+- Q (design): Place of the plan in the Incoming detail? → A: a column in the lot table and a line in the "Keputusan Kualitas" dialog; steps in a popover (user)
+- Q (design): Entry of lot ranges in a draft? → A: the upper bound only; the lower bound follows the row above; the last range is open (user)
+- Q (design): Place of the menu "Standar Sampling"? → A: the sidebar group "QC Incoming" (user)
+- ASSUMPTION: a lot without HOLD shows the plan stored with its latest decision that is not corrected; a lot with HOLD shows the plan of the active version
+- ASSUMPTION: "Buat Versi Baru" without an active version copies the latest published version; without any published version the draft starts with one open range
 - ASSUMPTION: the new key is `qc:sampling-standard:manage`, level `full`, group "QC — Standar Sampling", and depends on `qc:incoming:read`; the start bundle shows it
 - ASSUMPTION: the effective date of a version at publish is today or later (Asia/Jakarta); the seed of version 1 is the exception `[Guessing]`
 - ASSUMPTION: a version gets its number at publish (1, 2, 3 … without gaps); a draft has no number
@@ -229,8 +235,23 @@ QA scope: report needed: black box AC1–AC25, white box BR1–BR16.
 
 Ready: 2026-12-04, Kujangga (`SA`)
 
-Screens exist, so `SA` writes the `ui.md` requirements next (`feature-design` step 6 part A). The SA
-hand-off note comes after that.
+### SA hand-off (2026-12-04)
+
+- SA executor: claude:fable (the session of Kujangga).
+- Self-review SA (`feature-design` step 6 part A): pass. Every user answer is in the README or
+  `ui.md`. Each assumption is an `ASSUMPTION` row. Each AC is a testable case. `ui.md` has the
+  Screen flow, the Screen design decisions before the `Elements` tables, and no empty
+  permission cell.
+- Hand-off to: `ARC` (Kujangga). Files for `ARC`: `api.md`, `data.md`, `flow.md`, the plan.
+
+Open questions for `ARC`:
+
+- The identifier of a version in the URL (`$slug`): a draft has no version number.
+- The level and the dependency of `qc:sampling-standard:manage` (ASSUMPTION row).
+- The way version 1 reaches a deployment: seed or data migration.
+- The fixed caps of AB6: ranges per version and the largest lot quantity.
+- The idempotency of the four new writes (DS-M07, FS12).
+- The lock that keeps "at most one draft" and "publish once" (AB2, AB3).
 
 ## Open questions
 
