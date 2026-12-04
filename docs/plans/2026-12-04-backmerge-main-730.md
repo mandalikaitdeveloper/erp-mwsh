@@ -64,12 +64,15 @@ its hand-off.
 | review-DESIGN | r4 | codex:gpt-6.2-sol high | b1ce389eb | slice z on the delta | APPROVED b1ce389eb, 0 open | `docs/reviews/2026-12-04-backmerge-main-730-design-z-r4.md` |
 | verify | T1 | claude:opus-5.5 | b1ce389eb | `lessons.ts check`; `check:workflow`; `gh.test.ts`; `check-protected-branch --base staging`; `ids.py origin/staging`, `ids.py origin/main` | 0 | lessons ok (44 active; fold warning pre-existing); workflow 0 error (AGENTS.md 32764 bytes); gh 16 pass; protected 0; lost=0 for both refs |
 | self-review QA | T3 | claude:opus-5.5 | b1ce389eb | review records r1–r4; dispositions checked against origin/staging and origin/main | 0 | APPROVED r4. 46 findings out of scope, with the reason per finding in the r1–r3 records: text unchanged from a parent, the L392 batch conflict that exists on staging, and the AGENTS.md budget |
+| task | T2 | claude:opus-5.5 + forks | 05f0a9ce9 → 5b947d506 | fix the out-of-scope findings of r1–r3 (46) | 0 | commit 5b947d506; script tests written red first |
+| review-DESIGN | r7 | codex:gpt-6.2-sol high | 5b947d506 → e633a725a | 5 slices p1–p5 on the delta 474a4470e..5b947d506 | REVISE 5b947d506: 0 high, 29 medium open | `docs/reviews/2026-12-04-backmerge-main-730-design-p1-r7.md` … `-p5-r7.md` ; dispositions in each record |
+| verify | T2 | claude:opus-5.5 | e633a725a | `ids.py origin/staging`, `ids.py origin/main`; `lessons.ts check`; `check:workflow`; `bun run test:scripts`; `bun test ./.agents/skills/backend-verify/scripts/ ./.agents/skills/frontend-verify/scripts/ ./.agents/skills/github-tracking/scripts/`; `check-protected-branch --base staging`; `base-branch.ts --require` | 0 | lost=0, before 642 and 576; lessons ok; workflow 0 error (AGENTS.md 32765 bytes); test:scripts 335 pass; skill scripts 53 pass; protected 0; prints origin/staging |
 
 ## Record
 
-Verify at b1ce389eb: `lessons.ts check` ok (44 active; the fold warning exists on staging); `check:workflow` 0 error
-(AGENTS.md 32764 bytes); `gh.test.ts` 16 pass; `check-protected-branch --base staging` exit 0; `ids.py` lost=0 for
-origin/staging and origin/main.
+Verify at e633a725a: the `verify | T2` ledger row. `ids.py` lost=0 for origin/staging and origin/main; `lessons.ts check` ok
+(44 active; the fold warning exists on staging); `check:workflow` 0 error; `test:scripts` 335 pass;
+skill script tests 53 pass; `check-protected-branch --base staging` exit 0.
 
 QA report: n/a — docs-only back-merge; the DESIGN review record replaces it.
 
