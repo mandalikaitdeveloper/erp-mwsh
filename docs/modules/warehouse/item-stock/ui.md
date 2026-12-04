@@ -715,7 +715,7 @@ These decisions come before the Elements tables (L326).
 | Confirm texts | "Mulai hitung" names the frozen stock. "Posting" and "Approve" name the GOOD stock. Neither text names a month | README BR7, BR8, BR58 |
 | Transfer list | Yellow badge "Ditahan" next to the status for a held transfer | design Q3; README BR61; AC117 |
 | Transfer detail | Two Alerts: the hold (warning) and the freeze (info). Frozen and held steps are hidden (`next_steps` reason `WAREHOUSE_FROZEN` or `BOOKING_SHORTAGE`). "Kurangi reservasi" and "Batalkan" stay | design Q3, Q4; README BR57, BR61 |
-| Detail Gudang | Info Alert while an item opname is active, with a link to the opname | design Q4; README BR8 |
+| Detail Gudang | Info Alert while an opname of either domain is active (`active_opname`), with a link to `/warehouse/stock-opname/$slug`, the one detail route of both domains | design Q4; README BR8 |
 | Adjust, reject, import Saldo Awal | Stay visible. A 409 `STOCK_WAREHOUSE_FROZEN` shows the server message in the panel or the wizard | design Q4; README AB5, AC9 |
 
 ### Screen flow (S7c2 delta)
@@ -888,7 +888,7 @@ Alert: Gudang ini sedang stock opname SO-202612-00002. Posting stok ditolak samp
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Info Alert | the text above; link → `/warehouse/stock-opname/$slug` (ARC: active opname field of the Warehouse) | `GET /api/app/warehouse/:slug` (ARC: field) | the existing Warehouse detail read key, Warehouse scope | AC9 |
+| Info Alert | the text above; link → `/warehouse/stock-opname/$slug` (both domains use this route); the text names no domain | `GET /api/app/warehouse/:slug` → `active_opname` (`slug`, `document_number`, `status`, `stock_domain`) | the existing Warehouse detail read key, Warehouse scope | AC9 |
 
 ### Elements: Adjust, reject, and import Saldo Awal (409 message)
 
@@ -901,21 +901,21 @@ Alert: Gudang ini sedang stock opname SO-202612-00002. Posting stok ditolak samp
 
 ### Permission matrix (S7c2 delta)
 
-Role × action. Each column lists the keys it holds; Warehouse scope applies as in ADR 0008. The five columns hold no transfer key. A user with `warehouse:transfer:write` and the source scope gets "allow" on the last two rows, in any column.
+Role × action. Each column lists the keys it holds; Warehouse scope applies as in ADR 0008. The first five columns hold no transfer key. The last column holds `warehouse:transfer:write` and the source scope, and no opname key. A user with both key sets gets the union of the two columns.
 
-| Action (permission, status) | PJ (`opname:write`) | Planner (`opname:write`, not PJ) | Approver (`opname:approve`, not PJ) | PJ who also holds approve | Reader (`opname:read` only) |
-|---|---|---|---|---|---|
-| "Mulai hitung" (`opname:write`, PJ; Direncanakan) | allow | deny | deny | allow | deny |
-| "Simpan hitungan" (`opname:write`, PJ; Sedang dihitung) | allow | deny | deny | allow | deny |
-| "Koreksi hitungan" (`opname:write`, PJ; Selesai dihitung, Menunggu approval) | allow | deny | deny | allow | deny |
-| "Tambah barang" (`opname:write`, PJ; count statuses) | allow | deny | deny | allow | deny |
-| "Selesai hitung" (`opname:write`, PJ; Sedang dihitung) | allow | deny | deny | allow | deny |
-| "Posting" (`opname:write`, PJ; Selesai dihitung) | allow | deny | deny | allow | deny |
-| "Approve" (`opname:approve`; Menunggu approval) | deny | deny | allow | allow | deny |
-| "Kembalikan" (`opname:approve`, not PJ; Menunggu approval) | deny | deny | allow | deny (own opname) | deny |
-| "Batalkan" (`opname:write` or `approve`, by status) | allow | allow (Direncanakan only) | allow (not Direncanakan) | allow | deny |
-| "Kurangi reservasi" (frozen; `transfer:write`, source scope) | deny (no transfer key) | deny (no transfer key) | deny (no transfer key) | deny (no transfer key) | deny (no transfer key) |
-| "Batalkan" transfer (frozen; `transfer:write`, source scope) | deny (no transfer key) | deny (no transfer key) | deny (no transfer key) | deny (no transfer key) | deny (no transfer key) |
+| Action (permission, status) | PJ (`opname:write`) | Planner (`opname:write`, not PJ) | Approver (`opname:approve`, not PJ) | PJ who also holds approve | Reader (`opname:read` only) | Transfer writer (`transfer:write`, source scope) |
+|---|---|---|---|---|---|---|
+| "Mulai hitung" (`opname:write`, PJ; Direncanakan) | allow | deny | deny | allow | deny | deny |
+| "Simpan hitungan" (`opname:write`, PJ; Sedang dihitung) | allow | deny | deny | allow | deny | deny |
+| "Koreksi hitungan" (`opname:write`, PJ; Selesai dihitung, Menunggu approval) | allow | deny | deny | allow | deny | deny |
+| "Tambah barang" (`opname:write`, PJ; count statuses) | allow | deny | deny | allow | deny | deny |
+| "Selesai hitung" (`opname:write`, PJ; Sedang dihitung) | allow | deny | deny | allow | deny | deny |
+| "Posting" (`opname:write`, PJ; Selesai dihitung) | allow | deny | deny | allow | deny | deny |
+| "Approve" (`opname:approve`; Menunggu approval) | deny | deny | allow | allow | deny | deny |
+| "Kembalikan" (`opname:approve`, not PJ; Menunggu approval) | deny | deny | allow | deny (own opname) | deny | deny |
+| "Batalkan" (`opname:write` or `approve`, by status) | allow | allow (Direncanakan only) | allow (not Direncanakan) | allow | deny | deny |
+| "Kurangi reservasi" (frozen; `transfer:write`, source scope) | deny (no transfer key) | deny (no transfer key) | deny (no transfer key) | deny (no transfer key) | deny (no transfer key) | allow |
+| "Batalkan" transfer (frozen; `transfer:write`, source scope) | deny (no transfer key) | deny (no transfer key) | deny (no transfer key) | deny (no transfer key) | deny (no transfer key) | allow |
 
 Row "Batalkan": the approver cell applies to "Sedang dihitung", "Selesai dihitung", and "Menunggu approval", as in the header table.
 

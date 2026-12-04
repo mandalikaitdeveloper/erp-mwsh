@@ -261,6 +261,7 @@ The list and detail routes keep their paths, their paging, and their permission 
 
 Rules for the read fields:
 
+- The list computes `held` for the whole page in one query: a join of the page lines to their source balance keys, never a query per row (D09). The detail reads `frozen_sides` and every line `shortage_qty` in one query each.
 - `shortage_qty` is the total of the key. It is not split across transfers. Every held transfer on that key shows the same value.
 - A user sees `held`, `frozen_sides`, and `shortage_qty` only on a transfer the user can open. The access scope does not change (BR31). No list access is added.
 - `shortage_qty` can include reservations of transfers that the user cannot open (ARC decision 2).

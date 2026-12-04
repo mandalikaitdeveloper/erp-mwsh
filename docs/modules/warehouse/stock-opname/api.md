@@ -220,7 +220,7 @@ Strict bodies apply. An unknown field answers 422. A LEGACY count save with `rea
 | Item option | `id` (Item identity), `sku`, `name`, `item_type`, `cutoff_good_qty` |
 | Add item result | `item` (the line as above), `status`, `replayed` |
 | Corrections result | `status`, `corrections` (the correction rows of the request), `replayed` |
-| Correction row | `id`, `line_id`, `sku`, `name`, `before_qty`, `corrected_qty`, `reason`, `actor` (`id`, `name`), `created_at` |
+| Correction row | `id`, `line_id`, `sku`, `name`, `before_qty`, `corrected_qty`, `reason`, `actor` (`id`, `name`), `created_at`. One query per page joins the line and its item; `actor.name` comes from the stored actor snapshot, so no account lookup runs per row (D09) |
 | Count preview, ITEM | `valid` (`line_id`, `sku`, `counted_qty`), `valid_count`, `rejected` (`line`, `sku`, `reason`) |
 | List row | Adds `stock_domain`. `stock_period` is null for an ITEM opname and shows as a dash |
 
