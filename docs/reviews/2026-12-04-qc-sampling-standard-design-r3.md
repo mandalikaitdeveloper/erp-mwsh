@@ -23,7 +23,7 @@ Findings:
   path: docs/modules/qc/sampling-standard/data.md:153
   evidence: Guard mengizinkan setiap operasi saat parent tidak terlihat. A membuat standar, mengisi matriks, lalu menerbitkannya dalam satu transaksi. Sebelum A commit, guard INSERT range di B belum melihat standar dan mengizinkan INSERT. Jika A commit sebelum pemeriksaan FK di akhir statement B, FK melihat parent dan lulus. Range tambahan dapat ikut commit di bawah standar terbit, tanpa tujuh cell dan tanpa diperiksa oleh publish guard. [PostgreSQL Trigger Behavior](https://www.postgresql.org/docs/18/trigger-definition.html) [PostgreSQL RI trigger snapshots](https://raw.githubusercontent.com/postgres/postgres/REL_18_STABLE/src/backend/utils/adt/ri_triggers.c)
   fix: Batasi pengecualian parent tidak terlihat ke DELETE akibat cascade. Untuk INSERT dan UPDATE, wajibkan parent yang terlihat, terkunci, dan berstatus DRAFT. Tambahkan kasus dua transaksi saat FK baru melihat parent setelah guard, serta kasus cascade draf yang tetap berhasil.
-  disposition: Accepted. A guard and the FK check of one statement can read two snapshots at `read committed`. Fix: an insert or an update of a range or a cell needs a parent standard that the trigger can see, lock, and read as `DRAFT`; only a delete passes without a visible parent, for the cascade of a draft delete (`data.md` → Data rules, matrix guard). AB10 adds the two-transaction case and the cascade. Lesson: L436.
+  disposition: Accepted. A guard and the FK check of one statement can read two snapshots at `read committed`. Fix: an insert or an update of a range or a cell needs a parent standard that the trigger can see, lock, and read as `DRAFT`; only a delete passes without a visible parent, for the cascade of a draft delete (`data.md` → Data rules, matrix guard). AB10 adds the two-transaction case and the cascade. Lesson: L444.
 
 - id: F1
   severity: medium
@@ -39,7 +39,7 @@ Findings:
   path: docs/modules/qc/sampling-standard/api.md:110
   evidence: Tuple non-applicable hanya memuat state dan kode alasan. Rename unit fallback dari ROLL ke ML mengubah teks dari “Satuan ROLL” ke “Satuan ML” (ui.md:133–136), tetapi kedua tuple tetap UNIT_NOT_PCS. Refetch tidak memperingatkan operator dan POST menerima key lama. Ini juga bertentangan dengan klaim bahwa rename unit mengubah key (flow.md:103–105). AC37 hanya meliputi PCS ke ROLL.
   fix: Sertakan nilai unit efektif untuk UNIT_NOT_PCS dalam identitas dan data yang dibekukan dialog. Uji rename antarunit non-PCS serta perubahan dari satuan kosong ke non-PCS.
-  disposition: Accepted. The `UNIT_NOT_PCS` state now carries `unit`, the effective unit text that the reason shows, and the key tuple holds it (`api.md` → Sampling plan, Plan key). The dialog reads the unit from the confirmed plan (`ui.md`). New AC38: `ROLL` to `ML`, and an empty unit to `ROLL`. Lesson: L429 extended (L267 was cited and not applied in full).
+  disposition: Accepted. The `UNIT_NOT_PCS` state now carries `unit`, the effective unit text that the reason shows, and the key tuple holds it (`api.md` → Sampling plan, Plan key). The dialog reads the unit from the confirmed plan (`ui.md`). New AC38: `ROLL` to `ML`, and an empty unit to `ROLL`. Lesson: L437 extended (L267 was cited and not applied in full).
 
 - id: F20
   severity: medium
@@ -47,7 +47,7 @@ Findings:
   path: docs/modules/qc/sampling-standard/data.md:177
   evidence: SHARE ROW EXCLUSIVE menahan INSERT standar, tetapi pembacaan untuk memilih sumber draf bisa berjalan sebelum seed commit. Dokumen membolehkan draf hasil template setelah seed menerbitkan versi 1 (data.md:192–194), sedangkan flow.md:21 mewajibkan salinan versi aktif bila tersedia. Jika create terjadi lebih dahulu, seed harus melewati draf yang sudah ada. Jika seed terjadi lebih dahulu, create harus menyalin versi 1. Hasil yang didokumentasikan tidak sesuai dengan kedua urutan tersebut. [PostgreSQL Table-Level Locks](https://www.postgresql.org/docs/18/explicit-locking.html#LOCKING-TABLES)
   fix: Serialkan pemilihan sumber draf dengan seed sebelum create membaca versi. Uji seed dan create dalam kedua urutan. Selaraskan hasilnya di data.md dan flow.md.
-  disposition: Accepted. Fix: "Buat Versi Baru" takes the table lock of the seed (`SHARE ROW EXCLUSIVE`) before it reads the source of its copy (`flow.md` → transitions, lock order; `data.md` → Seed). The seed table gives both orders: create first, the seed does nothing; seed first, the create copies version 1. The sentence that allowed a template draft is removed. Lesson: L431 extended.
+  disposition: Accepted. Fix: "Buat Versi Baru" takes the table lock of the seed (`SHARE ROW EXCLUSIVE`) before it reads the source of its copy (`flow.md` → transitions, lock order; `data.md` → Seed). The seed table gives both orders: create first, the seed does nothing; seed first, the create copies version 1. The sentence that allowed a template draft is removed. Lesson: L439 extended.
 
 - id: F31
   severity: medium
@@ -55,7 +55,7 @@ Findings:
   path: docs/modules/qc/sampling-standard/ui.md:63
   evidence: Alert hanya ditetapkan ketika reload memberi key lain atau API mengirim 409. Jika operator mencentang A dan B, lalu sesi lain menghabiskan HOLD B, B tidak memiliki key live lagi (api.md:90,103). Dialog sekarang menyaring lot tanpa HOLD dan syncRows membuang baris yang hilang sebelum submit (incoming-decision-dialog.tsx:42–43,78–99). Delta belum menetapkan bahwa hilangnya B membatalkan konfirmasi. Request bisa memutuskan A saja tanpa operator meninjau perubahan pilihan. Lot baru yang dapat diputuskan juga belum memiliki key yang dikonfirmasi saat dialog dibuka.
   fix: Perlakukan key yang hilang dan lot yang baru dapat diputuskan sebagai perubahan di dialog. Bekukan submit sampai operator meninjau daftar dari reload yang sukses. Pertahankan payload asli selama outcome masih uncertain. Tambahkan contoh multi-lot dengan HOLD B habis saat reload.
-  disposition: Accepted. The confirmed state of the dialog now holds its list of lots too. A lot without HOLD after a reload, and a lot that the dialog does not hold, raise the same `Alert` and block "Simpan" until "Tampilkan Rencana Terbaru" on a loaded detail (`ui.md` → Screen design decisions, States). An uncertain attempt keeps its first payload. New AC39 with two lots. Lesson: L429 extended.
+  disposition: Accepted. The confirmed state of the dialog now holds its list of lots too. A lot without HOLD after a reload, and a lot that the dialog does not hold, raise the same `Alert` and block "Simpan" until "Tampilkan Rencana Terbaru" on a loaded detail (`ui.md` → Screen design decisions, States). An uncertain attempt keeps its first payload. New AC39 with two lots. Lesson: L437 extended.
 
 - id: F32
   severity: medium
@@ -63,7 +63,7 @@ Findings:
   path: docs/modules/qc/sampling-standard/flow.md:35
   evidence: Kolom UUID menyamakan huruf besar dan kecil, tetapi lock berbasis teks hanya menyamakan bentuk yang diterima jika key dikanonisasi. Dengan dua ejaan UUID yang sama, dua request bisa mengambil lock berbeda dan melewati replay read. Sesudah request pertama commit, request kedua dapat menerima STALE_VERSION sebelum benturan UNIQUE. Rujukan stock-document.service.ts:151–152 menurunkan huruf secara eksplisit, sedangkan langkah flow hanya menyebut scope dan key. [PostgreSQL UUID Type](https://www.postgresql.org/docs/18/datatype-uuid.html)
   fix: Tetapkan satu representasi UUID untuk lock, lookup, dan persistence. Keluarkan idempotency_key dari hash payload atau pakai bentuk kanonisnya. Uji resend dan kiriman paralel dengan kedua ejaan.
-  disposition: Accepted. The service turns the key into lower case once; the lock, the read, and the stored row use that form. The request hash leaves the key out (`flow.md` → Idempotency). AB8 adds the two letter cases. Lesson: L437.
+  disposition: Accepted. The service turns the key into lower case once; the lock, the read, and the stored row use that form. The request hash leaves the key out (`flow.md` → Idempotency). AB8 adds the two letter cases. Lesson: L445.
 
 - id: F7
   severity: low

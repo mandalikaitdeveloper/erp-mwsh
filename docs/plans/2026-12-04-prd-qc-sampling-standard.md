@@ -102,7 +102,7 @@ its hand-off.
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | task | T1 | claude:fable | ba105d912 → 416a3d94a | `bun scripts/team-queue.ts`; `bun run check:workflow` | 0 | The row shows under `SA (Mikael, Epheyy)` as `qc [idea] QC sampling standard`; `workflow-check: 0 error` |
-| task | lesson L422 | claude:fable | 416a3d94a → 68c66a5f9 | `lessons.ts check` | 0 | `lessons: ok (420 lessons: 31 active, 382 folded, 7 retired)`; user correction 2026-12-04: the job base is `staging`, not `main` |
+| task | lesson L430 | claude:fable | 416a3d94a → 68c66a5f9 | `lessons.ts check` | 0 | `lessons: ok (420 lessons: 31 active, 382 folded, 7 retired)`; user correction 2026-12-04: the job base is `staging`, not `main` |
 | self-review FE | T1 | claude:fable | 68c66a5f9 | plan mini checklist (`feature-plan`); `check-protected-branch --base staging`; `check:positions`; `check-commit-msg`; `check:plan-gate`; `check:golden`; `check:bun` | 0 | see the Record |
 
 ## Record
@@ -125,6 +125,6 @@ Not committed, left in the working tree of the author: a discovery draft
 (`docs/modules/qc/sampling-standard/README.md`) and a hand-off note at the repository root. The
 draft was written before the base moved to `staging`. `SA` owns that path.
 
-Lessons: L422
+Lessons: L430
 
 Fold due: 31 active lessons
