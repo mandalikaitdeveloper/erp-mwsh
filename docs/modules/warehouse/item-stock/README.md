@@ -933,6 +933,24 @@ Rollout note (weak point 6): S7c1 closes the creation of FG and RM transfers. Re
 
 Reopened on 2026-12-04 by the design round (GOOD first; Clarifications → Session 2026-12-04 (S7c v2)). Ready again: 2026-12-04, user ("Ya, Ready"; same counts, A30 still accepted).
 
+#### SA hand-off note, S7c1 (2026-12-04)
+
+SA executor: Mikael (this session, Claude Opus 5.5 orchestrates; Claude Haiku writes the docs).
+
+Self-review, `feature-design` step 6 part A: pass.
+- Every user answer of "Session 2026-12-04 (S7c v2)" is in BR, AC, Follow-ups, or `ui.md` → S7c1 delta (design Q1 and Q2).
+- No new business rule. The badge "Stok lama", the message texts, and the empty states are screen defaults in `ui.md`. A30 is the only ASSUMPTION (accepted).
+- Each S7c1 AC (AC12, AC14, AC33, AC99–AC111, AC122) is a test or a QA black-box case and names its screen.
+- `ui.md` → S7c1 delta has the Screen design decisions table before the Elements tables (L326), one Elements table per changed screen, a screen flow, and a permission matrix with no empty cell.
+
+Open points for ARC (S7c1):
+1. Carry ADR 0025 into this branch. Narrow D8 to BR49 (item documents only, no stock domain choice) and D3 to GOOD (REJECT in Follow-up 3).
+2. Name the fields and the endpoint cells marked "ARC" in `ui.md`: the item type of an item transfer, the old-stock marker, `reserved_qty` per line and per balance, GOOD Tersedia and Kurang, the reduction write.
+3. Decide how the transfer tables hold an item line beside the old `rm_id`/`fg_id` lines (`schema.prisma:1612-1617`), and how old documents keep their actions (A30).
+4. The item ledger needs a posting to the IN_TRANSIT Warehouse; today the callers allow STANDARD only (`stock.service.ts:425`).
+5. Daftar sums: Tersedia and Kurang add the value of each Warehouse (`ui.md` → S7c1 delta, Item stock Daftar).
+
+
 ### SA hand-off note (2026-11-30)
 
 SA executor: claude:sonnet (Orca worker).

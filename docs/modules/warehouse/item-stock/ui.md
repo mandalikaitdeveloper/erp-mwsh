@@ -521,3 +521,168 @@ Loading, empty, error, and no-permission states of each screen. A state that dif
   - The reload button reads "Muat Ulang Daftar" on both tabs.
   - The 429 text of the reports ("Terlalu banyak permintaan laporan. Tunggu sebentar, lalu coba lagi.") is mapped on the web, because the limiter answers in English (AC54).
   - The panel texts of the Adjust panel are in "Adjust panel texts" above.
+
+## S7c1 delta: transfer on items, GOOD only (planned)
+
+Written by SA on 2026-12-04 (`feature-design` step 6 part A). Requirements: README BR11, BR12, BR30, BR31, BR49–BR56; AC12, AC14, AC33, AC99–AC111, AC122. Design answers: README → Clarifications → Session 2026-12-04 (S7c v2), design Q1 and Q2. Plan: planned. A screen or text that this section does not name keeps its current design: this file, [item stock live ui.md](../item-stock-live/ui.md), and [transfer ui.md](../transfer/ui.md) → UI revision 2026-12-01. ARC fills the cells marked "ARC" (endpoint and field names) in `api.md`.
+
+### Screen design decisions (frontend-design, 2026-12-04)
+
+These decisions come before the Elements tables (L326).
+
+| Screen | Decision | Rules |
+|---|---|---|
+| Transfer list | Floorplan: list report, unchanged. A document made before S7c1 (old FG or RM stock) shows a muted badge "Stok lama" next to its number. It keeps its existing actions until it ends or is cancelled (A30). The filter "Jenis" (FG, RM) stays | DS-F01; README BR49, A30 |
+| Transfer create and edit | Floorplan: wizard, unchanged (Informasi → Barang → Ringkasan). "Jenis barang" (FG or RM item type) is required and starts empty, with the placeholder "Pilih jenis barang". The source, the destination, and the step Barang stay disabled until the user chooses it. No stock domain field exists | DS-F05; README BR12, BR49; weak point 3 |
+| Step Barang | The item picker lists active items of the chosen type with "Tersedia" (GOOD) at the source. The condition is Good only: a fixed "Good" label, no condition select. Under each quantity input: "Tersedia: n". The client warns above Tersedia; the server decides | README BR50, BR56 |
+| Transfer detail | Floorplan: object page, unchanged. The section Barang adds the column "Dipesan" per line. A secondary action "Kurangi reservasi" shows before Send when the user holds the cancel permission and the source Warehouse scope. It opens the dialog "Kurangi reservasi". The next step stays the only primary action | DS-B01–B05; README BR54; design Q2 |
+| Dialog "Kurangi reservasi" | Dialog, not a side panel: one action on one document with a short form. A table of lines with "Barang", "Dipesan", "Disiapkan", and the input "Dipesan baru" (starts at Dipesan). One required textarea "Alasan". Buttons "Batal" and "Simpan" (primary). Field errors show under each input | DS-F04, DS-M03; README BR54 |
+| Prepare page | The column "Dipesan" shows next to "Diminta". The input "Disiapkan" accepts at most Dipesan | README BR52 |
+| Item stock Daftar | A column group "Good" with "Saldo", "Dipesan", and "Tersedia". When Kurang is above 0, the Tersedia cell shows a small red second line "Kurang n". Reject, Hold (when shown), Total, and the per-Warehouse cells stay. The values follow the filter "Lokasi": one Warehouse, or the sum over the listed Warehouses, where Tersedia and Kurang add the value of each Warehouse (README BR51 is per Warehouse). The CSV and the Print PDF carry the flat columns "Good", "Good Dipesan", "Good Tersedia", "Good Kurang" | DS-G02, DS-G03; README BR55; design Q1 |
+| Detail Gudang tab "Stok" | The same column group "Good" as the Daftar, for this Warehouse | README BR55 |
+| Adjust side panel, mode "Keluar" | Under "Qty": "Tersedia: n" (GOOD at the chosen location). A quantity above it gets the server error | README BR53 |
+| Reject side panel (FG) | Under "Qty": "Tersedia: n" (GOOD at the chosen location) | README BR53 |
+
+### Screen flow (S7c1 delta)
+
+Entry points: Staf Gudang opens "Transfer Stok" or "Stok Finish Goods" / "Stok Raw Material"; Kepala Gudang opens "Transfer Stok" from "Perlu Tindakan Saya".
+
+```mermaid
+flowchart LR
+  list["Transfer Stok"] -->|"Buat Transfer Stok"| form["Informasi → Barang → Ringkasan"]
+  list -->|"Nomor"| detail["Detail transfer"]
+  form -->|"Simpan Draf / Ajukan"| detail
+  detail -->|"Kurangi reservasi"| reduce["Dialog Kurangi reservasi"]
+  reduce -->|"Simpan"| detail
+  detail -->|"Batalkan"| cancel["Dialog Batalkan"]
+  cancel -->|"Batalkan transfer"| detail
+  detail -->|"Siapkan barang"| prepare["Siapkan barang"]
+  prepare -->|"Simpan"| detail
+  stock["Stok FG / RM, tab Daftar"] -->|"Adjust Stok"| adjust["Panel Adjust"]
+```
+
+### Elements: Transfer create and edit, step Informasi
+
+```wireframe
+Kembali | Transfer Stok Baru
+1 Informasi Transfer → 2 Barang → 3 Ringkasan
+Jenis barang (Pilih jenis barang) | Gudang asal @muted | Gudang tujuan @muted | Catatan
+Kembali | Simpan Draf | Lanjut @primary
+```
+
+| Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| "Jenis barang" | FG, RM; empty at start | form state; sent as the item type of the document (ARC) | `warehouse:transfer:write` | AC33, AC99 |
+| "Gudang asal", "Gudang tujuan" | live STANDARD Warehouses in scope, "Dipasok dari" route | `GET /api/app/warehouse/transfer/warehouse-options` | any transfer key, source scope | AC14 |
+
+### Elements: Transfer create and edit, step Barang
+
+```wireframe
+2 Barang
+Cari SKU atau nama
+SKU | Nama | Kondisi (Good) | Tersedia | Qty @table
+FO-AAA | Fragrance A | Good | 10 | [6] Tersedia: 10
+Kembali | Simpan Draf | Lanjut @primary
+```
+
+| Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Item picker | item id, SKU, name, GOOD Tersedia at the source (ARC field name) | `GET /api/app/warehouse/transfer/item-options` (ARC: item stock source, GOOD only) | `warehouse:transfer:write` | AC99, AC111 |
+| Line | item, fixed condition Good, quantity; "Tersedia: n" under the input | form state | – | AC101, AC102 |
+| "Simpan Draf", "Ajukan" | the item type, source, destination, notes, lines (item, quantity) | `POST /api/app/warehouse/transfer`, `PUT /api/app/warehouse/transfer/:slug`, `POST …/:slug/submit` | `warehouse:transfer:write` | AC101, AC102, AC103 |
+
+### Elements: Transfer detail
+
+```wireframe
+Kembali | TRF-202612-00002 | Draf | Cetak
+Gudang asal → Gudang tujuan | Raw Material
+Langkah berikutnya | Ajukan draft @primary
+Kurangi reservasi | Batalkan @muted
+Barang | Penerimaan | Selisih | Riwayat
+SKU | Nama | Kondisi | Diminta | Dipesan | Disiapkan | Dikirim @table
+```
+
+| Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Badge "Stok lama" | old-stock marker of the document (ARC) | `GET /api/app/warehouse/transfer/:slug` | any transfer key | AC100 |
+| Section Barang | SKU, name, condition, requested, Dipesan (reserved, ARC field name), prepared, sent, received | `GET /api/app/warehouse/transfer/:slug` | any transfer key | AC105, AC108 |
+| "Kurangi reservasi" | – | opens the dialog; hidden without the permission or the scope, and after Send | `warehouse:transfer:write`, source scope | AC108, AC109 |
+| "Batalkan" | reason | `POST /api/app/warehouse/transfer/:slug/cancel` | `warehouse:transfer:write`, source scope | AC106 |
+| Riwayat | each reservation reduction with actor, reason, old and new values | `GET /api/app/warehouse/transfer/:slug` (ARC) | any transfer key | AC108 |
+
+### Elements: Dialog "Kurangi reservasi"
+
+```wireframe
+Kurangi reservasi — TRF-202612-00002
+Barang | Dipesan | Disiapkan | Dipesan baru @table
+FO-AAA | 8 | 5 | [6]
+Alasan * [ ]
+Batal | Simpan @primary
+```
+
+| Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Line table | item, Dipesan, prepared; input new Dipesan (from prepared to Dipesan − 1, or unchanged) | form state | – | AC108, AC109 |
+| "Alasan" | reason, required | form state | – | AC108 |
+| "Simpan" | each changed line with its new Dipesan, the reason | ARC: a new write on the transfer resource | `warehouse:transfer:write`, source scope | AC108, AC109 |
+
+### Elements: Prepare page (changed)
+
+| Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Line | requested, Dipesan, input prepared (at most Dipesan) | `POST /api/app/warehouse/transfer/:slug/prepare` | `warehouse:transfer:prepare`, source scope | AC105 |
+
+### Elements: Item stock Daftar and Detail Gudang tab "Stok" (changed)
+
+```wireframe
+Stok Raw Material @primary
+Daftar | Ringkasan
+Cari SKU atau nama | Filter
+Item RM (n) | Muat Ulang @muted | Kolom @muted | CSV | Print PDF
+SKU | Nama | Good: Saldo | Good: Dipesan | Good: Tersedia | Reject | Total | Aksi @table
+FO-AAA | Fragrance A | 10 | 8 | 2 | 3 | 13 | Adjust Stok
+```
+
+| Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Group "Good" in the Daftar | GOOD balance, GOOD Dipesan, GOOD Tersedia, GOOD Kurang (ARC field names) | `GET /api/app/warehouse/item-stock/{fg,rm}` | `warehouse:item-stock:{fg,rm}:read` | AC110 |
+| "CSV", "Print PDF" | the same four GOOD values as flat columns | `POST /api/app/warehouse/item-stock/{fg,rm}/report/csv`, `…/report/print` | `warehouse:item-stock:{fg,rm}:read` | AC110 |
+| Group "Good" in the Detail Gudang tab | the same values for this Warehouse | `GET /api/app/warehouse/:slug/item-stock` | `warehouse:stock:read`, Warehouse scope | AC110 |
+| Adjust panel, mode "Keluar": "Tersedia: n" | GOOD Tersedia at the chosen location | `POST /api/app/warehouse/item-stock/{fg,rm}/adjust` | `warehouse:item-stock:{fg,rm}:write` | AC107 |
+| Reject panel: "Tersedia: n" | GOOD Tersedia at the chosen location | the existing reject endpoint (Reject side panel above) | `warehouse:item-stock:fg:reject` | AC107 |
+
+### Permission matrix (S7c1 delta)
+
+Role × action. Each role lists the keys it holds; Warehouse scope applies as in ADR 0008. A user holds the keys of several columns at once.
+
+| Action (permission) | Pembaca transfer (`transfer:read`) | Pembuat transfer (`transfer:read`, `transfer:write`) | Penyiap (`transfer:prepare`) | Pembaca stok item (`item-stock:{fg,rm}:read`) | Penyesuai stok item (`…:read`, `…:write`) |
+|---|---|---|---|---|---|
+| Open the transfer list (`transfer:read`) | allow | allow | deny | deny | deny |
+| Open a transfer detail with "Dipesan" (any transfer key) | allow | allow | allow | deny | deny |
+| Create and edit an item transfer draft (`transfer:write`, source scope) | deny | allow | deny | deny | deny |
+| "Kurangi reservasi" (`transfer:write`, source scope) | deny | allow | deny | deny | deny |
+| "Batalkan" (`transfer:write`, source scope) | deny | allow | deny | deny | deny |
+| Prepare with the Dipesan cap (`transfer:prepare`, source scope) | deny | deny | allow | deny | deny |
+| See the group "Good" on the Daftar, CSV, Print PDF (`item-stock:{fg,rm}:read`) | deny | deny | deny | allow | allow |
+| Adjust "Keluar" with "Tersedia: n" (`item-stock:{fg,rm}:write`) | deny | deny | deny | deny | allow |
+
+### Messages (S7c1)
+
+| Situation | Channel | Indonesian text |
+|---|---|---|
+| A line above Tersedia at save | field error on the quantity | "Melebihi stok tersedia (Tersedia: {n})" |
+| A REJECT or HOLD line in a request | form error | "Saat ini transfer hanya untuk kondisi Good" |
+| New Dipesan below Disiapkan | field error | "Tidak boleh kurang dari jumlah disiapkan ({n})" |
+| New Dipesan not below Dipesan on every line | form error | "Isi minimal satu Dipesan baru yang lebih kecil" |
+| Missing reason | field error | "Alasan wajib diisi" |
+| Reduction saved | toast | "Reservasi dikurangi" |
+| Prepared above Dipesan | field error | "Melebihi jumlah dipesan ({n})" |
+| Adjust Keluar or reject above Tersedia | field error | "Melebihi stok tersedia (Tersedia: {n})" |
+| Submit with Dipesan 0 on every line | form error | "Tidak ada barang yang dipesan. Ubah draf atau batalkan." |
+
+### States (S7c1)
+
+| Screen | Empty | Loading | Error |
+|---|---|---|---|
+| Step Barang | Before "Jenis barang" and the source: "Pilih jenis barang dan gudang asal dulu". No item with Tersedia above 0: "Tidak ada stok Good tersedia di gudang ini" | skeleton rows | load error Alert with "Muat ulang" |
+| Dialog "Kurangi reservasi" | – | "Simpan" busy, inputs disabled | the server error maps to its field or the form Alert; the dialog stays open |
