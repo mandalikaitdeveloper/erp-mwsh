@@ -1,3 +1,4 @@
+import { stockInsufficientAvailable, stockInsufficientMessage } from "../stock-insufficient";
 import { useEffect, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, type Path } from "react-hook-form";
@@ -108,10 +109,7 @@ export function StockAdjustPanel({ type, row, slot, onClose, onRefreshResult }: 
     // fields; other issues and messages go to the message line.
     const showRejection = (error: unknown) => {
         if (error instanceof ApiClientError && apiErrorCode(error) === "STOCK_INSUFFICIENT") {
-            const body = error.body;
-            const details = typeof body === "object" && body !== null && "details" in body && Array.isArray(body.details) ? body.details : [];
-            const quantity = typeof details[0]?.available_qty === "number" ? details[0].available_qty : available;
-            form.setError("qty", { type: "server", message: `Melebihi stok tersedia (Tersedia: ${formatQuantity(quantity ?? 0)})` });
+            form.setError("qty", { type: "server", message: stockInsufficientMessage(stockInsufficientAvailable(error, available)) });
             return;
         }
         const handled = handleApiFormError(error, form.setError, { mapPath: mapAdjustPath, onUnmappedIssue: setPageMessage });
@@ -253,6 +251,7 @@ export function StockAdjustPanel({ type, row, slot, onClose, onRefreshResult }: 
                                 disabled={fieldsDisabled}
                                 error={form.formState.errors.mode}
                             />
+                            <div className="grid gap-1.5">
                             <InputForm
                                 name="qty"
                                 label="Qty"
@@ -261,7 +260,8 @@ export function StockAdjustPanel({ type, row, slot, onClose, onRefreshResult }: 
                                 autoFocus
                                 disabled={fieldsDisabled}
                             />
-                            {mode === "OUT" && available != null && <p className="text-sm text-muted-foreground">Tersedia: {available}</p>}
+                            {mode === "OUT" && available != null && <p className="text-sm text-muted-foreground tabular-nums">Tersedia: {formatQuantity(available)}</p>}
+                            </div>
                             <InputForm
                                 name="reason"
                                 label="Alasan"

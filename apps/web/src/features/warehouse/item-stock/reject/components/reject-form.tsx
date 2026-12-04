@@ -1,3 +1,4 @@
+import { formatQuantity } from "@/lib/utils";
 import { Controller, useFormState, type UseFormReturn } from "react-hook-form";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { InputForm } from "@/components/ui/form/input";
@@ -27,8 +28,10 @@ export function RejectForm({ form, row, locations, disabled, locationsLoading, l
         <DatePickerForm name="occurred_on" control={form.control} label="Tanggal Kejadian" required disabled={disabled}
             description="Tanggal pada dokumen. Stok berubah saat Simpan." error={errors.occurred_on}
             isDateDisabled={(date) => isRejectDateDisabled(date, today)} />
+        <div className="grid gap-1.5">
         <InputForm name="qty" label="Jumlah Reject" required inputMode="numeric" autoFocus disabled={disabled} />
-        {available != null && <p className="text-sm text-muted-foreground">Tersedia: {available}</p>}
+        {available != null && <p className="text-sm text-muted-foreground tabular-nums">Tersedia: {formatQuantity(available)}</p>}
+        </div>
         <InputForm name="reason" label="Alasan" required maxLength={500} disabled={disabled} />
         <TextareaForm name="notes" label="Catatan" maxLength={2000} disabled={disabled} error={errors.notes} />
         <Controller name="file" control={form.control} render={({ field }) => <RejectFileField value={field.value} onChange={(file) => { field.onChange(file); onFileChange(file); }} disabled={disabled} />} />

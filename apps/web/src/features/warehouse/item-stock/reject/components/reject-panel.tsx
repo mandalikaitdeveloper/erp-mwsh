@@ -12,7 +12,7 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { useSingleFlight } from "@/hooks/use-single-flight";
 import { adjustOutcomeDescription } from "../../stock/components/stock-adjust-form";
 import { usePanelGuard } from "@/hooks/use-panel-guard";
-import { formatQuantity } from "@/lib/utils";
+import { stockInsufficientAvailable, stockInsufficientMessage } from "../../stock/stock-insufficient";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -67,11 +67,8 @@ export function RejectPanel({ row, outcome, onClose, onSaved, file = null, onFil
         if (error instanceof ApiClientError && error.status === 429) {
             if (error !== outcome.error) setError({ message: "Terlalu banyak permintaan. Tunggu sebentar, lalu coba lagi." });
         } else if (code === "STOCK_INSUFFICIENT" && error instanceof ApiClientError) {
-            const body = error.body;
-            const details = typeof body === "object" && body !== null && "details" in body && Array.isArray(body.details) ? body.details : [];
             const available = row.balances.find((balance) => balance.location_slug === form.getValues("location_slug"))?.good_available_qty;
-            const quantity = typeof details[0]?.available_qty === "number" ? details[0].available_qty : available;
-            form.setError("qty", { type: "server", message: `Melebihi stok tersedia (Tersedia: ${formatQuantity(quantity ?? 0)})` });
+            form.setError("qty", { type: "server", message: stockInsufficientMessage(stockInsufficientAvailable(error, available)) });
         } else if (field && error instanceof ApiClientError) form.setError(field, { type: "server", message: error.message });
         else if (!handleApiFormError(error, form.setError, {
             mapPath: (path) => {

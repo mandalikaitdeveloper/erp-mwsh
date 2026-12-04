@@ -268,7 +268,7 @@ describe("stock adjust panel: the server refusal on the Qty field (AC5, AC6)", (
 
     it("AC6: OUT 11 against 10 shows the refusal at the same Qty field", async () => {
         const message = "Melebihi stok tersedia (Tersedia: 2)";
-        hooks.adjust.mockRejectedValueOnce(new ApiClientError(400, message, { code: "STOCK_INSUFFICIENT" }));
+        hooks.adjust.mockRejectedValueOnce(new ApiClientError(400, "Stok kurang", { code: "STOCK_INSUFFICIENT" }));
         renderPanel({ ...FG, balances: [{ location_slug: SBY.slug, good_qty: 10, hold_qty: 0, reject_qty: 0, total_qty: 10, good_available_qty: 2 }] }, "fg");
         choose("location_slug", SBY.name);
         fireEvent.click(trigger("mode"));
@@ -670,12 +670,12 @@ describe("stock adjust panel: a resend and a commit after a lost answer (FQ08, F
 
 
 it("shows selected GOOD availability only for OUT", () => {
-    const row = { ...FG, balances: [{ location_slug: SBY.slug, good_qty: 10, hold_qty: 0, reject_qty: 3, total_qty: 13, good_available_qty: 2 }] };
-    renderPanel(row, "fg");
+    const row = { ...FG, balances: [{ location_slug: SBY.slug, good_qty: 10, hold_qty: 0, reject_qty: 3, total_qty: 13, good_available_qty: 1.5 }] };
+    renderPanel(row, "rm");
     choose("location_slug", SBY.name);
-    expect(screen.queryByText("Tersedia: 2")).toBeNull();
+    expect(screen.queryByText("Tersedia: 1,5")).toBeNull();
     choose("mode", "OUT");
-    expect(screen.getByText("Tersedia: 2")).toBeTruthy();
+    expect(screen.getByText("Tersedia: 1,5")).toBeTruthy();
     choose("mode", "IN");
-    expect(screen.queryByText("Tersedia: 2")).toBeNull();
+    expect(screen.queryByText("Tersedia: 1,5")).toBeNull();
 });

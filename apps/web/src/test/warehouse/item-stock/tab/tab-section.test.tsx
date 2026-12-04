@@ -257,3 +257,14 @@ it("renders GOOD balance, reserved, and available in Detail Gudang", () => {
     expect(cells.slice(2, 5)).toEqual(["10", "8", "2"]);
     expect(screen.getByRole("columnheader", { name: "Good" })).toBeTruthy();
 });
+
+ it("shows shortage and missing availability in Detail Gudang", () => {
+    state({ data: answer([{ ...FG_ROW, good_reserved_qty: 8, good_available_qty: 2, good_shortage_qty: 2 }]) });
+    const view = renderSection();
+    expect(screen.getByText("Kurang 2").classList.contains("text-destructive")).toBe(true);
+    view.unmount();
+    state({ data: answer([{ ...FG_ROW, good_reserved_qty: undefined, good_available_qty: undefined }]) });
+    renderSection();
+    const row = screen.getByRole("row", { name: /FG-001/ });
+    expect(Array.from(row.querySelectorAll("td")).map((cell) => cell.textContent?.trim()).slice(3, 5)).toEqual(["–", "–"]);
+});

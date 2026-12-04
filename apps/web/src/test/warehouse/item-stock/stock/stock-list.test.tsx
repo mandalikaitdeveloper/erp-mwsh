@@ -873,7 +873,7 @@ describe("S7c1 rendered quantities", () => {
         render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
         expect(screen.getByRole("columnheader", { name: "Good" })).toBeTruthy();
         const cells = within(screen.getByRole("row", { name: /GOR-30/ })).getAllByRole("cell");
-        for (const label of ["Saldo", "Dipesan", "Tersedia", "REJECT"]) expect(screen.getByRole("columnheader", { name: label })).toBeTruthy();
+        for (const label of ["Saldo", "Dipesan", "Tersedia", "Reject"]) expect(screen.getByRole("columnheader", { name: label })).toBeTruthy();
         expect(cells.slice(4, 8).map((cell) => cell.textContent)).toEqual(["10", "8", shortage ? "2Kurang 2" : "2", "3"]);
         const warning = within(screen.getByRole("row", { name: /GOR-30/ })).queryByText("Kurang 2");
         if (shortage) expect(warning?.classList.contains("text-destructive")).toBe(true);

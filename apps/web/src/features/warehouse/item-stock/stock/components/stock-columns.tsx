@@ -102,15 +102,15 @@ export function getStockDaftarColumns(props: DaftarColumnsProps): ColumnDef<Resp
             id: "good",
             header: "Good",
             columns: [
-                { id: "good_qty", meta: { label: "Saldo", getCellClassName: () => "text-right tabular-nums" }, header: rightAlignedHeader("Saldo"), cell: ({ row }) => fmt(row.original.good_qty) },
-                { id: "good_reserved_qty", meta: { label: "Dipesan", getCellClassName: () => "text-right tabular-nums" }, header: rightAlignedHeader("Dipesan"), cell: ({ row }) => row.original.good_reserved_qty == null ? "–" : fmt(row.original.good_reserved_qty) },
-                { id: "good_available_qty", meta: { label: "Tersedia", getCellClassName: () => "text-right tabular-nums" }, header: rightAlignedHeader("Tersedia"), cell: ({ row }) => <div>{row.original.good_available_qty == null ? "–" : fmt(row.original.good_available_qty)}{(row.original.good_shortage_qty ?? 0) > 0 && <div className="text-xs text-destructive">Kurang {fmt(row.original.good_shortage_qty ?? 0)}</div>}</div> },
+                { id: "good_qty", meta: { label: "Good Saldo", getCellClassName: () => "text-right tabular-nums" }, header: rightAlignedHeader("Saldo"), cell: ({ row }) => fmt(row.original.good_qty) },
+                { id: "good_reserved_qty", meta: { label: "Good Dipesan", getCellClassName: () => "text-right tabular-nums" }, header: rightAlignedHeader("Dipesan"), cell: ({ row }) => row.original.good_reserved_qty == null ? "–" : fmt(row.original.good_reserved_qty) },
+                { id: "good_available_qty", meta: { label: "Good Tersedia", getCellClassName: () => "text-right tabular-nums" }, header: rightAlignedHeader("Tersedia"), cell: ({ row }) => <div>{row.original.good_available_qty == null ? "–" : fmt(row.original.good_available_qty)}{(row.original.good_shortage_qty ?? 0) > 0 && <div className="text-xs text-destructive">Kurang {fmt(row.original.good_shortage_qty ?? 0)}</div>}</div> },
             ],
         },
         {
             id: "reject_qty",
             meta: { label: "REJECT", getCellClassName: () => "text-right tabular-nums" },
-            header: rightAlignedHeader("REJECT"),
+            header: rightAlignedHeader("Reject"),
             cell: ({ row }) => <span className="tabular-nums">{fmt(row.original.reject_qty)}</span>,
         },
         {
