@@ -13,11 +13,11 @@ Keywords: backend-integration, REDIS_DB, runner, self-hosted, erp-ci, hosted, CI
 
 ## Rule
 
-Set REDIS_DB in the backend-integration job env; keep PR jobs on hosted runners.
+Set REDIS_DB in the backend-integration job env; the destructive test guard refuses a run without it.
 
 ## Guard
 
-The `main` job sets `REDIS_DB: "1"` and 45 minutes and stays on the hosted runner (user, 2026-12-04, after a high review finding: a persistent self-hosted runner runs PR code). Two staging test fixes were cherry-picked (aa2f3d888, 4d43c7e7f). No lint compares the two branches' workflows.
+The backend-integration job sets `REDIS_DB: "1"` and 45 minutes on both branches. The runner differs by user decision (2026-12-04). `main` uses the hosted runner: a review found that a persistent self-hosted runner runs PR code. `staging` keeps the self-hosted `erp-ci` runner; that risk is a separate follow-up.
 
 ## Evidence
 
