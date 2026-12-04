@@ -485,10 +485,14 @@ describe("item opname command outcomes", () => {
             await act(async () => { await expect(result.current.correction.submit(payload as { items: { line_id: string; counted_qty: number }[]; reason: string })).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
             await act(async () => { await result.current.correction.resend(); });
         }
-        expect(service.mock.calls[0]?.[0]).toBe("so-1");
-        expect(service.mock.calls[0]?.[2]).toEqual(expect.any(Function));
-        expect(service.mock.calls[0]?.[1]).toEqual(service.mock.calls[1]?.[1]);
-        expect(service.mock.calls[0]?.[1].idempotency_key).toMatch(UUID_REGEX);
+        expect(service.mock.calls).toHaveLength(2);
+        const key = service.mock.calls[0]?.[1].idempotency_key;
+        expect(key).toMatch(UUID_REGEX);
+        for (const call of service.mock.calls) {
+            expect(call[0]).toBe("so-1");
+            expect(call[1]).toEqual({ ...payload, idempotency_key: key });
+            expect(call[2]).toEqual(expect.any(Function));
+        }
     });
     it("replays a returned-round save with the same key and payload", async () => {
         const { wrapper } = setup();
@@ -498,10 +502,15 @@ describe("item opname command outcomes", () => {
         const payload = { items: [{ line_id: "33333333-3333-4333-8333-333333333333", counted_qty: 3 }], reason: "Koreksi hitungan" };
         await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
         await act(async () => { await result.current.resend(); });
-        expect(service.mock.calls[0]?.[0]).toBe("so-1");
-        expect(service.mock.calls[0]?.[2]).toEqual(expect.any(Function));
-        expect(service.mock.calls[0]?.[1]).toEqual(service.mock.calls[1]?.[1]);
-        expect(service.mock.calls[0]?.[1]).toEqual(expect.objectContaining({ idempotency_key: expect.stringMatching(UUID_REGEX) }));
+        expect(service.mock.calls).toHaveLength(2);
+        const sent = service.mock.calls[0]?.[1];
+        const key = sent && "idempotency_key" in sent ? sent.idempotency_key : undefined;
+        expect(key).toMatch(UUID_REGEX);
+        for (const call of service.mock.calls) {
+            expect(call[0]).toBe("so-1");
+            expect(call[1]).toEqual({ ...payload, idempotency_key: key });
+            expect(call[2]).toEqual(expect.any(Function));
+        }
     });
     it("defaults and resets LEGACY sorting to code", () => {
         const { wrapper } = setup();

@@ -42,17 +42,22 @@ import type { CountDraftMap } from "./item-columns";
 interface ModeProps {
     slug: string;
     drafts: CountDraftMap;
+    /** The page owns the reason, so it survives "Tutup" together with the drafts and the attempt. */
+    reason: string;
+    onReasonChange: (value: string) => void;
+    /** Discards the drafts and leaves the mode. */
     onCancel: () => void;
+    /** Leaves the mode and keeps the drafts, the reason, and the uncertain attempt. */
+    onClose: () => void;
     onSaved: () => void;
     onErrors: (errors: Record<string, string>) => void;
     onLockChange: (locked: boolean) => void;
     /** The page owns the attempt slot, so an uncertain attempt outlives this bar (FS12). */
     slot?: StockOpnameCorrectionSlot;
 }
-export function CorrectionModeBar({ slug, drafts, onCancel, onSaved, onErrors, onLockChange, slot }: ModeProps) {
+export function CorrectionModeBar({ slug, drafts, reason, onReasonChange, onCancel, onClose, onSaved, onErrors, onLockChange, slot }: ModeProps) {
     const action = useActionCorrectStockOpnameCounts(slug, slot);
     const notify = useSetAtom(notificationAtom);
-    const [reason, setReason] = useState("");
     const [error, setError] = useState("");
     const [confirm, setConfirm] = useState(false);
     const uncertain = action.status === "uncertain" || action.resending;
@@ -69,7 +74,7 @@ export function CorrectionModeBar({ slug, drafts, onCancel, onSaved, onErrors, o
     const resend = async () => { try { const result = await action.resend(); if (result.sent) done(); } catch (err) { setError(err instanceof ApiClientError ? err.message : "Gagal mengirim ulang."); } };
     return <>{error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
         {uncertain && <MutationOutcomeNotice title="Status penyimpanan belum pasti" description="Kirim ulang untuk memastikan status." actionLabel="Periksa Data" disabled={action.isSaving} onAction={() => void action.checkData()} />}
-        <CorrectionBar count={Object.keys(drafts).length} reason={reason} onReasonChange={setReason} saving={action.isSaving} uncertain={uncertain} onResend={() => void resend()} onSave={() => void save()} onCancel={() => { if (uncertain || Object.keys(drafts).length) setConfirm(true); else onCancel(); }} />
-        <ConfirmDialog open={confirm} onOpenChange={setConfirm} title={uncertain ? "Tutup tanpa memastikan status?" : "Buang perubahan?"} description={uncertain ? "Periksa status opname sebelum mencoba lagi." : "Hitungan yang belum disimpan akan hilang."} confirmLabel={uncertain ? "Tutup" : "Buang"} onConfirm={() => { if (!uncertain) onCancel(); }} />
+        <CorrectionBar count={Object.keys(drafts).length} reason={reason} onReasonChange={onReasonChange} saving={action.isSaving} uncertain={uncertain} onResend={() => void resend()} onSave={() => void save()} onCancel={() => { if (uncertain || Object.keys(drafts).length) setConfirm(true); else onCancel(); }} />
+        <ConfirmDialog open={confirm} onOpenChange={setConfirm} title={uncertain ? "Tutup tanpa memastikan status?" : "Buang perubahan?"} description={uncertain ? "Periksa status opname sebelum mencoba lagi." : "Hitungan yang belum disimpan akan hilang."} confirmLabel={uncertain ? "Tutup" : "Buang"} onConfirm={() => { if (uncertain) onClose(); else onCancel(); }} />
     </>;
 }

@@ -208,7 +208,7 @@ describe("correction mode (FS10, FS12, FQ08)", () => {
         expect(screen.getByRole("button", { name: "Koreksi hitungan" })).toBeDefined();
     });
 
-    it("keeps the bar, the drafts, and the attempt when Batal is confirmed while uncertain", async () => {
+    it("leaves the mode on Tutup while uncertain and resends the same attempt after re-entry", async () => {
         vi.mocked(service.correctCounts).mockRejectedValueOnce(lost()).mockResolvedValueOnce({} as never);
         await startCorrection();
         fireEvent.click(screen.getByRole("button", { name: "Simpan koreksi" }));
@@ -216,10 +216,13 @@ describe("correction mode (FS10, FS12, FQ08)", () => {
         fireEvent.click(screen.getByRole("button", { name: "Batal" }));
         expect(await screen.findByText("Tutup tanpa memastikan status?")).toBeDefined();
         fireEvent.click(screen.getByRole("button", { name: "Tutup" }));
-        await waitFor(() => expect(screen.queryByText("Tutup tanpa memastikan status?")).toBeNull());
-        expect((screen.getByLabelText("Hitungan SKU-1") as HTMLInputElement).value).toBe("5");
+        await waitFor(() => expect(screen.queryByLabelText(/Alasan koreksi/)).toBeNull());
+        expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
 
-        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        fireEvent.click(screen.getByRole("button", { name: "Koreksi hitungan" }));
+        expect((screen.getByLabelText("Hitungan SKU-1") as HTMLInputElement).value).toBe("5");
+        expect((screen.getByLabelText(/Alasan koreksi/) as HTMLTextAreaElement).value).toBe("Salah hitung");
+        fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
         await waitFor(() => expect(service.correctCounts).toHaveBeenCalledTimes(2));
         const [first, second] = vi.mocked(service.correctCounts).mock.calls;
         expect(second?.[1]).toEqual(first?.[1]);

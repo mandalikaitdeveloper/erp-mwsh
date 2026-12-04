@@ -59,6 +59,7 @@ export function StockOpnameDetail({ slug }: Props) {
     const [historyPage, setHistoryPage] = useState(1);
     const [discardCounts, setDiscardCounts] = useState(false);
     const [countReason, setCountReason] = useState("");
+    const [correctionReason, setCorrectionReason] = useState("");
     // One slot per write command, owned here: the dialogs and bars mount and unmount, the attempt stays (FS12).
     const commandSlots = useStockOpnameCommandSlots();
     const returnedSave = useActionSaveReturnedStockOpnameCounts(slug, commandSlots.returnedSave);
@@ -99,7 +100,9 @@ export function StockOpnameDetail({ slug }: Props) {
         setCorrectionMode(false);
         setDrafts({});
         setRowErrors({});
+        setCorrectionReason("");
     }
+    const leaveCorrectionMode = () => { setDrafts({}); setRowErrors({}); setCorrectionReason(""); setCorrectionMode(false); };
     const unsavedCount = Object.keys(drafts).length;
     const hasUnsaved = unsavedCount > 0;
     const requiresCountReason = Object.values(drafts).some((draft) => draft.previouslyCounted);
@@ -309,7 +312,7 @@ export function StockOpnameDetail({ slug }: Props) {
                 onCancelClick={() => setActiveModal("cancel")}
                 isPjAccount={isPjAccount}
                 correctionMode={correctionMode}
-                onStartCorrection={() => { setDrafts({}); setCorrectionMode(true); }}
+                onStartCorrection={() => setCorrectionMode(true)}
             />
             <StockOpnameSteps opname={opname} hasUnsaved={hasUnsaved} pendingAction={pendingAction} onOpen={setActiveModal} isPjActor={isPjAccount} />
             <StockOpnameDetailSummary
@@ -361,7 +364,7 @@ export function StockOpnameDetail({ slug }: Props) {
                     onOpenUpload={() => setActiveModal("upload")}
                 />
             )}
-            {correctionMode && <CorrectionModeBar slug={slug} slot={commandSlots.correction} drafts={drafts} onLockChange={setCorrectionLocked} onErrors={setRowErrors} onCancel={() => { setDrafts({}); setRowErrors({}); setCorrectionMode(false); }} onSaved={() => { setDrafts({}); setRowErrors({}); setCorrectionMode(false); void refetch(); void itemsQuery.refetch(); }} />}
+            {correctionMode && <CorrectionModeBar slug={slug} slot={commandSlots.correction} drafts={drafts} reason={correctionReason} onReasonChange={setCorrectionReason} onLockChange={setCorrectionLocked} onErrors={setRowErrors} onCancel={leaveCorrectionMode} onClose={() => setCorrectionMode(false)} onSaved={() => { leaveCorrectionMode(); void refetch(); void itemsQuery.refetch(); }} />}
             {countUncertain && <MutationOutcomeNotice title="Status penyimpanan belum pasti" description="Kirim ulang untuk memastikan status." actionLabel="Periksa Data" disabled={returnedSave.isSaving} onAction={() => void returnedSave.checkData()} />}
             {!correctionMode && opname.stock_domain === "ITEM" && opname.status === "COUNTING" && opname.count_round > 1 && canActAsPj && (requiresCountReason || countUncertain) && <CorrectionBar saveLabel="Simpan hitungan" count={Object.keys(drafts).length} reason={countReason} onReasonChange={setCountReason} saving={actions.saveCounts.isPending || returnedSave.isSaving} uncertain={countUncertain} onResend={() => void handleSaveCounts()} onSave={() => void handleSaveCounts()} onCancel={() => setDiscardCounts(true)} />}
             <ConfirmDialog open={discardCounts} onOpenChange={setDiscardCounts} title={countUncertain ? "Tutup tanpa memastikan status?" : "Buang perubahan?"} description={countUncertain ? "Periksa status opname sebelum mencoba lagi." : "Hitungan yang belum disimpan akan hilang."} confirmLabel={countUncertain ? "Tutup" : "Buang"} onConfirm={() => { if (!countUncertain) { setDrafts({}); setRowErrors({}); setCountReason(""); } }} />
