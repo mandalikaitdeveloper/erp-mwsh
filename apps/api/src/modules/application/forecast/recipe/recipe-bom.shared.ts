@@ -162,13 +162,14 @@ export const loadBomProjection = async (
     // the shared decision: only a regular FG with a PERCENTAGE M1 row gets them (method-scope BR3, BR4).
     const m1Row = fgForecasts.find((row) => row.month === period.start_month && row.year === period.start_year);
     const fcSafety = fcSafetyByFg.get(fg.id);
+    // BR24, BR26: the addition follows every PERCENTAGE month of the projection, not only M1.
     // rm-model-safety BR1: FG Forecast active, not Others, a Model M1 row, and not an anchor member on this read.
     const modelSafety = mode.source === "FORECAST" && !fg.is_others && !grossFgIds?.has(fg.id) && m1Row !== undefined && m1Row.model_used !== "PERCENTAGE"
       ? resolveModelSafety(m1Row, fcSafety)
       : undefined;
     const safetyAddition = grossFgIds?.has(fg.id)
       ? NO_SAFETY_ADDITION
-      : resolveFgSafetyAddition({ isOthers: fg.is_others, m1ModelUsed: m1Row?.model_used }, fg.code, issuance.at(-1)?.actual_sales ?? 0, outletSafety, mode.warehousePercentage);
+      : resolveFgSafetyAddition({ isOthers: fg.is_others, hasPercentageMonth: fgForecasts.some((row) => row.model_used === "PERCENTAGE") }, fg.code, issuance.at(-1)?.actual_sales ?? 0, outletSafety, mode.warehousePercentage);
     const projected = buildForecastResponse(
       fg,
       months,
