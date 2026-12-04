@@ -13,16 +13,16 @@ import { formatWib } from "@/lib/utils";
 const requestSend = vi.fn();
 const prepare = vi.fn();
 const navigate = vi.fn();
-const state = vi.hoisted(() => ({ preparePending: false, requestPending: false, rejected: false, approvedAfterReject: false, detailError: false, status: "PACKING_LIST" }));
+const state = vi.hoisted(() => ({ preparePending: false, requestPending: false, rejected: false, approvedAfterReject: false, detailError: false, status: "PACKING_LIST", itemDomain: false }));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate, Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a> }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: (title: string) => { document.title = title; } }));
 vi.mock("@/features/warehouse/transfer/use.transfer", () => ({
-  useTransferDetail: () => state.detailError ? ({ isPending: false, isError: true, refetch: vi.fn() }) : ({ data: { slug: "trf-a", document_number: "TRF-001", version: 4, entity_type: "FG", status: state.status, source_warehouse: { name: "Gudang A" }, destination_warehouse: { name: "Gudang B" }, items: [{ id: "00000000-0000-4000-8000-000000000001", item: { name: "Barang A" }, stock_condition: "GOOD", requested_qty: 5, prepared_qty: 3 }], timeline: state.rejected ? [{ action: "REJECT_SEND", reason: "Jumlah perlu diperbaiki", actor: { name: "Supervisor" }, created_at: "2026-01-01T00:00:00Z" }, ...(state.approvedAfterReject ? [{ action: "APPROVE_SEND", reason: null, actor: { name: "Manager" }, created_at: "2026-01-02T00:00:00Z" }] : [])] : [] }, isPending: false, isError: false }),
+  useTransferDetail: () => state.detailError ? ({ isPending: false, isError: true, refetch: vi.fn() }) : ({ data: { slug: "trf-a", document_number: "TRF-001", version: 4, entity_type: "FG", stock_domain: state.itemDomain ? "ITEM" : "LEGACY", status: state.status, source_warehouse: { name: "Gudang A" }, destination_warehouse: { name: "Gudang B" }, items: [{ id: "00000000-0000-4000-8000-000000000001", item: { name: "Barang A" }, stock_condition: "GOOD", requested_qty: 5, reserved_qty: 4, prepared_qty: 3 }], timeline: state.rejected ? [{ action: "REJECT_SEND", reason: "Jumlah perlu diperbaiki", actor: { name: "Supervisor" }, created_at: "2026-01-01T00:00:00Z" }, ...(state.approvedAfterReject ? [{ action: "APPROVE_SEND", reason: null, actor: { name: "Manager" }, created_at: "2026-01-02T00:00:00Z" }] : [])] : [] }, isPending: false, isError: false }),
   useActionTransferPrepare: () => ({ mutateAsync: prepare, isPending: state.preparePending }),
   useActionTransferRequestSend: () => ({ mutateAsync: requestSend, isPending: state.requestPending }),
 }));
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); state.preparePending = false; state.requestPending = false; state.rejected = false; state.approvedAfterReject = false; state.detailError = false; state.status = "PACKING_LIST"; });
+afterEach(() => { cleanup(); vi.clearAllMocks(); state.preparePending = false; state.requestPending = false; state.rejected = false; state.approvedAfterReject = false; state.detailError = false; state.status = "PACKING_LIST"; state.itemDomain = false; });
 
 function renderPrepare(allowed: boolean) {
   const store = createStore();
@@ -31,6 +31,7 @@ function renderPrepare(allowed: boolean) {
 }
 
 describe("TransferPrepare", () => {
+  it("caps item preparation at Dipesan", async () => { state.itemDomain = true; renderPrepare(true); fireEvent.change(screen.getByRole("spinbutton", { name: "Jumlah disiapkan Barang A" }), { target: { value: "5" } }); fireEvent.click(screen.getByRole("button", { name: "Simpan Persiapan" })); await waitFor(() => expect(screen.getByText("Melebihi jumlah dipesan (4)")).toBeDefined()); expect(prepare).not.toHaveBeenCalled(); });
   it("sets prepare title and shows standard retry error on load failure", () => {
     state.detailError = true;
     renderPrepare(true);

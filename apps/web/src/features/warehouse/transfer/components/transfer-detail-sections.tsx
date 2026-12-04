@@ -39,7 +39,7 @@ function SectionCard({ title, children }: { title: string; children: ReactNode }
 // The item stays visible on the left and the difference with its action on the right while the middle scrolls.
 const PIN_LEFT = "sticky left-0 z-10 border-r border-border";
 const PIN_RIGHT = "sticky right-0 z-10 border-l border-border";
-const QUANTITY_HEADS = ["Diminta", "Disiapkan", "Menunggu", "Dikirim", "Diterima", "Kembali", "Hilang", "Selisih"];
+const QUANTITY_HEADS = ["Diminta", "Dipesan", "Disiapkan", "Menunggu", "Dikirim", "Diterima", "Kembali", "Hilang", "Selisih"];
 
 export function TransferDetailSections({ transfer, sourceInScope, destinationInScope, onResolve, onPrintReceipt }: TransferDetailSectionsProps) {
   const numberClass = "text-right tabular-nums";
@@ -56,9 +56,10 @@ export function TransferDetailSections({ transfer, sourceInScope, destinationInS
           </TableHeader>
           <TableBody>
             {(transfer.items ?? []).map((item) => <TableRow key={item.id}>
-              <TableCell className={`${PIN_LEFT} bg-card`}><span className="block font-medium">{item.item.name}</span><span className="text-xs text-muted-foreground">{item.item.code ? `SKU/Barcode: ${item.item.code}` : "SKU/Barcode belum tersedia"}</span></TableCell>
+              <TableCell className={`${PIN_LEFT} bg-card`}><span className="block font-medium">{item.item.name}</span><span className="text-xs text-muted-foreground">{(item.item.sku ?? item.item.code) ? `SKU/Barcode: ${item.item.sku ?? item.item.code}` : "SKU/Barcode belum tersedia"}</span></TableCell>
               <TableCell><span className={item.stock_condition === "GOOD" ? "text-success" : "text-destructive"}>{transferConditionLabels[item.stock_condition]}</span></TableCell>
               <TableCell className={numberClass}>{formatQuantity(item.requested_qty)}</TableCell>
+              <TableCell className={numberClass}>{formatQuantity(item.reserved_qty ?? 0)}</TableCell>
               <TableCell className={numberClass}>{formatQuantity(item.prepared_qty)}</TableCell>
               <TableCell className={numberClass}>{formatQuantity(item.pending_qty)}</TableCell>
               <TableCell className={numberClass}>{formatQuantity(item.sent_qty)}</TableCell>

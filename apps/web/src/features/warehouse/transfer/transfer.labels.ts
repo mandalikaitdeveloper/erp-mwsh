@@ -58,6 +58,7 @@ export const transferResolutionStatusLabels: Record<StockTransferResolutionStatu
 };
 
 export const transferEventActionLabels: Record<string, string> = {
+  RESERVATION_REDUCED: "Reservasi dikurangi",
   CREATE: "Transfer dibuat", EDIT: "Transfer diubah", SUBMIT: "Transfer diajukan",
   PREPARE: "Persiapan disimpan", REQUEST_SEND: "Persetujuan kirim diajukan",
   APPROVE_SEND: "Pengiriman disetujui", REJECT_SEND: "Pengiriman ditolak",
