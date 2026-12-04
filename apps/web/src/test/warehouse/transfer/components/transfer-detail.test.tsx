@@ -60,6 +60,7 @@ describe("TransferDetail", () => {
   it("AC109 hides submit on an unreserved item draft but keeps edit and cancel", () => {
     state.scenario = "draft"; state.permissions.add(PERMISSIONS.warehouse.transferWrite); state.nextSteps = [nextStep("SUBMIT")]; renderPage();
     expect(screen.queryByRole("button", { name: "Ajukan" })).toBeNull();
+    expect(screen.getByRole("alert").textContent).toContain("Tidak ada barang yang dipesan. Ubah draf atau batalkan.");
     expect(screen.getByRole("link", { name: "Ubah" })).toBeDefined(); expect(screen.getByRole("button", { name: "Batalkan" })).toBeDefined();
   });
   it("hides reduction without write permission and after send", () => {
@@ -296,6 +297,12 @@ describe("TransferDetail", () => {
     expect(screen.getByText("Transfer dibatalkan.")).toBeDefined();
   });
 
+  it("shows the nothing reserved message after a 409 submit response", async () => {
+    state.permissions.add(PERMISSIONS.warehouse.transferWrite); state.nextSteps = [nextStep("SUBMIT")];
+    actions.submit.mockRejectedValueOnce(new ApiClientError(409, "Conflict", { code: "STOCK_TRANSFER_NOTHING_RESERVED" }));
+    renderPage(); fireEvent.click(screen.getByRole("button", { name: "Ajukan" }));
+    expect(await screen.findByText("Tidak ada barang yang dipesan. Ubah draf atau batalkan.")).toBeDefined();
+  });
   it("N8 sends the card Ajukan through the submit action with the current version", async () => {
     state.nextSteps = [nextStep("SUBMIT")];
     renderPage();
