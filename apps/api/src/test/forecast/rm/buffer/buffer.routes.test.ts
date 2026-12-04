@@ -201,8 +201,18 @@ describe("buffers: errors", () => {
         expect((await patch(created.id, { id: 5 })).status).toBe(422);
     });
 
+    test("list take: 500 is accepted, 501 is 422 VALIDATION_ERROR, and no take answers 25 (ADR 0026)", async () => {
+        const max = await app.request(`${BASE}?take=500`, { headers: auth(rmReadToken) });
+        expect(max.status).toBe(200);
+        expect(ListEnvelopeSchema.parse(await max.json()).data.take).toBe(500);
+        const over = await app.request(`${BASE}?take=501`, { headers: auth(rmReadToken) });
+        expect(over.status).toBe(422);
+        expect(((await over.json()) as { code: string }).code).toBe("VALIDATION_ERROR");
+        expect(ListEnvelopeSchema.parse(await (await app.request(BASE, { headers: auth(rmReadToken) })).json()).data.take).toBe(25);
+    });
+
     test("422 for an invalid list query and a non numeric id", async () => {
-        expect((await app.request(`${BASE}?take=101`, { headers: auth(rmReadToken) })).status).toBe(422);
+        expect((await app.request(`${BASE}?take=501`, { headers: auth(rmReadToken) })).status).toBe(422);
         expect((await app.request(`${BASE}?is_active=maybe`, { headers: auth(rmReadToken) })).status).toBe(422);
         expect((await patch("abc", { percentage: 5 })).status).toBe(422);
     });

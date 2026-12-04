@@ -107,10 +107,20 @@ describe("GET /api/app/warehouse/:slug/stock", () => {
         expect((await get(FG_WH, tokens.system!)).status).toBe(200);
     });
 
+    test("take: 500 is accepted, 501 is 422 VALIDATION_ERROR, and no take answers 25 (ADR 0026)", async () => {
+        const max = await get(FG_WH, tokens.all!, "?period_month=2026-11&take=500");
+        expect(max.status).toBe(200);
+        expect((await max.json()).data.take).toBe(500);
+        const over = await get(FG_WH, tokens.all!, "?period_month=2026-11&take=501");
+        expect(over.status).toBe(422);
+        expect((await over.json()).code).toBe("VALIDATION_ERROR");
+        expect((await (await get(FG_WH, tokens.all!)).json()).data.take).toBe(25);
+    });
+
     test("422 for an item_type the Warehouse does not have, a bad period, a bad take, and a bad sort", async () => {
         expect((await get(FG_WH, tokens.all!, "?item_type=RM")).status).toBe(422);
         expect((await get(FG_WH, tokens.all!, "?period_month=2026-13")).status).toBe(422);
-        expect((await get(FG_WH, tokens.all!, "?take=101")).status).toBe(422);
+        expect((await get(FG_WH, tokens.all!, "?take=501")).status).toBe(422);
         expect((await get(FG_WH, tokens.all!, "?sortBy=updated_by;drop")).status).toBe(422);
     });
 });

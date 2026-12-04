@@ -189,6 +189,16 @@ describe("plan routes", () => {
         expect((await call("GET", `${base}/${slug}`, tokens.reader)).status).toBe(200);
     });
 
+    test("list take: 500 is accepted, 501 is 422 VALIDATION_ERROR, and no take answers 25 (ADR 0026)", async () => {
+        const max = await call("GET", `${base}?take=500`, tokens.reader);
+        expect(max.status).toBe(200);
+        expect((await json(max)).data.take).toBe(500);
+        const over = await call("GET", `${base}?take=501`, tokens.reader);
+        expect(over.status).toBe(422);
+        expect((await json(over)).code).toBe("VALIDATION_ERROR");
+        expect((await json(await call("GET", base, tokens.reader))).data.take).toBe(25);
+    });
+
     test("GET /stock-opname is the opname list and the Warehouse detail keeps opname_tolerance_pct", async () => {
         const list = await call("GET", base, tokens.reader);
         const detail = await json(await call("GET", `/api/app/warehouse/${WH}a`, tokens.reader));

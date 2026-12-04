@@ -80,7 +80,19 @@ describe("GET, PATCH, and cancel /qc/incoming", () => {
         expect(ResponseQCIncomingSchema.safeParse(((await detail.json()) as IncomingBody).data).success).toBe(true);
         expect((await app.request(`${BASE}/${created.data.slug}`, { headers: auth(tokens.none) })).status).toBe(403);
         expect((await app.request(`${BASE}/qci-unknown`, { headers: auth(tokens.local) })).status).toBe(404);
-        expect((await app.request(`${BASE}?take=500`, { headers: auth(tokens.local) })).status).toBe(422);
+        expect((await app.request(`${BASE}?take=501`, { headers: auth(tokens.local) })).status).toBe(422);
+    });
+
+    test("list take: 500 is accepted, 501 is 422, and no take answers 25 (ADR 0026)", async () => {
+        await legacyIncoming(createInput(ctx));
+        const take = async (search: string) => app.request(`${BASE}${search}`, { headers: auth(tokens.local) });
+        const max = await take("?take=500");
+        expect(max.status).toBe(200);
+        expect(((await max.json()) as { data: { take: number } }).data.take).toBe(500);
+        const over = await take("?take=501");
+        expect(over.status).toBe(422);
+        expect(((await over.json()) as { code: string }).code).toBe("VALIDATION_ERROR");
+        expect(((await (await take("")).json()) as { data: { take: number } }).data.take).toBe(25);
     });
 
     test("PATCH edits before receive and cancel releases the allocation", async () => {
