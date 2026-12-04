@@ -31,17 +31,20 @@ Resolution rule per hunk (user, 2026-12-04: "Main + port staging"):
 |---|---|---|---|---|---|---|---|
 | T1 | docs | ARC | skills, flow | the 21 conflict files, the 5 owner files, the 88 clean edits | `lessons-learned` (Merge two branches) | `python3 -I /tmp/skills-compaction/ids.py origin/staging` and `… origin/main` → lost=0; `git grep -n 'merge-base origin/main' .agents` → only hotfix text | – |
 | T2 | docs | ARC | checks | – | `branch-finish` | `bun run check:workflow`; `bun .agents/skills/lessons-learned/scripts/lessons.ts merge-check` + `check`; `bun test ./.agents/skills/github-tracking/scripts/gh.test.ts`; `bun scripts/check-protected-branch.ts --branch chore/backmerge-main-730 --base staging` | T1 |
+| T4 | docs | ARC | skills, scripts | the files of the 46 out-of-scope review findings (r1–r3 records), `scripts/`, skill scripts | `lessons-learned` | `ids.py` lost=0; `check:workflow`; `gh.test.ts`; script tests of changed scripts | T2 |
 | T3 | docs | QA | review | `docs/reviews/2026-12-04-backmerge-main-730-design-r<n>.md` | `.agents/prompt-review.md` (DESIGN) | reviewer verdict APPROVED on the final commit; hand-off: PR into `staging` | T2 |
 
 ## Execution Context
 
 - Plan approved: user, 2026-12-04 (Plan stop, flow §5); resolution "Main + port staging"
+- Scope change: user, 2026-12-04, after the review cap: fix the 46 out-of-scope findings on this branch (T4);
+  review until APPROVED past the cap; then push + PR into `staging`
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline
 - Main executor: claude:opus-5.5 (this session)
 - Code reviewer: codex:gpt-6.2-sol high (DESIGN review)
 - Review cap: 5
-- Finish: stop before push
+- Finish: push + PR into `staging` (user, 2026-12-04)
 - Team mode: team
 - Positions: SA=n/a; ARC=mikaeladityan.99@gmail.com; BE=n/a; FE=n/a; QA=mikaeladityan.99@gmail.com
 
