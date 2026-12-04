@@ -128,3 +128,4 @@ Notes:
 | self-review ARC | – | claude:opus | `d6fe88204` | plan checklist | 0 | Every task has Owner, REQUIRED SKILL, Rules, Verification; be and fe share no path; BR24–BR27 and AC23–AC30 map to T7–T10, T13, T18; no schema or permission change |
 | smoke O3 | – | claude:haiku (Orca 1.4.288, claude 2.1.332) | `6834794bb` | `worker-start --agent claude --model haiku` (dispatch `ctx_d53bfdc14345`) | 0 | worker_done succeeded; HEAD 6834794bb, clean tree |
 | baseline be | – | claude:opus | `6834794bb` | scoped `bun run --cwd apps/api test` on the 8 be test files | 0 | 269 pass, 0 fail |
+| T7 | T7 | claude:haiku (Orca `ctx_b8466fb0b23a`) | `6834794bb` → `2e1538139` | mapper test; API typecheck (8 GB heap) | 0 | RED 5 fail (AC23, AC24, AC29, example 1, helper); GREEN 30 pass. Orchestrator rerun: 30 pass, tsc 0. Queries window-bounded (`forecast.read.shared.ts:427-433`, `recipe-bom.shared.ts:123-127`). AC25 is a guard, not RED |
