@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { ReactNode } from "react";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
 import { describe, expect, it, vi } from "vitest";
 import { SkuCell, getForecastColumns } from "@/features/forecast/components/columns";
@@ -114,15 +114,17 @@ function TestTable({
     fgForecastActive,
     salesHistoryView,
     showPercentages = false,
+    periods = [{ month: 1, year: 2026 }],
     row = mockRow(),
 }: {
     fgForecastActive: boolean;
     salesHistoryView?: number;
     showPercentages?: boolean;
+    periods?: { month: number; year: number }[];
     row?: ResponseForecastDTO;
 }) {
     const columns = getForecastColumns({
-        periods: [{ month: 1, year: 2026 }],
+        periods,
         fgForecastActive,
         salesHistoryView,
         showPercentages,
@@ -273,7 +275,48 @@ describe("getForecastColumns", () => {
         expect(screen.getByText("+Toko 120")).toBeTruthy();
         expect(screen.getByText("+Gudang 160")).toBeTruthy();
         expect(screen.getByLabelText("Forecast Jan 2026 sudah termasuk Safety Stock Toko 120 dan Gudang 160")).toBeTruthy();
-        expect(screen.getByText("M1 sudah termasuk Safety Stock Toko + Gudang")).toBeTruthy();
+        expect(screen.getByText("Forecast Percentage sudah termasuk Safety Stock Toko + Gudang di setiap bulan")).toBeTruthy();
+    });
+
+    it("shows the Toko and Gudang note under each Percentage month with an addition, and not under a month without one", () => {
+        const m1: ResponseForecastDTO["monthly_data"][number] = {
+            month: 1, year: 2026, base_forecast: 1000, gross_forecast: 1000, safety_addition: 0, final_forecast: 1000,
+            trend: "STABLE", status: "DRAFT", is_actionable: true,
+            additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0,
+            system_ratio: 0, model_used: "PERCENTAGE", mape: null, actual_sales: null,
+        };
+        const m2: ResponseForecastDTO["monthly_data"][number] = {
+            month: 2, year: 2026, base_forecast: 900, gross_forecast: 1180, safety_addition: 280, final_forecast: 1180,
+            trend: "STABLE", status: "DRAFT", is_actionable: true,
+            additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0,
+            system_ratio: 0, model_used: "PERCENTAGE", mape: null, actual_sales: null,
+        };
+        render(<TestTable fgForecastActive periods={[{ month: 1, year: 2026 }, { month: 2, year: 2026 }]} row={mockRow({
+            monthly_data: [m1, m2], safety_stock_outlet: 120, safety_stock_warehouse: 160, safety_stock_warehouse_percentage: 20,
+        })} />, { wrapper });
+
+        expect(screen.queryByLabelText(/^Forecast Jan 2026 sudah termasuk/)).toBeNull();
+        const note = screen.getByLabelText("Forecast Feb 2026 sudah termasuk Safety Stock Toko 120 dan Gudang 160");
+        expect(within(note).getByText("+Toko 120")).toBeTruthy();
+        expect(within(note).getByText("+Gudang 160")).toBeTruthy();
+    });
+
+    it("explains Total Fc in the every-month Percentage wording", async () => {
+        render(<TestTable fgForecastActive />, { wrapper });
+        await act(async () => {
+            screen.getByRole("button", { name: "Lihat formula Total Forecast" }).focus();
+        });
+        const tooltip = await screen.findByRole("tooltip");
+        expect(within(tooltip).getByText("Final Forecast setiap bulan Percentage sudah termasuk Safety Stock Toko dan Gudang.")).toBeTruthy();
+    });
+
+    it("explains Total Demand in the every-month Percentage wording", async () => {
+        render(<TestTable fgForecastActive />, { wrapper });
+        await act(async () => {
+            screen.getByRole("button", { name: "Lihat formula Total Demand" }).focus();
+        });
+        const tooltip = await screen.findByRole("tooltip");
+        expect(within(tooltip).getByText("Metode mengikuti baris Forecast M1 tiap FG. Forecast M1 Model sudah termasuk Safety Stock FC, jadi tidak ditambah lagi. FG tanpa baris M1 memakai rumus Percentage. Safety Stock Toko dan Gudang sudah di dalam Total Fc lewat setiap bulan Forecast Percentage.")).toBeTruthy();
     });
 
     it("shows no Toko and Gudang note when the month has no addition", () => {

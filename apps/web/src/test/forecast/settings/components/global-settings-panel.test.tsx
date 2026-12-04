@@ -544,7 +544,7 @@ describe("GlobalSettingsPanel method scope (BR7-BR9)", () => {
         render(<GlobalSettingsPanel />, { wrapper });
         for (const name of WINDOW_INPUTS) expect(screen.getByLabelText(name)).toBeTruthy();
         expect(screen.getByText(/Bulan rata-rata Safety Stock FC metode Percentage \(Forecast M1–M4 setelah stok\)\./)).toBeTruthy();
-        expect(screen.getByText("Safety Stock Toko dan Gudang hanya ditambahkan ke Forecast M1 metode Percentage.")).toBeTruthy();
+        expect(screen.getByText("Safety Stock Toko dan Gudang ditambahkan ke setiap bulan Forecast metode Percentage, dengan nilai M1.")).toBeTruthy();
     });
 
     test("the card follows the unsaved method and FG Forecast fields", () => {

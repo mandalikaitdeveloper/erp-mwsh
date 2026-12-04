@@ -8,7 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
-import { ForecastPeriodsHeader, M1_SAFETY_LEGEND } from "./forecast-periods-header";
+import { ForecastPeriodsHeader, SAFETY_ADDITION_LEGEND } from "./forecast-periods-header";
 import { ForecastMonthCell } from "./forecast-month-cell";
 import { ForecastModelSummary } from "./forecast-model-summary";
 import { forecastSafetyHint } from "./forecast-safety-hints";
@@ -218,14 +218,14 @@ export function getForecastColumns({
             header: () => showGrowth ? <ForecastPeriodsHeader periods={periods} growthByPeriod={growthByPeriod} loading={growthLoading} safetyWindowMonths={safetyWindowMonths} /> : (
                 <div className="flex flex-col gap-0.5">
                     <span className="text-[9px] uppercase">Forecast</span>
-                    <span className="text-[8px] font-medium normal-case text-info">{M1_SAFETY_LEGEND}</span>
+                    <span className="text-[8px] font-medium normal-case text-info">{SAFETY_ADDITION_LEGEND}</span>
                 </div>
             ),
             cell: ({ row }) => (
                 <ForecastModelSummary showModel={showModel} months={row.original.monthly_data}>
                     <div className="flex items-start gap-2">
                         {periods.map((p, index) => (
-                            <ForecastMonthCell key={`${p.year}-${p.month}`} period={p} row={row.original}
+                            <ForecastMonthCell key={`${p.year}-${p.month}`} period={p} row={row.original} isFirstMonth={index === 0}
                                 readOnly={readOnly} showPeriod={!showGrowth} safetyHighlighted={showGrowth && safetyWindowMonths !== undefined && index < safetyWindowMonths} />
                         ))}
                     </div>
@@ -333,7 +333,7 @@ export function getForecastColumns({
                     <FormulaHint
                         title="Total Forecast"
                         formula="Total Fc = Σ Final Forecast M1–Mn (setelah alokasi stok)"
-                        description="Final Forecast M1 sudah termasuk Safety Stock Toko dan Gudang."
+                        description="Final Forecast setiap bulan Percentage sudah termasuk Safety Stock Toko dan Gudang."
                     />
                 </span>
             ),
@@ -363,7 +363,7 @@ export function getForecastColumns({
                     <FormulaHint
                         title="Total Demand"
                         formula="Percentage: Total Demand = Total Fc + Safety Stock FC · Model: Total Demand = Total Fc"
-                        description="Metode mengikuti baris Forecast M1 tiap FG. Forecast M1 Model sudah termasuk Safety Stock FC, jadi tidak ditambah lagi. FG tanpa baris M1 memakai rumus Percentage. Safety Stock Toko dan Gudang sudah di dalam Total Fc lewat Forecast M1, jadi dihitung satu kali."
+                        description="Metode mengikuti baris Forecast M1 tiap FG. Forecast M1 Model sudah termasuk Safety Stock FC, jadi tidak ditambah lagi. FG tanpa baris M1 memakai rumus Percentage. Safety Stock Toko dan Gudang sudah di dalam Total Fc lewat setiap bulan Forecast Percentage."
                     />
                 </span>
             ),
