@@ -67,6 +67,8 @@ its hand-off.
 | task | T2 | claude:opus-5.5 + forks | 05f0a9ce9 → 5b947d506 | fix the out-of-scope findings of r1–r3 (46) | 0 | commit 5b947d506; script tests written red first |
 | review-DESIGN | r7 | codex:gpt-6.2-sol high | 5b947d506 → e633a725a | 5 slices p1–p5 on the delta 474a4470e..5b947d506 | REVISE 5b947d506: 0 high, 29 medium open | `docs/reviews/2026-12-04-backmerge-main-730-design-p1-r7.md` … `-p5-r7.md` ; dispositions in each record |
 | verify | T2 | claude:opus-5.5 | e633a725a | `ids.py origin/staging`, `ids.py origin/main`; `lessons.ts check`; `check:workflow`; `bun run test:scripts`; `bun test ./.agents/skills/backend-verify/scripts/ ./.agents/skills/frontend-verify/scripts/ ./.agents/skills/github-tracking/scripts/`; `check-protected-branch --base staging`; `base-branch.ts --require` | 0 | lost=0, before 642 and 576; lessons ok; workflow 0 error (AGENTS.md 32765 bytes); test:scripts 335 pass; skill scripts 53 pass; protected 0; prints origin/staging |
+| review-DESIGN | r8 | codex:gpt-6.2-sol high | 9c2969348 → b2db98a90 | 4 slices q1–q4 on the delta 5b947d506..9c2969348 | REVISE 9c2969348: 0 high, 16 medium open | `docs/reviews/2026-12-04-backmerge-main-730-design-q1-r8.md` … `docs/reviews/2026-12-04-backmerge-main-730-design-q4-r8.md`; dispositions in each record |
+| verify | T2 | claude:opus-5.5 | b2db98a90 | the T2 Verification commands | 0 | ids.py exit 0, lost=0 (before 642 and 576); lessons ok; workflow 0 error; test:scripts 341 pass; skill scripts 54 pass; protected 0; `git grep` 0 hits; `base-branch.ts --fetch --require` prints `refs/remotes/origin/staging` |
 
 ## Record
 
