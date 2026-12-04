@@ -156,13 +156,14 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
 1. **One task = one commit** in one layer and one track. Self-review and hand-off rows add no
    code commit. Split a task that needs two skills
    from different tracks.
-2. **Contract first.** Plan the contract lock as one task with one commit: migrations, enums, shared schemas (L111).
+2. **Contract first.** When the change touches the contract, plan the lock as one task with one commit:
+   migrations, enums, shared schemas (L111). A plan without contract tasks has no lock.
    When the lock refines a request schema, also export its unrefined base for the FF02 form (L397).
    Check each contract-lock path against flow §6.2 (L338). Never copy contract rows from an earlier plan (L338).
    When the plan adds permission keys, list `permission-dependencies.ts` and `permission-levels.ts` in the contract row (L339).
    Keep the lock additive for `apps/api`: no nullable column change, no new required response field. The lock adds response fields as optional. A `be` task fills them and makes any nullable change with its readers (L212).
    Every contract lock Verification runs `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (L247).
-   On Full with a frontend track and a contract change, the `contract` task comes first:
+   On Full with a frontend track and contract tasks, the `contract` task comes first:
    Prisma model and migration in `apps/api/prisma/` (only when the schema changes; else record
    the inspected model, flow §6.2 step 1). A migration task that a worker owns runs in the two
    phases of `orchestrator` O4. A later `be` migration uses the same phases.
@@ -246,8 +247,8 @@ One row per track. A worker writes only its `May write` paths.
       plan's Discovery section. Otherwise record `n/a — <reason>` where `docs/qa/README.md` allows it.
 - [ ] `Positions` names a holder or `n/a` for every position; no needed position is `PENDING`
       (team mode).
-- [ ] Full with a frontend track and contract tasks: no `fe` task starts before the contract SHA.
-- [ ] Full with a frontend track and no contract tasks: the `fe` track starts from the Fork SHA.
+- [ ] Full with a frontend track and contract tasks: start `fe` only after the contract SHA is recorded.
+- [ ] Full with a frontend track and no contract tasks: start `fe` from the Fork SHA.
 - [ ] Every file in §6.3 that the plan touches has one owner.
 - [ ] No two tracks list the same path.
 - [ ] Every acceptance criterion and every business rule from the module docs maps to a task's `Verification` (L007).
