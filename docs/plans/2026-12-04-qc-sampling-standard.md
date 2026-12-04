@@ -440,7 +440,8 @@ Each case is one test, or one row of a table test. A case fails when its behavio
   fraction fails.
 - T6.7 Text: `document_code` 50 passes and 51 fails; `revision` 20 and 21; `basis` 200 and 201;
   `notes` 1.000 and 1.001 (AB9).
-- T6.8 List query: `page` 0 fails; `take` 0 and 101 fail; `page` 101 with `take` 100 fails
+- T6.8 List query: `page` 0 fails; `take` 0 and 501 fail, and `take` 500 passes; a missing
+  `take` gives 25. The field is `zListTake` (ADR 0026). `page` 101 with `take` 100 fails
   (AC27); an unknown `status` fails.
 - T6.9 Write inputs: an `idempotency_key` that is not a UUID fails on the three bodies and on
   the delete query. A missing `expected_version` fails on save, publish, and delete.
@@ -651,9 +652,9 @@ Lock and isolation cases (`sampling-standard.locks.test.ts`) use two connections
 - T11.3 Create without an active version, with published versions that start later: the draft
   copies the latest published version (BR15, `flow.md` → Status lifecycle).
 - T11.4 List (AC24, AC27): the draft first, then the versions by number, newest first;
-  `is_active` on one row only; 21 rows give 20 on page 1 and version 1 on page 2; the `status`
+  `is_active` on one row only; 26 rows give 25 on page 1 and version 1 on page 2; the `status`
   filter gives the draft alone.
-- T11.5 No N+1 (N11): the list sends an equal statement count for 1 row and for 21 rows. The
+- T11.5 No N+1 (N11): the list sends an equal statement count for 1 row and for 26 rows. The
   detail sends an equal count for 1 range and for 50 ranges.
 - T11.6 Second draft (AC4): 409 `SAMPLING_STANDARD_DRAFT_EXISTS`; one draft stays.
 - T11.7 Two parallel creates with two keys (AB3): one draft; the other answers 409.
@@ -759,7 +760,7 @@ before and after.
 - T13.3 Reader (AC28): the list, the filter `status=DRAFT`, and the draft by its slug each
   return the draft.
 - T13.4 422 `VALIDATION_ERROR` through the route, nothing stored: n 0 and Ac −1 (AC9); n 3 with
-  Ac 3 (AC36); limit 1.000.001 (AC31); `page` 101 with `take` 100 (AC27); 51 ranges (AB6);
+  Ac 3 (AC36); limit 1.000.001 (AC31); `page` 101 with `take` 100, and `take` 501 (AC27); 51 ranges (AB6);
   eight cells, one level twice, a long text (AB9). The two range bounds through `PUT`: one
   `lot_min` twice answers 422 with a `details` path under `ranges`; a `lot_max` below its
   `lot_min` answers 422 with the path of that `lot_max`. After each, the draft, its matrix, its
@@ -892,7 +893,7 @@ before and after.
 
 - T19.1 The exact call of each of the six service calls: path, method, body, and query. The
   delete sends `expected_version` and `idempotency_key` in the query.
-- T19.2 The list query is paged with `take` 20 and `staleTime` 30 s; the draft probe asks
+- T19.2 The list query is paged with `take` 25 and `staleTime` 30 s; the draft probe asks
   `status=DRAFT&take=1`.
 - T19.3 Each of the four write hooks on the FQ08 paths.
 - T19.4 `postReplayCodes` of each write hook are exactly the six codes of `flow.md` →
@@ -1016,7 +1017,7 @@ T21.1 and T21.2 moved to T38.2 and T38.4.
 - T20.3 Row (AC24): the bold version label link ("Versi 3", "Draft"), document code, revision,
   default level, AQL, effective date, status, "Aktif" from `is_active`, publisher, and time. The
   rows keep the order of the answer. The link opens the version route.
-- T20.4 Pager (AC27): page 1 shows 20 rows, the draft first, then "Versi 20" to "Versi 2". "2"
+- T20.4 Pager (AC27): page 1 shows 25 rows, the draft first, then "Versi 25" to "Versi 2". "2"
   asks `page` 2. Page 2 shows "Versi 1" as its only row.
 - T20.5 Status select (AC24, AC28), one case per option: "Semua status" sends no `status`,
   "Draft" sends `DRAFT`, and "Terbit" sends `PUBLISHED`. Each sets `page` back to 1. A reader
@@ -1344,7 +1345,7 @@ table per writer group (N14).
 ## Execution Context
 
 - Execution mode: `1` (Full execution; start bundle, user 2026-12-04)
-- Start bundle: approved by the user on 2026-12-04. The bundle asked six questions; the answer was "ya lanjutkan". The orchestrator reads it as a yes to each question with its recommended value. Module docs and plan: approved. Executors: unchanged. `ARC` commit path: the four ARC PRs. Golden table T10.6: approved. `ASSUMPTION` rows: accepted as written. Each push, PR, merge, and `prisma migrate` still needs its own go-ahead
+- Start bundle: approved by the user on 2026-12-04. The bundle asked six questions; the answer was "ya lanjutkan". The orchestrator reads it as a yes to each question with its recommended value. Module docs and plan: approved. Executors: unchanged. `ARC` commit path: the four ARC PRs. Golden table T10.6: approved. `ASSUMPTION` rows: accepted as written. Each push, PR, merge, and `prisma migrate` still needs its own go-ahead. The user confirmed this reading on 2026-12-04
 - Transport: `orca`
 - Orchestrator: `claude:fable` (the session of Kujangga)
 - Doc author: `claude:fable` (the orchestrator session)
@@ -1408,6 +1409,8 @@ one table per track. A track branch adds rows only to its own table.
 | launch | T6 phase A | claude:opus | `6c72a9495` | Orca worker `ctx_edc218cf3ae8` | stopped | The worker waited at a permission prompt for `git config user.email` (ask list) in its session start check. No file changed. The orchestrator stopped it and did not answer the prompt |
 | launch | T6 phase A | claude:opus | `6c72a9495` | Orca worker `ctx_456a558ec59b`; the spec names the positions and forbids each ask-list command | stopped | The orchestrator stopped it before any edit: `origin/staging` is at `a997d53ae`, 190 commits after the base `4199180f1` (PR #720, PR #723). Those commits change `schema.prisma`, `enums.ts`, `incoming.schema.ts`, `incoming.service.ts`, and `setup.ts`. The lock waits for the merge of the PR base |
 | merge | PR base | claude:fable | `aa71330af` → `13f5a516d` | `git merge --no-ff origin/staging` after the renumber commit `c803589e2`; `lessons.ts merge-check`; `lessons.ts check`; `bunx prisma migrate deploy` on both `contract` databases; `bunx prisma generate`; `bun run --cwd apps/api build` | 0 | One conflict, `docs/lessons/README.md`: both sides kept, ids in order. Staging brought no change to `.agents/`, `AGENTS.md`, the flow, or `docs/team.md`. A script mapped each cited line of the seven changed code files to the merged code; the `ARC` files and this plan carry the new numbers. README still cites the old numbers of `schema.prisma` and `incoming.service.ts` (`SA` file). Open: ADR 0026 (`take` 1–500, default 25) conflicts with AC27, `api.md` → Request bounds, T6.8, T13, and T19.2. The lock waits for the user's answer (L463). Lessons L462, L463, L464 |
+| sa-follow-up | ADR 0026 | claude:fable | `84393602e` → `3189b3891` | README → AC27 and Clarifications, `ui.md` → List loading mode, README code citations | pass | The user chose ADR 0026 for the list of versions on 2026-12-04: `take` 1–500, default 25. AC27 changes its example; BR16 does not change. Boundary question answered by the user: the `SA` holder continues, then hands back to `ARC`. Hand-off: `SA` → `ARC` (Kujangga) at `3189b3891` |
+| plan-change | ADR 0026 | claude:fable | `3189b3891` → the commit of this row | `api.md` → Request bounds, README → SOP decisions, cases T6.8, T11.4, T11.5, T13.4, T19.2, T20.4 | pass | The same decision in the `ARC` files. The user asked for one delta review round by `codex:gpt-6.2-sol` before the contract lock |
 
 ### be track (BE)
 
