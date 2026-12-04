@@ -290,10 +290,13 @@ Only decisions a skill template cannot show.
   (`use-command-outcome.ts:150-157`), and the page clears the marks and closes the dialog. The
   detail key holds the scope (N16). So from the first render of the new scope the page shows its
   loading state, never the detail of the old scope. That holds while the page stays mounted.
-  Two session changes also leave the page. An end of the act-as session resets the queries and
-  opens `/user` (`apps/web/src/features/me/act-as/use.act-as-session.ts:130-138`, mounted by the
-  app shell at `apps/web/src/app/(application)/route.tsx:102`). An inactive account opens the
-  login page (`apps/web/src/features/auth/auth.bridge.ts:48-54`). While
+  Some session changes also leave the page. Examples: an end of the act-as session resets the
+  queries and opens `/user` (`apps/web/src/features/me/act-as/use.act-as-session.ts:130-138`,
+  mounted by the app shell at `apps/web/src/app/(application)/route.tsx:102`). An inactive
+  account opens the login page (`apps/web/src/features/auth/auth.bridge.ts:48-54`). A refresh
+  that returns another account opens it too (`auth.bridge.ts:41-42`,
+  `apps/web/src/features/auth/auth.refresh-lock.ts:143`). Each page assertion holds only while
+  the page stays mounted. While
   the slot holds an attempt, the page shows the "Keputusan Kualitas" entry for an actor with the
   decide keys, also without a decidable lot. The saved-refresh mark shows the page `Alert`
   "Keputusan tersimpan. Data terbaru gagal dimuat." with "Muat Ulang"; the dialog is closed.
@@ -356,9 +359,9 @@ Only decisions a skill template cannot show.
     (`:291-319`), and a 403 `Account is not active` (`:105-111`,
     `apps/web/src/features/auth/auth.bridge.ts:47-54`). The outcome layer then drops the key and
     the payload (`:150-157`). While the page stays mounted, the `Alert` stays without "Kirim
-    Ulang". The same holds for each other change of the session scope. Two of these changes
-    leave the page, and the `Alert` goes with it: the end of an act-as session opens `/user`,
-    and an inactive account opens `/login?notice=inactive` (N10).
+    Ulang". The same holds for each other change of the session scope. Some of these changes
+    leave the page, and the `Alert` goes with it. Examples: the end of an act-as session opens
+    `/user`, and an inactive account opens `/login?notice=inactive` (N10).
   - A 401 that the refresh repairs is no refusal: the client sends the same request again with
     its key (`apps/web/src/lib/api.ts:291-313`), and the page gets that answer.
 
@@ -1197,8 +1200,8 @@ Page tests (`incoming-detail-decision.test.tsx`, N10):
   leave the screen. No value of the payload is in the document. The page shows the notice with
   "Periksa Akses" and no "Kirim Ulang". No decision request goes out. The same holds for the
   plan-changed mark and the saved-refresh mark: a 403 reload removes the dialog, the `Alert`,
-  and the detail. A 401 that ends the active session is a scope change: T24.22 and T24.23
-  have it.
+  and the detail. A 401 that ends the act-as session is T24.23. T24.22 has the scope changes
+  on a page that stays mounted.
 - T24.22 Scope change on a page that holds an uncertain attempt and stays mounted (N10, N16),
   one case each on the same slug: another account; an act-as start; a changed grant list; a
   grant list that changes and then returns to its first value. The read of the new scope is
@@ -1209,10 +1212,11 @@ Page tests (`incoming-detail-decision.test.tsx`, N10):
 - T24.23 Act-as end by a reload (N10, N16). The page holds an uncertain attempt in an act-as
   session, and the reload answers 401. The test uses the real `apiFetch` with a stubbed `fetch`
   and the auth bridge, so the 401 itself ends the act-as session
-  (`apps/web/src/lib/api.ts:281-288`). After each render until the page unmounts, the document
-  holds no lot, no plan line, no dialog, and no payload value of the old scope. The slot is
-  empty, and no decision request goes out. The case asserts no later state of the page: the
-  app shell leaves it. `apps/web/src/test/auth/act-as-session.test.ts:340` proves the
+  (`apps/web/src/lib/api.ts:281-288`). The test keeps the page mounted after the 401: its
+  harness does not unmount the page on the navigation. It observes the page at least once
+  after the scope change. In each observation the document holds no lot, no plan line, no
+  dialog, and no payload value of the old scope. The slot is empty, and no decision request
+  goes out. The case asserts no result of a later read: the app shell leaves the page. `apps/web/src/test/auth/act-as-session.test.ts:340` proves the
   navigation to `/user` and stays green.
 
 ### T27 and T28 — records
@@ -1253,7 +1257,7 @@ rendered value.
 | AC11 | T11.13, T14.3, T23.2 | AC31 | T6.6, T10.6 G12, T13.4, T15.3, T22.9, T23.1 |
 | AC12 | T10.6 G1, T14.4, T23.3 | AC32 | T10.4, T10.6 G15 and G16, T14.4, T14.8, T23.3, T23.4 |
 | AC13 | T10.6 G2 and G3, T14.1, T23.1 | AC33 | T12.5, T21.8, T22.10 |
-| AC14 | T10.6 G4 and G5, T14.2, T23.1, T23.5 | AC34 | T15.10, T15.12, T24.3, T24.14, T24.17–T24.19, T24.21–T24.23 |
+| AC14 | T10.6 G4 and G5, T14.2, T23.1, T23.5 | AC34 | T15.10, T15.12, T24.3, T24.14, T24.17–T24.19, T24.21, T24.22 |
 | AC15 | T10.6 G6, T23.1, T23.5 | AC35 | T15.5, T15.11, T24.5, T24.6, T24.7, T24.16 |
 | AC16 | T10.6 G7 and G8, T23.1 | AC36 | T6.4, T10.6 G17 and G18, T13.4, T22.9, T23.1, T23.6 |
 | AC17 | T10.6 G9, T23.1, T23.6 | AC37 | T15.6, T24.8 |
@@ -1268,7 +1272,7 @@ BR12 T6.11, T9.12, T15.1, T15.5–T15.8, T15.11 · BR13 T10.4, T14.4, T15.2 · B
 T21.5 · BR15 T10.5, T11.1–T11.3, T37.1–T37.7, T27.1 · BR16 T11.4, T20.4.
 
 AB coverage (T11): AB1 T9.3, T9.4, T11.9 · AB2 T12.6, T12.7 · AB3 T11.7 · AB4 T14.12, T15.16,
-T23.8, T24.21–T24.23 (T40.2 adds the loading phase at a scope change) ·
+T23.8, T24.21, T24.22 (T40.2 adds the loading phase at a scope change) ·
 AB5 T6.10, T15.15, T15.1 · AB6 T6.1, T13.4, T10.4, T14.4 · AB7 T11.10 · AB8 T11.16–T11.18,
 T12.9–T12.11, T19.4, T19.5, T20.8, T20.9, T21.10, T22.11, T22.12, T24.2 · AB9 T6.2, T6.7, T13.4, T13.5 · AB10
 T9.1, T9.6, T9.18–T9.24 · AB11 T11.15 · AB12 T9.11, T9.12 · AB13 T15.1, T15.5, T15.7, T15.15 ·
@@ -1389,6 +1393,7 @@ one table per track. A track branch adds rows only to its own table.
 | sa-follow-up | r5 | claude:fable | `99f3e1555` → `03a4446c0` | `ui.md` → States and README → Clarifications after PLAN review r5 (F3, F4, F6) | pass | Boundary question answered by the user on 2026-12-04: the `SA` holder continues, then hands back to `ARC`. Hand-off: `SA` → `ARC` (Kujangga) at `03a4446c0`. The review fix commits `86c933edb`, `eb0da94b3`, `cc45806a0`, and `5863af2b9` changed the text of these two files inside `ARC` commits (L453) |
 | review-PLAN | r6 | codex:gpt-6.2-sol (high) | `88d6d3ca8` | Orca worker `ctx_6afd3517ea11`, detached review worktree | REVISE; 1 medium, 2 low open | `docs/reviews/2026-12-04-qc-sampling-standard-plan-r6.md`; 3 accepted. The reviewer confirms that the six findings of r5 are closed. The plan fixes are in `7e399fcc0`; the `ui.md` and README fixes are in the `SA` follow-up `f31264673`. Round 6 was the last allowed round: stop. The user chose round 7 with the same reviewer (2026-12-04). New case T24.23; L440 extended |
 | sa-follow-up | r6 | claude:fable | `7e399fcc0` → `f31264673` | `ui.md` → States and README → Clarifications after PLAN review r6 (F1 to F3) | pass | Boundary question answered by the user on 2026-12-04: the `SA` holder continues, then hands back to `ARC`. Hand-off: `SA` → `ARC` (Kujangga) at `f31264673` |
+| review-PLAN | r7 | codex:gpt-6.2-sol (high) | `9d2fc05c5` | Orca worker `ctx_89f5f70372fa`, detached review worktree | APPROVED; 4 low | `docs/reviews/2026-12-04-qc-sampling-standard-plan-r7.md`; 4 accepted. The plan fixes are in the next commit; the `ui.md` wording of F4 waits for the `SA` follow-up. Low findings start no new round (`review-loop.md`). L440 extended |
 
 ### be track (BE)
 
