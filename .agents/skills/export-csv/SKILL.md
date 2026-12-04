@@ -21,7 +21,8 @@ Do not use it for:
 - A file upload → `file-upload` or `import-pipeline`.
 - A Google Sheets mirror → `sheet-sync`.
 
-**Tier:** `../import-pipeline/references/cross-track-common.md` → Tier. A new `*:export` key stays Standard.
+**Tier:** `../import-pipeline/references/cross-track-common.md` → Tier. A new export endpoint or `*:export` key is
+Standard at least. Endpoint plus button plus a new shared report schema is Full (flow §2).
 
 ### Which export path
 
@@ -48,7 +49,6 @@ hook, the selection, and the buttons are shared with `print-report`. Read
 | Permission key | `<module>:<scope>:read`, or `<module>:<scope>:export` when CSV needs its own key |
 
 Before a design promises that an export imports again, list the source of each export column (L337).
-Build report rows in a fixed number of set-based statements; never fan out id chunks with `Promise.all` on one transaction (L392).
 
 ## 3. Backend (CSV only)
 

@@ -115,7 +115,8 @@ Plan rows use `bun run --cwd apps/api test <path>`. Run the full suite once in `
 While the full suite runs, start no other `bun test`: the preload wipes the shared test database (L063).
 An `ARCH_ONLY=1` run waits too: parallel load times out arch N1 (L069).
 Never edit a test file while a suite runs; wait for its exit, or edit a copy elsewhere. `bun test` loads each file only when the run reaches it (L198).
-After a test seeds a large fixture or a bulk raw INSERT, run `ANALYZE` on those tables before timed queries (L336).
+After a test seeds a large fixture or runs a bulk raw INSERT, run `ANALYZE` on those tables.
+Run it before the test checks a query plan, a timeout, or a timed query (L336).
 Never `.skip`, `.only`, `.todo`, or weaken a test to get green (T05).
 
 ## Sandbox and local services

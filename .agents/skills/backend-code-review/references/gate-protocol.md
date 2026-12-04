@@ -84,7 +84,8 @@ Status: PASS
 3. Inline work: run `git fetch origin main staging`.
 4. Calculate the merge base of the PR base (`bun scripts/base-branch.ts`, flow §2.0.1) and `HEAD`.
 5. Run `bun run check:security -- --base <merge-base> --head HEAD`.
-6. For a bugfix or hotfix job, record the scan output in the bug report's `Security:` line.
+6. In a `bug-fix` job (bugfix, or hotfix for a production bug), also record the scan output in
+   the bug report's `Security:` line.
 7. If `Re-review:` already holds this PASS output, stop.
 8. Otherwise put the output in `Re-review:`.
 9. Commit the evidence update. Run the scan again.

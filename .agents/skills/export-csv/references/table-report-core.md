@@ -134,6 +134,8 @@ export const reportRows = async (request: RequestXReportDTO): Promise<ResponseXR
 - **Membership** (S18). `assertSelectedMembership(selected, found)` throws 409 when an id is gone
   or outside the current filter. Never silently drop ids.
 - **No query per row** (D09). Use `in` batches of 1,000 ids or one `ANY(${ids}::text[])` query.
+- **Fixed statement count** (L392). Build the report rows in a fixed number of set-based statements.
+  Never fan out id chunks with `Promise.all` on one transaction.
 - **Raw SQL** only as a tagged template (D04). Inside it, bind an id list with `Prisma.join` or
   `ANY(${ids}::text[])`. Sort only by a whitelisted column (D05).
 - **No columns allowed** → `BadRequestError("Tidak ada kolom laporan yang diizinkan.")`.

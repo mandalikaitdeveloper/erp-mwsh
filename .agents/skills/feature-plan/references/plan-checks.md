@@ -22,7 +22,8 @@ Each check finds a caller, test, or file that needs an owner row. Each line name
 - Remove a shared schema that both tracks consume only after both tracks merge (L246).
   Give the removal its own contract-owner task: `ARC` in team mode, the `be` owner in solo mode.
 - Name a new FE feature folder by the BE module path (L135). Put the parity check in the last `fe` task.
-  `feature-plan` Task rules, rule 2, owns its command and order.
+  It runs `check-parity --strict` when the backend route is in that worktree. Otherwise `feature-plan`
+  Task rules, rule 2, sets the command and the order.
   Give each BE route folder its own FE folder; one FE folder for two BE folders fails parity (L135).
 - Before a plan hooks a side effect onto a write, grep that write repo-wide. List every call site (L167).
 - When a command becomes a field's only writer, remove that field from every other request schema and service (L216).

@@ -102,9 +102,11 @@ Detection rules:
    It refuses `main` and `staging`, a branch without a prefix from this table, a name that is
    not kebab-case, and a wrong PR base (§2.0.1). Use 2–4 lowercase words, with no personal names
    or dates. The repo uses no Git hooks (§8.2).
-   The commit type follows the job: `feature` → `feat`; `bugfix`, `hotfix` for a production bug →
-   `fix`; `hotfix` for an urgent change (§2.0.2) → the type of its own job; `refactor` →
-   `refactor` or `perf`; `chore` → `build`, `ci`, or `chore`; `docs` → `docs`.
+   The commit type follows the job:
+   - `feature` → `feat`.
+   - `bugfix`, and `hotfix` for a production bug → `fix`.
+   - `hotfix` for an urgent change (§2.0.2) → the type of its own job.
+   - `refactor` → `refactor` or `perf`; `chore` → `build`, `ci`, or `chore`; `docs` → `docs`.
 7. A `chore` job that touches `.claude/`, `.gemini/`, `scripts/`, or `.github/workflows/` gets a
    reviewer from another model family, as a `docs` job does. These files enforce the workflow.
 

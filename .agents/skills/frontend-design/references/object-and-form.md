@@ -151,7 +151,7 @@ See `ux-writing.md` → Placeholders and helper text. A placeholder is never the
   as in the `frontend-forms` recipe.
 - The page "Batal" action on a changed form asks "Buang perubahan?" with `[Batal] [Buang]`.
 - A side-panel form with changed data asks "Buang perubahan?" before it closes ("Batal", Esc, outside click, navigation). With no change it closes at once (DS-O05).
-- A dialog form has no guard. It closes without a warning.
+- A dialog form has no unsaved-changes guard. While a save outcome is uncertain, its close follows DS-M07.
 - **ERP:** the PO form has the first page guard (`features/purchase/po/use.po-unsaved-guard.ts`); the item module adds
   the first side-panel guard (user decision 2026-11-28). Build a guard with the `useBlocker` recipe in
   `frontend-forms` → `references/server-errors-and-dialogs.md` §7.

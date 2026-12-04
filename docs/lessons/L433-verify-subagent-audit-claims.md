@@ -19,7 +19,8 @@ Before you edit from a subagent audit, check each claim against the code at HEAD
 
 ## Guard
 
-The plan Design step 1 and the ledger record each wrong claim. No skill line yet: none yet.
+`docs/plans/2026-12-04-skill-guidance-fixes.md` → Design step 1 sets the order of the checks.
+The audit (`docs/reviews/2026-12-04-skills-audit.md`, B8 and F8) and the ledger (T1, T2) record each wrong claim. No skill line yet.
 
 ## Evidence
 
