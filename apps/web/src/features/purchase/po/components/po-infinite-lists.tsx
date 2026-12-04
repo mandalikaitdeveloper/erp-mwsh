@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { type ReactNode, useMemo, useRef } from "react";
 import { LoadMoreStatus, type LoadMoreState } from "@/components/ui/table/load-more-status";
 import { useLoadMoreSentinel } from "@/components/ui/table/use-load-more-sentinel";
 import { purchaseOrderStatusLabel } from "../po.labels";
@@ -33,11 +33,12 @@ function CardListLoadMore({ loadMore, loaded }: { loadMore: LoadMoreState; loade
 }
 
 type PurchaseOrderInfiniteDocumentListProps = {
+    renderToolbar?: (settings: ReactNode) => ReactNode;
     query: Omit<QueryPurchaseOrderDTO, "page" | "take">;
     emptyTitle: string;
 };
 
-export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle }: PurchaseOrderInfiniteDocumentListProps) {
+export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle, renderToolbar }: PurchaseOrderInfiniteDocumentListProps) {
 
     const {
         data,
@@ -65,6 +66,7 @@ export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle }: Purchas
             <div className="hidden lg:block">
                 <PurchaseOrderListTable
                     rows={rows}
+                    renderToolbar={renderToolbar}
                     total={rows.length}
                     page={1}
                     pageSize={rows.length || 25}
@@ -85,10 +87,11 @@ export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle }: Purchas
 
 type PurchaseOrderInfiniteLineListProps = {
     status: PurchaseOrderLineStatus;
+    renderToolbar?: (settings: ReactNode) => ReactNode;
     query: Omit<QueryPurchaseOrderDTO, "page" | "take">;
 };
 
-export function PurchaseOrderInfiniteLineList({ status, query }: PurchaseOrderInfiniteLineListProps) {
+export function PurchaseOrderInfiniteLineList({ status, query, renderToolbar }: PurchaseOrderInfiniteLineListProps) {
     const lineQuery = withoutPaging(toPurchaseOrderLineQuery(query, status));
 
     const {
@@ -120,6 +123,7 @@ export function PurchaseOrderInfiniteLineList({ status, query }: PurchaseOrderIn
     return (
         <div className="space-y-4">
             <PurchaseOrderItemViewTable
+                renderToolbar={renderToolbar}
                 rows={rows}
                 total={rows.length}
                 page={1}
