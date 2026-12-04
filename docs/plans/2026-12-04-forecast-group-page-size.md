@@ -49,6 +49,15 @@ Origin: regression of PR #719 (ADR 0026, `docs/plans/2026-12-04-datatable-page-s
 
 ## Record
 
+Bug: Forecast Settings → Groups answers 422 after Anchor Group leaves a URL `take` of 250 or 500.
+Root cause: the sections share one URL `take`; #719 raised it to 500 for Anchor, Buffer, and History but left `QueryForecastGroupSchema.take` at 100 — evidence: `group.schema.ts:99`, `use.settings.ts:78`, `settings-page.tsx:36`, probe.
+Fix: group take → `zListTake`; Groups options 10–500 (b5e8a1bd6, 32fe7960e).
+Test: `settings.schema.test.ts` group take 1–500; route `GET /groups?take=500` → 200, `take=501` → 422; `group-list.test.tsx` options; `use.settings.test.tsx` shared URL take 250 — failed before (schema, route, options), pass after.
+Verification: see the ledger rows `build T1`, `build T2`, and `verify`.
+Security: none — checked: guard and permission unchanged, hard cap 500, list window, small master table (`docs/reviews/2026-12-04-forecast-group-page-size-security.md`).
+Review: `docs/reviews/2026-12-04-forecast-group-page-size-code-r1.md` — APPROVED (codex gpt-6-luna, round 1).
+Related risks: none found; the reviewer checked every section schema that reads the shared URL `take`.
+
 QA report: n/a — Bug tier hotfix (`docs/qa/README.md`)
 
-Lessons: PENDING
+Lessons: L387 (raise a shared URL field cap in every reader)
