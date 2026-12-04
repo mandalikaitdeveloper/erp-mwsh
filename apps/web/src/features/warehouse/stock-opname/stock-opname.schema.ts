@@ -2,7 +2,9 @@ import { z } from "zod";
 import { format } from "date-fns";
 import { id as idLocale } from "date-fns/locale";
 import {
+    RequestAddStockOpnameItemSchema,
     RequestStockOpnameToleranceSchema,
+    type RequestAddStockOpnameItemDTO,
     type RequestCreateStockOpnameDTO,
     type RequestStockOpnameToleranceDTO,
     type RequestUpdateStockOpnameDTO,
@@ -138,4 +140,23 @@ export function parseCountInput(raw: string, entityType: "FG" | "RM"): CountPars
         return { ok: false, message: "Jumlah RM melebihi batas maksimum" };
     }
     return { ok: true, value: parsed };
+}
+
+// Form-only extension of the shared add-item request (FF01): the count is text, and the item type is kept at select time
+// so the FG whole and RM two-decimal rules apply to the chosen item and never to a guess (S3-F3).
+export const StockOpnameAddItemFormSchema = RequestAddStockOpnameItemSchema.omit({ idempotency_key: true, item_id: true, counted_qty: true })
+    .extend({
+        item_id: z.string().min(1, "Pilih barang").pipe(RequestAddStockOpnameItemSchema.shape.item_id),
+        item_type: z.enum(["", "FG", "RM"]),
+        counted_qty: z.string().trim().min(1, "Hitungan wajib diisi"),
+    })
+    .superRefine((value, ctx) => {
+        if (value.item_type === "" || value.counted_qty === "") return;
+        const parsed = parseCountInput(value.counted_qty, value.item_type);
+        if (!parsed.ok) ctx.addIssue({ code: "custom", path: ["counted_qty"], message: parsed.message });
+    });
+export type StockOpnameAddItemFormValues = z.input<typeof StockOpnameAddItemFormSchema>;
+
+export function toAddStockOpnameItemRequest(values: StockOpnameAddItemFormValues): Omit<RequestAddStockOpnameItemDTO, "idempotency_key"> {
+    return { item_id: values.item_id, counted_qty: parseDecimalText(values.counted_qty) ?? 0 };
 }

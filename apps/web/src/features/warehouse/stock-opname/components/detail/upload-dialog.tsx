@@ -23,7 +23,7 @@ import { ApiClientError } from "@/lib/api";
 import type { ResponseStockOpnameCountsPreviewDTO } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { useActionSaveReturnedStockOpnameCounts, useActionStockOpname, useStockOpname } from "../../use.stock-opname";
+import { useActionSaveReturnedStockOpnameCounts, useActionStockOpname, useStockOpname, type StockOpnameReturnedSaveSlot } from "../../use.stock-opname";
 
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
@@ -33,14 +33,16 @@ interface Props {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     onApplied: () => void;
+    /** The page owns the returned-round save slot, so the save bar and this dialog share one attempt (FS12). */
+    slot?: StockOpnameReturnedSaveSlot;
 }
 
-export function StockOpnameUploadDialog({ slug, open, onOpenChange, onApplied }: Props) {
+export function StockOpnameUploadDialog({ slug, open, onOpenChange, onApplied, slot }: Props) {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const { previewCounts, saveCounts } = useActionStockOpname();
     const { opname } = useStockOpname(undefined, slug);
     const returned = opname?.stock_domain === "ITEM" && opname.count_round > 1;
-    const returnedSave = useActionSaveReturnedStockOpnameCounts(slug);
+    const returnedSave = useActionSaveReturnedStockOpnameCounts(slug, slot);
     const uncertain = returnedSave.status === "uncertain" || returnedSave.resending;
     const [askClose, setAskClose] = useState(false);
     useEffect(() => { const failure = returnedSave.firstSendFailure ?? returnedSave.postReplayRejection; if (failure) returnedSave.acknowledge(failure.key); }, [returnedSave.firstSendFailure, returnedSave.postReplayRejection, returnedSave.acknowledge]);

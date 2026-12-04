@@ -1,11 +1,14 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
+import type { StockOpnameReturnedSaveSlot } from "@/features/warehouse/stock-opname/use.stock-opname";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider as JotaiProvider } from "jotai";
 import { ApiClientError } from "@/lib/api";
 
-const { previewMock, saveCountsMock, roundMock, submitMock, resendMock, statusMock } = vi.hoisted(() => ({
+const { previewMock, saveCountsMock, roundMock, submitMock, resendMock, statusMock, slotSpy } = vi.hoisted(() => ({
+    slotSpy: vi.fn(),
     previewMock: vi.fn(),
     saveCountsMock: vi.fn(),
     roundMock: vi.fn(() => 1),
@@ -15,7 +18,10 @@ const { previewMock, saveCountsMock, roundMock, submitMock, resendMock, statusMo
 }));
 
 vi.mock("@/features/warehouse/stock-opname/use.stock-opname", () => ({
-    useActionSaveReturnedStockOpnameCounts: () => ({ status: statusMock(), submit: submitMock, resend: resendMock, isSaving: false, canResend: true, acknowledge: vi.fn(), checkData: vi.fn() }),
+    useActionSaveReturnedStockOpnameCounts: (slug: string, slot: unknown) => {
+        slotSpy(slug, slot);
+        return { status: statusMock(), submit: submitMock, resend: resendMock, isSaving: false, canResend: true, acknowledge: vi.fn(), checkData: vi.fn() };
+    },
     useStockOpname: () => ({ opname: { stock_domain: "ITEM", count_round: roundMock() } }),
     useActionStockOpname: () => ({
         previewCounts: { mutateAsync: previewMock, isPending: false },
@@ -85,6 +91,12 @@ describe("StockOpnameUploadDialog", () => {
         resendMock.mockResolvedValue({ sent: true });
         fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
         await waitFor(() => expect(resendMock).toHaveBeenCalledTimes(1));
+    });
+
+    it("saves a returned round through the slot that the page supplies (FS12)", () => {
+        const { result } = renderHook((): StockOpnameReturnedSaveSlot => useCommandAttemptSlot());
+        render(<StockOpnameUploadDialog slug="so-1" open slot={result.current} onOpenChange={vi.fn()} onApplied={vi.fn()} />);
+        expect(slotSpy).toHaveBeenCalledWith("so-1", result.current);
     });
 
     it("shows CSV rules and Excel SKU text instructions before file selection", () => {

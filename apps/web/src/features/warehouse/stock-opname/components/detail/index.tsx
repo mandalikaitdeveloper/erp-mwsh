@@ -22,6 +22,7 @@ import {
     useActionStockOpname,
     useActionSaveReturnedStockOpnameCounts,
     useStockOpname,
+    useStockOpnameCommandSlots,
     useStockOpnameItems,
     useStockOpnameCorrections,
     useStockOpnameItemTableState,
@@ -58,7 +59,9 @@ export function StockOpnameDetail({ slug }: Props) {
     const [historyPage, setHistoryPage] = useState(1);
     const [discardCounts, setDiscardCounts] = useState(false);
     const [countReason, setCountReason] = useState("");
-    const returnedSave = useActionSaveReturnedStockOpnameCounts(slug);
+    // One slot per write command, owned here: the dialogs and bars mount and unmount, the attempt stays (FS12).
+    const commandSlots = useStockOpnameCommandSlots();
+    const returnedSave = useActionSaveReturnedStockOpnameCounts(slug, commandSlots.returnedSave);
     const countUncertain = returnedSave.status === "uncertain" || returnedSave.resending;
     useEffect(() => { const failure = returnedSave.firstSendFailure ?? returnedSave.postReplayRejection; if (failure) returnedSave.acknowledge(failure.key); }, [returnedSave.firstSendFailure, returnedSave.postReplayRejection, returnedSave.acknowledge]);
     const [activeModal, setActiveModal] = useState<StockOpnameDetailModal>(null);
@@ -350,14 +353,14 @@ export function StockOpnameDetail({ slug }: Props) {
                     onOpenUpload={() => setActiveModal("upload")}
                 />
             )}
-            {correctionMode && <CorrectionModeBar slug={slug} drafts={drafts} onLockChange={setCorrectionLocked} onErrors={setRowErrors} onCancel={() => { setDrafts({}); setRowErrors({}); setCorrectionMode(false); }} onSaved={() => { setDrafts({}); setRowErrors({}); setCorrectionMode(false); void refetch(); void itemsQuery.refetch(); }} />}
+            {correctionMode && <CorrectionModeBar slug={slug} slot={commandSlots.correction} drafts={drafts} onLockChange={setCorrectionLocked} onErrors={setRowErrors} onCancel={() => { setDrafts({}); setRowErrors({}); setCorrectionMode(false); }} onSaved={() => { setDrafts({}); setRowErrors({}); setCorrectionMode(false); void refetch(); void itemsQuery.refetch(); }} />}
             {countUncertain && <MutationOutcomeNotice title="Status penyimpanan belum pasti" description="Kirim ulang untuk memastikan status." actionLabel="Periksa Data" disabled={returnedSave.isSaving} onAction={() => void returnedSave.checkData()} />}
             {!correctionMode && opname.stock_domain === "ITEM" && opname.status === "COUNTING" && opname.count_round > 1 && canActAsPj && (requiresCountReason || countUncertain) && <CorrectionBar saveLabel="Simpan hitungan" count={Object.keys(drafts).length} reason={countReason} onReasonChange={setCountReason} saving={actions.saveCounts.isPending || returnedSave.isSaving} uncertain={countUncertain} onResend={() => void handleSaveCounts()} onSave={() => void handleSaveCounts()} onCancel={() => setDiscardCounts(true)} />}
             <ConfirmDialog open={discardCounts} onOpenChange={setDiscardCounts} title={countUncertain ? "Tutup tanpa memastikan status?" : "Buang perubahan?"} description={countUncertain ? "Periksa status opname sebelum mencoba lagi." : "Hitungan yang belum disimpan akan hilang."} confirmLabel={countUncertain ? "Tutup" : "Buang"} onConfirm={() => { if (!countUncertain) { setDrafts({}); setRowErrors({}); setCountReason(""); } }} />
             {opname.stock_domain === "ITEM" && showResults && corrections.isError && <Alert variant="destructive"><AlertTitle>Gagal memuat riwayat koreksi</AlertTitle><AlertDescription>Riwayat koreksi gagal dimuat. Coba lagi. <Button type="button" variant="outline" onClick={() => void corrections.refetch()}>Muat ulang</Button></AlertDescription></Alert>}
-            {corrections.data?.items && (corrections.data?.total ?? 0) > 0 && <CorrectionHistory rows={corrections.data?.items ?? []} total={corrections.data?.total ?? 0} page={historyPage} onPageChange={setHistoryPage} />}
+            {(corrections.isLoading || (corrections.data?.items && (corrections.data?.total ?? 0) > 0)) && <CorrectionHistory rows={corrections.data?.items ?? []} total={corrections.data?.total ?? 0} page={historyPage} isLoading={corrections.isLoading} onPageChange={setHistoryPage} />}
             <StockOpnameDecisions decisions={opname.decisions} />
-            {addOpen && <AddItemDialog slug={slug} open={addOpen} onOpenChange={setAddOpen} />}
+            {addOpen && <AddItemDialog slug={slug} slot={commandSlots.add} open={addOpen} onOpenChange={setAddOpen} />}
             <ConfirmDialog open={blocker.status === "blocked"} onOpenChange={(open) => { if (!open) blocker.reset?.(); }} title="Tinggalkan halaman?" description="Hitungan yang belum disimpan akan hilang." confirmLabel="Tinggalkan" onConfirm={() => blocker.proceed?.()} />
             <StockOpnameDetailDialogs
                 slug={slug}
@@ -366,6 +369,7 @@ export function StockOpnameDetail({ slug }: Props) {
                 hasUnsavedCounts={hasUnsaved}
                 diffItemCount={diffItemCount}
                 countMonthLabel={countMonthLabel}
+                returnedSaveSlot={commandSlots.returnedSave}
                 activeModal={activeModal}
                 onActiveModalChange={setActiveModal}
                 isStartPending={actions.start.isPending}

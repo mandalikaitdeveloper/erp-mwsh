@@ -13,6 +13,7 @@ import type {
     RequestReturnStockOpnameDTO,
     ResponseStockOpnameDTO,
 } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
+import type { StockOpnameReturnedSaveSlot } from "../../use.stock-opname";
 import { StockOpnamePlanDialog } from "../plan-dialog";
 import { StockOpnameUploadDialog } from "./upload-dialog";
 import { StockOpnameCancelDialog, StockOpnameReturnDialog } from "./note-dialog";
@@ -35,6 +36,7 @@ interface Props {
     hasUnsavedCounts: boolean;
     diffItemCount: number;
     countMonthLabel: string;
+    returnedSaveSlot: StockOpnameReturnedSaveSlot;
     activeModal: StockOpnameDetailModal;
     onActiveModalChange: (modal: StockOpnameDetailModal) => void;
     isStartPending: boolean;
@@ -62,6 +64,7 @@ export function StockOpnameDetailDialogs({
     hasUnsavedCounts,
     diffItemCount,
     countMonthLabel,
+    returnedSaveSlot,
     activeModal,
     onActiveModalChange,
     isStartPending,
@@ -149,6 +152,7 @@ export function StockOpnameDetailDialogs({
 
             <StockOpnameUploadDialog
                 slug={slug}
+                slot={returnedSaveSlot}
                 open={activeModal === "upload"}
                 onOpenChange={toggle("upload")}
                 onApplied={onUploadApplied}

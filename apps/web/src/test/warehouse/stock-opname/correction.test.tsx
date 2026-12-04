@@ -34,4 +34,18 @@ describe("correction history", () => {
         expect(screen.getByText("Riwayat koreksi")).toBeTruthy();
         expect(screen.getByText("Salah")).toBeTruthy();
     });
+
+    it("aligns the quantities to the right with tabular digits (DS-T02)", () => {
+        render(<CorrectionHistory rows={[{ id: "c", line_id: "l", sku: "SKU", name: "Barang", before_qty: 1, corrected_qty: 2, reason: "Salah", actor: { id: "a", name: "PJ" }, created_at: new Date("2026-01-01") }]} total={1} page={1} onPageChange={() => {}} />);
+        for (const header of ["Hitungan sebelum", "Hitungan baru"]) expect(screen.getByRole("columnheader", { name: header }).className).toContain("text-right");
+        const cells = screen.getAllByRole("row")[1]!.querySelectorAll("td");
+        expect(cells[2]!.className).toMatch(/text-right.*tabular-nums|tabular-nums.*text-right/);
+        expect(cells[3]!.className).toMatch(/text-right.*tabular-nums|tabular-nums.*text-right/);
+    });
+
+    it("shows a loading state while the first page loads", () => {
+        render(<CorrectionHistory rows={[]} total={0} page={1} isLoading onPageChange={() => {}} />);
+        expect(screen.getByText("Riwayat koreksi")).toBeTruthy();
+        expect(screen.getByRole("status", { name: "Memuat riwayat koreksi" })).toBeTruthy();
+    });
 });

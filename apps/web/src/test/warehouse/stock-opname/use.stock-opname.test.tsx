@@ -45,6 +45,7 @@ import {
     useActionAddStockOpnameItem,
     useActionCorrectStockOpnameCounts,
     useActionSaveReturnedStockOpnameCounts,
+    type StockOpnameReturnedSaveSlot,
     useStockOpnameItemTableState,
     useActionStockOpname,
     useStockOpnameTableState,
@@ -56,6 +57,7 @@ import {
 } from "@/features/warehouse/stock-opname/use.stock-opname";
 import { notificationAtom } from "@/shared/store";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import type { ResponseStockOpnameDTO, ResponseStockOpnameListItemDTO } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -410,6 +412,9 @@ describe("useActionStockOpname FS10 post/approve lifecycle and invalidation", ()
         expect(result.current.postIdempotencyKey).not.toBe(postKey1);
         expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: [STOCK_OPNAME_KEY], type: "all" });
         expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["warehouse-stock"], type: "all" });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["warehouse.item-stock"], type: "all" });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["warehouse.item-stock.tab"], type: "all" });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["warehouse.transfer"], type: "all" });
 
         // Approve key lifecycle: open -> fail -> payload (slug) change rotates key -> success resets key
         approveOpen = true;
@@ -480,6 +485,8 @@ describe("item opname command outcomes", () => {
             await act(async () => { await expect(result.current.correction.submit(payload as { items: { line_id: string; counted_qty: number }[]; reason: string })).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
             await act(async () => { await result.current.correction.resend(); });
         }
+        expect(service.mock.calls[0]?.[0]).toBe("so-1");
+        expect(service.mock.calls[0]?.[2]).toEqual(expect.any(Function));
         expect(service.mock.calls[0]?.[1]).toEqual(service.mock.calls[1]?.[1]);
         expect(service.mock.calls[0]?.[1].idempotency_key).toMatch(UUID_REGEX);
     });
@@ -491,12 +498,108 @@ describe("item opname command outcomes", () => {
         const payload = { items: [{ line_id: "33333333-3333-4333-8333-333333333333", counted_qty: 3 }], reason: "Koreksi hitungan" };
         await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
         await act(async () => { await result.current.resend(); });
+        expect(service.mock.calls[0]?.[0]).toBe("so-1");
+        expect(service.mock.calls[0]?.[2]).toEqual(expect.any(Function));
         expect(service.mock.calls[0]?.[1]).toEqual(service.mock.calls[1]?.[1]);
         expect(service.mock.calls[0]?.[1]).toEqual(expect.objectContaining({ idempotency_key: expect.stringMatching(UUID_REGEX) }));
+    });
+    it("defaults and resets LEGACY sorting to code", () => {
+        const { wrapper } = setup();
+        const { result } = renderHook(() => useStockOpnameItemTableState("so-1", "LEGACY"), { wrapper });
+        expect(result.current.queryParams.sortBy).toBe("code");
+        act(() => result.current.resetFilters());
+        const navigation = routerMocks.navigate.mock.calls.at(-1)?.[0];
+        expect(navigation.search({})).toEqual(expect.objectContaining({ sortBy: "code", sortOrder: "asc" }));
     });
     it("defaults ITEM table sorting to group", () => {
         const { wrapper } = setup();
         const { result } = renderHook(() => useStockOpnameItemTableState("so-1", "ITEM"), { wrapper });
         expect(result.current.queryParams.sortBy).toBe("group");
+    });
+});
+
+describe("start and cancel refresh transfer holds and the Warehouse detail (FQ03)", () => {
+    it.each(["start", "cancel"] as const)("%s invalidates the transfer and Warehouse detail keys", async (kind) => {
+        const { wrapper, invalidateSpy } = setup();
+        vi.mocked(stockOpnameService.start).mockResolvedValueOnce(SAMPLE_DETAIL);
+        vi.mocked(stockOpnameService.cancel).mockResolvedValueOnce({ ...SAMPLE_DETAIL, status: "CANCELLED" });
+        const { result } = renderHook(() => useActionStockOpname(), { wrapper });
+        await act(async () => {
+            if (kind === "start") await result.current.start.mutateAsync("so-1");
+            else await result.current.cancel.mutateAsync({ slug: "so-1", body: { reason: "Batal" } });
+        });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["warehouse.transfer"], type: "all" });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["warehouses", "gfg-sby"], type: "all" });
+    });
+});
+
+describe("item opname commands commit and fail (FS12, FQ03)", () => {
+    const ADD = { item_id: "22222222-2222-4222-8222-222222222222", counted_qty: 2 };
+    const CORRECT = { items: [{ line_id: "33333333-3333-4333-8333-333333333333", counted_qty: 3 }], reason: "Koreksi hitungan" };
+    const rejected = new ApiClientError(409, "Barang sudah ada", { code: "STOCK_OPNAME_ITEM_EXISTS", message: "Barang sudah ada" });
+
+    function mountAll(wrapper: (props: { children: ReactNode }) => ReactNode) {
+        return renderHook(() => ({
+            add: useActionAddStockOpnameItem("so-1"),
+            correction: useActionCorrectStockOpnameCounts("so-1"),
+            returned: useActionSaveReturnedStockOpnameCounts("so-1"),
+        }), { wrapper });
+    }
+
+    it.each(["add", "correction", "returned"] as const)("a committed %s refreshes the opname reads and my tasks", async (kind) => {
+        const { wrapper, invalidateSpy } = setup();
+        if (kind === "add") vi.mocked(stockOpnameService.addItem).mockResolvedValueOnce({} as never);
+        else if (kind === "correction") vi.mocked(stockOpnameService.correctCounts).mockResolvedValueOnce({} as never);
+        else vi.mocked(stockOpnameService.saveCounts).mockResolvedValueOnce(SAMPLE_DETAIL);
+        const { result } = mountAll(wrapper);
+        await act(async () => {
+            if (kind === "add") await result.current.add.submit(ADD);
+            else if (kind === "correction") await result.current.correction.submit(CORRECT);
+            else await result.current.returned.submit(CORRECT);
+        });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: [STOCK_OPNAME_KEY], type: "all" });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["warehouse.my-tasks"], type: "all" });
+    });
+
+    it.each(["add", "correction", "returned"] as const)("a 409 answer of the first %s send is not resent and the key is released on acknowledge", async (kind) => {
+        const { wrapper } = setup();
+        const service = kind === "add" ? vi.mocked(stockOpnameService.addItem) : kind === "correction" ? vi.mocked(stockOpnameService.correctCounts) : vi.mocked(stockOpnameService.saveCounts);
+        service.mockRejectedValueOnce(rejected);
+        const { result } = mountAll(wrapper);
+        const command = result.current[kind];
+        await act(async () => {
+            await expect(command.submit((kind === "add" ? ADD : CORRECT) as never)).rejects.toBe(rejected);
+        });
+        const failed = result.current[kind];
+        expect(failed.firstSendFailure?.error).toBe(rejected);
+        expect(failed.canResend).toBe(false);
+        let resent: unknown;
+        await act(async () => { resent = await failed.resend(); });
+        expect(resent).toEqual({ sent: false, reason: "blocked" });
+        expect(service).toHaveBeenCalledTimes(1);
+        act(() => { failed.acknowledge(failed.firstSendFailure?.key ?? ""); });
+        expect(result.current[kind].attempt).toBeNull();
+        expect(result.current[kind].firstSendFailure).toBeNull();
+    });
+
+    it("keeps the returned-round attempt in a supplied slot and shares it with a second hook", async () => {
+        const { wrapper } = setup();
+        vi.mocked(stockOpnameService.saveCounts).mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new Error("lost"))).mockResolvedValueOnce(SAMPLE_DETAIL);
+        const { result } = renderHook(() => {
+            const slot: StockOpnameReturnedSaveSlot = useCommandAttemptSlot();
+            return { slot, page: useActionSaveReturnedStockOpnameCounts("so-1", slot), dialog: useActionSaveReturnedStockOpnameCounts("so-1", slot) };
+        }, { wrapper });
+        await act(async () => { await expect(result.current.page.submit(CORRECT)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
+        const key = result.current.slot.attempt?.key;
+        expect(key).toMatch(UUID_REGEX);
+        expect(result.current.dialog.status).toBe("uncertain");
+        let blocked: unknown;
+        await act(async () => { blocked = await result.current.dialog.submit(CORRECT); });
+        expect(blocked).toEqual({ sent: false, reason: "blocked" });
+        await act(async () => { await result.current.dialog.resend(); });
+        const calls = vi.mocked(stockOpnameService.saveCounts).mock.calls;
+        expect(calls).toHaveLength(2);
+        expect(calls[1]?.[1]).toEqual(expect.objectContaining({ idempotency_key: key }));
+        expect(result.current.slot.attempt).toBeNull();
     });
 });

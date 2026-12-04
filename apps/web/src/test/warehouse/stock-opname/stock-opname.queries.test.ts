@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/features/warehouse/stock-opname/stock-opname.service", () => ({ items: vi.fn() }));
+vi.mock("@/features/warehouse/stock-opname/stock-opname.service", () => ({ items: vi.fn(), corrections: vi.fn(), itemOptions: vi.fn() }));
 
 import { STOCK_OPNAME_KEY, stockOpnameQueries } from "@/features/warehouse/stock-opname/stock-opname.queries";
 
@@ -49,4 +49,14 @@ it("keeps item pages at 100 and uses the requested freshness", async () => {
 it("sets explicit freshness for corrections and item options", () => {
     expect(stockOpnameQueries.corrections("so-1").staleTime).toBe(30_000);
     expect(stockOpnameQueries.itemOptions("so-1").staleTime).toBe(10_000);
+});
+
+it("calls corrections and item options with their effective parameters", async () => {
+    const service = await import("@/features/warehouse/stock-opname/stock-opname.service");
+    const corrections = stockOpnameQueries.corrections("so-1", { page: 2, take: 10 });
+    const options = stockOpnameQueries.itemOptions("so-1", { search: "abc" });
+    await corrections.queryFn!({} as never);
+    await options.queryFn!({} as never);
+    expect(service.corrections).toHaveBeenCalledWith("so-1", { page: 2, take: 25 });
+    expect(service.itemOptions).toHaveBeenCalledWith("so-1", { search: "abc" });
 });
