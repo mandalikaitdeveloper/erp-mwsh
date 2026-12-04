@@ -89,23 +89,21 @@ describe("warehouse detail route search (F2, opname_page)", () => {
 });
 
 describe("warehouse detail stock search (#694)", () => {
-    // On staging the Stok tab is item stock (`QueryItemStockTabSchema`): sort keys start at `sku` and
-    // `take` keeps its cap of 100 until ADR 0026 reaches the item stock lists on staging.
     test("take above the item stock cap falls back to the default 25 and keeps the other valid keys", () => {
-        const result = validateSearch({ take: "500", sortBy: "name", include_zero: "true" });
+        const result = validateSearch({ take: "501", sortBy: "name", include_zero: "true" });
         expect(result.take).toBe(25);
         expect(result.sortBy).toBe("name");
         expect(result.include_zero).toBe(true);
     });
 
-    test("an invalid sortBy falls back to sku and a valid take is kept", () => {
+    test("an invalid sortBy falls back to group and a valid take is kept", () => {
         const result = validateSearch({ sortBy: "nope", take: "50" });
-        expect(result.sortBy).toBe("sku");
+        expect(result.sortBy).toBe("group");
         expect(result.take).toBe(50);
     });
 
-    test("take 100 stays 100", () => {
-        expect(validateSearch({ take: "100" }).take).toBe(100);
+    test("take 500 stays 500", () => {
+        expect(validateSearch({ take: "500" }).take).toBe(500);
     });
 });
 
