@@ -4,7 +4,7 @@ Skill: backend-security-review
 Scope: apps/api (warehouse/transfer with internal/transfer-item.shared.ts, lib/item-stock-ledger.ts, warehouse/item-stock/stock and tab, item/shared/item-trash.shared.ts, item/retention, warehouse.service.ts, with their tests; diff 9688d6b34..HEAD; packages/shared and prisma unchanged by this track)
 Findings: F1 low (the reduction activity line carries the reason with control characters, S26, L139); F2 low (the reduction service accepts a duplicate `line_id`, D13); F3 low (no `bodyLimit` on the new route, S06); F4 low (no DB CHECK `reserved_qty <= requested_qty`, and a wrong code comment, D13); F5 medium (a release is refused on a key whose on-hand is below Dipesan, BR53, S7c2 trigger, unreachable in S7c1); I1 to I6 info. No high finding.
 Remediation: none in this launch. T14 is a checkpoint and fixes nothing. Each finding has a disposition and a proposed fix in the Findings table. The continuation launch applies F1, F2, F3, F5, and the comment of F4, each test-first. F4 CHECK goes to ARC.
-Re-review: before the evidence file existed, `bun run check:security -- --base 9688d6b34 --head HEAD` printed `security-quality: FAIL (0 finding(s), 1 evidence error(s))`. The result after the commit is in "Commands and exit codes".
+Re-review: before the evidence file existed, `bun run check:security -- --base 9688d6b34 --head HEAD` printed `security-quality: FAIL (0 finding(s), 1 evidence error(s))`. After commit d6806af86 the same command printed `security-quality: PASS (44 changed files, 1 security scope(s))` (exit 0). The test runs are in "Commands and exit codes".
 Status: PASS
 
 Reviewer: BE position (team mode), session of 2026-12-04. Review of the BE track diff, base 9688d6b34 (contract SHA, fork SHA), HEAD 26ba229a3. Probes ran in `/tmp/item-stock-s7c-v2/t14-probe.test.ts` (scratch, not in the repo). The test slot is flamboyan_s7cv2_be_test, Redis 6380 index 9.
@@ -114,6 +114,6 @@ Run from the worktree root. Test slot `flamboyan_s7cv2_be_test`, Redis 6380 inde
 3. `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck` (no source change by T14): exit 0, 0 errors (`tsc --noEmit`) before and after.
 4. `bun run --cwd apps/api test:serial src/test/warehouse/transfer src/test/lib/item-stock-ledger.test.ts src/test/item/item-stock-delete-guard.test.ts src/test/item/retention src/test/warehouse/item-stock src/test/warehouse/stock-opname/transfer-freeze.test.ts src/test/middleware/forbid-act-as.routes.test.ts`: exit 0, 1443 pass, 0 fail, 77 files.
 5. Probes (scratch): `NODE_ENV=test bun test --serial /tmp/item-stock-s7c-v2/t14-probe.test.ts`. P1 fail by design (the control characters reach the log: F1). P2, P3, P4 pass (they print the outputs quoted in the Findings). P5 pass (prints the refusal quoted in F5).
-6. `bun run check:security -- --base 9688d6b34 --head HEAD` after the commit: see the line `Scan after commit` below.
+6. `bun run check:security -- --base 9688d6b34 --head HEAD` on commit d6806af86 (the evidence commit): exit 0, `security-quality: PASS (44 changed files, 1 security scope(s))`.
 
-Scan after commit: pending (written in the follow-up commit of T14).
+Commits: `d6806af86` (`docs(reviews): item stock s7c1 be security (T14)`, this file), then one follow-up commit that records the scan output above. The scan runs again on the follow-up commit and prints the same line.
