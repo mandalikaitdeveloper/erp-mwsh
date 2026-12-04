@@ -13,8 +13,8 @@ the final review of the whole branch (`docs/team.md`).
 Fast tier: the same checklist runs as the Fast security check (`docs/ai-development-flow.md` §2.1); it stops only for a high or medium
 finding.
 
-Position in the flow: route + forms + UI + auth tasks, each with its tests → **security review** →
-code review → verify (flow §3, `feature-execute` §4). Rules: FS01–FS12, FA02, FA07, FD03, FF05, FF07, FF08
+Position in the flow: route + forms + UI + auth tasks, after each task passes its `Verification` →
+**security review** → code review → verify (flow §3, `feature-execute` §4). Rules: FS01–FS12, FA02, FA07, FD03, FF05, FF07, FF08
 (`../frontend-dev-flow/references/rules.md`).
 
 The backend is the authorization boundary (`requirePerm` on every route, `backend-auth`). S01

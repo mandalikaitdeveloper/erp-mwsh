@@ -43,7 +43,7 @@ without the key and passes with it.
 
 ## QA black box cases
 
-The QA report (`docs/qa/`, plan row T9 of `plan-rows.md`) holds these cases for a new wizard. Write
+The QA report (`docs/qa/`, plan row T10 of `plan-rows.md`) holds these cases for a new wizard. Write
 no new UIT document (`feature-plan` rule 5). Older examples: `docs/testing/forecast-recipe-fe-uit.md` (U02, U03, U17). Minimum cases:
 
 1. User without the key opens the import URL → redirect; API returns 403.

@@ -129,7 +129,7 @@ Test-first per `docs/conventions/testing-policy.md`. List: `references/tests.md`
 - Shared: row schema parse and reject, boundary values, header constants.
 - FE logic: service request mapping (FQ07), `skipToken` gate, polling stops at terminal states
   and on 401/403/429, wizard state transitions, invalidation after `completed`.
-- QA black box (`docs/qa/`, plan row T9): the cases of `references/tests.md` → QA black box cases.
+- QA black box (`docs/qa/`, plan row T10): the cases of `references/tests.md` → QA black box cases.
   No new UIT document (`feature-plan` rule 5).
 
 ## 6. Plan task rows

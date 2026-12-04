@@ -139,6 +139,7 @@ export function ChargeCategoryList() {
 ## Mode 2 `infinite` — route file and component
 
 ```tsx
+import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
 // route: strip stale page and take from the URL (FD04), as purchase/po/index.tsx does
 search: { middlewares: [stripSearchParams(["page", "take"] as never)] },
 // loader: first page only; page and take never come from the URL

@@ -36,11 +36,9 @@ you wrote, say so, and be stricter.
    and cite `DS-xxx` IDs next to FU IDs. Open `architecture.md`, `react.md`, or
    `anti-patterns.md` only to confirm a finding.
 2. Confirm the earlier gates ran. Flag 🔴 if visibly skipped:
-   - `frontend-security-review` with its evidence file
-     (`docs/reviews/YYYY-MM-DD-<topic>-fe-security.md`, `Status: PASS`; flow §7: one record per gate)
-     for any change to
-     `apps/web/src/`. `check:security` accepts any `*-security.md` whose `Scope:` names `apps/web`
-     and that names `frontend-security-review`; also check the file name and the PASS line;
+   - `frontend-security-review` with its evidence file for a change to production source under
+     `apps/web/src/`: `docs/reviews/YYYY-MM-DD-<topic>-fe-security.md` (one record per gate,
+     flow §7). The format and the labels the scan needs are in `feature-execute` §4 step 1;
    - `frontend-auth` Checklist B for each new or changed gated screen: route guard, `<Can>` on
      write controls, sidebar `perm:`. A missing layer is 🔴: the feature works only for
      super-admins;

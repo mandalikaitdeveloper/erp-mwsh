@@ -59,21 +59,20 @@ The API sets the cookie with `httpOnly: true`, `sameSite: "Strict"`, `path: "/ap
 `@/lib/api` never imports `features/`. The bridge injects the store instead. `getRouter()`
 calls `registerAuthBridge()` once (idempotent).
 
-Read the source; do not copy an older excerpt. The bridge passes these callbacks:
+Read the source, not an older excerpt. The bridge passes these callbacks:
 - `getToken` reads `effectiveTokenAtom` (the act-as token during act-as).
 - `refresh` calls `dedupRefresh(run, currentRefreshSession(store))`, bound to the session that asked.
   `assertRefreshForOwnAccount` refuses tokens of another account. A stale caller applies nothing.
 - `onActAsEnded` and `onActAsBlocked` handle the act-as 401 and the blocked message.
-- `onAuthFail` clears the session; `onAccountInactive` sends the tab to `/login?notice=inactive`.
+- `onAuthFail` clears the session. `onAccountInactive` clears the session, then sends the tab to
+  `/login?notice=inactive`.
 
 ## `src/features/auth/auth.guard.ts` — `resolveAuthToken`
 
-Read the source; do not copy an older excerpt. It does these steps:
-- In the browser, it returns `effectiveTokenAtom` when set (the act-as token during act-as).
-- Otherwise it calls `refreshForCurrentSession`, bound to the current refresh session.
-- Before it applies new tokens, `assertRefreshForOwnAccount` refuses tokens of another account.
-- It returns the live `effectiveTokenAtom`, not the refreshed token. A stale session returns null.
-- A 429 throws (rate limit is not "no session"). Other errors return null.
+Read the source, not an older excerpt. It does these steps:
+- It returns a token, or null when no session exists. A 429 throws: a rate limit is not "no session".
+- The refresh runs through `refreshForCurrentSession` and `assertRefreshForOwnAccount`.
+- The browser and the server paths return different values. Read `resolveAuthToken` for each path.
 
 Both the shell guard and the login route use it, so both behave the same.
 
@@ -169,8 +168,7 @@ const LoginSearchSchema = z.object({
 });
 ```
 
-- `ssr: false`. `beforeLoad` returns early for `notice=inactive` (else `/login` ↔ `/` loops,
-  because refresh does not check the account status).
+- `ssr: false`. `beforeLoad` returns early for `notice=inactive`: no refresh and no redirect.
 - It also returns early for `notice=account_changed` or `hasAccountChanged(context.store)`: no refresh
   and no redirect, so this tab does not become another tab's account.
 - Otherwise a 429 keeps the user on the page, and a token redirects to `/`.

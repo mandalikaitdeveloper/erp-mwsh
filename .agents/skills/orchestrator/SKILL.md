@@ -170,7 +170,8 @@ Worktree environment (each `be` worktree here; the feature worktree before O4 wi
    port, and database as `.env` (`assertTestEnvironment` in `apps/api/src/test/test-environment.ts`). The API reads
    Redis from `REDIS_HOST`, `REDIS_PORT`, and `REDIS_DB` (`apps/api/src/config/env.ts`); it has
    no `REDIS_URL`. Give `.env` and `.env.test` different `REDIS_DB` indexes. A serial run (`test:serial`, a scoped
-   `test <path>`) refuses equal ones (L123); parallel workers use the test Redis on 6380.
+   `test <path>`) refuses equal ones (L123). The parallel suite check (`planParallelRun`) refuses them too.
+   Each parallel worker then uses the test Redis on 6380, with its worker id as the index.
 4. An exported variable wins over the `.env` files. So also set the values on each command:
    `env DATABASE_URL=<track test db> REDIS_DB=<n> <command>` for the worker launch
    (`references/transports.md` §1).

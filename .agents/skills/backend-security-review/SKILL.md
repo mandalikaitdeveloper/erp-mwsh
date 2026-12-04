@@ -91,9 +91,9 @@ base when main may have advanced. On uncommitted work, read the BSEC rules below
       should not see; no credential or token field in any schema (BSEC004).
 - [ ] RBAC-gated fields are stripped with `hasPerm` in the controller.
 - [ ] Error messages carry no Prisma text, paths, or stacks; no hand-thrown 500.
-- [ ] Logs carry no secrets. A new body field that holds a secret matches the logger's
-      `SENSITIVE_WORDS`: at least one word of the field name is in that set (`isSensitiveKey`).
-      `requestLogger` logs JSON bodies.
+- [ ] Logs carry no secrets. A new secret body field has a name with one word in
+      `SENSITIVE_WORDS` (`isSensitiveKey`), at nesting depth 5 or less. Otherwise the route is in
+      `OMIT_BODY` (S03).
 - [ ] Change rows and activity descriptions carry no secrets.
 
 ### 5. Configuration (S04, S07, S08)
@@ -258,9 +258,9 @@ Stop when it prints the same PASS line. If it fails or differs, fix, commit, and
 the `orchestrator`, the worker commits source and evidence; O7 runs the scan and records its
 output in the ledger. If it differs from `Re-review:`, the orchestrator sends a fix dispatch to
 the evidence owner, who updates and commits the file before the scan runs again.
-`Status: PASS` only when no open finding remains, as in `frontend-security-review`. An open finding
-has no disposition (fixed, or accepted with a reason, flow §2.1). Fast security check (flow §2.1): with no high
-or medium finding, continue without a stop.
+`Status: PASS` only when no open finding remains, as in `frontend-security-review`. Each finding
+has a flow §7 disposition: accepted and fixed, or rejected with evidence. Fast security check
+(flow §2.1): with no high or medium finding, continue without a stop.
 Standard and Full: then continue to the code review gate without a user stop. Under the
 `orchestrator`, the security launch of a worker ends with `Outcome: checkpoint` and fixes
 nothing (`orchestrator` O6, `orchestrator/references/worker-spec.md`). This checkpoint is a worker hand-back

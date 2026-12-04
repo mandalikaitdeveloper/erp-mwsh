@@ -60,8 +60,8 @@ Never log tokens, passwords, password hashes, the `Authorization` header, cookie
 Log ids, slugs, counts, and outcomes.
 
 `requestLogger` (`src/middleware/request.logger.ts`) logs the query and the JSON body of
-POST/PUT/PATCH requests. It prefers the validated body. A small body that failed validation is
-re-read raw. `OMIT_BODY` in `src/app.ts` keeps the body of the auth, OIDC, password, and
+POST/PUT/PATCH requests. It prefers the validated body. Without one (failed validation, or no JSON
+validator on the route), it re-reads a small JSON body raw (`mayReadRawBody`). `OMIT_BODY` in `src/app.ts` keeps the body of the auth, OIDC, password, and
 tracking paths out of the log.
 
 `serializeLogValue` (`src/lib/logger.ts`) keeps each key and replaces the value with
@@ -71,8 +71,9 @@ tracking paths out of the log.
 `credential`, `hash`, `customer`, `verifier`). A word match, not a prefix match: `author` stays
 visible. Nesting deeper than 5 levels is not redacted.
 
-Give a new secret field a name with one of those words. Otherwise extend `SENSITIVE_WORDS` in
-the same change (`pin`, `otp`). Never log a body yourself.
+Give a new secret field a name with one of those words, at nesting depth 5 or less. Otherwise
+extend `SENSITIVE_WORDS` in the same change (`pin`, `otp`). Put a route whose body holds a
+secret outside that reach in `OMIT_BODY`. Never log a body yourself.
 
 ## S04 — Secrets come from the environment
 
@@ -167,10 +168,9 @@ clicks twice. Without a key, stock moves twice.
    SHA-256 of the sorted fields).
 4. Replay check first: a row with the same scope and key → same hash returns the first result
    with `replayed: true`; another hash throws 409 `IDEMPOTENCY_CONFLICT`.
-5. In the transaction, check the replay again, then write the effect. The order of lock and
-   re-check differs per operation. `stock.service.ts` locks the item first (`lockStockItem`).
-   `reject.service.ts` re-checks first. The effect row carries `idempotency_scope`,
-   `idempotency_key`, and `request_hash`.
+5. In the transaction, check the replay again, then write the effect. The lock and re-check
+   order differs per operation: read the service you copy. The effect row carries
+   `idempotency_scope`, `idempotency_key`, and `request_hash`.
    `@@unique([idempotency_scope, idempotency_key])` is the final judge.
 6. A concurrent identical request that loses the unique race catches P2002 and returns the
    winner's result (`resolveConcurrent`).
@@ -178,7 +178,7 @@ clicks twice. Without a key, stock moves twice.
 ```ts
 const replay = await findReplay(prisma, scope, data.idempotency_key, requestHash);
 if (replay) return { document: replay, replayed: true };
-/* read-only pre-checks (item, location, balance): a request that cannot post uses no number */
+/* read-only pre-checks (date and period, item, location, balance): a request that cannot post uses no number */
 const documentNumber = await nextStockDocumentNumber("RJF");   // own statement, before the transaction
 try {
     const outcome = await prisma.$transaction(async (tx) => {
@@ -345,7 +345,7 @@ An integration key on one `/api/app/*` route → 401. A refresh token as the Bea
 **Why.** A setting or a job payload holds `http://169.254.169.254/` or an internal host. The API
 or the worker fetches it and leaks cloud credentials or internal data (OWASP API7).
 
-**Current state.** ERP fetches fixed hosts, plus one configured URL:
+**Current state.** ERP fetches fixed or deployment-configured hosts, plus one per-client URL:
 - BI exchange rates: a constant base URL; only the currency and dates go into the query string
   (`buildRateUrl` in `src/modules/application/master/exchange-rate/exchange-rate.worker.ts`).
 - Google Sheets: the `googleapis` client; the spreadsheet id and tab name come from `env.ts`
@@ -355,11 +355,12 @@ or the worker fetches it and leaks cloud credentials or internal data (OWASP API
 - OIDC back-channel logout: `deliverBackchannelLogout` (`src/modules/oidc/queue/sso-session.service.ts`)
   posts to the client's `sso_backchannel_logout_uri`. `isDeliverableUrl` and `checkDeliveryHost`
   check the scheme, resolve the host, and refuse private addresses. `OIDC_BACKCHANNEL_ALLOWED_HOSTS`
-  allows named private hosts. It pins the checked address, sets a timeout, and never follows a redirect.
+  allows named private hosts. Outside production, `isDeliverableUrl` also accepts `http` on `localhost`.
+It pins the checked address, sets a timeout, and never follows a redirect.
 
-**Pattern** (copy `checkDeliveryHost` for a new user or setting URL): allow only `https` and a
-host allowlist. Resolve the host, then reject private, loopback, link-local, and metadata ranges
-on the resolved address. Disable redirects, or check each hop again. Set a timeout (C04) and a
+**Pattern** for a new user or setting URL: allow only `https` and a host allowlist. Resolve the
+host, then reject private, loopback, link-local, and metadata ranges on the resolved address
+(`checkDeliveryHost` shows this step). Disable redirects, or check each hop again. Set a timeout (C04) and a
 response size cap. Design it with the user first.
 
 **Test.** `http://127.0.0.1`, `http://169.254.169.254`, a host that resolves to `10.0.0.1`, and a
@@ -482,7 +483,7 @@ response. A user-controlled redirect sends a user to a phishing page.
   encoded with `encodeURIComponent` (`getAttachmentDownload` in `reject.service.ts`). Never put raw user text in a header.
 - The only API redirect is the OIDC logout 302 (`logout.controller.ts`). `redirectTarget` in
   `logout.service.ts` accepts a `post_logout_redirect_uri` only on the origin of the client's
-  `sso_launch_url`; otherwise it uses the fixed login URL. A new redirect goes only to a fixed
+  `sso_launch_url`. When it returns `null`, `endSessionByHint` uses `loginUrl()`. A new redirect goes only to a fixed
   path or an allowlisted origin. The web app checks `next` itself (FS04).
 - `requestId` (`src/middleware/request.ts`) echoes a client `x-request-id` without a format
   check. Treat the request id in logs as client data, not as proof.

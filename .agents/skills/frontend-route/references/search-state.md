@@ -81,10 +81,10 @@ useEffect(() => { patch({ search: debouncedSearch || undefined, page: 1 }); }, [
   changes, but the input keeps the old text.
 - The effect also runs on mount and patches `page: 1`, so a deep link to page 2 or later
   loses its page.
-- No list screen has this bug now. `forecast/recipe/use.recipe.ts` keeps a guarded manual debounce: it
-  follows the URL and patches only after user input. Move it to `useDebouncedUrlInput` when you touch it.
-- `purchase/po/components/po-deletion-audit-page.tsx` commits the search on a "Cari" button. It has no
-  debounce and no effect, so this rule does not apply.
+- `forecast/recipe/use.recipe.ts` keeps a guarded manual debounce. It follows the URL and patches only
+  after user input. Move it to `useDebouncedUrlInput` when you touch it.
+- `purchase/po/components/po-deletion-audit-page.tsx` commits the search on a "Cari" button. Its input
+  reads the URL only on mount, so back or forward navigation can leave stale text in it.
 - `useQueryParams()` (`get`, `set`, `batchSet` with `replace: true`) is route-agnostic. Use it
   only in shared components that cannot name a route id; feature screens use the typed
   `useSearch({ from })`.

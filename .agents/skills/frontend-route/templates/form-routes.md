@@ -15,7 +15,7 @@ Owned elsewhere, used here:
 | Master data create / edit (few fields) | Form dialog opened from the list | `features/master/charge-category/components/charge-category-form-dialog.tsx` |
 | Detail view | Page route `$slug/index.tsx` | `app/(application)/warehouse/$slug/index.tsx` |
 | Long document edit | Page route `$slug/edit.tsx` | `app/(application)/purchase/po/$slug/edit.tsx` |
-| Create that depends on the user's permissions | Wizard route with a permission guard | `app/(application)/purchase/po/new/index.tsx`: `beforeLoad` → `requireManualDraftCategory` sends a URL without a category to the first allowed one |
+| Create that depends on the user's permissions | Wizard route with a permission guard | `app/(application)/purchase/po/new/index.tsx`: `beforeLoad` → `requireManualDraftCategory` (see its doc comment for the redirect and 403 cases) |
 
 ## The form contract this template relies on
 

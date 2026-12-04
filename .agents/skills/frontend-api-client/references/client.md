@@ -184,10 +184,10 @@ export function useChargeCategory(params?: QueryChargeCategoryDTO, id?: number) 
 }
 ```
 
-**Combined hook `refetch`.** At most one of the two queries is active; both are on `skipToken` when
-neither argument is valid. A `refetch()` on a `skipToken` query sends no request, but the query goes to the `error` state with `Missing queryFn`
-(`@tanstack/query-core` 5.104 `ensureQueryFn`), and the combined `isError` turns true. Refetch
-only the active query, as `use.charge-category.ts` does:
+**Combined hook `refetch`.** At most one of the two queries is active (`isListActive`,
+`isDetailActive` in `use.charge-category.ts`). A `refetch()` on a `skipToken` query sends no request.
+The query then goes to the `error` state with `Missing queryFn` (`ensureQueryFn`). The combined
+`isError` turns true. Refetch only the active query:
 `refetch: async () => { if (isListActive) await list.refetch(); if (isDetailActive) await detail.refetch(); }`.
 
 **Gotcha — `enabled: false` does not stop a manual `.refetch()`.** In TanStack Query v5,

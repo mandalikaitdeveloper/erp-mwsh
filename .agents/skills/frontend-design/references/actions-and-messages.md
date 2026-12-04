@@ -18,9 +18,9 @@ Put each action next to the content it changes.
 
 - Order header actions: business actions first, then edit and delete, then generic ones (print,
   export).
-- In a horizontal footer, put "Batal" on the left and the forward path on the right.
+- In a horizontal footer, put the negative path (default label "Batal") on the left. Put the forward path on the right.
 - Put an optional alternative path between them. `ConfirmDialog` and the form dialogs use this order.
-- On a narrow screen, `DialogFooter` stacks the actions and shows the forward path on top.
+- By default, `DialogFooter` stacks the actions on a narrow screen, with the forward path on top.
 - Keep a shared action in the same position on every page.
 - Use a link to navigate and a button to act.
 - A link inside one table does one thing: it navigates, or it opens a popover. Not both.
