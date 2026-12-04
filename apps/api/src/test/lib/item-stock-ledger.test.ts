@@ -148,6 +148,9 @@ describe("AC1: an IN posts one movement with the balance before, the balance aft
             reason: "Adjust",
             actor: ACTOR,
         });
+        // S7c1: a posting without a transfer in its context leaves stock_transfer_id null.
+        const links = await prisma.itemStockMovement.findMany({ where: { item_id: rm }, select: { stock_transfer_id: true } });
+        expect(links.map((row) => row.stock_transfer_id)).toEqual([null, null]);
     });
 });
 

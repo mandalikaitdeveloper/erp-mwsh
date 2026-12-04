@@ -49,6 +49,8 @@ export type ItemStockContext = {
     idempotency?: { scope: string; request_hash: string };
     // Reject document of this posting (S7b). When set, it equals posting_group_id (Data rules 11); adjust and import leave it unset.
     condition_document_id?: string;
+    // ITEM transfer of this posting (S7c1): the send, receipt, return, and loss movements carry it. A posting has either this or condition_document_id (CHECK item_stock_movements_transfer_document_check).
+    stock_transfer_id?: string;
 };
 
 export type ItemStockPostingResult = {
@@ -536,6 +538,7 @@ async function insertMovements(
                     actor: context.actor,
                     posting_group_id: context.posting_group_id,
                     condition_document_id: context.condition_document_id ?? null,
+                    stock_transfer_id: context.stock_transfer_id ?? null,
                     idempotency_scope: context.idempotency?.scope ?? null,
                     idempotency_key: keyOf(entry),
                     request_hash: context.idempotency?.request_hash ?? null,
