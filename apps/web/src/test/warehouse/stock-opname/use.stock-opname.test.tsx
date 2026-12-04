@@ -358,6 +358,25 @@ describe("plan create and edit command outcomes (FS10, FS12, review F2)", () => 
         expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: [STOCK_OPNAME_KEY], type: "all" });
     });
 
+    it.each([
+        ["STOCK_OPNAME_STATUS_CONFLICT", 409, "Rencana sudah dimulai"],
+        ["STOCK_OPNAME_PJ_INVALID", 422, "PJ tidak valid"],
+    ] as const)("keeps an uncertain edit uncertain when its resend answers %s", async (code, status, message) => {
+        const { wrapper } = setup();
+        const service = vi.mocked(stockOpnameService.update);
+        // The edit PUT has no replay: a refusal on the resend does not prove the first PUT was not saved.
+        service.mockRejectedValueOnce(lost()).mockRejectedValueOnce(new ApiClientError(status, message, { code, message }));
+        const { result } = renderHook(() => useActionUpdateStockOpnamePlan("so-1"), { wrapper });
+        const body = { scheduled_on: "2026-12-01", pj_account_id: "acc-2" };
+
+        await act(async () => { await expect(result.current.submit(body)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
+        await act(async () => { await expect(result.current.resend()).rejects.toBeInstanceOf(ApiClientError); });
+
+        expect(result.current.status).toBe("uncertain");
+        expect(result.current.postReplayRejection).toBeNull();
+        expect(result.current.attempt?.payload).toEqual(body);
+    });
+
     it("an edit that a 4xx answer rejected leaves no attempt after the dialog shows it", async () => {
         const { wrapper } = setup();
         const rejected = new ApiClientError(409, "Rencana sudah dimulai", { code: "STOCK_OPNAME_STATUS_CONFLICT", message: "Rencana sudah dimulai" });

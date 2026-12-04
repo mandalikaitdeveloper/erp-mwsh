@@ -571,9 +571,6 @@ const PLAN_CREATE_TARGET = "plan-create";
 // PJ_INVALID): a resend that gets one proves the first send did not commit. A 404, 429, and the generic 422
 // VALIDATION_ERROR stay uncertain (L305).
 const PLAN_CREATE_POST_REPLAY_CODES = ["STOCK_OPNAME_WAREHOUSE_INVALID", "STOCK_OPNAME_PJ_INVALID"] as const;
-// The edit is a PUT of absolute values with no replay check, so a later send cannot apply the command twice. Its
-// domain refusals therefore unlock the form: the plan left PLANNED, or the PJ lost the right (plan.service `update`).
-const PLAN_UPDATE_POST_REPLAY_CODES = ["STOCK_OPNAME_STATUS_CONFLICT", "STOCK_OPNAME_PJ_INVALID"] as const;
 
 export function useActionCreateStockOpnamePlan(suppliedSlot?: StockOpnamePlanCreateSlot) {
     const localSlot = useCommandAttemptSlot<PlanCreateAttempt, string | null, string>();
@@ -599,7 +596,8 @@ export function useActionUpdateStockOpnamePlan(slug: string, suppliedSlot?: Stoc
         slot: suppliedSlot ?? localSlot, target: slug,
         readIdentity: () => store.get(currentUserAtom)?.id ?? null,
         ownsAttempt: (attempt) => attempt.target === slug,
-        postReplayCodes: PLAN_UPDATE_POST_REPLAY_CODES,
+        // The edit is a keyless PUT with no replay (plan.service `update`): a 409 or 422 on the resend does not prove the
+        // first PUT was not saved. No post-replay codes, so an uncertain edit stays uncertain until "Periksa Data".
         // The edit contract has no idempotency key; the key only names the attempt in the slot.
         execute: (body, _key, isCurrent, target) => stockOpnameService.update(target, body, isCurrent),
         onCommit: () => refreshAfterItemCommand(client),
