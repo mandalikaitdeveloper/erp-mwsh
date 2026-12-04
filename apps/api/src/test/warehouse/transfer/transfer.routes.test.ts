@@ -589,6 +589,21 @@ describe("POST /:slug/reservation-reductions (BR54, AC108, AC109, S01, S02, S05,
         expect(logs[0]?.description).toContain("Alasan: RusakFORGED LINEx");
     });
 
+    test("T14 F3 (S06): a body above 64 KiB answers 413 before the schema runs, on the reduction route and on create; a normal body passes", async () => {
+        const t = await prepared();
+        const token = await tokenWith([P.transferWrite]);
+        const huge = "x".repeat(70 * 1024);
+
+        const reduction = await call("POST", PATH(t.slug), token, reductionBody(t, 6, { reason: huge }));
+        expect(reduction.status).toBe(413);
+        expect(await itemBalance(fx.itemRm.id, fx.source.id)).toEqual({ qty: 10, reserved: 8 });
+
+        const create = await call("POST", "/", token, { entity_type: "RM", source_warehouse_slug: fx.source.slug, destination_warehouse_slug: fx.destination.slug, items: [], notes: huge, idempotency_key: key() });
+        expect(create.status).toBe(413);
+
+        expect((await call("POST", PATH(t.slug), token, reductionBody(t, 6))).status).toBe(200);
+    });
+
     test("a replay answers 200 with replayed true, lowers nothing twice, and writes no second activity row; another payload answers 409", async () => {
         const t = await prepared();
         const token = await tokenWith([P.transferWrite]);

@@ -1,5 +1,7 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
+import { PayloadTooLargeError } from "../../../../lib/errors.js";
 import { validate } from "../../../../lib/validator.js";
 import { forbidActAs } from "../../../../middleware/act-as.js";
 import { requireAnyPerm, requirePerm } from "../../../../middleware/permission.js";
@@ -37,6 +39,14 @@ const RequestSendSchema = RequestStockTransferPrepareSchema.required({ expected_
 const PlainActionSchema = RequestStockTransferActionSchema.pick({ expected_version: true, idempotency_key: true }).required({ expected_version: true });
 const ReasonActionSchema = RequestStockTransferActionSchema.required({ expected_version: true, reason: true });
 
+// S06, S22 (T14 F3): the largest valid body is about 25 KB (100 lines, notes of 2,000 characters with escapes). A larger body
+// is refused before it is parsed. It comes after `forbidActAs` and before `validate`.
+const TRANSFER_MAX_BODY_BYTES = 64 * 1024;
+const transferBodyLimit = bodyLimit({
+    maxSize: TRANSFER_MAX_BODY_BYTES,
+    onError: () => { throw new PayloadTooLargeError("Body permintaan melebihi 64 KB"); },
+});
+
 const transferRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
 // Every write route refuses an act-as session (act-as BR7, F1 of the security review): the actor rules read the account id.
@@ -46,30 +56,30 @@ transferRoute.get("/warehouse-options", requireAnyPerm(...ANY_TRANSFER_KEY), val
 transferRoute.get("/item-options", requirePerm(P.transferWrite), validate("query", QueryStockTransferItemOptionSchema), itemOptionsHandler);
 
 transferRoute.get("/", requirePerm(P.transferRead), validate("query", QueryStockTransferSchema), listHandler);
-transferRoute.post("/", requirePerm(P.transferWrite), forbidActAs, validate("json", CreateTransferSchema), createHandler);
+transferRoute.post("/", requirePerm(P.transferWrite), forbidActAs, transferBodyLimit, validate("json", CreateTransferSchema), createHandler);
 
 transferRoute.get("/:slug", requireAnyPerm(...ANY_TRANSFER_KEY), validate("param", ParamStockTransferSchema), detailHandler);
 transferRoute.get("/:slug/print", requirePerm(P.transferRead), validate("param", ParamStockTransferSchema), validate("query", QueryStockTransferPrintSchema), printHandler);
-transferRoute.put("/:slug", requirePerm(P.transferWrite), forbidActAs, validate("param", ParamStockTransferSchema), validate("json", EditTransferSchema), editHandler);
+transferRoute.put("/:slug", requirePerm(P.transferWrite), forbidActAs, transferBodyLimit, validate("param", ParamStockTransferSchema), validate("json", EditTransferSchema), editHandler);
 
-transferRoute.post("/:slug/submit", requirePerm(P.transferWrite), forbidActAs, validate("param", ParamStockTransferSchema), validate("json", PlainActionSchema), submitHandler);
-transferRoute.post("/:slug/cancel", requirePerm(P.transferWrite), forbidActAs, validate("param", ParamStockTransferSchema), validate("json", ReasonActionSchema), cancelHandler);
+transferRoute.post("/:slug/submit", requirePerm(P.transferWrite), forbidActAs, transferBodyLimit, validate("param", ParamStockTransferSchema), validate("json", PlainActionSchema), submitHandler);
+transferRoute.post("/:slug/cancel", requirePerm(P.transferWrite), forbidActAs, transferBodyLimit, validate("param", ParamStockTransferSchema), validate("json", ReasonActionSchema), cancelHandler);
 // BR54: "Kurangi reservasi" uses the cancel key (`warehouse:transfer:write`) and the source Warehouse scope (checked in the service).
-transferRoute.post("/:slug/reservation-reductions", requirePerm(P.transferWrite), forbidActAs, validate("param", ParamStockTransferSchema), validate("json", RequestStockTransferReservationReductionSchema), reduceReservationHandler);
-transferRoute.post("/:slug/prepare", requirePerm(P.transferPrepare), forbidActAs, validate("param", ParamStockTransferSchema), validate("json", PrepareTransferSchema), prepareHandler);
-transferRoute.post("/:slug/request-send", requirePerm(P.transferPrepare), forbidActAs, validate("param", ParamStockTransferSchema), validate("json", RequestSendSchema), requestSendHandler);
-transferRoute.post("/:slug/approve", requirePerm(P.transferApproveSend), forbidActAs, validate("param", ParamStockTransferSchema), validate("json", PlainActionSchema), approveSendHandler);
-transferRoute.post("/:slug/reject", requirePerm(P.transferApproveSend), forbidActAs, validate("param", ParamStockTransferSchema), validate("json", ReasonActionSchema), rejectSendHandler);
-transferRoute.post("/:slug/send", requirePerm(P.transferSend), forbidActAs, validate("param", ParamStockTransferSchema), validate("json", PlainActionSchema), sendHandler);
+transferRoute.post("/:slug/reservation-reductions", requirePerm(P.transferWrite), forbidActAs, transferBodyLimit, validate("param", ParamStockTransferSchema), validate("json", RequestStockTransferReservationReductionSchema), reduceReservationHandler);
+transferRoute.post("/:slug/prepare", requirePerm(P.transferPrepare), forbidActAs, transferBodyLimit, validate("param", ParamStockTransferSchema), validate("json", PrepareTransferSchema), prepareHandler);
+transferRoute.post("/:slug/request-send", requirePerm(P.transferPrepare), forbidActAs, transferBodyLimit, validate("param", ParamStockTransferSchema), validate("json", RequestSendSchema), requestSendHandler);
+transferRoute.post("/:slug/approve", requirePerm(P.transferApproveSend), forbidActAs, transferBodyLimit, validate("param", ParamStockTransferSchema), validate("json", PlainActionSchema), approveSendHandler);
+transferRoute.post("/:slug/reject", requirePerm(P.transferApproveSend), forbidActAs, transferBodyLimit, validate("param", ParamStockTransferSchema), validate("json", ReasonActionSchema), rejectSendHandler);
+transferRoute.post("/:slug/send", requirePerm(P.transferSend), forbidActAs, transferBodyLimit, validate("param", ParamStockTransferSchema), validate("json", PlainActionSchema), sendHandler);
 
-transferRoute.post("/:slug/receipts", requirePerm(P.transferReceive), forbidActAs, validate("param", ParamStockTransferSchema), validate("json", RequestStockTransferReceiptSchema.superRefine(validateStockTransferLines)), saveReceiptHandler);
-transferRoute.post("/:slug/receipts/:receipt/approve", requirePerm(P.transferApproveReceive), forbidActAs, validate("param", ParamStockTransferReceiptSchema), validate("json", PlainActionSchema), approveReceiptHandler);
-transferRoute.post("/:slug/receipts/:receipt/reject", requirePerm(P.transferApproveReceive), forbidActAs, validate("param", ParamStockTransferReceiptSchema), validate("json", ReasonActionSchema), rejectReceiptHandler);
+transferRoute.post("/:slug/receipts", requirePerm(P.transferReceive), forbidActAs, transferBodyLimit, validate("param", ParamStockTransferSchema), validate("json", RequestStockTransferReceiptSchema.superRefine(validateStockTransferLines)), saveReceiptHandler);
+transferRoute.post("/:slug/receipts/:receipt/approve", requirePerm(P.transferApproveReceive), forbidActAs, transferBodyLimit, validate("param", ParamStockTransferReceiptSchema), validate("json", PlainActionSchema), approveReceiptHandler);
+transferRoute.post("/:slug/receipts/:receipt/reject", requirePerm(P.transferApproveReceive), forbidActAs, transferBodyLimit, validate("param", ParamStockTransferReceiptSchema), validate("json", ReasonActionSchema), rejectReceiptHandler);
 
-transferRoute.post("/:slug/resolutions", requirePerm(P.transferReceive), forbidActAs, validate("param", ParamStockTransferSchema), validate("json", RequestStockTransferResolutionSchema), recordResolutionHandler);
-transferRoute.post("/:slug/resolutions/:id/confirm", requirePerm(P.transferSend), forbidActAs, validate("param", ParamStockTransferResolutionSchema), validate("json", PlainActionSchema), confirmReturnHandler);
-transferRoute.post("/:slug/resolutions/:id/approve", requirePerm(P.transferApproveLoss), forbidActAs, validate("param", ParamStockTransferResolutionSchema), validate("json", PlainActionSchema), approveLossHandler);
-transferRoute.post("/:slug/resolutions/:id/reject", requirePerm(P.transferApproveLoss), forbidActAs, validate("param", ParamStockTransferResolutionSchema), validate("json", ReasonActionSchema), rejectLossHandler);
-transferRoute.post("/:slug/resolutions/:id/cancel", requirePerm(P.transferReceive), forbidActAs, validate("param", ParamStockTransferResolutionSchema), validate("json", PlainActionSchema), cancelResolutionHandler);
+transferRoute.post("/:slug/resolutions", requirePerm(P.transferReceive), forbidActAs, transferBodyLimit, validate("param", ParamStockTransferSchema), validate("json", RequestStockTransferResolutionSchema), recordResolutionHandler);
+transferRoute.post("/:slug/resolutions/:id/confirm", requirePerm(P.transferSend), forbidActAs, transferBodyLimit, validate("param", ParamStockTransferResolutionSchema), validate("json", PlainActionSchema), confirmReturnHandler);
+transferRoute.post("/:slug/resolutions/:id/approve", requirePerm(P.transferApproveLoss), forbidActAs, transferBodyLimit, validate("param", ParamStockTransferResolutionSchema), validate("json", PlainActionSchema), approveLossHandler);
+transferRoute.post("/:slug/resolutions/:id/reject", requirePerm(P.transferApproveLoss), forbidActAs, transferBodyLimit, validate("param", ParamStockTransferResolutionSchema), validate("json", ReasonActionSchema), rejectLossHandler);
+transferRoute.post("/:slug/resolutions/:id/cancel", requirePerm(P.transferReceive), forbidActAs, transferBodyLimit, validate("param", ParamStockTransferResolutionSchema), validate("json", PlainActionSchema), cancelResolutionHandler);
 
 export default transferRoute;
