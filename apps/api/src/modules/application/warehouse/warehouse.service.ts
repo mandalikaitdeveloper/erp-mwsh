@@ -317,8 +317,6 @@ type LockedWarehouse = Pick<Warehouse, "id" | "slug" | "name" | "type" | "stock_
 class SupplyLockSetStale extends Error {}
 const MAX_SUPPLY_ATTEMPTS = 3;
 
-const sharesType = (a: readonly WarehouseType[], b: readonly WarehouseType[]): boolean => a.some((type) => b.includes(type));
-
 // Every row must be read, because a partial read would break the lock set; above the cap the save refuses (D10, S22).
 const MAX_SUPPLY_LINKS = 1000;
 
@@ -394,7 +392,6 @@ const assertRequestedPartners = (locked: LockedWarehouse, next: NextState, input
         if (partner.id === locked.id) problems.push(`Gudang ${locked.name} tidak boleh berelasi dengan dirinya sendiri`);
         else if (partner.deleted_at) problems.push(`Gudang ${partner.name} ada di trash`);
         else if (partner.stock_role !== "STANDARD") problems.push(`Gudang ${partner.name} bukan gudang STANDARD`);
-        else if (!sharesType(partner.type, next.type)) problems.push(`Gudang ${partner.name} dan ${locked.name} tidak punya tipe yang sama`);
     }
     if (problems.length > 0) throw supplyInvalid([...new Set(problems)].join("; "));
 };
@@ -414,26 +411,22 @@ const assertRoleAndTypeRules = async (tx: Prisma.TransactionClient, locked: Lock
     }
 };
 
-// BR6, BR8: the relations that remain after the request are the rows of a side not in the request plus the new rows.
+// BR6: the relations that remain after the request are the rows of a side not in the request plus the new rows.
+// A route may join Warehouses of different types (decision l), so a type change never strands a partner.
 const assertRemainingSupply = async (
     tx: Prisma.TransactionClient,
     kept: { ids: readonly string[]; newCount: number },
     next: NextState,
     byId: Map<string, LockedWarehouse>,
 ): Promise<void> => {
-    // Nothing can be refused for a STANDARD Warehouse that keeps its types: skip the name query (SB2-F1).
-    if (next.role === "STANDARD" && next.removedTypes.length === 0) return;
+    // Nothing can be refused for a STANDARD Warehouse: skip the name query (SB2-F1).
+    if (next.role === "STANDARD") return;
     // A partner of an unchanged side is not locked for a role-only change: read its name (the message never shows an id).
     const unknown = kept.ids.filter((id) => !byId.has(id));
     const extra = unknown.length > 0 ? await tx.warehouse.findMany({ where: { id: { in: unknown } }, select: { id: true, name: true } }) : [];
     const nameOf = (id: string): string => byId.get(id)?.name ?? extra.find((w) => w.id === id)?.name ?? "gudang lain";
-    if (next.role !== "STANDARD" && kept.ids.length + kept.newCount > 0) {
+    if (kept.ids.length + kept.newCount > 0) {
         throw supplyHeld(`Gudang masih terhubung di jaringan pasokan: ${[...new Set(kept.ids.map(nameOf))].join(", ")}. Keluarkan hubungan itu dulu.`);
-    }
-    if (next.removedTypes.length === 0) return;
-    const stranded = kept.ids.filter((id) => !sharesType(byId.get(id)?.type ?? [], next.type));
-    if (stranded.length > 0) {
-        throw supplyHeld(`Tipe tidak dapat dihapus: gudang ${[...new Set(stranded.map(nameOf))].join(", ")} tidak lagi punya tipe yang sama. Keluarkan hubungan itu dulu.`);
     }
 };
 

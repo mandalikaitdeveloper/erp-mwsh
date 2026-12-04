@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import * as ledger from "../../../lib/item-stock-ledger.js";
+import * as warehouseService from "../../../modules/application/warehouse/warehouse.service.js";
 import { transfers as transferService } from "../../fixtures/transfer-api.js";
 import { RequestStockTransferSchema, ResponseStockTransferItemOptionSchema, ResponseStockTransferSchema, type RequestStockTransferDTO } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 import { MAKER, OTHER, actorOf, cleanupTransferFixtures, itemBalance, newTransferItem, seedItemStock, seedRmStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
@@ -120,7 +121,10 @@ describe("AC102: GOOD lines only (BR50)", () => {
 describe("AC14 and AC33: the item type of the document (BR12)", () => {
     test("AC14: an RM item goes from an RM Warehouse to an FG-type Warehouse along a supply route; an unsupplied route is 400", async () => {
         await seedItemStock(fx.itemRm, "RM", fx.source.id, 10);
-        await prisma.warehouseSupply.create({ data: { warehouse_id: fx.fgWarehouses.destination.id, supplier_warehouse_id: fx.source.id } });
+        // The route RM-type → FG-type comes from the real supply save (decision l), not from a direct insert.
+        // The save replaces the "Gudang yang Dipasok" side, so it keeps the fixture route to the RM destination.
+        await warehouseService.update(fx.source.slug, { supplies_to_warehouse_slugs: [fx.destination.slug, fx.fgWarehouses.destination.slug] }, MAKER.email, { all: true });
+        expect(await prisma.warehouseSupply.count({ where: { warehouse_id: fx.fgWarehouses.destination.id, supplier_warehouse_id: fx.source.id } })).toBe(1);
 
         const ok = await transferService.create(itemDraft({ destination_warehouse_slug: fx.fgWarehouses.destination.slug, items: [{ item_id: fx.itemRm.id, qty: 4 }] }), MAKER);
         expect(ok).toMatchObject({ entity_type: "RM", stock_domain: "ITEM", destination_warehouse: { slug: fx.fgWarehouses.destination.slug } });
