@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/select";
 import type { ResponseForecastGroupSummaryDTO } from "@erp/shared/forecast/settings/group.schema";
 
-const GROUP_PAGE_SIZES = [25, 50, 100] as const;
+const GROUP_PAGE_SIZES = [10, 25, 50, 100, 250, 500] as const;
 
 interface GroupListPagination {
     total: number;

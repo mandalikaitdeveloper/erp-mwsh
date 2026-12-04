@@ -17,7 +17,7 @@ Build a report in a fixed number of set-based statements; never fan out id chunk
 
 ## Guard
 
-`.agents/skills/export-csv/SKILL.md` → §2 (L392). `stock.report.cost.test.ts` asserts a fixed statement count for both item stock reports.
+`.agents/skills/export-csv/references/table-report-core.md` → Service: `reportRows` (L392). `stock.report.cost.test.ts` asserts a fixed statement count for both item stock reports.
 
 ## Evidence
 

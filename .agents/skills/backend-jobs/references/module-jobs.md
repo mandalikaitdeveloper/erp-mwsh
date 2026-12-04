@@ -1,7 +1,9 @@
 # A Job Inside a Feature — `queue/<feature>-<job>.{queue,worker}.ts`
 
 Example: the supplier import (`src/modules/application/suppliers/import/`). The same shape serves
-any feature job.
+any feature job. The queue file below is the template for a new queue: it is lazy (J01). The real
+`supplier-import.queue.ts` still creates its queue at module load; the repo's lazy example is
+`getRefreshTokenCleanupQueue()` in `modules/auth/cleanup/cleanup.queue.ts`.
 
 ```
 suppliers/import/
@@ -33,21 +35,22 @@ Ids, mode, and the actor email only (J04). The rows stay in the Redis import cac
 import { Queue } from "bullmq";
 import { bullConnection, QUEUES } from "../../../../../config/queue.js";
 
-export const supplierImportQueue = new Queue<SupplierImportJobPayload>(QUEUES.SUPPLIER_IMPORT, { connection: bullConnection });
+let queue: Queue<SupplierImportJobPayload> | undefined;
+
+// Lazy: importing app.ts must not open a BullMQ socket (J01).
+export function getSupplierImportQueue(): Queue<SupplierImportJobPayload> {
+    if (!queue) queue = new Queue<SupplierImportJobPayload>(QUEUES.SUPPLIER_IMPORT, { connection: bullConnection });
+    return queue;
+}
 
 export const enqueueSupplierImport = async (importId: string, mode: ImportMode, actorEmail: string): Promise<void> => {
-    await supplierImportQueue.add("supplier-import", { import_id: importId, mode, actorEmail }, {
+    await getSupplierImportQueue().add("supplier-import", { import_id: importId, mode, actorEmail }, {
         jobId: importId,                                    // a double click creates one job (J03)
-        attempts: 3,
-        backoff: { type: "exponential", delay: 5000 },
-        removeOnComplete: { age: 3600, count: 100 },        // the status endpoint can read it for 1 hour
-        removeOnFail: false,                                // keep the failure for diagnosis
+        attempts: 3, backoff: { type: "exponential", delay: 5000 },   // options and reasons: ../../backend-dev-flow/references/rules/jobs.md → J05
+        removeOnComplete: { age: 3600, count: 100 }, removeOnFail: false,
     });
 };
 ```
-
-When the API imports the queue module on a hot path, use a lazy getter instead of a top-level
-`new Queue` (`getQueue()` in `sheet/sheet.queue.ts`), so importing `app` opens no connection.
 
 ## 3. Worker file
 
@@ -98,7 +101,7 @@ From a service function, never from a controller (A04):
 - no DB change must match the job → enqueue directly (import execute, forecast run);
 - after a DB change, best effort → `void enqueue…()` after the write, with a recovery path
   (`sheet-sync` skill);
-- after a DB change, must not be lost → open decision (`outbox.md`).
+- after a DB change, must not be lost → open decision (J02, `backend-dev-flow/references/rules/jobs.md`).
 
 Another feature that needs this job calls a function of the owning feature through a shared
 `src/lib/` primitive or its own route; it never builds the payload itself (A02, J07).
@@ -107,7 +110,7 @@ Another feature that needs this job calls a function of the owning feature throu
 
 ```ts
 export const getStatus = async (importId: string, requesterEmail: string): Promise<ResponseSupplierImportStatusDTO> => {
-    const job = await supplierImportQueue.getJob(importId);
+    const job = await getSupplierImportQueue().getJob(importId);
     if (!job || job.data.actorEmail !== requesterEmail) throw new NotFoundError("Job import tidak ditemukan");   // owner check (S05)
     const state = (await job.getState()) as ImportJobState;
     return { import_id: importId, state, progress: Number(job.progress ?? 0), ...(job.returnvalue && { result: job.returnvalue }), ...(job.failedReason && { failedReason: job.failedReason }) };

@@ -8,6 +8,7 @@ import {
   QueryForecastHistorySchema,
   QueryForecastPercentageSchema,
   QueryForecastFgOptionSchema,
+  QueryForecastGroupSchema,
   ParamForecastGroupSchema,
   RequestForecastBootstrapConfirmSchema,
   RequestForecastBootstrapSchema,
@@ -278,6 +279,14 @@ describe("Forecast Settings contracts", () => {
       year: 2026,
       values: [{ month: 1, value: 1 }, { month: 1, value: 2 }],
     }).success).toBe(false);
+  });
+
+  test("group list take is 1-500 with default 25 like other paged lists (ADR 0026)", () => {
+    expect(QueryForecastGroupSchema.parse({}).take).toBe(25);
+    expect(QueryForecastGroupSchema.parse({ take: "250" }).take).toBe(250);
+    expect(QueryForecastGroupSchema.parse({ take: "500" }).take).toBe(500);
+    expect(QueryForecastGroupSchema.safeParse({ take: "501" }).success).toBe(false);
+    expect(QueryForecastGroupSchema.safeParse({ take: "0" }).success).toBe(false);
   });
 
   test("normalizes fg-option search and enforces pagination and year bounds", () => {

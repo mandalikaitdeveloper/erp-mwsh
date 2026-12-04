@@ -1,4 +1,4 @@
-# L430 — Edit script failure did not stop the commit
+# L435 — Edit script failure did not stop the commit
 
 Date: 2026-12-04 · Area: shell · Source: execution · Status: active
 Keywords: set -e, heredoc, python, assert, commit, partial, zsh, amend

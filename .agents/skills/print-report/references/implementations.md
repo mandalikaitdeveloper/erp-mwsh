@@ -14,21 +14,14 @@ Checked against the code on 2026-10-19.
 Other users of the table report contract: master FG/RM, fragrance suppliers, FG/RM issuance and
 rekap, forecast FG/Others/RM, recipe table (`docs/modules/table-reports.md`).
 
-## Drift
+## Drift that affects new work
 
 | Where | Drift | Standard |
 |---|---|---|
-| `features/purchase/po/components/po-print.ts`, `features/purchase/po/candidates/candidates-print.ts`, `features/forecast/components/forecast-print.ts` | Own `escapeHtml` and own CSS. `po-print.ts` predates `renderDocumentPrintHtml` | New document prints use `renderDocumentPrintHtml`. Move a builder when you touch it for a feature change |
-| Same files | Literal slate colors outside the DS-P01 exception list. The palette gate does not see CSS strings | Review only. Keep print CSS inside `print-report.ts` |
-| `components/ui/print-report.tsx` (`PrintReport`) | No feature imports it; only its test does | Do not use it for new work. Popup HTML is the standard |
-| `features/*/components/print-*-list.ts`, `printFGList`, `printRMList`, `print*IssuanceList` | Legacy GET `/export-rows` or client-row print paths beside the new `POST /report/print` | New prints use `POST /report/print` |
-| `components/ui/table/report-actions.tsx` | Inline prop type, not a named `Props` type | FT06 for new components |
-| `features/suppliers/components/index.tsx` and other list pages | `preparedBy` is built inline per page | Review only. No shared helper exists yet |
-| `printTableReport` vs `printHandover` | Table report opens the popup before the request; handover loads data first (query) and opens on click | Both are valid: open in the click handler, never after an `await` |
+| `features/purchase/po/components/po-print.ts`, `features/purchase/po/candidates/candidates-print.ts`, `features/forecast/components/forecast-print.ts` | Own `escapeHtml`, own CSS, literal slate colors outside the DS-P01 exception list | New document prints use `renderDocumentPrintHtml`. Migration rule: `./frontend.md` → Print layout rules |
+| `components/ui/print-report.tsx` (`PrintReport`) | No feature imports it | Do not use it for new work. Popup HTML is the standard |
+| `features/*/components/print-*-list.ts`, `printFGList`, `printRMList`, `print*IssuanceList` | Legacy GET `/export-rows` or client-row print paths | New prints use `POST /report/print` |
+| `features/suppliers/use.supplier.ts` | Imports its renderer from `components/print-supplier-list` | Legacy import. Renderer location: FA04 (`../../frontend-dev-flow/references/rules.md`) |
+| `printTableReport` vs `printHandover` | Table report opens the popup before the request; handover loads data first, then opens on click | Both are valid: open in the click handler, never after an `await` |
 
-## Facts not verified
-
-- The forecast and RM planning prints (`forecast-print.ts`, `planning-report.ts`) have special
-  layouts (KPI rows, pages per material). This skill did not check them line by line.
-- No browser run checked page breaks. `docs/testing/table-export-print-fe-uit.md` records the
-  browser check as blocked.
+Common drift rule: `../../import-pipeline/references/cross-track-common.md` → Drift.

@@ -226,7 +226,7 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
     ${renderCharges("Biaya Tambahan", supplierCharges, po.currency)}
     ${renderCharges("Biaya Impor / Pihak Ketiga", thirdPartyCharges, po.currency, "Total Pihak Ketiga")}
     <table class="signature-area" aria-label="Signatures">
-      <thead><tr><th class="bar" scope="col">Sign of Director</th><th class="bar" scope="col">Sign of COO</th><th class="bar" scope="col">Sign of Purchaser</th></tr></thead>
+      <thead><tr><th class="bar" scope="col">Sign of Director</th><th class="bar" scope="col">Sign of CSCO</th><th class="bar" scope="col">Sign of Purchaser</th></tr></thead>
       <tbody><tr><td></td><td></td><td></td></tr></tbody>
     </table>
   </div>

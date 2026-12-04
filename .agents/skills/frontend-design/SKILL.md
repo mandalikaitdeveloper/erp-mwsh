@@ -1,6 +1,6 @@
 ---
 name: frontend-design
-description: 'UX design conventions for ERP screens in apps/web, adapted from the SAP Fiori design guidelines to the ERP stack (shadcn/ui, Tailwind 4, Poppins, the operational blue tokens). Chooses the floorplan of a screen (list report, worklist, object page, wizard, overview page, initial page), decides dialog versus page for create and edit, places actions and sets button emphasis, picks the message channel (toast, field, Alert, dialog), defines the empty, loading, and busy states, and sets the Indonesian UI wording. Use before frontend-ui for new screens, layout or flow changes, and edits to filters, table toolbars, row actions, wording, or UI states. Use for ui.md and wireframes, and when the user asks for "desain halaman", "pola Fiori", "list report", "object page", "dialog atau halaman", "urutan toolbar", "aksi per baris", "split button", "konfirmasi hapus", or "empty state". Frontend only; it never changes apps/api or packages/shared.'
+description: 'UX design conventions for ERP screens in apps/web. They adapt the SAP Fiori design guidelines to the ERP stack (shadcn/ui, Tailwind 4, Poppins, the operational blue tokens). The skill chooses the floorplan of a screen (list report, worklist, object page, wizard, overview page, initial page). It decides side panel versus page for create and edit. It places actions and sets button emphasis. It picks the message channel (toast, field, Alert, dialog). It defines the empty, loading, and busy states, and sets the Indonesian UI wording. Use it before frontend-ui for new screens and layout or flow changes. Use it for edits to filters, table toolbars, row actions, wording, or UI states. Use it for ui.md and wireframes. Use it when the user asks for "desain halaman", "pola Fiori", "list report", or "object page". Use it for "dialog atau halaman", "panel samping atau halaman", "urutan toolbar", or "aksi per baris". Use it for "split button", "konfirmasi hapus", or "empty state". Frontend only; it never changes apps/api or packages/shared.'
 ---
 
 # Frontend — Screen Design Conventions
@@ -56,72 +56,11 @@ Do these in order. State each decision in one line in the module `ui.md` or the 
 A Fast-tier change skips step 9. It still follows steps 2 to 8 for the part it touches and
 states the decisions in its change report (DS-F01).
 
-## Floorplan quick pick
+## Binding rules
 
-| The user... | Floorplan |
-|---|---|
-| Follows 3 to 8 ordered steps in a long or unfamiliar task | Wizard |
-| Starts by entering or scanning the unique code of a known object | Initial page |
-| Opens one object from a list or direct link, edits it, or creates one directly | Object page, or a side panel (`Sheet`) when the side-panel test passes |
-| Processes a small predefined queue | Worklist |
-| Finds objects in a large set and acts on them | List report |
-| Needs a role-based entry across modules | Overview page |
-
-Regions, behaviors, and limits: `references/floorplans.md`.
-
-## Core rules
-
-Short form of the binding rules. The reference files hold the detail.
-
-**Page (DS-F)**
-- Every screen names one floorplan and has one `h1`. Follow the floorplan for header scrolling (DS-F06).
-- A list report has a filter row. A worklist has none; it uses tabs with counts.
-- An object page keeps one layout for display, edit, and create.
-- Outside a wizard, use a side panel (`Sheet`, right) for 8 fields or fewer, one group, and no
-  line items. Otherwise use a page. A `Dialog` is for decisions and confirmations only (ERP).
-- A wizard that belongs to the list that opens it runs in a side panel; a stand-alone wizard is a page.
-- A wizard has 3 to 8 steps and ends with a read-only summary. Show every form value that
-  changes a total or payable in that summary (L195).
-
-**Lists (DS-G)**
-- Use one table toolbar for the counts, row-selection actions, column settings, and export.
-- The identifier is the first data column, in bold, after the selection column. It cannot be
-  hidden.
-- Text and status align left. Numbers and amounts align right (DS-T02).
-- Default to one row action menu when a list report has multiple actions per row (DS-G04).
-- Never disable a row checkbox. Disable the bulk action when no selected row qualifies.
-- Each of the four empty cases has its own text. Never a generic "Tidak ada data".
-
-**Objects and forms (DS-O)**
-- Labels sit above fields. The wrapper renders the required mark.
-- Choose the control by option count: radio up to 8, select 2 to 12, combobox 13 to about 200,
-  server search above that.
-- Hide what the user can never use. Disable only when the way to enable is obvious.
-- Use a side panel with an explicit value and affected count for mass edit (`references/object-and-form.md`).
-- Validate the whole form on save. Do not disable save because the form is invalid.
-- Warn before a long page form or a side-panel form loses unsaved changes (DS-O05).
-
-**Actions (DS-B)**
-- At most one primary action per page, and one per dialog.
-- Finishing actions go in the footer. Other page actions go in the header, at the right.
-- A semantic button variant carries its meaning only. "Hapus" is `destructive` and always confirms.
-- Icon-only buttons are for actions every user knows, with `aria-label` and `Tooltip`.
-- A help tooltip describes the changed case only. It says that every other case keeps its existing rule (L375).
-
-**Messages (DS-M)**
-- Success: toast. Field problem: at the field. Page status: `Alert`. Decision: dialog.
-- Never confirm success with a dialog, except to show a value the user must copy once. Never
-  ask "Apakah Anda yakin".
-- Confirm only what destroys data or loses unsaved work.
-- Scope a busy state to the smallest region that waits.
-- A lost answer is an uncertain outcome, not a failure: read-only dialog, warning `Alert`,
-  footer primary "Kirim Ulang", a close confirmation (DS-M07).
-
-**Writing (DS-W)**
-- One term per meaning. Use the standard action labels: Buat, Tambah, Simpan, Terapkan, Hapus,
-  Keluarkan, Buang, Batal, Tutup, Kirim Ulang.
-- An error message says what happened and what to do.
-- A confirmation asks the action as a question: "Hapus PO PO-0012?". Its button repeats the verb.
+The binding rules are `docs/DESIGN.md` → Screen Patterns (DS-F, DS-G, DS-O, DS-B, DS-M, DS-W).
+Read the section for the step you are on. The reference files below hold the detail and the
+examples. Choose the floorplan with the decision table in `references/floorplans.md`.
 
 ## Visual alignment
 
@@ -171,7 +110,7 @@ Short form of the binding rules. The reference files hold the detail.
 | `references/floorplans.md` | Choosing the page type; laying out a list, object page, wizard, or dashboard |
 | [references/dashboard.md](references/dashboard.md) | Choosing metrics, card order, or drill-down destinations for a dashboard or module wireframe |
 | `references/list-and-table.md` | Designing or changing filters, tabs, table toolbars, row actions, selection, export, columns, or empty states |
-| `references/object-and-form.md` | Deciding dialog or page; form structure; control choice; validation; save, cancel, delete |
+| `references/object-and-form.md` | Deciding side panel or page; form structure; control choice; validation; save, cancel, delete |
 | `references/actions-and-messages.md` | Placing actions; button emphasis; choosing a message channel; busy states; confirmations |
 | `references/ux-writing.md` | Writing any Indonesian UI text: labels, buttons, titles, messages, empty states |
 | `references/visual-alignment.md` | Mapping a Fiori visual concept to ERP tokens; checking what is binding and what is a target |

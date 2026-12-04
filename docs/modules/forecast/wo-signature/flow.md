@@ -121,7 +121,7 @@ current user name of the email, then the email), its `approved_signature_id` ima
 `approved_at` (ASSUMPTION A2). A row approved before the release has no image (BR14).
 The API keeps the list (no contract change). The client shows only the approver with the
 latest `approved_at` in the "Diketahui Oleh" box (BR15, ASSUMPTION A5); "Disetujui Oleh" is the
-fixed wet-signature text "( Direktur / COO )".
+fixed wet-signature text "( Direktur / CSCO )".
 
 The candidates approvers endpoint uses the same approver rule on the Work Orders that the
 candidates list of that category and month shows (`purchase/po/candidates/candidates.service.ts:55`,

@@ -116,7 +116,4 @@ the authentication. Clients and keys are managed under `/api/app/integration-cli
 
 ## Rate limits (S15)
 
-- Global limiter (`src/app.ts`): per account from a valid access token, else per IP (`getConnInfo`).
-- Login: per email + IP and per IP (`LOGIN_ATTEMPT_MAX`, `LOGIN_IP_ATTEMPT_MAX`, 15-minute window).
-- Refresh: its own limiter keyed by the refresh token's account.
-- All limiters are off under `NODE_ENV=test`.
+Rules and limiter list: `../../backend-dev-flow/references/rules/security.md` → S15.

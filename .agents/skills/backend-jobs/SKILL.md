@@ -13,7 +13,7 @@ progress, repeatable jobs, and graceful shutdown. Processors run only in the wor
 |---|---|
 | `references/setup.md` | Worker process, `QUEUES`, `bullConnection`, Redis, local run, registration |
 | `references/module-jobs.md` | Adding a queue and a worker to a feature (payload, processor, enqueue, tests) |
-| `references/outbox.md` | A DB change must trigger a job: what ERP does today and the open decision |
+| `../backend-dev-flow/references/rules/jobs.md` → J02 | A DB change must trigger a job: what ERP does today and the open decision |
 | `references/schedules.md` | Cron work as BullMQ repeatable jobs |
 | `references/long-running.md` | Forecast runs, large exports, anything with progress, locks, or chunks |
 

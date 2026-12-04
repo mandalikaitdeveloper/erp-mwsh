@@ -13,57 +13,29 @@ Copy the standard below, not the nearest neighbor.
 | FE service, queries, wizard | `apps/web/src/features/forecast/recipe/import/` | Shared schema parse in the service, `skipToken`, polling stop on terminal state and 401/403/429, generation guard, section components, full logic tests |
 | FE permission + invalidation | `apps/web/src/features/inventory/issuance/fg/import/` and its route | Dedicated `inventory:fg-issuance:import` key on all four routes and the route guard; invalidation once per `import_id` |
 
-## Inventory
+## Drift that affects new work
 
-| Import | BE path | Perm (preview / execute) | Max rows | Size error | Lock |
-|---|---|---|---|---|---|
-| Supplier | `suppliers/import/` | `supplier:read` / `supplier:create` | 10,000 | 400 | 1800 s, simple |
-| Fragrance supplier | `suppliers/fragrance/import/` | `supplier:fragrance:read` / `:create` | 10,000 | 400 | 1800 s, simple |
-| FG master | `inventory/fg/import/` | `inventory:fg:read` + `:write` + `inventory:fg-forecast:write` (mixed) | none (10 MB file only) | 400 | 1800 s, simple |
-| RM master | `inventory/rm/import/` | `inventory:rm:read` / `:write` | 10,000 | 400 | 1800 s, simple |
-| FG stock | `inventory/fg/stock/import/` | `inventory:fg-stock:read` / `:write` | 5,000 | 400 | 1800 s, simple |
-| RM stock | `inventory/rm/stock/import/` | `inventory:rm-stock:read` / `:write` | 5,000 | 400 | 1800 s, simple |
-| FG issuance | `inventory/issuance/fg/import/` | `inventory:fg-issuance:import` (all) | 5,000 | 413 | 1800 s, simple |
-| RM issuance | `inventory/issuance/rm/import/` | `inventory:rm-issuance:import` (all) | 5,000 | 400 | 1800 s, simple |
-| FG recipe | `forecast/recipe/import/` | `forecast:recipe:write` (all) | 50,000 | 413 | 60 s, token + marker |
+Nine imports exist under `apps/api/src/modules/application/` (supplier, fragrance supplier, FG and
+RM master, FG and RM stock, FG and RM issuance, FG recipe). They differ in detail. A new import
+follows the canonical files above. Where the older imports differ, the standard is:
 
-All BE paths are under `apps/api/src/modules/application/`.
+1. **Responses.** Zod schemas for preview, status, and result, parsed in the FE service (FD02).
+   Older imports use TypeScript types and no runtime parse.
+2. **Lock.** The recipe form: a 60 s lock fenced by a token and a request marker
+   (`backend.md`). The older 1800 s simple lock releases early on a retry: the supplier worker
+   deletes it on every failed attempt.
+3. **State values.** Map BullMQ states to the 4 shared values. Never pass raw states through.
+4. **`failed_reason`.** A fixed message. Never return `job.failedReason` raw (E04).
+5. **Size status.** `GetUploadedFile(c, 413)` → 413. The playbook expects 413.
+6. **Row cap.** Every import has `IMPORT_MAX_ROWS`. FG master has only the 10 MB file limit.
+7. **Result retention (J10).** No import writes its result to Postgres yet.
+8. **FE queries.** `skipToken`, not `enabled` (FD10). Stop polling on a terminal state and on
+   401/403/429 (only recipe does). No local schema mirror (FD01).
+9. **FE controls.** Recipe still uses a native `<progress>`, raw `<button>` option cards, and a
+   `useEffect` for the step. The standard is in `references/frontend.md` → Hooks (step state
+   derived during render) and → Components (file input, buttons, progress).
+10. **Permission keys.** Older imports mix `read` and `create` keys per route. The rule is
+    `references/backend.md` → Endpoints: one key on all four routes. The route guard uses the
+    same key: `references/frontend.md` → Route and entry.
 
-## Drift
-
-Backend:
-1. **Response types.** Supplier, FG, RM, and stock use TypeScript types for preview, status, and
-   result. Recipe uses Zod schemas and parses each response. New code uses schemas.
-2. **Lock.** The simple form keeps the lock 1800 s. The supplier worker `failed` handler deletes
-   the lock on every failed attempt, not only the final one. Recipe uses a 60 s lock fenced by a
-   token and a request marker.
-3. **State values.** Supplier types allow `delayed`, `waiting-children`, `prioritized`,
-   `unknown` and pass BullMQ states through. Recipe maps them to 4 values.
-4. **`failedReason`.** Supplier returns `job.failedReason` raw (can leak internal text, E04).
-   Recipe returns a fixed message.
-5. **Permission keys.** Mixed `read`/`create` per route (supplier, stock), a dedicated
-   `:import` key (issuance), one `write` key (recipe). String literals in most import routes;
-   `PERMISSIONS.*` in newer routes.
-6. **Size status.** `GetUploadedFile(c)` → 400; `GetUploadedFile(c, 413)` → 413 (FG issuance,
-   recipe). The playbook expects 413.
-7. **Preview log.** Recipe logs the preview; the others do not. Both pass R002.
-8. **Result retention (J10).** No import writes its result to Postgres.
-9. **Row cap.** FG master import has no `IMPORT_MAX_ROWS`; only the 10 MB file limit applies.
-
-Frontend:
-1. **Local mirrors (FD01).** `features/suppliers/import/import.schema.ts` re-exports shared
-   types under new names. `features/inventory/fg/import/import.schema.ts` declares
-   `ImportMode` and a header array locally.
-2. **`enabled` instead of `skipToken` (FD10).** Supplier, fragrance, FG, RM, and stock query
-   factories.
-3. **Polling interval.** 700 ms (FG, RM stock, FG stock), 1000 ms (recipe), 1500 ms (issuance,
-   set in the hook), 2000 ms (supplier, fragrance, RM). Only recipe stops on 401/403/429.
-4. **No runtime parse.** Only recipe parses responses with the shared schema in the service.
-5. **Route guard.** Supplier route guards with `supplier.read`; execute needs `supplier:create`.
-6. **Components.** Every import except recipe uses a native `<input type="file">` (often
-   hidden behind a label). Recipe uses `@/components/ui/input`. Recipe also uses a native
-   `<progress>`, raw `<button>` option cards, and a `useEffect` that copies the status into
-   the step state (FT05). Supplier, FG, and stock use `@/components/ui/progress`.
-7. **Error surface.** Supplier and stock push errors to `errorAtom`; recipe shows them inline.
-
-Do not fix drift inside an unrelated task. Name it in the plan as a follow-up.
+Common drift rule: `cross-track-common.md` → Drift.

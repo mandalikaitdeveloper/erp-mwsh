@@ -191,10 +191,11 @@ own roster at its phase start (`docs/team.md` → Position boundary).
 
 ### Fast path
 
-A small, reversible change inside one module with **none** of these triggers: Prisma schema
-or migration, `@erp/shared` contract change, new endpoint, new permission key or RBAC/auth
-change, transaction or data-integrity change, new BullMQ queue, cross-module behavior,
-destructive operation, unclear business rule, or a bug with an unknown root cause.
+A small, reversible change inside one module. These triggers rule it out:
+- Prisma schema or migration; `@erp/shared` contract change; new endpoint.
+- New permission key, RBAC, auth, or other security change.
+- Transaction or data-integrity change; new BullMQ queue; cross-module behavior.
+- Destructive operation; unclear business rule; a bug with an unknown root cause.
 → Write the plan mini (`feature-plan`, 1–3 tasks), get the Plan stop, change the code, add or
 adjust its test, run `backend-verify` (or `frontend-verify` for `apps/web`). The frontend
 triggers are listed in `frontend-dev-flow`. A Fast change to production source under
@@ -249,8 +250,8 @@ archunit tests in `apps/api/src/test/arch/`. The most important:
 - Wire schemas live only in `packages/shared/src/<module>/`. The backend schema file re-exports
   them; it adds only internal schemas (job payloads, CSV sanitizers). No `z.coerce.*`: use
   `zQueryNumber`, `zQueryBool`, and `zDate` from `@erp/shared`.
-- Only the service imports `config/prisma`. Two or more writes in one function use
-  `prisma.$transaction`. A single write maps P2002/P2025 through `src/lib/prisma-errors.ts`.
+- Controllers, routes, and schemas never import `config/prisma`; services do (arch D1, rule A04).
+  Two or more writes in one function use `prisma.$transaction`. A single write maps P2002/P2025 through `src/lib/prisma-errors.ts`.
 - No N+1 (no `await` in a loop over rows), no check-then-act race: catch P2002 or use an atomic
   `update` with a `where` guard. Raw SQL uses tagged templates only, never `$queryRawUnsafe`
   with interpolation.

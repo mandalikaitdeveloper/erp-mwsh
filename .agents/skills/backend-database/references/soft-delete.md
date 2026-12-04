@@ -22,14 +22,8 @@ gone
 ```
 
 Clean trash is a user action with the module's delete permission and an activity log entry
-(`CLEAN`). The retention job (§6) is required for a NEW soft-delete table (D11, user decision
-2026-10-20).
-
-**Gap.** No existing table has a `<table>_archive` table or a retention job yet. These tables
-use `deleted_at` and are backlog: `divisions`, `users`, `finish_goods`, `suppliers`,
-`warehouses`, `outlets`, `raw_materials`, `stock_document_attachments`,
-`purchase_order_payment_term_documents`, `qc_attachments` (`apps/api/prisma/schema.prisma`).
-Do not claim that they comply. Add retention to one of them only as its own planned task.
+(`CLEAN`). The rule, the retention limits, and the list of backlog tables: D11
+(`backend-dev-flow/references/rules/data.md`). This file holds the how-to.
 
 ## 1. Schema
 
@@ -52,7 +46,7 @@ Checklist:
 - [ ] `deleted_at DateTime?`.
 - [ ] NEW table: a partial index on active rows for each list query, for example
       `@@index([updated_at], where: raw("deleted_at IS NULL"), map: "<table>_active_updated_at_idx")`.
-      The `partialIndexes` preview feature is on (`schema.prisma:4`). The `deleted_at`-leading
+      The `partialIndexes` preview feature is on (`schema.prisma` → `generator client`). The `deleted_at`-leading
       indexes above are the older shape in existing tables.
 - [ ] NEW table: a `<table>_archive` model and a retention job (§6).
 - [ ] A unique column that must be reusable after delete uses a partial unique index
@@ -74,22 +68,8 @@ Workers that must see trashed rows (the sheet sync delete branch) read without t
 
 ## 3. Soft delete and restore
 
-```ts
-export const softDelete = async (slug: string, actorEmail: string): Promise<{ deleted: boolean }> => {
-    const existing = await prisma.supplier.findUnique({ where: { slug } });
-    if (!existing) throw new NotFoundError("Supplier tidak ditemukan");
-    if (existing.deleted_at !== null) throw new BadRequestError("Supplier sudah ada di trash");
-
-    // conditional write: a parallel delete cannot run twice (D12)
-    const result = await prisma.supplier.updateMany({
-        where: { slug, deleted_at: null },
-        data: { deleted_at: new Date(), updated_by: actorEmail },
-    });
-    if (result.count === 0) throw new BadRequestError("Supplier sudah ada di trash");
-    void enqueueSupplierSheetSync({ action: "delete", supplierId: existing.id, slug });
-    return { deleted: true };
-};
-```
+Code: `softDelete` in `backend-module/templates/04-service.md` (a conditional `updateMany` on
+`deleted_at: null`, so a parallel delete cannot run twice; D12).
 
 Restore is the mirror: `where: { slug, deleted_at: { not: null } }`, `data: { deleted_at: null }`.
 Map P2002 on restore when another active row now owns a unique value.
@@ -127,13 +107,8 @@ Routes (register static paths before `/:slug`):
 
 ## 6. Retention job (NEW soft-delete tables)
 
-Required for every NEW soft-delete table (D11, user decision 2026-10-20). Existing tables are
-backlog (Lifecycle → Gap). Two limits:
-
-| Step | Rows | Action |
-|---|---|---|
-| Archive | `deleted_at` older than **90 days**, and no FK reference | Move to `<table>_archive` in one transaction |
-| Purge | `<table>_archive.archived_at` older than **365 days** | Hard delete |
+The limits and the backlog tables: `../../backend-dev-flow/references/rules/data.md` → D11.
+This section shows the code.
 
 **Archive table.** Declare it in `schema.prisma`, so `migrate dev` does not propose a drop:
 
@@ -177,7 +152,7 @@ export async function archiveTrashedSuppliers(now: Date): Promise<number> {
             RETURNING s.*
         )
         INSERT INTO suppliers_archive (id, slug, /* every column */ deleted_at, archived_at)
-        SELECT id, slug, /* every column */ deleted_at, now() FROM moved`,
+        SELECT id, slug, /* every column */ deleted_at, NOW() AT TIME ZONE 'UTC' FROM moved`,
         { maxWait: 10_000, timeout: 60_000 });
 }
 
@@ -193,7 +168,7 @@ export async function purgeSupplierArchive(now: Date): Promise<number> {
 Rules:
 - Add one `NOT EXISTS` for **every** inbound FK, including `Cascade` and `SetNull` ones. The
   inbound FKs to `suppliers` are `purchase_orders.supplier_id` and `supplier_materials.supplier_id`
-  (both `Restrict`, `schema.prisma:1112`, `:1155`).
+  (both `Restrict` in `schema.prisma`).
 - A `Restrict` FK is the backstop: a race fails the batch, the transaction rolls back, and the
   next run retries. A `Cascade` FK has no backstop, so a reference to a soft-delete table uses
   `onDelete: Restrict` (§1).

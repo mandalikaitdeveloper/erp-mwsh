@@ -48,6 +48,11 @@ describe("prCreateBase (flow §2.0.1)", () => {
         expect(prCreateBase("staging")).toBe("main");
     });
 
+    test("a back-merge from main defaults to staging (flow §2.0.1 item 3)", () => {
+        expect(prCreateBase("main")).toBe("staging");
+        expect(() => prCreateBase("main", "main")).toThrow("staging");
+    });
+
     test("keeps an explicit base for a track PR into a job branch", () => {
         expect(prCreateBase("feature/x-be", "feature/x")).toBe("feature/x");
     });
@@ -114,9 +119,9 @@ describe("issue create (BR6, BR8)", () => {
         expect(issueCreatePayload({ title: "t", body: "b", labels: [] })).toEqual({ title: "t", body: "b", labels: [] });
     });
 
-    test("the duplicate lookup is per milestone, or over all issues without one", () => {
+    test("the duplicate lookup is per milestone, or over the issues without a milestone", () => {
         expect(issueListPath("org/repo", "48")).toBe("/repos/org/repo/issues?milestone=48&state=all&per_page=100");
-        expect(issueListPath("org/repo")).toBe("/repos/org/repo/issues?state=all&per_page=100");
+        expect(issueListPath("org/repo")).toBe("/repos/org/repo/issues?milestone=none&state=all&per_page=100");
     });
 });
 

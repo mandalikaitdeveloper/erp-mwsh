@@ -69,6 +69,7 @@ Backend: authenticate → requireActive → requirePerm("module:feature:action")
 | `src/features/auth/auth.service.ts` | `authFetch` for `/api/auth/*`: `login`, `refresh`, `logout`, `me` |
 | `src/features/auth/auth.bridge.ts` | `registerAuthBridge()`: wires the store into `apiFetch` (called in `getRouter`) |
 | `src/features/auth/auth.guard.ts` | `resolveAuthToken(store)` |
+| `src/features/auth/auth.shell.ts` | `bootstrapShell`, `decideShell`, `ShellOutcome`, `isInactiveSessionError`: the shell guard bootstrap |
 | `src/features/auth/auth.refresh-lock.ts` | `dedupRefresh` |
 | `src/features/auth/auth.queries.ts` | `authQueries.me(token)` |
 | `src/features/auth/use.auth.ts` | `useAuth`, `useFormAuth` (login), `useActionAuth` (refresh, logout), `useAuthQuery` |
@@ -98,9 +99,9 @@ Backend: authenticate → requireActive → requirePerm("module:feature:action")
    these scopes). Add a scope entry with `prefixes` (or `exact`) when no existing prefix covers
    the key. Some modules have a catch-all prefix (`supplier:`, `forecast:`, `outlet:`,
    `warehouse:`, `user:`, `system:`); `master:` has none, so every new `master:<feature>:` key
-   needs its own entry. Without it the key falls to `unknown`, and
-   `src/test/rbac/permission-scopes.test.ts:58-62` ("covers the registered catalog without
-   falling back to unknown") fails in `bun run --cwd apps/web test:logic`. This file belongs
+   needs its own entry. Without it the key falls to `unknown`.
+   Then the test "covers the static registry without falling back to unknown" fails.
+   It lives in `src/test/rbac/permission-scopes.test.ts` and runs in `bun run --cwd apps/web test:logic`. `permission-scopes.ts` belongs
    to the `fe` track (`feature-plan` → Ownership).
 
 ## Checklist B — gate a screen (all three, or the feature works only for superadmin)
@@ -110,9 +111,8 @@ Backend: authenticate → requireActive → requirePerm("module:feature:action")
       Exception, authenticated-only (the frontend side of backend S01): a self-service screen
       under `(application)/me/` has only the shell guard and no `requirePermission`. It calls only
       `/api/app/me/*`, which scopes each call to the token's account.
-      Exception, global lookup read (backend S01): a select, filter, or combobox that reads a
-      global lookup list (unit, size, FG category, RM category, exchange rates) has no permission
-      gate of its own.
+      Exception: a control that reads a global lookup list has no permission gate of its own.
+      The list of lookups: `backend-dev-flow/references/rules/security.md` → S01.
       The screen's own key gates it. The management screen of that lookup keeps all three layers.
 - [ ] Write controls (create, edit, delete, row actions, bulk bar) inside
       `<Can perm={PERMISSIONS.<module>.<write>}>`. A read-only user must not see a button that

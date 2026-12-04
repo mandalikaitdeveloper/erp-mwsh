@@ -49,7 +49,7 @@ describe("renderCanonicalPrintHtml (Print Report Standard Canonical)", () => {
         expect(html).toContain("tbody tr:nth-child(even)");
     });
 
-    test("includes 3-column signature area with PPIC, Head Dept/Manager, and Direktur/COO", () => {
+    test("includes 3-column signature area with PPIC, Head Dept/Manager, and Direktur/CSCO", () => {
         const html = renderCanonicalPrintHtml({
             title: "Test Signatures",
             columns: mockColumns,
@@ -61,7 +61,7 @@ describe("renderCanonicalPrintHtml (Print Report Standard Canonical)", () => {
         expect(html).toContain("Diketahui Oleh:");
         expect(html).toContain("( Head Dept / Manager )");
         expect(html).toContain("Disetujui Oleh:");
-        expect(html).toContain("( Direktur / COO )");
+        expect(html).toContain("( Direktur / CSCO )");
         expect(html).toContain("break-inside: avoid");
     });
 
@@ -167,7 +167,7 @@ describe("renderDocumentPrintHtml (document print: metadata, items, watermark, s
 
     test("does not change the canonical list print", () => {
         const before = renderCanonicalPrintHtml({ title: "Daftar", columns: [{ key: "a", label: "A" }], rows: [{ a: 1 }] });
-        expect(before).toContain("( Direktur / COO )");
+        expect(before).toContain("( Direktur / CSCO )");
         expect(before).not.toContain('class="doc-meta"');
     });
 });

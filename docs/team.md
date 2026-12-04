@@ -159,10 +159,11 @@ Tahap <POS> selesai (hand-off SHA <sha>). Anda juga memegang <NEXT>.
 2 = Berhenti: commit, push, hand-off ke <holder lain atau sesi lain>
 ```
 
-After the contract lock, when this holder holds `BE` and `FE`, the agent asks this question:
+When `ARC` hands off both tracks to you as `BE` and `FE`, ask this question. The hand-off SHA is the
+contract SHA, or the Fork SHA when the plan has no contract tasks:
 
 ```text
-Contract lock selesai (<sha>). Anda memegang BE dan FE.
+Hand-off ARC selesai (<sha>). Anda memegang BE dan FE.
 1 = Jalankan be dan fe paralel (worker per track, worktree per track)
 2 = Lanjut be saja
 3 = Lanjut fe saja
@@ -193,7 +194,8 @@ each track (`orchestrator`, flow §6.2). The tracks start at these points:
 
 | Tier | Start point |
 |---|---|
-| Standard, Full | After the contract lock. Without the contract SHA, the agent refuses to start `fe` and names the missing SHA (flow §6.2) |
+| Standard, Full with contract tasks | After the contract lock. Without the contract SHA, the agent refuses to start `fe` and names the missing SHA (flow §6.2) |
+| Standard, Full without contract tasks | At the hand-off SHA: the approved plan commit (the Fork SHA) |
 | Fast, Bug | After the Plan stop. No contract lock exists |
 
 The cross-track `orchestrator` runs only when one holder holds every track of the job. A holder

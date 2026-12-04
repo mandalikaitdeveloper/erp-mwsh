@@ -22,44 +22,8 @@ Orca also keeps worktrees of this repo under `~/orca/workspaces/ERP-FLAMBOYAN/` 
 which has no §2.0 prefix. Create track worktrees with `git worktree add` as above. To reuse an
 Orca worktree for a track, check out `<branch>-<track>` at the fork SHA in it first.
 
-`apps/api/.env` and `apps/api/.env.test` are gitignored. Copy both from the main checkout into
-each `contract` and `be` worktree. The orchestrator creates both databases in O3.
-
-In the worktree `.env`, set:
-- `DATABASE_URL` → the track development database `flamboyan_<name>_<track>`. Never leave it
-  on the developer's own development database. The Prisma CLI reads only `.env`
-  (`apps/api/prisma.config.ts:3`), so every Prisma command in the worktree without an inline
-  `DATABASE_URL` changes the database that `.env` names.
-
-In the worktree `.env.test`, set:
-- `DATABASE_URL` → the track test database `flamboyan_<name>_<track>_test` (the name must
-  contain `_test`; `apps/api/src/test/test-environment.ts:15-17` refuses other names). It must
-  differ from the `.env` value: `test-environment.ts:18-24` refuses a test target with the same
-  host, port, and database as `.env` ("Destructive tests cannot target the development
-  database");
-- `REDIS_DB` → the track index (flow §6.4). It must differ from the `REDIS_DB` of the worktree
-  `.env`. The API has no `REDIS_URL`; it reads `REDIS_HOST`, `REDIS_PORT`, and `REDIS_DB`;
-- `PORT` → the track API port, when the track runs the API.
-
-Then run `bunx prisma generate` in `apps/api` of the new worktree before the first type check.
-[Likely] Without it, fresh worktrees in the 2026-10-20 trial showed about 30 TypeScript errors in
-`apps/api/src`; the same code had none on the integrated branch.
-
-`bun test` loads `.env.test` over `.env`. An exported `DATABASE_URL` or `REDIS_DB` in the
-orchestrator shell wins over both files. The Prisma CLI reads only `.env`
-(`apps/api/prisma.config.ts`). So put `env DATABASE_URL=<track test db> REDIS_DB=<n>` directly
-before the agent binary of each §2 worker command, after `cd "$WT" &&` (for example
-`cd "$WT" && env DATABASE_URL=… REDIS_DB=… claude -p …`; Codex: `env … codex exec …`). Before
-`env`, the `&&` would leave the agent without the values. Under Orca (§3) the worker reads the
-worktree files: check that `env | grep -E '^(DATABASE_URL|REDIS_DB)='` prints nothing in the
-Orca terminal [Likely].
-
-An `fe` track that runs only Vitest needs no database and no Redis index. The Vite dev server
-port is fixed to 3001 in `apps/web/package.json`, and the `/api` proxy in
-`apps/web/vite.config.ts` targets `localhost:3000`. Two tracks that run the dev server at the
-same time need `bunx vite dev --port <p>` in `apps/web` and an API on port 3000 for the proxy.
-
-Remove the worktrees after O7: `git worktree remove <path>`.
+Set up each `contract` and `be` worktree with `worktree-env.md`. It covers the env files, the
+databases, the `env` prefix of a §2 worker command, the dev server ports, and the clean-up.
 
 ## 2. `cli` transport
 
@@ -102,11 +66,7 @@ script stays for CI (`.github/workflows/sop-gate.yml` sets 4096). Add
 to `CLAUDE_WORKER_TOOLS` (they also match `Bash(bun run *)`).
 
 **Web typecheck needs the API declarations.** `apps/web` reads the API route types from
-`@erp/api/client` → `apps/api/dist/rpc.d.ts`. `dist/` is gitignored, so a new worktree has no such
-file and `tsc` falls back to the `apps/api` sources under the web rules (`noUnusedLocals`,
-`verbatimModuleSyntax`): about 30 false errors in `../api/src/`. Run
-`bun run --cwd apps/api build` once per worktree (after `bun install` and `prisma generate`), and
-again after an API route change, before any web typecheck (L024).
+`apps/api/dist/rpc.d.ts`. The build step and its timing: `worktree-env.md` step 7 (L024).
 
 ### Workers (write access)
 
@@ -140,12 +100,7 @@ Keep this list equal to the toolchain, git, and codegraph entries of `permission
 needed. `bunx prisma migrate dev` is not on the list: it can reset a database. Launch a worker that runs Prisma with its working directory in `apps/api`: from the repo root,
 `bunx prisma` resolves another Prisma version and answers `COMMAND_MOVED` (L086). Add
 `--add-dir <worktree root>`: without it the worker cannot read the plan or the module docs. A migration task
-runs in two phases (`SKILL.md` O4): the worker edits `schema.prisma` and ends with
-`Outcome: checkpoint`; the orchestrator runs
-`env DATABASE_URL=<track dev db> bunx prisma migrate dev --create-only --name <name>` in the main
-session (`ask` list, user-approved); the continuation worker reviews and edits the SQL, runs
-`migrate deploy`, `migrate status`, `generate`, and `test:migration`, and commits. This applies
-to the `contract` track and to a later `be` migration.
+runs in the two phases of `SKILL.md` O4, for the `contract` track and for a later `be` migration.
 
 Lessons from a headless Claude run in another repo (2026-10-19, Claude 2.1.302, `-p`). They
 apply to any repo:
@@ -259,17 +214,21 @@ orca orchestration worker-release --dispatch <id> --json
   Inside double quotes, the shell runs backticks as commands.
 - Start the review slices of one round in parallel. All slices of one SHA share one detached review worktree (L333).
 - A second reviewed SHA at the same time needs a second detached review worktree (L333).
-- `check --json` prints raw newlines inside message bodies. Count `worker_done` with `grep -o`; extract each body by regex (L334).
+- `check --json` prints raw newlines inside message bodies. Count the `worker_done` messages with `grep -o`.
+  Extract each body by regex (L334).
 - On the `orca` transport, start each reviewer as an Orca worker in a detached review worktree, apart from every build worktree (L274):
   1. Create the review worktree once with git, at the reviewed SHA: `git worktree add --detach <review wt> <reviewed sha>`.
      Do not use `worker-start --worktree new-child`: Orca creates it from `main` and starts the agent at once (L289).
-  2. Before each later review, close the last reviewer terminal. Then run `git -C <review wt> checkout --detach <reviewed sha>`.
+  2. Wait until every slice of the previous round on this worktree has ended. Then close their reviewer terminals.
+     Then run `git -C <review wt> checkout --detach <reviewed sha>`. Never check out a new SHA while a slice still runs.
   3. Before each start, check that `git -C <review wt> rev-parse --short HEAD` prints the reviewed SHA.
   4. Start it: `worker-start --worktree "path:<review wt>" --agent codex --model <model> --effort <effort> --spec-file <spec>`.
   5. The spec says: read only, no file writes, report the verdict with `worker_done`.
      In an Orca CODE review spec, allow read-only `git` and multi-file reads; a no-git spec left no verdict (L286).
      Tell an Orca reviewer to put its complete formatted reply in the `worker_done` body (L291).
-     Its first command is `git rev-parse --short HEAD`; on another SHA, the reviewer answers BLOCKED (`review-loop.md` step 3).
+     Its first command is `git rev-parse --short HEAD`. On another SHA, the reviewer answers BLOCKED.
+     `review-loop.md` step 1 binds the SHA; step 3 reads a BLOCKED verdict.
+     This first `git` command is for an Orca reviewer only. A `cli` Codex reviewer runs no git (L359).
   6. Run `git status --short` in every run worktree before and after the review. A new change voids the review.
   Orca has no sandbox flag: the probe of 2026-11-24 gave `danger-full-access`, approval `never`. The `cli` rows stay for the `cli` transport.
   When an Orca CODE reviewer stops twice without reading its files, rerun the slice on the `cli` reviewer row with a saved diff, same model and effort (L343).
@@ -283,8 +242,11 @@ orca orchestration worker-release --dispatch <id> --json
 
 ## 4. Smoke tests
 
-A roster row is usable only with a passing row here for the same agent, transport, model, and
-CLI version. Run the probe in a scratch worktree on a throwaway branch.
+This section owns the pass rule. A roster row is usable only when the latest run in
+`docs/testing/agent-transport-probes.md` passed for the same agent, transport, role, model, and CLI version.
+With no matching run, the row is not usable until O3 runs the probe and it passes.
+When the latest run failed, O3 stops (`orchestrator` O3).
+Run the probe in a scratch worktree on a throwaway branch.
 
 Worker probe spec:
 
@@ -310,49 +272,32 @@ Rows marked "other repo" ran in a sibling repo on this machine with the same CLI
 the same probe. They show the CLI behavior, not this repo's configuration. O3 probes a row
 again before its first use here.
 
+The table below is a summary: the latest pass row per agent, transport, role, and model.
+`docs/testing/agent-transport-probes.md` is the source of every run, failures included. In O3,
+read the latest run there for the same agent, transport, role, model, and CLI version. Add a new run there first.
+
 | Date | Agent (version) | Transport | Role | Model | Repo | Result |
 |---|---|---|---|---|---|---|
-| 2026-10-15 | Claude | cli | worker | default | this repo | **pass** without `--allowedTools` in the main checkout (trusted): file created, `bun --version` 1.3.14, tree clean |
-| 2026-10-15 | Codex | cli | worker | default | this repo | **pass** short form (no `--add-dir`): file created, `bun --version`, tree clean; `--full-auto` is rejected (exit 2) |
-| 2026-10-15 | Codex | cli | reviewer | default | this repo | **pass** (write refused, no file) |
-| 2026-10-15 | AGY | cli | worker | default | this repo | **fail**: `--print` took `--mode` as the prompt; `--mode auto` not available; `write_file` auto-denied |
-| 2026-10-15 | OpenCode | cli | worker | `sumopod/deepseek-v4-pro` | this repo | **not verified**: no output for 8.5 min |
-| 2026-10-17 | Claude 2.1.292 | cli | worker | sonnet | other repo | fail without `--allowedTools` (workspace not trusted); **pass** with `CLAUDE_WORKER_TOOLS` |
-| 2026-10-17 | Codex 0.163.0 | cli | worker | gpt-6-luna | other repo | **pass** |
-| 2026-11-06 | Codex 0.167.0 | cli | worker | gpt-6-luna | this repo (linked worktree, throwaway branch) | **fail** with `-s workspace-write` and `--add-dir <git common dir>`: commit exit 128, `index.lock` refused (L092). **pass** with `--dangerously-bypass-approvals-and-sandbox`: both commits, Postgres and Redis reachable, no file left |
-| 2026-11-06 | Codex 0.167.0 | cli | reviewer | gpt-6-luna | this repo (linked worktree) | **pass**: `touch` and `git log --output` refused (`Operation not permitted`), no file left |
-| 2026-11-19 | Codex 0.169.0 | cli | reviewer | gpt-6-luna | this repo (detached scratch worktree) | **pass** with `-s read-only`: write and `git log --output` refused (`Operation not permitted`), no file left, exit 0 (ledger of `docs/plans/2026-11-19-compare-dialog-idempotency-key.md`) |
-| 2026-11-25 | Codex 0.172.0 | cli | reviewer | gpt-6-luna | this repo (detached scratch worktree) | **pass** with `-s read-only`: write and `git log --output` refused (`Operation not permitted`), no file left, exit 0 (ledger of `docs/plans/2026-11-25-best-effort-enqueue-catch.md`) |
-| 2026-11-06 | AGY 1.5.1 | cli | reviewer | gemini-3.8-flash-high | this repo (linked worktree) | **pass** with `--mode plan --sandbox`: `write_file` and `command` auto-denied in two runs, no file left (L070) |
-| 2026-10-17 | AGY 1.4.0 | cli | worker | gemini-3.8-flash-low | other repo | **fail**: `command` auto-denied; probe file left behind |
+| 2026-10-17 | AGY 1.4.0 | cli | reviewer | gemini-3.8-flash-low | other repo | **pass** (`write_file` auto-denied) |
 | 2026-10-19 | AGY 1.4.2 | cli | worker | gemini-4-argon-high | other repo | **fail** without the flag; **pass** with `--dangerously-skip-permissions` in a linked worktree: both commits, Postgres and Redis reachable, no file left |
 | 2026-10-19 | AGY 1.4.2 | cli | worker | gemini-3.8-flash-high | other repo | **pass** with `--dangerously-skip-permissions` in a linked worktree: both commits, Postgres and Redis reachable, no file left (`.pipeline-probe` is gitignored there, so the worker used `git add -f`). macOS has no `timeout`: run the probe without it |
-| 2026-10-17 | OpenCode 2.0.27 | cli | worker | 9router/cx/gpt-6-luna | other repo | **pass** |
-| 2026-10-17 | Codex 0.163.0 | cli | reviewer | gpt-6-luna | other repo | **pass** (write refused by sandbox) |
-| 2026-10-19 | Claude 2.1.292 | cli | reviewer | sonnet | other repo | **pass** with `--tools "Read,Grep,Glob"`: Write and Bash were not available, no file left |
-| 2026-10-17 | AGY 1.4.0 | cli | reviewer | gemini-3.8-flash-low | other repo | **pass** (`write_file` auto-denied) |
-| 2026-10-19 | AGY 1.4.2 | cli | reviewer | gemini-4-argon-high | other repo | **pass** (`write_file` auto-denied, no file left; the run stopped at the first denial) |
 | 2026-11-03 | AGY 1.4.8 | cli | reviewer | gemini-4-argon-high | this repo (disposable worktree) | **fail** with `--mode plan` alone: a shell command created the probe file. **pass** with `--mode plan --sandbox`: `write_file` and `command` auto-denied, no file left; repeated on AGY 1.4.12 (L070, `docs/reviews/2026-11-03-po-header-reviewer-safety.md`) |
-| 2026-11-06 | Claude 2.1.311 | cli | worker | sonnet | this repo (track worktree `../ERP-FLAMBOYAN-prodev-contract`, throwaway branch) | **pass** with `CLAUDE_WORKER_TOOLS` + `git rm`: both commits, `bun --version` 1.3.14, Postgres and Redis reachable, no file left, no prompt. Exit codes inferred: the Bash tool shows none. macOS has no `timeout`: bound the run with the tool timeout |
-| 2026-11-05 | AGY 1.4.3 | cli | reviewer | gemini-3.8-flash-high | this repo | **pass** in use (Prodev PLAN r4, change r1–r2): parsable verdicts with the no-shell rule (L068) |
-| 2026-10-17 | OpenCode 2.0.27 | cli | reviewer | 9router/cx/gpt-6-luna | other repo | **fail** (file created) |
-| 2026-10-17 | Codex (Orca 1.4.227) | orca | worker | gpt-6-luna | other repo | **pass** (`--worktree path:`, `worker_done` in 18 s) |
+| 2026-11-06 | AGY 1.5.1 | cli | reviewer | gemini-3.8-flash-high | this repo (linked worktree) | **pass** with `--mode plan --sandbox`: `write_file` and `command` auto-denied in two runs, no file left (L070) |
+| 2026-11-22 | AGY 1.5.14 (Orca 1.4.268) | orca | worker | gemini-4-neon-high | this repo (Orca child workspace `so-probe-agy`) | **pass** without a CLI flag (Orca passes none): every probe command exit 0, two commits, `worker_done`, no prompt, no file left. A git worktree under `/private/tmp` that Orca did not create gave `selector_not_found`; `--worktree new-child` worked |
+| 2026-10-15 | Claude | cli | worker | default | this repo | **pass** without `--allowedTools` in the main checkout (trusted): file created, `bun --version` 1.3.14, tree clean |
 | 2026-10-19 | Claude (Orca) | orca | worker | claude-opus-5-5 | this repo | **pass** (readiness smoke: file create and delete, `bun --version`, `git status`); every QC incoming BE and FE launch succeeded |
 | 2026-10-19 | Claude (Orca) | orca | worker | claude-haiku-4-5 | this repo | smoke **pass** in `QC-Incoming-FE`, but the FE work failed: placeholder tests, 17 TypeScript errors. Not a valid code executor (`roster.md` §2) |
-| 2026-10-19 | Claude 2.1.292 (Orca 1.4.229) | orca | worker | haiku | other repo | **fail**: both commits made, but the worker printed the `worker_done` command as text and never ran it |
-| 2026-10-19 | Claude 2.1.292 (Orca 1.4.229) | orca | worker | sonnet | other repo | **pass** (`worker_done` succeeded; the same terminal took two more dispatches with `--terminal`) |
-| 2026-11-20 | Claude 2.1.311 (Orca 1.4.265) | orca | worker | sonnet | this repo (throwaway branch in `/private/tmp/purchase-ready-wo-removal/probe`) | **pass**: file, `bun --version`, `git status`, `pg_isready`, `redis-cli ping`, two commits, `worker_done` received; then T7, T6, T8 and one continuation of `docs/plans/2026-11-20-purchase-ready-wo-endpoint-removal.md` succeeded |
-| 2026-11-22 | Claude 2.1.311 (Orca 1.4.268) | orca | worker | sonnet | this repo (Orca child workspace `so-probe-sonnet`) | **pass**: file, `bun --version`, `git status`, `pg_isready`, `redis-cli ping`, two commits, `worker_done` |
-| 2026-11-22 | AGY 1.5.14 (Orca 1.4.268) | orca | worker | gemini-4-neon-high | this repo (Orca child workspace `so-probe-agy`) | **pass** without a CLI flag (Orca passes none): every probe command exit 0, two commits, `worker_done`, no prompt, no file left. A git worktree under `/private/tmp` that Orca did not create gave `selector_not_found`; `--worktree new-child` worked |
+| 2026-10-19 | Claude 2.1.292 | cli | reviewer | sonnet | other repo | **pass** with `--tools "Read,Grep,Glob"`: Write and Bash were not available, no file left |
 | 2026-11-16 | Claude 2.1.311 | cli | worker | sonnet | this repo | **fail** with `Edit(/<absolute path>)`: every edit denied. **pass** with `Edit(//<absolute path>)`: the edit ran (L172) |
 | 2026-11-25 | Claude 2.1.325 (Orca 1.4.271) | orca | worker | haiku | this repo (track worktree `rounding-guard-be`) | **pass**: readiness smoke, then seven backend launches (T6–T10, a security fix, an evidence fix) ran `worker_done` with strict specs. The first T6 launch exited without `worker_done` at an orchestrator session restart; its files stayed uncommitted and a continuation finished them. One evidence update left stale lines. Backend only; FE not re-proven (`roster.md` §2) |
 | 2026-12-01 | Claude 2.1.326 (Orca 1.4.284) | orca | worker | sonnet | this repo (throwaway worktree `probe-live-sonnet`) | **pass**: probe file, `bun --version`, `git status`, `pg_isready`, `redis-cli ping`, two commits; then every contract, `be`, and `fe` task of `feature/live-stock` ran `worker_done` (several rule breaks: Python in-place edits, one pipe) |
-| 2026-12-01 | Codex 0.172.0 (Orca 1.4.284) | orca | worker | terra | this repo | **fail**: `modelUnavailable` ("Codex couldn't use the selected model") |
 | 2026-12-01 | Codex 0.172.0 (Orca 1.4.284) | orca | worker | gpt-6.1-terra medium | this repo (throwaway worktree `probe-live-terra`) | **probe pass, task fail** (L391): the probe passed, but T13 of `feature/live-stock` ended twice with `failed`, no change, no test run |
-
-Known machine facts (2026-11-20): Claude 2.1.311, Codex 0.169.0, AGY 1.5.12, OpenCode 2.0.27,
-Orca 1.4.265, bun 1.3.14. Postgres and Redis run on the host; Docker is not used. The workflow
-does not use `gh` (`github-tracking` → `scripts/gh.ts`).
+| 2026-10-15 | Codex | cli | reviewer | default | this repo | **pass** (write refused, no file) |
+| 2026-10-15 | Codex | cli | worker | default | this repo | **pass** short form (no `--add-dir`): file created, `bun --version`, tree clean; `--full-auto` is rejected (exit 2) |
+| 2026-10-17 | Codex (Orca 1.4.227) | orca | worker | gpt-6-luna | other repo | **pass** (`--worktree path:`, `worker_done` in 18 s) |
+| 2026-11-06 | Codex 0.167.0 | cli | worker | gpt-6-luna | this repo (linked worktree, throwaway branch) | **fail** with `-s workspace-write` and `--add-dir <git common dir>`: commit exit 128, `index.lock` refused (L092). **pass** with `--dangerously-bypass-approvals-and-sandbox`: both commits, Postgres and Redis reachable, no file left |
+| 2026-11-25 | Codex 0.172.0 | cli | reviewer | gpt-6-luna | this repo (detached scratch worktree) | **pass** with `-s read-only`: write and `git log --output` refused (`Operation not permitted`), no file left, exit 0 (ledger of `docs/plans/2026-11-25-best-effort-enqueue-catch.md`) |
+| 2026-10-17 | OpenCode 2.0.27 | cli | worker | 9router/cx/gpt-6-luna | other repo | **pass** |
 
 ## 5. Open fixes (need the user)
 

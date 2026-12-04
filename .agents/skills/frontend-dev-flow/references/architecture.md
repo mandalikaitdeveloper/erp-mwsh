@@ -17,7 +17,7 @@ propose a change. Versions and config: `setup.md`.
 | 7 | **react-hook-form 7 + `@hookform/resolvers/zod` + Zod 4** for forms | Existing form primitives in `src/components/ui/form/*` (`InputForm`, `SelectForm`, ...) wrap `Controller`. `handleApiFormError` maps backend `details` to fields (FF01, FF06) | — |
 | 8 | **shadcn/ui on Radix** (per-primitive `@radix-ui/react-*` packages) + Tailwind 4 | Source in repo, tuned to `src/styles.css` tokens (FU01, FU02). No `components.json` yet; add components by copying the registry source (`frontend-ui`) | — |
 | 9 | **TanStack Table 8** in one shared `DataTable` (`src/components/ui/table/data.tsx`) | Server-driven paging and sort through the URL; column visibility, order, pinning, selection, expanded rows, CSV and print report actions (FU06) | Table 9 is adopted on purpose |
-| 10 | **List loading modes**: `paged` (default), `infinite`, `infinite-virtual`. The user picks per screen | Every ERP list screen today is `paged` (`page` / `take` offset paging with `PaginatedResponse`). Infinite options exist for pickers (`infiniteQueryOptions`) | — |
+| 10 | **List loading modes**: `paged` (default), `infinite`, `infinite-virtual`. The user picks per screen | Endpoint contract: `frontend-route/references/list-modes.md` → Endpoint contract. Which screens use which mode: `frontend-ui/references/data-table.md` → One core, three modes | — |
 | 11 | **TanStack Virtual** (`@tanstack/react-virtual`) | `DataTable` renders only the rows in its scroll viewport (`virtualize`, on by default) | — |
 | 12 | **No ESLint or Prettier** in `apps/web` | Lint-type rules run as ts-morph conventions (`scripts/check-conventions.ts`, F001–F008, FS1) and archunit tests (`src/test/arch/`) | The team adds a linter |
 | 13 | **Vitest 4 + Testing Library + jsdom**, two suites | `test:logic` (services, queries, hooks, helpers) is in the gate; `test:ui` (component tests) is a separate CI job | — |
@@ -52,17 +52,9 @@ POST create (react-hook-form → useMutation)
 
 ## Infinite list (modes 2 and 3)
 
-```
-infiniteQueryOptions({
-  queryKey: [KEY, "all", params], initialPageParam: 1,
-  queryFn: ({ pageParam }) => service.list({ ...params, page: pageParam, take: 100 }),
-  getNextPageParam: (last) => (last.page * last.take < last.total ? last.page + 1 : undefined),
-})                                   (real: features/inventory/issuance/channel/channel.queries.ts)
-component: useInfiniteQuery(...) → data.pages.flatMap((p) => p.items)
-  "Muat lagi" button → fetchNextPage(); mode 3 renders rows through DataTable virtualize
-```
-
-No ERP list screen uses mode 2 or 3 yet. `frontend-route/templates/list-route.md` shows how.
+Owners: query options in `frontend-api-client/references/client.md` → Infinite query; table side in
+`frontend-ui/references/data-table.md` → One core, three modes; route side in
+`frontend-route/references/list-modes.md`. The purchase PO lists use mode 3.
 
 ## Contract chain
 
@@ -116,17 +108,9 @@ apps/web/
 Naming: folders and files are kebab-case. Feature files use the leaf folder name only
 (`features/inventory/fg/fg.service.ts`), never the parent prefix (FA09). Plural and singular
 follow the backend (`features/suppliers/supplier.schema.ts` is a documented exception).
-Auxiliary widget files may carry their own name (`features/inventory/rm/rm-picker.queries.ts`).
+Auxiliary widget files may carry their own name (`features/prodev/option.queries.ts`).
 
 ## React and TanStack habits, mapped
 
-| Habit | Here | Note |
-|---|---|---|
-| Local Zod copy of the API shape | Import from `@erp/shared`; `.extend()` only for form fields | FT02, FD01 |
-| axios instance or `fetch` in a component | `<feature>.service.ts` → `apiFetch` | FA02 |
-| `useEffect` + `fetch` + `useState` | Query factory + loader prefetch + `useQuery` hook | FT05 |
-| `ensureQueryData` in a new loader | `context.queryClient.query({ ...opts, staleTime: "static" })` | FD05 |
-| Table state in `useState` | URL search params through `use<X>TableState` | FD04, FU06 |
-| `toast()` inside a service | `notificationAtom` / `errorAtom` in the hook or component | FD03 |
-| Hidden button as the only check | Backend `requirePerm`; `<Can>` and guards are UX | FS01 |
-| Token in `localStorage` for "survive F5" | In-memory atom + refresh cookie + `resolveAuthToken` | FS02 |
+The mapped habits are in `anti-patterns.md` (this folder), with their rule IDs. Loader prefetch: `frontend-route/SKILL.md` → Loaders and TanStack Query.
+

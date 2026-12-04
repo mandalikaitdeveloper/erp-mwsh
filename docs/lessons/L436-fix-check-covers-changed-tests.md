@@ -1,4 +1,4 @@
-# L431 — Fix check skipped the folder of a changed test
+# L436 — Fix check skipped the folder of a changed test
 
 Date: 2026-12-04 · Area: process · Source: verify · Status: active
 Keywords: test:ui, scope, folder, fix, hook, caller, my-tasks, baseline
