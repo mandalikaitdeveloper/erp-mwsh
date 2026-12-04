@@ -27,7 +27,7 @@ ERP enqueues after the commit and has no transactional outbox. Use these pattern
 |---|---|---|
 | The enqueue is the only business effect of the request | Enqueue from the service. Let an enqueue error fail the request, so the user can retry | Import execute (`enqueueSupplierImport`), forecast run |
 | Best-effort mirror of a DB change | `void enqueue…()` after the write; the enqueue function catches and logs; a recovery path exists | Sheet sync: failure table + `resync-failed` + `resync-all` |
-| A DB change whose job must never be lost, with no recovery screen | **Open decision.** Ask the user; options below | — |
+| A DB change whose job must never be lost | **Open decision.** Ask the user; options below | — |
 
 Never call `queue.add` inside a `prisma.$transaction` callback (D03).
 
@@ -43,7 +43,7 @@ return mapResponse(row);
 
 The enqueue function returns early when its kill switch is off, and catches and logs its own errors.
 
-If a database change must trigger a job that must never be lost, with no recovery screen, ask the user.
+If a database change must trigger a job that must never be lost, ask the user.
 An email that must go out is an example. Do not choose silently. The options are:
 1. **Postgres outbox table + relay.** Insert an outbox row in the same `$transaction`. A repeatable
    job reads pending rows with `FOR UPDATE SKIP LOCKED`. It enqueues each with `jobId = outbox id`.
@@ -51,8 +51,8 @@ An email that must go out is an example. Do not choose silently. The options are
 2. **Status row + sweeper.** The change sets a status (`PENDING_SYNC`) in the same transaction. A
    repeatable job sweeps rows in that status and processes them.
 
-Best effort with a recovery screen is not an option for such a job. When the user approves manual
-recovery instead of the no-loss guarantee, use it. The pattern is the sheet sync: a failure
+Best effort with a recovery screen is not an option for such a job. Get the user's approval before you use
+manual recovery instead of the no-loss guarantee. The pattern is the sheet sync: a failure
 table and a resync action.
 
 Record the choice in `docs/architecture/` and the module docs before implementation.
