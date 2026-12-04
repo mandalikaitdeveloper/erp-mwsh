@@ -135,7 +135,7 @@ describe("writers that cannot name the system Warehouse (flow.md → Affected re
     const before = await prisma.warehouse.findUniqueOrThrow({ where: { id: transit.id }, select: { opname_tolerance_pct: true } });
 
     await expect(opnamePlan.create({
-      warehouse_slug: "dalam-perjalanan", scheduled_on: serverPeriod().today, stock_period: serverPeriod().key.replace(/^(\d{4})(\d{2})$/, "$1-$2"),
+      warehouse_slug: "dalam-perjalanan", scheduled_on: serverPeriod().today,
       pj_account_id: systemActor.id, idempotency_key: key(),
     }, systemActor, all)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_OPNAME_WAREHOUSE_INVALID" });
     await expect(opnameTolerance.update("dalam-perjalanan", { opname_tolerance_pct: 3 }, "x@test.local", all))

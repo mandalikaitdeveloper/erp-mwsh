@@ -4,11 +4,13 @@ import { AppError, ConflictError, PayloadTooLargeError, ValidationError } from "
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
 import type { WarehouseScope } from "../../warehouse.shared.js";
 import {
-    ACTIVE_STATUSES, assertPj, identityKey, jakartaToday, loadDetail, loadItemIdentities, lockOpname, monthText, scopedOpnameWhere,
-    opnameNotFound, periodFits, statusConflict, summarizeItems, warehouseInvalid, type OpnameActor,
+    ACTIVE_STATUSES, assertPj, identityKey, jakartaToday, legacyLines, legacyPeriod, loadDetail, loadItemIdentities, lockOpname, monthText,
+    scopedOpnameWhere, opnameNotFound, periodFits, statusConflict, summarizeItems, warehouseInvalid, type OpnameActor,
 } from "../stock-opname.shared.js";
 import { COUNT_CSV_MAX_BYTES, buildCountTemplate, parseCountCsv, parseCountedQty } from "./count-csv.utils.js";
-import type { RequestSaveStockOpnameCountsDTO, ResponseStockOpnameCountsPreviewDTO, ResponseStockOpnameDTO } from "./count.schema.js";
+import type {
+    RequestSaveStockOpnameCountsDTO, ResponseStockOpnameCountsPreviewDTO, ResponseStockOpnameDTO, StockOpnameLegacyCountRowDTO,
+} from "./count.schema.js";
 
 export type CountTemplateFile = { csv: Buffer; filename: string };
 
@@ -29,7 +31,7 @@ export const start = async (slug: string, actor: OpnameActor, scope: WarehouseSc
             if (calendar.today < opname.scheduled_on.toISOString().slice(0, 10)) {
                 throw new ConflictError("Mulai hitung belum boleh sebelum tanggal jadwal", "STOCK_OPNAME_NOT_SCHEDULED");
             }
-            if (!periodFits(monthText(calendar.month), monthText(opname.stock_period))) {
+            if (!periodFits(monthText(calendar.month), monthText(legacyPeriod(opname.stock_period)))) {
                 throw new ConflictError("Periode stok tidak lagi sesuai bulan hitung. Ubah rencana dulu.", "STOCK_OPNAME_PERIOD_INVALID");
             }
             await tx.$queryRaw`SELECT id FROM warehouses WHERE id = ${opname.warehouse_id} FOR NO KEY UPDATE`;
@@ -86,25 +88,37 @@ export const start = async (slug: string, actor: OpnameActor, scope: WarehouseSc
     }
 };
 
+// The body is one union of a LEGACY and an ITEM branch since S7c2 (ARC decisions 3, 5). A LEGACY opname takes the LEGACY rows
+// and no `reason` or `idempotency_key`; anything else is a 422. The ITEM branch comes with its own task.
+function legacyCountRows(data: RequestSaveStockOpnameCountsDTO): StockOpnameLegacyCountRowDTO[] {
+    const rows = data.items.filter((row): row is StockOpnameLegacyCountRowDTO => "item_id" in row);
+    const extra = ("reason" in data && data.reason !== undefined) || ("idempotency_key" in data && data.idempotency_key !== undefined);
+    if (rows.length !== data.items.length || extra) {
+        throw new ValidationError("Body hitungan tidak sesuai dengan stock opname ini", [{ path: ["items"], message: "Body hitungan tidak sesuai" }]);
+    }
+    return rows;
+}
+
 // Save counted quantities (BR11, BR12). The last value of an item wins; the screen and the CSV use this one write.
 export const saveCounts = async (slug: string, data: RequestSaveStockOpnameCountsDTO, actor: OpnameActor, scope: WarehouseScope): Promise<ResponseStockOpnameDTO> => {
     const id = await prisma.$transaction(async (tx) => {
         const opname = await lockOpname(tx, slug, scope);
         assertPj(actor, opname);
         if (opname.status !== "COUNTING") throw statusConflict("Hitungan hanya dapat disimpan saat status Sedang dihitung");
+        const rows = legacyCountRows(data);
         const known = await tx.stockOpnameItem.findMany({
-            where: { stock_opname_id: opname.id, id: { in: data.items.map((row) => row.item_id) } },
+            where: { stock_opname_id: opname.id, id: { in: rows.map((row) => row.item_id) } },
             select: { id: true, entity_type: true },
         });
         const typeById = new Map(known.map((item) => [item.id, item.entity_type]));
-        const unknown = data.items.filter((row) => typeById.get(row.item_id) !== row.entity_type);
+        const unknown = rows.filter((row) => typeById.get(row.item_id) !== row.entity_type);
         if (unknown.length > 0) {
             throw new ValidationError("Ada item yang bukan bagian dari stock opname ini", unknown.map((row) => ({ path: ["items", row.item_id], message: "Item tidak dikenal" })), 422, "STOCK_OPNAME_ITEM_UNKNOWN");
         }
         await tx.$executeRaw`
             UPDATE stock_opname_items AS item
             SET counted_qty = counted.qty, counted_by_id = ${actor.id}, counted_at = NOW() AT TIME ZONE 'UTC', updated_at = NOW() AT TIME ZONE 'UTC'
-            FROM (VALUES ${Prisma.join(data.items.map((row) => Prisma.sql`(${row.item_id}::uuid, ${new Prisma.Decimal(row.counted_qty).toFixed(2)}::numeric)`))}) AS counted(id, qty)
+            FROM (VALUES ${Prisma.join(rows.map((row) => Prisma.sql`(${row.item_id}::uuid, ${new Prisma.Decimal(row.counted_qty).toFixed(2)}::numeric)`))}) AS counted(id, qty)
             WHERE item.id = counted.id AND item.stock_opname_id = ${opname.id}::uuid
         `;
         return opname.id;
@@ -117,7 +131,7 @@ export const countTemplate = async (slug: string, scope: WarehouseScope): Promis
     const opname = await prisma.stockOpname.findFirst({ where: scopedOpnameWhere(slug, scope), select: { id: true, status: true, document_number: true } });
     if (!opname) throw opnameNotFound();
     if (opname.status !== "COUNTING") throw statusConflict("Template hitungan hanya tersedia saat status Sedang dihitung");
-    const items = await prisma.stockOpnameItem.findMany({ where: { stock_opname_id: opname.id }, select: { id: true, entity_type: true, entity_id: true } });
+    const items = legacyLines(await prisma.stockOpnameItem.findMany({ where: { stock_opname_id: opname.id }, select: { id: true, entity_type: true, entity_id: true } }));
     const identities = await loadItemIdentities(prisma, items);
     const rows = items
         .map((item) => ({ sku: identities.get(identityKey(item))?.code.trim() ?? "" }))
@@ -134,7 +148,7 @@ export const previewCounts = async (slug: string, file: Buffer, actor: OpnameAct
     assertPj(actor, opname);
     if (opname.status !== "COUNTING") throw statusConflict("Unggah hitungan hanya saat status Sedang dihitung");
     const parsed = parseCountCsv(file);
-    const items = await prisma.stockOpnameItem.findMany({ where: { stock_opname_id: opname.id }, select: { id: true, entity_type: true, entity_id: true } });
+    const items = legacyLines(await prisma.stockOpnameItem.findMany({ where: { stock_opname_id: opname.id }, select: { id: true, entity_type: true, entity_id: true } }));
     const identities = await loadItemIdentities(prisma, items);
     const byId = new Map(items.map((item) => [item.id, item]));
     // Legacy codes use type plus exact value. New SKUs trim both sides and must remain unambiguous.
@@ -218,7 +232,7 @@ export const finish = async (slug: string, actor: OpnameActor, scope: WarehouseS
         const opname = await lockOpname(tx, slug, scope);
         assertPj(actor, opname);
         if (opname.status !== "COUNTING") throw statusConflict("Selesai hitung hanya saat status Sedang dihitung");
-        const items = await tx.stockOpnameItem.findMany({ where: { stock_opname_id: opname.id }, select: { entity_type: true, entity_id: true, system_qty: true, counted_qty: true } });
+        const items = legacyLines(await tx.stockOpnameItem.findMany({ where: { stock_opname_id: opname.id }, select: { entity_type: true, entity_id: true, system_qty: true, counted_qty: true } }));
         const uncounted = items.filter((item) => item.counted_qty === null);
         if (uncounted.length > 0) {
             const identities = await loadItemIdentities(tx, uncounted);

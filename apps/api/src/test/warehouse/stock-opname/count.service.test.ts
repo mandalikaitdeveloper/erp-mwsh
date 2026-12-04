@@ -64,8 +64,19 @@ async function started(extra: Partial<Parameters<typeof createPlanRow>[0]> = {})
     return row.slug;
 }
 
-const socnItems = async (slug: string) => (await planService.listItems(slug, itemQuery, all)).items.filter((item) => item.code.startsWith("SOCN-"));
+const socnItems = async (slug: string) => (await planService.listItems(slug, itemQuery, all)).items.filter((item) => (item.code ?? "").startsWith("SOCN-"));
 const itemId = async (slug: string, code: string) => (await socnItems(slug)).find((item) => item.code === code)!.id;
+
+// Since S7c2 the preview rows are a LEGACY or an ITEM branch. These tests use LEGACY opnames, so the rows are LEGACY rows.
+type Preview = Awaited<ReturnType<typeof countService.previewCounts>>;
+const legacyValid = (preview: Preview) => preview.valid.map((row) => {
+  if (!("item_id" in row)) throw new Error("expected a LEGACY preview row");
+  return row;
+});
+const legacyRejected = (preview: Preview) => preview.rejected.map((row) => {
+  if (!("code" in row)) throw new Error("expected a LEGACY rejected row");
+  return row;
+});
 
 describe("start (BR6-BR9)", () => {
   test("freezes the plan and snapshots the GOOD ledger balance of the count month (AC11)", async () => {
@@ -241,7 +252,7 @@ describe("count template (BR10, AB8)", () => {
 
       expect(lines).toContain(`"'=HYPERLINK(""x"")",`);
       expect(lines).toContain(`"A,B",`);
-      expect(preview.valid.map(({ item_id, code, counted_qty }) => [item_id, code, counted_qty])).toEqual([
+      expect(legacyValid(preview).map(({ item_id, code, counted_qty }) => [item_id, code, counted_qty])).toEqual([
         [snapshotId(ids.f2), '=HYPERLINK("x")', 4],
         [snapshotId(ids.f3), "A,B", 5],
       ]);
@@ -339,7 +350,7 @@ describe("count preview (AC15, AC16, AB8)", () => {
 
     expect(preview.valid).toEqual([{ item_id: f1, entity_type: "FG", code: "SOCN-F1", counted_qty: 12 }]);
     expect(preview.valid_count).toBe(1);
-    expect(preview.rejected.map((row) => [row.line, row.code])).toEqual([[3, "SOCN-F9"], [4, "SOCN-F2"], [6, "SOCN-F3"]]);
+    expect(legacyRejected(preview).map((row) => [row.line, row.code])).toEqual([[3, "SOCN-F9"], [4, "SOCN-F2"], [6, "SOCN-F3"]]);
     expect(await prisma.stockOpnameItem.count({ where: { stock_opname_id: (await prisma.stockOpname.findUniqueOrThrow({ where: { slug } })).id, counted_qty: { not: null } } })).toBe(0);
   });
 
@@ -404,7 +415,7 @@ describe("count preview (AC15, AC16, AB8)", () => {
 
     const preview = await countService.previewCounts(slug, csv(HEADER, "SOCN-F1,x,FG,4", "SOCN-F2,x,RM,1"), pj(), all);
 
-    expect(preview.valid.map((row) => row.code)).toEqual(["SOCN-F1"]);
+    expect(legacyValid(preview).map((row) => row.code)).toEqual(["SOCN-F1"]);
     expect(preview.rejected).toMatchObject([{ line: 3, code: "SOCN-F2" }]);
   });
 
@@ -417,7 +428,7 @@ describe("count preview (AC15, AC16, AB8)", () => {
 
       const preview = await countService.previewCounts(slug, csv(HEADER, "'=SOCN-F1,x,FG,4"), pj(), all);
 
-      expect(preview.valid.map((row) => [row.code, row.counted_qty])).toEqual([["=SOCN-F1", 4]]);
+      expect(legacyValid(preview).map((row) => [row.code, row.counted_qty])).toEqual([["=SOCN-F1", 4]]);
     } finally {
       await prisma.finishGood.update({ where: { id: ids.f1 }, data: { code: "SOCN-F1" } });
     }
@@ -456,7 +467,7 @@ describe("count preview (AC15, AC16, AB8)", () => {
 
       expect(template).not.toContain("SOCN Tanpa Barcode A");
       expect(template).not.toContain("SOCN Tanpa Barcode B");
-      expect(preview.valid.map((valid) => [valid.item_id, valid.counted_qty])).toEqual([[idOf(first.id), 3], [idOf(second.id), 4]]);
+      expect(legacyValid(preview).map((valid) => [valid.item_id, valid.counted_qty])).toEqual([[idOf(first.id), 3], [idOf(second.id), 4]]);
       expect(preview.rejected).toMatchObject([{ line: 4, code: "" }]);
     } finally {
       await clean();
@@ -479,7 +490,7 @@ describe("count preview (AC15, AC16, AB8)", () => {
 
     const preview = await countService.previewCounts(slug, csv(HEADER, "SOCN-F2,x,FG,8"), pj(), all);
 
-    expect(preview.valid.map((row) => [row.code, row.counted_qty])).toEqual([["SOCN-F2", 8]]);
+    expect(legacyValid(preview).map((row) => [row.code, row.counted_qty])).toEqual([["SOCN-F2", 8]]);
   });
 
   test("refuses a wrong header, an empty file, and more than 2,000 lines with 422", async () => {

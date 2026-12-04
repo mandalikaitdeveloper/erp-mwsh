@@ -6,7 +6,8 @@ import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
 import { lockStockWarehouse, openStockPeriods, postStockEntries, stockRequestHash, type StockPostingEntry } from "../../../../../lib/stock-ledger.js";
 import type { WarehouseScope } from "../../warehouse.shared.js";
 import {
-    OPNAME_APPROVE_KEY, OPNAME_WRITE_KEY, assertPj, hasKey, idempotencyConflict, isActiveStatus, loadDetail, lockOpname, statusConflict,
+    OPNAME_APPROVE_KEY, OPNAME_WRITE_KEY, assertPj, hasKey, idempotencyConflict, isActiveStatus, legacyLines, legacyPeriod, loadDetail, lockOpname,
+    statusConflict,
     type OpnameActor, type OpnameClient,
 } from "../stock-opname.shared.js";
 import type {
@@ -42,10 +43,10 @@ async function postDifferences(tx: OpnameClient, opname: LockedOpname, actor: Op
     if (!opname.count_month) throw statusConflict("Stock opname belum dimulai");
     // Lock order level 2: the Warehouse share lock, like every other stock writer.
     await lockStockWarehouse(tx, opname.warehouse_id);
-    const items = await tx.stockOpnameItem.findMany({
+    const items = legacyLines(await tx.stockOpnameItem.findMany({
         where: { stock_opname_id: opname.id },
         select: { entity_type: true, entity_id: true, system_qty: true, counted_qty: true },
-    });
+    }));
     const entries: StockPostingEntry[] = [];
     for (const item of items) {
         if (item.counted_qty === null) throw statusConflict("Ada item yang belum dihitung");
@@ -64,7 +65,7 @@ async function postDifferences(tx: OpnameClient, opname: LockedOpname, actor: Op
     }
     // BR21: the count month and the period month of every item get a row at the ledger balance.
     if (items.length > 0) {
-        const months = [...new Map([opname.count_month, opname.stock_period].map((month) => [month.getTime(), month])).values()];
+        const months = [...new Map([opname.count_month, legacyPeriod(opname.stock_period)].map((month) => [month.getTime(), month])).values()];
         const locations = items.map((item): { entity_type: MovementEntityType; entity_id: string; location_id: string } =>
             ({ entity_type: item.entity_type, entity_id: item.entity_id, location_id: opname.warehouse_id }));
         await openStockPeriods(tx, locations, months, actor.email);

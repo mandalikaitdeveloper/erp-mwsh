@@ -44,6 +44,29 @@ export function jakartaToday(now: Date = new Date()): { today: string; month: Da
     return { today, month: toMonth(today.slice(0, 7)) };
 }
 
+// ─── LEGACY rows ────────────────────────────────────────────────────────
+// Since S7c2 a header may have no stock_period and a line may have no entity identity (an ITEM opname). The CHECKs
+// stock_opnames_period_domain_check and stock_opname_items_identity_check guarantee them for a LEGACY row, so a missing value
+// here is a programming error (a 500), never a client error. The ITEM branches come with their own tasks.
+const legacyFieldMissing = (field: string) => new Error(`A LEGACY stock opname row has no ${field}`);
+
+/** The stock period of a LEGACY header. */
+export function legacyPeriod(period: Date | null): Date {
+    if (period === null) throw legacyFieldMissing("stock_period");
+    return period;
+}
+
+export type LegacyLine<T> = T & { entity_type: MovementEntityType; entity_id: string };
+
+/** A LEGACY line with its entity identity. */
+export function legacyLine<T extends { entity_type: MovementEntityType | null; entity_id: string | null }>(row: T): LegacyLine<T> {
+    if (row.entity_type === null || row.entity_id === null) throw legacyFieldMissing("entity identity");
+    return { ...row, entity_type: row.entity_type, entity_id: row.entity_id };
+}
+
+export const legacyLines = <T extends { entity_type: MovementEntityType | null; entity_id: string | null }>(rows: T[]): Array<LegacyLine<T>> =>
+    rows.map(legacyLine);
+
 const monthIndex = (yearMonth: string): number => {
     const [year, month] = yearMonth.split("-").map(Number);
     return (year ?? 0) * 12 + (month ?? 0);
@@ -166,7 +189,7 @@ const toHeader = (row: OpnameRow): OpnameHeader => ({
     status: row.status,
     warehouse: { slug: row.warehouse.slug, name: row.warehouse.name, type: row.warehouse.type },
     scheduled_on: dayText(row.scheduled_on),
-    stock_period: monthText(row.stock_period),
+    stock_period: row.stock_period ? monthText(row.stock_period) : null,
     count_month: row.count_month ? monthText(row.count_month) : null,
     count_round: row.count_round,
     tolerance_pct: Number(row.tolerance_pct),
@@ -254,7 +277,10 @@ export type ItemRow = {
     system_qty: Prisma.Decimal; counted_qty: Prisma.Decimal | null; counted_at: Date | null;
 };
 
-export function toItemResponse(row: ItemRow, identity: ItemIdentity | undefined, tolerancePct: Prisma.Decimal.Value, hidden: boolean): ResponseStockOpnameItemDTO {
+/** A LEGACY line response: the identity fields are always set. */
+export type LegacyItemResponse = ResponseStockOpnameItemDTO & { entity_type: MovementEntityType; code: string };
+
+export function toItemResponse(row: ItemRow, identity: ItemIdentity | undefined, tolerancePct: Prisma.Decimal.Value, hidden: boolean): LegacyItemResponse {
     const result = !hidden && row.counted_qty !== null ? itemResult(row.system_qty, row.counted_qty, tolerancePct) : null;
     return {
         id: row.id,

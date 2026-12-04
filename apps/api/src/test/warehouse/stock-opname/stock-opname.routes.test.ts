@@ -69,7 +69,7 @@ afterAll(async () => {
 });
 
 const createBody = (extra: Record<string, unknown> = {}) => ({
-    warehouse_slug: `${WH}a`, scheduled_on: today, stock_period: period, pj_account_id: people.pj.id, idempotency_key: key(), ...extra,
+    warehouse_slug: `${WH}a`, scheduled_on: today, pj_account_id: people.pj.id, idempotency_key: key(), ...extra,
 });
 const createPlan = async (token = tokens.planner, extra: Record<string, unknown> = {}) => {
     const res = await call("POST", base, token, createBody(extra));
@@ -81,7 +81,7 @@ describe("401 and 403 per route (T02)", () => {
     const routes: Array<[string, string, unknown, keyof typeof people]> = [
         ["GET", base, undefined, "reader"],
         ["GET", `${base}/pj-options?warehouse=${WH}a`, undefined, "planner"],
-        ["POST", base, { warehouse_slug: `${WH}a`, scheduled_on: today, stock_period: period, pj_account_id: crypto.randomUUID(), idempotency_key: key() }, "planner"],
+        ["POST", base, { warehouse_slug: `${WH}a`, scheduled_on: today, pj_account_id: crypto.randomUUID(), idempotency_key: key() }, "planner"],
         ["PUT", `${base}/${slug}`, { scheduled_on: today }, "planner"],
         ["GET", `${base}/${slug}`, undefined, "reader"],
         ["GET", `${base}/${slug}/items`, undefined, "reader"],

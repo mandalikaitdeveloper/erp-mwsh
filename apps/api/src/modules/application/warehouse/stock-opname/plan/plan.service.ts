@@ -8,8 +8,8 @@ import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../../types/index.js";
 import { warehouseScopeWhere, type WarehouseScope } from "../../warehouse.shared.js";
 import {
-    ACTIVE_STATUSES, accountName, identityKey, idempotencyConflict, isResultHidden, itemResult, jakartaToday, loadDetail, loadItemIdentities,
-    loadListAccuracies, lockOpname, monthText, opnameInclude, opnameListNextSteps, opnameMyTasksWhere, opnameNextStepSnapshot, opnameNextSteps, opnameNotFound,
+    ACTIVE_STATUSES, accountName, identityKey, idempotencyConflict, isResultHidden, itemResult, jakartaToday, legacyLines, legacyPeriod, loadDetail,
+    loadItemIdentities, loadListAccuracies, lockOpname, monthText, opnameInclude, opnameListNextSteps, opnameMyTasksWhere, opnameNextStepSnapshot, opnameNextSteps, opnameNotFound,
     periodFits, pjEligibleWhere, pjInvalid, scopedOpnameWhere, statusConflict, toDay, toItemResponse, toListItem, toMonth, warehouseInvalid,
     warehouseNotFound, type OpnameActor, type OpnameClient,
 } from "../stock-opname.shared.js";
@@ -45,8 +45,7 @@ async function findReplay(client: OpnameClient, key: string, requestHash: string
 export const create = async (data: RequestCreateStockOpnameDTO, actor: OpnameActor, scope: WarehouseScope): Promise<CreateStockOpnameResult> => {
     // The hash covers the actor: the same key from another actor is another request.
     const requestHash = stockRequestHash({
-        actor_id: actor.id, warehouse_slug: data.warehouse_slug, scheduled_on: data.scheduled_on,
-        stock_period: data.stock_period, pj_account_id: data.pj_account_id,
+        actor_id: actor.id, warehouse_slug: data.warehouse_slug, scheduled_on: data.scheduled_on, pj_account_id: data.pj_account_id,
     });
     const replay = await findReplay(prisma, data.idempotency_key, requestHash, scope);
     if (replay) return { opname: replay, replayed: true };
@@ -59,7 +58,6 @@ export const create = async (data: RequestCreateStockOpnameDTO, actor: OpnameAct
             });
             if (!warehouse) throw warehouseNotFound();
             if (warehouse.deleted_at || warehouse.stock_role !== "STANDARD") throw warehouseInvalid();
-            if (!periodFits(data.scheduled_on.slice(0, 7), data.stock_period)) throw periodInvalid();
             await assertPjEligible(tx, data.pj_account_id, warehouse.slug);
             // Inside the transaction: a refused or replayed create gives its number back (no gap).
             const documentNumber = await nextStockDocumentNumber("SO", tx);
@@ -69,7 +67,9 @@ export const create = async (data: RequestCreateStockOpnameDTO, actor: OpnameAct
                     document_number: documentNumber,
                     warehouse_id: warehouse.id,
                     scheduled_on: toDay(data.scheduled_on),
-                    stock_period: toMonth(data.stock_period),
+                    // The request has no stock_period since S7c2. T7 keeps creating a LEGACY plan, whose period is the month of the
+                    // schedule (it fits BR3 by itself); T8 makes the create an ITEM plan.
+                    stock_period: toMonth(data.scheduled_on.slice(0, 7)),
                     // BR4: the plan keeps the tolerance of this moment.
                     tolerance_pct: warehouse.opname_tolerance_pct,
                     pj_account_id: data.pj_account_id,
@@ -97,15 +97,13 @@ export const update = async (slug: string, data: RequestUpdateStockOpnameDTO, _a
         const opname = await lockOpname(tx, slug, scope);
         if (opname.status !== "PLANNED") throw statusConflict("Rencana hanya dapat diubah sebelum Mulai hitung");
         const scheduledOn = data.scheduled_on ?? opname.scheduled_on.toISOString().slice(0, 10);
-        const stockPeriod = data.stock_period ?? monthText(opname.stock_period);
-        // The checks of create run against the merged values: a change of one field must still fit the other (BR3).
-        if (!periodFits(scheduledOn.slice(0, 7), stockPeriod)) throw periodInvalid();
+        // The new date must still fit the stored period (BR3).
+        if (!periodFits(scheduledOn.slice(0, 7), monthText(legacyPeriod(opname.stock_period)))) throw periodInvalid();
         if (data.pj_account_id !== undefined) await assertPjEligible(tx, data.pj_account_id, opname.warehouse.slug);
         await tx.stockOpname.update({
             where: { id: opname.id },
             data: {
                 ...(data.scheduled_on !== undefined && { scheduled_on: toDay(data.scheduled_on) }),
-                ...(data.stock_period !== undefined && { stock_period: toMonth(data.stock_period) }),
                 ...(data.pj_account_id !== undefined && { pj_account_id: data.pj_account_id }),
             },
         });
@@ -214,10 +212,10 @@ async function listItemsPage(opnameId: string, query: QueryStockOpnameItemDTO, t
 // difference_pct and outside_only need the computed result, which SQL does not hold. They read the items of one
 // opname (one Warehouse, a few hundred rows) and the names once per type, then filter, sort, and page in memory.
 async function listItemsInMemory(opnameId: string, query: QueryStockOpnameItemDTO, tolerancePct: Prisma.Decimal) {
-    const rows = await prisma.stockOpnameItem.findMany({
+    const rows = legacyLines(await prisma.stockOpnameItem.findMany({
         where: { stock_opname_id: opnameId },
         select: { id: true, entity_type: true, entity_id: true, system_qty: true, counted_qty: true, counted_at: true },
-    });
+    }));
     const identities = await loadItemIdentities(prisma, rows);
     const needle = query.search?.toLowerCase();
     const selected = rows

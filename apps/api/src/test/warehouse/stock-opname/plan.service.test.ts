@@ -53,7 +53,7 @@ afterAll(async () => {
 });
 
 const input = (extra: Partial<RequestCreateStockOpnameDTO> = {}): RequestCreateStockOpnameDTO => ({
-    warehouse_slug: `${WH}gfg`, scheduled_on: "2026-11-28", stock_period: "2026-11", pj_account_id: people.pj.id,
+    warehouse_slug: `${WH}gfg`, scheduled_on: "2026-11-28", pj_account_id: people.pj.id,
     idempotency_key: crypto.randomUUID(), ...extra,
 });
 const planner = () => actorOf(people.planner);
@@ -113,10 +113,11 @@ describe("plan create", () => {
         await expect(create(input({ pj_account_id: systemActor.id }))).resolves.toBeDefined();
     });
 
-    test("refuses a period that is not the month of the schedule or the next one with 422 (AC4)", async () => {
-        await expect(create(input({ stock_period: "2027-01" }))).rejects.toMatchObject({ statusCode: 422, code: "VALIDATION_ERROR" });
-        await expect(create(input({ stock_period: "2026-10" }))).rejects.toMatchObject({ statusCode: 422 });
-        await expect(create(input({ stock_period: "2026-12" }))).resolves.toBeDefined();
+    // The create request has no stock_period since S7c2 (T7 caller fix): the period of a new plan is the month of its schedule.
+    test("sets the stock period of the plan to the month of the schedule", async () => {
+        const { opname } = await create(input({ scheduled_on: "2026-12-02" }));
+
+        expect(opname).toMatchObject({ scheduled_on: "2026-12-02", stock_period: "2026-12" });
     });
 
     test("keeps the tolerance of the plan when the Warehouse setting changes (AC5)", async () => {
@@ -182,19 +183,18 @@ describe("plan create idempotency (S11)", () => {
 });
 
 describe("plan update", () => {
-    test("edits date, period, and PJ of a planned plan", async () => {
+    test("edits date and PJ of a planned plan and keeps its period", async () => {
         const { opname } = await create();
 
-        const updated = await planService.update(opname.slug, { scheduled_on: "2026-12-02", stock_period: "2026-12", pj_account_id: people.otherPj.id }, planner(), all);
+        const updated = await planService.update(opname.slug, { scheduled_on: "2026-11-30", pj_account_id: people.otherPj.id }, planner(), all);
 
-        expect(updated).toMatchObject({ scheduled_on: "2026-12-02", stock_period: "2026-12", pj: { id: people.otherPj.id }, status: "PLANNED", tolerance_pct: 0 });
+        expect(updated).toMatchObject({ scheduled_on: "2026-11-30", stock_period: "2026-11", pj: { id: people.otherPj.id }, status: "PLANNED", tolerance_pct: 0 });
     });
 
-    test("checks a changed period against the stored date with 422 (AC4)", async () => {
+    test("checks a changed date against the stored period with 422 (AC4)", async () => {
         const { opname } = await create();
 
-        await expect(planService.update(opname.slug, { stock_period: "2027-01" }, planner(), all)).rejects.toMatchObject({ statusCode: 422, code: "VALIDATION_ERROR" });
-        await expect(planService.update(opname.slug, { scheduled_on: "2027-03-01" }, planner(), all)).rejects.toMatchObject({ statusCode: 422 });
+        await expect(planService.update(opname.slug, { scheduled_on: "2027-03-01" }, planner(), all)).rejects.toMatchObject({ statusCode: 422, code: "VALIDATION_ERROR" });
     });
 
     test("refuses an invalid PJ with 422", async () => {
@@ -220,7 +220,7 @@ describe("plan update", () => {
 describe("plan list and detail", () => {
     test("lists only the opnames in the scope, filters, and pages", async () => {
         const a = await create();
-        await create(input({ warehouse_slug: `${WH}gfg2`, stock_period: "2026-12" }));
+        await create(input({ warehouse_slug: `${WH}gfg2`, scheduled_on: "2026-12-02" }));
         await prisma.stockOpname.update({ where: { slug: a.opname.slug }, data: { status: "POSTED" } });
         const base = { page: 1, take: 25, sortBy: "updated_at", sortOrder: "desc" } as const;
 
