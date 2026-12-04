@@ -36,9 +36,18 @@ describe("QueryItemStockTabSchema (Detail Gudang tab, BR20)", () => {
   });
 
   test("refuses a bad item type, take, and a window above 10,000 rows", () => {
-    for (const bad of [{ item_type: "fg" }, { item_type: "XX" }, { take: "101" }, { page: "0" }, { page: "101", take: "100" }, { search: "x".repeat(101) }]) {
+    for (const bad of [{ item_type: "fg" }, { item_type: "XX" }, { take: "501" }, { take: "0" }, { page: "0" }, { page: "101", take: "100" }, { search: "x".repeat(101) }]) {
       expect(QueryItemStockTabSchema.safeParse(bad).success).toBe(false);
     }
+  });
+
+  test("ADR 0026: take 1 to 500 is accepted, 501 is refused, and the default is 25", () => {
+    expect(QueryItemStockTabSchema.parse({ take: "500" }).take).toBe(500);
+    expect(QueryItemStockTabSchema.parse({ take: 250 }).take).toBe(250);
+    expect(QueryItemStockTabSchema.parse({}).take).toBe(25);
+    expect(QueryItemStockTabSchema.safeParse({ take: "501" }).success).toBe(false);
+    expect(QueryItemStockTabSchema.safeParse({ page: "20", take: "500" }).success).toBe(true);
+    expect(QueryItemStockTabSchema.safeParse({ page: "21", take: "500" }).success).toBe(false);
   });
 });
 
@@ -87,9 +96,11 @@ describe("ResponseItemStockTabSchema", () => {
     expect(ResponseItemStockTabSchema.safeParse(page([withoutId])).success).toBe(false);
   });
 
-  test("an empty page is valid and the take stays within 1 to 100", () => {
+  test("an empty page is valid and the take stays within 1 to 500 (ADR 0026)", () => {
     expect(ResponseItemStockTabSchema.safeParse(page([])).success).toBe(true);
-    expect(ResponseItemStockTabSchema.safeParse({ ...page([]), take: 101 }).success).toBe(false);
+    expect(ResponseItemStockTabSchema.safeParse({ ...page([]), take: 500 }).success).toBe(true);
+    expect(ResponseItemStockTabSchema.safeParse({ ...page([]), take: 501 }).success).toBe(false);
+    expect(ResponseItemStockTabSchema.safeParse({ ...page([]), take: 0 }).success).toBe(false);
   });
 
   test("a row never carries an old stock field (BR21)", () => {

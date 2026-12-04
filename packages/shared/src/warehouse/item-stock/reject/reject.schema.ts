@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ConditionDocumentOperationEnumSchema, ConditionDocumentStatusEnumSchema } from "../../../enums.js";
-import { zDate, zQueryNumber, withListWindow } from "../../../lib/boundary.js";
+import { zDate, zListTake, zQueryNumber, withListWindow } from "../../../lib/boundary.js";
 import { zPaginated } from "../../../lib/paginated.js";
 import {
   FGStockBalanceQuantitySchema,
@@ -50,7 +50,7 @@ export type ParamItemStockRejectDTO = z.infer<typeof ParamItemStockRejectSchema>
 export const QueryItemStockRejectSchema = withListWindow(z.object({
   search: z.string().trim().max(100, "Pencarian maksimal 100 karakter").transform((value) => value || undefined).optional(),
   page: zQueryNumber.pipe(z.number().int("Halaman harus bilangan bulat").min(1, "Halaman minimal 1")).default(1),
-  take: zQueryNumber.pipe(z.number().int("Jumlah per halaman harus bilangan bulat").min(1, "Jumlah per halaman minimal 1").max(100, "Jumlah per halaman maksimal 100")).default(25),
+  take: zListTake,
   sortBy: z.enum(ITEM_STOCK_REJECT_SORT_KEYS).default("created_at"),
   sortOrder: z.enum(["asc", "desc"]).default("desc"),
 }));
