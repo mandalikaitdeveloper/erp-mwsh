@@ -6,7 +6,7 @@ import { notificationAtom } from "@/shared/store";
 import { describe, expect, it, vi } from "vitest";
 import { TransferReduceDialog } from "@/features/warehouse/transfer/components/transfer-reduce-dialog";
 
-const query = vi.hoisted(() => ({ invalidate: vi.fn(async () => undefined), fetch: vi.fn(async () => ({ version: 2 })) }));
+const query = vi.hoisted(() => ({ invalidate: vi.fn(async () => undefined), fetch: vi.fn(async () => ({ version: 2, status: "DRAFT", items: [{ id: "00000000-0000-4000-8000-000000000001", item: { name: "Barang" }, reserved_qty: 8, prepared_qty: 5 }] })) }));
 vi.mock("@tanstack/react-query", async (original) => ({ ...await original<typeof import("@tanstack/react-query")>(), useQueryClient: () => ({ invalidateQueries: query.invalidate, fetchQuery: query.fetch }) }));
 const mutate = vi.hoisted(() => vi.fn(async (_body: { lines: { line_id: string; reserved_qty: number }[]; reason: string; expected_version: number }) => ({ sent: true })));
 const outcome = vi.hoisted(() => ({ status: "idle", isSaving: false, canResend: false, resend: vi.fn(), checkData: vi.fn(), firstSendFailure: null, postReplayRejection: null, acknowledge: vi.fn() }));
@@ -37,6 +37,18 @@ describe("TransferReduceDialog", () => {
     expect(screen.queryByText("internal secret")).toBeNull();
   });
 
+  it("closes and reports the server message when the fresh transfer cannot be reduced", async () => {
+    mutate.mockRejectedValueOnce(new ApiClientError(409, "Transfer sudah dikirim", { code: "STOCK_TRANSFER_STATE_INVALID" }));
+    query.fetch.mockResolvedValueOnce({ version: 2, status: "IN_TRANSIT", items: [] });
+    const close = vi.fn(); const store = createStore();
+    render(<Provider store={store}><TransferReduceDialog open slug="transfer" version={1} documentNumber="TRF-1" items={[{ id: "00000000-0000-4000-8000-000000000001", item: { name: "Barang" }, reserved_qty: 8, prepared_qty: 5 }]} onOpenChange={close} /></Provider>);
+    fireEvent.change(screen.getByLabelText("Dipesan baru Barang"), { target: { value: "6" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Alasan*" }), { target: { value: "Perubahan" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+    expect(store.get(notificationAtom).message).toBe("Transfer sudah dikirim");
+  });
+
   it("reloads the version after a stale reduction", async () => {
     mutate.mockClear(); query.invalidate.mockClear();
     mutate.mockRejectedValueOnce(new ApiClientError(409, "Versi lama", { code: "STALE_VERSION" })).mockResolvedValueOnce({ sent: true });
@@ -46,6 +58,8 @@ describe("TransferReduceDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
     await screen.findByText("Versi lama");
     await waitFor(() => expect(query.invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ["warehouse.transfer", "detail", "transfer"] })));
+    await waitFor(() => expect(screen.getByLabelText("Dipesan baru Barang")).toHaveProperty("value", "8"));
+    fireEvent.change(screen.getByLabelText("Dipesan baru Barang"), { target: { value: "6" } });
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
     await waitFor(() => expect(mutate).toHaveBeenCalledTimes(2));
     expect(mutate.mock.calls[1]?.[0]).toMatchObject({ expected_version: 2 });
