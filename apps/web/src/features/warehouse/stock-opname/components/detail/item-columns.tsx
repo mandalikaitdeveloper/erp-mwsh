@@ -8,7 +8,7 @@ import type {
     ResponseStockOpnameItemDTO,
 } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 
-export type CountDraftMap = Record<string, { raw: string; entity_type: "FG" | "RM"; itemLine?: boolean }>;
+export type CountDraftMap = Record<string, { raw: string; entity_type: "FG" | "RM"; itemLine?: boolean; previouslyCounted?: boolean }>;
 
 export interface StockOpnameCountContextValue {
     canEditCount: boolean;

@@ -165,7 +165,7 @@ export function TransferDetail({ slug }: TransferDetailProps) {
       navigationLabel="Bagian Transfer Stok"
       backLink={<Link to="/warehouse/transfer"><ObjectPageBackLink>Kembali ke Daftar Transfer</ObjectPageBackLink></Link>}
       title={transfer.document_number}
-      statuses={<span className="inline-flex items-center gap-2"><StatusPill className={transferStatusClasses[transfer.status]}>{transferStatusLabels[transfer.status]}</StatusPill>{transfer.stock_domain === "LEGACY" && <StatusPill className="border-border bg-muted text-muted-foreground">Stok lama</StatusPill>}</span>}
+      statuses={<span className="inline-flex items-center gap-2"><StatusPill className={transferStatusClasses[transfer.status]}>{transferStatusLabels[transfer.status]}</StatusPill>{transfer.stock_domain === "LEGACY" && <StatusPill className="border-border bg-muted text-muted-foreground">Stok lama</StatusPill>}{transfer.held && <StatusPill className="border-warning/30 bg-warning/10 text-warning">Ditahan</StatusPill>}</span>}
       subtitle={`${transfer.source_warehouse.name} → ${transfer.destination_warehouse.name} · ${transferEntityLabels[transfer.entity_type]}`}
       note={<dl className="mt-2 hidden grid-cols-2 gap-x-6 gap-y-2 md:grid">
         {keyFacts}

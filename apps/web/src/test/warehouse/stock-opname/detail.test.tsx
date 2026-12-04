@@ -103,7 +103,7 @@ const hookMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/features/warehouse/stock-opname/use.stock-opname", () => ({
-    useStockOpnameCorrections: () => ({ data: { total: hookMocks.correctionsTotal } }),
+    useStockOpnameCorrections: () => ({ data: { total: hookMocks.correctionsTotal, items: [] } }),
     useStockOpname: () => ({
         opname: hookMocks.opname,
         opnames: undefined,
@@ -286,6 +286,13 @@ afterEach(() => {
 });
 
 describe("StockOpnameDetail", () => {
+    it("shows correction history before decision history", () => {
+        hookMocks.correctionsTotal = 1;
+        hookMocks.opname = { ...BASE_OPNAME, stock_domain: "ITEM", status: "COUNTED", finished_at: new Date(), summary: { item_count: 1, counted_count: 1, outside_count: 0, accuracy_pct: 100 } };
+        renderDetail("acc-pj");
+        expect(screen.getByText("Riwayat koreksi").compareDocumentPosition(screen.getByText(/Riwayat keputusan/)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
     it("renders item opname details and actions for the PJ approver", () => {
         perms.held.add("warehouse:opname:approve");
         hookMocks.correctionsTotal = 1;
@@ -297,7 +304,7 @@ describe("StockOpnameDetail", () => {
         expect(screen.getByRole("button", { name: "Approve" })).toBeDefined();
         expect(screen.queryByRole("button", { name: "Kembalikan" })).toBeNull();
         expect(screen.getByRole("button", { name: "Koreksi hitungan" })).toBeDefined();
-        expect(screen.getByRole("columnheader", { name: "SKU" })).toBeDefined();
+        expect(screen.getAllByRole("columnheader", { name: "SKU" })[0]).toBeDefined();
         expect(screen.getByText("SKU-001")).toBeDefined();
         expect(screen.queryByRole("columnheader", { name: "Tipe" })).toBeNull();
         expect(screen.getByRole("columnheader", { name: "Hitungan awal" })).toBeDefined();
@@ -346,6 +353,15 @@ describe("StockOpnameDetail", () => {
         renderDetail("acc-pj");
         fireEvent.click(screen.getByRole("button", { name: "Approve" }));
         expect(screen.getByText("Selisih 1 item masuk ke stok GOOD sekarang. 1 item di luar toleransi.")).toBeDefined();
+    });
+
+    it("does not require a correction reason for a previously uncounted row in a returned round", () => {
+        hookMocks.opname = { ...BASE_OPNAME, stock_domain: "ITEM", count_round: 2 };
+        hookMocks.items = [{ ...BLIND_ITEM, entity_type: undefined, code: undefined, sku: "FG-001", item_type: "FG", counted_qty: null }];
+        renderDetail("acc-pj");
+        fireEvent.change(screen.getByLabelText("Hitungan FG-001"), { target: { value: "5" } });
+        expect(screen.queryByLabelText(/Alasan koreksi/)).toBeNull();
+        expect(screen.getByRole("button", { name: /Simpan hitungan/ })).toBeDefined();
     });
 
     it("hides system_qty, difference, accuracy, and tolerance filter in round 1 blind count (BR10)", () => {

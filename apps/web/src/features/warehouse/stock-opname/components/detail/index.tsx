@@ -88,6 +88,7 @@ export function StockOpnameDetail({ slug }: Props) {
     });
     const unsavedCount = Object.keys(drafts).length;
     const hasUnsaved = unsavedCount > 0;
+    const requiresCountReason = Object.values(drafts).some((draft) => draft.previouslyCounted);
     const blocker = useBlocker({
         shouldBlockFn: () => true,
         enableBeforeUnload: hasUnsaved,
@@ -124,7 +125,7 @@ export function StockOpnameDetail({ slug }: Props) {
                 delete next[row.id];
                 return next;
             }
-            return { ...prev, [row.id]: { raw, entity_type: row.entity_type ?? row.item_type ?? "RM", itemLine: !row.entity_type } };
+            return { ...prev, [row.id]: { raw, entity_type: row.entity_type ?? row.item_type ?? "RM", itemLine: !row.entity_type, previouslyCounted: row.counted_qty !== null } };
         });
     }, [drafts]);
     const handleSaveCounts = useCallback(async () => {
@@ -136,7 +137,7 @@ export function StockOpnameDetail({ slug }: Props) {
         }
         try {
             const body = validRows.every((row) => "line_id" in row)
-                ? { items: validRows.filter((row) => "line_id" in row), ...(opname?.count_round && opname.count_round > 1 ? { reason: countReason.trim(), idempotency_key: countKey.current } : {}) }
+                ? { items: validRows.filter((row) => "line_id" in row), ...(opname?.count_round && opname.count_round > 1 && requiresCountReason ? { reason: countReason.trim(), idempotency_key: countKey.current } : {}) }
                 : { items: validRows.filter((row) => "item_id" in row) };
             await actions.saveCounts.mutateAsync({ slug, body });
             setDrafts({});
@@ -154,7 +155,7 @@ export function StockOpnameDetail({ slug }: Props) {
             }
             handleActionError(err, "Gagal menyimpan hitungan");
         }
-    }, [actions.saveCounts, drafts, handleActionError, itemsQuery, slug, opname, countReason]);
+    }, [actions.saveCounts, drafts, handleActionError, itemsQuery, slug, opname, countReason, requiresCountReason]);
     const runAction = useCallback(
         async (fn: () => Promise<unknown>, fallback: string, options?: { skipToastOn422?: boolean }) => {
             try {
@@ -321,7 +322,7 @@ export function StockOpnameDetail({ slug }: Props) {
                     canEditCount={(opname.status === "COUNTING" && canActAsPj) || correctionMode}
                     correctionMode={correctionMode}
                     countReadOnly={correctionLocked || actions.saveCounts.isPending}
-                    returnedRound={opname.stock_domain === "ITEM" && opname.count_round > 1 && opname.status === "COUNTING"}
+                    returnedRound={opname.stock_domain === "ITEM" && opname.count_round > 1 && opname.status === "COUNTING" && requiresCountReason}
                     onOpenAdd={opname.stock_domain === "ITEM" && canActAsPj && ["COUNTING", "COUNTED", "WAITING_APPROVAL"].includes(opname.status) && !correctionMode ? () => setAddOpen(true) : undefined}
                     canDownloadTemplate={opname.status === "COUNTING" && hasWrite}
                     search={itemState.search}
@@ -344,11 +345,11 @@ export function StockOpnameDetail({ slug }: Props) {
                 />
             )}
             {correctionMode && <CorrectionModeBar slug={slug} drafts={drafts} onLockChange={setCorrectionLocked} onErrors={setRowErrors} onCancel={() => { setDrafts({}); setRowErrors({}); setCorrectionMode(false); }} onSaved={() => { setDrafts({}); setRowErrors({}); setCorrectionMode(false); void refetch(); void itemsQuery.refetch(); }} />}
-            {!correctionMode && opname.stock_domain === "ITEM" && opname.status === "COUNTING" && opname.count_round > 1 && canActAsPj && Object.keys(drafts).length > 0 && <CorrectionBar saveLabel="Simpan hitungan" count={Object.keys(drafts).length} reason={countReason} onReasonChange={setCountReason} saving={actions.saveCounts.isPending} onSave={() => void handleSaveCounts()} onCancel={() => setDiscardCounts(true)} />}
+            {!correctionMode && opname.stock_domain === "ITEM" && opname.status === "COUNTING" && opname.count_round > 1 && canActAsPj && requiresCountReason && <CorrectionBar saveLabel="Simpan hitungan" count={Object.keys(drafts).length} reason={countReason} onReasonChange={setCountReason} saving={actions.saveCounts.isPending} onSave={() => void handleSaveCounts()} onCancel={() => setDiscardCounts(true)} />}
             <ConfirmDialog open={discardCounts} onOpenChange={setDiscardCounts} title="Buang perubahan?" description="Hitungan yang belum disimpan akan hilang." confirmLabel="Buang" onConfirm={() => { setDrafts({}); setRowErrors({}); setCountReason(""); }} />
-            <StockOpnameDecisions decisions={opname.decisions} />
             {opname.stock_domain === "ITEM" && showResults && corrections.isError && <Alert variant="destructive"><AlertTitle>Gagal memuat riwayat koreksi</AlertTitle><AlertDescription>Riwayat koreksi gagal dimuat. Coba lagi. <Button type="button" variant="outline" onClick={() => void corrections.refetch()}>Muat ulang</Button></AlertDescription></Alert>}
             {corrections.data?.items && (corrections.data?.total ?? 0) > 0 && <CorrectionHistory rows={corrections.data?.items ?? []} total={corrections.data?.total ?? 0} page={historyPage} onPageChange={setHistoryPage} />}
+            <StockOpnameDecisions decisions={opname.decisions} />
             {addOpen && <AddItemDialog slug={slug} open={addOpen} onOpenChange={setAddOpen} />}
             <ConfirmDialog open={blocker.status === "blocked"} onOpenChange={(open) => { if (!open) blocker.reset?.(); }} title="Tinggalkan halaman?" description="Hitungan yang belum disimpan akan hilang." confirmLabel="Tinggalkan" onConfirm={() => blocker.proceed?.()} />
             <StockOpnameDetailDialogs
