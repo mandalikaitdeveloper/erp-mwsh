@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
-import { QUEUES } from "../../../config/queue.js";
 import { processItemRetentionJob } from "../../../modules/application/item/retention/item-retention.worker.js";
 import { processTransferCarryJob } from "../../../modules/application/warehouse/transfer/carry/queue/carry.worker.js";
 import type { ResponseStockTransferDTO } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
@@ -41,12 +40,32 @@ async function ready(qty: number, prepared: number): Promise<ResponseStockTransf
     return transfers.approveSend(pending.slug, act({ expected_version: pending.version }), U.approver);
 }
 
+// The repeatable jobs that apps/api/src/worker.ts registers: each `bootstrap<Name>()` call there. worker.ts starts workers when
+// it is imported, so the test reads its text. A new bootstrap call fails the first test until it is classified here.
+type RepeatableRun = () => Promise<{ skipped: boolean }>;
+const LATER = () => new Date(Date.now() + 400 * 86_400_000);
+// Jobs that touch items, item stock, or transfers: each one runs against the aged draft, with a clock 400 days ahead,
+// so even a job with an age cut-off would find the draft old enough.
+const ITEM_STOCK_REPEATABLE: Record<string, RepeatableRun> = {
+    bootstrapItemRetention: () => processItemRetentionJob({ id: "wb12-retention", data: {} }, LATER()),
+    bootstrapTransferCarry: () => processTransferCarryJob({ id: "wb12-carry", data: {} }),
+};
+// Jobs that touch none of them (checked 2026-12-04): exchange rate, activity log, sheet failure rows, FG reject attachments, refresh tokens, SSO sessions.
+const UNRELATED_REPEATABLE = [
+    "bootstrapExchangeRate", "bootstrapActivityLogCleanup", "bootstrapSheetFailureCleanup",
+    "bootstrapStockAttachmentPurge", "bootstrapRefreshTokenCleanup", "bootstrapSsoSessionCleanup", "bootstrapSsoSessionReconcile",
+];
+const registeredRepeatable = async (): Promise<string[]> => {
+    const source = await Bun.file(new URL("../../../worker.ts", import.meta.url)).text();
+    return [...source.matchAll(/^\s*(bootstrap\w+)\(\)/gm)].map((match) => match[1] as string);
+};
+
 describe("WB12, WB21 (BR52, SOP 42): a reservation never expires and no job releases it", () => {
-    test("no registered queue name says reservation or expire", () => {
-        for (const name of Object.values(QUEUES)) {
-            expect(name.toLowerCase()).not.toContain("reservation");
-            expect(name.toLowerCase()).not.toContain("expire");
-        }
+    test("every repeatable job that worker.ts registers is classified as touching item stock or not", async () => {
+        const registered = await registeredRepeatable();
+
+        expect(registered.length).toBeGreaterThan(0);
+        expect([...registered].sort()).toEqual([...Object.keys(ITEM_STOCK_REPEATABLE), ...UNRELATED_REPEATABLE].sort());
     });
 
     test("a draft 400 days old keeps its Dipesan after every repeatable job of item stock and transfers has run", async () => {
@@ -63,13 +82,13 @@ describe("WB12, WB21 (BR52, SOP 42): a reservation never expires and no job rele
         expect(Date.now() - aged.created_at.getTime()).toBeGreaterThan(399 * 86_400_000);
         expect(Date.now() - aged.updated_at.getTime()).toBeGreaterThan(399 * 86_400_000);
 
-        // The registered repeatable jobs that touch item stock or transfers (apps/api/src/worker.ts): the item retention run and the month carry.
-        // Both run with a clock 400 days ahead, so even a job with an age cut-off would find the draft old enough.
-        const later = new Date(Date.now() + 400 * 86_400_000);
-        const retention = await processItemRetentionJob({ id: "wb12-retention", data: {} }, later);
-        const carry = await processTransferCarryJob({ id: "wb12-carry", data: {} });
-        expect(retention.skipped).toBe(false);
-        expect(carry.skipped).toBe(false);
+        // Every registered repeatable job that touches item stock or transfers runs once, in the order of worker.ts.
+        const touching = (await registeredRepeatable()).filter((name) => name in ITEM_STOCK_REPEATABLE);
+        expect(touching.length).toBe(Object.keys(ITEM_STOCK_REPEATABLE).length);
+        for (const name of touching) {
+            const result = await (ITEM_STOCK_REPEATABLE[name] as RepeatableRun)();
+            expect({ job: name, skipped: result.skipped }).toEqual({ job: name, skipped: false });
+        }
 
         expect(await reservedOfLines(draft.slug)).toEqual([8]);
         expect(await itemBalance(fx.itemRm.id, fx.source.id)).toEqual({ qty: 10, reserved: 8 });

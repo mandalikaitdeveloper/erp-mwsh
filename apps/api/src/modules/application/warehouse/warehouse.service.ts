@@ -424,7 +424,8 @@ const assertRemainingSupply = async (
     // A partner of an unchanged side is not locked for a role-only change: read its name (the message never shows an id).
     const unknown = kept.ids.filter((id) => !byId.has(id));
     const extra = unknown.length > 0 ? await tx.warehouse.findMany({ where: { id: { in: unknown } }, select: { id: true, name: true } }) : [];
-    const nameOf = (id: string): string => byId.get(id)?.name ?? extra.find((w) => w.id === id)?.name ?? "gudang lain";
+    const extraNames = new Map(extra.map((w) => [w.id, w.name]));
+    const nameOf = (id: string): string => byId.get(id)?.name ?? extraNames.get(id) ?? "gudang lain";
     if (kept.ids.length + kept.newCount > 0) {
         throw supplyHeld(`Gudang masih terhubung di jaringan pasokan: ${[...new Set(kept.ids.map(nameOf))].join(", ")}. Keluarkan hubungan itu dulu.`);
     }
