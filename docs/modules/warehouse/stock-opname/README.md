@@ -260,7 +260,7 @@ QA scope: report needed: black box AC1–AC40, white box BR1–BR27.
 | Delete strategy | Never deleted: a plan ends `CANCELLED` or `POSTED`; items and decisions stay ([data.md](data.md#delete-strategy-d11)) | D11, S13 |
 | Ownership scope | Rows follow the Warehouse scope; outside it 404 and absent from the list. PJ actions check the PJ account | S05, S09 |
 | Queue job or direct call | In the request: start, counts, CSV preview, posting (at most about 450 items, batch statements) | J01, J02 |
-| List pagination | Opname list paged, 25, at most 500 (ADR 0026, planned); item table infinite and virtual, take 100 | D10, FD04 |
+| List pagination | Opname list paged, 25, at most 500 (ADR 0026); item table infinite and virtual, take 100 | D10, FD04 |
 | Concurrency | Opname row `FOR UPDATE`, Warehouse `FOR NO KEY UPDATE` at start, share lock for posting; partial unique index for one active opname | D12–D14 |
 | Freeze | Guard inside `postStockEntries`, exempt only for the opname's own posting ([flow.md](flow.md#freeze-guard-br9)) | D13, BR9 |
 | Server-computed fields | System quantity, difference, %, accuracy, tolerance copy, status: never from the client; strict bodies | S10 |

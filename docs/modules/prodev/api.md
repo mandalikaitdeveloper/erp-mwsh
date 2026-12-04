@@ -35,7 +35,7 @@ Base path: `/api/app/prodev`. Every endpoint returns 401 without a valid session
 
 | Param | Values | Default |
 |---|---|---|
-| `page`, `take` | page ≥ 1; take 1–500 (ADR 0026, planned) | 1, 25 |
+| `page`, `take` | page ≥ 1; take 1–500 (ADR 0026) | 1, 25 |
 | `search` | group name | empty |
 | `status` | `OPEN`, `FINISHED` | all |
 | `sortBy` | `created_at`, `launch` | `created_at` |

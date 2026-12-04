@@ -64,7 +64,7 @@ Test: `warehouse detail stock search (#694)` (3 tests) and `offers only page siz
 Verification: affected vitest 24 passed; web typecheck exit 0; security scan PASS. The full gate follows in `branch-finish` §2.
 Security: none — checked: guard unchanged, backend `take` cap stays authority, fallback never widens a value, no new rendering, storage, or dependency (`docs/reviews/2026-12-04-warehouse-stock-page-size-fe-security.md`).
 Review: `docs/reviews/2026-12-04-warehouse-stock-page-size-code-branch-r1.md` — APPROVED at e43d56fcd (round 1, no findings)
-Related risks: other screens that use the `DataTable` default `pageLength` with a query cap below 500.
+Related risks: other screens that use the `DataTable` default `pageLength` with a query cap below 500. Superseded on this branch by ADR 0026 (`docs/plans/2026-12-04-datatable-page-size-cap.md`): the user chose take 1–500 for every paged list, so T10 there reverts the 10–100 page sizes of d54be8f4c; the URL fallback moved to `parseListSearch`.
 
 QA report: n/a — solo mode
 

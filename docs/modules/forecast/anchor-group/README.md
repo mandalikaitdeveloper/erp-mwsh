@@ -136,7 +136,7 @@ Out of scope:
 | Rule | Decision | Reason |
 |---|---|---|
 | D11 | Hard delete of a group; its items cascade | Configuration only; no posted record refers to it. The activity log keeps the trace |
-| D10, FD04 | Group list paged, take 1–500, default 25 (user 2026-12-04, ADR 0026, planned), sort by name then id | Default accepted by the user (2026-10-21) |
+| D10, FD04 | Group list paged, take 1–500, default 25 (user 2026-12-04, ADR 0026), sort by name then id | Default accepted by the user (2026-10-21) |
 | H06 | Additive, except addendum A2: the group request replaces `stock_per_anchor_unit` with `reference_packs` and `reference_stock_quantity`; the web form changes in the same change (task A2.2b) | Existing screens keep working |
 | H06 | Addendum A4 is additive in shape. The member `recommendation_quantity` changes in value (Final, not Base); the Base goes to a new optional field; the report column enum gains `recommendation_base` | Every consumer of the member recommendation (Work Order, bulk approve, report, CSV, Planning tab) gets Final without a change; no client reads a removed field |
 | S05 | No row scope; permission only | Planning configuration is global |

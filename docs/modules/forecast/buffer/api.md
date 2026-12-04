@@ -29,7 +29,7 @@ Changed read endpoints ([apply.md](apply.md), additive, H06):
 
 | Param | Values | Default |
 |---|---|---|
-| `page`, `take` | page ≥ 1; take 1–500 (ADR 0026, planned) | 1, 25 |
+| `page`, `take` | page ≥ 1; take 1–500 (ADR 0026) | 1, 25 |
 | `search` | name contains, case-insensitive | empty |
 | `is_active` | `true`, `false` (`zQueryBool`) | all |
 

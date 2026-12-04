@@ -1,6 +1,6 @@
 # 0026 Paged list take 1–500, default 25
 
-Status: Proposed (2026-12-04, branch `bugfix/warehouse-stock-page-size`; plan
+Status: Accepted (2026-12-04, implemented on branch `bugfix/warehouse-stock-page-size`; plan
 `docs/plans/2026-12-04-datatable-page-size-cap.md`, issue #694).
 Module docs: deltas in prodev, act-as, warehouse (access-scope, stock-opname), forecast
 (anchor-group, buffer). Requirements: the plan → `## Discovery` (BR1–BR6, AC1–AC9).
@@ -27,7 +27,7 @@ Module docs: deltas in prodev, act-as, warehouse (access-scope, stock-opname), f
 and `zListTake`: `zQueryNumber` piped to an integer 1–500 with default 25 and Indonesian
 messages. Each list below uses `zListTake` and keeps `withListWindow` (ADR 0013: at take 500 the
 last page is 20). A response schema with `take` `.max(100)` changes to `.max(LIST_TAKE_MAX)`.
-A value above 500 stays a `VALIDATION_ERROR` with status 422.
+A value above 500 stays a `VALIDATION_ERROR` with status 422. The anchor group list keeps its route-level status 400 (`anchor-group.route.ts:17`, `validate("query", ..., 400)`; unchanged).
 
 ### 2. Lists in scope
 
@@ -63,7 +63,10 @@ same URL `take` (`apps/web/src/features/user/components/index.tsx:77`).
 
 Index rule: EXPLAIN (ANALYZE, BUFFERS) the page query and the count query of each list at take
 500, with each filter, search, and sort of that list, on the test database with the seeded
-volume of its service test. Add an index migration when a plan shows a sequential scan or a
+volume of its service test. Result (2026-12-04, plan ledger rows `explain T7` and `build T7`): migration
+`20261204045617_paged_list_indexes` adds `stock_opnames(updated_at)`, `qc_incomings(created_at)`, and
+trigram GIN indexes on `stock_opnames.document_number` and `forecast_config_histories.actor_email`.
+Add an index migration when a plan shows a sequential scan or a
 full sort on a table that grows with use (documents, stock, logs) for one of those inputs. A
 small master table (for example integration clients) may keep a sequential scan; the ledger says why. The migration only adds indexes (no data change)
 and runs `test:migration` on a disposable `_test` database. The EXPLAIN output goes into the

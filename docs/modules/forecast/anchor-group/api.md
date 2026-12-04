@@ -7,7 +7,7 @@ envelope: `apps/api/docs/ERROR_HANDLING.md`.
 
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| GET | `/api/app/forecast/rm/anchor-groups` | List groups with items and validity (`is_valid`, reasons); `page`, `take` 1–500 default 25 (ADR 0026, planned), `search` (D10) | `forecast:read` or `forecast:rm:read` | 200 | 400, 401, 403 | implemented |
+| GET | `/api/app/forecast/rm/anchor-groups` | List groups with items and validity (`is_valid`, reasons); `page`, `take` 1–500 default 25 (ADR 0026), `search` (D10) | `forecast:read` or `forecast:rm:read` | 200 | 400, 401, 403 | implemented |
 | GET | `/api/app/forecast/rm/anchor-groups/:id` | One group | `forecast:read` or `forecast:rm:read` | 200 | 400, 401, 403, 404 | implemented |
 | GET | `/api/app/forecast/rm/anchor-groups/:id/preview` | Saved-group demand for `month`, `year` ([flow](flow.md#preview)) | `forecast:read` or `forecast:rm:read` | 200 | 400, 401, 403, 404, 409 | implemented |
 | POST | `/api/app/forecast/rm/anchor-groups` | Create a group with its anchor and members | `forecast:rm:anchor-groups` | 201 | 401, 403, 404, 409, 422 | implemented |
