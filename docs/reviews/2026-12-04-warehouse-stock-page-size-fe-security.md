@@ -5,6 +5,7 @@ Scope: apps/web
 Findings: none. The diff changes `apps/web/src/app/(application)/warehouse/$slug/index.tsx` (stock search fallback) and `apps/web/src/features/warehouse/stock/components/stock-section.tsx` (page-size choices 10 to 100).
 Remediation: none needed.
 Re-review: `bun run --cwd apps/web vitest run src/test/warehouse/warehouse-detail-route.test.ts src/test/warehouse/stock/stock-section.test.tsx` exited 0 with 24 tests passed. `bun run --cwd apps/web typecheck` exited 0.
+Scan: `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` → `security-quality: PASS (6 changed files, 1 security scope(s))`.
 Status: PASS
 
 ## Security review
