@@ -41,7 +41,18 @@ describe("step codes (flow.md)", () => {
 
   test("peran and reason values follow api.md", () => {
     expect([...WAREHOUSE_NEXT_STEP_PERAN]).toEqual(["Staf Gudang", "Kepala Gudang", "PJ"]);
-    expect([...WAREHOUSE_NEXT_STEP_REASONS]).toEqual(["NO_PERMISSION", "OUT_OF_SCOPE", "ACTOR_RULE", "NOT_YET"]);
+    // S7c2 adds WAREHOUSE_FROZEN and BOOKING_SHORTAGE before ACTOR_RULE (transfer api.md → Contract changes).
+    expect([...WAREHOUSE_NEXT_STEP_REASONS]).toEqual([
+      "NO_PERMISSION", "OUT_OF_SCOPE", "WAREHOUSE_FROZEN", "BOOKING_SHORTAGE", "ACTOR_RULE", "NOT_YET",
+    ]);
+  });
+
+  test("the S7c2 reasons are additive: a blocked step with each parses, and an unknown reason does not", () => {
+    for (const reason of ["WAREHOUSE_FROZEN", "BOOKING_SHORTAGE"]) {
+      expect(ok(WarehouseNextStepSchema, { ...step, can_act: false, reason })).toBe(true);
+    }
+    expect(ok(WarehouseNextStepSchema, { ...step, can_act: false, reason: "HELD" })).toBe(false);
+    expect(ok(WarehouseNextStepSchema, { ...step, can_act: true, reason: "WAREHOUSE_FROZEN" })).toBe(false);
   });
 });
 

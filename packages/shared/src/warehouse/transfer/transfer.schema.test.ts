@@ -8,7 +8,9 @@ import {
   QueryStockTransferPrintSchema,
   QueryStockTransferWarehouseOptionSchema,
   QueryStockTransferSchema,
+  STOCK_TRANSFER_FROZEN_SIDES,
   STOCK_TRANSFER_LIST_VIEWS,
+  StockTransferFrozenSideEnumSchema,
   StockTransferListViewEnumSchema,
   RequestStockTransferActionSchema,
   RequestStockTransferPrepareSchema,
@@ -17,6 +19,7 @@ import {
   RequestStockTransferReservationReductionSchema,
   RequestStockTransferResolutionSchema,
   RequestStockTransferSchema,
+  ResponseStockTransferFrozenSideSchema,
   ResponseStockTransferItemOptionSchema,
   ResponseStockTransferListSchema,
   ResponseStockTransferPrintDataSchema,
@@ -483,6 +486,50 @@ describe("S7c1 responses: stock domain, ITEM lines, and event details (L212)", (
     expect(parsed.timeline?.[1]?.details).toBeNull();
     expect(parsed.timeline?.[2]?.details).toEqual(details);
     expect(ok(ResponseStockTransferSchema, { ...transferResponse, timeline: [{ ...event, details: [{ line_id: LINE, item_id: ITEM, reserved_before: 4 }] }] })).toBe(false);
+  });
+});
+
+describe("S7c2 responses: held, frozen_sides, and shortage_qty (transfer api.md → Read additions, L212)", () => {
+  const frozenSide = { side: "SOURCE", warehouse_name: "Gudang A", opname_slug: "so-202612-00001", document_number: "SO-202612-00001" } as const;
+  const itemLine = { ...itemResponse, stock_domain: "ITEM", item: { id: ITEM, sku: "FG-001", name: "Parfum A", type: "FG" }, reserved_qty: 4 };
+
+  test("a header and a line made before S7c2 still parse without the new fields", () => {
+    const parsed = ResponseStockTransferSchema.parse({ ...transferResponse, items: [itemLine] });
+    expect(parsed.held).toBeUndefined();
+    expect(parsed.frozen_sides).toBeUndefined();
+    expect(parsed.items?.[0]?.shortage_qty).toBeUndefined();
+  });
+
+  test("held is an optional boolean on the row and the detail", () => {
+    expect(ResponseStockTransferSchema.parse({ ...transferResponse, held: true }).held).toBe(true);
+    expect(ResponseStockTransferSchema.parse({ ...transferResponse, held: false }).held).toBe(false);
+    expect(ok(ResponseStockTransferSchema, { ...transferResponse, held: "true" })).toBe(false);
+    expect(ok(ResponseStockTransferSchema, { ...transferResponse, held: null })).toBe(false);
+  });
+
+  test("frozen_sides holds one entry per frozen side, empty when none, and both sides can appear", () => {
+    expect(ResponseStockTransferSchema.parse({ ...transferResponse, frozen_sides: [] }).frozen_sides).toEqual([]);
+    const both = [frozenSide, { ...frozenSide, side: "DESTINATION", warehouse_name: "Gudang B", opname_slug: "so-202612-00002", document_number: "SO-202612-00002" } as const];
+    expect(ResponseStockTransferSchema.parse({ ...transferResponse, frozen_sides: both }).frozen_sides).toEqual(both);
+  });
+
+  test("a frozen side takes SOURCE or DESTINATION in uppercase and needs its name, slug, and number", () => {
+    expect([...STOCK_TRANSFER_FROZEN_SIDES]).toEqual(["SOURCE", "DESTINATION"]);
+    expect(StockTransferFrozenSideEnumSchema.parse("DESTINATION")).toBe("DESTINATION");
+    expect(ok(StockTransferFrozenSideEnumSchema, "source")).toBe(false);
+    expect(ok(ResponseStockTransferFrozenSideSchema, frozenSide)).toBe(true);
+    for (const field of ["side", "warehouse_name", "opname_slug", "document_number"]) {
+      expect(ok(ResponseStockTransferFrozenSideSchema, { ...frozenSide, [field]: undefined })).toBe(false);
+    }
+    expect(ok(ResponseStockTransferSchema, { ...transferResponse, frozen_sides: [{ ...frozenSide, side: "BOTH" }] })).toBe(false);
+    expect(ok(ResponseStockTransferSchema, { ...transferResponse, frozen_sides: frozenSide })).toBe(false);
+  });
+
+  test("shortage_qty is an optional quantity, 0 or more with two decimals", () => {
+    expect(ResponseStockTransferSchema.parse({ ...transferResponse, items: [{ ...itemLine, shortage_qty: 2 }] }).items?.[0]?.shortage_qty).toBe(2);
+    expect(ResponseStockTransferSchema.parse({ ...transferResponse, items: [{ ...itemLine, shortage_qty: 0 }] }).items?.[0]?.shortage_qty).toBe(0);
+    expect(ok(ResponseStockTransferSchema, { ...transferResponse, items: [{ ...itemLine, shortage_qty: -1 }] })).toBe(false);
+    expect(ok(ResponseStockTransferSchema, { ...transferResponse, items: [{ ...itemLine, shortage_qty: 1.234 }] })).toBe(false);
   });
 });
 

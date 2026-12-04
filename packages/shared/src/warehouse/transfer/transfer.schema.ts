@@ -212,6 +212,9 @@ export const ResponseStockTransferItemSchema = z.object({
   requested_qty: RMStockBalanceQuantitySchema,
   // GOOD quantity held at the source by the draft; 0 for a LEGACY line (BR50).
   reserved_qty: RMStockBalanceQuantitySchema.optional(),
+  // S7c2 (BR61): `reserved_qty` minus `qty` of the source key of an ITEM line, when above 0. Otherwise 0. The total of
+  // the key, not split across transfers. Detail only. Optional in the lock (L212).
+  shortage_qty: RMStockBalanceQuantitySchema.optional(),
   prepared_qty: RMStockBalanceQuantitySchema,
   sent_qty: RMStockBalanceQuantitySchema,
   received_qty: RMStockBalanceQuantitySchema,
@@ -275,6 +278,21 @@ export const ResponseStockTransferEventSchema = z.object({
 });
 export type ResponseStockTransferEventDTO = z.infer<typeof ResponseStockTransferEventSchema>;
 
+// S7c2 (transfer api.md → Read additions): the side of a transfer that is a frozen Warehouse. The wire values are
+// uppercase; the service maps its internal lowercase TransferSide (ARC decision 8).
+export const STOCK_TRANSFER_FROZEN_SIDES = ["SOURCE", "DESTINATION"] as const;
+export const StockTransferFrozenSideEnumSchema = z.enum(STOCK_TRANSFER_FROZEN_SIDES, { error: "Sisi gudang tidak valid" });
+export type StockTransferFrozenSideEnumDTO = z.infer<typeof StockTransferFrozenSideEnumSchema>;
+
+// One entry per frozen side: the Warehouse name and the slug and number of its active opname (the UI links by `opname_slug`).
+export const ResponseStockTransferFrozenSideSchema = z.object({
+  side: StockTransferFrozenSideEnumSchema,
+  warehouse_name: z.string(),
+  opname_slug: z.string(),
+  document_number: z.string(),
+});
+export type ResponseStockTransferFrozenSideDTO = z.infer<typeof ResponseStockTransferFrozenSideSchema>;
+
 // One projection for list and detail. Detail adds items, receipts, resolutions, and timeline.
 export const ResponseStockTransferSchema = z.object({
   slug: z.string(),
@@ -282,6 +300,11 @@ export const ResponseStockTransferSchema = z.object({
   entity_type: MovementEntityTypeEnumSchema,
   // LEGACY = made before S7c1 (the web shows "Stok lama"); ITEM = item stock. Optional in the lock (L212).
   stock_domain: StockDomainEnumSchema.optional(),
+  // S7c2 (BR61): true when an unsent ITEM transfer holds a reserved line on a short key. False for every LEGACY document.
+  // List row and detail. Optional in the lock (L212).
+  held: z.boolean().optional(),
+  // S7c2 (BR57): one entry per side that is a frozen Warehouse; empty when none. Detail only. Optional in the lock (L212).
+  frozen_sides: z.array(ResponseStockTransferFrozenSideSchema).optional(),
   status: StockTransferStatusEnumSchema,
   version: StockTransferVersionSchema,
   source_warehouse: StockTransferWarehouseReferenceSchema,

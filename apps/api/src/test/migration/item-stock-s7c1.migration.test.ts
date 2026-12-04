@@ -396,7 +396,8 @@ describe("S7c1 migration: item stock movement link to the transfer", () => {
     expect(await refused(() => insertMovement(f, { postingGroup: randomUUID() }))).toBe("");
     // The document movement shares its posting group (item_stock_movements_document_group_check).
     expect(await refused(() => insertMovement(f, { postingGroup: documentId, documentId }))).toBe("");
-    expect(await refused(() => insertMovement(f, { postingGroup: documentId, documentId, transferId }))).toContain("item_stock_movements_transfer_document_check");
+    // S7c2 replaces item_stock_movements_transfer_document_check with item_stock_movements_one_document_check (at most one of three links).
+    expect(await refused(() => insertMovement(f, { postingGroup: documentId, documentId, transferId }))).toContain("item_stock_movements_one_document_check");
   });
 
   test("a movement that names a transfer that does not exist is refused; Restrict refuses the delete of a transfer with a movement", async () => {
