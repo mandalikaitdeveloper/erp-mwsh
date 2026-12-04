@@ -14,6 +14,10 @@ vi.mock("@/features/warehouse/transfer/use.transfer", () => ({ useActionReduceTr
 
 describe("TransferReduceDialog", () => {
   it("submits changed quantities and reason", async () => { const close = vi.fn(); const store = createStore(); render(<Provider store={store}><TransferReduceDialog open slug="transfer" version={1} documentNumber="TRF-1" items={[{ id: "00000000-0000-4000-8000-000000000001", item: { name: "Barang" }, reserved_qty: 8, prepared_qty: 5 }]} onOpenChange={close} /></Provider>); fireEvent.change(screen.getByLabelText("Dipesan baru Barang"), { target: { value: "6" } }); fireEvent.change(screen.getByRole("textbox", { name: "Alasan*" }), { target: { value: "Perubahan" } }); fireEvent.click(screen.getByRole("button", { name: "Simpan" })); await waitFor(() => expect(mutate).toHaveBeenCalledWith({ lines: [{ line_id: "00000000-0000-4000-8000-000000000001", reserved_qty: 6 }], reason: "Perubahan", expected_version: 1 })); expect(close).toHaveBeenCalledWith(false); expect(store.get(notificationAtom)).toMatchObject({ message: "Reservasi dikurangi" }); });
+  it("uses whole units for FG reservations", () => {
+    render(<Provider><TransferReduceDialog open slug="transfer" version={1} documentNumber="TRF-1" entityType="FG" items={[{ id: "00000000-0000-4000-8000-000000000001", item: { name: "Barang" }, reserved_qty: 8, prepared_qty: 5 }]} onOpenChange={() => undefined} /></Provider>);
+    expect(screen.getByLabelText("Dipesan baru Barang").getAttribute("step")).toBe("1");
+  });
   it("validates the reason and the prepared quantity", async () => {
     mutate.mockClear();
     render(<Provider><TransferReduceDialog open slug="transfer" version={1} documentNumber="TRF-1" items={[{ id: "00000000-0000-4000-8000-000000000001", item: { name: "Barang" }, reserved_qty: 8, prepared_qty: 5 }]} onOpenChange={() => undefined} /></Provider>);
@@ -65,6 +69,42 @@ describe("TransferReduceDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
     expect(await screen.findByText("Terlalu banyak permintaan")).toBeDefined();
     expect(screen.getByLabelText("Dipesan baru Barang")).toHaveProperty("disabled", true);
+    outcome.status = "idle"; outcome.canResend = false;
+  });
+
+  it.each(["firstSendFailure", "postReplayRejection"] as const)("maps and acknowledges %s", async (kind) => {
+    const failure = { key: "attempt-1", error: new ApiClientError(422, "Tidak valid", { details: [{ path: ["reason"], message: "Alasan ditolak" }] }) };
+    Object.assign(outcome, { [kind]: failure }); outcome.acknowledge.mockClear();
+    render(<Provider><TransferReduceDialog open slug="transfer" version={1} documentNumber="TRF-1" items={[{ id: "00000000-0000-4000-8000-000000000001", item: { name: "Barang" }, reserved_qty: 8, prepared_qty: 5 }]} onOpenChange={() => undefined} /></Provider>);
+    expect(await screen.findByText("Alasan ditolak")).toBeDefined();
+    expect(outcome.acknowledge.mock.calls).toEqual([["attempt-1"]]);
+    Object.assign(outcome, { [kind]: null });
+  });
+
+  it("requires at least one lower reservation", async () => {
+    mutate.mockClear();
+    render(<Provider><TransferReduceDialog open slug="transfer" version={1} documentNumber="TRF-1" items={[{ id: "00000000-0000-4000-8000-000000000001", item: { name: "Barang" }, reserved_qty: 8, prepared_qty: 5 }]} onOpenChange={() => undefined} /></Provider>);
+    fireEvent.change(screen.getByRole("textbox", { name: "Alasan*" }), { target: { value: "Perubahan" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    expect(await screen.findByText("Isi minimal satu Dipesan baru yang lebih kecil")).toBeDefined();
+    expect(mutate.mock.calls).toEqual([]);
+  });
+  it("confirms close while uncertain", () => {
+    outcome.status = "uncertain"; outcome.canResend = true; const close = vi.fn();
+    render(<Provider><TransferReduceDialog open slug="transfer" version={1} documentNumber="TRF-1" items={[]} onOpenChange={close} /></Provider>);
+    fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+    expect(screen.getByRole("dialog", { name: "Tutup tanpa memastikan status?" })).toBeDefined();
+    expect(close.mock.calls).toEqual([]);
+    outcome.status = "idle"; outcome.canResend = false;
+  });
+  it("closes and announces a successful resend", async () => {
+    outcome.status = "uncertain"; outcome.canResend = true; outcome.resend.mockReset(); outcome.resend.mockResolvedValueOnce({ sent: true });
+    const close = vi.fn(); const store = createStore();
+    render(<Provider store={store}><TransferReduceDialog open slug="transfer" version={1} documentNumber="TRF-1" items={[]} onOpenChange={close} /></Provider>);
+    fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+    await waitFor(() => expect(close.mock.calls).toEqual([[false]]));
+    expect(outcome.resend.mock.calls).toEqual([[]]);
+    expect(store.get(notificationAtom).message).toBe("Reservasi dikurangi");
     outcome.status = "idle"; outcome.canResend = false;
   });
 

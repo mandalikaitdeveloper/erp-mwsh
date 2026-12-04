@@ -20,11 +20,11 @@ import { notificationAtom } from "@/shared/store";
 import { useActionReduceTransferReservation, type ReductionAttempt } from "../use.transfer";
 
 type Line = Pick<NonNullable<ResponseStockTransferDTO["items"]>[number], "id" | "item" | "reserved_qty" | "prepared_qty">;
-interface Props { open: boolean; slug: string; version: number; documentNumber: string; items: Line[]; onOpenChange: (open: boolean) => void; slot?: CommandAttemptSlot<ReductionAttempt, string | null, string>; onRefreshResult?: (fresh: boolean) => void }
+interface Props { open: boolean; slug: string; version: number; documentNumber: string; entityType?: ResponseStockTransferDTO["entity_type"]; items: Line[]; onOpenChange: (open: boolean) => void; slot?: CommandAttemptSlot<ReductionAttempt, string | null, string>; onRefreshResult?: (fresh: boolean) => void }
 const schema = RequestStockTransferReservationReductionBaseSchema.omit({ idempotency_key: true });
 type Values = { lines: { line_id: string; reserved_qty: number }[]; reason: string; expected_version: number };
 
-export function TransferReduceDialog({ open, slug, version, documentNumber, items, onOpenChange, slot, onRefreshResult }: Props) {
+export function TransferReduceDialog({ open, slug, version, documentNumber, entityType, items, onOpenChange, slot, onRefreshResult }: Props) {
   const action = useActionReduceTransferReservation(slug, slot, onRefreshResult);
   const queryClient = useQueryClient();
   const [refreshingVersion, setRefreshingVersion] = useState(false);
@@ -49,7 +49,6 @@ export function TransferReduceDialog({ open, slug, version, documentNumber, item
   };
   const submit = form.handleSubmit(async (values) => {
     let valid = true;
-    values.lines.forEach((line, index) => { const item = items[index]; if (item && line.reserved_qty < item.prepared_qty) { form.setError(`lines.${index}.reserved_qty`, { message: `Tidak boleh kurang dari jumlah disiapkan (${item.prepared_qty})` }); valid = false; } });
     const lines = values.lines.filter((line, index) => line.reserved_qty < (items[index]?.reserved_qty ?? 0));
     if (!lines.length) { form.setError("root.server", { message: "Isi minimal satu Dipesan baru yang lebih kecil" }); valid = false; }
     if (!valid) return;
@@ -60,7 +59,7 @@ export function TransferReduceDialog({ open, slug, version, documentNumber, item
   const requestClose = (next: boolean) => { if (!next && uncertain) setAskClose(true); else onOpenChange(next); };
   return <><Dialog open={open} onOpenChange={requestClose}><DialogContent><DialogHeader><DialogTitle>Kurangi reservasi — {documentNumber}</DialogTitle></DialogHeader><Form methods={form} noValidate onSubmit={submit}>
     {uncertain && <MutationOutcomeNotice title="Status penyimpanan belum pasti" description={resendError ?? "Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali."} actionLabel="Periksa Data" disabled={action.isSaving} onAction={() => void action.checkData()} />}
-    <Table><TableHeader><TableRow><TableHead>Barang</TableHead><TableHead>Dipesan</TableHead><TableHead>Disiapkan</TableHead><TableHead>Dipesan baru</TableHead></TableRow></TableHeader><TableBody>{items.map((item, index) => <TableRow key={item.id}><TableCell>{item.item.name}</TableCell><TableCell>{item.reserved_qty ?? 0}</TableCell><TableCell>{item.prepared_qty}</TableCell><TableCell><InputForm control={form.control} name={`lines.${index}.reserved_qty`} aria-label={`Dipesan baru ${item.item.name}`} type="number" min={0} max={item.reserved_qty ?? 0} step="0.01" disabled={action.isSaving || uncertain} error={form.formState.errors.lines?.[index]?.reserved_qty} /></TableCell></TableRow>)}</TableBody></Table>
+    <Table><TableHeader><TableRow><TableHead>Barang</TableHead><TableHead>Dipesan</TableHead><TableHead>Disiapkan</TableHead><TableHead>Dipesan baru</TableHead></TableRow></TableHeader><TableBody>{items.map((item, index) => <TableRow key={item.id}><TableCell>{item.item.name}</TableCell><TableCell>{item.reserved_qty ?? 0}</TableCell><TableCell>{item.prepared_qty}</TableCell><TableCell><InputForm control={form.control} name={`lines.${index}.reserved_qty`} aria-label={`Dipesan baru ${item.item.name}`} type="number" min={0} max={item.reserved_qty ?? 0} step={entityType === "FG" ? 1 : 0.01} disabled={action.isSaving || uncertain} error={form.formState.errors.lines?.[index]?.reserved_qty} /></TableCell></TableRow>)}</TableBody></Table>
     <TextareaForm control={form.control} name="reason" label="Alasan" required maxLength={500} disabled={action.isSaving || uncertain} error={form.formState.errors.reason} />
     {form.formState.errors.root?.server?.message && <p role="alert" className="text-destructive">{form.formState.errors.root.server.message}</p>}
     <DialogFooter><Button type="button" variant="outline" onClick={() => requestClose(false)}>Batal</Button>{uncertain ? <Button type="button" disabled={!action.canResend || action.isSaving} onClick={() => void resend()}>Kirim Ulang</Button> : <Button type="submit" disabled={action.isSaving || refreshingVersion || !versionValid}>{action.isSaving ? "Menyimpan..." : "Simpan"}</Button>}</DialogFooter>

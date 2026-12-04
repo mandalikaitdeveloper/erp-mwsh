@@ -7,7 +7,7 @@ import { createStore } from "jotai/vanilla";
 import { notificationAtom } from "@/shared/store";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { PERMISSIONS } from "@/shared/permissions";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { TransferForm } from "@/features/warehouse/transfer/components/transfer-form";
 
 const mocks = vi.hoisted(() => ({
@@ -135,6 +135,36 @@ describe("TransferForm", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
     expect(await screen.findByText("Terlalu banyak permintaan")).toBeDefined();
     expect(screen.getByRole("spinbutton", { name: "Jumlah" })).toHaveProperty("disabled", true);
+  });
+
+  it("resends a save, submits the saved transfer and navigates", async () => {
+    mocks.create.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new Error()));
+    mocks.resend.mockResolvedValueOnce({ sent: true, response: { slug: "trf-a", version: 4 } });
+    mocks.submitCreated.mockResolvedValueOnce({ slug: "trf-a" });
+    const view = renderForm(true);
+    await fillValidTransfer();
+    fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Simpan dan Ajukan" }));
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+    mocks.outcomeStatus = "uncertain"; view.refresh();
+    fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: "/warehouse/transfer/$slug", params: { slug: "trf-a" }, ignoreBlocker: true }));
+    expect(mocks.create.mock.calls).toEqual([[{ entity_type: "RM", source_warehouse_slug: "wh-a", destination_warehouse_slug: "wh-b", notes: "", items: [{ item_id: "00000000-0000-4000-8000-000000000001", stock_condition: "GOOD", qty: 1 }] }]]);
+    expect(mocks.resend.mock.calls).toEqual([[]]);
+    expect(mocks.submitCreated.mock.calls).toEqual([[{ slug: "trf-a", expected_version: 4 }]]);
+  });
+
+  it("maps insufficient stock from a resend to the quantity field", async () => {
+    mocks.create.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new Error()));
+    mocks.resend.mockRejectedValueOnce(new ApiClientError(400, "Stok kurang", { code: "STOCK_INSUFFICIENT", details: [{ path: ["items", 0, "qty"], available_qty: 3 }] }));
+    const view = renderForm(true);
+    await fillValidTransfer("6");
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+    mocks.outcomeStatus = "uncertain"; view.refresh();
+    fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+    expect(await screen.findByText("Melebihi stok tersedia (Tersedia: 3)")).toBeDefined();
+    expect(mocks.resend.mock.calls).toEqual([[]]);
   });
 
   it("locks the edit form while the result is uncertain", () => {

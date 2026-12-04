@@ -31,7 +31,7 @@ function renderPrepare(allowed: boolean) {
 }
 
 describe("TransferPrepare", () => {
-  it("caps item preparation at Dipesan", async () => { state.itemDomain = true; renderPrepare(true); fireEvent.change(screen.getByRole("spinbutton", { name: "Jumlah disiapkan Barang A" }), { target: { value: "5" } }); fireEvent.click(screen.getByRole("button", { name: "Simpan Persiapan" })); await waitFor(() => expect(screen.getByText("Melebihi jumlah dipesan (4)")).toBeDefined()); expect(prepare).not.toHaveBeenCalled(); });
+  it("caps item preparation at Dipesan", async () => { state.itemDomain = true; renderPrepare(true); expect(screen.getByRole("columnheader", { name: "Dipesan" })).toBeDefined(); expect(screen.getByRole("row", { name: /Barang A/ }).querySelectorAll("td")[3]?.textContent).toBe("4"); fireEvent.change(screen.getByRole("spinbutton", { name: "Jumlah disiapkan Barang A" }), { target: { value: "5" } }); fireEvent.click(screen.getByRole("button", { name: "Simpan Persiapan" })); await waitFor(() => expect(screen.getByText("Melebihi jumlah dipesan (4)")).toBeDefined()); expect(prepare).not.toHaveBeenCalled(); });
   it("sets prepare title and shows standard retry error on load failure", () => {
     state.detailError = true;
     renderPrepare(true);
@@ -104,6 +104,17 @@ describe("TransferPrepare", () => {
     fireEvent.click(screen.getByRole("button", { name: "Simpan Persiapan" }));
     await waitFor(() => expect(screen.getByText("Jumlah tidak boleh melebihi 5")).toBeDefined());
     expect(prepare).not.toHaveBeenCalled();
+  });
+
+  it("accepts the legacy requested amount and caps any larger quantity", async () => {
+    prepare.mockResolvedValue({ slug: "trf-a" }); renderPrepare(true);
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Jumlah disiapkan Barang A" }), { target: { value: "6" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Persiapan" }));
+    expect(await screen.findByText("Jumlah tidak boleh melebihi 5")).toBeDefined();
+    expect(prepare.mock.calls).toEqual([]);
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Jumlah disiapkan Barang A" }), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Persiapan" }));
+    await waitFor(() => expect(prepare.mock.calls).toEqual([[{ expected_version: 4, items: [{ line_id: "00000000-0000-4000-8000-000000000001", prepared_qty: 5 }] }]]));
   });
 
   it("rejects a zero-total preparation", async () => {

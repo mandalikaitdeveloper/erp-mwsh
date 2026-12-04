@@ -83,7 +83,7 @@ export function TransferPrepare({ slug }: Props) {
       <TransferFormSection title="Barang">
         {(form.formState.errors.items?.message || form.formState.errors.items?.root?.message) && <p role="alert" className="text-destructive text-xs">{form.formState.errors.items?.message || form.formState.errors.items?.root?.message}</p>}
         <Table>
-          <TableHeader><TableRow><TableHead>Barang</TableHead><TableHead>Kondisi</TableHead><TableHead className="text-right">Jumlah Packing List</TableHead><TableHead className="text-right">Dipesan</TableHead><TableHead className="w-44 text-right">Jumlah Disiapkan</TableHead></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead>Barang</TableHead><TableHead>Kondisi</TableHead><TableHead className="text-right">Jumlah Packing List</TableHead>{transfer.stock_domain === "ITEM" && <TableHead className="text-right">Dipesan</TableHead>}<TableHead className="w-44 text-right">Jumlah Disiapkan</TableHead></TableRow></TableHeader>
           <TableBody>
             {fields.fields.map((field, index) => {
               const item = transfer.items?.find((line) => line.id === field.line_id);
@@ -92,7 +92,7 @@ export function TransferPrepare({ slug }: Props) {
                 <TableCell><span className="block font-medium">{item.item.name}</span><span className="text-xs text-muted-foreground">{(item.item.sku ?? item.item.code) ? `SKU/Barcode: ${item.item.sku ?? item.item.code}` : "SKU/Barcode belum tersedia"}</span></TableCell>
                 <TableCell><span className={item.stock_condition === "GOOD" ? "text-success" : "text-destructive"}>{transferConditionLabels[item.stock_condition]}</span></TableCell>
                 <TableCell className="text-right tabular-nums">{formatQuantity(item.requested_qty)}</TableCell>
-                <TableCell className="text-right tabular-nums">{formatQuantity(item.reserved_qty ?? 0)}</TableCell>
+                {transfer.stock_domain === "ITEM" && <TableCell className="text-right tabular-nums">{formatQuantity(item.reserved_qty ?? 0)}</TableCell>}
                 <TableCell className="text-right"><InputForm control={form.control} name={`items.${index}.prepared_qty`} aria-label={`Jumlah disiapkan ${item.item.name}`} type="number" min="0" max={transfer.stock_domain === "ITEM" ? item.reserved_qty ?? 0 : item.requested_qty} step={transfer.entity_type === "FG" ? 1 : 0.01} className="text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" error={form.formState.errors.items?.[index]?.prepared_qty} /></TableCell>
               </TableRow>;
             })}
