@@ -18,7 +18,7 @@ Record the answer in `ui.md` before you write code. Then copy the shared parts a
 |---|---|---|---|
 | URL search | shared query schema | same schema; `stripSearchParams(["page", "take"])` removes both keys | same as mode 2 |
 | Loader | `query(...)` + `xQueries.list` | `infiniteQuery(...)` + `xQueries.feed` | same as mode 2 |
-| Component | `DataTable` with pager | `DataTable` + "Muat lagi" footer | `DataTable virtualize` + "Muat lagi" footer |
+| Component | `DataTable` with pager | `DataTable` + `loadMore` | `DataTable virtualize` + `loadMore` |
 
 Owned elsewhere, used here:
 - Service, query factory (`list`, `feed`, root key), feature hooks: `frontend-api-client` →
@@ -163,8 +163,8 @@ const total = feed.data?.pages[0]?.total ?? 0;
                 onLoadMore: () => void feed.fetchNextPage() }} />
 ```
 
-- `chargeCategoryQueries.feed` is the `infiniteQueryOptions` from `references/list-modes.md`;
-  it does not exist in this feature yet. Real mode 3 screens: the purchase PO lists.
+- `chargeCategoryQueries.feed` is the `infiniteQueryOptions` of `frontend-api-client/references/client.md`
+  → Infinite query; it does not exist in this feature yet. Real mode 3 screens: the purchase PO lists.
 - `loadMore` renders the live count "Menampilkan N dari total" and a "Muat lagi" fallback button (FU04).
 - A sentinel in the last row loads the next page (`frontend-ui` `data-table.md`).
 

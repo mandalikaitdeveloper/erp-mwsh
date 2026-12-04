@@ -134,6 +134,7 @@ Use it for a long or unfamiliar create or edit task. ERP primitive: `Stepper`
 - Keep one title across all steps: "\<Objek\> Baru" or the process name.
 - Validate the fields of a step before the user leaves it. Validate everything again on submit.
 - End with a read-only summary. Give each summary section an edit action. Submit only there.
+- Show every form value that changes a total or payable in that summary (L195).
 - Label the last step button "Tinjau". Label the submit button with the real action.
 - Keep valid entries when users revisit a step. On return to review, show the effects of their edits on dependent values.
 - Mark a skippable step "(Opsional)".

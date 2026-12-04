@@ -6,6 +6,7 @@ wrong here. This is the only file in the skill that names banned APIs.
 | Habit | Why it is wrong here | Do this | Rule |
 |---|---|---|---|
 | `fetch(...)` or `apiFetch(...)` in a component, hook, route, or loader | Untestable, duplicated keys, skips the service contract | `<feature>.service.ts` → query factory → feature hook | FA02 |
+| `toast()` inside a service | A service has no UI channel; the message fires on every caller | `notificationAtom` / `errorAtom` in the hook or component | FD03 |
 | axios instance, `setupCSRFToken`, or `FetchError` / `ResponseError` (axios shape) in new code | Legacy transport; the backend has no CSRF middleware | `apiFetch` + `ApiClientError`; `handleApiFormError` for forms | FA02, FD03, FS07 |
 | Access or refresh token in `localStorage` / `sessionStorage` "to survive F5" | Any XSS reads it | In-memory `accessTokenAtom` + httpOnly refresh cookie + `resolveAuthToken` | FS02 |
 | `store.set(currentUserAtom, ...)` or a token write during SSR | `jotaiStore` is shared by every server request: data leaks between users | Persist only in the browser (`if (!isServer)`) | FA07 |
@@ -40,8 +41,8 @@ wrong here. This is the only file in the skill that names banned APIs.
 | `navigate({ to: next })` with an unchecked `next` | Open redirect | Same-origin relative check from `login-form.tsx` | FS04 |
 | Secret in `import.meta.env.VITE_*` | Inlined into the client bundle | Backend env; the browser gets only public config | FS05 |
 | `dangerouslySetInnerHTML={{ __html: note }}` | Stored XSS | Text rendering; print builders use `escapeHtml` | FS03 |
-| Idempotency key created per click or per `mutate` call | A retry sends a new key; the server applies the action twice | One key per dialog open, new key on payload change, reset on success; the key stays while an outcome is uncertain | FS10, FS12 |
-| A lost answer shown as a failure, with the form left editable or closable without a check | The user edits or reopens, the key renews, and the committed action runs twice | Outcome layer (`@/hooks/use-command-outcome`): uncertain state, read-only form, "Kirim Ulang" with the same key and payload | FS10, FS12 |
+| Idempotency key created per click or per `mutate` call | A retry sends a new key; the server applies the action twice | The key lifecycle of `frontend-api-client/references/client.md` → Idempotency key | FS10, FS12 |
+| A lost answer shown as a failure, with the form left editable or closable without a check | The user edits or reopens, the key renews, and the committed action runs twice | Outcome layer (`@/hooks/use-command-outcome`; `client.md` → Mutation outcome states) | FS10, FS12 |
 | `onSuccess: () => queryClient.refetchQueries(..., { throwOnError: true })` returned or awaited in the mutation | A failed refresh turns a committed save into a mutation error (`query-core` `mutation.ts`) | Refresh after `mutateAsync` resolves, outside the mutation; show the saved-but-stale notice | FS12 |
 | `"use client"`, `"use server"`, Next.js server actions, `next/link`, `next/router` | Next.js APIs | `Link`, `useNavigate`, route `loader`; `createServerFn` only for server-only logic, never for CRUD | — |
 | `process.env.NEXT_PUBLIC_*` | Next.js env | `import.meta.env.VITE_*` (public only) | FS05 |

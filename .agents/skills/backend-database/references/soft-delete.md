@@ -22,14 +22,8 @@ gone
 ```
 
 Clean trash is a user action with the module's delete permission and an activity log entry
-(`CLEAN`). The retention job (§6) is required for a NEW soft-delete table (D11, user decision
-2026-10-20).
-
-**Gap.** No existing table has a `<table>_archive` table or a retention job yet. These tables
-use `deleted_at` and are backlog: `divisions`, `users`, `finish_goods`, `suppliers`,
-`warehouses`, `outlets`, `raw_materials`, `stock_document_attachments`,
-`purchase_order_payment_term_documents`, `qc_attachments` (`apps/api/prisma/schema.prisma`).
-Do not claim that they comply. Add retention to one of them only as its own planned task.
+(`CLEAN`). The rule, the retention limits, and the list of backlog tables: D11
+(`backend-dev-flow/references/rules/data.md`). This file holds the how-to.
 
 ## 1. Schema
 
@@ -74,22 +68,8 @@ Workers that must see trashed rows (the sheet sync delete branch) read without t
 
 ## 3. Soft delete and restore
 
-```ts
-export const softDelete = async (slug: string, actorEmail: string): Promise<{ deleted: boolean }> => {
-    const existing = await prisma.supplier.findUnique({ where: { slug } });
-    if (!existing) throw new NotFoundError("Supplier tidak ditemukan");
-    if (existing.deleted_at !== null) throw new BadRequestError("Supplier sudah ada di trash");
-
-    // conditional write: a parallel delete cannot run twice (D12)
-    const result = await prisma.supplier.updateMany({
-        where: { slug, deleted_at: null },
-        data: { deleted_at: new Date(), updated_by: actorEmail },
-    });
-    if (result.count === 0) throw new BadRequestError("Supplier sudah ada di trash");
-    void enqueueSupplierSheetSync({ action: "delete", supplierId: existing.id, slug });
-    return { deleted: true };
-};
-```
+Code: `softDelete` in `backend-module/templates/04-service.md` (a conditional `updateMany` on
+`deleted_at: null`, so a parallel delete cannot run twice; D12).
 
 Restore is the mirror: `where: { slug, deleted_at: { not: null } }`, `data: { deleted_at: null }`.
 Map P2002 on restore when another active row now owns a unique value.
@@ -127,13 +107,8 @@ Routes (register static paths before `/:slug`):
 
 ## 6. Retention job (NEW soft-delete tables)
 
-Required for every NEW soft-delete table (D11, user decision 2026-10-20). Existing tables are
-backlog (Lifecycle → Gap). Two limits:
-
-| Step | Rows | Action |
-|---|---|---|
-| Archive | `deleted_at` older than **90 days**, and no FK reference | Move to `<table>_archive` in one transaction |
-| Purge | `<table>_archive.archived_at` older than **365 days** | Hard delete |
+The limits (archive after 90 days without an FK reference, purge after 365 days) and the backlog
+tables are in D11. This section shows the code.
 
 **Archive table.** Declare it in `schema.prisma`, so `migrate dev` does not propose a drop:
 

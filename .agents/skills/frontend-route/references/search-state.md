@@ -1,7 +1,6 @@
 # Frontend routes — search state in the URL
 
-Moved from `SKILL.md` to keep the skill short. The rules it applies are listed in the skill;
-this file holds the code. Rules: FD04, FU06, FT05.
+Rules: FD04, FU06, FT05.
 
 ### Table state hook
 

@@ -30,6 +30,26 @@ ERP enqueues after the commit and has no transactional outbox. Use these pattern
 
 Never call `queue.add` inside a `prisma.$transaction` callback (D03).
 
+Best-effort example (`runBestEffort`, `src/lib/best-effort.ts`, also used at the end of an import worker):
+
+```ts
+const row = await prisma.supplier.create({ data: { ... } });
+void enqueueSupplierSheetSync({ action: "upsert", supplierId: row.id, slug: row.slug });   // after the write
+return mapResponse(row);
+```
+
+The enqueue function returns early when its kill switch is off, and catches and logs its own errors.
+
+For the open decision, the options are:
+1. **Postgres outbox table + relay.** Insert an outbox row in the same `$transaction`; a repeatable
+   job reads pending rows with `FOR UPDATE SKIP LOCKED`, enqueues with `jobId = outbox id`, and marks
+   them sent. At-least-once; processors stay idempotent (J03).
+2. **Status row + sweeper.** The change sets a status (`PENDING_SYNC`) in the same transaction; a
+   repeatable job sweeps rows in that status.
+3. **Best effort + recovery screen.** The sheet-sync pattern, a failure table, and a resync action.
+
+Record the choice in `docs/architecture/` and the module docs before implementation.
+
 ## J03 — Idempotent processors, deterministic job ids
 
 BullMQ delivers at least once: a worker can crash after the work and before the ack, and a retry

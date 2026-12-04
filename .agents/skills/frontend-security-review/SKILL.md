@@ -5,13 +5,8 @@ description: 'Security gate for apps/web (TanStack Start + PASETO Bearer) after 
 
 # Frontend Security Review (Gate)
 
-On the Standard and Full tiers this is a **fixed gate**: run it, record the findings, give each
-finding its disposition, and fix the accepted ones. The gate does not wait for the user. It stops
-only for a blocker of `docs/ai-development-flow.md` §5, for example a high finding the fix cannot
-close. Team mode: the builder of each position reviews its own work first, and the QA position runs
-the final review of the whole branch (`docs/team.md`).
-Fast tier: the same checklist runs as the Fast security check (`docs/ai-development-flow.md` §2.1); it stops only for a high or medium
-finding.
+Gate position, tiers, team mode, and the evidence and scan loop:
+`../backend-code-review/references/gate-protocol.md`.
 
 Position in the flow: route + forms + UI + auth tasks, after each task passes its `Verification` →
 **security review** → code review → verify (flow §3, `feature-execute` §4). Rules: FS01–FS12, FA02, FA07, FD03, FF05, FF07, FF08
@@ -189,35 +184,6 @@ If there are no findings, say so in one line and list what was checked.
 
 ## Evidence file (every run)
 
-Write `docs/reviews/YYYY-MM-DD-<topic>-fe-security.md` (flow §7). The CI
-job `SECURITY QUALITY` (`bun run check:security`) fails a change to `apps/web/src/` without it.
-The file must contain these lines exactly as labels:
-
-```markdown
-# Frontend security evidence — <topic>
-
-Skill: frontend-security-review
-Scope: apps/web/src/features/<module>, apps/web/src/app/(application)/<module>
-Findings: <none | numbered list with file:line and rule ID>
-Remediation: <fix per finding, or "not needed">
-Re-review: <what was checked again after the fixes, with the command output>
-Status: PASS
-```
-
-Write `Status: PASS` only when no open finding remains. Commit the source and evidence before
-the scan because it reads committed refs only (L158). For inline work, fetch `origin/main`,
-calculate its merge base with `HEAD`, and run
-`bun run check:security -- --base <merge-base> --head HEAD`. Put the output in `Re-review:` and,
-in a `bug-fix` job (bugfix or hotfix), in the bug report's `Security:` line. Commit the evidence
-update and rerun the scan. If the rerun prints the same PASS line, stop. If it fails or prints a
-different line, fix the cause, commit, and repeat from the scan. Do not edit the evidence for an
-identical PASS line. Under the `orchestrator`, the worker commits source and evidence; O7 runs
-the scan and records its output in the ledger. If it differs from `Re-review:`, the orchestrator
-sends a fix dispatch to the evidence owner, who updates and commits the file before the scan
-runs again. Fast security check
-(flow §2.1): with no high or medium finding, continue without a stop.
-Standard and Full: then continue to the code review gate without a user stop. Under the
-`orchestrator`, the security launch of a worker ends with `Outcome: checkpoint` and fixes
-nothing (`orchestrator` O6, `orchestrator/references/worker-spec.md`). This checkpoint is a worker hand-back
-to the orchestrator, not a user stop. The continuation launch applies the accepted fixes, runs
-the final track checks, and ends with `Outcome: succeeded`.
+Write `docs/reviews/YYYY-MM-DD-<topic>-fe-security.md` and run the scan loop of
+`../backend-code-review/references/gate-protocol.md` → Security evidence file and scan loop. The
+CI job `SECURITY QUALITY` (`bun run check:security`) fails a change to `apps/web/src/` without it.

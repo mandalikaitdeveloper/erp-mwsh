@@ -338,6 +338,7 @@ with login() as (browser, page):
     shot(page, "charge-category-mobile")
 ```
 
+- Set `E2E_SHOT_DIR` to the evidence folder. Its default is `.design-board/qa/browser-evidence/`.
 - The helper fills `input[name="email"]` and `input[name="password"]` (react-hook-form registers
   by `name`), waits for the URL to leave `/login`, and prints `console` and `pageerror` events.
 - Never wait for `networkidle` (L015). On the Vite dev server it did not settle (flow trial,

@@ -1,4 +1,4 @@
-# Export CSV — Tests
+# Table report tests (CSV and print)
 
 Test-first scope: `docs/conventions/testing-policy.md`. Existing evidence to copy:
 `apps/api/src/test/reports/master-reports.{service,routes}.test.ts`,
@@ -29,7 +29,9 @@ Routes (`app.request`, T02): 200 with `text/csv; charset=utf-8` and `attachment`
 without the key; 413 over 16 MiB; 422 on a strict-schema failure; the activity log row exists
 after a call.
 
-Run: `NODE_ENV=test bun test --serial src/test/reports/` (or the module folder) from `apps/api`.
+`src/lib/table-report.ts` has its own test: `apps/api/src/test/lib/table-report.test.ts`.
+
+Run: `bun run --cwd apps/api test src/test/reports/` (or the module folder).
 
 ## Frontend (`apps/web/src/test/<module>/` or `apps/web/src/test/reports/`)
 
@@ -42,6 +44,8 @@ Run: `NODE_ENV=test bun test --serial src/test/reports/` (or the module folder) 
   message; success revokes the object URL (stub `URL.createObjectURL` and
   `URL.revokeObjectURL`).
 - Selection: a filter change clears the selection; a page change keeps it.
+- Shared helpers: `src/test/lib/{print-report,table-report}.test.ts`. Extend them only when you
+  change the helper.
 - Component test (`test:ui`) only for gating: the button is absent without the key (FQ02, FQ04).
 
 Run: `bun run --cwd apps/web test:logic src/test/<module>`.

@@ -8,56 +8,8 @@ Canonical implementation: the supplier list.
   (`renderSupplierReport`).
 - Wiring: `apps/web/src/features/suppliers/components/index.tsx`.
 
-Shared building blocks (do not copy them):
-
-| File | Holds |
-|---|---|
-| `src/lib/utils/print-report.ts` | `renderCanonicalPrintHtml` (list), `renderDocumentPrintHtml` (one document), types `PrintReportColumn`, `PrintReportIdentity`, `PrintDocumentOptions` |
-| `src/lib/utils/table-report.ts` | `renderTableReport`, `printTableReport` (popup flow), `downloadTableReportCsv` |
-| `src/hooks/use-table-report-actions.ts` | `useActionTableReport` (busy guard, error toast, CSV + print) |
-| `src/hooks/use-table-report-selection.ts` | `useTableReportSelection` (row selection with a context fingerprint) |
-| `src/components/ui/table/report-actions.tsx` | `GenericReportActions` (CSV / Cetak / Batal pilih buttons) |
-
-## Service
-
-```ts
-export const report = async (body: RequestXReportDTO): Promise<ResponseXReportDTO> =>
-    ResponseXReportSchema.parse(await apiFetch<unknown>(`${BASE}/report/print`, {
-        method: "POST", json: RequestXReportSchema.parse(body),
-    }));
-```
-
-- Parse the request before the call and the response after it. A drifted response fails here,
-  not in the renderer.
-- No try/catch in the service (FD03).
-
-## Request builder and action hook
-
-```ts
-export function buildXReportRequest(options: XReportOptions): RequestXReportDTO {
-    const { page: _p, take: _t, visibleColumns: _v, ...query } = QueryXSchema.parse(options.query);
-    const columns = [...new Set(options.columnIds.filter(isXReportColumn))];
-    return RequestXReportSchema.parse({
-        scope: options.scope, query, columns,
-        ...(options.scope === "SELECTED" ? { selected_ids: [...new Set(options.selectedIds)] } : {}),
-    });
-}
-
-export function useActionXReport() {
-    const action = useActionTableReport<RequestXReportDTO, ResponseXReportDTO>({
-        csv: xService.exportReportCsv, report: xService.report, filename: "x.csv", render: renderXReport,
-    });
-    return {
-        isPending: action.isPending,
-        exportCsv: (o: XReportOptions) => action.exportCsvSnapshot(() => buildXReportRequest(o)),
-        printPdf: (o: XReportOptions) => action.printPdfSnapshot(() => buildXReportRequest(o), o.preparedBy),
-    };
-}
-```
-
-- The snapshot function runs at click time, so the request uses the current filters.
-- Strip `page`, `take`, and `visibleColumns`. The report covers all filtered rows.
-- Keep only known column keys; drop selection and action column ids.
+Shared building blocks, service, request builder, action hook, selection, and buttons:
+`../../export-csv/references/table-report-core.md` → Frontend. Do not copy them.
 
 ## Popup flow (`printTableReport`)
 
@@ -101,17 +53,6 @@ Users: `features/forecast/rm/use.planning-report.ts` and
 7. A template that the host writes calls `print()` after `document.fonts.ready` and two animation
    frames, so a slow PC paints the report before the dialog (`forecast-print.ts`).
 
-## Selection
-
-```ts
-const selection = useTableReportSelection({ actor: user?.id ?? null, dataset: "x", query: filtersWithoutVisibleColumns });
-```
-
-- The selection resets when the actor, the dataset, or a membership filter changes.
-- The selection stays across sort, page, and page-size changes.
-- Global toolbar actions always send `ALL`, also when rows are selected.
-- `DataTable` → `renderSelectedActions={() => <GenericReportActions scope="SELECTED" … />}`.
-
 ## Renderer
 
 ```ts
@@ -140,9 +81,8 @@ export function renderXReport(report: ResponseTableReportDTO, preparedBy?: Print
 
 ## Tests
 
+Service, request builder, hook, and shared helper tests: `../../export-csv/references/tests.md`.
+
 | Test | File pattern | Checks |
 |---|---|---|
-| Service | `src/test/<module>/<x>.service.test.ts` or `src/test/reports/*.service.test.ts` | Exact `apiFetchMock.mock.calls` (path, method, parsed body); invalid response throws |
-| Request builder / hook | `src/test/reports/*.test.tsx` | ALL vs SELECTED, stripped paging keys, unknown columns dropped, busy guard |
 | Renderer | `src/test/<module>/<x>-print.test.ts` | `<script>` in a value is escaped; null → `—`; number cells right-aligned |
-| Shared helpers | `src/test/lib/{print-report,table-report}.test.ts` | Already exist; extend only when you change the helper |

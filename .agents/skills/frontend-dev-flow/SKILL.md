@@ -109,34 +109,10 @@ first (flow §6.2).
 Every task records the loaded skill, its input, its output or evidence, and the verification
 result in the plan ledger. A skill name without evidence is not proof that the skill ran.
 
-## 4. Core rules (summary)
+## 4. Core rules
 
-The full catalog with IDs is `references/rules.md`. The short form:
-
-- **One contract.** Wire schemas, DTOs, and enums come from `@erp/shared`. No local mirror, no
-  named derivative DTO. A FE schema file holds only `.extend()` form fields. [FT02, FD01, FF02]
-- **Layer direction.** shared schema → `<feature>.service.ts` → `<feature>.queries.ts` →
-  `use.<feature>.ts` → components → routes. No cross-feature `.service.ts` import. Keep a renderer that a hook imports at the feature root; a hook importing components/ breaks FA04 (L191). [FA03, FA04]
-- **API calls only in services** through `apiFetch` / `apiFetchBlob`. Services have explicit
-  return types and no try/catch; errors are `ApiClientError`. [FA02, FT09, FD02, FD03]
-- **URL is the list state.** `validateSearch` with the shared query schema, `loaderDeps`, and a
-  `use<X>TableState` hook. Filters and sort reset `page`. [FD04]
-- **TanStack Query is the only server cache.** Query factory per feature, root key constant,
-  `invalidateQueries({ queryKey: [KEY], type: "all" })` after mutations, new loaders with
-  `queryClient.query({ ...opts, staleTime: "static" })`. [FA06, FD05]
-- **Hook split.** `use<X>` / `useForm<X>` / `useAction<X>` / `use<X>TableState` /
-  `use<X>Query`; combined list + detail hooks gate with `skipToken`. [FD10]
-- **React rules.** Function components and hooks only. No `useEffect` to derive state or to
-  fetch. Stable keys from ids. [FT04, FT05, FT08]
-- **No server-side user state** in module scope; the protected shell runs `ssr: false`. [FA07]
-- **Forms.** react-hook-form + `zodResolver` + `<Form methods={form}>` + `*Form` wrappers; no
-  `z.coerce`; `handleApiFormError` maps 400/422 details. [FF01, FF04, FF06]
-- **shadcn/ui only, semantic tokens only**, `DataTable` for tables, no native select, date,
-  confirm, or `title` tooltip. [FU01, FU02]
-- **Permission gating is UX.** Route guard + `<Can>` + sidebar `perm:` on every gated screen;
-  the backend `requirePerm` is the boundary. [FS01]
-- **Tests**: services, query factories, hooks, schemas, converters, and helpers are
-  test-first. [FQ01]
+The binding catalog with IDs is `references/rules.md`. Read it once per session and before a
+review. `AGENTS.md` → Frontend rules holds the short form.
 
 ## References
 

@@ -52,17 +52,9 @@ POST create (react-hook-form → useMutation)
 
 ## Infinite list (modes 2 and 3)
 
-```
-infiniteQueryOptions({
-  queryKey: [KEY, "all", params], initialPageParam: 1,
-  queryFn: ({ pageParam }) => service.list({ ...params, page: pageParam, take: 100 }),
-  getNextPageParam: (last) => nextListPage(last),   // @erp/shared/lib/boundary
-})                                   (real: features/inventory/issuance/channel/channel.queries.ts)
-component: useInfiniteQuery(...) → data.pages.flatMap((p) => p.items)
-  DataTable loadMore prop (sentinel + "Muat lagi" fallback) → fetchNextPage(); mode 3 adds virtualize
-```
-
-The purchase PO lists use mode 3. Details: `frontend-ui/references/data-table.md` → One core, three modes.
+Owners: query options in `frontend-api-client/references/client.md` → Infinite query; table side in
+`frontend-ui/references/data-table.md` → One core, three modes; route side in
+`frontend-route/references/list-modes.md`. The purchase PO lists use mode 3.
 
 ## Contract chain
 
@@ -120,13 +112,5 @@ Auxiliary widget files may carry their own name (`features/prodev/option.queries
 
 ## React and TanStack habits, mapped
 
-| Habit | Here | Note |
-|---|---|---|
-| Local Zod copy of the API shape | Import from `@erp/shared`; `.extend()` only for form fields | FT02, FD01 |
-| axios instance or `fetch` in a component | `<feature>.service.ts` → `apiFetch` | FA02 |
-| `useEffect` + `fetch` + `useState` | Query factory + loader prefetch + `useQuery` hook | FT05 |
-| `ensureQueryData` in a new loader | `context.queryClient.query({ ...opts, staleTime: "static" })` | FD05 |
-| Table state in `useState` | URL search params through `use<X>TableState` | FD04, FU06 |
-| `toast()` inside a service | `notificationAtom` / `errorAtom` in the hook or component | FD03 |
-| Hidden button as the only check | Backend `requirePerm`; `<Can>` and guards are UX | FS01 |
-| Token in `localStorage` for "survive F5" | In-memory atom + refresh cookie + `resolveAuthToken` | FS02 |
+The mapped habits are in `references/anti-patterns.md`, with their rule IDs.
+

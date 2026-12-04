@@ -1,7 +1,6 @@
 # Frontend routes — errors, not found, pending
 
-Moved from `SKILL.md` to keep the skill short. The rules it applies are listed in the skill;
-this file holds the details. Rules: FD03, FU04, FS06.
+Rules: FD03, FU04, FS06.
 
 ## Errors, not found, and loading
 

@@ -26,9 +26,8 @@ Do not use it for:
 - a CSV download → `export-csv`;
 - a generic queue question → `backend-jobs`.
 
-**Tier.** A new mirror is **Standard** at least: it adds a queue, a Prisma model, env keys, and
-endpoints. A new permission key stays Standard (flow §2). Full when two modules are involved or
-the change has a backend and a frontend track. A column change that edits the `@erp/shared`
+**Tier:** `../import-pipeline/references/cross-track-common.md` → Tier. A new mirror adds a queue,
+a Prisma model, env keys, and endpoints. A column change that edits the `@erp/shared`
 header contract is **Full** when the web app uses that contract (flow §2: a shared contract
 used by both apps); the import headers change with it. It is Standard only when one track
 changes and no shared contract changes.
@@ -104,7 +103,7 @@ A 409 on start means a job already runs: start polling, show no error.
 
 ## 5. Tests
 
-Test-first per `docs/conventions/testing-policy.md`.
+Common rules: `../import-pipeline/references/cross-track-common.md` → Tests and QA.
 - **Backend:** `spyOn(GoogleSheetsClient.prototype, …)`; never call Google. Cover append vs
   update in place, delete of a soft-deleted record, header mismatch throws, resync-all chunk
   ranges + progress + `clearRange` + failure resolve, the final-attempt failure row, the CRUD
@@ -112,10 +111,7 @@ Test-first per `docs/conventions/testing-policy.md`.
   unless a test turns it on.
 - **Frontend logic:** service calls (exact paths and methods), hook state: 503 → disabled,
   409 → polling, 404 → no toast, other errors → toast, polling stops at a terminal state.
-- **Component:** only for behavior risk: drawer button states and the link button without a URL
-  (FQ02).
-- **QA black box:** the drawer is a user-facing state. Add its cases to the QA report
-  (`docs/qa/`) when `docs/qa/README.md` requires a QA report. On Fast or Bug without a report, record the checks in the plan mini `## Record`.
+- **Component:** drawer button states and the link button without a URL (FQ02).
 
 ## 6. Plan task rows
 
@@ -130,9 +126,7 @@ Test-first per `docs/conventions/testing-policy.md`.
 | T7 | docs | ARC | docs | `docs/modules/<module>/{api,flow,ui}.md`, Postman | `module-documentation` | – | links resolve; `bun run --cwd apps/api postman:validate` | T4, T6 |
 | T8 | qa | QA | qa | `docs/qa/<YYYY-MM-DD>-<topic>.md` → Black box, White box | `frontend-testing`, `backend-testing`, `backend-security-review`, `frontend-security-review` | – | Per `docs/qa/README.md`: BB cases: drawer idle, running, failed, disabled, no permission; WB row per BR; every row PASS | T7 |
 
-Add the `self-review` and `hand-off` rows of each position group from the `feature-plan`
-template (`.agents/skills/feature-plan/templates/plan.md`). The `qa` row exists only when `docs/qa/README.md` requires a
-QA report; otherwise the plan records `QA report: n/a — <reason>`.
+Self-review, hand-off, and `qa` rows: `../import-pipeline/references/cross-track-common.md` → Plan rows.
 
 ## 7. Checklist
 

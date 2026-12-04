@@ -30,10 +30,8 @@ Do not use it for:
   rows. This skill still owns the multipart boundary (`src/lib/get.file.ts`) it uses;
 - a generated file download (CSV, print) → `export-csv`, `print-report`.
 
-**Tier.** A new upload endpoint is **Standard** at least: it adds an endpoint, a Prisma model,
-and an S19 security surface. A new permission key stays Standard (flow §2). Full when the change
-has a backend and a frontend track, crosses modules, or touches a posted document with history
-(S13, S17).
+**Tier:** `../import-pipeline/references/cross-track-common.md` → Tier. An upload adds an S19 security
+surface. A change that touches a posted document with history is **Full** (S13, S17).
 
 ## 2. Shared contract
 
@@ -88,7 +86,7 @@ after an error reuses the idempotency key; a new file or title gets a new key (F
 
 ## 5. Tests
 
-Test-first per `docs/conventions/testing-policy.md`.
+Common rules: `../import-pipeline/references/cross-track-common.md` → Tests and QA.
 - **Shared:** limits, MIME enum, strict fields, `expected_version` from a multipart string.
 - **Backend service:** happy path stores metadata and calls `putObject` once; bad magic bytes
   → 400 before S3; size above the limit → 413; active limit; stale version → 409; replay with the
@@ -98,10 +96,8 @@ Test-first per `docs/conventions/testing-policy.md`.
 - **Frontend logic:** the file helper (empty, too large, wrong type), the service (`FormData`
   fields, 413 message), hooks (invalidated keys, idempotency key reuse and reset, unsafe URL
   rejected).
-- **Component:** only for behavior risk (FQ02): the dropzone rejects a bad file; the dialog keeps
-  the submit disabled while uploading.
-- **QA black box:** an upload is user-facing. Add its cases to the QA report (`docs/qa/`)
-  when `docs/qa/README.md` requires a QA report. On Fast or Bug without a report, record the checks in the plan mini `## Record`.
+- **Component** (FQ02): the dropzone rejects a bad file; the dialog keeps the submit disabled
+  while uploading.
 
 ## 6. Plan task rows
 
@@ -115,9 +111,7 @@ Test-first per `docs/conventions/testing-policy.md`.
 | T6 | docs | ARC | docs | `docs/modules/<module>/{api,data,ui}.md`, Postman | `module-documentation` | – | links resolve; `bun run --cwd apps/api postman:validate` | T3, T5 |
 | T7 | qa | QA | qa | `docs/qa/<YYYY-MM-DD>-<topic>.md` → Black box, White box | `frontend-testing`, `backend-testing`, `backend-security-review`, `frontend-security-review` | – | Per `docs/qa/README.md`: BB cases: upload idle, invalid type, too large, error, delete, no permission; WB row per BR; every row PASS | T6 |
 
-Add the `self-review` and `hand-off` rows of each position group from the `feature-plan`
-template (`.agents/skills/feature-plan/templates/plan.md`). The `qa` row exists only when `docs/qa/README.md` requires a
-QA report; otherwise the plan records `QA report: n/a — <reason>`.
+Self-review, hand-off, and `qa` rows: `../import-pipeline/references/cross-track-common.md` → Plan rows.
 
 ## 7. Checklist
 

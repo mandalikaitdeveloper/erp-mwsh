@@ -90,11 +90,7 @@ Then route:
 - `feature` → steps 1–4 (step 4 on Standard or Full).
 - Any job that escalates to Standard or Full runs step 4 before its next edit.
 
-The escalation triggers that move a change off the Fast tier are in
-`docs/ai-development-flow.md` §2: a Prisma schema or migration change, a `@erp/shared`
-contract change, RBAC, auth, or security, transactions or data integrity, cross-module
-behavior, a destructive operation, a materially ambiguous business rule, or a bug with an
-unknown root cause.
+The escalation triggers that move a change off the Fast tier: `docs/ai-development-flow.md` §2.
 
 **Step 1 — Check the active branch and the working tree.** The repo has no Git hooks
 (`docs/ai-development-flow.md` §8.2), so this step is the only check before the first commit.
@@ -133,30 +129,8 @@ Orca creates its own worktrees under `~/orca/workspaces/ERP-FLAMBOYAN/` with bra
 `git branch -m <prefix>/<short-name>`. Then run the worktree setup below. A rename does not
 make the worktree ready.
 
-**Worktree setup.** Run it in every new worktree: one from `git worktree add` and one from Orca.
-A `docs` job that runs no build and no tests skips it. A new worktree has no `apps/api/.env`,
-no `apps/api/.env.test`, and no `apps/api/dist/` (all gitignored).
-
-1. Run `bun install` when `node_modules/` is missing. Orca worktrees already have it.
-2. Before the first backend test or migration, copy `apps/api/.env` and
-   `apps/api/.env.test` from the main checkout. Then:
-   1. Point `.env` `DATABASE_URL` at a development database for this worktree, for example
-      `flamboyan_<short-name>` (`createdb` asks). Never leave it on your own development
-      database: the Prisma CLI reads only `.env` (`apps/api/prisma.config.ts:3`).
-   2. Point `.env.test` `DATABASE_URL` at a `_test` database for this worktree, and set its own
-      `REDIS_DB`. The two `DATABASE_URL` values must differ:
-      `assertTestEnvironment` (`apps/api/src/test/test-environment.ts`) refuses equal targets.
-   3. Migrate both worktree databases from `apps/api`: `env DATABASE_URL=<dev url> bunx prisma migrate deploy`,
-      then the same with the test URL. Do not use `bun run test:setup` here: it always targets
-      `flamboyan_test`, the main checkout's test database (L091).
-3. Run `bunx prisma generate` in `apps/api` before the first type check. It needs no `.env`.
-   Without it, `tsc` reports `TS2305` on `@prisma/client`.
-4. Run `bun run --cwd apps/api build` before the first web typecheck, and again after an API
-   route change. `bun run --cwd apps/web gate` skips the Turbo `^build` step; without
-   `apps/api/dist/rpc.d.ts` it reports false errors in `apps/api/src/` (L024).
-
-Steps and reasons: `orchestrator` O5 "Worktree environment", flow §6.4,
-`orchestrator/references/transports.md` → "Web typecheck needs the API declarations".
+**Worktree setup.** Run `orchestrator/references/worktree-env.md` in every new worktree, from
+`git worktree add` or from Orca (never `test:setup` there, L091). A `docs` job that runs no build and no tests skips it.
 
 **Step 3 — Confirm the branch to the user:**
 
@@ -201,11 +175,7 @@ design or plan. It is the only place where the run shape is decided. Never pick 
    executor turns the run into a pipeline: load `orchestrator` before the plan. Each reviewer's model family must differ from
    this session's (`roster.md` §4). Never OpenCode as a reviewer.
 
-   **Executor rule** (flow §5 → Executor rule): ask one executor question per track (`Main executor`,
-   `be`, `fe`), each as a choice. Solo: one `Main executor` may run the contract and `be` tracks.
-   Team: ask the contract executor (`ARC`) and the `be` executor (`BE`) as two questions, also
-   when one holder holds both. Never pre-fill an answer or mark a default as chosen. Silence,
-   "ok", or "lanjut" leaves the field `PENDING`. Any `PENDING` executor blocks execution.
+   Ask each track executor per flow §5 → Executor rule. A `PENDING` executor blocks execution.
 5. Team mode only: ask the holder of every position the job needs, in the same message
    (`docs/team.md` → Positions). Offer the holder from `docs/team.md` as the first option and
    `n/a` for a position the job does not need (for example `FE=n/a` on a backend-only change).
@@ -236,9 +206,7 @@ folder; Standard: the delta in the touched files); then `feature-plan`; then the
 discovery and writes the README and the `ui.md` requirements (Screen flow, Elements); `ARC`
 writes `api.md`, `data.md`, `flow.md`, the ADRs, and the plan.
 
-Plan gate (flow §5): until the plan is approved, change only planning paths: `docs/plans/`,
-`docs/modules/`, `docs/architecture/` (ADR drafts), `docs/reviews/`, `docs/lessons/`, the `docs/prd/README.md`
-row, `.design-board/`, and `/tmp/<topic>/`. Every other path waits, on every tier.
+Plan gate: until the plan is approved, write only the planning paths of flow §5 → Plan gate.
 
 ## After the branch
 
@@ -256,17 +224,7 @@ after the contract lock (flow §6.2), never before it.
 
 ## Naming rules
 
-| Job | Prefix | Example | Commit type |
-|---|---|---|---|
-| New feature | `feature/` | `feature/inventory-fg` | `feat` |
-| Bug that is not urgent | `bugfix/` | `bugfix/sheet-sync-retry` | `fix` |
-| Production emergency | `hotfix/` | `hotfix/auth-token-null` | `fix` |
-| Same behavior, new structure | `refactor/` | `refactor/split-po-service` | `refactor`, `perf` |
-| Dependency, toolchain, CI | `chore/` | `chore/bump-prisma-7-9` | `build`, `ci`, `chore` |
-| Docs, skills, agent config | `docs/` | `docs/roster-gate` | `docs` |
-
-- Use lowercase kebab-case with 2–4 words.
-- Do not use personal names or dates.
+Prefix, name shape, and commit type: `docs/ai-development-flow.md` §2.0 (table and rule 5).
 
 ## Rationalizations — all wrong
 

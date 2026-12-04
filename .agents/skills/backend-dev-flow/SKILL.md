@@ -97,36 +97,8 @@ document path must meet: S10–S14 (server-computed fields, idempotency key, pos
 separation of duties), D12–D14 (conditional update or version check, invariant constraints,
 row locks), T07–T08 and T11 (race, idempotency, and abuse-case tests).
 
-The full catalog with IDs and reasons is `references/rules.md`. The short form:
-
-- **Module layout.** `<feature>.{schema,service,controller,route}.ts`, approved suffixes only,
-  no repository layer. [A01]
-- **Boundaries.** A service never imports another top-level feature. Shared code goes to
-  `src/lib/` (business-agnostic) or `@erp/shared`. [A02] Imports form no cycle. [A03]
-- **Layering.** route → controller → service → schema. Controllers are thin. Business rules and
-  every Prisma call live in the service. A service never imports `hono`. [A04, A05]
-- **Contract.** Request/Response/Query/Param schemas live only in `@erp/shared`; the BE
-  `<feature>.schema.ts` only re-exports them. No `z.coerce.*`. [H01, H02]
-- **Errors.** Services throw `AppError` subclasses from `src/lib/errors.ts` with a stable
-  `code`. Prisma P2002/P2025/P2003 become business errors. Only `errorHandler` renders. [E01–E04]
-- **Wiring.** Singletons only in `src/config/` (`prisma`, `redisClient`, `bullConnection`).
-  Mount routes in the parent route. No DI container, no static-class services. [A06, A07]
-- **No `any`, no lazy `unknown`, no forced casts, no `console.*`.** `check:conventions` and
-  `tsc` enforce most of it. [G01–G05]
-- **SQL** is ORM first; raw SQL only through tagged templates (`Prisma.sql`, `Prisma.join`),
-  batched (no N+1), and transactional for multi-write changes. [D03, D04, D09]
-- **Delete strategy** is chosen per table: never (posted records), hard, soft (`deleted_at` +
-  trash), or status (suspend). A new soft-delete table also gets a partial active-row index and
-  a retention job (archive after 90 days, purge after 365 days). [D11]
-- **Authorization** is explicit on every route: `requirePerm(PERMISSIONS.x.y)` before `validate`.
-  Exceptions: authenticated-only routes under `me/` and the global lookup read lists
-  (`references/rules/security.md` → S01). [S01]
-- **Audit.** Every mutating handler calls `logActivity` after the service succeeds; documents
-  with history also write a change row in the same transaction. [S02]
-- **Jobs** run in the worker process (`src/worker.ts`); payloads are validated with zod in the
-  worker; job ids are deterministic. [J01, J03, J06]
-- **Tests** run against the real test Postgres and Redis (`bun test`, `src/test/preload.ts`).
-  No Prisma mocks. [T04]
+The full catalog with IDs and reasons is `references/rules.md`; `AGENTS.md` → Backend rules
+holds the short form. Read `rules.md` before the first edit of a layer.
 
 ## References
 

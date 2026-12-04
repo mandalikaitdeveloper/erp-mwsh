@@ -94,23 +94,13 @@ then the agent under them:
 
 Show the model list per CLI under the question, shortened to the listed models.
 
-Model fit, from the ERP QC incoming pipeline (2026-10-19). Say it under the question when the
-user proposes the same model:
-- `claude:claude-haiku-4-5` as the FE executor wrote placeholder tests (`typeof` checks only),
-  dropped endpoint cases, and left 17 TypeScript errors. The user moved the FE track to
-  `claude:claude-opus-5-5`. Haiku is acceptable only for presentation-only UI tasks, with the
-  orchestrator reading every test file it writes.
-- `claude:claude-opus-5-5` as the BE and FE executor under `orca`: every launch succeeded.
-- `codex:gpt-6.1-sol` and `codex:gpt-6-luna` (effort medium) as the read-only code reviewer:
-  every round returned a parsable verdict.
-- `codex:gpt-6-luna` as the fe executor (2026-11-06, `prodev-fg-from-reference`): it stopped itself in
-  the first task with red tests and no commit. The user moved fe to `claude:opus`. Propose a Claude model for
-  an executor; a Codex worker also needs the sandbox bypass to commit in a linked worktree (L092, L093).
-- Doc reviewer, 2026-11-05 Prodev DESIGN loop: `codex:gpt-6-luna` (high) found 3–7 findings per
-  round for 4 rounds; `codex:gpt-6.1-sol` (medium) found 16 in one reply. Propose `gpt-6.1-sol` (L083).
-- Doc reviewer (line 3): propose effort `high`. In the 2026-10-20 flow trial, the PLAN
-  reviewer at effort `medium` found one new medium finding per round for 6 rounds, so the
-  loop hit the cap. Record the effort in `Execution Context` (§6).
+Model fit. Say it under the question when the user proposes the same model. The runs behind
+each line are in `docs/testing/agent-transport-probes.md` → Model fit.
+- Propose a Claude model (`claude-opus-5-5`) for a BE or FE executor. Haiku only for presentation-only UI,
+  with the orchestrator reading every test file it writes.
+- A Codex worker needs the sandbox bypass to commit in a linked worktree (L092, L093).
+- Propose `codex:gpt-6.1-sol` or newer as the doc reviewer (L083).
+- Propose effort `high` for the doc reviewer (line 3). Record the effort in `Execution Context` (§6).
 
 ## 3. Validate the answers
 

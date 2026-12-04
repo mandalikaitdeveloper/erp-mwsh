@@ -183,33 +183,8 @@ A new enum value in `@erp/shared` fails `typecheck` here (FU07). Select options 
 
 ## List component wiring
 
-```tsx
-const table = useChargeCategoryTableState();
-const { data, meta, isLoading, isFetching } = useChargeCategoryQuery(table.queryParams);
-const columns = useMemo(
-    () => ChargeCategoryColumns({ sortBy: table.sortBy, sortOrder: table.sortOrder, onSort: table.onSort, onEdit, onDelete }),
-    [table.sortBy, table.sortOrder, table.onSort, onEdit, onDelete],
-);
-
-{isLoading || isFetching ? (
-    <TableSkeleton />
-) : (
-    <DataTable
-        tableId="charge-category-table"
-        columns={columns}
-        data={data}
-        page={table.queryParams.page || 1}
-        pageSize={table.queryParams.take || 25}
-        total={meta?.total ?? 0}
-        onPageChange={table.setPage}
-        onPageSizeChange={table.setPageSize}
-        getRowId={(row: ResponseChargeCategoryDTO) => String(row.id)}
-    />
-)}
-```
-
-The TableState and Query hooks come from `frontend-api-client` (FD10). The route side is in
-`frontend-route/templates/list-route.md`.
+The one list example is `frontend-route/templates/list-route.md` → Mode 1 `paged` — list component.
+The TableState and Query hooks come from `frontend-api-client` (FD10).
 
 ## Row selection and table reports (CSV / print)
 

@@ -1,6 +1,6 @@
 ---
 name: backend-verify
-description: Required quality gate before claiming any backend work is done — runs the Bun pin check, Prisma validate/generate, migrate status on the development and test databases, check:conventions (R001–R013), check:arch (archunit), the API typecheck, the @erp/shared gate, the bun test suite in parallel workers against the test Postgres and Redis, the BE↔FE parity check, the web typecheck against the new contract, and check:security, then reports results exactly as they came out. Use EVERY time before saying "done", "selesai", "sudah beres", before a commit or PR, after a backend refactor, or when the user asks "will CI pass?", "CI lolos?", even for a one-line change.
+description: Required quality gate before claiming any backend work is done. It runs the Bun pin check, Prisma validate/generate, and migrate status on the development and test databases. It runs check:conventions (R001–R013), check:arch (archunit), the API typecheck, and the @erp/shared gate. It runs the bun test suite in parallel workers against the test Postgres and Redis. It runs the BE↔FE parity check, the web typecheck against the new contract, and check:security. It reports results exactly as they came out. Use EVERY time before saying "done", "selesai", "sudah beres", before a commit or PR, after a backend refactor, or when the user asks "will CI pass?", "CI lolos?", even for a one-line change.
 ---
 
 # Backend Quality Gate
@@ -11,14 +11,12 @@ it later.
 
 ## Bounded verification
 
-- While working: run only the affected tests (`bun run test <files>` from `apps/api`; L029).
-- At the end: run the full gate below once.
-- After a small follow-up fix: rerun the steps whose inputs changed; keep valid evidence for the
-  rest and say which evidence you reused (`docs/conventions/testing-policy.md`).
-- Documentation-only or skill-only changes: no build or tests; check links and the diff.
-- Heavy steps (`test`, `arch`, `web`) compete for memory: do not run them in parallel with
-  another agent's gate on the same machine, and never share a test database and Redis index
-  between two runners (`docs/ai-development-flow.md` §6.4).
+`docs/conventions/testing-policy.md` → Bounded execution and verification owns the rules: affected
+tests while working, the full gate once at the end, reuse of valid evidence, and doc-only changes.
+
+- Affected backend tests: `bun run test <files>` from `apps/api` (L029).
+- Heavy steps (`test`, `arch`, `web`) compete for memory. Do not run them beside another agent's
+  gate on the same machine (`docs/ai-development-flow.md` §6.4).
 
 ## Full gate (from the repo root; stop at the first failure and fix it)
 
@@ -44,7 +42,7 @@ bun .agents/skills/backend-verify/scripts/backend-verify.ts --only prisma,migrat
 | 7 | `shared` | `bun run gate` in `packages/shared` (R009 + `tsc` + `bun test`) | H01, H02 |
 | 8 | `test` | `bun run test` in `apps/api` (parallel workers, ADR 0011; needs `.env.test`, test Redis on 6380, real Postgres and Redis; an exported non-test `DATABASE_URL` is removed for this step). Run it alone: arch N1 times out when another suite runs beside it (L069) | T01–T08, T11 |
 | 9 | `parity` | `bun scripts/check-parity.ts --strict` (Prisma enums ↔ `@erp/shared/enums`, BE ↔ FE modules) | D06, H07 |
-| 10 | `web` | `bunx turbo run typecheck --filter=@erp/web` with `NODE_OPTIONS=--max-old-space-size=8192` (builds `@erp/api` first, then type-checks the web app against the new route types and schemas) | H06 |
+| 10 | `web` | `bunx turbo run typecheck --filter=@erp/web` with `NODE_OPTIONS=--max-old-space-size=8192` (builds `@erp/api` first, then type-checks the web app against the new route types and schemas). Step 6 already type-checked the API, so this step omits `--filter=@erp/api`; `frontend-verify` step 0 runs both filters | H06 |
 | 11 | `security` | `git fetch origin main`; scan from `git merge-base origin/main HEAD` (BSEC001–BSEC005 + evidence) | S01, H02, D04, H04, J06 |
 | opt | `migration-test` | `bun run test:migration` in `apps/api` | D01, D13 |
 
@@ -87,16 +85,11 @@ Fetch `origin/main` and scan from its merge base with `HEAD` for `check:security
 | typecheck | Stale Prisma client, wrong DTO, unnarrowed `unknown` | `bunx prisma generate`; fix the types; never relax `tsconfig` (G05) |
 | test: `Destructive tests require …` | `.env.test` missing or not isolated | Create or fix `apps/api/.env.test` (`_test` database, own `REDIS_DB`) |
 | test: `ECONNREFUSED` | Postgres or Redis down, or a sandbox | Start the service; rerun outside the sandbox and record both runs; never mock |
-| test: `relation does not exist` | Test database not migrated | In a worktree, run `env DATABASE_URL=<.env.test url> bunx prisma migrate deploy` from `apps/api`. Only the main checkout uses `bun run --cwd apps/api test:setup`. Check the target URL first (L091) |
+| test: `relation does not exist` | Test database not migrated | Same as the `migrate` row. `test:setup` hard-codes `flamboyan_test`; Prisma CLI loads `.env`, not `.env.test` (flow §6.4, L091) |
 | parity | Prisma enum ≠ shared array, or a FE feature without a BE module | Update `@erp/shared/enums` or the module path |
 | web | Breaking contract change | Fix `apps/web` or restore compatibility (H06) |
 | security BSEC00x | Missing `requirePerm`, `c.req.json()`, raw SQL, token field, unparsed job | Fix the code (S01, H02, D04, H04, J06) |
 | security EVIDENCE | No evidence file for changed backend source | Write it (`backend-security-review` → Evidence file) |
-
-`test:setup` hard-codes `flamboyan_test`; never run it from a worktree (L091).
-Prisma CLI loads `.env`, not `.env.test`.
-Replace `<.env.test url>` with the worktree's isolated `_test` database URL.
-See `docs/ai-development-flow.md` §6.4, Prisma CLI row.
 
 Never "fix" the gate with `any`, `.skip`, removed assertions, a new R002 exemption without a
 reason, an arch exception without review, or relaxed compiler flags (T05).
@@ -118,6 +111,5 @@ Lessons: none — no incident in this session (lessons.ts check ✅)
 If any step failed or could not run (Postgres or Redis down, no `.env.test`, no install), put
 that in the first line and do not call the work done.
 
-The `Lessons:` line reports lessons written during this gate run. The close-out runs once per
-job, in `branch-finish` §3 or `bug-fix` §8 (`lessons-learned` → Close-out), not after each gate
-run. Add `Fold due: N active lessons` when the check warns.
+The `Lessons:` line reports only lessons written during this gate run (`lessons-learned` →
+Close-out runs once per job).

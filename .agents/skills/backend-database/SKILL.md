@@ -75,8 +75,7 @@ Then from the repo root: `bun .agents/skills/backend-verify/scripts/backend-veri
 Every new model:
 
 1. Write the **delete strategy** (never / hard / soft / status) in the module's
-   `docs/modules/<module>/data.md`. A NEW soft-delete model adds `deleted_at DateTime?`, a
-   partial index on active rows, a `<table>_archive` model, and a retention job (D11,
+   `docs/modules/<module>/data.md`. A NEW soft-delete model follows D11 (how-to:
    `references/soft-delete.md` §6).
 2. Id: `String @id @default(uuid())` (newer tables) or `Int @id @default(autoincrement())`
    (follow the neighbors); a public `slug String @unique` when users or URLs address the record.
@@ -140,7 +139,7 @@ const result = await prisma.$transaction(async (tx) => {
 - [ ] Every generated `migration.sql` read; no unintended `DROP INDEX` or `DROP CONSTRAINT` (for example `supplier_materials_one_preferred_per_rm`, `units_name_trgm_idx`) (D01).
 - [ ] `prisma validate` and `prisma generate` ran; `migrate status` shows nothing pending on the development and test databases (D06).
 - [ ] Delete strategy written in `data.md`; soft delete has `deleted_at` indexes, restore, and clean trash (D11).
-- [ ] NEW soft-delete table: partial index `WHERE deleted_at IS NULL` per list query, `<table>_archive`, and a retention job (archive after 90 days unless an FK references the row; purge the archive after 365 days) (D11).
+- [ ] NEW soft-delete table meets D11 rules 5–7 (partial index, `<table>_archive`, retention job).
 - [ ] Normalization check done: BCNF or 3NF, each denormalization has a reason (`references/schema-design.md`).
 - [ ] Every FK and filter or sort column indexed; GIN trigram for `contains` search (D02).
 - [ ] Invariants backed by `@unique`, partial unique, or a named `CHECK` (D13).

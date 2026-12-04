@@ -19,7 +19,7 @@
 //   setting auto-delete --value on|off                   delete_branch_on_merge
 //   help                                                 print this list
 //
-// Every command except `help` needs the origin remote and a token. Track PRs in split mode pass
+// Every command except `help` needs the origin remote and a token. A track PR into a feature branch passes
 // --base <feature branch>; the final PR uses the default base main.
 
 import { readFileSync } from "node:fs";

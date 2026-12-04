@@ -19,15 +19,10 @@ Without a migration, drop the migration files and commands. Then record the insp
 | T10 | qa | QA | black box | `docs/qa/<YYYY-MM-DD>-<topic>.md` → Black box | `import-pipeline`, `frontend-testing`, `backend-testing` | – | Per `docs/qa/README.md` → Black box testing: one BB case per AC, with negative, boundary, and permission cases; the cases of `references/tests.md` → QA black box cases are the minimum; every row PASS | T9 |
 | T11 | qa | QA | white box | `docs/qa/<YYYY-MM-DD>-<topic>.md` → White box, Security review | `import-pipeline`, `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | Per `docs/qa/README.md` → White box testing: one WB row per BR with `path:line` and its test; security evidence files PASS; CODE branch review `APPROVED` | T9 |
 
-Add the `self-review` and `hand-off` rows of each position group from the `feature-plan`
-template (`.agents/skills/feature-plan/templates/plan.md`). T9 is the hand-off of the `ARC` records
-group; do not add a second one. The `qa` row exists only when `docs/qa/README.md` requires a
-QA report; otherwise the plan records `QA report: n/a — <reason>`.
+Self-review, hand-off, and `qa` rows: `cross-track-common.md` → Plan rows. T9 is the hand-off of
+the `ARC` records group; do not add a second one.
 
-The contract lock registers no route (flow §6.2). T4 mounts the routes with real handlers,
-`validate(...)`, and `requirePerm(...)`. Until the `be` track merges, `check:parity --strict`
-fails in the `fe` worktree (exit 1); run `bun run check:parity` there, and the strict check after
-the merge.
+T4 mounts the routes (`cross-track-common.md` → Contract lock).
 
 Notes the planner may add (no code):
 - N1: lock form (token-fenced 60 s + request marker, or simple 1800 s) and the reason.

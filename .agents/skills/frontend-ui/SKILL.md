@@ -100,14 +100,8 @@ belongs to `frontend-route` and `frontend-auth`.
 `DataTable` (`@/components/ui/table/data`) on TanStack Table v8: `references/data-table.md`.
 - Build a screen from its `wireframe` block in `docs/modules/<module>/ui.md` when one exists. To
   compare layouts first, render cards with `design-board`.
-- One core, three loading modes. The user picks the mode per screen; `ui.md` records it. Never
-  pick one silently (`frontend-dev-flow` preflight).
-  - Mode 1 `paged` (default; the purchase PO lists use mode 3): `DataTable` with its built-in
-    `DataTablePagination` (`page`, `take` in the URL).
-  - Mode 2 `infinite`: `DataTable` with `virtualize={false}` and the `loadMore` prop. `DataTable`
-    auto-loads through `useLoadMoreSentinel` (`use-load-more-sentinel.ts`) and shows a fallback
-    "Muat lagi" button (`references/data-table.md`).
-  - Mode 3 `infinite-virtual`: mode 2 with `virtualize` on (the default).
+- One core, three loading modes: `references/data-table.md` → One core, three modes. The user
+  picks the mode per screen; `ui.md` records it. Never pick one silently (`frontend-dev-flow` preflight).
   - Latch a fetch started from a browser observer in a ref; `isFetching` state arrives one render late (L255).
 - Sorting, filtering, and paging go through the URL to the API (FU06). Sortable headers use
   `SortableHeader` with the `sortBy` / `sortOrder` from the TableState hook.
@@ -129,6 +123,7 @@ shared component (`src/components/ui/` for primitives, `src/components/` for com
 ## States (FU04)
 
 Every data view shows loading, empty, and error states.
+Which API result raises which error: `frontend-api-client` SKILL §6 Error mapping. This table owns where each state shows.
 
 | State | Where | Component |
 |---|---|---|
@@ -139,7 +134,7 @@ Every data view shows loading, empty, and error states.
 | Mutation error | Form submit handler or `onError` of an action hook | Field errors via `handleApiFormError` (`frontend-forms`, FF06); other errors via `errorAtom` toast |
 | Mutation success | `onSuccess` of the feature hook | `notificationAtom` toast |
 | Pending submit | Submit or confirm button | `disabled` while pending, label "Menyimpan..." |
-| Infinite list | Below the table | Visible "Muat lagi" button and an `aria-live="polite"` count |
+| Infinite list | Last row of the table (`DataTable` `loadMore`) | `aria-live="polite"` count, sentinel, "Muat lagi" fallback |
 
 ## Accessibility (FU05)
 

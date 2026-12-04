@@ -15,12 +15,9 @@ depends on T3 only). The `qa` row T7 then depends on T6b and holds API cases onl
 | T7 | qa | QA | qa | `docs/qa/<YYYY-MM-DD>-<topic>.md` → Black box, White box | `frontend-testing`, `backend-testing`, `backend-security-review`, `frontend-security-review` | – | Per `docs/qa/README.md`: BB cases: ALL with a filter, SELECTED across pages, no permission, over cap, stale selection; WB row per BR; every row PASS | T6 |
 | T6b | docs | ARC | docs | `docs/modules/table-reports.md` (dataset row), `docs/modules/<module>/api.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | – | links resolve; `bun run --cwd apps/api postman:validate` | T3 |
 
-Add the `self-review` and `hand-off` rows of each position group from the `feature-plan`
-template (`.agents/skills/feature-plan/templates/plan.md`). The `qa` row exists only when `docs/qa/README.md` requires a
-QA report; otherwise the plan records `QA report: n/a — <reason>`.
+Self-review, hand-off, and `qa` rows: `../../import-pipeline/references/cross-track-common.md` → Plan rows.
 
-The contract lock registers no route (flow §6.2). T3 mounts the routes with real handlers,
-`validate(...)`, and `requirePerm(...)`.
+T3 mounts the routes (`../../import-pipeline/references/cross-track-common.md` → Contract lock).
 
 Notes the planner may add (no code):
 - N1: permission choice (read key, or a dedicated `*:export` key for CSV).

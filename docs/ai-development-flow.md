@@ -96,7 +96,9 @@ Detection rules:
    becomes the discovery input.
 5. Check: `branch-finish` §1 runs `bun scripts/check-protected-branch.ts --branch <name>`. It
    refuses `main`, a branch without a prefix from this table, and a name that is not
-   kebab-case. The repo uses no Git hooks (§8.2).
+   kebab-case. Use 2–4 lowercase words, with no personal names or dates. The repo uses no Git hooks (§8.2).
+   The commit type follows the job: `feature` → `feat`; `bugfix`, `hotfix` → `fix`;
+   `refactor` → `refactor` or `perf`; `chore` → `build`, `ci`, or `chore`; `docs` → `docs`.
 6. A `chore` job that touches `.claude/`, `.gemini/`, `scripts/`, or `.github/workflows/` gets a
    reviewer from another model family, as a `docs` job does. These files enforce the workflow.
 
@@ -121,7 +123,7 @@ above it. "Full execution" is an execution mode (§5), not a tier.
 
 ### 2.1 Fast tier finish
 
-A Fast change has a plan mini and no ledger table. Commit it on the branch of its job type
+A Fast change has a plan mini; its `## Ledger` holds the self-review rows. Commit it on the branch of its job type
 (§2.0). The verify output goes in the plan mini's `## Record` and the PR. `branch-finish` skips
 its ledger and gate checks, unless the job has a reviewer (§2.0).
 

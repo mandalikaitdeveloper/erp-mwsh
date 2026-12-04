@@ -5,13 +5,8 @@ description: Security gate for backend changes (apps/api, packages/shared) after
 
 # Backend Security Review (Gate)
 
-On the Standard and Full tiers this is a **fixed gate**: run it, record the findings, give each
-finding its disposition, and fix the accepted ones. The gate does not wait for the user. It stops
-only for a blocker of `docs/ai-development-flow.md` §5, for example a high finding the fix cannot
-close. Team mode: the builder of each position reviews its own work first, and the QA position runs
-the final review of the whole branch (`docs/team.md`).
-Fast tier: the same checklist runs as the Fast security check (`docs/ai-development-flow.md` §2.1); it stops only for a high or medium
-finding.
+Gate position, tiers, team mode, and the evidence and scan loop:
+`../backend-code-review/references/gate-protocol.md`.
 
 Position in the flow: implementation (module/endpoint + auth) → tests written → **security review**
 completed → code review → verify.
@@ -48,22 +43,18 @@ base when main may have advanced. On uncommitted work, read the BSEC rules below
 ### 1. Authorization (S01, S05)
 
 - [ ] Every route registration has `requirePerm(key)` or `requireAnyPerm(...)` as its first
-      middleware (BSEC001). Public routes exist only in `modules/auth/` and `/health`.
-      Exception: a self-service route under `modules/application/me/` touches only the token's
-      account rows (S01 exception, S05). BSEC001 skips that folder.
-      Exception: the `GET /` list of a route file in `GLOBAL_LOOKUP_READ_ROUTES`
-      (`scripts/check-security-quality.ts`) is a global lookup read (S01 exception). Check that
-      the list returns reference names only, and that `GET /:id` and the writes keep their key.
+      middleware (BSEC001). Public routes are listed in S24.
+      The S01 exceptions are `me/` self-service routes and `GLOBAL_LOOKUP_READ_ROUTES` lists
+      (`../backend-dev-flow/references/rules/security.md` → S01). For a global lookup list, check
+      that it returns reference names only. Check that `GET /:id` and the writes keep their key.
 - [ ] The key matches the action: read / create or write / update / delete / restore; sensitive
       actions use their own key. Sub-routes (`/import/*`, `/export`, `/report/*`, `/sheet/*`,
       `/:slug/<action>`) included.
 - [ ] Owner-scoped data (import cache and job status, self-service, own account) is checked in
       the service; out of scope returns 404.
 - [ ] The actor comes from `c.get("user")`, never from the body or the path (S10).
-- [ ] 401 and 403 route tests exist for each protected endpoint; the 403 token has
-      `is_system: false`. An authenticated-only route under `me/` (S01 exception) has the 401
-      test and an own-row scope test (another account's id → 404), and no 403 test. A global
-      lookup read list has the 401 test and a 200 test for a token without a permission.
+- [ ] The route tests of each endpoint match T02 (`../backend-dev-flow/references/rules/testing.md`),
+      including the S01 exception cases.
 
 ### 2. SQL (D04, D05, D09)
 
@@ -221,7 +212,7 @@ Routes reviewed: N (list)
 <the report block from `owasp.md`, every line filled>
 
 ### ✅ Checked, no issue
-- Authorization: N routes gated with 401/403 tests; M self-service routes under `modules/application/me/` that touch only the token's account rows (S01 exception), with 401 and own-row scope tests; K global lookup read lists (S01 exception), with 401 and 200-without-permission tests
+- Authorization: N routes gated with T02 tests; M `me/` routes and K global lookup lists (S01 exceptions) with their T02 tests
 - SQL and N+1: ...
 - Fraud and integrity: ...
 
@@ -236,32 +227,5 @@ so in one line and list what was checked.
 
 ## Evidence file
 
-Write the review record named in `feature-execute` §4 in every run shape. For changed production
-source under `apps/api/src/`, also write the evidence file that `bun run check:security` requires
-(`scripts/check-security-quality.ts`, `EVIDENCE_ROOT`): `docs/reviews/<date>-<topic>-security.md`
-with these lines:
-
-```
-Scope: apps/api (<module or files>)
-Skill: backend-security-review
-Findings: <none | list with rule IDs>
-Remediation: <what was fixed, or "none needed">
-Re-review: <what was re-checked after the fixes>
-Status: PASS
-```
-
-Commit source and evidence before scanning (L158). For inline work, scan the merge base of
-`origin/main` and `HEAD`. Put the output in `Re-review:` and, in a `bug-fix` job (bugfix or
-hotfix), in the bug report's `Security:` line. Commit the evidence update and rerun the scan.
-Stop when it prints the same PASS line. If it fails or differs, fix, commit, and repeat. Under
-the `orchestrator`, the worker commits source and evidence; O7 runs the scan and records its
-output in the ledger. If it differs from `Re-review:`, the orchestrator sends a fix dispatch to
-the evidence owner, who updates and commits the file before the scan runs again.
-`Status: PASS` only when no open finding remains, as in `frontend-security-review`. Each finding
-has a flow §7 disposition: accepted and fixed, or rejected with evidence. Fast security check
-(flow §2.1): with no high or medium finding, continue without a stop.
-Standard and Full: then continue to the code review gate without a user stop. Under the
-`orchestrator`, the security launch of a worker ends with `Outcome: checkpoint` and fixes
-nothing (`orchestrator` O6, `orchestrator/references/worker-spec.md`). This checkpoint is a worker hand-back
-to the orchestrator, not a user stop. The continuation launch applies the accepted fixes, runs
-the final track checks, and ends with `Outcome: succeeded`.
+Write the evidence file and run the scan loop of `../backend-code-review/references/gate-protocol.md`
+→ Security evidence file and scan loop. Commit the source and the evidence before the scan (L158).

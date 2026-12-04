@@ -84,16 +84,13 @@ the user's explicit approval recorded in the plan.
 Also in O3, while the user is present:
 1. Create two Postgres databases per `contract` and `be` track from `Environment per track`
    (`createdb` asks): a development database `flamboyan_<name>_<track>` for the worktree
-   `.env`, and a test database `flamboyan_<name>_<track>_test` for its `.env.test`. The test
-   name must end with `_test` or contain `_test_`: the guard `assertTestEnvironment` in `apps/api/src/test/test-environment.ts`
-   refuses other names. Workers cannot run `createdb`. An `fe` track that runs only Vitest
-   needs no database and no Redis index.
+   `.env`, and a test database `flamboyan_<name>_<track>_test` for its `.env.test`
+   (naming rules: `references/worktree-env.md`). Workers cannot run `createdb`.
 2. Assign one test slot (one database and one `REDIS_DB` index) per owner. Write the table of
    slots in `Environment per track`: owner, database, `REDIS_DB`, command scope. Never give one
    slot to two runners at the same time. The orchestrator reuses the `be` slot in O7 only after
    that track settles.
-   Before you assign a `REDIS_DB` index, run `redis-cli -n <n> dbsize`. Use the index only at 0 (L105).
-   The API tests flush their index.
+   Check each `REDIS_DB` index first (`references/worktree-env.md` step 4, L105). The API tests flush their index.
 3. Tell the user which commands of the unattended phase are on the `ask` list of
    `.claude/settings.json`, or on no list (they prompt by default): `git worktree add` and
    `remove`, `git merge`, `bunx prisma migrate dev` (O4 phase A), `bunx prisma migrate deploy`,
@@ -108,8 +105,8 @@ executor commits it (`docs/team.md` → Rules that change from `solo`). The main
 `@erp/shared` schemas and permission keys; no placeholder route, flow §6.2). Record the contract
 SHA in the plan.
 
-Before phase A, set up the feature worktree environment with the `contract` databases (O5,
-"Worktree environment"). A worker cannot run `bunx prisma migrate dev`: it is not on the
+Before phase A, set up the feature worktree with the `contract` databases
+(`references/worktree-env.md`). A worker cannot run `bunx prisma migrate dev`: it is not on the
 worker allow list (`references/transports.md` §2). A migration task therefore runs in two phases:
 1. **Phase A (worker).** The contract worker edits `apps/api/prisma/schema.prisma` only. It
    stops with `Outcome: checkpoint` and proposes the migration name.
@@ -154,34 +151,8 @@ it in the plan as `Fork SHA`. Tracks: `<branch>-be`, `<branch>-fe` (and `<branch
 for a second backend module). Each worker gets its own test slot (`docs/ai-development-flow.md`
 §6.4). Set up each `be` worktree with the steps below, then launch the tracks in parallel.
 
-Worktree environment (each `be` worktree here; the feature worktree before O4 with the
-`contract` databases):
-1. Copy `apps/api/.env` and `apps/api/.env.test` from the main checkout. Both are gitignored,
-   so a new worktree has neither.
-2. In `.env`, set `DATABASE_URL` to the track development database
-   (`flamboyan_<name>_<track>`). Never leave it on the developer's own development database:
-   the Prisma CLI reads only `.env` (`apps/api/prisma.config.ts:3`), so a Prisma command in the
-   worktree would change that database.
-   Before you reuse a copied `DATABASE_URL`, read its host; build the track URL from a local URL only (L218).
-   The main checkout `.env` pointed at a remote Prisma Postgres host.
-3. In `.env.test`, set `DATABASE_URL` to the track test database
-   (`flamboyan_<name>_<track>_test`) and `REDIS_DB` to the track index. The two
-   `DATABASE_URL` values must differ: the guard refuses a test target with the same host,
-   port, and database as `.env` (`assertTestEnvironment` in `apps/api/src/test/test-environment.ts`). The API reads
-   Redis from `REDIS_HOST`, `REDIS_PORT`, and `REDIS_DB` (`apps/api/src/config/env.ts`); it has
-   no `REDIS_URL`. Give `.env` and `.env.test` different `REDIS_DB` indexes. A serial run (`test:serial`, a scoped
-   `test <path>`) refuses equal ones (L123). The parallel suite check (`planParallelRun`) refuses them too.
-   Each parallel worker then uses the test Redis on 6380, with its worker id as the index.
-4. An exported variable wins over the `.env` files. So also set the values on each command:
-   `env DATABASE_URL=<track test db> REDIS_DB=<n> <command>` for the worker launch
-   (`references/transports.md` §1).
-5. From `apps/api`, run `env DATABASE_URL=<track dev db> bunx prisma migrate deploy` and
-   `env DATABASE_URL=<track test db> bunx prisma migrate deploy`.
-6. Run `bunx prisma generate` in `apps/api`, then `bun run --cwd apps/api build` (writes
-   `apps/api/dist/rpc.d.ts`, which the web typecheck reads; `references/transports.md` §2), before
-   the first type check [Certain since 2026-10-21; earlier note: fresh
-   worktrees in the 2026-10-20 trial showed about 30 TypeScript errors in `apps/api/src` that
-   were gone on the integrated branch].
+Worktree environment: run `references/worktree-env.md` in each `be` worktree here, and in the
+feature worktree before O4 with the `contract` databases (local URLs only, L218; distinct `REDIS_DB`, L123).
 
 **O6 — tracks.** Each track runs its tasks up to its security checkpoint (after its last task;
 `feature-plan` rule 6), writes the security evidence file, and ends with `Outcome: checkpoint`.

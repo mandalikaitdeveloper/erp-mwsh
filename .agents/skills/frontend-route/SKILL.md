@@ -49,21 +49,7 @@ Templates: `templates/list-route.md` (list, three modes) and `templates/form-rou
 
 ## Route anatomy
 
-```tsx
-export const Route = createFileRoute("/(application)/master/charge-category/")({
-    beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.master.chargeCategoryRead),
-    validateSearch: (search) => QueryChargeCategorySchema.parse(search),      // shared schema (FD04)
-    loaderDeps: ({ search }) => ({ search }),                                  // the loader key
-    loader: ({ context, deps }) =>
-        context.queryClient.query({ ...chargeCategoryQueries.list(deps.search), staleTime: "static" }),
-    pendingComponent: () => <TableSkeleton />,
-    component: ChargeCategoryListPage,
-});
-
-function ChargeCategoryListPage() {
-    return <ChargeCategoryList />;
-}
-```
+The full route file is `templates/list-route.md` → Mode 1 `paged` — route file. Each option:
 
 | Option | Rule |
 |---|---|
@@ -127,12 +113,13 @@ Never pick one silently. Record the answer, the page size, and the page cap in t
 | Mode | URL state | Loader | Component | UI (`frontend-ui`) |
 |---|---|---|---|---|
 | 1 `paged` (default) | filters, sort, `page`, `take` | `query(...)` + `xQueries.list(search)` | `use<X>Query` | `DataTable` with `page`, `pageSize`, `total` |
-| 2 `infinite` | filters, sort | `infiniteQuery(...)` + `xQueries.feed(filters)` | `useInfiniteQuery` | `DataTable` + "Muat lagi" footer |
-| 3 `infinite-virtual` | filters, sort | same as mode 2 | same as mode 2 | `DataTable` with `virtualize` + "Muat lagi" footer |
+| 2 `infinite` | filters, sort | `infiniteQuery(...)` + `xQueries.feed(filters)` | `useInfiniteQuery` | `DataTable` + `loadMore` |
+| 3 `infinite-virtual` | filters, sort | same as mode 2 | same as mode 2 | `DataTable` with `virtualize` + `loadMore` |
 
 The API serves all modes with one offset endpoint: `PaginatedResponse` (`items`, `total`,
 `page`, `take`). The purchase PO lists use mode 3. Code for each mode:
-`templates/list-route.md`. Details: `references/list-modes.md`.
+`templates/list-route.md`. Route-side facts: `references/list-modes.md`. Table side:
+`frontend-ui/references/data-table.md` → One core, three modes.
 
 ## Refreshing data (FD05)
 
@@ -192,5 +179,5 @@ state, and an error state (FU04).
 | `templates/list-route.md` | Full code of a list route in each mode |
 | `templates/form-routes.md` | Detail and edit pages, form dialogs, destructive actions |
 | `references/search-state.md` | Table state hook, search input, debounce, URL commit |
-| `references/list-modes.md` | Paged footer, infinite lists, page cap, virtual rows |
+| `references/list-modes.md` | Route side of the list modes: URL keys, loader, the owners of the table and query sides |
 | `references/errors-and-pending.md` | `RouteError`, `NotFound`, route error overrides, pending components |

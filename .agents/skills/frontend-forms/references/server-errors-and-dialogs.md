@@ -1,7 +1,6 @@
 # Frontend forms — server errors, dialogs, unsaved changes
 
-Moved from `SKILL.md` to keep the skill short. The rules it applies are listed in the skill;
-this file holds the details. Rules: FF06, FD03, FT03, FU04.
+Rules: FF06, FD03, FT03, FU04.
 
 ## 5. Server errors (FF06)
 
@@ -46,7 +45,7 @@ Use the return value for the rest:
 | Detail path that is not a form field | `mapPath` to the right field, or `onUnmappedIssue` → `errorAtom` toast |
 | 409, 403, 4xx without details | Form message (`serverError` state in a `text-destructive` line) or `errorAtom` toast |
 | 429 | `errorAtom` toast; the legacy `FetchError` uses the text "Anda terlalu sering melakukan permintaan, coba lagi setelah 5 menit" |
-| 5xx, network | `errorAtom` toast; fields untouched. An S11 write on the outcome layer follows `classifyMutationOutcome` instead: a lost answer, a 5xx without a domain code or with `INTERNAL_SERVER_ERROR`, or a non-API error shows the uncertain state (DS-M07); a 5xx with another domain code is a confirmed failure. A "Kirim Ulang" rejection resolves only through the command's post-replay codes (FS12) |
+| 5xx, network | `errorAtom` toast; fields untouched. An S11 write uses the outcome layer instead (FS12, DS-M07; `frontend-api-client/references/client.md` → Mutation outcome states) |
 
 - `errorAtom` and `notificationAtom` live in `@/shared/store`. `ErrorToastProvider` and
   `NotificationToastProvider` (`@/components/providers`) render them with `sonner`. Features

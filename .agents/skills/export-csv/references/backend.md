@@ -8,24 +8,9 @@ Reference implementation: `apps/api/src/modules/application/suppliers/` (`suppli
 A synchronous export runs in the request: count, read, render, return a file. A large or slow
 export that must run in the background is a job (`backend-jobs` → long-running).
 
-## Route
+Shared parts (route, `reportRows`, print controller, tests): `table-report-core.md`.
 
-```ts
-supplierRoute.post("/report/csv",
-    requirePerm("supplier:read"),                     // or the module *:export key
-    bodyLimit({ maxSize: REPORT_MAX_BODY_BYTES, onError: () => { throw new PayloadTooLargeError("Report body exceeds 16 MiB."); } }),
-    validate("json", RequestSupplierReportSchema),
-    reportCsvHandler,
-);
-supplierRoute.post("/report/print", /* same middleware */ reportPrintHandler);
-```
-
-- Register both before any `/:slug` route.
-- New code uses `requirePerm(PERMISSIONS.<group>.<key>)` from `@erp/shared/rbac/permissions`.
-- Use a dedicated `*:export` key when the business wants CSV separate from screen read
-  (issuance: `inventory:fg-issuance:export`). Print keeps the read key.
-
-## Controller
+## CSV controller
 
 ```ts
 export const reportCsvHandler = async (c: Context) => {
@@ -38,29 +23,6 @@ export const reportCsvHandler = async (c: Context) => {
 
 `csvResponse` sets status 200, `Content-Type: text/csv; charset=utf-8`, and
 `Content-Disposition: attachment; filename="…"` (H05). Log metadata only, never row data.
-The print handler logs `…: print, …` and returns `sendSuccess(c, data, 200)`.
-
-## Service: rows
-
-```ts
-export const reportRows = async (request: Request<X>ReportDTO): Promise<Response<X>ReportDTO> =>
-    prisma.$transaction(async (tx) => {
-        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
-        // one where builder for list, export, and print, so they never disagree
-        // SELECTED: split ids into batches of 1,000 (C05); count per batch; sum
-        // assertReportSize(total)                      src/lib/table-report.ts → 400 above 50,000
-        // SELECTED and total !== ids.length → assertSelectedMembership → 409
-        // read rows per batch; order with a whitelisted column + id tie-break (D05)
-        // trim each row to the allowed column keys; reject an empty column set (400)
-        return { title, columns, rows, total: rows.length };
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 10_000, timeout: 120_000 });
-```
-
-- Check `count()` before you read rows. Never read 200,000 rows and then refuse (S18).
-- One snapshot: the count and the rows run in the same read-only `RepeatableRead` transaction.
-- Raw SQL only through `Prisma.sql` / `Prisma.join` / `ANY(${ids}::text[])` (D04).
-- Strip columns the actor may not read (FG and RM strip forecast columns without
-  `inventory:fg-forecast:read` / `inventory:rm-forecast:read`).
 
 ## Service: CSV writer (standard)
 

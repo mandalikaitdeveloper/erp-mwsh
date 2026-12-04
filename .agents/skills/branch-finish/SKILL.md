@@ -75,13 +75,8 @@ Then run the three repo checks below on the final commit; CI also runs the first
 1. Fetch `origin/main`. Scan its merge base with `HEAD` when the branch changes production source under
    `apps/api/src/` or `apps/web/src/` (test files and `/test/` folders do not count). The
    command is `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD`.
-   It scans the BSEC and FSEC patterns. It also needs a
-   security evidence file in that diff:
-   `docs/reviews/<date>-<topic>-<track>-security.md`, with the lines
-   `Scope:` (naming `apps/api` and/or `apps/web`), `Findings:`, `Remediation:`,
-   `Re-review:`, the exact line `Status: PASS`, and the skill name
-   `backend-security-review` or `frontend-security-review` for each scope.
-   `--base <sha>` and `--head <sha>` change the range.
+   It scans the BSEC and FSEC patterns. It also needs a security evidence file in that diff,
+   in the format of `feature-execute` §4 step 1. `--base <sha>` and `--head <sha>` change the range.
 2. `bun scripts/check-parity.ts --strict` — Prisma enums must equal the `@erp/shared` enums.
    Every frontend feature folder and route folder must match a backend module that has a
    `*.route.ts`.

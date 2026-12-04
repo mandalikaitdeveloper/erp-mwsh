@@ -151,9 +151,8 @@ Strict split (FD10). A hook that calls `useMutation` is named `useForm*` or `use
 
 - Catch as `unknown`, then narrow with `instanceof ApiClientError` (FT03). An S11 write narrows through
   `classifyMutationOutcome` (`@/lib/mutation-outcome`) and `instanceof ApiOutcomeUnknownError` instead.
-- An S11 write (shared request schema with `idempotency_key`) uses the outcome layer and `throwOnUnknownOutcome`.
-  Only a 4xx with a body or a 5xx with a domain code other than `INTERNAL_SERVER_ERROR` is a failure; every other
-  error after the send is uncertain (FS12, `references/client.md` → Mutation outcome states).
+- An S11 write (shared request schema with `idempotency_key`) uses the outcome layer and `throwOnUnknownOutcome`
+  (FS12). The classifier rules: `references/client.md` → Mutation outcome states.
 - `FetchError` / `ResponseError` (`@/lib/utils/error`) keep a legacy axios shape. Do not use
   them in new code.
 

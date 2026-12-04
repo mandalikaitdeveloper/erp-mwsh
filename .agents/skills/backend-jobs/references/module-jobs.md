@@ -46,16 +46,11 @@ export function getSupplierImportQueue(): Queue<SupplierImportJobPayload> {
 export const enqueueSupplierImport = async (importId: string, mode: ImportMode, actorEmail: string): Promise<void> => {
     await getSupplierImportQueue().add("supplier-import", { import_id: importId, mode, actorEmail }, {
         jobId: importId,                                    // a double click creates one job (J03)
-        attempts: 3,
-        backoff: { type: "exponential", delay: 5000 },
-        removeOnComplete: { age: 3600, count: 100 },        // the status endpoint can read it for 1 hour
-        removeOnFail: false,                                // keep the failure for diagnosis
+        attempts: 3, backoff: { type: "exponential", delay: 5000 },   // options and reasons: J05
+        removeOnComplete: { age: 3600, count: 100 }, removeOnFail: false,
     });
 };
 ```
-
-When the API imports the queue module on a hot path, use a lazy getter instead of a top-level
-`new Queue` (`getQueue()` in `sheet/sheet.queue.ts`), so importing `app` opens no connection.
 
 ## 3. Worker file
 
@@ -106,7 +101,7 @@ From a service function, never from a controller (A04):
 - no DB change must match the job → enqueue directly (import execute, forecast run);
 - after a DB change, best effort → `void enqueue…()` after the write, with a recovery path
   (`sheet-sync` skill);
-- after a DB change, must not be lost → open decision (`outbox.md`).
+- after a DB change, must not be lost → open decision (J02, `backend-dev-flow/references/rules/jobs.md`).
 
 Another feature that needs this job calls a function of the owning feature through a shared
 `src/lib/` primitive or its own route; it never builds the payload itself (A02, J07).

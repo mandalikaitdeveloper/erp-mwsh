@@ -7,20 +7,9 @@ ioredis-compatible connection, and `Bun.redis` does not provide it (`src/config/
 
 ## Redis (J08)
 
-Local development uses the host Redis (no Docker), with `REDIS_HOST`, `REDIS_PORT`,
-`REDIS_PASSWORD`, `REDIS_DB` from `apps/api/.env`. Tests use another `REDIS_DB` from
-`apps/api/.env.test`; `flushRedis()` flushes that index before and after the run.
-
-One Redis server holds BullMQ queues, the import cache, Redis locks, rate-limit windows, and
-login counters. Production therefore needs:
-
-```conf
-maxmemory-policy noeviction
-appendonly yes
-appendfsync everysec
-```
-
-The production Redis config is not in the repo. Check it on the server before you rely on a queue.
+Rules: J08 (`../../backend-dev-flow/references/rules/jobs.md`). Local development uses the host Redis
+(no Docker) with `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_DB` from `apps/api/.env`.
+The production config needs `appendfsync everysec` with AOF and `maxmemory-policy noeviction`.
 
 ## `src/config/queue.ts`
 
@@ -46,11 +35,7 @@ export const QUEUES = {
 
 ## Architecture tests (J07)
 
-`src/test/arch/queue.arch.test.ts`:
-- Q1: a `*.queue.ts` file does not import ioredis.
-- Q2: a `*.queue.ts` file references `bullConnection`.
-- Q3: `src/worker.ts` does not import ioredis.
-- Q4: a `*.processor.ts` file does not import ioredis.
+`src/test/arch/queue.arch.test.ts` runs Q1–Q4 (rules: J07).
 
 A processor that needs Redis (a lock release) uses `redisClient` from `src/config/redis.ts`.
 

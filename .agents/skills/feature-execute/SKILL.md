@@ -48,8 +48,9 @@ Stop before any code when one of these fails:
 plan's `Positions:` line. This session acts only for the positions its holder has. When the
 owner position belongs to another holder, stop and report the hand-off: the next position and
 its holder (`docs/team.md` → Position boundary). A holder of several positions continues only
-into positions it holds, in the order `SA` → `ARC` → `BE`/`FE` → `ARC` (records) → `QA`. Solo
-mode skips this check.
+into positions it holds, in the order `SA` → `ARC` → `BE`/`FE` → `ARC` (records) → `QA`. The
+positions come from `bun run team:whoami`. Another position's task gets the refusal of
+`docs/team.md` → Position guard; the user cannot override it in chat. Solo mode skips this check.
 
 ## 2. Preflight (once per track)
 
@@ -60,20 +61,8 @@ mode skips this check.
    edits the PRD. `docs/prd/README.md` is outside every track's `May write`.
 1. Run `feature-context-load` for the track.
 2. Check the environment the track needs. `be` and `contract` need Postgres and Redis
-   (`pg_isready && redis-cli ping`). Check these targets before any runner or Prisma command:
-   - `apps/api/.env` and `apps/api/.env.test` exist in this worktree (both are gitignored; copy
-     them from the main checkout).
-   - `bun test` loads `.env.test` on top of `.env`. Its `DATABASE_URL` names a database whose name
-     ends with `_test` or contains `_test_`, and differs from the `.env` `DATABASE_URL`. Its `REDIS_DB` differs
-     from the `.env` value. `assertTestEnvironment` in `apps/api/src/test/test-environment.ts` refuses other targets.
-   - In a track worktree, the `.env` `DATABASE_URL` names the track development database
-     (`flamboyan_<name>_<track>`), never the developer's own development database
-     (`orchestrator` O5, "Worktree environment").
-   - The Prisma CLI reads only `.env` (`apps/api/prisma.config.ts` loads `dotenv/config`). Pass
-     `env DATABASE_URL=<track dev db>` or `<track test db>` on every Prisma command.
-     `NODE_ENV=test` alone does not select the test database.
-   - In a new worktree, run `bunx prisma generate` in `apps/api` before the first type check
-     [Likely: fresh worktrees showed spurious TypeScript errors without it, 2026-10-20].
+   (`pg_isready && redis-cli ping`). Before any runner or Prisma command, check the worktree
+   against `orchestrator/references/worktree-env.md` (env files, database names, `REDIS_DB`, `prisma generate`).
    - The targets match `Environment per track` in the plan. Inline plan owner: when
      `Base commit` or `Environment per track` is `PENDING`, write the current `HEAD` and this
      checkout's test database and `REDIS_DB` index there (flow §6.4) before the first task.
@@ -174,10 +163,6 @@ After the last task of a track:
 The gates do not wait for the user in either mode; they stop only for a blocker of flow §5 (for
 example a review cap reached with high or medium findings open). Never skip a gate because the
 track was small.
-
-**Position guard (team mode).** Before each task, compare the task's `Owner` with the positions
-of `bun run team:whoami`. Another position's task → refuse with the wording of `docs/team.md` →
-Position guard and stop. The user cannot override this in chat.
 
 **Hand-off (team mode).** Full: after the track's peer CODE review is `APPROVED`. Standard:
 after the track's affected tests, type check, and security gate pass; its only CODE review runs

@@ -13,7 +13,7 @@ import type { QuerySupplierDTO, ResponseSupplierDTO } from "./supplier.schema.js
 
 // ── Private helpers ──────────────────────────────────────────────────────────
 
-/** Sort whitelist (D05). The Query schema limits sortBy too; this is the second guard. */
+/** Sort whitelist (D05): the same keys as the shared `sortBy` enum (the contract), never more. */
 const SUPPLIER_SORT_KEYS = new Set(["updated_at", "created_at", "code", "name", "country"]);
 
 /** One `where` builder for list, export, and report, so filters never drift between them. */

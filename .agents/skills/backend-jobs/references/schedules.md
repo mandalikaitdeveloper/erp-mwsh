@@ -38,13 +38,8 @@ Rules for scheduled work:
 
 ## Retention job (soft-delete tables, D11)
 
-Every NEW soft-delete table has a retention job (user decision 2026-10-20). No table has one yet;
-the existing soft-delete tables are backlog (`backend-database` → `references/soft-delete.md` → Gap).
-
-| Step | Service function | Rows |
-|---|---|---|
-| Archive | `archiveTrashed<X>(now)` | `deleted_at` older than 90 days, no FK reference → `<table>_archive`, one transaction |
-| Purge | `purge<X>Archive(now)` | `<table>_archive.archived_at` older than 365 days → hard delete |
+Rule, limits, and backlog tables: D11 (`backend-dev-flow/references/rules/data.md`). The service
+functions are `archiveTrashed<X>(now)` and `purge<X>Archive(now)`.
 
 The SQL lives in the owning feature's service (`soft-delete.md` §6). The processor only loops
 over batches and logs. A retention job belongs to one feature, so its queue and worker files live
