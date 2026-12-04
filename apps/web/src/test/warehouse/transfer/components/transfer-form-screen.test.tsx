@@ -118,7 +118,8 @@ describe("TransferForm", () => {
 
   it("locks the edit form while the result is uncertain", () => {
     mocks.editOutcomeStatus = "uncertain";
-    renderEditForm({ slug: "transfer-a", document_number: "TRF-1", entity_type: "RM", source_warehouse: { slug: "wh-a" }, destination_warehouse: { slug: "wh-b" }, items: [] } as NonNullable<Parameters<typeof TransferForm>[0]["transfer"]>);
+    // reason: this component mock reads only these transfer fields.
+    renderEditForm({ slug: "transfer-a", document_number: "TRF-1", entity_type: "RM", source_warehouse: { slug: "wh-a" }, destination_warehouse: { slug: "wh-b" }, items: [] } as unknown as NonNullable<Parameters<typeof TransferForm>[0]["transfer"]>);
     expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeDefined();
     expect(screen.getByRole("combobox", { name: "Jenis barang" })).toHaveProperty("disabled", true);
   });
