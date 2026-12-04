@@ -162,7 +162,7 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
    When the plan adds permission keys, list `permission-dependencies.ts` and `permission-levels.ts` in the contract row (L339).
    Keep the lock additive for `apps/api`: no nullable column change, no new required response field. The lock adds response fields as optional. A `be` task fills them and makes any nullable change with its readers (L212).
    Every contract lock Verification runs `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (L247).
-   On Full with a frontend track, the `contract` task comes first:
+   On Full with a frontend track and a contract change, the `contract` task comes first:
    Prisma model and migration in `apps/api/prisma/` (only when the schema changes; else record
    the inspected model, flow §6.2 step 1). A migration task that a worker owns runs in the two
    phases of `orchestrator` O4. A later `be` migration uses the same phases.
@@ -175,8 +175,9 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
    `@erp/shared` DTOs. Until the `be` track merges, a new frontend feature folder has no backend
    `*.route.ts`, so `check:parity --strict` fails (exit 1) in the `fe` worktree; that is expected.
    Run `bun run check:parity` (warnings only) there. The
-   strict parity check runs after the merge (`orchestrator` O7, `branch-finish`). Every `fe` task
-   depends on the last contract task.
+   strict parity check runs after the merge (`orchestrator` O7, `branch-finish`). With contract tasks,
+   every `fe` task depends on the last contract task. Without contract tasks, the `fe` track starts
+   from the Fork SHA (flow §6.1).
 3. **Test-first is visible.** Where `docs/conventions/testing-policy.md` requires TDD, the
    `Verification` names the test that fails first.
 4. **No code** in the plan. Add a short note under the table only for a decision the skill
@@ -245,7 +246,8 @@ One row per track. A worker writes only its `May write` paths.
       plan's Discovery section. Otherwise record `n/a — <reason>` where `docs/qa/README.md` allows it.
 - [ ] `Positions` names a holder or `n/a` for every position; no needed position is `PENDING`
       (team mode).
-- [ ] No `fe` task can start before its hand-off SHA: the contract SHA when the plan has contract tasks, else the Fork SHA (Full with a frontend track).
+- [ ] Full with a frontend track and contract tasks: no `fe` task starts before the contract SHA.
+- [ ] Full with a frontend track and no contract tasks: the `fe` track starts from the Fork SHA.
 - [ ] Every file in §6.3 that the plan touches has one owner.
 - [ ] No two tracks list the same path.
 - [ ] Every acceptance criterion and every business rule from the module docs maps to a task's `Verification` (L007).
