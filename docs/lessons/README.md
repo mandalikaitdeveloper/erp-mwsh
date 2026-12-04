@@ -395,3 +395,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L384 | 2026-12-04 | tooling | Create a scratch worker worktree on a named track branch; a detached HEAD fails the start-feature gate. | worktree, detached, HEAD, codex, terra, worker, start-feature, branch | active |
 | L385 | 2026-12-04 | tooling | Pass the git author and committer env to every git call in a script test; hosted runners have no user.email. | git, identity, user.email, spawnSync, merge, runner, check-positions, test:scripts | active |
 | L386 | 2026-12-04 | tooling | Run turbo gate with --concurrency=1 and a 6 GB heap on the hosted CI runner. | sop-gate, turbo, concurrency, heap, OOM, 137, NODE_OPTIONS, max-old-space-size | active |
+| L387 | 2026-12-04 | process | Before you edit from a subagent audit, check each claim against the code at HEAD. | audit, subagent, claim, explore, stale, skills | active |
