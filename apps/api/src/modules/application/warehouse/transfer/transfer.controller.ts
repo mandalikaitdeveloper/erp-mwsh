@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import { sendSuccess } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
+import { withoutControlChars } from "../../../../lib/log-text.js";
 import type { RequestUser } from "../../../../types/index.js";
 import * as transferService from "./transfer.service.js";
 import type {
@@ -70,7 +71,7 @@ export const cancelHandler = async (c: TransferContext) => {
 const reductionLabel = (data: ResponseStockTransferDTO, reason: string): string => {
     const event = [...(data.timeline ?? [])].reverse().find((entry) => entry.action === "RESERVATION_REDUCED");
     const values = (event?.details ?? []).map((detail) => `${detail.reserved_before}→${detail.reserved_after}`).join(", ");
-    return `Reservasi transfer stok dikurangi ${data.document_number} (${values}). Alasan: ${reason}`;
+    return `Reservasi transfer stok dikurangi ${data.document_number} (${values}). Alasan: ${withoutControlChars(reason)}`;
 };
 
 export const reduceReservationHandler = async (c: TransferContext) => {

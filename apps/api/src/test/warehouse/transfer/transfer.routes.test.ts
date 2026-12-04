@@ -577,6 +577,18 @@ describe("POST /:slug/reservation-reductions (BR54, AC108, AC109, S01, S02, S05,
         expect(logs[0]?.description).toMatch(/8\s*(→|->)\s*6/);
     });
 
+    test("T14 F1 (S26, L139): control characters of the reason never reach the activity text; the event keeps the reason as sent", async () => {
+        const t = await prepared();
+        const res = await call("POST", PATH(t.slug), await tokenWith([P.transferWrite]), reductionBody(t, 6, { reason: "Rusak\nFORGED LINE\tx" }));
+
+        expect(res.status).toBe(200);
+        const body = await json(res);
+        const logs = await logsOf(String(body.data.document_number));
+        expect(logs).toHaveLength(1);
+        expect(logs[0]?.description).not.toMatch(/[\u0000-\u001f\u007f]/u);
+        expect(logs[0]?.description).toContain("Alasan: RusakFORGED LINEx");
+    });
+
     test("a replay answers 200 with replayed true, lowers nothing twice, and writes no second activity row; another payload answers 409", async () => {
         const t = await prepared();
         const token = await tokenWith([P.transferWrite]);
