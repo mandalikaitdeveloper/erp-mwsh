@@ -107,6 +107,7 @@ Visibility (keeps today's rule, `operational-settings-section.tsx:30-33`):
 | Forecast FG legend (`forecast-periods-header.tsx`, `SAFETY_ADDITION_LEGEND`) | Forecast Percentage sudah termasuk Safety Stock Toko + Gudang di bulan penerapan (Top 6 atau Lainnya). |
 | Total Forecast help (`columns.tsx`) | Final Forecast bulan Percentage di dalam bulan penerapan sudah termasuk Safety Stock Toko dan Gudang. |
 | Total Demand help, last sentence (`columns.tsx`) | Safety Stock Toko dan Gudang sudah di dalam Total Fc lewat bulan Forecast Percentage di dalam bulan penerapan. |
+| Safety Stock FC hint, sentence on Toko and Gudang (`forecast-safety-hints.ts`) | Safety Stock Toko dan Gudang tidak ada di kolom ini: keduanya sudah di dalam bulan Forecast Percentage di dalam bulan penerapan. |
 
 ### Settings `/forecast/settings` — Riwayat panel
 
