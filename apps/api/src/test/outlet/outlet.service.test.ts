@@ -1,4 +1,5 @@
 import { describe, test, expect, beforeAll, afterAll, afterEach } from "bun:test";
+import { randomUUID } from "node:crypto";
 import prisma from "../../config/prisma.js";
 import { BadRequestError, NotFoundError } from "../../lib/errors.js";
 import * as outletService from "../../modules/application/outlet/outlet.service.js";
@@ -17,6 +18,7 @@ let rmSlug: string;      // RAW_MATERIAL warehouse
 let trashedFgSlug: string; // soft-deleted FG warehouse
 
 async function cleanupOutlets() {
+    await prisma.itemStockOutletReturn.deleteMany({ where: { document_number: { startsWith: "OCL-" } } }); // Restrict FK to outlets (S7e)
     await prisma.integrationStockLocation.deleteMany({}); // Restrict FK to outlets (plan 2)
     await prisma.outlet.deleteMany({}); // dedicated test DB; junction cascades
 }
@@ -279,6 +281,37 @@ describe("outletService soft-delete / restore / clean", () => {
         const junctions = await prisma.outletWarehouse.count({});
         expect(junctions).toBe(0);
         await expect(outletService.clean(ACTOR)).rejects.toThrow("Tidak ada outlet di trash");
+    });
+
+    test("S7e (N4, ADR 0027): clean keeps an outlet with an outlet return receipt and deletes an outlet without one", async () => {
+        const withReceipt = await createOutlet({ name: "Outlet Ada Retur", primary_warehouse_slug: fgSlug }, ACTOR);
+        const withoutReceipt = await createOutlet({ name: "Outlet Tanpa Retur", primary_warehouse_slug: fgSlug }, ACTOR);
+        const outlet = await prisma.outlet.findUniqueOrThrow({ where: { slug: withReceipt.slug }, select: { id: true } });
+        const warehouse = await prisma.warehouse.findUniqueOrThrow({ where: { slug: fgSlug }, select: { id: true } });
+        // A receipt row alone holds the outlet (Restrict FK). The test writes it directly; the receipt service has its own tests.
+        await prisma.itemStockOutletReturn.create({
+            data: {
+                slug: "ocl-receipt-1",
+                document_number: "OCL-0001",
+                warehouse_id: warehouse.id,
+                outlet_id: outlet.id,
+                occurred_on: new Date("2026-12-01T00:00:00.000Z"),
+                reason: "Uji clean trash",
+                posting_group_id: randomUUID(),
+                idempotency_scope: "outlet-clean-test",
+                idempotency_key: randomUUID(),
+                request_hash: "0".repeat(64),
+                created_by: ACTOR,
+            },
+        });
+        await outletService.softDelete(withReceipt.slug, ACTOR);
+        await outletService.softDelete(withoutReceipt.slug, ACTOR);
+
+        const res = await outletService.clean(ACTOR);
+
+        expect(res.deleted).toBe(1);
+        expect(await prisma.outlet.count({ where: { slug: withReceipt.slug } })).toBe(1);
+        expect(await prisma.outlet.count({ where: { slug: withoutReceipt.slug } })).toBe(0);
     });
 });
 

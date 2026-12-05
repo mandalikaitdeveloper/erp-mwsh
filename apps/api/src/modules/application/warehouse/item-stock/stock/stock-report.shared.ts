@@ -19,6 +19,9 @@ const DAFTAR_LABELS = new Map<string, string>([
     ["good_shortage_qty", "Good Kurang"],
     ["hold_qty", "HOLD"],
     ["reject_qty", "REJECT"],
+    ["reject_reserved_qty", "Gudang Reject Dipesan"],
+    ["return_qty", "Gudang Return Saldo"],
+    ["return_reserved_qty", "Gudang Return Dipesan"],
     ["total_qty", "Total"],
 ]);
 

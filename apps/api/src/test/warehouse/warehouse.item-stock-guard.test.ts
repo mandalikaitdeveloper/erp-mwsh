@@ -1,4 +1,5 @@
 import { describe, test, expect, afterEach, beforeAll } from "bun:test";
+import { randomUUID } from "node:crypto";
 import app from "../../app.js";
 import prisma from "../../config/prisma.js";
 import { BadRequestError, ConflictError } from "../../lib/errors.js";
@@ -55,6 +56,9 @@ beforeAll(async () => {
 });
 
 afterEach(async () => {
+    // A receipt or a disposal holds its Warehouse and its outlet (Restrict FK), so the rows go first (S7e).
+    await prisma.itemStockOutletReturn.deleteMany({ where: { slug: { startsWith: PREFIX } } });
+    await prisma.itemStockDisposal.deleteMany({ where: { slug: { startsWith: PREFIX } } });
     await prisma.outlet.deleteMany({ where: { name: { startsWith: "GRD " } } });
     await cleanupItemStock(PREFIX);
     await prisma.fGStock.deleteMany({ where: { fg: { slug: { startsWith: PREFIX } } } });
@@ -240,5 +244,57 @@ describe("BR48 route: DELETE /api/app/warehouse/clean answers the deleted and sk
         expect(res.status).toBe(200);
         const body = (await res.json()) as { data: { deleted: number; skipped: number } };
         expect(body.data).toEqual({ deleted: 1, skipped: 1 });
+    });
+});
+
+// S7e (BR48, ADR 0027, plan N4): an outlet return receipt and a disposal are item stock history of their Warehouse.
+describe("S7e (BR48, ADR 0027): Clean Trash keeps a Warehouse with an outlet return receipt or a disposal", () => {
+    async function outletOf(slug: string) {
+        return prisma.outlet.create({ data: { slug: `${slug}-out`, code: `${slug}-out`, name: "GRD Outlet S7e" } });
+    }
+
+    test("a trashed Warehouse with only an outlet return receipt is skipped and kept", async () => {
+        const warehouseId = await newWarehouse({ slug: `${PREFIX}rcp`, name: "GRD rcp", types: ["FINISH_GOODS"] });
+        const outlet = await outletOf(`${PREFIX}rcp`);
+        await prisma.itemStockOutletReturn.create({
+            data: {
+                slug: `${PREFIX}rcp-1`,
+                document_number: "GRD-RCP-1",
+                warehouse_id: warehouseId,
+                outlet_id: outlet.id,
+                occurred_on: new Date("2026-12-01T00:00:00.000Z"),
+                reason: "Uji clean trash",
+                posting_group_id: randomUUID(),
+                idempotency_scope: "warehouse-clean-test",
+                idempotency_key: randomUUID(),
+                request_hash: "0".repeat(64),
+                created_by: ACTOR,
+            },
+        });
+        await warehouseService.softDelete(`${PREFIX}rcp`, ACTOR);
+
+        expect(await warehouseService.clean(ACTOR)).toEqual({ deleted: 0, skipped: 1 });
+        expect(await prisma.warehouse.count({ where: { slug: `${PREFIX}rcp` } })).toBe(1);
+    });
+
+    test("a trashed Warehouse with only a disposal is skipped and kept", async () => {
+        const warehouseId = await newWarehouse({ slug: `${PREFIX}dsp`, name: "GRD dsp", types: ["FINISH_GOODS"] });
+        await prisma.itemStockDisposal.create({
+            data: {
+                slug: `${PREFIX}dsp-1`,
+                document_number: "GRD-DSP-1",
+                warehouse_id: warehouseId,
+                occurred_on: new Date("2026-12-01T00:00:00.000Z"),
+                reason: "Uji clean trash",
+                idempotency_scope: "warehouse-clean-test",
+                idempotency_key: randomUUID(),
+                request_hash: "0".repeat(64),
+                created_by: ACTOR,
+            },
+        });
+        await warehouseService.softDelete(`${PREFIX}dsp`, ACTOR);
+
+        expect(await warehouseService.clean(ACTOR)).toEqual({ deleted: 0, skipped: 1 });
+        expect(await prisma.warehouse.count({ where: { slug: `${PREFIX}dsp` } })).toBe(1);
     });
 });

@@ -6,7 +6,7 @@ import { redisClient } from "../../../config/redis.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { rateLimitRequestKey } from "../../../middleware/rate.limit.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
-import { cleanupItemStock, monthKey, newItem, newWarehouse, post, postStock, tokenWith } from "./stock.fixture.js";
+import { cleanupItemStock, monthKey, newItem, newWarehouse, post, postStock, setReserved, tokenWith } from "./stock.fixture.js";
 
 // POST /api/app/warehouse/item-stock/{fg,rm}/report/{csv,print} and .../summary/report/{csv,print} (BR36).
 // Covers AC49, AC50, AC51, AC52, AC53, AC55, AC61, AB10, AB13, AB14 (the limiter), and the 401 and 403 of every
@@ -611,4 +611,54 @@ describe("S06: a report body over 16 MiB answers 413 before validation (api.md, 
         expect(ringkasan.status).toBe(413);
         expect(await count()).toBe(before);
     }, 180_000);
+});
+
+// S7e (BR75, AC142): the three new report keys of Gudang Reject and Gudang Return in the CSV and the print JSON.
+describe("Daftar report: Gudang Reject and Gudang Return columns (S7e, BR75, AC142)", () => {
+    const G = "rsg-";
+    const SBY = `${G}gfg-sby`;
+    const GOR = `${G}GOR-30`;
+    const REJ = `${G}REJ-40`;
+    const daftar = { search: G };
+    const columns = ["sku", "good_qty", "good_reserved_qty", "good_available_qty", "reject_qty", "reject_reserved_qty", "return_qty", "return_reserved_qty", "total_qty"];
+
+    beforeAll(async () => {
+        await cleanupItemStock(G);
+        const sby = await newWarehouse({ slug: SBY, name: "RSG Sidoarjo", types: ["FINISH_GOODS"] });
+        const gor = await newItem("FG", GOR, `${G}Gor 30`);
+        const rej = await newItem("FG", REJ, `${G}Rej 40`);
+        await postStock(sby, [{ itemId: gor, itemType: "FG", delta: 7 }]);
+        await postStock(sby, [{ itemId: gor, itemType: "FG", condition: "RETURN", delta: 3 }]);
+        await postStock(sby, [{ itemId: gor, itemType: "FG", condition: "REJECT", delta: 2 }]);
+        await postStock(sby, [{ itemId: rej, itemType: "FG", condition: "REJECT", delta: 4 }]);
+        await postStock(sby, [{ itemId: rej, itemType: "FG", condition: "RETURN", delta: 1 }]);
+        await setReserved(gor, sby, "GOOD", 4);
+        await setReserved(rej, sby, "REJECT", 3);
+    });
+
+    afterAll(async () => {
+        await cleanupItemStock(G);
+    });
+
+    test("AC142: the CSV labels Gudang Reject Dipesan, Gudang Return Saldo, and Gudang Return Dipesan, with the Daftar numbers", async () => {
+        const text = await csv(`${BASE}/fg/report/csv`, { query: daftar, columns }, await tokenWith([FG_READ]));
+
+        expect(text).toBe(lines([
+            "SKU,Good,Good Dipesan,Good Tersedia,REJECT,Gudang Reject Dipesan,Gudang Return Saldo,Gudang Return Dipesan,Total",
+            `${GOR},7,4,3,2,0,3,0,12`,
+            `${REJ},0,0,0,4,3,1,0,5`,
+        ]));
+    });
+
+    test("AC142: the print JSON holds the same labels and numbers", async () => {
+        const report = await printed(`${BASE}/fg/report/print`, { query: daftar, columns }, await tokenWith([FG_READ]));
+
+        expect(report.columns.map((column) => column.label)).toEqual([
+            "SKU", "Good", "Good Dipesan", "Good Tersedia", "REJECT", "Gudang Reject Dipesan", "Gudang Return Saldo", "Gudang Return Dipesan", "Total",
+        ]);
+        expect(report.rows).toEqual([
+            { sku: GOR, good_qty: 7, good_reserved_qty: 4, good_available_qty: 3, reject_qty: 2, reject_reserved_qty: 0, return_qty: 3, return_reserved_qty: 0, total_qty: 12 },
+            { sku: REJ, good_qty: 0, good_reserved_qty: 0, good_available_qty: 0, reject_qty: 4, reject_reserved_qty: 3, return_qty: 1, return_reserved_qty: 0, total_qty: 5 },
+        ]);
+    });
 });

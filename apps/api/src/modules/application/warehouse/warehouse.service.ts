@@ -634,12 +634,17 @@ export const restore = async (slug: string, actorEmail: string, scope: Warehouse
     }
 };
 
-// BR48: one query finds the Warehouses with item stock history (any balance row or any movement) (D09).
+// BR48: one query finds the Warehouses with item stock history (any balance row, movement, outlet return receipt, or disposal) (D09).
+// S7e (ADR 0027): a receipt and a disposal name their Warehouse in the header, so the header is the history.
 const protectedWarehouseIds = async (tx: Prisma.TransactionClient, ids: string[]): Promise<Set<string>> => {
     const rows = await tx.$queryRaw<Array<{ warehouse_id: string }>>`
         SELECT warehouse_id FROM item_stock_balances WHERE warehouse_id = ANY(${ids}::text[])
         UNION
         SELECT warehouse_id FROM item_stock_movements WHERE warehouse_id = ANY(${ids}::text[])
+        UNION
+        SELECT warehouse_id FROM item_stock_outlet_returns WHERE warehouse_id = ANY(${ids}::text[])
+        UNION
+        SELECT warehouse_id FROM item_stock_disposals WHERE warehouse_id = ANY(${ids}::text[])
     `;
     return new Set(rows.map((row) => row.warehouse_id));
 };
