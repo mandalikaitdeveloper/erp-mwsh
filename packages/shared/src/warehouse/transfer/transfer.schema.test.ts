@@ -769,6 +769,33 @@ describe("list query: outlet and direction", () => {
   });
 });
 
+describe("list query: has_outlet_end", () => {
+  test("absent stays undefined", () => {
+    expect(QueryStockTransferSchema.parse({}).has_outlet_end).toBeUndefined();
+  });
+
+  test("the strings true and false parse to booleans, as a URL query sends them", () => {
+    expect(QueryStockTransferSchema.parse({ has_outlet_end: "true" }).has_outlet_end).toBe(true);
+    expect(QueryStockTransferSchema.parse({ has_outlet_end: "false" }).has_outlet_end).toBe(false);
+  });
+
+  test("a boolean value passes", () => {
+    expect(QueryStockTransferSchema.parse({ has_outlet_end: true }).has_outlet_end).toBe(true);
+    expect(QueryStockTransferSchema.parse({ has_outlet_end: false }).has_outlet_end).toBe(false);
+  });
+
+  test("an invalid value is refused", () => {
+    expect(ok(QueryStockTransferSchema, { has_outlet_end: "yes" })).toBe(false);
+    expect(ok(QueryStockTransferSchema, { has_outlet_end: "1" })).toBe(false);
+    expect(ok(QueryStockTransferSchema, { has_outlet_end: "" })).toBe(false);
+  });
+
+  test("it combines with outlet and direction", () => {
+    const parsed = QueryStockTransferSchema.parse({ has_outlet_end: "true", outlet: "outlet-x", direction: "SHIPMENT" });
+    expect(parsed).toMatchObject({ has_outlet_end: true, outlet: "outlet-x", direction: "SHIPMENT" });
+  });
+});
+
 describe("outlet receipt request (BR77)", () => {
   const receipt = { expected_version: 3, lines: [{ item_id: ITEM, received_qty: 9 }], idempotency_key: KEY };
 
