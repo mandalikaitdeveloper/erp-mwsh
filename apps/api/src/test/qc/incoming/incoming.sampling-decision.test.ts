@@ -484,21 +484,30 @@ const storedRow = (standard: StandardRow, lotQty: number, range: [number, number
 });
 
 type DecisionTrace = { result: incomingService.IncomingResult; statements: string[] };
+/** The lot that a request leaves in HOLD, with the `plan_key` of its live plan before the request. */
+type OpenLot = { slug: string; plan_key: string };
 
 /**
  * Traces the first send and the resend of a small and a large decision (N11). Small: one item with an empty uom_snapshot,
- * one PCS lot, a version with one range. Large: five items of five RMs, each with an empty uom_snapshot and one PCS lot to
- * decide; three more lots with stored plans, one decision correction, and two decided lots without a plan; the template
- * version with 15 ranges. Every decided lot of a request is in row 6, so each request inserts its plan rows.
+ * one PCS lot to decide, a version with one range. Large: five items of five RMs, each with an empty uom_snapshot and one
+ * PCS lot to decide; three more lots with stored plans, one decision correction, and two decided lots without a plan; the
+ * template version with 15 ranges. Every decided lot of a request is in row 6, so each request inserts its plan rows. Both
+ * inputs have one more counted PCS lot that the request does not decide (F2): it keeps HOLD quantity, so the answer build
+ * needs the active version that the request passes.
  */
-const traceSmallAndLarge = async (): Promise<{ small: DecisionTrace; smallReplay: DecisionTrace; large: DecisionTrace; largeReplay: DecisionTrace; plans: number[] }> => {
+const traceSmallAndLarge = async (): Promise<{
+    small: DecisionTrace; smallReplay: DecisionTrace; large: DecisionTrace; largeReplay: DecisionTrace; plans: number[];
+    open: { small: OpenLot; large: OpenLot };
+}> => {
     await publishVersion(1, { ranges: matrixOf([[2, null]]) });
-    const smallSeed = await seedDecidable([pcsItem(countedLot("150"))]);
+    // Lot 0 is decided; lot 1 stays in HOLD.
+    const smallSeed = await seedDecidable([pcsItem(countedLot("150"), countedLot("40"))]);
     const smallKeys = await planKeysOf(smallSeed);
     const smallRequest = await requestOf(smallSeed, [{ lot: 0, good: 150, sampling_plan_key: smallKeys[0]! }]);
     const small = await traceStatements(() => decide(smallSeed, smallRequest));
     const smallReplay = await traceStatements(() => decide(smallSeed, smallRequest));
     const smallPlans = await prisma.qCDecisionSamplingPlan.count();
+    const smallOpen = { slug: smallSeed.lot_slugs[1]!, plan_key: smallKeys[1]! };
     await cleanupPlanIncoming();
 
     const template = await publishVersion(1);
@@ -507,25 +516,29 @@ const traceSmallAndLarge = async (): Promise<{ small: DecisionTrace; smallReplay
         pcsItem(countedLot("280"), { received: "280", counted: "280", decisions: [{ plan: storedRow(template, 280, [151, 280], 50, 5) }] }),
         pcsItem(countedLot("10000"), { received: "20", counted: "20", decisions: [{ plan: storedRow(template, 20, [16, 25], 13, 1) }] }),
         pcsItem(countedLot("600000"), { received: "90", counted: "90", decisions: [{}] }),
-        pcsItem(countedLot("2"), { received: "60", counted: "60", decisions: [{}] }),
+        pcsItem(countedLot("2"), { received: "60", counted: "60", decisions: [{}] }, countedLot("500")),
     ]);
-    // The lots with HOLD: the first lot of each item (input indexes 0, 2, 4, 6, 8).
+    // The lots to decide: the first lot of each item (input indexes 0, 2, 4, 6, 8). Lot 10 stays in HOLD.
     const holdLots = [[0, 150], [2, 280], [4, 10_000], [6, 600_000], [8, 2]] as const;
-    const largeKeys = await planKeysOf(largeSeed, holdLots.map(([lot]) => lot));
+    const largeKeys = await planKeysOf(largeSeed, [...holdLots.map(([lot]) => lot), 10]);
     const largeRequest = await requestOf(largeSeed, holdLots.map(([lot, good], index) => ({ lot, good, sampling_plan_key: largeKeys[index]! })));
     const large = await traceStatements(() => decide(largeSeed, largeRequest));
     const largeReplay = await traceStatements(() => decide(largeSeed, largeRequest));
     const largePlans = await prisma.qCDecisionSamplingPlan.count({ where: { decision: { incoming_id: largeSeed.id } } });
-    return { small, smallReplay, large, largeReplay, plans: [smallPlans, largePlans] };
+    const largeOpen = { slug: largeSeed.lot_slugs[10]!, plan_key: largeKeys[holdLots.length]! };
+    return { small, smallReplay, large, largeReplay, plans: [smallPlans, largePlans], open: { small: smallOpen, large: largeOpen } };
 };
 
 describe("T15.17 no N+1 (N11)", () => {
     test("T15.17 first send: an equal statement count for one lot and for five lots of five RMs; one read of the units of the locked lots and one read of the version, the answer build included", async () => {
-        const { small, large, plans } = await traceSmallAndLarge();
+        const { small, large, plans, open } = await traceSmallAndLarge();
 
         expect([small.result.replayed, large.result.replayed]).toEqual([false, false]);
         // Small: one new plan row. Large: five new plan rows plus the three stored by the fixture.
         expect(plans).toEqual([1, 8]);
+        // The lot that each request leaves in HOLD shows its live plan with its key: the answer build used the passed version (F2).
+        expect(lotOf(small.result.incoming, open.small.slug).sampling_plan).toMatchObject({ state: "APPLICABLE", plan_key: open.small.plan_key });
+        expect(lotOf(large.result.incoming, open.large.slug).sampling_plan).toMatchObject({ state: "APPLICABLE", plan_key: open.large.plan_key });
         expect(small.statements.length).toBeGreaterThan(0);
         expect(large.statements.length).toBe(small.statements.length);
         for (const trace of [small, large]) {

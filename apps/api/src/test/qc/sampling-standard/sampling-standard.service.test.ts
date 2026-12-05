@@ -157,6 +157,9 @@ const settingsOf = (version: ResponseQCSamplingStandardDTO) => ({
     document_code: version.document_code, revision: version.revision, basis: version.basis, aql: version.aql,
     default_level: version.default_level, full_inspection_limit: version.full_inspection_limit, notes: version.notes,
 });
+// 17:30 UTC on 2026-12-05 is 00:30 on 2026-12-06 in Asia/Jakarta (UTC+7): the UTC date and the Jakarta date differ (as T12.2).
+const JAKARTA_AFTER_MIDNIGHT = "2026-12-05T17:30:00.000Z";
+const JAKARTA_TODAY = "2026-12-06";
 
 describe("T11.2 create with an active version (AC3)", () => {
     test("T11.2 the draft copies the 105 cells of the active version, its changed cell included", async () => {
@@ -178,6 +181,15 @@ describe("T11.2 create with an active version (AC3)", () => {
         expect(draft.status).toBe("DRAFT");
         expect(draft.version_number).toBeNull();
     });
+
+    test("T11.2 the draft takes today in Asia/Jakarta as its effective date, not the date of the active version (F7)", async () => {
+        await commitTemplateVersion(observer, 1, { ...ACTIVE_HEADER, effective_from: "2026-07-13" });
+
+        const draft = await atInstant(JAKARTA_AFTER_MIDNIGHT, () => createDraft());
+
+        expect(settingsOf(draft)).toEqual({ ...ACTIVE_HEADER, aql: 2.5 });
+        expect(draft.effective_from).toBe(JAKARTA_TODAY);
+    });
 });
 
 describe("T11.3 create without an active version (BR15, flow.md → Status lifecycle)", () => {
@@ -191,6 +203,16 @@ describe("T11.3 create without an active version (BR15, flow.md → Status lifec
 
         expect(settingsOf(draft)).toEqual({ ...ACTIVE_HEADER, document_code: "V-2", aql: 2.5 });
         expect(draft.ranges).toEqual(withRe(latestRanges));
+    });
+
+    test("T11.3 the copy of the latest published version takes today in Asia/Jakarta as its effective date, not the date of its source (F7)", async () => {
+        await commitTemplateVersion(observer, 1, { effective_from: "2099-03-01", document_code: "V-1" });
+        await commitTemplateVersion(observer, 2, { ...ACTIVE_HEADER, document_code: "V-2", effective_from: "2099-02-01" });
+
+        const draft = await atInstant(JAKARTA_AFTER_MIDNIGHT, () => createDraft());
+
+        expect(draft.document_code).toBe("V-2");
+        expect(draft.effective_from).toBe(JAKARTA_TODAY);
     });
 });
 
