@@ -79,15 +79,20 @@ describe("permission scope hierarchy", () => {
         expect(scopes.find((scope) => scope.items.some((item) => item.key === "new:future:permission"))?.id).toBe("unknown");
     });
 
-    test("places QC Incoming, Goods Issue, and handover keys in their own scopes", () => {
+    test("places each QC permission in its feature scope", () => {
         expect(classifyPermission(permission("qc:incoming:receive")).id).toBe("qc-incoming");
         expect(classifyPermission(permission("qc:issue:settle")).id).toBe("qc-issue");
         expect(classifyPermission(permission("qc:handover:approve-rm")).id).toBe("qc-handover");
         expect(classifyPermission(permission("qc:handover:print")).breadcrumb).toEqual(["QC", "Penyerahan RM"]);
         const qcItems = getAllPermissions().filter((item) => item.key.startsWith("qc:"));
-        expect(qcItems).toHaveLength(21);
+        expect(classifyPermission(permission("qc:sampling-standard:manage"))).toMatchObject({
+            id: "qc-sampling-standard",
+            label: "QC — Standar Sampling",
+            breadcrumb: ["QC", "Standar Sampling"],
+        });
+        expect(qcItems).toHaveLength(22);
         const scopes = getPermissionScopes(qcItems);
-        expect(scopes.map((scope) => scope.id)).toEqual(["qc-incoming", "qc-issue", "qc-handover"]);
+        expect(scopes.map((scope) => scope.id)).toEqual(["qc-incoming", "qc-issue", "qc-handover", "qc-sampling-standard"]);
         expect(scopes.every((scope) => scope.module === "qc")).toBe(true);
     });
 
