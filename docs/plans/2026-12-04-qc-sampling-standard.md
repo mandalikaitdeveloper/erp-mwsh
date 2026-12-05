@@ -1045,8 +1045,10 @@ T21.1 and T21.2 moved to T38.2 and T38.4.
 - T20.3 Row (AC24): the bold version label link ("Versi 3", "Draft"), document code, revision,
   default level, AQL, effective date, status, "Aktif" from `is_active`, publisher, and time. The
   rows keep the order of the answer. The link opens the version route.
-- T20.4 Pager (AC27): page 1 shows 25 rows, the draft first, then "Versi 25" to "Versi 2". "2"
-  asks `page` 2. Page 2 shows "Versi 1" as its only row.
+- T20.4 Pager (AC27): page 1 shows 25 rows, the draft first, then "Versi 25" to "Versi 2". The
+  button "Halaman berikutnya" of the shared pager
+  (`apps/web/src/components/ui/table/data-table-pagination.tsx:116`) asks `page` 2. Page 2 shows
+  "Versi 1" as its only row. The list builds no pager of its own (plan change 2026-12-05, L478).
 - T20.5 Status select (AC24, AC28), one case per option: "Semua status" sends no `status`,
   "Draft" sends `DRAFT`, and "Terbit" sends `PUBLISHED`. Each sets `page` back to 1. A reader
   sees the draft row.
@@ -1480,6 +1482,7 @@ one table per track. A track branch adds rows only to its own table.
 | fan-out | O5 | claude:fable | `a0b848780` → `9d5528e78` in both worktrees | `git worktree add ../moonfish-be -b feature/qc-aql-engine-be a0b848780`; the same for `moonfish-fe` and `feature/qc-aql-engine-fe`; in each: `git merge --ff-only 9d5528e78`, `bun run check:bun`, `bun install`, `bunx prisma generate`, `bun run --cwd apps/api build`. `be` only: the two env files, then `bunx prisma migrate deploy` and `migrate status` on `flamboyan_qcs_be` and on `flamboyan_qcs_be_test` | 0 | Both worktrees start at the fork SHA and hold the docs commits up to the hand-off. `be`: 177 migrations on each database, the last one `20261205063921_qc_sampling_standard`; `REDIS_DB` 7 and 11, each with `dbsize` 0 (L105); API port 3120. `fe`: no `apps/api/.env`. The host has no `codegraph` command, so the specs name grep |
 | launch | T9; T18, T19 | claude:opus; codex:gpt-6.2-astra (high) | `9d5528e78` | Orca workers `ctx_942ddebba364` (`be`, T9 only, L215) and `ctx_e08dabbf53d6` (`fe`, T18 and T19) | started | The track tables below get the task rows after each report. Each spec names the position, forbids each ask-list command, and quotes its AB, AC, and case rows |
 | lesson | T9 | claude:fable | `022388cd5` | `bun .agents/skills/lessons-learned/scripts/lessons.ts new`; `bun .agents/skills/lessons-learned/scripts/lessons.ts check` | 0; 0 | L477: the preload reset runs once per test run. The `be` worker of T9 found it: two files in one run failed 49 tests on a committed published version. Open `ARC` follow-up for the records group: `docs/modules/qc/sampling-standard/data.md` line 283 says "before each test file". Until then, each `be` worker spec states the rule |
+| plan-change | T20.4 | claude:fable | `7c010d1a2` → the commit of this row | case T20.4; `bun .agents/skills/lessons-learned/scripts/lessons.ts check` | pass | The case named a button "2" that the shared pager does not have, so the `fe` worker of T20 built a pager in the feature folder (`6e128fd58`). The case now names "Halaman berikutnya" of `data-table-pagination.tsx` and forbids a feature pager (`AGENTS.md` → Coding guidelines 3). The wireframe line of `ui.md` stays: it is a sketch, and its Elements row names no number button. Lesson L478. A fix dispatch goes to the `fe` executor |
 
 ### be track (BE)
 
