@@ -49,7 +49,8 @@ describe("disposal edit versus edit on one document (D12, D14, T07)", () => {
         expect(winners).toHaveLength(1);
         expect(losers).toHaveLength(1);
         expect(losers[0]).toMatchObject({ ok: false, error: { statusCode: 409, code: "STALE_VERSION" } });
-        const winner = winners[0].value.document;
+        const winner = winners[0]?.value.document;
+        if (!winner) throw new Error("expected one edit winner");
         expect(winner.version).toBe(2);
         expect(winner.total_qty === 5 || winner.total_qty === 2).toBe(true);
         expect(await rejectBalance(fixture.fgId)).toEqual({ qty: 5, reserved: winner.total_qty });
