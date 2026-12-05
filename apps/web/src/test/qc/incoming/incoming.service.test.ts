@@ -66,12 +66,13 @@ describe("incomingService reads", () => {
         expect(res.query.date_from).toBe("2026-10-01");
     });
 
-    it("GETs /qc/incoming/:slug with an encoded slug and parses dates", async () => {
+    it("T40.6 passes the guard to apiFetch with the encoded slug and parses dates", async () => {
         apiFetchMock.mockResolvedValueOnce(wireIncoming);
 
-        const res = await incomingService.detail("inc/1");
+        const isCurrent = () => true;
+        const res = await incomingService.detail("inc/1", isCurrent);
 
-        expect(apiFetchMock).toHaveBeenCalledWith("/qc/incoming/inc%2F1");
+        expect(apiFetchMock.mock.calls).toEqual([["/qc/incoming/inc%2F1", { isCurrent }]]);
         expect(res.slug).toBe("inc-1");
         expect(res.updated_at).toBeInstanceOf(Date);
     });

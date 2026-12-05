@@ -24,8 +24,8 @@ export const list = async (
 ): Promise<PaginatedResponse<ResponseQCIncomingDTO, QueryQCIncomingDTO>> =>
   parseQCResponse(ResponseQCIncomingListSchema, await apiFetch<unknown>(BASE, { searchParams: query }), INVALID);
 
-export const detail = async (slug: string): Promise<ResponseQCIncomingDTO> =>
-  parseQCResponse(ResponseQCIncomingSchema, await apiFetch<unknown>(path(slug)), INVALID);
+export const detail = async (slug: string, isCurrent: () => boolean): Promise<ResponseQCIncomingDTO> =>
+  parseQCResponse(ResponseQCIncomingSchema, await apiFetch<unknown>(path(slug), { isCurrent }), INVALID);
 
 // Request bodies follow the field picks of apps/api qc/incoming/incoming.route.ts.
 export const edit = (

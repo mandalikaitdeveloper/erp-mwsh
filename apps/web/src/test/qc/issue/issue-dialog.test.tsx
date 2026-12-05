@@ -11,6 +11,10 @@ import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schem
 import * as incomingService from "@/features/qc/incoming/incoming.service";
 import { IssueDialog } from "@/features/qc/issue/components/issue-dialog";
 import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
+import { getDefaultStore } from "jotai";
+import { authScopeFromStore } from "@/features/auth/auth-scope";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { testUser } from "../../purchase/tracking/render-with-store";
 import { wireIncoming } from "../qc.fixtures";
 import { setupQueryClient } from "../qc.render";
 
@@ -29,7 +33,11 @@ const counted = ResponseQCIncomingSchema.parse({
     }],
 });
 
+const store = getDefaultStore();
+const detailKey = (slug: string) => [...qcIncomingKeys.detail(slug), authScopeFromStore(store)];
+
 beforeEach(() => {
+    store.set(currentUserAtom, testUser(["qc:incoming:read"]));
     vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
     HTMLElement.prototype.scrollIntoView = vi.fn();
     HTMLElement.prototype.hasPointerCapture = () => false;
@@ -38,13 +46,14 @@ beforeEach(() => {
 
 afterEach(() => {
     cleanup();
+    store.set(currentUserAtom, null);
     vi.clearAllMocks();
     vi.unstubAllGlobals();
 });
 
 const openWith = async (incoming: typeof counted) => {
     const { client, wrapper } = setupQueryClient();
-    client.setQueryData(qcIncomingKeys.detail(incoming.slug), incoming);
+    client.setQueryData(detailKey(incoming.slug), incoming);
     render(<IssueDialog open onOpenChange={vi.fn()} incomingSlug={incoming.slug} />, { wrapper });
     expect(await screen.findByText("LOT-0001")).toBeTruthy();
 };
@@ -55,7 +64,7 @@ describe("IssueDialog", () => {
     // UIT D2: opened from the Incoming detail, the detail is already in the cache when the dialog opens.
     it("shows the counted lot rows when it opens with a cached Incoming", async () => {
         const { client, wrapper } = setupQueryClient();
-        client.setQueryData(qcIncomingKeys.detail(counted.slug), counted);
+        client.setQueryData(detailKey(counted.slug), counted);
         const view = render(<IssueDialog open={false} onOpenChange={vi.fn()} incomingSlug={counted.slug} />, { wrapper });
 
         view.rerender(<IssueDialog open onOpenChange={vi.fn()} incomingSlug={counted.slug} />);
@@ -70,13 +79,13 @@ describe("IssueDialog", () => {
         render(<IssueDialog open onOpenChange={vi.fn()} incomingSlug={counted.slug} />, { wrapper });
 
         expect(await screen.findByText("LOT-0001")).toBeTruthy();
-        expect(incomingService.detail).toHaveBeenCalledWith(counted.slug);
+        expect(incomingService.detail).toHaveBeenCalledWith(counted.slug, expect.any(Function));
         expect(postButton().hasAttribute("disabled")).toBe(false);
     });
 
     it("disables the post button while no lot row exists", async () => {
         const { client, wrapper } = setupQueryClient();
-        client.setQueryData(qcIncomingKeys.detail(counted.slug), counted);
+        client.setQueryData(detailKey(counted.slug), counted);
         render(<IssueDialog open onOpenChange={vi.fn()} incomingSlug={counted.slug} />, { wrapper });
         expect(await screen.findByText("LOT-0001")).toBeTruthy();
         expect(postButton().hasAttribute("disabled")).toBe(false);

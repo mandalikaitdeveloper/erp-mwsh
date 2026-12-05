@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { skipToken, useQuery } from "@tanstack/react-query";
+import { useStore } from "jotai";
+import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
 import type { QueryQCIncomingDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
@@ -50,10 +52,10 @@ export function useQCWarehouseOptions({ enabled }: { enabled: boolean }) {
 
 // skipToken (not enabled) also blocks a manual refetch without a slug.
 export function useIncomingDetail(slug: string | undefined) {
-  return useQuery({
-    ...incomingQueries.detail(slug ?? ""),
-    queryFn: slug ? incomingQueries.detail(slug).queryFn : skipToken,
-  });
+  const store = useStore();
+  const scope = useAuthScope();
+  const options = incomingQueries.detail(slug ?? "", scope, () => authScopeFromStore(store));
+  return useQuery({ ...options, queryFn: slug && scope ? options.queryFn : skipToken });
 }
 
 export function useIncomingEdit(slug: string) {

@@ -15,6 +15,17 @@ vi.mock("@/features/qc/incoming/incoming.service", () => ({
 }));
 
 import { ApiClientError } from "@/lib/api";
+import { Provider } from "jotai";
+import type { ReactNode } from "react";
+import { MakeQueryClient } from "@/lib/query";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
+import { authScopeFromStore } from "@/features/auth/auth-scope";
+import { actAsTokenAtom, currentUserAtom } from "@/features/auth/auth.store";
+import { watchIncomingScope } from "@/features/qc/incoming/incoming-scope";
+import { Route } from "@/app/(application)/qc/incoming/$slug/index";
+import { signInWith, testUser } from "../../purchase/tracking/render-with-store";
+import { wireIncoming } from "../qc.fixtures";
 import * as incomingService from "@/features/qc/incoming/incoming.service";
 import {
     useIncomingCancel,
@@ -38,6 +49,69 @@ afterEach(() => {
     vi.clearAllMocks();
 });
 
+function signedIn() {
+    const store = signInWith(["qc:incoming:read"]);
+    const client = MakeQueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+        <Provider store={store}><QueryClientProvider client={client}>{children}</QueryClientProvider></Provider>
+    );
+    return { store, client, wrapper };
+}
+
+it.each(["account", "act-as", "grants", "returning grants"])(
+    "T40.2 shows only loading data after changing %s", async (change) => {
+        const { store, client, wrapper } = signedIn();
+        const stop = watchIncomingScope(client, store);
+        const first = ResponseQCIncomingSchema.parse(wireIncoming);
+        const reader = store.get(currentUserAtom)!;
+        vi.mocked(incomingService.detail).mockResolvedValueOnce(first).mockImplementation(() => new Promise(() => {}));
+        const frames: { data: typeof first | undefined; loading: boolean }[] = [];
+        try {
+            const { result, rerender } = renderHook(() => {
+                const query = useIncomingDetail(first.slug);
+                frames.push({ data: query.data, loading: query.isLoading });
+                return query;
+            }, { wrapper });
+            await waitFor(() => expect(result.current.data).toEqual(first));
+            frames.length = 0;
+            act(() => {
+                if (change === "act-as") store.set(actAsTokenAtom, "test-act-as");
+                else if (change === "account") store.set(currentUserAtom, { ...reader, id: "other" });
+                else store.set(currentUserAtom, testUser([...reader.permissions, "purchase:local:read"]));
+            });
+            if (change === "returning grants") act(() => store.set(currentUserAtom, reader));
+            rerender();
+            const count = change === "returning grants" ? 3 : 2;
+            expect(vi.mocked(incomingService.detail).mock.calls).toEqual(
+                Array.from({ length: count }, () => [first.slug, expect.any(Function)]),
+            );
+            expect(frames.length).toBeGreaterThan(1);
+            expect(frames.every(({ data, loading }) => data === undefined && loading)).toBe(true);
+        } finally {
+            stop();
+            cleanup();
+            client.clear();
+            vi.mocked(incomingService.detail).mockReset();
+        }
+    },
+);
+
+it("T40.3 shares the active detail between the real loader and the mounted page hook", async () => {
+    const { store, client, wrapper } = signedIn();
+    const row = ResponseQCIncomingSchema.parse(wireIncoming);
+    const prefix = ["qc.incoming", "detail", row.slug];
+    client.setQueryData([...prefix, "other-scope"], { ...row, version: row.version + 1 });
+    vi.mocked(incomingService.detail).mockResolvedValueOnce(row);
+    const loader = Route.options.loader;
+    if (typeof loader !== "function") throw new Error("Missing Incoming loader");
+    // The file route loader uses only the store, query client, and slug.
+    await loader({ context: { store, queryClient: client }, params: { slug: row.slug } } as never);
+    expect(client.getQueryData([...prefix, authScopeFromStore(store)])).toEqual(row);
+    const { result } = renderHook(() => useIncomingDetail(row.slug), { wrapper });
+    expect(result.current.data).toEqual(row);
+    expect(vi.mocked(incomingService.detail).mock.calls).toEqual([[row.slug, expect.any(Function)]]);
+});
+
 describe("incoming READ hooks", () => {
     it("useIncomingList fetches the list with the query", async () => {
         const { wrapper } = setupQueryClient();
@@ -50,16 +124,17 @@ describe("incoming READ hooks", () => {
     });
 
     it("useIncomingDetail fetches the detail for a slug", async () => {
-        const { wrapper } = setupQueryClient();
+        const { wrapper } = signedIn();
+        vi.mocked(incomingService.detail).mockResolvedValueOnce(ResponseQCIncomingSchema.parse(wireIncoming));
 
         const { result } = renderHook(() => useIncomingDetail("inc-1"), { wrapper });
 
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
-        expect(incomingService.detail).toHaveBeenCalledWith("inc-1");
+        expect(incomingService.detail).toHaveBeenCalledWith("inc-1", expect.any(Function));
     });
 
     it("useIncomingDetail without a slug stays idle, also on a manual refetch", async () => {
-        const { wrapper } = setupQueryClient();
+        const { wrapper } = signedIn();
 
         const { result } = renderHook(() => useIncomingDetail(undefined), { wrapper });
         await act(async () => {
