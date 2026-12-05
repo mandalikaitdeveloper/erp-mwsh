@@ -1,0 +1,121 @@
+# Plan: Forecast FG top 6 forecast groups
+
+Date: 2026-12-05 · Branch: `feature/forecast-group-top6-gold` (flow §2.0) · Tier: Standard
+Modules: [forecast / group-top6](../modules/forecast/group-top6/README.md)
+
+## Change brief
+
+The Forecast FG table colors forecast groups by `id` order, so the color says nothing about
+importance. This change ranks the groups by total sales M−1 in the backend and marks rank #1–#6
+with a new `highlight` token (`#B8935A`), a rank pill, and a boundary line, on the screen and in
+the print. Other groups keep the current cycle; adjacent groups always differ.
+
+- Requirements: [README → Business rules, Acceptance criteria](../modules/forecast/group-top6/README.md).
+- Design delta: [ui.md](../modules/forecast/group-top6/ui.md), [api.md](../modules/forecast/group-top6/api.md).
+- Codebase findings: [README → Codebase findings](../modules/forecast/group-top6/README.md#codebase-findings).
+  The list order already uses group sales M−1 (`forecast.read.shared.ts:67-76`); the rank is not
+  returned. The top 6 span 37 rows on development data, so a frontend rank is wrong on page 2.
+- Inspected model: `ForecastGroup` (`apps/api/prisma/schema.prisma:645`). No schema change, no
+  migration (flow §6.2 step 1).
+- Non-goals: the Others tab, CSV export, row order, forecast numbers.
+
+## Per position
+
+Hand-off order: SA → ARC → BE / FE → ARC (records) → QA. One holder (Mikael Aditya N) holds
+every position; this inline session runs each group in order and records each hand-off in the
+ledger.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael Aditya N | T1–T3 | Ready stop passed (2026-12-05); SA self-review copied as the `self-review SA` row | ARC (Mikael Aditya N) |
+| ARC | Mikael Aditya N | T4–T6, T17–T18 | Start bundle approved, `self-review ARC` row, contract SHA with `packages/shared gate` green. Records: module docs `implemented`, PRD row `qa` | BE, FE (Mikael Aditya N); after T18: QA |
+| BE | Mikael Aditya N | T7–T10 | `be` tasks in the ledger, affected tests and API type check green, security self-review | ARC (Mikael Aditya N) |
+| FE | Mikael Aditya N | T11–T16 | `fe` tasks in the ledger, affected tests and web type check green, security self-review | ARC (Mikael Aditya N) |
+| QA | Mikael Aditya N | T19–T22 | CODE branch review `APPROVED`, QA report PASS, sign-off | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in
+`branch-finish` §2.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/forecast/group-top6/README.md`, `docs/modules/forecast/group-top6/ui.md` | `feature-discovery`, `module-documentation` | – | Ready stop recorded 2026-12-05 (commit `e3512eaac`) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`: every BR has an AC, AC2/AC3 cover the tie and zero-sales boundaries, every `ui.md` element names its source | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Ledger hand-off: commit `3352e226f`, next ARC (Mikael Aditya N) | T2 |
+| T4 | contract | ARC | shared contract | `packages/shared/src/forecast/forecast.schema.ts`, `packages/shared/src/forecast/forecast.schema.test.ts`, `packages/shared/src/forecast/table-report.schema.test.ts` | `backend-dev-flow`, `backend-module`, `print-report` | H01, H06, H07 | `cd packages/shared && bun test src/forecast` (rank field and print selector cases fail first); `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (L247). See N1 | T5 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC`: plan checklist, `references/plan-checks.md` greps, every endpoint has a consumer | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Ledger hand-off: contract SHA, next BE and FE (Mikael Aditya N) | T4, T5 |
+| T7 | be | BE | service | `apps/api/src/modules/application/forecast/internal/forecast.read.shared.ts`, `apps/api/src/modules/application/forecast/internal/forecast.mapper.utils.ts`, `apps/api/src/test/forecast/forecast.service.test.ts` | `backend-database`, `backend-testing` | D04, R010 | `bun run --cwd apps/api test src/test/forecast/forecast.service.test.ts` (AC1, AC2, AC3, AC4 page 2 with take 25, AC5 search, Others rows null: fail first); `bun run --cwd apps/api typecheck`. See N2 | T6 |
+| T8 | be | BE | endpoint | `apps/api/src/modules/application/forecast/forecast.service.ts`, `apps/api/src/test/forecast/forecast.routes.test.ts` | `backend-endpoint`, `print-report`, `backend-testing` | A01, S01, H06 | `bun run --cwd apps/api test src/test/forecast/forecast.routes.test.ts` (print with `forecast_group` returns id, name, rank; without it the legacy shape; CSV and Others print reject the selector with 400; 401 and 403 stay: fail first); `bun run --cwd apps/api typecheck` | T7 |
+| T9 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and `bun run --cwd apps/api typecheck` green; security evidence file; ledger row `self-review BE` | T8 |
+| T10 | be | BE | hand-off | – | none (hand-off) | – | Ledger hand-off: BE commits, next ARC (Mikael Aditya N) | T9 |
+| T11 | fe | FE | ui | `apps/web/src/styles.css`, `docs/DESIGN.md`, `docs/design.rules.json`, `apps/web/src/test/arch/palette.arch.test.ts` | `frontend-ui` | DS-C02, DS-C03, DS-C08 | `bun run --cwd apps/web test src/test/arch/palette.arch.test.ts` (locks `--highlight: #B8935A` and its foreground: fails first; AC9); `bun run --cwd apps/web typecheck`. See N3 | T6 |
+| T12 | fe | FE | ui | `apps/web/src/features/forecast/components/forecast-group-colors.ts`, `apps/web/src/test/forecast/components/forecast-group-colors.test.ts` | `frontend-ui`, `frontend-testing` | DS-C07, FT02 | `bun run --cwd apps/web test:logic src/test/forecast/components/forecast-group-colors.test.ts` (rank tints AC6, cycle by appearance with adjacent groups different AC7, no group no class, boundary on first non-top row after a top row: fail first); `bun run --cwd apps/web typecheck` | T11 |
+| T13 | fe | FE | ui | `apps/web/src/features/forecast/components/forecast-group-label.tsx`, `apps/web/src/features/forecast/components/forecast-product-label.tsx`, `apps/web/src/features/forecast/components/index.tsx`, `apps/web/src/test/forecast/components/forecast-components.test.tsx`, `apps/web/src/test/forecast/components/index.test.tsx` | `frontend-ui`, `frontend-testing` | DS-N04, DS-C04, FT03 | `bun run --cwd apps/web test:ui src/test/forecast/components/forecast-components.test.tsx src/test/forecast/components/index.test.tsx` (rank 1–6 rows show the pill "#<rank> <name>" with highlight classes; rank 7, rank null, and ungrouped rows show no pill; `index.test.tsx` color case keeps passing with rank null: fail first; AC5, AC6); `bun run --cwd apps/web typecheck` | T12 |
+| T14 | fe | FE | api-client | `apps/web/src/features/forecast/forecast.service.ts`, `apps/web/src/test/reports/forecast-reports.service.test.ts` | `frontend-api-client`, `print-report`, `frontend-testing` | FA02, FT02 | `bun run --cwd apps/web test:logic src/test/reports/forecast-reports.service.test.ts` (FG print request appends `forecast_group` next to `model_used` when `fg_name` is selected, `forecast.service.ts:132`; CSV and Others print do not: fail first); `bun run --cwd apps/web typecheck` | T6 |
+| T15 | fe | FE | ui | `apps/web/src/features/forecast/components/forecast-print.ts`, `apps/web/src/test/forecast/components/forecast-print.test.ts` | `print-report`, `frontend-ui`, `frontend-testing` | FS03, DS-C02 | `bun run --cwd apps/web test:logic src/test/forecast/components/forecast-print.test.ts` (top 6 rows get tint classes and the rank pill, boundary class on the first non-top row, other groups cycle, group name is HTML-escaped: fail first; AC8); `bun run --cwd apps/web typecheck`; `visual: Forecast FG print` | T12, T14 |
+| T16 | fe | FE | self-review | – | `frontend-security-review` | – | Affected tests and `bun run --cwd apps/web typecheck` green; security evidence file; each `ui.md` Elements row and permission matrix line checked against the components (L230); `visual: /forecast` page 1 and page 2 with take 25; ledger row `self-review FE` | T13, T15 |
+| T17 | docs | ARC | docs | `docs/modules/forecast/group-top6/`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | – | Links resolve; status `implemented`; PRD row `qa` with `Next: QA`; `bun run --cwd apps/api postman:validate`; committed before the CODE branch review | T10, T16 |
+| T18 | docs | ARC | hand-off | – | none (hand-off) | – | Ledger hand-off: records commit, next QA (Mikael Aditya N) | T17 |
+| T19 | qa | QA | black box | `docs/qa/2026-12-05-forecast-group-top6.md` → Black box | `frontend-testing`, `backend-testing` | – | One BB case per AC1–AC9 with the boundary (rank 6/7, page 2, zero sales) and permission cases; every row PASS | T18 |
+| T20 | qa | QA | white box | `docs/qa/2026-12-05-forecast-group-top6.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR1–BR9 with `path:line` and its test; security evidence PASS; CODE branch review (Codex) `APPROVED` | T18 |
+| T21 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`: every AC has a BB case, every BR a WB row, every finding a status | T19, T20 |
+| T22 | qa | QA | hand-off | `docs/qa/2026-12-05-forecast-group-top6.md` → Sign-off | none (hand-off) | – | QA sign-off, then `branch-finish`, end stop to the user | T21 |
+
+Notes:
+- N1: `ResponseForecastSchema` (`packages/shared/src/forecast/forecast.schema.ts:129`) gets
+  `forecast_group_rank` as an optional nullable positive integer (L212: the lock adds response
+  fields as optional). `ResponseForecastGroupMembershipSchema` (`settings/group.schema.ts:10`)
+  does not change. The print column union (`forecast.schema.ts:274`) adds the literal
+  `forecast_group`, with a refine that it needs `fg_name`, as `model_used` does
+  (`forecast.schema.ts:276-279`). The CSV and Others report columns stay unchanged, so they
+  reject it.
+- N2: present code `forecast.read.shared.ts:42-58` sums group sales M−1 in `groupSalesJoin`.
+  T7 ranks the groups with `ROW_NUMBER() OVER (ORDER BY total_sales DESC, name_key, id)` over
+  groups with `total_sales > 0`, in the same join, before search and paging (BR3). The Others
+  tab returns `null`. Raw SQL stays a tagged template.
+- N3: `DS-C03` keeps the ban on `gold`. A new rule (`DS-C09`) in `docs/DESIGN.md` allows
+  `highlight` only for rank emphasis; `highlight-foreground` must reach 4.5:1 on both tints
+  (`ui.md` → Contrast).
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | ARC (this session) | `feature/forecast-group-top6-gold` | `packages/shared/src/forecast/` | `apps/web/`, `apps/api/src/` |
+| be | BE (this session) | `feature/forecast-group-top6-gold` | `apps/api/src/modules/application/forecast/`, `apps/api/src/test/forecast/` | `apps/web/`, `packages/` |
+| fe | FE (this session) | `feature/forecast-group-top6-gold` | `apps/web/src/features/forecast/`, `apps/web/src/test/forecast/`, `apps/web/src/test/reports/forecast-reports.service.test.ts`, `apps/web/src/styles.css`, `apps/web/src/test/arch/palette.arch.test.ts`, `docs/DESIGN.md`, `docs/design.rules.json` | `apps/api/`, `packages/` |
+| docs | ARC (this session) | `feature/forecast-group-top6-gold`, after the tracks | `docs/modules/forecast/group-top6/`, `docs/prd/README.md`, Postman collection, this plan's ledger | `apps/*/src/`, `packages/` |
+| qa | QA (this session) | `feature/forecast-group-top6-gold`, after the records commit | `docs/qa/2026-12-05-forecast-group-top6.md`, its review records in `docs/reviews/`, this plan's ledger | `apps/`, `packages/`, `docs/modules/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `inline`
+- Orchestrator: `none`
+- Doc author: `claude:claude-opus-5-5`
+- Doc reviewer: `codex:gpt-6-luna` (effort medium)
+- Main executor (contract, or the only track; solo: may also run `be`): `PENDING`
+- Parallel executors: `be = PENDING; fe = PENDING`
+- Code reviewer: `codex:gpt-6-luna` (effort medium)
+- Review cap: 3 rounds
+- Finish: `push + draft PR + CI check`
+- GitHub tracking: `no`
+- Team mode: `team`
+- Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
+- QA report: `docs/qa/2026-12-05-forecast-group-top6.md`
+- Contract SHA: `PENDING`
+- Fork SHA: `n/a` (inline, one branch)
+- Base commit: `PENDING`
+- Environment per track: `PENDING`
+
+## Discovery
+
+Discovery lives in the module README (`docs/modules/forecast/group-top6/README.md`).
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:claude-opus-5-5 | `e3512eaac` → `3352e226f` | manual checklist | 0 | 9 BR, 9 AC; AC2 tie, AC3 zero sales, AC4 page split; every `ui.md` element names its endpoint and field |

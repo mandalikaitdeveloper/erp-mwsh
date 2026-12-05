@@ -43,7 +43,7 @@ month M−1 with the brand accent color. The other groups keep their current col
 - **Exists:** current group colors cycle 6 backgrounds by sorted `id` of the rows on the page
   (`apps/web/src/features/forecast/components/forecast-group-colors.ts:5-10`), used in
   `apps/web/src/features/forecast/components/index.tsx:95`.
-- **Exists:** the group label is an `info` pill (`forecast-group-label.tsx:14-18`).
+- **Exists:** the group label is an `info` pill (`forecast-group-label.tsx:14-18`), but the Forecast FG list hides it: `ForecastProductLabel` gets `showGroup={false}` (`apps/web/src/features/forecast/components/columns.tsx:168`, `:206`) and the name is only in a `title` tooltip. `apps/web/src/test/forecast/components/index.test.tsx:557` asserts the hidden name.
 - **Not found:** the print shows no group data (`forecast-print.ts`).
 - **Paging:** the list is paged with `LIMIT/OFFSET` (`forecast.read.shared.ts:283`), default
   page size 25 (`apps/web/src/features/forecast/use.forecast.ts:118`). The print reads all
@@ -94,7 +94,7 @@ Out of scope:
 | BR2 | Only a group with total sales M−1 greater than 0 can be in the top 6. | user 2026-12-05 | service | planned |
 | BR3 | The rank is global per tab and period: search, status filter, sort, page, and page size do not change it. | user 2026-12-05 (backend rank) | service | planned |
 | BR4 | The rows of rank #1–#6 use the brand accent tint; two tint levels alternate (#1, #3, #5 light; #2, #4, #6 strong). | user 2026-12-05 (mockup confirmed) | UI | planned |
-| BR5 | The group label of rank #1–#6 shows the rank number, for example "#1 <group name>". | user 2026-12-05 (mockup confirmed) | UI | planned |
+| BR5 | Rows of rank #1–#6 show a group pill with the rank number, for example "#1 <group name>". Other rows show no group pill, as today. | user 2026-12-05 (mockup confirmed; pill on top 6 only) | UI | planned |
 | BR6 | A thick accent line separates the last top 6 group from the next group. | user 2026-12-05 (mockup confirmed) | UI | planned |
 | BR7 | Groups outside the top 6 keep a background that differs from the adjacent group, from the current cycle. FG without a group have no background. | user 2026-12-05; `forecast-group-colors.ts:5` | UI | planned |
 | BR8 | The Forecast FG print uses the same colors, badge, and boundary line as the screen (BR4–BR7). | user 2026-12-05 | print | planned |
@@ -109,7 +109,7 @@ Out of scope:
 | AC3 | BR2 | Given only 4 groups with M−1 sales > 0 and 3 groups with sales 0, when the list loads, then 4 groups are in the top 6 and the 3 groups with sales 0 are not. | `/forecast` | service test |
 | AC4 | BR3 | Given the development data (top 6 = 37 rows) and page size 25, when the user opens page 2, then the rest of rank #4 and ranks #5 and #6 show the accent, and rank #7 does not. | `/forecast` | service test + QA black box |
 | AC5 | BR3 | Given a search that matches only FG of the group with rank #5, when the list loads, then that group shows "#5" and the accent. | `/forecast` | service test |
-| AC6 | BR4, BR5, BR6 | Given the top 6 on one page, when the table renders, then #1/#3/#5 rows use the light tint, #2/#4/#6 rows the strong tint, each label shows its rank, and an accent line is above the first row of rank #7. | `/forecast` | UI test + visual |
+| AC6 | BR4, BR5, BR6 | Given the top 6 on one page, when the table renders, then #1/#3/#5 rows use the light tint, #2/#4/#6 rows the strong tint, each top 6 row shows the pill "#<rank> <group name>", rank #7 rows show no pill, and an accent line is above the first row of rank #7. | `/forecast` | UI test + visual |
 | AC7 | BR7 | Given groups #7 and #8 next to each other, when the table renders, then their backgrounds differ and are not the accent; an FG without a group has no background. | `/forecast` | logic test |
 | AC8 | BR8 | Given the print of all rows, when the print opens, then the top 6 rows show the accent tints, the rank badges, and the boundary line; the other groups show the cycle colors. | print | logic test + visual |
 | AC9 | BR9 | Given the palette test, when it runs, then the accent token exists with `#B8935A` and no screen source uses the word `gold`. | - | `palette.arch.test.ts` |
@@ -158,6 +158,7 @@ QA scope: black box AC1–AC9, white box BR1–BR9.
 
 - Q: Where does the rank live in the response? → A: A row field `forecast_group_rank` (number or null); the group membership schema, shared with the FG master, stays unchanged. (user)
 - Q: Token name for the brand accent? → A: `highlight` with `highlight-foreground`; `gold` is banned by DS-C03 and `accent` is taken. (user)
+- Q: The list hides group names today; which rows show a group pill? → A: Only rank #1–#6; other rows stay without a pill. (user)
 - Decision: groups outside the top 6 take the cycle color in the order they appear on the page or print, so adjacent groups always differ (BR7). (design, ARC)
 
 ## Ready

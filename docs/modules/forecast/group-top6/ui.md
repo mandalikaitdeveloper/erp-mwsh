@@ -33,9 +33,9 @@ Wireframe (local mockup confirmed by the user: `.design-board/forecast-top6-mock
 | ▌FG name / meta  [#2 Grup B]   |  strong highlight tint             |  rank 2
 | ...                            |                                    |  rank 3–6 alternate
 |================================| thick highlight line               |  boundary
-| FG name / meta   [Grup G]      |  cycle color 1                     |  rank 7
-| FG name / meta   [Grup H]      |  cycle color 2                     |  rank 8
-| FG name / meta   [Belum Dikelompokkan] | no background              |  no group
+| FG name / meta                 |  cycle color 1                     |  rank 7 (no pill)
+| FG name / meta                 |  cycle color 2                     |  rank 8 (no pill)
+| FG name / meta                 |  no background                     |  no group (no pill)
 ```
 
 | Element | Data shown | Action | Endpoint | Permission | AC |
@@ -44,7 +44,7 @@ Wireframe (local mockup confirmed by the user: `.design-board/forecast-top6-mock
 | Row background, other groups | `forecast_group.id`; the current cycle of 6 backgrounds, assigned in the order the groups appear, so adjacent groups differ | - | `GET /api/app/forecast` | `forecast:read` | AC7 |
 | Row background, no group | none | - | `GET /api/app/forecast` | `forecast:read` | AC7 |
 | Boundary line | above the first row of a group with `forecast_group_rank` null or > 6 when the row before it on the same page has rank 1–6 | - | `GET /api/app/forecast` | `forecast:read` | AC6 |
-| Group label (in the product cell) | `forecast_group.name`; with rank 1–6: "#<rank> <name>" in a `highlight` pill; otherwise the current `info` pill; no group: "Belum Dikelompokkan" muted pill | - | `GET /api/app/forecast` | `forecast:read` | AC5, AC6 |
+| Group pill (in the product cell) | rank 1–6 only: "#<rank> <forecast_group.name>" in a `highlight` pill. Other rows show no pill, as today (`columns.tsx:168`, `:206`) | - | `GET /api/app/forecast` | `forecast:read` | AC5, AC6 |
 
 Color tokens (`DESIGN.md` → new rule): `highlight` `#B8935A` and `highlight-foreground`
 (dark brown, at least 4.5:1 on both tints). Light tint `bg-highlight/12`, strong tint
@@ -58,7 +58,7 @@ below 4.5:1, so `highlight-foreground` and `foreground` carry the text in top 6 
 ### Print (Forecast FG)
 
 The print renders the same rules from the print response: the tints, the boundary line, the
-rank pill in the name cell, and the cycle colors for other groups. The print sets
+rank pill in the name cell of rank 1–6 rows only, and the cycle colors for other groups. The print sets
 `print-color-adjust: exact` on these cells so the browser prints the backgrounds.
 
 | Element | Data shown | Action | Endpoint | Permission | AC |
