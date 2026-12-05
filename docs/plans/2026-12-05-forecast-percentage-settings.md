@@ -154,7 +154,7 @@ Notes (only decisions a skill template cannot show):
 - Team mode: `team`
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
 - QA report: `docs/qa/2026-12-05-forecast-percentage-settings.md` (black box AC1–AC29, white box BR1–BR14)
-- Contract SHA: `PENDING`
+- Contract SHA: `58b405f5e`
 - Contract final SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `c07a0f9e4`
@@ -191,3 +191,7 @@ Discovery lives in the module README (`docs/modules/forecast/percentage-settings
 | review PLAN r3 | r3 | agy:gemini-4-neon-high, 2 slices | `e721813bd` | Orca worker review | 0 | APPROVED, 0 findings (`…-plan-r3.md`) |
 | O3 probe | – | claude:sonnet (Orca 1.4.290, claude 2.1.332) | – | worker smoke probe | 0 | pass: file, `bun --version` 1.4.5, `git status`, `pg_isready`, `redis-cli ping`, two commits, `worker_done` (`docs/testing/agent-transport-probes.md`) |
 | O3 probe | – | claude:opus (Orca 1.4.290, claude 2.1.332) | – | worker smoke probe | 0 | pass: same checks, two commits, `worker_done` |
+| contract | T4 phase A | claude:sonnet (Orca ctx_c7e4f6d4ce35) | `c07a0f9e4` → working tree | `bunx prisma validate` | 0 | six columns in `ForecastSetting`; old column kept |
+| migrate diff | T4 | claude:claude-opus-5-5 (orchestrator) | – | `env DATABASE_URL=<flamboyan_fps> bunx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script` | 0 | SQL written; three unintended `DROP INDEX` (partial indexes outside the schema) removed in phase B |
+| contract | T4 | claude:sonnet (Orca ctx_55328d55d99d) | `f8508c186` → `58b405f5e` | migrate deploy dev and test, migrate status, prisma generate, `bun run test:migration`, `bun test src/forecast/settings` (RED→GREEN), shared gate, `bun run check:parity`, turbo typecheck api+web | 0 | test:migration 486 pass; shared 103 pass (RED: `WAREHOUSE_SAFETY_DEFAULTS` missing); shared gate 2305 pass; parity 0 errors; typecheck green. Orchestrator rerun: shared 103 pass; migration checksum `be2dff47…` equals the file on `flamboyan_fps` and `flamboyan_fps_test` |
+| hand-off ARC | T6 | claude:claude-opus-5-5 | `58b405f5e` | – | 0 | Contract SHA `58b405f5e`; next BE and FE (Mikael Aditya N) |
