@@ -154,3 +154,9 @@ Discovery lives in the module README (`docs/modules/forecast/group-top6/README.m
 | fix fe | – | codex:gpt-6.1-terra (high) | `4ed5ca6e1` → `13b82c65d` | logic, UI, verify-greps, web gate | 0 | `isTopForecastRank`; edge tests; logic 35, UI 57, gate 4288 pass |
 | merge + rerun | – | claude:claude-opus-5-5 | → `da02376b4` | route test; `test:logic src/test/forecast/components`; UI tests; web typecheck | 0 | 9, 44, 57 pass; tsc 0 |
 | CODE branch r2 | – | be: codex:gpt-6-luna (medium); fe: claude:sonnet | `da02376b4` | delta review | 0 | both APPROVED (`docs/reviews/2026-12-05-forecast-group-top6-code-branch-r2.md`) |
+| live QA | T19 | claude:haiku (Agent subagent, Orca browser) | `0840fde2a` | scripted browser checks on `flamboyan_top6` (dev copy), API :3100, web :3101 | 0 | AC4–AC8 PASS; light and strong tints too close (Q1) |
+| fix fe (QA Q1) | – | codex:gpt-6.1-terra (high) | `13b82c65d` → `d88a993ea` | logic 44, UI 57, verify-greps, typecheck | 0 | light tint 6 % (user decision); merged `57cc50054` |
+| CODE branch r3 | – | claude:sonnet | `57cc50054` | scope-limited review of the fix diff | 0 | APPROVED (`docs/reviews/2026-12-05-forecast-group-top6-code-branch-r3.md`) |
+| live QA recheck | T19 | claude:haiku | `892318e8c` | browser recheck | 0 | screen `/6` and `/20`, print rgb(251,249,245) and rgb(241,233,222); orchestrator checked S5 and S7 |
+| QA report | T19, T20 | claude:claude-opus-5-5 | `892318e8c` | – | 0 | `docs/qa/2026-12-05-forecast-group-top6.md`: BB1–BB13 and WB1–WB9 PASS |
+| self-review QA | T21 | claude:claude-opus-5-5 | `892318e8c` | QA checklist (`docs/qa/README.md`) | 0 | every AC has a BB case, every BR a WB row, every finding a status |
