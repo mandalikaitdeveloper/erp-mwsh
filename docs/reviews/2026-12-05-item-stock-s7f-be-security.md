@@ -162,4 +162,4 @@ Section result: pass, with F1.
 
 ## Scan on the evidence commit
 
-Recorded by the commit that follows this file.
+After commit `ca8158ee7` (this file), `bun run check:security -- --base 544e00c24 --head HEAD` printed `EVIDENCE Evidence must contain exact Status: PASS` and `security-quality: FAIL (0 finding(s), 1 evidence error(s))` (exit 1). The scan found no BSEC finding. The one error is the open `Status: OPEN` line, which is correct while F1 to F5 are open. The continuation launch sets `Status: PASS` after the fixes and records the PASS scan in `Re-review:`.
