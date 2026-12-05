@@ -1053,6 +1053,9 @@ Request (user): "ternyata semua Warehouse dan Outlet punya stock Reject dan Retu
 - Round 4, Q3 (document date) → "Sama dengan Reject". Applied: BR67, BR69 (the rules of BR15).
 - Round 4, Q4 (opname) → "Belum, follow-up". Applied: BR73, Follow-up 6.
 - Ready stop, first answer → "Gini dari Gudang FG kadang nantinya akan di tf ke Gudang RM juga masalahnya jadi ada scopes tersebut, mungkin pasokan bisa kita tambah pasukan Return gitu bagaimana?". Item transfers already cross Warehouse types (`transfer-item.shared.ts:22-29`); only the supply route blocks FG to RM (`transfer.shared.ts:311-317`). Route Q1 → "Balik arah rute pasokan": a document with only REJECT and RETURN lines may use a supply route in either direction; GOOD keeps BR34. Route Q2 → "Tetap outlet pasokan": BR69 unchanged. Applied: BR71, AC137, AC143. Ready asked again.
+- Design Q1 (condition move panel) → "Satu panel Ubah Kondisi": the Reject side panel grows a field "Perpindahan". Applied: `ui.md` → S7e delta.
+- Design Q2 (document lists) → "Riwayat Kondisi gabungan": "Riwayat Reject" becomes "Riwayat Kondisi" with a filter "Perpindahan"; the old route redirects. Applied: `ui.md` → S7e delta.
+- Design Q3 (outlet receipt and disposal screens) → "Halaman + menu Dokumen": list, create page, and document page each; one header menu "Dokumen" on Stok FG Item. Applied: `ui.md` → S7e delta.
 
 Assumptions of S7e (defaults that no question asked; the Ready stop confirms them):
 
@@ -1172,9 +1175,26 @@ Open points for ARC (S7c2):
 
 Ready: 2026-12-05, user ("ya, terima A31–A33"; branch `feature/item-stock-reject-return`, base `staging`). The first Ready answer reopened the transfer route (Clarifications → Session 2026-12-05 (S7e), Ready stop). S7e: 11 new rules (BR65–BR75), 20 new examples (AC124–AC143), 6 abuse cases (AB29–AB34), 6 changed rows, and 3 assumptions (A31–A33), accepted at the Ready stop.
 
-Next: SA writes the `ui.md` requirements for S7e (`feature-design` step 6 part A), then hands off to ARC. ARC amends ADR 0025 D3 (reservations per condition), keeps RETURN out of the old tables (weak point 1), and names the keys (A32).
+Next: ARC. SA wrote the `ui.md` requirements for S7e (see the SA hand-off note below). ARC amends ADR 0025 D3 (reservations per condition), keeps RETURN out of the old tables (weak point 1), and names the keys (A32).
 
-### SA hand-off note (2026-11-30)
+#### SA hand-off note, S7e (2026-12-05)
+
+SA executor: Mikael (this session, Claude Opus 5.5 writes the docs). GitHub tracking: yes (milestone and phase issues after the plan approval, `github-tracking`).
+
+Self-review, `feature-design` step 6 part A: pass.
+- Every answer of "Session 2026-12-05 (S7e)" is in BR, AC, Follow-ups, or `ui.md` → S7e delta (rounds 1–4, the route questions of the Ready stop, design Q1–Q3).
+- No new business rule. Screen texts, toasts, and empty states are screen defaults in `ui.md`. The upload on a waiting disposal follows from BR70 (an attachment before the approval).
+- Each S7e AC names its screen and is a test or a QA black-box case.
+- `ui.md` → S7e delta has the Screen design decisions table before the Elements tables (L326), a screen flow, a Screens table, Elements per changed screen, and a permission matrix with no empty cell.
+
+Open points for ARC (S7e):
+1. Keep RETURN out of the old tables: new CHECKs on every old column of `StockCondition`, or a separate item enum (weak point 1). Remember that a value added by `ALTER TYPE … ADD VALUE` cannot be used in the same transaction.
+2. Amend ADR 0025 D3: reservations on REJECT and RETURN (Sisa), the CHECK `item_stock_balances_reserved_good_check`, and the ledger guard (`item-stock-ledger.ts:349`, `:361`).
+3. Replace `item_stock_cd_direction_check` with the allowed moves of BR67 and their reversals; drop `stock_transfer_items_item_good_check` (BR71).
+4. Name the keys and the reversal key (A32), their dependencies, levels, and the grant; the routes, the document number prefixes (Jakarta month key, S7b-4), and every cell marked "ARC" in `ui.md` → S7e delta.
+5. The route rule of BR71 in `assertSupplyRoute` callers and in the destination options of the transfer form (AC143).
+6. The disposal states and the reservation lifecycle (create, edit, cancel, approve) under the freeze (BR73).
+
 
 SA executor: claude:sonnet (Orca worker).
 
