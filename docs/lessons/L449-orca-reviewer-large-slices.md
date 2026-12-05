@@ -5,7 +5,7 @@ Keywords: orca, codex, luna, medium, reviewer, BLOCKED, unread, slice size, cli,
 
 ## Symptom
 
-On S7f the Orca codex gpt-6-luna medium CODE reviewer answered BLOCKED four times (two slices, two rounds each) on 30–56 file slices. It ran an empty command or read one file, then stopped. The same model and effort on the cli row (`codex exec -s read-only`) with a saved diff per slice of 12–34 files returned a full verdict every time.
+On S7f the Orca codex gpt-6-luna medium CODE reviewer answered BLOCKED four times on 30–56 file slices. It ran an empty command or read one file, then stopped. The same model and effort on the cli row (`codex exec -s read-only`) returned a full verdict every time. Those slices had 12–34 files, each with a saved diff.
 
 ## Cause
 
@@ -13,7 +13,7 @@ The Orca structured worker ends the turn early on a large read set. The first sp
 
 ## Rule
 
-Send a CODE slice above about 15 files straight to the cli reviewer row with a saved diff per slice; keep Orca reviewer workers for docs and small deltas.
+Send a CODE slice above 15 files to the cli reviewer row with a saved diff.
 
 ## Guard
 
