@@ -441,8 +441,8 @@ describe("Scoped Safety Stock addition (percentage-settings BR1, BR5–BR7, BR12
         expect(resolveScopedSafetyAddition({ gate: regular, scope: scope(30, 3, 3), fgCode: null, sales: [900], outletSafetyStock: toko }).outlet).toBe(0);
     });
 
-    // AC11 is split: this test is the resolver subcase (unit). The FG Others read with PERCENTAGE rows and the MODEL month inside n are the service tests
-    // in forecast.safety-addition.test.ts and the mapper test below that builds months from the resolver result.
+    // AC11 is split: this test is the resolver subcase (unit). The FG Others read with PERCENTAGE rows is the service test
+    // in forecast.safety-addition.test.ts and the mapper test below. A MODEL month inside n is AC27 (resolver n above 0), not AC11.
     test("AC11 (unit subcase, resolver gate): an FG Others and a regular FG without a PERCENTAGE month in n get an explicit zero addition", () => {
         const others = resolveScopedSafetyAddition({ gate: { isOthers: true, hasPercentageMonth: true }, scope: scope(30, 3, 3), fgCode: "FG-PCT", sales: [900], outletSafetyStock: toko });
         expect(others).toEqual(NO_SAFETY_ADDITION);
@@ -451,15 +451,12 @@ describe("Scoped Safety Stock addition (percentage-settings BR1, BR5–BR7, BR12
         expect(resolveScopedSafetyAddition({ gate: { isOthers: false, hasPercentageMonth: false }, scope: scope(30, 3, 3), fgCode: "FG-PCT", sales: [900], outletSafetyStock: toko })).toEqual(NO_SAFETY_ADDITION);
     });
 
-    test("AC11 (mapper subcase): the result for an FG Others gives 0 in every PERCENTAGE month and in a MODEL month inside n", () => {
+    test("AC11 (mapper subcase): the result for an FG Others gives 0 in every PERCENTAGE month", () => {
         const resolved = resolveScopedSafetyAddition({ gate: { isOthers: true, hasPercentageMonth: true }, scope: scope(30, 3, 3), fgCode: "FG-PCT", sales: [900], outletSafetyStock: toko });
         const percentage = buildForecastResponse(product(60, 50, 25), windowOf(3), rowsFor(Array(3).fill("PERCENTAGE"), 1000), new Map(), sales, 0, resolved);
-        const withModel = buildForecastResponse(product(60, 50, 25), windowOf(3), rowsFor(["LINEAR_REGRESSION", "PERCENTAGE", "PERCENTAGE"], 1000), new Map(), sales, 0, resolved);
 
         expect(percentage.monthly_data.map((m) => m.safety_addition)).toEqual([0, 0, 0]);
         expect(percentage.monthly_data.map((m) => m.gross_forecast)).toEqual([1000, 1000, 1000]);
-        expect(withModel.monthly_data.map((m) => m.safety_addition)).toEqual([0, 0, 0]);
-        expect(withModel.monthly_data.map((m) => m.gross_forecast)).toEqual([1000, 1000, 1000]);
     });
 
     test("hasPercentageMonthWithin counts window months k ≤ n only; a month without a row still counts as a month", () => {

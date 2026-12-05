@@ -208,16 +208,19 @@ test("AC16: the Lainnya sales window changes Gudang but Safety Stock Toko stays 
         create: { id: 1, outlet_service_level: 80, warehouse_safety_others_percentage: 20, warehouse_safety_others_sales_window_months: window, warehouse_safety_others_application_months: 3 },
         update: { outlet_service_level: 80, warehouse_safety_others_percentage: 20, warehouse_safety_others_sales_window_months: window, warehouse_safety_others_application_months: 3 },
     });
-    // The October file has weekly totals [200, 0, 300, 50, 100] for FG-1. A reader that folds October into Toko moves Toko away from 2.
-    await writeFile(join(root, "sales/2026-10.json"), JSON.stringify([
-        ["2026-10-01", 200], ["2026-10-15", 300], ["2026-10-22", 50], ["2026-10-29", 100],
-    ].map(([date, quantity]) => ({ outlet_code: `${prefix}A`, product_code: `${prefix}FG-1`, date, quantity }))));
-    // Issuance Nov 500, Oct 1,000, Sep 600: window 1 → 500 × 20 ÷ 100 = 100; windows 3 and 12 → 2,100 × 20 ÷ 300 = 140.
-    const channel = await prisma.issuanceChannel.create({ data: { code: `${prefix}CH`, name: "Outlet safety AC16", created_by: prefix } });
-    const fg = await prisma.finishGood.findUniqueOrThrow({ where: { code: `${prefix}FG-1` } });
-    await prisma.fGIssuance.createMany({ data: [[9, 600], [10, 1000], [11, 500]].map(([month, qty]) => ({ fg_id: fg.id, channel_id: channel.id, year: 2026, month: month!, qty: qty!, created_by: prefix })) });
-    await seedM1Row("PERCENTAGE");
+    // Every fixture write sits inside the try, and `channelId` records the channel once it exists, so the finally removes what was written (T06).
+    let channelId: number | undefined;
     try {
+        // The October file has weekly totals [200, 0, 300, 50, 100] for FG-1. A reader that folds October into Toko moves Toko away from 2.
+        await writeFile(join(root, "sales/2026-10.json"), JSON.stringify([
+            ["2026-10-01", 200], ["2026-10-15", 300], ["2026-10-22", 50], ["2026-10-29", 100],
+        ].map(([date, quantity]) => ({ outlet_code: `${prefix}A`, product_code: `${prefix}FG-1`, date, quantity }))));
+        // Issuance Nov 500, Oct 1,000, Sep 600: window 1 → 500 × 20 ÷ 100 = 100; windows 3 and 12 → 2,100 × 20 ÷ 300 = 140.
+        const channel = await prisma.issuanceChannel.create({ data: { code: `${prefix}CH`, name: "Outlet safety AC16", created_by: prefix } });
+        channelId = channel.id;
+        const fg = await prisma.finishGood.findUniqueOrThrow({ where: { code: `${prefix}FG-1` } });
+        await prisma.fGIssuance.createMany({ data: [[9, 600], [10, 1000], [11, 500]].map(([month, qty]) => ({ fg_id: fg.id, channel_id: channel.id, year: 2026, month: month!, qty: qty!, created_by: prefix })) });
+        await seedM1Row("PERCENTAGE");
         const read = async () => {
             const list = await get(QueryForecastSchema.parse({ start_month: "12", start_year: "2026", search: `${prefix}FG-1`, take: "1" }));
             const row = list.items.find(item => item.fg_code === `${prefix}FG-1`)!;
@@ -230,8 +233,10 @@ test("AC16: the Lainnya sales window changes Gudang but Safety Stock Toko stays 
         }
     } finally {
         await clearM1Row();
-        await prisma.fGIssuance.deleteMany({ where: { channel_id: channel.id } });
-        await prisma.issuanceChannel.delete({ where: { id: channel.id } });
+        if (channelId !== undefined) {
+            await prisma.fGIssuance.deleteMany({ where: { channel_id: channelId } });
+            await prisma.issuanceChannel.deleteMany({ where: { id: channelId } });
+        }
         await rm(join(root, "sales/2026-10.json"), { force: true });
         if (previous) await prisma.forecastSetting.update({ where: { id: 1 }, data: previous });
         else await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
