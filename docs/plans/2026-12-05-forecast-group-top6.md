@@ -120,3 +120,6 @@ Discovery lives in the module README (`docs/modules/forecast/group-top6/README.m
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | self-review SA | – | claude:claude-opus-5-5 | `e3512eaac` → `3352e226f` | manual checklist | 0 | 9 BR, 9 AC; AC2 tie, AC3 zero sales, AC4 page split; every `ui.md` element names its endpoint and field |
+| review DESIGN+PLAN r1 | – | codex:gpt-6-luna (medium) | `b4a6483f6` | Orca worker review | 0 | REVISE; F1, F2 rejected with evidence (`docs/reviews/2026-12-05-forecast-group-top6-design-plan-r1.md`) |
+| review DESIGN+PLAN r2 | – | codex:gpt-6-luna (medium) | `66470afb5` | Orca worker review | 0 | APPROVED (`docs/reviews/2026-12-05-forecast-group-top6-design-plan-r2.md`) |
+| self-review ARC | – | claude:claude-opus-5-5 | `66470afb5` | plan checklist + `references/plan-checks.md` greps | 0 | Every task has Owner, skill, rules, Verification; BR1–BR9 and AC1–AC9 map to T4, T7, T8, T11–T15; print column callers (`forecast.service.ts:132`, `forecast-reports.service.test.ts:100`) and color test (`index.test.tsx:540`) have owner rows; no path in two tracks |
