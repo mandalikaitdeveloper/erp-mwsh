@@ -121,7 +121,6 @@ export const RequestItemStockOutletAdjustSchema = z.strictObject({
   outlet_slug: outletSlug,
   qty: ItemStockOutletAdjustQtySchema,
   reason: StockReasonSchema,
-  notes: StockNotesSchema.optional(),
   idempotency_key: idempotencyKey,
 });
 export type RequestItemStockOutletAdjustDTO = z.input<typeof RequestItemStockOutletAdjustSchema>;
