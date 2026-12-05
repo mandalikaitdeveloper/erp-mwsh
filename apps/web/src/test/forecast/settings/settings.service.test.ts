@@ -22,6 +22,18 @@ describe("settingsService.getGlobalSettings", () => {
         expect(apiFetchMock).toHaveBeenCalledWith("/forecast/settings");
     });
 
+    it("keeps warehouse_safety of the response", async () => {
+        const warehouse_safety = { top6: { percentage: 30, sales_window_months: 3, application_months: 6 }, others: { percentage: 20, sales_window_months: 3, application_months: 3 } };
+        apiFetchMock.mockResolvedValueOnce({ forecast_method: "PERCENTAGE", use_lead_time: false, sales_history_months: 3, safety_window_months: 4, fg_forecast_active: true, outlet_service_level: 80, warehouse_safety_stock_percentage: 20, warehouse_safety, fg_horizon_months: 4, auto_selection_metric: "MAE", auto_mape_threshold: null, updated_by: null, updated_at: new Date() } as never);
+        await expect(settingsService.getGlobalSettings()).resolves.toMatchObject({ warehouse_safety });
+    });
+
+    it("rejects a response with an invalid scope month", async () => {
+        const warehouse_safety = { top6: { percentage: 30, sales_window_months: 13, application_months: 6 }, others: { percentage: 20, sales_window_months: 3, application_months: 3 } };
+        apiFetchMock.mockResolvedValueOnce({ forecast_method: "PERCENTAGE", use_lead_time: false, sales_history_months: 3, safety_window_months: 4, fg_forecast_active: true, outlet_service_level: 80, warehouse_safety_stock_percentage: 20, warehouse_safety, fg_horizon_months: 4, auto_selection_metric: "MAE", auto_mape_threshold: null, updated_by: null, updated_at: new Date() } as never);
+        await expect(settingsService.getGlobalSettings()).rejects.toThrow();
+    });
+
     it("rejects a malformed payload with the shared Response schema at the boundary", async () => {
         apiFetchMock.mockResolvedValueOnce({ forecast_method: "MODEL", use_lead_time: false } as never);
         await expect(settingsService.getGlobalSettings()).rejects.toThrow();
@@ -35,6 +47,14 @@ describe("settingsService.updateGlobalSettings", () => {
         await settingsService.updateGlobalSettings(body);
         expect(apiFetchMock).toHaveBeenCalledWith("/forecast/settings", { method: "PUT", json: body });
     });
+
+    it("PUTs warehouse_safety in the body and parses it from the response", async () => {
+        const warehouse_safety = { top6: { percentage: 30, sales_window_months: 3, application_months: 6 }, others: { percentage: 20, sales_window_months: 3, application_months: 3 } };
+        const body: RequestForecastSettingDTO = { forecast_method: "PERCENTAGE", use_lead_time: false, sales_history_months: 3, safety_window_months: 4, fg_forecast_active: true, outlet_service_level: 80, warehouse_safety, auto_selection_metric: "MAE", auto_mape_threshold: null };
+        apiFetchMock.mockResolvedValueOnce({ ...body, warehouse_safety_stock_percentage: 20, fg_horizon_months: 4, updated_by: "a@b.co", updated_at: new Date() } as never);
+        await expect(settingsService.updateGlobalSettings(body)).resolves.toMatchObject({ warehouse_safety });
+        expect(apiFetchMock.mock.calls).toEqual([["/forecast/settings", { method: "PUT", json: body }]]);
+    });
 });
 
 describe("settingsService.updateForecastHorizon", () => {
@@ -43,6 +63,13 @@ describe("settingsService.updateForecastHorizon", () => {
         apiFetchMock.mockResolvedValueOnce(response as never);
         await expect(settingsService.updateForecastHorizon({ fg_horizon_months: 6 })).resolves.toMatchObject({ fg_horizon_months: 6 });
         expect(apiFetchMock.mock.calls).toEqual([["/forecast/settings/horizon", { method: "PUT", json: { fg_horizon_months: 6 } }]]);
+    });
+
+    it("keeps warehouse_safety of the horizon response", async () => {
+        const warehouse_safety = { top6: { percentage: 30, sales_window_months: 3, application_months: 6 }, others: { percentage: 20, sales_window_months: 3, application_months: 3 } };
+        const response = { forecast_method: "PERCENTAGE", use_lead_time: false, sales_history_months: 3, safety_window_months: 4, fg_forecast_active: true, outlet_service_level: 80, warehouse_safety_stock_percentage: 20, warehouse_safety, fg_horizon_months: 6, auto_selection_metric: "MAE", auto_mape_threshold: null, updated_by: "a@b.co", updated_at: new Date() };
+        apiFetchMock.mockResolvedValueOnce(response as never);
+        await expect(settingsService.updateForecastHorizon({ fg_horizon_months: 6 })).resolves.toMatchObject({ fg_horizon_months: 6, warehouse_safety });
     });
 
     it("rejects a response without the horizon", async () => {

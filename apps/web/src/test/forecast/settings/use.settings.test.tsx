@@ -129,6 +129,23 @@ describe("useActionForecastHorizon", () => {
         expect(store.get(notificationAtom)?.message).toBe("Horizon disimpan: 6 bulan. Berlaku untuk semua user.");
     });
 
+    it("refreshes warehouse_safety in the settings cache from the horizon response", async () => {
+        const warehouse_safety = {
+            top6: { percentage: 30, sales_window_months: 3, application_months: 6 },
+            others: { percentage: 20, sales_window_months: 2, application_months: 3 },
+        };
+        const saved: ResponseForecastSettingDTO = { ...settingResponse, fg_horizon_months: 6, warehouse_safety };
+        updateForecastHorizonMock.mockResolvedValueOnce(saved);
+        const { qc, wrapper } = makeWrapper();
+        qc.setQueryData(settingsKeys.global(), settingResponse);
+        const { result } = renderHook(() => useActionForecastHorizon(), { wrapper });
+        act(() => {
+            result.current.mutate({ fg_horizon_months: 6 });
+        });
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        expect(qc.getQueryData<ResponseForecastSettingDTO>(settingsKeys.global())?.warehouse_safety).toEqual(warehouse_safety);
+    });
+
     it("keeps the cached horizon and writes the API error to errorAtom on failure", async () => {
         updateForecastHorizonMock.mockRejectedValueOnce(new ApiClientError(403, "Tidak punya akses"));
         const { qc, store, wrapper } = makeWrapper();
@@ -183,6 +200,24 @@ describe("useFormSettingsGlobal", () => {
         expect(store.get(errorAtom)).toEqual({
             message: "Permission required: forecast:settings",
         });
+    });
+});
+
+describe("useFormSettingsGlobal: warehouse_safety", () => {
+    it("sends warehouse_safety in the PUT body", async () => {
+        const warehouse_safety = {
+            top6: { percentage: 30, sales_window_months: 3, application_months: 6 },
+            others: { percentage: 20, sales_window_months: 2, application_months: 3 },
+        };
+        updateGlobalSettingsMock.mockResolvedValueOnce({ ...settingResponse, warehouse_safety });
+        const { wrapper } = makeWrapper();
+        const { result } = renderHook(() => useFormSettingsGlobal(), { wrapper });
+        const body = { forecast_method: "PERCENTAGE" as const, use_lead_time: false, sales_history_months: 3, safety_window_months: 4, warehouse_safety };
+        act(() => {
+            result.current.mutate(body);
+        });
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        expect(updateGlobalSettingsMock.mock.calls).toEqual([[body]]);
     });
 });
 
