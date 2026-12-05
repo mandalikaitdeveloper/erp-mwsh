@@ -6,7 +6,7 @@ import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 import { ApiOutcomeUnknownError } from "@/lib/api";
 import * as service from "@/features/warehouse/item-stock/disposal/disposal.service";
-import { useActionDisposalFG, useActionDisposalChanges, useActionUploadDisposalAttachment } from "@/features/warehouse/item-stock/disposal/use.disposal";
+import { useActionDisposalFG, useActionUpdateDisposal, useActionCancelDisposal, useActionApproveDisposal, useActionUploadDisposalAttachment } from "@/features/warehouse/item-stock/disposal/use.disposal";
 import { DISPOSAL_QUERY_ROOT } from "@/features/warehouse/item-stock/disposal/disposal.queries";
 import { ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/item-stock/stock/stock.queries";
 import { ITEM_STOCK_TAB_QUERY_ROOT } from "@/features/warehouse/item-stock/tab/tab.queries";
@@ -49,22 +49,22 @@ it("create reuses the key for an uncertain retry and makes a new key on reopen",
 it("update invalidates disposal and stock", async () => {
  const { client, wrapper } = setup(); const invalidate = vi.spyOn(client, "invalidateQueries");
  vi.mocked(service.update).mockResolvedValue(answer);
- const { result } = renderHook(() => useActionDisposalChanges("doc"), { wrapper });
- await act(async () => { await result.current.update.mutateAsync({ expected_version: 1, occurred_on: "2026-12-01", reason: "Reason", lines: [{ item_id: "item-1", qty: 1 }] }); });
+ const { result } = renderHook(() => useActionUpdateDisposal("doc"), { wrapper });
+ await act(async () => { await result.current.mutateAsync({ expected_version: 1, occurred_on: "2026-12-01", reason: "Reason", lines: [{ item_id: "item-1", qty: 1 }] }); });
  expectInvalidation(invalidate, true);
 });
 it("cancel invalidates disposal and stock", async () => {
  const { client, wrapper } = setup(); const invalidate = vi.spyOn(client, "invalidateQueries");
  vi.mocked(service.cancel).mockResolvedValue(answer);
- const { result } = renderHook(() => useActionDisposalChanges("doc"), { wrapper });
- await act(async () => { await result.current.cancel.mutateAsync({ expected_version: 1, reason: "Reason" }); });
+ const { result } = renderHook(() => useActionCancelDisposal("doc"), { wrapper });
+ await act(async () => { await result.current.mutateAsync({ expected_version: 1, reason: "Reason" }); });
  expectInvalidation(invalidate, true);
 });
 it("approve invalidates disposal and stock", async () => {
  const { client, wrapper } = setup(); const invalidate = vi.spyOn(client, "invalidateQueries");
  vi.mocked(service.approve).mockResolvedValue(answer);
- const { result } = renderHook(() => useActionDisposalChanges("doc"), { wrapper });
- await act(async () => { await result.current.approve.mutateAsync({ expected_version: 1 }); });
+ const { result } = renderHook(() => useActionApproveDisposal("doc"), { wrapper });
+ await act(async () => { await result.current.mutateAsync({ expected_version: 1 }); });
  expectInvalidation(invalidate, true);
 });
 it("upload invalidates disposal", async () => {

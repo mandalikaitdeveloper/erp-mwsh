@@ -4,7 +4,7 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
-import { ApiOutcomeUnknownError } from "@/lib/api";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import * as service from "@/features/warehouse/item-stock/condition/condition.service";
 import { useActionConditionFG, useActionReverseCondition, useActionUploadConditionAttachment } from "@/features/warehouse/item-stock/condition/use.condition";
 import { CONDITION_QUERY_ROOT } from "@/features/warehouse/item-stock/condition/condition.queries";
@@ -60,4 +60,13 @@ it("upload invalidates condition", async () => {
  await act(async () => { await result.current.submit({ file: new File(["x"], "a.pdf"), title: "Test" }); });
  expectInvalidation(invalidate, false);
  expect(invalidate).not.toHaveBeenCalledWith({ queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" });
+});
+it("create resend answered with STOCK_CONDITION_INVALID (an RM item) shows the rejection and offers no more resend (FQ08)", async () => {
+ const { wrapper } = setup();
+ vi.mocked(service.create).mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new Error("lost"))).mockRejectedValueOnce(new ApiClientError(400, "Ditolak", { code: "STOCK_CONDITION_INVALID" }));
+ const { result } = renderHook(() => useActionConditionFG(), { wrapper });
+ await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
+ await act(async () => { await expect(result.current.resend()).rejects.toBeInstanceOf(ApiClientError); });
+ expect(result.current.postReplayRejection?.error.message).toBe("Ditolak");
+ expect(result.current.canResend).toBe(false);
 });

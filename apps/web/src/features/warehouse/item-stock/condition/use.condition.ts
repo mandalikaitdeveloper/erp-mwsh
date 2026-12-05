@@ -11,6 +11,8 @@ import { ITEM_STOCK_DOCUMENT_POST_REPLAY_CODES, ITEM_STOCK_POST_REPLAY_CODES, do
 import { CONDITION_QUERY_ROOT, conditionQueries } from "./condition.queries";
 import * as service from "./condition.service";
 
+// api.md S7e Error cases: an RM item in a condition move answers 400 STOCK_CONDITION_INVALID.
+const CREATE_POST_REPLAY_CODES = [...ITEM_STOCK_POST_REPLAY_CODES, "STOCK_CONDITION_INVALID"] as const;
 type Create = Omit<RequestItemStockConditionDTO, "idempotency_key">;
 type Reverse = Omit<RequestItemStockConditionReverseDTO, "idempotency_key">;
 function useReader() {
@@ -36,7 +38,7 @@ export function useActionConditionFG() {
         slot,
         readIdentity,
         target: null,
-        postReplayCodes: ITEM_STOCK_POST_REPLAY_CODES,
+        postReplayCodes: CREATE_POST_REPLAY_CODES,
         execute: (body, key, isCurrent) => service.create({ ...body, idempotency_key: key }, isCurrent),
         onCommit,
     });

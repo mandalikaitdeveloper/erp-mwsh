@@ -4,7 +4,7 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
-import { ApiOutcomeUnknownError } from "@/lib/api";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import * as service from "@/features/warehouse/item-stock/outlet-return/outlet-return.service";
 import { useActionOutletReturnFG, useActionReverseOutletReturn, useActionUploadOutletReturnAttachment } from "@/features/warehouse/item-stock/outlet-return/use.outlet-return";
 import { OUTLET_RETURN_QUERY_ROOT } from "@/features/warehouse/item-stock/outlet-return/outlet-return.queries";
@@ -60,4 +60,13 @@ it("upload invalidates outlet return", async () => {
  await act(async () => { await result.current.submit({ file: new File(["x"], "a.pdf"), title: "Test" }); });
  expectInvalidation(invalidate, false);
  expect(invalidate).not.toHaveBeenCalledWith({ queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" });
+});
+it.each(["STOCK_OUTLET_NOT_SUPPLIED", "STOCK_CONDITION_INVALID"])("create resend answered with %s shows the rejection and offers no more resend (FQ08)", async (code) => {
+ const { wrapper } = setup();
+ vi.mocked(service.create).mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new Error("lost"))).mockRejectedValueOnce(new ApiClientError(400, "Ditolak", { code }));
+ const { result } = renderHook(() => useActionOutletReturnFG(), { wrapper });
+ await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
+ await act(async () => { await expect(result.current.resend()).rejects.toBeInstanceOf(ApiClientError); });
+ expect(result.current.postReplayRejection?.error.message).toBe("Ditolak");
+ expect(result.current.canResend).toBe(false);
 });

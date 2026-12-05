@@ -2,15 +2,15 @@ import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
+import { ApiClientError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
 import { useCommandOutcome } from "@/hooks/use-command-outcome";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
-import type { QueryItemStockDisposalDTO, RequestItemStockDisposalDTO, ResponseItemStockDisposalDTO } from "@erp/shared/warehouse/item-stock/disposal/disposal.schema";
+import type { QueryItemStockDisposalDTO, RequestItemStockDisposalApproveDTO, RequestItemStockDisposalCancelDTO, RequestItemStockDisposalDTO, RequestItemStockDisposalUpdateDTO, ResponseItemStockDisposalDTO } from "@erp/shared/warehouse/item-stock/disposal/disposal.schema";
 import type { ResponseItemStockDisposalAttachmentUploadDTO } from "@erp/shared/warehouse/item-stock/disposal/disposal-attachment.schema";
 import { ITEM_STOCK_POST_REPLAY_CODES, downloadItemStockAttachment, useActionItemStockAttachmentUpload, useItemStockCommit, useItemStockIdentity } from "../shared/use.item-stock-command";
 import { DISPOSAL_QUERY_ROOT, disposalQueries } from "./disposal.queries";
 import * as service from "./disposal.service";
-import { ApiClientError } from "@/lib/api";
 
 type Create = Omit<RequestItemStockDisposalDTO, "idempotency_key">;
 function useReader() {
@@ -57,10 +57,15 @@ export function downloadDisposalAttachment(slug: string, attachmentSlug: string,
     return downloadItemStockAttachment(() => service.download(slug, attachmentSlug), tab);
 }
 
-export function useActionDisposalChanges(slug: string) {
-    const onCommit = useItemStockCommit(DISPOSAL_QUERY_ROOT, true);
-    const update = useMutation<ResponseItemStockDisposalDTO, ApiClientError, import("@erp/shared/warehouse/item-stock/disposal/disposal.schema").RequestItemStockDisposalUpdateDTO>({ mutationFn: (body: import("@erp/shared/warehouse/item-stock/disposal/disposal.schema").RequestItemStockDisposalUpdateDTO) => service.update(slug, body), onSuccess: onCommit });
-    const cancel = useMutation<ResponseItemStockDisposalDTO, ApiClientError, import("@erp/shared/warehouse/item-stock/disposal/disposal.schema").RequestItemStockDisposalCancelDTO>({ mutationFn: (body: import("@erp/shared/warehouse/item-stock/disposal/disposal.schema").RequestItemStockDisposalCancelDTO) => service.cancel(slug, body), onSuccess: onCommit });
-    const approve = useMutation<ResponseItemStockDisposalDTO, ApiClientError, import("@erp/shared/warehouse/item-stock/disposal/disposal.schema").RequestItemStockDisposalApproveDTO>({ mutationFn: (body: import("@erp/shared/warehouse/item-stock/disposal/disposal.schema").RequestItemStockDisposalApproveDTO) => service.approve(slug, body), onSuccess: onCommit });
-    return { update, cancel, approve };
+export function useActionUpdateDisposal(slug: string) {
+    const onSuccess = useItemStockCommit(DISPOSAL_QUERY_ROOT, true);
+    return useMutation<ResponseItemStockDisposalDTO, ApiClientError, RequestItemStockDisposalUpdateDTO>({ mutationFn: (body) => service.update(slug, body), onSuccess });
+}
+export function useActionCancelDisposal(slug: string) {
+    const onSuccess = useItemStockCommit(DISPOSAL_QUERY_ROOT, true);
+    return useMutation<ResponseItemStockDisposalDTO, ApiClientError, RequestItemStockDisposalCancelDTO>({ mutationFn: (body) => service.cancel(slug, body), onSuccess });
+}
+export function useActionApproveDisposal(slug: string) {
+    const onSuccess = useItemStockCommit(DISPOSAL_QUERY_ROOT, true);
+    return useMutation<ResponseItemStockDisposalDTO, ApiClientError, RequestItemStockDisposalApproveDTO>({ mutationFn: (body) => service.approve(slug, body), onSuccess });
 }

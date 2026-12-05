@@ -14,14 +14,14 @@ import { errorAtom, notificationAtom } from "@/shared/store";
 import { applyDisposalRejection } from "../disposal-errors";
 import { disposalFormFromDocument, DisposalFormSchema, toDisposalUpdateRequest, type DisposalFormValues } from "../disposal-form.schema";
 import { DISPOSAL_SAVED_MESSAGE } from "../disposal-view";
-import { useActionDisposalChanges, useDisposalDetail } from "../use.disposal";
+import { useActionUpdateDisposal, useDisposalDetail } from "../use.disposal";
 import { DisposalForm } from "./disposal-form";
 
 const TOO_MANY_REQUESTS = "Terlalu banyak permintaan. Tunggu sebentar, lalu coba lagi.";
 
 function DisposalEditForm({ slug, document }: { slug: string; document: ResponseItemStockDisposalDocumentDTO }) {
     const navigate = useNavigate();
-    const { update } = useActionDisposalChanges(slug);
+    const update = useActionUpdateDisposal(slug);
     const setError = useSetAtom(errorAtom);
     const setNotification = useSetAtom(notificationAtom);
     const [message, setMessage] = useState<string | null>(null);

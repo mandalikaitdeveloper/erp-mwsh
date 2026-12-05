@@ -6,11 +6,11 @@ import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { notificationAtom } from "@/shared/store";
 import { disposalActionMessage } from "../disposal-errors";
 import { disposalApproveText } from "../disposal-view";
-import type { useActionDisposalChanges } from "../use.disposal";
+import type { useActionApproveDisposal } from "../use.disposal";
 
 export const DISPOSAL_APPROVED_MESSAGE = "Pemusnahan disetujui";
 const ATTACHMENT_REQUIRED = "Unggah minimal satu lampiran bukti sebelum menyetujui";
-type Approve = ReturnType<typeof useActionDisposalChanges>["approve"];
+type Approve = ReturnType<typeof useActionApproveDisposal>;
 
 interface Props { document: ResponseItemStockDisposalDocumentDTO; approve: Approve; onClose: () => void }
 

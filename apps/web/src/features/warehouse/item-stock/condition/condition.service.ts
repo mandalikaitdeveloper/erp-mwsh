@@ -17,7 +17,7 @@ export const reverse = async (slug: string, body: RequestItemStockConditionRever
     return ResponseItemStockConditionSchema.parse(await apiFetch<unknown>(`${path(slug)}/reverse`, { method: "POST", json: body, throwOnUnknownOutcome: true, ...(isCurrent ? { isCurrent } : {}) }));
 };
 export const upload = async (slug: string, data: { file: File; title: string; idempotency_key: string }, isCurrent?: () => boolean): Promise<ResponseItemStockConditionAttachmentUploadDTO> => {
-    return ResponseItemStockConditionAttachmentUploadSchema.parse(await uploadItemStockAttachment(path(slug), data, isCurrent));
+    return uploadItemStockAttachment(path(slug), data, ResponseItemStockConditionAttachmentUploadSchema, isCurrent);
 };
 export const download = async (slug: string, attachmentSlug: string): Promise<ResponseItemStockConditionAttachmentDownloadDTO> => {
     return ResponseItemStockConditionAttachmentDownloadSchema.parse(await apiFetch<unknown>(`${path(slug)}/attachments/${encodeURIComponent(attachmentSlug)}/download`));

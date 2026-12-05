@@ -12,7 +12,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { ItemStockAttachmentList } from "../../shared/components/item-stock-attachment-list";
 import { DISPOSAL_STATUS_LABELS } from "../disposal.labels";
 import { validateDisposalSearch } from "../disposal-search";
-import { downloadDisposalAttachment, useActionDisposalChanges, useDisposalDetail } from "../use.disposal";
+import { downloadDisposalAttachment, useActionApproveDisposal, useActionCancelDisposal, useDisposalDetail } from "../use.disposal";
 import { DisposalApproveDialog } from "./disposal-approve-dialog";
 import { DisposalAttachmentUpload } from "./disposal-attachment-upload";
 import { DisposalCancelDialog } from "./disposal-cancel-dialog";
@@ -27,7 +27,8 @@ export function DisposalDetailScreen({ slug }: { slug: string }) {
     usePageTitle("Dokumen Pemusnahan");
     const query = useDisposalDetail(slug);
     const document = query.data?.document;
-    const { approve, cancel } = useActionDisposalChanges(slug);
+    const approve = useActionApproveDisposal(slug);
+    const cancel = useActionCancelDisposal(slug);
     const { has } = usePermissions();
     const [dialog, setDialog] = useState<Dialog>(null);
     const back = <Link to="/warehouse/item-stock/fg/disposal" search={validateDisposalSearch({})} className="text-sm text-primary">Kembali ke Pemusnahan</Link>;

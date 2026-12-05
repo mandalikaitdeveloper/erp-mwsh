@@ -9,11 +9,11 @@ import { handleApiFormError } from "@/lib/utils/error";
 import { notificationAtom } from "@/shared/store";
 import { ReverseConditionForm } from "../../condition/components/reverse-condition-form";
 import { disposalActionMessage } from "../disposal-errors";
-import type { useActionDisposalChanges } from "../use.disposal";
+import type { useActionCancelDisposal } from "../use.disposal";
 
 export const DISPOSAL_CANCELLED_MESSAGE = "Pemusnahan dibatalkan";
 const schema = RequestItemStockDisposalCancelSchema.pick({ reason: true });
-type Cancel = ReturnType<typeof useActionDisposalChanges>["cancel"];
+type Cancel = ReturnType<typeof useActionCancelDisposal>;
 
 interface Props { document: ResponseItemStockDisposalDocumentDTO; cancel: Cancel; onClose: () => void }
 

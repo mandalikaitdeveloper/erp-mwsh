@@ -7,8 +7,8 @@ import { notificationAtom } from "@/shared/store";
 import { DisposalEditScreen } from "@/features/warehouse/item-stock/disposal/components/disposal-edit-screen";
 import { disposalDocument } from "./disposal-fixtures";
 
-const hooks = vi.hoisted(() => ({ detail: vi.fn(), changes: vi.fn(), options: vi.fn(), navigate: vi.fn() }));
-vi.mock("@/features/warehouse/item-stock/disposal/use.disposal", () => ({ useDisposalDetail: hooks.detail, useActionDisposalChanges: hooks.changes, useDisposalItemOptions: hooks.options }));
+const hooks = vi.hoisted(() => ({ detail: vi.fn(), update: vi.fn(), options: vi.fn(), navigate: vi.fn() }));
+vi.mock("@/features/warehouse/item-stock/disposal/use.disposal", () => ({ useDisposalDetail: hooks.detail, useActionUpdateDisposal: hooks.update, useDisposalItemOptions: hooks.options }));
 vi.mock("@tanstack/react-router", async (original) => ({ ...(await original<object>()), Link: (await import("../card/link-mock")).MockLink, useNavigate: () => hooks.navigate }));
 
 const update = vi.fn();
@@ -20,7 +20,7 @@ beforeEach(() => {
     vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
     Element.prototype.scrollIntoView = () => undefined;
     update.mockResolvedValue({ document: disposalDocument(), replayed: false });
-    hooks.changes.mockReturnValue({ update: { mutateAsync: update, isPending: false }, cancel: {}, approve: {} });
+    hooks.update.mockReturnValue({ mutateAsync: update, isPending: false });
     hooks.options.mockReturnValue({ data: [], isLoading: false, isError: false });
     show();
 });

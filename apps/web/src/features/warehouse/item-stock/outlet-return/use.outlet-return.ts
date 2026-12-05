@@ -11,6 +11,8 @@ import { ITEM_STOCK_DOCUMENT_POST_REPLAY_CODES, ITEM_STOCK_POST_REPLAY_CODES, do
 import { OUTLET_RETURN_QUERY_ROOT, outletReturnQueries } from "./outlet-return.queries";
 import * as service from "./outlet-return.service";
 
+// api.md S7e Error cases: an outlet the Gudang does not supply, and an RM item, are refused for sure.
+const CREATE_POST_REPLAY_CODES = [...ITEM_STOCK_POST_REPLAY_CODES, "STOCK_OUTLET_NOT_SUPPLIED", "STOCK_CONDITION_INVALID"] as const;
 type Create = Omit<RequestItemStockOutletReturnDTO, "idempotency_key">;
 type Reverse = Omit<RequestItemStockOutletReturnReverseDTO, "idempotency_key">;
 function useReader() {
@@ -42,7 +44,7 @@ export function useActionOutletReturnFG() {
         slot,
         readIdentity,
         target: null,
-        postReplayCodes: ITEM_STOCK_POST_REPLAY_CODES,
+        postReplayCodes: CREATE_POST_REPLAY_CODES,
         execute: (body, key, isCurrent) => service.create({ ...body, idempotency_key: key }, isCurrent),
         onCommit,
     });

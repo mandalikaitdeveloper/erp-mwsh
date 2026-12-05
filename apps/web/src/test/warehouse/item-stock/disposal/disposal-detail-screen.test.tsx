@@ -8,10 +8,11 @@ import { notificationAtom } from "@/shared/store";
 import { DisposalDetailScreen } from "@/features/warehouse/item-stock/disposal/components/disposal-detail-screen";
 import { disposalAttachment, disposalDocument } from "./disposal-fixtures";
 
-const mocks = vi.hoisted(() => ({ detail: vi.fn(), changes: vi.fn(), upload: vi.fn(), download: vi.fn(), has: vi.fn() }));
+const mocks = vi.hoisted(() => ({ detail: vi.fn(), approve: vi.fn(), cancel: vi.fn(), upload: vi.fn(), download: vi.fn(), has: vi.fn() }));
 vi.mock("@/features/warehouse/item-stock/disposal/use.disposal", () => ({
     useDisposalDetail: mocks.detail,
-    useActionDisposalChanges: mocks.changes,
+    useActionApproveDisposal: mocks.approve,
+    useActionCancelDisposal: mocks.cancel,
     useActionUploadDisposalAttachment: mocks.upload,
     downloadDisposalAttachment: mocks.download,
 }));
@@ -35,7 +36,8 @@ beforeEach(() => {
     approve = mutation();
     cancel = mutation();
     show({ attachments: [disposalAttachment] });
-    mocks.changes.mockImplementation(() => ({ approve, cancel, update: mutation() }));
+    mocks.approve.mockImplementation(() => approve);
+    mocks.cancel.mockImplementation(() => cancel);
     mocks.upload.mockReturnValue({ ...idleUpload });
     allow(approveKey, dispose);
 });
