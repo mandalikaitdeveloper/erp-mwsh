@@ -36,6 +36,8 @@ const setMode = async (active: boolean): Promise<void> => {
 const GUDANG_COLUMNS = {
     warehouse_safety_top6_percentage: true, warehouse_safety_top6_sales_window_months: true, warehouse_safety_top6_application_months: true,
     warehouse_safety_others_percentage: true, warehouse_safety_others_sales_window_months: true, warehouse_safety_others_application_months: true,
+    // Z of Toko follows it: the tests with a Toko value pin it to 80 and restore it with the Gudang columns (T06).
+    outlet_service_level: true,
 } as const;
 const gudangColumns = (percentage: number, window = 1, months = 12) => ({
     warehouse_safety_top6_percentage: percentage, warehouse_safety_top6_sales_window_months: window, warehouse_safety_top6_application_months: months,
@@ -512,12 +514,13 @@ test("AC8: Lainnya n 3 with a window of 4 months gives RM need 1,560, 2,560, 2,5
     await prisma.rMStock.create({ data: { rm_id: rmId, location_id: "RMPR-LOC", period_month: monthDate(10, 2026), qty: 100 } });
     // Toko 120 from a real Outlet Sales file of September 2026 (M−1 of the October anchor).
     const outletSales = await useOutletSales({ outletCode: "RMPR-TOKO", months: [{ year: 2026, month: 9 }] });
-    await outletSales.addProducts([fg.code]);
-    const previous = await readGudangColumns();
     const period = { start_month: 10, start_year: 2026, horizon: 4 };
+    let previous: Awaited<ReturnType<typeof readGudangColumns>> | undefined;
     try {
-        // Gudang = 20 % of the mean of 4 months (800) = 160, Toko 120, addition 280 in M1–M3. Recipe 2 RM per FG.
-        await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: { ...gudangColumns(0), warehouse_safety_others_percentage: 20, warehouse_safety_others_sales_window_months: 4, warehouse_safety_others_application_months: 3 } });
+        await outletSales.addProducts([fg.code]);
+        previous = await readGudangColumns();
+        // Gudang = 20 % of the mean of 4 months (800) = 160, Toko 120 at service level 80, addition 280 in M1–M3. Recipe 2 RM per FG.
+        await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: { ...gudangColumns(0), outlet_service_level: 80, warehouse_safety_others_percentage: 20, warehouse_safety_others_sales_window_months: 4, warehouse_safety_others_application_months: 3 } });
 
         const fgList = await forecastService.get({ ...period, search: fg.code });
         expect([fgList.items[0]!.safety_stock_outlet, fgList.items[0]!.safety_stock_warehouse]).toEqual([120, 160]);
@@ -526,8 +529,9 @@ test("AC8: Lainnya n 3 with a window of 4 months gives RM need 1,560, 2,560, 2,5
         expect(calculation.forecast.map(month => month.amount.value)).toEqual([780, 1280, 1280, 1000]);
         expect(calculation.ingredients[0]!.monthly.map(month => month.amount.value)).toEqual([1560, 2560, 2560, 2000]);
         expect((await materialService.detail(rmSlug, period)).totals.monthly.map(month => month.value)).toEqual([1560, 2560, 2560, 2000]);
-        const list = await getForecastRm(prisma, { ...period, search: RM_PREFIX });
-        const detail = await getForecastRmDetail(prisma, rmSlug, 10, 2026, 4);
+        // The public service wrappers (`get`, `detail`) take their own snapshot: they carry the same wire values as the internal readers.
+        const list = await rmForecastService.get({ ...period, search: RM_PREFIX });
+        const detail = await rmForecastService.detail(rmSlug, 10, 2026, 4);
         // Need 1,560 + 2,560 + 2,560 + 2,000 = 8,680; safety 18 (FC Safety 9 × recipe 2); stock 100: Recommendation 8,680 + 18 − 100.
         for (const row of [list.items[0]!, detail]) {
             expect(row.planning?.monthly.map(month => month.source_need)).toEqual([1560, 2560, 2560, 2000]);
@@ -539,19 +543,25 @@ test("AC8: Lainnya n 3 with a window of 4 months gives RM need 1,560, 2,560, 2,5
         }
 
         // The RM report (print rows and CSV) and the export carry the same Total Need and Recommendation.
-        const request = { scope: "ALL" as const, query: { ...period, search: RM_PREFIX }, columns: ["total_need" as const, "recommendation" as const] };
+        // The columns come in request order: the four monthly needs of forecast-values, Total Need, then Recommendation.
+        const request = { scope: "ALL" as const, query: { ...period, search: RM_PREFIX }, columns: ["forecast-values" as const, "total_need" as const, "recommendation" as const] };
+        const expectedValues = [1560, 2560, 2560, 2000, 8680, 8598];
         const printed = await rmForecastService.reportRows(request);
-        expect(printed.rows[0]).toEqual({ total_need: 8680, recommendation: 8598 });
+        expect(printed.columns).toHaveLength(expectedValues.length);
+        expect(printed.columns.map((column) => printed.rows[0]?.[column.key])).toEqual(expectedValues);
         const csvValues = (buffer: Buffer): number[] => {
             const record = parse(buffer.toString("utf8"), { columns: true, bom: true, skip_empty_lines: true })[0] as Record<string, string>;
-            // The selected columns come in request order: Total Need, then Recommendation.
             return Object.values(record).map(Number);
         };
-        expect(csvValues(await rmForecastService.reportCsv(request))).toEqual([8680, 8598]);
-        expect(csvValues(await rmForecastService.exportCsv({ ...period, search: RM_PREFIX, export_mode: "table", export_columns: "total_need,recommendation" }))).toEqual([8680, 8598]);
+        expect(csvValues(await rmForecastService.reportCsv(request))).toEqual(expectedValues);
+        expect(csvValues(await rmForecastService.exportCsv({ ...period, search: RM_PREFIX, export_mode: "table", export_columns: "forecast-values,total_need,recommendation" }))).toEqual(expectedValues);
     } finally {
-        await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: previous });
-        await outletSales.restore();
+        // The Outlet Sales fixture is restored even when the settings restore fails.
+        try {
+            if (previous) await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: previous });
+        } finally {
+            await outletSales.restore();
+        }
     }
 });
 
@@ -631,15 +641,14 @@ test("D4: one settings read per RM report request, CSV rows and print rows alike
     }
 });
 
-test("D3: the sorted RM read puts the row with the scoped addition on page one and loads rank, Toko, and settings once for the sort batches and the page (N5, D09)", async () => {
-    const previous = await readGudangColumns();
+test("D3: two sort batches rank a Top 6 FG and a Lainnya FG by their own scope and load rank, Toko, and settings once for both batches and the page (N5, D09)", async () => {
     const outletSales = await useOutletSales({ outletCode: "RMPR-TOKO-D3", months: [{ year: 2026, month: 9 }] });
-    const channel = await prisma.issuanceChannel.create({ data: { code: `${CH_PREFIX}D3`, name: "RM planning D3", created_by: ACTOR } });
-    const group = await prisma.forecastGroup.create({ data: { name: `${RM_PREFIX}D3 group`, name_key: `${RM_PREFIX}d3-group` } });
-    const seed = async (suffix: string, base: number, salesSeptember: number, groupId?: string) => {
+    let previous: Awaited<ReturnType<typeof readGudangColumns>> | undefined;
+    let groupId: string | undefined;
+    const seed = async (channelId: number, suffix: string, base: number, salesSeptember: number, forecastGroupId?: string) => {
         const rm = await prisma.rawMaterial.create({ data: { barcode: `${RM_PREFIX}D3-${suffix}`, slug: `${RM_PREFIX}d3-${suffix}`.toLowerCase(), name: `RM D3 ${suffix}`, is_others: false } });
         const fg = await prisma.finishGood.create({ data: { code: `${FG_PREFIX}D3-${suffix}`, slug: `${FG_PREFIX}d3-${suffix}`.toLowerCase(), name: `FG D3 ${suffix}`, is_others: false, status: "ACTIVE", updated_by: ACTOR } });
-        if (groupId) await prisma.finishGoodForecastParam.create({ data: { fg_id: fg.id, forecast_group_id: groupId } });
+        if (forecastGroupId) await prisma.finishGoodForecastParam.create({ data: { fg_id: fg.id, forecast_group_id: forecastGroupId } });
         await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: ACTOR } });
         await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: rm.id, quantity: new Prisma.Decimal(1), use_size_calc: false } });
         for (const month of [10, 11]) {
@@ -648,19 +657,39 @@ test("D3: the sorted RM read puts the row with the scoped addition on page one a
                 model_used: "PERCENTAGE", status: "DRAFT", forecast_for: monthDate(month, 2026), generated_in: monthDate(10, 2026),
             } });
         }
-        if (salesSeptember > 0) await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 9, qty: salesSeptember, created_by: ACTOR } });
+        if (salesSeptember > 0) await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channelId, year: 2026, month: 9, qty: salesSeptember, created_by: ACTOR } });
         return { rm, fg };
     };
     try {
-        await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: gudangColumns(20, 1, 3) });
-        // A (Top 6 group, Sales M−1 1,000, Toko 120): need 1,000 + 120 + 200 = 1,320. B (no group, no sales, no Toko): need 1,100.
-        // Without the scoped addition B sorts first (1,100 > 1,000); with it A does.
-        const a = await seed("A", 1000, 1000, group.id);
-        const b = await seed("B", 1100, 0);
+        previous = await readGudangColumns();
+        const channel = await prisma.issuanceChannel.create({ data: { code: `${CH_PREFIX}D3`, name: "RM planning D3", created_by: ACTOR } });
+        const group = await prisma.forecastGroup.create({ data: { name: `${RM_PREFIX}D3 group`, name_key: `${RM_PREFIX}d3-group` } });
+        groupId = group.id;
+        // Top 6 20 % and Lainnya 10 %, both with a window of 1 month and n 3; the service level 80 gives Toko 120.
+        await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: {
+            ...gudangColumns(20, 1, 3), outlet_service_level: 80,
+            warehouse_safety_others_percentage: 10,
+        } });
+        // A (Top 6 group, Sales M−1 1,000, Toko 120): need 1,000 + 120 + 20 % × 1,000 = 1,320.
+        // B (no group, Sales M−1 1,500, no Toko): need 1,100 + 10 % × 1,500 = 1,250, between 1,200 and 1,320.
+        // No addition puts B first (1,100 > 1,000). A with the Lainnya scope gives 1,220 and B with the Top 6 scope gives 1,400: both put B first.
+        // Only the right scope on both FG puts A first.
+        const a = await seed(channel.id, "A", 1000, 1000, group.id);
+        const b = await seed(channel.id, "B", 1100, 1500);
+        // 999 filler RM on the recipe of one FG without a forecast fill the sort to 1,001 candidates (the active mode lists RM with a BOM line):
+        // the batches are the first 1,000 and the last one.
+        await prisma.rawMaterial.createMany({ data: Array.from({ length: 999 }, (_, index) => ({
+            barcode: `${RM_PREFIX}D3-F${index}`, slug: `${RM_PREFIX}d3-f${index}`.toLowerCase(), name: `RM D3 filler ${index}`, is_others: false,
+        })) });
+        const filler = await prisma.finishGood.create({ data: { code: `${FG_PREFIX}D3-FILL`, slug: `${FG_PREFIX}d3-fill`.toLowerCase(), name: "FG D3 filler", is_others: false, status: "ACTIVE", updated_by: ACTOR } });
+        await prisma.fGRecipe.create({ data: { fg_id: filler.id, updated_by: ACTOR } });
+        const fillerRms = await prisma.rawMaterial.findMany({ where: { slug: { startsWith: `${RM_PREFIX}d3-f`.toLowerCase() } }, select: { id: true } });
+        await prisma.fGRecipeItem.createMany({ data: fillerRms.map((rm) => ({ fg_id: filler.id, rm_id: rm.id, quantity: new Prisma.Decimal(1), use_size_calc: false })) });
         await outletSales.addProducts([a.fg.code]);
         const query = { start_month: 10, start_year: 2026, horizon: 2, search: `${RM_PREFIX}D3-`, sortBy: "need_produce" as const, sortOrder: "desc" as const, take: 1 };
 
         const counts = { rank_queries: 0, outlet_lookups: 0, settings_reads: 0 };
+        const overrideBatches: number[] = [];
         const counting = <T extends object>(delegate: T, family: keyof typeof counts, methods: readonly string[]): T => new Proxy(delegate, {
             get(target, property): unknown {
                 const value: unknown = Reflect.get(target, property, target);
@@ -673,6 +702,19 @@ test("D3: the sorted RM read puts the row with the scoped addition on page one a
                 get(target, property): unknown {
                     const value: unknown = Reflect.get(target, property, target);
                     if (property === "outlet") return counting(value as object, "outlet_lookups", ["findMany"]);
+                    if (property === "rMNeedOverride") {
+                        return new Proxy(value as object, {
+                            get(delegate, method): unknown {
+                                const member: unknown = Reflect.get(delegate, method, delegate);
+                                if (method !== "findMany" || typeof member !== "function") return member;
+                                return (...args: unknown[]) => {
+                                    const ids: unknown = (args[0] as { where?: { rm_id?: { in?: unknown } } } | undefined)?.where?.rm_id?.in;
+                                    if (Array.isArray(ids)) overrideBatches.push(ids.length);
+                                    return Reflect.apply(member, delegate, args);
+                                };
+                            },
+                        });
+                    }
                     if (property === "forecastSetting") return counting(value as object, "settings_reads", ["findUnique", "findUniqueOrThrow", "findFirst", "findMany"]);
                     if (property !== "$queryRaw" || typeof value !== "function") return typeof value === "function" ? value.bind(target) : value;
                     return (...args: unknown[]) => {
@@ -685,20 +727,29 @@ test("D3: the sorted RM read puts the row with the scoped addition on page one a
         });
 
         const first = await read(1);
-        expect(first.total).toBe(2);
+        expect(first.total).toBe(1001);
+        // Two sort batches: the override read of the sort runs for 1,000 candidates and for the last one.
+        expect(overrideBatches.filter((size) => size === 1000)).toHaveLength(1);
         expect(first.items.map((row) => row.rm_slug)).toEqual([a.rm.slug]);
         expect(first.items[0]?.planning?.monthly[0]?.source_need).toBe(1320);
-        // One rank query, one Outlet lookup, and one settings read serve the sort batches and the page projection.
+        // One rank query, one Outlet lookup, and one settings read serve both sort batches and the page projection.
         expect(counts).toEqual({ rank_queries: 1, outlet_lookups: 1, settings_reads: 1 });
 
         const second = await read(2);
         expect(second.items.map((row) => row.rm_slug)).toEqual([b.rm.slug]);
-        expect(second.items[0]?.planning?.monthly[0]?.source_need).toBe(1100);
+        expect(second.items[0]?.planning?.monthly[0]?.source_need).toBe(1250);
     } finally {
-        await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: previous });
-        await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: `${FG_PREFIX}D3-` } } } });
-        await prisma.forecastGroup.deleteMany({ where: { id: group.id } });
-        await outletSales.restore();
+        // The Outlet Sales fixture is restored even when an earlier cleanup step fails.
+        try {
+            if (previous) await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: previous });
+            await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: `${FG_PREFIX}D3-` } } } });
+            if (groupId) await prisma.forecastGroup.deleteMany({ where: { id: groupId } });
+            // The recipe of the filler FG restricts its RM: remove the FG first.
+            await prisma.finishGood.deleteMany({ where: { code: `${FG_PREFIX}D3-FILL` } });
+            await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: `${RM_PREFIX}d3-f`.toLowerCase() } } });
+        } finally {
+            await outletSales.restore();
+        }
     }
 });
 
