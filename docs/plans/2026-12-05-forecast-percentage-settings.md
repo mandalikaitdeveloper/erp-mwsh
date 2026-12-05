@@ -158,7 +158,7 @@ Notes (only decisions a skill template cannot show):
 - Contract final SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `PENDING`
-- Environment per track: `PENDING` (O3: databases `flamboyan_fps`, `flamboyan_fps_test` for contract and the O7 baseline; `flamboyan_fps_be`, `flamboyan_fps_be_test` for be; test Redis 6380 indexes checked with `dbsize` first; fe: Vitest only)
+- Environment per track: feature worktree (contract, T19–T24 on the branch, O7 baseline): dev `flamboyan_fps`, test `flamboyan_fps_test`, test Redis 6380 index 8. be: dev `flamboyan_fps_be`, test `flamboyan_fps_be_test`, test Redis 6380 index 9. fe: Vitest only, no database or Redis. Indexes 8 and 9 had `dbsize` 0 (2026-12-05); all four databases migrated to `main`
 
 ## GitHub
 
@@ -189,3 +189,5 @@ Discovery lives in the module README (`docs/modules/forecast/percentage-settings
 | review PLAN r1 | r1 | agy:gemini-4-neon-high, 2 slices | `bfcc5e44a` | Orca worker review | 0 | REVISE 5/5/5 (`docs/reviews/2026-12-05-forecast-percentage-settings-plan-r1.md`) |
 | review PLAN r2 | r2 | agy:gemini-4-neon-high, 2 slices | `cb29b98d4` | Orca worker review | 0 | REVISE 2/2/0 (`…-plan-r2.md`) |
 | review PLAN r3 | r3 | agy:gemini-4-neon-high, 2 slices | `e721813bd` | Orca worker review | 0 | APPROVED, 0 findings (`…-plan-r3.md`) |
+| O3 probe | – | claude:sonnet (Orca 1.4.290, claude 2.1.332) | – | worker smoke probe | 0 | pass: file, `bun --version` 1.4.5, `git status`, `pg_isready`, `redis-cli ping`, two commits, `worker_done` (`docs/testing/agent-transport-probes.md`) |
+| O3 probe | – | claude:opus (Orca 1.4.290, claude 2.1.332) | – | worker smoke probe | 0 | pass: same checks, two commits, `worker_done` |
