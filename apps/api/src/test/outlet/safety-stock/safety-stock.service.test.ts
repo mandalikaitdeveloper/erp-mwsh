@@ -194,6 +194,36 @@ test("Forecast FG reads M−1 Outlet SS consistently in list, selected report an
     }
 });
 
+test("AC16: a Lainnya sales window of 3 or 12 months leaves Safety Stock Toko on the weekly Outlet Sales of M−1 only (BR5)", async () => {
+    const { get } = await import("../../../modules/application/forecast/forecast.service.js");
+    const { QueryForecastSchema } = await import("@erp/shared/forecast/forecast.schema");
+    const columns = {
+        warehouse_safety_others_percentage: true, warehouse_safety_others_sales_window_months: true, warehouse_safety_others_application_months: true,
+    } as const;
+    const previous = await prisma.forecastSetting.findUnique({ where: { id: 1 }, select: columns });
+    const pinOthers = (window: number) => prisma.forecastSetting.upsert({
+        where: { id: 1 },
+        create: { id: 1, warehouse_safety_others_percentage: 30, warehouse_safety_others_sales_window_months: window, warehouse_safety_others_application_months: 3 },
+        update: { warehouse_safety_others_percentage: 30, warehouse_safety_others_sales_window_months: window, warehouse_safety_others_application_months: 3 },
+    });
+    await seedM1Row("PERCENTAGE");
+    try {
+        const toko = async () => {
+            const list = await get(QueryForecastSchema.parse({ start_month: "12", start_year: "2026", search: `${prefix}FG-1`, take: "1" }));
+            return list.items.find(row => row.fg_code === `${prefix}FG-1`)!.safety_stock_outlet;
+        };
+        // Weekly totals [11, 9, 15, 10] of November give 2 (the first Forecast FG test); no window changes them.
+        for (const window of [1, 3, 12]) {
+            await pinOthers(window);
+            expect(await toko()).toBe(2);
+        }
+    } finally {
+        await clearM1Row();
+        if (previous) await prisma.forecastSetting.update({ where: { id: 1 }, data: previous });
+        else await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
+    }
+});
+
 test("Forecast FG reads no Outlet SS when its M1 row is LINEAR_REGRESSION (BR3, AC5)", async () => {
     const { get } = await import("../../../modules/application/forecast/forecast.service.js");
     const { QueryForecastSchema } = await import("@erp/shared/forecast/forecast.schema");
@@ -215,16 +245,21 @@ test("Forecast Outlet SS reads the weekly Sales of M−1 (year rollover) and fol
         date: `2026-12-${String(3 + index * 7).padStart(2, "0")}`, quantity,
     }));
     await writeFile(join(root, "sales/2026-12.json"), JSON.stringify(rows));
+    const { loadForecastSafetyContext } = await import("../../../modules/application/forecast/internal/forecast.safety-scope.shared.js");
     const previousLevel = (await prisma.forecastSetting.findUnique({ where: { id: 1 } }))?.outlet_service_level ?? null;
     try {
         // Start Jan 2027 → Des 2026. Week 0 (30 Nov–6 Des) = Nov 30 (4, from the Nov file) + Dec 3 (1) = 5,
         // so weeks [5,2,3,4,5] → SD 1.30 × Z80 = 1.10 → ROUND 1.
-        expect((await loadForecastOutletSafetyStock(prisma, 2027, 1)).get(`${prefix}FG-1`)).toBe(1);
+        expect((await loadForecastOutletSafetyStock(prisma, 2027, 1, 80)).get(`${prefix}FG-1`)).toBe(1);
         // No file for M−1 (Aug) → empty map.
-        expect((await loadForecastOutletSafetyStock(prisma, 2026, 9)).size).toBe(0);
-        // Z follows forecast_settings.outlet_service_level: 95% → 1.30 × 1.645 = 2.14 → ROUND 2.
+        expect((await loadForecastOutletSafetyStock(prisma, 2026, 9, 80)).size).toBe(0);
+        // Z follows the service level: 95% → 1.30 × 1.645 = 2.14 → ROUND 2.
+        expect((await loadForecastOutletSafetyStock(prisma, 2027, 1, 95)).get(`${prefix}FG-1`)).toBe(2);
+        // The safety context reads forecast_settings.outlet_service_level once and passes it on.
         await prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1, outlet_service_level: 95 }, update: { outlet_service_level: 95 } });
-        expect((await loadForecastOutletSafetyStock(prisma, 2027, 1)).get(`${prefix}FG-1`)).toBe(2);
+        const context = await loadForecastSafetyContext(prisma, { year: 2027, month: 1 });
+        expect(context.outletServiceLevel).toBe(95);
+        expect(context.outletSafetyStock.get(`${prefix}FG-1`)).toBe(2);
     } finally {
         if (previousLevel === null) await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
         else await prisma.forecastSetting.update({ where: { id: 1 }, data: { outlet_service_level: previousLevel } });

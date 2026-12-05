@@ -2,7 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import { ResponseForecastSchema } from "@erp/shared/forecast/forecast.schema";
 import { buildForecastResponse } from "../../modules/application/forecast/internal/forecast.mapper.utils.js";
-import { resolveFgSafetyAddition, resolveSafetyAddition } from "../../modules/application/forecast/internal/forecast.mapper.utils.js";
+import {
+    hasPercentageMonthWithin, NO_SAFETY_ADDITION, resolveFgSafetyAddition, resolveSafetyAddition, resolveScopedSafetyAddition,
+    type SafetyScopeSettings,
+} from "../../modules/application/forecast/internal/forecast.mapper.utils.js";
+import { effectiveIsOthers, resolveSafetyScope, type ForecastSafetyContext } from "../../modules/application/forecast/internal/forecast.safety-scope.shared.js";
 import type { ForecastRow, SafetyStockRow } from "../../modules/application/forecast/internal/forecast.mapper.utils.js";
 import { positiveSalesWindow, warehouseSafetyStock } from "../../lib/planning/forecast.formula.utils.js";
 import type { SelectedFG } from "../../modules/application/forecast/internal/forecast.types.shared.js";
@@ -195,7 +199,8 @@ describe("Safety Stock Toko and Gudang inside Forecast M1 (fg-safety-stock BR1, 
         need_produce: new Prisma.Decimal(0),
         created_at: new Date("2026-11-01T00:00:00.000Z"), updated_at: new Date("2026-11-01T00:00:00.000Z"),
     }]]);
-    const addition = { outlet: 120, warehouse: 160, warehousePercentage: 20 };
+    // N2 transitional form: the old resolvers apply the addition to every window month.
+    const addition = { outlet: 120, warehouse: 160, warehousePercentage: 20, applicationMonths: 12 };
 
     test("Gudang = sum × p ÷ (count × 100) half up; 0% and no positive month give 0", () => {
         expect(warehouseSafetyStock(800, 1, 20)).toBe(160);
@@ -203,8 +208,8 @@ describe("Safety Stock Toko and Gudang inside Forecast M1 (fg-safety-stock BR1, 
         expect(warehouseSafetyStock(800, 1, 0)).toBe(0);
         expect(warehouseSafetyStock(0, 0, 70)).toBe(0);
         expect(warehouseSafetyStock(800, 0, 20)).toBe(0);
-        expect(resolveSafetyAddition("FG-PCT", 800, new Map([["FG-PCT", 120]]), 20)).toEqual(addition);
-        expect(resolveSafetyAddition(null, 800, new Map([["FG-PCT", 120]]), 20)).toEqual({ outlet: 0, warehouse: 160, warehousePercentage: 20 });
+        expect(resolveSafetyAddition("FG-PCT", 800, new Map([["FG-PCT", 120]]), 20)).toEqual({ ...addition, applicationMonths: Infinity });
+        expect(resolveSafetyAddition(null, 800, new Map([["FG-PCT", 120]]), 20)).toEqual({ outlet: 0, warehouse: 160, warehousePercentage: 20, applicationMonths: Infinity });
     });
 
     test("AC1: Top 6 Sales 900, 1,100, 1,000 with N 3 and p 30 gives Gudang 300", () => {
@@ -365,8 +370,8 @@ describe("Safety Stock Toko and Gudang inside Forecast M1 (fg-safety-stock BR1, 
 
 describe("Safety addition decision (method-scope BR3, BR4)", () => {
     const outlet = new Map([["FG-PCT", 120]]);
-    const addition = { outlet: 120, warehouse: 160, warehousePercentage: 20 };
-    const none = { outlet: 0, warehouse: 0, warehousePercentage: 0 };
+    const addition = { outlet: 120, warehouse: 160, warehousePercentage: 20, applicationMonths: Infinity };
+    const none = NO_SAFETY_ADDITION;
 
     test.each([
         ["a regular FG with a PERCENTAGE month in the window", false, true, addition],
@@ -398,3 +403,135 @@ describe("Safety addition decision (method-scope BR3, BR4)", () => {
     });
 });
 
+
+describe("Scoped Safety Stock addition (percentage-settings BR1, BR5–BR7, BR12, BR13)", () => {
+    const scope = (percentage: number, salesWindowMonths: number, applicationMonths: number): SafetyScopeSettings => ({ percentage, salesWindowMonths, applicationMonths });
+    const regular = { isOthers: false, hasPercentageMonth: true };
+    const toko = new Map([["FG-PCT", 120]]);
+    // Window of `count` months from November 2026; `models` and `bases` are per month, a null model means no row.
+    const windowOf = (count: number) => Array.from({ length: count }, (_, index) => ({ month: ((10 + index) % 12) + 1, year: 2026 + Math.floor((10 + index) / 12) }));
+    const rowsFor = (models: Array<ForecastRow["model_used"] | null>, base: number): ForecastRow[] =>
+        windowOf(models.length).flatMap((m, index) => models[index] === null ? [] : [{ ...forecastRow(m.month, base), year: m.year, model_used: models[index]! }]);
+    const sales = [{ month: 10, year: 2026, actual_sales: 1400 }];
+
+    test("AC1: Top 6 with Sales 900, 1,100, 1,000, N 3 and p 30 gives Gudang 300 and carries n", () => {
+        const actual = resolveScopedSafetyAddition(regular, scope(30, 3, 3), "FG-PCT", [900, 1100, 1000], toko);
+        expect(actual).toEqual({ outlet: 120, warehouse: 300, warehousePercentage: 30, applicationMonths: 3 });
+    });
+
+    test("AC3: rounds half up in integers over the window; one month window keeps today's value", () => {
+        expect(resolveScopedSafetyAddition(regular, scope(30, 1, 6), null, [805], toko).warehouse).toBe(242);
+        expect(resolveScopedSafetyAddition(regular, scope(30, 3, 6), null, [131, 132, 132], toko).warehouse).toBe(40);
+        expect(resolveScopedSafetyAddition(regular, scope(10, 3, 6), null, [104, 105, 0], toko).warehouse).toBe(10);
+    });
+
+    test("the window is the last N of the loaded months; older loaded months never count", () => {
+        // 700 is outside N 3: (900 + 0 + 600) × 20 ÷ (2 × 100) = 150.
+        expect(resolveScopedSafetyAddition(regular, scope(20, 3, 6), null, [9000, 700, 900, 0, 600].slice(-4), toko).warehouse).toBe(150);
+        expect(resolveScopedSafetyAddition(regular, scope(20, 3, 6), null, [9000, 700, 900, 0, 600], toko).warehouse).toBe(150);
+    });
+
+    test("BR5: Toko comes from the Outlet Sales map whatever the sales window or n", () => {
+        for (const settings of [scope(30, 1, 1), scope(30, 12, 12), scope(0, 5, 2)]) {
+            expect(resolveScopedSafetyAddition(regular, settings, "FG-PCT", [900, 1100, 1000], toko).outlet).toBe(120);
+        }
+        expect(resolveScopedSafetyAddition(regular, scope(30, 3, 3), "FG-UNKNOWN", [900], toko).outlet).toBe(0);
+        expect(resolveScopedSafetyAddition(regular, scope(30, 3, 3), null, [900], toko).outlet).toBe(0);
+    });
+
+    test("AC11: an FG Others and a regular FG without a PERCENTAGE month in n get no addition", () => {
+        expect(resolveScopedSafetyAddition({ isOthers: true, hasPercentageMonth: true }, scope(30, 3, 3), "FG-PCT", [900], toko)).toEqual(NO_SAFETY_ADDITION);
+        expect(resolveScopedSafetyAddition({ isOthers: false, hasPercentageMonth: false }, scope(30, 3, 3), "FG-PCT", [900], toko)).toEqual(NO_SAFETY_ADDITION);
+    });
+
+    test("hasPercentageMonthWithin counts window months k ≤ n only; a month without a row still counts as a month", () => {
+        const window = windowOf(4);
+        expect(hasPercentageMonthWithin(window, rowsFor(["LINEAR_REGRESSION", "PERCENTAGE", "PERCENTAGE", "PERCENTAGE"], 100), 1)).toBe(false);
+        expect(hasPercentageMonthWithin(window, rowsFor(["LINEAR_REGRESSION", "PERCENTAGE", "PERCENTAGE", "PERCENTAGE"], 100), 2)).toBe(true);
+        expect(hasPercentageMonthWithin(window, rowsFor([null, null, "PERCENTAGE", "PERCENTAGE"], 100), 2)).toBe(false);
+        expect(hasPercentageMonthWithin(window, rowsFor([null, null, "PERCENTAGE", "PERCENTAGE"], 100), 3)).toBe(true);
+        expect(hasPercentageMonthWithin(window, [], 4)).toBe(false);
+    });
+
+    test("AC4: n 3 with a window of 6 months adds 280 to M1–M3 only; Total Fc 6,840 (before: 7,680)", () => {
+        const addition = { outlet: 120, warehouse: 160, warehousePercentage: 20, applicationMonths: 3 };
+        const stored = rowsFor(Array(6).fill("PERCENTAGE"), 1000);
+        const actual = buildForecastResponse(product(60, 50, 25), windowOf(6), stored, new Map(), sales, 0, addition);
+        expect(actual.monthly_data.map((m) => m.gross_forecast)).toEqual([1280, 1280, 1280, 1000, 1000, 1000]);
+        expect(actual.monthly_data.map((m) => m.safety_addition)).toEqual([280, 280, 280, 0, 0, 0]);
+        expect(actual.monthly_data.map((m) => m.final_forecast)).toEqual([1280, 1280, 1280, 1000, 1000, 1000]);
+        expect(actual.total_forecast).toBe(6840);
+        // The FG-level fields still show the addition (Toko and Gudang), not a per-month value.
+        expect(actual).toMatchObject({ safety_stock_outlet: 120, safety_stock_warehouse: 160 });
+        expect(ResponseForecastSchema.parse(actual)).toEqual(actual);
+    });
+
+    test("AC5: n 6 over the same window adds 280 to every month; Total Fc 7,680", () => {
+        const addition = { outlet: 120, warehouse: 160, warehousePercentage: 20, applicationMonths: 6 };
+        const actual = buildForecastResponse(product(60, 50, 25), windowOf(6), rowsFor(Array(6).fill("PERCENTAGE"), 1000), new Map(), sales, 0, addition);
+        expect(actual.monthly_data.map((m) => m.gross_forecast)).toEqual(Array(6).fill(1280));
+        expect(actual.total_forecast).toBe(7680);
+    });
+
+    test("AC6: n 6 with a window of 4 months adds 280 to each of the 4 months", () => {
+        const addition = { outlet: 120, warehouse: 160, warehousePercentage: 20, applicationMonths: 6 };
+        const actual = buildForecastResponse(product(60, 50, 25), windowOf(4), rowsFor(Array(4).fill("PERCENTAGE"), 1000), new Map(), sales, 0, addition);
+        expect(actual.monthly_data.map((m) => m.safety_addition)).toEqual([280, 280, 280, 280]);
+    });
+
+    test("AC27: n 2, M1 MODEL, M2–M3 PERCENTAGE, addition 280: only M2 gets 280", () => {
+        const addition = { outlet: 120, warehouse: 160, warehousePercentage: 20, applicationMonths: 2 };
+        const actual = buildForecastResponse(product(60, 50, 25), windowOf(3), rowsFor(["LINEAR_REGRESSION", "PERCENTAGE", "PERCENTAGE"], 1000), new Map(), sales, 0, addition);
+        expect(actual.monthly_data.map((m) => m.safety_addition)).toEqual([0, 280, 0]);
+        expect(actual.monthly_data.map((m) => m.gross_forecast)).toEqual([1000, 1280, 1000]);
+    });
+
+    test("BR6: k counts a month without a row; n 2 with M1 missing leaves M3 without addition", () => {
+        const addition = { outlet: 120, warehouse: 160, warehousePercentage: 20, applicationMonths: 2 };
+        const actual = buildForecastResponse(product(60, 50, 25), windowOf(3), rowsFor([null, "PERCENTAGE", "PERCENTAGE"], 1000), new Map(), sales, 0, addition);
+        expect(actual.monthly_data.map((m) => m.safety_addition)).toEqual([0, 280, 0]);
+    });
+
+    test("AC18: M1 MODEL final 1,000, M2 PERCENTAGE gross 900, Toko 120, Gudang 160, stock 500, n 3", () => {
+        const addition = { outlet: 120, warehouse: 160, warehousePercentage: 20, applicationMonths: 3 };
+        const stored: ForecastRow[] = [
+            { ...forecastRow(11, 1000), model_used: "LINEAR_REGRESSION" },
+            { ...forecastRow(12, 900), model_used: "PERCENTAGE" },
+        ];
+        const actual = buildForecastResponse(product(60, 50, 25), windowOf(2), stored, new Map(), sales, 500, addition);
+        expect(actual.monthly_data.map((m) => m.gross_forecast)).toEqual([1000, 1180]);
+        expect(actual.need_produce).toBe(500);
+    });
+
+    test("NO_SAFETY_ADDITION applies to no month", () => {
+        expect(NO_SAFETY_ADDITION.applicationMonths).toBe(0);
+        const actual = buildForecastResponse(product(60, 50, 25), windowOf(2), rowsFor(["PERCENTAGE", "PERCENTAGE"], 1000), new Map(), sales, 0);
+        expect(actual.monthly_data.map((m) => m.safety_addition)).toEqual([0, 0]);
+    });
+
+    test.each([
+        ["live regular, no M1 row", false, null, false],
+        ["live Others, no M1 row", true, null, true],
+        ["DRAFT row follows the live flag (regular)", false, { status: "DRAFT", is_others_snapshot: true }, false],
+        ["DRAFT row follows the live flag (Others)", true, { status: "ADJUSTED", is_others_snapshot: false }, true],
+        ["FINALIZED snapshot regular, master moved to Others", true, { status: "FINALIZED", is_others_snapshot: false }, false],
+        ["FINALIZED snapshot Others, master moved to regular", false, { status: "FINALIZED", is_others_snapshot: true }, true],
+        ["FINALIZED without a snapshot falls back to the live flag", true, { status: "FINALIZED", is_others_snapshot: null }, true],
+    ] as const)("BR13 effectiveIsOthers: %s", (_name, live, m1Row, expected) => {
+        expect(effectiveIsOthers({ is_others: live }, m1Row)).toBe(expected);
+    });
+
+    test("BR1 resolveSafetyScope: group rank 1–6 is Top 6; rank 7, no rank, and no group are Lainnya", () => {
+        const context: ForecastSafetyContext = {
+            scopes: { top6: scope(30, 3, 6), others: scope(10, 1, 3) },
+            ranks: new Map([["g1", 1], ["g6", 6], ["g7", 7]]),
+            outletSafetyStock: new Map(), outletServiceLevel: 80, salesHistoryMonths: 3,
+        };
+        expect(resolveSafetyScope("g1", context)).toEqual(scope(30, 3, 6));
+        expect(resolveSafetyScope("g6", context)).toEqual(scope(30, 3, 6));
+        expect(resolveSafetyScope("g7", context)).toEqual(scope(10, 1, 3));
+        expect(resolveSafetyScope("unranked", context)).toEqual(scope(10, 1, 3));
+        expect(resolveSafetyScope(null, context)).toEqual(scope(10, 1, 3));
+        expect(resolveSafetyScope(undefined, context)).toEqual(scope(10, 1, 3));
+    });
+});

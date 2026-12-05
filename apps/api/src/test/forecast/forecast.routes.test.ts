@@ -598,8 +598,8 @@ describe("PATCH /api/app/forecast/others/safety-percentage", () => {
                 forecast_for: new Date(Date.UTC(2026, 0, 1)), generated_in: new Date(Date.UTC(2026, 0, 1)),
             },
         });
-        const previous = await prisma.forecastSetting.findUnique({ where: { id: 1 }, select: { warehouse_safety_stock_percentage: true } });
-        const pin = (value: number) => prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1, warehouse_safety_stock_percentage: value }, update: { warehouse_safety_stock_percentage: value } });
+        const previous = await prisma.forecastSetting.findUnique({ where: { id: 1 }, select: { warehouse_safety_others_percentage: true } });
+        const pin = (value: number) => prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1, warehouse_safety_others_percentage: value }, update: { warehouse_safety_others_percentage: value } });
         // Sales M−1 (December 2025) is 112, so a 20 % Gudang would add 22 for a regular FG.
         await pin(20);
         try {
@@ -618,7 +618,7 @@ describe("PATCH /api/app/forecast/others/safety-percentage", () => {
             expect(row).toMatchObject({ safety_stock: 0, safety_stock_outlet: 0, safety_stock_warehouse: 0, safety_percentage: 0, safety_stock_summary: null });
             expect(row.monthly_data[0]).toMatchObject({ gross_forecast: 500, safety_addition: 0 });
         } finally {
-            await pin(previous?.warehouse_safety_stock_percentage ?? 0);
+            await pin(previous?.warehouse_safety_others_percentage ?? 0);
         }
     });
 
@@ -794,7 +794,7 @@ describe("GET /api/app/forecast/:fg_id", () => {
 });
 
 describe("GET list and detail: safety addition per PERCENTAGE month (BR24, BR27)", () => {
-    test("200 list and detail return safety_addition 160 in M1–M3 of a PERCENTAGE FG (Toko 0, Gudang from Sales Oct 800 at 20%)", async () => {
+    test("200 list and detail return safety_addition 160 in M1–M3 of a PERCENTAGE FG (Toko 0, Gudang from Sales Oct 800 at 20%, Lainnya n 3)", async () => {
         const code = `${FG_PREFIX}PCT3`;
         const fg = await prisma.finishGood.create({ data: { code, slug: code.toLowerCase(), name: "Forecast RT PCT3", updated_by: ROUTE_ACTOR_EMAIL } });
         for (const [month, year, base] of [[11, 2026, 1000], [12, 2026, 900], [1, 2027, 800]] as const) {
@@ -808,23 +808,35 @@ describe("GET list and detail: safety addition per PERCENTAGE month (BR24, BR27)
         }
         const channel = await prisma.issuanceChannel.create({ data: { code: `${CH_PREFIX}PCT3`, name: "RT PCT3", created_by: ROUTE_ACTOR_EMAIL } });
         await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 10, qty: 800, created_by: ROUTE_ACTOR_EMAIL } });
-        const previous = await prisma.forecastSetting.findUniqueOrThrow({ where: { id: 1 }, select: { warehouse_safety_stock_percentage: true } });
-        await prisma.forecastSetting.update({ where: { id: 1 }, data: { warehouse_safety_stock_percentage: 20 } });
+        const scopeColumns = {
+            warehouse_safety_others_percentage: true, warehouse_safety_others_sales_window_months: true, warehouse_safety_others_application_months: true,
+        } as const;
+        const previous = await prisma.forecastSetting.findUniqueOrThrow({ where: { id: 1 }, select: scopeColumns });
+        const pinOthers = (months: number) => prisma.forecastSetting.update({ where: { id: 1 }, data: {
+            warehouse_safety_others_percentage: 20, warehouse_safety_others_sales_window_months: 1, warehouse_safety_others_application_months: months,
+        } });
+        await pinOthers(3);
 
         try {
-            const list = await app.request(`/api/app/forecast?search=${encodeURIComponent(code)}&start_month=11&start_year=2026&horizon=3`, { headers: auth(readToken) });
-            expect(list.status).toBe(200);
-            const listItem = ForecastListEnvelopeSchema.parse(await list.json()).data.items.find((row) => row.fg_slug === fg.slug)!;
-            expect(listItem.monthly_data.map((month) => month.safety_addition)).toEqual([160, 160, 160]);
-            expect(listItem.monthly_data.map((month) => month.gross_forecast)).toEqual([1160, 1060, 960]);
+            // AC24 detail clause: for every n the detail shows the same gross and final per month as the list.
+            const cases: Array<[number, number[], number[]]> = [[3, [160, 160, 160], [1160, 1060, 960]], [2, [160, 160, 0], [1160, 1060, 800]]];
+            for (const [months, additions, gross] of cases) {
+                await pinOthers(months);
+                const list = await app.request(`/api/app/forecast?search=${encodeURIComponent(code)}&start_month=11&start_year=2026&horizon=3`, { headers: auth(readToken) });
+                expect(list.status).toBe(200);
+                const listItem = ForecastListEnvelopeSchema.parse(await list.json()).data.items.find((row) => row.fg_slug === fg.slug)!;
+                expect(listItem.monthly_data.map((month) => month.safety_addition)).toEqual(additions);
+                expect(listItem.monthly_data.map((month) => month.gross_forecast)).toEqual(gross);
 
-            const detail = await app.request(`/api/app/forecast/${fg.slug}?month=11&year=2026&horizon=3`, { headers: auth(readToken) });
-            expect(detail.status).toBe(200);
-            const detailData = ResponseForecastSchema.parse((await detail.json() as { data: unknown }).data);
-            expect(detailData.monthly_data.map((month) => month.safety_addition)).toEqual([160, 160, 160]);
-            expect(detailData.monthly_data.map((month) => month.gross_forecast)).toEqual([1160, 1060, 960]);
+                const detail = await app.request(`/api/app/forecast/${fg.slug}?month=11&year=2026&horizon=3`, { headers: auth(readToken) });
+                expect(detail.status).toBe(200);
+                const detailData = ResponseForecastSchema.parse((await detail.json() as { data: unknown }).data);
+                expect(detailData.monthly_data.map((month) => month.safety_addition)).toEqual(additions);
+                expect(detailData.monthly_data.map((month) => month.gross_forecast)).toEqual(gross);
+                expect(detailData.monthly_data.map((month) => month.final_forecast)).toEqual(listItem.monthly_data.map((month) => month.final_forecast));
+            }
         } finally {
-            await prisma.forecastSetting.update({ where: { id: 1 }, data: { warehouse_safety_stock_percentage: previous.warehouse_safety_stock_percentage } });
+            await prisma.forecastSetting.update({ where: { id: 1 }, data: previous });
         }
     });
 });
