@@ -142,6 +142,12 @@ function mapIssueListRow(row: IssueListRow): ResponseQCIssueDTO {
     };
 }
 
+// qc_issue_items refuses RETURN (database CHECK qc_issue_items_no_return_check, migration 20261205100100); the guard narrows the type.
+function issueCondition(condition: StockCondition): "GOOD" | "HOLD" | "REJECT" {
+    if (condition === "RETURN") throw new Error("QC issue item holds RETURN");
+    return condition;
+}
+
 function mapIssue(row: IssueRow): ResponseQCIssueDTO {
     const outstanding = (item: IssueRow["items"][number]) => itemOutstanding(row, item);
     return {
@@ -149,7 +155,7 @@ function mapIssue(row: IssueRow): ResponseQCIssueDTO {
         items: row.items.map((item) => ({
             slug: item.slug,
             lot: toLotReference(item.lot),
-            source_condition: item.source_condition,
+            source_condition: issueCondition(item.source_condition),
             issued_qty: toQty(item.issued_qty),
             returned_qty: toQty(item.returned_qty),
             settled_qty: toQty(item.settled_qty),

@@ -263,6 +263,13 @@ export const clean = async (_actorEmail: string): Promise<{ deleted: number }> =
     const count = await prisma.outlet.count({ where: { deleted_at: { not: null } } });
     if (count === 0) throw new BadRequestError("Tidak ada outlet di trash");
     // BR17: an outlet with any assignment row, active or ended, stays (Restrict FK; the rows are its history).
-    const res = await prisma.outlet.deleteMany({ where: { deleted_at: { not: null }, integration_stock_locations: { none: {} } } });
+    // S7e (plan N4): an outlet with an outlet return receipt stays too (Restrict FK; the receipt is its history).
+    const res = await prisma.outlet.deleteMany({
+        where: {
+            deleted_at: { not: null },
+            integration_stock_locations: { none: {} },
+            item_stock_outlet_returns: { none: {} },
+        },
+    });
     return { deleted: res.count };
 };

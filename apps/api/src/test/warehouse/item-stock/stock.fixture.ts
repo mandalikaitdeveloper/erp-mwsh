@@ -112,6 +112,15 @@ export async function seedScaleItems(prefix: string, tag: string, count: number,
     await prisma.$executeRaw`ANALYZE items`;
 }
 
+// Sets the reservation (Dipesan) of one balance key. The read tests need a value that a draft would reserve (BR72);
+// the reservation writers have their own tests. The key must already hold a balance row.
+export async function setReserved(itemId: string, warehouseId: string, condition: StockCondition, qty: number): Promise<void> {
+    await prisma.itemStockBalance.updateMany({
+        where: { item_id: itemId, warehouse_id: warehouseId, stock_condition: condition },
+        data: { reserved_qty: qty },
+    });
+}
+
 export async function trashItem(itemId: string): Promise<void> {
     await prisma.item.update({ where: { id: itemId }, data: { deleted_at: new Date() } });
 }

@@ -304,16 +304,37 @@ export function assertWarehouseUsable(entity: MovementEntityType, warehouse: War
     }
 }
 
-/**
- * BR34: the destination is supplied from the source. One query on `warehouse_supplies`, read after the Warehouse locks,
- * so a relation save (FOR UPDATE on both Warehouses) and this write never both commit (D14, supply AB3).
- */
-export async function assertSupplyRoute(tx: TransferClient, sourceId: string, destinationId: string): Promise<void> {
+/** BR34, one direction: the Warehouse `warehouseId` is supplied from `supplierId`. One query on `warehouse_supplies`. */
+async function hasSupplyRoute(tx: TransferClient, warehouseId: string, supplierId: string): Promise<boolean> {
     const route = await tx.warehouseSupply.findUnique({
-        where: { warehouse_id_supplier_warehouse_id: { warehouse_id: destinationId, supplier_warehouse_id: sourceId } },
+        where: { warehouse_id_supplier_warehouse_id: { warehouse_id: warehouseId, supplier_warehouse_id: supplierId } },
         select: { warehouse_id: true },
     });
-    if (!route) throw routeInvalid();
+    return route !== null;
+}
+
+/**
+ * BR34: the destination is supplied from the source. Read after the Warehouse locks, so a relation save (FOR UPDATE on both
+ * Warehouses) and this write never both commit (D14, supply AB3). LEGACY documents and every route check of a GOOD line use it.
+ */
+export async function assertSupplyRoute(tx: TransferClient, sourceId: string, destinationId: string): Promise<void> {
+    if (!(await hasSupplyRoute(tx, destinationId, sourceId))) throw routeInvalid();
+}
+
+/** The route refusal of a REJECT or RETURN only document (S7e, BR71, AC143). */
+export const returnRouteInvalid = () =>
+    new BadRequestError("Gudang tujuan tidak memiliki rute pasokan dengan gudang asal", "STOCK_TRANSFER_ROUTE_INVALID");
+
+/**
+ * BR71: a document with a GOOD line needs the supply route (the destination is supplied from the source, BR34). A document with
+ * only REJECT and RETURN lines accepts the route in either direction: the destination is supplied from the source, or the source
+ * is supplied from the destination. Read after the Warehouse locks (D14).
+ */
+export async function assertItemRoute(tx: TransferClient, sourceId: string, destinationId: string, conditions: readonly string[]): Promise<void> {
+    if (await hasSupplyRoute(tx, destinationId, sourceId)) return;
+    const onlyReturns = conditions.length > 0 && conditions.every((condition) => condition === "REJECT" || condition === "RETURN");
+    if (!onlyReturns) throw routeInvalid();
+    if (!(await hasSupplyRoute(tx, sourceId, destinationId))) throw returnRouteInvalid();
 }
 
 /** BR2, BR3: the Warehouses differ and both are usable. */
@@ -379,7 +400,7 @@ const mapItem = (item: ItemRow): ResponseStockTransferItemDTO => {
         id: item.id,
         stock_domain: item.stock_domain,
         item: ref,
-        stock_condition: item.stock_condition === "REJECT" ? "REJECT" : "GOOD",
+        stock_condition: item.stock_condition === "REJECT" || item.stock_condition === "RETURN" ? item.stock_condition : "GOOD",
         requested_qty: toQty(item.requested_qty),
         reserved_qty: toQty(item.reserved_qty),
         prepared_qty: toQty(item.prepared_qty),

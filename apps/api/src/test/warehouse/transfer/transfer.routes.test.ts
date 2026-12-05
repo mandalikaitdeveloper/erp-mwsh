@@ -483,7 +483,7 @@ describe("the remaining write routes reach their handler and log once (B5-F2)", 
 // Supply route check and the options by purpose (transfer BR34, BR35; AC52, AC54, AC55).
 describe("supply route and warehouse options by purpose", () => {
     beforeEach(seedDraftStock);
-    const optionRows = async (res: Response) => ((await res.json()) as { data: Array<{ slug: string; name: string; type: string[] }> }).data;
+    const optionRows = async (res: Response) => ((await res.json()) as { data: Array<{ slug: string; name: string; type: string[]; route?: string }> }).data;
 
     test("AC52: a create from a source to a Warehouse it does not supply answers 400 STOCK_TRANSFER_ROUTE_INVALID", async () => {
         const stranger = await prisma.warehouse.create({ data: { slug: `trf-t-stranger-${fx.source.slug.slice(-8)}`, name: "TRF-T Stranger", type: ["RAW_MATERIAL"] } });
@@ -501,8 +501,10 @@ describe("supply route and warehouse options by purpose", () => {
         const rows = await optionRows(res);
         expect(rows.map((row) => row.slug)).toEqual([fx.destination.slug]);
         expect(rows.every((row) => ResponseStockTransferWarehouseOptionSchema.safeParse(row).success)).toBe(true);
-        const none = await call("GET", `/warehouse-options?purpose=destination&source_warehouse=${fx.destination.slug}`, system);
-        expect(await optionRows(none)).toEqual([]);
+        expect(rows.map((row) => row.route)).toEqual(["SUPPLY"]);
+        // S7e (BR71): the destination is supplied from the source, so a REJECT or RETURN document may go back to the source as REVERSE.
+        const back = await call("GET", `/warehouse-options?purpose=destination&source_warehouse=${fx.destination.slug}`, system);
+        expect((await optionRows(back)).map((row) => [row.slug, row.route])).toEqual([[fx.source.slug, "REVERSE"]]);
     });
 
     test("AC55: purpose=source lists the scope only, and the destination options of a source outside the scope are empty", async () => {
