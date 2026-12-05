@@ -55,6 +55,26 @@ function OthersTable({ row }: { row: ResponseForecastDTO }) {
     </tr>)}</tbody></table>;
 }
 
+function OthersForecastHeader() {
+    const columns = getForecastOthersColumns({
+        periods: [{ month: 1, year: 2026 }],
+        salesHistoryView: 3,
+        onEditBase: () => {}, onResetRow: () => {},
+    });
+    const table = useReactTable({ data: [mockRow()], columns: columns.filter((column) => column.id === "forecast-values"), getCoreRowModel: getCoreRowModel() });
+    return <table><thead>{table.getHeaderGroups().map((group) => <tr key={group.id}>
+        {group.headers.map((header) => <th key={header.id}>{flexRender(header.column.columnDef.header, header.getContext())}</th>)}
+    </tr>)}</thead></table>;
+}
+
+describe("Others Forecast header (BR1, BR12)", () => {
+    it("does not show the Safety Stock Toko + Gudang legend", () => {
+        render(<OthersForecastHeader />);
+        expect(screen.getByText("Jan 2026")).toBeTruthy();
+        expect(screen.queryByText(/sudah termasuk Safety Stock Toko \+ Gudang/)).toBeNull();
+    });
+});
+
 describe("Others allocated monthly values", () => {
     it.each([false, true])("shows allocated final with adjust permission=%s", (canAdjust) => {
         permissionState.permissions = new Set(canAdjust ? ["forecast:adjust"] : []);

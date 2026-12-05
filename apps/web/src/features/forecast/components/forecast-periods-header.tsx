@@ -19,12 +19,14 @@ function GrowthLabel({ value, loading }: { value: number | null | undefined; loa
     );
 }
 
-export function ForecastPeriodsHeader({ periods, growthByPeriod, loading, safetyWindowMonths, showGrowth = true }: {
+export function ForecastPeriodsHeader({ periods, growthByPeriod, loading, safetyWindowMonths, showGrowth = true, showSafetyLegend = true }: {
     periods: Period[];
     growthByPeriod?: ReadonlyMap<string, number | null>;
     loading: boolean;
     safetyWindowMonths?: number;
     showGrowth?: boolean;
+    /** False for Forecast Others: an FG Others gets no Safety Stock Toko and no Gudang (BR1). */
+    showSafetyLegend?: boolean;
 }) {
     return (
         <div className="flex flex-col gap-0.5">
@@ -34,7 +36,7 @@ export function ForecastPeriodsHeader({ periods, growthByPeriod, loading, safety
                     <span className="text-[8px] font-medium normal-case text-success">Window Safety Stock: {safetyWindowMonths} bulan</span>
                 )}
             </div>
-            <span className="text-[8px] font-medium normal-case leading-3 text-info">{SAFETY_ADDITION_LEGEND}</span>
+            {showSafetyLegend && <span className="text-[8px] font-medium normal-case leading-3 text-info">{SAFETY_ADDITION_LEGEND}</span>}
             <div className="flex items-start gap-2">
                 {periods.map((period) => (
                     <div key={`${period.year}-${period.month}`} className="flex min-w-[64px] flex-1 flex-col items-center normal-case">

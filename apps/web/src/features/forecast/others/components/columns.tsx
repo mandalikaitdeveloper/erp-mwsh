@@ -69,7 +69,7 @@ export function getForecastOthersColumns({
         {
             id: "forecast-values",
             meta: { label: "Forecast" },
-            header: () => <ForecastPeriodsHeader periods={periods} loading={false} showGrowth={false} />,
+            header: () => <ForecastPeriodsHeader periods={periods} loading={false} showGrowth={false} showSafetyLegend={false} />,
             cell: ({ row }) => (
                 <div className="flex items-start gap-2">
                     {periods.map((period) => {
