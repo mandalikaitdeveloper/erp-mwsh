@@ -129,6 +129,58 @@ describe("materialsService.detail", () => {
       entry.mockRestore();
     }
   });
+  /** Runs `detail` and counts the reads of forecast_settings inside its one transaction (N5). */
+  async function detailWithSettingReads(rmSlug: string) {
+    const originalClient: unknown = Reflect.get(prisma, "_originalClient");
+    if (!isTransactionCoordinator(originalClient)) throw new Error("Prisma transaction coordinator unavailable");
+    const runTransaction = originalClient._transactionWithCallback.bind(originalClient);
+    let settingReads = 0;
+    const counting = (tx: Prisma.TransactionClient) => new Proxy(tx, {
+      get(target, property, receiver): unknown {
+        const value: unknown = Reflect.get(target, property, receiver);
+        if (property !== "forecastSetting" || typeof value !== "object" || value === null) return value;
+        return new Proxy(value, {
+          get(delegate, method): unknown {
+            const member: unknown = Reflect.get(delegate, method, delegate);
+            return typeof member === "function" ? (...args: unknown[]) => { settingReads += 1; return Reflect.apply(member, delegate, args); } : member;
+          },
+        });
+      },
+    });
+    const entry = spyOn(originalClient, "_transactionWithCallback").mockImplementationOnce(async (input) =>
+      runTransaction({ ...input, callback: (tx) => input.callback(counting(tx)) }));
+    try {
+      return { result: await detail(rmSlug, PERIOD), settingReads: () => settingReads };
+    } finally {
+      entry.mockRestore();
+    }
+  }
+
+  test("N5: a detail with FG reads forecast_settings once and keeps the safety mode metadata", async () => {
+    const rm = await createRM("N5-FG");
+    const fg = await createFG("N5-FG");
+    await setRecipe(fg.id, [{ rmId: rm.id, quantity: 1 }]);
+    await setForecast(fg.id, 10, 2026, 100);
+
+    const { result, settingReads } = await detailWithSettingReads(rm.slug);
+
+    expect(result.affected_fg_count).toBe(1);
+    expect(settingReads()).toBe(1);
+    expect(["FORECAST", "AVG_SALES"]).toContain(result.safety_source);
+    expect(result.safety_window_months).toBeGreaterThan(0);
+  });
+
+  test("N5: a detail without FG still reads forecast_settings once and keeps the safety mode metadata", async () => {
+    const rm = await createRM("N5-EMPTY");
+
+    const { result, settingReads } = await detailWithSettingReads(rm.slug);
+
+    expect(result.affected_fg_count).toBe(0);
+    expect(settingReads()).toBe(1);
+    expect(["FORECAST", "AVG_SALES"]).toContain(result.safety_source);
+    expect(result.safety_window_months).toBeGreaterThan(0);
+  });
+
   test("throws NotFoundError for a missing or deleted RM", async () => {
     await expect(detail("does-not-exist", PERIOD)).rejects.toThrow("RM tidak ditemukan");
     const deleted = await createRM("DELETED", { deleted: true });
