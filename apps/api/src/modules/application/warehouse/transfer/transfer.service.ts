@@ -92,10 +92,20 @@ export const detail = async (slug: string, actor: TransferActor): Promise<Respon
     };
 };
 
+// `has_outlet_end` (ARC fix 2): true keeps a transfer with an outlet source or destination, false keeps one with no outlet end.
+// It is its own `AND` member, because the `outlet` filter below already owns the `OR` key of its member.
+const outletEndWhere = (hasOutletEnd: boolean | undefined): Prisma.StockTransferWhereInput[] => {
+    if (hasOutletEnd === undefined) return [];
+    return [hasOutletEnd
+        ? { OR: [{ source_outlet_id: { not: null } }, { destination_outlet_id: { not: null } }] }
+        : { source_outlet_id: null, destination_outlet_id: null }];
+};
+
 // The scope condition is its own `AND` member, so no filter of the query can widen it (BR31, AB13).
 const listWhere = (query: QueryStockTransferDTO, actor: TransferActor): Prisma.StockTransferWhereInput => ({
     AND: [
         transferVisibleWhere(actor),
+        ...outletEndWhere(query.has_outlet_end),
         {
             ...(query.search && { document_number: { contains: query.search, mode: "insensitive" } }),
             ...(query.entity_type && { entity_type: query.entity_type }),

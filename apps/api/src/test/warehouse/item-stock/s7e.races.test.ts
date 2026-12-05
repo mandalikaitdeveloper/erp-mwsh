@@ -20,7 +20,7 @@ import {
 } from "../../fixtures/transfer.js";
 import { PDF_BYTES, REJECT_ACTOR, REJECT_PREFIX, attachmentFile, cleanupRejects, newRejectFixture, rejectBody, type RejectFixture } from "./condition/condition.fixture.js";
 import { CREATOR, APPROVER, IPM_PREFIX, addAttachment, cleanupDisposals, disposalBody, newDisposalFixture, type DisposalFixture } from "./disposal/disposal.fixture.js";
-import { TEST_ACTOR as OUTLET_ACTOR, IOR_PREFIX, cleanupOutletReturns, newOutletReturnFixture, outletReturnBody, type OutletReturnFixture } from "./outlet-return/outlet-return.fixture.js";
+import { TEST_ACTOR as OUTLET_ACTOR, IOR_PREFIX, cleanupOutletReturns, newOutletReturnFixture, seedOutletReturn, type OutletReturnFixture } from "./outlet-return/outlet-return.fixture.js";
 import { PERM, actorOf, cleanupOpnames, cleanupRbacFixtures, createItemOpnameRow, createPerson, type Person } from "../stock-opname/fixtures.js";
 
 // S7e race and freeze tests (README BR8, BR72, AB33, AC140; flow.md → S7e, Lock order; L381, D12, D14, S11, T07, T08).
@@ -147,7 +147,8 @@ describe("L381, BR8, AC140: 'Mulai hitung' against a condition move under a held
     });
 });
 
-describe("L381, BR73, AC140: 'Mulai hitung' against an outlet return receipt under a held Warehouse lock", () => {
+// S7f (BR83): the receipt create path is retired, so the gated write path of this race is the receipt reversal of an old document.
+describe("L381, BR73, AC140: 'Mulai hitung' against an outlet return receipt reversal under a held Warehouse lock", () => {
     let fixture: OutletReturnFixture;
     let opnameId: string;
     let opnameSlug: string;
@@ -166,8 +167,10 @@ describe("L381, BR73, AC140: 'Mulai hitung' against an outlet return receipt und
         await cleanupOutletReturns();
     });
 
-    test.each([["start first", false], ["receipt first", true]] as const)("the receipt commits before the cutoff or sees the freeze (%s)", async (_order, writeFirst) => {
-        const receive = () => outletReturnService.create(outletReturnBody(fixture), OUTLET_ACTOR);
+    test.each([["start first", false], ["reversal first", true]] as const)("the reversal commits before the cutoff or sees the freeze (%s)", async (_order, writeFirst) => {
+        const { document } = await seedOutletReturn(fixture);
+        const reverseBody = { expected_version: 1, reason: "Salah input", idempotency_key: KEY_NOW() };
+        const receive = () => outletReturnService.reverse(document.slug, reverseBody, OUTLET_ACTOR);
         const start = () => countModule.start(opnameSlug, actorOf(pj), all);
 
         const { start: started, write: received } = await freezeRace(fixture.gfgId, receive, start, writeFirst);
@@ -177,10 +180,10 @@ describe("L381, BR73, AC140: 'Mulai hitung' against an outlet return receipt und
         expect(header.status).toBe("COUNTING");
         if (writeFirst) {
             expect(received.ok).toBe(true);
-            expect(await qtyOf(fixture.fgId, "ior-gfg-sby", "RETURN")).toBe(2);
+            expect(await qtyOf(fixture.fgId, "ior-gfg-sby", "RETURN")).toBe(0);
         } else {
             expect(received).toMatchObject({ ok: false, error: { statusCode: 409, code: "STOCK_WAREHOUSE_FROZEN" } });
-            expect(await qtyOf(fixture.fgId, "ior-gfg-sby", "RETURN")).toBe(0);
+            expect(await qtyOf(fixture.fgId, "ior-gfg-sby", "RETURN")).toBe(2);
         }
         expect(await qtyOf(fixture.fgId, "ior-gfg-sby", "GOOD")).toBe(10);
         await expectNoPostingAfterCutoff(fixture.fgId, header.started_at);

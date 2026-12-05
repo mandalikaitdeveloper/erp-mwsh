@@ -3,7 +3,6 @@ import { randomUUID } from "node:crypto";
 import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
 import * as s3Lib from "../../../../lib/s3.js";
-import { create } from "../../../../modules/application/warehouse/item-stock/outlet-return/outlet-return.service.js";
 import { get, post, tokenWith } from "../stock.fixture.js";
 import { PDF_BYTES, attachmentFile } from "../condition/condition.fixture.js";
 import {
@@ -13,13 +12,13 @@ import {
     OUTLET_KEY,
     READ_KEY,
     REVERSE_KEY,
-    TEST_ACTOR,
     balanceQty,
     cleanupOutletReturns,
     logRows,
     newOutletReturnFixture,
     outletReturnBody,
     receiptsOf,
+    seedOutletReturn,
     type OutletReturnBody,
     type OutletReturnFixture,
 } from "./outlet-return.fixture.js";
@@ -86,7 +85,7 @@ describe("GET /fg/outlet-return/outlet-options (AC132, AC133)", () => {
     });
 });
 
-describe("POST /fg/outlet-return (AC132, AC133, AC140 receipt part, AC141)", () => {
+describe("POST /fg/outlet-return is retired (BR83, AC158)", () => {
     test("401 without a token and posts nothing", async () => {
         const res = await post(BASE, outletReturnBody(fixture));
 
@@ -111,35 +110,23 @@ describe("POST /fg/outlet-return (AC132, AC133, AC140 receipt part, AC141)", () 
         expect(await balanceQty(fixture.fgId, GFG_SLUG, "RETURN")).toBe(0);
     });
 
-    test("400 STOCK_OUTLET_NOT_SUPPLIED for an outlet the Warehouse does not supply", async () => {
-        const { res, json } = await receiptRoute({ outlet_slug: JKT_SLUG });
+    test("409 STOCK_OUTLET_RETURN_RETIRED with the outlet key: no header, no balance, no activity row (BR83, AC158)", async () => {
+        const { res, json } = await receiptRoute();
 
-        expect(res.status).toBe(400);
-        expect(json.code).toBe("STOCK_OUTLET_NOT_SUPPLIED");
+        expect(res.status).toBe(409);
+        expect(json.code).toBe("STOCK_OUTLET_RETURN_RETIRED");
         expect(await receiptsOf(GFG_SLUG)).toHaveLength(0);
+        expect(await balanceQty(fixture.fgId, GFG_SLUG, "RETURN")).toBe(0);
+        expect(await logRows("Terima retur outlet", "IRO-")).toBe(0);
     });
 
-    test("400 STOCK_CONDITION_INVALID for an RM line", async () => {
-        const { res } = await receiptRoute({ lines: [{ item_id: fixture.rmId, qty: 1 }] });
+    test("409 also for a body that the old rules refused with 400: an unsupplied outlet and an RM line", async () => {
+        const unsupplied = await receiptRoute({ outlet_slug: JKT_SLUG });
+        const rm = await receiptRoute({ lines: [{ item_id: fixture.rmId, qty: 1 }] });
 
-        expect(res.status).toBe(400);
+        expect(unsupplied.res.status).toBe(409);
+        expect(rm.res.status).toBe(409);
         expect(await receiptsOf(GFG_SLUG)).toHaveLength(0);
-    });
-
-    test("201 with the outlet key writes one activity row; the identical retry answers 200 and writes none", async () => {
-        const body = outletReturnBody(fixture);
-
-        const first = await receiptRoute({}, body);
-        const number = first.data.document.document_number;
-        const retry = await receiptRoute({}, body);
-
-        expect(first.res.status).toBe(201);
-        expect(first.data.replayed).toBe(false);
-        expect(retry.res.status).toBe(200);
-        expect(retry.data.replayed).toBe(true);
-        expect(retry.data.document.slug).toBe(first.data.document.slug);
-        expect(await receiptsOf(GFG_SLUG)).toHaveLength(1);
-        expect(await logRows("Terima retur outlet", number)).toBe(1);
     });
 });
 
@@ -153,7 +140,7 @@ describe("GET /fg/outlet-return and the detail (AC132)", () => {
     });
 
     test("200 on the list with both keys: one row with line_count 2 and total_qty 3, found by SKU and by outlet code", async () => {
-        await create(outletReturnBody(fixture), TEST_ACTOR);
+        await seedOutletReturn(fixture);
         const token = await tokenOf([READ_KEY, OUTLET_KEY]);
 
         const all = await get(`${BASE}?take=20`, token);
@@ -168,7 +155,7 @@ describe("GET /fg/outlet-return and the detail (AC132)", () => {
     });
 
     test("the detail answers 403 without the outlet key, 200 with both keys, and 404 for an unknown slug", async () => {
-        const { document } = await create(outletReturnBody(fixture), TEST_ACTOR);
+        const { document } = await seedOutletReturn(fixture);
 
         expect((await get(`${BASE}/${document.slug}`, await tokenOf([READ_KEY]))).status).toBe(403);
         const ok = await get(`${BASE}/${document.slug}`, await tokenOf([READ_KEY, OUTLET_KEY]));
@@ -182,7 +169,7 @@ describe("GET /fg/outlet-return and the detail (AC132)", () => {
 
 describe("POST /fg/outlet-return/:slug/reverse (AC130, AC141)", () => {
     test("401 without a token, and nothing changes", async () => {
-        const { document } = await create(outletReturnBody(fixture), TEST_ACTOR);
+        const { document } = await seedOutletReturn(fixture);
 
         const res = await post(`${BASE}/${document.slug}/reverse`, { expected_version: 1, reason: "Salah input", idempotency_key: randomUUID() });
 
@@ -191,7 +178,7 @@ describe("POST /fg/outlet-return/:slug/reverse (AC130, AC141)", () => {
     });
 
     test("403 with the outlet key but no reverse key, and nothing changes", async () => {
-        const { document } = await create(outletReturnBody(fixture), TEST_ACTOR);
+        const { document } = await seedOutletReturn(fixture);
 
         const res = await post(`${BASE}/${document.slug}/reverse`,
             { expected_version: 1, reason: "Salah input", idempotency_key: randomUUID() }, await tokenOf([OUTLET_KEY]));
@@ -201,7 +188,7 @@ describe("POST /fg/outlet-return/:slug/reverse (AC130, AC141)", () => {
     });
 
     test("200 with the reverse key, one activity row, and none on the replay", async () => {
-        const { document } = await create(outletReturnBody(fixture), TEST_ACTOR);
+        const { document } = await seedOutletReturn(fixture);
         const body = { expected_version: 1, reason: "Salah input", idempotency_key: randomUUID() };
         const token = await tokenOf([REVERSE_KEY]);
 
@@ -219,7 +206,7 @@ describe("POST /fg/outlet-return/:slug/reverse (AC130, AC141)", () => {
 
 describe("POST and GET attachments of a receipt (AC132, AC141)", () => {
     test("401 without a token and no object is stored", async () => {
-        const { document } = await create(outletReturnBody(fixture), TEST_ACTOR);
+        const { document } = await seedOutletReturn(fixture);
 
         const res = await uploadRaw(document.slug, undefined, "Surat jalan");
 
@@ -228,7 +215,7 @@ describe("POST and GET attachments of a receipt (AC132, AC141)", () => {
     });
 
     test("403 with the read key only", async () => {
-        const { document } = await create(outletReturnBody(fixture), TEST_ACTOR);
+        const { document } = await seedOutletReturn(fixture);
 
         const res = await uploadRaw(document.slug, await tokenOf([READ_KEY]), "Surat jalan");
 
@@ -237,7 +224,7 @@ describe("POST and GET attachments of a receipt (AC132, AC141)", () => {
     });
 
     test("400 for bytes that do not match the PDF type, before S3", async () => {
-        const { document } = await create(outletReturnBody(fixture), TEST_ACTOR);
+        const { document } = await seedOutletReturn(fixture);
         const file = attachmentFile("surat.pdf", Buffer.from("bukan pdf"), "application/pdf");
 
         const res = await uploadRaw(document.slug, await tokenOf([OUTLET_KEY]), "Surat jalan", file);
@@ -247,7 +234,7 @@ describe("POST and GET attachments of a receipt (AC132, AC141)", () => {
     });
 
     test("201 once; the identical retry answers 200 with no second object and no second activity row", async () => {
-        const { document } = await create(outletReturnBody(fixture), TEST_ACTOR);
+        const { document } = await seedOutletReturn(fixture);
         const token = await tokenOf([OUTLET_KEY]);
         const key = randomUUID();
         const file = attachmentFile("surat.pdf", PDF_BYTES);
@@ -267,7 +254,7 @@ describe("POST and GET attachments of a receipt (AC132, AC141)", () => {
     });
 
     test("the download answers a presigned link with the outlet key and the read key, and 403 without the read key", async () => {
-        const { document } = await create(outletReturnBody(fixture), TEST_ACTOR);
+        const { document } = await seedOutletReturn(fixture);
         const file = attachmentFile("surat.pdf", PDF_BYTES);
         const uploaded = await uploadRaw(document.slug, await tokenOf([OUTLET_KEY]), "Surat jalan", file);
         const attachmentSlug = (await uploaded.json()).data.attachment.slug;

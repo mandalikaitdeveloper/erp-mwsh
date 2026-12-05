@@ -18,11 +18,9 @@ import { LIST_TAKE_MAX } from "@erp/shared/lib/boundary";
 import prisma from "../../../../../config/prisma.js";
 import { env } from "../../../../../config/env.js";
 import { assertDocumentFile } from "../../../../../lib/document-file.js";
-import { AppError, BadRequestError, ConflictError, NotFoundError } from "../../../../../lib/errors.js";
+import { ConflictError, NotFoundError } from "../../../../../lib/errors.js";
 import { lockItemStockItems, lockItemStockWarehouse, postItemStockEntries } from "../../../../../lib/item-stock-ledger.js";
-import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
 import { generateKey, presignUrl, putObject } from "../../../../../lib/s3.js";
-import { nextStockDocumentNumber } from "../../../../../lib/stock-document-number.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import { beginItemStockRead, ITEM_STOCK_READ_TX } from "../stock/stock-read.shared.js";
 import {
@@ -33,7 +31,6 @@ import {
     outletReturnAttachmentSelect,
     outletReturnAttachmentUploadOf,
 } from "./outlet-return-attachment.shared.js";
-import { assertDateWindow, jakartaMonthKey } from "../shared/document-date.shared.js";
 import {
     countOutletReturns,
     outletReturnListWhere,
@@ -42,10 +39,7 @@ import {
 } from "./outlet-return-read.shared.js";
 import {
     assertReceiptReversible,
-    findOutletReturnReplay,
     findOutletReturnReversalReplay,
-    outletReturnCreateRequestHash,
-    outletReturnCreateScope,
     outletReturnReverseRequestHash,
     staleVersionError,
     type OutletReturnActor,
@@ -63,19 +57,6 @@ type TransactionOutcome = { replay: ResponseItemStockOutletReturnDocumentDTO } |
 const WRITE_TX = { maxWait: 10_000, timeout: 30_000 };
 
 const documentNotFound = () => new NotFoundError("Dokumen retur outlet tidak ditemukan", "STOCK_DOCUMENT_NOT_FOUND");
-const itemNotFound = () => new NotFoundError("Item tidak ditemukan", "STOCK_ITEM_NOT_FOUND");
-const locationNotFound = () => new NotFoundError("Gudang tidak ditemukan", "STOCK_LOCATION_NOT_FOUND");
-const locationInvalid = () => new BadRequestError("Gudang tidak dapat dipakai untuk stok item", "STOCK_LOCATION_INVALID");
-const outletNotSupplied = () => new BadRequestError("Outlet tidak aktif atau tidak dipasok oleh gudang ini", "STOCK_OUTLET_NOT_SUPPLIED");
-const notFgItem = () => new BadRequestError("Retur outlet hanya untuk item FG", "STOCK_CONDITION_INVALID");
-
-// The replay read outside a posting transaction (WB-F2). It runs in one read-only RepeatableRead snapshot (L389).
-const replayInSnapshot = (scope: string, key: string, requestHash: string) =>
-    prisma.$transaction(async (tx) => {
-        await beginItemStockRead(tx, "page");
-        return findOutletReturnReplay(tx, scope, key, requestHash);
-    }, ITEM_STOCK_READ_TX);
-
 // The response document is read in one read-only snapshot (flow.md → Reads; L389).
 async function readCommittedDocument(documentId: string): Promise<ResponseItemStockOutletReturnDocumentDTO> {
     return prisma.$transaction(async (tx) => {
@@ -84,108 +65,15 @@ async function readCommittedDocument(documentId: string): Promise<ResponseItemSt
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 }
 
-// A concurrent identical request commits first and wins the unique (scope, key): return its document (api.md → Behavior rules).
-async function resolveConcurrentCreate(err: unknown, scope: string, key: string, requestHash: string): Promise<OutletReturnWriteResult> {
-    if (!(err instanceof AppError) && isPrismaUniqueError(err)) {
-        const concurrent = await replayInSnapshot(scope, key, requestHash);
-        if (concurrent) return { document: concurrent, replayed: true };
-        throw new ConflictError("Posting stok bentrok, coba lagi", "STOCK_POSTING_CONFLICT");
-    }
-    throw err;
-}
-
-// Creates a receipt (api.md → Endpoints, Request rules; flow.md → Outlet return receipt (create); README AC132, AC133, AC140).
-// The order: replay, date window, number outside the transaction (SOP 36), then the locks: Warehouse FOR SHARE, outlet FOR SHARE,
-// items FOR UPDATE (sorted), then the ledger. The ledger refuses a frozen Warehouse (AC140).
-export async function create(body: RequestItemStockOutletReturnDTO, actor: OutletReturnActor): Promise<OutletReturnWriteResult> {
-    const now = new Date();
-    const key = body.idempotency_key.toLowerCase();
-    const scope = outletReturnCreateScope(actor.id);
-    const requestHash = outletReturnCreateRequestHash(body);
-    // The replay runs first: a retry gets its first answer also after the date or the outlet changed (S11).
-    const replay = await replayInSnapshot(scope, key, requestHash);
-    if (replay) return { document: replay, replayed: true };
-
-    assertDateWindow(body.occurred_on, now);
-    // Allocated outside the posting transaction (SOP 36): a refused receipt can leave a gap, as in every stock document.
-    const documentNumber = await nextStockDocumentNumber("IRO", prisma, jakartaMonthKey(now));
-    const documentId = randomUUID();
-    const itemIds = body.lines.map((line) => line.item_id);
-
-    try {
-        const outcome = await prisma.$transaction(async (tx): Promise<TransactionOutcome> => {
-            const place = await tx.warehouse.findUnique({ where: { slug: body.location_slug }, select: { id: true } });
-            if (!place) throw locationNotFound();
-            // Lock order (flow.md → Lock order): the Warehouse FOR SHARE, then the outlet FOR SHARE, then the items FOR UPDATE.
-            const warehouse = await lockItemStockWarehouse(tx, place.id);
-            const outletRef = await tx.outlet.findUnique({ where: { slug: body.outlet_slug }, select: { id: true } });
-            const [outlet] = outletRef
-                ? await tx.$queryRaw<Array<{ id: string; deleted_at: Date | null }>>`SELECT id, deleted_at FROM outlets WHERE id = ${outletRef.id} FOR SHARE`
-                : [];
-            const items = await lockItemStockItems(tx, itemIds);
-            // An identical request that committed while the locks waited answers first (S11).
-            const concurrent = await findOutletReturnReplay(tx, scope, key, requestHash);
-            if (concurrent) return { replay: concurrent };
-
-            // Only a live STANDARD Warehouse takes item stock (BR15, A26, S7b-1).
-            if (!warehouse || warehouse.deleted_at || warehouse.stock_role !== "STANDARD") throw locationInvalid();
-            // The outlet must be live and supplied by this Warehouse, read after its lock (BR69, AB29). The supply save locks the
-            // Warehouse FOR UPDATE, so this read never sees a half-saved supply.
-            if (!outlet || outlet.deleted_at) throw outletNotSupplied();
-            const supplied = await tx.outletWarehouse.findUnique({
-                where: { outlet_id_warehouse_id: { outlet_id: outlet.id, warehouse_id: place.id } },
-                select: { outlet_id: true },
-            });
-            if (!supplied) throw outletNotSupplied();
-            for (const line of body.lines) {
-                const item = items.find((row) => row.id === line.item_id);
-                if (!item || item.deleted_at) throw itemNotFound();
-                if (item.type !== "FG") throw notFgItem();
-            }
-
-            // The server sets the actor, the status, and the version (contract §6). The lines come from the body; RETURN is set here.
-            await tx.itemStockOutletReturn.create({
-                data: {
-                    id: documentId,
-                    slug: `ior-${randomUUID()}`,
-                    document_number: documentNumber,
-                    warehouse_id: place.id,
-                    outlet_id: outlet.id,
-                    occurred_on: new Date(`${body.occurred_on}T00:00:00.000Z`),
-                    reason: body.reason,
-                    notes: body.notes || null,
-                    posting_group_id: documentId,
-                    idempotency_scope: scope,
-                    idempotency_key: key,
-                    request_hash: requestHash,
-                    created_by: actor.email,
-                },
-                select: { id: true },
-            });
-            await tx.itemStockOutletReturnLine.createMany({
-                data: body.lines.map((line) => ({ outlet_return_id: documentId, item_id: line.item_id, item_type: "FG" as const, qty: line.qty })),
-            });
-            // The receipt id is the posting group and the outlet return of every movement (N2, SOP 34).
-            await postItemStockEntries(tx, body.lines.map((line) => ({
-                item_id: line.item_id,
-                item_type: "FG" as const,
-                warehouse_id: place.id,
-                stock_condition: "RETURN" as const,
-                delta: line.qty,
-            })), {
-                posting_group_id: documentId,
-                actor: actor.email,
-                reason: `Terima retur outlet ${documentNumber}`,
-                outlet_return_id: documentId,
-            });
-            return { documentId };
-        }, WRITE_TX);
-
-        if ("replay" in outcome) return { document: outcome.replay, replayed: true };
-        return { document: await readCommittedDocument(outcome.documentId), replayed: false };
-    } catch (err) {
-        return resolveConcurrentCreate(err, scope, key, requestHash);
-    }
+// S7f retirement (README BR83, AC158, AB36; flow.md → S7e receipt retirement): a new receipt is always refused. The refusal runs before
+// any lock, replay, or number, so a refused call writes no row and takes no sequence value. An outlet returns RETURN by a return
+// transfer now (BR78). Reads and the reversal below stay for the documents that staging holds.
+// The route still validates the body and checks the key first, so an unauthorized caller gets 401 or 403, not this 409.
+export async function create(_body: RequestItemStockOutletReturnDTO, _actor: OutletReturnActor): Promise<OutletReturnWriteResult> {
+    throw new ConflictError(
+        "Terima Retur Outlet sudah dihentikan; kirim retur dari outlet lewat transfer",
+        "STOCK_OUTLET_RETURN_RETIRED",
+    );
 }
 
 // Reverses a receipt (api.md → Endpoints; flow.md → Reversal; README BR68, AC130, AC131). The receipt changes in place: status

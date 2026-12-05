@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, mock, setSystemTime,
 import { randomUUID } from "node:crypto";
 import prisma from "../../../../config/prisma.js";
 import * as s3Lib from "../../../../lib/s3.js";
-import { create, reverse, uploadAttachment } from "../../../../modules/application/warehouse/item-stock/outlet-return/outlet-return.service.js";
+import { reverse, uploadAttachment } from "../../../../modules/application/warehouse/item-stock/outlet-return/outlet-return.service.js";
 import { PDF_BYTES, attachmentFile } from "../condition/condition.fixture.js";
 import {
     GFG_SLUG,
@@ -10,8 +10,8 @@ import {
     balanceQty,
     cleanupOutletReturns,
     newOutletReturnFixture,
-    outletReturnBody,
     receiptsOf,
+    seedOutletReturn,
     type OutletReturnFixture,
 } from "./outlet-return.fixture.js";
 
@@ -43,37 +43,26 @@ afterAll(async () => {
     mock.restore();
 });
 
-describe("outlet return receipt: parallel identical create (AC132, S11, T08)", () => {
-    test("three identical creates in parallel make one receipt and one posting; the others answer the replay", async () => {
-        const body = outletReturnBody(fixture);
-
-        const results = await Promise.all(Array.from({ length: PARALLEL }, () => create(body, TEST_ACTOR)));
-
-        expect(results.filter((result) => !result.replayed)).toHaveLength(1);
-        expect(new Set(results.map((result) => result.document.slug)).size).toBe(1);
-        expect(await receiptsOf(GFG_SLUG)).toHaveLength(1);
-        expect(await balanceQty(fixture.fgId, GFG_SLUG, "RETURN")).toBe(2);
-    });
-});
+// The parallel create test left with the create path (BR83, AC158): a create is refused whole, so it has no replay to race.
 
 describe("outlet return receipt: parallel identical reverse (AC130, S11, T08)", () => {
-    test("two identical reverses in parallel make one reversal; the other answers the replay", async () => {
-        const { document } = await create(outletReturnBody(fixture), TEST_ACTOR);
+    test("identical reverses in parallel make one reversal; the others answer the replay", async () => {
+        const { document } = await seedOutletReturn(fixture);
         const body = { expected_version: 1, reason: "Salah input", idempotency_key: randomUUID() };
 
-        const results = await Promise.all([reverse(document.slug, body, TEST_ACTOR), reverse(document.slug, body, TEST_ACTOR)]);
+        const results = await Promise.all(Array.from({ length: PARALLEL }, () => reverse(document.slug, body, TEST_ACTOR)));
 
         expect(results.filter((result) => !result.replayed)).toHaveLength(1);
         expect(new Set(results.map((result) => result.document.slug)).size).toBe(1);
-        expect(results[0].document.status).toBe("REVERSED");
+        expect(results[0]!.document.status).toBe("REVERSED");
         expect(await balanceQty(fixture.fgId, GFG_SLUG, "RETURN")).toBe(0);
     });
 });
 
 describe("outlet return receipt: parallel identical attachment upload (AC132, S11, N8)", () => {
     test("two identical uploads in parallel store one attachment row; the other answers the replay and its object is removed", async () => {
-        const { document } = await create(outletReturnBody(fixture), TEST_ACTOR);
-        const input = { title: "Bukti retur", idempotency_key: randomUUID() };
+        const { document } = await seedOutletReturn(fixture);
+        const input ={ title: "Bukti retur", idempotency_key: randomUUID() };
 
         const results = await Promise.all([
             uploadAttachment(document.slug, input, attachmentFile("bukti.pdf", PDF_BYTES, "application/pdf"), TEST_ACTOR),

@@ -238,6 +238,22 @@ export const softDelete = async (slug: string, actorEmail: string): Promise<{ de
         if (assigned > 0) {
             throw new ConflictError("Outlet masih dipakai client integrasi untuk dokumen stok", "OUTLET_INTEGRATION_ASSIGNED");
         }
+        // S7f A34, as a Warehouse (BR48): a balance that is not zero, or a transfer that is not finished, keeps the outlet live.
+        // The ledger and every transfer step take this row FOR SHARE, so none commits between this check and the update (D14).
+        const balance = await tx.itemStockBalance.findFirst({
+            where: { outlet_id: o.id, OR: [{ qty: { not: 0 } }, { reserved_qty: { not: 0 } }] },
+            select: { id: true },
+        });
+        const openTransfer = balance ? null : await tx.stockTransfer.findFirst({
+            where: {
+                OR: [{ source_outlet_id: o.id }, { destination_outlet_id: o.id }],
+                status: { notIn: ["COMPLETED", "CANCELLED"] },
+            },
+            select: { id: true },
+        });
+        if (balance || openTransfer) {
+            throw new ConflictError("Outlet masih punya stok item atau transfer yang belum selesai", "OUTLET_ITEM_STOCK_EXISTS");
+        }
         await tx.outlet.update({ where: { id: o.id }, data: { deleted_at: new Date(), updated_by: actorEmail } });
         return { deleted: true };
     });
@@ -264,11 +280,17 @@ export const clean = async (_actorEmail: string): Promise<{ deleted: number }> =
     if (count === 0) throw new BadRequestError("Tidak ada outlet di trash");
     // BR17: an outlet with any assignment row, active or ended, stays (Restrict FK; the rows are its history).
     // S7e (plan N4): an outlet with an outlet return receipt stays too (Restrict FK; the receipt is its history).
+    // S7f (plan N4): so does an outlet with any item stock row: a balance, a movement, a condition document, or a transfer end.
     const res = await prisma.outlet.deleteMany({
         where: {
             deleted_at: { not: null },
             integration_stock_locations: { none: {} },
             item_stock_outlet_returns: { none: {} },
+            item_stock_balances: { none: {} },
+            item_stock_movements: { none: {} },
+            item_stock_condition_documents: { none: {} },
+            stock_transfers_as_source: { none: {} },
+            stock_transfers_as_destination: { none: {} },
         },
     });
     return { deleted: res.count };

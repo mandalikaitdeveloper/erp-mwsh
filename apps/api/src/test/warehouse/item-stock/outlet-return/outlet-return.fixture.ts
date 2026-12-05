@@ -1,5 +1,13 @@
 import { randomUUID } from "node:crypto";
+import { Prisma } from "@prisma/client";
+import type { ResponseItemStockOutletReturnDocumentDTO } from "@erp/shared/warehouse/item-stock/outlet-return/outlet-return.schema";
 import prisma from "../../../../config/prisma.js";
+import { hashRequest } from "../../../../lib/idempotency.js";
+import { postItemStockEntries } from "../../../../lib/item-stock-ledger.js";
+import { nextStockDocumentNumber } from "../../../../lib/stock-document-number.js";
+import { readOutletReturnDocument } from "../../../../modules/application/warehouse/item-stock/outlet-return/outlet-return-read.shared.js";
+import { jakartaMonthKey } from "../../../../modules/application/warehouse/item-stock/shared/document-date.shared.js";
+import { beginItemStockRead } from "../../../../modules/application/warehouse/item-stock/stock/stock-read.shared.js";
 import { ensureSystemWarehouse } from "../../../fixtures/system-warehouse.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
 import { cleanupItemStock, newItem, newWarehouse, postStock, tokenWith } from "../stock.fixture.js";
@@ -98,6 +106,61 @@ export function outletReturnBody(fixture: OutletReturnFixture, over: Partial<Out
         idempotency_key: randomUUID(),
         ...over,
     };
+}
+
+// Seeds a posted S7e receipt as staging holds one from before S7f (BR83 refuses a new one through the service).
+// It writes the header, the lines, and the RETURN entries of the retired create path, so the reversal, read, attachment,
+// and freeze tests keep an old document to work on (AC158).
+export async function seedOutletReturn(
+    fixture: OutletReturnFixture,
+    over: Partial<OutletReturnBody> = {},
+    actor: { id: string; email: string } = TEST_ACTOR,
+): Promise<{ document: ResponseItemStockOutletReturnDocumentDTO }> {
+    const body = outletReturnBody(fixture, over);
+    const warehouse = await prisma.warehouse.findUniqueOrThrow({ where: { slug: body.location_slug }, select: { id: true } });
+    const outlet = await prisma.outlet.findUniqueOrThrow({ where: { slug: body.outlet_slug }, select: { id: true } });
+    const documentId = randomUUID();
+    const documentNumber = await nextStockDocumentNumber("IRO", prisma, jakartaMonthKey(new Date()));
+    await prisma.$transaction(async (tx) => {
+        await tx.itemStockOutletReturn.create({
+            data: {
+                id: documentId,
+                slug: `ior-${randomUUID()}`,
+                document_number: documentNumber,
+                warehouse_id: warehouse.id,
+                outlet_id: outlet.id,
+                occurred_on: new Date(`${body.occurred_on}T00:00:00.000Z`),
+                reason: body.reason,
+                notes: body.notes || null,
+                posting_group_id: documentId,
+                idempotency_scope: `ITEM_STOCK_OUTLET_RETURN:${actor.id}`,
+                idempotency_key: body.idempotency_key.toLowerCase(),
+                request_hash: hashRequest(["item-stock-outlet-return-seed", documentId]),
+                created_by: actor.email,
+            },
+            select: { id: true },
+        });
+        await tx.itemStockOutletReturnLine.createMany({
+            data: body.lines.map((line) => ({ outlet_return_id: documentId, item_id: line.item_id, item_type: "FG" as const, qty: line.qty })),
+        });
+        await postItemStockEntries(tx, body.lines.map((line) => ({
+            item_id: line.item_id,
+            item_type: "FG" as const,
+            warehouse_id: warehouse.id,
+            stock_condition: "RETURN" as const,
+            delta: line.qty,
+        })), {
+            posting_group_id: documentId,
+            actor: actor.email,
+            reason: `Terima retur outlet ${documentNumber}`,
+            outlet_return_id: documentId,
+        });
+    });
+    const document = await prisma.$transaction(async (tx) => {
+        await beginItemStockRead(tx, "page");
+        return readOutletReturnDocument(tx, documentId);
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    return { document };
 }
 
 // The live balance of one key. A key without a row has no balance: 0.
