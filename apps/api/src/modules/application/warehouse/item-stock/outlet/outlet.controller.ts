@@ -9,11 +9,14 @@ import { describeOutletReport } from "./outlet-report.shared.js";
 import * as outletService from "./outlet.service.js";
 import type {
     ParamItemStockOutletCardDTO,
+    ParamItemStockOutletConditionDTO,
     QueryItemStockOutletCardDTO,
     QueryItemStockOutletDTO,
     QueryItemStockOutletOptionDTO,
     QueryItemStockOutletReportDTO,
     RequestItemStockOutletAdjustDTO,
+    RequestItemStockOutletConditionDTO,
+    RequestItemStockOutletConditionReverseDTO,
 } from "./outlet.schema.js";
 
 // Outlet item stock handlers (api.md → S7f delta; README BR85). Thin: each handler reads the validated input, calls one exported service
@@ -66,4 +69,34 @@ export const adjustOutletHandler = async (c: Context) => {
     await logActivity(c, "CREATE",
         `Stok item FG outlet ${withoutControlChars(item_sku)} @${withoutControlChars(data.movement.outlet_slug)}: ${data.movement.movement_type} ${data.movement.qty} (${withoutControlChars(body.reason)})`);
     return sendSuccess(c, data, 201);
+};
+
+export const createConditionOutletHandler = async (c: Context) => {
+    const body = getValidated<RequestItemStockOutletConditionDTO>(c, "json");
+    const { document, replayed } = await outletService.createCondition(body, actorOf(c));
+    // An identical retry returns the first document without a second activity row (BR85, S11).
+    if (!replayed) {
+        // S26, L139: the reason, the SKU, and the outlet slug are user text; the log line keeps none of their control characters.
+        await logActivity(c, "CREATE",
+            `Pindah kondisi FG outlet ${document.document_number}: ${document.from_condition} → ${document.to_condition} (${document.slug}) ${withoutControlChars(document.item.sku)} @${withoutControlChars(document.outlet.slug)}: ${document.qty} (${withoutControlChars(document.reason)})`);
+    }
+    return sendSuccess(c, { document, replayed }, replayed ? 200 : 201);
+};
+
+export const detailConditionOutletHandler = async (c: Context) => {
+    const { slug } = getValidated<ParamItemStockOutletConditionDTO>(c, "param");
+    const data = await outletService.detailCondition(slug);
+    c.header("Cache-Control", "no-store");
+    return sendSuccess(c, data, 200);
+};
+
+export const reverseConditionOutletHandler = async (c: Context) => {
+    const { slug } = getValidated<ParamItemStockOutletConditionDTO>(c, "param");
+    const body = getValidated<RequestItemStockOutletConditionReverseDTO>(c, "json");
+    const { document, replayed } = await outletService.reverseCondition(slug, body, actorOf(c));
+    if (!replayed) {
+        await logActivity(c, "CREATE",
+            `Pembalik kondisi FG outlet ${document.document_number} (${document.slug}) untuk ${slug}: ${withoutControlChars(document.reason)}`);
+    }
+    return sendSuccess(c, { document, replayed }, replayed ? 200 : 201);
 };

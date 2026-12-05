@@ -8,18 +8,24 @@ import { rateLimiter } from "../../../../../middleware/rate.limit.js";
 import { limitTableReports } from "../../../../../middleware/report-rate-limit.js";
 import {
     ParamItemStockOutletCardSchema,
+    ParamItemStockOutletConditionSchema,
     QueryItemStockOutletCardSchema,
     QueryItemStockOutletOptionSchema,
     QueryItemStockOutletReportSchema,
     QueryItemStockOutletSchema,
     RequestItemStockOutletAdjustSchema,
+    RequestItemStockOutletConditionReverseSchema,
+    RequestItemStockOutletConditionSchema,
 } from "./outlet.schema.js";
 import {
     adjustOutletHandler,
     cardOutletHandler,
+    createConditionOutletHandler,
+    detailConditionOutletHandler,
     listOutletHandler,
     optionsOutletHandler,
     reportOutletHandler,
+    reverseConditionOutletHandler,
 } from "./outlet.controller.js";
 
 // Outlet item stock routes (api.md → S7f delta, Endpoints). Mounted at /outlet in item-stock.route.ts. Each route has its own key and
@@ -56,6 +62,26 @@ route.get("/", requirePerm(keys.itemStockRead), limitReads, validate("query", Qu
 route.get("/options", requirePerm(keys.itemStockRead), limitReads, validate("query", QueryItemStockOutletOptionSchema), optionsOutletHandler);
 route.get("/report", requirePerm(keys.itemStockRead), limitReports, validate("query", QueryItemStockOutletReportSchema), reportOutletHandler);
 route.post("/adjust", requirePerm(keys.itemStockWrite), limitWrites, adjustBodyLimit, validate("json", RequestItemStockOutletAdjustSchema), adjustOutletHandler);
+
+// The condition move GOOD to RETURN and its reversal (BR80). The route fixes the move, so the body has no condition field. Each write has
+// its own key: the return key stands alone for the move and the reversal, and the read key does not open them (BR85). The document
+// routes stay before `/:itemId/card`, so `/condition/card` is a document slug and never a Kartu Stok.
+const CONDITION_MAX_BODY_BYTES = 16 * 1024;
+const conditionBodyLimit = bodyLimit({
+    maxSize: CONDITION_MAX_BODY_BYTES,
+    onError: () => { throw new PayloadTooLargeError("Body permintaan melebihi 16 KB"); },
+});
+route.post("/condition", requirePerm(keys.itemStockReturn), limitWrites, conditionBodyLimit, validate("json", RequestItemStockOutletConditionSchema), createConditionOutletHandler);
+route.get("/condition/:slug", requirePerm(keys.itemStockRead), limitReads, validate("param", ParamItemStockOutletConditionSchema), detailConditionOutletHandler);
+route.post(
+    "/condition/:slug/reverse",
+    requirePerm(keys.itemStockReturn),
+    limitWrites,
+    conditionBodyLimit,
+    validate("param", ParamItemStockOutletConditionSchema),
+    validate("json", RequestItemStockOutletConditionReverseSchema),
+    reverseConditionOutletHandler,
+);
 
 route.get(
     "/:itemId/card",

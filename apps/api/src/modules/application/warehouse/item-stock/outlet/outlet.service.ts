@@ -4,11 +4,14 @@ import { addPeriodMonths } from "@erp/shared/lib/period-month";
 import type { ResponseTableReportDTO } from "@erp/shared/report/report.schema";
 import prisma from "../../../../../config/prisma.js";
 import { AppError, BadRequestError, ConflictError, NotFoundError } from "../../../../../lib/errors.js";
-import { lockItemStockItems, lockItemStockOutlets, postItemStockEntries } from "../../../../../lib/item-stock-ledger.js";
+import { assertItemStockCovers, lockItemStockItems, lockItemStockOutlets, postItemStockEntries } from "../../../../../lib/item-stock-ledger.js";
+import { jakartaToday } from "../../../../../lib/outlet-safety-stock.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
 import { escapeLike } from "../../../../../lib/sql-like.js";
+import { nextStockDocumentNumber } from "../../../../../lib/stock-document-number.js";
 import { assertReportSize } from "../../../../../lib/table-report.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
+import { assertDateWindow, jakartaMonthKey } from "../shared/document-date.shared.js";
 import {
     goodReservationOf,
     ITEM_STOCK_READ_TX as READ_TX,
@@ -24,6 +27,17 @@ import {
     readOutletStockRows,
     type OutletStockRow,
 } from "./outlet-read.shared.js";
+import {
+    assertOutletReversible,
+    findOutletConditionReplay,
+    outletConditionCreateHash,
+    outletConditionCreateScope,
+    outletConditionReverseHash,
+    outletConditionReverseScope,
+    outletDocumentWhere,
+    readOutletConditionDocument,
+    staleVersionError,
+} from "./outlet-condition.shared.js";
 import { outletReportTable } from "./outlet-report.shared.js";
 import {
     findOutletAdjustReplay,
@@ -38,7 +52,11 @@ import type {
     QueryItemStockOutletOptionDTO,
     QueryItemStockOutletReportDTO,
     RequestItemStockOutletAdjustDTO,
+    RequestItemStockOutletConditionDTO,
+    RequestItemStockOutletConditionReverseDTO,
     ResponseItemStockOutletCardDTO,
+    ResponseItemStockOutletConditionDocumentDTO,
+    ResponseItemStockOutletConditionDTO,
     ResponseItemStockOutletItemDTO,
     ResponseItemStockOutletListDTO,
     ResponseItemStockOutletOptionDTO,
@@ -269,5 +287,263 @@ export async function adjust(body: RequestItemStockOutletAdjustDTO, actor: Outle
             throw new ConflictError("Posting stok bentrok, coba lagi", "STOCK_POSTING_CONFLICT");
         }
         throw err;
+    }
+}
+
+// ─── Condition move GOOD to RETURN and its reversal (BR80; flow.md → S7f Entries per write) ─────────────────────────────────────────
+// The document reuses item_stock_condition_documents with `outlet_id` set. The route fixes the move: the body names no condition,
+// so GOOD to RETURN is the only move (the CHECK item_stock_cd_outlet_direction_check holds the same rule). The move has no approval.
+// The posting time is the database clock of the movement insert (BR4); the body has no time.
+
+export type OutletConditionResult = { document: ResponseItemStockOutletConditionDocumentDTO; replayed: boolean };
+
+type ConditionOutcome = { replay: ResponseItemStockOutletConditionDocumentDTO } | { documentId: string };
+
+const documentNotFound = () => new NotFoundError("Dokumen kondisi outlet tidak ditemukan", "STOCK_DOCUMENT_NOT_FOUND");
+
+// The response document is read in one read-only snapshot (flow.md → Reads; L389).
+async function readCommittedDocument(documentId: string): Promise<ResponseItemStockOutletConditionDocumentDTO> {
+    return prisma.$transaction(async (tx) => {
+        await beginItemStockRead(tx, "page");
+        return readOutletConditionDocument(tx, documentId);
+    }, READ_TX);
+}
+
+// The replay read outside a posting transaction. Its document has two queries, so it runs in one read-only snapshot (L389).
+const replayInSnapshot = (scope: string, key: string, requestHash: string) =>
+    prisma.$transaction(async (tx) => {
+        await beginItemStockRead(tx, "page");
+        return findOutletConditionReplay(tx, scope, key, requestHash);
+    }, READ_TX);
+
+// A concurrent identical request commits first and wins the unique (scope, key): return its document.
+async function resolveConcurrent(err: unknown, scope: string, key: string, requestHash: string): Promise<OutletConditionResult> {
+    if (!(err instanceof AppError) && isPrismaUniqueError(err)) {
+        const concurrent = await replayInSnapshot(scope, key, requestHash);
+        if (concurrent) return { document: concurrent, replayed: true };
+        throw new ConflictError("Posting stok bentrok, coba lagi", "STOCK_POSTING_CONFLICT");
+    }
+    throw err;
+}
+
+/**
+ * Create: moves one whole quantity of one FG item from GOOD to RETURN at one outlet (BR80; AC153, AC154). Order: the replay, the date
+ * window (BR15), a read-only pre-check that uses no number, the number IRT, then one transaction under the locks of flow.md → S7f Lock
+ * order (the outlet FOR SHARE, the item FOR UPDATE, the ledger). The ledger refuses a quantity above GOOD on hand (BR82).
+ * @throws BadRequestError STOCK_DATE_INVALID, STOCK_LOCATION_INVALID (outlet in Trash), STOCK_CONDITION_INVALID (RM item), STOCK_INSUFFICIENT.
+ * @throws NotFoundError STOCK_LOCATION_NOT_FOUND, STOCK_ITEM_NOT_FOUND.
+ */
+export async function createCondition(body: RequestItemStockOutletConditionDTO, actor: OutletActor): Promise<OutletConditionResult> {
+    const now = new Date();
+    const key = body.idempotency_key.toLowerCase();
+    const scope = outletConditionCreateScope(actor.id);
+    const requestHash = outletConditionCreateHash(body);
+    // The replay runs first: a retry gets its first answer also after the date or the outlet changed (S11).
+    const replay = await replayInSnapshot(scope, key, requestHash);
+    if (replay) return { document: replay, replayed: true };
+
+    assertDateWindow(body.occurred_on, now);
+    // Read-only pre-check before a number is used. It starts with the replay in one snapshot, so an identical request that committed
+    // after the first replay check answers its first document. The other checks are advice: the posting checks again under its locks.
+    const committed = await prisma.$transaction(async (tx): Promise<ResponseItemStockOutletConditionDocumentDTO | null> => {
+        await beginItemStockRead(tx, "page");
+        const replayNow = await findOutletConditionReplay(tx, scope, key, requestHash);
+        if (replayNow) return replayNow;
+        const item = await tx.item.findUnique({ where: { id: body.item_id }, select: { type: true, deleted_at: true } });
+        assertFgItem(item);
+        const outlet = await tx.outlet.findUnique({ where: { slug: body.outlet_slug }, select: { id: true, deleted_at: true } });
+        if (!outlet) throw outletNotFound();
+        if (outlet.deleted_at) throw outletInvalid();
+        await assertItemStockCovers(tx, [{ item_id: body.item_id, item_type: "FG", outlet_id: outlet.id, stock_condition: "GOOD", delta: -body.qty }]);
+        return null;
+    }, READ_TX);
+    if (committed) return { document: committed, replayed: true };
+    // Allocated outside the posting transaction (SOP 36): a race inside the transaction leaves a gap, as in every stock document.
+    const documentNumber = await nextStockDocumentNumber("IRT", prisma, jakartaMonthKey(now));
+
+    try {
+        const outcome = await prisma.$transaction(async (tx): Promise<ConditionOutcome> => {
+            const place = await tx.outlet.findUnique({ where: { slug: body.outlet_slug }, select: { id: true } });
+            if (!place) throw outletNotFound();
+            const [outlet] = await lockItemStockOutlets(tx, [place.id]);
+            const [item] = await lockItemStockItems(tx, [body.item_id]);
+            // An identical request that committed while the locks waited answers first (S11).
+            const concurrent = await findOutletConditionReplay(tx, scope, key, requestHash);
+            if (concurrent) return { replay: concurrent };
+
+            if (!outlet) throw outletNotFound();
+            if (outlet.deleted_at) throw outletInvalid();
+            assertFgItem(item);
+
+            // The server sets the actor, the status, and the version. The conditions are fixed by the route (BR80).
+            const document = await tx.itemStockConditionDocument.create({
+                data: {
+                    slug: `icd-${randomUUID()}`,
+                    document_number: documentNumber,
+                    operation: "RECLASSIFY",
+                    item_id: body.item_id,
+                    item_type: "FG",
+                    outlet_id: place.id,
+                    from_condition: "GOOD",
+                    to_condition: "RETURN",
+                    qty: body.qty,
+                    occurred_on: new Date(`${body.occurred_on}T00:00:00.000Z`),
+                    reason: body.reason,
+                    notes: body.notes || null,
+                    idempotency_scope: scope,
+                    idempotency_key: key,
+                    request_hash: requestHash,
+                    created_by: actor.email,
+                },
+                select: { id: true },
+            });
+            // The document id is the posting group and the condition document of both movements (N2, SOP 34).
+            await postItemStockEntries(tx, [
+                { item_id: body.item_id, item_type: "FG", outlet_id: place.id, stock_condition: "GOOD", delta: -body.qty },
+                { item_id: body.item_id, item_type: "FG", outlet_id: place.id, stock_condition: "RETURN", delta: body.qty },
+            ], {
+                posting_group_id: document.id,
+                actor: actor.email,
+                reason: `Pindah kondisi FG ${documentNumber}`,
+                condition_document_id: document.id,
+            });
+            return { documentId: document.id };
+        }, WRITE_TX);
+
+        if ("replay" in outcome) return { document: outcome.replay, replayed: true };
+        return { document: await readCommittedDocument(outcome.documentId), replayed: false };
+    } catch (err) {
+        return resolveConcurrent(err, scope, key, requestHash);
+    }
+}
+
+/**
+ * Detail: one condition document of an outlet by its slug. A Warehouse document and an unknown slug answer 404 (BR80). The answer is
+ * `{ document }` without `replayed`.
+ */
+export async function detailCondition(slug: string, db: ItemStockSnapshotClient = prisma): Promise<ResponseItemStockOutletConditionDTO> {
+    const document = await db.$transaction(async (tx) => {
+        await beginItemStockRead(tx, "page");
+        const found = await tx.itemStockConditionDocument.findFirst({ where: { slug, ...outletDocumentWhere }, select: { id: true } });
+        if (!found) throw documentNotFound();
+        return readOutletConditionDocument(tx, found.id);
+    }, READ_TX);
+    return { document };
+}
+
+/**
+ * Reverse: takes the quantity back from RETURN to GOOD at the outlet, as BR68 does at a Warehouse (BR80; AC155). The reversal is a document
+ * of its own (number IRR) at the posting day. It is refused when Sisa of RETURN (on hand minus Dipesan) is below the document quantity
+ * (BR82). Lock order: the document row FOR UPDATE, the outlet FOR SHARE, the item FOR UPDATE, the ledger (flow.md → S7f Lock order).
+ * @throws NotFoundError STOCK_DOCUMENT_NOT_FOUND, STOCK_ITEM_NOT_FOUND.
+ * @throws BadRequestError STOCK_DOCUMENT_STATE_INVALID, STOCK_LOCATION_INVALID, STOCK_INSUFFICIENT.
+ * @throws ConflictError STALE_VERSION, STOCK_DOCUMENT_REVERSED, IDEMPOTENCY_CONFLICT.
+ */
+export async function reverseCondition(slug: string, body: RequestItemStockOutletConditionReverseDTO, actor: OutletActor): Promise<OutletConditionResult> {
+    const now = new Date();
+    const key = body.idempotency_key.toLowerCase();
+    const scope = outletConditionReverseScope(actor.id);
+    const requestHash = outletConditionReverseHash(slug, body);
+    // The replay runs before the version check: a retry after a success answers the first reversal (L363).
+    const replay = await replayInSnapshot(scope, key, requestHash);
+    if (replay) return { document: replay, replayed: true };
+
+    // Read-only pre-check, no lock: advice only, so a refused request uses no number. One snapshot for its reads (L389); it starts
+    // with the replay, so an identical reverse that committed after the first replay check answers its first reversal (S11).
+    const committed = await prisma.$transaction(async (tx): Promise<ResponseItemStockOutletConditionDocumentDTO | null> => {
+        await beginItemStockRead(tx, "page");
+        const replayNow = await findOutletConditionReplay(tx, scope, key, requestHash);
+        if (replayNow) return replayNow;
+        const target = await tx.itemStockConditionDocument.findFirst({
+            where: { slug, ...outletDocumentWhere },
+            include: { reversed_by: { select: { id: true } }, outlet: { select: { deleted_at: true } }, item: { select: { deleted_at: true } } },
+        });
+        if (!target || target.outlet === null || target.outlet_id === null) throw documentNotFound();
+        assertOutletReversible(target, body.expected_version);
+        if (target.outlet.deleted_at) throw outletInvalid();
+        if (target.item.deleted_at) throw itemNotFound();
+        await assertItemStockCovers(tx, [{
+            item_id: target.item_id,
+            item_type: "FG",
+            outlet_id: target.outlet_id,
+            stock_condition: target.to_condition,
+            delta: target.qty.negated(),
+        }]);
+        return null;
+    }, READ_TX);
+    if (committed) return { document: committed, replayed: true };
+    // Allocated outside the posting transaction (SOP 36): the Jakarta month key, as in the create.
+    const documentNumber = await nextStockDocumentNumber("IRR", prisma, jakartaMonthKey(now));
+    const postingDay = jakartaToday(now);
+
+    try {
+        const outcome = await prisma.$transaction(async (tx): Promise<ConditionOutcome> => {
+            // Lock order: the document row FOR UPDATE, then the outlet, then the item.
+            const [locked] = await tx.$queryRaw<Array<{ id: string; outlet_id: string | null; item_id: string }>>`
+                SELECT id, outlet_id, item_id FROM item_stock_condition_documents
+                WHERE slug = ${slug} AND item_type = 'FG' AND outlet_id IS NOT NULL FOR UPDATE
+            `;
+            if (!locked || locked.outlet_id === null) throw documentNotFound();
+            const outletId = locked.outlet_id;
+            const [outlet] = await lockItemStockOutlets(tx, [outletId]);
+            const [item] = await lockItemStockItems(tx, [locked.item_id]);
+            // An identical reverse that committed while the locks waited answers first (S11).
+            const concurrent = await findOutletConditionReplay(tx, scope, key, requestHash);
+            if (concurrent) return { replay: concurrent };
+
+            // The state checks on the committed row (D12). The ledger repeats the Trash checks after the locks.
+            const original = await tx.itemStockConditionDocument.findUniqueOrThrow({
+                where: { id: locked.id },
+                include: { reversed_by: { select: { id: true } } },
+            });
+            assertOutletReversible(original, body.expected_version);
+            if (!outlet || outlet.deleted_at) throw outletInvalid();
+            if (!item || item.deleted_at) throw itemNotFound();
+
+            const reversal = await tx.itemStockConditionDocument.create({
+                data: {
+                    slug: `icd-${randomUUID()}`,
+                    document_number: documentNumber,
+                    operation: "REVERSAL",
+                    item_id: original.item_id,
+                    item_type: "FG",
+                    outlet_id: outletId,
+                    from_condition: original.to_condition,
+                    to_condition: original.from_condition,
+                    qty: original.qty,
+                    occurred_on: new Date(`${postingDay}T00:00:00.000Z`),
+                    reason: body.reason,
+                    notes: null,
+                    idempotency_scope: scope,
+                    idempotency_key: key,
+                    request_hash: requestHash,
+                    reversal_of_id: original.id,
+                    created_by: actor.email,
+                },
+                select: { id: true },
+            });
+            // The reversal id is the posting group and the condition document of both movements (N2, SOP 34).
+            await postItemStockEntries(tx, [
+                { item_id: original.item_id, item_type: "FG", outlet_id: outletId, stock_condition: original.to_condition, delta: original.qty.negated() },
+                { item_id: original.item_id, item_type: "FG", outlet_id: outletId, stock_condition: original.from_condition, delta: original.qty },
+            ], {
+                posting_group_id: reversal.id,
+                actor: actor.email,
+                reason: `Pembalik kondisi FG ${documentNumber}`,
+                condition_document_id: reversal.id,
+            });
+            // The original moves to REVERSED only while its version and status still match (D12).
+            const updated = await tx.itemStockConditionDocument.updateMany({
+                where: { id: original.id, version: body.expected_version, status: "POSTED" },
+                data: { status: "REVERSED", version: { increment: 1 } },
+            });
+            if (updated.count !== 1) throw staleVersionError();
+            return { documentId: reversal.id };
+        }, WRITE_TX);
+
+        if ("replay" in outcome) return { document: outcome.replay, replayed: true };
+        return { document: await readCommittedDocument(outcome.documentId), replayed: false };
+    } catch (err) {
+        return resolveConcurrent(err, scope, key, requestHash);
     }
 }
