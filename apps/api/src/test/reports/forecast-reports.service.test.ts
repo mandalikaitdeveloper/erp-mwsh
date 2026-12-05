@@ -10,6 +10,7 @@ import { ResponseForecastReportSchema, type RequestForecastReportDTO } from "@er
 import { ResponseForecastRmReportSchema } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { resolveForecastModel } from "@erp/shared/forecast/model-label";
 import { FGRecipeImportRowSchema } from "@erp/shared/forecast/recipe/import/import.schema";
+import { TOKO_120, useOutletSales } from "../forecast/forecast.outlet-sales.fixture.js";
 const PREFIX = "REPORT-C-";
 const period = { start_month: 1, start_year: 2026, horizon: 4 };
 async function cleanup() {
@@ -429,9 +430,12 @@ async function createReportFg(suffix: string, bases: number[], options: { stock:
 const parseCsv = (buffer: Buffer) => z.array(z.record(z.string(), z.string())).parse(parse(buffer.toString(), { columns: true, bom: true, skip_empty_lines: true }));
 
 test("AC24: print, CSV, and export show the same monthly FC, Total Forecast, Safety Stock FC, and JML FC in PURE and DISPLAY", async () => {
-    await withScopes({}, async () => {
-        // The AC8 FG: Lainnya p 20, n 3, window 1, Sales M−1 1,400 → Gudang 280; opening stock 500; FC Safety 150.
-        const fg = await createReportFg("AC24", [1000, 1000, 1000, 1000], { stock: 500, safetyStock: 150, sales: [{ year: 2026, month: 10, qty: 1400 }] });
+    // The AC8 FG: Lainnya p 20, n 3, window 1, Sales M−1 800 → Gudang 160, a real Outlet Sales file → Toko 120; opening stock 500; FC Safety 150.
+    const outletSales = await useOutletSales({ outletCode: `${PREFIX}TOKO`, months: [{ year: 2026, month: 10 }] });
+    try {
+      await withScopes({}, async () => {
+        const fg = await createReportFg("AC24", [1000, 1000, 1000, 1000], { stock: 500, safetyStock: 150, sales: [{ year: 2026, month: 10, qty: 800 }] });
+        await outletSales.addProducts([fg.code]);
         const query = { start_month: 11, start_year: 2026, horizon: 4, search: fg.code };
         const columns = ["forecast-values", "total_forecast", "safety_stock", "total_demand"] as const;
         const named = ["FC Nov 2026", "FC Des 2026", "FC Jan 2027", "FC Feb 2027", "TOTAL FORECAST", "SAFETY STOCK FC", "JML FC"];
@@ -464,9 +468,13 @@ test("AC24: print, CSV, and export show the same monthly FC, Total Forecast, Saf
 
         // GET /forecast/:fg_slug shows the same gross and final per month.
         const detail = await getForecastDetail(prisma, fg.slug, 11, 2026, 4);
+        expect([detail.safety_stock_outlet, detail.safety_stock_warehouse]).toEqual([TOKO_120, 160]);
         expect(detail.monthly_data.map((month) => month.gross_forecast)).toEqual([1280, 1280, 1280, 1000]);
         expect(detail.monthly_data.map((month) => month.final_forecast)).toEqual([780, 1280, 1280, 1000]);
-    });
+      });
+    } finally {
+        await outletSales.restore();
+    }
 });
 
 test("a report with a sales window of 6 months and sales_history_months 3 still returns 3 history months", async () => {
