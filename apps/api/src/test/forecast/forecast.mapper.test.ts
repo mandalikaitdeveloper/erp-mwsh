@@ -4,7 +4,7 @@ import { ResponseForecastSchema } from "@erp/shared/forecast/forecast.schema";
 import { buildForecastResponse } from "../../modules/application/forecast/internal/forecast.mapper.utils.js";
 import { resolveFgSafetyAddition, resolveSafetyAddition } from "../../modules/application/forecast/internal/forecast.mapper.utils.js";
 import type { ForecastRow, SafetyStockRow } from "../../modules/application/forecast/internal/forecast.mapper.utils.js";
-import { warehouseSafetyStock } from "../../lib/planning/forecast.formula.utils.js";
+import { positiveSalesWindow, warehouseSafetyStock } from "../../lib/planning/forecast.formula.utils.js";
 import type { SelectedFG } from "../../modules/application/forecast/internal/forecast.types.shared.js";
 
 function product(edar: number, acuan: number | null, safety: number): SelectedFG {
@@ -197,13 +197,49 @@ describe("Safety Stock Toko and Gudang inside Forecast M1 (fg-safety-stock BR1, 
     }]]);
     const addition = { outlet: 120, warehouse: 160, warehousePercentage: 20 };
 
-    test("Gudang = ROUND(Sales M−1 × p ÷ 100); 0% and no sales give 0", () => {
-        expect(warehouseSafetyStock(800, 20)).toBe(160);
-        expect(warehouseSafetyStock(805, 30)).toBe(242);
-        expect(warehouseSafetyStock(800, 0)).toBe(0);
-        expect(warehouseSafetyStock(0, 70)).toBe(0);
+    test("Gudang = sum × p ÷ (count × 100) half up; 0% and no positive month give 0", () => {
+        expect(warehouseSafetyStock(800, 1, 20)).toBe(160);
+        expect(warehouseSafetyStock(805, 1, 30)).toBe(242);
+        expect(warehouseSafetyStock(800, 1, 0)).toBe(0);
+        expect(warehouseSafetyStock(0, 0, 70)).toBe(0);
+        expect(warehouseSafetyStock(800, 0, 20)).toBe(0);
         expect(resolveSafetyAddition("FG-PCT", 800, new Map([["FG-PCT", 120]]), 20)).toEqual(addition);
         expect(resolveSafetyAddition(null, 800, new Map([["FG-PCT", 120]]), 20)).toEqual({ outlet: 0, warehouse: 160, warehousePercentage: 20 });
+    });
+
+    test("AC1: Top 6 Sales 900, 1,100, 1,000 with N 3 and p 30 gives Gudang 300", () => {
+        const { sum, count } = positiveSalesWindow([900, 1100, 1000], 3);
+        expect(sum).toBe(3000);
+        expect(count).toBe(3);
+        expect(warehouseSafetyStock(sum, count, 30)).toBe(300);
+    });
+
+    test("AC2: a month without Sales leaves the average; no positive month gives 0", () => {
+        const window = positiveSalesWindow([900, 0, 600], 3);
+        expect(window).toEqual({ sum: 1500, count: 2 });
+        expect(warehouseSafetyStock(window.sum, window.count, 20)).toBe(150);
+        const empty = positiveSalesWindow([0, 0, 0], 3);
+        expect(empty).toEqual({ sum: 0, count: 0 });
+        expect(warehouseSafetyStock(empty.sum, empty.count, 20)).toBe(0);
+    });
+
+    test("AC3: rounds half up in integers, with no float average", () => {
+        expect(warehouseSafetyStock(805, 1, 30)).toBe(242);
+        // 395 × 30 ÷ 300 = 39.5 exactly; a float average of 131.666… gives 39.4999… and 39.
+        const exactHalf = positiveSalesWindow([131, 132, 132], 3);
+        expect(exactHalf).toEqual({ sum: 395, count: 3 });
+        expect(warehouseSafetyStock(exactHalf.sum, exactHalf.count, 30)).toBe(40);
+        // 209 × 10 ÷ 200 = 10.45; an average rounded first to 105 would give 11.
+        const belowHalf = positiveSalesWindow([104, 105, 0], 3);
+        expect(belowHalf).toEqual({ sum: 209, count: 2 });
+        expect(warehouseSafetyStock(belowHalf.sum, belowHalf.count, 10)).toBe(10);
+    });
+
+    test("positiveSalesWindow reads only the last n entries of the loaded months", () => {
+        expect(positiveSalesWindow([700, 900, 0, 600], 3)).toEqual({ sum: 1500, count: 2 });
+        expect(positiveSalesWindow([700, 900, 0, 600], 1)).toEqual({ sum: 600, count: 1 });
+        expect(positiveSalesWindow([500], 3)).toEqual({ sum: 500, count: 1 });
+        expect(positiveSalesWindow([], 3)).toEqual({ sum: 0, count: 0 });
     });
 
     test("AC23: adds Toko and Gudang to gross of every PERCENTAGE month before the stock allocation; FC Safety does not change", () => {

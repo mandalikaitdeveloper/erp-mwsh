@@ -61,7 +61,7 @@ export const resolveSafetyAddition = (
     warehousePercentage: number,
 ): ForecastSafetyAddition => ({
     outlet: fgCode ? outletSafetyStock.get(fgCode) ?? 0 : 0,
-    warehouse: warehouseSafetyStock(salesPreviousMonth, warehousePercentage),
+    warehouse: warehouseSafetyStock(salesPreviousMonth, salesPreviousMonth > 0 ? 1 : 0, warehousePercentage),
     warehousePercentage,
 });
 
