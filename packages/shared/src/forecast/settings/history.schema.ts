@@ -7,6 +7,7 @@ import {
   ForecastHistoryEntityEnumSchema,
 } from "../../enums.js";
 import { zDate, zQueryNumber, withListWindow, zListTake } from "../../lib/boundary.js";
+import { WarehouseSafetySchema } from "./settings.schema.js";
 
 const calendarDateSchema = z
   .string()
@@ -28,6 +29,8 @@ const settingsSnapshotSchema = z.object({
   outlet_service_level: z.number().optional(),
   // Optional: snapshots written before Safety Stock Gudang existed read as 0.
   warehouse_safety_stock_percentage: z.number().optional(),
+  // Optional: snapshots written before the warehouse safety scopes existed.
+  warehouse_safety: WarehouseSafetySchema.optional(),
   auto_selection_metric: ForecastAutoMetricEnumSchema,
   auto_mape_threshold: z.number().min(0).max(999.99).nullable(),
   // Optional: snapshots written before the auto switch margin existed (AC26).
