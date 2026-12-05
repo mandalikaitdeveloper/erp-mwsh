@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
+import { zDate, zQueryBool, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { zPaginated } from "../../lib/paginated.js";
 import {
   ITEM_TYPE,
@@ -423,6 +423,8 @@ export const QueryStockTransferSchema = withListWindow(z.object({
   // S7f: filters the transfers that have this outlet at an end, and the direction of the outlet end (api.md → Changed endpoints).
   outlet: StockSlugSchema.optional(),
   direction: StockTransferOutletDirectionEnumSchema.optional(),
+  // S7f: `true` keeps only the transfers with an outlet source or an outlet destination. Absent: no change (the "Stok Item Outlet" Transfer tab).
+  has_outlet_end: zQueryBool.optional(),
   page: zQueryNumber.pipe(z.number().int().min(1, "Halaman minimal 1")).default(1),
   take: zQueryNumber.pipe(z.number().int().min(1, "Jumlah per halaman minimal 1").max(500, "Jumlah per halaman maksimal 500")).default(20),
   sortBy: z.enum(STOCK_TRANSFER_SORT_KEYS).default("created_at"),
