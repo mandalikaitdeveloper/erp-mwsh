@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import prisma from "../../config/prisma.js";
 import * as forecast from "../../modules/application/forecast/forecast.service.js";
+import { getForecastDetail } from "../../modules/application/forecast/internal/forecast.read.shared.js";
 import * as rmForecast from "../../modules/application/forecast/rm/rm-forecast.service.js";
 import * as recipe from "../../modules/application/forecast/recipe/recipe.service.js";
 import { parse } from "csv-parse/sync";
@@ -307,10 +308,15 @@ test("FG and Others report columns follow the method; Toko and Gudang follow the
     const root = await mkdtemp(join(tmpdir(), "forecast-report-outlet-"));
     const previousDir = process.env.OUTLET_JSON_STORAGE_DIR;
     const originalSetting = await prisma.forecastSetting.findUnique({ where: { id: 1 } });
+    // The FG have no forecast group, so they take the Lainnya scope (percentage-settings BR1): p 20, window 1 month, n 3.
+    const scopes = {
+        warehouse_safety_top6_percentage: 20, warehouse_safety_top6_sales_window_months: 1, warehouse_safety_top6_application_months: 6,
+        warehouse_safety_others_percentage: 20, warehouse_safety_others_sales_window_months: 1, warehouse_safety_others_application_months: 3,
+    };
     const setting = (forecast_method: "MODEL" | "PERCENTAGE") => prisma.forecastSetting.upsert({
         where: { id: 1 },
-        create: { id: 1, forecast_method, warehouse_safety_stock_percentage: 20 },
-        update: { forecast_method, warehouse_safety_stock_percentage: 20 },
+        create: { id: 1, forecast_method, ...scopes },
+        update: { forecast_method, ...scopes },
     });
     try {
         await setting("MODEL");
@@ -375,3 +381,109 @@ test("FG and Others report columns follow the method; Toko and Gudang follow the
     }
 });
 
+
+// percentage-settings (T9): reports and exports read the scopes through the same read as the list (BR8).
+const SCOPES = {
+    warehouse_safety_top6_percentage: 20, warehouse_safety_top6_sales_window_months: 1, warehouse_safety_top6_application_months: 6,
+    warehouse_safety_others_percentage: 20, warehouse_safety_others_sales_window_months: 1, warehouse_safety_others_application_months: 3,
+};
+const SETTING_COLUMNS = { sales_history_months: true, ...Object.fromEntries(Object.keys(SCOPES).map((key) => [key, true])) } as const;
+const ACTOR = "report-c@test.local";
+
+/** Pins the Lainnya scope and runs `body`; the settings row is restored afterwards. */
+async function withScopes(values: Partial<typeof SCOPES> & { sales_history_months?: number }, body: () => Promise<void>) {
+    const previous = await prisma.forecastSetting.findUnique({ where: { id: 1 }, select: SETTING_COLUMNS });
+    const pinned = { ...SCOPES, sales_history_months: 3, ...values };
+    await prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1, ...pinned }, update: pinned });
+    try {
+        await body();
+    } finally {
+        if (previous) await prisma.forecastSetting.update({ where: { id: 1 }, data: previous });
+        else await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
+    }
+}
+
+type MonthSales = { year: number; month: number; qty: number };
+/** A regular FG without a forecast group, PERCENTAGE rows from November 2026, opening stock, and Sales per month. */
+async function createReportFg(suffix: string, bases: number[], options: { stock: number; sales: MonthSales[]; safetyStock?: number }) {
+    const code = `${PREFIX}${suffix}`;
+    // The slug keeps the case of PREFIX: the cleanup of this file finds FG rows by it.
+    const fg = await prisma.finishGood.create({ data: { code, slug: code, name: code, status: "ACTIVE" } });
+    for (const [index, base] of bases.entries()) {
+        const month = ((10 + index) % 12) + 1;
+        const year = 2026 + Math.floor((10 + index) / 12);
+        await prisma.forecast.create({ data: {
+            fg_id: fg.id, month, year, model_used: "PERCENTAGE", status: "DRAFT", base_forecast: base, final_forecast: base, need_produce: 0,
+            is_actionable: index === 0, forecast_for: new Date(Date.UTC(year, month - 1, 1)), generated_in: new Date(Date.UTC(2026, 10, 1)),
+        } });
+    }
+    if (options.stock > 0) await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: `${PREFIX}LOC-${suffix}`, period_month: new Date(Date.UTC(2026, 10, 1)), qty: options.stock } });
+    if (options.safetyStock !== undefined) {
+        await prisma.fGSafetyStock.create({ data: { fg_id: fg.id, month: 11, year: 2026, mean_absolute_error: 0, safety_stock_quantity: options.safetyStock, safety_stock_ratio: 0, z_value_used: 1.65, additional_ratio: 0 } });
+    }
+    const channel = await prisma.issuanceChannel.create({ data: { code: `${PREFIX}CH-${suffix}`, name: PREFIX, created_by: ACTOR } });
+    await prisma.fGIssuance.createMany({ data: options.sales.map((entry) => ({ fg_id: fg.id, channel_id: channel.id, year: entry.year, month: entry.month, qty: entry.qty, created_by: ACTOR })) });
+    return fg;
+}
+
+const parseCsv = (buffer: Buffer) => z.array(z.record(z.string(), z.string())).parse(parse(buffer.toString(), { columns: true, bom: true, skip_empty_lines: true }));
+
+test("AC24: print, CSV, and export show the same monthly FC, Total Forecast, Safety Stock FC, and JML FC in PURE and DISPLAY", async () => {
+    await withScopes({}, async () => {
+        // The AC8 FG: Lainnya p 20, n 3, window 1, Sales M−1 1,400 → Gudang 280; opening stock 500; FC Safety 150.
+        const fg = await createReportFg("AC24", [1000, 1000, 1000, 1000], { stock: 500, safetyStock: 150, sales: [{ year: 2026, month: 10, qty: 1400 }] });
+        const query = { start_month: 11, start_year: 2026, horizon: 4, search: fg.code };
+        const columns = ["forecast-values", "total_forecast", "safety_stock", "total_demand"] as const;
+        const named = ["FC Nov 2026", "FC Des 2026", "FC Jan 2027", "FC Feb 2027", "TOTAL FORECAST", "SAFETY STOCK FC", "JML FC"];
+        const expected = {
+            PURE: [1280, 1280, 1280, 1000, 4840, 150, 4990],
+            DISPLAY: [780, 1280, 1280, 1000, 4340, 150, 4490],
+        } as const;
+
+        for (const mode of ["PURE", "DISPLAY"] as const) {
+            const request: RequestForecastReportDTO = { scope: "ALL", query: { ...query, export_mode: mode }, columns: [...columns] };
+
+            // POST /forecast/report/print
+            const print = await forecast.reportRows(request);
+            expect(print.columns.map((column) => column.label)).toEqual(named);
+            expect(print.columns.map((column) => print.rows[0]?.[column.key])).toEqual([...expected[mode]]);
+
+            // POST /forecast/report/csv
+            const csvRow = parseCsv(await forecast.reportCsv(request))[0]!;
+            expect(named.map((label) => Number(csvRow[label]))).toEqual([...expected[mode]]);
+
+            // GET /forecast/export with export_columns
+            const exported = parseCsv(await forecast.exportCsv({ ...query, export_mode: mode, export_columns: columns.join(",") }))[0]!;
+            expect(named.map((label) => Number(exported[label]))).toEqual([...expected[mode]]);
+
+            // GET /forecast/export without export_columns: one row per month with the same monthly FC.
+            const monthly = parseCsv(await forecast.exportCsv({ ...query, export_mode: mode }));
+            expect(monthly).toHaveLength(4);
+            expect(monthly.map((row) => Number(row[mode === "PURE" ? "PURE_FORECAST" : "FINAL_FORECAST"]))).toEqual(expected[mode].slice(0, 4));
+        }
+
+        // GET /forecast/:fg_slug shows the same gross and final per month.
+        const detail = await getForecastDetail(prisma, fg.slug, 11, 2026, 4);
+        expect(detail.monthly_data.map((month) => month.gross_forecast)).toEqual([1280, 1280, 1280, 1000]);
+        expect(detail.monthly_data.map((month) => month.final_forecast)).toEqual([780, 1280, 1280, 1000]);
+    });
+});
+
+test("a report with a sales window of 6 months and sales_history_months 3 still returns 3 history months", async () => {
+    // Window May–Oct 2026: 1,200 × 3, 0, 0, 600 → 4,200 × 20 ÷ (100 × 4 months) = 210 (Lainnya p 20, W 6).
+    await withScopes({ warehouse_safety_others_sales_window_months: 6 }, async () => {
+        const fg = await createReportFg("W6", [1000], { stock: 0, sales: [
+            { year: 2026, month: 5, qty: 1200 }, { year: 2026, month: 6, qty: 1200 }, { year: 2026, month: 7, qty: 1200 }, { year: 2026, month: 10, qty: 600 },
+        ] });
+        const request: RequestForecastReportDTO = { scope: "ALL", query: { start_month: 11, start_year: 2026, horizon: 1, search: fg.code }, columns: ["fg_code", "sales-history", "safety_stock_warehouse"] };
+
+        const report = await forecast.reportRows(request);
+        expect(report.history_periods.map((entry) => entry.month)).toEqual([8, 9, 10]);
+        expect(report.columns.map((column) => column.label)).toEqual(["KODE", "ACT Agu 2026", "ACT Sep 2026", "ACT Okt 2026", "SS GUDANG (PER BULAN)"]);
+        expect(report.rows[0]?.safety_stock_warehouse).toBe(210);
+
+        const csv = parseCsv(await forecast.reportCsv(request))[0]!;
+        expect(Object.keys(csv).filter((header) => header.startsWith("ACT "))).toHaveLength(3);
+        expect(Number(csv["SS GUDANG (PER BULAN)"])).toBe(210);
+    });
+});

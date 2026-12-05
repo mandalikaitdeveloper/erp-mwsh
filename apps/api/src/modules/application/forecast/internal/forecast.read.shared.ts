@@ -10,7 +10,6 @@ import {
     buildForecastResponse,
     buildSalesHistoryMap,
     hasPercentageMonthWithin,
-    resolveFgSafetyAddition,
     resolveScopedSafetyAddition,
     type ForecastRow,
     type SafetyStockRow,
@@ -22,6 +21,7 @@ import {
     loadForecastSafetyContext,
     maxSalesWindow,
     resolveSafetyScope,
+    type ForecastSafetyContext,
 } from "./forecast.safety-scope.shared.js";
 import { loadOpeningFgStock } from "./forecast.stock.shared.js";
 import {
@@ -107,11 +107,6 @@ const forecastStatusSql = (query: QueryForecastDTO): Prisma.Sql =>
     query.status
         ? Prisma.sql`AND "f"."status" = CAST(${query.status} AS "ForecastStatus")`
         : Prisma.empty;
-
-// Transitional (N2): the Need Produce sort still reads the old global percentage until T9 moves it to the scopes.
-const fetchLegacyWarehousePercentage = async (db: ForecastReadDb): Promise<number> =>
-    (await db.forecastSetting.findUnique({ where: { id: 1 }, select: { warehouse_safety_stock_percentage: true } }))
-        ?.warehouse_safety_stock_percentage ?? 0;
 
 // Search plus the product filters (category, size, gender); mirrored in forecastSearchSql.
 const searchWhere = (query: QueryForecastDTO): Prisma.FinishGoodWhereInput => ({
@@ -199,17 +194,24 @@ const fetchSalesHistory = async (
  * Shown Need Produce of every scoped FG of the period: max(0, gross M1 + Toko + Gudang − opening stock).
  * Safety Stock Toko comes from the Outlet Sales file, so SQL alone cannot order by it. Batches of
  * 1000 keep the bind count bounded; the caller caps the candidate count.
+ * Need Produce is the M1 final only (fg-safety-stock BR24, percentage-settings BR9): M1 is month k = 1 ≤ n, so the
+ * addition needs only a PERCENTAGE M1 row, the scope (live group rank), and the sales window of that scope (D09).
  */
 const loadShownNeedProduce = async (
     db: ForecastReadDb,
     sourceSql: Prisma.Sql,
-    year: number,
-    month: number,
-    outletSafetyStock: ReadonlyMap<string, number>,
-    warehousePercentage: number,
+    anchor: ForecastPeriod,
+    context: ForecastSafetyContext,
+    salesMonths: number,
 ): Promise<{ fgIds: string[]; needProduce: number[] }> => {
-    const candidates = await db.$queryRaw<Array<{ fg_id: string; fg_code: string | null; is_others: boolean; model_used: ForecastRow["model_used"] | null; gross: number }>>`
-        SELECT "fg"."id" AS "fg_id", "fg"."code" AS "fg_code", "fg"."is_others" AS "is_others", "f"."model_used"::text AS "model_used",
+    // The live group id and the M1 classification come in the one candidate query; no query per FG row.
+    const candidates = await db.$queryRaw<Array<{
+        fg_id: string; fg_code: string | null; is_others: boolean; is_others_snapshot: boolean | null; m1_status: ForecastRow["status"];
+        group_id: string | null; model_used: ForecastRow["model_used"] | null; gross: number;
+    }>>`
+        SELECT "fg"."id" AS "fg_id", "fg"."code" AS "fg_code", "fg"."is_others" AS "is_others",
+               "f"."is_others_snapshot" AS "is_others_snapshot", "f"."status"::text AS "m1_status",
+               "fp"."forecast_group_id" AS "group_id", "f"."model_used"::text AS "model_used",
                (CASE WHEN "f"."model_used" = 'PERCENTAGE' THEN "f"."base_forecast" ELSE "f"."final_forecast" END)::float8 AS "gross"
         ${sourceSql}
     `;
@@ -219,12 +221,16 @@ const loadShownNeedProduce = async (
         const batch = candidates.slice(offset, offset + 1000);
         const batchIds = batch.map((row) => row.fg_id);
         const [stockByFg, salesByFg] = await Promise.all([
-            loadOpeningFgStock(db, batchIds, month, year),
-            fetchSalesHistory(db, batchIds, year, month, 1),
+            loadOpeningFgStock(db, batchIds, anchor.month, anchor.year),
+            fetchSalesHistory(db, batchIds, anchor.year, anchor.month, salesMonths),
         ]);
         for (const row of batch) {
-            // Need Produce is the M1 final only (BR24), so the sort reads the M1 row's model_used.
-            const addition = resolveFgSafetyAddition({ isOthers: row.is_others, hasPercentageMonth: row.model_used === "PERCENTAGE" }, row.fg_code, salesByFg.get(row.fg_id)?.at(-1)?.actual_sales ?? 0, outletSafetyStock, warehousePercentage);
+            const addition = resolveScopedSafetyAddition(
+                // BR13: a FINALIZED M1 row keeps its captured classification; a later master change does not move the sort.
+                { isOthers: effectiveIsOthers(row, { status: row.m1_status, is_others_snapshot: row.is_others_snapshot }), hasPercentageMonth: row.model_used === "PERCENTAGE" },
+                resolveSafetyScope(row.group_id, context), row.fg_code,
+                salesByFg.get(row.fg_id)?.map((entry) => entry.actual_sales) ?? [], context.outletSafetyStock,
+            );
             const gross = Math.max(0, Number(row.gross)) + addition.outlet + addition.warehouse;
             fgIds.push(row.fg_id);
             needProduce.push(Math.max(0, gross - Math.max(0, stockByFg.get(row.fg_id) ?? 0)));
@@ -282,7 +288,7 @@ export const getForecast = async (
     const period_finalized = (periodState[0]?.total ?? 0) > 0 && periodState[0]?.pending === 0;
 
     const sourceSql = query.status || query.sortBy === "need_produce"
-        ? Prisma.sql`FROM "forecasts" AS "f" JOIN "finish_goods" AS "fg" ON "fg"."id" = "f"."fg_id" WHERE "f"."year" = ${anchorYear} AND "f"."month" = ${anchorMonth} AND ${membership} ${forecastStatusSql(query)} ${forecastSearchSql(query)}`
+        ? Prisma.sql`FROM "forecasts" AS "f" JOIN "finish_goods" AS "fg" ON "fg"."id" = "f"."fg_id" LEFT JOIN "finish_good_forecast_params" AS "fp" ON "fp"."fg_id" = "fg"."id" WHERE "f"."year" = ${anchorYear} AND "f"."month" = ${anchorMonth} AND ${membership} ${forecastStatusSql(query)} ${forecastSearchSql(query)}`
         : Prisma.sql`FROM "finish_goods" AS "fg" WHERE ${membership} ${forecastSearchSql(query)}`;
     const scopedCount = report ? (await db.$queryRaw<Array<{ count: number }>>`SELECT COUNT(*)::int AS count ${sourceSql}`)[0]?.count ?? 0 : undefined;
     if (report && scopedCount !== undefined) {
@@ -312,7 +318,9 @@ export const getForecast = async (
         if (total > NEED_PRODUCE_SORT_MAX_ROWS) throw new BadRequestError("Data terlalu besar. Persempit filter; maksimal 50.000 baris.");
         // The stored need_produce has no Safety Stock Toko and Gudang. Order by the shown value instead.
         const sortContext = await loadSafetyContext();
-        const shown = await loadShownNeedProduce(db, sourceSql, anchorYear, anchorMonth, sortContext.outletSafetyStock, await fetchLegacyWarehousePercentage(db));
+        // The scope window can be longer than one month: one issuance read per batch covers every scope.
+        // The Others tab gets no addition, so one month (M−1) is enough there.
+        const shown = await loadShownNeedProduce(db, sourceSql, { year: anchorYear, month: anchorMonth }, sortContext, isOthers ? 1 : maxSalesWindow(sortContext));
         const forecastPage = await db.$queryRaw<ForecastPageIdRow[]>`
             SELECT "fg"."id" AS "fg_id"
             FROM "forecasts" AS "f"
