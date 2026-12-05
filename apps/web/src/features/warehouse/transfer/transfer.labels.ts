@@ -39,7 +39,7 @@ export const transferStatusGroupLabels: Record<StockTransferListViewEnumDTO | "a
   cancelled: "Dibatalkan",
 };
 
-export const transferConditionLabels: Record<StockTransferConditionEnumDTO, string> = { GOOD: "Good", REJECT: "Reject" };
+export const transferConditionLabels: Record<StockTransferConditionEnumDTO, string> = { GOOD: "Good", REJECT: "Reject", RETURN: "Return" };
 export const transferEntityLabels: Record<ResponseStockTransferDTO["entity_type"], string> = { RM: "Raw Material", FG: "Finish Good" };
 export const transferPrintLabels: Record<StockTransferPrintKindEnumDTO, string> = {
   PACKING_LIST: "Packing List",

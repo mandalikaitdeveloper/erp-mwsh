@@ -36,7 +36,7 @@ describe("TransferFormSchema", () => {
     if (!tooMany.success) expect(tooMany.error.issues).toContainEqual(expect.objectContaining({ path: ["items"], message: "Maksimal 100 baris" }));
     const invalidCondition = TransferFormSchema.safeParse({ ...valid, items: [{ ...valid.items[0], stock_condition: "HOLD" }] });
     expect(invalidCondition.success).toBe(false);
-    if (!invalidCondition.success) expect(invalidCondition.error.issues).toContainEqual(expect.objectContaining({ path: ["items", 0, "stock_condition"], message: "Saat ini transfer hanya untuk kondisi Good" }));
+    if (!invalidCondition.success) expect(invalidCondition.error.issues).toContainEqual(expect.objectContaining({ path: ["items", 0, "stock_condition"], message: "Kondisi ini tidak bisa ditransfer" }));
     const zero = TransferFormSchema.safeParse({ ...valid, items: [{ ...valid.items[0], qty: 0 }] });
     expect(zero.success).toBe(false);
     if (!zero.success) expect(zero.error.issues).toContainEqual(expect.objectContaining({ path: ["items", 0, "qty"], message: "Too small: expected number to be >=0.01" }));
