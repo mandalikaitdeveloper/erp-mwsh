@@ -12,6 +12,7 @@ import { BulkResetConfirmDialog } from "@/features/forecast/components/bulk-rese
 import { RunForecastDialog } from "@/features/forecast/components/run-dialog";
 import { FinalizeForecastDialog } from "@/features/forecast/components/finalize-dialog";
 import { getMutableSafetyAnchor } from "@/features/forecast/components/safety-ratio-state";
+import { ForecastProductLabel } from "@/features/forecast/components/forecast-product-label";
 import { ForecastMonthCell } from "@/features/forecast/components/forecast-month-cell";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 
@@ -119,6 +120,32 @@ const row: ResponseForecastDTO = {
         last_updated: new Date("2026-01-01"),
     },
 };
+
+describe("ForecastProductLabel group rank", () => {
+    test("shows highlighted top group ranks when groups are hidden", () => {
+        const group = { id: "group-a", name: "Group A", role: "MAIN_BOTTLE" as const };
+        const { rerender } = render(<ForecastProductLabel row={{ ...row, forecast_group: group, forecast_group_rank: 1 }} showGroup={false} />);
+        const pill = screen.getByText("#1 Group A");
+        expect(pill.className).toContain("border-highlight/45");
+        expect(pill.className).toContain("bg-highlight/18");
+        expect(pill.className).toContain("text-highlight-foreground");
+        rerender(<ForecastProductLabel row={{ ...row, forecast_group: { ...group, name: "Group E" }, forecast_group_rank: 5 }} showGroup={false} />);
+        expect(screen.getByText("#5 Group E")).toBeTruthy();
+        rerender(<ForecastProductLabel row={{ ...row, forecast_group: group, forecast_group_rank: 6 }} showGroup={false} />);
+        expect(screen.getByText("#6 Group A")).toBeTruthy();
+        rerender(<ForecastProductLabel row={{ ...row, forecast_group: group, forecast_group_rank: 0 }} showGroup={false} />);
+        expect(screen.queryByText(/Group A/)).toBeNull();
+        rerender(<ForecastProductLabel row={{ ...row, forecast_group: group, forecast_group_rank: 2 }} showGroup={true} />);
+        expect(screen.getAllByText("#2 Group A")).toHaveLength(1);
+        expect(screen.queryByText("Group A")).toBeNull();
+        rerender(<ForecastProductLabel row={{ ...row, forecast_group: group, forecast_group_rank: 7 }} showGroup={false} />);
+        expect(screen.queryByText(/Group A/)).toBeNull();
+        rerender(<ForecastProductLabel row={{ ...row, forecast_group: group, forecast_group_rank: null }} showGroup={false} />);
+        expect(screen.queryByText(/Group A/)).toBeNull();
+        rerender(<ForecastProductLabel row={{ ...row, forecast_group: null, forecast_group_rank: 1 }} showGroup={false} />);
+        expect(screen.queryByText(/Belum Dikelompokkan/)).toBeNull();
+    });
+});
 
 describe("AddRatioPopover", () => {
     beforeEach(() => {

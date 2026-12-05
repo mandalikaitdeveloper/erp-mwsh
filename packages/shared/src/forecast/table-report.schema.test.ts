@@ -107,3 +107,32 @@ test("print projections accept actual models and preserve old strict report payl
         }
     }
 });
+
+test("forecast group print columns need the name column and stay out of CSV and Others", () => {
+    const groupKeys = ["forecast_group_id", "forecast_group_name", "forecast_group_rank"] as const;
+    expect(RequestForecastPrintReportSchema.safeParse({ scope: "ALL", columns: ["fg_name", ...groupKeys] }).success).toBe(true);
+    expect(RequestForecastPrintReportSchema.safeParse({ scope: "ALL", columns: ["forecast_group_rank"] }).success).toBe(false);
+    for (const schema of [RequestForecastReportSchema, RequestForecastOthersReportSchema]) {
+        expect(schema.safeParse({ scope: "ALL", columns: ["fg_name", "forecast_group_rank"] }).success).toBe(false);
+    }
+});
+
+test("forecast group print response validates projected values only when their columns exist", () => {
+    const columns = [
+        { key: "fg_name", label: "Name" },
+        { key: "forecast_group_id", label: "Group ID" },
+        { key: "forecast_group_name", label: "Group" },
+        { key: "forecast_group_rank", label: "Rank" },
+    ];
+    const report = { title: "Forecast", columns, rows: [{ fg_name: "Item", forecast_group_id: "g1", forecast_group_name: "Group A", forecast_group_rank: 3 }], total: 1, periods: [period], history_periods: [] };
+    expect(ResponseForecastPrintReportSchema.safeParse(report).success).toBe(true);
+    expect(ResponseForecastPrintReportSchema.safeParse({ ...report, rows: [{ fg_name: "Item", forecast_group_id: null, forecast_group_name: null, forecast_group_rank: null }] }).success).toBe(true);
+    for (const forecast_group_rank of [0, 2.5, "3"]) {
+        expect(ResponseForecastPrintReportSchema.safeParse({ ...report, rows: [{ ...report.rows[0], forecast_group_rank }] }).success).toBe(false);
+    }
+    expect(ResponseForecastPrintReportSchema.safeParse({ ...report, rows: [{ ...report.rows[0], forecast_group_id: 5 }] }).success).toBe(false);
+    expect(ResponseForecastReportSchema.safeParse(report).success).toBe(false);
+    const legacy = { title: "Forecast", columns: [{ key: "fg_name", label: "Name" }], rows: [{ fg_name: "Item" }], total: 1, periods: [period], history_periods: [] };
+    expect(ResponseForecastPrintReportSchema.safeParse(legacy).success).toBe(true);
+    expect(ResponseForecastReportSchema.safeParse(legacy).success).toBe(true);
+});
