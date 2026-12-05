@@ -98,7 +98,7 @@ export function SamplingStandardListPage({ search }: { search: QueryQCSamplingSt
                 {noVersions && canStart && <SamplingStandardCreateButton secondary busy={source === "empty" && create.isSaving}
                     disabled={create.isSaving} onCreate={() => void runCreate("empty")} />}
             </section>}
-            {data && (data.total > 0 || search.page > 1) && <SamplingStandardListTable data={data} search={search} onPatch={patchSearch} />}
+            {data && data.total > 0 && <SamplingStandardListTable data={data} search={search} onPatch={patchSearch} />}
         </div>
     );
 }
