@@ -142,7 +142,11 @@ export function assertTransferSide(locked: SideRow, actor: TransferActor, step: 
     const side = sideOf(locked, step.side);
     const endKind = side === "source" ? locked.source_kind : locked.destination_kind;
     if (mode === "outlet" && endKind !== "OUTLET") throw transferNotFound();
-    if (mode === "warehouse" && endKind === "OUTLET") throw stateInvalid("Kiriman ke outlet diterima di outlet dalam satu langkah, tanpa pemeriksaan penerimaan");
+    if (mode === "warehouse" && endKind === "OUTLET") {
+        // S05, API1: the scope reply (404) comes before the state reply (409), so an out-of-scope actor never learns that the slug is a Kiriman.
+        assertWarehouseVisible(locked, actor);
+        throw stateInvalid("Kiriman ke outlet diterima di outlet dalam satu langkah, tanpa pemeriksaan penerimaan");
+    }
     if (endKind === "OUTLET") {
         if (holdsKey(actor, OUTLET_TRANSFER_KEY)) return;
         assertWarehouseVisible(locked, actor);

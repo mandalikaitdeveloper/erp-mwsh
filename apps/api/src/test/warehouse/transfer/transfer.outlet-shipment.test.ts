@@ -244,7 +244,6 @@ describe("AC147: the outlet receives in one step, the source Warehouse records t
         await expect(rawTransfers.outletReceipt(dispatched.slug, { expected_version: dispatched.version - 1, lines: [{ item_id: fx.itemFg.id, received_qty: 5 }], idempotency_key: key() }, OUTLET_ACTOR))
             .rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
         await expect(receiveAtOutlet(dispatched, 11)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_QUANTITY_INVALID" });
-        await expect(receiveAtOutlet(dispatched, 0)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_QUANTITY_INVALID" });
         await expect(rawTransfers.outletReceipt(dispatched.slug, { expected_version: dispatched.version, lines: [{ item_id: crypto.randomUUID(), received_qty: 5 }], idempotency_key: key() }, OUTLET_ACTOR))
             .rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_INVALID" });
         expect(await outletQty()).toBe(0);
@@ -297,8 +296,90 @@ describe("AC147: the outlet receives in one step, the source Warehouse records t
     });
 });
 
+// F1 (security review, S13, D12, AB35, BR77): the source Warehouse records the difference of a Kiriman only after the outlet receipt. A
+// Kiriman that never arrives has one path: the outlet records a receipt of 0, then the source records the whole difference as a loss.
+describe("AB35 F1: a Kiriman difference is recorded after the first outlet receipt (BR77)", () => {
+    const record = (t: ResponseStockTransferDTO, kind: "LOSS" | "RETURN", qty: number, actor = SOURCE_USER) =>
+        transfers.recordResolution(t.slug, { line_id: lineId(t), kind, qty, reason: "Tidak sampai", expected_version: t.version, idempotency_key: key() }, actor);
+
+    test("the source Warehouse records a LOSS or a RETURN before any outlet receipt: 409, no resolution row, nothing posts", async () => {
+        const dispatched = await sent(10);
+
+        await expect(record(dispatched, "LOSS", 10)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_TRANSFER_STATE_INVALID" });
+        await expect(record(dispatched, "RETURN", 10)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_TRANSFER_STATE_INVALID" });
+
+        expect(await prisma.stockTransferResolution.count({ where: { transfer_id: (await prisma.stockTransfer.findUniqueOrThrow({ where: { slug: dispatched.slug } })).id } })).toBe(0);
+        expect(await inTransit()).toEqual({ qty: 10, reserved: 0 });
+        expect(await statusOf(dispatched.slug)).toBe("IN_TRANSIT");
+        // After one outlet receipt the same call passes.
+        const received = await receiveAtOutlet(dispatched, 1);
+        const recorded = await record(received, "LOSS", 9);
+        expect(recorded.resolutions).toHaveLength(1);
+    });
+
+    test("a Kiriman that never arrives: the outlet receipt of 0, then a loss of 10 approved leaves transit 0, outlet 0, source unchanged", async () => {
+        const dispatched = await sent(10);
+
+        const zero = await receiveAtOutlet(dispatched, 0);
+
+        expect(ResponseStockTransferSchema.safeParse(zero).success).toBe(true);
+        expect(zero.status).toBe("IN_TRANSIT");
+        expect(zero.receipts).toHaveLength(1);
+        expect(zero.receipts?.[0]).toMatchObject({ status: "ACCEPTED", approval_required: false, items: [] });
+        expect(zero.items?.[0]).toMatchObject({ sent_qty: 10, received_qty: 0, free_qty: 10 });
+        expect(await outletQty()).toBe(0);
+        expect(await inTransit()).toEqual({ qty: 10, reserved: 0 });
+
+        const recorded = await record(zero, "LOSS", 10);
+        const done = await transfers.approveLoss(recorded.slug, recorded.resolutions![0]!.id, act(), APPROVER);
+
+        expect(done.status).toBe("COMPLETED");
+        expect(await inTransit()).toEqual({ qty: 0, reserved: 0 });
+        expect(await outletQty()).toBe(0);
+        expect(await source()).toEqual({ qty: 10, reserved: 0 });
+    });
+
+    test("a receipt of 0 is the first receipt only: after one receipt, an all-zero receipt answers 400", async () => {
+        const dispatched = await sent(10);
+        const first = await receiveAtOutlet(dispatched, 4);
+
+        await expect(receiveAtOutlet(first, 0)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_QUANTITY_INVALID" });
+
+        expect(await outletQty()).toBe(4);
+    });
+
+    test("a receipt of 0 replays once: the second call returns the first result and writes one receipt row", async () => {
+        const dispatched = await sent(10);
+        const body = { expected_version: dispatched.version, lines: [{ item_id: fx.itemFg.id, received_qty: 0 }], idempotency_key: key() };
+        await rawTransfers.outletReceipt(dispatched.slug, body, OUTLET_ACTOR);
+
+        const again = await rawTransfers.outletReceipt(dispatched.slug, body, OUTLET_ACTOR);
+
+        expect(again.replayed).toBe(true);
+        expect(await prisma.stockTransferReceipt.count({ where: { transfer: { slug: dispatched.slug } } })).toBe(1);
+    });
+});
+
+// F2 (security review, S05, API1): the Warehouse visibility check runs before the step state, so an out-of-scope actor never learns that a
+// slug is a Kiriman.
+describe("F2: a Warehouse receipt step on a Kiriman answers the scope reply before the state reply (S05)", () => {
+    test("an actor scoped to another Warehouse gets 404 on the receipt save and the receipt approve; the source scope gets 409", async () => {
+        const dispatched = await sent(10);
+        const away = actorOf("bbbbbbbb-0000-0000-0000-0000000012a5", "t12-away2@test.local", [W.transferReceive, W.transferApproveReceive, `warehouse:read:${fx.destination.slug}`]);
+        const home = actorOf("bbbbbbbb-0000-0000-0000-0000000012a6", "t12-home@test.local", [W.transferReceive, W.transferApproveReceive, `warehouse:read:${fx.source.slug}`]);
+        const save = (actor: typeof away) => transfers.saveReceipt(dispatched.slug, { items: [{ line_id: lineId(dispatched), qty: 10 }], expected_version: dispatched.version, idempotency_key: key() }, actor);
+        const approve = (actor: typeof away) => rawTransfers.approveReceipt(dispatched.slug, crypto.randomUUID(), { expected_version: dispatched.version, idempotency_key: key() }, actor);
+
+        await expect(save(away)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(approve(away)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(save(home)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_TRANSFER_STATE_INVALID" });
+        await expect(approve(home)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_TRANSFER_STATE_INVALID" });
+        expect(await inTransit()).toEqual({ qty: 10, reserved: 0 });
+    });
+});
+
 describe("AC148: no other transfer touches an outlet (BR79)", () => {
-    test("a Warehouse that does not supply the outlet is refused and nothing is reserved", async () => {
+    test("AB36: a Kiriman to an outlet that the Warehouse does not supply is refused and nothing is reserved (a new Terima Retur Outlet: outlet-return.create.test.ts AB36)", async () => {
         await prisma.outletWarehouse.deleteMany({ where: { outlet_id: tp.id } });
 
         await expect(draft(10)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_ROUTE_INVALID" });

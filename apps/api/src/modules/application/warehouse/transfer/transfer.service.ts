@@ -929,16 +929,20 @@ export const outletReceipt = async (slug: string, input: RequestStockTransferOut
         });
         const received = checked.filter((entry) => entry.qty > 0).map((entry) => ({ line: entry.line, qty: dec(entry.qty) }));
         for (const { line, qty } of received) if (qty.greaterThan(freeQty(line))) throw quantityInvalid("Qty diterima melebihi selisih yang masih bebas");
-        if (received.length === 0) throw quantityInvalid("Qty diterima harus lebih dari 0");
+        const sequence = ((await tx.stockTransferReceipt.aggregate({ where: { transfer_id: locked.id }, _max: { sequence: true } }))._max.sequence ?? 0) + 1;
+        // ARC decision (security review F1): a Kiriman that never arrives has one path. The outlet records a receipt of 0 on every line, as the first
+        // receipt only. It posts nothing and opens the difference step; the source Warehouse then records the whole difference as a loss with approval.
+        if (received.length === 0 && sequence > 1) throw quantityInvalid("Qty diterima harus lebih dari 0");
 
         const transfer = await tx.stockTransfer.findUniqueOrThrow({ where: { id: locked.id }, select: { document_number: true } });
-        const group = await postItemOutletReceipt(tx, { id: locked.id, transit_id: transitId, outlet_id: outletId }, received, {
+        // CHECK stock_transfer_receipts_accepted_check needs a posting group on an ACCEPTED receipt. The receipt of 0 posts no movement, so its group is a
+        // fresh id that names no movement (no foreign key reads it). Relaxing the CHECK needs a migration and an ARC decision.
+        const group = received.length === 0 ? crypto.randomUUID() : await postItemOutletReceipt(tx, { id: locked.id, transit_id: transitId, outlet_id: outletId }, received, {
             actor: actor.email, reason: `Transfer ${transfer.document_number}: terima di outlet`,
         });
-        const sequence = ((await tx.stockTransferReceipt.aggregate({ where: { transfer_id: locked.id }, _max: { sequence: true } }))._max.sequence ?? 0) + 1;
         const lineQty = received.map(({ line, qty }) => ({ line_id: line.id, qty }));
         await insertReceipt(tx, { transfer_id: locked.id, sequence, approval_required: false, actor: who, posting_group_id: group, lines: lineQty });
-        await bumpCounters(tx, lineQty.map((row) => ({ line_id: row.line_id, received: row.qty })));
+        if (lineQty.length > 0) await bumpCounters(tx, lineQty.map((row) => ({ line_id: row.line_id, received: row.qty })));
         const next = await statusAfterCounters(tx, locked.id);
         await transition(tx, locked, ["IN_TRANSIT"], next);
         await writeEvent(tx, { transfer_id: locked.id, action: "OUTLET_RECEIPT", status_before: "IN_TRANSIT", status_after: next, actor: who, idempotency });
@@ -996,6 +1000,10 @@ export const recordResolution = async (slug: string, input: RequestStockTransfer
     return withAnyTransfer(slug, actor, idempotency, STEP.recordDifference, async (tx, locked, who) => {
         assertStatus(locked, ["IN_TRANSIT"], "Selisih hanya dapat diselesaikan saat transfer dalam perjalanan");
         assertVersion(locked, input.expected_version);
+        // BR77, S13, D12: the source Warehouse of a Kiriman records the difference from the first outlet receipt, never before the outlet acts.
+        if (locked.destination_outlet_id !== null && (await tx.stockTransferReceipt.count({ where: { transfer_id: locked.id } })) === 0) {
+            throw stateInvalid("Selisih Kiriman ke outlet dicatat setelah outlet menerima");
+        }
         assertLineInputs(locked.entity_type, [{ line_id: input.line_id, qty: input.qty }]);
         if (input.qty <= 0) throw quantityInvalid("Qty harus lebih dari 0");
         const line = lineOf(await loadLines(tx, locked.id), input.line_id);

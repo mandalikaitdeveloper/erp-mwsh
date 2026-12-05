@@ -3,7 +3,8 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
-import { adjust } from "../../../modules/application/warehouse/item-stock/outlet/outlet.service.js";
+import { jakartaToday } from "../../../lib/outlet-safety-stock.js";
+import { adjust, createCondition } from "../../../modules/application/warehouse/item-stock/outlet/outlet.service.js";
 import { ResponseStockTransferSchema, type RequestStockTransferDTO, type ResponseStockTransferDTO } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
 import { rawTransfers, transfers } from "../../fixtures/transfer-api.js";
@@ -40,6 +41,7 @@ async function clean() {
     const owned = { outlet: { slug: { startsWith: OUTLET_PREFIX } } };
     // The movements of a Retur: at the outlet, and at "Dalam Perjalanan" and the destination (they carry the transfer).
     await prisma.itemStockMovement.deleteMany({ where: { OR: [owned, { stock_transfer: { source_outlet: { slug: { startsWith: OUTLET_PREFIX } } } }] } });
+    await prisma.itemStockConditionDocument.deleteMany({ where: owned });
     await prisma.stockTransferEvent.deleteMany({ where: { transfer: { source_outlet: { slug: { startsWith: OUTLET_PREFIX } } } } });
     await prisma.stockTransferResolution.deleteMany({ where: { transfer: { source_outlet: { slug: { startsWith: OUTLET_PREFIX } } } } });
     await prisma.stockTransferReceiptItem.deleteMany({ where: { receipt: { transfer: { source_outlet: { slug: { startsWith: OUTLET_PREFIX } } } } } });
@@ -327,6 +329,37 @@ describe("AC150: the Warehouse receives, the outlet confirms a return of a diffe
         expect(await inTransit()).toEqual({ qty: 0, reserved: 0 });
     });
 
+    test("AB35: GOOD moved to RETURN, then a Retur that the Warehouse receives short: the difference is a loss that needs approval, and RETURN is never Tersedia", async () => {
+        // OTL-TP holds GOOD 5 and RETURN 4. The move of 2 (reason, log row) gives GOOD 3 and RETURN 6.
+        const moved = await createCondition({
+            item_id: fx.itemFg.id, outlet_slug: tp.slug, occurred_on: jakartaToday(new Date()), qty: 2, reason: "Kemasan penyok", idempotency_key: key(),
+        }, { id: TEST_STAFF_ID, email: "t13-ab35@test.local" });
+        expect(moved.document).toMatchObject({ status: "POSTED" });
+        expect(await outletBalance("GOOD")).toEqual({ qty: 3, reserved: 0 });
+        expect(await outletBalance()).toEqual({ qty: 6, reserved: 0 });
+
+        const dispatched = await sentRetur(6);
+        // The Retur reserves and sends RETURN only: GOOD never moves.
+        expect(await outletBalance("GOOD")).toEqual({ qty: 3, reserved: 0 });
+        const approved = await transfers.approveReceipt((await receive(dispatched, 4)).slug, await rawReceiptId(dispatched), act(), APPROVER);
+        expect(await destination("GOOD")).toEqual({ qty: 0, reserved: 0 });
+
+        // The Warehouse counted 4 of 6: the difference of 2 is recorded as a loss, and nothing leaves "Dalam Perjalanan" before the approval.
+        const recorded = await resolution(approved, "LOSS", 2);
+        expect(recorded.resolutions![0]).toMatchObject({ kind: "LOSS", status: "PENDING", qty: 2 });
+        expect(await inTransit()).toEqual({ qty: 2, reserved: 0 });
+        expect(recorded.status).toBe("IN_TRANSIT");
+
+        const done = await transfers.approveLoss(recorded.slug, recorded.resolutions![0]!.id, act(), APPROVER);
+
+        expect(done.status).toBe("COMPLETED");
+        expect(await inTransit()).toEqual({ qty: 0, reserved: 0 });
+        expect(await destination()).toEqual({ qty: 4, reserved: 0 });
+        expect(await destination("GOOD")).toEqual({ qty: 0, reserved: 0 });
+        expect(await outletBalance()).toEqual({ qty: 0, reserved: 0 });
+        expect(await outletBalance("GOOD")).toEqual({ qty: 3, reserved: 0 });
+    });
+
     test("S05: the outlet key confirms the return; a Warehouse key without it and the outlet key on a Warehouse step answer 403", async () => {
         const dispatched = await sentRetur(3);
         const approved = await transfers.approveReceipt((await receive(dispatched, 2)).slug, await rawReceiptId(dispatched), act(), APPROVER);
@@ -468,25 +501,22 @@ describe("list and detail for an outlet-only actor, and the filters (api.md → 
         expect(shipments.items.map((row) => row.slug)).toEqual([ship.slug]);
     });
 
-    test("the next steps of a Retur: Send for the outlet key at DRAFT, Confirm return after a recorded return", async () => {
+    test("the outlet side of a Retur has no next step and no task: S7f adds no outlet next step (BR16, flow.md → My tasks)", async () => {
         const t = await retur(3);
 
-        const draft = await transfers.detail(t.slug, OUTLET_ACTOR);
-        expect(draft.next_steps?.map((step) => step.code)).toEqual(["SEND"]);
-        expect(draft.next_steps?.[0]).toMatchObject({ can_act: true, reason: null, warehouse: { slug: tp.slug } });
-        const warehouseView = await transfers.detail(t.slug, DEST_USER);
-        expect(warehouseView.next_steps?.[0]).toMatchObject({ code: "SEND", can_act: false, reason: "NO_PERMISSION" });
-        const tasks = await listAll(OUTLET_ACTOR, { status_group: "my_tasks" });
-        expect(tasks.items.map((row) => row.slug)).toEqual([t.slug]);
+        // At DRAFT the outlet side would send; there is no outlet role, so no step shows for the outlet actor or for a Warehouse user.
+        expect((await transfers.detail(t.slug, OUTLET_ACTOR)).next_steps).toEqual([]);
+        expect((await transfers.detail(t.slug, DEST_USER)).next_steps).toEqual([]);
+        expect((await listAll(OUTLET_ACTOR, { status_group: "my_tasks" })).items).toEqual([]);
         expect((await listAll(DEST_USER, { status_group: "my_tasks" })).items).toEqual([]);
 
         const dispatched = await transfers.send(t.slug, act(), OUTLET_ACTOR);
         const approved = await transfers.approveReceipt((await receive(dispatched, 2)).slug, await rawReceiptId(dispatched), act(), APPROVER);
         const recorded = await resolution(approved, "RETURN", 1);
-        const open = await transfers.detail(recorded.slug, OUTLET_ACTOR);
-        expect(open.next_steps?.map((step) => step.code)).toContain("CONFIRM_RETURN");
-        expect(open.next_steps?.find((step) => step.code === "CONFIRM_RETURN")).toMatchObject({ can_act: true });
-        expect((await listAll(OUTLET_ACTOR, { status_group: "my_tasks" })).items.map((row) => row.slug)).toEqual([t.slug]);
+        for (const actor of [OUTLET_ACTOR, DEST_USER]) {
+            expect((await transfers.detail(recorded.slug, actor)).next_steps?.map((step) => step.code) ?? []).not.toContain("CONFIRM_RETURN");
+        }
+        expect((await listAll(OUTLET_ACTOR, { status_group: "my_tasks" })).items).toEqual([]);
     });
 });
 

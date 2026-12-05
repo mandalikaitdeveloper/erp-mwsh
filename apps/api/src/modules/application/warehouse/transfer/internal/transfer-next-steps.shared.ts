@@ -62,14 +62,7 @@ type Step = {
     allowed: (s: NextStepSnapshot, actorId: string) => boolean;
     /** The same condition and actor rule as `open` and `allowed`, in Prisma form. */
     where: (ctx: FilterContext) => Prisma.StockTransferWhereInput;
-    /**
-     * The step of a Retur (the source is an outlet, S7f): the outlet key takes it, with no Warehouse scope and no freeze check (BR85, BR86). The
-     * `where` is the Prisma form of its own condition. A source-side step without it does not exist for a Retur.
-     */
-    atOutlet?: { where: (ctx: FilterContext) => Prisma.StockTransferWhereInput };
 };
-
-const O = PERMISSIONS.outlet.itemStockTransfer;
 
 const PREPARER_ACTIONS = ["PREPARE", "REQUEST_SEND"] as const;
 const isPreparer = (s: NextStepSnapshot, actorId: string): boolean =>
@@ -117,11 +110,10 @@ const STEPS: readonly Step[] = [
     },
     {
         code: "SEND", label: "Kirim barang", peran: "Staf Gudang", key: P.transferSend, side: "source", freezes: true, holdable: true,
-        // A Retur sends from DRAFT with Dipesan above 0, with no prepare and no send approval (BR78).
-        open: (s) => (s.source_kind === "OUTLET" ? s.status === "DRAFT" && !hasNothingReserved(s) : s.status === "READY_TO_SEND"),
+        // A Retur sends from DRAFT at the outlet (BR78). S7f adds no outlet next step (BR16, flow.md → My tasks), so this step never shows for a Retur.
+        open: (s) => s.status === "READY_TO_SEND",
         allowed: () => true,
         where: () => ({ status: "READY_TO_SEND" }),
-        atOutlet: { where: () => ({ status: "DRAFT", items: { some: { reserved_qty: { gt: 0 } } } }) },
     },
     {
         code: "RECEIVE", label: "Catat penerimaan", peran: "Staf Gudang", key: P.transferReceive, side: "destination", freezes: true, holdable: false, difference: true,
@@ -159,11 +151,10 @@ const STEPS: readonly Step[] = [
     },
     {
         code: "CONFIRM_RETURN", label: "Konfirmasi retur", peran: "Staf Gudang", key: P.transferSend, side: "source", freezes: true, holdable: false,
-        open: (s) => s.status === "IN_TRANSIT" && pendingReturns(s).length > 0,
+        // The outlet of a Retur confirms its return (BR78) with the outlet key. It is no next step: S7f adds no outlet next step (BR16).
+        open: (s) => s.status === "IN_TRANSIT" && s.source_kind !== "OUTLET" && pendingReturns(s).length > 0,
         allowed: () => true,
         where: () => ({ status: "IN_TRANSIT", resolutions: { some: { kind: "RETURN", status: "PENDING" } } }),
-        // The outlet of a Retur confirms the return into its RETURN (BR78).
-        atOutlet: { where: () => ({ status: "IN_TRANSIT", resolutions: { some: { kind: "RETURN", status: "PENDING" } } }) },
     },
 ];
 
@@ -185,14 +176,12 @@ const sideOfStep = (step: Step, s: NextStepSnapshot): TransferSide =>
 /** The first failing check, in the order NO_PERMISSION, OUT_OF_SCOPE, WAREHOUSE_FROZEN, BOOKING_SHORTAGE, ACTOR_RULE; null when the actor can act (BR16, ARC decision 5). */
 function reasonOf(step: Step, s: NextStepSnapshot, actor: NextStepActor): WarehouseNextStepReasonEnumDTO | null {
     const side = sideOfStep(step, s);
-    // A source-side step of a Retur belongs to the outlet: the outlet key, no Warehouse scope, no freeze (BR85, BR86).
-    const atOutlet = side === "source" && s.source_kind === "OUTLET";
-    if (!hasKey(actor, atOutlet ? O : step.key)) return "NO_PERMISSION";
+    if (!hasKey(actor, step.key)) return "NO_PERMISSION";
     const warehouse = side === "source" ? s.source_warehouse : s.destination_warehouse;
-    if (!atOutlet && !slugInScope(scopeOfActor(actor), warehouse.slug)) return "OUT_OF_SCOPE";
+    if (!slugInScope(scopeOfActor(actor), warehouse.slug)) return "OUT_OF_SCOPE";
     // The source of a Kiriman records a difference without a freeze check (the record posts nothing, BR86).
     const recordsAtSource = step.difference === true && s.destination_kind === "OUTLET";
-    if (step.freezes && !recordsAtSource && !atOutlet && (side === "source" ? s.source_frozen : s.destination_frozen) === true) return "WAREHOUSE_FROZEN";
+    if (step.freezes && !recordsAtSource && (side === "source" ? s.source_frozen : s.destination_frozen) === true) return "WAREHOUSE_FROZEN";
     if (step.holdable && s.held === true) return "BOOKING_SHORTAGE";
     if (!step.allowed(s, actor.id)) return "ACTOR_RULE";
     return null;
@@ -267,10 +256,6 @@ export async function myTasksWhere(client: Prisma.DefaultPrismaClient, actor: Ne
         : side === "source" ? { source_warehouse: { slug: { in: scope.slugs } } }
             : { destination_warehouse: { slug: { in: scope.slugs } } };
     for (const step of STEPS) {
-        // A Retur (outlet source) has its own branch below: the outlet key takes its source-side steps (S7f, BR85).
-        if (hasKey(actor, O) && step.atOutlet) {
-            branches.push({ AND: [step.atOutlet.where({ actorId: actor.id, freeDifferenceIds }), { source_outlet_id: { not: null } }] });
-        }
         if (!hasKey(actor, step.key)) continue;
         const base = step.where({ actorId: actor.id, freeDifferenceIds });
         const notHeld = step.holdable && heldIds.length > 0 ? [{ id: { notIn: heldIds } }] : [];
