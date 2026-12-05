@@ -30,7 +30,7 @@ export function getForecastGroupColors(rows: ResponseForecastDTO[]): ReadonlyMap
     const tones = forecastGroupTones(rows.map(row => ({ groupId: row.forecast_group?.id ?? null, rank: row.forecast_group_rank ?? null })));
     rows.forEach((row, index) => {
         const { tone, boundary } = tones[index]!;
-        const background = tone === "top-light" ? "bg-highlight/12" : tone === "top-strong" ? "bg-highlight/24" : tone ? groupBackgrounds[Number(tone.slice(-1))] : undefined;
+        const background = tone === "top-light" ? "bg-highlight/12" : tone === "top-strong" ? "bg-highlight/20" : tone ? groupBackgrounds[Number(tone.slice(-1))] : undefined;
         const color = cn(background, boundary && "border-t-4 border-t-highlight");
         if (color) colors.set(row.fg_slug, color);
     });

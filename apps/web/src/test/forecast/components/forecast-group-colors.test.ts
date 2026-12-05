@@ -12,7 +12,7 @@ describe("forecast group colors", () => {
     it("assigns rank tints, appearance cycle, and the boundary", () => {
         const rows = [row("one", 1, "one"), row("two", 2, "two"), row("six", 6, "six"), row("seven", 7, "z"), row("seven-next", 7, "z"), row("other", null, "a"), row("none", null, null)];
         expect([...getForecastGroupColors(rows)]).toEqual([
-            ["one", "bg-highlight/12"], ["two", "bg-highlight/24"], ["six", "bg-highlight/24"],
+            ["one", "bg-highlight/12"], ["two", "bg-highlight/20"], ["six", "bg-highlight/20"],
             ["seven", "bg-primary/5 border-t-4 border-t-highlight"], ["seven-next", "bg-primary/5"], ["other", "bg-info/10"],
         ]);
         expect(getForecastGroupColors([rows[3]!]).get("seven")).toBe("bg-primary/5");
