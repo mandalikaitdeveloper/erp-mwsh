@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { ResponseItemStockOutletAdjustSchema } from "@erp/shared/warehouse/item-stock/outlet/outlet.schema";
 import prisma from "../../../../config/prisma.js";
 import { adjust } from "../../../../modules/application/warehouse/item-stock/outlet/outlet.service.js";
+import { holdLock, waitForLockWaiters } from "../../../fixtures/race.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../../setup.js";
 import { newItem } from "../stock.fixture.js";
 import { assignIntegrationClient, cleanupOutletStock, newOutlet, postOutletStock, type OutletFixture } from "./outlet.fixture.js";
@@ -199,5 +200,43 @@ describe("adjust idempotency (S11)", () => {
         expect(results.map((result) => result.data.replayed).sort()).toEqual([false, true]);
         expect(await balance(gor30, outlet.id)).toBe(5);
         expect(await movements(outlet.id)).toBe(2);
+    });
+});
+
+// Requests with different keys share no idempotency lock: only the item lock and the balance row lock keep the balance whole (BR82, D13, D14, T07).
+describe("adjust races: different keys against one balance (T07)", () => {
+    const refusedCodes = (results: PromiseSettledResult<unknown>[]) =>
+        results.flatMap((result) => (result.status === "rejected" ? [(result.reason as { code?: string }).code] : []));
+
+    test("two OUT 3 against GOOD 5 with different keys, balance row held: one posts, one answers 400 STOCK_INSUFFICIENT, GOOD stays 2", async () => {
+        const outlet = await freshOutlet("race-held", 5);
+        const holder = await holdLock(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM item_stock_balances WHERE outlet_id = ${outlet.id} AND item_id = ${gor30} AND stock_condition = 'GOOD' FOR UPDATE`;
+        });
+
+        const calls = Promise.allSettled([adjust(body({ qty: -3 }), ACTOR), adjust(body({ qty: -3 }), ACTOR)]);
+        await waitForLockWaiters(2);
+        await holder.release();
+        const results = await calls;
+
+        expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+        const refused = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
+        expect(refused?.reason).toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT" });
+        expect(await balance(gor30, outlet.id)).toBe(2);
+        // The seed movement and the one OUT: the refused call wrote no movement.
+        expect(await movements(outlet.id)).toBe(2);
+    });
+
+    test("ten OUT 1 against GOOD 4 with different keys: four post, six answer STOCK_INSUFFICIENT, GOOD is 0 and never below", async () => {
+        const outlet = await freshOutlet("race-ten", 4);
+
+        const results = await Promise.allSettled(Array.from({ length: 10 }, () => adjust(body({ qty: -1 }), ACTOR)));
+
+        expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(4);
+        expect(refusedCodes(results)).toEqual(Array(6).fill("STOCK_INSUFFICIENT"));
+        expect(await balance(gor30, outlet.id)).toBe(0);
+        expect(await movements(outlet.id)).toBe(5);
+        const lowest = await prisma.itemStockMovement.findMany({ where: { outlet_id: outlet.id }, select: { qty_after: true } });
+        for (const row of lowest) expect(Number(row.qty_after)).toBeGreaterThanOrEqual(0);
     });
 });

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
+import { lockItemStockItems, lockItemStockOutlets, postItemStockEntries } from "../../../lib/item-stock-ledger.js";
 import * as countModule from "../../../modules/application/warehouse/stock-opname/count/count.service.js";
 import { adjust } from "../../../modules/application/warehouse/item-stock/outlet/outlet.service.js";
 import { softDelete as softDeleteOutlet } from "../../../modules/application/outlet/outlet.service.js";
@@ -235,6 +236,34 @@ describe("L381, BR76, A34: an outlet soft delete (a held outlet row lock) agains
             expect(stock.qty).toBe(0);
         }
         expect(await prisma.itemStockMovement.count({ where: { outlet_id: lone.id } })).toBe(adjustFirst ? 1 : 0);
+    });
+
+    // D14, A34: the posting holds the outlet FOR SHARE and has written a balance that is not committed. The delete starts then and waits
+    // on its FOR UPDATE; when the posting commits, the delete reads the balance after the lock and refuses (not before it).
+    test("a posting holds the outlet lock, the delete starts, then the posting commits: the delete refuses with 409 OUTLET_ITEM_STOCK_EXISTS", async () => {
+        const holder = await holdLock(async (tx) => {
+            await lockItemStockOutlets(tx, [lone.id]);
+            await lockItemStockItems(tx, [fx.itemFg.id]);
+            await postItemStockEntries(
+                tx,
+                [{ item_id: fx.itemFg.id, item_type: "FG", outlet_id: lone.id, stock_condition: "GOOD", delta: 5 }],
+                { posting_group_id: randomUUID(), actor: ADJUST_ACTOR.email, reason: "Saldo uji" },
+            );
+        });
+        let deleteDone = false;
+
+        const deleting = settle(doDelete()).then((result) => { deleteDone = true; return result; });
+        try {
+            await waitUntilCount(1, () => deleteDone);
+        } finally {
+            await holder.release();
+        }
+        const deleted = await deleting;
+
+        expect(deleted).toMatchObject({ ok: false, error: { statusCode: 409, code: "OUTLET_ITEM_STOCK_EXISTS" } });
+        expect((await prisma.outlet.findUniqueOrThrow({ where: { id: lone.id } })).deleted_at).toBeNull();
+        expect((await outletBalance(lone.id)).qty).toBe(5);
+        expect(await prisma.itemStockMovement.count({ where: { outlet_id: lone.id } })).toBe(1);
     });
 });
 

@@ -12,6 +12,7 @@ import {
     detailCondition,
     reverseCondition,
 } from "../../../../modules/application/warehouse/item-stock/outlet/outlet.service.js";
+import { holdLock, waitForLockWaiters } from "../../../fixtures/race.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../../setup.js";
 import { cleanupItemStock, get, newItem, newWarehouse, post, postStock, tokenWith } from "../stock.fixture.js";
 import { cleanupOutletStock, newOutlet, postOutletStock, setOutletReserved } from "./outlet.fixture.js";
@@ -395,6 +396,54 @@ describe("reverseCondition (BR80, BR82)", () => {
         expect(results.map((result) => result.replayed).sort()).toEqual([false, true]);
         expect(await documents(outlet.id)).toBe(2);
         expect(await balance(outlet.id, "GOOD")).toBe(5);
+    });
+});
+
+// Reversals with different keys share no idempotency lock: the document row lock and the version guard make one win (BR80, D12, T07).
+// The outlet holds RETURN 4 after the move (2 seeded, 2 moved), so the ledger would cover a second reversal: only the state guard refuses it.
+describe("reverseCondition races: different keys against one document (T07, D12)", () => {
+    const STATE_CONFLICT = ["STALE_VERSION", "STOCK_DOCUMENT_REVERSED"];
+
+    async function expectOneReversal(outletId: string, documentSlug: string, results: PromiseSettledResult<unknown>[]) {
+        expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+        for (const result of results) {
+            if (result.status !== "rejected") continue;
+            expect(result.reason).toMatchObject({ statusCode: 409 });
+            expect(STATE_CONFLICT).toContain((result.reason as { code: string }).code);
+        }
+        const original = await prisma.itemStockConditionDocument.findFirstOrThrow({ where: { slug: documentSlug } });
+        expect(original).toMatchObject({ status: "REVERSED", version: 2 });
+        expect(await prisma.itemStockConditionDocument.count({ where: { reversal_of_id: original.id } })).toBe(1);
+        expect(await documents(outletId)).toBe(2);
+        expect(await balance(outletId, "GOOD")).toBe(5);
+        expect(await balance(outletId, "RETURN")).toBe(2);
+    }
+
+    test("two reversals with different keys, document row held: one posts, the other answers 409, and one reversal document exists", async () => {
+        const outlet = await outletWith("rerace-held", 5, 2);
+        const { document } = await createCondition(moveBody(outlet.slug), ACTOR);
+        const holder = await holdLock(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM item_stock_condition_documents WHERE slug = ${document.slug} FOR UPDATE`;
+        });
+
+        const calls = Promise.allSettled([
+            reverseCondition(document.slug, reverseBody(1), ACTOR),
+            reverseCondition(document.slug, reverseBody(1), ACTOR),
+        ]);
+        await waitForLockWaiters(2);
+        await holder.release();
+        const results = await calls;
+
+        await expectOneReversal(outlet.id, document.slug, results);
+    });
+
+    test("six parallel reversals with different keys: one posts, five answer 409, and the balances move once", async () => {
+        const outlet = await outletWith("rerace-six", 5, 2);
+        const { document } = await createCondition(moveBody(outlet.slug), ACTOR);
+
+        const results = await Promise.allSettled(Array.from({ length: 6 }, () => reverseCondition(document.slug, reverseBody(1), ACTOR)));
+
+        await expectOneReversal(outlet.id, document.slug, results);
     });
 });
 

@@ -1932,6 +1932,98 @@ describe("S7f: outlet keys (BR76, BR82, BR86; flow.md → S7f Ledger changes)", 
         expect(await movementsOf(fg)).toHaveLength(1);
     });
 
+    // D14, T07: the first posting of a key has no balance row to lock, so the item lock is the only guard before the unique key.
+    test("eight parallel first postings on a new outlet balance both land: one row, the sum, and a chain of qty_before 0 to 7", async () => {
+        const fg = await newItem("FG");
+        const outletId = await newOutlet();
+
+        const results = await Promise.allSettled(Array.from({ length: 8 }, () => postMixed([outletEntry(fg, "FG", outletId, 1)], ctx("Race pertama"))));
+
+        expect(results.filter((result) => result.status === "rejected")).toHaveLength(0);
+        const rows = await outletRows(fg, outletId);
+        expect(rows).toHaveLength(1);
+        expect(Number(rows[0]!.qty)).toBe(8);
+        const movements = await movementsOf(fg);
+        expect(movements).toHaveLength(8);
+        expect(movements.map((movement) => movement.qty_before).sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    });
+
+    test("a held item lock: two first postings on a new outlet balance wait, then both land on one row", async () => {
+        const fg = await newItem("FG");
+        const outletId = await newOutlet();
+        const held = await holdLock(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM items WHERE id = ${fg} FOR UPDATE`;
+        });
+
+        const first = postMixed([outletEntry(fg, "FG", outletId, 3)], ctx("Race pertama"));
+        const second = postMixed([outletEntry(fg, "FG", outletId, 4)], ctx("Race pertama"));
+        await releaseWhenWaiting(held, 2, [first, second]);
+        await Promise.all([first, second]);
+
+        const rows = await outletRows(fg, outletId);
+        expect(rows).toHaveLength(1);
+        expect(Number(rows[0]!.qty)).toBe(7);
+        expect(await movementsOf(fg)).toHaveLength(2);
+    });
+
+    // S11, T08: the key lock is the guard when two postings share a key but hold no common item lock; the item lock covers the same-item case.
+    test("S11: two parallel outlet postings with the same key and payload give one movement and one replay", async () => {
+        const fg = await newItem("FG");
+        const outletId = await newOutlet();
+        const key = randomUUID();
+        const idempotency = { scope: `${PREFIX}s7f-par-scope`, request_hash: "e".repeat(64) };
+
+        const results = await Promise.all([
+            postMixed([outletEntry(fg, "FG", outletId, 3, { key })], ctx("Adjust", { idempotency })),
+            postMixed([outletEntry(fg, "FG", outletId, 3, { key })], ctx("Adjust", { idempotency })),
+        ]);
+
+        expect(results[0]![0]!.movement_id).toBe(results[1]![0]!.movement_id);
+        expect((await outletRows(fg, outletId)).map((row) => Number(row.qty))).toEqual([3]);
+        expect(await movementsOf(fg)).toHaveLength(1);
+    });
+
+    test("S11 (held item lock): two outlet postings with the same key and payload wait for the item lock, then give one movement", async () => {
+        const fg = await newItem("FG");
+        const outletId = await newOutlet();
+        const key = randomUUID();
+        const idempotency = { scope: `${PREFIX}s7f-held-scope`, request_hash: "7".repeat(64) };
+        const held = await holdLock(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM items WHERE id = ${fg} FOR UPDATE`;
+        });
+
+        const first = postMixed([outletEntry(fg, "FG", outletId, 3, { key })], ctx("Adjust", { idempotency }));
+        const second = postMixed([outletEntry(fg, "FG", outletId, 3, { key })], ctx("Adjust", { idempotency }));
+        await releaseWhenWaiting(held, 2, [first, second]);
+        const [a, b] = await Promise.all([first, second]);
+
+        expect(a[0]!.movement_id).toBe(b[0]!.movement_id);
+        expect((await outletRows(fg, outletId)).map((row) => Number(row.qty))).toEqual([3]);
+        expect(await movementsOf(fg)).toHaveLength(1);
+    });
+
+    test("S11: two parallel outlet postings with the same key, two items, and another payload: one posts, the other answers IDEMPOTENCY_CONFLICT", async () => {
+        const fgA = await newItem("FG");
+        const fgB = await newItem("FG");
+        const outletId = await newOutlet();
+        const key = randomUUID();
+        const scope = `${PREFIX}s7f-conflict-scope`;
+
+        const results = await Promise.allSettled([
+            postMixed([outletEntry(fgA, "FG", outletId, 3, { key })], ctx("Adjust", { idempotency: { scope, request_hash: "f".repeat(64) } })),
+            postMixed([outletEntry(fgB, "FG", outletId, 4, { key })], ctx("Adjust", { idempotency: { scope, request_hash: "9".repeat(64) } })),
+        ]);
+
+        expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+        const refused = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
+        expect(refused?.reason).toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
+        const movements = await prisma.itemStockMovement.findMany({ where: { item_id: { in: [fgA, fgB] }, idempotency_key: key } });
+        expect(movements).toHaveLength(1);
+        const rowsA = await outletRows(fgA, outletId);
+        const rowsB = await outletRows(fgB, outletId);
+        expect(rowsA.length + rowsB.length).toBe(1);
+    });
+
     test("the opname post stays a Warehouse operation: an outlet entry is a type error and a runtime RangeError", async () => {
         const fg = await newItem("FG");
         const outletId = await newOutlet();
