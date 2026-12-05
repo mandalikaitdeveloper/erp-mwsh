@@ -149,3 +149,8 @@ Discovery lives in the module README (`docs/modules/forecast/group-top6/README.m
 | O7 security | – | claude:claude-opus-5-5 | merge of `f2cebcd3f` | `bun run check:security -- --base 5cb886f1d --head HEAD` | 0 | PASS (31 changed files, 2 security scopes); matches both evidence `Re-review:` lines |
 | records | T17 | claude:claude-opus-5-5 | – | module docs `implemented`; PRD row `qa`, Next QA; plan T8 file and 422 text corrected | 0 | no endpoint or permission change, so no Postman change |
 | hand-off ARC | T18 | claude:claude-opus-5-5 | – | – | 0 | next QA (Mikael Aditya N): CODE branch review, then QA report |
+| CODE branch r1 | – | be: codex:gpt-6-luna (medium); fe: claude:sonnet | `43b61463d` | 5 read-only slices (`cli`) | 0 | be1, fe1, fe2, fe3 APPROVED; be2 REVISE (F1 medium accepted); lows: 3 accepted, 2 rejected (`docs/reviews/2026-12-05-forecast-group-top6-code-branch-r1.md`) |
+| fix be | – | claude:haiku | `f2cebcd3f` → `cbe6191f4` | `bun run --cwd apps/api test src/test/reports/forecast-reports.routes.test.ts`; API typecheck | 0 | route test asserts columns and id, name, rank values; 9 pass |
+| fix fe | – | codex:gpt-6.1-terra (high) | `4ed5ca6e1` → `13b82c65d` | logic, UI, verify-greps, web gate | 0 | `isTopForecastRank`; edge tests; logic 35, UI 57, gate 4288 pass |
+| merge + rerun | – | claude:claude-opus-5-5 | → `da02376b4` | route test; `test:logic src/test/forecast/components`; UI tests; web typecheck | 0 | 9, 44, 57 pass; tsc 0 |
+| CODE branch r2 | – | be: codex:gpt-6-luna (medium); fe: claude:sonnet | `da02376b4` | delta review | 0 | both APPROVED (`docs/reviews/2026-12-05-forecast-group-top6-code-branch-r2.md`) |
