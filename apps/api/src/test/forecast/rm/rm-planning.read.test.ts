@@ -6,6 +6,8 @@ import * as forecastService from "../../../modules/application/forecast/forecast
 import * as rmForecastService from "../../../modules/application/forecast/rm/rm-forecast.service.js";
 import * as recipeService from "../../../modules/application/forecast/recipe/recipe.service.js";
 import * as materialService from "../../../modules/application/forecast/recipe/materials/materials.service.js";
+import { parse } from "csv-parse/sync";
+import { useOutletSales } from "../forecast.outlet-sales.fixture.js";
 import { withRmPlanningSnapshot } from "../../../modules/application/forecast/rm/internal/rm-planning.snapshot.shared.js";
 import {
     getForecastRm,
@@ -402,7 +404,7 @@ test("Outlet SS goes into every PERCENTAGE month of Forecast and reaches RM once
     }
 });
 
-test("AC16: Toko and Gudang reach the BOM and RM in each PERCENTAGE month (BR3, BR24)", async () => {
+test("a 1-month Gudang window (Sales M−1 120) and Toko reach the BOM and RM in each PERCENTAGE month (fg-safety-stock BR3, BR24)", async () => {
     const { rmSlug } = await seedActivePlanningFixture();
     const previous = await readGudangColumns();
     const period = { start_month: 10, start_year: 2026, horizon: 2 };
@@ -423,7 +425,7 @@ test("AC16: Toko and Gudang reach the BOM and RM in each PERCENTAGE month (BR3, 
     }
 });
 
-test("AC27: a PERCENTAGE M3 gets Toko 3 too: FG 0, 56, 103, RM need 0, 112, 206, Safety 18 (BR24, BR26)", async () => {
+test("fg-safety-stock AC27: a PERCENTAGE M3 gets Toko 3 too: FG 0, 56, 103, RM need 0, 112, 206, Safety 18 (BR24, BR26)", async () => {
     const { mkdtemp, mkdir, writeFile, rm: remove } = await import("node:fs/promises");
     const { tmpdir } = await import("node:os");
     const { join } = await import("node:path");
@@ -466,7 +468,7 @@ test("AC27: a PERCENTAGE M3 gets Toko 3 too: FG 0, 56, 103, RM need 0, 112, 206,
     }
 });
 
-test("AC28: an RM_ENGINE RM shows no change with Gudang 24 on; its planning equals the read with Gudang 0 (BR11, BR26)", async () => {
+test("percentage-settings AC11 (RM_ENGINE clause): an RM_ENGINE RM shows no change with Gudang 24 on; its planning equals the read with Gudang 0 (BR8, fg-safety-stock BR11)", async () => {
     const { rmId, rmSlug } = await seedActivePlanningFixture();
     await setMode(false);
     await prisma.rMForecast.createMany({
@@ -495,7 +497,7 @@ test("AC28: an RM_ENGINE RM shows no change with Gudang 24 on; its planning equa
 
 // percentage-settings (T10): Forecast RM, Recipe BOM, and materials read the Lainnya scope through the BOM projection (BR8).
 test("AC8: Lainnya n 3 with a window of 4 months gives RM need 1,560, 2,560, 2,560, 2,000 on every BOM reader (BR8)", async () => {
-    const { rmSlug } = await seedActivePlanningFixture();
+    const { rmSlug, rmId } = await seedActivePlanningFixture();
     const fg = await prisma.finishGood.findUniqueOrThrow({ where: { slug: `${FG_PREFIX}core`.toLowerCase() } });
     const channel = await prisma.issuanceChannel.findFirstOrThrow({ where: { code: `${CH_PREFIX}ACTUAL` } });
     await prisma.forecast.deleteMany({ where: { fg_id: fg.id } });
@@ -504,15 +506,21 @@ test("AC8: Lainnya n 3 with a window of 4 months gives RM need 1,560, 2,560, 2,5
         fg_id: fg.id, month: month!, year: year!, base_forecast: new Prisma.Decimal(1000), final_forecast: new Prisma.Decimal(1000),
         model_used: "PERCENTAGE" as const, status: "DRAFT" as const, forecast_for: monthDate(month!, year!), generated_in: monthDate(10, 2026),
     })) });
-    await prisma.fGIssuance.createMany({ data: [6, 7, 8, 9].map((month) => ({ fg_id: fg.id, channel_id: channel.id, year: 2026, month, qty: 1400, created_by: ACTOR })) });
+    // Unequal issuance of Jun–Sep that averages 800: 500, 1,100, 700, 900. Sales M−1 alone (900) would give Gudang 180.
+    await prisma.fGIssuance.createMany({ data: [[6, 500], [7, 1100], [8, 700], [9, 900]].map(([month, qty]) => ({ fg_id: fg.id, channel_id: channel.id, year: 2026, month: month!, qty: qty!, created_by: ACTOR })) });
     await prisma.fGStock.updateMany({ where: { fg_id: fg.id }, data: { qty: 500 } });
+    await prisma.rMStock.create({ data: { rm_id: rmId, location_id: "RMPR-LOC", period_month: monthDate(10, 2026), qty: 100 } });
+    // Toko 120 from a real Outlet Sales file of September 2026 (M−1 of the October anchor).
+    const outletSales = await useOutletSales({ outletCode: "RMPR-TOKO", months: [{ year: 2026, month: 9 }] });
+    await outletSales.addProducts([fg.code]);
     const previous = await readGudangColumns();
     const period = { start_month: 10, start_year: 2026, horizon: 4 };
     try {
-        // Gudang = 20 % of the mean of 4 months (1,400 each) = 280; Toko is 0 (no Outlet Sales file). Recipe 2 RM per FG.
+        // Gudang = 20 % of the mean of 4 months (800) = 160, Toko 120, addition 280 in M1–M3. Recipe 2 RM per FG.
         await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: { ...gudangColumns(0), warehouse_safety_others_percentage: 20, warehouse_safety_others_sales_window_months: 4, warehouse_safety_others_application_months: 3 } });
 
         const fgList = await forecastService.get({ ...period, search: fg.code });
+        expect([fgList.items[0]!.safety_stock_outlet, fgList.items[0]!.safety_stock_warehouse]).toEqual([120, 160]);
         expect(fgList.items[0]!.monthly_data.map(month => month.gross_forecast)).toEqual([1280, 1280, 1280, 1000]);
         const calculation = (await recipeService.list({ ...period, search: fg.code, recipe_state: "with_recipe" })).items[0]!.calculation!;
         expect(calculation.forecast.map(month => month.amount.value)).toEqual([780, 1280, 1280, 1000]);
@@ -520,11 +528,30 @@ test("AC8: Lainnya n 3 with a window of 4 months gives RM need 1,560, 2,560, 2,5
         expect((await materialService.detail(rmSlug, period)).totals.monthly.map(month => month.value)).toEqual([1560, 2560, 2560, 2000]);
         const list = await getForecastRm(prisma, { ...period, search: RM_PREFIX });
         const detail = await getForecastRmDetail(prisma, rmSlug, 10, 2026, 4);
+        // Need 1,560 + 2,560 + 2,560 + 2,000 = 8,680; safety 18 (FC Safety 9 × recipe 2); stock 100: Recommendation 8,680 + 18 − 100.
         for (const row of [list.items[0]!, detail]) {
             expect(row.planning?.monthly.map(month => month.source_need)).toEqual([1560, 2560, 2560, 2000]);
+            expect(row.planning?.monthly.map(month => month.effective_need)).toEqual([1560, 2560, 2560, 2000]);
+            expect(row.planning?.total_need).toBe(8680);
+            expect(row.planning?.safety_stock).toBe(18);
+            expect(row.recommendation_quantity).toBe(8598);
+            expect(row.planning?.recommendation_quantity).toBe(8598);
         }
+
+        // The RM report (print rows and CSV) and the export carry the same Total Need and Recommendation.
+        const request = { scope: "ALL" as const, query: { ...period, search: RM_PREFIX }, columns: ["total_need" as const, "recommendation" as const] };
+        const printed = await rmForecastService.reportRows(request);
+        expect(printed.rows[0]).toEqual({ total_need: 8680, recommendation: 8598 });
+        const csvValues = (buffer: Buffer): number[] => {
+            const record = parse(buffer.toString("utf8"), { columns: true, bom: true, skip_empty_lines: true })[0] as Record<string, string>;
+            // The selected columns come in request order: Total Need, then Recommendation.
+            return Object.values(record).map(Number);
+        };
+        expect(csvValues(await rmForecastService.reportCsv(request))).toEqual([8680, 8598]);
+        expect(csvValues(await rmForecastService.exportCsv({ ...period, search: RM_PREFIX, export_mode: "table", export_columns: "total_need,recommendation" }))).toEqual([8680, 8598]);
     } finally {
         await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: previous });
+        await outletSales.restore();
     }
 });
 
@@ -601,6 +628,77 @@ test("D4: one settings read per RM report request, CSV rows and print rows alike
         expect(await reads(() => rmForecastService.reportCsv(request))).toBe(1);
     } finally {
         await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: previous });
+    }
+});
+
+test("D3: the sorted RM read puts the row with the scoped addition on page one and loads rank, Toko, and settings once for the sort batches and the page (N5, D09)", async () => {
+    const previous = await readGudangColumns();
+    const outletSales = await useOutletSales({ outletCode: "RMPR-TOKO-D3", months: [{ year: 2026, month: 9 }] });
+    const channel = await prisma.issuanceChannel.create({ data: { code: `${CH_PREFIX}D3`, name: "RM planning D3", created_by: ACTOR } });
+    const group = await prisma.forecastGroup.create({ data: { name: `${RM_PREFIX}D3 group`, name_key: `${RM_PREFIX}d3-group` } });
+    const seed = async (suffix: string, base: number, salesSeptember: number, groupId?: string) => {
+        const rm = await prisma.rawMaterial.create({ data: { barcode: `${RM_PREFIX}D3-${suffix}`, slug: `${RM_PREFIX}d3-${suffix}`.toLowerCase(), name: `RM D3 ${suffix}`, is_others: false } });
+        const fg = await prisma.finishGood.create({ data: { code: `${FG_PREFIX}D3-${suffix}`, slug: `${FG_PREFIX}d3-${suffix}`.toLowerCase(), name: `FG D3 ${suffix}`, is_others: false, status: "ACTIVE", updated_by: ACTOR } });
+        if (groupId) await prisma.finishGoodForecastParam.create({ data: { fg_id: fg.id, forecast_group_id: groupId } });
+        await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: ACTOR } });
+        await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: rm.id, quantity: new Prisma.Decimal(1), use_size_calc: false } });
+        for (const month of [10, 11]) {
+            await prisma.forecast.create({ data: {
+                fg_id: fg.id, month, year: 2026, base_forecast: new Prisma.Decimal(base), final_forecast: new Prisma.Decimal(base),
+                model_used: "PERCENTAGE", status: "DRAFT", forecast_for: monthDate(month, 2026), generated_in: monthDate(10, 2026),
+            } });
+        }
+        if (salesSeptember > 0) await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 9, qty: salesSeptember, created_by: ACTOR } });
+        return { rm, fg };
+    };
+    try {
+        await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: gudangColumns(20, 1, 3) });
+        // A (Top 6 group, Sales M−1 1,000, Toko 120): need 1,000 + 120 + 200 = 1,320. B (no group, no sales, no Toko): need 1,100.
+        // Without the scoped addition B sorts first (1,100 > 1,000); with it A does.
+        const a = await seed("A", 1000, 1000, group.id);
+        const b = await seed("B", 1100, 0);
+        await outletSales.addProducts([a.fg.code]);
+        const query = { start_month: 10, start_year: 2026, horizon: 2, search: `${RM_PREFIX}D3-`, sortBy: "need_produce" as const, sortOrder: "desc" as const, take: 1 };
+
+        const counts = { rank_queries: 0, outlet_lookups: 0, settings_reads: 0 };
+        const counting = <T extends object>(delegate: T, family: keyof typeof counts, methods: readonly string[]): T => new Proxy(delegate, {
+            get(target, property): unknown {
+                const value: unknown = Reflect.get(target, property, target);
+                if (typeof property !== "string" || !methods.includes(property) || typeof value !== "function") return value;
+                return (...args: unknown[]) => { counts[family] += 1; return Reflect.apply(value, target, args); };
+            },
+        });
+        const read = (page: number) => withRmPlanningSnapshot(prisma, (db) => {
+            const probe = new Proxy(db, {
+                get(target, property): unknown {
+                    const value: unknown = Reflect.get(target, property, target);
+                    if (property === "outlet") return counting(value as object, "outlet_lookups", ["findMany"]);
+                    if (property === "forecastSetting") return counting(value as object, "settings_reads", ["findUnique", "findUniqueOrThrow", "findFirst", "findMany"]);
+                    if (property !== "$queryRaw" || typeof value !== "function") return typeof value === "function" ? value.bind(target) : value;
+                    return (...args: unknown[]) => {
+                        if (Array.isArray(args[0]) && args[0].join("").includes('"ranked"')) counts.rank_queries += 1;
+                        return Reflect.apply(value, target, args);
+                    };
+                },
+            });
+            return getForecastRm(probe, { ...query, page });
+        });
+
+        const first = await read(1);
+        expect(first.total).toBe(2);
+        expect(first.items.map((row) => row.rm_slug)).toEqual([a.rm.slug]);
+        expect(first.items[0]?.planning?.monthly[0]?.source_need).toBe(1320);
+        // One rank query, one Outlet lookup, and one settings read serve the sort batches and the page projection.
+        expect(counts).toEqual({ rank_queries: 1, outlet_lookups: 1, settings_reads: 1 });
+
+        const second = await read(2);
+        expect(second.items.map((row) => row.rm_slug)).toEqual([b.rm.slug]);
+        expect(second.items[0]?.planning?.monthly[0]?.source_need).toBe(1100);
+    } finally {
+        await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: previous });
+        await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: `${FG_PREFIX}D3-` } } } });
+        await prisma.forecastGroup.deleteMany({ where: { id: group.id } });
+        await outletSales.restore();
     }
 });
 
