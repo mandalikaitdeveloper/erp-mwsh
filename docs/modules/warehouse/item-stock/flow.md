@@ -730,7 +730,12 @@ Decisions: ADR 0028. Requirements: README BR76–BR87.
 
 ### Ledger changes (`lib/item-stock-ledger.ts`)
 
-1. `ItemStockKey` holds `warehouse_id` or `outlet_id` (exactly one). `balanceKey`, `keySql`, the balance read, the lock, and the insert use the set column.
+1. Present code: `ItemStockKey = { item_id, warehouse_id: string, stock_condition }` (`item-stock-ledger.ts:14-18`); `ItemStockEntry` and `ItemStockReservationEntry` extend it (`:20-40`). Change: `warehouse_id?: string` and new `outlet_id?: string`; a guard `assertOneLocation` refuses a key with none or both (RangeError, a programming error). Existing callers keep passing `warehouse_id` only, so their code does not change.
+   - `balanceKey` becomes `${item_id}|W:${warehouse_id}|${condition}` or `${item_id}|O:${outlet_id}|${condition}`.
+   - `keySql` (balance read and `lockBalances` `FOR UPDATE`) matches `warehouse_id IS NOT DISTINCT FROM $w AND outlet_id IS NOT DISTINCT FROM $o`, so one predicate serves both kinds.
+   - The balance insert and the movement insert write both columns (one is NULL); the read row type gets `outlet_id: string | null`.
+   - `assertLiveTargets` (`:397-419`) splits the keys by kind: Warehouse keys keep today's checks; outlet keys need the outlet rows from `lockItemStockOutlets`, item type FG, and condition GOOD or RETURN (`STOCK_CONDITION_INVALID` otherwise); a GOOD reservation at an outlet is refused.
+   - `assertNotFrozen` (`:426-429`) runs on Warehouse keys only.
 2. New `lockItemStockOutlets(tx, ids)`: outlets `FOR SHARE` in id order, returns `deleted_at`. `assertLiveTargets` refuses a missing or trashed outlet (`STOCK_LOCATION_INVALID`) and a condition other than GOOD or RETURN at an outlet.
 3. The freeze check skips outlet keys (BR86). The movement insert writes `outlet_id`.
 

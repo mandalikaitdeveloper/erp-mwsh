@@ -1193,7 +1193,7 @@ Key names are ARC (A32). Role columns: Pembaca (`fg:read`), Pengubah kondisi (re
 
 Written by SA on 2026-12-05 (`feature-design` step 6 part A). Requirements: README BR1, BR69, BR76–BR87; AC144–AC163; AB29, AB35–AB38; A34–A37. Design answers: README → Clarifications → Session 2026-12-05 (S7f), design Q1–Q3. The plan path is written by `feature-plan`.
 
-Field terms: at an outlet, RETURN shows as "Return" in a cell and as "Penyimpanan Return" in a column group or a title (user, round 2, Q2). GOOD keeps "Good". A Warehouse keeps "Gudang Return". A cell marked "ARC" names a field or an endpoint that ARC decides in `api.md`.
+Field terms: at an outlet, RETURN shows as "Return" in a cell and as "Penyimpanan Return" in a column group or a title (user, round 2, Q2). GOOD keeps "Good". A Warehouse keeps "Gudang Return". API bases: `/api/app/warehouse/item-stock/outlet` (outlet item stock) and `/api/app/warehouse/transfer` (transfers). Web routes: `/outlet/item-stock` (design Q1). Field names: `api.md` → S7f.
 
 ### Screen design decisions (frontend-design, 2026-12-05)
 
@@ -1255,12 +1255,12 @@ OTL-TP Tunjungan Plaza | GOR-30 | GORGEOUS 30ML | 3 | 2 | 1 | 5 | Pilih aksi
 
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Table rows | outlet code and name, item SKU and name, GOOD on hand, RETURN on hand and reserved, total (ARC field names) | `GET /api/app/outlet/item-stock` (ARC) | `outlet:item-stock:read` | AC144, AC159 |
-| Search, "Outlet" | search text, outlet id or slug (ARC) | the same `GET` | read | AC159 |
-| "CSV", "Print PDF" | the same values as flat columns | report endpoints (ARC) | read | AC159 |
+| Table rows | outlet code and name, item SKU and name, GOOD on hand, RETURN on hand and reserved, total (`api.md` → S7f fields) | `GET /api/app/warehouse/item-stock/outlet` | `outlet:item-stock:read` | AC144, AC159 |
+| Search, "Outlet" | `search`, `outlet` (slug) | the same `GET` | read | AC159 |
+| "CSV", "Print PDF" | the same values as flat columns | `GET /api/app/warehouse/item-stock/outlet/report` | read | AC159 |
 | "Adjust Stok" | – | opens the panel | `outlet:item-stock:write` | AC156 |
 | "Ubah Kondisi" | – | opens the panel | `outlet:item-stock:return` | AC153 |
-| "Kartu Stok" | – | `/outlet/item-stock/$itemId?outlet=<slug>` | read | AC147, AC156 |
+| "Kartu Stok" | – | `/outlet/item-stock/$itemId?outlet=<slug>`; `GET /api/app/warehouse/item-stock/outlet/:itemId/card` | read | AC147, AC156 |
 
 ### Elements: Panels at an outlet
 
@@ -1275,9 +1275,9 @@ Batal @muted | Simpan @primary
 
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Adjust: "Jumlah", "Alasan", "Catatan" | signed whole quantity, reason, notes, `idempotency_key` | `POST` outlet adjust (ARC) | `outlet:item-stock:write` | AC156, AC157 |
-| Ubah Kondisi: "Perpindahan" (fixed "Good → Return"), "Tanggal Kejadian", "Jumlah", "Alasan", "Catatan" | as the S7e panel; outlet instead of Gudang; no "Lampiran" at an outlet (ARC, 2026-12-05: no attachment route for outlet documents in S7f) | `POST` outlet condition document (ARC) | `outlet:item-stock:return` | AC153, AC154 |
-| "Balik Dokumen" on `/outlet/item-stock/condition/$slug` | reason, expected version | `POST` reversal (ARC) | `outlet:item-stock:return` | AC155 |
+| Adjust: "Jumlah", "Alasan", "Catatan" | signed whole quantity, reason, notes, `idempotency_key` | `POST /api/app/warehouse/item-stock/outlet/adjust` | `outlet:item-stock:write` | AC156, AC157 |
+| Ubah Kondisi: "Perpindahan" (fixed "Good → Return"), "Tanggal Kejadian", "Jumlah", "Alasan", "Catatan" | as the S7e panel; outlet instead of Gudang; no "Lampiran" at an outlet (ARC, 2026-12-05: no attachment route for outlet documents in S7f) | `POST /api/app/warehouse/item-stock/outlet/condition` | `outlet:item-stock:return` | AC153, AC154 |
+| "Balik Dokumen" on `/outlet/item-stock/condition/$slug` | reason, expected version | `POST /api/app/warehouse/item-stock/outlet/condition/:slug/reverse` | `outlet:item-stock:return` | AC155 |
 
 ### Elements: Tab Transfer and the outlet transfer pages
 
@@ -1292,13 +1292,13 @@ TRF-2612-0007 | Kiriman | gfg-sby | OTL-TP | Dalam Perjalanan | 05 Des 2026
 
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Table rows | document number, direction, Warehouse, outlet, status, date | `GET` outlet transfer list (ARC) | `outlet:item-stock:read` | AC147, AC150 |
+| Table rows | document number, direction, Warehouse, outlet, status, date | `GET /api/app/warehouse/transfer` (`outlet`, `direction`) | `outlet:item-stock:read` | AC147, AC150 |
 | "Buat Retur" | – | `/outlet/item-stock/transfer/new` | `outlet:item-stock:transfer` | AC149 |
-| Retur form: "Outlet", "Gudang tujuan", lines (SKU, Jumlah with "Sisa: n") | outlet, supplying Warehouse, FG items with RETURN Sisa at the outlet | options and create (ARC) | `outlet:item-stock:transfer` | AC149, AC151, AC152 |
-| Detail actions on a return | "Ubah", "Kurangi reservasi", "Batalkan", "Kirim" | S7c1 actions on the outlet side (ARC) | `outlet:item-stock:transfer` | AC149, AC150 |
-| Detail action on an incoming transfer | "Terima" with received quantities, one step | outlet receipt (ARC) | `outlet:item-stock:transfer` | AC147 |
-| Detail action "Konfirmasi retur" | a difference of a Retur that the Gudang sends back to the outlet | the S7c1 return confirmation on the outlet side (ARC) | `outlet:item-stock:transfer` | AC150 |
-| Gudang form "Tujuan" group "Outlet" | outlets that the source Gudang supplies | destination options (ARC) | `warehouse:transfer:write`, source scope | AC146, AC148 |
+| Retur form: "Outlet", "Gudang tujuan", lines (SKU, Jumlah with "Sisa: n") | outlet, supplying Warehouse, FG items with RETURN Sisa at the outlet | `GET /api/app/warehouse/transfer/outlet-warehouse-options`, `GET /api/app/warehouse/transfer/item-options` (`source_outlet_slug`, RETURN), `POST /api/app/warehouse/transfer`, `PUT /api/app/warehouse/transfer/:slug` | `outlet:item-stock:transfer` | AC149, AC151, AC152 |
+| Detail actions on a return | "Ubah", "Kurangi reservasi", "Batalkan", "Kirim" | `POST /api/app/warehouse/transfer/:slug/reservation-reductions`, `/:slug/cancel`, `/:slug/send` | `outlet:item-stock:transfer` | AC149, AC150 |
+| Detail action on an incoming transfer | "Terima" with received quantities, one step | `POST /api/app/warehouse/transfer/:slug/outlet-receipt` | `outlet:item-stock:transfer` | AC147 |
+| Detail action "Konfirmasi retur" | a difference of a Retur that the Gudang sends back to the outlet | `POST /api/app/warehouse/transfer/:slug/resolutions/:id/confirm` | `outlet:item-stock:transfer` | AC150 |
+| Gudang form "Tujuan" group "Outlet" | outlets that the source Gudang supplies | `GET /api/app/warehouse/transfer/warehouse-options?purpose=destination` (`route: OUTLET` rows) | `warehouse:transfer:write`, source scope | AC146, AC148 |
 
 ### Permission matrix (S7f delta)
 
