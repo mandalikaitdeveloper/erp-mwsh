@@ -35,6 +35,8 @@ its sampling plan: the units to inspect (n unit) and the limits Ac and Re.
 
 ## Codebase findings
 
+The findings describe the code before this change. Their `path:line` citations hold at commit `a0b848780` (fork SHA of the plan); the change moved later lines.
+
 - Exists: the Incoming flow `AWAITING_RECEIPT → QUANTITY_CHECK → QUALITY_CHECK →
   INSPECTION_COMPLETED` (the success path; `CANCELLED` also exists,
   `apps/api/prisma/schema.prisma:3021-3027`); one `QCLot` per receipt item with
@@ -285,7 +287,7 @@ revision stay empty.
 | C9 | Integrations and background work | N/A | the calculation is synchronous and bounded; no job, no external call |
 | C10 | Non-functional, privacy, compliance | Clear | activity log on every write (S02); the identity field is the account email of the actor, shown to readers of Incoming as today; "Catatan" is free text that every reader sees and the events keep, so the form warns against personal data; no request body in the log; 105 cells in the template, at most 350 cells in a published version (50 ranges × 7 levels) |
 | C11 | Impact on modules and the contract | Clear | Incoming detail response and decision write (additive, H06); `rbac` key |
-| C12 | Terminology | Partial | new terms are an ASSUMPTION row; the user accepted the open item at the Ready stop; a plan task adds them to `docs/product-context.md` (L366) |
+| C12 | Terminology | Clear | the new UI terms are in `docs/product-context.md` → Domain Vocabulary (T28, L366) |
 | C13 | Completion signal | Clear | AC1–AC40 |
 
 ## Clarifications
@@ -313,7 +315,7 @@ revision stay empty.
 - Q (design): Entry of lot ranges in a draft? → A: the upper bound only; the lower bound follows the row above; the last range is open (user)
 - Q (design): Place of the menu "Standar Sampling"? → A: the sidebar group "QC Incoming" (user)
 - ASSUMPTION: a lot without HOLD shows the plan stored with its latest decision that is not corrected; a lot with HOLD shows the plan of the active version
-- ASSUMPTION: "Buat Versi Baru" without an active version copies the latest published version; without any published version the draft starts from the built-in template (BR15)
+- ASSUMPTION: "Buat Versi Baru" without an active version copies the published version with the highest number (AC3, user 2026-12-05); without any published version the draft starts from the built-in template (BR15)
 - ASSUMPTION: the new key is `qc:sampling-standard:manage`, level `full`, group "QC — Standar Sampling", and depends on `qc:incoming:read`; the start bundle shows it
 - ASSUMPTION: the effective date of a version at publish is today or later (Asia/Jakarta); the seed of version 1 is the exception `[Guessing]`
 - ASSUMPTION: a version gets its number at publish (1, 2, 3 … without gaps); a draft has no number
