@@ -2,7 +2,7 @@ import { Prisma, type StockDomain, type StockTransferReceiptStatus, type StockTr
 import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
 import type { WarehouseNextStepCodeEnumDTO, WarehouseNextStepDTO, WarehouseNextStepReasonEnumDTO } from "@erp/shared/warehouse/next-step.schema";
 import type { WarehouseScopeOfKeys } from "@erp/shared/rbac/warehouse-access";
-import { ACTIVE_OPNAME_STATUSES, freeQty, scopeOfActor, slugInScope, type TransferActor, type TransferSide } from "./transfer.shared.js";
+import { ACTIVE_OPNAME_STATUSES, endsOf, freeQty, scopeOfActor, slugInScope, type TransferActor, type TransferHeaderRow, type TransferSide } from "./transfer.shared.js";
 import { heldTransferIds } from "./transfer-item.shared.js";
 import { logger } from "../../../../../lib/logger.js";
 
@@ -22,8 +22,11 @@ export type NextStepSnapshot = {
     status: StockTransferStatus;
     stock_domain: StockDomain;
     created_by_id: string;
+    // An outlet end fills these with the outlet reference; the kinds below tell them apart (S7f). Absent means a Warehouse.
     source_warehouse: { slug: string; name: string };
     destination_warehouse: { slug: string; name: string };
+    source_kind?: "WAREHOUSE" | "OUTLET";
+    destination_kind?: "WAREHOUSE" | "OUTLET";
     events: ReadonlyArray<{ action: string; actor_id: string }>;
     receipts: ReadonlyArray<{ status: StockTransferReceiptStatus; checked_by_id: string }>;
     resolutions: ReadonlyArray<{ kind: StockTransferResolutionKind; status: StockTransferResolutionStatus; recorded_by_id: string }>;
@@ -48,6 +51,11 @@ type Step = {
     freezes: boolean;
     /** The step refuses a held transfer (BR61): the steps that book the reservation or send it. */
     holdable: boolean;
+    /**
+     * The step records or decides a difference. A Kiriman to an outlet has no destination Warehouse, so the source Warehouse takes it
+     * (BR77, flow.md → S7f). The outlet receipt itself is not a step code.
+     */
+    difference?: true;
     /** The condition on the transfer (the step exists when true). */
     open: (s: NextStepSnapshot) => boolean;
     /** The actor rule (true when none bars the actor). */
@@ -106,9 +114,10 @@ const STEPS: readonly Step[] = [
         where: () => ({ status: "READY_TO_SEND" }),
     },
     {
-        code: "RECEIVE", label: "Catat penerimaan", peran: "Staf Gudang", key: P.transferReceive, side: "destination", freezes: true, holdable: false,
-        // No receipt waits, and one line has a free difference above 0.
-        open: (s) => s.status === "IN_TRANSIT" && pendingReceipts(s).length === 0 && s.items.some((item) => freeQty(item).greaterThan(0)),
+        code: "RECEIVE", label: "Catat penerimaan", peran: "Staf Gudang", key: P.transferReceive, side: "destination", freezes: true, holdable: false, difference: true,
+        // No receipt waits, and one line has a free difference above 0. A Kiriman to an outlet shows it from the first outlet receipt: the source Warehouse then records the difference.
+        open: (s) => s.status === "IN_TRANSIT" && pendingReceipts(s).length === 0 && s.items.some((item) => freeQty(item).greaterThan(0))
+            && (s.destination_kind !== "OUTLET" || s.receipts.length > 0),
         allowed: () => true,
         where: ({ freeDifferenceIds }) => ({
             status: "IN_TRANSIT",
@@ -127,7 +136,7 @@ const STEPS: readonly Step[] = [
         }),
     },
     {
-        code: "APPROVE_LOSS", label: "Setujui kehilangan", peran: "Kepala Gudang", key: P.transferApproveLoss, side: "destination", freezes: false, holdable: false,
+        code: "APPROVE_LOSS", label: "Setujui kehilangan", peran: "Kepala Gudang", key: P.transferApproveLoss, side: "destination", freezes: false, holdable: false, difference: true,
         open: (s) => s.status === "IN_TRANSIT" && pendingLosses(s).length > 0,
         // BR17: the actor entered no receipt check of the transfer, and did not record that loss.
         allowed: (s, actorId) => !s.receipts.some((receipt) => receipt.checked_by_id === actorId)
@@ -146,14 +155,30 @@ const STEPS: readonly Step[] = [
     },
 ];
 
+/** The end fields of a snapshot from a loaded row: an outlet end fills the Warehouse reference with the outlet reference (S7f). */
+export function nextStepEnds(row: TransferHeaderRow): Pick<NextStepSnapshot, "source_warehouse" | "destination_warehouse" | "source_kind" | "destination_kind"> {
+    const { source, destination } = endsOf(row);
+    return {
+        source_warehouse: { slug: source.slug, name: source.name }, destination_warehouse: { slug: destination.slug, name: destination.name },
+        source_kind: source.kind, destination_kind: destination.kind,
+    };
+}
+
 const hasKey = (actor: NextStepActor, key: PermissionKey): boolean => actor.is_system || actor.perms.includes(key);
+
+/** The Warehouse side that takes the step: a difference step of a Kiriman to an outlet is the source Warehouse's. */
+const sideOfStep = (step: Step, s: NextStepSnapshot): TransferSide =>
+    step.difference === true && s.destination_kind === "OUTLET" ? "source" : step.side;
 
 /** The first failing check, in the order NO_PERMISSION, OUT_OF_SCOPE, WAREHOUSE_FROZEN, BOOKING_SHORTAGE, ACTOR_RULE; null when the actor can act (BR16, ARC decision 5). */
 function reasonOf(step: Step, s: NextStepSnapshot, actor: NextStepActor): WarehouseNextStepReasonEnumDTO | null {
     if (!hasKey(actor, step.key)) return "NO_PERMISSION";
-    const warehouse = step.side === "source" ? s.source_warehouse : s.destination_warehouse;
+    const side = sideOfStep(step, s);
+    const warehouse = side === "source" ? s.source_warehouse : s.destination_warehouse;
     if (!slugInScope(scopeOfActor(actor), warehouse.slug)) return "OUT_OF_SCOPE";
-    if (step.freezes && (step.side === "source" ? s.source_frozen : s.destination_frozen) === true) return "WAREHOUSE_FROZEN";
+    // The source of a Kiriman records a difference without a freeze check (the record posts nothing, BR86).
+    const recordsAtSource = step.difference === true && s.destination_kind === "OUTLET";
+    if (step.freezes && !recordsAtSource && (side === "source" ? s.source_frozen : s.destination_frozen) === true) return "WAREHOUSE_FROZEN";
     if (step.holdable && s.held === true) return "BOOKING_SHORTAGE";
     if (!step.allowed(s, actor.id)) return "ACTOR_RULE";
     return null;
@@ -162,7 +187,7 @@ function reasonOf(step: Step, s: NextStepSnapshot, actor: NextStepActor): Wareho
 /** Every open step of one transfer for one actor, in flow order. The detail shows all of them (C5). */
 export function transferNextSteps(s: NextStepSnapshot, actor: NextStepActor): WarehouseNextStepDTO[] {
     return STEPS.filter((step) => step.open(s)).map((step) => {
-        const warehouse = step.side === "source" ? s.source_warehouse : s.destination_warehouse;
+        const warehouse = sideOfStep(step, s) === "source" ? s.source_warehouse : s.destination_warehouse;
         const reason = reasonOf(step, s, actor);
         return {
             code: step.code,
@@ -188,12 +213,15 @@ export async function freeDifferenceTransferIds(
     limit = FREE_DIFFERENCE_ID_LIMIT,
 ): Promise<string[]> {
     if (!scope.all && scope.slugs.length === 0) return [];
-    const warehouseScope = scope.all ? Prisma.empty : Prisma.sql`AND w.slug IN (${Prisma.join(scope.slugs)})`;
+    // The destination Warehouse in scope, or (a Kiriman to an outlet has none) the source Warehouse in scope (BR77).
+    const warehouseScope = scope.all ? Prisma.empty
+        : Prisma.sql`AND (w.slug IN (${Prisma.join(scope.slugs)}) OR (t.destination_outlet_id IS NOT NULL AND sw.slug IN (${Prisma.join(scope.slugs)})))`;
     const rows = await client.$queryRaw<Array<{ id: string }>>`
         SELECT DISTINCT t.id
         FROM stock_transfers t
         JOIN stock_transfer_items i ON i.transfer_id = t.id
-        JOIN warehouses w ON w.id = t.destination_warehouse_id
+        LEFT JOIN warehouses w ON w.id = t.destination_warehouse_id
+        LEFT JOIN warehouses sw ON sw.id = t.source_warehouse_id
         WHERE t.status = 'IN_TRANSIT'
           AND i.sent_qty - i.received_qty - i.returned_qty - i.lost_qty - i.pending_qty > 0
           ${warehouseScope}
@@ -221,18 +249,29 @@ export async function myTasksWhere(client: Prisma.DefaultPrismaClient, actor: Ne
     const holds = STEPS.some((step) => step.holdable && hasKey(actor, step.key));
     const heldIds = holds ? await heldTransferIds(client) : [];
     const branches: Prisma.StockTransferWhereInput[] = [];
+    const sideScopeOf = (side: TransferSide): Prisma.StockTransferWhereInput => scope.all ? {}
+        : side === "source" ? { source_warehouse: { slug: { in: scope.slugs } } }
+            : { destination_warehouse: { slug: { in: scope.slugs } } };
     for (const step of STEPS) {
         if (!hasKey(actor, step.key)) continue;
-        const sideScope: Prisma.StockTransferWhereInput = scope.all ? {}
-            : step.side === "source" ? { source_warehouse: { slug: { in: scope.slugs } } }
-                : { destination_warehouse: { slug: { in: scope.slugs } } };
+        const base = step.where({ actorId: actor.id, freeDifferenceIds });
+        const notHeld = step.holdable && heldIds.length > 0 ? [{ id: { notIn: heldIds } }] : [];
         branches.push({
             AND: [
-                step.where({ actorId: actor.id, freeDifferenceIds }), sideScope,
-                ...(step.freezes ? [sideNotFrozen(step.side)] : []),
-                ...(step.holdable && heldIds.length > 0 ? [{ id: { notIn: heldIds } }] : []),
+                base, sideScopeOf(step.side), ...(step.freezes ? [sideNotFrozen(step.side)] : []), ...notHeld,
+                // A difference step of a Warehouse destination stays as it was; the outlet form below takes the Kiriman to an outlet.
+                ...(step.difference === true ? [{ destination_outlet_id: null }] : []),
             ],
         });
+        if (step.difference === true) {
+            // A Kiriman to an outlet: the source Warehouse takes the step, with no freeze check, from the first outlet receipt for RECEIVE.
+            branches.push({
+                AND: [
+                    base, sideScopeOf("source"), { destination_outlet_id: { not: null } },
+                    ...(step.code === "RECEIVE" ? [{ receipts: { some: {} } }] : []),
+                ],
+            });
+        }
     }
     return branches.length === 0 ? { id: { in: [] } } : { OR: branches };
 }

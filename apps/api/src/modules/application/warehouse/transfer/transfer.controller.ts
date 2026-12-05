@@ -14,6 +14,7 @@ import type {
     QueryStockTransferPrintDTO,
     QueryStockTransferWarehouseOptionDTO,
     RequestStockTransferActionDTO,
+    RequestStockTransferOutletReceiptDTO,
     RequestStockTransferDTO,
     RequestStockTransferPrepareDTO,
     RequestStockTransferReceiptDTO,
@@ -114,6 +115,12 @@ export const sendHandler = async (c: TransferContext) => {
 export const saveReceiptHandler = async (c: TransferContext) => {
     const data = await transferService.saveReceipt(slugOf(c), getValidated<RequestStockTransferReceiptDTO>(c, "json"), c.get("user"));
     if (!data.replayed) await logActivity(c, "CREATE", label("Pemeriksaan penerimaan dicatat:", data));
+    return reply(c, data, "created");
+};
+
+export const outletReceiptHandler = async (c: TransferContext) => {
+    const data = await transferService.outletReceipt(slugOf(c), getValidated<RequestStockTransferOutletReceiptDTO>(c, "json"), c.get("user"));
+    if (!data.replayed) await logActivity(c, "CREATE", label("Penerimaan kiriman di outlet dicatat:", data));
     return reply(c, data, "created");
 };
 
