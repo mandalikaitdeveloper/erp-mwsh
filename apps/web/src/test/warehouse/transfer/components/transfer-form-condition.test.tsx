@@ -66,7 +66,7 @@ async function chooseEntity(label: "Finish Good" | "Raw Material") {
 }
 
 async function chooseDestination(name: string) {
-  fireEvent.click(screen.getByRole("combobox", { name: "Gudang tujuan" }));
+  fireEvent.click(screen.getByRole("combobox", { name: "Tujuan" }));
   fireEvent.click(await screen.findByRole("option", { name: new RegExp(name) }));
 }
 
@@ -152,7 +152,7 @@ describe("TransferForm step Barang, condition per line (BR71, AC137, AC138, AC14
     fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
     // The message sits on the field "Gudang tujuan" (ui.md S7e Messages), so the form returns to the step that shows it.
     expect(await screen.findByText("Gudang tujuan tidak dipasok dari gudang asal")).toBeDefined();
-    expect(screen.getByRole("combobox", { name: "Gudang tujuan" })).toBeDefined();
+    expect(screen.getByRole("combobox", { name: "Tujuan" })).toBeDefined();
     expect(screen.queryByRole("button", { name: "Tambah Barang" })).toBeNull();
     expect(mocks.create).not.toHaveBeenCalled();
 
@@ -199,7 +199,7 @@ describe("TransferForm step Barang, condition per line (BR71, AC137, AC138, AC14
     fireEvent.click(await screen.findByRole("option", { name: /GORGEOUS 30ML/ }));
     fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
     expect(await screen.findByText(message)).toBeDefined();
-    expect(screen.getByRole("combobox", { name: "Gudang tujuan" })).toBeDefined();
+    expect(screen.getByRole("combobox", { name: "Tujuan" })).toBeDefined();
   });
 
   it("maps a HOLD validation detail to the condition field", async () => {

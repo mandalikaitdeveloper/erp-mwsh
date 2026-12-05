@@ -98,7 +98,7 @@ async function chooseType() {
 
 async function goToItems() {
   await chooseType();
-  fireEvent.click(screen.getByRole("combobox", { name: "Gudang tujuan" }));
+  fireEvent.click(screen.getByRole("combobox", { name: "Tujuan" }));
   fireEvent.click(await screen.findByRole("option", { name: "Gudang B" }));
   fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
   await screen.findByRole("button", { name: "Tambah Barang" });
@@ -199,7 +199,7 @@ describe("TransferForm", () => {
       await chooseType();
       fireEvent.click(screen.getByRole("combobox", { name: "Gudang asal" }));
       fireEvent.click(await screen.findByRole("option", { name: "Gudang A" }));
-      fireEvent.click(screen.getByRole("combobox", { name: "Gudang tujuan" }));
+      fireEvent.click(screen.getByRole("combobox", { name: "Tujuan" }));
       fireEvent.click(await screen.findByRole("option", { name: "Gudang B" }));
       fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
       expect(await screen.findByText("Tidak ada stok Good tersedia di gudang ini")).toBeDefined();
@@ -268,16 +268,16 @@ describe("TransferForm", () => {
     expect(screen.getByRole("heading", { name: "Informasi Transfer" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Tambah Barang" })).toBeNull();
     await chooseType();
-    fireEvent.click(screen.getByRole("combobox", { name: "Gudang tujuan" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Tujuan" }));
     fireEvent.click(await screen.findByRole("option", { name: "Gudang B" }));
     fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Tambah Barang" })).toBeTruthy());
   });
   it("does not show destination loading before source selection", () => {
     renderForm(true, null);
-    const destination = screen.getByRole("combobox", { name: "Gudang tujuan" });
+    const destination = screen.getByRole("combobox", { name: "Tujuan" });
     expect((destination as HTMLButtonElement).disabled).toBe(true);
-    expect(destination.textContent).toContain("Pilih gudang tujuan");
+    expect(destination.textContent).toContain("Pilih tujuan");
     expect(destination.textContent).not.toContain("Memuat...");
     expect(destination.querySelector("svg.animate-spin")).toBeNull();
   });
@@ -292,7 +292,7 @@ describe("TransferForm", () => {
       created_at: new Date(), updated_at: new Date(), summary: { line_count: 0, total_requested: 0, total_prepared: 0, total_sent: 0, total_open: 0 }, items: [],
     } as NonNullable<Parameters<typeof TransferForm>[0]["transfer"]>;
     renderEditForm(transfer);
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "Gudang tujuan" }).textContent).toContain("Gudang Tujuan Tersimpan"));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Tujuan" }).textContent).toContain("Gudang Tujuan Tersimpan"));
     expect(screen.queryByText("Belum ada gudang yang dipasok dari gudang ini.")).toBeNull();
   });
 
@@ -332,7 +332,7 @@ describe("TransferForm", () => {
     renderForm(true);
     await chooseType();
     await waitFor(() => expect(mocks.warehouseQueries).toContainEqual({ purpose: "destination", source_warehouse: "wh-a" }));
-    fireEvent.click(screen.getByRole("combobox", { name: "Gudang tujuan" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Tujuan" }));
     expect(await screen.findByRole("option", { name: "Pusat SBY" })).toBeDefined();
     expect(screen.queryByRole("option", { name: "Gudang A" })).toBeNull();
   });
@@ -342,7 +342,7 @@ describe("TransferForm", () => {
     await chooseType();
     await waitFor(() => expect(mocks.warehouseQueries).toContainEqual({ purpose: "source" }));
     await waitFor(() => expect(mocks.warehouseQueries).toContainEqual({ purpose: "destination", source_warehouse: "wh-a" }));
-    fireEvent.click(screen.getByRole("combobox", { name: "Gudang tujuan" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Tujuan" }));
     expect(await screen.findByRole("option", { name: "Gudang B" })).toBeDefined();
   });
 
@@ -359,7 +359,7 @@ describe("TransferForm", () => {
     fireEvent.click(screen.getByRole("combobox", { name: "Gudang asal" }));
     fireEvent.click(await screen.findByRole("option", { name: "Gudang C" }));
     await waitFor(() => expect(mocks.warehouseQueries).toContainEqual({ purpose: "destination", source_warehouse: "wh-c" }));
-    expect(screen.getByRole("combobox", { name: "Gudang tujuan" }).textContent).toContain("Pilih gudang tujuan");
+    expect(screen.getByRole("combobox", { name: "Tujuan" }).textContent).toContain("Pilih tujuan");
 
     cleanup();
     renderForm(true);
@@ -368,7 +368,7 @@ describe("TransferForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
     const routeError = "Gudang tujuan tidak dipasok dari gudang asal";
     await waitFor(() => {
-      const destination = screen.getByRole("combobox", { name: "Gudang tujuan" });
+      const destination = screen.getByRole("combobox", { name: "Tujuan" });
       const destinationField = destination.closest('[class~="space-y-1.5"]');
       expect(destination.className).toContain("border-destructive");
       expect(destinationField?.textContent).toContain(routeError);

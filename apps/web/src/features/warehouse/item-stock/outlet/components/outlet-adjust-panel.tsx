@@ -2,7 +2,6 @@ import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, type Path } from "react-hook-form";
 import { InputForm } from "@/components/ui/form/input";
-import { TextareaForm } from "@/components/ui/form/text.area";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { formatQuantity } from "@/lib/utils";
@@ -19,7 +18,7 @@ type Outcome = Pick<ReturnType<typeof useFormOutletAdjust>, "status" | "isSaving
 type Payload = Omit<RequestItemStockOutletAdjustDTO, "idempotency_key">;
 
 const FAILED_SAVE_MESSAGE = "Adjust belum tersimpan. Periksa isian lalu coba lagi.";
-const RENDERED_FIELDS: readonly string[] = ["qty", "reason", "notes"];
+const RENDERED_FIELDS: readonly string[] = ["qty", "reason"];
 
 /** The form field of a server issue. A field the panel does not show goes to the form root (FF06). */
 function mapPath(path: string | Array<string | number>): Path<OutletAdjustFormValues> | null {
@@ -55,7 +54,6 @@ export function OutletAdjustPanel({ row, outcome, onClose, onSaved }: OutletAdju
             outlet_slug: row.outlet.slug,
             qty: restored ? String(restored.qty) : "",
             reason: restored?.reason ?? "",
-            notes: restored?.notes ?? "",
         },
     });
     const [message, setMessage] = useState<string | null>(null);
@@ -115,7 +113,6 @@ export function OutletAdjustPanel({ row, outcome, onClose, onSaved }: OutletAdju
                 <p className="text-sm text-muted-foreground tabular-nums">Saldo: {formatQuantity(row.good_qty, 0)}</p>
             </div>
             <InputForm name="reason" label="Alasan" required maxLength={500} disabled={locked} />
-            <TextareaForm name="notes" label="Catatan" maxLength={2000} disabled={locked} />
         </OutletPanelShell>
     );
 }

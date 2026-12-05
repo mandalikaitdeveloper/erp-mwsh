@@ -39,13 +39,11 @@ export const OutletAdjustFormSchema = RequestItemStockOutletAdjustSchema.omit({ 
 export type OutletAdjustFormValues = z.input<typeof OutletAdjustFormSchema>;
 
 export function toOutletAdjustCommand(values: OutletAdjustFormValues): Omit<RequestItemStockOutletAdjustDTO, "idempotency_key"> {
-    const notes = values.notes?.trim();
     return {
         item_id: values.item_id,
         outlet_slug: values.outlet_slug,
         qty: Number(values.qty.trim()),
         reason: values.reason,
-        ...(notes ? { notes } : {}),
     };
 }
 

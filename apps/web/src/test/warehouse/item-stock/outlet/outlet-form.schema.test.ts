@@ -2,13 +2,18 @@ import { expect, it } from "vitest";
 import { OutletAdjustFormSchema, OutletConditionFormSchema, toOutletAdjustCommand, toOutletConditionCommand } from "@/features/warehouse/item-stock/outlet/outlet-form.schema";
 import { ITEM_ID } from "./outlet-fixtures";
 
-const adjust = { item_id: ITEM_ID, outlet_slug: "otl-tp", qty: "-2", reason: "Hitung ulang", notes: undefined };
+const adjust = { item_id: ITEM_ID, outlet_slug: "otl-tp", qty: "-2", reason: "Hitung ulang" };
 const messages = (result: { success: boolean; error?: { issues: { message: string }[] } }) => result.error?.issues.map((issue) => issue.message) ?? [];
 
 it("adjust form converts a signed whole number text to the wire body without a key", () => {
     const values = OutletAdjustFormSchema.parse(adjust);
     expect(toOutletAdjustCommand(values)).toEqual({ item_id: ITEM_ID, outlet_slug: "otl-tp", qty: -2, reason: "Hitung ulang" });
-    expect(toOutletAdjustCommand(OutletAdjustFormSchema.parse({ ...adjust, qty: "+5", notes: " catatan " }))).toEqual({ item_id: ITEM_ID, outlet_slug: "otl-tp", qty: 5, reason: "Hitung ulang", notes: "catatan" });
+    expect(toOutletAdjustCommand(OutletAdjustFormSchema.parse({ ...adjust, qty: "+5" }))).toEqual({ item_id: ITEM_ID, outlet_slug: "otl-tp", qty: 5, reason: "Hitung ulang" });
+});
+
+it("adjust form has no notes field: the strict wire body refuses notes (ARC fix 1)", () => {
+    expect(Object.keys(OutletAdjustFormSchema.shape)).not.toContain("notes");
+    expect(OutletAdjustFormSchema.safeParse({ ...adjust, notes: "x" }).success).toBe(false);
 });
 
 it("adjust form refuses 0, a decimal, text, and a quantity above the limit with Indonesian messages (AC157)", () => {

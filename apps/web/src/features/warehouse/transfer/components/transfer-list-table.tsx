@@ -5,7 +5,7 @@ import type { ResponseStockTransferDTO } from "@erp/shared/warehouse/transfer/tr
 import { DataTable } from "@/components/ui/table/data";
 import { StatusPill } from "@/components/ui/status-pill";
 import { formatWib } from "@/lib/utils";
-import { transferEntityLabels, transferHeldClasses, transferStatusClasses, transferStatusLabels } from "../transfer.labels";
+import { transferEntityLabels, transferEndName, transferHeldClasses, transferStatusClasses, transferStatusLabels } from "../transfer.labels";
 
 const columns: ColumnDef<ResponseStockTransferDTO>[] = [
   {
@@ -16,8 +16,8 @@ const columns: ColumnDef<ResponseStockTransferDTO>[] = [
     cell: ({ row }) => <span className="inline-flex items-center gap-2"><Link className="font-bold text-primary underline-offset-4 hover:underline" to="/warehouse/transfer/$slug" params={{ slug: row.original.slug }}>{row.original.document_number}</Link>{row.original.stock_domain === "LEGACY" && <StatusPill className="border-border bg-muted text-muted-foreground">Stok lama</StatusPill>}</span>,
   },
   { id: "entity_type", meta: { label: "Jenis" }, header: "Jenis", cell: ({ row }) => transferEntityLabels[row.original.entity_type] },
-  { id: "source_warehouse", meta: { label: "Gudang Asal" }, header: "Gudang Asal", cell: ({ row }) => row.original.source_warehouse.name },
-  { id: "destination_warehouse", meta: { label: "Gudang Tujuan" }, header: "Gudang Tujuan", cell: ({ row }) => row.original.destination_warehouse.name },
+  { id: "source_warehouse", meta: { label: "Asal" }, header: "Asal", cell: ({ row }) => transferEndName(row.original.source, row.original.source_warehouse) },
+  { id: "destination_warehouse", meta: { label: "Tujuan" }, header: "Tujuan", cell: ({ row }) => transferEndName(row.original.destination, row.original.destination_warehouse) },
   { id: "status", meta: { label: "Status" }, header: "Status", cell: ({ row }) => <span className="inline-flex items-center gap-2"><StatusPill className={transferStatusClasses[row.original.status]}>{transferStatusLabels[row.original.status]}</StatusPill>{row.original.held && <StatusPill className={transferHeldClasses}>Ditahan</StatusPill>}</span> },
   // Rows carry only the steps the actor can take now (C4); a row without one shows a dash.
   { id: "next_steps", meta: { label: "Langkah Berikutnya" }, header: "Langkah Berikutnya", cell: ({ row }) => (row.original.next_steps?.some((step) => step.can_act) ? row.original.next_steps.filter((step) => step.can_act).map((step, index) => {

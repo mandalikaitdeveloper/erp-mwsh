@@ -3,6 +3,7 @@ import { MovementEntityTypeEnumSchema } from "@erp/shared/enums";
 import type { RequestStockTransferDTO, StockTransferConditionEnumDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
 import { RequestStockTransferSchema, StockTransferLineInputSchema, validateStockTransferLines } from "@erp/shared/warehouse/transfer/transfer.schema";
 import { StockNotesSchema, StockSlugSchema } from "@erp/shared/inventory/stock-condition/stock-condition.schema";
+import { OUTLET_CONDITION_NOT_TRANSFERABLE } from "../item-stock/outlet/outlet-messages";
 
 export const TransferFormSchema = RequestStockTransferSchema.omit({ idempotency_key: true }).extend({
   entity_type: MovementEntityTypeEnumSchema,
@@ -19,6 +20,12 @@ export const TransferFormSchema = RequestStockTransferSchema.omit({ idempotency_
     value.items.forEach((item, index) => {
       if (!Number.isInteger(item.qty)) ctx.addIssue({ code: "custom", path: ["items", index, "qty"], message: "Jumlah Finish Good harus bilangan bulat" });
     });
+  }
+  // BR77: an outlet takes FG items in GOOD only. The form fixes the condition; this check is the fallback (AC148).
+  if (value.destination_outlet_slug) {
+    if (value.entity_type !== "FG" || value.items.some((item) => (item.stock_condition ?? "GOOD") !== "GOOD")) {
+      ctx.addIssue({ code: "custom", path: ["items"], message: OUTLET_CONDITION_NOT_TRANSFERABLE });
+    }
   }
 });
 
@@ -46,6 +53,8 @@ export function transferFormSchemaForRoute(route: DestinationRoute): typeof Tran
   });
 }
 
+/** An outlet destination goes as `destination_outlet_slug` alone: each end is a Warehouse or an outlet, never both (BR77). */
 export function toTransferRequest(values: TransferFormValues): Omit<RequestStockTransferDTO, "idempotency_key"> {
-  return TransferFormSchema.parse(values);
+  const { destination_warehouse_slug, destination_outlet_slug, ...rest } = TransferFormSchema.parse(values);
+  return destination_outlet_slug ? { ...rest, destination_outlet_slug } : { ...rest, destination_warehouse_slug };
 }

@@ -29,6 +29,7 @@ describe("OutletAdjustPanel", () => {
         expect(screen.getByText("OTL-TP Outlet Tunjungan Plaza")).toBeTruthy();
         expect(screen.getByText("Saldo: 9")).toBeTruthy();
         expect(screen.queryByRole("combobox")).toBeNull();
+        expect(screen.queryByLabelText(/Catatan/)).toBeNull();
     });
 
     it("sends the signed quantity, the reason, and the outlet of the row (AC156)", async () => {

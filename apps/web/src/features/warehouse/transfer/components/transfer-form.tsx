@@ -27,10 +27,15 @@ import { ApiClientError, ApiOutcomeUnknownError, apiErrorCode } from "@/lib/api"
 import { stockInsufficientMessage } from "@/features/warehouse/item-stock/stock/stock-insufficient";
 import { handleApiFormError } from "@/lib/utils/error";
 import { useFormTransferCreate, useFormTransferEdit, useTransferItemOptions, useTransferWarehouses, useActionTransferSubmit, useActionTransferSubmitCreated } from "../use.transfer";
-import { transferConditionLabels, transferEntityLabels } from "../transfer.labels";
+import { transferConditionLabels, transferEndName, transferEntityLabels } from "../transfer.labels";
+import { OUTLET_CONDITION_NOT_TRANSFERABLE, OUTLET_WAREHOUSE_NOT_SUPPLYING } from "@/features/warehouse/item-stock/outlet/outlet-messages";
 import { TransferFormPage, TransferFormSection } from "./transfer-form-layout";
 import { toTransferRequest, transferFormSchemaForRoute, TRANSFER_CONDITION_INVALID_MESSAGE, TRANSFER_REVERSE_ONLY_HINT, TRANSFER_ROUTE_REVERSE_MESSAGE, transferRouteMessage, type TransferFormValues } from "../transfer-form.schema";
 import { STOCK_TRANSFER_CONDITIONS as TRANSFER_CONDITIONS, type ResponseStockTransferItemOptionDTO, type StockTransferConditionEnumDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
+
+// Group headings of "Tujuan" when the options include an outlet (ui.md S7f).
+const WAREHOUSE_GROUP = "Gudang";
+const OUTLET_GROUP = "Outlet";
 
 interface Props {
   transfer?: ResponseStockTransferDTO;
@@ -66,16 +71,18 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
   const submitCreated = useActionTransferSubmitCreated();
   // The route of the chosen destination (BR71) is known only after the form exists, so the resolver reads it through a ref.
   const destinationRoute = useRef<"SUPPLY" | "REVERSE" | undefined>(undefined);
-  const form = useForm<TransferFormValues>({ resolver: (values, context, options) => zodResolver(transferFormSchemaForRoute(destinationRoute.current))(values, context, options), defaultValues: { entity_type: transfer?.entity_type, source_warehouse_slug: transfer?.source_warehouse.slug ?? sourceWarehouse ?? "", destination_warehouse_slug: transfer?.destination_warehouse.slug ?? "", notes: transfer?.notes ?? "", items: transfer?.items?.map((line) => ({ item_id: line.item.id ?? "", stock_condition: line.stock_condition ?? "GOOD", qty: line.requested_qty })) ?? [] } });
+  const savedDestination = transfer ? { kind: transfer.destination?.kind, slug: transfer.destination?.slug ?? transfer.destination_warehouse.slug, name: transferEndName(transfer.destination, transfer.destination_warehouse) } : undefined;
+  const form = useForm<TransferFormValues>({ resolver: (values, context, options) => zodResolver(transferFormSchemaForRoute(destinationRoute.current))(values, context, options), defaultValues: { entity_type: transfer?.entity_type, source_warehouse_slug: transfer?.source_warehouse.slug ?? sourceWarehouse ?? "", destination_warehouse_slug: savedDestination?.slug ?? "", destination_outlet_slug: savedDestination?.kind === "OUTLET" ? savedDestination.slug : undefined, notes: transfer?.notes ?? "", items: transfer?.items?.map((line) => ({ item_id: line.item.id ?? "", stock_condition: line.stock_condition ?? "GOOD", qty: line.requested_qty })) ?? [] } });
   const { isDirty } = form.formState;
   const blocker = useBlocker({ shouldBlockFn: () => (isDirty || uncertain) && !saved, enableBeforeUnload: () => (isDirty || uncertain) && !saved, withResolver: true });
   const itemFields = useFieldArray({ control: form.control, name: "items" });
   const entity = form.watch("entity_type");
   const source = form.watch("source_warehouse_slug");
+  const destinationOutlet = form.watch("destination_outlet_slug");
   const destinationWarehouses = useTransferWarehouses(source ? { purpose: "destination", source_warehouse: source } : undefined);
   const rows = form.watch("items") ?? [];
   const optionQuery = (stock_condition: StockTransferConditionEnumDTO) => source && entity ? { entity_type: entity, source_warehouse_slug: source, take: 50, search: itemSearch || undefined, stock_condition } : undefined;
-  const usesCondition = (condition: StockTransferConditionEnumDTO) => entity === "FG" && rows.some((row) => row.stock_condition === condition);
+  const usesCondition = (condition: StockTransferConditionEnumDTO) => entity === "FG" && !destinationOutlet && rows.some((row) => row.stock_condition === condition);
   const itemOptions = useTransferItemOptions(optionQuery("GOOD"));
   const rejectOptions = useTransferItemOptions(usesCondition("REJECT") ? optionQuery("REJECT") : undefined);
   const returnOptions = useTransferItemOptions(usesCondition("RETURN") ? optionQuery("RETURN") : undefined);
@@ -91,6 +98,7 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
     itemFields.replace([]); setSelectedOptions(new Map()); setItemSearch("");
     if (field === "entity_type") form.setValue("source_warehouse_slug", entity ? "" : sourceWarehouse ?? "");
     form.setValue("destination_warehouse_slug", "");
+    form.setValue("destination_outlet_slug", undefined);
   };
   const requestChange = (field: "entity_type" | "source_warehouse_slug", value: string, previous: string) => {
     if (value === previous) return;
@@ -99,18 +107,38 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
   };
   const transferMatchesSelection = Boolean(transfer && entity === transfer.entity_type && source === transfer.source_warehouse.slug);
   const destinationLoading = Boolean(source) && destinationWarehouses.isPending;
-  // The Warehouse form lists Warehouse rows only. The outlet rows (`route: "OUTLET"`) join the "Tujuan" group in T22 (S7f).
-  const destinationOptions = (destinationWarehouses.data ?? []).filter((w): w is typeof w & { route?: "SUPPLY" | "REVERSE" } => w.slug !== source && w.route !== "OUTLET");
+  // "Tujuan" lists Gudang rows and, on an FG document, the outlet rows (`route: "OUTLET"`) that the source Gudang supplies (BR77).
+  // An outlet takes FG items only, so an RM document shows no outlet.
+  const destinationOptions = (destinationWarehouses.data ?? []).filter((w) => w.slug !== source && (w.route !== "OUTLET" || entity === "FG"));
   const destination = form.watch("destination_warehouse_slug");
-  destinationRoute.current = destinationOptions.find((w) => w.slug === destination)?.route;
+  const destinationIsOutlet = Boolean(destinationOutlet);
+  const pickedDestination = destinationOptions.find((w) => w.slug === destination && (w.route === "OUTLET") === destinationIsOutlet);
+  destinationRoute.current = pickedDestination?.route === "OUTLET" ? undefined : pickedDestination?.route;
   const reverseOnly = destinationRoute.current === "REVERSE";
-  const savedDestinationOption = transferMatchesSelection && transfer && !destinationOptions.some((option) => option.slug === transfer.destination_warehouse.slug)
-    ? { value: transfer.destination_warehouse.slug, label: transfer.destination_warehouse.name }
+  const hasOutletOptions = destinationOptions.some((w) => w.route === "OUTLET") || savedDestination?.kind === "OUTLET";
+  const savedDestinationOption = transferMatchesSelection && savedDestination && !destinationOptions.some((option) => option.slug === savedDestination.slug)
+    ? { value: savedDestination.slug, label: savedDestination.name, group: hasOutletOptions ? (savedDestination.kind === "OUTLET" ? OUTLET_GROUP : WAREHOUSE_GROUP) : undefined }
     : undefined;
   const destinationSelectOptions = [
     ...(savedDestinationOption ? [savedDestinationOption] : []),
-    ...destinationOptions.map((w) => ({ value: w.slug, label: w.name, description: w.route === "REVERSE" ? TRANSFER_REVERSE_ONLY_HINT : undefined })),
+    ...destinationOptions.map((w) => ({
+      value: w.slug,
+      label: transferEndName({ kind: w.route === "OUTLET" ? "OUTLET" : "WAREHOUSE", slug: w.slug, name: w.name }, w),
+      description: w.route === "REVERSE" ? TRANSFER_REVERSE_ONLY_HINT : undefined,
+      group: hasOutletOptions ? (w.route === "OUTLET" ? OUTLET_GROUP : WAREHOUSE_GROUP) : undefined,
+    })),
   ];
+  // Picking an outlet fixes every line to Good (design Q2): a line of another condition loses its item, as a condition change does.
+  const chooseDestination = (slug: string) => {
+    const outlet = destinationOptions.find((w) => w.slug === slug)?.route === "OUTLET";
+    form.setValue("destination_outlet_slug", outlet ? slug : undefined, { shouldDirty: true });
+    if (!outlet) return;
+    rows.forEach((row, index) => {
+      if ((row.stock_condition ?? "GOOD") === "GOOD") return;
+      form.setValue(`items.${index}.stock_condition`, "GOOD", { shouldDirty: true });
+      form.setValue(`items.${index}.item_id`, "", { shouldDirty: true });
+    });
+  };
   const savedOptions = new Map((transferMatchesSelection ? transfer?.items ?? [] : []).map((line) => [line.item.id ?? "", {
     item_id: line.item.id ?? "", sku: line.item.sku ?? "", name: line.item.name,
     good_qty: 0, good_reserved_qty: 0, good_available_qty: 0,
@@ -166,6 +194,11 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
         }
         if (mapped) return;
       }
+      if (error instanceof ApiClientError && apiErrorCode(error) === "STOCK_CONDITION_INVALID" && data.destination_outlet_slug) {
+        // The condition select is hidden at an outlet, so the refusal is a form error (AC148).
+        form.setError("root.server", { message: OUTLET_CONDITION_NOT_TRANSFERABLE });
+        return;
+      }
       if (error instanceof ApiClientError && apiErrorCode(error) === "STOCK_CONDITION_INVALID") {
         setStep(1);
         const index = Math.max(0, data.items.findIndex((item) => (item.stock_condition ?? "GOOD") !== "GOOD"));
@@ -174,7 +207,7 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
       }
       if (error instanceof ApiClientError && apiErrorCode(error) === "STOCK_TRANSFER_ROUTE_INVALID") {
         setStep(0);
-        form.setError("destination_warehouse_slug", { type: "server", message: transferRouteMessage(data.items) });
+        form.setError("destination_warehouse_slug", { type: "server", message: data.destination_outlet_slug ? OUTLET_WAREHOUSE_NOT_SUPPLYING : transferRouteMessage(data.items) });
         return;
       }
       if (error instanceof ApiClientError && typeof error.body === "object" && error.body !== null && "details" in error.body && Array.isArray(error.body.details)) {
@@ -257,7 +290,7 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
             {sourceWarehouses.isError && <Alert variant="destructive"><AlertDescription>Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.</AlertDescription><Button type="button" variant="outline" size="sm" onClick={() => void sourceWarehouses.refetch()}>Coba Lagi</Button></Alert>}
           </div>
           <div className="space-y-1.5">
-            <SelectForm control={form.control} name="destination_warehouse_slug" label="Gudang tujuan" placeholder={destinationLoading ? "Memuat..." : "Pilih gudang tujuan"} disabled={uncertain || !entity || !source || destinationLoading || destinationWarehouses.isError} isLoading={destinationLoading} error={form.formState.errors.destination_warehouse_slug} description={reverseOnly ? TRANSFER_REVERSE_ONLY_HINT : undefined} options={destinationSelectOptions} />
+            <SelectForm control={form.control} name="destination_warehouse_slug" label="Tujuan" placeholder={destinationLoading ? "Memuat..." : "Pilih tujuan"} disabled={uncertain || !entity || !source || destinationLoading || destinationWarehouses.isError} isLoading={destinationLoading} error={form.formState.errors.destination_warehouse_slug} description={reverseOnly ? TRANSFER_REVERSE_ONLY_HINT : undefined} options={destinationSelectOptions} onValueChange={chooseDestination} />
             {source && !destinationWarehouses.isPending && !destinationWarehouses.isError && destinationOptions.length === 0 && !savedDestinationOption && <div className="space-y-1 text-xs text-muted-foreground"><p>Belum ada gudang yang dipasok dari gudang ini. Atur gudang yang dipasok di Detail Gudang.</p><Button asChild type="button" variant="link" size="sm" className="h-auto p-0"><Link to="/warehouse/$slug" params={{ slug: source }}>Buka Detail Gudang</Link></Button></div>}
             {source && destinationWarehouses.isError && <div role="alert" className="text-xs text-destructive"><p>Gudang tujuan gagal dimuat. Coba lagi.</p><Button type="button" variant="link" size="sm" className="h-auto p-0 text-destructive" onClick={() => void destinationWarehouses.refetch()}>Coba Lagi</Button></div>}
           </div>
@@ -294,7 +327,7 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
               if (picked) setSelectedOptions((current) => new Map(current).set(optionKey(condition, slug), picked));
             }} />
             {rowOption && <p className="break-words text-xs text-muted-foreground">{rowOption.sku ? `SKU/Barcode: ${rowOption.sku}` : "SKU/Barcode belum tersedia"}</p>}</div>
-            {entity === "FG"
+            {entity === "FG" && !destinationIsOutlet
               ? <SelectForm control={form.control} name={`items.${index}.stock_condition`} disabled={uncertain} label="Kondisi" error={conditionError} options={TRANSFER_CONDITIONS.map((value) => ({ value, label: transferConditionLabels[value] }))} onValueChange={() => form.setValue(`items.${index}.item_id`, "", { shouldDirty: true })} />
               : <div className="space-y-1"><div className="text-sm text-success">{transferConditionLabels.GOOD}</div>{conditionError?.message && <p role="alert" className="text-xs text-destructive">{conditionError.message}</p>}</div>}
             <div className="space-y-1">
