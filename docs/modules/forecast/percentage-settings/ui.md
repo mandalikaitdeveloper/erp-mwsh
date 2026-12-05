@@ -104,6 +104,9 @@ Visibility (keeps today's rule, `operational-settings-section.tsx:30-33`):
 | Live note | Perubahan langsung terlihat di semua periode, termasuk periode final. Data forecast tersimpan tidak berubah. |
 | % option 0 | Nonaktif |
 | Month options | 1 bulan … 12 bulan |
+| Forecast FG legend (`forecast-periods-header.tsx`, `SAFETY_ADDITION_LEGEND`) | Forecast Percentage sudah termasuk Safety Stock Toko + Gudang di bulan penerapan (Top 6 atau Lainnya). |
+| Total Forecast help (`columns.tsx`) | Final Forecast bulan Percentage di dalam bulan penerapan sudah termasuk Safety Stock Toko dan Gudang. |
+| Total Demand help, last sentence (`columns.tsx`) | Safety Stock Toko dan Gudang sudah di dalam Total Fc lewat bulan Forecast Percentage di dalam bulan penerapan. |
 
 ### Settings `/forecast/settings` — Riwayat panel
 
