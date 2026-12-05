@@ -47,14 +47,13 @@ Wireframe (local mockup confirmed by the user: `.design-board/forecast-top6-mock
 | Group pill (in the product cell) | rank 1–6 only: "#<rank> <forecast_group.name>" in a `highlight` pill. Other rows show no pill, as today (`columns.tsx:168`, `:206`) | - | `GET /api/app/forecast` | `forecast:read` | AC5, AC6 |
 
 Color tokens (`DESIGN.md` → new rule): `highlight` `#B8935A` and `highlight-foreground`
-(dark brown, at least 4.5:1 on both tints). Light tint `bg-highlight/12`, strong tint
+(dark brown, at least 4.5:1 on both tints). Light tint `bg-highlight/6`, strong tint
 `bg-highlight/20`, pill `border-highlight/45 bg-highlight/18 text-highlight-foreground`. The
 token marks rank emphasis only; it never shows a status (DS-C08).
 
-Contrast (WCAG 2.x, computed 2026-12-05): on the light tint `#f6f2eb`, `foreground` is 13.2:1 and
-`muted-foreground` 5.01:1. On the strong tint `#f1e9de` (20 %), `muted-foreground` is 4.65:1 and
+Contrast (WCAG 2.x, computed 2026-12-05): on the light tint `#faf8f4` (6 %), `muted-foreground` is 5.2:1. On the strong tint `#f1e9de` (20 %), `muted-foreground` is 4.65:1 and
 `highlight-foreground` 6.32:1. A 24 % tint gave `muted-foreground` 4.48:1, below 4.5:1, so the
-strong tint is 20 % (fe security review 2026-12-05).
+strong tint is 20 % (fe security review 2026-12-05). The light tint is 6 % so the two levels stay distinct (user, live QA 2026-12-05).
 
 ### Print (Forecast FG)
 
