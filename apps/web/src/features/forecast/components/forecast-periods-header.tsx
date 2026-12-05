@@ -4,7 +4,7 @@ import { formatForecastPeriod } from "./period-label";
 type Period = { month: number; year: number };
 
 /** Shown above the forecast months so the Safety Stock addition is clear without a hover. */
-export const SAFETY_ADDITION_LEGEND = "Forecast Percentage sudah termasuk Safety Stock Toko + Gudang di setiap bulan";
+export const SAFETY_ADDITION_LEGEND = "Forecast Percentage sudah termasuk Safety Stock Toko + Gudang di bulan penerapan (Top 6 atau Lainnya).";
 
 function GrowthLabel({ value, loading }: { value: number | null | undefined; loading: boolean }) {
     const text = value == null ? (loading ? "…" : "—") : `${value > 0 ? "+" : ""}${value}%`;
