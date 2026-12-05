@@ -110,10 +110,10 @@ Notes:
 - Team mode: `team`
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
 - QA report: `docs/qa/2026-12-05-forecast-group-top6.md`
-- Contract SHA: `PENDING`
-- Fork SHA: `n/a` (inline, one branch)
-- Base commit: `PENDING`
-- Environment per track: `PENDING`
+- Contract SHA: `3fa778451`
+- Fork SHA: `3fa778451` (track worktrees `../Forecast-Big-6-be`, `../Forecast-Big-6-fe`)
+- Base commit: `cabb33da2`
+- Environment per track: feature worktree (contract, O7 baseline): dev `flamboyan_top6`, test `flamboyan_top6_test`, test Redis 6380 index 8. be: dev `flamboyan_top6_be`, test `flamboyan_top6_be_test`, test Redis 6380 index 9. fe: Vitest only, no database or Redis. Indexes 8 and 9 had `dbsize` 0 on 2026-12-05
 
 ## Discovery
 
@@ -127,3 +127,7 @@ Discovery lives in the module README (`docs/modules/forecast/group-top6/README.m
 | review DESIGN+PLAN r1 | – | codex:gpt-6-luna (medium) | `b4a6483f6` | Orca worker review | 0 | REVISE; F1, F2 rejected with evidence (`docs/reviews/2026-12-05-forecast-group-top6-design-plan-r1.md`) |
 | review DESIGN+PLAN r2 | – | codex:gpt-6-luna (medium) | `66470afb5` | Orca worker review | 0 | APPROVED (`docs/reviews/2026-12-05-forecast-group-top6-design-plan-r2.md`) |
 | self-review ARC | – | claude:claude-opus-5-5 | `66470afb5` | plan checklist + `references/plan-checks.md` greps | 0 | Every task has Owner, skill, rules, Verification; BR1–BR9 and AC1–AC9 map to T4, T7, T8, T11–T15; print column callers (`forecast.service.ts:132`, `forecast-reports.service.test.ts:100`) and color test (`index.test.tsx:540`) have owner rows; no path in two tracks |
+| O3 probe | – | claude:haiku (Orca 1.4.290, claude 2.1.332) | – | worker smoke probe | 0 | pass: file, `bun --version` 1.4.5, `git status`, `pg_isready`, `redis-cli ping`, two commits, `worker_done` |
+| O3 probe | – | codex:gpt-6.1-terra effort high (Orca 1.4.290, codex 0.172.0) | – | worker smoke probe | 0 | pass: same checks, two commits, `worker_done` |
+| contract | T4 | claude:haiku | `cabb33da2` → `3fa778451` | `cd packages/shared && bun test src/forecast`; `bun run --cwd packages/shared gate`; `bun run check:parity`; `NODE_OPTIONS=--max-old-space-size=8192 bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` | 0 | RED 10 fail → GREEN; shared gate 2277 pass; orchestrator rerun `bun test src/forecast` 544 pass, 0 fail |
+| hand-off ARC | T6 | claude:claude-opus-5-5 | `3fa778451` | – | 0 | Contract SHA `3fa778451`; next BE and FE (Mikael Aditya N) |
