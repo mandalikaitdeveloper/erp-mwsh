@@ -1,0 +1,669 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import {
+    ResponseQCSamplingStandardListSchema,
+    ResponseQCSamplingStandardSchema,
+    type ResponseQCSamplingStandardDTO,
+} from "@erp/shared/qc/sampling-standard/sampling-standard.schema";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import type { Client } from "pg";
+import type { ZodType } from "zod";
+import app from "../../../app.js";
+import prisma from "../../../config/prisma.js";
+import { logger } from "../../../lib/logger.js";
+import { encryptAccess } from "../../../lib/paseto.js";
+import { jakartaToday } from "../../../modules/application/qc/internal/qc.shared.js";
+import * as service from "../../../modules/application/qc/sampling-standard/sampling-standard.service.js";
+import { TEST_STAFF_ID } from "../../setup.js";
+import { cleanupQcRows } from "../qc.fixture.js";
+import {
+    ALL_LEVELS,
+    commitLargestPageFixture,
+    commitTemplateDraft,
+    commitTemplateVersion,
+    connectTestClient,
+    contiguousBounds,
+    matrixOf,
+    samplingState,
+    saveInputFrom,
+    sql,
+    withCell,
+    type VersionInput,
+} from "./sampling-standard.fixture.js";
+
+// bun run --cwd apps/api test src/test/qc/sampling-standard/sampling-standard.routes.test.ts
+// Cases T13.1 to T13.11 of docs/plans/2026-12-04-qc-sampling-standard.md: the six endpoints of
+// docs/modules/qc/sampling-standard/api.md through the real `app` (authenticate, requirePerm, bodyLimit, validate,
+// the controller, the request logger). The preload reset runs once per bun test run (L477), and a published
+// version has no scoped delete (AB1). So each case starts from cleanupQcRows(), and the file ends with it.
+
+const BASE = "/api/app/qc/sampling-standard";
+const P = PERMISSIONS.qc;
+const MANAGER_EMAIL = "qc-sampling-route-manager@test.local";
+// Text of every activity log row that the controller writes; a count compares two reads of it.
+const ACTIVITY_MARK = "QC sampling standard";
+// One byte above the bodyLimit of 64 KiB (api.md → Request bounds).
+const OVER_LIMIT = 64 * 1024 + 1;
+
+// Every token is a non-system token: a system token bypasses requirePerm and proves no 403 (T02).
+const tokens = { manager: "", reader: "", manageOnly: "" };
+const token = (perms: string[], email: string) =>
+    encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms, is_system: false, email });
+
+let observer: Client;
+
+beforeAll(async () => {
+    tokens.manager = await token([P.incomingRead, P.samplingStandardManage], MANAGER_EMAIL);
+    tokens.reader = await token([P.incomingRead], "qc-sampling-route-reader@test.local");
+    tokens.manageOnly = await token([P.samplingStandardManage], "qc-sampling-route-manage-only@test.local");
+    observer = await connectTestClient();
+});
+
+beforeEach(async () => {
+    await cleanupQcRows();
+});
+
+afterAll(async () => {
+    await observer.end();
+    await cleanupQcRows();
+    await prisma.loggingActivity.deleteMany({ where: { description: { contains: ACTIVITY_MARK } } });
+});
+
+// ─── Requests ────────────────────────────────────────────────────────────────
+
+type WriteRequest = { method: string; path: string; body?: unknown };
+type ErrorBody = { code: string; details?: Array<{ path: Array<string | number> }> };
+
+const newKey = (): string => crypto.randomUUID();
+const auth = (bearer?: string): Record<string, string> => (bearer ? { Authorization: `Bearer ${bearer}` } : {});
+
+const send = async (request: WriteRequest, bearer?: string): Promise<Response> =>
+    app.request(request.path, {
+        method: request.method,
+        headers: { ...auth(bearer), ...(request.body === undefined ? {} : { "content-type": "application/json" }) },
+        ...(request.body === undefined ? {} : { body: JSON.stringify(request.body) }),
+    });
+const read = (path: string, bearer?: string): Promise<Response> => send({ method: "GET", path }, bearer);
+
+const createRequest = (key = newKey()): WriteRequest => ({ method: "POST", path: BASE, body: { idempotency_key: key } });
+const saveRequest = (draft: ResponseQCSamplingStandardDTO, overrides: Parameters<typeof saveInputFrom>[1] = {}): WriteRequest =>
+    ({ method: "PUT", path: `${BASE}/${draft.slug}`, body: saveInputFrom(draft, overrides) });
+const publishRequest = (draft: ResponseQCSamplingStandardDTO, overrides: Record<string, unknown> = {}): WriteRequest =>
+    ({ method: "POST", path: `${BASE}/${draft.slug}/publish`, body: { expected_version: draft.version, idempotency_key: newKey(), ...overrides } });
+const deleteRequest = (draft: ResponseQCSamplingStandardDTO, query: Record<string, string> = {}): WriteRequest => {
+    const search = new URLSearchParams({ expected_version: String(draft.version), idempotency_key: newKey(), ...query });
+    return { method: "DELETE", path: `${BASE}/${draft.slug}?${search.toString()}` };
+};
+
+const dataOf = async (res: Response): Promise<unknown> => ((await res.json()) as { data: unknown }).data;
+const detailOf = async (res: Response): Promise<ResponseQCSamplingStandardDTO> => ResponseQCSamplingStandardSchema.parse(await dataOf(res));
+const errorOf = async (res: Response): Promise<ErrorBody> => (await res.json()) as ErrorBody;
+
+// ─── Fixtures ────────────────────────────────────────────────────────────────
+
+/** A committed draft with the template matrix that every write accepts: today in Asia/Jakarta as its effective date. */
+const seedDraft = async (input: VersionInput = {}): Promise<ResponseQCSamplingStandardDTO> => {
+    const row = await commitTemplateDraft(observer, { effective_from: jakartaToday(), ...input });
+    return service.detail(row.slug);
+};
+const state = (): Promise<string> => samplingState(observer);
+const activityRows = () => prisma.loggingActivity.findMany({
+    where: { description: { contains: ACTIVITY_MARK } },
+    orderBy: { id: "asc" },
+    select: { email: true, activity: true, description: true },
+});
+const storedRangesOf = async (slug: string): Promise<Array<{ lot_min: number; lot_max: number | null }>> => {
+    const { rows } = await observer.query<{ lot_min: number; lot_max: number | null }>(sql`
+        SELECT r."lot_min", r."lot_max" FROM "qc_sampling_ranges" r JOIN "qc_sampling_standards" s ON s."id" = r."standard_id"
+         WHERE s."slug" = ${slug} ORDER BY r."lot_min"`);
+    return rows;
+};
+
+// The six endpoints, each with a request that the manager token passes (api.md).
+type EndpointCase = { endpoint: string; needsDraft: boolean; request: (draft: ResponseQCSamplingStandardDTO | null) => WriteRequest };
+const withDraft = (draft: ResponseQCSamplingStandardDTO | null): ResponseQCSamplingStandardDTO => {
+    if (!draft) throw new Error("this endpoint case needs a draft");
+    return draft;
+};
+const READS: EndpointCase[] = [
+    { endpoint: "GET list", needsDraft: false, request: () => ({ method: "GET", path: BASE }) },
+    { endpoint: "GET detail", needsDraft: true, request: (draft) => ({ method: "GET", path: `${BASE}/${withDraft(draft).slug}` }) },
+];
+const WRITES: EndpointCase[] = [
+    // Create starts without a draft: with one the manager would get 409, not 201.
+    { endpoint: "POST create", needsDraft: false, request: () => createRequest() },
+    { endpoint: "PUT save", needsDraft: true, request: (draft) => saveRequest(withDraft(draft)) },
+    { endpoint: "POST publish", needsDraft: true, request: (draft) => publishRequest(withDraft(draft)) },
+    { endpoint: "DELETE", needsDraft: true, request: (draft) => deleteRequest(withDraft(draft)) },
+];
+
+// ─── T13.1 401 ───────────────────────────────────────────────────────────────
+
+describe("T13.1 401 without a token", () => {
+    for (const row of [...READS, ...WRITES]) {
+        test(`T13.1 ${row.endpoint} answers 401 without a token and stores nothing`, async () => {
+            const draft = row.needsDraft ? await seedDraft() : null;
+            const before = await state();
+
+            const res = await send(row.request(draft));
+
+            expect(res.status).toBe(401);
+            expect((await errorOf(res)).code).toBe("UNAUTHORIZED");
+            expect(await state()).toBe(before);
+        });
+    }
+});
+
+// ─── T13.2 403 (AC23) ────────────────────────────────────────────────────────
+
+describe("T13.2 403 (AC23)", () => {
+    for (const row of READS) {
+        test(`T13.2 ${row.endpoint} answers 403 without qc:incoming:read (a token with qc:sampling-standard:manage only)`, async () => {
+            const draft = row.needsDraft ? await seedDraft() : null;
+
+            const res = await send(row.request(draft), tokens.manageOnly);
+
+            expect(res.status).toBe(403);
+            const body = await errorOf(res);
+            expect(body.code).toBe("FORBIDDEN");
+            expect(body).not.toHaveProperty("data");
+        });
+    }
+
+    for (const row of WRITES) {
+        test(`T13.2 ${row.endpoint} answers 403 with qc:incoming:read and without qc:sampling-standard:manage; nothing stored`, async () => {
+            const draft = row.needsDraft ? await seedDraft() : null;
+            const before = await state();
+
+            const res = await send(row.request(draft), tokens.reader);
+
+            expect(res.status).toBe(403);
+            expect((await errorOf(res)).code).toBe("FORBIDDEN");
+            expect(await state()).toBe(before);
+        });
+    }
+});
+
+// ─── T13.3 reader (AC28) ─────────────────────────────────────────────────────
+
+describe("T13.3 a reader of Incoming sees the draft (AC28, BR14)", () => {
+    let draft: ResponseQCSamplingStandardDTO;
+    beforeEach(async () => {
+        await commitTemplateVersion(observer, 1);
+        draft = await seedDraft();
+    });
+
+    test("T13.3 the list returns the draft first", async () => {
+        const res = await read(BASE, tokens.reader);
+
+        expect(res.status).toBe(200);
+        const list = ResponseQCSamplingStandardListSchema.parse(await dataOf(res));
+        expect(list.items.map((item) => [item.slug, item.status])).toEqual([[draft.slug, "DRAFT"], [expect.any(String), "PUBLISHED"]]);
+    });
+
+    test("T13.3 the filter status=DRAFT returns the draft alone", async () => {
+        const res = await read(`${BASE}?status=DRAFT`, tokens.reader);
+
+        expect(res.status).toBe(200);
+        const list = ResponseQCSamplingStandardListSchema.parse(await dataOf(res));
+        expect(list.items.map((item) => item.slug)).toEqual([draft.slug]);
+        expect(list.total).toBe(1);
+    });
+
+    test("T13.3 the draft by its slug returns the draft with its matrix", async () => {
+        const res = await read(`${BASE}/${draft.slug}`, tokens.reader);
+
+        expect(res.status).toBe(200);
+        const detail = await detailOf(res);
+        expect(detail).toMatchObject({ slug: draft.slug, status: "DRAFT", is_active: false, version: draft.version });
+        expect(detail.ranges).toEqual(draft.ranges);
+    });
+});
+
+// ─── T13.4 422 (AC9, AC36, AC31, AC27, AB6, AB9) ─────────────────────────────
+
+type RefusalCase = {
+    clause: string;
+    request: (draft: ResponseQCSamplingStandardDTO) => WriteRequest;
+    /** The `details` path that names the refused field, when the clause names one. */
+    path?: Array<string | number>;
+};
+
+/** The save request of `draft` whose first range has its matrix replaced by `edit`. */
+const saveWithFirstRange = (
+    draft: ResponseQCSamplingStandardDTO,
+    edit: (cells: ReturnType<typeof saveInputFrom>["ranges"][number]["cells"]) => ReturnType<typeof saveInputFrom>["ranges"][number]["cells"],
+): WriteRequest => {
+    const ranges = saveInputFrom(draft).ranges.map((range, index) => (index === 0 ? { ...range, cells: edit(range.cells) } : range));
+    return saveRequest(draft, { ranges });
+};
+// The cells of a range come in level order (S1 to III), so the cell of Level II has this index.
+const LEVEL_II = ALL_LEVELS.indexOf("II");
+const saveWithFirstCell = (draft: ResponseQCSamplingStandardDTO, values: { sample_size: number; ac: number }): WriteRequest =>
+    saveRequest(draft, { ranges: withCell(saveInputFrom(draft).ranges, draft.ranges[0]!.lot_min, "II", values) });
+
+const REFUSALS: RefusalCase[] = [
+    { clause: "n 0 (AC9)", request: (draft) => saveWithFirstCell(draft, { sample_size: 0, ac: 0 }) },
+    { clause: "Ac -1 (AC9)", request: (draft) => saveWithFirstCell(draft, { sample_size: 2, ac: -1 }) },
+    { clause: "n 3 with Ac 3 (AC36)", request: (draft) => saveWithFirstCell(draft, { sample_size: 3, ac: 3 }), path: ["ranges", 0, "cells", LEVEL_II, "ac"] },
+    { clause: "full-inspection limit 1.000.001 (AC31)", request: (draft) => saveRequest(draft, { full_inspection_limit: 1_000_001 }), path: ["full_inspection_limit"] },
+    { clause: "page 101 with take 100 (AC27)", request: () => ({ method: "GET", path: `${BASE}?page=101&take=100` }), path: ["page"] },
+    { clause: "take 501 (AC27)", request: () => ({ method: "GET", path: `${BASE}?take=501` }), path: ["take"] },
+    { clause: "51 ranges (AB6)", request: (draft) => saveRequest(draft, { ranges: matrixOf(contiguousBounds(51)) }), path: ["ranges"] },
+    {
+        clause: "eight cells in one range (AB9)",
+        request: (draft) => saveWithFirstRange(draft, (cells) => [...cells, { level: "II", sample_size: 2, ac: 0 }]),
+        path: ["ranges", 0, "cells"],
+    },
+    {
+        clause: "one level twice in one range (AB9)",
+        request: (draft) => saveWithFirstRange(draft, (cells) => cells.map((cell, index) => (index === 6 ? { ...cell, level: cells[0]!.level } : cell))),
+        path: ["ranges", 0, "cells", 6, "level"],
+    },
+    { clause: "a long document code, 51 characters (AB9)", request: (draft) => saveRequest(draft, { document_code: "D".repeat(51) }), path: ["document_code"] },
+    { clause: "a long revision, 21 characters (AB9)", request: (draft) => saveRequest(draft, { revision: "R".repeat(21) }), path: ["revision"] },
+    { clause: "a long basis, 201 characters (AB9)", request: (draft) => saveRequest(draft, { basis: "B".repeat(201) }), path: ["basis"] },
+    { clause: "a long note, 1.001 characters (AB9)", request: (draft) => saveRequest(draft, { notes: "N".repeat(1_001) }), path: ["notes"] },
+    {
+        clause: "one lot_min twice through PUT, with a details path under ranges",
+        request: (draft) => saveRequest(draft, { ranges: matrixOf([[2, 8], [2, null]]) }),
+        path: ["ranges", 1, "lot_min"],
+    },
+    {
+        clause: "a lot_max below its lot_min through PUT, with the path of that lot_max",
+        request: (draft) => saveRequest(draft, { ranges: matrixOf([[2, 8], [20, 10], [21, null]]) }),
+        path: ["ranges", 1, "lot_max"],
+    },
+];
+
+describe("T13.4 422 VALIDATION_ERROR through the route; nothing stored", () => {
+    for (const row of REFUSALS) {
+        test(`T13.4 ${row.clause} answers 422 VALIDATION_ERROR; the draft, its matrix, its version, and the events are unchanged`, async () => {
+            const draft = await seedDraft();
+            const before = await state();
+
+            const res = await send(row.request(draft), tokens.manager);
+
+            expect(res.status).toBe(422);
+            const body = await errorOf(res);
+            expect(body.code).toBe("VALIDATION_ERROR");
+            if (row.path) expect(body.details?.map((issue) => issue.path)).toContainEqual(row.path);
+            expect(await state()).toBe(before);
+        });
+    }
+
+    test("T13.4 control: a PUT whose last range has lot_max null answers 200 and stores the open range", async () => {
+        const draft = await seedDraft();
+
+        const res = await send(saveRequest(draft, { ranges: matrixOf([[2, 8], [9, 15], [16, null]]) }), tokens.manager);
+
+        expect(res.status).toBe(200);
+        expect((await detailOf(res)).ranges.map((range) => range.lot_max)).toEqual([8, 15, null]);
+        expect(await storedRangesOf(draft.slug)).toEqual([{ lot_min: 2, lot_max: 8 }, { lot_min: 9, lot_max: 15 }, { lot_min: 16, lot_max: null }]);
+    });
+});
+
+// ─── T13.5 413 (AB9) ─────────────────────────────────────────────────────────
+
+describe("T13.5 413 PAYLOAD_TOO_LARGE before the validation (AB9, S06)", () => {
+    const padding = "x".repeat(OVER_LIMIT);
+    const OVERSIZED: EndpointCase[] = [
+        // Each body also fails its schema: a strict object refuses `padding`, and a note above 1.000 characters is refused.
+        { endpoint: "POST create", needsDraft: false, request: () => ({ method: "POST", path: BASE, body: { idempotency_key: "not-a-uuid", padding } }) },
+        { endpoint: "PUT save", needsDraft: true, request: (draft) => saveRequest(withDraft(draft), { notes: padding }) },
+        { endpoint: "POST publish", needsDraft: true, request: (draft) => publishRequest(withDraft(draft), { idempotency_key: "not-a-uuid", padding }) },
+    ];
+
+    for (const row of OVERSIZED) {
+        test(`T13.5 ${row.endpoint} with a body above 64 KiB that also fails validation answers 413, not 422; nothing stored`, async () => {
+            const draft = row.needsDraft ? await seedDraft() : null;
+            const before = await state();
+
+            const res = await send(row.request(draft), tokens.manager);
+
+            expect(res.status).toBe(413);
+            expect((await errorOf(res)).code).toBe("PAYLOAD_TOO_LARGE");
+            expect(await state()).toBe(before);
+        });
+    }
+});
+
+// ─── T13.6 404 ───────────────────────────────────────────────────────────────
+
+describe("T13.6 404 on an unknown slug", () => {
+    const UNKNOWN = { slug: `qcs-unknown-${crypto.randomUUID()}` };
+    const unknownOf = (draft: ResponseQCSamplingStandardDTO): ResponseQCSamplingStandardDTO => ({ ...draft, ...UNKNOWN });
+    const UNKNOWN_SLUG: Array<{ endpoint: string; request: (draft: ResponseQCSamplingStandardDTO) => WriteRequest }> = [
+        { endpoint: "GET detail", request: () => ({ method: "GET", path: `${BASE}/${UNKNOWN.slug}` }) },
+        { endpoint: "PUT save", request: (draft) => saveRequest(unknownOf(draft)) },
+        { endpoint: "POST publish", request: (draft) => publishRequest(unknownOf(draft)) },
+        { endpoint: "DELETE", request: (draft) => deleteRequest(unknownOf(draft)) },
+    ];
+
+    for (const row of UNKNOWN_SLUG) {
+        test(`T13.6 ${row.endpoint} of an unknown slug answers 404 SAMPLING_STANDARD_NOT_FOUND; nothing stored`, async () => {
+            const draft = await seedDraft();
+            const before = await state();
+
+            const res = await send(row.request(draft), tokens.manager);
+
+            expect(res.status).toBe(404);
+            expect((await errorOf(res)).code).toBe("SAMPLING_STANDARD_NOT_FOUND");
+            expect(await state()).toBe(before);
+        });
+    }
+
+    test("T13.6 a path without a route under the base answers the generic NOT_FOUND", async () => {
+        const draft = await seedDraft();
+
+        const res = await read(`${BASE}/${draft.slug}/history`, tokens.manager);
+
+        expect(res.status).toBe(404);
+        expect((await errorOf(res)).code).toBe("NOT_FOUND");
+    });
+});
+
+// ─── T13.7 create status ─────────────────────────────────────────────────────
+
+describe("T13.7 create answers 201, its replay 200 (AC29)", () => {
+    test("T13.7 the first send of a create answers 201 with replayed false", async () => {
+        const res = await send(createRequest(), tokens.manager);
+
+        expect(res.status).toBe(201);
+        const draft = await detailOf(res);
+        expect(draft.status).toBe("DRAFT");
+        expect(draft.replayed).toBe(false);
+    });
+
+    test("T13.7 the replay of a create answers 200 with replayed true and the first draft; one draft exists", async () => {
+        const request = createRequest();
+        const first = await detailOf(await send(request, tokens.manager));
+
+        const res = await send(request, tokens.manager);
+
+        expect(res.status).toBe(200);
+        const replay = await detailOf(res);
+        expect(replay.replayed).toBe(true);
+        expect(replay.slug).toBe(first.slug);
+        const drafts = await observer.query<{ total: number }>(sql`SELECT count(*)::int AS "total" FROM "qc_sampling_standards" WHERE "status" = 'DRAFT'`);
+        expect(drafts.rows[0]!.total).toBe(1);
+    });
+});
+
+// ─── T13.8 activity log (S02) ────────────────────────────────────────────────
+
+type ActivityCase = {
+    write: string;
+    activity: "CREATE" | "UPDATE" | "DELETE";
+    status: 200 | 201;
+    accepted: () => Promise<WriteRequest>;
+    /** A request that the service refuses with 409 `code`, after its own setup. */
+    refused: () => Promise<{ request: WriteRequest; code: string }>;
+};
+
+const ACTIVITY_CASES: ActivityCase[] = [
+    {
+        write: "create",
+        activity: "CREATE",
+        status: 201,
+        accepted: async () => createRequest(),
+        refused: async () => {
+            await seedDraft();
+            return { request: createRequest(), code: "SAMPLING_STANDARD_DRAFT_EXISTS" };
+        },
+    },
+    {
+        write: "save",
+        activity: "UPDATE",
+        status: 200,
+        accepted: async () => saveRequest(await seedDraft()),
+        refused: async () => {
+            const draft = await seedDraft();
+            return { request: saveRequest(draft, { expected_version: draft.version + 1 }), code: "STALE_VERSION" };
+        },
+    },
+    {
+        write: "publish",
+        activity: "UPDATE",
+        status: 200,
+        accepted: async () => publishRequest(await seedDraft()),
+        refused: async () => {
+            const draft = await seedDraft();
+            return { request: publishRequest(draft, { expected_version: draft.version + 1 }), code: "STALE_VERSION" };
+        },
+    },
+    {
+        write: "delete",
+        activity: "DELETE",
+        status: 200,
+        accepted: async () => deleteRequest(await seedDraft()),
+        refused: async () => {
+            const draft = await seedDraft();
+            return { request: deleteRequest(draft, { expected_version: String(draft.version + 1) }), code: "STALE_VERSION" };
+        },
+    },
+];
+
+describe("T13.8 activity log: one row per accepted write; none for a refused write or a replay", () => {
+    for (const row of ACTIVITY_CASES) {
+        test(`T13.8 an accepted ${row.write} adds one ${row.activity} activity log row that names the slug`, async () => {
+            const request = await row.accepted();
+            const before = await activityRows();
+
+            const res = await send(request, tokens.manager);
+
+            expect(res.status).toBe(row.status);
+            const { slug } = await detailOf(res);
+            const added = (await activityRows()).slice(before.length);
+            expect(added).toHaveLength(1);
+            expect(added[0]).toMatchObject({ email: MANAGER_EMAIL, activity: row.activity });
+            expect(added[0]!.description).toContain(slug);
+        });
+
+        test(`T13.8 the replay of a ${row.write} adds no activity log row`, async () => {
+            const request = await row.accepted();
+            expect((await send(request, tokens.manager)).status).toBe(row.status);
+            const before = await activityRows();
+
+            const res = await send(request, tokens.manager);
+
+            expect(res.status).toBe(200);
+            expect((await detailOf(res)).replayed).toBe(true);
+            expect(await activityRows()).toEqual(before);
+        });
+
+        test(`T13.8 a refused ${row.write} (409) adds no activity log row`, async () => {
+            const { request, code } = await row.refused();
+            const before = await activityRows();
+
+            const res = await send(request, tokens.manager);
+
+            expect(res.status).toBe(409);
+            expect((await errorOf(res)).code).toBe(code);
+            expect(await activityRows()).toEqual(before);
+        });
+    }
+});
+
+// ─── T13.9 request log (S03) ─────────────────────────────────────────────────
+
+const http = spyOn(logger, "http");
+const warn = spyOn(logger, "warn");
+
+/** Every metadata object of the request logger for `path`, at either level, in call order. */
+const requestLogsFor = (path: string): Array<Record<string, unknown>> =>
+    ([...http.mock.calls, ...warn.mock.calls] as unknown[][])
+        .map((call) => call[1] as Record<string, unknown> | undefined)
+        .filter((meta): meta is Record<string, unknown> => meta?.["path"] === path);
+
+/** Sends `request` as a small JSON body with an explicit Content-Length, so the raw-body re-read path is reachable too. */
+const sendWithLength = async (request: WriteRequest, bearer: string): Promise<Response> => {
+    const text = JSON.stringify(request.body);
+    return app.request(request.path, {
+        method: request.method,
+        headers: { ...auth(bearer), "Content-Type": "application/json", "Content-Length": String(Buffer.byteLength(text)) },
+        body: text,
+    });
+};
+
+// "Catatan" is free text that the key filter of the logger does not mask (api.md → Request bounds).
+const NOTE_MARK = "Catatan-T13.9-route-log";
+type LogCase = { write: string; status: 200 | 201; accepted: () => Promise<WriteRequest>; refused: () => Promise<WriteRequest> };
+const LOG_CASES: LogCase[] = [
+    {
+        write: "POST create",
+        status: 201,
+        accepted: async () => createRequest(),
+        refused: async () => ({ method: "POST", path: BASE, body: { idempotency_key: "not-a-uuid", notes: NOTE_MARK } }),
+    },
+    {
+        write: "PUT save",
+        status: 200,
+        accepted: async () => saveRequest(await seedDraft(), { notes: NOTE_MARK }),
+        refused: async () => saveRequest(await seedDraft(), { notes: NOTE_MARK, full_inspection_limit: -1 }),
+    },
+    {
+        write: "POST publish",
+        status: 200,
+        accepted: async () => publishRequest(await seedDraft()),
+        refused: async () => publishRequest(await seedDraft(), { expected_version: 0, notes: NOTE_MARK }),
+    },
+];
+
+describe("T13.9 the request log keeps no body of a sampling standard request (S03)", () => {
+    beforeEach(() => {
+        http.mockClear();
+        warn.mockClear();
+    });
+
+    afterAll(() => {
+        http.mockRestore();
+        warn.mockRestore();
+    });
+
+    for (const row of LOG_CASES) {
+        test(`T13.9 an accepted ${row.write}: one log entry for the path, with the answer status and no body`, async () => {
+            const request = await row.accepted();
+            const path = request.path.split("?")[0]!;
+            http.mockClear();
+            warn.mockClear();
+
+            const res = await sendWithLength(request, tokens.manager);
+
+            expect(res.status).toBe(row.status);
+            const entries = requestLogsFor(path);
+            expect(entries).toHaveLength(1);
+            expect(entries[0]!["status"]).toBe(res.status);
+            expect(entries[0]).not.toHaveProperty("body");
+            expect(JSON.stringify([http.mock.calls, warn.mock.calls])).not.toContain(NOTE_MARK);
+        });
+
+        test(`T13.9 a refused ${row.write} (readable JSON, 422 VALIDATION_ERROR): one log entry for the path, with the answer status and no body`, async () => {
+            const request = await row.refused();
+            const path = request.path.split("?")[0]!;
+            http.mockClear();
+            warn.mockClear();
+
+            const res = await sendWithLength(request, tokens.manager);
+
+            expect(res.status).toBe(422);
+            expect((await errorOf(res)).code).toBe("VALIDATION_ERROR");
+            const entries = requestLogsFor(path);
+            expect(entries).toHaveLength(1);
+            expect(entries[0]!["status"]).toBe(422);
+            expect(entries[0]).not.toHaveProperty("body");
+            expect(JSON.stringify([http.mock.calls, warn.mock.calls])).not.toContain(NOTE_MARK);
+        });
+    }
+});
+
+// ─── T13.10 response schemas ─────────────────────────────────────────────────
+
+describe("T13.10 every success answer parses with its shared response schema", () => {
+    const parsesAs = async (res: Response, schema: ZodType) => {
+        const result = schema.safeParse(await dataOf(res));
+        expect(result.error).toBeUndefined();
+    };
+
+    test("T13.10 GET list parses with ResponseQCSamplingStandardListSchema", async () => {
+        await seedDraft();
+
+        const res = await read(BASE, tokens.reader);
+
+        expect(res.status).toBe(200);
+        await parsesAs(res, ResponseQCSamplingStandardListSchema);
+    });
+
+    test("T13.10 GET detail parses with ResponseQCSamplingStandardSchema", async () => {
+        const draft = await seedDraft();
+
+        const res = await read(`${BASE}/${draft.slug}`, tokens.reader);
+
+        expect(res.status).toBe(200);
+        await parsesAs(res, ResponseQCSamplingStandardSchema);
+    });
+
+    test("T13.10 POST create parses with ResponseQCSamplingStandardSchema", async () => {
+        const res = await send(createRequest(), tokens.manager);
+
+        expect(res.status).toBe(201);
+        await parsesAs(res, ResponseQCSamplingStandardSchema);
+    });
+
+    test("T13.10 PUT save parses with ResponseQCSamplingStandardSchema", async () => {
+        const res = await send(saveRequest(await seedDraft()), tokens.manager);
+
+        expect(res.status).toBe(200);
+        await parsesAs(res, ResponseQCSamplingStandardSchema);
+    });
+
+    test("T13.10 POST publish parses with ResponseQCSamplingStandardSchema", async () => {
+        const res = await send(publishRequest(await seedDraft()), tokens.manager);
+
+        expect(res.status).toBe(200);
+        await parsesAs(res, ResponseQCSamplingStandardSchema);
+    });
+
+    test("T13.10 DELETE parses with ResponseQCSamplingStandardSchema", async () => {
+        const res = await send(deleteRequest(await seedDraft()), tokens.manager);
+
+        expect(res.status).toBe(200);
+        await parsesAs(res, ResponseQCSamplingStandardSchema);
+    });
+
+    test("T13.10 control: the detail of a draft with four empty text fields returns each key with the value \"\"", async () => {
+        const draft = await seedDraft({ document_code: "", revision: "", basis: "", notes: "" });
+
+        const res = await read(`${BASE}/${draft.slug}`, tokens.reader);
+
+        expect(res.status).toBe(200);
+        const data = (await dataOf(res)) as Record<string, unknown>;
+        expect({ document_code: data["document_code"], revision: data["revision"], basis: data["basis"], notes: data["notes"] })
+            .toEqual({ document_code: "", revision: "", basis: "", notes: "" });
+    });
+
+    test("T13.10 control: the list row of a draft with four empty text fields returns each key with the value \"\"", async () => {
+        await seedDraft({ document_code: "", revision: "", basis: "", notes: "" });
+
+        const res = await read(BASE, tokens.reader);
+
+        expect(res.status).toBe(200);
+        const item = ((await dataOf(res)) as { items: Array<Record<string, unknown>> }).items[0]!;
+        expect({ document_code: item["document_code"], revision: item["revision"], basis: item["basis"], notes: item["notes"] })
+            .toEqual({ document_code: "", revision: "", basis: "", notes: "" });
+    });
+});
+
+// ─── T13.11 largest page (AC27) ──────────────────────────────────────────────
+
+describe("T13.11 largest page through the route (AC27, ADR 0026)", () => {
+    test("T13.11 GET without a filter and take=500 on the T11.20 fixture answers 200, take 500, and exactly 500 items", async () => {
+        await commitLargestPageFixture(observer);
+
+        const res = await read(`${BASE}?take=500`, tokens.reader);
+
+        expect(res.status).toBe(200);
+        const list = ResponseQCSamplingStandardListSchema.parse(await dataOf(res));
+        expect(list.take).toBe(500);
+        expect(list.items).toHaveLength(500);
+    }, 60_000);
+});
