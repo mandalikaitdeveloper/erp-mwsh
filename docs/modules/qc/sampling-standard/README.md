@@ -169,7 +169,7 @@ All examples use version 1 (BR15) unless they say otherwise.
 |---|---|---|---|---|
 | AC1 | BR1, BR15 | Given a deployment without a version, when Kepala QC clicks "Buat Versi Baru", then the draft shows 15 ranges × 7 levels, the cell 3.201–10.000 × Level III shows n 315, Ac 21, Re 22, and "Kode Dokumen" and "Revisi" are empty | `/qc/sampling-standard/$slug` | API test + QA black box |
 | AC2 | BR2 | Given published version 1, when a client sends an edit or a delete for it, then the API refuses it and version 1 does not change | - | API test |
-| AC3 | BR3 | Given no draft, when Kepala QC clicks "Buat Versi Baru", then a draft opens with the 105 cells and settings of the active version | `/qc/sampling-standard` | API test + QA black box |
+| AC3 | BR3 | Given no draft, when Kepala QC clicks "Buat Versi Baru", then a draft opens with the 105 cells and settings of the active version. Without an active version, the draft copies the published version with the highest number. The draft takes today (Asia/Jakarta) as its effective date (user 2026-12-05) | `/qc/sampling-standard` | API test + QA black box |
 | AC4 | BR3 | Given one draft, when a client asks for a second draft, then the API refuses it and one draft remains | - | API test |
 | AC5 | BR4 | Given a draft, when Kepala QC sets the cell 281–500 × Level III to n 50, Ac 5 and saves, then the draft shows n 50, Ac 5, Re 6 | `/qc/sampling-standard/$slug` | API test + FE UI test |
 | AC6 | BR4 | Given a draft, when Kepala QC deletes it, then the draft is gone and "Buat Versi Baru" shows again | `/qc/sampling-standard/$slug`, `/qc/sampling-standard` | API test |
