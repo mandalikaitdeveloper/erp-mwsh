@@ -492,7 +492,7 @@ Clean Trash of items and the retention job skip such an item. They answer no err
 |---|---|---|---|
 | 2026-12-04 | S7c2 on item stock: `active_opname` on the Warehouse detail, the 409 `STOCK_WAREHOUSE_FROZEN` on the writers and the import, the frozen `failed_reason`, and the item Trash and Warehouse guards. Codes `ITEM_HAS_ACTIVE_OPNAME` (new) and the reused codes above | No. Additive fields and codes | plan pending (`feature-plan`) |
 
-## S7e delta: condition documents, outlet return receipts, disposals, transfer conditions (planned)
+## S7e delta: condition documents, outlet return receipts, disposals, transfer conditions (planned, [plan](../../../plans/2026-12-05-item-stock-s7e.md))
 
 Decisions: ADR 0027. Requirements: README BR65–BR75, AC124–AC143. Base path `/api/app/warehouse/item-stock`. Every route has `validate(...)` and `requirePerm(...)` before its handler, the existing limiters (`warehouse-item-stock-read` 60/min, `warehouse-item-stock-write` 30/min, `warehouse-item-stock-reject-upload` 10/min, renamed `…-document-upload`), and writes the activity log on every non-replayed write (BR74).
 

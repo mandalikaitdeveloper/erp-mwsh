@@ -959,7 +959,7 @@ Row "Batalkan": the approver cell applies to "Sedang dihitung", "Selesai dihitun
 - Steps with reason `WAREHOUSE_FROZEN` or `BOOKING_SHORTAGE` are hidden, and so are the section buttons that post at a frozen side ("Ubah", "Ubah Persiapan", "Setujui" of a receipt, "Konfirmasi Kembali").
 
 
-## S7e delta: reject and return in every Warehouse (planned)
+## S7e delta: reject and return in every Warehouse (planned, [plan](../../../plans/2026-12-05-item-stock-s7e.md))
 
 Written by SA on 2026-12-05 (`feature-design` step 6 part A). Requirements: README BR2, BR10, BR50, BR53, BR56, BR65–BR75; AC102, AC124–AC143; AB29–AB34; A31–A33. Design answers: README → Clarifications → Session 2026-12-05 (S7e), design Q1–Q3. The plan path is written by `feature-plan`.
 

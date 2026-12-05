@@ -90,15 +90,22 @@ No two tracks share a file. A contract change after the lock goes through ARC an
 - Tier: Full. Run shape: pipeline. Transport: orca. Orchestrator: claude:claude-opus-5-5.
 - Team mode: team. Positions: SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael.
 - Doc author: claude:claude-opus-5-5 (this session). Doc reviewer: codex:gpt-6-luna effort high.
-- Execution mode: PENDING (start bundle).
+- Execution mode: 1 = Full execution (user, start bundle 2026-12-05). The user approved the module docs and the plan as one set at `d81990c2f`.
 - Contract executor (ARC): claude:haiku (claude-haiku-5-5; the orchestrator writes detailed specs and reads every test). be executor (BE): claude:haiku. fe executor (FE): codex:gpt-6.1-terra (short `$skill` specs, one task per launch, L391). (User, start-feature step 4, 2026-12-05.)
 - Code reviewer: contract and be codex:gpt-6-luna effort high; fe claude:sonnet effort medium (never the author family). CODE branch review: split per scope, codex luna on contract and be, claude sonnet on fe. Fallback reviewer: agy:gemini-4-hydrogen-high (probe in O3).
-- QA executor: PENDING. QA final review: PENDING.
+- QA executor: claude:haiku (the orchestrator checks the report and the screenshots). QA final review: codex:gpt-6-luna effort high (user, start bundle 2026-12-05).
 - Review cap: 5 per stage (Full). Finish: push + draft PR into `staging` + CI check. The user merges. GitHub tracking: yes.
 - QA report: `docs/qa/2026-12-05-item-stock-s7e.md`. QA scope: black box AC102, AC124–AC143, AB29–AB34; white box BR2, BR10, BR50, BR53, BR56, BR65–BR75.
 - Contract SHA: PENDING. Fork SHA: PENDING. Base commit: PENDING.
 - Environment per track: PENDING (O3: databases and test slots).
 - Rollout note (user owns deploys): grant the four new keys to roles by hand after release; there is no grant migration (ADR 0027 D7).
+
+## GitHub
+
+- Milestone: #64
+- Phase issues: SA #743 (closed), ARC #744, BE #745, FE #746, QA #747
+- Issues: contract #748, be #749, fe #750, docs #751
+- Branch cleanup: ask after merge (repo auto-delete off, `POLICY.md`)
 
 ## Ledger
 

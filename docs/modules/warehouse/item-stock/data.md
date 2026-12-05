@@ -459,7 +459,7 @@ The foreign key targets only `stock_opnames(id)`. The movement row has no `stock
 - Rehearse the migration on a clone of the staging database first.
 - Production runs `migrate deploy` only. Production data is never reset.
 
-## S7e: RETURN, condition moves, outlet return receipts, disposals (planned)
+## S7e: RETURN, condition moves, outlet return receipts, disposals (planned, [plan](../../../plans/2026-12-05-item-stock-s7e.md))
 
 Decisions: [ADR 0027](../../../architecture/0027-item-stock-return-condition-and-documents.md) (Proposed) and the ADR 0025 D3 amendment. Requirements: README BR65–BR75. Names below are the design names; `schema.prisma` and `@erp/shared` stay the source after the contract lock.
 
