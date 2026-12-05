@@ -356,7 +356,8 @@ describe("forecast settings warehouse safety scopes (BR10, D14)", () => {
         expect(await settingsHistory()).toHaveLength(before.length);
     });
 
-    test("a horizon save keeps the six columns and returns warehouse_safety (AC22)", async () => {
+    // The route test carries the AC22 label and the full case (horizon 6).
+    test("a horizon save keeps the six columns and returns warehouse_safety", async () => {
         const stored = scopes({ percentage: 30 }, { percentage: 20 });
         await updateGlobalSettings({ ...base, warehouse_safety: stored }, ACTOR);
 

@@ -45,6 +45,9 @@ let noPermToken: string;
 let readToken: string;
 let rmReadToken: string;
 let settingsToken: string;
+// Success paths of the main PUT and of the horizon PUT carry only their own key (S01, T02): no extra read key hides a wrong route guard.
+let settingsOnlyToken: string;
+let horizonOnlyToken: string;
 let acuanToken: string;
 let edarToken: string;
 let acuanEdarToken: string;
@@ -174,6 +177,8 @@ beforeAll(async () => {
         email: systemAccount ? "superadmin@test.local" : ACTOR,
     });
     rmReadToken = await mint(["forecast:rm:read"]);
+    settingsOnlyToken = await mint(["forecast:settings"]);
+    horizonOnlyToken = await mint(["forecast:horizon-settings"]);
     [systemToken, noPermToken, readToken, settingsToken, acuanToken, edarToken, acuanEdarToken, settingsAcuanToken, allToken, historyClearToken] = await Promise.all([
         mint([], true, true),
         mint([]),
@@ -376,7 +381,7 @@ describe("forecast settings global routes", () => {
 
         const response = await app.request(BASE, {
             method: "PUT",
-            headers: json(settingsToken),
+            headers: json(settingsOnlyToken),
             body: JSON.stringify({
                 forecast_method: "MODEL",
                 use_lead_time: !current.use_lead_time,
@@ -390,7 +395,7 @@ describe("forecast settings global routes", () => {
     });
 
     test("GET, PUT, and PUT /horizon answer exactly the keys of the contract (H04, API3)", async () => {
-        const horizonToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:read", "forecast:horizon-settings"], is_system: false, email: ACTOR });
+        const horizonToken = horizonOnlyToken;
         const contractKeys = Object.keys(ResponseForecastSettingSchema.shape).sort();
         const keysOf = async (response: Response): Promise<string[]> => {
             expect(response.status).toBe(200);
@@ -424,7 +429,7 @@ describe("forecast settings global routes", () => {
     });
 
     test("Forecast FG horizon: own key, shared value, 1–12, and the global settings form never moves it", async () => {
-        const horizonToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:read", "forecast:horizon-settings"], is_system: false, email: ACTOR });
+        const horizonToken = horizonOnlyToken;
         const HORIZON = `${BASE}/horizon`;
         const put = (body: unknown, token?: string) =>
             app.request(HORIZON, { method: "PUT", headers: token ? json(token) : { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -473,7 +478,7 @@ describe("forecast settings global routes", () => {
             top6: { percentage: 0, sales_window_months: 1, application_months: 6, ...top6 },
             others: { percentage: 0, sales_window_months: 1, application_months: 3, ...others },
         });
-        const put = (extra: object, token: string | null = settingsToken, base: object = body) =>
+        const put = (extra: object, token: string | null = settingsOnlyToken, base: object = body) =>
             app.request(BASE, {
                 method: "PUT",
                 headers: token ? json(token) : { "content-type": "application/json" },
@@ -538,19 +543,26 @@ describe("forecast settings global routes", () => {
 
         test("AC12, AB1: a value outside the list or range gets 422 and nothing changes", async () => {
             const logs = await updateLogCount();
-            const invalid = [
-                scopes({ percentage: 35 }),
-                scopes({ percentage: 75 }),
-                scopes({}, { percentage: 80 }),
-                scopes({ sales_window_months: 0 }),
-                scopes({ sales_window_months: 13 }),
-                scopes({}, { sales_window_months: 99 }),
-                scopes({ application_months: 13 }),
-                scopes({}, { application_months: -1 }),
-                scopes({ application_months: 0 }),
+            // Each case names the field path that the 422 must report (AB1: VALIDATION_ERROR on the rejected field).
+            const invalid: Array<{ warehouse_safety: ReturnType<typeof scopes>; path: string[] }> = [
+                { warehouse_safety: scopes({ percentage: 35 }), path: ["warehouse_safety", "top6", "percentage"] },
+                { warehouse_safety: scopes({ percentage: 75 }), path: ["warehouse_safety", "top6", "percentage"] },
+                { warehouse_safety: scopes({}, { percentage: 80 }), path: ["warehouse_safety", "others", "percentage"] },
+                { warehouse_safety: scopes({ sales_window_months: 0 }), path: ["warehouse_safety", "top6", "sales_window_months"] },
+                { warehouse_safety: scopes({ sales_window_months: 13 }), path: ["warehouse_safety", "top6", "sales_window_months"] },
+                { warehouse_safety: scopes({}, { sales_window_months: 99 }), path: ["warehouse_safety", "others", "sales_window_months"] },
+                { warehouse_safety: scopes({ application_months: 13 }), path: ["warehouse_safety", "top6", "application_months"] },
+                { warehouse_safety: scopes({}, { application_months: -1 }), path: ["warehouse_safety", "others", "application_months"] },
+                { warehouse_safety: scopes({ application_months: 0 }), path: ["warehouse_safety", "top6", "application_months"] },
             ];
 
-            for (const warehouse_safety of invalid) expect((await put({ warehouse_safety })).status).toBe(422);
+            for (const { warehouse_safety, path } of invalid) {
+                const response = await put({ warehouse_safety });
+                expect(response.status).toBe(422);
+                const error = (await response.json()) as { code?: string; details?: Array<{ path?: unknown[] }> };
+                expect(error.code).toBe("VALIDATION_ERROR");
+                expect(error.details?.some((issue) => JSON.stringify(issue.path) === JSON.stringify(path))).toBe(true);
+            }
 
             expect(await storedScopes()).toEqual(scopes());
             expect(await settingsHistory()).toHaveLength(0);
@@ -619,7 +631,7 @@ describe("forecast settings global routes", () => {
         test("AC22: a horizon save returns the stored warehouse_safety and leaves the six columns alone", async () => {
             const stored = scopes({ percentage: 30 }, { percentage: 20 });
             await setScopes({ percentage: 30 }, { percentage: 20 });
-            const horizonToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:read", "forecast:horizon-settings"], is_system: false, email: ACTOR });
+            const horizonToken = horizonOnlyToken;
 
             const response = await app.request(`${BASE}/horizon`, { method: "PUT", headers: json(horizonToken), body: JSON.stringify({ fg_horizon_months: 6 }) });
 
