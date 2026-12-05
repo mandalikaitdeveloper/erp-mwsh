@@ -576,3 +576,66 @@ Each new key gets a line in `permission-dependencies.ts`, `permission-levels.ts`
 - `warehouse/item-stock/condition/` replaces `reject/` (schemas renamed `…ItemStockCondition…`); new `warehouse/item-stock/outlet-return/` and `warehouse/item-stock/disposal/`.
 - `warehouse/transfer/transfer.schema.ts`: `StockTransferItemConditionSchema` = GOOD, REJECT, RETURN; `STOCK_TRANSFER_CONDITIONS` adds RETURN; item options query and response; destination option `route`.
 - Additive for every read; breaking for the reject write and read paths (web only, same branch).
+
+## S7f delta: outlet item stock and outlet transfers (planned)
+
+Decisions: ADR 0028. Requirements: README BR76–BR87, AC144–AC163. Base path `/api/app/warehouse/item-stock/outlet` (backend in `warehouse/item-stock/outlet/`, design Q1). Every route has `validate(...)` and `requirePerm(...)` before its handler, the item stock limiters, and the activity log on every non-replayed write (BR85).
+
+### Keys (`packages/shared/src/rbac/permissions.ts`, group "Outlet — Stok Item")
+
+| Key | Description (UI) | Level | Depends on |
+|---|---|---|---|
+| `outlet:item-stock:read` | "Lihat stok item FG di outlet" | view | – |
+| `outlet:item-stock:write` | "Adjust stok item FG di outlet" | manage | `outlet:item-stock:read` |
+| `outlet:item-stock:return` | "Pindah Good ke Return di outlet dan balik dokumennya" | full | `outlet:item-stock:read` |
+| `outlet:item-stock:transfer` | "Buat dan kirim retur outlet, terima kiriman di outlet" | manage | `outlet:item-stock:read` |
+
+### Endpoints
+
+| Method and path | Permission | Body or query | Result | AC |
+|---|---|---|---|---|
+| GET `/outlet` | `outlet:item-stock:read` | `search`, `outlet` (slug), `page`, `take` (`zListTake`) | paged rows: `outlet {slug, code, name}`, `item {id, sku, name}`, `good_qty`, `return_qty`, `return_reserved_qty`, `return_available_qty`, `total_qty` | AC144, AC159 |
+| GET `/outlet/report` | read | the list query plus `format` (`csv`, `print`) | the S7a report pattern, cap 50,000 (BR36) | AC159 |
+| GET `/outlet/options` | read | `search`, `take` ≤ 500 | live outlets: `slug`, `code`, `name` | AC159 |
+| GET `/outlet/:itemId/card` | read | `outlet` (slug), the Kartu Stok range and `stock_condition` (GOOD, RETURN) | the Kartu Stok shape of `item-stock-live/api.md`, location = outlet | AC147, AC156 |
+| POST `/outlet/adjust` | `outlet:item-stock:write` | `item_id`, `outlet_slug`, `qty` (signed whole number, not 0), `reason`, `notes?`, `idempotency_key` | 201 movement summary (200 on replay) | AC156, AC157 |
+| POST `/outlet/condition` | `outlet:item-stock:return` | `item_id`, `outlet_slug`, `occurred_on`, `qty`, `reason`, `notes?`, `idempotency_key` | 201 document (GOOD→RETURN) | AC153, AC154 |
+| GET `/outlet/condition/:slug` | read | – | document with GOOD and RETURN before and after | AC153 |
+| POST `/outlet/condition/:slug/reverse` | `outlet:item-stock:return` | `expected_version`, `reason`, `idempotency_key` | 201 reversal document | AC155 |
+
+### Changed endpoints
+
+| Endpoint | Change | AC |
+|---|---|---|
+| GET `/api/app/warehouse/transfer` | permission: any of (`warehouse:transfer:read`, `outlet:item-stock:read`); query `outlet` (slug) and `direction` (`SHIPMENT`, `RETURN`); an actor with only the outlet key sees only transfers with an outlet end | AC147, AC150 |
+| GET `/api/app/warehouse/transfer/:slug` | any transfer key or `outlet:item-stock:read`; the outlet-only actor sees only a transfer with an outlet end (404 otherwise) | AC147 |
+| POST, PUT `/api/app/warehouse/transfer`, POST `/:slug/cancel`, `/:slug/reservation-reductions`, `/:slug/send` | any of (the S7c1 key of the step, `outlet:item-stock:transfer`); the service allows the outlet key only on a Retur (outlet source) and refuses the S7c1 key without the scope of the Warehouse end (ADR 0028 D6) | AC149, AC151, AC160, AC161 |
+| POST `/api/app/warehouse/transfer/:slug/outlet-receipt` (new) | `outlet:item-stock:transfer` | `expected_version`, `lines[]` (`item_id`, `received_qty`), `idempotency_key` | one-step receipt of a Kiriman at the outlet (BR77) | AC147 |
+| POST `/:slug/resolutions/:id/confirm` | any of (`warehouse:transfer:send`, `outlet:item-stock:transfer`); the outlet key only when the source is an outlet | AC150 |
+| Create and edit body | the source is `source_warehouse_slug` or `source_outlet_slug`; the destination is `destination_warehouse_slug` or `destination_outlet_slug`; exactly one of each (schema refine) | AC146, AC149 |
+| Transfer responses | `source` and `destination` become `{ kind: "WAREHOUSE" \| "OUTLET", slug, name }`; the old `source_warehouse` and `destination_warehouse` stay, null for an outlet end (additive) | AC147 |
+| GET `/transfer/warehouse-options?purpose=destination` | adds outlet rows supplied by the source with `route: "OUTLET"` | AC146, AC148 |
+| GET `/transfer/outlet-warehouse-options` (new) | `outlet:item-stock:transfer`; `outlet_slug` | Warehouses that supply the outlet | AC149, AC152 |
+| GET `/transfer/item-options` | any of (`warehouse:transfer:write`, `outlet:item-stock:transfer`); accepts `source_outlet_slug` with `stock_condition=RETURN` | AC149 |
+| POST `/api/app/warehouse/item-stock/fg/outlet-return` | 409 `STOCK_OUTLET_RETURN_RETIRED` (BR83); reads and reverse unchanged | AC158 |
+| Outlet DELETE (soft delete) | 409 `OUTLET_ITEM_STOCK_EXISTS` (A34) | – |
+
+### Error cases
+
+| Case | Status, code |
+|---|---|
+| Outlet not live | 400 `STOCK_LOCATION_INVALID` (existing) |
+| Warehouse does not supply the outlet | 400 `STOCK_TRANSFER_ROUTE_INVALID` (existing) with the text "Gudang ini tidak memasok outlet terpilih" |
+| Wrong line condition for the direction, an RM item, outlet to outlet | 400 `STOCK_CONDITION_INVALID` or `STOCK_TRANSFER_ROUTE_INVALID` |
+| Result below 0, quantity above Sisa | 400 `STOCK_INSUFFICIENT` (existing) |
+| Outlet key on a Warehouse step, or Warehouse key without scope | 403 |
+| Frozen Warehouse end | 409 `STOCK_WAREHOUSE_FROZEN` (existing) |
+| Version, replay | 409 `STALE_VERSION`, `IDEMPOTENCY_CONFLICT` (existing) |
+
+### Contract (`packages/shared`)
+
+- `enums.ts`: `StockTransferLocationKind` (`WAREHOUSE`, `OUTLET`), `StockTransferOutletDirection` (`SHIPMENT`, `RETURN`).
+- `warehouse/item-stock/outlet/` (new): list, report, options, card query, adjust, condition, reverse schemas.
+- `warehouse/transfer/transfer.schema.ts`: the source and destination fields, the location reference, the list query, the outlet receipt request, and the outlet route row.
+- `rbac/permissions.ts`, `permission-levels.ts`, `permission-dependencies.ts`: the four keys.
+- Additive for reads; the transfer create body gains optional fields with a refine (the web is the only consumer).

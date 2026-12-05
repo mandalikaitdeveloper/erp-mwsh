@@ -1206,7 +1206,7 @@ Field terms: at an outlet, RETURN shows as "Return" in a cell and as "Penyimpana
 | Kartu Stok of an outlet `/outlet/item-stock/$itemId` | The Kartu Stok of `item-stock-live/ui.md` with the location select listing outlets instead of Gudang; conditions Good and Return | README BR84 |
 | Tab Transfer | A list of the item transfers with an outlet end: incoming transfers (Gudang → Outlet) and returns (Outlet → Gudang). Columns: No. Dokumen, Arah ("Kiriman" or "Retur"), Gudang, Outlet, Status, Tanggal. Filter row: search (document number), "Outlet", "Arah", "Status". Primary "Buat Retur" in the table toolbar. A row opens the outlet transfer page | DS-G01, B01; design Q3; README BR77, BR78 |
 | Retur baru and ubah `/outlet/item-stock/transfer/new`, `…/$slug/edit` | The S7c1 transfer form with the source "Outlet" and the destination "Gudang tujuan" (only Gudang that supply the outlet). Lines are FG items with the condition fixed to "Return"; the picker shows "Sisa: n" of Penyimpanan Return at the outlet. "Simpan" saves a draft and reserves | DS-F04; README BR78, BR79 |
-| Transfer outlet `/outlet/item-stock/transfer/$slug` | The S7c1 transfer detail component. Actions follow the outlet keys: on a return draft "Ubah", "Kurangi reservasi", "Batalkan", "Kirim" (outlet transfer key); on an incoming transfer in transit "Terima" with the S7c1 receive step (difference: "Retur ke asal" or "Hilang"). The Gudang side of a return (receive) stays on `/warehouse/transfer/$slug` | DS-F03, B01; README BR77, BR78 |
+| Transfer outlet `/outlet/item-stock/transfer/$slug` | The S7c1 transfer detail component. Actions follow the outlet key: on a Retur draft "Ubah", "Kurangi reservasi", "Batalkan", "Kirim" (no prepare step, no send approval; design Q4); on a Kiriman in transit "Terima" in one step with the received quantity per line (no receipt approval); on a Retur difference that the Gudang sends back, "Konfirmasi retur". The Gudang records differences and approvals on `/warehouse/transfer/$slug` | DS-F03, B01; README BR77, BR78 |
 | Transfer form of a Gudang, field "Tujuan" | The destination select groups its options: "Gudang" (as S7e, BR71) and "Outlet" (live outlets that the source Gudang supplies, BR77). With an outlet as destination, every line is fixed to "Good"; the condition select is hidden (design Q2) | DS-G02; README BR77, AC148 |
 | Transfer list and detail of a Gudang | A transfer with an outlet end shows the outlet name in "Asal" or "Tujuan" with the label "(Outlet)". A return in transit shows "Terima" for a user with the Gudang transfer key and the scope of the destination Gudang | README BR78, AC161 |
 | Retur Outlet list (S7e) `/warehouse/item-stock/fg/outlet-return` | "Terima Retur" is removed. An Alert (info) above the table: "Retur dari outlet sekarang memakai transfer retur dari Stok Item Outlet." The list, the document page, and "Balik Dokumen" stay | DS-M02; README BR83, AC158 |
@@ -1276,7 +1276,7 @@ Batal @muted | Simpan @primary
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Adjust: "Jumlah", "Alasan", "Catatan" | signed whole quantity, reason, notes, `idempotency_key` | `POST` outlet adjust (ARC) | `outlet:item-stock:write` | AC156, AC157 |
-| Ubah Kondisi: "Perpindahan" (fixed "Good → Return"), "Tanggal Kejadian", "Jumlah", "Alasan", "Catatan", "Lampiran" | as the S7e panel; outlet instead of Gudang | `POST` outlet condition document (ARC) | `outlet:item-stock:return` | AC153, AC154 |
+| Ubah Kondisi: "Perpindahan" (fixed "Good → Return"), "Tanggal Kejadian", "Jumlah", "Alasan", "Catatan" | as the S7e panel; outlet instead of Gudang; no "Lampiran" at an outlet (ARC, 2026-12-05: no attachment route for outlet documents in S7f) | `POST` outlet condition document (ARC) | `outlet:item-stock:return` | AC153, AC154 |
 | "Balik Dokumen" on `/outlet/item-stock/condition/$slug` | reason, expected version | `POST` reversal (ARC) | `outlet:item-stock:return` | AC155 |
 
 ### Elements: Tab Transfer and the outlet transfer pages
@@ -1296,7 +1296,8 @@ TRF-2612-0007 | Kiriman | gfg-sby | OTL-TP | Dalam Perjalanan | 05 Des 2026
 | "Buat Retur" | – | `/outlet/item-stock/transfer/new` | `outlet:item-stock:transfer` | AC149 |
 | Retur form: "Outlet", "Gudang tujuan", lines (SKU, Jumlah with "Sisa: n") | outlet, supplying Warehouse, FG items with RETURN Sisa at the outlet | options and create (ARC) | `outlet:item-stock:transfer` | AC149, AC151, AC152 |
 | Detail actions on a return | "Ubah", "Kurangi reservasi", "Batalkan", "Kirim" | S7c1 actions on the outlet side (ARC) | `outlet:item-stock:transfer` | AC149, AC150 |
-| Detail action on an incoming transfer | "Terima" with received quantities; difference "Retur ke asal" or "Hilang" | S7c1 receipt on the outlet side (ARC) | `outlet:item-stock:transfer` | AC147 |
+| Detail action on an incoming transfer | "Terima" with received quantities, one step | outlet receipt (ARC) | `outlet:item-stock:transfer` | AC147 |
+| Detail action "Konfirmasi retur" | a difference of a Retur that the Gudang sends back to the outlet | the S7c1 return confirmation on the outlet side (ARC) | `outlet:item-stock:transfer` | AC150 |
 | Gudang form "Tujuan" group "Outlet" | outlets that the source Gudang supplies | destination options (ARC) | `warehouse:transfer:write`, source scope | AC146, AC148 |
 
 ### Permission matrix (S7f delta)
