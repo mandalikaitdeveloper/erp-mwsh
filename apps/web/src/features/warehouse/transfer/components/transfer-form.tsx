@@ -29,7 +29,7 @@ import { handleApiFormError } from "@/lib/utils/error";
 import { useFormTransferCreate, useFormTransferEdit, useTransferItemOptions, useTransferWarehouses, useActionTransferSubmit, useActionTransferSubmitCreated } from "../use.transfer";
 import { transferConditionLabels, transferEntityLabels } from "../transfer.labels";
 import { TransferFormPage, TransferFormSection } from "./transfer-form-layout";
-import { toTransferRequest, transferFormSchemaForRoute, TRANSFER_CONDITION_INVALID_MESSAGE, TRANSFER_REVERSE_ONLY_HINT, type TransferFormValues } from "../transfer-form.schema";
+import { toTransferRequest, transferFormSchemaForRoute, TRANSFER_CONDITION_INVALID_MESSAGE, TRANSFER_REVERSE_ONLY_HINT, TRANSFER_ROUTE_REVERSE_MESSAGE, type TransferFormValues } from "../transfer-form.schema";
 import { STOCK_TRANSFER_CONDITIONS as TRANSFER_CONDITIONS, type ResponseStockTransferItemOptionDTO, type StockTransferConditionEnumDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
 
 interface Props {
@@ -227,6 +227,16 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
   const busy = refreshingVersion || !versionValid || create.isSaving || edit.isSaving || submit.isPending || submitCreated.isPending;
 
   const lineFieldClass = "md:[&_label]:sr-only";
+  // The REVERSE refusal sits on "Gudang tujuan" (step 0) but depends on the lines (step 1). It sends step 1 back to step 0,
+  // and it does not stop step 0 from going forward, so the user can still fix the lines.
+  const goNext = async () => {
+    const valid = await form.trigger(step === 0 ? ["entity_type", "source_warehouse_slug", "destination_warehouse_slug"] : ["items", "destination_warehouse_slug"]);
+    const routeRefusal = form.getFieldState("destination_warehouse_slug").error?.message === TRANSFER_ROUTE_REVERSE_MESSAGE;
+    if (step === 0) {
+      if (valid || (routeRefusal && !form.getFieldState("entity_type").error && !form.getFieldState("source_warehouse_slug").error)) setStep(1);
+    } else if (valid) setStep(step + 1);
+    else if (routeRefusal) setStep(0);
+  };
   return <TransferFormPage
     backLink={transfer
       ? <Link to="/warehouse/transfer/$slug" params={{ slug: transfer.slug }}><ObjectPageBackLink>Kembali ke Detail Transfer</ObjectPageBackLink></Link>
@@ -305,7 +315,7 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
       </fieldset>
       {form.formState.errors.root?.server?.message && <p role="alert" className="text-destructive">{form.formState.errors.root.server.message}</p>}
       {!versionValid && !refreshingVersion && <Button type="button" variant="outline" onClick={() => { const slug = transfer?.slug ?? createdTransfer?.transfer.slug; if (slug) reloadVersion(slug, true); }}>Muat Ulang</Button>}
-      <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" onClick={() => navigate({ to: "/warehouse/transfer" })}>Batal</Button>{step > 0 && <Button type="button" variant="outline" onClick={() => setStep(step - 1)}>Kembali</Button>}<Can perm={PERMISSIONS.warehouse.transferWrite}>{uncertain ? <Button type="button" disabled={!activeOutcome.canResend || busy} onClick={() => void resend()}>Kirim Ulang</Button> : <>{transferFormSchemaForRoute(destinationRoute.current).safeParse(form.getValues()).success && <Button type="submit" variant="outline" disabled={busy}>{(refreshingVersion || create.isSaving || edit.isSaving || submit.isPending || submitCreated.isPending) ? "Menyimpan..." : "Simpan Draf"}</Button>}{step < 2 ? <Button type="button" onClick={async () => { const fields = step === 0 ? ["entity_type", "source_warehouse_slug", "destination_warehouse_slug"] as const : ["items"] as const; if (await form.trigger(fields)) setStep(step + 1); }}>Lanjut</Button> : <Button type="button" disabled={busy} onClick={form.handleSubmit((data) => save(data, "submit"), (errors) => setStep(errors.entity_type || errors.source_warehouse_slug || errors.destination_warehouse_slug || errors.notes ? 0 : 1))}>Simpan dan Ajukan</Button>}</>}</Can></div>
+      <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" onClick={() => navigate({ to: "/warehouse/transfer" })}>Batal</Button>{step > 0 && <Button type="button" variant="outline" onClick={() => setStep(step - 1)}>Kembali</Button>}<Can perm={PERMISSIONS.warehouse.transferWrite}>{uncertain ? <Button type="button" disabled={!activeOutcome.canResend || busy} onClick={() => void resend()}>Kirim Ulang</Button> : <>{transferFormSchemaForRoute(destinationRoute.current).safeParse(form.getValues()).success && <Button type="submit" variant="outline" disabled={busy}>{(refreshingVersion || create.isSaving || edit.isSaving || submit.isPending || submitCreated.isPending) ? "Menyimpan..." : "Simpan Draf"}</Button>}{step < 2 ? <Button type="button" onClick={() => void goNext()}>Lanjut</Button> : <Button type="button" disabled={busy} onClick={form.handleSubmit((data) => save(data, "submit"), (errors) => setStep(errors.entity_type || errors.source_warehouse_slug || errors.destination_warehouse_slug || errors.notes ? 0 : 1))}>Simpan dan Ajukan</Button>}</>}</Can></div>
       <ConfirmDialog open={Boolean(pendingChange)} onOpenChange={(open) => { if (!open) setPendingChange(undefined); }} title="Ubah pilihan dan hapus barang?" description="Perubahan ini akan menghapus semua barang yang sudah dipilih." confirmLabel="Ubah" onConfirm={() => { if (pendingChange) applyChange(pendingChange.field, pendingChange.value); }} />
       <ConfirmDialog open={blocker.status === "blocked"} onOpenChange={(open) => { if (!open) blocker.reset?.(); }} title={uncertain ? "Tutup tanpa memastikan status?" : "Buang perubahan?"} description={uncertain ? "Periksa status transfer sebelum mencoba lagi." : "Perubahan yang belum disimpan akan hilang."} confirmLabel={uncertain ? "Tutup" : "Buang"} onConfirm={() => blocker.proceed?.()} />
       </div>

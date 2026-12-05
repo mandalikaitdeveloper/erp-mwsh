@@ -12,12 +12,7 @@ import { ITEM_STOCK_QUERY_ROOT } from "../stock/stock.queries";
 import { ITEM_STOCK_TAB_QUERY_ROOT } from "../tab/tab.queries";
 import { OUTLET_RETURN_QUERY_ROOT, outletReturnQueries } from "./outlet-return.queries";
 import * as service from "./outlet-return.service";
-import { ApiClientError } from "@/lib/api";
-function safeOutletReturnDownloadUrl(url: string, pageProtocol: string): string {
-    const parsed = new URL(url);
-    if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && pageProtocol === "http:")) throw new ApiClientError(502, "Tautan unduhan lampiran tidak aman.");
-    return parsed.href;
-}
+import { safeItemStockDownloadUrl } from "../shared/download-url";
 
 const REJECT_POST_REPLAY_CODES = [
     "STOCK_DATE_INVALID",
@@ -127,7 +122,7 @@ export async function downloadOutletReturnAttachment(slug: string, attachmentSlu
     tab.opener = null;
     try {
         const result = await service.download(slug, attachmentSlug);
-        tab.location.href = safeOutletReturnDownloadUrl(result.url, window.location.protocol);
+        tab.location.href = safeItemStockDownloadUrl(result.url, window.location.protocol);
     } catch (error) {
         tab.close();
         throw error;

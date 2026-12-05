@@ -16,6 +16,7 @@ import { errorAtom, notificationAtom } from "@/shared/store";
 import { adjustOutcomeDescription } from "../../stock/components/stock-adjust-form";
 import { useItemStockLocations } from "../../stock/use.stock";
 import { ItemLinesTable } from "../../shared/components/item-lines-table";
+import { LeaveGuard } from "../../shared/components/leave-guard";
 import { applyOutletReturnRejection } from "../outlet-return-errors";
 import { OutletReturnFormSchema, toOutletReturnRequest, type OutletReturnFormValues } from "../outlet-return-form.schema";
 import { validateOutletReturnSearch } from "../outlet-return-search";
@@ -48,6 +49,9 @@ export function OutletReturnNewScreen() {
     const [message, setMessage] = useState<string | null>(null);
     const [upload, setUpload] = useState<{ slug: string; file: File } | null>(null);
     const [committed, setCommitted] = useState(false);
+    // A ref, not state: the own navigation after a commit runs before the next render (FS12).
+    const leaving = useRef(false);
+    const { isDirty } = form.formState;
     const uncertain = outcome.status === "uncertain" || outcome.resending;
     const busy = outcome.isSaving || upload !== null || committed;
     const rejection = outcome.firstSendFailure ?? outcome.postReplayRejection;
@@ -66,6 +70,7 @@ export function OutletReturnNewScreen() {
     const open = (slug: string) => void navigate({ to: "/warehouse/item-stock/fg/outlet-return/$slug", params: { slug } });
     const finish = (response: ResponseItemStockOutletReturnDTO, file: File | null) => {
         setCommitted(true);
+        leaving.current = true;
         if (file) {
             setUpload({ slug: response.document.slug, file });
             return;
@@ -101,6 +106,7 @@ export function OutletReturnNewScreen() {
         <div className="flex w-full min-w-0 flex-col gap-5">
             <Link to="/warehouse/item-stock/fg/outlet-return" search={validateOutletReturnSearch({})} className="text-sm text-primary">Kembali ke Retur Outlet</Link>
             <h1 className="text-2xl font-bold">Terima Retur Outlet</h1>
+            <LeaveGuard shouldBlock={() => !leaving.current && (isDirty || uncertain || outcome.isSaving)} uncertain={uncertain} subject="retur outlet" />
             <Form methods={form} onSubmit={form.handleSubmit((values) => setConfirming(values))} noValidate className="flex flex-col gap-5">
                 {uncertain && (
                     <MutationOutcomeNotice title="Status penyimpanan belum pasti"

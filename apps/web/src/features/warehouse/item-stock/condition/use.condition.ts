@@ -12,7 +12,7 @@ import { ITEM_STOCK_QUERY_ROOT } from "../stock/stock.queries";
 import { ITEM_STOCK_TAB_QUERY_ROOT } from "../tab/tab.queries";
 import { CONDITION_QUERY_ROOT, conditionQueries } from "./condition.queries";
 import * as service from "./condition.service";
-import { safeConditionDownloadUrl } from "./condition-view";
+import { safeItemStockDownloadUrl } from "../shared/download-url";
 const REJECT_POST_REPLAY_CODES = [
     "STOCK_DATE_INVALID",
     "STOCK_LOCATION_NOT_FOUND",
@@ -115,7 +115,7 @@ export async function downloadConditionAttachment(slug: string, attachmentSlug: 
     tab.opener = null;
     try {
         const result = await service.download(slug, attachmentSlug);
-        tab.location.href = safeConditionDownloadUrl(result.url, window.location.protocol);
+        tab.location.href = safeItemStockDownloadUrl(result.url, window.location.protocol);
     } catch (error) {
         tab.close();
         throw error;

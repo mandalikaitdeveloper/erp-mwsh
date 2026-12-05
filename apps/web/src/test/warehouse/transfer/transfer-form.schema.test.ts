@@ -65,7 +65,7 @@ describe("TransferFormSchema", () => {
     const mixed = { ...valid, items: [{ item_id: id, stock_condition: "REJECT" as const, qty: 1 }, { item_id: id, stock_condition: "GOOD" as const, qty: 1 }] };
     const reverse = transferFormSchemaForRoute("REVERSE").safeParse(mixed);
     expect(reverse.success).toBe(false);
-    if (!reverse.success) expect(reverse.error.issues).toEqual([expect.objectContaining({ path: ["items", 1, "stock_condition"], message: "Gudang tujuan tidak dipasok dari gudang asal" })]);
+    if (!reverse.success) expect(reverse.error.issues).toEqual([expect.objectContaining({ path: ["destination_warehouse_slug"], message: "Gudang tujuan tidak dipasok dari gudang asal" })]);
     expect(transferFormSchemaForRoute("REVERSE").safeParse({ ...valid, items: [mixed.items[0]] }).success).toBe(true);
     expect(transferFormSchemaForRoute("SUPPLY").safeParse(mixed).success).toBe(true);
     expect(transferFormSchemaForRoute(undefined).safeParse(mixed).success).toBe(true);

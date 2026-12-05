@@ -21,6 +21,8 @@ vi.mock("@tanstack/react-router", async (original) => ({
     ...(await original<object>()),
     Link: (await import("../card/link-mock")).MockLink,
     useNavigate: () => hooks.navigate,
+    // The leave guard has its own test file; here the blocker stays idle.
+    useBlocker: () => ({ status: "idle", proceed: vi.fn(), reset: vi.fn() }),
 }));
 
 const stockItem = (item_id: string, sku: string, name: string) => ({ item_id, sku, name, balances: [], good_qty: 0, hold_qty: 0, reject_qty: 0, total_qty: 0 });

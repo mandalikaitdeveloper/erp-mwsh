@@ -13,11 +13,7 @@ import { ITEM_STOCK_TAB_QUERY_ROOT } from "../tab/tab.queries";
 import { DISPOSAL_QUERY_ROOT, disposalQueries } from "./disposal.queries";
 import * as service from "./disposal.service";
 import { ApiClientError } from "@/lib/api";
-function safeDisposalDownloadUrl(url: string, pageProtocol: string): string {
-    const parsed = new URL(url);
-    if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && pageProtocol === "http:")) throw new ApiClientError(502, "Tautan unduhan lampiran tidak aman.");
-    return parsed.href;
-}
+import { safeItemStockDownloadUrl } from "../shared/download-url";
 
 const REJECT_POST_REPLAY_CODES = [
     "STOCK_DATE_INVALID",
@@ -114,7 +110,7 @@ export async function downloadDisposalAttachment(slug: string, attachmentSlug: s
     tab.opener = null;
     try {
         const result = await service.download(slug, attachmentSlug);
-        tab.location.href = safeDisposalDownloadUrl(result.url, window.location.protocol);
+        tab.location.href = safeItemStockDownloadUrl(result.url, window.location.protocol);
     } catch (error) {
         tab.close();
         throw error;

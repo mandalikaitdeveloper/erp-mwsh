@@ -12,7 +12,7 @@ vi.mock("@/features/warehouse/item-stock/disposal/use.disposal", () => ({ useAct
 vi.mock("@/features/warehouse/item-stock/stock/use.stock", () => ({
     useItemStockLocations: () => ({ data: { locations: [{ slug: "gfg-sby", name: "Gudang FG Surabaya" }, { slug: "gfg-jkt", name: "Gudang FG Jakarta" }] }, isLoading: false, isError: false }),
 }));
-vi.mock("@tanstack/react-router", async (original) => ({ ...(await original<object>()), Link: (await import("../card/link-mock")).MockLink, useNavigate: () => hooks.navigate }));
+vi.mock("@tanstack/react-router", async (original) => ({ ...(await original<object>()), Link: (await import("../card/link-mock")).MockLink, useNavigate: () => hooks.navigate, useBlocker: () => ({ status: "idle", proceed: vi.fn(), reset: vi.fn() }) }));
 
 const option = (item_id: string, sku: string, name: string, available: number) => ({ item_id, sku, name, reject_qty: available, reject_reserved_qty: 0, reject_available_qty: available });
 const idle = { status: "idle" as const, isSaving: false, resending: false, attempt: null, canResend: false, submit: vi.fn(), resend: vi.fn(), acknowledge: vi.fn(), firstSendFailure: null, postReplayRejection: null, error: null, discard: vi.fn() };

@@ -13,6 +13,7 @@ import { useSingleFlight } from "@/hooks/use-single-flight";
 import { ApiClientError } from "@/lib/api";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { adjustOutcomeDescription } from "../../stock/components/stock-adjust-form";
+import { LeaveGuard } from "../../shared/components/leave-guard";
 import { useItemStockLocations } from "../../stock/use.stock";
 import { applyDisposalRejection } from "../disposal-errors";
 import { DisposalFormSchema, toDisposalRequest, type DisposalFormValues } from "../disposal-form.schema";
@@ -39,6 +40,9 @@ export function DisposalNewScreen() {
     const setNotification = useSetAtom(notificationAtom);
     const [message, setMessage] = useState<string | null>(null);
     const [committed, setCommitted] = useState(false);
+    // A ref, not state: the own navigation after a commit runs before the next render (FS12).
+    const leaving = useRef(false);
+    const { isDirty } = form.formState;
     const uncertain = outcome.status === "uncertain" || outcome.resending;
     const busy = outcome.isSaving || committed;
     const rejection = outcome.firstSendFailure ?? outcome.postReplayRejection;
@@ -56,6 +60,7 @@ export function DisposalNewScreen() {
 
     const finish = (response: ResponseItemStockDisposalDTO) => {
         setCommitted(true);
+        leaving.current = true;
         setNotification({ title: "Pemusnahan", message: DISPOSAL_SAVED_MESSAGE });
         void navigate({ to: "/warehouse/item-stock/fg/disposal/$slug", params: { slug: response.document.slug } });
     };
@@ -85,6 +90,7 @@ export function DisposalNewScreen() {
         <div className="flex w-full min-w-0 flex-col gap-5">
             <Link to="/warehouse/item-stock/fg/disposal" search={validateDisposalSearch({})} className="text-sm text-primary">Kembali ke Pemusnahan</Link>
             <h1 className="text-2xl font-bold">Buat Pemusnahan</h1>
+            <LeaveGuard shouldBlock={() => !leaving.current && (isDirty || uncertain || outcome.isSaving)} uncertain={uncertain} subject="pemusnahan" />
             <Form methods={form} onSubmit={form.handleSubmit((values) => save(values))} noValidate className="flex flex-col gap-5">
                 {uncertain && (
                     <MutationOutcomeNotice title="Status penyimpanan belum pasti"

@@ -150,10 +150,16 @@ describe("TransferForm step Barang, condition per line (BR71, AC137, AC138, AC14
     expect(screen.queryByText("Hanya Reject/Return")).toBeNull();
     await addItemLine();
     fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+    // The message sits on the field "Gudang tujuan" (ui.md S7e Messages), so the form returns to the step that shows it.
     expect(await screen.findByText("Gudang tujuan tidak dipasok dari gudang asal")).toBeDefined();
-    expect(screen.getByRole("button", { name: "Tambah Barang" })).toBeDefined();
+    expect(screen.getByRole("combobox", { name: "Gudang tujuan" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Tambah Barang" })).toBeNull();
     expect(mocks.create).not.toHaveBeenCalled();
 
+    // The refusal does not lock step 1: the user goes back to the lines to fix them.
+    fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+    await screen.findByRole("button", { name: "Tambah Barang" });
+    expect(screen.getByRole("combobox", { name: "Kondisi" })).toBeDefined();
     await chooseCondition("Reject");
     fireEvent.click(screen.getByRole("combobox", { name: "Barang" }));
     fireEvent.click(await screen.findByRole("option", { name: /GORGEOUS 30ML/ }));

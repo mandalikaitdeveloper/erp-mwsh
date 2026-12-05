@@ -1,14 +1,7 @@
 import type { ConditionDocumentOperationDTO, StockConditionDTO } from "@erp/shared/enums";
-import { ApiClientError } from "@/lib/api";
 import { formatQuantity } from "@/lib/utils";
 import { conditionLabel } from "./condition-moves";
 import { stockInsufficientAvailable } from "../stock/stock-insufficient";
-
-export function safeConditionDownloadUrl(url: string, pageProtocol: string): string {
-    const parsed = new URL(url);
-    if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && pageProtocol === "http:")) throw new ApiClientError(502, "Tautan unduhan lampiran tidak aman.");
-    return parsed.href;
-}
 
 /**
  * The text of the move of a condition document. A reversal stores the direction in which the stock moves back (the BE

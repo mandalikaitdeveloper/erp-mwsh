@@ -1,17 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiClientError } from "@/lib/api";
-import { conditionMoveText, reverseInsufficientMessage, safeConditionDownloadUrl } from "@/features/warehouse/item-stock/condition/condition-view";
-
-describe("safeConditionDownloadUrl", () => {
-    it("rejects insecure downloads on HTTPS", () => {
-        expect(safeConditionDownloadUrl("https://example.com/a", "https:")).toBe("https://example.com/a");
-        expect(() => safeConditionDownloadUrl("http://example.com/a", "https:")).toThrow();
-        expect(safeConditionDownloadUrl("http://localhost/a", "http:")).toBe("http://localhost/a");
-    });
-    it.each(["javascript:alert(1)", "data:text/html,hello"])("rejects unsafe URL %s", (url) => {
-        expect(() => safeConditionDownloadUrl(url, "https:")).toThrow();
-    });
-});
+import { conditionMoveText, reverseInsufficientMessage } from "@/features/warehouse/item-stock/condition/condition-view";
 
 describe("conditionMoveText", () => {
     it.each([

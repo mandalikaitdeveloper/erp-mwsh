@@ -30,15 +30,13 @@ export const TRANSFER_CONDITION_INVALID_MESSAGE = "Kondisi ini tidak bisa ditran
 
 type DestinationRoute = "SUPPLY" | "REVERSE" | undefined;
 
-/** BR71: a destination on the REVERSE route takes REJECT and RETURN lines only. The route comes from the destination options. */
+/** BR71: a destination on the REVERSE route takes REJECT and RETURN lines only. The route comes from the destination options. The message sits on "Gudang tujuan" (ui.md S7e Messages). */
 export function transferFormSchemaForRoute(route: DestinationRoute): typeof TransferFormSchema {
   if (route !== "REVERSE") return TransferFormSchema;
   return TransferFormSchema.superRefine((value, ctx) => {
-    value.items.forEach((item, index) => {
-      if ((item.stock_condition ?? "GOOD") === "GOOD") {
-        ctx.addIssue({ code: "custom", path: ["items", index, "stock_condition"], message: TRANSFER_ROUTE_REVERSE_MESSAGE });
-      }
-    });
+    if (value.items.some((item) => (item.stock_condition ?? "GOOD") === "GOOD")) {
+      ctx.addIssue({ code: "custom", path: ["destination_warehouse_slug"], message: TRANSFER_ROUTE_REVERSE_MESSAGE });
+    }
   });
 }
 
