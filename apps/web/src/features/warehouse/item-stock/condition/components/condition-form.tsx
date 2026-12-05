@@ -6,7 +6,8 @@ import { SelectForm } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import type { ResponseItemStockItemDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import { conditionMoveOf, conditionSourceQty } from "../condition-moves";
-import { isConditionDateDisabled, type ConditionFormValues } from "../condition-form.schema";
+import { isItemStockDateDisabled } from "../../shared/item-stock-date";
+import type { ConditionFormValues } from "../condition-form.schema";
 import { ConditionFileField } from "./condition-file-field";
 
 interface Props {
@@ -33,7 +34,7 @@ export function ConditionForm({ form, row, moves, locations, disabled, locations
         <SelectForm name="location_slug" label="Lokasi" required placeholder="Pilih Lokasi" options={locations} canSearching disabled={disabled} isLoading={locationsLoading} description={locationsEmpty ? "Belum ada gudang untuk stok" : undefined} error={errors.location_slug} />
         <DatePickerForm name="occurred_on" control={form.control} label="Tanggal Kejadian" required disabled={disabled}
             description="Tanggal pada dokumen. Stok berubah saat Simpan." error={errors.occurred_on}
-            isDateDisabled={(date) => isConditionDateDisabled(date, today)} />
+            isDateDisabled={(date) => isItemStockDateDisabled(date, today)} />
         <div className="grid gap-1.5">
         <InputForm name="qty" label="Jumlah" required inputMode="numeric" autoFocus disabled={disabled} />
         {source != null && <p className="text-sm text-muted-foreground tabular-nums">{from === "GOOD" ? "Tersedia" : "Sisa"}: {formatQuantity(source)}</p>}

@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { CONDITION_FILE_ACCEPT, validateConditionFile } from "../condition-files";
+import { ITEM_STOCK_FILE_ACCEPT, validateItemStockFile } from "../../shared/item-stock-file";
 
 interface ConditionFileFieldProps {
     value: File | null;
@@ -13,7 +13,7 @@ export function ConditionFileField({ value, onChange, disabled = false }: Condit
     const [error, setError] = useState<string | null>(null);
     const choose = (file: File | undefined) => {
         if (!file) return;
-        const validationError = validateConditionFile(file);
+        const validationError = validateItemStockFile(file);
         if (validationError) {
             onChange(null);
             setError(validationError);
@@ -26,7 +26,7 @@ export function ConditionFileField({ value, onChange, disabled = false }: Condit
         <div className="grid gap-2">
             <span className="text-sm font-medium">Lampiran</span>
             <input ref={input} aria-label="Lampiran" type="file" hidden disabled={disabled}
-                accept={CONDITION_FILE_ACCEPT}
+                accept={ITEM_STOCK_FILE_ACCEPT}
                 onChange={(event) => { choose(event.target.files?.[0]); event.target.value = ""; }} />
             <div className="flex min-w-0 items-center gap-2">
                 <Button type="button" variant="outline" disabled={disabled} onClick={() => input.current?.click()}>Pilih File</Button>

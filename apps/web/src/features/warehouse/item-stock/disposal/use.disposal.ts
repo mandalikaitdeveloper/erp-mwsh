@@ -1,6 +1,5 @@
-import { useCallback, useRef } from "react";
-import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAtomValue, useStore } from "jotai";
+import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
+import { useAtomValue } from "jotai";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -8,33 +7,12 @@ import { useCommandOutcome } from "@/hooks/use-command-outcome";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import type { QueryItemStockDisposalDTO, RequestItemStockDisposalDTO, ResponseItemStockDisposalDTO } from "@erp/shared/warehouse/item-stock/disposal/disposal.schema";
 import type { ResponseItemStockDisposalAttachmentUploadDTO } from "@erp/shared/warehouse/item-stock/disposal/disposal-attachment.schema";
-import { ITEM_STOCK_QUERY_ROOT } from "../stock/stock.queries";
-import { ITEM_STOCK_TAB_QUERY_ROOT } from "../tab/tab.queries";
+import { ITEM_STOCK_POST_REPLAY_CODES, downloadItemStockAttachment, useActionItemStockAttachmentUpload, useItemStockCommit, useItemStockIdentity } from "../shared/use.item-stock-command";
 import { DISPOSAL_QUERY_ROOT, disposalQueries } from "./disposal.queries";
 import * as service from "./disposal.service";
 import { ApiClientError } from "@/lib/api";
-import { safeItemStockDownloadUrl } from "../shared/download-url";
-
-const REJECT_POST_REPLAY_CODES = [
-    "STOCK_DATE_INVALID",
-    "STOCK_LOCATION_NOT_FOUND",
-    "STOCK_LOCATION_INVALID",
-    "STOCK_ITEM_NOT_FOUND",
-    "STOCK_PERIOD_INVALID",
-    "STOCK_QTY_INVALID",
-    "STOCK_QTY_OUT_OF_RANGE",
-    "STOCK_INSUFFICIENT",
-    "STOCK_POSTING_CONFLICT",
-] as const;
-const UPLOAD_POST_REPLAY_CODES = ["DOCUMENT_LIMIT_REACHED", "DOCUMENT_FILE_TOO_LARGE", "DOCUMENT_FILE_INVALID"] as const;
 
 type Create = Omit<RequestItemStockDisposalDTO, "idempotency_key">;
-type Upload = { file: File; title: string; fileIdentity: string };
-function useIdentity() {
-    const store = useStore();
-    useAtomValue(currentUserAtom);
-    return useCallback(() => store.get(currentUserAtom)?.id ?? null, [store]);
-}
 function useReader() {
     const user = useAtomValue(currentUserAtom);
     const permissions = usePermissions();
@@ -59,66 +37,28 @@ export function useDisposalItemOptions(locationSlug: string, search: string) {
     const options = disposalQueries.itemOptions(scope, { location_slug: locationSlug, search: search || undefined, take: 25 });
     return useQuery({ ...options, queryFn: canDispose && !!locationSlug ? options.queryFn : skipToken });
 }
-function useCommit(stock: boolean) {
-    const client = useQueryClient();
-    return useCallback(() => {
-        void client.invalidateQueries({ queryKey: [DISPOSAL_QUERY_ROOT], type: "all" });
-        if (stock) {
-            void client.invalidateQueries({ queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" });
-            void client.invalidateQueries({ queryKey: [ITEM_STOCK_TAB_QUERY_ROOT], type: "all" });
-        }
-    }, [client, stock]);
-}
 export function useActionDisposalFG() {
     const slot = useCommandAttemptSlot<Create, string | null, null>();
-    const readIdentity = useIdentity();
-    const onCommit = useCommit(true);
+    const readIdentity = useItemStockIdentity();
+    const onCommit = useItemStockCommit(DISPOSAL_QUERY_ROOT, true);
     return useCommandOutcome<Create, ResponseItemStockDisposalDTO, string | null, null>({
         slot,
         readIdentity,
         target: null,
-        postReplayCodes: REJECT_POST_REPLAY_CODES,
+        postReplayCodes: ITEM_STOCK_POST_REPLAY_CODES,
         execute: (body, key, isCurrent) => service.create({ ...body, idempotency_key: key }, isCurrent),
         onCommit,
     });
 }
 export function useActionUploadDisposalAttachment(slug: string) {
-    const slot = useCommandAttemptSlot<Upload, string | null, string>();
-    const readIdentity = useIdentity();
-    const onCommit = useCommit(false);
-    const outcome = useCommandOutcome<Upload, ResponseItemStockDisposalAttachmentUploadDTO, string | null, string>({
-        slot,
-        readIdentity,
-        target: slug,
-        ownsAttempt: (attempt) => attempt.target === slug,
-        postReplayCodes: UPLOAD_POST_REPLAY_CODES,
-        execute: (body, key, isCurrent, target) => service.upload(target, { file: body.file, title: body.title, idempotency_key: key }, isCurrent),
-        onCommit,
-    });
-    const identities = useRef(new WeakMap<File, string>());
-    const submit = useCallback((payload: { file: File; title: string }) => {
-        let fileIdentity = identities.current.get(payload.file);
-        if (!fileIdentity) {
-            fileIdentity = crypto.randomUUID();
-            identities.current.set(payload.file, fileIdentity);
-        }
-        return outcome.submit({ ...payload, fileIdentity });
-    }, [outcome.submit]);
-    return { ...outcome, submit };
+    return useActionItemStockAttachmentUpload<ResponseItemStockDisposalAttachmentUploadDTO>({ slug, root: DISPOSAL_QUERY_ROOT, upload: service.upload });
 }
-export async function downloadDisposalAttachment(slug: string, attachmentSlug: string, tab: Window): Promise<void> {
-    tab.opener = null;
-    try {
-        const result = await service.download(slug, attachmentSlug);
-        tab.location.href = safeItemStockDownloadUrl(result.url, window.location.protocol);
-    } catch (error) {
-        tab.close();
-        throw error;
-    }
+export function downloadDisposalAttachment(slug: string, attachmentSlug: string, tab: Window): Promise<void> {
+    return downloadItemStockAttachment(() => service.download(slug, attachmentSlug), tab);
 }
 
 export function useActionDisposalChanges(slug: string) {
-    const onCommit = useCommit(true);
+    const onCommit = useItemStockCommit(DISPOSAL_QUERY_ROOT, true);
     const update = useMutation<ResponseItemStockDisposalDTO, ApiClientError, import("@erp/shared/warehouse/item-stock/disposal/disposal.schema").RequestItemStockDisposalUpdateDTO>({ mutationFn: (body: import("@erp/shared/warehouse/item-stock/disposal/disposal.schema").RequestItemStockDisposalUpdateDTO) => service.update(slug, body), onSuccess: onCommit });
     const cancel = useMutation<ResponseItemStockDisposalDTO, ApiClientError, import("@erp/shared/warehouse/item-stock/disposal/disposal.schema").RequestItemStockDisposalCancelDTO>({ mutationFn: (body: import("@erp/shared/warehouse/item-stock/disposal/disposal.schema").RequestItemStockDisposalCancelDTO) => service.cancel(slug, body), onSuccess: onCommit });
     const approve = useMutation<ResponseItemStockDisposalDTO, ApiClientError, import("@erp/shared/warehouse/item-stock/disposal/disposal.schema").RequestItemStockDisposalApproveDTO>({ mutationFn: (body: import("@erp/shared/warehouse/item-stock/disposal/disposal.schema").RequestItemStockDisposalApproveDTO) => service.approve(slug, body), onSuccess: onCommit });

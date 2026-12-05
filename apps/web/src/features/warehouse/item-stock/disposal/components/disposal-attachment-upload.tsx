@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { ApiClientError } from "@/lib/api";
 import { errorAtom, notificationAtom } from "@/shared/store";
-import { CONDITION_FILE_ACCEPT, validateConditionFile } from "../../condition/condition-files";
+import { ITEM_STOCK_FILE_ACCEPT, validateItemStockFile } from "../../shared/item-stock-file";
 import { disposalActionMessage } from "../disposal-errors";
 import { useActionUploadDisposalAttachment } from "../use.disposal";
 
@@ -24,7 +24,7 @@ export function DisposalAttachmentUpload({ slug }: { slug: string }) {
     const report = (error: unknown) => setError({ message: error instanceof ApiClientError && error.status === 429 ? "Terlalu banyak permintaan. Tunggu sebentar, lalu coba lagi." : disposalActionMessage(error, "Lampiran gagal diunggah. Coba lagi.") });
     const choose = async (file: File | undefined) => {
         if (!file || upload.isSaving || uncertain) return;
-        const invalid = validateConditionFile(file);
+        const invalid = validateItemStockFile(file);
         setFileError(invalid);
         if (invalid) return;
         try {
@@ -44,7 +44,7 @@ export function DisposalAttachmentUpload({ slug }: { slug: string }) {
     };
     return (
         <div className="flex flex-col items-end gap-2">
-            <input ref={input} aria-label="Lampiran" type="file" hidden accept={CONDITION_FILE_ACCEPT}
+            <input ref={input} aria-label="Lampiran" type="file" hidden accept={ITEM_STOCK_FILE_ACCEPT}
                 onChange={(event) => { void choose(event.target.files?.[0]); event.target.value = ""; }} />
             <Button type="button" variant="outline" size="sm" disabled={upload.isSaving || uncertain} onClick={() => input.current?.click()}>
                 {upload.isSaving ? "Mengunggah..." : "Unggah Lampiran"}

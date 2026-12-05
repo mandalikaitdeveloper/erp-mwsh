@@ -3,7 +3,7 @@ import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
-import { isConditionDateDisabled } from "../../condition/condition-form.schema";
+import { isItemStockDateDisabled } from "../../shared/item-stock-date";
 import { ItemLinesTable } from "../../shared/components/item-lines-table";
 import type { DisposalFormValues } from "../disposal-form.schema";
 import { DisposalItemPicker } from "./disposal-item-picker";
@@ -30,7 +30,7 @@ export function DisposalForm({ locations, locationsLoading, locationLocked, toda
                     onValueChange={() => setValue("lines", [], { shouldDirty: true })} />
                 <DatePickerForm name="occurred_on" control={control} label="Tanggal Kejadian" required disabled={disabled}
                     description="Tanggal pada dokumen. Stok dipesan saat Simpan." error={errors.occurred_on}
-                    isDateDisabled={(date) => isConditionDateDisabled(date, today)} />
+                    isDateDisabled={(date) => isItemStockDateDisabled(date, today)} />
                 <InputForm name="reason" control={control} label="Alasan" required maxLength={500} disabled={disabled} error={errors.reason} />
                 <TextareaForm name="notes" control={control} label="Catatan" maxLength={2000} disabled={disabled} error={errors.notes} />
             </div>

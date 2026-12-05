@@ -1,7 +1,5 @@
 import { z } from "zod";
-import { format } from "date-fns";
 import { ItemStockConditionMoveEnumSchema } from "@erp/shared/enums";
-import { conditionDateBounds } from "@erp/shared/warehouse/item-stock/condition/condition-date";
 import { RequestItemStockConditionBaseSchema, type RequestItemStockConditionDTO } from "@erp/shared/warehouse/item-stock/condition/condition.schema";
 import { conditionMoveOf } from "./condition-moves";
 
@@ -40,10 +38,4 @@ export function toConditionCommand(values: ConditionFormValues): Omit<RequestIte
         reason: values.reason,
         notes: values.notes,
     };
-}
-
-export function isConditionDateDisabled(date: Date, today: string): boolean {
-    const bounds = conditionDateBounds(today);
-    const value = format(date, "yyyy-MM-dd");
-    return value < bounds.min || value > bounds.max;
 }
