@@ -465,7 +465,7 @@ Historical menu search review replies and ledger rows retain their original iden
 | L435 | 2026-12-04 | shell | Chain git commit to an edit script with &&; never trust set -e to stop a failed heredoc. | set -e, heredoc, python, assert, commit, partial, zsh, amend | active |
 | L436 | 2026-12-04 | process | Scope a fix's test run to every folder holding a changed test or a caller of a changed hook. | test:ui, scope, folder, fix, hook, caller, my-tasks, baseline | active |
 | L437 | 2026-12-05 | process | When a reviewer slice stays `ready` after its activity is `done`, read its transcript for the verdict before a retry. | orca, codex, reviewer, worker_done, transcript, slice | active |
-| L438 | 2026-12-05 | contract | When a lock adds a column field, add it to every report key list that names the columns. | contract, lock, report, csv, column keys | active |
+| L438 | 2026-12-05 | backend | When a lock adds a column field, add it to every report key list that names the columns. | contract, lock, report, csv, column keys | active |
 
 Lesson ids on staging differ from main for these lessons:
 

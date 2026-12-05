@@ -1,11 +1,11 @@
 # L438 — A contract lock that adds a read field must add its report keys
 
-Date: 2026-12-05 · Area: contract · Source: execution · Status: active
+Date: 2026-12-05 · Area: backend · Source: execution · Status: active
 Keywords: contract, lock, report, csv, column keys, ITEM_STOCK_REPORT_COLUMN_KEYS, additive
 
 ## Symptom
 
-The S7e contract lock (`f18ea5a83`) added the optional read fields `return_qty`, `reject_reserved_qty`, and `return_reserved_qty`. The FE task T17 then found that the CSV and Print PDF could not carry them: `ITEM_STOCK_REPORT_COLUMN_KEYS` did not list them. ARC needed a second contract change after the lock (`361cf673c`) and a merge into both tracks.
+The S7e contract lock (`f18ea5a83`) added three optional read fields: `return_qty`, `reject_reserved_qty`, and `return_reserved_qty`. The FE task T17 then found that the CSV and Print PDF could not carry them: `ITEM_STOCK_REPORT_COLUMN_KEYS` did not list them. ARC needed a second contract change after the lock (`361cf673c`) and a merge into both tracks.
 
 ## Cause
 
@@ -17,7 +17,7 @@ When a lock adds a column field, add it to every report key list that names the 
 
 ## Guard
 
-None yet. `feature-plan/references/plan-checks.md` → Shared constants already asks for exact-object assertions (L148); a line for report key lists is a follow-up for a `docs` branch.
+None yet. `feature-plan/references/plan-checks.md` → Shared constants asks for exact-object assertions (L148). A line for report key lists is a follow-up for a `docs` branch.
 
 ## Evidence
 
