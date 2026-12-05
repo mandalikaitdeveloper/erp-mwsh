@@ -747,21 +747,22 @@ describe("Forecast FG read: Safety Stock Gudang per scope (percentage-settings)"
         expect(grossOf(await getForecastDetail(prisma, fg.slug, 11, 2026, 4))).toEqual([1000, 1180, 1080, 700]);
     });
 
-    test("AC17: a FINALIZED regular FG moved to Others keeps addition 280 and Need Produce 780 in the list and the detail", async () => {
+    test("AC17: a FINALIZED regular FG moved to Others keeps the AC8 additions 280, 280, 280, 0 and Need Produce 780 in the list and the detail", async () => {
         await pinScopes(TOP6_SCOPE, { percentage: 20, window: 1, months: 3 });
-        const fg = await createWindowFixture("AC17-FWD", percentageRows([1000, 900], { status: "FINALIZED", snapshot: false }), { stock: 500, sales: { year: 2026, month: 10, qty: 800 }, toko: true });
-        const period = { start_month: 11, start_year: 2026, horizon: 2 };
+        const fg = await createWindowFixture("AC17-FWD", percentageRows(Array(4).fill(1000), { status: "FINALIZED", snapshot: false }), { stock: 500, sales: { year: 2026, month: 10, qty: 800 }, toko: true });
+        const period = { start_month: 11, start_year: 2026, horizon: 4 };
         const before = await readList(fg.code, period);
         expect(before.need_produce).toBe(780);
 
         await prisma.finishGood.update({ where: { id: fg.id }, data: { is_others: true } });
         const list = await readList(fg.code, period);
-        const detail = await getForecastDetail(prisma, fg.slug, 11, 2026, 2);
+        const detail = await getForecastDetail(prisma, fg.slug, 11, 2026, 4);
 
         for (const row of [list, detail]) {
             // Toko 120 and Gudang 160 both stay: a reader that kept only one of them would show 660 or 620.
             expect([row.safety_stock_outlet, row.safety_stock_warehouse]).toEqual([TOKO_120, 160]);
-            expect(additions(row)).toEqual([280, 280]);
+            // The four PERCENTAGE rows of AC8 with n 3: a reader that drops n after the move would give M4 an addition too.
+            expect(additions(row)).toEqual([280, 280, 280, 0]);
             expect(row.need_produce).toBe(780);
             expect(row.monthly_data[0]).toMatchObject({ gross_forecast: 1280, final_forecast: 780 });
         }

@@ -801,31 +801,34 @@ describe("GET list and detail: safety addition per PERCENTAGE month (BR24, BR27)
         // The AC8 FG: Lainnya p 20, window 1, Sales M−1 800 → Gudang 160; a real Outlet Sales file → Toko 120; stock 500; FC Safety 150.
         const code = `${FG_PREFIX}PCT3`;
         const outletSales = await useOutletSales({ outletCode: `${FG_PREFIX}TOKO`, months: [{ year: 2026, month: 10 }] });
-        await outletSales.addProducts([code]);
-        const fg = await prisma.finishGood.create({ data: { code, slug: code.toLowerCase(), name: "Forecast RT PCT3", updated_by: ROUTE_ACTOR_EMAIL } });
-        for (const [month, year] of [[11, 2026], [12, 2026], [1, 2027], [2, 2027]] as const) {
-            await prisma.forecast.create({
-                data: {
-                    fg_id: fg.id, month, year, model_used: "PERCENTAGE", status: "DRAFT", base_forecast: 1000, final_forecast: 1000,
-                    need_produce: 0, is_actionable: month === 11, forecast_for: new Date(Date.UTC(year, month - 1, 1)),
-                    generated_in: new Date("2026-10-01T00:00:00.000Z"),
-                },
-            });
-        }
-        await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: `${FG_PREFIX}LOC-PCT3`, period_month: new Date(Date.UTC(2026, 10, 1)), qty: 500 } });
-        await prisma.fGSafetyStock.create({ data: { fg_id: fg.id, month: 11, year: 2026, mean_absolute_error: 0, safety_stock_quantity: 150, safety_stock_ratio: 0, z_value_used: 1.65, additional_ratio: 0 } });
-        const channel = await prisma.issuanceChannel.create({ data: { code: `${CH_PREFIX}PCT3`, name: "RT PCT3", created_by: ROUTE_ACTOR_EMAIL } });
-        await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 10, qty: 800, created_by: ROUTE_ACTOR_EMAIL } });
+        // The whole setup sits in the try: a failed step still restores the Outlet Sales fixture, and a failed settings restore does not skip it (T06).
         const scopeColumns = {
             warehouse_safety_others_percentage: true, warehouse_safety_others_sales_window_months: true, warehouse_safety_others_application_months: true,
         } as const;
-        const previous = await prisma.forecastSetting.findUniqueOrThrow({ where: { id: 1 }, select: scopeColumns });
-        const pinOthers = (months: number) => prisma.forecastSetting.update({ where: { id: 1 }, data: {
-            warehouse_safety_others_percentage: 20, warehouse_safety_others_sales_window_months: 1, warehouse_safety_others_application_months: months,
-        } });
-        await pinOthers(3);
-
+        let previous: Awaited<ReturnType<typeof prisma.forecastSetting.findUniqueOrThrow<{ where: { id: 1 }; select: typeof scopeColumns }>>> | undefined;
         try {
+            await outletSales.addProducts([code]);
+            const fg = await prisma.finishGood.create({ data: { code, slug: code.toLowerCase(), name: "Forecast RT PCT3", updated_by: ROUTE_ACTOR_EMAIL } });
+            for (const [month, year] of [[11, 2026], [12, 2026], [1, 2027], [2, 2027]] as const) {
+                await prisma.forecast.create({
+                    data: {
+                        fg_id: fg.id, month, year, model_used: "PERCENTAGE", status: "DRAFT", base_forecast: 1000, final_forecast: 1000,
+                        need_produce: 0, is_actionable: month === 11, forecast_for: new Date(Date.UTC(year, month - 1, 1)),
+                        generated_in: new Date("2026-10-01T00:00:00.000Z"),
+                    },
+                });
+            }
+            await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: `${FG_PREFIX}LOC-PCT3`, period_month: new Date(Date.UTC(2026, 10, 1)), qty: 500 } });
+            await prisma.fGSafetyStock.create({ data: { fg_id: fg.id, month: 11, year: 2026, mean_absolute_error: 0, safety_stock_quantity: 150, safety_stock_ratio: 0, z_value_used: 1.65, additional_ratio: 0 } });
+            const channel = await prisma.issuanceChannel.create({ data: { code: `${CH_PREFIX}PCT3`, name: "RT PCT3", created_by: ROUTE_ACTOR_EMAIL } });
+            await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 10, qty: 800, created_by: ROUTE_ACTOR_EMAIL } });
+            previous = await prisma.forecastSetting.findUniqueOrThrow({ where: { id: 1 }, select: scopeColumns });
+            const pinOthers = (months: number) => prisma.forecastSetting.update({ where: { id: 1 }, data: {
+                warehouse_safety_others_percentage: 20, warehouse_safety_others_sales_window_months: 1, warehouse_safety_others_application_months: months,
+            } });
+
+            await pinOthers(3);
+
             const period = "start_month=11&start_year=2026&horizon=4";
             const columns = ["forecast-values", "total_forecast", "safety_stock", "total_demand"];
             const named = ["FC Nov 2026", "FC Des 2026", "FC Jan 2027", "FC Feb 2027", "TOTAL FORECAST", "SAFETY STOCK FC", "JML FC"];
@@ -887,8 +890,12 @@ describe("GET list and detail: safety addition per PERCENTAGE month (BR24, BR27)
             const detail3 = ResponseForecastSchema.parse(((await (await app.request(`/api/app/forecast/${fg.slug}?month=11&year=2026&horizon=4`, { headers: auth(readToken) })).json()) as { data: unknown }).data);
             expect(detail3.monthly_data.map((month) => month.final_forecast)).toEqual([780, 1280, 1280, 1000]);
         } finally {
-            await prisma.forecastSetting.update({ where: { id: 1 }, data: previous });
-            await outletSales.restore();
+            // The Outlet Sales fixture is restored even when the settings restore fails.
+            try {
+                if (previous) await prisma.forecastSetting.update({ where: { id: 1 }, data: previous });
+            } finally {
+                await outletSales.restore();
+            }
         }
     });
 });
