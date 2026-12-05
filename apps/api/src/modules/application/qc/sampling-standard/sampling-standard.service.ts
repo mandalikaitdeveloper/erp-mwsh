@@ -1,5 +1,5 @@
 import { QCInspectionLevel as INSPECTION_LEVELS } from "@erp/shared/enums";
-import { Prisma, type QCInspectionLevel, type QCSamplingStandardEventType, type QCSamplingStandardStatus } from "@prisma/client";
+import { Prisma, type QCSamplingStandardEventType, type QCSamplingStandardStatus } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { ConflictError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
 import { isPrismaCheckViolationOn, isPrismaUniqueErrorOn } from "../../../../lib/prisma-errors.js";
@@ -18,7 +18,9 @@ import {
     type QCIdempotency,
 } from "../internal/qc.shared.js";
 import {
+    businessDateValue,
     findActiveSamplingStandardId,
+    insertSamplingMatrix,
     readActiveSamplingStandard,
     samplingStandardInclude,
     type SamplingStandardRow,
@@ -179,23 +181,6 @@ async function lockDraft(tx: QCClient, slug: string, expectedVersion: number): P
     return row;
 }
 
-type MatrixInput = ReadonlyArray<{
-    lot_min: number;
-    lot_max: number | null;
-    cells: ReadonlyArray<{ level: QCInspectionLevel; sample_size: number; ac: number }>;
-}>;
-
-/** The ranges, then their cells (data.md → Lock protocol): two statements for the whole matrix (D09). */
-async function insertMatrix(tx: QCClient, standardId: string, ranges: MatrixInput): Promise<void> {
-    const rows = ranges.map((range) => ({ id: crypto.randomUUID(), range }));
-    await tx.qCSamplingRange.createMany({
-        data: rows.map(({ id, range }) => ({ id, standard_id: standardId, lot_min: range.lot_min, lot_max: range.lot_max })),
-    });
-    await tx.qCSamplingCell.createMany({
-        data: rows.flatMap(({ id, range }) => range.cells.map((cell) => ({ range_id: id, level: cell.level, sample_size: cell.sample_size, ac: cell.ac }))),
-    });
-}
-
 /** BR3, BR15: the active version, else the latest published version (the highest number), else none: the template. */
 async function readCopySource(tx: QCClient, today: string): Promise<SamplingStandardRow | null> {
     const active = await readActiveSamplingStandard(tx, today);
@@ -216,8 +201,6 @@ const draftHeaderOf = (source: SamplingStandardRow | null) => {
         notes: header.notes,
     };
 };
-
-const businessDateValue = (value: string): Date => new Date(`${value}T00:00:00.000Z`);
 
 // ─── Publish rules (BR5, api.md → Error cases) ───────────────────────────────
 // The service checks the stored draft under its row lock and names the first cause. The database guards repeat the
@@ -370,7 +353,7 @@ export const create = async (data: RequestQCSamplingStandardCreateDTO, actor: QC
                 data: { slug: `qcs-${crypto.randomUUID()}`, ...draftHeaderOf(source), effective_from: businessDateValue(today), created_by: actor.email },
                 select: { id: true, slug: true },
             });
-            await insertMatrix(tx, created.id, source?.ranges ?? SAMPLING_TEMPLATE.ranges);
+            await insertSamplingMatrix(tx, created.id, source?.ranges ?? SAMPLING_TEMPLATE.ranges);
             const draft = toDetail(await loadStandard(tx, created.id), null);
             await writeEvent(tx, { event_type: "CREATED", standard: created, actor, idempotency, after: draft, result: draft });
             return { ...draft, replayed: false };
@@ -411,7 +394,7 @@ export const save = async (slug: string, data: RequestQCSamplingStandardSaveDTO,
         });
         // The cells go with the cascade of their ranges.
         await tx.qCSamplingRange.deleteMany({ where: { standard_id: locked.id } });
-        await insertMatrix(tx, locked.id, data.ranges);
+        await insertSamplingMatrix(tx, locked.id, data.ranges);
         const after = toDetail(await loadStandard(tx, locked.id), null);
         await writeEvent(tx, { event_type: "UPDATED", standard: locked, actor, idempotency, before, after, result: after });
         return { ...after, replayed: false };

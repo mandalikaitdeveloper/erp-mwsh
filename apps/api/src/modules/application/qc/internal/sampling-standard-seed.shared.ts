@@ -1,5 +1,6 @@
 import type { QCInspectionLevelDTO } from "@erp/shared/enums";
 import { Prisma, type PrismaClient } from "@prisma/client";
+import { businessDateValue, insertSamplingMatrix } from "./sampling-standard.shared.js";
 import { SAMPLING_TEMPLATE } from "./sampling-template.shared.js";
 
 // The first version step of the sampling standard (BR15, data.md → Seed, plan N6). The development seed calls it with
@@ -54,20 +55,13 @@ export async function publishFirstSamplingStandard(db: SamplingStandardSeedDb, h
                 aql: SAMPLING_TEMPLATE.aql,
                 default_level: header.default_level,
                 full_inspection_limit: header.full_inspection_limit,
-                effective_from: new Date(`${header.effective_from}T00:00:00.000Z`),
+                effective_from: businessDateValue(header.effective_from),
                 notes: SAMPLING_TEMPLATE.notes,
                 created_by: header.actor_email,
             },
             select: { id: true, slug: true },
         });
-        // The ranges, then their cells (data.md → Lock protocol): two statements for the whole matrix (D09).
-        const ranges = SAMPLING_TEMPLATE.ranges.map((range) => ({ id: crypto.randomUUID(), range }));
-        await tx.qCSamplingRange.createMany({
-            data: ranges.map(({ id, range }) => ({ id, standard_id: draft.id, lot_min: range.lot_min, lot_max: range.lot_max })),
-        });
-        await tx.qCSamplingCell.createMany({
-            data: ranges.flatMap(({ id, range }) => range.cells.map((cell) => ({ range_id: id, level: cell.level, sample_size: cell.sample_size, ac: cell.ac }))),
-        });
+        await insertSamplingMatrix(tx, draft.id, SAMPLING_TEMPLATE.ranges);
         // The publish transition of the service; the publish guard checks the stored matrix.
         await tx.qCSamplingStandard.update({
             where: { id: draft.id },

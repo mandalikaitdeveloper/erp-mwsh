@@ -5,7 +5,8 @@ import type { QCClient } from "./qc.shared.js";
 
 // The active version of the sampling standard (BR6, flow.md → Status lifecycle). The sampling standard service and
 // the Incoming service both read it, so it lives in the shared folder of the qc feature (A02). Each reader takes the
-// business date as an argument; the caller passes today in Asia/Jakarta.
+// business date as an argument; the caller passes today in Asia/Jakarta. The matrix insert and the business date
+// value are here too: the service and the seed step both write a version (A02, AGENTS.md → Coding guidelines 3).
 
 /** The ranges in lot order and the cells in level order: one statement for each of the three tables (D09). */
 export const samplingStandardInclude = {
@@ -13,10 +14,34 @@ export const samplingStandardInclude = {
 } satisfies Prisma.QCSamplingStandardInclude;
 export type SamplingStandardRow = Prisma.QCSamplingStandardGetPayload<{ include: typeof samplingStandardInclude }>;
 
+/** A business date (YYYY-MM-DD) as the value of a DATE column: midnight UTC of that date, so the column holds that date. */
+export const businessDateValue = (value: string): Date => new Date(`${value}T00:00:00.000Z`);
+
+/** The matrix of a version: the ranges, each with its cells (a request, a stored version, or the template). */
+export type SamplingMatrixInput = ReadonlyArray<{
+    lot_min: number;
+    lot_max: number | null;
+    cells: ReadonlyArray<{ level: QCInspectionLevel; sample_size: number; ac: number }>;
+}>;
+
+/**
+ * Inserts the matrix of a version: the ranges, then their cells (data.md → Lock protocol), two statements for the
+ * whole matrix (D09). The caller runs it in its write transaction, under the lock of the standard row or of the table.
+ */
+export async function insertSamplingMatrix(client: QCClient, standardId: string, ranges: SamplingMatrixInput): Promise<void> {
+    const rows = ranges.map((range) => ({ id: crypto.randomUUID(), range }));
+    await client.qCSamplingRange.createMany({
+        data: rows.map(({ id, range }) => ({ id, standard_id: standardId, lot_min: range.lot_min, lot_max: range.lot_max })),
+    });
+    await client.qCSamplingCell.createMany({
+        data: rows.flatMap(({ id, range }) => range.cells.map((cell) => ({ range_id: id, level: cell.level, sample_size: cell.sample_size, ac: cell.ac }))),
+    });
+}
+
 /** A published version that starts on or before the date; a draft is never active (BR6). */
 const activeWhere = (businessDate: string): Prisma.QCSamplingStandardWhereInput => ({
     status: "PUBLISHED",
-    effective_from: { lte: new Date(`${businessDate}T00:00:00.000Z`) },
+    effective_from: { lte: businessDateValue(businessDate) },
 });
 
 /** The latest effective date wins; on equal dates the highest version number (BR6). Index: qc_sampling_standards_active_idx. */
