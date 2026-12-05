@@ -644,7 +644,7 @@ Decisions: ADR 0027, ADR 0025 D3 (amended). Requirements: README BR65–BR75.
 
 ### Ledger changes (`lib/item-stock-ledger.ts`)
 
-1. `toChange` and `toReservationChange` refuse a reservation change on HOLD only (today: on every non-GOOD condition, `:349`, `:361`). The `RangeError` stays for HOLD.
+1. Planned change. Today `toChange` and `toReservationChange` throw `RangeError("Only a GOOD entry can change a reservation")` for every non-GOOD condition (`item-stock-ledger.ts:349`, `:361`). S7e makes them throw for HOLD only, so REJECT and RETURN can be reserved (ADR 0027 D5).
 2. `ItemStockContext` adds `outlet_return_id?` and `disposal_id?`. The movement insert writes them; the one-document CHECK allows one link.
 3. `evaluateChanges` is unchanged: it checks `qty_after >= 0`, `reserved_after >= 0`, and the shortage rule per key. The key holds the condition, so REJECT and RETURN get the same rules as GOOD. `availableOf` serves both Tersedia (GOOD) and Sisa (REJECT, RETURN).
 4. `StockInsufficientError` details carry the condition; the web shows "Sisa" for REJECT and RETURN and "Tersedia" for GOOD.
@@ -706,7 +706,8 @@ stateDiagram-v2
 ```
 
 - Create and edit raise a reservation, so the freeze refuses them at a frozen Warehouse. Cancel only lowers it, so it runs during a freeze (as "Kurangi reservasi", ADR 0025 D7). Approve moves stock, so the freeze refuses it (BR73).
-- Approve: lock the document, check `expected_version` and `WAITING_APPROVAL`, count attachments (≥ 1), lock, post, set `APPROVED`, `approved_by`, `approved_at`, `version + 1`, every line `reserved_qty = 0`. The creator may approve (BR70, AB31).
+- Upload: lock the document `FOR UPDATE`, check `WAITING_APPROVAL`, insert the attachment; no version bump (`api.md` → S7e Request rules).
+- Approve: lock the document `FOR UPDATE` (the same lock as an upload), check `expected_version` and `WAITING_APPROVAL`, count attachments (≥ 1), lock, post, set `APPROVED`, `approved_by`, `approved_at`, `version + 1`, every line `reserved_qty = 0`. The creator may approve (BR70, AB31).
 - Edit: lock the document, check the version and the status, compute the reservation diff per key, change the reservations, replace the lines, `version + 1`.
 
 ### Transfer with REJECT and RETURN

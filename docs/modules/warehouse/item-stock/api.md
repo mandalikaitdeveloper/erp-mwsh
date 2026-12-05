@@ -549,7 +549,8 @@ Each new key gets a line in `permission-dependencies.ts`, `permission-levels.ts`
 - `qty`: FG whole number above 0 (`FGStockQuantity`); `occurred_on`: the S7b window (not after today in Asia/Jakarta, not before the first day of the month six months back).
 - `from_condition` → `to_condition` must be one of the three moves; RETURN→GOOD answers 422 (validation), HOLD answers 422.
 - Lines: unique `item_id` per document; at most 100; the body limit is 16 KB for condition moves and 64 KB for documents with lines.
-- `expected_version` is required on every write of an existing document.
+- `expected_version` is required on every write that changes the state or the lines of an existing document: reverse, disposal edit, cancel, and approve.
+- Attachment uploads take no `expected_version` and do not bump `version`, as S7b (`reject.service.ts:397`: an upload changes no quantity and no document state). Each upload locks the document row `FOR UPDATE`, so it serializes with a reversal, an approval, or a cancel of the same document. A disposal upload is refused unless the status is `WAITING_APPROVAL` under that lock; a receipt or condition document upload is allowed in any status, as S7b.
 
 ### Error cases
 
