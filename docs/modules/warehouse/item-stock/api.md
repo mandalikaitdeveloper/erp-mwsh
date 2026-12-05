@@ -607,7 +607,7 @@ Decisions: ADR 0028. Requirements: README BR76–BR87, AC144–AC163. Base path 
 
 | Endpoint | Change | AC |
 |---|---|---|
-| GET `/api/app/warehouse/transfer` | permission: any of (`warehouse:transfer:read`, `outlet:item-stock:read`); query `outlet` (slug) and `direction` (`SHIPMENT`, `RETURN`); an actor with only the outlet key sees only transfers with an outlet end | AC147, AC150 |
+| GET `/api/app/warehouse/transfer` | permission: any of (`warehouse:transfer:read`, `outlet:item-stock:read`); query `outlet` (slug), `direction` (`SHIPMENT`, `RETURN`), and `has_outlet_end` (true: only transfers with an outlet end; ARC fix 2, 2026-12-06); an actor with only the outlet key sees only transfers with an outlet end | AC147, AC150 |
 | GET `/api/app/warehouse/transfer/:slug` | any transfer key or `outlet:item-stock:read`; the outlet-only actor sees only a transfer with an outlet end (404 otherwise) | AC147 |
 | POST, PUT `/api/app/warehouse/transfer`, POST `/:slug/cancel`, `/:slug/reservation-reductions`, `/:slug/send` | any of (the S7c1 key of the step, `outlet:item-stock:transfer`); the service allows the outlet key only on a Retur (outlet source) and refuses the S7c1 key without the scope of the Warehouse end (ADR 0028 D6) | AC149, AC151, AC160, AC161 |
 | POST `/api/app/warehouse/transfer/:slug/outlet-receipt` (new) | `outlet:item-stock:transfer` | `expected_version`, `lines[]` (`item_id`, `received_qty`), `idempotency_key` | one-step receipt of a Kiriman at the outlet (BR77) | AC147 |
