@@ -51,6 +51,13 @@ Re-review: Checked findings 2 and 4 against both fixes. Repeated checklist secti
 | `bun run --cwd apps/web build` | web build passed with bundler warnings |
 | `bun run check:parity` | zero errors, two warnings for the missing backend module |
 
+Committed scan: `bun run check:security -- --base 8fbfa9104 --head HEAD` (exit 0).
+
+```text
+$ bun scripts/check-security-quality.ts --base "8fbfa9104" --head HEAD
+security-quality: PASS (142 changed files, 1 security scope(s))
+```
+
 Status: PASS
 
 ### Entry points reviewed
