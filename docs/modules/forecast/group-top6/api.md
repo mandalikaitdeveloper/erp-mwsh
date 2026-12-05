@@ -1,6 +1,6 @@
 # Forecast FG Top 6 Groups — API
 
-Status: planned (plan follows). Paths use the `/api/app` prefix. No new endpoint and no new
+Status: planned ([plan](../../../plans/2026-12-05-forecast-group-top6.md)). Paths use the `/api/app` prefix. No new endpoint and no new
 permission key. Every change is additive.
 
 | Method | Path | Consumer | Permission | Success |

@@ -1,7 +1,7 @@
 # Forecast FG Top 6 Groups — UI
 
 Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/forecast/`. Route:
-`apps/web/src/app/(application)/forecast/index.tsx`. Status: planned (plan follows).
+`apps/web/src/app/(application)/forecast/index.tsx`. Status: planned ([plan](../../../plans/2026-12-05-forecast-group-top6.md)).
 
 This is a delta on the existing Forecast FG list and its print. No screen, dialog, route,
 filter, or action is added. The floorplan stays a list report (`frontend-design`).

@@ -92,15 +92,15 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
-- Transport: `inline`
-- Orchestrator: `none`
+- Execution mode: `1` (Full execution; user, 2026-12-05)
+- Transport: `orca` (named executors turn the run into a pipeline; `orchestrator`)
+- Orchestrator: `claude:claude-opus-5-5` (this session: planning, specs, verification, gates)
 - Doc author: `claude:claude-opus-5-5`
 - Doc reviewer: `codex:gpt-6-luna` (effort medium)
-- Main executor (contract, or the only track; solo: may also run `be`): `PENDING`
-- Parallel executors: `be = PENDING; fe = PENDING`
-- Code reviewer: `codex:gpt-6-luna` (effort medium)
-- Review cap: 3 rounds
+- Main executor (contract, or the only track; solo: may also run `be`): `claude:haiku` (Orca worker; contract)
+- Parallel executors: `be = claude:haiku; fe = codex:gpt-6.1-terra` (effort high, L391)
+- Code reviewer: split per track (user, 2026-12-05): contract + be = `codex:gpt-6-luna` (effort medium); fe = `claude:sonnet` (read-only, new session). The CODE branch review runs as the same two slices
+- Review cap: 2 rounds per stage (Standard, `.agents/prompt-review.md` rule 5; the roster asked 3)
 - Finish: `push + draft PR + CI check`
 - GitHub tracking: `no`
 - Team mode: `team`

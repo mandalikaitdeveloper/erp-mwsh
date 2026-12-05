@@ -1,9 +1,9 @@
 # Forecast FG — Top 6 forecast groups
 
-Status: planned (plan follows after design)
+Status: planned ([plan](../../../plans/2026-12-05-forecast-group-top6.md))
 Owner modules: backend `apps/api/src/modules/application/forecast/`, contract `packages/shared/src/forecast/`, frontend `apps/web/src/features/forecast/`
 Base path: `/api/app/forecast`
-Plans: PENDING (`feature-plan`)
+Plans: [2026-12-05-forecast-group-top6](../../../plans/2026-12-05-forecast-group-top6.md)
 
 ## Purpose
 
