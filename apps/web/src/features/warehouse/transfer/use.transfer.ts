@@ -29,6 +29,7 @@ import { warehouseMyTasksKeys } from "@/features/warehouse/my-tasks/my-tasks.que
 import { ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/item-stock/stock/stock.queries";
 import { ITEM_STOCK_TAB_QUERY_ROOT } from "@/features/warehouse/item-stock/tab/tab.queries";
 import { OUTLET_ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/item-stock/outlet/outlet.queries";
+import { OUTLET_RECEIPT_SAVED } from "@/features/warehouse/item-stock/outlet/outlet-messages";
 import { forecastKeys } from "@/features/forecast/forecast.queries";
 import { forecastOthersKeys } from "@/features/forecast/others/others.queries";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
@@ -118,6 +119,7 @@ function useTransferAction<T extends IdempotentBody>(
   inlineErrors = false,
   detailSlug = scope,
   inlineNothingReserved = false,
+  successMessage = "Perubahan transfer disimpan",
 ) {
   const queryClient = useQueryClient();
   const setNotification = useSetAtom(notificationAtom);
@@ -138,7 +140,7 @@ function useTransferAction<T extends IdempotentBody>(
     },
     onSuccess: async (data) => {
       pending.current = null;
-      setNotification({ title: "Transfer Stok", message: "Perubahan transfer disimpan" });
+      setNotification({ title: "Transfer Stok", message: successMessage });
       await queryClient.invalidateQueries({ queryKey: warehouseTransferKeys.all, type: "all" });
       await queryClient.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" });
       if (data.stock_domain === "ITEM") await Promise.all([
@@ -223,7 +225,7 @@ export function useActionTransferPrepare(slug: string) { return useTransferActio
 export function useActionTransferSend(slug: string, open = true) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.send(slug, body), slug, open, true); }
 export function useActionTransferReceive(slug: string) { return useTransferAction<RequestStockTransferReceiptDTO>((body) => transferService.receive(slug, body), slug, true, true, true); }
 // S7f (BR77): the outlet receives a Kiriman in one step. The ITEM branch of the action refreshes item stock and outlet stock.
-export function useActionTransferOutletReceipt(slug: string) { return useTransferAction<RequestStockTransferOutletReceiptDTO>((body) => transferService.outletReceipt(slug, body), slug, true, false, true); }
+export function useActionTransferOutletReceipt(slug: string) { return useTransferAction<RequestStockTransferOutletReceiptDTO>((body) => transferService.outletReceipt(slug, body), slug, true, false, true, slug, false, OUTLET_RECEIPT_SAVED); }
 export function useActionTransferApproveReceipt(slug: string, receipt: string) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.approveReceipt(slug, receipt, body), `${slug}:${receipt}`, true, true, false, slug); }
 export function useActionTransferRejectReceipt(slug: string, receipt: string, open = true) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.rejectReceipt(slug, receipt, body), `${slug}:${receipt}`, open, false, true, slug); }
 export function useActionTransferResolveDifference(slug: string, open = true) { return useTransferAction<RequestStockTransferResolutionDTO>((body) => transferService.resolveDifference(slug, body), slug, open, false, true); }

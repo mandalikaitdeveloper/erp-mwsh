@@ -1,4 +1,5 @@
 import { formatQuantity } from "@/lib/utils";
+import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { stockInsufficientAvailable } from "../stock/stock-insufficient";
 
 /** The refusal of a posting that would take an outlet balance below 0 (BR82). The Saldo comes from the server details (FD09). */
@@ -15,3 +16,40 @@ export const OUTLET_CONDITION_REVERSED = "Dokumen kondisi dibalik";
 
 /** The fixed move of an outlet condition document (BR80). */
 export const OUTLET_MOVE_TEXT = "Good → Return";
+
+/** The text of the toast after a saved Retur draft (ui.md S7f, Messages). */
+export const OUTLET_RETURN_DRAFT_SAVED = "Draft retur disimpan";
+/** The text of the toast after a receipt at an outlet. */
+export const OUTLET_RECEIPT_SAVED = "Transfer diterima di outlet";
+/** The field error of "Gudang tujuan" for a Gudang that does not supply the outlet (BR79). */
+export const OUTLET_WAREHOUSE_NOT_SUPPLYING = "Gudang ini tidak memasok outlet terpilih";
+/** The form error for a line whose condition does not go to or from an outlet (BR77, BR78). */
+export const OUTLET_CONDITION_NOT_TRANSFERABLE = "Kondisi ini tidak bisa ditransfer ke atau dari outlet";
+/** The reversal text for an outlet that is not live. It replaces the Warehouse text of the shared reverse dialog. */
+export const OUTLET_LOCATION_INVALID = "Outlet tidak aktif atau sudah dihapus.";
+
+/** The field error of a line above Sisa of Penyimpanan Return at the outlet (BR72). */
+export function outletReturnAboveSisaMessage(sisa: number): string {
+    return `Melebihi sisa Return (Sisa: ${formatQuantity(sisa, 0)})`;
+}
+
+// A failure of the shared reverse dialog. The dialog picks its text by the code of the error body.
+interface RejectedAttempt { key: string; error: ApiClientError }
+interface WithRejections { firstSendFailure: RejectedAttempt | null; postReplayRejection: RejectedAttempt | null }
+
+const REMAPPED_CODE = "OUTLET_LOCATION_INVALID";
+
+function withOutletText(rejection: RejectedAttempt | null): RejectedAttempt | null {
+    if (!rejection || apiErrorCode(rejection.error) !== "STOCK_LOCATION_INVALID") return rejection;
+    // The shared dialog has a Warehouse text for this code ("Gudang ... ada di Sampah"). A new code has no entry there,
+    // so the dialog shows the message of the error, which is the outlet text.
+    return { key: rejection.key, error: new ApiClientError(rejection.error.status, OUTLET_LOCATION_INVALID, { code: REMAPPED_CODE }) };
+}
+
+/**
+ * The outcome of the outlet reversal with the outlet text for STOCK_LOCATION_INVALID (the Warehouse text is wrong at an outlet).
+ * Only the two rejections change; the key stays, so `acknowledge(key)` still clears the held failure.
+ */
+export function withOutletReverseTexts<T extends WithRejections>(outcome: T): T {
+    return { ...outcome, firstSendFailure: withOutletText(outcome.firstSendFailure), postReplayRejection: withOutletText(outcome.postReplayRejection) };
+}

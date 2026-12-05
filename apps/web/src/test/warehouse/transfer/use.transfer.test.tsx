@@ -654,6 +654,14 @@ describe("S7f outlet transfer: reads, receipt, and list filters", () => {
     expect(serviceMock.outletReceipt.mock.calls[2][1].idempotency_key).not.toBe(keys[0]);
   });
 
+  it("the outlet receipt toasts its own text, not the generic transfer text (ui.md S7f, Messages)", async () => {
+    serviceMock.outletReceipt.mockResolvedValue({ slug: "trf-a", entity_type: "FG", stock_domain: "ITEM" });
+    const { store, wrapper } = makeWrapper();
+    const { result } = renderHook(() => transferHooks.useActionTransferOutletReceipt("trf-a"), { wrapper });
+    await act(async () => { await result.current.mutateAsync({ expected_version: 4, lines: [{ item_id: "00000000-0000-4000-8000-000000000001", received_qty: 2 }] }); });
+    expect(store.get(notificationAtom)).toMatchObject({ title: "Transfer Stok", message: "Transfer diterima di outlet" });
+  });
+
   it("the outlet receipt keeps a 409 or 422 in the panel and toasts other errors", async () => {
     const { store, wrapper } = makeWrapper();
     const { result } = renderHook(() => transferHooks.useActionTransferOutletReceipt("trf-a"), { wrapper });

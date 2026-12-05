@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { withListWindow } from "@erp/shared/lib/boundary";
 import { PeriodMonthSchema } from "@erp/shared/lib/period-month";
+import { StockTransferOutletDirectionEnumSchema } from "@erp/shared/enums";
 import {
     QueryItemStockOutletCardSchema,
     QueryItemStockOutletSchema,
@@ -8,16 +9,19 @@ import {
     type QueryItemStockOutletDTO,
     type QueryItemStockOutletReportDTO,
 } from "@erp/shared/warehouse/item-stock/outlet/outlet.schema";
+import { StockTransferListViewEnumSchema, type QueryStockTransferDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
 import { parseSearchFieldByField } from "@/lib/search-params";
 import { checkMonthRangeSearch, monthRangeOf, withoutUndefined } from "../stock/stock-state";
 
-// The screen of FG item stock in outlets keeps its state in the URL (FD04, ui.md → S7f delta). The tab "Transfer" joins
-// this list in T21.
-export const OUTLET_ITEM_STOCK_TABS = ["daftar"] as const;
+// The screen of FG item stock in outlets keeps its state in the URL (FD04, ui.md → S7f delta). The two tabs share the keys
+// `search`, `outlet`, `page`, and `take`; `direction` and `status_group` belong to the tab Transfer.
+export const OUTLET_ITEM_STOCK_TABS = ["daftar", "transfer"] as const;
 
-// The list query of the shared contract, and the tab. An unknown tab falls back to Daftar.
+// The list query of the shared contract, the tab, and the filters of the tab Transfer. An unknown tab falls back to Daftar.
 export const OutletItemStockRouteSearchSchema = QueryItemStockOutletSchema.extend({
     tab: z.enum(OUTLET_ITEM_STOCK_TABS).catch("daftar"),
+    direction: StockTransferOutletDirectionEnumSchema.optional(),
+    status_group: StockTransferListViewEnumSchema.optional(),
 });
 export type OutletItemStockSearch = z.infer<typeof OutletItemStockRouteSearchSchema>;
 
@@ -33,6 +37,9 @@ export function validateOutletItemStockSearch(raw: Record<string, unknown>): Out
     return { ...UNSET_KEYS, ...parseSearchFieldByField(OutletItemStockRouteSearchSchema, raw, { textKeys: TEXT_KEYS }) };
 }
 
+/** The search of a typed link to the tab Transfer. The list route types its search by the validated output. */
+export const OUTLET_TRANSFER_TAB_SEARCH = validateOutletItemStockSearch({ tab: "transfer" });
+
 /** A URL write: an undefined value removes its key, so a cleared filter leaves no key in the URL. */
 export function applyOutletSearchPatch(prev: OutletItemStockSearch, patch: Partial<OutletItemStockSearch>): OutletItemStockSearch {
     return withoutUndefined({ ...prev, ...patch });
@@ -41,6 +48,23 @@ export function applyOutletSearchPatch(prev: OutletItemStockSearch, patch: Parti
 /** The list query of Daftar. The tab is not part of it. */
 export function toOutletListQuery(search: OutletItemStockSearch): QueryItemStockOutletDTO {
     return withoutUndefined({ search: search.search, outlet: search.outlet, page: search.page, take: search.take });
+}
+
+/** The list query of the tab Transfer: the transfers of the outlet screen. The tab is not part of it. */
+export function toOutletTransferQuery(search: OutletItemStockSearch): Partial<QueryStockTransferDTO> {
+    return withoutUndefined({
+        search: search.search,
+        outlet: search.outlet,
+        direction: search.direction,
+        status_group: search.status_group,
+        page: search.page,
+        take: search.take,
+    });
+}
+
+/** A tab change drops the filters of the other tab: a SKU search is not a document number search. */
+export function outletTabPatch(tab: OutletItemStockSearch["tab"]): Partial<OutletItemStockSearch> {
+    return { tab, search: undefined, outlet: undefined, direction: undefined, status_group: undefined, page: 1 };
 }
 
 /** The filters of the report: the view without a window (BR36). */

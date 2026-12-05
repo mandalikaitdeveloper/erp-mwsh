@@ -78,6 +78,15 @@ describe("OutletConditionDetailScreen", () => {
         expect(screen.getByRole("dialog")).toBeTruthy();
     });
 
+    it("says that the outlet is not live, not the Gudang text, when the reversal is refused for the location", async () => {
+        const error = new ApiClientError(400, "Lokasi tidak valid.", { code: "STOCK_LOCATION_INVALID" });
+        mocks.reverse.mockReturnValue({ ...idle, status: "failure", firstSendFailure: { key: "k", error } });
+        render(<OutletConditionDetailScreen slug="irj-1" />);
+        fireEvent.click(screen.getByRole("button", { name: "Balik Dokumen" }));
+        expect(await screen.findByText("Outlet tidak aktif atau sudah dihapus.")).toBeTruthy();
+        expect(screen.queryByText(/Gudang pada dokumen ini/)).toBeNull();
+    });
+
     it("shows a load error with a retry when the document is missing", () => {
         const refetch = vi.fn();
         mocks.detail.mockReturnValue({ data: undefined, isLoading: false, refetch });

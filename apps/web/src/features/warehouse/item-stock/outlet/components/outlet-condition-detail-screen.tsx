@@ -17,7 +17,7 @@ import { conditionLabel } from "../../condition/condition-moves";
 import { conditionMoveText } from "../../condition/condition-view";
 import { ReverseConditionDialog } from "../../condition/components/reverse-condition-dialog";
 import { validateOutletItemStockSearch } from "../outlet-state";
-import { OUTLET_CONDITION_REVERSED } from "../outlet-messages";
+import { OUTLET_CONDITION_REVERSED, withOutletReverseTexts } from "../outlet-messages";
 import { useActionReverseOutletCondition, useOutletConditionDetail } from "../use.outlet";
 
 // The list route types its search by the validated output, so the typed link names the defaults of an empty URL.
@@ -49,7 +49,8 @@ export function OutletConditionDetailScreen({ slug }: { slug: string }) {
     const setNotification = useSetAtom(notificationAtom);
     const { has } = usePermissions();
     const query = useOutletConditionDetail(slug);
-    const outcome = useActionReverseOutletCondition(slug);
+    // The shared dialog words STOCK_LOCATION_INVALID for a Gudang; at an outlet the text says the outlet is not live.
+    const outcome = withOutletReverseTexts(useActionReverseOutletCondition(slug));
     const document = query.data?.document;
     const [open, setOpen] = useState(false);
     const [checking, setChecking] = useState(false);

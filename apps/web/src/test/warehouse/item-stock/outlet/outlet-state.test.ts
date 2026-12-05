@@ -3,8 +3,10 @@ import {
     applyOutletCardSearchPatch,
     applyOutletSearchPatch,
     outletReportFiltersOf,
+    outletTabPatch,
     toOutletCardQuery,
     toOutletListQuery,
+    toOutletTransferQuery,
     validateOutletCardSearch,
     validateOutletItemStockSearch,
 } from "@/features/warehouse/item-stock/outlet/outlet-state";
@@ -21,6 +23,27 @@ describe("validateOutletItemStockSearch", () => {
 
     it("reads a number-like outlet slug as text", () => {
         expect(validateOutletItemStockSearch({ outlet: 30 }).outlet).toBe("30");
+    });
+});
+
+describe("tab Transfer state (BR77, BR78)", () => {
+    it("reads the tab, the direction, and the status group; an invalid value falls back alone", () => {
+        const search = validateOutletItemStockSearch({ tab: "transfer", direction: "RETURN", status_group: "in_transit", outlet: "otl-tp" });
+        expect(search).toEqual(expect.objectContaining({ tab: "transfer", direction: "RETURN", status_group: "in_transit", outlet: "otl-tp" }));
+        expect(validateOutletItemStockSearch({ tab: "transfer", direction: "SIDEWAYS", status_group: "nope" })).toEqual(expect.objectContaining({ tab: "transfer", direction: undefined, status_group: undefined }));
+    });
+
+    it("maps the URL to the transfer list query: outlet, direction, status group, search, and the window", () => {
+        const search = validateOutletItemStockSearch({ tab: "transfer", search: "TRF", outlet: "otl-tp", direction: "SHIPMENT", status_group: "in_transit", page: 2 });
+        expect(toOutletTransferQuery(search)).toEqual({ search: "TRF", outlet: "otl-tp", direction: "SHIPMENT", status_group: "in_transit", page: 2, take: 25 });
+        expect(Object.keys(toOutletTransferQuery(validateOutletItemStockSearch({ tab: "transfer" })))).toEqual(["page", "take"]);
+    });
+
+    it("clears the filters of the other tab when the tab changes", () => {
+        const prev = validateOutletItemStockSearch({ search: "GOR", outlet: "otl-tp", page: 3 });
+        const next = applyOutletSearchPatch(prev, outletTabPatch("transfer"));
+        expect(next).toEqual(expect.objectContaining({ tab: "transfer", page: 1 }));
+        for (const key of ["search", "outlet", "direction", "status_group"]) expect(key in next).toBe(false);
     });
 });
 

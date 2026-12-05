@@ -7,12 +7,13 @@ import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { notificationAtom } from "@/shared/store";
 import type { ResponseItemStockOutletItemDTO } from "@erp/shared/warehouse/item-stock/outlet/outlet.schema";
-import { OUTLET_ITEM_STOCK_TABS, type OutletItemStockSearch } from "../outlet-state";
+import { OUTLET_ITEM_STOCK_TABS, outletTabPatch, type OutletItemStockSearch } from "../outlet-state";
 import { OUTLET_ADJUST_SAVED, OUTLET_CONDITION_SAVED } from "../outlet-messages";
 import { useActionOutletCondition, useFormOutletAdjust } from "../use.outlet";
 import { OutletAdjustPanel } from "./outlet-adjust-panel";
 import { OutletConditionPanel } from "./outlet-condition-panel";
 import { OutletDaftar } from "./outlet-daftar";
+import { OutletTransferTab } from "./outlet-transfer-tab";
 
 const TAB_CLASS = "rounded-none border-b-2 border-transparent px-3 data-[state=active]:border-primary";
 const UNCERTAIN_TITLE = "Status penyimpanan belum pasti";
@@ -25,8 +26,8 @@ interface OutletStockScreenProps {
 }
 
 /**
- * Stok Item Outlet (ui.md S7f): a list report with the tab Daftar. The title differs from the old "Stok Outlet" (BR84).
- * The tab "Transfer" and its action "Buat Retur" come with T21. The panels are local state: they have no URL of their own.
+ * Stok Item Outlet (ui.md S7f): a list report with the tabs Daftar and Transfer. The title differs from the old "Stok Outlet" (BR84).
+ * The header has no primary action: "Buat Retur" sits in the toolbar of the tab Transfer. The panels are local state.
  */
 export function OutletStockScreen({ search, onSearchChange }: OutletStockScreenProps) {
     usePageTitle("Stok Item Outlet");
@@ -57,7 +58,8 @@ export function OutletStockScreen({ search, onSearchChange }: OutletStockScreenP
     };
     const changeTab = (value: string) => {
         const tab = OUTLET_ITEM_STOCK_TABS.find((item) => item === value);
-        if (tab) onSearchChange({ tab });
+        // A new tab starts with its own filters: the SKU search of Daftar is not a document number search.
+        if (tab && tab !== search.tab) onSearchChange(outletTabPatch(tab));
     };
 
     return (
@@ -76,11 +78,15 @@ export function OutletStockScreen({ search, onSearchChange }: OutletStockScreenP
             <Tabs value={search.tab} onValueChange={changeTab}>
                 <TabsList className="h-auto justify-start gap-1 rounded-none border-b border-border bg-transparent p-0">
                     <TabsTrigger value="daftar" className={TAB_CLASS}>Daftar</TabsTrigger>
+                    <TabsTrigger value="transfer" className={TAB_CLASS}>Transfer</TabsTrigger>
                 </TabsList>
                 <Card className="mt-4 min-w-0 gap-0 rounded-md border-border py-0 shadow-none">
                     <CardContent className="min-w-0 px-3 py-3 sm:px-4 sm:py-4">
                         <TabsContent value="daftar" className="mt-0">
                             <OutletDaftar search={search} onSearchChange={onSearchChange} onAdjust={openAdjust} onChangeCondition={openCondition} />
+                        </TabsContent>
+                        <TabsContent value="transfer" className="mt-0">
+                            <OutletTransferTab search={search} onSearchChange={onSearchChange} />
                         </TabsContent>
                     </CardContent>
                 </Card>
