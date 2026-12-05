@@ -186,4 +186,4 @@ Section result: pass, with F1.
 
 First launch: after commit `ca8158ee7` (the first version of this file, with open findings), `bun run check:security -- --base 544e00c24 --head HEAD` printed `EVIDENCE Evidence must contain exact Status: PASS` and `security-quality: FAIL (0 finding(s), 1 evidence error(s))` (exit 1). The scan found no BSEC finding. That one error was correct while F1 to F5 were open.
 
-Continuation launch (fixes and the final evidence): SCAN_PLACEHOLDER
+Continuation launch (fixes and the final evidence): after commit `0af55831b` (the dispositions and `Status: PASS`), `bun run check:security -- --base 544e00c24 --head HEAD` printed `security-quality: PASS (159 changed files, 2 security scope(s))` (exit 0). The later commit that wrote this sentence changes this file only; its scan is in the worker report.
