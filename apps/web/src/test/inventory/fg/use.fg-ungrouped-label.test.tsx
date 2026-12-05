@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { ResponseForecastSettingSchema, type ResponseForecastSettingDTO } from "@erp/shared/forecast/settings/settings.schema";
+import { ResponseForecastSettingSchema, WAREHOUSE_SAFETY_DEFAULTS, type ResponseForecastSettingDTO } from "@erp/shared/forecast/settings/settings.schema";
 import { useFGUngroupedLabelVisible } from "@/features/inventory/fg/use.fg-ungrouped-label";
 
 const getGlobalSettings = vi.hoisted(() => vi.fn());
@@ -26,7 +26,7 @@ function setting(overrides: Partial<ResponseForecastSettingDTO>): ResponseForeca
         safety_window_months: 4,
         fg_forecast_active: true,
         outlet_service_level: 80,
-        warehouse_safety_stock_percentage: 0,
+        warehouse_safety: WAREHOUSE_SAFETY_DEFAULTS,
         fg_horizon_months: 4,
         auto_selection_metric: "MAE",
         auto_mape_threshold: null,

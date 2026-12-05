@@ -3,35 +3,61 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../config/prisma.js";
 import { getForecast, getForecastDetail } from "../../modules/application/forecast/internal/forecast.read.shared.js";
 import { BadRequestError } from "../../lib/errors.js";
-import { reportCsv, reportRows } from "../../modules/application/forecast/forecast.service.js";
+import { get as getForecastScreen, reportCsv, reportRows } from "../../modules/application/forecast/forecast.service.js";
 import { loadBomProjection } from "../../modules/application/forecast/recipe/recipe-bom.shared.js";
+import { TOKO_120, useOutletSales, type OutletSalesFixture } from "./forecast.outlet-sales.fixture.js";
 
 // Forecast FG read with Safety Stock Gudang (docs/modules/forecast/fg-safety-stock, BR1–BR6, BR12, BR14).
 const ACTOR = "fg.safety.addition@test.local";
 const FG_PREFIX = "FGSA-";
 const CHANNEL_PREFIX = "FGSA_";
+const GROUP_PREFIX = "fgsa-group-";
 const PERIOD = { start_month: 11, start_year: 2026, horizon: 2 };
 const monthDate = (month: number, year: number) => new Date(Date.UTC(year, month - 1, 1));
 
-type PinnedSetting = { sales_history_months: number; warehouse_safety_stock_percentage: number };
+// Every reader (list, detail, sort, BOM projection) reads the scope columns (T8–T10).
+const SETTING_COLUMNS = {
+    sales_history_months: true,
+    warehouse_safety_top6_percentage: true, warehouse_safety_top6_sales_window_months: true, warehouse_safety_top6_application_months: true,
+    warehouse_safety_others_percentage: true, warehouse_safety_others_sales_window_months: true, warehouse_safety_others_application_months: true,
+} as const;
+type PinnedSetting = Prisma.ForecastSettingGetPayload<{ select: typeof SETTING_COLUMNS }>;
+type ScopeValues = { percentage: number; window: number; months: number };
 let previousSetting: PinnedSetting | null = null;
-const pinSetting = (values: PinnedSetting) =>
+const pinRaw = (values: Partial<PinnedSetting>) =>
     prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1, ...values }, update: values });
+/** Both scopes take `percentage` with a sales window of 1 month and n 12, unless a scope is given. */
+const pinSetting = (values: { sales_history_months: number; percentage: number; top6?: ScopeValues; others?: ScopeValues }) => {
+    const percentage = values.percentage;
+    const top6 = values.top6 ?? { percentage, window: 1, months: 12 };
+    const others = values.others ?? { percentage, window: 1, months: 12 };
+    return pinRaw({
+        sales_history_months: values.sales_history_months,
+        warehouse_safety_top6_percentage: top6.percentage, warehouse_safety_top6_sales_window_months: top6.window, warehouse_safety_top6_application_months: top6.months,
+        warehouse_safety_others_percentage: others.percentage, warehouse_safety_others_sales_window_months: others.window, warehouse_safety_others_application_months: others.months,
+    });
+};
 
 async function cleanup() {
     await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CHANNEL_PREFIX } } });
+    await prisma.forecastGroup.deleteMany({ where: { name_key: { startsWith: GROUP_PREFIX } } });
 }
+
+// The Outlet Sales files of the scope tests (Toko 120 in October 2026, M−1 of a November 2026 start); null outside them.
+let outletSales: OutletSalesFixture | null = null;
+const useToko = async (): Promise<void> => {
+    outletSales = await useOutletSales({ outletCode: "FGSA-TOKO", months: [{ year: 2026, month: 10 }] });
+};
 
 beforeEach(async () => {
     await cleanup();
-    previousSetting = await prisma.forecastSetting.findUnique({
-        where: { id: 1 },
-        select: { sales_history_months: true, warehouse_safety_stock_percentage: true },
-    });
-    await pinSetting({ sales_history_months: 3, warehouse_safety_stock_percentage: 20 });
+    previousSetting = await prisma.forecastSetting.findUnique({ where: { id: 1 }, select: SETTING_COLUMNS });
+    await pinSetting({ sales_history_months: 3, percentage: 20 });
 });
 afterEach(async () => {
+    await outletSales?.restore();
+    outletSales = null;
     await cleanup();
     if (previousSetting) await prisma.forecastSetting.update({ where: { id: 1 }, data: previousSetting });
     else await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
@@ -121,7 +147,7 @@ describe("Forecast FG read with Safety Stock Gudang", () => {
         const gross = async () => (await getForecast(prisma, { ...PERIOD, search: fg.code })).items[0]!.monthly_data[0]?.gross_forecast;
 
         expect(await gross()).toBe(1000);
-        await pinSetting({ sales_history_months: 3, warehouse_safety_stock_percentage: 50 });
+        await pinSetting({ sales_history_months: 3, percentage: 50 });
         expect(await gross()).toBe(1000);
     });
 
@@ -199,7 +225,7 @@ describe("Forecast FG read with Safety Stock Gudang", () => {
             { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 11, qty: 300, created_by: ACTOR },
             { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 1, qty: 9000, created_by: ACTOR },
         ] });
-        await pinSetting({ sales_history_months: 3, warehouse_safety_stock_percentage: 30 });
+        await pinSetting({ sales_history_months: 3, percentage: 30 });
         const period = { start_month: 1, start_year: 2027, horizon: 1 };
 
         const list = (await getForecast(prisma, { ...period, search: code })).items[0]!;
@@ -220,14 +246,14 @@ describe("Forecast FG read with Safety Stock Gudang", () => {
     test("a FINALIZED period follows a percentage change at once, with no run", async () => {
         const fg = await createFixture("FINAL", { m1: 1000, m2: 900, stock: 0, salesOctober: 800, status: "FINALIZED" });
         const before = (await getForecast(prisma, { ...PERIOD, search: fg.code })).items[0]!;
-        await pinSetting({ sales_history_months: 3, warehouse_safety_stock_percentage: 30 });
+        await pinSetting({ sales_history_months: 3, percentage: 30 });
         const after = (await getForecast(prisma, { ...PERIOD, search: fg.code })).items[0]!;
 
         expect(before.safety_stock_warehouse).toBe(160);
         expect(after.safety_stock_warehouse).toBe(240);
         expect((after.monthly_data[0]?.gross_forecast ?? 0) - (before.monthly_data[0]?.gross_forecast ?? 0)).toBe(80);
 
-        await pinSetting({ sales_history_months: 3, warehouse_safety_stock_percentage: 0 });
+        await pinSetting({ sales_history_months: 3, percentage: 0 });
         const off = (await getForecast(prisma, { ...PERIOD, search: fg.code })).items[0]!;
         expect(off.safety_stock_warehouse).toBe(0);
         expect(off.monthly_data[0]?.gross_forecast).toBe(1000 + off.safety_stock_outlet);
@@ -307,7 +333,7 @@ describe("Forecast FG read with Safety Stock Gudang", () => {
         expect(paged.items.map((row) => row.fg_code)).toEqual([low.code]);
         expect(paged.total).toBe(2);
 
-        await pinSetting({ sales_history_months: 3, warehouse_safety_stock_percentage: 0 });
+        await pinSetting({ sales_history_months: 3, percentage: 0 });
         const off = await getForecast(prisma, { ...query, sortOrder: "desc" });
         expect(off.items.map((row) => [row.fg_code, row.need_produce])).toEqual([[low.code, 250], [high.code, 100]]);
     });
@@ -325,25 +351,31 @@ describe("Forecast FG read with Safety Stock Gudang", () => {
     });
 });
 
-type WindowRow = { month: number; year: number; model: "PERCENTAGE" | "LINEAR_REGRESSION"; base: number; status?: "DRAFT" | "FINALIZED" };
+type WindowRow = { month: number; year: number; model: "PERCENTAGE" | "LINEAR_REGRESSION"; base: number; status?: "DRAFT" | "FINALIZED"; snapshot?: boolean };
+type SalesMonth = { year: number; month: number; qty: number };
 
-/** An FG with one forecast row per entry of `rows` (the first row is actionable), opening stock, and optional Sales of one month. */
-async function createWindowFixture(suffix: string, rows: WindowRow[], options: { stock: number; sales?: { year: number; month: number; qty: number }; isOthers?: boolean }) {
+/** An FG with one forecast row per entry of `rows` (the first row is actionable), opening stock, optional Sales per month, and an optional forecast group. */
+async function createWindowFixture(suffix: string, rows: WindowRow[], options: { stock: number; sales?: SalesMonth | SalesMonth[]; isOthers?: boolean; groupId?: string; toko?: boolean }) {
     const code = `${FG_PREFIX}${suffix}`;
+    // Toko 120 comes from a real Outlet Sales row of the FG (useToko), never from a stub.
+    if (options.toko) await outletSales!.addProducts([code]);
     const fg = await prisma.finishGood.create({ data: { code, slug: code.toLowerCase(), name: `FG safety addition ${suffix}`, status: "ACTIVE", is_others: options.isOthers ?? false, updated_by: ACTOR } });
+    if (options.groupId) await prisma.finishGoodForecastParam.create({ data: { fg_id: fg.id, forecast_group_id: options.groupId } });
     for (const [index, row] of rows.entries()) {
         await prisma.forecast.create({
             data: {
                 fg_id: fg.id, month: row.month, year: row.year, model_used: row.model, status: row.status ?? "DRAFT",
                 base_forecast: new Prisma.Decimal(row.base), final_forecast: new Prisma.Decimal(row.base), need_produce: new Prisma.Decimal(0),
                 is_actionable: index === 0, forecast_for: monthDate(row.month, row.year), generated_in: monthDate(11, 2026),
+                ...(row.snapshot === undefined ? {} : { is_others_snapshot: row.snapshot }),
             },
         });
     }
     if (options.stock > 0) await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: `FGSA-LOC-${suffix}`, period_month: monthDate(11, 2026), qty: options.stock } });
-    if (options.sales) {
+    const sales = options.sales === undefined ? [] : Array.isArray(options.sales) ? options.sales : [options.sales];
+    if (sales.length > 0) {
         const channel = await prisma.issuanceChannel.create({ data: { code: `${CHANNEL_PREFIX}${suffix.replaceAll("-", "_")}`, name: "FG safety addition", created_by: ACTOR } });
-        await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: options.sales.year, month: options.sales.month, qty: options.sales.qty, created_by: ACTOR } });
+        await prisma.fGIssuance.createMany({ data: sales.map((entry) => ({ fg_id: fg.id, channel_id: channel.id, year: entry.year, month: entry.month, qty: entry.qty, created_by: ACTOR })) });
     }
     return fg;
 }
@@ -387,7 +419,7 @@ describe("Forecast FG read: Safety Stock Gudang in every PERCENTAGE month (BR24,
         const storedBefore = await storedForecastRows(fg.id);
 
         const before = await readMonths();
-        await pinSetting({ sales_history_months: 3, warehouse_safety_stock_percentage: 30 });
+        await pinSetting({ sales_history_months: 3, percentage: 30 });
         const after = await readMonths();
 
         expect(before.monthly_data.map((month) => month.safety_addition)).toEqual([160, 160, 160]);
@@ -513,5 +545,498 @@ describe("Forecast FG of a Model FG after rm-model-safety (AC11)", () => {
         expect(projection?.grossForecast?.[0]?.amount).toEqual({ available: true, value: 220 });
         expect(projection?.projection.safety_stock).toEqual({ available: true, value: 80 });
         expect(await storedRows()).toEqual(before);
+    });
+});
+
+// percentage-settings (T8): the list and the detail read the Top 6 and Lainnya scopes (BR1, BR5–BR7, BR13).
+describe("Forecast FG read: Safety Stock Gudang per scope (percentage-settings)", () => {
+    const TOP6_SCOPE: ScopeValues = { percentage: 20, window: 1, months: 6 };
+    const OTHERS_SCOPE: ScopeValues = { percentage: 10, window: 1, months: 1 };
+    const pinScopes = (top6: ScopeValues, others: ScopeValues) => pinSetting({ sales_history_months: 3, percentage: 20, top6, others });
+    // November 2026 start; month k of the window. An FG created with `toko: true` has a real Outlet Sales row: Toko 120; the others have Toko 0.
+    beforeEach(useToko);
+    const windowMonths = (count: number) => Array.from({ length: count }, (_, index) => ({ month: ((10 + index) % 12) + 1, year: 2026 + Math.floor((10 + index) / 12) }));
+    const percentageRows = (bases: number[], extra: Partial<WindowRow> = {}): WindowRow[] =>
+        windowMonths(bases.length).map((entry, index) => ({ ...entry, model: "PERCENTAGE" as const, base: bases[index]!, ...extra }));
+    const readList = async (code: string, query: { start_month: number; start_year: number; horizon: number; is_others?: boolean }) =>
+        (await getForecast(prisma, { ...query, search: code })).items.find((row) => row.fg_code === code)!;
+    const additions = (row: { monthly_data: Array<{ safety_addition?: number }> }) => row.monthly_data.map((month) => month.safety_addition);
+    const grossOf = (row: { monthly_data: Array<{ gross_forecast: number | null }> }) => row.monthly_data.map((month) => month.gross_forecast);
+
+    /** A forecast group and one regular FG in it that sold `salesOctober` in M−1; the group's rank follows the sales. */
+    async function createGroup(label: string, salesOctober: number) {
+        const group = await prisma.forecastGroup.create({ data: { name: `Group ${label}`, name_key: `${GROUP_PREFIX}${label}` } });
+        await createWindowFixture(`GRP-${label}`, [], { stock: 0, sales: { year: 2026, month: 10, qty: salesOctober }, groupId: group.id });
+        return group;
+    }
+
+    test("AC1: a Top 6 FG with Sales Aug–Oct 900, 1,100, 1,000, N 3 and p 30 gets Gudang 300 in the list and the detail", async () => {
+        await pinScopes({ percentage: 30, window: 3, months: 6 }, OTHERS_SCOPE);
+        const group = await createGroup("AC1", 0);
+        const fg = await createWindowFixture("AC1-TOP6", percentageRows([1000, 900, 800]), { stock: 0, groupId: group.id, sales: [
+            { year: 2026, month: 8, qty: 900 }, { year: 2026, month: 9, qty: 1100 }, { year: 2026, month: 10, qty: 1000 },
+        ] });
+        const period = { start_month: 11, start_year: 2026, horizon: 3 };
+
+        const list = await readList(fg.code, period);
+        const detail = await getForecastDetail(prisma, fg.slug, 11, 2026, 3);
+
+        for (const row of [list, detail]) {
+            expect(row.safety_stock_warehouse).toBe(300);
+            expect(row.safety_stock_warehouse_percentage).toBe(30);
+            expect(additions(row)).toEqual([300, 300, 300]);
+            expect(grossOf(row)).toEqual([1300, 1200, 1100]);
+        }
+    });
+
+    test("AC3: a January period with N 3 reads October–December of the previous year, and no older month", async () => {
+        await pinScopes(TOP6_SCOPE, { percentage: 30, window: 3, months: 3 });
+        const code = `${FG_PREFIX}AC3-JAN`;
+        const fg = await prisma.finishGood.create({ data: { code, slug: code.toLowerCase(), name: "FG safety addition AC3 January", status: "ACTIVE", updated_by: ACTOR } });
+        await prisma.forecast.create({
+            data: {
+                fg_id: fg.id, month: 1, year: 2027, model_used: "PERCENTAGE", status: "DRAFT",
+                base_forecast: new Prisma.Decimal(1000), final_forecast: new Prisma.Decimal(1000),
+                is_actionable: true, forecast_for: monthDate(1, 2027), generated_in: monthDate(1, 2027),
+            },
+        });
+        const channel = await prisma.issuanceChannel.create({ data: { code: `${CHANNEL_PREFIX}AC3_JAN`, name: "FG safety addition", created_by: ACTOR } });
+        // 131, 132, 132 → 395 × 30 ÷ 300 = 39.5 → 40. September 2026 (9000) is outside the window.
+        await prisma.fGIssuance.createMany({ data: [
+            { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 10, qty: 131, created_by: ACTOR },
+            { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 11, qty: 132, created_by: ACTOR },
+            { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 12, qty: 132, created_by: ACTOR },
+            { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 9, qty: 9000, created_by: ACTOR },
+        ] });
+
+        const list = await readList(code, { start_month: 1, start_year: 2027, horizon: 1 });
+        const detail = await getForecastDetail(prisma, fg.slug, 1, 2027, 1);
+
+        for (const row of [list, detail]) {
+            expect(row.safety_stock_warehouse).toBe(40);
+            expect(row.sales_history.at(-1)).toEqual({ month: 12, year: 2026, actual_sales: 132 });
+        }
+    });
+
+    test("AC4: a Lainnya FG with n 3 and a window of 6 months has gross 1,280 in M1–M3 and 1,000 in M4–M6; Total Fc 6,840", async () => {
+        await pinScopes(TOP6_SCOPE, { percentage: 20, window: 1, months: 3 });
+        // Common data: Toko 120 from an Outlet Sales file, Gudang 160 = 20 % of Sales 800.
+        const fg = await createWindowFixture("AC4", percentageRows(Array(6).fill(1000)), { stock: 0, sales: { year: 2026, month: 10, qty: 800 }, toko: true });
+
+        const row = await readList(fg.code, { start_month: 11, start_year: 2026, horizon: 6 });
+
+        expect([row.safety_stock_outlet, row.safety_stock_warehouse]).toEqual([TOKO_120, 160]);
+        expect(grossOf(row)).toEqual([1280, 1280, 1280, 1000, 1000, 1000]);
+        expect(additions(row)).toEqual([280, 280, 280, 0, 0, 0]);
+        expect(row.total_forecast).toBe(6840);
+        expect(grossOf(await getForecastDetail(prisma, fg.slug, 11, 2026, 6))).toEqual([1280, 1280, 1280, 1000, 1000, 1000]);
+    });
+
+    test("AC5: the same FG in a group of rank 4 with Top 6 n 6 gets 1,280 in every month; at rank 7 it takes the Lainnya values", async () => {
+        await pinScopes({ percentage: 20, window: 1, months: 6 }, { percentage: 20, window: 1, months: 3 });
+        const group = await createGroup("AC5-FG", 0);
+        const fg = await createWindowFixture("AC5", percentageRows(Array(6).fill(1000)), { stock: 0, sales: { year: 2026, month: 10, qty: 800 }, groupId: group.id, toko: true });
+        for (const [label, qty] of [["AC5-A", 5000], ["AC5-B", 4000], ["AC5-C", 3000]] as const) await createGroup(label, qty);
+        const period = { start_month: 11, start_year: 2026, horizon: 6 };
+
+        const rank4 = await readList(fg.code, period);
+        expect(rank4.forecast_group_rank).toBe(4);
+        expect([rank4.safety_stock_outlet, rank4.safety_stock_warehouse]).toEqual([TOKO_120, 160]);
+        expect(grossOf(rank4)).toEqual(Array(6).fill(1280));
+        expect(rank4.total_forecast).toBe(7680);
+        expect(grossOf(await getForecastDetail(prisma, fg.slug, 11, 2026, 6))).toEqual(Array(6).fill(1280));
+
+        for (const [label, qty] of [["AC5-D", 2900], ["AC5-E", 2800], ["AC5-F", 2700]] as const) await createGroup(label, qty);
+        const rank7 = await readList(fg.code, period);
+        expect(rank7.forecast_group_rank).toBe(7);
+        expect(grossOf(rank7)).toEqual([1280, 1280, 1280, 1000, 1000, 1000]);
+        expect(rank7.total_forecast).toBe(6840);
+        expect(grossOf(await getForecastDetail(prisma, fg.slug, 11, 2026, 6))).toEqual([1280, 1280, 1280, 1000, 1000, 1000]);
+    });
+
+    test("AC6: a Top 6 FG with n 6 and a window of 4 months gets 280 in each of the 4 months", async () => {
+        await pinScopes({ percentage: 20, window: 1, months: 6 }, OTHERS_SCOPE);
+        const group = await createGroup("AC6", 0);
+        const fg = await createWindowFixture("AC6", percentageRows(Array(4).fill(1000)), { stock: 0, sales: { year: 2026, month: 10, qty: 800 }, groupId: group.id, toko: true });
+
+        const row = await readList(fg.code, { start_month: 11, start_year: 2026, horizon: 4 });
+
+        expect([row.safety_stock_outlet, row.safety_stock_warehouse]).toEqual([TOKO_120, 160]);
+        expect(additions(row)).toEqual([280, 280, 280, 280]);
+        expect(additions(await getForecastDetail(prisma, fg.slug, 11, 2026, 4))).toEqual([280, 280, 280, 280]);
+    });
+
+    test("AC7: an FG without a forecast group takes the Lainnya percentage, sales window, and n", async () => {
+        await pinScopes({ percentage: 50, window: 3, months: 12 }, { percentage: 20, window: 2, months: 2 });
+        // Window 2 reads Sep and Oct: (1,000 + 800) × 20 ÷ 200 = 180 for n 2. Top 6 would give 50 % of 3 months.
+        const fg = await createWindowFixture("AC7", percentageRows(Array(4).fill(1000)), { stock: 0, toko: true, sales: [
+            { year: 2026, month: 9, qty: 1000 }, { year: 2026, month: 10, qty: 800 }, { year: 2026, month: 8, qty: 6000 },
+        ] });
+
+        const row = await readList(fg.code, { start_month: 11, start_year: 2026, horizon: 4 });
+
+        expect(row.forecast_group_rank).toBeNull();
+        expect([row.safety_stock_outlet, row.safety_stock_warehouse]).toEqual([TOKO_120, 180]);
+        expect(additions(row)).toEqual([300, 300, 0, 0]);
+        expect(additions(await getForecastDetail(prisma, fg.slug, 11, 2026, 4))).toEqual([300, 300, 0, 0]);
+    });
+
+    test("AC9: a FINALIZED period follows Lainnya n 3 → 2 on the next read; no forecast row changes", async () => {
+        await pinScopes(TOP6_SCOPE, { percentage: 20, window: 1, months: 3 });
+        const fg = await createWindowFixture("AC9", percentageRows(Array(6).fill(1000), { status: "FINALIZED", snapshot: false }), { stock: 0, sales: { year: 2026, month: 10, qty: 800 }, toko: true });
+        const storedBefore = await storedForecastRows(fg.id);
+        const period = { start_month: 11, start_year: 2026, horizon: 6 };
+
+        expect(grossOf(await readList(fg.code, period))).toEqual([1280, 1280, 1280, 1000, 1000, 1000]);
+        await pinScopes(TOP6_SCOPE, { percentage: 20, window: 1, months: 2 });
+        const after = await readList(fg.code, period);
+
+        expect(grossOf(after)).toEqual([1280, 1280, 1000, 1000, 1000, 1000]);
+        expect(grossOf(await getForecastDetail(prisma, fg.slug, 11, 2026, 6))).toEqual([1280, 1280, 1000, 1000, 1000, 1000]);
+        expect(await storedForecastRows(fg.id)).toEqual(storedBefore);
+    });
+
+    test("AC27: Lainnya n 2 with M1 MODEL and M2–M3 PERCENTAGE: only M2 gets 280; M1 and M3 get 0", async () => {
+        await pinScopes(TOP6_SCOPE, { percentage: 20, window: 1, months: 2 });
+        const [m1, m2, m3] = percentageRows([1000, 1000, 1000]);
+        const fg = await createWindowFixture("AC27", [{ ...m1!, model: "LINEAR_REGRESSION" }, m2!, m3!], { stock: 0, sales: { year: 2026, month: 10, qty: 800 }, toko: true });
+
+        const row = await readList(fg.code, { start_month: 11, start_year: 2026, horizon: 3 });
+
+        expect(additions(row)).toEqual([0, 280, 0]);
+        expect(grossOf(row)).toEqual([1000, 1280, 1000]);
+        expect(additions(await getForecastDetail(prisma, fg.slug, 11, 2026, 3))).toEqual([0, 280, 0]);
+    });
+
+    test("BR6: an unfiltered list resolves a regular FG with no M1 row and PERCENTAGE M2–M3 at n 2: only M2 gets the addition", async () => {
+        await pinScopes(TOP6_SCOPE, { percentage: 20, window: 1, months: 2 });
+        const [, m2, m3] = percentageRows([1000, 1000, 1000]);
+        // No M1 row: the gap still counts as month 1 toward n (flow: k counts every window month), so M3 is beyond n.
+        const fg = await createWindowFixture("B3-NO-M1", [m2!, m3!], { stock: 0, sales: { year: 2026, month: 10, qty: 800 }, toko: true });
+        const period = { start_month: 11, start_year: 2026, horizon: 3 };
+
+        // The unfiltered list (no search) is the branch under test; the detail needs an M1 row and answers 404 without one.
+        const list = (await getForecast(prisma, period)).items.find((row) => row.fg_code === fg.code)!;
+
+        expect([list.safety_stock_outlet, list.safety_stock_warehouse]).toEqual([TOKO_120, 160]);
+        expect(additions(list)).toEqual([0, 280, 0]);
+        expect(list.monthly_data[1]?.gross_forecast).toBe(1280);
+        expect(list.monthly_data[2]?.gross_forecast).toBe(1000);
+    });
+
+    test("AC26: a Lainnya FG with Sales M−1 800 and a window of 4 months has Gudang 160, 160, 160, 0 (backfill defaults: n 3)", async () => {
+        await pinScopes({ percentage: 20, window: 1, months: 6 }, { percentage: 20, window: 1, months: 3 });
+        const fg = await createWindowFixture("AC26", percentageRows(Array(4).fill(1000)), { stock: 0, sales: { year: 2026, month: 10, qty: 800 } });
+
+        const row = await readList(fg.code, { start_month: 11, start_year: 2026, horizon: 4 });
+
+        expect(additions(row)).toEqual([160, 160, 160, 0]);
+        expect(additions(await getForecastDetail(prisma, fg.slug, 11, 2026, 4))).toEqual([160, 160, 160, 0]);
+    });
+
+    test("AC18: M1 MODEL final 1,000 and M2 PERCENTAGE gross 900 with stock 500 and n 3: gross 1,000 and 1,180, Need Produce 500", async () => {
+        await pinScopes(TOP6_SCOPE, { percentage: 20, window: 1, months: 3 });
+        const [m1, m2, m3, m4] = percentageRows([1000, 900, 800, 700]);
+        const fg = await createWindowFixture("AC18", [{ ...m1!, model: "LINEAR_REGRESSION" }, m2!, m3!, m4!], { stock: 500, sales: { year: 2026, month: 10, qty: 800 }, toko: true });
+
+        const row = await readList(fg.code, { start_month: 11, start_year: 2026, horizon: 4 });
+
+        expect(grossOf(row)).toEqual([1000, 1180, 1080, 700]);
+        expect(row.monthly_data[0]?.final_forecast).toBe(500);
+        expect(row.need_produce).toBe(500);
+        expect(grossOf(await getForecastDetail(prisma, fg.slug, 11, 2026, 4))).toEqual([1000, 1180, 1080, 700]);
+    });
+
+    test("AC17: a FINALIZED regular FG moved to Others keeps the AC8 additions 280, 280, 280, 0 and Need Produce 780 in the list and the detail", async () => {
+        await pinScopes(TOP6_SCOPE, { percentage: 20, window: 1, months: 3 });
+        const fg = await createWindowFixture("AC17-FWD", percentageRows(Array(4).fill(1000), { status: "FINALIZED", snapshot: false }), { stock: 500, sales: { year: 2026, month: 10, qty: 800 }, toko: true });
+        const period = { start_month: 11, start_year: 2026, horizon: 4 };
+        const before = await readList(fg.code, period);
+        expect(before.need_produce).toBe(780);
+
+        await prisma.finishGood.update({ where: { id: fg.id }, data: { is_others: true } });
+        const list = await readList(fg.code, period);
+        const detail = await getForecastDetail(prisma, fg.slug, 11, 2026, 4);
+
+        for (const row of [list, detail]) {
+            // Toko 120 and Gudang 160 both stay: a reader that kept only one of them would show 660 or 620.
+            expect([row.safety_stock_outlet, row.safety_stock_warehouse]).toEqual([TOKO_120, 160]);
+            // The four PERCENTAGE rows of AC8 with n 3: a reader that drops n after the move would give M4 an addition too.
+            expect(additions(row)).toEqual([280, 280, 280, 0]);
+            expect(row.need_produce).toBe(780);
+            expect(row.monthly_data[0]).toMatchObject({ gross_forecast: 1280, final_forecast: 780 });
+        }
+    });
+
+    test("AC17: a FINALIZED Others FG (snapshot true) moved to regular gets addition 0 in the detail and stays 0 in the Others list", async () => {
+        await pinScopes(TOP6_SCOPE, { percentage: 20, window: 1, months: 3 });
+        // The FG has Toko 120 and Sales 800 (candidate addition 280 if it were regular): the detail must suppress both.
+        const fg = await createWindowFixture("AC17-REV", percentageRows([1000, 900], { status: "FINALIZED", snapshot: true }), { stock: 500, sales: { year: 2026, month: 10, qty: 800 }, isOthers: true, toko: true });
+        await prisma.finishGood.update({ where: { id: fg.id }, data: { is_others: false } });
+        const period = { start_month: 11, start_year: 2026, horizon: 2 };
+
+        const detail = await getForecastDetail(prisma, fg.slug, 11, 2026, 2);
+        const list = await readList(fg.code, { ...period, is_others: true });
+
+        for (const row of [detail, list]) {
+            expect(row.safety_stock_outlet).toBe(0);
+            expect(row.safety_stock_warehouse).toBe(0);
+            expect(additions(row)).toEqual([0, 0]);
+            expect(grossOf(row)).toEqual([1000, 900]);
+        }
+        expect(detail.need_produce).toBe(500);
+    });
+
+    test("AC19: a FINALIZED period reads the live group rank: a high-selling FG moved into a rank 7 group lifts it to Top 6", async () => {
+        await pinScopes({ percentage: 20, window: 1, months: 6 }, { percentage: 10, window: 1, months: 1 });
+        const group = await createGroup("AC19-G", 0);
+        const fg = await createWindowFixture("AC19", percentageRows([1000, 900], { status: "FINALIZED", snapshot: false }), { stock: 0, sales: { year: 2026, month: 10, qty: 800 }, groupId: group.id });
+        for (const [label, qty] of [["AC19-A", 9000], ["AC19-B", 8000], ["AC19-C", 2000], ["AC19-D", 1900], ["AC19-E", 1800], ["AC19-F", 1700]] as const) await createGroup(label, qty);
+        const period = { start_month: 11, start_year: 2026, horizon: 2 };
+
+        const before = await readList(fg.code, period);
+        expect(before.forecast_group_rank).toBe(7);
+        expect(additions(before)).toEqual([80, 0]);
+
+        const mover = await createWindowFixture("AC19-MOVER", [], { stock: 0, sales: { year: 2026, month: 10, qty: 3500 } });
+        await prisma.finishGoodForecastParam.create({ data: { fg_id: mover.id, forecast_group_id: group.id } });
+        const after = await readList(fg.code, period);
+
+        expect(after.forecast_group_rank).toBe(3);
+        expect(additions(after)).toEqual([160, 160]);
+        expect(additions(await getForecastDetail(prisma, fg.slug, 11, 2026, 2))).toEqual([160, 160]);
+    });
+
+    test("a report read keeps the months it shows and still loads the whole sales window of its scope (W 6, shown 3)", async () => {
+        await pinScopes(TOP6_SCOPE, { percentage: 20, window: 6, months: 3 });
+        // Window May–Oct 2026: 1,200 × 3 (May–Jul, not shown), 0, 0, 600 → sum 4,200, count 4 → 4,200 × 20 ÷ 400 = 210.
+        const fg = await createWindowFixture("REPORT-W6", percentageRows([1000]), { stock: 0, sales: [
+            { year: 2026, month: 5, qty: 1200 }, { year: 2026, month: 6, qty: 1200 }, { year: 2026, month: 7, qty: 1200 }, { year: 2026, month: 10, qty: 600 },
+        ] });
+        const query = { start_month: 11, start_year: 2026, horizon: 1, search: fg.code };
+
+        const report = (await getForecast(prisma, query, undefined, { maxRows: 50_000 })).items[0]!;
+
+        expect(report.sales_history.map((entry) => entry.month)).toEqual([8, 9, 10]);
+        expect(report.safety_stock_warehouse).toBe(210);
+        expect(additions(report)).toEqual([210]);
+    });
+});
+
+// percentage-settings (T9): the Need Produce sort reads the same scopes as the list (BR9, BR13, D09).
+// The old global column is pinned to 0, so a sort that still reads it gives the wrong order.
+describe("Need Produce sort per scope (percentage-settings)", () => {
+    const PERIOD2 = { start_month: 11, start_year: 2026, horizon: 2 };
+    const pinScopes = (top6: ScopeValues, others: ScopeValues) => pinSetting({ sales_history_months: 3, percentage: 0, top6, others });
+    const TOP6: ScopeValues = { percentage: 50, window: 1, months: 6 };
+    // Two months from November 2026. An FG created with `toko: true` has a real Outlet Sales row: Toko 120; the others have Toko 0.
+    beforeEach(useToko);
+    const pctRows = (bases: [number, number], extra: Partial<WindowRow> = {}): WindowRow[] => [
+        { month: 11, year: 2026, model: "PERCENTAGE", base: bases[0], ...extra },
+        { month: 12, year: 2026, model: "PERCENTAGE", base: bases[1], ...extra },
+    ];
+    const modelRow = (base: number, extra: Partial<WindowRow> = {}): WindowRow[] => [{ month: 11, year: 2026, model: "LINEAR_REGRESSION", base, ...extra }];
+    const sortedNeed = async (search: string, extra: { is_others?: boolean } = {}) =>
+        (await getForecast(prisma, { ...PERIOD2, search, sortBy: "need_produce", sortOrder: "desc", ...extra })).items.map((row) => [row.fg_code, row.need_produce]);
+    const group = (label: string) => prisma.forecastGroup.create({ data: { name: `Group ${label}`, name_key: `${GROUP_PREFIX}${label}` } });
+    /** A group of one FG with Sales M−1; it only fixes the rank of the other groups. */
+    const rankFiller = async (label: string, qty: number) => {
+        const filler = await group(label);
+        await createWindowFixture(`FILL-${label}`, [], { stock: 0, sales: { year: 2026, month: 10, qty }, groupId: filler.id });
+    };
+
+    for (const months of [3, 1]) {
+        test(`AC10: the AC4 FG with opening stock 500 has M1 final 780 and Need Produce 780 for n ${months}; the sort uses 780`, async () => {
+            await pinScopes(TOP6, { percentage: 20, window: 1, months });
+            // Toko 120 + Gudang 160: a sort that drops Toko reads 660 and lists the 700 sibling first, like a raw sort (500).
+            const fg = await createWindowFixture(`S10-N${months}`, pctRows([1000, 1000]), { stock: 500, sales: { year: 2026, month: 10, qty: 800 }, toko: true });
+            const sibling = await createWindowFixture(`S10-N${months}-SIB`, modelRow(700), { stock: 0 });
+
+            const listed = (await getForecast(prisma, { ...PERIOD2, search: fg.code })).items[0]!;
+            expect([listed.safety_stock_outlet, listed.safety_stock_warehouse]).toEqual([TOKO_120, 160]);
+            expect(listed.monthly_data[0]).toMatchObject({ gross_forecast: 1280, final_forecast: 780 });
+            expect(listed.need_produce).toBe(780);
+            expect(await sortedNeed(`${FG_PREFIX}S10-N${months}`)).toEqual([[fg.code, 780], [sibling.code, 700]]);
+        });
+    }
+
+    test("the sort reads the sales window of its scope per batch: W 3 gives 300, a window of 1 month would give 450", async () => {
+        await pinScopes({ percentage: 30, window: 3, months: 6 }, { percentage: 20, window: 1, months: 3 });
+        const top = await group("S-WIN");
+        // Aug–Oct 600, 900, 1,500 → 3,000 × 30 ÷ 300 = 300. Need Produce = 1,000 + 300.
+        const fg = await createWindowFixture("SWIN", pctRows([1000, 1000]), { stock: 0, groupId: top.id, sales: [
+            { year: 2026, month: 8, qty: 600 }, { year: 2026, month: 9, qty: 900 }, { year: 2026, month: 10, qty: 1500 },
+        ] });
+        // The siblings share the group: the grouped order puts a group before an FG without one, and the Need Produce sort decides inside it.
+        const high = await createWindowFixture("SWIN-HIGH", modelRow(1400), { stock: 0, groupId: top.id });
+        const mid = await createWindowFixture("SWIN-MID", modelRow(1100), { stock: 0, groupId: top.id });
+
+        const listed = (await getForecast(prisma, { ...PERIOD2, search: fg.code })).items[0]!;
+        expect(listed.forecast_group_rank).toBe(1);
+        expect(listed.need_produce).toBe(1300);
+        expect(await sortedNeed(`${FG_PREFIX}SWIN`)).toEqual([[high.code, 1400], [fg.code, 1300], [mid.code, 1100]]);
+    });
+
+    test("AC17: a FINALIZED regular FG moved to Others keeps Need Produce 780 in the regular sort", async () => {
+        await pinScopes(TOP6, { percentage: 20, window: 1, months: 3 });
+        const fg = await createWindowFixture("S17-FWD", pctRows([1000, 900], { status: "FINALIZED", snapshot: false }), { stock: 500, sales: { year: 2026, month: 10, qty: 800 }, toko: true });
+        const sibling = await createWindowFixture("S17-FWD-SIB", modelRow(700, { status: "FINALIZED", snapshot: false }), { stock: 0 });
+        await prisma.finishGood.update({ where: { id: fg.id }, data: { is_others: true } });
+
+        expect(await sortedNeed(`${FG_PREFIX}S17-FWD`)).toEqual([[fg.code, 780], [sibling.code, 700]]);
+    });
+
+    test("AC17: a FINALIZED Others FG (snapshot true) moved to regular gets no addition in the Others sort", async () => {
+        await pinScopes(TOP6, { percentage: 20, window: 1, months: 3 });
+        const fg = await createWindowFixture("S17-REV", pctRows([1000, 900], { status: "FINALIZED", snapshot: true }), { stock: 500, sales: { year: 2026, month: 10, qty: 800 }, isOthers: true, toko: true });
+        const sibling = await createWindowFixture("S17-REV-SIB", modelRow(700, { status: "FINALIZED", snapshot: true }), { stock: 0, isOthers: true });
+        await prisma.finishGood.update({ where: { id: fg.id }, data: { is_others: false } });
+
+        // Need Produce 500 without the candidate addition 280: the 700 sibling comes first.
+        expect(await sortedNeed(`${FG_PREFIX}S17-REV`, { is_others: true })).toEqual([[sibling.code, 700], [fg.code, 500]]);
+    });
+
+    test("AC18: M1 MODEL final 1,000 and M2 PERCENTAGE with stock 500 sorts by Need Produce 500", async () => {
+        await pinScopes(TOP6, { percentage: 20, window: 1, months: 3 });
+        const fg = await createWindowFixture("S18", [
+            { month: 11, year: 2026, model: "LINEAR_REGRESSION", base: 1000 },
+            { month: 12, year: 2026, model: "PERCENTAGE", base: 900 },
+        ], { stock: 500, sales: { year: 2026, month: 10, qty: 800 }, toko: true });
+        const sibling = await createWindowFixture("S18-SIB", modelRow(600), { stock: 0 });
+
+        expect(await sortedNeed(`${FG_PREFIX}S18`)).toEqual([[sibling.code, 600], [fg.code, 500]]);
+    });
+
+    describe("AC29: the sort orders by the shown value of each scope", () => {
+        /** X: stored gross 1,000, no sales. Y: stored gross 950, Sales M−1 800. Both PERCENTAGE in M1, stock 500. */
+        const createPair = async (label: string, groupId?: string) => {
+            const x = await createWindowFixture(`${label}-X`, pctRows([1000, 0]), { stock: 500, groupId });
+            const y = await createWindowFixture(`${label}-Y`, pctRows([950, 0]), { stock: 500, groupId, sales: { year: 2026, month: 10, qty: 800 } });
+            return { x, y };
+        };
+
+        test("a Lainnya group (rank 7), p 20 and N 1: Y has Need Produce 610 and comes before X with 500", async () => {
+            await pinScopes({ percentage: 30, window: 1, months: 6 }, { percentage: 20, window: 1, months: 3 });
+            for (const [label, qty] of [["A", 9000], ["B", 8000], ["C", 7000], ["D", 6000], ["E", 5000], ["F", 4000]] as const) await rankFiller(`S29-${label}`, qty);
+            const shared = await group("S29-LAINNYA");
+            const { x, y } = await createPair("S29A", shared.id);
+
+            const listed = (await getForecast(prisma, { ...PERIOD2, search: `${FG_PREFIX}S29A-` })).items;
+            expect(listed.every((row) => row.forecast_group_rank === 7)).toBe(true);
+            expect(await sortedNeed(`${FG_PREFIX}S29A-`)).toEqual([[y.code, 610], [x.code, 500]]);
+        });
+
+        test("a Top 6 group with p 30: Y = 950 + 240 − 500 = 690 and the order is the same", async () => {
+            await pinScopes({ percentage: 30, window: 1, months: 6 }, { percentage: 20, window: 1, months: 3 });
+            const shared = await group("S29-TOP");
+            const { x, y } = await createPair("S29B", shared.id);
+
+            expect(await sortedNeed(`${FG_PREFIX}S29B-`)).toEqual([[y.code, 690], [x.code, 500]]);
+        });
+
+        test("an FG without a forecast param row takes Lainnya and sorts first; a fallback of 0 would put it last", async () => {
+            await pinScopes({ percentage: 30, window: 1, months: 6 }, { percentage: 20, window: 1, months: 3 });
+            const { x, y } = await createPair("S29C");
+            // Y has no param row at all. X has a param row without a forecast group.
+            await prisma.finishGoodForecastParam.create({ data: { fg_id: x.id } });
+
+            expect(await sortedNeed(`${FG_PREFIX}S29C-`)).toEqual([[y.code, 610], [x.code, 500]]);
+        });
+    });
+
+    test("D09: the sort runs the same number of raw queries, issuance groupBy calls, settings reads, and Outlet lookups for 1 FG and for 8 FG", async () => {
+        await pinScopes(TOP6, { percentage: 20, window: 3, months: 3 });
+        // Four measured query families of the safety context: the rank and period SQL ($queryRaw), the issuance batches
+        // (fGIssuance.groupBy), the settings singleton (forecastSetting reads), and the valid-Outlet lookups (outlet.findMany).
+        const counted = () => {
+            const calls = { raw_sql: 0, issuance_groups: 0, settings_reads: 0, outlet_lookups: 0 };
+            const counting = <T extends object>(delegate: T, family: keyof typeof calls, methods: readonly string[]): T => new Proxy(delegate, {
+                get: (target, property) => {
+                    const value: unknown = Reflect.get(target, property);
+                    if (typeof property !== "string" || !methods.includes(property) || typeof value !== "function") return value;
+                    return (...args: unknown[]) => { calls[family] += 1; return Reflect.apply(value, target, args); };
+                },
+            });
+            const db = new Proxy(prisma, {
+                get: (target, property) => {
+                    if (property === "fGIssuance") return counting(target.fGIssuance, "issuance_groups", ["groupBy"]);
+                    if (property === "forecastSetting") return counting(target.forecastSetting, "settings_reads", ["findUnique", "findUniqueOrThrow", "findFirst", "findMany"]);
+                    if (property === "outlet") return counting(target.outlet, "outlet_lookups", ["findMany"]);
+                    const value: unknown = Reflect.get(target, property);
+                    if (property !== "$queryRaw" || typeof value !== "function") return value;
+                    return (...args: unknown[]) => { calls.raw_sql += 1; return Reflect.apply(value, target, args); };
+                },
+            });
+            return { db, calls };
+        };
+        const run = async (search: string) => {
+            const probe = counted();
+            await getForecast(probe.db, { ...PERIOD2, search, sortBy: "need_produce", sortOrder: "desc" });
+            return probe.calls;
+        };
+        for (let index = 0; index < 8; index += 1) {
+            await createWindowFixture(`D09-${index}`, pctRows([1000, 900]), { stock: 0, toko: true, sales: { year: 2026, month: 10, qty: 100 + index } });
+        }
+
+        const one = await run(`${FG_PREFIX}D09-0`);
+        const eight = await run(`${FG_PREFIX}D09-`);
+
+        // Each family is live in the one-FG run, so an equal count is not an equal zero.
+        expect(one.raw_sql).toBeGreaterThan(0);
+        expect(one.issuance_groups).toBeGreaterThan(0);
+        expect(one.settings_reads).toBeGreaterThan(0);
+        expect(one.outlet_lookups).toBeGreaterThan(0);
+        expect(eight).toEqual(one);
+    });
+
+    test("B1: a group edit between the candidate read and the page read leaves the screen list in one snapshot (BR1, BR8, BR9)", async () => {
+        await pinScopes({ percentage: 30, window: 1, months: 6 }, { percentage: 20, window: 1, months: 3 });
+        const top = await group("B1-TOP");
+        await createWindowFixture("FILL-B1-TOP", [], { stock: 0, sales: { year: 2026, month: 10, qty: 9000 }, groupId: top.id });
+        for (const [label, qty] of [["B", 8000], ["C", 7000], ["D", 6000], ["E", 5000], ["F", 4000]] as const) await rankFiller(`B1-${label}`, qty);
+        const shared = await group("B1-SHARED");
+        // Y sits in a Lainnya group (rank 7): Need Produce 610. X has no group: Need Produce 500.
+        const y = await createWindowFixture("B1-Y", pctRows([950, 0]), { stock: 500, groupId: shared.id, sales: { year: 2026, month: 10, qty: 800 } });
+        const x = await createWindowFixture("B1-X", pctRows([1000, 0]), { stock: 500 });
+        const query = { ...PERIOD2, search: `${FG_PREFIX}B1-`, sortBy: "need_produce" as const, sortOrder: "desc" as const, take: 1 };
+        expect((await getForecastScreen(query)).items.map((row) => row.fg_code)).toEqual([y.code]);
+
+        // The edit commits after the candidate read, on its own connection: X moves into the Top 6 group.
+        let edited = false;
+        const afterCandidateRead = async (sql: unknown): Promise<void> => {
+            const text = Array.isArray(sql) ? sql.join("") : "";
+            if (edited || !text.includes("m1_status")) return;
+            edited = true;
+            await prisma.finishGoodForecastParam.upsert({ where: { fg_id: x.id }, create: { fg_id: x.id, forecast_group_id: top.id }, update: { forecast_group_id: top.id } });
+        };
+        const hooked = <T extends object>(target: T): T => new Proxy(target, {
+            get(source, key, receiver): unknown {
+                const value: unknown = Reflect.get(source, key, receiver);
+                if (key !== "$queryRaw" || typeof value !== "function") return value;
+                return async (...args: unknown[]) => {
+                    const rows: unknown = await Reflect.apply(value, source, args);
+                    await afterCandidateRead(args[0]);
+                    return rows;
+                };
+            },
+        });
+        // spyOn(prisma, "$transaction") does not intercept the PrismaClient 7 proxy, so the property is replaced and restored.
+        // A list read that bypasses the transaction never reaches this hook: `edited` then stays false and the test fails.
+        const originalTransaction = prisma.$transaction;
+        const boundTransaction = prisma.$transaction.bind(prisma);
+        Reflect.set(prisma, "$transaction", (fn: (tx: Prisma.TransactionClient) => Promise<unknown>, options?: Parameters<typeof boundTransaction>[1]) =>
+            boundTransaction((tx) => fn(hooked(tx)), options));
+        try {
+            const page = await getForecastScreen(query);
+
+            expect(edited).toBe(true);
+            // One snapshot: the page orders by the groups as the candidate read saw them, so Y (grouped) stays first.
+            expect(page.items.map((row) => row.fg_code)).toEqual([y.code]);
+            expect(page.total).toBe(2);
+        } finally {
+            prisma.$transaction = originalTransaction;
+        }
+        const stored = await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { fg_id: x.id } });
+        expect(stored.forecast_group_id).toBe(top.id);
     });
 });

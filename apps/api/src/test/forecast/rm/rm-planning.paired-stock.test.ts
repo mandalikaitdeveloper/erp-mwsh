@@ -20,7 +20,12 @@ const monthDate = (month: number, year: number) => new Date(Date.UTC(year, month
 type FgStatus = "ACTIVE" | "FAVOURITE" | "DISCONTINUE" | "NEW_LAUNCHING";
 
 const pinSetting = (fgForecastActive: boolean, warehousePercentage = 0) => {
-    const data = { fg_forecast_active: fgForecastActive, safety_window_months: 4, warehouse_safety_stock_percentage: warehousePercentage };
+    // percentage-settings (T10): the BOM projection reads the scope columns; both scopes take the percentage (sales window 1, n 12).
+    const data = {
+        fg_forecast_active: fgForecastActive, safety_window_months: 4,
+        warehouse_safety_top6_percentage: warehousePercentage, warehouse_safety_top6_sales_window_months: 1, warehouse_safety_top6_application_months: 12,
+        warehouse_safety_others_percentage: warehousePercentage, warehouse_safety_others_sales_window_months: 1, warehouse_safety_others_application_months: 12,
+    };
     return prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1, ...data }, update: data });
 };
 

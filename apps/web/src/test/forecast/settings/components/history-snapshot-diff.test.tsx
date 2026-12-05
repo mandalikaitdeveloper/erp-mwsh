@@ -111,3 +111,55 @@ describe("SnapshotDiff — Margin Ganti Model (AC26)", () => {
         expect(cells[2]?.textContent).toBe("3");
     });
 });
+
+describe("SnapshotDiff — Safety Stock Gudang per scope (BR14, AC25)", () => {
+    const base = {
+        kind: "SETTINGS" as const,
+        forecast_method: "PERCENTAGE" as const,
+        use_lead_time: false,
+        sales_history_months: 3,
+        safety_window_months: 4,
+        fg_forecast_active: true,
+        outlet_service_level: 80,
+        auto_selection_metric: "MAE" as const,
+        auto_mape_threshold: null,
+    };
+    const scopes = (othersPercentage: number) => ({
+        top6: { percentage: 30, sales_window_months: 3, application_months: 6 },
+        others: { percentage: othersPercentage, sales_window_months: 2, application_months: 3 },
+    });
+    const cellsOf = (label: string) => within(screen.getByText(label).closest("tr") as HTMLElement).getAllByRole("cell").map((cell) => cell.textContent);
+
+    test("a legacy row with only the old key shows Safety Stock Gudang (lama): 20% → 30%", () => {
+        render(<SnapshotDiff
+            before={{ ...base, warehouse_safety_stock_percentage: 20 }}
+            after={{ ...base, warehouse_safety_stock_percentage: 30 }}
+        />);
+        expect(cellsOf("Safety Stock Gudang (lama)")).toEqual(["Safety Stock Gudang (lama)", "20%", "30%"]);
+        expect(screen.queryByText(/% Safety Gudang Top 6/)).toBeNull();
+    });
+
+    test("a legacy row without the old key reads as 0% (Nonaktif)", () => {
+        render(<SnapshotDiff before={base} after={{ ...base, warehouse_safety_stock_percentage: 10 }} />);
+        expect(cellsOf("Safety Stock Gudang (lama)")).toEqual(["Safety Stock Gudang (lama)", "0% (Nonaktif)", "10%"]);
+    });
+
+    test("a new row shows the six scope values; Lainnya p 20 → 30", () => {
+        render(<SnapshotDiff
+            before={{ ...base, warehouse_safety_stock_percentage: 20, warehouse_safety: scopes(20) }}
+            after={{ ...base, warehouse_safety_stock_percentage: 30, warehouse_safety: scopes(30) }}
+        />);
+        expect(cellsOf("% Safety Gudang Lainnya")).toEqual(["% Safety Gudang Lainnya", "20%", "30%"]);
+        expect(cellsOf("% Safety Gudang Top 6")).toEqual(["% Safety Gudang Top 6", "30%", "30%"]);
+        expect(cellsOf("Rata-rata Sales Top 6")).toEqual(["Rata-rata Sales Top 6", "3 bulan", "3 bulan"]);
+        expect(cellsOf("Bulan penerapan Top 6")).toEqual(["Bulan penerapan Top 6", "6 bulan", "6 bulan"]);
+        expect(cellsOf("Rata-rata Sales Lainnya")).toEqual(["Rata-rata Sales Lainnya", "2 bulan", "2 bulan"]);
+        expect(cellsOf("Bulan penerapan Lainnya")).toEqual(["Bulan penerapan Lainnya", "3 bulan", "3 bulan"]);
+        expect(screen.queryByText("Safety Stock Gudang (lama)")).toBeNull();
+    });
+
+    test("a new row shows a scope percentage of 0 as 0% (Nonaktif)", () => {
+        render(<SnapshotDiff before={null} after={{ ...base, warehouse_safety: scopes(0) }} />);
+        expect(cellsOf("% Safety Gudang Lainnya")).toEqual(["% Safety Gudang Lainnya", "—", "0% (Nonaktif)"]);
+    });
+});

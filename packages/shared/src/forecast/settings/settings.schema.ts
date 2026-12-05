@@ -9,11 +9,37 @@ export const OutletServiceLevelSchema = z.number()
   .refine((value) => (SAFETY_STOCK_SERVICE_LEVELS as readonly number[]).includes(value), "Target layanan Outlet tidak tersedia");
 export type OutletServiceLevelDTO = z.infer<typeof OutletServiceLevelSchema>;
 
-/** Safety Stock Gudang percentage of Sales M−1. 0 = off. Mirrors the CHECK on forecast_settings. */
+/**
+ * Safety Stock Gudang percentage. It applies to the average issuance of the scope sales window (BR4).
+ * Sales M−1 only ranks the Top 6 groups. 0 = off. Mirrors the CHECK on forecast_settings.
+ */
 export const WAREHOUSE_SAFETY_STOCK_PERCENTAGES = [0, 10, 20, 30, 40, 50, 60, 70] as const;
 export const WarehouseSafetyStockPercentageSchema = z.number()
   .refine((value) => (WAREHOUSE_SAFETY_STOCK_PERCENTAGES as readonly number[]).includes(value), "Persentase Safety Stock Gudang tidak tersedia");
 export type WarehouseSafetyStockPercentageDTO = z.infer<typeof WarehouseSafetyStockPercentageSchema>;
+
+const warehouseSafetyMonths = z.number().int().min(1).max(12);
+
+/** One warehouse safety stock scope. Mirrors the six CHECKs `fs_wsafety_*` on forecast_settings. */
+export const WarehouseSafetyScopeSchema = z.object({
+  percentage: WarehouseSafetyStockPercentageSchema,
+  sales_window_months: warehouseSafetyMonths,
+  application_months: warehouseSafetyMonths,
+}).strict();
+export type WarehouseSafetyScopeDTO = z.infer<typeof WarehouseSafetyScopeSchema>;
+
+/** Scopes of the warehouse safety stock: Top 6 (group rank of Sales M-1) and Others (the UI calls it "Lainnya"). */
+export const WarehouseSafetySchema = z.object({
+  top6: WarehouseSafetyScopeSchema,
+  others: WarehouseSafetyScopeSchema,
+}).strict();
+export type WarehouseSafetyDTO = z.infer<typeof WarehouseSafetySchema>;
+
+/** Deploy defaults of the six scope columns (migration `forecast_warehouse_safety_scopes`). */
+export const WAREHOUSE_SAFETY_DEFAULTS: WarehouseSafetyDTO = {
+  top6: { percentage: 0, sales_window_months: 1, application_months: 6 },
+  others: { percentage: 0, sales_window_months: 1, application_months: 3 },
+};
 
 /** Auto switch margin (percentage points) that the migration stores and the form shows by default (BR8). */
 export const FORECAST_AUTO_SWITCH_MARGIN_DEFAULT = 2;
@@ -27,7 +53,8 @@ export const RequestForecastSettingSchema = z.object({
   safety_window_months: z.number().int().min(1).max(12),
   fg_forecast_active: z.boolean().default(true),
   outlet_service_level: OutletServiceLevelSchema.default(80),
-  warehouse_safety_stock_percentage: WarehouseSafetyStockPercentageSchema.default(0),
+  // Required, no default: every save states both scopes (AB3).
+  warehouse_safety: WarehouseSafetySchema,
   auto_selection_metric: ForecastAutoMetricEnumSchema.default("MAE"),
   auto_mape_threshold: z.number().min(0).max(999.99).nullable().default(null),
   // No default: an absent margin keeps the stored value (BR8, AC25).
@@ -66,7 +93,8 @@ export const ResponseForecastSettingSchema = z.object({
   safety_window_months: z.number().int().min(1).max(12),
   fg_forecast_active: z.boolean(),
   outlet_service_level: OutletServiceLevelSchema,
-  warehouse_safety_stock_percentage: WarehouseSafetyStockPercentageSchema,
+  // The server always fills both scopes.
+  warehouse_safety: WarehouseSafetySchema,
   fg_horizon_months: fgHorizonMonths,
   auto_selection_metric: ForecastAutoMetricEnumSchema,
   auto_mape_threshold: z.number().min(0).max(999.99).nullable(),

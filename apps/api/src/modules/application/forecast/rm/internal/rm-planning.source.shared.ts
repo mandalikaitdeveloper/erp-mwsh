@@ -15,6 +15,7 @@ import {
     type BomTotals,
 } from "../../../../../lib/planning/recipe-bom.utils.js";
 import { shiftMonth } from "../../internal/forecast.period.utils.js";
+import type { ForecastSafetyContext } from "../../internal/forecast.safety-scope.shared.js";
 import { loadOpeningFgStock, loadOperationalRmStock, loadQcFgLotStock } from "../../internal/forecast.stock.shared.js";
 import {
     coverMemberNeed,
@@ -38,7 +39,14 @@ import {
     type RmPlanningSourcePairedStock,
 } from "./rm-planning.paired-stock.shared.js";
 
-export type PlanningSourceOptions = { ignoreOverrides?: boolean };
+export type PlanningSourceOptions = {
+    ignoreOverrides?: boolean;
+    /**
+     * The safety context of the caller's request, loaded on the first call and shared by every batch and every BOM call
+     * (percentage-settings N5). Absent, each `loadBomProjection` call reads the settings itself.
+     */
+    safetyContext?: () => Promise<ForecastSafetyContext>;
+};
 
 export type RmPlanningSourcePeriod ={ month: number; year: number; horizon: number };
 
@@ -120,11 +128,12 @@ export const loadRmPlanningSource = async (
     const fgIds = [...new Set(recipeItems.map((item) => item.fg_id))];
     // BR7: member FG use the gross forecast; their FG stock moves to the member Stok RM (BR8), so it counts once.
     const memberByFg = new Map(anchorGroups.flatMap((group) => group.members.map((member) => [member.fg_id, { group, member }] as const)));
+    const safetyContext = fgIds.length > 0 ? await options.safetyContext?.() : undefined;
     const projection = await loadBomProjection(db, fgIds, {
         start_month: period.month,
         start_year: period.year,
         horizon: readHorizon,
-    }, outletSafetyStock, new Set(memberByFg.keys()), new Set([...pairs.values()].map((pair) => pair.fgId)));
+    }, outletSafetyStock, new Set(memberByFg.keys()), new Set([...pairs.values()].map((pair) => pair.fgId)), safetyContext);
     // BR14: member safety comes from the group percentage.
     for (const [fgId, entry] of projection) {
         const owner = memberByFg.get(fgId);

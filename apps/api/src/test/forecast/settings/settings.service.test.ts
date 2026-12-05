@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { FORECAST_AUTO_SWITCH_MARGIN_DEFAULT } from "@erp/shared/forecast/settings/settings.schema";
+import {
+    FORECAST_AUTO_SWITCH_MARGIN_DEFAULT,
+    WAREHOUSE_SAFETY_DEFAULTS,
+    type WarehouseSafetyDTO,
+} from "@erp/shared/forecast/settings/settings.schema";
 import prisma from "../../../config/prisma.js";
 import {
     confirmBootstrap,
@@ -12,6 +16,7 @@ import {
     listGroups,
     listHistory,
     previewBootstrap,
+    updateForecastHorizon,
     updateGlobalSettings,
     updateGroup,
     updatePercentages,
@@ -58,7 +63,16 @@ async function cleanup(): Promise<void> {
     // The RM run tests of the same worker read the margin: restore the migration default (BR8).
     await prisma.forecastSetting.updateMany({
         where: { id: 1 },
-        data: { auto_switch_margin: FORECAST_AUTO_SWITCH_MARGIN_DEFAULT },
+        data: {
+            auto_switch_margin: FORECAST_AUTO_SWITCH_MARGIN_DEFAULT,
+            // The scope tests change the six columns: restore the deploy defaults (data.md → Changed table).
+            warehouse_safety_top6_percentage: WAREHOUSE_SAFETY_DEFAULTS.top6.percentage,
+            warehouse_safety_top6_sales_window_months: WAREHOUSE_SAFETY_DEFAULTS.top6.sales_window_months,
+            warehouse_safety_top6_application_months: WAREHOUSE_SAFETY_DEFAULTS.top6.application_months,
+            warehouse_safety_others_percentage: WAREHOUSE_SAFETY_DEFAULTS.others.percentage,
+            warehouse_safety_others_sales_window_months: WAREHOUSE_SAFETY_DEFAULTS.others.sales_window_months,
+            warehouse_safety_others_application_months: WAREHOUSE_SAFETY_DEFAULTS.others.application_months,
+        },
     });
 }
 
@@ -147,8 +161,8 @@ describe("forecast settings global service", () => {
         };
 
         const results = await Promise.allSettled([
-            updateGlobalSettings(first, ACTOR),
-            updateGlobalSettings(second, ACTOR),
+            updateGlobalSettings({ ...first, warehouse_safety: WAREHOUSE_SAFETY_DEFAULTS }, ACTOR),
+            updateGlobalSettings({ ...second, warehouse_safety: WAREHOUSE_SAFETY_DEFAULTS }, ACTOR),
         ]);
 
         expect(results.every((result) => result.status === "fulfilled")).toBe(true);
@@ -176,6 +190,7 @@ describe("forecast settings global service", () => {
                 use_lead_time: true,
                 sales_history_months: salesHistory,
                 safety_window_months: safetyWindow,
+                warehouse_safety: WAREHOUSE_SAFETY_DEFAULTS,
             },
             ACTOR,
         );
@@ -202,6 +217,7 @@ describe("forecast settings global service", () => {
                 use_lead_time: false,
                 sales_history_months: 5,
                 safety_window_months: 6,
+                warehouse_safety: WAREHOUSE_SAFETY_DEFAULTS,
             },
             ACTOR,
         );
@@ -228,6 +244,7 @@ describe("forecast settings global service", () => {
                 fg_forecast_active: false,
                 auto_selection_metric: "MAE",
                 auto_mape_threshold: 15.5,
+                warehouse_safety: WAREHOUSE_SAFETY_DEFAULTS,
             },
             ACTOR,
         );
@@ -255,6 +272,7 @@ describe("forecast settings global service", () => {
                 fg_forecast_active: true,
                 auto_selection_metric: "MAPE",
                 auto_mape_threshold: null,
+                warehouse_safety: WAREHOUSE_SAFETY_DEFAULTS,
             },
             ACTOR,
         );
@@ -276,6 +294,168 @@ describe("forecast settings global service", () => {
     });
 });
 
+describe("forecast settings warehouse safety scopes (BR10, D14)", () => {
+    const base = {
+        forecast_method: "MODEL" as const,
+        use_lead_time: false,
+        sales_history_months: 3,
+        safety_window_months: 4,
+    };
+    const scopes = (top6: Partial<WarehouseSafetyDTO["top6"]> = {}, others: Partial<WarehouseSafetyDTO["others"]> = {}): WarehouseSafetyDTO => ({
+        top6: { ...WAREHOUSE_SAFETY_DEFAULTS.top6, ...top6 },
+        others: { ...WAREHOUSE_SAFETY_DEFAULTS.others, ...others },
+    });
+    const settingsHistory = () =>
+        prisma.forecastConfigHistory.findMany({
+            where: { actor_email: ACTOR, entity_type: "SETTINGS" },
+            orderBy: { id: "desc" },
+        });
+    const warehouseSafetyOf = (snapshot: unknown) => (snapshot as { warehouse_safety?: WarehouseSafetyDTO } | null)?.warehouse_safety;
+    const othersPercentageOf = (snapshot: unknown) => warehouseSafetyOf(snapshot)?.others.percentage;
+
+    test("writes the six scope columns, fills both response fields, and keeps the old column untouched", async () => {
+        const sent = scopes({ percentage: 10, sales_window_months: 2, application_months: 5 }, { percentage: 30, sales_window_months: 4, application_months: 2 });
+
+        const result = await updateGlobalSettings({ ...base, warehouse_safety: sent }, ACTOR);
+
+        expect(result.warehouse_safety).toEqual(sent);
+        expect(result).not.toHaveProperty("warehouse_safety_stock_percentage");
+        const row = await prisma.forecastSetting.findUniqueOrThrow({ where: { id: 1 } });
+        expect(row).toMatchObject({
+            warehouse_safety_top6_percentage: 10,
+            warehouse_safety_top6_sales_window_months: 2,
+            warehouse_safety_top6_application_months: 5,
+            warehouse_safety_others_percentage: 30,
+            warehouse_safety_others_sales_window_months: 4,
+            warehouse_safety_others_application_months: 2,
+        });
+        const history = await settingsHistory();
+        expect(history).toHaveLength(1);
+        expect(warehouseSafetyOf(history[0]?.before)).toEqual(WAREHOUSE_SAFETY_DEFAULTS);
+        expect(warehouseSafetyOf(history[0]?.after)).toEqual(sent);
+    });
+
+    test("AB3: a body without warehouse_safety throws and the stored scopes stay", async () => {
+        const stored = scopes({ percentage: 30 }, { percentage: 20 });
+        await updateGlobalSettings({ ...base, warehouse_safety: stored }, ACTOR);
+        const history = (await settingsHistory()).length;
+        const oldClientBody = { ...base, use_lead_time: true, warehouse_safety_stock_percentage: 60 };
+
+        // The old field is not part of the type any more: the cast stands for an old client body.
+        await expect(updateGlobalSettings(oldClientBody as unknown as Parameters<typeof updateGlobalSettings>[0], ACTOR)).rejects.toThrow();
+
+        const row = await prisma.forecastSetting.findUniqueOrThrow({ where: { id: 1 } });
+        expect(row.warehouse_safety_top6_percentage).toBe(30);
+        expect(row.warehouse_safety_others_percentage).toBe(20);
+        expect(row.use_lead_time).toBe(false);
+        expect(await settingsHistory()).toHaveLength(history);
+    });
+
+    test("a no-op save writes no history row (AC21)", async () => {
+        const same = { ...base, warehouse_safety: scopes({ percentage: 40 }, { percentage: 20 }) };
+        await updateGlobalSettings(same, ACTOR);
+        const before = await settingsHistory();
+
+        await updateGlobalSettings(same, ACTOR);
+
+        expect(await settingsHistory()).toHaveLength(before.length);
+    });
+
+    // The route test carries the AC22 label and the full case (horizon 6).
+    test("a horizon save keeps the six columns and returns warehouse_safety", async () => {
+        const stored = scopes({ percentage: 30 }, { percentage: 20 });
+        await updateGlobalSettings({ ...base, warehouse_safety: stored }, ACTOR);
+
+        const result = await updateForecastHorizon({ fg_horizon_months: 7 }, ACTOR);
+
+        expect(result.fg_horizon_months).toBe(7);
+        expect(result.warehouse_safety).toEqual(stored);
+        await prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_horizon_months: 4 } });
+    });
+
+    test("two parallel saves on an empty table give defaults → x → y with both saves applied (AC28)", async () => {
+        await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
+
+        const results = await Promise.allSettled([
+            updateGlobalSettings({ ...base, warehouse_safety: scopes({}, { percentage: 30 }) }, ACTOR),
+            updateGlobalSettings({ ...base, warehouse_safety: scopes({}, { percentage: 40 }) }, ACTOR),
+        ]);
+
+        expect(results.map((result) => result.status)).toEqual(["fulfilled", "fulfilled"]);
+        expect(await prisma.forecastSetting.count()).toBe(1);
+        const history = await settingsHistory();
+        expect(history).toHaveLength(2);
+        const [newer, older] = history;
+        expect(warehouseSafetyOf(older?.before)).toEqual(WAREHOUSE_SAFETY_DEFAULTS);
+        expect(warehouseSafetyOf(newer?.before)).toEqual(warehouseSafetyOf(older?.after));
+        expect([othersPercentageOf(older?.after), othersPercentageOf(newer?.after)].sort((a, b) => Number(a) - Number(b))).toEqual([30, 40]);
+        const row = await prisma.forecastSetting.findUniqueOrThrow({ where: { id: 1 } });
+        expect(row.warehouse_safety_others_percentage).toBe(Number(othersPercentageOf(newer?.after)));
+    });
+
+    test("a GET and a PUT on an empty table both succeed while another writer inserts the row (D12, D14)", async () => {
+        await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
+        let release = () => {};
+        let ready = () => {};
+        const released = new Promise<void>((resolve) => { release = resolve; });
+        const inserted = new Promise<void>((resolve) => { ready = resolve; });
+        // The barrier holds an uncommitted singleton insert. Both readers see an empty table first,
+        // then wait on the unique index; the commit makes the old get-or-create hit P2002.
+        const barrier = prisma.$transaction(async (tx) => {
+            await tx.$executeRaw`INSERT INTO "forecast_settings" ("id", "updated_at") VALUES (1, NOW() AT TIME ZONE 'UTC')`;
+            ready();
+            await released;
+        }, { timeout: 10000 });
+        let pending: Promise<PromiseSettledResult<unknown>[]> = Promise.resolve([]);
+        let results: PromiseSettledResult<unknown>[] = [];
+        try {
+            await Promise.race([inserted, barrier.then(() => { throw new Error("barrier ended before the insert"); })]);
+            // The promises start here and stay outside the assertions: the finally below always awaits them (T06, T07).
+            pending = Promise.allSettled([
+                getGlobalSettings(),
+                updateGlobalSettings({ ...base, warehouse_safety: scopes({}, { percentage: 30 }) }, ACTOR),
+            ]);
+            const deadline = Date.now() + 3000;
+            let waiting = 0;
+            while (Date.now() < deadline && waiting < 2) {
+                const rows = await prisma.$queryRaw<Array<{ count: number }>>`
+                    SELECT COUNT(*)::int AS count FROM pg_stat_activity
+                    WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%forecast_settings%'
+                `;
+                waiting = rows[0]?.count ?? 0;
+                if (waiting < 2) await Bun.sleep(5);
+            }
+            expect(waiting).toBe(2);
+            release();
+            await barrier;
+            results = await pending;
+        } finally {
+            // Release the barrier and settle both operations before afterEach restores the fixture.
+            release();
+            await barrier.catch(() => undefined);
+            await pending;
+        }
+
+        expect(results.map((result) => result.status)).toEqual(["fulfilled", "fulfilled"]);
+        expect(await prisma.forecastSetting.count()).toBe(1);
+        const row = await prisma.forecastSetting.findUniqueOrThrow({ where: { id: 1 } });
+        expect(row.warehouse_safety_others_percentage).toBe(30);
+    });
+
+    test("lists the history by id, newest insert first, also when created_at disagrees", async () => {
+        const first = await prisma.forecastConfigHistory.create({
+            data: { entity_type: "SETTINGS", entity_id: "1", action: "UPDATE", actor_email: ACTOR, created_at: new Date("2095-06-01T12:00:00Z") },
+        });
+        const second = await prisma.forecastConfigHistory.create({
+            data: { entity_type: "SETTINGS", entity_id: "1", action: "UPDATE", actor_email: ACTOR, created_at: new Date("2095-06-01T11:00:00Z") },
+        });
+
+        const page = await listHistory({ entity_type: "SETTINGS", actor: ACTOR, page: 1, take: 10 });
+
+        expect(page.items.map((row) => row.id)).toEqual([second.id, first.id]);
+    });
+});
+
 describe("forecast settings auto switch margin (BR8)", () => {
     // RM mode: the margin applies to the Auto pick when FG Forecast is inactive.
     const rmModeBody = {
@@ -284,6 +464,7 @@ describe("forecast settings auto switch margin (BR8)", () => {
         sales_history_months: 3,
         safety_window_months: 4,
         fg_forecast_active: false,
+        warehouse_safety: WAREHOUSE_SAFETY_DEFAULTS,
     };
     const storedMargin = async (): Promise<number> => {
         const row = await prisma.forecastSetting.findUniqueOrThrow({

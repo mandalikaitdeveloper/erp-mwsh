@@ -12,6 +12,7 @@ import { BulkResetConfirmDialog } from "@/features/forecast/components/bulk-rese
 import { RunForecastDialog } from "@/features/forecast/components/run-dialog";
 import { FinalizeForecastDialog } from "@/features/forecast/components/finalize-dialog";
 import { getMutableSafetyAnchor } from "@/features/forecast/components/safety-ratio-state";
+import { ForecastProductLabel } from "@/features/forecast/components/forecast-product-label";
 import { ForecastMonthCell } from "@/features/forecast/components/forecast-month-cell";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 
@@ -119,6 +120,32 @@ const row: ResponseForecastDTO = {
         last_updated: new Date("2026-01-01"),
     },
 };
+
+describe("ForecastProductLabel group rank", () => {
+    test("shows highlighted top group ranks when groups are hidden", () => {
+        const group = { id: "group-a", name: "Group A", role: "MAIN_BOTTLE" as const };
+        const { rerender } = render(<ForecastProductLabel row={{ ...row, forecast_group: group, forecast_group_rank: 1 }} showGroup={false} />);
+        const pill = screen.getByText("#1 Group A");
+        expect(pill.className).toContain("border-highlight/45");
+        expect(pill.className).toContain("bg-highlight/18");
+        expect(pill.className).toContain("text-highlight-foreground");
+        rerender(<ForecastProductLabel row={{ ...row, forecast_group: { ...group, name: "Group E" }, forecast_group_rank: 5 }} showGroup={false} />);
+        expect(screen.getByText("#5 Group E")).toBeTruthy();
+        rerender(<ForecastProductLabel row={{ ...row, forecast_group: group, forecast_group_rank: 6 }} showGroup={false} />);
+        expect(screen.getByText("#6 Group A")).toBeTruthy();
+        rerender(<ForecastProductLabel row={{ ...row, forecast_group: group, forecast_group_rank: 0 }} showGroup={false} />);
+        expect(screen.queryByText(/Group A/)).toBeNull();
+        rerender(<ForecastProductLabel row={{ ...row, forecast_group: group, forecast_group_rank: 2 }} showGroup={true} />);
+        expect(screen.getAllByText("#2 Group A")).toHaveLength(1);
+        expect(screen.queryByText("Group A")).toBeNull();
+        rerender(<ForecastProductLabel row={{ ...row, forecast_group: group, forecast_group_rank: 7 }} showGroup={false} />);
+        expect(screen.queryByText(/Group A/)).toBeNull();
+        rerender(<ForecastProductLabel row={{ ...row, forecast_group: group, forecast_group_rank: null }} showGroup={false} />);
+        expect(screen.queryByText(/Group A/)).toBeNull();
+        rerender(<ForecastProductLabel row={{ ...row, forecast_group: null, forecast_group_rank: 1 }} showGroup={false} />);
+        expect(screen.queryByText(/Belum Dikelompokkan/)).toBeNull();
+    });
+});
 
 describe("AddRatioPopover", () => {
     beforeEach(() => {
@@ -313,45 +340,44 @@ describe("ForecastMonthCell tooltip", () => {
         permissionState.permissions = new Set(["forecast:adjust"]);
     });
 
-    test("names M1 as the source of the Gudang percentage in a later Percentage month", async () => {
-        const m2: ResponseForecastDTO["monthly_data"][number] = {
-            month: 2, year: 2026, base_forecast: 900, gross_forecast: 1180, safety_addition: 280, final_forecast: 1180,
-            trend: "STABLE", status: "DRAFT", is_actionable: true,
-            additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0,
-            system_ratio: 0, model_used: "PERCENTAGE", mape: null, actual_sales: null,
-        };
-        render(<ForecastMonthCell period={{ month: 2, year: 2026 }} isFirstMonth={false} row={{
-            ...row, monthly_data: [m2], safety_stock_outlet: 120, safety_stock_warehouse: 160, safety_stock_warehouse_percentage: 20,
-        }} />, { wrapper });
-
-        const trigger = document.querySelector('[data-slot="tooltip-trigger"]');
-        if (!trigger) throw new Error("Tooltip trigger not rendered");
-        fireEvent.pointerMove(trigger, { pointerType: "mouse" });
-        fireEvent.pointerEnter(trigger, { pointerType: "mouse" });
-
-        const tooltip = await screen.findByRole("tooltip");
-        expect(within(tooltip).getByText("Safety Stock Gudang (20% × Sales M−1, nilai M1)")).toBeTruthy();
-        expect(within(tooltip).getByText(/Safety Stock Toko dan Gudang masuk setiap bulan Forecast Percentage, nilainya sama dengan M1\./)).toBeTruthy();
+    const percentageMonth = (month: number, safetyAddition: number): ResponseForecastDTO["monthly_data"][number] => ({
+        month, year: 2026, base_forecast: 1000, gross_forecast: 1000 + safetyAddition, safety_addition: safetyAddition, final_forecast: 1000 + safetyAddition,
+        trend: "STABLE", status: "DRAFT", is_actionable: true,
+        additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0,
+        system_ratio: 0, model_used: "PERCENTAGE", mape: null, actual_sales: null,
     });
 
-    test("keeps the M1 Gudang wording without the M1 value suffix", async () => {
-        const m1: ResponseForecastDTO["monthly_data"][number] = {
-            month: 1, year: 2026, base_forecast: 1000, gross_forecast: 1280, safety_addition: 280, final_forecast: 780,
-            trend: "STABLE", status: "DRAFT", is_actionable: true,
-            additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0,
-            system_ratio: 0, model_used: "PERCENTAGE", mape: null, actual_sales: null,
-        };
-        render(<ForecastMonthCell period={{ month: 1, year: 2026 }} row={{
-            ...row, monthly_data: [m1], safety_stock_outlet: 120, safety_stock_warehouse: 160, safety_stock_warehouse_percentage: 20,
-        }} />, { wrapper });
-
+    async function openTooltip() {
         const trigger = document.querySelector('[data-slot="tooltip-trigger"]');
         if (!trigger) throw new Error("Tooltip trigger not rendered");
         fireEvent.pointerMove(trigger, { pointerType: "mouse" });
         fireEvent.pointerEnter(trigger, { pointerType: "mouse" });
+        return screen.findByRole("tooltip");
+    }
 
-        const tooltip = await screen.findByRole("tooltip");
-        expect(within(tooltip).getByText("Safety Stock Gudang (20% × Sales M−1)")).toBeTruthy();
+    test.each([1, 2])("names the scope average Sales as the Gudang base in M%i, without Sales M−1 or nilai M1 (BR12)", async (month) => {
+        render(<ForecastMonthCell period={{ month, year: 2026 }} row={{
+            ...row, monthly_data: [percentageMonth(month, 280)], safety_stock_outlet: 120, safety_stock_warehouse: 160, safety_stock_warehouse_percentage: 20,
+        }} />, { wrapper });
+
+        const tooltip = await openTooltip();
+        expect(within(tooltip).getByText("Safety Stock Gudang (20% × rata-rata Sales)")).toBeTruthy();
+        expect(within(tooltip).getByText(/Safety Stock Toko dan Gudang masuk ke bulan Forecast Percentage M1 sampai Bulan penerapan kelompok FG \(Top 6 atau Lainnya\)\./)).toBeTruthy();
+        expect(tooltip.textContent).not.toContain("Sales M−1");
+        expect(tooltip.textContent).not.toContain("nilai M1");
+        expect(tooltip.textContent).not.toContain("nilainya sama dengan M1");
+    });
+
+    test("shows no Toko or Gudang line and no note in a Percentage month without an addition (AC15)", async () => {
+        render(<ForecastMonthCell period={{ month: 4, year: 2026 }} row={{
+            ...row, monthly_data: [percentageMonth(4, 0)], safety_stock_outlet: 120, safety_stock_warehouse: 160, safety_stock_warehouse_percentage: 20,
+        }} />, { wrapper });
+
+        expect(screen.queryByText("+Toko 120")).toBeNull();
+        expect(screen.queryByText("+Gudang 160")).toBeNull();
+        const tooltip = await openTooltip();
+        expect(within(tooltip).queryByText(/Safety Stock Gudang \(/)).toBeNull();
+        expect(within(tooltip).queryByText("Safety Stock Toko")).toBeNull();
     });
 
     test("shows a structured light formula breakdown on hover", async () => {

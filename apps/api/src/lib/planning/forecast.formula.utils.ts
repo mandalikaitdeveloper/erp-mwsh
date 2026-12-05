@@ -35,14 +35,37 @@ export const safetyStockQty = (
     factor: number,
 ): number => zValue * mae * factor;
 
-/** Safety Stock Gudang: ROUND(Sales M−1 × percentage ÷ 100), in whole FG units. 0% is off. */
+/**
+ * Safety Stock Gudang: sum × percentage ÷ (count × 100), rounded half up to whole FG units (BR4).
+ * `sum` is the issuance of the sales window; `count` is the number of window months above 0.
+ * 0% or no month above 0 gives 0. The math stays in integers until the one rounding.
+ */
 export const warehouseSafetyStock = (
-    salesPreviousMonth: number,
+    sum: number,
+    count: number,
     percentage: number,
-): number =>
-    percentage > 0 && salesPreviousMonth > 0
-        ? Math.round((salesPreviousMonth * percentage) / 100)
-        : 0;
+): number => {
+    if (percentage <= 0 || count <= 0 || sum <= 0) return 0;
+    const numerator = 2 * sum * percentage + count * 100;
+    const denominator = 2 * count * 100;
+    return (numerator - (numerator % denominator)) / denominator;
+};
+
+/** Sum and count of the months above 0 in the last `n` entries of `sales` (oldest first, last = M−1). */
+export const positiveSalesWindow = (
+    sales: readonly number[],
+    n: number,
+): { sum: number; count: number } => {
+    let sum = 0;
+    let count = 0;
+    for (const quantity of sales.slice(Math.max(0, sales.length - n))) {
+        if (quantity > 0) {
+            sum += quantity;
+            count += 1;
+        }
+    }
+    return { sum, count };
+};
 
 export const safetyStockRatio = (
     ssQty: number,

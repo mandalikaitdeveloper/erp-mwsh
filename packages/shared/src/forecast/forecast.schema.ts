@@ -1,4 +1,4 @@
-import { createReportRequestSchema, ResponseTableReportSchema } from "../report/report.schema.js";
+import { createReportRequestSchema, ResponseTableReportSchema, type ResponseTableReportDTO } from "../report/report.schema.js";
 import { isForecastPeriodRangeValid, FORECAST_PERIOD_RANGE_ERROR } from "./forecast-period.js";
 import { z } from "zod";
 import { zPaginated } from "../lib/paginated.js";
@@ -128,6 +128,8 @@ export const ResponseForecastSchema = z.object({
   fg_size: z.number().int().nonnegative().nullable(),
   fg_unit: z.string().nullable(),
   forecast_group: ResponseForecastGroupMembershipSchema.nullable(),
+  // Position of the group by sales M−1 (BR1, BR2). Optional: the lock adds response fields as optional (L212).
+  forecast_group_rank: z.number().int().positive().nullable().optional(),
   z_value: z.number(),
   lead_time: z.number(),
   current_stock: z.number(),
@@ -267,11 +269,16 @@ const forecastReportQuery = z.object({
 export const RequestForecastReportSchema = createReportRequestSchema(z.string().trim().min(1).max(150), forecastReportQuery, forecastReportColumn);
 export type RequestForecastReportDTO = z.input<typeof RequestForecastReportSchema>;
 
-const forecastPrintReportColumn = z.union([forecastReportColumn, z.literal("model_used")]);
+const forecastGroupPrintColumn = z.enum(["forecast_group_id", "forecast_group_name", "forecast_group_rank"]);
+const forecastPrintReportColumn = z.union([forecastReportColumn, z.literal("model_used"), forecastGroupPrintColumn]);
 export const RequestForecastPrintReportSchema = createReportRequestSchema(z.string().trim().min(1).max(150), forecastReportQuery, forecastPrintReportColumn)
   .refine(({ columns }) => !columns?.includes("model_used") || columns.includes("fg_name"), {
     path: ["columns"],
     message: "Model requires the name column",
+  })
+  .refine(({ columns }) => !columns?.some(column => forecastGroupPrintColumn.safeParse(column).success) || columns.includes("fg_name"), {
+    path: ["columns"],
+    message: "Forecast group requires the name column",
   });
 export type RequestForecastPrintReportDTO = z.input<typeof RequestForecastPrintReportSchema>;
 
@@ -301,7 +308,22 @@ export const ResponseForecastReportSchema = forecastTableReport.safeExtend({
   columns: z.array(z.object({ key: forecastReportColumn, label: z.string().min(1).max(150) }).strict()).min(1),
 });
 export type ResponseForecastReportDTO = z.infer<typeof ResponseForecastReportSchema>;
-export const ResponseForecastPrintReportSchema = forecastTableReport.superRefine(validateForecastModelProjection);
+const forecastGroupProjectionSchemas = [
+  ["forecast_group_id", z.string().nullable()],
+  ["forecast_group_name", z.string().nullable()],
+  ["forecast_group_rank", z.number().int().positive().nullable()],
+] as const;
+function validateForecastGroupProjection(report: ResponseTableReportDTO, context: z.RefinementCtx): void {
+  for (const [key, schema] of forecastGroupProjectionSchemas) {
+    if (!report.columns.some(column => column.key === key)) continue;
+    report.rows.forEach((row, index) => {
+      if (!schema.safeParse(row[key]).success) context.addIssue({ code: "custom", path: ["rows", index, key], message: `Invalid ${key}` });
+    });
+  }
+}
+export const ResponseForecastPrintReportSchema = forecastTableReport
+  .superRefine(validateForecastModelProjection)
+  .superRefine(validateForecastGroupProjection);
 export type ResponseForecastPrintReportDTO = z.infer<typeof ResponseForecastPrintReportSchema>;
 export const ResponseForecastOthersReportSchema = ResponseForecastReportSchema;
 export type ResponseForecastOthersReportDTO = z.infer<typeof ResponseForecastOthersReportSchema>;

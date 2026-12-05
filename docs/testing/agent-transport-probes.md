@@ -48,6 +48,10 @@ Add each new run here first. Then update the skill row. The active model recomme
 | 2026-12-01 | Codex 0.172.0 (Orca 1.4.284) | orca | worker | gpt-6.1-terra medium | this repo (throwaway worktree `probe-live-terra`) | **probe pass, task fail** (L391): the probe passed, but T13 of `feature/live-stock` ended twice with `failed`, no change, no test run |
 | 2026-12-05 | Claude 2.1.332 (Orca 1.4.288) | orca | reviewer probe | sonnet | this repo (detached review worktree) | **pass** (`PROBE OK`, `worker_done`) |
 | 2026-12-05 | AGY 1.5.24 (Orca 1.4.288) | orca | reviewer probe | gemini-4-hydrogen-high | this repo (detached review worktree) | **fail**: usage limit ("Individual quota reached", resets 2026-12-10); Orca would continue it by itself, so stop the worker |
+| 2026-12-05 | Codex 0.172.0 (Orca 1.4.290) | orca | reviewer | gpt-6.2-sol (effort high) | this repo (detached review worktree `Forecast-Big-6-review`) | **pass**: `worker_done`, SHA match, `git status --short` empty before and after |
+| 2026-12-05 | AGY 1.5.24 (Orca 1.4.290) | orca | reviewer | gemini-4-neon-high | this repo (detached review worktree `Forecast-Big-6-review-b`) | **pass**: `worker_done`, SHA match, `git status --short` empty before and after |
+| 2026-12-05 | Claude 2.1.332 (Orca 1.4.290) | orca | worker | sonnet | this repo (throwaway branch `chore/fps-probe-sonnet`) | **pass**: file, `bun --version` 1.4.5, `git status`, `pg_isready`, `redis-cli ping` all exit 0, two commits, nothing left, `worker_done` |
+| 2026-12-05 | Claude 2.1.332 (Orca 1.4.290) | orca | worker | opus | this repo (throwaway branch `chore/fps-probe-opus`) | **pass**: file, `bun --version` 1.4.5, `git status`, `pg_isready`, `redis-cli ping` all exit 0, two commits, nothing left, `worker_done` |
 
 Known machine facts (2026-11-20): Claude 2.1.311, Codex 0.169.0, AGY 1.5.12, OpenCode 2.0.27,
 Orca 1.4.265, bun 1.3.14. Postgres and Redis run on the host; Docker is not used. The workflow

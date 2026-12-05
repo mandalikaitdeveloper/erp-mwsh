@@ -524,7 +524,7 @@ describe("ForecastList — monthly Growth display", () => {
         expect(body?.textContent).not.toContain("Okt 2026");
         expect(body?.textContent).not.toContain("+8%");
         expect(within(forecastHeader).getByText("Window Safety Stock: 2 bulan")).toBeTruthy();
-        expect(within(forecastHeader).getByText("Forecast Percentage sudah termasuk Safety Stock Toko + Gudang di setiap bulan")).toBeTruthy();
+        expect(within(forecastHeader).getByText("Forecast Percentage sudah termasuk Safety Stock Toko + Gudang di bulan penerapan (Top 6 atau Lainnya).")).toBeTruthy();
         const highlighted = body?.querySelectorAll(".bg-success\\/10");
         expect(highlighted?.length).toBe(2);
         const historyHeader = screen.getByRole("columnheader", { name: /Sales History/ });
@@ -556,6 +556,18 @@ describe("ForecastList — monthly Growth display", () => {
         expect(cells[3]!.className).not.toContain("bg-info/10");
         expect(screen.queryByText("Group A")).toBeNull();
         expect(screen.queryByText("Group B")).toBeNull();
+    });
+
+    test("shows the group pill only for a top-ranked row", () => {
+        const rows: ResponseForecastDTO[] = [
+            { ...FIXTURE_ROW, fg_slug: "fg-one", forecast_group_rank: 1, forecast_group: { id: "group-one", name: "Group One", role: "MAIN_BOTTLE" } },
+            { ...FIXTURE_ROW, fg_slug: "fg-seven", forecast_group_rank: 7, forecast_group: { id: "group-seven", name: "Group Seven", role: "MAIN_BOTTLE" } },
+        ];
+        vi.mocked(hooks.useForecastQuery).mockReturnValue(mockQuery({ data: rows }) as never);
+        vi.mocked(hooks.useForecastTableState).mockReturnValue(mockTableState() as never);
+        render(<ForecastList />, { wrapper });
+        expect(screen.getByText("#1 Group One")).toBeTruthy();
+        expect(screen.queryByText(/Group Seven/)).toBeNull();
     });
 
     test("wires active percentage columns and uses FG safety instead of computed ratios", () => {

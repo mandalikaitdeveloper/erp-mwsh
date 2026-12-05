@@ -2,11 +2,13 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { Prisma, PrismaClient } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { detail } from "../../../modules/application/forecast/recipe/materials/materials.service.js";
+import { useOutletSales } from "../forecast.outlet-sales.fixture.js";
 
 const ACTOR = "bom.material@test.local";
 const FG_PREFIX = "BOM-MS-FG-";
 const RM_PREFIX = "bom-ms-rm-";
 const SUP_PREFIX = "BOM-MS-SUP-";
+const GROUP_PREFIX = "bom-ms-group-";
 const UNIT_SLUG = "bom-ms-unit";
 const CAT_SLUG = "bom-ms-cat";
 const PERIOD = { start_month: 10, start_year: 2026, horizon: 4 };
@@ -26,6 +28,7 @@ function isTransactionCoordinator(value: unknown): value is TransactionCoordinat
 
 async function cleanup() {
   await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
+  await prisma.forecastGroup.deleteMany({ where: { name_key: { startsWith: GROUP_PREFIX } } });
   await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: RM_PREFIX } } });
   await prisma.supplier.deleteMany({ where: { code: { startsWith: SUP_PREFIX } } });
   await prisma.rawMatCategories.deleteMany({ where: { slug: CAT_SLUG } });
@@ -129,6 +132,115 @@ describe("materialsService.detail", () => {
       entry.mockRestore();
     }
   });
+  /** Runs `detail` and counts, inside its one transaction, the reads of forecast_settings (N5), the rank queries, and the Toko reads (S22). */
+  async function detailWithSettingReads(rmSlug: string) {
+    const originalClient: unknown = Reflect.get(prisma, "_originalClient");
+    if (!isTransactionCoordinator(originalClient)) throw new Error("Prisma transaction coordinator unavailable");
+    const runTransaction = originalClient._transactionWithCallback.bind(originalClient);
+    let settingReads = 0;
+    let rankQueries = 0;
+    let outletReads = 0;
+    const countMethods = (value: object, onCall: () => void): object => new Proxy(value, {
+      get(delegate, method): unknown {
+        const member: unknown = Reflect.get(delegate, method, delegate);
+        return typeof member === "function" ? (...args: unknown[]) => { onCall(); return Reflect.apply(member, delegate, args); } : member;
+      },
+    });
+    const counting = (tx: Prisma.TransactionClient) => new Proxy(tx, {
+      get(target, property, receiver): unknown {
+        const value: unknown = Reflect.get(target, property, receiver);
+        if (property === "forecastSetting" && typeof value === "object" && value !== null) return countMethods(value, () => { settingReads += 1; });
+        if (property === "outlet" && typeof value === "object" && value !== null) return countMethods(value, () => { outletReads += 1; });
+        if (property !== "$queryRaw" || typeof value !== "function") return value;
+        return (...args: unknown[]) => {
+          if (Array.isArray(args[0]) && args[0].join("").includes('"forecast_groups"')) rankQueries += 1;
+          return Reflect.apply(value, target, args);
+        };
+      },
+    });
+    const entry = spyOn(originalClient, "_transactionWithCallback").mockImplementationOnce(async (input) =>
+      runTransaction({ ...input, callback: (tx) => input.callback(counting(tx)) }));
+    try {
+      return { result: await detail(rmSlug, PERIOD), settingReads: () => settingReads, rankQueries: () => rankQueries, outletReads: () => outletReads };
+    } finally {
+      entry.mockRestore();
+    }
+  }
+
+  /** Runs `body` with the singleton set to AVG_SALES and a 6-month window; restores the stored row (or its absence) after. */
+  async function withSafetyMode(body: () => Promise<void>) {
+    const before = await prisma.forecastSetting.findUnique({ where: { id: 1 } });
+    await prisma.forecastSetting.upsert({
+      where: { id: 1 },
+      create: { id: 1, fg_forecast_active: false, safety_window_months: 6 },
+      update: { fg_forecast_active: false, safety_window_months: 6 },
+    });
+    try {
+      await body();
+    } finally {
+      if (before) {
+        await prisma.forecastSetting.update({
+          where: { id: 1 },
+          data: { fg_forecast_active: before.fg_forecast_active, safety_window_months: before.safety_window_months },
+        });
+      } else {
+        await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
+      }
+    }
+  }
+
+  test("N5: a detail with FG reads forecast_settings once and keeps the safety mode metadata", async () => {
+    const rm = await createRM("N5-FG");
+    const fg = await createFG("N5-FG");
+    await setRecipe(fg.id, [{ rmId: rm.id, quantity: 1 }]);
+    await setForecast(fg.id, 10, 2026, 100);
+
+    await withSafetyMode(async () => {
+      const { result, settingReads } = await detailWithSettingReads(rm.slug);
+
+      expect(result.affected_fg_count).toBe(1);
+      expect(settingReads()).toBe(1);
+      expect(result.safety_source).toBe("AVG_SALES");
+      expect(result.safety_window_months).toBe(6);
+    });
+  });
+
+  test("N5: a detail without FG still reads forecast_settings once and keeps the safety mode metadata", async () => {
+    const rm = await createRM("N5-EMPTY");
+
+    await withSafetyMode(async () => {
+      const { result, settingReads } = await detailWithSettingReads(rm.slug);
+
+      expect(result.affected_fg_count).toBe(0);
+      expect(settingReads()).toBe(1);
+      expect(result.safety_source).toBe("AVG_SALES");
+      expect(result.safety_window_months).toBe(6);
+    });
+  });
+
+  test("S22: a detail whose FG have MODEL rows only loads no ranks and no Toko, although a group and an Outlet Sales M−1 file exist", async () => {
+    const rm = await createRM("S22-MODEL");
+    const fg = await createFG("S22-MODEL");
+    // The FG has a forecast group (rank candidate) and the file of M−1 (September 2026) holds its Sales: only the MODEL check keeps both loads off.
+    const group = await prisma.forecastGroup.create({ data: { name: "BOM MS Group S22", name_key: `${GROUP_PREFIX}s22-model` } });
+    await prisma.finishGoodForecastParam.create({ data: { fg_id: fg.id, forecast_group_id: group.id } });
+    await setRecipe(fg.id, [{ rmId: rm.id, quantity: 1 }]);
+    await setForecast(fg.id, 10, 2026, 100);
+    const outletSales = await useOutletSales({ outletCode: "BOMMS-TOKO", months: [{ year: 2026, month: 9 }] });
+    try {
+      await outletSales.addProducts([fg.code]);
+
+      const { result, settingReads, rankQueries, outletReads } = await detailWithSettingReads(rm.slug);
+
+      expect(result.affected_fg_count).toBe(1);
+      expect(settingReads()).toBe(1);
+      expect(rankQueries()).toBe(0);
+      expect(outletReads()).toBe(0);
+    } finally {
+      await outletSales.restore();
+    }
+  });
+
   test("throws NotFoundError for a missing or deleted RM", async () => {
     await expect(detail("does-not-exist", PERIOD)).rejects.toThrow("RM tidak ditemukan");
     const deleted = await createRM("DELETED", { deleted: true });
