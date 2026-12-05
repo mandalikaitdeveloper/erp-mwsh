@@ -40,11 +40,14 @@ import {
 // whole, deleted, and published here. Lock order of each write (flow.md → Status lifecycle, D14): the advisory lock
 // of the idempotency key, then the replay read, then the table lock (create) or the standard row lock (save, publish,
 // delete), then the standard row, the ranges, and the cells. Each write is one READ COMMITTED transaction: the
-// database guards refuse another isolation level (data.md → Data rules).
+// database guards refuse another isolation level (data.md → Data rules). Each read is one read-only REPEATABLE READ
+// transaction with its statements in sequence: a save or a delete replaces or removes the rows of a draft, so a read of
+// several statements needs one snapshot (D12, L389). The guards check writes only, so they allow this read.
 
 export type SamplingStandardResult = ResponseQCSamplingStandardDTO & { replayed: boolean };
 
 const TX_OPTIONS = { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 30_000 } as const;
+const READ_TX_OPTIONS = { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead } as const;
 
 // ─── Errors (api.md → Error cases) ───────────────────────────────────────────
 // A domain 404 code apart from the generic NOT_FOUND of a path without a route, so a resend can trust it (flow.md).
@@ -317,27 +320,34 @@ function publishGuardRefusal(err: unknown): ValidationError | null {
 // The draft first, then the versions by number, newest first; id is the last tie-break (api.md → List query, D10).
 const LIST_ORDER = [{ version_number: { sort: "desc", nulls: "first" } }, { id: "asc" }] satisfies Prisma.QCSamplingStandardOrderByWithRelationInput[];
 
+/** Marks the read transaction read-only; the snapshot starts at the first read after it (backend-database, L389). */
+const beginRead = async (tx: QCClient): Promise<void> => {
+    await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+};
+
 export const list = async (query: QueryQCSamplingStandardDTO): Promise<PaginatedResponse<ResponseQCSamplingStandardListItemDTO, QueryQCSamplingStandardDTO>> => {
     const { skip, take } = GetPagination(query.page, query.take);
     const where: Prisma.QCSamplingStandardWhereInput = query.status ? { status: query.status } : {};
-    // Three statements for any page size: the page, the count, and the id of the active version (D09).
-    const [rows, total, activeId] = await Promise.all([
-        prisma.qCSamplingStandard.findMany({ where, orderBy: LIST_ORDER, skip, take }),
-        prisma.qCSamplingStandard.count({ where }),
-        findActiveSamplingStandardId(prisma, jakartaToday()),
-    ]);
-    return { items: rows.map((row) => toListItem(row, activeId)), total, page: query.page, take, query };
+    // Three reads for any page size, in sequence on one snapshot: the page, the count, and the id of the active
+    // version (D09). One connection runs one statement at a time, so the reads never run in parallel.
+    return prisma.$transaction(async (tx) => {
+        await beginRead(tx);
+        const rows = await tx.qCSamplingStandard.findMany({ where, orderBy: LIST_ORDER, skip, take });
+        const total = await tx.qCSamplingStandard.count({ where });
+        const activeId = await findActiveSamplingStandardId(tx, jakartaToday());
+        return { items: rows.map((row) => toListItem(row, activeId)), total, page: query.page, take, query };
+    }, READ_TX_OPTIONS);
 };
 
 /** One version with its matrix; a draft is readable too (BR14). Throws 404 SAMPLING_STANDARD_NOT_FOUND. */
-export const detail = async (slug: string): Promise<ResponseQCSamplingStandardDTO> => {
-    const [row, activeId] = await Promise.all([
-        prisma.qCSamplingStandard.findUnique({ where: { slug }, include: samplingStandardInclude }),
-        findActiveSamplingStandardId(prisma, jakartaToday()),
-    ]);
-    if (!row) throw samplingStandardNotFound();
-    return toDetail(row, activeId);
-};
+export const detail = async (slug: string): Promise<ResponseQCSamplingStandardDTO> =>
+    // The version with its matrix, then the id of the active version, in sequence on one snapshot.
+    prisma.$transaction(async (tx) => {
+        await beginRead(tx);
+        const row = await tx.qCSamplingStandard.findUnique({ where: { slug }, include: samplingStandardInclude });
+        if (!row) throw samplingStandardNotFound();
+        return toDetail(row, await findActiveSamplingStandardId(tx, jakartaToday()));
+    }, READ_TX_OPTIONS);
 
 // ─── Writes ──────────────────────────────────────────────────────────────────
 /**

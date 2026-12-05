@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import pg, { type Client } from "pg";
 import prisma from "../../../config/prisma.js";
 import { jakartaToday, type QCActor } from "../../../modules/application/qc/internal/qc.shared.js";
@@ -30,8 +30,9 @@ import {
 
 // bun run --cwd apps/api test src/test/qc/sampling-standard/sampling-standard.service.test.ts
 // Cases T11.1 to T11.15 and T11.20 of docs/plans/2026-12-04-qc-sampling-standard.md: list, detail, create, save,
-// delete, the active version reader, and the held-lock races of create and delete (plan N3). The idempotency
-// cases T11.16 to T11.19 are in sampling-standard.idempotency.test.ts.
+// delete, the active version reader, and the held-lock races of create and delete (plan N3). The F1 cases of the CODE
+// review be r1 interleave a write between two statements of a read. The idempotency cases T11.16 to T11.19 are in
+// sampling-standard.idempotency.test.ts.
 // The preload reset runs once per bun test run (L477), and a published version has no scoped delete (AB1). So each
 // case starts from cleanupQcRows(), the QC-wide cleanup that truncates the sampling tables, and the file ends with it.
 
@@ -92,6 +93,17 @@ const matrixCountsOf = async (slug: string): Promise<{ ranges: number; cells: nu
 /** Resolves a running service call to its answer or its refusal, so a wait never leaves a rejection unhandled. */
 const settle = <T>(pending: Promise<T>): Promise<{ value: T } | { error: unknown }> =>
     pending.then((value) => ({ value }), (error: unknown) => ({ error }));
+type Settled<T> = { value: T } | { error: unknown };
+
+/** Runs `work` with the clock frozen at `instant`, so "today in Asia/Jakarta" is fixed; the clock runs again after it (as T12). */
+const atInstant = async <T>(instant: string, work: () => Promise<T>): Promise<T> => {
+    setSystemTime(new Date(instant));
+    try {
+        return await work();
+    } finally {
+        setSystemTime();
+    }
+};
 
 // ─── T11.1 to T11.3: create ──────────────────────────────────────────────────
 
@@ -237,24 +249,28 @@ describe("T11.4 list (AC24, AC27)", () => {
     });
 });
 
+/** The SQL text of a driver call: a text, or a query config with `text`. */
+const statementText = (query: unknown): string => {
+    if (typeof query === "string") return query;
+    return typeof query === "object" && query !== null && "text" in query && typeof query.text === "string" ? query.text : "";
+};
+/** A Prisma read of the table: Prisma writes `FROM "public"."<table>"`. */
+const readsFrom = (text: string, table: string): boolean => new RegExp(`FROM\\s+"public"\\."${table}"`).test(text);
+
 /** Counts the statements that reach the driver while `run` works, and keeps their SQL text (N11, L456). */
 const traceStatements = async <T>(run: () => Promise<T>): Promise<{ result: T; statements: string[] }> => {
     const spy = spyOn(pg.Client.prototype, "query");
     spy.mockClear();
     try {
         const result = await run();
-        const statements = spy.mock.calls.map(([query]) => {
-            if (typeof query === "string") return query;
-            const config: unknown = query;
-            return typeof config === "object" && config !== null && "text" in config && typeof config.text === "string" ? config.text : "";
-        });
+        const statements = spy.mock.calls.map(([query]) => statementText(query));
         return { result, statements };
     } finally {
         spy.mockRestore();
     }
 };
 const readsOf = (statements: readonly string[], table: string): number =>
-    statements.filter((text) => new RegExp(`FROM\\s+"public"\\."${table}"`).test(text)).length;
+    statements.filter((text) => readsFrom(text, table)).length;
 
 /** A matrix of `count` contiguous ranges from lot 2, each with seven valid cells. */
 const rangesOf = (count: number): MatrixRange[] =>
@@ -572,5 +588,133 @@ describe("T11.15 delete races save, held lock (AB11, D12)", () => {
         expect("error" in deleted && deleted.error).toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
         const stored = await service.detail(draft.slug);
         expect({ status: stored.status, version: stored.version, notes: stored.notes }).toEqual({ status: "DRAFT", version: 5, notes: "Simpan sesi B" });
+    });
+});
+
+// ─── F1: one snapshot per read (CODE review be r1, D12, L389) ────────────────
+
+/** The version row read of a detail or of a list page: it reads FROM qc_sampling_standards and takes the slug. */
+const isVersionRowRead = (text: string): boolean => readsFrom(text, "qc_sampling_standards") && text.includes(`"slug"`) && !/count\(/i.test(text);
+/** The read of the active id (findActiveSamplingStandardId): it filters on the effective date and takes no slug. */
+const isActiveIdRead = (text: string): boolean => readsFrom(text, "qc_sampling_standards") && text.includes(`"effective_from"`) && !text.includes(`"slug"`);
+const isRangesRead = (text: string): boolean => readsFrom(text, "qc_sampling_ranges");
+const isCellsRead = (text: string): boolean => readsFrom(text, "qc_sampling_cells");
+
+type DriverCall = (this: pg.Client, ...args: unknown[]) => unknown;
+type DriverCallback = (error: unknown, answer: unknown) => void;
+/** The place of the write between two statements of a read: after the answer of `after`, before `before` is sent. */
+type WritePoint = { after: (text: string) => boolean; before: (text: string) => boolean };
+
+/**
+ * Runs `read` with a wrapper on the driver call (`pg.Client.prototype.query`, as the trace of T11.5) and commits `write`
+ * once between two statements of the read, without a sleep. The first statement that matches `point.before` is held
+ * until a statement that matches `point.after` has answered. Then `write` runs through the service on another pool
+ * connection to its commit, and only then the held statement is sent. The statements of the write pass through. A
+ * pooled statement passes a callback (pg-pool); a statement in a transaction uses the promise form (adapter-pg). The
+ * wrapper handles both and is restored in `finally`.
+ */
+const readAcrossWrite = async <R, W>(read: () => Promise<R>, point: WritePoint, write: () => Promise<W>): Promise<{ read: Settled<R>; write: W }> => {
+    const original = pg.Client.prototype.query as unknown as DriverCall;
+    let markAnswered!: () => void;
+    const answered = new Promise<void>((resolve) => {
+        markAnswered = resolve;
+    });
+    let written: Promise<Settled<W>> | undefined;
+    // Until the write starts, every statement is one of the read: a held `before` statement does not stop the watch for `after`.
+    let writing = false;
+    const spy = spyOn(pg.Client.prototype, "query").mockImplementation(function (this: pg.Client, ...args: unknown[]): unknown {
+        const text = statementText(args[0]);
+        const last = args.length - 1;
+        const callback = args[last];
+        if (written === undefined && point.before(text)) {
+            const committed = answered.then(() => {
+                writing = true;
+                return settle(write());
+            });
+            written = committed;
+            const send = (): unknown => Reflect.apply(original, this, args);
+            if (typeof callback !== "function") return committed.then(send);
+            void committed.then(send);
+            return undefined;
+        }
+        if (!writing && point.after(text)) {
+            if (typeof callback !== "function") return Promise.resolve(Reflect.apply(original, this, args)).finally(markAnswered);
+            args[last] = (error: unknown, answer: unknown): void => {
+                markAnswered();
+                (callback as DriverCallback)(error, answer);
+            };
+        }
+        return Reflect.apply(original, this, args);
+    } as never);
+    try {
+        const outcome = await settle(read());
+        if (written === undefined) throw new Error("the write never ran: no statement of the read matched the write point");
+        const result = await written;
+        if ("error" in result) throw result.error;
+        return { read: outcome, write: result.value };
+    } finally {
+        spy.mockRestore();
+    }
+};
+
+describe("F1 one snapshot per read (CODE review be r1, BR4, D12)", () => {
+    test("F1 a save that commits after the detail read the ranges and before it reads the cells: the answer is the whole old version or the whole new one", async () => {
+        const created = await createDraft();
+        const before = await service.detail(created.slug);
+        const ranges = [[2, 20], [21, 99], [100, null]].map(([lotMin, lotMax]) => ({
+            lot_min: lotMin!, lot_max: lotMax ?? null, cells: ALL_LEVELS.map((level) => ({ level, sample_size: 5, ac: 1 })),
+        }));
+
+        const { read, write: saved } = await readAcrossWrite(
+            () => service.detail(created.slug),
+            { after: isRangesRead, before: isCellsRead },
+            () => service.save(created.slug, saveInputFrom(before, { notes: "F1 simpan", ranges }), OTHER_MANAGER),
+        );
+
+        expect(saved.version).toBe(before.version + 1);
+        if (!("value" in read)) throw read.error;
+        expect(read.value.ranges.map((range) => range.cells.length)).toEqual(read.value.ranges.map(() => 7));
+        const { replayed: _replayed, ...after } = saved;
+        expect([before, after]).toContainEqual(read.value);
+    });
+
+    test("F1 a delete that commits after the detail read the header and before it reads the ranges: the answer is the whole draft or 404, never a draft without its matrix", async () => {
+        const created = await createDraft();
+        const stored = await service.detail(created.slug);
+
+        const { read, write: deleted } = await readAcrossWrite(
+            () => service.detail(created.slug),
+            { after: isVersionRowRead, before: isRangesRead },
+            () => service.remove(created.slug, { expected_version: stored.version, idempotency_key: newKey() }, OTHER_MANAGER),
+        );
+
+        expect(deleted.slug).toBe(created.slug);
+        expect(await countOf(sql`SELECT count(*)::int AS "total" FROM "qc_sampling_standards" WHERE "slug" = ${created.slug}`)).toBe(0);
+        if ("value" in read) expect(read.value).toEqual(stored);
+        else expect(read.error).toMatchObject({ statusCode: 404, code: "SAMPLING_STANDARD_NOT_FOUND" });
+    });
+
+    test("F1 a publish that commits between the page read and the active id read of the list: the page and the active mark come from one snapshot", async () => {
+        // 03:00 UTC is 10:00 in Asia/Jakarta: today is 2026-12-05 for the draft, the publish, and the list.
+        await atInstant("2026-12-05T03:00:00.000Z", async () => {
+            await commitTemplateVersion(observer, 1, { effective_from: "2026-07-13" });
+            const draft = await commitTemplateDraft(observer, { effective_from: "2026-12-05" });
+
+            const { read, write: published } = await readAcrossWrite(
+                () => listAll(),
+                { after: isVersionRowRead, before: isActiveIdRead },
+                () => service.publish(draft.slug, { expected_version: 1, idempotency_key: newKey() }, OTHER_MANAGER),
+            );
+
+            expect({ status: published.status, version_number: published.version_number, is_active: published.is_active })
+                .toEqual({ status: "PUBLISHED", version_number: 2, is_active: true });
+            if (!("value" in read)) throw read.error;
+            type ListMark = [status: string, versionNumber: number | null, isActive: boolean];
+            const rows = read.value.items.map((item): ListMark => [item.status, item.version_number, item.is_active]);
+            const beforePublish: ListMark[] = [["DRAFT", null, false], ["PUBLISHED", 1, true]];
+            const afterPublish: ListMark[] = [["PUBLISHED", 2, true], ["PUBLISHED", 1, false]];
+            expect([beforePublish, afterPublish]).toContainEqual(rows);
+            expect(read.value.total).toBe(2);
+        });
     });
 });
