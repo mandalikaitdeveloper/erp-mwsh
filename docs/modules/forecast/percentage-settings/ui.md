@@ -68,7 +68,7 @@ Contoh hitung @muted
 | Riwayat penjualan | `sales_history_months` | edit → `PUT /api/app/forecast/settings` | `forecast:settings` | – |
 | Rata-rata Safety Stock FC | `safety_window_months` | edit → `PUT /api/app/forecast/settings` | `forecast:settings` | – |
 | Target layanan (Toko) | `outlet_service_level` | edit → `PUT /api/app/forecast/settings` | `forecast:settings` | AC16 |
-| Column header ★ Top 6 / Lainnya | scope names; Top 6 uses the `highlight` token (DS-C09: the top six forecast groups) | – | `forecast:read` | AC14 |
+| Column header ★ Top 6 / Lainnya | scope names; Top 6 uses the `highlight` token as a recorded DS-C09 exception (README SOP decisions); no other settings element uses it | – | `forecast:read` | AC14 |
 | % Safety Gudang (per scope) | `warehouse_safety.top6.percentage`, `warehouse_safety.others.percentage` | edit → `PUT /api/app/forecast/settings` | `forecast:settings` | AC1, AC12 |
 | Rata-rata Sales (per scope) | `warehouse_safety.<scope>.sales_window_months` | edit → `PUT /api/app/forecast/settings` | `forecast:settings` | AC1–AC3, AC12 |
 | Bulan penerapan + month bar (per scope) | `warehouse_safety.<scope>.application_months`; the bar marks M1..Mn of M1–M12 | edit → `PUT /api/app/forecast/settings` | `forecast:settings` | AC4–AC6, AC14 |
@@ -131,8 +131,9 @@ No layout change. The FG projection, the RM need, and the Recommendation follow 
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Recipe BOM, materials | FG projection and RM need per month | existing reads of `forecast/recipe/` | `forecast:recipe:read` | AC8, AC23 |
-| Forecast RM, Recommendation (`FG_BOM` RM) | RM need per month | existing reads of `forecast/rm/` | `forecast:rm:read` | AC8 |
+| Recipe BOM list and detail | the FG projection and RM need fields of `ResponseFGRecipeSchema` and `ResponseFGRecipeBOMSchema` (`packages/shared/src/forecast/recipe/recipe.schema.ts`) | `GET /api/app/forecast/recipe`, `GET /api/app/forecast/recipe/:fg_slug` | `forecast:recipe:read` | AC8, AC17, AC23 |
+| Recipe materials detail | the RM need per month of the materials response | `GET /api/app/forecast/recipe/materials/:rm_slug` | `forecast:recipe:read` | AC8 |
+| Forecast RM list and Recommendation (`FG_BOM` RM) | the RM forecast and need per month of `ResponseForecastRmSchema` in `ResponseForecastRmListSchema` (`packages/shared/src/forecast/rm/`); each screen shows its own columns of the same list | `GET /api/app/forecast/rm` | `forecast:rm:read` | AC8 |
 
 ## Permission matrix
 

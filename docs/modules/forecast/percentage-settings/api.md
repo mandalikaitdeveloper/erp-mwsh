@@ -14,7 +14,12 @@ The forecast rows, reports, and the BOM projection keep their shape; only their 
 | GET | /forecast/export | Forecast FG legacy CSV | `forecast:read` | 200 | values only |
 | GET | /forecast/:fg_slug | Forecast FG detail | `forecast:read` | 200 | values only |
 | POST | /forecast/report/csv, /forecast/report/print | Forecast FG CSV and print | `forecast:read` | 200 | values only |
-| GET, POST | Recipe BOM, materials, Forecast RM, Recommendation routes (`forecast/recipe/`, `forecast/rm/`) | RM screens | `forecast:recipe:read`, `forecast:rm:read` | 200 | values only |
+| GET | /forecast/recipe | Recipe BOM list | `forecast:recipe:read` | 200 | values only |
+| GET | /forecast/recipe/:fg_slug | Recipe BOM detail | `forecast:recipe:read` | 200 | values only |
+| GET | /forecast/recipe/materials/:rm_slug | Recipe materials detail | `forecast:recipe:read` | 200 | values only |
+| POST | /forecast/recipe/report/csv, /forecast/recipe/report/print | Recipe BOM CSV and print | `forecast:recipe:read` | 200 | values only |
+| GET | /forecast/rm | Forecast RM list and the Recommendation (same list, own columns) | `forecast:rm:read` | 200 | values only |
+| POST | /forecast/rm/report/csv, /forecast/rm/report/print | Forecast RM and Recommendation CSV and print | `forecast:rm:read` | 200 | values only |
 
 ## Scope settings object
 
@@ -47,13 +52,15 @@ both `.strict()`. The key `others` is the scope that the UI calls "Lainnya".
 
 | Phase | Owner | DB | Request | Response |
 | --- | --- | --- | --- | --- |
-| 1. Contract lock (O4) | ARC (contract executor) | migration 1: six new columns filled; old column kept | `warehouse_safety` optional; old field optional | `warehouse_safety` optional; old field optional |
-| 2. Tracks (O5–O6) | BE, FE | unchanged | BE reads and writes the new columns, still accepts a body without `warehouse_safety` (keeps the stored values); FE sends `warehouse_safety` | BE fills both fields |
+| 1. Contract lock (O4) | ARC (contract executor) | migration 1: six new columns filled; old column kept | old contract kept exactly (old field optional with default 0, as today); `warehouse_safety` added as optional | old contract kept exactly (old field required, as today); `warehouse_safety` added as optional |
+| 2. Tracks (O5–O6) | BE, FE | unchanged | BE writes the six columns from `warehouse_safety`; a body without it keeps the stored scope values; BE ignores the old field. FE sends `warehouse_safety` | BE fills both fields (old field = Lainnya percentage). FE reads `warehouse_safety`; while it is absent (lock window only), the form uses `WAREHOUSE_SAFETY_DEFAULTS` from `@erp/shared` |
 | 3. Contract final (O7, after both tracks merge) | ARC | migration 2: drop the old CHECK and column | `warehouse_safety` required; old field removed | `warehouse_safety` required; old field removed |
 
 Phase 2 keeps every layer compiling: no caller reads a dropped column, and the web form compiles
-against optional fields (L212). Phase 3 is one ARC task with its own tests: the AB3 422 case, the
-response shape, and `bun run --cwd packages/shared gate`.
+against optional fields (L212). Phase 3 is one ARC task: migration 2, the shared schema change, the
+removal of the old field from the backend mapper (`settings.service.ts:81-104`) and the web
+fallback, the fixture updates, and the AB3 422 test. Its verification runs the shared gate, the API
+gate and tests, and the web gate and tests.
 
 ## GET /forecast/settings/history
 
@@ -74,8 +81,9 @@ No field is added or removed. Values follow README BR1–BR13:
 - `safety_stock_warehouse` = the Gudang of the FG's scope (BR4).
 - `safety_stock_warehouse_percentage` = the `percentage` of the FG's scope.
 - `safety_stock_outlet` does not change (BR5).
-- `monthly_data[i].safety_addition` (i from 0) = Toko + Gudang for the first `application_months`
-  entries whose row is PERCENTAGE; else 0. Entry i is month k = i + 1 of README BR6.
+- `monthly_data[i].safety_addition` (i from 0) = Toko + Gudang when `i < application_months` and the
+  row of entry i is PERCENTAGE; else 0. i counts every entry, MODEL entries and entries without a row
+  included. Example: n 2, M1 MODEL, M2–M3 PERCENTAGE → only entry 1 (M2) gets it (README AC27).
 - Need Produce and the `sortBy=need_produce` order use the same addition (BR9, BR13).
 - Recipe BOM, materials, Forecast RM, and Recommendation read the same projection (BR8).
 - CSV and print keep their history months (`sales_history_view` or `sales_history_months`); the

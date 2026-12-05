@@ -50,7 +50,7 @@ Fix: One settings/rank context per request and period; document the query and ro
 Evidence: Two concurrent PUTs from 20 can write history 20→30 and 20→40. The service loads with an upsert, then updates separately (`settings.service.ts:151-160`, `:203-205`).
 Fix: Serialize the before-image read and the write; test the history chain; state the identical-retry behavior.
 
-**Disposition: accepted.** The write locks the settings row with `SELECT … FOR UPDATE` inside the transaction before it reads the before image (the row exists: seed and `id = 1` CHECK). New AC20 (two parallel PUTs give a chained history) and AC21 (an identical PUT writes the activity log and no history row — current behavior, `settings.service.ts:248`).
+**Disposition: accepted.** The write first creates the singleton row when absent (`INSERT … ON CONFLICT DO NOTHING`), then locks it with `SELECT … FOR UPDATE` before it reads the before image (corrected in r2: B6, A7). New AC20 (two parallel PUTs give a chained history) and AC21 (an identical PUT writes the activity log and no history row — current behavior, `settings.service.ts:250-251`).
 
 ### F8 — medium — H06, FS01 — api.md:9
 Evidence: `PUT /forecast/settings/horizon` (`forecast:horizon-settings`) also returns the settings response; the web horizon hook parses it into the settings cache.
@@ -68,7 +68,7 @@ Fix: Separate screen access, API read, and write; plain text for permanent read-
 Evidence: The month-cell tooltip says "Sales M−1" and "nilai M1" (`forecast-month-cell.tsx:137`, `:151`). The card copy omits "only months with sales", says every M1..Mn gets the addition, and says "6 groups" when fewer can have sales. The highlight token on a settings header.
 Fix: Update the tooltip and card copy; use a token consistent with DS-C09.
 
-**Disposition: accepted in part.** Copy accepted: the tooltip, the help texts, and the scope note now name the sales average, the PERCENTAGE months only, and "sampai 6". **Rejected:** the token. DS-C09 (`docs/DESIGN.md:255`) allows `highlight` "only for rank emphasis in the top six forecast groups". The Top 6 column header names exactly those groups, and the user approved the gold header in the mockup (layout D).
+**Disposition: accepted in part.** Copy accepted: the tooltip, the help texts, and the scope note now name the sales average, the PERCENTAGE months only, and "sampai 6". **Rejected:** the token. DS-C09 (`docs/DESIGN.md:255`) allows `highlight` "only for rank emphasis in the top six forecast groups". The Top 6 column header names exactly those groups, and the user approved the gold header in the mockup (layout D). Superseded in r2 (A3): the user kept the gold header as an explicit, recorded DS-C09 exception (README SOP decisions).
 
 ### F11 — medium — BR8, T09 — README.md:109
 Evidence: AC8 covers only Recipe BOM and FG readers, with zero stock; no case for materials, Forecast RM, Recommendation, paired gross, PURE versus DISPLAY, the legacy CSV route.
@@ -80,7 +80,7 @@ Fix: A non-zero-stock fixture with a recipe multiplier and explicit values for e
 Evidence: Old history rows show the global percentage today (`history-snapshot-diff.tsx:58-59`); the new diff names six labels only.
 Fix: A legacy render fallback and an AC.
 
-**Disposition: accepted.** api.md and ui.md: a snapshot with `warehouse_safety` shows the six labels; a snapshot with only the old key shows "% Safety Gudang (lama)". New AC25 and an Elements row for the history panel.
+**Disposition: accepted.** api.md and ui.md: a snapshot with `warehouse_safety` shows the six labels; a snapshot with only the old key shows "Safety Stock Gudang (lama)". New AC25 and an Elements row for the history panel.
 
 ### F13 — low — Consumer rule — ui.md:25
 **Disposition: accepted.** Elements rows added for the settings GET, the FG detail and reports, and the RM screens; AC8 screen fixed; AC13 split into a DB part (`-`) and a read part; exact endpoints and the contract source of the existing fields named.

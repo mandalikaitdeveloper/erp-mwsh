@@ -14,7 +14,8 @@ once per request and period, and every caller reads from it:
 | Part | Job |
 | --- | --- |
 | `ForecastSafetyContext` | `{ scopes: { top6, others }, ranks: Map<groupId, rank>, outletSafetyStock: Map<fgCode, qty> }` for one anchor period |
-| `loadForecastSafetyContext(db, period)` | One settings read, one rank query, one Toko load (`loadForecastOutletSafetyStock`) |
+| `loadForecastSafetyContext(db, period)` | One settings read (the six scope columns and `outlet_service_level`), one rank query, one Toko load. `loadForecastOutletSafetyStock` takes the service level as an argument instead of its own settings read (`forecast.outlet-safety-stock.shared.ts:23`) |
+| `effectiveIsOthers(row)` | `COALESCE(is_others_snapshot, is_others)` when the M1 row is FINALIZED, else `is_others` (README BR13) |
 | `loadForecastGroupRanks(db, period)` | Moves here from `forecast.read.shared.ts:62-79` without a rule change |
 | `resolveSafetyScope(groupId, context)` | Rank 1–6 → `top6`; else `others` (README BR1) |
 | `maxSalesWindow(context)` | The longest sales window, so a caller loads enough issuance months |
@@ -37,10 +38,15 @@ window index i (0-based) only when `i < applicationMonths` and the row is PERCEN
 
 ## Effective classification
 
-For a FINALIZED period, an FG's classification is its `is_others_snapshot`; else its current
-`is_others` (README BR13). The list already does this through the frozen FG set
-(`loadFrozenFgIds`, `forecast.read.shared.ts:180-207`). The Need Produce sort and the detail switch to
-the same value; the sort candidate SQL selects `is_others_snapshot` of the M1 row when it is FINALIZED.
+`effectiveIsOthers` gates Toko and Gudang in every reader (README BR13). The list already follows it
+through the frozen FG set (`loadFrozenFgIds`, `forecast.read.shared.ts:180-207`, and the COALESCE at
+`:317`). The changes:
+
+| Reader | Today | After |
+| --- | --- | --- |
+| Need Produce sort | current `fg.is_others` (`:249-265`); no group id | the candidate SQL selects `f.status`, `f.is_others_snapshot`, and the live `forecast_group_id` (join `finish_good_forecast_params`); the sort calls the same resolver as the mapper |
+| FG detail | live fallback (`:524-538`), `isOthers: false` at `:597` | the detail reads the M1 row and gates with `effectiveIsOthers` in both directions |
+| BOM projection | current `fg.is_others` (`recipe-bom.shared.ts:170-172`) | gates with `effectiveIsOthers` of the FG's M1 row; anchor members and `RM_ENGINE` RMs keep their skip |
 
 ## Sequence per caller
 
@@ -61,11 +67,13 @@ sequenceDiagram
 
 | Caller | File | Issuance months loaded today | After |
 | --- | --- | --- | --- |
-| Forecast FG list and detail (screen) | `internal/forecast.read.shared.ts:424-426`, `:500`, `:597` | 13 (`DISPLAY_SALES_HISTORY_MONTHS`) | 13 (W ≤ 12 fits) |
+| Forecast FG list (screen) | `internal/forecast.read.shared.ts:424-426`, `:500` | 13 (`DISPLAY_SALES_HISTORY_MONTHS`) | 13 (W ≤ 12 fits) |
+| FG detail | `internal/forecast.read.shared.ts:556-557`, `:580`, `:597` | 13 | 13 |
 | Reports and exports | `internal/forecast.read.shared.ts:424-425` | `sales_history_view` or `sales_history_months` | max(that, W); the response keeps the shown months |
 | Need Produce sort (FG) | `internal/forecast.read.shared.ts:249-265` | 1 per batch of 1,000 | W per batch of 1,000 |
-| BOM projection | `recipe/recipe-bom.shared.ts:104-106`, `:172` | 4, or the AVG_SALES window | max(that, W); the response keeps 4 history months |
-| RM Need Produce sort | `rm/internal/rm-planning.scope.shared.ts:363-365` | per BOM call | passes one context to every batch |
+| BOM projection | `recipe/recipe-bom.shared.ts:104-106`, `:172` | `issuanceMonths`: 4, or max(4, AVG_SALES window) | max(issuanceMonths, W); the response keeps 4 history months |
+| Forecast RM read (list, Recommendation) | `rm/internal/rm-forecast.read.shared.ts:385-413`, `:500-508` | sort scope and page projection load Toko and settings each | one lazy context at the top of the RM read, passed to `fetchRmPlanningScope` (its batches) and to the page projection |
+| RM Need Produce sort | `rm/internal/rm-planning.scope.shared.ts:363-365` | per BOM call | uses the context of the RM read |
 | Anchor group preview | `rm/anchor-group/anchor-group.service.ts:171-186` | per BOM call (twice) | passes one context to both calls |
 
 Each caller takes the scope window from the end of its loaded months, so a longer load never changes
@@ -73,12 +81,13 @@ the average and never changes the shown history.
 
 ## Budget
 
-| Path | Queries per request added | Rows per batch |
+| Path | Queries per request added | Issuance rows |
 | --- | --- | --- |
-| FG list page and reports | 0 (rank already loaded; Toko already loaded) | issuance ≤ page or report FG × 13 (unchanged for the screen) |
-| FG Need Produce sort (≤ 50,000 candidates, existing limit) | 1 settings + 1 rank, once | issuance ≤ 1,000 FG × 12 months = 12,000 groupBy rows per batch |
-| BOM projection | 1 settings + 1 rank, once per context | issuance ≤ FG of the call × max(4, W) |
-| RM sort (batches of 1,000 RM) | 1 context for all batches | unchanged BOM fan-out; no rank query per batch |
+| FG list page and reports | 0 (rank and Toko already loaded once) | ≤ page or report FG × 13 (unchanged for the screen) |
+| FG Need Produce sort (≤ 50,000 candidates, existing limit) | 1 settings + 1 rank, once | ≤ 1,000 FG × 12 = 12,000 groupBy rows per batch; ≤ 50 batches = 600,000 rows per request (today ≤ 50,000) |
+| BOM projection | 1 settings + 1 rank, once per context | ≤ linked FG of the call × max(issuanceMonths, W) ≤ linked FG × 12 |
+| Forecast RM read and RM sort | 1 context per request | per batch of 1,000 RM: ≤ FG linked by their recipes × 12 (`rm-planning.source.shared.ts:119-127`); today × issuanceMonths |
+| Anchor group preview (2 BOM calls) | 1 context shared by both calls | ≤ 2 × member FG × 12 |
 
 The FG sort keeps its batches of 1,000 and its 50,000-candidate limit (`forecast.read.shared.ts:32`).
 No query runs per FG row (no N+1). The Others tab and an FG Others still get `NO_SAFETY_ADDITION`. An
@@ -95,13 +104,15 @@ sequenceDiagram
   W->>R: body with warehouse_safety {top6, others}
   R->>R: requirePerm(forecast:settings); validate json (422 on a bad value)
   R->>SV: updateGlobalSettings
-  SV->>DB: $transaction: upsert the row if absent; SELECT … FOR UPDATE; read before; update; history row when the snapshot changed
+  SV->>DB: $transaction: INSERT … ON CONFLICT DO NOTHING; SELECT … FOR UPDATE; read before; update; history row (created_at now) when the snapshot changed
   R->>R: logActivity (every call)
   R-->>W: 200 ResponseForecastSettingDTO
 ```
 
-The row lock serializes concurrent writes, so each history row's before equals the previous after
-(README AB4, AC20). The service maps the nested object to the six columns and back. The snapshot holds
+The insert creates the row when it is absent, so the lock always has a row (README AC28). The row
+lock serializes concurrent writes, so each history row's before equals the previous after (README AB4,
+AC20). The history row sets `created_at` after the lock is held, so the history list, which orders by
+`created_at`, then `id` (`settings.service.ts:1354-1358`), shows the chain in write order. The service maps the nested object to the six columns and back. The snapshot holds
 the nested object, so the history diff reads one shape for new rows.
 
 `PUT /forecast/settings/horizon` writes only `fg_horizon_months` (unchanged) and returns the same

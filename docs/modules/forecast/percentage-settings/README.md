@@ -24,7 +24,7 @@ regrouped by function and gets clear Indonesian copy.
 - **Outcome:** each scope has its own % Safety Gudang, sales window, and application months. Top 6
   keeps a buffer for 6 months by default, Lainnya for 3 months. The settings card explains the
   calculation in order.
-- **Success signal:** AC1–AC26 pass; the user confirms the settings card against the mockup
+- **Success signal:** AC1–AC29 pass; the user confirms the settings card against the mockup
   (layout D).
 - **Non-goals:** no change to the Safety Stock Toko formula; no change to FC Safety or the per-FG
   `% Safety` label; no change to MODEL or Others rules; no change to the Top 6 rank rule; no stored
@@ -42,11 +42,11 @@ regrouped by function and gets clear Indonesian copy.
 - **Affected:** the Top 6 rank exists only in the list read (`loadForecastGroupRanks`, `internal/forecast.read.shared.ts:62-79`), and the Others tab skips it. The detail, the sort, and the BOM projection have no rank.
 - **Exists:** the rank uses Sales M−1 of the opened period, ranks only groups with sales above 0, and breaks ties by `name_key` and `id` (`forecast.read.shared.ts:42-79`; group-top6 BR1–BR3). The rank reads the live group membership, FG status, deletion, and Others flag (`forecast.read.shared.ts:42-55`), so a group edit can move an FG into or out of Top 6 also for a FINALIZED period.
 - **Exists:** an FG without a forecast group has no rank (`rankOf`, `forecast.read.shared.ts:430`), so it falls in Lainnya.
-- **Affected:** the screen list and the detail load 13 Sales History months (`DISPLAY_SALES_HISTORY_MONTHS`, `forecast.read.shared.ts:31`, `:424-426`); reports and exports load `sales_history_view` or `sales_history_months` (`:424-425`); the sort loads 1 month (`:258`); the BOM projection loads its own issuance months (`recipe-bom.shared.ts:104-106`). A sales window longer than the loaded months needs more issuance months; the shown history window must not change.
-- **Affected:** for a FINALIZED period, the list takes the FG set and the classification from the frozen rows (`loadFrozenFgIds`, `forecast.read.shared.ts:180-207`), but the Need Produce sort passes the current `fg.is_others` (`:249-265`). The two can disagree for an FG reclassified after finalize.
+- **Affected:** the screen list and the detail load 13 Sales History months (`DISPLAY_SALES_HISTORY_MONTHS`, `forecast.read.shared.ts:31`, `:424-426`); reports and exports load `sales_history_view` or `sales_history_months` (`:424-425`); the sort loads 1 month (`:261`); the detail loads 13 months (`:556-557`, `:580`); the BOM projection loads its own issuance months (`recipe-bom.shared.ts:104-106`). A sales window longer than the loaded months needs more issuance months; the shown history window must not change.
+- **Affected:** for a FINALIZED period, the list takes the FG set and the classification from the frozen rows (`loadFrozenFgIds`, `forecast.read.shared.ts:180-207`), with `COALESCE(is_others_snapshot, is_others)` for a FINALIZED row (`:317`), but the Need Produce sort (`:249-265`), the detail fallback (`:524-538`), and the BOM projection (`recipe-bom.shared.ts:170-172`) pass the current `fg.is_others`. The sort candidate SQL selects no forecast group id (`:249-253`). The two can disagree for an FG reclassified after finalize.
 - **Affected:** the RM Need Produce sort calls `loadRmPlanningSource` per 1,000 RMs (`rm/internal/rm-planning.scope.shared.ts:363-365`), and each call can build the BOM projection. `loadBomProjection` already takes an optional preloaded `outletSafetyStock` (`recipe-bom.shared.ts:93`).
-- **Affected:** `PUT /forecast/settings/horizon` returns the same settings response (`settings.route.ts:47-52`, `settings.controller.ts:52`).
-- **Exists:** the settings write loads the row with an upsert, then updates it in a transaction without a row lock (`settings.service.ts:151-160`, `:203-205`); an unchanged snapshot writes no history row (`:248`).
+- **Affected:** `PUT /forecast/settings/horizon` returns the same settings response (`settings.route.ts:47-52`, `settings.controller.ts:53`); the controller logs the activity at `:52`.
+- **Exists:** the settings write loads the row with an upsert, then updates it in a transaction without a row lock (`settings.service.ts:151-160`, `:203-205`); an unchanged snapshot writes no history row (`:250-251`). The history list orders by `created_at`, then `id` (`:1354-1358`).
 - **Exists:** the settings form shows the window fields only for PERCENTAGE, and the safety window also when FG Forecast is inactive (`apps/web/src/features/forecast/settings/components/operational-settings-section.tsx:30-33`). The card title is "Jendela Waktu" (`:38-41`).
 - **Exists:** settings history rows and the snapshot diff read the percentage (`settings.service.ts:214-245`; `components/history-snapshot-diff.tsx:58-59`; a snapshot without the field reads as "0% (Nonaktif)").
 - **Exists:** the `highlight` token (`#B8935A`) marks Top 6 (`apps/web/src/styles.css:84-85`); DS-C09 allows it only for the top six forecast groups (`docs/DESIGN.md:255`).
@@ -91,14 +91,14 @@ Out of scope:
 | BR3 | At deploy, both scopes take the old global percentage, sales window 1, and application months Top 6 = 6, Lainnya = 3. The old global column is removed in the same release (data.md → Migrations). | user 2026-12-05 | migration | planned |
 | BR4 | Gudang = sum × p ÷ (count × 100), rounded half up to whole FG units. sum = the FG issuance of months M−N to M−1; count = the number of those months with issuance above 0; N = the sales window of the scope. No month with issuance above 0 gives 0. The computation stays in integers until the one final rounding: ⌊(2 × sum × p + count × 100) ÷ (2 × count × 100)⌋. | user 2026-12-05 | formula helper | planned |
 | BR5 | Safety Stock Toko does not change (fg-safety-stock BR3). The sales window does not apply to it. | user 2026-12-05 | — | planned |
-| BR6 | Month k of the opened window (k = 1 for M1) gets Toko + Gudang only when k ≤ n and the month row is PERCENTAGE. n is the application months of the scope. Months after n get 0. A window shorter than n gives the addition to each of its PERCENTAGE months. This replaces the "every PERCENTAGE month" part of fg-safety-stock BR24. | user 2026-12-05 | mapper | planned |
+| BR6 | Month k of the opened window (k = 1 for M1) gets Toko + Gudang only when k ≤ n and the month row is PERCENTAGE. k counts every window month, MODEL months and months without a row included. n is the application months of the scope. Months after n get 0. A window shorter than n gives the addition to each of its PERCENTAGE months. This replaces the "every PERCENTAGE month" part of fg-safety-stock BR24. | user 2026-12-05 | mapper | planned |
 | BR7 | The addition stays live on read and is never stored (fg-safety-stock BR25). A settings change shows at once in every period, FINALIZED included; no forecast row changes. | fg-safety-stock BR25; user 2026-12-05 | read service | planned |
 | BR8 | Every reader uses the same scope, sales window, and application months: Forecast FG list, detail, Need Produce sort, CSV and print, and the BOM projection (Recipe BOM, materials, Forecast RM, Recommendation of an `FG_BOM` RM). An anchor member and an `RM_ENGINE` RM still get none (fg-safety-stock BR9, BR11). | fg-safety-stock BR26 | read service; BOM projection | planned |
-| BR9 | Need Produce stays the M1 final (fg-safety-stock BR24). n ≥ 1, so a regular FG with a stored PERCENTAGE M1 row always gets the addition in M1; for it only p and N change Need Produce. A MODEL M1 row gets none (fg-safety-stock AC29). | `forecast.stock-allocation.utils.ts:39` | mapper; sort | planned |
+| BR9 | Need Produce stays the M1 final (fg-safety-stock BR24). n ≥ 1, so n can never remove the addition from a PERCENTAGE M1 row of a regular FG; of the three scope settings only p and N change its Need Produce. A MODEL M1 row gets none (fg-safety-stock AC29). | `forecast.stock-allocation.utils.ts:39` | mapper; sort | planned |
 | BR10 | Only `forecast:settings` changes the scope settings. Each PUT writes the activity log. A PUT that changes the snapshot writes one history row with the six values; concurrent PUTs give a chained history (each before equals the previous after). `PUT /forecast/settings/horizon` never changes them. | fg-safety-stock BR17 | route; service | planned |
 | BR11 | The PERCENTAGE settings card follows layout D: calculation steps 1–4 (Forecast, + Safety Stock Toko, + Safety Stock Gudang, − Stok), then a table with the columns Top 6 and Lainnya and the rows % Safety Gudang, Rata-rata Sales, and Bulan penerapan. Each Bulan penerapan cell shows a bar M1–M12 with months 1..n marked. The copy follows the "Usulan" column of the mockup. | user 2026-12-05 (layout D, copy as proposed) | web | planned |
 | BR12 | A month cell shows "+Toko" and "+Gudang" only in months that received an addition (fg-safety-stock BR27 within n). Total Fc counts only those months. The tooltip names the scope average, not "Sales M−1" or "nilai M1". | fg-safety-stock BR27 | web; mapper | planned |
-| BR13 | The effective classification of an FG for a period is its `is_others_snapshot` when the period is FINALIZED for it, else its current `is_others`. The list, the detail, and the Need Produce sort use it, so the sort value equals the shown Need Produce. | review r1 F4; `forecast.read.shared.ts:180-207` | read service | planned |
+| BR13 | The effective classification of an FG for a period is `COALESCE(is_others_snapshot, is_others)` when its M1 row is FINALIZED, else its current `is_others` (`forecast.read.shared.ts:317`). The list, the detail (both directions of a reclassification), the Need Produce sort, and the BOM projection gate Toko and Gudang with it, so every reader shows the same addition. The anchor member and `RM_ENGINE` exceptions stay. | review r1 F4, r2 A2 and C1 | read service; BOM projection | planned |
 | BR14 | The settings history shows the six scope values for a snapshot with `warehouse_safety`, and "Safety Stock Gudang (lama)" with the old value for a snapshot that has only the old key. | review r1 F12 | web | planned |
 
 ## Acceptance criteria
@@ -121,21 +121,24 @@ per month, opening stock 0, Toko 120, average sales 800, p 20 → Gudang 160, ad
 | AC11 | BR1, BR6 | Negative: an FG Others with PERCENTAGE rows gets 0 in every month. A MODEL month inside n gets 0. An anchor member and an `RM_ENGINE` RM show no change. | `/forecast` | planned |
 | AC12 | BR2, BR10 | Negative: a PUT with Top 6 % Safety Gudang 35, a sales window 0 or 13, or application months 13 gets 422. A PUT without a token gets 401; without `forecast:settings`, 403. A PUT that changes Lainnya p 20 → 30 writes the activity log and one history row with the six values. | `/forecast/settings` | planned |
 | AC13 | BR3 | Given the old global p 20 before deploy, when the migrations run, then Top 6 and Lainnya both have p 20, sales window 1, and n 6 and 3, and the old column is gone. | - | planned |
-| AC26 | BR3, BR6 | After AC13, a Lainnya FG with Sales M−1 800 has Gudang 160 in M1–M3 and 0 from M4. | `/forecast` | planned |
+| AC26 | BR3, BR6 | After AC13, a Lainnya FG with Sales M−1 800, a window of 4 months, and PERCENTAGE rows M1–M4 has Gudang 160, 160, 160, 0. | `/forecast` | planned |
+| AC27 | BR6 | Negative: Lainnya n 2, M1 MODEL, M2–M3 PERCENTAGE, addition 280. Then only M2 gets 280; M1 and M3 get 0. | `/forecast` | planned |
+| AC28 | BR10 | Given a database without the settings row, when two PUTs run in parallel, then both return 200, one row exists, and the history forms one chain. | - | planned |
+| AC29 | BR1, BR9 | Given two regular FG with stored gross M1 1,000 (PERCENTAGE), opening stock 500, Toko 0, Sales M−1 800, N 1: one in Top 6 with p 30 (Gudang 240, Need Produce 740), one in Lainnya with p 20 (Gudang 160, Need Produce 660). Then `sortBy=need_produce` descending lists the Top 6 FG first, with the shown values. | `/forecast` | planned |
 | AC14 | BR11 | Given method PERCENTAGE, when the settings page opens, then steps 1–4, the Top 6 and Lainnya table, and the month bars show; Lainnya n 3 marks M1–M3. Given method MODEL, the scope table is hidden and its values stay in the PUT body. | `/forecast/settings` | planned |
 | AC15 | BR12 | Given the AC4 FG, then "+Toko 120" and "+Gudang 160" show under M1–M3 only. | `/forecast` | planned |
 | AC16 | BR5 | Given Lainnya N 3, then Safety Stock Toko still comes from the weekly Outlet Sales of M−1 only. | `/forecast` | planned |
-| AC17 | BR13 | Given a FINALIZED period where an FG had `is_others_snapshot` false and the FG later moved to Others, then the regular list and the Need Produce sort both include its addition, and the sort value equals the shown Need Produce. | `/forecast` | planned |
+| AC17 | BR13 | Given the AC8 FG in a FINALIZED period (M1 PERCENTAGE, `is_others_snapshot` false) with M1 addition 280 and Need Produce 780, when the FG master moves to Others, then the regular list, the detail, the Need Produce sort, and a non-anchor BOM projection still use addition 280 and Need Produce 780. Reverse: a FINALIZED Others FG (`is_others_snapshot` true) moved to regular gets no addition in the detail and the BOM projection. | `/forecast`, `/forecast/recipe` | planned |
 | AC18 | BR9, BR6 | Given M1 MODEL with stored final 1,000, M2 PERCENTAGE with stored gross 900, Toko 120, Gudang 160, opening stock 500, Lainnya n 3, then M1 gross 1,000, M2 gross 1,180, Need Produce 500, and the sort uses 500. | `/forecast` | planned |
 | AC19 | BR1, BR7 | Given a FINALIZED period and an FG in a group at rank 7, when an admin moves a high-selling FG into that group and the group becomes rank 3, then the next read gives the FG the Top 6 values. | `/forecast` | planned |
-| AC20 | BR10 | Given Lainnya p 20, when two PUTs with p 30 and p 40 run in parallel, then two history rows form a chain (20 → x, x → y) and the stored value equals the last after. | - | planned |
+| AC20 | BR10 | Given Lainnya p 20, when two PUTs with p 30 and p 40 run in parallel, then `GET /forecast/settings/history` returns two rows that form a chain in API order (newest first: x → y, then 20 → x), and the stored value equals y. | - | planned |
 | AC21 | BR10 | Given a PUT with the stored values unchanged, then the activity log has one new row and no history row is written. | - | planned |
 | AC22 | BR10 | Given scope values Top 6 p 30 and Lainnya p 20, when a horizon holder saves horizon 6, then the response carries the same `warehouse_safety` and the stored scope values do not change. | `/forecast` | planned |
 | AC23 | BR8 | Given FG Forecast inactive (AVG_SALES), issuance 650, 700, 750, 800, FG safety 20 %, safety window 4, then the BOM safety line stays 145 for any scope setting (fg-safety-stock AC6). | `/forecast/recipe` | planned |
-| AC24 | BR8 | Given the AC8 FG, then `GET /forecast/export`, `POST /forecast/report/csv`, and `POST /forecast/report/print` show the same gross and final values as the screen, and the FG detail (`GET /forecast/:fg_slug`) too. | `/forecast` | planned |
+| AC24 | BR8 | Given the AC8 FG, then `GET /forecast/export`, `POST /forecast/report/csv`, and `POST /forecast/report/print` in `export_mode` PURE show FC 1,280, 1,280, 1,280, 1,000 (total 4,840), and in DISPLAY show FC 780, 1,280, 1,280, 1,000 (total 4,340). FC Safety counts once (fg-safety-stock BR7). The FG detail (`GET /forecast/:fg_slug`) shows the same `gross_forecast` and `final_forecast` per month. | `/forecast` | planned |
 | AC25 | BR14 | Given a history row with only the old key, before 20 and after 30, then it shows "Safety Stock Gudang (lama): 20% → 30%". Given a new row where Lainnya p changed 20 → 30, then it shows "% Safety Gudang Lainnya: 20% → 30%" with the other five values. | `/forecast/settings` | planned |
 
-QA scope: report needed: black box AC1–AC26, white box BR1–BR14.
+QA scope: report needed: black box AC1–AC29, white box BR1–BR14.
 
 ## Abuse cases
 
@@ -146,7 +149,7 @@ The change touches permissions (settings write) and stock planning numbers.
 | AB1 | Out-of-range value | PUT with % 75, window 99, or months −1 | 422 `VALIDATION_ERROR`; the DB CHECK also rejects a direct write | S10 | planned | planned |
 | AB2 | Missing permission | A `forecast:read` holder sends the settings PUT | 403; no change, no log row | S01 | planned | planned |
 | AB3 | Old client body | A PUT with only the old `warehouse_safety_stock_percentage` field, after the release | 422 `VALIDATION_ERROR`: `warehouse_safety` is required with no default; the stored scope values never reset silently (api.md) | H02 | planned | planned |
-| AB4 | Lost update | Two admins save different scope values at the same time | Both writes serialize on the row lock; the history chain shows both changes (AC20) | D14 | planned | planned |
+| AB4 | History before image under parallel writes | Two admins save different scope values at the same time | Both writes serialize on the row lock; each history row's before equals the previous after, in API order (AC20, AC28). A PUT from a stale form overwrites every field with its payload (whole-row PUT, existing behavior); the history shows that overwrite | D14 | planned | planned |
 
 ## SOP decisions
 
@@ -159,6 +162,7 @@ The change touches permissions (settings write) and stock planning numbers.
 | H06 | The lock adds optional fields; the final contract removes the old fields in the same release; history snapshot stays additive | Web ships in the same release; no integration client reads settings (api.md) |
 | H02 | `warehouse_safety` is required with no default in the final request | A default would let an old client body reset stored values (AB3) |
 | A08, A09 | Pure average and rounding helpers stay in `src/lib/planning/`; the rank, scope, and context loaders live in `forecast/internal/` | `src/lib/` never imports a module (flow.md) |
+| DS-C09 | Exception: the Top 6 column header of the settings card uses the `highlight` token | User decision 2026-12-05 after review r2 A3: the header names the same top six groups that the Forecast FG table marks; no other settings element uses it |
 | D09 | One safety context per request and period; issuance in batches of 1,000 FG with the longest sales window | No N+1 in the FG sort, the RM sort, and the BOM paths (flow.md → Budget) |
 
 ## Coverage
@@ -168,7 +172,7 @@ The change touches permissions (settings write) and stock planning numbers.
 | C1 | Problem and outcome | Clear | user 2026-12-05 (brief, answers) |
 | C2 | Actors, permissions, scope | Clear | existing keys (fg-safety-stock Actors) |
 | C3 | Scope and non-goals | Clear | user 2026-12-05 (Toko out, no rename, staging later) |
-| C4 | Rules and examples | Clear | BR1–BR14, AC1–AC26 |
+| C4 | Rules and examples | Clear | BR1–BR14, AC1–AC29 |
 | C5 | Data, lifecycle, delete strategy | Clear | single settings row, new columns, no delete (D11 N/A) |
 | C6 | States and transitions | N/A | no status change |
 | C7 | UX flow and list mode | Clear | layout D, copy as proposed (user 2026-12-05); no list screen |
@@ -177,7 +181,7 @@ The change touches permissions (settings write) and stock planning numbers.
 | C10 | Non-functional, privacy, compliance | Clear | no new user requirement; the design sizes the rank and N-month queries of the sort and BOM paths (Open questions, ARC) |
 | C11 | Impact on modules and the contract | Clear | settings contract, history, four readers (Codebase findings) |
 | C12 | Terminology | Clear | "Top 6" (group-top6), "Lainnya" (user), "Bulan penerapan", "Rata-rata Sales" (mockup) |
-| C13 | Completion signal | Clear | AC1–AC26 |
+| C13 | Completion signal | Clear | AC1–AC29 |
 
 ## Clarifications
 
@@ -202,6 +206,8 @@ The change touches permissions (settings write) and stock planning numbers.
 - Q: The old column after the copy? → A: Drop it in the same migration. (user)
 - Decision: `warehouse_safety` is required with no default in the final request, so an old client body gets 422 (AB3). (design, ARC; the ASSUMPTION of discovery is closed)
 - Decision (DESIGN review r1): the old column is dropped by a second migration of the same PR, after the tracks merge; the contract lock stays additive (F1). BR13 (effective classification), BR14 (history fallback), the integer rounding of BR4, the row lock, and the shared safety context come from the same review. (design, ARC)
+
+- Q: The Top 6 settings header uses `highlight`; DS-C09 allows it only for rank emphasis. Keep it? → A: Keep the gold header and record a DS-C09 exception. (user, after review r2)
 
 ## Ready
 
