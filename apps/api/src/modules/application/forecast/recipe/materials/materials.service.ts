@@ -2,9 +2,9 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
 import { NotFoundError } from "../../../../../lib/errors.js";
 import { shiftMonth } from "../../internal/forecast.period.utils.js";
-import { loadForecastSafetyContext } from "../../internal/forecast.safety-scope.shared.js";
+import { loadForecastSafetySettings } from "../../internal/forecast.safety-scope.shared.js";
 import { loadOperationalRmStock } from "../../internal/forecast.stock.shared.js";
-import { deriveBomSafetyMode, loadBomProjection, loadBomSafetyMode, BOM_ELIGIBLE_FG_STATUSES } from "../recipe-bom.shared.js";
+import { deriveBomSafetyMode, loadBomProjection, BOM_ELIGIBLE_FG_STATUSES } from "../recipe-bom.shared.js";
 import {
     accumulateBomAllocation,
     bomDecimalToNumber,
@@ -73,13 +73,11 @@ export const detail = async (
         const fgIds = [...linesByFg.keys()].sort((a, b) =>
             (identityByFg.get(a)?.code ?? "").localeCompare(identityByFg.get(b)?.code ?? ""));
 
-        // N5: one settings read per request. With FG, the safety context carries it and the mode derives from it;
-        // without FG, the detail still shows the mode, so it reads the settings alone.
-        const safetyContext = fgIds.length > 0
-            ? await loadForecastSafetyContext(tx, { year: query.start_year, month: query.start_month })
-            : undefined;
-        const projection = await loadBomProjection(tx, fgIds, query, undefined, undefined, undefined, safetyContext);
-        const safetyMode = safetyContext ? deriveBomSafetyMode(safetyContext) : await loadBomSafetyMode(tx);
+        // N5: one settings read per request, with or without FG. It gives the mode metadata and goes to the projection,
+        // which loads ranks and Toko only for an FG that can get an addition (S22).
+        const safetySettings = await loadForecastSafetySettings(tx);
+        const projection = await loadBomProjection(tx, fgIds, query, undefined, undefined, undefined, safetySettings);
+        const safetyMode = deriveBomSafetyMode(safetySettings);
 
         // Legacy detail uses the selected month only; booking is unavailable in this domain.
         // Only GOOD outside QC warehouses is operational stock (ST-08).

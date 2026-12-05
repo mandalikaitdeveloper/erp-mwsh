@@ -101,8 +101,9 @@ export const loadBomProjection = async (
   /**
    * The safety context of the caller's request and anchor period (percentage-settings N5). A given context wins over
    * `outletSafetyStock` and costs no settings read; absent, this call reads the settings once and loads the rest lazily.
+   * A caller that read only the settings passes them: the projection then loads ranks and Toko after its candidate check (S22).
    */
-  safetyContext?: ForecastSafetyContext,
+  safetyContext?: ForecastSafetyContext | ForecastSafetySettings,
 ): Promise<Map<string, BomFgProjectionEntry>> => {
   if (fgIds.length === 0) return new Map();
 
@@ -168,7 +169,7 @@ export const loadBomProjection = async (
     const m1Row = rows.find((row) => row.month === period.start_month && row.year === period.start_year);
     return !grossFgIds?.has(fg.id) && !effectiveIsOthers(fg, m1Row) && rows.some((row) => row.model_used === "PERCENTAGE");
   });
-  const context = safetyContext ?? (candidates.length > 0
+  const context = (safetyContext && "ranks" in safetyContext ? safetyContext : undefined) ?? (candidates.length > 0
     ? await loadForecastSafetyContext(db, { year: period.start_year, month: period.start_month }, {
         settings,
         withRanks: candidates.some((fg) => fg.forecast_param?.forecast_group?.id),
