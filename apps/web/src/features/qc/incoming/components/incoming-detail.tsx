@@ -1,26 +1,31 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, ClipboardCheck, PackageCheck, PackageMinus, Paperclip, Warehouse, FileText, ShieldCheck, Undo2, XCircle } from "lucide-react";
+import { terminalIncomingError } from "../incoming-errors";
+import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Can } from "@/components/auth/can";
+import { useSetAtom } from "jotai";
+import { notificationAtom } from "@/shared/store";
+import { ApiClientError } from "@/lib/api";
 import { usePageTitle } from "@/components/providers/page-title";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission } from "@/features/purchase/po/po-permissions";
-import { ApiClientError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { PermissionKey } from "@/shared/permissions";
 import type { QCIncomingCorrectionKindDTO } from "@erp/shared/enums";
 import { QueryQCIncomingSchema, type QueryQCIncomingDTO, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { useIncomingCancel, useIncomingCorrect, useIncomingDetail } from "../use.incoming";
+import { useIncomingCancel, useIncomingCorrect, useIncomingDecide, useIncomingDetail } from "../use.incoming";
+import { useQCSession } from "../../use.qc-session";
 import { AttachmentList, AttachmentUploadDialog } from "@/features/qc/attachment/components";
 import { INCOMING_STATUS } from "@/features/qc/components/qc-labels";
 import { QCReasonDialog } from "@/features/qc/components/qc-reason-dialog";
 import {
   QCError,
-  QCField,
   QCLoading,
+  QCField,
   QCQty,
   QCStatusBadge,
   QCTimeline,
@@ -32,16 +37,18 @@ import { IncomingReceiveDialog } from "./incoming-receive-dialog";
 import { IncomingCountDialog } from "./incoming-count-dialog";
 import { IncomingCountCorrectionDialog } from "./incoming-count-correction-dialog";
 import { isCountableLot } from "../incoming-forms";
-import { IncomingDecisionDialog } from "./incoming-decision-dialog";
+import { DecisionStatusNotice, IncomingDecisionDialog, type DecisionRecovery } from "./incoming-decision-dialog";
 import { QueryQCHandoverSchema } from "@erp/shared/qc/handover/handover.schema";
 import { HandoverEditor } from "@/features/qc/handover/components/handover-editor";
 import { AttachmentPreviewDialog } from "@/features/qc/attachment/components/attachment-preview-dialog";
 import { IssueDialog } from "@/features/qc/issue/components/issue-dialog";
 
-type Dialog = "receive" | "count" | "decide" | "cancel" | "attach" | "issue" | "handover" | "sj" | null;
-const defaultListSearch = QueryQCIncomingSchema.parse({});
+type Dialog = "receive" | "count" | "cancel" | "attach" | "issue" | "handover" | "sj" | null;
 
-function IncomingDetailView({ incoming, listSearch }: { incoming: ResponseQCIncomingDTO; listSearch: QueryQCIncomingDTO }) {
+function IncomingDetailView({ incoming, listSearch, recovery, decisionOpen, allowDecision, openDecision, resend }: {
+  incoming: ResponseQCIncomingDTO; listSearch: QueryQCIncomingDTO; recovery: DecisionRecovery;
+  decisionOpen: boolean; allowDecision: boolean; openDecision: () => void; resend: () => void;
+}) {
   usePageTitle(incoming.incoming_number);
   const { has } = usePermissions();
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -55,17 +62,16 @@ function IncomingDetailView({ incoming, listSearch }: { incoming: ResponseQCInco
   const ready = lots.filter((lot) => lot.hold_qty > 0 && lot.counted_at !== null).length;
   const freeItems = items.map((item) => ({ item, free: item.lots.reduce((total, lot) => total + lot.free_good_qty, 0) })).filter(({ free }) => free > 0);
   const [tab, setTab] = useState("inspection");
-
   // QC keys never grant Purchase category access: actions that touch the PO also need the category key (contract §5).
   const category = incoming.po.category;
-  const categoryRead = has(poPermission(category, "read"));
+  const categoryReadKey = poPermission(category, "read");
+  const categoryRead = has(categoryReadKey);
   const categoryReceive = has(poPermission(category, "receive"));
   const received = incoming.status !== "AWAITING_RECEIPT" && incoming.status !== "CANCELLED";
   const canReceive = incoming.status === "AWAITING_RECEIPT" && has(PERMISSIONS.qc.incomingReceive) && categoryReceive;
   const canCancel = incoming.status === "AWAITING_RECEIPT" && has(PERMISSIONS.qc.incomingCancel);
   const canCount = received && uncounted > 0 && has(PERMISSIONS.qc.incomingCount) && categoryReceive;
-  const canDecide = received && ready > 0
-    && has(PERMISSIONS.qc.incomingDecide) && categoryRead;
+  const canDecide = allowDecision && ((received && ready > 0) || Boolean(recovery.command.attempt));
   // Every attachment write also needs the category read key (ui.md → Permission matrix). <Can> checks both keys (FS01).
   const attachmentWriteKeys = [PERMISSIONS.qc.incomingCreate, poPermission(category, "read")];
   const attachmentWritable = incoming.status !== "CANCELLED";
@@ -100,6 +106,12 @@ function IncomingDetailView({ incoming, listSearch }: { incoming: ResponseQCInco
 
   return (
     <div className="flex w-full flex-col gap-5">
+      {recovery.command.attempt?.replay && !decisionOpen && canDecide && <div className="flex flex-wrap items-center gap-2">
+        <DecisionStatusNotice canResend={recovery.command.canResend} busy={recovery.command.isSaving} reload={recovery.reload} />
+        {recovery.command.canResend && <Can allOf={[PERMISSIONS.qc.incomingDecide, categoryReadKey]}>
+          <Button size="sm" variant="outline" disabled={recovery.command.isSaving} onClick={resend}>Kirim Ulang</Button>
+        </Can>}
+      </div>}
       <Link to="/qc/incoming" search={listSearch} className="inline-flex w-fit items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-3.5" aria-hidden /> Kembali ke daftar Incoming
       </Link>
@@ -183,7 +195,7 @@ function IncomingDetailView({ incoming, listSearch }: { incoming: ResponseQCInco
                 </Button>
               )}
               {canDecide && (
-                <Button type="button" size="sm" variant={canCount ? "outline" : "default"} onClick={() => setDialog("decide")}>
+                <Button type="button" size="sm" variant={canCount ? "outline" : "default"} onClick={openDecision}>
                   <ShieldCheck className="mr-1.5 size-3.5" aria-hidden /> Keputusan Kualitas
                 </Button>
               )}
@@ -271,7 +283,6 @@ function IncomingDetailView({ incoming, listSearch }: { incoming: ResponseQCInco
       {correction?.kind === "COUNT" && (
         <IncomingCountCorrectionDialog open onOpenChange={(open) => { if (!open) setCorrection(null); }} incoming={incoming} target={correction} />
       )}
-      <IncomingDecisionDialog open={dialog === "decide"} onOpenChange={close} incoming={incoming} />
       <IssueDialog open={dialog === "issue"} onOpenChange={close} incomingSlug={incoming.slug} />
       <AttachmentUploadDialog open={dialog === "attach"} onOpenChange={close} ownerType="INCOMING" ownerSlug={incoming.slug} ownerVersion={incoming.version} />
       <QCReasonDialog
@@ -308,12 +319,81 @@ function IncomingDetailView({ incoming, listSearch }: { incoming: ResponseQCInco
   );
 }
 
-export function IncomingDetailPage({ slug, listSearch = defaultListSearch }: { slug: string; listSearch?: QueryQCIncomingDTO }) {
-  const { data, isLoading, isError, error, refetch } = useIncomingDetail(slug);
-  if (isLoading && !data) return <QCLoading />;
-  if (isError || !data) {
-    const notFound = error instanceof ApiClientError && error.status === 404;
-    return <QCError message={notFound ? "Incoming tidak ditemukan atau tidak dapat diakses." : "Gagal memuat Incoming."} onRetry={notFound ? undefined : () => void refetch()} />;
+const defaultListSearch = QueryQCIncomingSchema.parse({});
+type PageProps = { slug: string; listSearch?: QueryQCIncomingDTO };
+
+export function IncomingDetailPage(props: PageProps) {
+  const session = useQCSession();
+  return <ScopedIncomingDetail key={JSON.stringify([props.slug, session.revision])} {...props} />;
+}
+
+function ScopedIncomingDetail({ slug, listSearch = defaultListSearch }: PageProps) {
+  const detail = useIncomingDetail(slug);
+  const notify = useSetAtom(notificationAtom);
+  const { has } = usePermissions();
+  const [decisionOpen, setDecisionOpen] = useState(false);
+  const [planChanged, setPlanChanged] = useState(false);
+  const [waitingForPlans, setWaitingForPlans] = useState(false);
+  const [saved, setSaved] = useState<"refreshing" | "failed" | null>(null);
+  const terminal = detail.isError && terminalIncomingError(detail.error);
+  // A temporary retry failure cannot restore data hidden by an earlier access refusal.
+  const [accessEnded, setAccessEnded] = useState(false);
+  const hideDetail = terminal || (accessEnded && !detail.isSuccess);
+  const command = useIncomingDecide(slug, fresh => setSaved(fresh ? null : "failed"), () => {
+    notify({ title: "Keputusan tersimpan", message: "" });
+    setSaved("refreshing");
+  });
+
+  useEffect(() => {
+    if (hideDetail) {
+      setAccessEnded(true);
+      setDecisionOpen(false);
+      setPlanChanged(false);
+      setSaved(null);
+    } else if (detail.isSuccess) {
+      setAccessEnded(false);
+    }
+  }, [hideDetail, detail.isSuccess, saved]);
+  const reload = async () => {
+    const result = await detail.refetch();
+    if (result.isSuccess) setSaved(null);
+    return result.isSuccess;
+  };
+  const planRefused = async () => {
+    setPlanChanged(true);
+    setWaitingForPlans(true);
+    try { await reload(); } finally { setWaitingForPlans(false); }
+  };
+  const recovery = Boolean(command.attempt || planChanged || saved);
+  const error = <QCError message={detail.error instanceof ApiClientError && detail.error.status === 404
+    ? "Incoming tidak ditemukan atau tidak dapat diakses." : "Gagal memuat Incoming."}
+    onRetry={detail.error instanceof ApiClientError && detail.error.status === 404 ? undefined : () => void reload()} />;
+  const recoveryProps = {
+    command, planChanged, reloadReady: !waitingForPlans && !detail.isFetching && !detail.isError, reload,
+    onPlanChanged: () => void planRefused(), onAccept: () => setPlanChanged(false),
+  };
+  const decisionKeys = detail.data ? [PERMISSIONS.qc.incomingDecide, poPermission(detail.data.po.category, "read")] : [];
+  const allowDecision = !!detail.data && decisionKeys.every(has);
+  const showDetail = !!detail.data && !hideDetail && (!detail.isError || recovery);
+  let content;
+  if (detail.data && showDetail) {
+    content = <>
+      {detail.isError && error}
+      {saved === "failed" && <MutationOutcomeNotice title="Keputusan tersimpan. Data terbaru gagal dimuat."
+        actionLabel="Muat Ulang" onAction={() => void reload()} disabled={detail.isFetching} />}
+      <IncomingDetailView incoming={detail.data} listSearch={listSearch} recovery={recoveryProps} decisionOpen={decisionOpen}
+        allowDecision={allowDecision} openDecision={() => setDecisionOpen(true)} resend={() => {
+          setDecisionOpen(true);
+          void command.resend().then(result => { if (result.sent) setDecisionOpen(false); }).catch(() => undefined);
+        }} />
+    </>;
+  } else if (hideDetail && command.attempt?.replay) {
+    content = <DecisionStatusNotice canResend={false} busy={detail.isFetching} reload={reload} />;
+  } else {
+    content = detail.isLoading ? <QCLoading /> : error;
   }
-  return <IncomingDetailView key={data.slug} incoming={data} listSearch={listSearch} />;
+  return <>{content}
+    {detail.data && <Can allOf={decisionKeys}><IncomingDecisionDialog {...recoveryProps} incoming={detail.data}
+      onOpenChange={setDecisionOpen} open={decisionOpen && showDetail && allowDecision} /></Can>}
+  </>;
 }

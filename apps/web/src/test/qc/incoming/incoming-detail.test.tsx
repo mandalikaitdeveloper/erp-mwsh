@@ -513,6 +513,28 @@ describe("IncomingDetailPage correction dialogs", () => {
 });
 
 describe("Incoming detail navigation and handover", () => {
+    it.each([true, false])("T23.7 Riwayat renders the decision snapshot (stored: %s)", (stored) => {
+        incoming = withLot(true);
+        const item = incoming.items![0]!;
+        item.rm.uom = "PCS";
+        const lot = item.lots[0]!;
+        const plan = {
+            state: "APPLICABLE", standard: { slug: "std-1", version_number: 1, document_code: "IK.QC.01.01", revision: "00" },
+            level: "III", lot_min: 3201, lot_max: 10000, lot_qty: 10000, is_provisional: false,
+            cell_sample_size: 315, cell_ac: 21, sample_size: 315, ac: 21, re: 22, full_inspection: null,
+        } as const;
+        lot.sampling_plan = { ...plan, standard: { ...plan.standard, version_number: 2 }, sample_size: 200, ac: 14, re: 15 };
+        lot.decisions = [{
+            slug: "decision-1", good_qty: 9, reject_qty: 0, reason: null, notes: null, reversed: false,
+            occurred_on: "2026-12-05", created_at: new Date("2026-12-05T02:00:00Z"), created_by: "qc@example.com",
+            ...(stored && { sampling_plan: plan }),
+        }];
+        renderDetail("Riwayat");
+        const line = screen.getByText(/^Keputusan .*GOOD/).textContent;
+        expect(line).toBe("Keputusan 05 Des 2026: GOOD 9 PCS · REJECT 0 PCS · qc@example.com" +
+            (stored ? " · Sampel 315 pcs · Ac 21 / Re 22 · Versi 1" : ""));
+    });
+
     it("distinguishes unfinished counts, recorded discrepancies and outstanding loans in one receipt", () => {
         incoming = withLot(true);
         const item = incoming.items![0]!;

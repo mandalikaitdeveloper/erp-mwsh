@@ -334,15 +334,15 @@ describe("count correction form mapping", () => {
 describe("buildDecisionItems", () => {
   const base = { expected_lot_version: 1, reason: "", notes: "" };
 
-  test("sends lots with a GOOD or REJECT quantity; an empty field counts as zero", () => {
+  test("T24.1 sends each confirmed key for lots with a GOOD or REJECT quantity; an empty field counts as zero", () => {
     const result = buildDecisionItems([
-      { ...base, lot_slug: "lot-1", include: true, good_touched: false, good_qty: 80, reject_qty: null },
+      { ...base, sampling_plan_key: "a".repeat(64), lot_slug: "lot-1", include: true, good_touched: false, good_qty: 80, reject_qty: null },
       { ...base, lot_slug: "lot-2", include: false, good_touched: false, good_qty: null, reject_qty: null },
-      { ...base, lot_slug: "lot-3", include: true, good_touched: false, good_qty: null, reject_qty: 10, reason: " Kemasan bocor ", notes: " foto " },
+      { ...base, sampling_plan_key: "c".repeat(64), lot_slug: "lot-3", include: true, good_touched: false, good_qty: null, reject_qty: 10, reason: " Kemasan bocor ", notes: " foto " },
     ]);
     expect(result.items).toEqual([
-      { lot_slug: "lot-1", expected_lot_version: 1, good_qty: 80, reject_qty: 0 },
-      { lot_slug: "lot-3", expected_lot_version: 1, good_qty: 0, reject_qty: 10, reason: "Kemasan bocor", notes: "foto" },
+      { sampling_plan_key: "a".repeat(64), lot_slug: "lot-1", expected_lot_version: 1, good_qty: 80, reject_qty: 0 },
+      { sampling_plan_key: "c".repeat(64), lot_slug: "lot-3", expected_lot_version: 1, good_qty: 0, reject_qty: 10, reason: "Kemasan bocor", notes: "foto" },
     ]);
     expect(result.wireRows).toEqual([0, 2]);
   });

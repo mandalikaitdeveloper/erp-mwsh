@@ -6,6 +6,7 @@ import { jotaiStore } from './lib/store'
 import { registerAuthBridge } from './features/auth/auth.bridge'
 import { registerAuthCrossTab } from './features/auth/auth.cross-tab'
 import { watchTrackingScope } from './features/purchase/tracking/tracking-scope'
+import { watchIncomingScope } from './features/qc/incoming/incoming-scope'
 import { DefaultRouteError } from './components/route-error'
 import { RoutePending } from './components/route-pending'
 
@@ -50,6 +51,7 @@ export function getRouter() {
   // Browser only: the tracking cache of an identity leaves with it, also when the identity changes outside a tracking
   // screen. The server has no per-user store (one process, many requests), so nothing is watched there.
   if (typeof window !== 'undefined') watchTrackingScope(queryClient, jotaiStore)
+  if (typeof window !== 'undefined') watchIncomingScope(queryClient, jotaiStore)
   // Browser only: a logout or a login of another account in another tab ends this tab's session (#387).
   registerAuthCrossTab(jotaiStore, queryClient)
 
@@ -57,6 +59,9 @@ export function getRouter() {
 }
 
 declare module '@tanstack/react-router' {
+  interface HistoryState {
+    samplingStandardCreatedSlug?: string
+  }
   interface Register {
     router: ReturnType<typeof getRouter>
   }

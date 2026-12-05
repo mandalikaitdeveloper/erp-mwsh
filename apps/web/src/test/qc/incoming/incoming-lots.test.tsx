@@ -81,6 +81,19 @@ const showBalances = (value: Item) => {
     fireEvent.click(screen.getByRole("button", { name: /Saldo dan transaksi/ }));
 };
 
+it("T23.4 shows a dash in the plan column for a lot counted as zero without a plan", () => {
+    render(<IncomingLots items={[item({ lots: [{
+        slug: "lot-zero", lot_code: "LOT-ZERO", counted_at: new Date(), received_qty: 1, accepted_qty: 0,
+        hold_qty: 0, counts: [], corrections: [], decisions: [],
+    }] })]} />);
+    const table = within(screen.getByRole("table"));
+    const headers = table.getAllByRole("columnheader").map(head => head.textContent);
+    expect(headers.slice(3)).toEqual(["Selisih", "Rencana Sampling", "Pekerjaan lot"]);
+    const cell = within(table.getByRole("row", { name: /LOT-ZERO/ })).getAllByRole("cell")[4]!;
+    expect(within(cell).getByText("—")).toBeDefined();
+    expect(within(cell).queryByRole("button")).toBeNull();
+});
+
 describe("IncomingLots PO coverage (AC20, BR15)", () => {
     it("shows Dikirim, Dalam QC, Diterima and Open of the PO item", () => {
         showBalances(item({ po_coverage: { shipped_qty: 300, in_qc_qty: 40, received_qty: 250, open_qty: 150 } }));

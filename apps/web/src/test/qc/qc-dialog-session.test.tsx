@@ -1,8 +1,11 @@
 /** @vitest-environment jsdom */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { ApiClientError } from "@/lib/api";
+import { getDefaultStore } from "jotai";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { testUser } from "../purchase/tracking/render-with-store";
 
 vi.mock("@tanstack/react-router", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@tanstack/react-router")>();
@@ -85,6 +88,8 @@ const wireItem = (slug: string, lot: ReturnType<typeof wireLot>) => ({
 });
 
 describe("IncomingDetailPage dialog session", () => {
+    beforeEach(() => getDefaultStore().set(currentUserAtom, testUser(["qc:incoming:read"])));
+    afterEach(() => getDefaultStore().set(currentUserAtom, null));
     // lot-1 is counted, so Keputusan Kualitas is open to the officer; lot-2 still waits for its count.
     const incoming: ResponseQCIncomingDTO = ResponseQCIncomingSchema.parse({
         ...wireIncoming,
