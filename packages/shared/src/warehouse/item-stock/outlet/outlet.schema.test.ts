@@ -108,7 +108,7 @@ describe("adjust request", () => {
   const adjust = { item_id: ITEM, outlet_slug: "outlet-x", qty: 5, reason: "Selisih hitung", idempotency_key: KEY };
   test("a positive and a negative whole number parse", () => {
     expect(RequestItemStockOutletAdjustSchema.safeParse(adjust).success).toBe(true);
-    expect(RequestItemStockOutletAdjustSchema.safeParse({ ...adjust, qty: -5, notes: "catatan" }).success).toBe(true);
+    expect(RequestItemStockOutletAdjustSchema.safeParse({ ...adjust, qty: -5 }).success).toBe(true);
   });
   test("0, a fraction, and a number above the limit are refused", () => {
     expect(RequestItemStockOutletAdjustSchema.safeParse({ ...adjust, qty: 0 }).success).toBe(false);
@@ -121,6 +121,9 @@ describe("adjust request", () => {
     expect(RequestItemStockOutletAdjustSchema.safeParse({ ...adjust, idempotency_key: "x" }).success).toBe(false);
     expect(RequestItemStockOutletAdjustSchema.safeParse({ ...adjust, stock_condition: "RETURN" }).success).toBe(false);
     expect(RequestItemStockOutletAdjustSchema.safeParse({ ...adjust, mode: "IN" }).success).toBe(false);
+  });
+  test("the body has no notes: the strict object refuses them, as the Warehouse adjust does", () => {
+    expect(RequestItemStockOutletAdjustSchema.safeParse({ ...adjust, notes: "catatan" }).success).toBe(false);
   });
 });
 
