@@ -11,6 +11,7 @@ import {
 import { updateGlobalSettings } from "../../modules/application/forecast/settings/settings.service.js";
 import { getForecast } from "../../modules/application/forecast/internal/forecast.read.shared.js";
 import { ResponseForecastSchema } from "@erp/shared/forecast/forecast.schema";
+import { WAREHOUSE_SAFETY_DEFAULTS } from "@erp/shared/forecast/settings/settings.schema";
 
 const ACTOR = "forecast.service@test.local";
 const FG_PREFIX = "FC-SVC-";
@@ -2184,8 +2185,8 @@ describe("forecast settings service — updateGlobalSettings concurrent first-wr
 
     test("both callers' complete values land from concurrent first write", async () => {
         const [a, b] = await Promise.all([
-            updateGlobalSettings({ forecast_method: "MODEL", use_lead_time: true, sales_history_months: 3, safety_window_months: 4 }, "actor-a@test.local"),
-            updateGlobalSettings({ forecast_method: "MODEL", use_lead_time: false, sales_history_months: 5, safety_window_months: 6 }, "actor-b@test.local"),
+            updateGlobalSettings({ forecast_method: "MODEL", use_lead_time: true, sales_history_months: 3, safety_window_months: 4, warehouse_safety: WAREHOUSE_SAFETY_DEFAULTS }, "actor-a@test.local"),
+            updateGlobalSettings({ forecast_method: "MODEL", use_lead_time: false, sales_history_months: 5, safety_window_months: 6, warehouse_safety: WAREHOUSE_SAFETY_DEFAULTS }, "actor-b@test.local"),
         ]);
         expect(a.use_lead_time).toBe(true);
         expect(a.sales_history_months).toBe(3);

@@ -39,6 +39,8 @@ const CATEGORY_PREFIX = "fg-set-route-";
 const ACTOR = "forecast-settings-route@test.local";
 const YEARS = [2095, 2096];
 const VALID_ID = "11111111-1111-4111-8111-111111111111";
+// Every PUT /forecast/settings body states both scopes: the field is required with no default (AB3).
+const WAREHOUSE_SAFETY_BODY = WAREHOUSE_SAFETY_DEFAULTS;
 
 let systemToken: string;
 let noPermToken: string;
@@ -101,7 +103,6 @@ async function cleanup(): Promise<void> {
             warehouse_safety_others_percentage: WAREHOUSE_SAFETY_DEFAULTS.others.percentage,
             warehouse_safety_others_sales_window_months: WAREHOUSE_SAFETY_DEFAULTS.others.sales_window_months,
             warehouse_safety_others_application_months: WAREHOUSE_SAFETY_DEFAULTS.others.application_months,
-            warehouse_safety_stock_percentage: 0,
             updated_by: null,
         },
     });
@@ -198,7 +199,7 @@ afterEach(cleanup);
 
 const endpointCases = [
     { name: "global read", path: BASE, method: "GET", denied: () => noPermToken },
-    { name: "global update", path: BASE, method: "PUT", denied: () => readToken, body: { forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4 } },
+    { name: "global update", path: BASE, method: "PUT", denied: () => readToken, body: { forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4, warehouse_safety: WAREHOUSE_SAFETY_BODY } },
     { name: "group list", path: `${BASE}/groups`, method: "GET", denied: () => noPermToken },
     { name: "group create", path: `${BASE}/groups`, method: "POST", denied: () => readToken, body: { name: "Auth", members: [] } },
     { name: "bootstrap preview", path: `${BASE}/groups/bootstrap-preview`, method: "POST", denied: () => noPermToken, body: {} },
@@ -289,13 +290,14 @@ describe("forecast settings shared response parsing", () => {
                 sales_history_months: 4,
                 safety_window_months: 5,
                 outlet_service_level: 95,
+                warehouse_safety: WAREHOUSE_SAFETY_BODY,
             }),
         });
         expect(globalUpdateResponse.status).toBe(200);
         expect(successEnvelope(ResponseForecastSettingSchema).parse(await globalUpdateResponse.json()).data.outlet_service_level).toBe(95);
         const invalidLevel = await app.request(BASE, {
             method: "PUT", headers: json(settingsToken),
-            body: JSON.stringify({ forecast_method: "MODEL", use_lead_time: true, sales_history_months: 4, safety_window_months: 5, outlet_service_level: 82 }),
+            body: JSON.stringify({ forecast_method: "MODEL", use_lead_time: true, sales_history_months: 4, safety_window_months: 5, outlet_service_level: 82, warehouse_safety: WAREHOUSE_SAFETY_BODY }),
         });
         expect(invalidLevel.status).toBe(422);
 
@@ -387,6 +389,7 @@ describe("forecast settings global routes", () => {
                 use_lead_time: !current.use_lead_time,
                 sales_history_months: current.sales_history_months === 8 ? 7 : 8,
                 safety_window_months: current.safety_window_months === 9 ? 10 : 9,
+                warehouse_safety: WAREHOUSE_SAFETY_BODY,
             }),
         });
         expect(response.status).toBe(200);
@@ -408,7 +411,7 @@ describe("forecast settings global routes", () => {
                 await app.request(BASE, {
                     method: "PUT",
                     headers: json(settingsToken),
-                    body: JSON.stringify({ forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4 }),
+                    body: JSON.stringify({ forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4, warehouse_safety: WAREHOUSE_SAFETY_BODY }),
                 }),
             ),
         ).toEqual(contractKeys);
@@ -459,7 +462,7 @@ describe("forecast settings global routes", () => {
         await expect(bypassSchema()).rejects.toThrow();
 
         // The global settings form has no horizon field and leaves the saved horizon alone.
-        const global = await app.request(BASE, { method: "PUT", headers: json(settingsToken), body: JSON.stringify({ forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4 }) });
+        const global = await app.request(BASE, { method: "PUT", headers: json(settingsToken), body: JSON.stringify({ forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4, warehouse_safety: WAREHOUSE_SAFETY_BODY }) });
         expect(global.status).toBe(200);
         expect(await stored()).toBe(6);
         // The horizon write changes no other setting.
@@ -473,8 +476,9 @@ describe("forecast settings global routes", () => {
     });
 
     describe("warehouse safety scopes (BR2, BR10)", () => {
+        // No warehouse_safety in the base body: each case states its own scopes, or none (AB3).
         const body = { forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4 };
-        const scopes = (top6: object = {}, others: object = {}) => ({
+        const scopes =(top6: object = {}, others: object = {}) => ({
             top6: { percentage: 0, sales_window_months: 1, application_months: 6, ...top6 },
             others: { percentage: 0, sales_window_months: 1, application_months: 3, ...others },
         });
@@ -531,8 +535,8 @@ describe("forecast settings global routes", () => {
             const sent = scopes({ percentage: 10, sales_window_months: 2, application_months: 5 }, { percentage: 30, sales_window_months: 4, application_months: 2 });
             const data = successEnvelope(ResponseForecastSettingSchema).parse(await response.json()).data;
             expect(data.warehouse_safety).toEqual(sent);
-            // The old field of the response is the Lainnya percentage (phase 2).
-            expect(data.warehouse_safety_stock_percentage).toBe(30);
+            // The old field is gone from the response (phase 3).
+            expect(data).not.toHaveProperty("warehouse_safety_stock_percentage");
             expect(await storedScopes()).toEqual(sent);
             expect(await updateLogCount()).toBe(logs + 1);
             const history = await settingsHistory();
@@ -608,24 +612,27 @@ describe("forecast settings global routes", () => {
             expect(await settingsHistory()).toHaveLength(history);
         });
 
-        test("phase 2: a body without warehouse_safety keeps the stored scopes and ignores the old field", async () => {
-            await setScopes({ percentage: 30, sales_window_months: 3, application_months: 5 }, { percentage: 20, sales_window_months: 2, application_months: 4 });
+        test("AB3: an old client body with only warehouse_safety_stock_percentage gets 422 and the stored scopes never reset", async () => {
             const stored = scopes({ percentage: 30, sales_window_months: 3, application_months: 5 }, { percentage: 20, sales_window_months: 2, application_months: 4 });
+            await setScopes(stored.top6, stored.others);
+            const logs = await updateLogCount();
 
             const response = await put({ warehouse_safety_stock_percentage: 50, use_lead_time: true });
 
-            expect(response.status).toBe(200);
-            const data = successEnvelope(ResponseForecastSettingSchema).parse(await response.json()).data;
-            expect(data.warehouse_safety).toEqual(stored);
-            expect(data.warehouse_safety_stock_percentage).toBe(20);
+            expect(response.status).toBe(422);
+            const error = (await response.json()) as { code?: string; details?: Array<{ path?: unknown[] }> };
+            expect(error.code).toBe("VALIDATION_ERROR");
+            expect(error.details?.some((issue) => JSON.stringify(issue.path) === JSON.stringify(["warehouse_safety"]))).toBe(true);
             expect(await storedScopes()).toEqual(stored);
-            // The old column is never written from the body.
-            const row = await prisma.forecastSetting.findUniqueOrThrow({ where: { id: 1 }, select: { warehouse_safety_stock_percentage: true } });
-            expect(row.warehouse_safety_stock_percentage).toBe(0);
-            const history = await settingsHistory();
-            expect(history).toHaveLength(1);
-            expect(warehouseSafetyOf(history[0]?.before)).toEqual(stored);
-            expect(warehouseSafetyOf(history[0]?.after)).toEqual(stored);
+            expect(await settingsHistory()).toHaveLength(0);
+            expect(await updateLogCount()).toBe(logs);
+        });
+
+        test("AB3: a body with an empty or partial warehouse_safety gets 422", async () => {
+            for (const warehouse_safety of [{}, { top6: scopes().top6 }, { others: scopes().others }, null]) {
+                expect((await put({ warehouse_safety })).status).toBe(422);
+            }
+            expect(await storedScopes()).toEqual(scopes());
         });
 
         test("AC22: a horizon save returns the stored warehouse_safety and leaves the six columns alone", async () => {
@@ -639,7 +646,6 @@ describe("forecast settings global routes", () => {
             const data = successEnvelope(ResponseForecastSettingSchema).parse(await response.json()).data;
             expect(data.fg_horizon_months).toBe(6);
             expect(data.warehouse_safety).toEqual(stored);
-            expect(data.warehouse_safety_stock_percentage).toBe(20);
             expect(await storedScopes()).toEqual(stored);
             await prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_horizon_months: 4 } });
         });
@@ -733,7 +739,7 @@ describe("forecast settings global routes", () => {
     });
 
     describe("auto switch margin (BR8)", () => {
-        const rmModeBody = { forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4, fg_forecast_active: false };
+        const rmModeBody = { forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4, fg_forecast_active: false, warehouse_safety: WAREHOUSE_SAFETY_BODY };
         const put = (extra: object, token = settingsToken) =>
             app.request(BASE, { method: "PUT", headers: json(token), body: JSON.stringify({ ...rmModeBody, ...extra }) });
         const storedMargin = async () =>
@@ -1129,7 +1135,7 @@ describe("forecast settings options, bootstrap, percentages, and history routes"
         const global = await app.request(BASE, {
             method: "PUT",
             headers: json(settingsToken),
-            body: JSON.stringify({ forecast_method: "MODEL", use_lead_time: true, sales_history_months: 5, safety_window_months: 6 }),
+            body: JSON.stringify({ forecast_method: "MODEL", use_lead_time: true, sales_history_months: 5, safety_window_months: 6, warehouse_safety: WAREHOUSE_SAFETY_BODY }),
         });
         expect(global.status).toBe(200);
         const grouped = await createFg("RESULT-GROUP", { acuan: 100 });

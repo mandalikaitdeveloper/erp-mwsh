@@ -15,9 +15,9 @@ const GROUP_PREFIX = "fgsa-group-";
 const PERIOD = { start_month: 11, start_year: 2026, horizon: 2 };
 const monthDate = (month: number, year: number) => new Date(Date.UTC(year, month - 1, 1));
 
-// Every reader (list, detail, sort, BOM projection) reads the scope columns (T8–T10). The old column stays pinned until T21 removes it; no reader uses it.
+// Every reader (list, detail, sort, BOM projection) reads the scope columns (T8–T10).
 const SETTING_COLUMNS = {
-    sales_history_months: true, warehouse_safety_stock_percentage: true,
+    sales_history_months: true,
     warehouse_safety_top6_percentage: true, warehouse_safety_top6_sales_window_months: true, warehouse_safety_top6_application_months: true,
     warehouse_safety_others_percentage: true, warehouse_safety_others_sales_window_months: true, warehouse_safety_others_application_months: true,
 } as const;
@@ -27,12 +27,12 @@ let previousSetting: PinnedSetting | null = null;
 const pinRaw = (values: Partial<PinnedSetting>) =>
     prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1, ...values }, update: values });
 /** Both scopes take `percentage` with a sales window of 1 month and n 12, unless a scope is given. */
-const pinSetting = (values: { sales_history_months: number; warehouse_safety_stock_percentage: number; top6?: ScopeValues; others?: ScopeValues }) => {
-    const percentage = values.warehouse_safety_stock_percentage;
+const pinSetting = (values: { sales_history_months: number; percentage: number; top6?: ScopeValues; others?: ScopeValues }) => {
+    const percentage = values.percentage;
     const top6 = values.top6 ?? { percentage, window: 1, months: 12 };
     const others = values.others ?? { percentage, window: 1, months: 12 };
     return pinRaw({
-        sales_history_months: values.sales_history_months, warehouse_safety_stock_percentage: percentage,
+        sales_history_months: values.sales_history_months,
         warehouse_safety_top6_percentage: top6.percentage, warehouse_safety_top6_sales_window_months: top6.window, warehouse_safety_top6_application_months: top6.months,
         warehouse_safety_others_percentage: others.percentage, warehouse_safety_others_sales_window_months: others.window, warehouse_safety_others_application_months: others.months,
     });
@@ -53,7 +53,7 @@ const useToko = async (): Promise<void> => {
 beforeEach(async () => {
     await cleanup();
     previousSetting = await prisma.forecastSetting.findUnique({ where: { id: 1 }, select: SETTING_COLUMNS });
-    await pinSetting({ sales_history_months: 3, warehouse_safety_stock_percentage: 20 });
+    await pinSetting({ sales_history_months: 3, percentage: 20 });
 });
 afterEach(async () => {
     await outletSales?.restore();
@@ -147,7 +147,7 @@ describe("Forecast FG read with Safety Stock Gudang", () => {
         const gross = async () => (await getForecast(prisma, { ...PERIOD, search: fg.code })).items[0]!.monthly_data[0]?.gross_forecast;
 
         expect(await gross()).toBe(1000);
-        await pinSetting({ sales_history_months: 3, warehouse_safety_stock_percentage: 50 });
+        await pinSetting({ sales_history_months: 3, percentage: 50 });
         expect(await gross()).toBe(1000);
     });
 
@@ -225,7 +225,7 @@ describe("Forecast FG read with Safety Stock Gudang", () => {
             { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 11, qty: 300, created_by: ACTOR },
             { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 1, qty: 9000, created_by: ACTOR },
         ] });
-        await pinSetting({ sales_history_months: 3, warehouse_safety_stock_percentage: 30 });
+        await pinSetting({ sales_history_months: 3, percentage: 30 });
         const period = { start_month: 1, start_year: 2027, horizon: 1 };
 
         const list = (await getForecast(prisma, { ...period, search: code })).items[0]!;
@@ -246,14 +246,14 @@ describe("Forecast FG read with Safety Stock Gudang", () => {
     test("a FINALIZED period follows a percentage change at once, with no run", async () => {
         const fg = await createFixture("FINAL", { m1: 1000, m2: 900, stock: 0, salesOctober: 800, status: "FINALIZED" });
         const before = (await getForecast(prisma, { ...PERIOD, search: fg.code })).items[0]!;
-        await pinSetting({ sales_history_months: 3, warehouse_safety_stock_percentage: 30 });
+        await pinSetting({ sales_history_months: 3, percentage: 30 });
         const after = (await getForecast(prisma, { ...PERIOD, search: fg.code })).items[0]!;
 
         expect(before.safety_stock_warehouse).toBe(160);
         expect(after.safety_stock_warehouse).toBe(240);
         expect((after.monthly_data[0]?.gross_forecast ?? 0) - (before.monthly_data[0]?.gross_forecast ?? 0)).toBe(80);
 
-        await pinSetting({ sales_history_months: 3, warehouse_safety_stock_percentage: 0 });
+        await pinSetting({ sales_history_months: 3, percentage: 0 });
         const off = (await getForecast(prisma, { ...PERIOD, search: fg.code })).items[0]!;
         expect(off.safety_stock_warehouse).toBe(0);
         expect(off.monthly_data[0]?.gross_forecast).toBe(1000 + off.safety_stock_outlet);
@@ -333,7 +333,7 @@ describe("Forecast FG read with Safety Stock Gudang", () => {
         expect(paged.items.map((row) => row.fg_code)).toEqual([low.code]);
         expect(paged.total).toBe(2);
 
-        await pinSetting({ sales_history_months: 3, warehouse_safety_stock_percentage: 0 });
+        await pinSetting({ sales_history_months: 3, percentage: 0 });
         const off = await getForecast(prisma, { ...query, sortOrder: "desc" });
         expect(off.items.map((row) => [row.fg_code, row.need_produce])).toEqual([[low.code, 250], [high.code, 100]]);
     });
@@ -419,7 +419,7 @@ describe("Forecast FG read: Safety Stock Gudang in every PERCENTAGE month (BR24,
         const storedBefore = await storedForecastRows(fg.id);
 
         const before = await readMonths();
-        await pinSetting({ sales_history_months: 3, warehouse_safety_stock_percentage: 30 });
+        await pinSetting({ sales_history_months: 3, percentage: 30 });
         const after = await readMonths();
 
         expect(before.monthly_data.map((month) => month.safety_addition)).toEqual([160, 160, 160]);
@@ -552,7 +552,7 @@ describe("Forecast FG of a Model FG after rm-model-safety (AC11)", () => {
 describe("Forecast FG read: Safety Stock Gudang per scope (percentage-settings)", () => {
     const TOP6_SCOPE: ScopeValues = { percentage: 20, window: 1, months: 6 };
     const OTHERS_SCOPE: ScopeValues = { percentage: 10, window: 1, months: 1 };
-    const pinScopes = (top6: ScopeValues, others: ScopeValues) => pinSetting({ sales_history_months: 3, warehouse_safety_stock_percentage: 20, top6, others });
+    const pinScopes = (top6: ScopeValues, others: ScopeValues) => pinSetting({ sales_history_months: 3, percentage: 20, top6, others });
     // November 2026 start; month k of the window. An FG created with `toko: true` has a real Outlet Sales row: Toko 120; the others have Toko 0.
     beforeEach(useToko);
     const windowMonths = (count: number) => Array.from({ length: count }, (_, index) => ({ month: ((10 + index) % 12) + 1, year: 2026 + Math.floor((10 + index) / 12) }));
@@ -827,7 +827,7 @@ describe("Forecast FG read: Safety Stock Gudang per scope (percentage-settings)"
 // The old global column is pinned to 0, so a sort that still reads it gives the wrong order.
 describe("Need Produce sort per scope (percentage-settings)", () => {
     const PERIOD2 = { start_month: 11, start_year: 2026, horizon: 2 };
-    const pinScopes = (top6: ScopeValues, others: ScopeValues) => pinSetting({ sales_history_months: 3, warehouse_safety_stock_percentage: 0, top6, others });
+    const pinScopes = (top6: ScopeValues, others: ScopeValues) => pinSetting({ sales_history_months: 3, percentage: 0, top6, others });
     const TOP6: ScopeValues = { percentage: 50, window: 1, months: 6 };
     // Two months from November 2026. An FG created with `toko: true` has a real Outlet Sales row: Toko 120; the others have Toko 0.
     beforeEach(useToko);

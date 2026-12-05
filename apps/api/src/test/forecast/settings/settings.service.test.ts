@@ -161,8 +161,8 @@ describe("forecast settings global service", () => {
         };
 
         const results = await Promise.allSettled([
-            updateGlobalSettings(first, ACTOR),
-            updateGlobalSettings(second, ACTOR),
+            updateGlobalSettings({ ...first, warehouse_safety: WAREHOUSE_SAFETY_DEFAULTS }, ACTOR),
+            updateGlobalSettings({ ...second, warehouse_safety: WAREHOUSE_SAFETY_DEFAULTS }, ACTOR),
         ]);
 
         expect(results.every((result) => result.status === "fulfilled")).toBe(true);
@@ -190,6 +190,7 @@ describe("forecast settings global service", () => {
                 use_lead_time: true,
                 sales_history_months: salesHistory,
                 safety_window_months: safetyWindow,
+                warehouse_safety: WAREHOUSE_SAFETY_DEFAULTS,
             },
             ACTOR,
         );
@@ -216,6 +217,7 @@ describe("forecast settings global service", () => {
                 use_lead_time: false,
                 sales_history_months: 5,
                 safety_window_months: 6,
+                warehouse_safety: WAREHOUSE_SAFETY_DEFAULTS,
             },
             ACTOR,
         );
@@ -242,6 +244,7 @@ describe("forecast settings global service", () => {
                 fg_forecast_active: false,
                 auto_selection_metric: "MAE",
                 auto_mape_threshold: 15.5,
+                warehouse_safety: WAREHOUSE_SAFETY_DEFAULTS,
             },
             ACTOR,
         );
@@ -269,6 +272,7 @@ describe("forecast settings global service", () => {
                 fg_forecast_active: true,
                 auto_selection_metric: "MAPE",
                 auto_mape_threshold: null,
+                warehouse_safety: WAREHOUSE_SAFETY_DEFAULTS,
             },
             ACTOR,
         );
@@ -315,7 +319,7 @@ describe("forecast settings warehouse safety scopes (BR10, D14)", () => {
         const result = await updateGlobalSettings({ ...base, warehouse_safety: sent }, ACTOR);
 
         expect(result.warehouse_safety).toEqual(sent);
-        expect(result.warehouse_safety_stock_percentage).toBe(30);
+        expect(result).not.toHaveProperty("warehouse_safety_stock_percentage");
         const row = await prisma.forecastSetting.findUniqueOrThrow({ where: { id: 1 } });
         expect(row).toMatchObject({
             warehouse_safety_top6_percentage: 10,
@@ -324,7 +328,6 @@ describe("forecast settings warehouse safety scopes (BR10, D14)", () => {
             warehouse_safety_others_percentage: 30,
             warehouse_safety_others_sales_window_months: 4,
             warehouse_safety_others_application_months: 2,
-            warehouse_safety_stock_percentage: 0,
         });
         const history = await settingsHistory();
         expect(history).toHaveLength(1);
@@ -332,18 +335,20 @@ describe("forecast settings warehouse safety scopes (BR10, D14)", () => {
         expect(warehouseSafetyOf(history[0]?.after)).toEqual(sent);
     });
 
-    test("keeps the stored scopes when the body has no warehouse_safety and ignores the old field", async () => {
+    test("AB3: a body without warehouse_safety throws and the stored scopes stay", async () => {
         const stored = scopes({ percentage: 30 }, { percentage: 20 });
         await updateGlobalSettings({ ...base, warehouse_safety: stored }, ACTOR);
+        const history = (await settingsHistory()).length;
+        const oldClientBody = { ...base, use_lead_time: true, warehouse_safety_stock_percentage: 60 };
 
-        const result = await updateGlobalSettings({ ...base, use_lead_time: true, warehouse_safety_stock_percentage: 60 }, ACTOR);
+        // The old field is not part of the type any more: the cast stands for an old client body.
+        await expect(updateGlobalSettings(oldClientBody as unknown as Parameters<typeof updateGlobalSettings>[0], ACTOR)).rejects.toThrow();
 
-        expect(result.warehouse_safety).toEqual(stored);
-        expect(result.warehouse_safety_stock_percentage).toBe(20);
         const row = await prisma.forecastSetting.findUniqueOrThrow({ where: { id: 1 } });
         expect(row.warehouse_safety_top6_percentage).toBe(30);
         expect(row.warehouse_safety_others_percentage).toBe(20);
-        expect(row.warehouse_safety_stock_percentage).toBe(0);
+        expect(row.use_lead_time).toBe(false);
+        expect(await settingsHistory()).toHaveLength(history);
     });
 
     test("a no-op save writes no history row (AC21)", async () => {
@@ -459,6 +464,7 @@ describe("forecast settings auto switch margin (BR8)", () => {
         sales_history_months: 3,
         safety_window_months: 4,
         fg_forecast_active: false,
+        warehouse_safety: WAREHOUSE_SAFETY_DEFAULTS,
     };
     const storedMargin = async (): Promise<number> => {
         const row = await prisma.forecastSetting.findUniqueOrThrow({

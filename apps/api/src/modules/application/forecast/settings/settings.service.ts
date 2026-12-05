@@ -145,8 +145,6 @@ function settingResponse(row: {
         safety_window_months: row.safety_window_months,
         fg_forecast_active: row.fg_forecast_active,
         outlet_service_level: Number(row.outlet_service_level),
-        // Phase 2 of the contract: the old field is the Lainnya percentage. The old column is never read.
-        warehouse_safety_stock_percentage: warehouseSafety.others.percentage,
         warehouse_safety: warehouseSafety,
         fg_horizon_months: row.fg_horizon_months,
         auto_selection_metric: row.auto_selection_metric,
@@ -273,10 +271,8 @@ export async function updateGlobalSettings(
                 safety_window_months: Number(parsed.safety_window_months),
                 fg_forecast_active: parsed.fg_forecast_active,
                 outlet_service_level: parsed.outlet_service_level,
-                // Phase 2: an absent warehouse_safety keeps the stored scopes. The old field is ignored.
-                ...(parsed.warehouse_safety === undefined
-                    ? {}
-                    : warehouseSafetyColumns(parsed.warehouse_safety)),
+                // Required in the request (AB3): every save states both scopes.
+                ...warehouseSafetyColumns(parsed.warehouse_safety),
                 auto_selection_metric: metric,
                 auto_mape_threshold: mapeThreshold,
                 // An absent margin keeps the stored value (BR8, AC25).
