@@ -131,6 +131,13 @@ describe("ForecastProductLabel group rank", () => {
         expect(pill.className).toContain("text-highlight-foreground");
         rerender(<ForecastProductLabel row={{ ...row, forecast_group: { ...group, name: "Group E" }, forecast_group_rank: 5 }} showGroup={false} />);
         expect(screen.getByText("#5 Group E")).toBeTruthy();
+        rerender(<ForecastProductLabel row={{ ...row, forecast_group: group, forecast_group_rank: 6 }} showGroup={false} />);
+        expect(screen.getByText("#6 Group A")).toBeTruthy();
+        rerender(<ForecastProductLabel row={{ ...row, forecast_group: group, forecast_group_rank: 0 }} showGroup={false} />);
+        expect(screen.queryByText(/Group A/)).toBeNull();
+        rerender(<ForecastProductLabel row={{ ...row, forecast_group: group, forecast_group_rank: 2 }} showGroup={true} />);
+        expect(screen.getAllByText("#2 Group A")).toHaveLength(1);
+        expect(screen.queryByText("Group A")).toBeNull();
         rerender(<ForecastProductLabel row={{ ...row, forecast_group: group, forecast_group_rank: 7 }} showGroup={false} />);
         expect(screen.queryByText(/Group A/)).toBeNull();
         rerender(<ForecastProductLabel row={{ ...row, forecast_group: group, forecast_group_rank: null }} showGroup={false} />);

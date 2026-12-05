@@ -19,6 +19,14 @@ describe("forecast group colors", () => {
         expect(getForecastGroupColors([rows[0]!, rows[6]!]).get("none")).toBe("border-t-4 border-t-highlight");
     });
 
+    it("alternates ranks three and four and cycles seven distinct groups", () => {
+        const ranks = getForecastGroupColors([row("three", 3, "three"), row("four", 4, "four")]);
+        expect(ranks.get("three")).toBe("bg-highlight/12");
+        expect(ranks.get("four")).toBe("bg-highlight/20");
+        const groups = getForecastGroupColors(Array.from({ length: 7 }, (_, i) => row(`fg-${i}`, null, `group-${i}`)));
+        expect(groups.get("fg-6")).toBe(groups.get("fg-0"));
+    });
+
     it("adds the left border only to top ranked first cells", () => {
         const top = row("one", 1, "one");
         const other = row("seven", 7, "seven");

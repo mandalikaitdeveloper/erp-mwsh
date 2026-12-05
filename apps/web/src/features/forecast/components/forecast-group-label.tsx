@@ -1,4 +1,5 @@
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
+import { isTopForecastRank } from "./forecast-group-colors";
 import { cn } from "@/lib/utils";
 
 export function ForecastGroupLabel({
@@ -8,7 +9,7 @@ export function ForecastGroupLabel({
     group: ResponseForecastDTO["forecast_group"];
     rank?: number | null;
 }) {
-    const isTopRank = rank != null && rank >= 1 && rank <= 6;
+    const isTopRank = isTopForecastRank(rank);
     const name = group?.name ?? "Belum Dikelompokkan";
     const label = isTopRank ? `#${rank} ${name}` : name;
 
