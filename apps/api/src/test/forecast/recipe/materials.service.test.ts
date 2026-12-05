@@ -166,7 +166,7 @@ describe("materialsService.detail", () => {
 
     expect(result.affected_fg_count).toBe(1);
     expect(settingReads()).toBe(1);
-    expect(["FORECAST", "AVG_SALES"]).toContain(result.safety_source);
+    expect(result.safety_source).toMatch(/^(FORECAST|AVG_SALES)$/);
     expect(result.safety_window_months).toBeGreaterThan(0);
   });
 
@@ -177,7 +177,7 @@ describe("materialsService.detail", () => {
 
     expect(result.affected_fg_count).toBe(0);
     expect(settingReads()).toBe(1);
-    expect(["FORECAST", "AVG_SALES"]).toContain(result.safety_source);
+    expect(result.safety_source).toMatch(/^(FORECAST|AVG_SALES)$/);
     expect(result.safety_window_months).toBeGreaterThan(0);
   });
 
