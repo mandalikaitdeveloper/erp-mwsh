@@ -209,6 +209,7 @@ it("T20.6 hides create for a reader with no draft", async () => {
     store.set(currentUserAtom, reader);
     mount();
     await screen.findByRole("link", { name: "Versi 3" });
+    expect(service.list.mock.calls).toEqual([[firstPage]]);
     expect(createButton()).toBeNull();
 });
 it("T20.7 sends one create key directly and disables the pending action", async () => {
