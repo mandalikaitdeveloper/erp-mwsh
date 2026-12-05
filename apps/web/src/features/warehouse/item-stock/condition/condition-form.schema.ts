@@ -1,9 +1,13 @@
 import { z } from "zod";
 import { format } from "date-fns";
+import { ItemStockConditionMoveEnumSchema } from "@erp/shared/enums";
 import { conditionDateBounds } from "@erp/shared/warehouse/item-stock/condition/condition-date";
 import { RequestItemStockConditionBaseSchema, type RequestItemStockConditionDTO } from "@erp/shared/warehouse/item-stock/condition/condition.schema";
+import { conditionMoveOf } from "./condition-moves";
 
-export const ConditionFormSchema = RequestItemStockConditionBaseSchema.omit({ qty: true, idempotency_key: true }).extend({
+export const ConditionFormSchema = RequestItemStockConditionBaseSchema.omit({ qty: true, idempotency_key: true, from_condition: true, to_condition: true }).extend({
+    // The "Perpindahan" select: one value names the two conditions of the move. The converter splits it.
+    move: ItemStockConditionMoveEnumSchema,
     location_slug: z.string().trim().min(1, "Pilih lokasi.").max(255),
     qty: z.string().trim().superRefine((value, ctx) => {
         if (!/^\d+(?:[.,]\d+)?$/.test(value)) {
@@ -25,9 +29,10 @@ export const ConditionFormSchema = RequestItemStockConditionBaseSchema.omit({ qt
 });
 export type ConditionFormValues = z.input<typeof ConditionFormSchema>;
 export function toConditionCommand(values: ConditionFormValues): Omit<RequestItemStockConditionDTO, "idempotency_key"> {
+    const move = conditionMoveOf(values.move);
     return {
-        from_condition: values.from_condition,
-        to_condition: values.to_condition,
+        from_condition: move.from,
+        to_condition: move.to,
         item_id: values.item_id,
         location_slug: values.location_slug,
         occurred_on: values.occurred_on,

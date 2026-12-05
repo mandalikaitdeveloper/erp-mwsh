@@ -1,0 +1,41 @@
+import { Link } from "@tanstack/react-router";
+import { ChevronDown } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { PERMISSIONS } from "@/shared/permissions";
+
+/**
+ * The header button "Dokumen" of Stok FG Item (ui.md, S7e): one menu for the lists of condition documents, outlet returns,
+ * and disposals. An item shows only for a user with the keys of its list; with no item allowed the button is hidden.
+ * UX only: the backend `requirePerm` decides (FA01).
+ */
+export function StockDocumentsMenu() {
+    const { has } = usePermissions();
+    const read = has(PERMISSIONS.warehouse.itemStockFgRead);
+    const condition = read && (has(PERMISSIONS.warehouse.itemStockFgReject) || has(PERMISSIONS.warehouse.itemStockFgReturn));
+    const outletReturn = read && has(PERMISSIONS.warehouse.itemStockFgOutletReturn);
+    const disposal = read && (has(PERMISSIONS.warehouse.itemStockFgDispose) || has(PERMISSIONS.warehouse.itemStockFgApproveDispose));
+    if (!condition && !outletReturn && !disposal) return null;
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <Button type="button" variant="outline">
+                    Dokumen
+                    <ChevronDown aria-hidden="true" className="size-4" />
+                </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+                {condition && (
+                    <DropdownMenuItem asChild><Link to="/warehouse/item-stock/fg/condition">Riwayat Kondisi</Link></DropdownMenuItem>
+                )}
+                {outletReturn && (
+                    <DropdownMenuItem asChild><Link to="/warehouse/item-stock/fg/outlet-return">Retur Outlet</Link></DropdownMenuItem>
+                )}
+                {disposal && (
+                    <DropdownMenuItem asChild><Link to="/warehouse/item-stock/fg/disposal">Pemusnahan</Link></DropdownMenuItem>
+                )}
+            </DropdownMenuContent>
+        </DropdownMenu>
+    );
+}

@@ -2,7 +2,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { cn, formatNumber, formatQuantity } from "@/lib/utils";
 import type { QueryItemStockTabDTO, ResponseItemStockTabItemDTO } from "@erp/shared/warehouse/item-stock/tab/tab.schema";
-import { ItemStockSkuLink } from "../../stock/components/stock-columns";
+import { fgConditionColumnGroups, ItemStockSkuLink } from "../../stock/components/stock-columns";
 
 type Item = ResponseItemStockTabItemDTO;
 type SortKey = QueryItemStockTabDTO["sortBy"];
@@ -119,8 +119,11 @@ export function getWarehouseItemStockTabColumns(props: Props): ColumnDef<Item>[]
     if (props.showHold) {
         columns.push(qtyColumn({ ...qty, id: "hold_qty", label: "Hold", sortKey: "hold_qty", read: (row) => row.hold_qty }));
     }
+    // FG shows the groups "Gudang Reject" and "Gudang Return" of the Daftar (ui.md, S7e); RM keeps its one Reject column.
     columns.push(
-        qtyColumn({ ...qty, id: "reject_qty", label: "Reject", sortKey: "reject_qty", read: (row) => row.reject_qty }),
+        ...(isRm
+            ? [qtyColumn({ ...qty, id: "reject_qty", label: "Reject", sortKey: "reject_qty", read: (row) => row.reject_qty })]
+            : fgConditionColumnGroups<Item>(format, (label) => () => <div className="text-right">{label}</div>)),
         qtyColumn({ ...qty, id: "total_qty", label: "Total", sortKey: "total_qty", read: (row) => row.total_qty, strong: true }),
     );
     return columns;
