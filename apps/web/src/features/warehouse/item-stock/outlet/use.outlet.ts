@@ -1,7 +1,9 @@
+import { useCallback } from "react";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
+import { useDebouncedUrlInput } from "@/shared/hooks";
 import { PERMISSIONS } from "@/shared/permissions";
 import { useCommandOutcome } from "@/hooks/use-command-outcome";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
@@ -25,6 +27,7 @@ import { ITEM_STOCK_ADJUST_POST_REPLAY_CODES } from "../stock/use.stock";
 import { withReportRateLimitText } from "../stock/stock-report";
 import { OUTLET_ITEM_STOCK_QUERY_ROOT, outletItemStockQueries } from "./outlet.queries";
 import * as service from "./outlet.service";
+import type { OutletItemStockSearch } from "./outlet-state";
 
 // The codes that a resend can answer for sure: the S7e adjust codes (the outlet is not live, the result is below 0),
 // and for the condition move the date and the condition codes (api.md S7f delta, Error cases).
@@ -52,11 +55,18 @@ export function useOutletItemStockOptions(query: QueryItemStockOutletOptionDTO) 
     return useQuery({ ...options, queryFn: allowed ? options.queryFn : skipToken });
 }
 
-// Idle for an item id that is not a GUID: the API would answer 422 on every read.
+// The search box of Daftar is debounced into the URL; a search change resets the page to 1 (FD04).
+export function useOutletItemStockTableState(search: OutletItemStockSearch, onSearchChange: (patch: Partial<OutletItemStockSearch>) => void) {
+    const commit = useCallback((value: string) => onSearchChange({ search: value.trim() || undefined, page: 1 }), [onSearchChange]);
+    const input = useDebouncedUrlInput(search.search ?? "", commit);
+    return { search: input.value, setSearch: input.setValue };
+}
+
+// Idle for an item id that is not a GUID and for a URL without an outlet: the API would answer 422 on every read.
 export function useOutletItemStockCard(itemId: string, query: QueryItemStockOutletCardDTO) {
     const { scope, allowed } = useOutletItemStockReader();
     const options = outletItemStockQueries.card(scope, itemId, query);
-    return useQuery({ ...options, queryFn: allowed && isItemStockCardItemId(itemId) ? options.queryFn : skipToken });
+    return useQuery({ ...options, queryFn: allowed && query.outlet !== "" && isItemStockCardItemId(itemId) ? options.queryFn : skipToken });
 }
 
 export function useOutletConditionDetail(slug: string) {
