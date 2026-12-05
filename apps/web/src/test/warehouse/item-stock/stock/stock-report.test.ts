@@ -51,6 +51,21 @@ describe("daftarReportBody", () => {
         expect(RequestItemStockReportSchema.parse(body)).toEqual(body);
     });
 
+    it("sends the Gudang Reject Dipesan and the Gudang Return Saldo and Dipesan columns when they are visible (AC142)", () => {
+        const search = ItemStockRouteSearchSchema.parse({});
+
+        const body = daftarReportBody(search, ["sku", "reject", "reject_qty", "reject_reserved_qty", "return", "return_qty", "return_reserved_qty", "total_qty", "actions"]);
+
+        expect(body.columns).toEqual(["sku", "reject_qty", "reject_reserved_qty", "return_qty", "return_reserved_qty", "total_qty"]);
+        expect(RequestItemStockReportSchema.parse(body)).toEqual(body);
+    });
+
+    it("leaves out a hidden Gudang Return column", () => {
+        const body = daftarReportBody(ItemStockRouteSearchSchema.parse({}), ["sku", "reject_qty", "return_qty"]);
+
+        expect(body.columns).toEqual(["sku", "reject_qty", "return_qty"]);
+    });
+
     it("leaves out the window, the tab, the months, and the columns the table does not report", () => {
         const search = ItemStockRouteSearchSchema.parse({ period_month: "2026-11", page: 3, take: 10, tab: "daftar" });
 
