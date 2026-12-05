@@ -637,3 +637,88 @@ Each guard checks before its write, under the lock named in its item.
 5. The user decides the deploy. This note sets the constraints only.
 
 As built (plan decision u, `8c21a7197`): `postItemStockEntries` takes a transaction advisory lock per idempotency (scope, key) before the replay read. A parallel request with the same key and another payload answers 409 `IDEMPOTENCY_CONFLICT`; with the same payload it replays the winner.
+
+## S7e delta: condition moves, outlet return receipts, disposals, REJECT and RETURN transfers (planned)
+
+Decisions: ADR 0027, ADR 0025 D3 (amended). Requirements: README BR65–BR75.
+
+### Ledger changes (`lib/item-stock-ledger.ts`)
+
+1. `toChange` and `toReservationChange` refuse a reservation change on HOLD only (today: on every non-GOOD condition, `:349`, `:361`). The `RangeError` stays for HOLD.
+2. `ItemStockContext` adds `outlet_return_id?` and `disposal_id?`. The movement insert writes them; the one-document CHECK allows one link.
+3. `evaluateChanges` is unchanged: it checks `qty_after >= 0`, `reserved_after >= 0`, and the shortage rule per key. The key holds the condition, so REJECT and RETURN get the same rules as GOOD. `availableOf` serves both Tersedia (GOOD) and Sisa (REJECT, RETURN).
+4. `StockInsufficientError` details carry the condition; the web shows "Sisa" for REJECT and RETURN and "Tersedia" for GOOD.
+
+### Entries per write
+
+| Write | Entries (one posting group) | Link |
+|---|---|---|
+| Condition move GOOD→REJECT, GOOD→RETURN, RETURN→REJECT | from −qty, to +qty | `condition_document_id` = posting group (existing CHECK) |
+| Reversal of a move | to −qty, from +qty | the reversal document |
+| Outlet return receipt | per line RETURN +qty | `outlet_return_id`; posting group = `posting_group_id` |
+| Receipt reversal | per line RETURN −qty | `outlet_return_id`; posting group = `reversal_posting_group_id` |
+| Disposal create | reservation only: per line REJECT `reserve_delta` +qty (`changeItemStockReservations`) | none (no movement) |
+| Disposal edit | reservation only: the diff of old and new lines per key | none |
+| Disposal cancel | reservation only: per line −`reserved_qty` | none |
+| Disposal approve | per line REJECT −qty with `reserve_delta` −qty and `consumes_reservation` | `disposal_id`; posting group = `approval_posting_group_id` |
+| Transfer draft, edit, cancel, send, receive, return, loss | as S7c1, with the line condition instead of GOOD; `reservationEntries` keys by item, Warehouse, and condition | `stock_transfer_id` |
+
+### Lock order (unchanged levels)
+
+1. The document row `FOR UPDATE` (reverse, edit, cancel, approve).
+2. The Warehouse `FOR SHARE`; for a receipt also the outlet row `FOR SHARE`.
+3. The items `FOR UPDATE`, sorted by id.
+4. The ledger: advisory locks per idempotency key, then the balance rows `FOR UPDATE` in key order.
+
+The outlet supply read (`outlet_warehouses`) runs after step 2. The outlet supply save locks the Warehouse `FOR UPDATE`, so a save and a receipt never both commit on a stale relation (D14).
+
+### Condition move (create)
+
+1. Validate the body. Check the key of the move (403).
+2. Replay check on `(scope, key)`: same hash → 200 with the stored document; other hash → 409.
+3. Pre-check (`assertItemStockCovers`, advice only), then take the number (`IRJ` or `IRT`, Jakarta month) outside the transaction, as S7b.
+4. Transaction: lock (steps 2–3), re-check the replay, check the Warehouse is STANDARD and the item is FG, insert the document, post the two entries. The ledger refuses a frozen Warehouse (409) and low Sisa or Tersedia (400).
+5. Activity log `CREATE` "Pindah kondisi FG {no} {from} → {to}".
+
+### Reversal (condition document and receipt)
+
+1. Lock the document `FOR UPDATE`. Check `expected_version`, `POSTED`, and not a reversal itself.
+2. Lock as above. Post the inverse entries. The ledger refuses when Sisa of the condition taken out is low (AC131).
+3. Condition document: insert the `IRR` reversal document and set the original `REVERSED`, `version + 1`. Receipt: set `REVERSED`, the reversal fields, `version + 1`.
+4. Activity log `CREATE` (condition) or `UPDATE` (receipt).
+
+### Outlet return receipt (create)
+
+1. Validate; replay check; number `IRO` outside the transaction.
+2. Transaction: lock the Warehouse and the outlet, read `outlet_warehouses` for the pair (refuse 400 when missing or the outlet is trashed), lock the items, check every line is a live FG item, insert the header and the lines, post RETURN +qty per line.
+3. Activity log `CREATE` "Terima retur outlet {no} dari {outlet}".
+
+### Disposal lifecycle
+
+```mermaid
+stateDiagram-v2
+  [*] --> WAITING_APPROVAL: create (reserve REJECT)
+  WAITING_APPROVAL --> WAITING_APPROVAL: edit (reservation diff), upload
+  WAITING_APPROVAL --> CANCELLED: cancel (release)
+  WAITING_APPROVAL --> APPROVED: approve (attachment ≥ 1, post REJECT OUT)
+  CANCELLED --> [*]
+  APPROVED --> [*]
+```
+
+- Create and edit raise a reservation, so the freeze refuses them at a frozen Warehouse. Cancel only lowers it, so it runs during a freeze (as "Kurangi reservasi", ADR 0025 D7). Approve moves stock, so the freeze refuses it (BR73).
+- Approve: lock the document, check `expected_version` and `WAITING_APPROVAL`, count attachments (≥ 1), lock, post, set `APPROVED`, `approved_by`, `approved_at`, `version + 1`, every line `reserved_qty = 0`. The creator may approve (BR70, AB31).
+- Edit: lock the document, check the version and the status, compute the reservation diff per key, change the reservations, replace the lines, `version + 1`.
+
+### Transfer with REJECT and RETURN
+
+1. `resolveItemLines` accepts the line condition: GOOD for any item type; REJECT and RETURN for FG items only (400 otherwise). HOLD stays refused by the schema.
+2. `itemLineRows`, `postItemSend`, and `postItemMoves` use the line condition. "Dalam Perjalanan" holds REJECT and RETURN like GOOD.
+3. Route: when every line is REJECT or RETURN, `assertSupplyRoute` accepts either `(destination ← source)` or `(source ← destination)`; otherwise only `(destination ← source)` (BR71). The check runs at create, edit, and submit, after the Warehouse locks (existing).
+4. Destination options add the reverse rows with `route: REVERSE`; the web hides GOOD lines for such a destination and shows the BR71 hint.
+5. The opname shortage hold (S7c2) stays GOOD only, because the opname counts GOOD only (BR73).
+
+### Rollout and dependencies (S7e)
+
+- Two migrations (ADR 0027 D2). The contract lock carries both, the enums, the shared schemas, and the keys.
+- `staging` only (BR22). No job, no queue, no integration change.
+- The web replaces the reject pages with the condition pages in the same branch; the old routes redirect.

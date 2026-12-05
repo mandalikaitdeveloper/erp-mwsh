@@ -1178,7 +1178,7 @@ Key names are ARC (A32). Role columns: Pembaca (`fg:read`), Pengubah kondisi (re
 | A reversal refused for low Sisa | dialog error | "Tidak dapat dibalik: sisa {kondisi} tidak cukup (Sisa: {n})" |
 | A frozen Gudang | Alert or dialog error, as S7c2 | the S7c2 409 text |
 | A HOLD line or an RM Reject or Return line | form error | "Kondisi ini tidak bisa ditransfer" |
-| A destination outside the route of BR71 | field error on "Gudang tujuan" | "Gudang tujuan tidak memiliki rute pasokan dengan gudang asal" |
+| A destination outside the route of BR71 | field error on "Gudang tujuan" | GOOD line present: "Gudang tujuan tidak dipasok dari gudang asal" (existing); REJECT and RETURN only: "Gudang tujuan tidak memiliki rute pasokan dengan gudang asal" |
 
 ### States (S7e)
 

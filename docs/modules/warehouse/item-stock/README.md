@@ -441,10 +441,10 @@ Keys follow the module `warehouse` (round 1, Q2) and the names accepted in round
 | Inventory user | Adjust RM item stock, import "Saldo Awal" of RM items | `warehouse:item-stock:rm:write` (old `inventory:rm-stock:write`) | manage | all Warehouses | decided; import accepted answer A15 |
 | Warehouse staff | Read stock of a Warehouse (the tab, now items) | `warehouse:stock:read` with `warehouse:read:<slug>` scope (ADR 0008) | view | own Warehouse or all | exists |
 | Warehouse staff and head | Transfer stock, count stock (S7c) | `warehouse:transfer:*`, `warehouse:opname:*` | per key | per Warehouse | exists |
-| Inventory user | Move FG GOOD to RETURN and RETURN to REJECT, and reverse those documents (S7e) | proposed: a new FG return key; reversal by `warehouse:item-stock:fg:reverse-reject` or a new key (ARC) | full | all Warehouses | S7e, A32 |
-| Warehouse staff | Receive FG returns from an outlet into RETURN, and reverse the receipt (S7e) | proposed: a new FG outlet return key (ARC names it) | manage | all Warehouses | S7e |
-| Warehouse staff | Create, edit, and cancel a disposal "Pemusnahan" of FG REJECT (S7e) | proposed: a new FG dispose key (ARC names it) | manage | all Warehouses | S7e |
-| Warehouse head | Approve a disposal "Pemusnahan"; the creator may approve an own document (S7e) | proposed: a new FG dispose approve key (ARC names it) | full | all Warehouses | S7e |
+| Inventory user | Move FG GOOD to RETURN and RETURN to REJECT, and reverse those documents (S7e) | `warehouse:item-stock:fg:return`; reversal by `warehouse:item-stock:fg:reverse-reject` (A32) | full | all Warehouses | S7e, designed (ADR 0027 D7) |
+| Warehouse staff | Receive FG returns from an outlet into RETURN, and reverse the receipt (S7e) | `warehouse:item-stock:fg:outlet-return` | manage | all Warehouses | S7e, designed |
+| Warehouse staff | Create, edit, and cancel a disposal "Pemusnahan" of FG REJECT (S7e) | `warehouse:item-stock:fg:dispose` | manage | all Warehouses | S7e, designed |
+| Warehouse head | Approve a disposal "Pemusnahan"; the creator may approve an own document (S7e) | `warehouse:item-stock:fg:approve-dispose` | full | all Warehouses | S7e, designed |
 | Outlet user, integration client, forecast user, QC staff | Keep their keys and paths | `outlet:stock:read`, `integration:*`, `forecast:*`, `qc:*` | - | unchanged | exists |
 
 Dependencies as the old keys: a write or reject key needs the read key of its type (`permission-dependencies.ts:57-68`). The registry, the level table, and the dependency table each need a line per new key (`permission-levels.ts` fails its test without one). The old keys stay valid for the old screens. The reject keys exist for FG only, as today.
@@ -788,6 +788,12 @@ ARC, 2026-11-30, for S7a, S7b, and S7d. ARC changed the S7d rows on 2026-12-02 f
 | 45 | Lock order transfer → Warehouses SHARE → items → balances for every ITEM step. Added for S7c1, implemented (docs/plans/2026-12-04-item-stock-s7c1.md). | BR50, BR52; D14 | `flow.md` → S7c1: item ledger reservations, Lock order; transfer `flow.md` |
 | 46 | Daftar Tersedia/Kurang sum per-Warehouse values; Ringkasan Tersedia null for past ranges. Added for S7c1, implemented (docs/plans/2026-12-04-item-stock-s7c1.md). | BR51, BR55 | `api.md` → S7c1 delta, Reads and reports |
 | 47 | Item soft Trash refuses an item in an active ITEM transfer or with a reservation; transfer history counts as stock history. Added for S7c1, implemented (docs/plans/2026-12-04-item-stock-s7c1.md). | BR19, BR31; D11 | `api.md` → S7c1 delta, Writes; `data.md` → S7c1, Delete strategy |
+| 48 | RETURN joins the shared `StockCondition`; new CHECKs keep it off every old table; two migrations (value first). Added for S7e, planned. | BR21, BR65; D11, D13 | ADR 0027 D1–D2; `data.md` → S7e |
+| 49 | Condition moves reuse the condition document table and its idempotency; the direction CHECK lists the three moves and their reversals; `/fg/reject` becomes `/fg/condition`. Added for S7e, planned. | BR67, BR68; S13, H06 | `api.md` → S7e; `flow.md` → S7e |
+| 50 | Outlet receipt and disposal get their own header and line tables, Restrict FKs, idempotency per document, `expected_version` on every later write; documents are never deleted. Added for S7e, planned. | BR68–BR70; D11, D12, S13 | `data.md` → S7e |
+| 51 | Reservations on GOOD, REJECT, and RETURN (not HOLD); Sisa = max(qty − reserved, 0); disposal create, edit, and transfer drafts reserve; disposal cancel releases during a freeze; approve consumes. Added for S7e, planned. | BR70–BR73; D13, D14 | ADR 0025 D3 (amended); `flow.md` → S7e |
+| 52 | Four new keys plus the existing reverse key; no grant migration; every write logs activity and keeps the item-stock limiters. Added for S7e, planned. | BR74; S01, S05 | `api.md` → S7e Keys |
+| 53 | Outlet Clean Trash keeps an outlet with a receipt (filter, not an FK error). Added for S7e, planned. | BR69; D11, L290 | `data.md` → S7e Delete strategy |
 
 ## Coverage
 
