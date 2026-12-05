@@ -3,7 +3,7 @@
 Date: 2026-12-05 · Branch: `feature/forecast-percentage-settings` · Plan: [2026-12-05-forecast-percentage-settings](../plans/2026-12-05-forecast-percentage-settings.md)
 Modules: [forecast / percentage-settings](../modules/forecast/percentage-settings/README.md)
 Head commit: `8d4dad32b` · Team mode: team · QA holder: Mikael Aditya N
-Result: PASS · Sign-off: pending QA final review
+Result: PASS · Sign-off: Mikael Aditya N (QA), 2026-12-05
 
 ## Environment
 
@@ -105,8 +105,8 @@ CODE review (another model family):
 
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
-| Q1 | low | BB12 | `sortBy=need_produce` lists only FG with an M1 forecast row: 114 of 116 FG in Dec 2026 (15GL-MRF and 15GL-THE have no rows). `main` has the same source query (`forecast.read.shared.ts:322` on `main`) | – | observation, not caused by this change |
-| Q2 | low | BB25 (live browser) | At a ~745 px wide viewport the 12-chip month bar made the scope table wider than the card; the Lainnya column was cut and the table scrolled horizontally (S1-settings-card-gudang.png) | FE | fixed in `5157e98e9` (two rows of 6 chips), merged `8d4dad32b`; rechecked live (S5-settings-card-gudang-after-q2.png) |
+| Q1 | low | BB12 | `sortBy=need_produce` lists only FG with an M1 forecast row: 114 of 116 FG in Dec 2026 (15GL-MRF and 15GL-THE have no rows). `main` has the same source query (`forecast.read.shared.ts:322` on `main`) | – | accepted risk: behavior of `main`, outside this change (no fix on this branch) |
+| Q2 | low | BB25 (live browser) | At a ~745 px wide viewport the 12-chip month bar made the scope table wider than the card; the Lainnya column was cut and the table scrolled horizontally (S1-settings-card-gudang.png) | FE | fixed in `5157e98e9` (two rows of 6 chips), merged `8d4dad32b`; rechecked live (S5-settings-card-gudang-after-q2.png); CODE review branch r3 APPROVED (`docs/reviews/2026-12-05-forecast-percentage-settings-code-branch-r3.md`) |
 
 ## Sign-off
 
@@ -114,7 +114,7 @@ CODE review (another model family):
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: pending QA final review. Live browser check of BB25, BB26, and BB39 done by the orchestrator (screenshots S1–S5 in .design-board/qa/forecast-percentage-settings/live/, gitignored).
+QA sign-off: Mikael Aditya N (QA, run by claude:claude-opus-5-5 orchestrator session), 2026-12-05, after QA final review r1 (low only, fixed). Live browser check of BB25, BB26, and BB39 done by the orchestrator (screenshots S1–S5 in .design-board/qa/forecast-percentage-settings/live/, gitignored).
 
 ## Self-review (T31)
 
