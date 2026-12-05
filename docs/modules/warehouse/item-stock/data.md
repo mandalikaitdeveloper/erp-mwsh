@@ -556,7 +556,7 @@ Grep before the migration: seeds, `scripts/`, and fixtures write none of these c
 - Migration 2: the CHECKs, tables, columns, and indexes above. Data-preserving: no backfill, no row change.
 - Rehearse on a clone of the staging database. Production runs `migrate deploy` only.
 
-## S7f: outlets as item stock locations (planned)
+## S7f: outlets as item stock locations (planned, [plan](../../../plans/2026-12-05-item-stock-s7f-outlet.md))
 
 Decisions: [ADR 0028](../../../architecture/0028-item-stock-outlet-locations.md). Requirements: README BR76–BR87. Names below are the design names; `schema.prisma` and `@erp/shared` stay the source after the contract lock.
 

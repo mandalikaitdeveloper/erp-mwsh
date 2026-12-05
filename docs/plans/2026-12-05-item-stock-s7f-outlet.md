@@ -88,15 +88,22 @@ No two tracks share a file. A contract change after the lock goes through ARC an
 - Tier: Full. Run shape: pipeline. Transport: orca. Orchestrator: claude:claude-opus-5-5.
 - Team mode: team. Positions: SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael.
 - Doc author: claude:claude-opus-5-5 (this session). Doc reviewer: codex:gpt-6-luna effort medium (user, start-feature step 4, 2026-12-05). The DESIGN and PLAN reviews run in parallel on the plan commit (two workers), to save wall-clock time (BRIEF).
-- Execution mode: PENDING (start bundle).
+- Execution mode: 1 = Full execution (user, start bundle 2026-12-06). The user approved the module docs and the plan as one set at `b8d4d0544`.
 - Contract executor (ARC): claude:sonnet. be executor (BE): claude:sonnet. fe executor (FE): claude:sonnet. (User, start-feature step 4, 2026-12-05.)
 - Code reviewer: codex:gpt-6-luna effort medium for every track; fewer, larger review slices (BRIEF). CODE branch review: codex:gpt-6-luna medium.
-- QA executor: PENDING (start bundle). QA final review: PENDING (start bundle).
+- QA executor: claude:haiku (the orchestrator checks the report and the screenshots). QA final review: codex:gpt-6-luna effort medium (user, start bundle 2026-12-06).
 - Review cap: 5 per stage (Full). Finish: push + draft PR into `staging` + CI check. The user merges. GitHub tracking: yes.
 - QA report: `docs/qa/2026-12-05-item-stock-s7f.md`. QA scope: black box AC144–AC163, AB35–AB38; white box BR1, BR69, BR76–BR87.
 - Contract SHA: PENDING. Nullable SHA: PENDING. Fork SHA: PENDING. Base commit: `544e00c24` (`staging`).
 - Environment per track: PENDING (`feature-execute` §2).
 - Rollout note (user owns deploys): the grant gives `outlet:item-stock:read` to roles with `outlet:stock:read`; grant the three write keys by hand after release.
+
+## GitHub
+
+- Milestone: #66
+- Phase issues: SA #762 (closed at approval), ARC #763, BE #764, FE #765, QA #766
+- Issues: contract #767, be #768, fe #769, docs #770
+- Branch cleanup: ask after merge (repo auto-delete off, `POLICY.md`)
 
 ## Ledger
 

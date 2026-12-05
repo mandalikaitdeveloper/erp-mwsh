@@ -724,7 +724,7 @@ stateDiagram-v2
 - `staging` only (BR22). No job, no queue, no integration change.
 - The web replaces the reject pages with the condition pages in the same branch; the old routes redirect.
 
-## S7f delta: outlet item stock and outlet transfers (planned)
+## S7f delta: outlet item stock and outlet transfers (planned, [plan](../../../plans/2026-12-05-item-stock-s7f-outlet.md))
 
 Decisions: ADR 0028. Requirements: README BR76–BR87.
 

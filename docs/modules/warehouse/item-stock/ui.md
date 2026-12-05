@@ -1189,7 +1189,7 @@ Key names are ARC (A32). Role columns: Pembaca (`fg:read`), Pengubah kondisi (re
 | Pemusnahan new, item lines | No Reject at the Gudang: "Tidak ada stok Gudang Reject di gudang ini." | skeleton rows | load error Alert |
 | Panel "Ubah Kondisi" | No allowed move: the action is hidden | "Simpan" busy | the server error maps to its field |
 
-## S7f delta: item stock in outlets (planned)
+## S7f delta: item stock in outlets (planned, [plan](../../../plans/2026-12-05-item-stock-s7f-outlet.md))
 
 Written by SA on 2026-12-05 (`feature-design` step 6 part A). Requirements: README BR1, BR69, BR76–BR87; AC144–AC163; AB29, AB35–AB38; A34–A37. Design answers: README → Clarifications → Session 2026-12-05 (S7f), design Q1–Q3. The plan path is written by `feature-plan`.
 
