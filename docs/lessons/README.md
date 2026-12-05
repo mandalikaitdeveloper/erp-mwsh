@@ -403,3 +403,9 @@ Historical menu search review replies and ledger rows retain their original iden
 | L392 | 2026-12-05 | backend | Give each table-report projection value its own column; a cell holds one primitive and row keys match columns. | report, projection, ResponseTableReportSchema, ReportCellSchema, print, columns | active |
 | L393 | 2026-12-05 | review | Assert the response columns and values in the route test of a new response projection, not only the status. | route, test, projection, response, status, print | active |
 | L394 | 2026-12-05 | frontend | When a design tint gives text below 4.5:1, change the tint value before the plan; a doc note guards nothing. | contrast, tint, highlight, muted-foreground, wcag, DS-C09 | active |
+| L395 | 2026-12-05 | tooling | Retry a worker stopped at a usage limit with worker-start --task --retry-of, without --spec. | usage limit, orca, retry-of, worker-start, quota, codex, agy | active |
+| L396 | 2026-12-05 | review | Give a gpt-6-luna CODE reviewer at most two files per slice; five files hit its context limit. | luna, gpt-6-luna, context limit, BLOCKED, slice, codex | active |
+| L397 | 2026-12-05 | tooling | Edit Postman request bodies as raw string lines; never rewrite the collection with json.dump. | postman, json.dumps, re-serialize, ensure_ascii, escape, collection | active |
+| L398 | 2026-12-05 | process | When tasks split a signature change and its callers, plan transitional forms and one removal task. | transitional, signature, callers, typecheck, plan, task order | active |
+| L399 | 2026-12-05 | review | Seed every documented AC input separately; a fixture that folds two inputs hides a reader dropping one. | fixture, Toko, Gudang, AC, seed, test data | active |
+| L400 | 2026-12-05 | process | Before committing a review record, match the finding ids of every reply to the dispositions table. | dispositions, review record, findings, count, missed | active |
