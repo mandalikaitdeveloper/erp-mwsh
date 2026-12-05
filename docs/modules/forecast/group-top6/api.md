@@ -28,14 +28,18 @@ Each row of `ResponseForecastSchema` gets `forecast_group_rank`: a positive inte
 
 Follows the `model_used` pattern (`docs/modules/forecast/model-label/api.md`):
 
-- The print request accepts the optional selector `forecast_group` in `columns` when the
-  request also includes `fg_name`.
-- With the selector, each response row carries `forecast_group_id`, `forecast_group_name`, and
-  `forecast_group_rank` (same rule as the list). The response `columns` list the selector key;
-  the renderer reads these values in the name cell and adds no physical column.
-- Without the selector, the response keeps the current strict shape.
+- The print request accepts three optional projection keys in `columns`:
+  `forecast_group_id`, `forecast_group_name`, and `forecast_group_rank`. Each needs `fg_name` in
+  the same request. One cell holds one primitive value, and every row key must match a
+  response column (`packages/shared/src/report/report.schema.ts:28`, `:48-53`), so each value
+  is its own column.
+- With a key, the response `columns` list that key, and each row carries its value:
+  `forecast_group_id` and `forecast_group_name` as a string or null, `forecast_group_rank` as a
+  positive integer or null (same rule as the list). The renderer reads these values in the
+  name cell and adds no physical column.
+- Without these keys, the response keeps the current strict shape.
 
-These routes reject the selector and keep their shape:
+These routes reject the three keys and keep their shape:
 
 - `POST /forecast/report/csv`
 - `POST /forecast/others/report/print`
