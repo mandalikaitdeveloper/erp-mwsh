@@ -186,3 +186,6 @@ Discovery lives in the module README (`docs/modules/forecast/percentage-settings
 | O3 probe | – | agy:gemini-4-neon-high (Orca reviewer) | – | reviewer probe | 0 | pass: `worker_done`, SHA match, clean worktree |
 | review DESIGN r5 | r5 | agy:gemini-4-neon-high, 2 slices | `e46ec7148` | Orca worker review | 0 | APPROVED, 0 findings (`…-design-r5.md`) |
 | self-review ARC | – | claude:claude-opus-5-5 | `dbf51caaa` → plan commit | plan checklist + `references/plan-checks.md` greps | 0 | Every task has Owner, skill, rules, Verification; AC1–AC29 and BR1–BR14 map to T4, T7–T11, T14–T16, T19, T21, T24; callers of `loadBomProjection`, `loadForecastOutletSafetyStock`, `warehouseSafetyStock`, and old-field fixtures listed (N3, N5, N7); constraint-name test uses `toContain` (no exact list); no two tracks share a path |
+| review PLAN r1 | r1 | agy:gemini-4-neon-high, 2 slices | `bfcc5e44a` | Orca worker review | 0 | REVISE 5/5/5 (`docs/reviews/2026-12-05-forecast-percentage-settings-plan-r1.md`) |
+| review PLAN r2 | r2 | agy:gemini-4-neon-high, 2 slices | `cb29b98d4` | Orca worker review | 0 | REVISE 2/2/0 (`…-plan-r2.md`) |
+| review PLAN r3 | r3 | agy:gemini-4-neon-high, 2 slices | `e721813bd` | Orca worker review | 0 | APPROVED, 0 findings (`…-plan-r3.md`) |
