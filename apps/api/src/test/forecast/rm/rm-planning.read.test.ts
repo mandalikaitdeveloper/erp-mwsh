@@ -545,16 +545,28 @@ test("AC8: Lainnya n 3 with a window of 4 months gives RM need 1,560, 2,560, 2,5
         // The RM report (print rows and CSV) and the export carry the same Total Need and Recommendation.
         // The columns come in request order: the four monthly needs of forecast-values, Total Need, then Recommendation.
         const request = { scope: "ALL" as const, query: { ...period, search: RM_PREFIX }, columns: ["forecast-values" as const, "total_need" as const, "recommendation" as const] };
-        const expectedValues = [1560, 2560, 2560, 2000, 8680, 8598];
+        // Each period and aggregate pairs with its own key or header: a relabeled month with the same value fails (BR8, AC8).
+        const expectedPrint = [
+            { key: "forecast-values:2026:10", label: "FC Okt 2026", value: 1560 },
+            { key: "forecast-values:2026:11", label: "FC Nov 2026", value: 2560 },
+            { key: "forecast-values:2026:12", label: "FC Des 2026", value: 2560 },
+            { key: "forecast-values:2027:1", label: "FC Jan 2027", value: 2000 },
+            { key: "total_need", label: "Total Need", value: 8680 },
+            { key: "recommendation", label: "Rekomendasi", value: 8598 },
+        ];
         const printed = await rmForecastService.reportRows(request);
-        expect(printed.columns).toHaveLength(expectedValues.length);
-        expect(printed.columns.map((column) => printed.rows[0]?.[column.key])).toEqual(expectedValues);
-        const csvValues = (buffer: Buffer): number[] => {
+        expect(printed.columns.map(({ key, label }) => ({ key: String(key), label }))).toEqual(expectedPrint.map(({ key, label }) => ({ key, label })));
+        expect(printed.rows[0]).toMatchObject(Object.fromEntries(expectedPrint.map(({ key, value }) => [key, value])));
+        const csvRecord = (buffer: Buffer): Record<string, number> => {
             const record = parse(buffer.toString("utf8"), { columns: true, bom: true, skip_empty_lines: true })[0] as Record<string, string>;
-            return Object.values(record).map(Number);
+            return Object.fromEntries(Object.entries(record).map(([header, value]) => [header, Number(value)]));
         };
-        expect(csvValues(await rmForecastService.reportCsv(request))).toEqual(expectedValues);
-        expect(csvValues(await rmForecastService.exportCsv({ ...period, search: RM_PREFIX, export_mode: "table", export_columns: "forecast-values,total_need,recommendation" }))).toEqual(expectedValues);
+        expect(csvRecord(await rmForecastService.reportCsv(request))).toEqual({
+            "FC Okt 2026": 1560, "FC Nov 2026": 2560, "FC Des 2026": 2560, "FC Jan 2027": 2000, "Total Need": 8680, "Rekomendasi": 8598,
+        });
+        expect(csvRecord(await rmForecastService.exportCsv({ ...period, search: RM_PREFIX, export_mode: "table", export_columns: "forecast-values,total_need,recommendation" }))).toEqual({
+            "NEED_10/2026": 1560, "NEED_11/2026": 2560, "NEED_12/2026": 2560, "NEED_1/2027": 2000, "TOTAL_NEED": 8680, "RECOMMENDATION": 8598,
+        });
     } finally {
         // The Outlet Sales fixture is restored even when the settings restore fails.
         try {
@@ -671,17 +683,28 @@ test("D3: two sort batches rank a Top 6 FG and a Lainnya FG by their own scope a
             warehouse_safety_others_percentage: 10,
         } });
         // A (Top 6 group, Sales M−1 1,000, Toko 120): need 1,000 + 120 + 20 % × 1,000 = 1,320.
-        // B (no group, Sales M−1 1,500, no Toko): need 1,100 + 10 % × 1,500 = 1,250, between 1,200 and 1,320.
-        // No addition puts B first (1,100 > 1,000). A with the Lainnya scope gives 1,220 and B with the Top 6 scope gives 1,400: both put B first.
-        // Only the right scope on both FG puts A first.
+        // B (no group, Sales M−1 1,500, no Toko): need 1,150 + 10 % × 1,500 = 1,300.
+        // Control C (no group, no Sales M−1, no Toko): need 1,200 whatever the scopes.
+        // Expected order A 1,320, B 1,300, C 1,200. Each wrong reading changes it:
+        // - no addition: C 1,200, B 1,150, A 1,000.
+        // - A with the Lainnya scope (1,220) or B with the Top 6 scope (1,450): B, A, C or B first.
+        // - Gudang missing from one scope only: A 1,120 gives B, C, A; B 1,150 gives A, C, B.
         const a = await seed(channel.id, "A", 1000, 1000, group.id);
-        const b = await seed(channel.id, "B", 1100, 1500);
-        // 999 filler RM on the recipe of one FG without a forecast fill the sort to 1,001 candidates (the active mode lists RM with a BOM line):
-        // the batches are the first 1,000 and the last one.
-        await prisma.rawMaterial.createMany({ data: Array.from({ length: 999 }, (_, index) => ({
+        const b = await seed(channel.id, "B", 1150, 1500);
+        const control = await seed(channel.id, "C", 1200, 0);
+        // 998 filler RM on the recipe of one FG fill the sort to 1,001 candidates (the active mode lists RM with a BOM line):
+        // the batches are the first 1,000 and the last one, in any order of the candidate query.
+        // The filler FG has PERCENTAGE rows too, so a filler RM is a candidate for the addition context in both batches.
+        await prisma.rawMaterial.createMany({ data: Array.from({ length: 998 }, (_, index) => ({
             barcode: `${RM_PREFIX}D3-F${index}`, slug: `${RM_PREFIX}d3-f${index}`.toLowerCase(), name: `RM D3 filler ${index}`, is_others: false,
         })) });
         const filler = await prisma.finishGood.create({ data: { code: `${FG_PREFIX}D3-FILL`, slug: `${FG_PREFIX}d3-fill`.toLowerCase(), name: "FG D3 filler", is_others: false, status: "ACTIVE", updated_by: ACTOR } });
+        for (const month of [10, 11]) {
+            await prisma.forecast.create({ data: {
+                fg_id: filler.id, month, year: 2026, base_forecast: new Prisma.Decimal(100), final_forecast: new Prisma.Decimal(100),
+                model_used: "PERCENTAGE", status: "DRAFT", forecast_for: monthDate(month, 2026), generated_in: monthDate(10, 2026),
+            } });
+        }
         await prisma.fGRecipe.create({ data: { fg_id: filler.id, updated_by: ACTOR } });
         const fillerRms = await prisma.rawMaterial.findMany({ where: { slug: { startsWith: `${RM_PREFIX}d3-f`.toLowerCase() } }, select: { id: true } });
         await prisma.fGRecipeItem.createMany({ data: fillerRms.map((rm) => ({ fg_id: filler.id, rm_id: rm.id, quantity: new Prisma.Decimal(1), use_size_calc: false })) });
@@ -689,7 +712,9 @@ test("D3: two sort batches rank a Top 6 FG and a Lainnya FG by their own scope a
         const query = { start_month: 10, start_year: 2026, horizon: 2, search: `${RM_PREFIX}D3-`, sortBy: "need_produce" as const, sortOrder: "desc" as const, take: 1 };
 
         const counts = { rank_queries: 0, outlet_lookups: 0, settings_reads: 0 };
-        const overrideBatches: number[] = [];
+        // The sort reads overrides by one month (`where.month`); the page reads them by a list of periods (`where.OR`).
+        const sortOverrideBatches: number[] = [];
+        const pageOverrideReads: number[] = [];
         const counting = <T extends object>(delegate: T, family: keyof typeof counts, methods: readonly string[]): T => new Proxy(delegate, {
             get(target, property): unknown {
                 const value: unknown = Reflect.get(target, property, target);
@@ -708,8 +733,9 @@ test("D3: two sort batches rank a Top 6 FG and a Lainnya FG by their own scope a
                                 const member: unknown = Reflect.get(delegate, method, delegate);
                                 if (method !== "findMany" || typeof member !== "function") return member;
                                 return (...args: unknown[]) => {
-                                    const ids: unknown = (args[0] as { where?: { rm_id?: { in?: unknown } } } | undefined)?.where?.rm_id?.in;
-                                    if (Array.isArray(ids)) overrideBatches.push(ids.length);
+                                    const where = (args[0] as { where?: { rm_id?: { in?: unknown }; month?: unknown; OR?: unknown } } | undefined)?.where;
+                                    const ids: unknown = where?.rm_id?.in;
+                                    if (Array.isArray(ids)) (where?.month !== undefined ? sortOverrideBatches : pageOverrideReads).push(ids.length);
                                     return Reflect.apply(member, delegate, args);
                                 };
                             },
@@ -728,16 +754,22 @@ test("D3: two sort batches rank a Top 6 FG and a Lainnya FG by their own scope a
 
         const first = await read(1);
         expect(first.total).toBe(1001);
-        // Two sort batches: the override read of the sort runs for 1,000 candidates and for the last one.
-        expect(overrideBatches.filter((size) => size === 1000)).toHaveLength(1);
+        // Two sort batches: the override read of the sort runs for 1,000 candidates and then for the last one.
+        expect(sortOverrideBatches).toEqual([1000, 1]);
+        // The page of one RM has its own override read, apart from the sort.
+        expect(pageOverrideReads).toEqual([1]);
         expect(first.items.map((row) => row.rm_slug)).toEqual([a.rm.slug]);
         expect(first.items[0]?.planning?.monthly[0]?.source_need).toBe(1320);
         // One rank query, one Outlet lookup, and one settings read serve both sort batches and the page projection.
         expect(counts).toEqual({ rank_queries: 1, outlet_lookups: 1, settings_reads: 1 });
 
+        // The sort order A 1,320, B 1,300, control 1,200 follows the scope of each FG (C1).
         const second = await read(2);
         expect(second.items.map((row) => row.rm_slug)).toEqual([b.rm.slug]);
-        expect(second.items[0]?.planning?.monthly[0]?.source_need).toBe(1250);
+        expect(second.items[0]?.planning?.monthly[0]?.source_need).toBe(1300);
+        const third = await read(3);
+        expect(third.items.map((row) => row.rm_slug)).toEqual([control.rm.slug]);
+        expect(third.items[0]?.planning?.monthly[0]?.source_need).toBe(1200);
     } finally {
         // The Outlet Sales fixture is restored even when an earlier cleanup step fails.
         try {

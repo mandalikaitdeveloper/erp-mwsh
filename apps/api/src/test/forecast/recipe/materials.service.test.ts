@@ -2,11 +2,13 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { Prisma, PrismaClient } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { detail } from "../../../modules/application/forecast/recipe/materials/materials.service.js";
+import { useOutletSales } from "../forecast.outlet-sales.fixture.js";
 
 const ACTOR = "bom.material@test.local";
 const FG_PREFIX = "BOM-MS-FG-";
 const RM_PREFIX = "bom-ms-rm-";
 const SUP_PREFIX = "BOM-MS-SUP-";
+const GROUP_PREFIX = "bom-ms-group-";
 const UNIT_SLUG = "bom-ms-unit";
 const CAT_SLUG = "bom-ms-cat";
 const PERIOD = { start_month: 10, start_year: 2026, horizon: 4 };
@@ -26,6 +28,7 @@ function isTransactionCoordinator(value: unknown): value is TransactionCoordinat
 
 async function cleanup() {
   await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
+  await prisma.forecastGroup.deleteMany({ where: { name_key: { startsWith: GROUP_PREFIX } } });
   await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: RM_PREFIX } } });
   await prisma.supplier.deleteMany({ where: { code: { startsWith: SUP_PREFIX } } });
   await prisma.rawMatCategories.deleteMany({ where: { slug: CAT_SLUG } });
@@ -215,18 +218,27 @@ describe("materialsService.detail", () => {
     });
   });
 
-  test("S22: a detail whose FG have MODEL rows only loads no ranks and no Toko", async () => {
+  test("S22: a detail whose FG have MODEL rows only loads no ranks and no Toko, although a group and an Outlet Sales M−1 file exist", async () => {
     const rm = await createRM("S22-MODEL");
     const fg = await createFG("S22-MODEL");
+    // The FG has a forecast group (rank candidate) and the file of M−1 (September 2026) holds its Sales: only the MODEL check keeps both loads off.
+    const group = await prisma.forecastGroup.create({ data: { name: "BOM MS Group S22", name_key: `${GROUP_PREFIX}s22-model` } });
+    await prisma.finishGoodForecastParam.create({ data: { fg_id: fg.id, forecast_group_id: group.id } });
     await setRecipe(fg.id, [{ rmId: rm.id, quantity: 1 }]);
     await setForecast(fg.id, 10, 2026, 100);
+    const outletSales = await useOutletSales({ outletCode: "BOMMS-TOKO", months: [{ year: 2026, month: 9 }] });
+    try {
+      await outletSales.addProducts([fg.code]);
 
-    const { result, settingReads, rankQueries, outletReads } = await detailWithSettingReads(rm.slug);
+      const { result, settingReads, rankQueries, outletReads } = await detailWithSettingReads(rm.slug);
 
-    expect(result.affected_fg_count).toBe(1);
-    expect(settingReads()).toBe(1);
-    expect(rankQueries()).toBe(0);
-    expect(outletReads()).toBe(0);
+      expect(result.affected_fg_count).toBe(1);
+      expect(settingReads()).toBe(1);
+      expect(rankQueries()).toBe(0);
+      expect(outletReads()).toBe(0);
+    } finally {
+      await outletSales.restore();
+    }
   });
 
   test("throws NotFoundError for a missing or deleted RM", async () => {

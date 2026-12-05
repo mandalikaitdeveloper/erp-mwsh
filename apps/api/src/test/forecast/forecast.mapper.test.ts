@@ -441,8 +441,9 @@ describe("Scoped Safety Stock addition (percentage-settings BR1, BR5–BR7, BR12
         expect(resolveScopedSafetyAddition({ gate: regular, scope: scope(30, 3, 3), fgCode: null, sales: [900], outletSafetyStock: toko }).outlet).toBe(0);
     });
 
-    // AC11 is split: this test is the resolver subcase (unit). The FG Others read with PERCENTAGE rows is the service test
-    // in forecast.safety-addition.test.ts and the mapper test below. A MODEL month inside n is AC27 (resolver n above 0), not AC11.
+    // AC11 is split: this test is the FG Others subcase of AC11 (resolver, unit). The FG Others read with PERCENTAGE rows is the service test
+    // in forecast.safety-addition.test.ts and the mapper test below. The AC27 test covers the MODEL clause of AC11:
+    // a MODEL month inside n gets 0 (README BR rule; resolver n above 0).
     test("AC11 (unit subcase, resolver gate): an FG Others and a regular FG without a PERCENTAGE month in n get an explicit zero addition", () => {
         const others = resolveScopedSafetyAddition({ gate: { isOthers: true, hasPercentageMonth: true }, scope: scope(30, 3, 3), fgCode: "FG-PCT", sales: [900], outletSafetyStock: toko });
         expect(others).toEqual(NO_SAFETY_ADDITION);
