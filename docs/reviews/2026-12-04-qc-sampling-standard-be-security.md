@@ -16,10 +16,18 @@ Findings:
      Size it above the largest valid body: 100 items at their text maxima is about 0.3 MB, or about 1.8 MB with JSON escapes.
      Add a 413 test that runs before the schema, as T13.5 does. Give the other Incoming JSON writes the same limit,
      or record them as a follow-up.
+   - Disposition: rejected for this change.
+   - Coordinator decision: REJECTED for this change (low). The gap is older than the track: `incoming.route.ts` at the
+     fork SHA `a0b848780` holds no `bodyLimit`, and the track does not change that file (plan note N5). All five JSON
+     writes of the Incoming route share the gap. A limit on one route alone leaves four routes open, and a limit on
+     all five is its own change (`AGENTS.md` → Coding guidelines 6). The caller needs a token with `qc:incoming:decide`.
+     The 60 s timeout, the global rate limit, and the cap of 100 items stay. This change adds about 6.6 KB to the
+     largest valid body. The orchestrator reports the finding to the user as a follow-up for all Incoming JSON writes.
 
-Remediation: pending — orchestrator disposition
-Re-review: pending
-Status: OPEN
+Remediation: none needed. Finding 1 is rejected for this change, with the reason in its disposition. No code changed after the review.
+Re-review: The disposition changes no code, so the checks of the review launch on `96c572957` stand: `bun run --cwd apps/api test src/test/qc src/test/middleware` 1010 pass and 0 fail in 49 files; `typecheck:heap`, `check:conventions`, and `check:arch` exit 0. Scan after the disposition commit: `bun run check:security -- --base 8fbfa9104 --head HEAD` printed the line below.
+@SCAN@
+Status: PASS
 
 ## Security Review — QC sampling standard (be track)
 
