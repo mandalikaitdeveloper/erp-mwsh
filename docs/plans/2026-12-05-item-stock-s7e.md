@@ -143,4 +143,4 @@ No two tracks share a file. A contract change after the lock goes through ARC an
 | review-QA | final r1 | codex:gpt-6-luna high | `45f89d613` | QA final review | APPROVED, 0 high, 0 medium, 1 low | [qa final r1](../reviews/2026-12-05-item-stock-s7e-qa-final-r1.md); QF-F1: Q1 acceptance goes to the user at the end stop |
 | verify | finish §1 | claude:claude-opus-5-5 | `d846f5390` | check-protected-branch; check:positions; check-commit-msg; check:plan-gate; check:golden; postman:validate; lessons check | 0 except lessons check 1 | lessons check: L438 area and sentence length; fixed in `35785f9bf` (no lesson: a format check caught it). origin/staging has 0 new commits since `8fbfa9104` |
 | review-CODE | branch r2 | codex:gpt-6-luna high | `35785f9bf` | delta `fc7460706..35785f9bf` | APPROVED, 0 open | [branch r2](../reviews/2026-12-05-item-stock-s7e-code-branch-r2.md) |
-
+| qa | end stop | user | `7128ec3a0` | QA low findings | accepted | Q1 and Q2 accepted by the user ("ya, terima Q1 dan Q2", 2026-12-05); finish: push + draft PR (roster) |
