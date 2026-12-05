@@ -564,6 +564,24 @@ describe("T15.17 no N+1 (N11)", () => {
         expect(writesOf(smallReplay.statements)).toEqual([]);
         expect(writesOf(largeReplay.statements)).toEqual([]);
     });
+
+    test("T15.17 no active version: the answer build reuses the null read; the open lot shows NO_ACTIVE_STANDARD and the request reads the version once", async () => {
+        // The only version starts on 2099-12-31, so no version is active and the read of the request returns none.
+        await publishVersion(1, { effective_from: "2099-12-31" });
+        // Lot 0 is decided; lot 1 stays in HOLD, so the answer build needs the active version (CODE review be r2, R2-F3).
+        const seeded = await seedDecidable([pcsItem(countedLot("150"), countedLot("40"))]);
+        const keys = await planKeysOf(seeded);
+        const request = await requestOf(seeded, [{ lot: 0, good: 150, sampling_plan_key: keys[0]! }]);
+
+        const { result, statements } = await traceStatements(() => decide(seeded, request));
+
+        expect(result.replayed).toBe(false);
+        expect(lotOf(result.incoming, seeded.lot_slugs[1]!).sampling_plan)
+            .toMatchObject({ state: "NOT_APPLICABLE", reason: "NO_ACTIVE_STANDARD", plan_key: keys[1]! });
+        // The one read of the request (api.md → state table row 5); a second read in the answer build fails this.
+        expect(readsOf(statements, "qc_sampling_standards")).toBe(1);
+        expect(await prisma.qCDecisionSamplingPlan.count()).toBe(0);
+    });
 });
 
 // ─── T15.18: Tracking cleanup precondition (N2) ───────────────────────────────

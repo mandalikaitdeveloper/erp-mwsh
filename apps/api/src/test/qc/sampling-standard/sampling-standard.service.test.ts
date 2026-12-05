@@ -621,11 +621,16 @@ const isVersionRowRead = (text: string): boolean => readsFrom(text, "qc_sampling
 const isActiveIdRead = (text: string): boolean => readsFrom(text, "qc_sampling_standards") && text.includes(`"effective_from"`) && !text.includes(`"slug"`);
 const isRangesRead = (text: string): boolean => readsFrom(text, "qc_sampling_ranges");
 const isCellsRead = (text: string): boolean => readsFrom(text, "qc_sampling_cells");
+/** The count read of a list page: it counts the rows FROM qc_sampling_standards. */
+const isCountRead = (text: string): boolean => readsFrom(text, "qc_sampling_standards") && /count\(/i.test(text);
 
 type DriverCall = (this: pg.Client, ...args: unknown[]) => unknown;
 type DriverCallback = (error: unknown, answer: unknown) => void;
 /** The place of the write between two statements of a read: after the answer of `after`, before `before` is sent. */
 type WritePoint = { after: (text: string) => boolean; before: (text: string) => boolean };
+
+/** The longest wait of a held `before` statement for the answer of `after`: the interleave fails, it never hangs (CODE review be r2, R2-F1). */
+const INTERLEAVE_WAIT_MS = 10_000;
 
 /**
  * Runs `read` with a wrapper on the driver call (`pg.Client.prototype.query`, as the trace of T11.5) and commits `write`
@@ -633,14 +638,19 @@ type WritePoint = { after: (text: string) => boolean; before: (text: string) => 
  * until a statement that matches `point.after` has answered. Then `write` runs through the service on another pool
  * connection to its commit, and only then the held statement is sent. The statements of the write pass through. A
  * pooled statement passes a callback (pg-pool); a statement in a transaction uses the promise form (adapter-pg). The
- * wrapper handles both and is restored in `finally`.
+ * wrapper handles both. When no statement that matches `point.after` answers within INTERLEAVE_WAIT_MS, the held
+ * statement is refused with an error that names the pattern, the write never runs, and the helper throws that error.
+ * The timer is cleared and the wrapper is restored in `finally`.
  */
 const readAcrossWrite = async <R, W>(read: () => Promise<R>, point: WritePoint, write: () => Promise<W>): Promise<{ read: Settled<R>; write: W }> => {
     const original = pg.Client.prototype.query as unknown as DriverCall;
     let markAnswered!: () => void;
-    const answered = new Promise<void>((resolve) => {
+    let refuseWait!: (error: Error) => void;
+    const answered = new Promise<void>((resolve, reject) => {
         markAnswered = resolve;
+        refuseWait = reject;
     });
+    let timer: ReturnType<typeof setTimeout> | undefined;
     let written: Promise<Settled<W>> | undefined;
     // Until the write starts, every statement is one of the read: a held `before` statement does not stop the watch for `after`.
     let writing = false;
@@ -649,14 +659,20 @@ const readAcrossWrite = async <R, W>(read: () => Promise<R>, point: WritePoint, 
         const last = args.length - 1;
         const callback = args[last];
         if (written === undefined && point.before(text)) {
+            const pattern = point.after.name || String(point.after);
+            timer = setTimeout(() => {
+                refuseWait(new Error(`the interleave waited ${INTERLEAVE_WAIT_MS} ms for an answer of point.after (${pattern}): no statement of the read matched it`));
+            }, INTERLEAVE_WAIT_MS);
             const committed = answered.then(() => {
+                clearTimeout(timer);
                 writing = true;
                 return settle(write());
             });
             written = committed;
             const send = (): unknown => Reflect.apply(original, this, args);
+            // On the timeout path `committed` rejects: the held statement gets that error and is never sent.
             if (typeof callback !== "function") return committed.then(send);
-            void committed.then(send);
+            void committed.then(send, (error: unknown) => (callback as DriverCallback)(error, undefined));
             return undefined;
         }
         if (!writing && point.after(text)) {
@@ -675,6 +691,7 @@ const readAcrossWrite = async <R, W>(read: () => Promise<R>, point: WritePoint, 
         if ("error" in result) throw result.error;
         return { read: outcome, write: result.value };
     } finally {
+        clearTimeout(timer);
         spy.mockRestore();
     }
 };
@@ -737,6 +754,26 @@ describe("F1 one snapshot per read (CODE review be r1, BR4, D12)", () => {
             const afterPublish: ListMark[] = [["PUBLISHED", 2, true], ["PUBLISHED", 1, false]];
             expect([beforePublish, afterPublish]).toContainEqual(rows);
             expect(read.value.total).toBe(2);
+        });
+    });
+
+    test("F1 a publish that commits between the page read and the count read of a DRAFT list: the page holds the draft and the total is 1 (one snapshot)", async () => {
+        // 03:00 UTC is 10:00 in Asia/Jakarta: today is 2026-12-05 for the draft and the publish (as the case above).
+        await atInstant("2026-12-05T03:00:00.000Z", async () => {
+            const draft = await commitTemplateDraft(observer, { effective_from: "2026-12-05" });
+
+            const { read, write: published } = await readAcrossWrite(
+                () => listAll("DRAFT"),
+                { after: isVersionRowRead, before: isCountRead },
+                () => service.publish(draft.slug, { expected_version: 1, idempotency_key: newKey() }, OTHER_MANAGER),
+            );
+
+            expect({ slug: published.slug, status: published.status, version_number: published.version_number })
+                .toEqual({ slug: draft.slug, status: "PUBLISHED", version_number: 1 });
+            if (!("value" in read)) throw read.error;
+            // The snapshot before the publish: the draft on the page, and a count of 1. A count on a later snapshot gives 0.
+            expect(read.value.items.map((item) => [item.slug, item.status])).toEqual([[draft.slug, "DRAFT"]]);
+            expect(read.value.total).toBe(1);
         });
     });
 });
