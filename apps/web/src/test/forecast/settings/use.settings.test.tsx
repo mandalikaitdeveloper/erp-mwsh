@@ -72,7 +72,7 @@ import type { AuthUser } from "@/features/auth/auth.schema";
 import { RM_ISSUANCE_QUERY_ROOT } from "@/features/inventory/issuance/rm/issuance.queries";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { forecastKeys } from "@/features/forecast/forecast.queries";
-import type { ResponseForecastSettingDTO } from "@erp/shared/forecast/settings/settings.schema";
+import { WAREHOUSE_SAFETY_DEFAULTS, type ResponseForecastSettingDTO } from "@erp/shared/forecast/settings/settings.schema";
 import { QueryForecastGroupSchema } from "@erp/shared/forecast/settings/group.schema";
 import type { ResponseForecastGroupDTO } from "@erp/shared/forecast/settings/group.schema";
 
@@ -94,7 +94,7 @@ const settingResponse: ResponseForecastSettingDTO = {
     use_lead_time: true,
     sales_history_months: 3,
     safety_window_months: 4,
-    warehouse_safety_stock_percentage: 0,
+    warehouse_safety: WAREHOUSE_SAFETY_DEFAULTS,
     fg_horizon_months: 4,
     fg_forecast_active: true,
     outlet_service_level: 80,
@@ -129,6 +129,23 @@ describe("useActionForecastHorizon", () => {
         expect(store.get(notificationAtom)?.message).toBe("Horizon disimpan: 6 bulan. Berlaku untuk semua user.");
     });
 
+    it("refreshes warehouse_safety in the settings cache from the horizon response", async () => {
+        const warehouse_safety = {
+            top6: { percentage: 30, sales_window_months: 3, application_months: 6 },
+            others: { percentage: 20, sales_window_months: 2, application_months: 3 },
+        };
+        const saved: ResponseForecastSettingDTO = { ...settingResponse, fg_horizon_months: 6, warehouse_safety };
+        updateForecastHorizonMock.mockResolvedValueOnce(saved);
+        const { qc, wrapper } = makeWrapper();
+        qc.setQueryData(settingsKeys.global(), settingResponse);
+        const { result } = renderHook(() => useActionForecastHorizon(), { wrapper });
+        act(() => {
+            result.current.mutate({ fg_horizon_months: 6 });
+        });
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        expect(qc.getQueryData<ResponseForecastSettingDTO>(settingsKeys.global())?.warehouse_safety).toEqual(warehouse_safety);
+    });
+
     it("keeps the cached horizon and writes the API error to errorAtom on failure", async () => {
         updateForecastHorizonMock.mockRejectedValueOnce(new ApiClientError(403, "Tidak punya akses"));
         const { qc, store, wrapper } = makeWrapper();
@@ -150,7 +167,7 @@ describe("useFormSettingsGlobal", () => {
         qc.setQueryData(settingsKeys.global(), settingResponse);
         const { result } = renderHook(() => useFormSettingsGlobal(), { wrapper });
         act(() => {
-            result.current.mutate({ forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4 });
+            result.current.mutate({ forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4, warehouse_safety: WAREHOUSE_SAFETY_DEFAULTS });
         });
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
         expect(updateGlobalSettingsMock).toHaveBeenCalled();
@@ -164,7 +181,7 @@ describe("useFormSettingsGlobal", () => {
         qc.setQueryData(rmKey, { items: [], total: 0, page: 1, take: 25, query: {} });
         const { result } = renderHook(() => useFormSettingsGlobal(), { wrapper });
         act(() => {
-            result.current.mutate({ forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4 });
+            result.current.mutate({ forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4, warehouse_safety: WAREHOUSE_SAFETY_DEFAULTS });
         });
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
         expect(qc.getQueryState(rmKey)?.isInvalidated).toBe(true);
@@ -177,7 +194,7 @@ describe("useFormSettingsGlobal", () => {
         const { store, wrapper } = makeWrapper();
         const { result } = renderHook(() => useFormSettingsGlobal(), { wrapper });
         act(() => {
-            result.current.mutate({ forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4 });
+            result.current.mutate({ forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4, warehouse_safety: WAREHOUSE_SAFETY_DEFAULTS });
         });
         await waitFor(() => expect(result.current.isError).toBe(true));
         expect(store.get(errorAtom)).toEqual({
@@ -186,9 +203,27 @@ describe("useFormSettingsGlobal", () => {
     });
 });
 
+describe("useFormSettingsGlobal: warehouse_safety", () => {
+    it("sends warehouse_safety in the PUT body", async () => {
+        const warehouse_safety = {
+            top6: { percentage: 30, sales_window_months: 3, application_months: 6 },
+            others: { percentage: 20, sales_window_months: 2, application_months: 3 },
+        };
+        updateGlobalSettingsMock.mockResolvedValueOnce({ ...settingResponse, warehouse_safety });
+        const { wrapper } = makeWrapper();
+        const { result } = renderHook(() => useFormSettingsGlobal(), { wrapper });
+        const body = { forecast_method: "PERCENTAGE" as const, use_lead_time: false, sales_history_months: 3, safety_window_months: 4, warehouse_safety };
+        act(() => {
+            result.current.mutate(body);
+        });
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        expect(updateGlobalSettingsMock.mock.calls).toEqual([[body]]);
+    });
+});
+
 // AC27 (BR4, BR5): a saved FG Forecast mode reaches the sidebar without a new login.
 describe("useFormSettingsGlobal: the RM Issuance flag after a save", () => {
-    const SAVE_BODY = { forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4 } as const;
+    const SAVE_BODY = { forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4, warehouse_safety: WAREHOUSE_SAFETY_DEFAULTS } as const;
     const adminUser = (flag?: boolean): AuthUser => ({
         id: "admin", email: "admin@example.test", status: "ACTIVE", role: "staff", permissions: ["forecast:settings"],
         profile: { first_name: "Admin", last_name: null, photo: null },

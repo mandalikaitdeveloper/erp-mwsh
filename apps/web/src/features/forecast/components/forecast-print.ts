@@ -1,3 +1,4 @@
+import { forecastGroupTones } from "./forecast-group-colors";
 import type { ResponseTableReportDTO } from "@erp/shared/report/report.schema";
 import { ResponseForecastPrintReportSchema } from "@erp/shared/forecast/forecast.schema";
 import type { PrintReportIdentity } from "@/lib/utils/print-report";
@@ -30,6 +31,7 @@ const needProduceLabel = (item: ResponseForecastDTO): string => {
 };
 const escape = (value: unknown): string => String(value ?? "—").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 const style = `
+
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;background:#fff;color:#222;font-family:Poppins,ui-sans-serif,system-ui,sans-serif;font-size:12px}
 body{padding:32px}
@@ -118,8 +120,9 @@ body{padding:0;font-size:12px}
 thead{display:table-header-group}
 tr{break-inside:avoid!important;page-break-inside:avoid!important}
 }
+.fg-report table td.grp-top-light{background:#fbf9f5}.fg-report table td.grp-top-strong{background:#f1e9de}.fg-report table td.grp-c0{background:#f6f8f9}.fg-report table td.grp-c1{background:#ecf0f3}.fg-report table td.grp-c2{background:#e0e9f0}.fg-report table td.grp-c3{background:#e2e9ee}.fg-report table td.grp-c4{background:#eff4f8}.fg-report table td.grp-c5{background:#d9e2e8}.fg-report table td.grp-boundary{border-top:3px solid #b8935a}.grp-edge{box-shadow:inset 3px 0 0 #b8935a}.forecast-group-rank{display:inline-block;margin-top:2px;padding:0 6px;border:1px solid #dfceb5;border-radius:999px;background:#f2ece1;color:#6b4f1f;font-size:.85em;font-weight:700}
 `;
-type CellPart = { value: string | number | null; bold?: boolean; modelLabel?: true };
+type CellPart = { value: string | number | null; bold?: boolean; modelLabel?: true; groupRank?: true };
 export type PrintReportCell = { value?: string | number | null; className?: string; parts?: CellPart[] };
 type Cell = PrintReportCell;
 type PrintReportPage = { headers: Cell[]; rows: Cell[][] };
@@ -127,6 +130,7 @@ const renderCell = (cell: Cell): string => {
     const content = cell.parts
         ? cell.parts.map((part) => {
             const value = escape(part.value);
+            if (part.groupRank) return `<span class="forecast-group-rank">${value}</span>`;
             if (part.modelLabel) return `<span class="forecast-model-label">${value}</span>`;
             return part.bold ? `<strong>${value}</strong>` : value;
         }).join("")
@@ -139,7 +143,7 @@ const renderCell = (cell: Cell): string => {
     }
     return content;
 };
-const renderTable = (headers: Cell[], rows: Cell[][]): string => `<table class="print-exact"><thead><tr><th class="row-number">#</th>${headers.map((cell) => `<th class="${cell.className ?? ""}">${renderCell(cell)}</th>`).join("")}</tr></thead><tbody>${rows.map((row, index) => `<tr><td class="num">${index + 1}</td>${row.map((cell) => `<td class="${cell.className ?? ""}">${renderCell(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+const renderTable = (headers: Cell[], rows: Cell[][]): string => `<table class="print-exact"><thead><tr><th class="row-number">#</th>${headers.map((cell) => `<th class="${cell.className ?? ""}">${renderCell(cell)}</th>`).join("")}</tr></thead><tbody>${rows.map((row, index) => `<tr><td class="num ${row[0]?.className?.split(" ").filter(value => value.startsWith("grp-") && value !== "grp-edge").join(" ") ?? ""}">${index + 1}</td>${row.map((cell) => `<td class="${cell.className ?? ""}">${renderCell(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
 const delayedPrintTrigger = 'window.addEventListener("load",()=>setTimeout(()=>window.print(),200));';
 // RM prints wait for the fonts and two frames, so a slow PC paints the report before the blocking print dialog.
 const paintedPrintTrigger = 'window.addEventListener("load",()=>{const print=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>window.print()));document.fonts?document.fonts.ready.then(print,print):print();});';
@@ -350,14 +354,22 @@ export function renderForecastTableReport(input: ResponseTableReportDTO, prepare
         }
         return tones[key] ?? "";
     };
-    const columns = report.columns.filter(column => column.key !== "model_used");
+    const columns = report.columns.filter(column => !["model_used", "forecast_group_id", "forecast_group_name", "forecast_group_rank"].includes(column.key));
+    const groupTones = forecastGroupTones(report.rows.map(row => ({ groupId: typeof row.forecast_group_id === "string" ? row.forecast_group_id : null, rank: typeof row.forecast_group_rank === "number" ? row.forecast_group_rank : null })));
     const headers = columns.map(column => ({ value: column.label, className: tone(column.key) }));
-    const rows = report.rows.map(row => columns.map((column): Cell => {
+    const rows = report.rows.map((row, rowIndex) => columns.map((column, columnIndex): Cell => {
+        const group = groupTones[rowIndex]!;
+        const groupClass = [group.tone ? `grp-${group.tone.replace("cycle-", "c")}` : "", group.boundary ? "grp-boundary" : "", group.topEdge && columnIndex === 0 ? "grp-edge" : ""].filter(Boolean).join(" ");
         const raw = row[column.key];
         const value = typeof raw === "number" ? (column.key === "need_produce" ? needLabel(raw) : column.key === "mape" || column.key.endsWith("percentage") || column.key.endsWith("ratio") ? `${number(raw)}%` : ["forecast", "total-forecast", "safety", "demand"].includes(tone(column.key).split(" ")[0]) ? forecastNumber(raw) : number(raw)) : typeof raw === "boolean" ? raw ? "Ya" : "Tidak" : raw ?? "—";
         const model = column.key === "fg_name" ? formatForecastModelLabel(row.model_used) : null;
-        if (model) return { className: "name", parts: [{ value }, { value: model, modelLabel: true }] };
-        return { value, className: `${column.key === "fg_name" || column.key === "fg_code" ? "" : "num "}${tone(column.key)}` };
+        if (column.key === "fg_name" && (model || group.topEdge)) {
+            const parts: CellPart[] = [{ value }];
+            if (model) parts.push({ value: model, modelLabel: true });
+            if (group.topEdge) parts.push({ value: `#${row.forecast_group_rank} ${row.forecast_group_name ?? ""}`, groupRank: true });
+            return { className: `name ${groupClass}`, parts };
+        }
+        return { value, className: `${groupClass} ${column.key === "fg_name" || column.key === "fg_code" ? "" : "num "}${tone(column.key)}` };
     }));
     const subtitle = `${report.export_mode === "PURE" ? "Pure Forecast" : "Forecast sesuai tampilan"}${report.periods.length ? ` · ${report.periods.map(period => `${MONTHS[period.month - 1]} ${period.year}`).join(" – ")}` : ""}`;
     return render(report.title, subtitle, headers, rows, [], preparedBy);

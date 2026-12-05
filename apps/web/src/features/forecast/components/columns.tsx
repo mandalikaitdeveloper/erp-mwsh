@@ -225,7 +225,7 @@ export function getForecastColumns({
                 <ForecastModelSummary showModel={showModel} months={row.original.monthly_data}>
                     <div className="flex items-start gap-2">
                         {periods.map((p, index) => (
-                            <ForecastMonthCell key={`${p.year}-${p.month}`} period={p} row={row.original} isFirstMonth={index === 0}
+                            <ForecastMonthCell key={`${p.year}-${p.month}`} period={p} row={row.original}
                                 readOnly={readOnly} showPeriod={!showGrowth} safetyHighlighted={showGrowth && safetyWindowMonths !== undefined && index < safetyWindowMonths} />
                         ))}
                     </div>
@@ -333,7 +333,7 @@ export function getForecastColumns({
                     <FormulaHint
                         title="Total Forecast"
                         formula="Total Fc = Σ Final Forecast M1–Mn (setelah alokasi stok)"
-                        description="Final Forecast setiap bulan Percentage sudah termasuk Safety Stock Toko dan Gudang."
+                        description="Final Forecast bulan Percentage di dalam bulan penerapan sudah termasuk Safety Stock Toko dan Gudang."
                     />
                 </span>
             ),
@@ -363,7 +363,7 @@ export function getForecastColumns({
                     <FormulaHint
                         title="Total Demand"
                         formula="Percentage: Total Demand = Total Fc + Safety Stock FC · Model: Total Demand = Total Fc"
-                        description="Metode mengikuti baris Forecast M1 tiap FG. Forecast M1 Model sudah termasuk Safety Stock FC, jadi tidak ditambah lagi. FG tanpa baris M1 memakai rumus Percentage. Safety Stock Toko dan Gudang sudah di dalam Total Fc lewat setiap bulan Forecast Percentage."
+                        description="Metode mengikuti baris Forecast M1 tiap FG. Forecast M1 Model sudah termasuk Safety Stock FC, jadi tidak ditambah lagi. FG tanpa baris M1 memakai rumus Percentage. Safety Stock Toko dan Gudang sudah di dalam Total Fc lewat bulan Forecast Percentage di dalam bulan penerapan."
                     />
                 </span>
             ),

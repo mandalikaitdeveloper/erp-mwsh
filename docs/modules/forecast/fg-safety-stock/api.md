@@ -12,8 +12,8 @@ One endpoint is new. The others exist and change their values or fields.
 | Method | Path | Purpose or change | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
 | PUT | `/api/app/forecast/settings/horizon` | New. Set the shared Forecast FG horizon; writes the activity log | `forecast:horizon-settings` | 200 | 401, 403, 422 | implemented |
-| GET | `/api/app/forecast/settings` | Returns the Safety Stock Gudang percentage and the shared horizon | `forecast:read` or `forecast:rm:read` | 200 | 401, 403 | implemented |
-| PUT | `/api/app/forecast/settings` | Accepts the percentage; never writes the horizon | `forecast:settings` | 200 | 401, 403, 422 | implemented |
+| GET | `/api/app/forecast/settings` | Returns the Safety Stock Gudang scope settings and the shared horizon (active contract: [percentage-settings api](../percentage-settings/api.md)) | `forecast:read` or `forecast:rm:read` | 200 | 401, 403 | implemented |
+| PUT | `/api/app/forecast/settings` | Accepts the scope settings (`warehouse_safety`, required since 2026-12-05); never writes the horizon | `forecast:settings` | 200 | 401, 403, 422 | implemented |
 | GET | `/api/app/forecast` (regular and `is_others=true`) | Every PERCENTAGE month with Toko and Gudang (BR24); Gudang fields; 13 Sales History months; the Need Produce sort | `forecast:read` | 200 | 400, 401, 403, 422 | implemented |
 | GET | `/api/app/forecast/:fg_slug` | The same row change as the list | `forecast:read` | 200 | 401, 403, 404, 422 | implemented |
 | GET | `/api/app/forecast/export` | CSV with the M1 values and the report columns below | `forecast:read` | 200 | 400, 401, 403, 422 | implemented |
@@ -36,8 +36,7 @@ One endpoint is new. The others exist and change their values or fields.
 
 ## Contract changes
 
-All changes are additive, or keep the shape and change a value. No request that was valid became
-invalid.
+Until 2026-12-05 every change was additive. On 2026-12-05 the global percentage was replaced by the scope settings, a breaking request change; the active contract is [percentage-settings api](../percentage-settings/api.md). The rows below are history.
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|

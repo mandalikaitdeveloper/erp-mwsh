@@ -129,7 +129,7 @@ export const exportReportCsv = async (body: RequestForecastReportDTO): Promise<B
 
 export const report = async (body: RequestForecastReportDTO): Promise<ResponseForecastPrintReportDTO> => {
     const request = !body.query?.is_others && body.columns?.includes("fg_name")
-        ? { ...body, columns: [...body.columns, "model_used" as const] }
+        ? { ...body, columns: [...body.columns, "model_used" as const, "forecast_group_id" as const, "forecast_group_name" as const, "forecast_group_rank" as const] }
         : body;
     return ResponseForecastPrintReportSchema.parse(await apiFetch<unknown>(`/forecast/report/print`, {
         method: "POST",

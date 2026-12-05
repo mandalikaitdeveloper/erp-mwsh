@@ -16,6 +16,7 @@ import {
     type ResponseRmAnchorGroupPreviewDTO,
 } from "./anchor-group.schema.js";
 import { loadBomProjection } from "../../recipe/recipe-bom.shared.js";
+import { lazyForecastSafetyContext } from "../../internal/forecast.safety-scope.shared.js";
 import type { ForecastRmReadDb } from "../internal/rm-forecast.db.shared.js";
 import { withRmPlanningSnapshot } from "../internal/rm-planning.snapshot.shared.js";
 import { loadRmPlanningSource } from "../internal/rm-planning.source.shared.js";
@@ -168,12 +169,14 @@ const previewInSnapshot = async (
 
     const anchorItem = group.items.find((item) => item.role === "ANCHOR")!;
     const memberItems = group.items.filter((item) => item.role === "MEMBER");
+    // percentage-settings N5: one safety context for both BOM calls below, loaded on the first call that needs it.
+    const safetyContext = lazyForecastSafetyContext(db, { year: query.year, month: query.month });
     const source = await loadRmPlanningSource(
         db,
         group.items.map((item) => item.rm_id),
         { month: query.month, year: query.year, horizon: 2 },
         undefined,
-        { ignoreOverrides: true },
+        { ignoreOverrides: true, safetyContext },
     );
     // FG demand before the recipe conversion: the gross forecast of the first month (BR7). The FG
     // stock is subtracted once, as member stock (BR8), so the net forecast would subtract it twice.
@@ -184,6 +187,8 @@ const previewInSnapshot = async (
         { start_month: query.month, start_year: query.year, horizon: 2 },
         undefined,
         new Set(memberFgIds),
+        undefined,
+        memberFgIds.length > 0 ? await safetyContext() : undefined,
     );
     const fgNetDemand = new Map(memberItems.map((item) => {
         const amount = item.rm.paired_fg_id ? projection.get(item.rm.paired_fg_id)?.projection.forecast[0]?.amount : undefined;

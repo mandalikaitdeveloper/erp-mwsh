@@ -46,6 +46,31 @@ function memberRows(prefix: string, member: SnapshotMember, legacyIndex?: number
     ];
 }
 
+type SettingsSnapshot = Extract<ForecastConfigSnapshotDTO, { kind: "SETTINGS" }>;
+
+const WAREHOUSE_SAFETY_SCOPES = [
+    { key: "top6", label: "Top 6" },
+    { key: "others", label: "Lainnya" },
+] as const;
+
+function formatWarehousePercentage(value: number | undefined): string {
+    return value ? `${value}%` : "0% (Nonaktif)";
+}
+
+/** BR14: six scope values for a snapshot with `warehouse_safety`; the old single value for an older snapshot. */
+function warehouseSafetyRows(snapshot: SettingsSnapshot): SnapshotValueRow[] {
+    const scopes = snapshot.warehouse_safety;
+    if (!scopes) {
+        // A snapshot from before Safety Stock Gudang existed reads as off.
+        return [{ key: "settings:warehouse-safety", label: "Safety Stock Gudang (lama)", value: formatWarehousePercentage(snapshot.warehouse_safety_stock_percentage) }];
+    }
+    return WAREHOUSE_SAFETY_SCOPES.flatMap(({ key, label }) => [
+        { key: `settings:warehouse-safety:${key}:percentage`, label: `% Safety Gudang ${label}`, value: formatWarehousePercentage(scopes[key].percentage) },
+        { key: `settings:warehouse-safety:${key}:sales-window`, label: `Rata-rata Sales ${label}`, value: `${scopes[key].sales_window_months} bulan` },
+        { key: `settings:warehouse-safety:${key}:application`, label: `Bulan penerapan ${label}`, value: `${scopes[key].application_months} bulan` },
+    ]);
+}
+
 function snapshotRows(snapshot: ForecastConfigSnapshotDTO): SnapshotValueRow[] {
     switch (snapshot.kind) {
         case "SETTINGS":
@@ -55,8 +80,7 @@ function snapshotRows(snapshot: ForecastConfigSnapshotDTO): SnapshotValueRow[] {
                 { key: "settings:sales-history", label: "Riwayat Penjualan", value: `${snapshot.sales_history_months} bulan` },
                 { key: "settings:safety-window", label: "Window Safety", value: `${snapshot.safety_window_months} bulan` },
                 { key: "settings:fg-active", label: "FG Forecast", value: snapshot.fg_forecast_active ? "Aktif" : "Nonaktif" },
-                // A snapshot from before this field reads as off.
-                { key: "settings:warehouse-safety", label: "Safety Stock Gudang", value: snapshot.warehouse_safety_stock_percentage ? `${snapshot.warehouse_safety_stock_percentage}%` : "0% (Nonaktif)" },
+                ...warehouseSafetyRows(snapshot),
                 { key: "settings:auto-metric", label: "Metrik Pemilihan Model", value: snapshot.auto_selection_metric },
                 { key: "settings:mape-threshold", label: "Batas Ambang MAPE", value: snapshot.auto_mape_threshold === null ? MISSING : `${snapshot.auto_mape_threshold}%` },
                 // A snapshot from before the margin existed reads as absent.

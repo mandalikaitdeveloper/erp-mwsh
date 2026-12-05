@@ -12,8 +12,11 @@ import {
     ResponseForecastMutationSchema,
     ResponseForecastCountSchema,
     ResponseForecastResetSchema,
+    ResponseForecastReportSchema,
 } from "@erp/shared/forecast/forecast.schema";
 import { z } from "zod";
+import { parse } from "csv-parse/sync";
+import { TOKO_120, useOutletSales } from "./forecast.outlet-sales.fixture.js";
 import { GLOBAL_FORECAST_RUN_LOCK_KEY, getForecastRunQueue } from "../../modules/application/forecast/run/queue/run.queue.js";
 import { redisClient } from "../../config/redis.js";
 import { run as runForecast } from "../../modules/application/forecast/forecast.service.js";
@@ -598,8 +601,8 @@ describe("PATCH /api/app/forecast/others/safety-percentage", () => {
                 forecast_for: new Date(Date.UTC(2026, 0, 1)), generated_in: new Date(Date.UTC(2026, 0, 1)),
             },
         });
-        const previous = await prisma.forecastSetting.findUnique({ where: { id: 1 }, select: { warehouse_safety_stock_percentage: true } });
-        const pin = (value: number) => prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1, warehouse_safety_stock_percentage: value }, update: { warehouse_safety_stock_percentage: value } });
+        const previous = await prisma.forecastSetting.findUnique({ where: { id: 1 }, select: { warehouse_safety_others_percentage: true } });
+        const pin = (value: number) => prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1, warehouse_safety_others_percentage: value }, update: { warehouse_safety_others_percentage: value } });
         // Sales M−1 (December 2025) is 112, so a 20 % Gudang would add 22 for a regular FG.
         await pin(20);
         try {
@@ -618,7 +621,7 @@ describe("PATCH /api/app/forecast/others/safety-percentage", () => {
             expect(row).toMatchObject({ safety_stock: 0, safety_stock_outlet: 0, safety_stock_warehouse: 0, safety_percentage: 0, safety_stock_summary: null });
             expect(row.monthly_data[0]).toMatchObject({ gross_forecast: 500, safety_addition: 0 });
         } finally {
-            await pin(previous?.warehouse_safety_stock_percentage ?? 0);
+            await pin(previous?.warehouse_safety_others_percentage ?? 0);
         }
     });
 
@@ -794,37 +797,105 @@ describe("GET /api/app/forecast/:fg_id", () => {
 });
 
 describe("GET list and detail: safety addition per PERCENTAGE month (BR24, BR27)", () => {
-    test("200 list and detail return safety_addition 160 in M1–M3 of a PERCENTAGE FG (Toko 0, Gudang from Sales Oct 800 at 20%)", async () => {
+    test("AC24: list, detail, report print and CSV, and export show Toko 120 + Gudang 160 in M1–M3 of the AC8 FG (PURE and DISPLAY; n 3, then n 2)", async () => {
+        // The AC8 FG: Lainnya p 20, window 1, Sales M−1 800 → Gudang 160; a real Outlet Sales file → Toko 120; stock 500; FC Safety 150.
         const code = `${FG_PREFIX}PCT3`;
-        const fg = await prisma.finishGood.create({ data: { code, slug: code.toLowerCase(), name: "Forecast RT PCT3", updated_by: ROUTE_ACTOR_EMAIL } });
-        for (const [month, year, base] of [[11, 2026, 1000], [12, 2026, 900], [1, 2027, 800]] as const) {
-            await prisma.forecast.create({
-                data: {
-                    fg_id: fg.id, month, year, model_used: "PERCENTAGE", status: "DRAFT", base_forecast: base, final_forecast: base,
-                    need_produce: 0, is_actionable: month === 11, forecast_for: new Date(Date.UTC(year, month - 1, 1)),
-                    generated_in: new Date("2026-10-01T00:00:00.000Z"),
-                },
-            });
-        }
-        const channel = await prisma.issuanceChannel.create({ data: { code: `${CH_PREFIX}PCT3`, name: "RT PCT3", created_by: ROUTE_ACTOR_EMAIL } });
-        await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 10, qty: 800, created_by: ROUTE_ACTOR_EMAIL } });
-        const previous = await prisma.forecastSetting.findUniqueOrThrow({ where: { id: 1 }, select: { warehouse_safety_stock_percentage: true } });
-        await prisma.forecastSetting.update({ where: { id: 1 }, data: { warehouse_safety_stock_percentage: 20 } });
-
+        const outletSales = await useOutletSales({ outletCode: `${FG_PREFIX}TOKO`, months: [{ year: 2026, month: 10 }] });
+        // The whole setup sits in the try: a failed step still restores the Outlet Sales fixture, and a failed settings restore does not skip it (T06).
+        const scopeColumns = {
+            warehouse_safety_others_percentage: true, warehouse_safety_others_sales_window_months: true, warehouse_safety_others_application_months: true,
+        } as const;
+        let previous: Awaited<ReturnType<typeof prisma.forecastSetting.findUniqueOrThrow<{ where: { id: 1 }; select: typeof scopeColumns }>>> | undefined;
         try {
-            const list = await app.request(`/api/app/forecast?search=${encodeURIComponent(code)}&start_month=11&start_year=2026&horizon=3`, { headers: auth(readToken) });
-            expect(list.status).toBe(200);
-            const listItem = ForecastListEnvelopeSchema.parse(await list.json()).data.items.find((row) => row.fg_slug === fg.slug)!;
-            expect(listItem.monthly_data.map((month) => month.safety_addition)).toEqual([160, 160, 160]);
-            expect(listItem.monthly_data.map((month) => month.gross_forecast)).toEqual([1160, 1060, 960]);
+            await outletSales.addProducts([code]);
+            const fg = await prisma.finishGood.create({ data: { code, slug: code.toLowerCase(), name: "Forecast RT PCT3", updated_by: ROUTE_ACTOR_EMAIL } });
+            for (const [month, year] of [[11, 2026], [12, 2026], [1, 2027], [2, 2027]] as const) {
+                await prisma.forecast.create({
+                    data: {
+                        fg_id: fg.id, month, year, model_used: "PERCENTAGE", status: "DRAFT", base_forecast: 1000, final_forecast: 1000,
+                        need_produce: 0, is_actionable: month === 11, forecast_for: new Date(Date.UTC(year, month - 1, 1)),
+                        generated_in: new Date("2026-10-01T00:00:00.000Z"),
+                    },
+                });
+            }
+            await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: `${FG_PREFIX}LOC-PCT3`, period_month: new Date(Date.UTC(2026, 10, 1)), qty: 500 } });
+            await prisma.fGSafetyStock.create({ data: { fg_id: fg.id, month: 11, year: 2026, mean_absolute_error: 0, safety_stock_quantity: 150, safety_stock_ratio: 0, z_value_used: 1.65, additional_ratio: 0 } });
+            const channel = await prisma.issuanceChannel.create({ data: { code: `${CH_PREFIX}PCT3`, name: "RT PCT3", created_by: ROUTE_ACTOR_EMAIL } });
+            await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 10, qty: 800, created_by: ROUTE_ACTOR_EMAIL } });
+            previous = await prisma.forecastSetting.findUniqueOrThrow({ where: { id: 1 }, select: scopeColumns });
+            const pinOthers = (months: number) => prisma.forecastSetting.update({ where: { id: 1 }, data: {
+                warehouse_safety_others_percentage: 20, warehouse_safety_others_sales_window_months: 1, warehouse_safety_others_application_months: months,
+            } });
 
-            const detail = await app.request(`/api/app/forecast/${fg.slug}?month=11&year=2026&horizon=3`, { headers: auth(readToken) });
-            expect(detail.status).toBe(200);
-            const detailData = ResponseForecastSchema.parse((await detail.json() as { data: unknown }).data);
-            expect(detailData.monthly_data.map((month) => month.safety_addition)).toEqual([160, 160, 160]);
-            expect(detailData.monthly_data.map((month) => month.gross_forecast)).toEqual([1160, 1060, 960]);
+            await pinOthers(3);
+
+            const period = "start_month=11&start_year=2026&horizon=4";
+            const columns = ["forecast-values", "total_forecast", "safety_stock", "total_demand"];
+            const named = ["FC Nov 2026", "FC Des 2026", "FC Jan 2027", "FC Feb 2027", "TOTAL FORECAST", "SAFETY STOCK FC", "JML FC"];
+            const expected = {
+                PURE: [1280, 1280, 1280, 1000, 4840, 150, 4990],
+                DISPLAY: [780, 1280, 1280, 1000, 4340, 150, 4490],
+            } as const;
+            const csvRows = (text: string) => z.array(z.record(z.string(), z.string())).parse(parse(text, { columns: true, bom: true, skip_empty_lines: true }));
+            const postReport = (kind: "print" | "csv", mode: "PURE" | "DISPLAY") => app.request(`/api/app/forecast/report/${kind}`, {
+                method: "POST", headers: json(readToken),
+                body: JSON.stringify({ scope: "ALL", columns, query: { start_month: 11, start_year: 2026, horizon: 4, search: code, export_mode: mode } }),
+            });
+
+            for (const mode of ["PURE", "DISPLAY"] as const) {
+                // POST /forecast/report/print
+                const print = await postReport("print", mode);
+                expect(print.status).toBe(200);
+                const printed = ResponseForecastReportSchema.parse((await print.json() as { data: unknown }).data);
+                expect(printed.columns.map((column) => column.label)).toEqual(named);
+                expect(printed.columns.map((column) => printed.rows[0]?.[column.key])).toEqual([...expected[mode]]);
+
+                // POST /forecast/report/csv
+                const csv = await postReport("csv", mode);
+                expect(csv.status).toBe(200);
+                const csvRow = csvRows(await csv.text())[0];
+                expect(named.map((label) => Number(csvRow?.[label]))).toEqual([...expected[mode]]);
+
+                // GET /forecast/export with export_columns, then without: one row per month with the same monthly FC.
+                const exported = await app.request(`/api/app/forecast/export?${period}&search=${encodeURIComponent(code)}&export_mode=${mode}&export_columns=${columns.join(",")}`, { headers: auth(readToken) });
+                expect(exported.status).toBe(200);
+                const exportedRow = csvRows(await exported.text())[0];
+                expect(named.map((label) => Number(exportedRow?.[label]))).toEqual([...expected[mode]]);
+                const monthly = await app.request(`/api/app/forecast/export?${period}&search=${encodeURIComponent(code)}&export_mode=${mode}`, { headers: auth(readToken) });
+                expect(monthly.status).toBe(200);
+                expect(csvRows(await monthly.text()).map((row) => Number(row[mode === "PURE" ? "PURE_FORECAST" : "FINAL_FORECAST"]))).toEqual(expected[mode].slice(0, 4));
+            }
+
+            // AC24 detail clause: for every n the detail shows the same gross and final per month as the list; Toko and Gudang show apart.
+            const cases: Array<[number, number[], number[]]> = [[3, [280, 280, 280, 0], [1280, 1280, 1280, 1000]], [2, [280, 280, 0, 0], [1280, 1280, 1000, 1000]]];
+            for (const [months, additions, gross] of cases) {
+                await pinOthers(months);
+                const list = await app.request(`/api/app/forecast?search=${encodeURIComponent(code)}&${period}`, { headers: auth(readToken) });
+                expect(list.status).toBe(200);
+                const listItem = ForecastListEnvelopeSchema.parse(await list.json()).data.items.find((row) => row.fg_slug === fg.slug)!;
+                expect([listItem.safety_stock_outlet, listItem.safety_stock_warehouse]).toEqual([TOKO_120, 160]);
+                expect(listItem.monthly_data.map((month) => month.safety_addition)).toEqual(additions);
+                expect(listItem.monthly_data.map((month) => month.gross_forecast)).toEqual(gross);
+
+                const detail = await app.request(`/api/app/forecast/${fg.slug}?month=11&year=2026&horizon=4`, { headers: auth(readToken) });
+                expect(detail.status).toBe(200);
+                const detailData = ResponseForecastSchema.parse((await detail.json() as { data: unknown }).data);
+                expect([detailData.safety_stock_outlet, detailData.safety_stock_warehouse]).toEqual([TOKO_120, 160]);
+                expect(detailData.monthly_data.map((month) => month.safety_addition)).toEqual(additions);
+                expect(detailData.monthly_data.map((month) => month.gross_forecast)).toEqual(gross);
+                expect(detailData.monthly_data.map((month) => month.final_forecast)).toEqual(listItem.monthly_data.map((month) => month.final_forecast));
+            }
+            // The n 3 detail: final 780 in M1 (stock 500 leaves 780 of 1,280).
+            await pinOthers(3);
+            const detail3 = ResponseForecastSchema.parse(((await (await app.request(`/api/app/forecast/${fg.slug}?month=11&year=2026&horizon=4`, { headers: auth(readToken) })).json()) as { data: unknown }).data);
+            expect(detail3.monthly_data.map((month) => month.final_forecast)).toEqual([780, 1280, 1280, 1000]);
         } finally {
-            await prisma.forecastSetting.update({ where: { id: 1 }, data: { warehouse_safety_stock_percentage: previous.warehouse_safety_stock_percentage } });
+            // The Outlet Sales fixture is restored even when the settings restore fails.
+            try {
+                if (previous) await prisma.forecastSetting.update({ where: { id: 1 }, data: previous });
+            } finally {
+                await outletSales.restore();
+            }
         }
     });
 });

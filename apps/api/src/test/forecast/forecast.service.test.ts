@@ -5,12 +5,13 @@ import { parse } from "csv-parse/sync";
 import prisma from "../../config/prisma.js";
 import { env } from "../../config/env.js";
 import {
-    run, get, exportCsv, detail, updateManual, updateOthersSafetyPercentage, upsertSafetyRatio, finalize, unfinalize, deleteByPeriod, resetByFg, bulkReset, bulkResetOthers,
+    run, get, reportRows, exportCsv, detail, updateManual, updateOthersSafetyPercentage, upsertSafetyRatio, finalize, unfinalize, deleteByPeriod, resetByFg, bulkReset, bulkResetOthers,
     buildSafetyStockResetWhere,
 } from "../../modules/application/forecast/forecast.service.js";
 import { updateGlobalSettings } from "../../modules/application/forecast/settings/settings.service.js";
 import { getForecast } from "../../modules/application/forecast/internal/forecast.read.shared.js";
 import { ResponseForecastSchema } from "@erp/shared/forecast/forecast.schema";
+import { WAREHOUSE_SAFETY_DEFAULTS } from "@erp/shared/forecast/settings/settings.schema";
 
 const ACTOR = "forecast.service@test.local";
 const FG_PREFIX = "FC-SVC-";
@@ -363,6 +364,57 @@ const groupSalesQuery = {
     search: `${FG_PREFIX}GROUP-SALES-`, start_month: 1,
     start_year: 2026, horizon: 1, take: 1,
 };
+
+type RankGroupSpec = { name: string; sales: number; members: number };
+type RankedGroup = { name: string; group: { id: string }; fgs: Array<{ id: string; code: string }> };
+
+const RANK_SEVEN_GROUPS: RankGroupSpec[] = [
+    { name: "G1", sales: 700, members: 5 },
+    { name: "G2", sales: 600, members: 5 },
+    { name: "G3", sales: 500, members: 5 },
+    { name: "G4", sales: 400, members: 5 },
+    { name: "G5", sales: 300, members: 9 },
+    { name: "G6", sales: 200, members: 5 },
+    { name: "G7", sales: 100, members: 5 },
+];
+
+const rankQuery = {
+    search: `${FG_PREFIX}RANK-`, start_month: 1,
+    start_year: 2026, horizon: 1, take: 25,
+};
+
+// Last-month sales sit on the first member of each group (issued in 2025-12).
+async function createRankedGroups(specs: RankGroupSpec[]): Promise<RankedGroup[]> {
+    const channel = await createChannel("RANK");
+    const groups: RankedGroup[] = [];
+    for (const spec of specs) {
+        const key = spec.name.toUpperCase();
+        const group = await prisma.forecastGroup.create({
+            data: { name: spec.name, name_key: `TEST-GROUP-RANK-${key}` },
+        });
+        const fgs: Array<{ id: string; code: string }> = [];
+        for (let index = 0; index < spec.members; index += 1) {
+            const fg = await createFg(`RANK-${key}-${index}`);
+            await prisma.finishGoodForecastParam.update({
+                where: { fg_id: fg.id },
+                data: { forecast_group_id: group.id, forecast_role: "SINGLE" },
+            });
+            fgs.push(fg);
+        }
+        if (spec.sales > 0) {
+            await prisma.fGIssuance.create({ data: {
+                fg_id: fgs[0]!.id, channel_id: channel.id, year: 2025, month: 12, qty: spec.sales, created_by: ACTOR,
+            } });
+        }
+        groups.push({ name: spec.name, group, fgs });
+    }
+    return groups;
+}
+
+const rankByGroupName = (
+    items: Array<{ forecast_group: { name: string } | null; forecast_group_rank?: number | null }>,
+): Record<string, number | null | undefined> =>
+    Object.fromEntries(items.map((item) => [item.forecast_group?.name ?? "NONE", item.forecast_group_rank]));
 
 beforeEach(cleanup);
 afterEach(cleanup);
@@ -845,6 +897,117 @@ describe("forecast.service.get", () => {
         expect(new Set(items.map((item) => item.fg_slug)).size).toBe(7);
     });
 
+    test("ranks forecast groups by last-month sales, highest first (BR1, AC1)", async () => {
+        await createRankedGroups([
+            { name: "A", sales: 500, members: 1 },
+            { name: "B", sales: 300, members: 1 },
+            { name: "C", sales: 900, members: 1 },
+        ]);
+        const result = await get(rankQuery);
+        expect(rankByGroupName(result.items)).toEqual({ A: 2, B: 3, C: 1 });
+    });
+
+    test("breaks equal last-month sales by group name key (BR1, AC2)", async () => {
+        await createRankedGroups([
+            { name: "Beta", sales: 400, members: 1 },
+            { name: "Alpha", sales: 400, members: 1 },
+        ]);
+        const result = await get(rankQuery);
+        expect(rankByGroupName(result.items)).toEqual({ Alpha: 1, Beta: 2 });
+    });
+
+    test("ranks only groups with last-month sales above zero (BR2, AC3)", async () => {
+        await createRankedGroups([
+            { name: "P1", sales: 400, members: 1 },
+            { name: "P2", sales: 300, members: 1 },
+            { name: "P3", sales: 200, members: 1 },
+            { name: "P4", sales: 100, members: 1 },
+            { name: "Z1", sales: 0, members: 1 },
+            { name: "Z2", sales: 0, members: 1 },
+            { name: "Z3", sales: 0, members: 1 },
+        ]);
+        const result = await get(rankQuery);
+        expect(rankByGroupName(result.items)).toEqual({
+            P1: 1, P2: 2, P3: 3, P4: 4, Z1: null, Z2: null, Z3: null,
+        });
+    });
+
+    test("keeps the rank across pages, so page 2 shows the rest of rank 4 and ranks 5 to 7 (BR3, AC4)", async () => {
+        await createRankedGroups(RANK_SEVEN_GROUPS);
+        const page1 = await get({ ...rankQuery, page: 1 });
+        const page2 = await get({ ...rankQuery, page: 2 });
+        expect(page1.total).toBe(39);
+        expect(page1.items.map((item) => item.forecast_group_rank)).toEqual([
+            1, 1, 1, 1, 1,
+            2, 2, 2, 2, 2,
+            3, 3, 3, 3, 3,
+            4, 4, 4, 4, 4,
+            5, 5, 5, 5, 5,
+        ]);
+        expect(page2.items.map((item) => item.forecast_group_rank)).toEqual([
+            5, 5, 5, 5,
+            6, 6, 6, 6, 6,
+            7, 7, 7, 7, 7,
+        ]);
+    });
+
+    test("keeps the rank of a group when a search narrows the list (BR3, AC5)", async () => {
+        await createRankedGroups(RANK_SEVEN_GROUPS);
+        const result = await get({ ...rankQuery, search: `${FG_PREFIX}RANK-G5-0` });
+        expect(result.total).toBe(1);
+        expect(rankByGroupName(result.items)).toEqual({ G5: 5 });
+    });
+
+    test("gives a row without a group no rank", async () => {
+        await createRankedGroups([{ name: "A", sales: 500, members: 1 }]);
+        await createFg("RANK-NOGROUP-0");
+        const result = await get(rankQuery);
+        expect(result.items.find((item) => item.fg_code === `${FG_PREFIX}RANK-NOGROUP-0`)?.forecast_group_rank).toBeNull();
+        expect(result.items.find((item) => item.forecast_group?.name === "A")?.forecast_group_rank).toBe(1);
+    });
+
+    test("gives every Others tab row no rank", async () => {
+        const groups = await createRankedGroups([{ name: "A", sales: 500, members: 1 }]);
+        const others = await createFg("RANK-OTHERS-0");
+        await prisma.finishGood.update({ where: { id: others.id }, data: { is_others: true } });
+        await prisma.finishGoodForecastParam.update({
+            where: { fg_id: others.id },
+            data: { forecast_group_id: groups[0]!.group.id },
+        });
+        const result = await get({ ...rankQuery, is_others: true });
+        expect(result.items.map((item) => item.fg_code)).toEqual([`${FG_PREFIX}RANK-OTHERS-0`]);
+        expect(result.items.map((item) => item.forecast_group_rank)).toEqual([null]);
+    });
+
+    test("prints the group id, name, and rank of each row on the FG print (BR8, AC8)", async () => {
+        const groups = await createRankedGroups([
+            { name: "A", sales: 500, members: 1 },
+            { name: "B", sales: 300, members: 1 },
+            { name: "C", sales: 900, members: 1 },
+        ]);
+        await createFg("RANK-NOGROUP-0");
+        const report = await reportRows({
+            scope: "ALL",
+            query: rankQuery,
+            columns: ["fg_name", "forecast_group_id", "forecast_group_name", "forecast_group_rank"],
+        }, "PRINT");
+        expect(report.columns.map((column) => column.key)).toEqual(["fg_name", "forecast_group_id", "forecast_group_name", "forecast_group_rank"]);
+        expect(report.columns.slice(1).map((column) => column.label)).toEqual(["Grup ID", "Grup", "Peringkat Grup"]);
+        const byGroup = Object.fromEntries(report.rows.map((row) => [row.forecast_group_name ?? "NONE", row]));
+        expect(byGroup.C).toMatchObject({ forecast_group_id: groups[2]!.group.id, forecast_group_name: "C", forecast_group_rank: 1 });
+        expect(byGroup.A).toMatchObject({ forecast_group_id: groups[0]!.group.id, forecast_group_name: "A", forecast_group_rank: 2 });
+        expect(byGroup.B).toMatchObject({ forecast_group_id: groups[1]!.group.id, forecast_group_name: "B", forecast_group_rank: 3 });
+        expect(byGroup.NONE).toMatchObject({ forecast_group_id: null, forecast_group_name: null, forecast_group_rank: null });
+    });
+
+    test("prints only the requested columns when no group key is set (BR8)", async () => {
+        await createRankedGroups([{ name: "A", sales: 500, members: 1 }]);
+        const report = await reportRows({ scope: "ALL", query: rankQuery, columns: ["fg_name"] }, "PRINT");
+        expect(report.columns.map((column) => column.key)).toEqual(["fg_name"]);
+        expect(report.rows.length).toBeGreaterThan(0);
+        expect(report.rows.every((row) => JSON.stringify(Object.keys(row)) === JSON.stringify(["fg_name"]))).toBe(true);
+    });
+
     test("retains requested sorting within identical product partitions and for ungrouped FGs", async () => {
         const { b, sibling, a, ungrouped } = await createGroupSalesFixtures();
         const another = await createFg("GROUP-SALES-Z-UNGROUPED");
@@ -905,8 +1068,8 @@ describe("forecast.service.get", () => {
         }
 
         // Existing batched reads plus one whole-period status aggregate and one
-        // finalized-membership read; no per-FG reads.
-        expect(oneRowDatabase.callCount()).toBe(10);
+        // finalized-membership read, and one group rank read (BR1); no per-FG reads.
+        expect(oneRowDatabase.callCount()).toBe(11);
         expect(manyRowDatabase.callCount()).toBe(oneRowDatabase.callCount());
     });
 
@@ -2022,8 +2185,8 @@ describe("forecast settings service — updateGlobalSettings concurrent first-wr
 
     test("both callers' complete values land from concurrent first write", async () => {
         const [a, b] = await Promise.all([
-            updateGlobalSettings({ forecast_method: "MODEL", use_lead_time: true, sales_history_months: 3, safety_window_months: 4 }, "actor-a@test.local"),
-            updateGlobalSettings({ forecast_method: "MODEL", use_lead_time: false, sales_history_months: 5, safety_window_months: 6 }, "actor-b@test.local"),
+            updateGlobalSettings({ forecast_method: "MODEL", use_lead_time: true, sales_history_months: 3, safety_window_months: 4, warehouse_safety: WAREHOUSE_SAFETY_DEFAULTS }, "actor-a@test.local"),
+            updateGlobalSettings({ forecast_method: "MODEL", use_lead_time: false, sales_history_months: 5, safety_window_months: 6, warehouse_safety: WAREHOUSE_SAFETY_DEFAULTS }, "actor-b@test.local"),
         ]);
         expect(a.use_lead_time).toBe(true);
         expect(a.sales_history_months).toBe(3);
@@ -3955,5 +4118,49 @@ describe("Others mutation lifecycle recheck", () => {
         expect(await prisma.forecast.findMany({ where: { fg_id: fg.id } })).toEqual([forecast]);
         expect(await prisma.fGSafetyStock.findMany({ where: { fg_id: fg.id } })).toEqual([safety]);
         expect(await prisma.forecastConfigHistory.count()).toBe(historyCount);
+    });
+});
+
+describe("forecast.service.get transaction budget", () => {
+    // S22: connection wait plus execution must end before the 60 s request timeout of app.ts.
+    const HTTP_BUDGET_MS = 55_000;
+
+    test("keeps maxWait plus timeout within the HTTP budget and bounds the SQL with SET LOCAL statement_timeout first", async () => {
+        let options: { maxWait?: number; timeout?: number } | undefined;
+        const statements: string[] = [];
+        let statementTimeout: unknown;
+        const record = <T extends object>(target: T): T => new Proxy(target, {
+            get(source, key, receiver): unknown {
+                const value: unknown = Reflect.get(source, key, receiver);
+                if ((key !== "$executeRaw" && key !== "$queryRaw") || typeof value !== "function") return value;
+                return (...args: unknown[]) => {
+                    statements.push(Array.isArray(args[0]) ? args[0].join("") : String(args[0]));
+                    return Reflect.apply(value, source, args);
+                };
+            },
+        });
+        // spyOn(prisma, "$transaction") does not intercept the PrismaClient 7 proxy, so the property is replaced and restored.
+        const originalTransaction = prisma.$transaction;
+        const boundTransaction = prisma.$transaction.bind(prisma);
+        Reflect.set(prisma, "$transaction", (fn: (tx: Prisma.TransactionClient) => Promise<unknown>, txOptions?: { maxWait?: number; timeout?: number }) => {
+            options = txOptions;
+            return boundTransaction(async (tx) => {
+                const result = await fn(record(tx));
+                statementTimeout = (await tx.$queryRaw<{ statement_timeout: string }[]>`SHOW statement_timeout`)[0]?.statement_timeout;
+                return result;
+            }, txOptions as Parameters<typeof boundTransaction>[1]);
+        });
+        try {
+            await get({ search: "FC-SVC-NO-MATCH", start_month: 1, start_year: 2026, horizon: 2 });
+        } finally {
+            prisma.$transaction = originalTransaction;
+        }
+
+        expect(options?.maxWait).toBeDefined();
+        expect(options?.timeout).toBeDefined();
+        expect((options?.maxWait ?? Infinity) + (options?.timeout ?? Infinity)).toBeLessThanOrEqual(HTTP_BUDGET_MS);
+        expect(statements[0]).toMatch(/^\s*SET LOCAL statement_timeout = '50s'\s*$/);
+        expect(statementTimeout).toBe("50s");
+        expect(50_000).toBeLessThanOrEqual(options?.timeout ?? 0);
     });
 });

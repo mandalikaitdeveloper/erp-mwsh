@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import type { ResponseForecastDTO } from "../forecast.schema.js";
 import { allocateStock } from "../../../../lib/planning/forecast.stock-allocation.utils.js";
-import { warehouseSafetyStock } from "../../../../lib/planning/forecast.formula.utils.js";
+import { positiveSalesWindow, warehouseSafetyStock } from "../../../../lib/planning/forecast.formula.utils.js";
 import type {
     ForecastPeriod,
     SalesHistory,
@@ -44,43 +44,57 @@ export const buildSalesHistoryMap = (
     return result;
 };
 
-/** Safety Stock Toko and Gudang of one FG. Both are added to the gross of every PERCENTAGE month that has a forecast row. The addition runs before the stock allocation. */
+/**
+ * Safety Stock Toko and Gudang of one FG. Both are added to the gross of window month k (k = 1 for M1) when k ≤
+ * `applicationMonths` and the month row is PERCENTAGE (percentage-settings BR6). The addition runs before the stock allocation.
+ */
 export type ForecastSafetyAddition = {
     outlet: number;
     warehouse: number;
     warehousePercentage: number;
+    applicationMonths: number;
 };
 
-export const NO_SAFETY_ADDITION: ForecastSafetyAddition = { outlet: 0, warehouse: 0, warehousePercentage: 0 };
+/** One scope of the Forecast settings: Top 6 or Lainnya (percentage-settings BR1). */
+export type SafetyScopeSettings = {
+    percentage: number;
+    salesWindowMonths: number;
+    applicationMonths: number;
+};
 
-/** Toko from the Outlet Sales map (by FG code); Gudang from Sales M−1, the last Sales History month. */
-export const resolveSafetyAddition = (
-    fgCode: string | null,
-    salesPreviousMonth: number,
-    outletSafetyStock: ReadonlyMap<string, number>,
-    warehousePercentage: number,
-): ForecastSafetyAddition => ({
-    outlet: fgCode ? outletSafetyStock.get(fgCode) ?? 0 : 0,
-    warehouse: warehouseSafetyStock(salesPreviousMonth, warehousePercentage),
-    warehousePercentage,
-});
+export const NO_SAFETY_ADDITION: ForecastSafetyAddition = { outlet: 0, warehouse: 0, warehousePercentage: 0, applicationMonths: 0 };
+
+/** True when a PERCENTAGE row sits in window months k ≤ n. A month without a row still counts as a month (BR6). */
+export const hasPercentageMonthWithin = (
+    monthsWindow: readonly { month: number; year: number }[],
+    fgForecasts: readonly Pick<ForecastRow, "month" | "year" | "model_used">[],
+    applicationMonths: number,
+): boolean =>
+    monthsWindow.slice(0, applicationMonths).some((m) =>
+        fgForecasts.some((row) => row.month === m.month && row.year === m.year && row.model_used === "PERCENTAGE"));
 
 /**
- * The one decision for the Toko and Gudang addition of an FG for one read (method-scope BR3, BR4, BR24).
- * An FG Others gets none. A regular FG gets them when any window month row is PERCENTAGE; the mapper then adds
- * them to each PERCENTAGE month only. The FG list, the detail, the `need_produce` sort (M1 row only), and the
- * BOM projection call it.
+ * The one decision for the Toko and Gudang addition of an FG for one read (percentage-settings BR1, BR5, BR6).
+ * An FG Others gets none; a regular FG gets them when a PERCENTAGE row sits within its application months.
+ * Gudang uses the scope window over `sales` (loaded months, oldest first, last = M−1); Toko is the Outlet Sales
+ * value of M−1 and never follows the window. The FG list, the detail, the Need Produce sort, and the BOM projection call it.
  */
-export const resolveFgSafetyAddition = (
-    scope: { isOthers: boolean; hasPercentageMonth: boolean },
-    fgCode: string | null,
-    salesPreviousMonth: number,
-    outletSafetyStock: ReadonlyMap<string, number>,
-    warehousePercentage: number,
-): ForecastSafetyAddition =>
-    !scope.isOthers && scope.hasPercentageMonth
-        ? resolveSafetyAddition(fgCode, salesPreviousMonth, outletSafetyStock, warehousePercentage)
-        : NO_SAFETY_ADDITION;
+export const resolveScopedSafetyAddition = ({ gate, scope, fgCode, sales, outletSafetyStock }: {
+    gate: { isOthers: boolean; hasPercentageMonth: boolean };
+    scope: SafetyScopeSettings;
+    fgCode: string | null;
+    sales: readonly number[];
+    outletSafetyStock: ReadonlyMap<string, number>;
+}): ForecastSafetyAddition => {
+    if (gate.isOthers || !gate.hasPercentageMonth) return NO_SAFETY_ADDITION;
+    const { sum, count } = positiveSalesWindow(sales, scope.salesWindowMonths);
+    return {
+        outlet: fgCode ? outletSafetyStock.get(fgCode) ?? 0 : 0,
+        warehouse: warehouseSafetyStock(sum, count, scope.percentage),
+        warehousePercentage: scope.percentage,
+        applicationMonths: scope.applicationMonths,
+    };
+};
 
 export function buildForecastResponse(
     fg: SelectedFG,
@@ -91,10 +105,11 @@ export function buildForecastResponse(
     currentStock: number,
     safetyAddition: ForecastSafetyAddition = NO_SAFETY_ADDITION,
     isOthers = false,
+    forecastGroupRank?: number | null,
 ): ResponseForecastDTO {
     // Live on read, never stored (BR25): the engines and the write paths keep base and final without it.
     const addition = safetyAddition.outlet + safetyAddition.warehouse;
-    const grossByMonth = monthsWindow.map((m) => {
+    const grossByMonth = monthsWindow.map((m, index) => {
         const f = fgForecasts.find(
             (x) => x.month === m.month && x.year === m.year,
         );
@@ -118,8 +133,8 @@ export function buildForecastResponse(
                       perMonthAddRatio;
                   return baseFc * (1 + previewRatio / 100);
               })();
-        // BR24: each PERCENTAGE month with a stored row gets the addition; a month without a row or with a MODEL row gets 0.
-        const safetyAdditionQty = f?.model_used === "PERCENTAGE" ? addition : 0;
+        // BR6: month k = index + 1 gets the addition when k ≤ n and its stored row is PERCENTAGE; a month without a row, a MODEL row, or k > n gets 0.
+        const safetyAdditionQty = f?.model_used === "PERCENTAGE" && index < safetyAddition.applicationMonths ? addition : 0;
         // A stored forecast can be negative (legacy rows); the addition starts from 0, like the allocation.
         const gross = safetyAdditionQty > 0 ? Math.max(0, storedGross) + safetyAdditionQty : storedGross;
         return { f, ssRatio, addSsRatio, baseFc, perMonthAddRatio, isActionable, gross, safetyAdditionQty };
@@ -200,6 +215,8 @@ export function buildForecastResponse(
                   role: fg.forecast_param.forecast_role,
               }
             : null,
+        // Set by the list only (BR1-BR3); the detail leaves it out.
+        forecast_group_rank: forecastGroupRank,
         z_value: Number(fg.forecast_param?.z_value ?? 1.65),
         lead_time: fg.forecast_param?.lead_time ?? 30,
         current_stock: currentStock,
