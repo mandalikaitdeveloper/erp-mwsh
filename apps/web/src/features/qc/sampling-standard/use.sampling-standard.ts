@@ -7,7 +7,7 @@ import type {
     RequestQCSamplingStandardSaveDTO,
     ResponseQCSamplingStandardDTO,
 } from "@erp/shared/qc/sampling-standard/sampling-standard.schema";
-import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
+import { qcSessionAtom, useQCSession, type QCSession } from "../use.qc-session";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { useCommandOutcome } from "@/hooks/use-command-outcome";
 import { samplingStandardKeys as keys } from "./sampling-standard.queries";
@@ -33,7 +33,7 @@ const postReplayCodes = [
 
 /** The list page owns create. The version page shares one slot between save, publish and delete. */
 export function useSamplingStandardAttemptSlot() {
-    return useCommandAttemptSlot<Command, string, string>();
+    return useCommandAttemptSlot<Command, QCSession, string>();
 }
 
 type Options = {
@@ -60,10 +60,10 @@ function useStandardWrite(
 ) {
     const client = useQueryClient();
     const store = useStore();
-    useAuthScope(); // Re-render on a session change, including while an offline send is waiting.
-    const outcome = useCommandOutcome<Command, ResponseQCSamplingStandardDTO, string, string>({
+    useQCSession();
+    const outcome = useCommandOutcome<Command, ResponseQCSamplingStandardDTO, QCSession, string>({
         execute,
-        readIdentity: () => authScopeFromStore(store),
+        readIdentity: () => store.get(qcSessionAtom),
         slot: options.slot,
         target: slug,
         ownsAttempt: (attempt) => attempt.target === slug && attempt.payload.kind === kind,

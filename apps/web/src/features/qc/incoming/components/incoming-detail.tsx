@@ -17,7 +17,8 @@ import { PERMISSIONS } from "@/shared/permissions";
 import type { PermissionKey } from "@/shared/permissions";
 import type { QCIncomingCorrectionKindDTO } from "@erp/shared/enums";
 import { QueryQCIncomingSchema, type QueryQCIncomingDTO, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { useIncomingCancel, useIncomingCorrect, useIncomingDecide, useIncomingDecisionSession, useIncomingDetail } from "../use.incoming";
+import { useIncomingCancel, useIncomingCorrect, useIncomingDecide, useIncomingDetail } from "../use.incoming";
+import { useQCSession } from "../../use.qc-session";
 import { AttachmentList, AttachmentUploadDialog } from "@/features/qc/attachment/components";
 import { INCOMING_STATUS } from "@/features/qc/components/qc-labels";
 import { QCReasonDialog } from "@/features/qc/components/qc-reason-dialog";
@@ -322,7 +323,7 @@ const defaultListSearch = QueryQCIncomingSchema.parse({});
 type PageProps = { slug: string; listSearch?: QueryQCIncomingDTO };
 
 export function IncomingDetailPage(props: PageProps) {
-  const session = useIncomingDecisionSession();
+  const session = useQCSession();
   return <ScopedIncomingDetail key={JSON.stringify([props.slug, session.revision])} {...props} />;
 }
 

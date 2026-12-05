@@ -301,6 +301,18 @@ it("T20.8 drops the old key after a scope change and keeps the page notice", asy
     expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
     expectWrites(1);
 });
+it("T20.8 create drops the attempt after batched returning grants", async () => {
+    await lose();
+    act(() => {
+        store.set(currentUserAtom, reader);
+        store.set(currentUserAtom, manager);
+    });
+    expect(attempt()).toBeNull();
+    expect(screen.getByRole("alert").textContent).toContain(uncertain);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+    expectWrites(1);
+});
 it.each(["first send", "resend"])("T20.9 confirms a draft conflict on the %s and refreshes the list", async (send) => {
     if (send === "resend") await lose();
     else mount();

@@ -13,6 +13,7 @@ import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
 import { notificationAtom } from "@/shared/store";
 import { QCEmpty, QCError } from "../../components/qc-ui";
+import { useQCSession } from "../../use.qc-session";
 import { standardNotice, standardStatus } from "../sampling-standard.labels";
 import { samplingStandardQueries } from "../sampling-standard.queries";
 import { useActionSamplingStandardCreate, useSamplingStandardAttemptSlot } from "../use.sampling-standard";
@@ -31,6 +32,13 @@ export function SamplingStandardListPage({ search }: { search: QueryQCSamplingSt
     const notify = useSetAtom(notificationAtom);
     const [failure, setFailure] = useState<string | null>(null);
     const [source, setSource] = useState<"header" | "empty">("header");
+    const { revision } = useQCSession();
+    const [pageRevision, setPageRevision] = useState(revision);
+    if (pageRevision !== revision) {
+        setPageRevision(revision);
+        setFailure(null);
+        setSource("header");
+    }
     if (list.error instanceof ApiClientError && [401, 403].includes(list.error.status)) throw list.error;
 
     const uncertain = create.status === "uncertain" || create.resending;

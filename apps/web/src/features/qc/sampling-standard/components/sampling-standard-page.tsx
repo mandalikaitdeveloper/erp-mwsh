@@ -8,13 +8,13 @@ import { ArrowLeft } from "lucide-react";
 import { LIST_TAKE_DEFAULT } from "@erp/shared/lib/boundary";
 import { usePageTitle } from "@/components/providers/page-title";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
-import { useAuthScope } from "@/features/auth/auth-scope";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
 import { notificationAtom } from "@/shared/store";
 import { QCEmpty, QCError, QCLoading, QCStatusBadge } from "../../components/qc-ui";
 import { showQCApiError } from "../../qc-form";
+import { useQCSession } from "../../use.qc-session";
 import { samplingStandardIssuePath } from "../sampling-standard-form";
 import type { SamplingStandardFormValues, toSamplingStandardRequest } from "../sampling-standard.schema";
 import { standardNotice, standardStatus } from "../sampling-standard.labels";
@@ -51,7 +51,8 @@ export function SamplingStandardPage({ slug }: { slug: string }) {
         ...samplingStandardQueries.detail(slug),
         refetchOnMount: fromCreate ? "always" : true,
     });
-    const scope = useAuthScope();
+    const { scope, revision } = useQCSession();
+    const [pageRevision, setPageRevision] = useState(revision);
     const { has } = usePermissions();
     const canManage = has(PERMISSIONS.qc.samplingStandardManage);
     const slot = useSamplingStandardAttemptSlot();
@@ -65,6 +66,15 @@ export function SamplingStandardPage({ slug }: { slug: string }) {
     const [edit, setEdit] = useState<{ version: ResponseQCSamplingStandardDTO; scope: string } | null>(null);
     const [createHandled, setCreateHandled] = useState(false);
     const [savedVersion, setSavedVersion] = useState<{ version: ResponseQCSamplingStandardDTO; scope: string } | null>(null);
+    if (pageRevision !== revision) {
+        setPageRevision(revision);
+        setEdit(null);
+        setSavedVersion(null);
+        setConfirmation(null);
+        setNotice(null);
+        setPublishedHere(false);
+        setCreateHandled(true);
+    }
 
     const waitingForCreatedVersion = fromCreate && !detail.isFetchedAfterMount && !detail.isError;
     const status = detail.error instanceof ApiClientError ? detail.error.status : undefined;
@@ -82,7 +92,7 @@ export function SamplingStandardPage({ slug }: { slug: string }) {
         : "Standar Sampling";
     usePageTitle(title);
     if (status === 403 || status === 401) throw detail.error;
-    if (fromCreate && version && !createHandled) {
+    if (fromCreate && version && !createHandled && pageRevision === revision) {
         setCreateHandled(true);
         if (version.status === "DRAFT" && canManage) setEdit({ version, scope });
     }

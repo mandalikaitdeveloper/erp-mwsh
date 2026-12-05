@@ -351,6 +351,18 @@ it("T22.11 removes the key and the typed draft when the manager session changes"
     expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
     expect(screen.queryByDisplayValue("IK.draft")).toBeNull();
 });
+it("T22.11 save drops the attempt and typed draft after batched returning grants", async () => {
+    await lose();
+    act(() => {
+        store.set(currentUserAtom, { ...manager, permissions: ["qc:incoming:read"] });
+        store.set(currentUserAtom, manager);
+    });
+    expect(attempt()).toBeNull();
+    expect(screen.getByRole("alert").textContent).toContain(uncertain);
+    expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+    expect(screen.queryByDisplayValue("IK.draft")).toBeNull();
+    expect(service.save.mock.calls).toEqual([[slug, { ...expectedBody(version), document_code: "IK.draft" }, expect.any(Function)]]);
+});
 it("T22.12 confirms a listed stale refusal on resend", async () => {
     await lose(); service.save.mockRejectedValueOnce(refusal(409, "STALE_VERSION")); click("Kirim Ulang");
     await screen.findByText(stale); expectResend(); expect(attempt()).toBeNull();

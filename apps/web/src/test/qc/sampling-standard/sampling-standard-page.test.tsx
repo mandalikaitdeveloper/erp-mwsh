@@ -428,6 +428,18 @@ it("T21.13 drops the publish key and payload after the resend ends the act-as se
     expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
     expectWrites(publish, 2);
 });
+it.each(operations)("T21.13 $kind drops the attempt after batched returning grants", async op => {
+    await lose(op);
+    act(() => {
+        store.set(currentUserAtom, { ...manager, permissions: ["qc:incoming:read"] });
+        store.set(currentUserAtom, manager);
+    });
+    expect(attempt()).toBeNull();
+    expectAlert(uncertain);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+    expectWrites(op, 1);
+});
 it("T21.6 confirms the snapshot shown before a background read", async () => {
     await load();
     const view = open(publish);

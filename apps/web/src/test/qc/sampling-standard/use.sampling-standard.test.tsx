@@ -127,14 +127,21 @@ describe.each(cases)("$operation", ({ operation, send, body, needsSlug }) => {
         expect(send).toHaveBeenCalledTimes(1);
     });
 
-    it("T19.3 an offline resend checks identity again before sending", async () => {
+    it.each(["logout", "batched returning grants"])("T19.3 an offline resend sends no further request after %s", async transition => {
         const result = mount();
         await loseAnswer(result);
         onlineManager.setOnline(false);
         let queued!: Promise<unknown>;
         act(() => { queued = result.current.resend().catch((error: unknown) => error); });
         await waitFor(() => expect(client.getMutationCache().getAll().some((entry) => entry.state.isPaused)).toBe(true));
-        act(() => { store.set(currentUserAtom, null); });
+        act(() => {
+            if (transition === "logout") store.set(currentUserAtom, null);
+            else {
+                const user = store.get(currentUserAtom)!;
+                store.set(currentUserAtom, { ...user, permissions: [] });
+                store.set(currentUserAtom, user);
+            }
+        });
         await act(async () => {
             onlineManager.setOnline(true);
             expect(await queued).toBeInstanceOf(ApiOutcomeUnknownError);
