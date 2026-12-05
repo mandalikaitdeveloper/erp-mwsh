@@ -33,7 +33,7 @@ it.each(["account", "act-as", "grants"])("T40.5 cancels and removes only outgoin
     const changeScope = (target: typeof store) => {
         if (change === "account") target.set(currentUserAtom, { ...reader, id: "other" });
         else if (change === "act-as") target.set(actAsTokenAtom, "test-target");
-        else target.set(currentUserAtom, { ...reader, permissions: [...reader.permissions, "purchase:local:read"] });
+        else target.set(currentUserAtom, { ...reader, permissions: [...reader.permissions, "purchase:po:local:read"] });
     };
     changeScope(next);
     const client = new QueryClient();
@@ -99,7 +99,7 @@ it.each(["account", "act-as"])("T40.6 ignores the late 401 of a cancelled %s rea
         const guard = detail.mock.calls[0]![1];
         const answer = detail.mock.results[0]!.value;
         expect(guard()).toBe(true);
-        jotaiStore.set(currentUserAtom, { ...reader, permissions: [...reader.permissions, "purchase:local:read"] });
+        jotaiStore.set(currentUserAtom, { ...reader, permissions: [...reader.permissions, "purchase:po:local:read"] });
         jotaiStore.set(currentUserAtom, reader);
         expect(current()).toBe(scope);
         expect(guard()).toBe(false);

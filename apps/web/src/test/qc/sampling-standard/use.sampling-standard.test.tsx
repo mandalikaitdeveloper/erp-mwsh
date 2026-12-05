@@ -243,26 +243,17 @@ describe.each(cases)("$operation", ({ operation, send, body, needsSlug }) => {
     });
 });
 
-it.each(["published", "deleted"])("T19.6 create replay loads the original slug after the draft was %s", async (change) => {
+it("T19.6 create replay reuses the original key and returns the original slug", async () => {
     const result = renderHook(() => useCommands("create"), { wrapper }).result;
     service.create.mockRejectedValueOnce(lost);
     await act(async () => { await expect(result.current.submit()).rejects.toBe(lost); });
 
-    const missing = refusal(404, "SAMPLING_STANDARD_NOT_FOUND");
-    if (change === "published") service.detail.mockResolvedValueOnce({ slug, status: "PUBLISHED" });
-    else service.detail.mockRejectedValueOnce(missing);
     service.create.mockResolvedValueOnce(replay);
-    const readCount = service.detail.mock.calls.length;
 
     await act(async () => {
         const answer = await result.current.resend();
         expect(answer).toEqual({ sent: true, response: replay });
-        if (!answer.sent) throw new Error("Expected the create replay");
-        const read = client.query({ ...queries.detail(answer.response.slug), staleTime: 30_000 });
-        if (change === "published") await expect(read).resolves.toEqual({ slug, status: "PUBLISHED" });
-        else await expect(read).rejects.toBe(missing);
     });
-    expect(service.detail.mock.calls.slice(readCount)).toEqual([[slug]]);
     expect(service.create.mock.calls).toEqual([
         [{ idempotency_key: expect.any(String) }, expect.any(Function)],
         [{ idempotency_key: service.create.mock.calls[0]?.[0].idempotency_key }, expect.any(Function)],

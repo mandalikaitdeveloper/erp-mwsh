@@ -60,7 +60,7 @@ async function showLots(plans: QCSamplingPlanDTO[], unit = "PCS") {
         sj_qty: 100, allocated_qty: 100, received_qty: 100, accepted_qty: 100, difference_qty: 0, lots };
     const answer = ResponseQCIncomingSchema.parse({ ...wireIncoming, items: [item] });
     vi.spyOn(incomingService, "detail").mockResolvedValue(answer);
-    const store = signInWith(["qc:incoming:read", "purchase:local:read"]);
+    const store = signInWith(["qc:incoming:read", "purchase:po:local:read"]);
     const root = createRootRoute();
     const detail = createRoute({ getParentRoute: () => root, path: "/qc/incoming/$slug",
         component: () => <IncomingDetailPage slug={answer.slug} /> });

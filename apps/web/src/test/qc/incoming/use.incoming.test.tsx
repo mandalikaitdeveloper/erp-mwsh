@@ -77,7 +77,7 @@ it.each(["account", "act-as", "grants", "returning grants"])(
             act(() => {
                 if (change === "act-as") store.set(actAsTokenAtom, "test-act-as");
                 else if (change === "account") store.set(currentUserAtom, { ...reader, id: "other" });
-                else store.set(currentUserAtom, testUser([...reader.permissions, "purchase:local:read"]));
+                else store.set(currentUserAtom, testUser([...reader.permissions, "purchase:po:local:read"]));
             });
             if (change === "returning grants") act(() => store.set(currentUserAtom, reader));
             rerender();
