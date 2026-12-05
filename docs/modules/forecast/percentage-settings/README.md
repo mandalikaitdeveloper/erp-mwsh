@@ -1,6 +1,6 @@
 # Forecast — PERCENTAGE settings per Top 6 scope
 
-Status: designed (plan pending)
+Status: planned ([plan](../../../plans/2026-12-05-forecast-percentage-settings.md))
 Owner modules: backend `apps/api/src/modules/application/forecast/` (settings, Forecast FG read, recipe BOM, RM planning), contract `packages/shared/src/forecast/settings/`, frontend `apps/web/src/features/forecast/settings/`
 Base path: `/api/app/forecast`
 Files: [ui](ui.md) · [api](api.md) · [data](data.md) · [flow](flow.md)

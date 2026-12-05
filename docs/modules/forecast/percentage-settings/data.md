@@ -1,6 +1,6 @@
 # Forecast PERCENTAGE settings per Top 6 scope — Data
 
-Status: planned. Source of truth: `apps/api/prisma/schema.prisma` → `ForecastSetting`
+Status: planned ([plan](../../../plans/2026-12-05-forecast-percentage-settings.md)). Source of truth: `apps/api/prisma/schema.prisma` → `ForecastSetting`
 (`forecast_settings`, one row; the existing CHECK `forecast_settings_id_check` keeps `id = 1`,
 `20260728000000_harden_forecast_database_contract/migration.sql:33`).
 

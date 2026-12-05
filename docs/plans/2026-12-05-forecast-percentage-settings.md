@@ -139,7 +139,7 @@ Notes (only decisions a skill template cannot show):
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user, 2026-12-05, start bundle)
 - Transport: `orca` (Orca chat session, `orca-provider-exec`)
 - Orchestrator: `claude:claude-opus-5-5` (this session: planning, specs, verification, gates)
 - Doc author: `claude:claude-opus-5-5`
@@ -164,9 +164,9 @@ Notes (only decisions a skill template cannot show):
 
 Filled by `github-tracking` after the approval.
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING`
+- Milestone: #65
+- Issues: contract #754, be #755, fe #756, docs #757, qa #758
+- Branch cleanup: ask after merge (repo setting off, `POLICY.md`); a `keep` choice is a ledger `cleanup` row
 
 ## Discovery
 

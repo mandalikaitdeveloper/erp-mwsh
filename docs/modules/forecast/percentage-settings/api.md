@@ -1,6 +1,6 @@
 # Forecast PERCENTAGE settings per Top 6 scope — API
 
-Status: planned. Paths use the `/api/app` prefix. No new endpoint and no new permission key.
+Status: planned ([plan](../../../plans/2026-12-05-forecast-percentage-settings.md)). Paths use the `/api/app` prefix. No new endpoint and no new permission key.
 The settings request and response change shape in two contract phases (see Contract phases).
 The forecast rows, reports, and the BOM projection keep their shape; only their values change. The Recipe BOM detail (`GET /forecast/recipe/:fg_slug`) and the recipe reports do not change: the detail maps the recipe without a calculation (`recipe.service.ts:150-156`), and the reports read only the BOM safety line (`recipe.service.ts:277-291`), which BR8 keeps.
 
