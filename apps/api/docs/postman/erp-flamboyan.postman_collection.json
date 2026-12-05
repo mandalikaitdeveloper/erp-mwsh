@@ -4120,7 +4120,7 @@
                       "mode": "raw",
                       "raw": "{\n  \"location_slug\": \"gudang-jakarta-pusat\",\n  \"outlet_slug\": \"pakuwon-mall-surabaya\",\n  \"occurred_on\": \"{{reject_occurred_on}}\",\n  \"reason\": \"Retur outlet\",\n  \"notes\": \"Opsional\",\n  \"lines\": [\n    {\n      \"item_id\": \"00000000-0000-4000-8000-000000000001\",\n      \"qty\": 3\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}"
                     },
-                    "description": "Retired by S7f (README BR83, ADR 0028 D9): always answers 409 STOCK_OUTLET_RETURN_RETIRED and posts nothing. Outlet returns use the Retur transfer (Stok Item Outlet → tab Transfer → Buat Retur). Existing receipts stay readable and reversible."
+                    "description": "Retired by S7f (README BR83, ADR 0028 D9): a valid, authorized request answers 409 STOCK_OUTLET_RETURN_RETIRED and posts nothing (401, 403, and body validation run first). Outlet returns use the Retur transfer (Stok Item Outlet → tab Transfer → Buat Retur). Existing receipts stay readable and reversible."
                   }
                 },
                 {
