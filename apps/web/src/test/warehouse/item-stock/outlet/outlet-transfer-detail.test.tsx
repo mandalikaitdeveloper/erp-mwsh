@@ -17,8 +17,9 @@ const api = vi.hoisted(() => ({
     receipt: vi.fn(),
     confirm: vi.fn(),
     refetch: vi.fn(),
-    // The `open` argument of each render of the two hooks (FS10, one key per dialog open).
-    receiptOpen: [] as unknown[],
+    // The slot that the page hands to the receipt hook on each render (FS12, the page owns the attempt).
+    receiptSlots: [] as unknown[],
+    // The `open` argument of each render of the Konfirmasi retur hook (FS10, one key per dialog open).
     confirmOpen: [] as unknown[],
 }));
 
@@ -36,7 +37,10 @@ vi.mock("@/features/warehouse/transfer/use.transfer", async (importOriginal) => 
     useTransferDetail: () => ({ data: api.transfer, isPending: false, isError: false, refetch: api.refetch }),
     useActionTransferSend: () => ({ mutateAsync: api.send, isPending: false }),
     useActionTransferCancel: () => ({ mutateAsync: api.cancel, isPending: false }),
-    useActionTransferOutletReceipt: (_slug: string, open?: boolean) => { api.receiptOpen.push(open); return { mutateAsync: api.receipt, isPending: false }; },
+    useActionTransferOutletReceipt: (_slug: string, slot?: unknown) => {
+        api.receiptSlots.push(slot);
+        return { status: "idle", isSaving: false, canResend: false, resending: false, attempt: null, firstSendFailure: null, postReplayRejection: null, acknowledge: vi.fn(), submit: api.receipt, resend: vi.fn(), checkData: vi.fn() };
+    },
     useActionTransferConfirmReturn: (_slug: string, _id: string, open?: boolean) => { api.confirmOpen.push(open); return { mutateAsync: api.confirm, isPending: false }; },
 }));
 
@@ -53,20 +57,22 @@ beforeEach(() => {
     api.transfer = returnFixture();
     api.send.mockResolvedValue(undefined);
     api.cancel.mockResolvedValue(undefined);
-    api.receipt.mockResolvedValue(undefined);
+    api.receipt.mockResolvedValue({ sent: true });
     api.confirm.mockResolvedValue(undefined);
     vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
     Element.prototype.scrollIntoView = () => undefined;
 });
-afterEach(() => { cleanup(); vi.clearAllMocks(); api.receiptOpen = []; api.confirmOpen = []; });
+afterEach(() => { cleanup(); vi.clearAllMocks(); api.receiptSlots = []; api.confirmOpen = []; });
 
-describe("OutletTransferDetail, the dialog state reaches the key hooks (FS10)", () => {
-    it("passes the receive dialog state to the receipt hook: false closed, true open", () => {
+describe("OutletTransferDetail, the page owns the receipt attempt (FS12) and the dialog state reaches the key hook (FS10)", () => {
+    it("hands one slot of the page to the receipt hook, before and after the dialog opens", () => {
         api.transfer = shipmentFixture();
         renderPage();
-        expect(api.receiptOpen.at(-1)).toBe(false);
         fireEvent.click(button("Terima")!);
-        expect(api.receiptOpen.at(-1)).toBe(true);
+        const slots = api.receiptSlots.filter((slot) => slot !== undefined);
+        expect(slots.length).toBeGreaterThan(0);
+        expect(typeof (slots[0] as { get?: unknown }).get).toBe("function");
+        expect(new Set(slots).size).toBe(1);
     });
 
     it("passes the row dialog state to the Konfirmasi retur hook: false closed, true open", () => {

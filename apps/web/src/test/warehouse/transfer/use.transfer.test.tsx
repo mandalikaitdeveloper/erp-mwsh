@@ -26,6 +26,7 @@ import { useActionTransferApproveLoss, useActionTransferApproveReceipt, useActio
 import { notificationAtom, errorAtom } from "@/shared/store";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { currentUserAtom } from "@/features/auth/auth.store";
+import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { warehouseMyTasksKeys } from "@/features/warehouse/my-tasks/my-tasks.queries";
 import { ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/item-stock/stock/stock.queries";
 import { ITEM_STOCK_TAB_QUERY_ROOT } from "@/features/warehouse/item-stock/tab/tab.queries";
@@ -192,12 +193,11 @@ describe("dialog idempotency scope", () => {
   });
 });
 
-// S7f security finding 1 (FS10): the outlet receipt and "Konfirmasi retur" take the dialog state, as the send and cancel hooks do.
+// S7f security finding 1 (FS10): "Konfirmasi retur" takes the dialog state, as the send and cancel hooks do.
+// The outlet receipt uses the outcome layer (FS12): see "outlet receipt outcome" below.
 describe("S7f dialog idempotency scope (FS10)", () => {
-  const receiptBody = { expected_version: 4, lines: [{ item_id: "00000000-0000-4000-8000-000000000001", received_qty: 2 }] };
   it.each([
-    ["outletReceipt", (open: boolean) => transferHooks.useActionTransferOutletReceipt("trf-a", open), receiptBody],
-    ["confirmReturn", (open: boolean) => transferHooks.useActionTransferConfirmReturn("trf-a", "resolution-a", open), { expected_version: 4 }],
+    ["confirmReturn",(open: boolean) => transferHooks.useActionTransferConfirmReturn("trf-a", "resolution-a", open), { expected_version: 4 }],
   ] as const)("%s sends a new key per dialog open and keeps the key for a retry inside one open", async (name, hook, body) => {
     serviceMock[name].mockRejectedValue(new ApiClientError(400, "Ditolak"));
     const { wrapper } = makeWrapper();
@@ -486,6 +486,109 @@ describe("reservation reduction outcome", () => {
   });
 });
 
+// CODE review fe r1, c-F1 (FS12): the outlet receipt is an S11 write. A lost answer keeps the key and the payload.
+describe("outlet receipt outcome", () => {
+  const item = "00000000-0000-4000-8000-000000000001";
+  const payload = { expected_version: 4, lines: [{ item_id: item, received_qty: 2 }] };
+  const lost = () => new ApiOutcomeUnknownError("network", new Error("lost"));
+  const response = { slug: "trf-a", entity_type: "FG", stock_domain: "ITEM" };
+  const user = { id: "user-a", email: "a@example.com", status: "ACTIVE" as const, role: "STAFF", permissions: [], profile: { first_name: "A", last_name: null, photo: null } };
+  const keyOf = (call: number) => serviceMock.outletReceipt.mock.calls[call][1].idempotency_key;
+
+  it("sends one key per payload, with the identity guard, and refreshes transfer, item stock, and outlet stock", async () => {
+    serviceMock.outletReceipt.mockResolvedValueOnce(response);
+    const { queryClient, wrapper } = makeWrapper();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const { result } = renderHook(() => transferHooks.useActionTransferOutletReceipt("trf-a"), { wrapper });
+    await act(async () => { expect((await result.current.submit(payload)).sent).toBe(true); });
+    expect(serviceMock.outletReceipt.mock.calls.map((call) => call[0])).toEqual(["trf-a"]);
+    expect(typeof serviceMock.outletReceipt.mock.calls[0][2]).toBe("function");
+    expect(keyOf(0)).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+    expect(invalidate.mock.calls.map(([arg]) => arg)).toEqual(expect.arrayContaining([
+      { queryKey: warehouseTransferKeys.all, refetchType: "none" },
+      { queryKey: warehouseMyTasksKeys.all, type: "all" },
+      { queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" },
+      { queryKey: [ITEM_STOCK_TAB_QUERY_ROOT], type: "all" },
+      { queryKey: [OUTLET_ITEM_STOCK_QUERY_ROOT], type: "all" },
+    ]));
+  });
+
+  it("keeps the key and refuses a changed payload after a lost answer, then resends the same key and payload", async () => {
+    serviceMock.outletReceipt.mockRejectedValueOnce(lost()).mockResolvedValueOnce(response);
+    const { wrapper } = makeWrapper();
+    const { result } = renderHook(() => transferHooks.useActionTransferOutletReceipt("trf-a"), { wrapper });
+    await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
+    expect(result.current.status).toBe("uncertain");
+    const changed = { ...payload, lines: [{ item_id: item, received_qty: 1 }] };
+    await act(async () => { expect(await result.current.submit(changed)).toEqual({ sent: false, reason: "blocked" }); });
+    expect(serviceMock.outletReceipt).toHaveBeenCalledTimes(1);
+    expect(result.current.attempt?.payload).toEqual(payload);
+    await act(async () => { expect((await result.current.resend()).sent).toBe(true); });
+    expect(serviceMock.outletReceipt).toHaveBeenCalledTimes(2);
+    expect(keyOf(1)).toBe(keyOf(0));
+    expect(serviceMock.outletReceipt.mock.calls[1][0]).toBe("trf-a");
+    expect(serviceMock.outletReceipt.mock.calls[1][1]).toEqual(serviceMock.outletReceipt.mock.calls[0][1]);
+  });
+
+  it("keeps the same slot attempt when the page supplies the slot and a new hook mounts after a close", async () => {
+    serviceMock.outletReceipt.mockRejectedValueOnce(lost()).mockResolvedValueOnce(response);
+    const { wrapper } = makeWrapper();
+    const { result } = renderHook(() => {
+      const slot = useCommandAttemptSlot<transferHooks.OutletReceiptAttempt, string | null, string>();
+      return { slot, first: transferHooks.useActionTransferOutletReceipt("trf-a", slot) };
+    }, { wrapper });
+    await act(async () => { await expect(result.current.first.submit(payload)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
+    const { result: reopened } = renderHook(() => transferHooks.useActionTransferOutletReceipt("trf-a", result.current.slot), { wrapper });
+    expect(reopened.current.attempt?.payload).toEqual(payload);
+    await act(async () => { await reopened.current.resend(); });
+    expect(keyOf(1)).toBe(keyOf(0));
+  });
+
+  it.each([429, 422])("keeps uncertainty after a resend rejection %s", async (status) => {
+    serviceMock.outletReceipt.mockRejectedValueOnce(lost()).mockRejectedValueOnce(new ApiClientError(status, "Invalid", {}));
+    const { wrapper } = makeWrapper();
+    const { result } = renderHook(() => transferHooks.useActionTransferOutletReceipt("trf-a"), { wrapper });
+    await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
+    await act(async () => { await expect(result.current.resend()).rejects.toBeInstanceOf(ApiClientError); });
+    expect(result.current.status).toBe("uncertain");
+    expect(result.current.postReplayRejection).toBeNull();
+  });
+
+  it.each(["STALE_VERSION", "STOCK_TRANSFER_STATE_INVALID", "STOCK_TRANSFER_QUANTITY_INVALID"])("unlocks a listed post-replay rejection %s", async (code) => {
+    serviceMock.outletReceipt.mockRejectedValueOnce(lost()).mockRejectedValueOnce(new ApiClientError(409, "Ditolak", { code }));
+    const { wrapper } = makeWrapper();
+    const { result } = renderHook(() => transferHooks.useActionTransferOutletReceipt("trf-a"), { wrapper });
+    await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
+    await act(async () => { await expect(result.current.resend()).rejects.toBeInstanceOf(ApiClientError); });
+    expect(result.current.postReplayRejection).toBeTruthy();
+    act(() => { if (result.current.postReplayRejection) result.current.acknowledge(result.current.postReplayRejection.key); });
+    expect(result.current.attempt).toBeNull();
+  });
+
+  it("keeps the key of a confirmed first rejection for an unchanged retry", async () => {
+    serviceMock.outletReceipt.mockRejectedValueOnce(new ApiClientError(400, "Invalid", { code: "STOCK_TRANSFER_QUANTITY_INVALID" })).mockResolvedValueOnce(response);
+    const { wrapper } = makeWrapper();
+    const { result } = renderHook(() => transferHooks.useActionTransferOutletReceipt("trf-a"), { wrapper });
+    await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiClientError); });
+    act(() => { if (result.current.firstSendFailure) result.current.acknowledge(result.current.firstSendFailure.key); });
+    await act(async () => { await result.current.submit(payload); });
+    expect(keyOf(1)).toBe(keyOf(0));
+  });
+
+  it("does not send a queued offline command after the identity changes", async () => {
+    const { wrapper, store, queryClient } = makeWrapper();
+    queryClient.mount(); store.set(currentUserAtom, user); onlineManager.setOnline(false);
+    const { result } = renderHook(() => transferHooks.useActionTransferOutletReceipt("trf-a"), { wrapper });
+    let pending: Promise<unknown> = Promise.resolve();
+    act(() => { pending = result.current.submit(payload).catch(() => undefined); });
+    await waitFor(() => expect(result.current.status).toBe("saving"));
+    act(() => store.set(currentUserAtom, { ...user, id: "user-b" }));
+    await waitFor(() => expect(result.current.status).toBe("uncertain"));
+    await act(async () => { onlineManager.setOnline(true); await pending; });
+    expect(serviceMock.outletReceipt).not.toHaveBeenCalled();
+    queryClient.unmount();
+  });
+});
 
 describe("create outcome", () => {
   const payload = { entity_type: "FG" as const, source_warehouse_slug: "a", destination_warehouse_slug: "b", items: [{ item_id: "00000000-0000-4000-8000-000000000001", stock_condition: "GOOD" as const, qty: 1 }] };
@@ -659,43 +762,6 @@ describe("S7f outlet transfer: reads, receipt, and list filters", () => {
     expect(serviceMock.outletItemOptions.mock.calls).toEqual([[{ source_outlet_slug: "otl-tp", take: 25 }]]);
   });
 
-  it("the outlet receipt sends one key per payload, reuses it for a retry, and refreshes transfer, item stock, and outlet stock", async () => {
-    const body = { expected_version: 4, lines: [{ item_id: "00000000-0000-4000-8000-000000000001", received_qty: 2 }] };
-    serviceMock.outletReceipt.mockRejectedValueOnce(new ApiClientError(502, "Gateway")).mockResolvedValue({ slug: "trf-a", entity_type: "FG", stock_domain: "ITEM" });
-    const { queryClient, wrapper } = makeWrapper();
-    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
-    const { result } = renderHook(() => transferHooks.useActionTransferOutletReceipt("trf-a"), { wrapper });
-    await act(async () => { await expect(result.current.mutateAsync(body)).rejects.toBeInstanceOf(ApiClientError); });
-    await act(async () => { await result.current.mutateAsync(body); });
-    const keys = serviceMock.outletReceipt.mock.calls.map((call) => call[1].idempotency_key);
-    expect(serviceMock.outletReceipt.mock.calls.map((call) => call[0])).toEqual(["trf-a", "trf-a"]);
-    expect(keys[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
-    expect(keys[1]).toBe(keys[0]);
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: warehouseTransferKeys.all, type: "all" });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: [OUTLET_ITEM_STOCK_QUERY_ROOT], type: "all" });
-    await act(async () => { await result.current.mutateAsync({ ...body, lines: [{ ...body.lines[0], received_qty: 1 }] }); });
-    expect(serviceMock.outletReceipt.mock.calls[2][1].idempotency_key).not.toBe(keys[0]);
-  });
-
-  it("the outlet receipt toasts its own text, not the generic transfer text (ui.md S7f, Messages)", async () => {
-    serviceMock.outletReceipt.mockResolvedValue({ slug: "trf-a", entity_type: "FG", stock_domain: "ITEM" });
-    const { store, wrapper } = makeWrapper();
-    const { result } = renderHook(() => transferHooks.useActionTransferOutletReceipt("trf-a"), { wrapper });
-    await act(async () => { await result.current.mutateAsync({ expected_version: 4, lines: [{ item_id: "00000000-0000-4000-8000-000000000001", received_qty: 2 }] }); });
-    expect(store.get(notificationAtom)).toMatchObject({ title: "Transfer Stok", message: "Transfer diterima di outlet" });
-  });
-
-  it("the outlet receipt keeps a 409 or 422 in the panel and toasts other errors", async () => {
-    const { store, wrapper } = makeWrapper();
-    const { result } = renderHook(() => transferHooks.useActionTransferOutletReceipt("trf-a"), { wrapper });
-    serviceMock.outletReceipt.mockRejectedValueOnce(new ApiClientError(409, "Versi berubah"));
-    await act(async () => { await expect(result.current.mutateAsync({ expected_version: 4, lines: [] })).rejects.toBeInstanceOf(ApiClientError); });
-    expect(store.get(errorAtom)).toMatchObject({ message: "" });
-    serviceMock.outletReceipt.mockRejectedValueOnce(new ApiClientError(500, "Gagal"));
-    await act(async () => { await expect(result.current.mutateAsync({ expected_version: 4, lines: [{ item_id: "00000000-0000-4000-8000-000000000001", received_qty: 1 }] })).rejects.toBeInstanceOf(ApiClientError); });
-    expect(store.get(errorAtom)).toMatchObject({ message: "Gagal" });
-  });
 
   it("the list state carries the outlet and direction filters and clears them on reset", () => {
     const navigate = vi.fn();

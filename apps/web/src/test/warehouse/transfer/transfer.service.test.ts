@@ -165,7 +165,7 @@ const transferCalls = [
   {
     name: "outletReceipt receives a Kiriman in one step",
     call: () => transferService.outletReceipt(slug, outletReceiptBody),
-    expected: [expectedPost("/warehouse/transfer/trf%2F1/outlet-receipt", outletReceiptBody)],
+    expected: [["/warehouse/transfer/trf%2F1/outlet-receipt", { method: "POST", json: outletReceiptBody, throwOnUnknownOutcome: true }]],
   },
   {
     name: "approveReceipt encodes receipt id",
@@ -214,10 +214,12 @@ describe("warehouse transfer service", () => {
     await transferService.create(transferBody, isCurrent);
     await transferService.edit(slug, transferBody, isCurrent);
     await transferService.reduceReservation(slug, reduction, isCurrent);
+    await transferService.outletReceipt(slug, outletReceiptBody, isCurrent);
     expect(apiFetchMock.mock.calls).toEqual([
       ["/warehouse/transfer", { method: "POST", json: transferBody, throwOnUnknownOutcome: true, isCurrent }],
       ["/warehouse/transfer/trf%2F1", { method: "PUT", json: transferBody, throwOnUnknownOutcome: true, isCurrent }],
       ["/warehouse/transfer/trf%2F1/reservation-reductions", { method: "POST", json: reduction, throwOnUnknownOutcome: true, isCurrent }],
+      ["/warehouse/transfer/trf%2F1/outlet-receipt", { method: "POST", json: outletReceiptBody, throwOnUnknownOutcome: true, isCurrent }],
     ]);
   });
   it.each(transferCalls)("$name calls apiFetch exactly once", async ({ call, expected }) => {

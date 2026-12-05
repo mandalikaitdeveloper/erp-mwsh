@@ -62,8 +62,9 @@ export const cancel = (slug: string, body: RequestStockTransferActionDTO): Promi
 export const prepare = (slug: string, body: RequestStockTransferPrepareDTO): Promise<ResponseStockTransferDTO> => post(slugPath(slug, "/prepare"), body);
 export const send = (slug: string, body: RequestStockTransferActionDTO): Promise<ResponseStockTransferDTO> => post(slugPath(slug, "/send"), body);
 export const receive = (slug: string, body: RequestStockTransferReceiptDTO): Promise<ResponseStockTransferDTO> => post(slugPath(slug, "/receipts"), body);
-// One-step receipt of a Kiriman at the outlet, with no approval (S7f, BR77).
-export const outletReceipt = (slug: string, body: RequestStockTransferOutletReceiptDTO): Promise<ResponseStockTransferDTO> => post(slugPath(slug, "/outlet-receipt"), body);
+// One-step receipt of a Kiriman at the outlet, with no approval (S7f, BR77). An S11 write: a lost answer is uncertain (FS12).
+export const outletReceipt = (slug: string, body: RequestStockTransferOutletReceiptDTO, isCurrent?: () => boolean): Promise<ResponseStockTransferDTO> =>
+  apiFetch(slugPath(slug, "/outlet-receipt"), { method: "POST", json: body, throwOnUnknownOutcome: true, ...(isCurrent ? { isCurrent } : {}) });
 export const approveReceipt = (slug: string, receipt: string, body: RequestStockTransferActionDTO): Promise<ResponseStockTransferDTO> => post(slugPath(slug, `/receipts/${encodeURIComponent(receipt)}/approve`), body);
 export const rejectReceipt = (slug: string, receipt: string, body: RequestStockTransferActionDTO): Promise<ResponseStockTransferDTO> => post(slugPath(slug, `/receipts/${encodeURIComponent(receipt)}/reject`), body);
 export const resolveDifference = (slug: string, body: RequestStockTransferResolutionDTO): Promise<ResponseStockTransferDTO> => post(slugPath(slug, "/resolutions"), body);

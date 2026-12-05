@@ -19,9 +19,9 @@ import { transferStatusClasses, transferStatusLabels } from "@/features/warehous
 import {
     useActionTransferCancel,
     useActionTransferConfirmReturn,
-    useActionTransferOutletReceipt,
     useActionTransferSend,
     useTransferDetail,
+    type OutletReceiptAttempt,
     type ReductionAttempt,
 } from "@/features/warehouse/transfer/use.transfer";
 import { TransferDecisionDialog } from "@/features/warehouse/transfer/components/transfer-decision-dialog";
@@ -77,10 +77,12 @@ export function OutletTransferDetail({ slug }: { slug: string }) {
     const [reduceOpen, setReduceOpen] = useState(false);
     const [reductionRefreshFailed, setReductionRefreshFailed] = useState(false);
     const [sendRefusal, setSendRefusal] = useState<string | null>(null);
+    const [receiptRefreshFailed, setReceiptRefreshFailed] = useState(false);
     const reductionSlot = useCommandAttemptSlot<ReductionAttempt, string | null, string>();
+    // The page owns the receipt attempt, so closing the dialog does not drop an uncertain receipt (FS12).
+    const receiptSlot = useCommandAttemptSlot<OutletReceiptAttempt, string | null, string>();
     const send = useActionTransferSend(slug, dialog === "send");
     const cancel = useActionTransferCancel(slug, dialog === "cancel");
-    const receipt = useActionTransferOutletReceipt(slug, dialog === "receive");
 
     if (query.isPending) return <div aria-label="Memuat transfer" className="space-y-3"><Skeleton className="h-10 w-1/2" /><Skeleton className="h-64 w-full" /></div>;
     if (!transfer) {
@@ -120,7 +122,7 @@ export function OutletTransferDetail({ slug }: { slug: string }) {
 
     return (
         <div className="flex w-full flex-col gap-5">
-            {reductionRefreshFailed && <MutationOutcomeNotice description="Transfer tersimpan. Data terbaru gagal dimuat." actionLabel="Muat Ulang" onAction={() => void query.refetch().then((result) => { if (!result.isError) setReductionRefreshFailed(false); })} />}
+            {(reductionRefreshFailed || receiptRefreshFailed) && <MutationOutcomeNotice description="Transfer tersimpan. Data terbaru gagal dimuat." actionLabel="Muat Ulang" onAction={() => void query.refetch().then((result) => { if (!result.isError) { setReductionRefreshFailed(false); setReceiptRefreshFailed(false); } })} />}
             <ObjectPageHeader
                 navigationLabel="Bagian Transfer Outlet"
                 backLink={<Link to="/outlet/item-stock" search={OUTLET_TRANSFER_TAB_SEARCH}><ObjectPageBackLink>Kembali ke Stok Item Outlet</ObjectPageBackLink></Link>}
@@ -180,7 +182,7 @@ export function OutletTransferDetail({ slug }: { slug: string }) {
                 onOpenChange={(open) => { if (!open) setDialog(null); }}
                 onConfirm={decide}
             />
-            {dialog === "receive" && <OutletReceiptDialog transfer={transfer} pending={receipt.isPending} onOpenChange={(open) => !open && setDialog(null)} onReceive={(body) => receipt.mutateAsync(body)} />}
+            {dialog === "receive" && <OutletReceiptDialog transfer={transfer} slot={receiptSlot} onRefreshResult={(fresh) => setReceiptRefreshFailed(!fresh)} onOpenChange={(open) => !open && setDialog(null)} />}
         </div>
     );
 }

@@ -29,7 +29,6 @@ import { warehouseMyTasksKeys } from "@/features/warehouse/my-tasks/my-tasks.que
 import { ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/item-stock/stock/stock.queries";
 import { ITEM_STOCK_TAB_QUERY_ROOT } from "@/features/warehouse/item-stock/tab/tab.queries";
 import { OUTLET_ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/item-stock/outlet/outlet.queries";
-import { OUTLET_RECEIPT_SAVED } from "@/features/warehouse/item-stock/outlet/outlet-messages";
 import { forecastKeys } from "@/features/forecast/forecast.queries";
 import { forecastOthersKeys } from "@/features/forecast/others/others.queries";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
@@ -224,9 +223,6 @@ export function useActionTransferCancel(slug: string, open = true) { return useT
 export function useActionTransferPrepare(slug: string) { return useTransferAction<RequestStockTransferPrepareDTO>((body) => transferService.prepare(slug, body), slug, true, false, true); }
 export function useActionTransferSend(slug: string, open = true) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.send(slug, body), slug, open, true); }
 export function useActionTransferReceive(slug: string) { return useTransferAction<RequestStockTransferReceiptDTO>((body) => transferService.receive(slug, body), slug, true, true, true); }
-// S7f (BR77): the outlet receives a Kiriman in one step. The ITEM branch of the action refreshes item stock and outlet stock.
-// `open` is the dialog state: the key renews per dialog open (FS10).
-export function useActionTransferOutletReceipt(slug: string, open = true) { return useTransferAction<RequestStockTransferOutletReceiptDTO>((body) => transferService.outletReceipt(slug, body), slug, open, false, true, slug, false, OUTLET_RECEIPT_SAVED); }
 export function useActionTransferApproveReceipt(slug: string, receipt: string) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.approveReceipt(slug, receipt, body), `${slug}:${receipt}`, true, true, false, slug); }
 export function useActionTransferRejectReceipt(slug: string, receipt: string, open = true) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.rejectReceipt(slug, receipt, body), `${slug}:${receipt}`, open, false, true, slug); }
 export function useActionTransferResolveDifference(slug: string, open = true) { return useTransferAction<RequestStockTransferResolutionDTO>((body) => transferService.resolveDifference(slug, body), slug, open, false, true); }
@@ -234,6 +230,31 @@ export function useActionTransferConfirmReturn(slug: string, id: string, open = 
 export function useActionTransferApproveLoss(slug: string, id: string, open = true) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.approveLoss(slug, id, body), `${slug}:${id}`, open, true, false, slug); }
 export function useActionTransferRejectLoss(slug: string, id: string, open = true) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.rejectLoss(slug, id, body), `${slug}:${id}`, open, false, true, slug); }
 export function useActionTransferCancelResolution(slug: string, id: string, open = true) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.cancelResolution(slug, id, body), `${slug}:${id}`, open, false, false, slug); }
+
+// S7f (BR77): the outlet receives a Kiriman in one step. An S11 write: it uses the outcome layer (FS12), so a lost answer keeps
+// the key and the payload until the user resolves it. The page owns the slot, so a closed dialog does not drop the attempt.
+// The ITEM branch refreshes item stock and outlet stock. The codes below are raised by `outletReceipt` only after its replay check.
+export type OutletReceiptAttempt = Omit<RequestStockTransferOutletReceiptDTO, "idempotency_key">;
+const OUTLET_RECEIPT_POST_REPLAY_CODES = ["STALE_VERSION", "STOCK_TRANSFER_STATE_INVALID", "STOCK_TRANSFER_INVALID", "STOCK_TRANSFER_QUANTITY_INVALID", "STOCK_LOCATION_INVALID"] as const;
+export function useActionTransferOutletReceipt(slug: string, suppliedSlot?: CommandAttemptSlot<OutletReceiptAttempt, string | null, string>, onRefreshResult?: (fresh: boolean) => void) {
+  const localSlot = useCommandAttemptSlot<OutletReceiptAttempt, string | null, string>();
+  const store = useStore();
+  useAtomValue(currentUserAtom);
+  const client = useQueryClient();
+  return useCommandOutcome<OutletReceiptAttempt, ResponseStockTransferDTO, string | null, string>({
+    slot: suppliedSlot ?? localSlot,
+    onRefreshResult,
+    readIdentity: () => store.get(currentUserAtom)?.id ?? null,
+    target: slug,
+    ownsAttempt: (attempt) => attempt.target === slug,
+    postReplayCodes: OUTLET_RECEIPT_POST_REPLAY_CODES,
+    execute: (body, key, isCurrent, target) => transferService.outletReceipt(target, { ...body, idempotency_key: key }, isCurrent),
+    onCommit: () => { void client.invalidateQueries({ queryKey: warehouseTransferKeys.all, refetchType: "none" }); void client.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" }); void client.invalidateQueries({ queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" }); void client.invalidateQueries({ queryKey: [ITEM_STOCK_TAB_QUERY_ROOT], type: "all" }); void client.invalidateQueries({ queryKey: [OUTLET_ITEM_STOCK_QUERY_ROOT], type: "all" }); },
+    refreshQueryKeys: () => client.getQueryCache().find({ queryKey: warehouseTransferKeys.detail(slug), exact: true })
+      ? [warehouseTransferKeys.detail(slug)]
+      : client.getQueryCache().findAll({ queryKey: warehouseTransferKeys.lists() }).map((query) => query.queryKey),
+  });
+}
 
 export type ReductionAttempt = Omit<RequestStockTransferReservationReductionDTO, "idempotency_key">;
 export function useActionReduceTransferReservation(slug: string, suppliedSlot?: CommandAttemptSlot<ReductionAttempt, string | null, string>, onRefreshResult?: (fresh: boolean) => void) {
