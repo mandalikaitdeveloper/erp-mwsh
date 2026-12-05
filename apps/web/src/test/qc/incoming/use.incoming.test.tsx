@@ -18,7 +18,7 @@ import { ApiClientError } from "@/lib/api";
 import { Provider } from "jotai";
 import type { ReactNode } from "react";
 import { MakeQueryClient } from "@/lib/query";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
 import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
 import { authScopeFromStore } from "@/features/auth/auth-scope";
 import { actAsTokenAtom, currentUserAtom } from "@/features/auth/auth.store";
@@ -185,17 +185,6 @@ describe("incoming mutation hooks", () => {
             keys: [LISTS, DETAIL, ...PURCHASE_KEYS, ...RM_STOCK_KEYS],
         },
         {
-            name: "useIncomingDecide",
-            hook: () => useIncomingDecide("inc-1", "dialog-open-1"),
-            vars: {
-                expected_version: 3,
-                decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, good_qty: 100, reject_qty: 0 }],
-            },
-            service: incomingService.decide,
-            args: (vars: object, key: string) => ["inc-1", { ...vars, idempotency_key: key }],
-            keys: [LISTS, DETAIL, ...RM_STOCK_KEYS],
-        },
-        {
             name: "useIncomingCorrect",
             hook: () => useIncomingCorrect("inc-1"),
             vars: { expected_version: 3, expected_po_version: 5, correction_kind: "RECEIVE" as const, source_event_slug: "rcv-1", reason: "Salah terima" },
@@ -303,19 +292,6 @@ describe("incoming idempotency and conflicts", () => {
                 expected_version: 3,
                 expected_po_version: 5,
                 count_items: [{ lot_slug: "lot-1", expected_lot_version: 2, matches_sj: false, actual_qty: 98 }],
-            },
-        },
-        {
-            name: "decision",
-            service: incomingService.decide,
-            hook: (session: string) => useIncomingDecide("inc-1", session),
-            vars: {
-                expected_version: 3,
-                decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, good_qty: 100, reject_qty: 0 }],
-            },
-            changed: {
-                expected_version: 3,
-                decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, good_qty: 95, reject_qty: 5 }],
             },
         },
         {
@@ -437,4 +413,109 @@ describe("incoming idempotency and conflicts", () => {
 
         expect(invalidate).not.toHaveBeenCalled();
     });
+});
+
+const decision = {
+    expected_version: 3,
+    decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, good_qty: 100, reject_qty: 0, sampling_plan_key: "a".repeat(64) }],
+};
+function mountDecide() {
+    const { store, wrapper, client } = signedIn();
+    const onRefreshResult = vi.fn();
+    const hook = renderHook(() => useIncomingDecide("inc-1", onRefreshResult), { wrapper });
+    return { ...hook, store, client, onRefreshResult };
+}
+
+it.each([[422, "VALIDATION_ERROR"], [404, "NOT_FOUND"], [429, "RATE_LIMITED"]] as const)(
+    "T24.2 retains key and payload after resend returns %i %s", async (status, code) => {
+        const { result } = mountDecide();
+        const send = vi.mocked(incomingService.decide);
+        send.mockRejectedValueOnce(new TypeError("Lost")).mockRejectedValueOnce(new ApiClientError(status, code, { code }));
+        await act(() => expect(result.current.submit(decision)).rejects.toThrow("Lost"));
+        const first = send.mock.calls[0]!;
+        await act(() => expect(result.current.resend()).rejects.toThrow(code));
+        expect(result.current.attempt).toMatchObject({ phase: "uncertain", key: first[1].idempotency_key, payload: decision });
+        expect(send.mock.calls).toEqual(Array(2).fill(["inc-1", { ...decision, idempotency_key: first[1].idempotency_key }, expect.any(Function)]));
+    },
+);
+it.each(["first send", "resend"])("T24.2 acknowledges SAMPLING_PLAN_CHANGED on %s and unlocks", async (phase) => {
+    const { result } = mountDecide();
+    if (phase === "resend") {
+        vi.mocked(incomingService.decide).mockRejectedValueOnce(new TypeError("Lost"));
+        await act(() => expect(result.current.submit(decision)).rejects.toThrow("Lost"));
+    }
+    const refusal = new ApiClientError(409, "Changed", { code: "SAMPLING_PLAN_CHANGED" });
+    vi.mocked(incomingService.decide).mockRejectedValueOnce(refusal);
+    await act(() => expect(phase === "resend" ? result.current.resend() : result.current.submit(decision)).rejects.toThrow("Changed"));
+    const rejected = result.current.firstSendFailure ?? result.current.postReplayRejection;
+    expect(rejected?.error).toBe(refusal);
+    act(() => expect(result.current.acknowledge(rejected!.key)).toBe(true));
+    expect(result.current.attempt).toBeNull();
+});
+it("T24.2 successful replay refreshes the detail, lists and stock and reports a failed detail refresh", async () => {
+    const { result, client, onRefreshResult } = mountDecide();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    vi.mocked(incomingService.decide).mockRejectedValueOnce(new TypeError("Lost"));
+    await act(() => expect(result.current.submit(decision)).rejects.toThrow("Lost"));
+    const key = result.current.attempt!.key;
+    await act(async () => { expect(await result.current.resend()).toMatchObject({ sent: true }); });
+    expect(key).toMatch(UUID);
+    expect(incomingService.decide).toHaveBeenNthCalledWith(2, "inc-1", { ...decision, idempotency_key: key }, expect.any(Function));
+    expect(result.current.attempt).toBeNull();
+    expect(onRefreshResult).toHaveBeenCalledWith(false);
+    expect(invalidatedKeys(invalidate)).toEqual(keySet([LISTS, DETAIL, ...RM_STOCK_KEYS]));
+});
+it.each(["online", "queued offline"])("T24.3 identity changes before %s resend sends no request", async mode => {
+    const { result, store, client } = mountDecide();
+    vi.mocked(incomingService.decide).mockRejectedValueOnce(new TypeError("Lost"));
+    await act(() => expect(result.current.submit(decision)).rejects.toThrow("Lost"));
+    const resend = result.current.resend;
+    let queued: Promise<unknown> | undefined;
+    try {
+        if (mode === "queued offline") {
+            onlineManager.setOnline(false);
+            act(() => { queued = resend().catch(() => undefined); });
+            await waitFor(() => expect(client.getMutationCache().getAll().some(entry => entry.state.isPaused)).toBe(true));
+        }
+        act(() => store.set(currentUserAtom, testUser([], { id: "other" })));
+        onlineManager.setOnline(true);
+        await act(async () => { await (queued ?? resend()); });
+        expect(incomingService.decide).toHaveBeenCalledTimes(1);
+        expect(result.current.attempt).toBeNull();
+    } finally { onlineManager.setOnline(true); }
+});
+it("T24.2 paused refresh preserves the confirmed response without another decision", async () => {
+    const { wrapper, store, client } = signedIn();
+    const row = ResponseQCIncomingSchema.parse(wireIncoming);
+    const refresh = vi.fn();
+    const result = renderHook(() => ({ command: useIncomingDecide(row.slug, refresh), detail: useIncomingDetail(row.slug) }), { wrapper }).result;
+    await waitFor(() => expect(result.current.detail.isSuccess).toBe(true));
+    vi.mocked(incomingService.decide).mockImplementationOnce(async () => {
+        onlineManager.setOnline(false);
+        return row;
+    });
+    try {
+        await act(async () => { expect(await result.current.command.submit(decision)).toEqual({ sent: true, response: row }); });
+        await waitFor(() => expect(result.current.command.status).toBe("refresh-failed"));
+        expect(refresh.mock.calls).toEqual([[false]]);
+        expect(result.current.command.attempt).toBeNull();
+        expect(incomingService.decide).toHaveBeenCalledTimes(1);
+        expect(client.getQueryState([...DETAIL, authScopeFromStore(store)])?.fetchStatus).toBe("paused");
+    } finally { onlineManager.setOnline(true); }
+});
+it("T24.3 closing and reopening the dialog exposes the same page-owned attempt", async () => {
+    const { wrapper } = signedIn();
+    const { result, rerender } = renderHook(({ open }) => {
+        const command = useIncomingDecide("inc-1");
+        return open ? command : null;
+    }, { initialProps: { open: true }, wrapper });
+    vi.mocked(incomingService.decide).mockRejectedValueOnce(new TypeError("Lost"));
+    await act(() => expect(result.current!.submit(decision)).rejects.toThrow("Lost"));
+    const first = result.current!.attempt!;
+    expect(first.key).toMatch(UUID);
+    rerender({ open: false });
+    rerender({ open: true });
+    expect(result.current!.attempt).toEqual(first);
+    expect(result.current!.attempt?.payload).toEqual(decision);
+    expect(incomingService.decide).toHaveBeenCalledTimes(1);
 });

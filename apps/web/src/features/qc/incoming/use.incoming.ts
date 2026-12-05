@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
-import { skipToken, useQuery } from "@tanstack/react-query";
-import { useStore } from "jotai";
-import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
+import { useCommandOutcome } from "@/hooks/use-command-outcome";
+import { atom, useAtomValue, useStore } from "jotai";
+import { selectAtom } from "jotai/utils";
+import { actAsGenerationAtom, actAsTokenAtom, currentUserAtom } from "@/features/auth/auth.store";
+import { authScope, authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
 import type { QueryQCIncomingDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
@@ -85,15 +89,51 @@ export function useIncomingCount(slug: string, sessionId: string) {
   });
 }
 
+// Each grant transition retires the decision, including A → B → A between two React renders.
+const decisionScope = atom(get => authScope({
+  user: get(currentUserAtom), actAsActive: get(actAsTokenAtom) !== null, generation: get(actAsGenerationAtom),
+}));
+type DecisionSession = { scope: string; revision: number };
+const decisionSession = selectAtom(decisionScope, (scope, previous?: DecisionSession): DecisionSession =>
+  ({ scope, revision: (previous?.revision ?? 0) + 1 }));
+
+export function useIncomingDecisionSession() {
+  return useAtomValue(decisionSession);
+}
+
 // HOLD to GOOD/REJECT changes stock conditions only; the PO coverage stays the same.
-export function useIncomingDecide(slug: string, sessionId: string) {
-  return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.decide>[1]>>({
-    mutationFn: (body, idempotency_key) => incomingService.decide(slug, { ...body, idempotency_key }),
-    fingerprint: (body) => ({ sessionId, body }),
-    invalidates: () => own(slug),
-    alsoInvalidate: invalidateAllRMStockCaches,
-    reloads: () => own(slug),
+export function useIncomingDecide(slug: string, onRefreshResult?: (fresh: boolean) => void, onCommit?: () => void) {
+  type Payload = Vars<Parameters<typeof incomingService.decide>[1]>;
+  const slot = useCommandAttemptSlot<Payload, DecisionSession, string>();
+  const client = useQueryClient();
+  const store = useStore();
+  const session = useIncomingDecisionSession();
+  const outcome = useCommandOutcome<Payload, ResponseQCIncomingDTO, DecisionSession, string>({
+    slot,
+    target: slug,
+    readIdentity: () => store.get(decisionSession),
+    execute: (payload, idempotency_key, isCurrent, target) =>
+      incomingService.decide(target, { ...payload, idempotency_key }, isCurrent),
+    postReplayCodes: ["SAMPLING_PLAN_CHANGED"],
+    releaseCodes: ["IDEMPOTENCY_CONFLICT", "SAMPLING_PLAN_CHANGED"],
+    refreshQueryKeys: [qcIncomingKeys.scopedDetail(slug, session.scope)],
+    onCommit: () => {
+      if (store.get(decisionSession) !== session) return;
+      onCommit?.();
+      void client.invalidateQueries({ queryKey: qcIncomingKeys.lists() });
+      void client.invalidateQueries({ queryKey: qcIncomingKeys.detail(slug), refetchType: "none" });
+      void invalidateAllRMStockCaches(client);
+    },
+    onRefreshResult: fresh => {
+      if (store.get(decisionSession) === session) onRefreshResult?.(fresh);
+    },
   });
+  // A new Incoming or session mounts a new page. A queued write cannot leave the retired slot.
+  useEffect(() => () => {
+    const attempt = slot.get();
+    if (attempt) slot.release(attempt.key);
+  }, [slot.get, slot.release]);
+  return outcome;
 }
 
 // A count correction passes a dialog-open sessionId; reason-dialog corrections pass none.

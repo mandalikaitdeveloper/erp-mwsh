@@ -57,7 +57,10 @@ export const decide = (
   body: Pick<RequestQCIncomingDTO, "idempotency_key">
     & Required<Pick<RequestQCIncomingDTO, "expected_version">>
     & { decision_items: QCIncomingDecisionItemInputDTO[] },
-): Promise<ResponseQCIncomingDTO> => post(path(slug, "decisions"), body);
+  isCurrent: () => boolean,
+): Promise<ResponseQCIncomingDTO> => apiFetch<unknown>(path(slug, "decisions"), {
+  method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true,
+}).then(result => parseQCResponse(ResponseQCIncomingSchema, result, INVALID));
 
 // RECEIVE and COUNT corrections need expected_po_version; the API rejects them without it.
 export const correct = (

@@ -8,7 +8,7 @@ import { QCStatusBadge } from "../../components/qc-ui";
 
 type ApplicablePlan = Extract<QCSamplingPlanDTO, { state: "APPLICABLE" }>;
 
-function samplingLimits(plan: ApplicablePlan) {
+export function samplingLimits(plan: ApplicablePlan) {
   return `Ac ${formatNumber(plan.ac)} / Re ${formatNumber(plan.re)}`;
 }
 

@@ -36,7 +36,7 @@ const countBody: Parameters<typeof incomingService.count>[1] = {
 const decideBody: Parameters<typeof incomingService.decide>[1] = {
     expected_version: 3,
     idempotency_key: KEY_1,
-    decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, good_qty: 90, reject_qty: 8, reason: "Kemasan rusak" }],
+    decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, good_qty: 90, reject_qty: 8, reason: "Kemasan rusak", sampling_plan_key: "a".repeat(64) }],
 };
 const correctBody: Parameters<typeof incomingService.correct>[1] = {
     expected_version: 3,
@@ -79,11 +79,12 @@ describe("incomingService reads", () => {
 });
 
 describe("incomingService mutations", () => {
+    const isCurrent = () => true;
     const cases = [
         { name: "edit", call: () => incomingService.edit("inc-1", editBody), path: "/qc/incoming/inc-1", method: "PATCH", body: editBody },
         { name: "receive", call: () => incomingService.receive("inc-1", receiveBody), path: "/qc/incoming/inc-1/receive", method: "POST", body: receiveBody },
         { name: "count", call: () => incomingService.count("inc-1", countBody), path: "/qc/incoming/inc-1/counts", method: "POST", body: countBody },
-        { name: "decide", call: () => incomingService.decide("inc-1", decideBody), path: "/qc/incoming/inc-1/decisions", method: "POST", body: decideBody },
+        { name: "T24.1 decide", call: () => incomingService.decide("inc-1", decideBody, isCurrent), path: "/qc/incoming/inc-1/decisions", method: "POST", body: decideBody },
         { name: "correct", call: () => incomingService.correct("inc-1", correctBody), path: "/qc/incoming/inc-1/corrections", method: "POST", body: correctBody },
         { name: "cancel", call: () => incomingService.cancel("inc-1", cancelBody), path: "/qc/incoming/inc-1/cancel", method: "POST", body: cancelBody },
     ];
@@ -94,7 +95,7 @@ describe("incomingService mutations", () => {
         const res = await call();
 
         expect(apiFetchMock).toHaveBeenCalledTimes(1);
-        expect(apiFetchMock).toHaveBeenCalledWith(path, { method, json: body });
+        expect(apiFetchMock).toHaveBeenCalledWith(path, { method, json: body, ...(body === decideBody ? { isCurrent, throwOnUnknownOutcome: true } : {}) });
         expect(res.created_at).toBeInstanceOf(Date);
     });
 
