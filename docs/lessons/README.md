@@ -483,3 +483,4 @@ Lesson ids on staging differ from main for these lessons:
 | L446 | 2026-12-05 | process | When tasks split a signature change and its callers, plan transitional forms and one removal task. | transitional, signature, callers, typecheck, plan, task order | active |
 | L447 | 2026-12-05 | review | Seed every documented AC input separately; a fixture that folds two inputs hides a reader dropping one. | fixture, Toko, Gudang, AC, seed, test data | active |
 | L448 | 2026-12-05 | process | Before committing a review record, match the finding ids of every reply to the dispositions table. | dispositions, review record, findings, count, missed | active |
+| L449 | 2026-12-06 | review | Send a CODE slice above about 15 files straight to the cli reviewer row with a saved diff; Orca reviewers stop unread on large slices. | orca, codex, luna, reviewer, BLOCKED, unread, slice size, cli | active |

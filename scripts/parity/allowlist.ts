@@ -11,6 +11,7 @@ export const FE_ALLOWLIST: readonly string[] = [
   "features/purchase/docs", // static Purchase guide UI; no API module
   "(application)/outlet/sales", // Sales JSON upload page backed by shared BE module application/outlet/upload
   "(application)/outlet/bardat", // BARDAT JSON upload page backed by shared BE module application/outlet/upload
+  "(application)/outlet/item-stock", // S7f "Stok Item Outlet" in the Outlet menu (design Q1, user 2026-12-06) backed by BE module application/warehouse/item-stock (features/warehouse/item-stock)
 ];
 
 // Shared array name → Prisma enum name, where `normalizeName` cannot pair them (enum parity, L348).

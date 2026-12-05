@@ -577,7 +577,7 @@ Each new key gets a line in `permission-dependencies.ts`, `permission-levels.ts`
 - `warehouse/transfer/transfer.schema.ts`: `StockTransferItemConditionSchema` = GOOD, REJECT, RETURN; `STOCK_TRANSFER_CONDITIONS` adds RETURN; item options query and response; destination option `route`.
 - Additive for every read; breaking for the reject write and read paths (web only, same branch).
 
-## S7f delta: outlet item stock and outlet transfers (planned, [plan](../../../plans/2026-12-05-item-stock-s7f-outlet.md))
+## S7f delta: outlet item stock and outlet transfers (implemented, [plan](../../../plans/2026-12-05-item-stock-s7f-outlet.md))
 
 Decisions: ADR 0028. Requirements: README BR76–BR87, AC144–AC163. Base path `/api/app/warehouse/item-stock/outlet` (backend in `warehouse/item-stock/outlet/`, design Q1). Every route has `validate(...)` and `requirePerm(...)` before its handler, the item stock limiters, and the activity log on every non-replayed write (BR85).
 

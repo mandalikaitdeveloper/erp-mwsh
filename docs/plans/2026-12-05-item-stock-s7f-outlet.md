@@ -155,3 +155,7 @@ No two tracks share a file. A contract change after the lock goes through ARC an
 | review-CODE contract+be | r2 | codex:gpt-6-luna medium | `174278709` | cli, delta | REVISE, 1 medium | [r2](../reviews/2026-12-05-item-stock-s7f-code-be-r2.md); r1 rejections accepted by the reviewer |
 | launch | be fix r2 | claude:sonnet | `fa4a9ae2c` | Orca worker `ctx_adc7af00bedd`; ledger test 105 pass, typecheck | 0 | first-posting race at 10 calls |
 | review-CODE contract+be | r3 | codex:gpt-6-luna medium | `fa4a9ae2c` | cli, delta | APPROVED, 0 open | [r3](../reviews/2026-12-05-item-stock-s7f-code-be-r3.md) |
+| merge | be | orchestrator | `a2e27db3a` | `git merge --no-ff feature/item-stock-outlet-be` | 0 | be track merged (T17 hand-off) |
+| parity | O7 | orchestrator | records commit | `bun scripts/check-parity.ts --strict` | 1 → 0 | route `(application)/outlet/item-stock` vs BE `warehouse/item-stock` (design Q1); allowlist entry with reason added on user approval (2026-12-06); `bun test ./scripts/__tests__` 250 pass |
+| records | T25 | claude:claude-opus-5-5 | records commit | `bun run --cwd apps/api postman:validate` | 0 | module docs S7f `implemented` (ui.md S7e Screens rows also corrected to `implemented`); ui.md Gudang step wording "Catat Penerimaan"; transfer README note; ADR 0028 Accepted; PRD row `qa`, `Next: QA`; Postman: folder "Outlet (S7f)" and four transfer requests, S7e create marked retired; lesson L449 |
+| hand-off | T26 | claude:claude-opus-5-5 | records commit | – | – | next QA (Mikael) |

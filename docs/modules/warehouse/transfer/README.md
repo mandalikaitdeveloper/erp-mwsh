@@ -1,5 +1,7 @@
 # Warehouse transfer
 
+Changed on 2026-12-06 by [item stock S7f](../item-stock/README.md) (BR76–BR87, ADR 0028): an item transfer may have one outlet end. A Kiriman goes from a Gudang to an outlet that it supplies (GOOD lines; the outlet receives in one step). A Retur goes from an outlet to a Gudang that supplies it (RETURN lines; draft then Send). The Gudang side keeps every S7c1 step, key, and scope. Design: `../item-stock/api.md` and `flow.md` → S7f.
+
 Status: implemented ([plan](../../../plans/2026-11-21-warehouse-transfer.md), branch `feature/warehouse-transfer`). Revision 2026-11-22 (Warehouse scope and supply route, BR28–BR35): implemented ([plan](../../../plans/2026-11-22-warehouse-transfer-scope-supply.md))
 Owner modules: backend `apps/api/src/modules/application/warehouse/transfer/`, contract `packages/shared/src/warehouse/transfer/`, frontend `apps/web/src/features/warehouse/transfer/`
 Base path: `/api/app/warehouse/transfer`

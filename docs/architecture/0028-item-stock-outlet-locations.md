@@ -1,6 +1,6 @@
 # 0028 Outlets as item stock locations
 
-Status: Proposed (ARC, 2026-12-05; branch `feature/item-stock-outlet`).
+Status: Accepted (user start bundle, 2026-12-06; implemented on `feature/item-stock-outlet`). As built: the old `source_warehouse` and `destination_warehouse` response fields stay non-null and carry the outlet ref for an outlet end (`api.md` → S7f); the outlet side has no "Tugas Saya" step (`flow.md` → S7f); the outlet adjust has no notes (ARC fix 1).
 Module docs: [item-stock](../modules/warehouse/item-stock/README.md) (BR76–BR87), [data](../modules/warehouse/item-stock/data.md), [api](../modules/warehouse/item-stock/api.md), [flow](../modules/warehouse/item-stock/flow.md), [ui](../modules/warehouse/item-stock/ui.md). Builds on ADR 0023 (live balance), ADR 0025 (transfer reservations), ADR 0027 (RETURN).
 
 ## Context
