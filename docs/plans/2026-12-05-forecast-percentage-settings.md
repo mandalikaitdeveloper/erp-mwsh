@@ -156,7 +156,7 @@ Notes (only decisions a skill template cannot show):
 - QA report: `docs/qa/2026-12-05-forecast-percentage-settings.md` (black box AC1–AC29, white box BR1–BR14)
 - Contract SHA: `58b405f5e`
 - Contract final SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
+- Fork SHA (track worktrees start here): `8bf6b5621` (hand-off commit after contract `58b405f5e`; track worktrees `../Forecast-Big-6-be`, `../Forecast-Big-6-fe`)
 - Base commit: `c07a0f9e4`
 - Environment per track: feature worktree (contract, T19–T24 on the branch, O7 baseline): dev `flamboyan_fps`, test `flamboyan_fps_test`, test Redis 6380 index 8. be: dev `flamboyan_fps_be`, test `flamboyan_fps_be_test`, test Redis 6380 index 9. fe: Vitest only, no database or Redis. Indexes 8 and 9 had `dbsize` 0 (2026-12-05); all four databases migrated to `main`
 
