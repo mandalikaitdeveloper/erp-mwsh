@@ -92,12 +92,13 @@ No two tracks share a file. A contract change after the lock goes through ARC an
 - Doc author: claude:claude-opus-5-5 (this session). Doc reviewer: codex:gpt-6-luna effort high.
 - Execution mode: 1 = Full execution (user, start bundle 2026-12-05). The user approved the module docs and the plan as one set at `d81990c2f`.
 - Contract executor (ARC): claude:haiku (claude-haiku-5-5; the orchestrator writes detailed specs and reads every test). be executor (BE): claude:haiku. fe executor (FE): codex:gpt-6.1-terra (short `$skill` specs, one task per launch, L391). (User, start-feature step 4, 2026-12-05.)
-- Code reviewer: contract and be codex:gpt-6-luna effort high; fe claude:sonnet effort medium (never the author family). CODE branch review: split per scope, codex luna on contract and be, claude sonnet on fe. Fallback reviewer: agy:gemini-4-hydrogen-high (probe in O3).
+- Code reviewer: contract and be codex:gpt-6-luna effort high; fe claude:sonnet effort medium (never the author family). CODE branch review: split per scope, codex luna on contract and be, claude sonnet on fe. Fallback reviewer (user, O3 2026-12-05, after the AGY probe failed on its usage limit until 2026-12-10): per scope, codex:gpt-6.2-sol for contract and be, claude:claude-opus-5-5 for fe.
 - QA executor: claude:haiku (the orchestrator checks the report and the screenshots). QA final review: codex:gpt-6-luna effort high (user, start bundle 2026-12-05).
 - Review cap: 5 per stage (Full). Finish: push + draft PR into `staging` + CI check. The user merges. GitHub tracking: yes.
 - QA report: `docs/qa/2026-12-05-item-stock-s7e.md`. QA scope: black box AC102, AC124–AC143, AB29–AB34; white box BR2, BR10, BR50, BR53, BR56, BR65–BR75.
 - Contract SHA: PENDING. Fork SHA: PENDING. Base commit: PENDING.
-- Environment per track: PENDING (O3: databases and test slots).
+- Environment per track (O3, 2026-12-05): contract (this worktree) dev DB `flamboyan_s7e` (Redis 6379 index 7), test DB `flamboyan_s7e_test` (`test:serial` slot: Redis 6380 index 15, `dbsize` 0). be: worktree `item-stock-reject-return-be`, dev DB `flamboyan_s7e_be` (Redis 6379 index 7), test DB `flamboyan_s7e_be_test` (slot: Redis 6380 index 9, `dbsize` 0). fe: Vitest only, no database. Both contract databases migrated to `staging` HEAD.
+- O3 probes (2026-12-05, Orca 1.4.288): claude:sonnet pass (`PROBE OK`); agy:gemini-4-hydrogen-high fail (usage limit, resets 2026-12-10). claude:haiku and codex:gpt-6.1-terra keep their earlier probe rows (`docs/testing/agent-transport-probes.md`).
 - Rollout note (user owns deploys): grant the four new keys to roles by hand after release; there is no grant migration (ADR 0027 D7).
 
 ## GitHub
@@ -117,3 +118,4 @@ No two tracks share a file. A contract change after the lock goes through ARC an
 | review-PLAN | r1 | codex:gpt-6-luna high | `6468de174` | Orca worker, detached review worktree | REVISE, 0 high, 2 medium | [r1](../reviews/2026-12-05-item-stock-s7e-plan-r1.md); both accepted, fixed in the next commit |
 | review-PLAN | r2 | codex:gpt-6-luna high | `fff78b249` | Orca worker, delta | APPROVED, 0 open | [r2](../reviews/2026-12-05-item-stock-s7e-plan-r2.md) |
 | self-review ARC | T5 | claude:claude-opus-5-5 | `fff78b249` | `feature-plan` checklist, `plan-checks.md` | pass | Every task has Owner, REQUIRED SKILL, Rules (IDs checked against the catalogs), Verification; every S7e BR and AC maps to a Verification; §6.3 files one owner each; `reject/` removal after both merges (T25, L246); every `ui.md` S7e data name has a source in `api.md` or `data.md`; legacy `FGStockCondition` kept (new `ItemFGStockCondition`) |
+| launch | O3 | claude:sonnet, agy:gemini-4-hydrogen-high | `4d0db3c66` | Orca probe workers | sonnet pass; agy fail (usage limit) | Fallback per scope chosen by the user |
