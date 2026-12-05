@@ -15,26 +15,25 @@ import type {
     ResponseItemStockOutletReturnOutletOptionDTO,
 } from "@erp/shared/warehouse/item-stock/outlet-return/outlet-return.schema";
 import { LIST_TAKE_MAX } from "@erp/shared/lib/boundary";
-import { conditionDateBounds } from "@erp/shared/warehouse/item-stock/condition/condition-date";
 import prisma from "../../../../../config/prisma.js";
 import { env } from "../../../../../config/env.js";
 import { assertDocumentFile } from "../../../../../lib/document-file.js";
 import { AppError, BadRequestError, ConflictError, NotFoundError } from "../../../../../lib/errors.js";
 import { lockItemStockItems, lockItemStockWarehouse, postItemStockEntries } from "../../../../../lib/item-stock-ledger.js";
-import { logger } from "../../../../../lib/logger.js";
-import { jakartaToday } from "../../../../../lib/outlet-safety-stock.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
-import { deleteObject, generateKey, presignUrl, putObject } from "../../../../../lib/s3.js";
+import { generateKey, presignUrl, putObject } from "../../../../../lib/s3.js";
 import { nextStockDocumentNumber } from "../../../../../lib/stock-document-number.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import { beginItemStockRead, ITEM_STOCK_READ_TX } from "../stock/stock-read.shared.js";
 import {
     assertOutletReturnAttachmentCap,
+    deleteOutletReturnAttachmentObject,
     findOutletReturnAttachmentReplay,
     outletReturnAttachmentRequestHash,
     outletReturnAttachmentSelect,
     outletReturnAttachmentUploadOf,
 } from "./outlet-return-attachment.shared.js";
+import { assertDateWindow, jakartaMonthKey } from "../shared/document-date.shared.js";
 import {
     countOutletReturns,
     outletReturnListWhere,
@@ -69,20 +68,6 @@ const locationNotFound = () => new NotFoundError("Gudang tidak ditemukan", "STOC
 const locationInvalid = () => new BadRequestError("Gudang tidak dapat dipakai untuk stok item", "STOCK_LOCATION_INVALID");
 const outletNotSupplied = () => new BadRequestError("Outlet tidak aktif atau tidak dipasok oleh gudang ini", "STOCK_OUTLET_NOT_SUPPLIED");
 const notFgItem = () => new BadRequestError("Retur outlet hanya untuk item FG", "STOCK_CONDITION_INVALID");
-
-// The window of the document date (README BR15, AC98): one code, two messages (api.md → Error cases).
-function assertDateWindow(occurredOn: string, now: Date): void {
-    const bounds = conditionDateBounds(jakartaToday(now));
-    if (occurredOn > bounds.max) {
-        throw new BadRequestError("Tanggal tidak boleh melewati hari ini", "STOCK_DATE_INVALID");
-    }
-    if (occurredOn < bounds.min) {
-        throw new BadRequestError("Tanggal kejadian maksimal 6 bulan ke belakang", "STOCK_DATE_INVALID");
-    }
-}
-
-// The month key of the document number: the Asia/Jakarta month, `YYYYMM` (flow.md → Document number, SOP 36).
-const jakartaMonthKey = (now: Date): string => jakartaToday(now).slice(0, 7).replace("-", "");
 
 // The replay read outside a posting transaction (WB-F2). It runs in one read-only RepeatableRead snapshot (L389).
 const replayInSnapshot = (scope: string, key: string, requestHash: string) =>
@@ -367,17 +352,12 @@ export async function uploadAttachment(
             return outletReturnAttachmentUploadOf(created, false);
         }, WRITE_TX);
         // A replay answered from under the lock: the first request owns the stored object, so this request removes its own.
-        if (outcome.replayed) await deleteOrphanObject(fileKey);
+        if (outcome.replayed) await deleteOutletReturnAttachmentObject(fileKey);
         return outcome;
     } catch (error) {
-        await deleteOrphanObject(fileKey);
+        await deleteOutletReturnAttachmentObject(fileKey);
         throw error;
     }
-}
-
-// Removes the object of a failed or replayed upload (N8). A failed delete leaves the private, unreferenced object: log only the key.
-async function deleteOrphanObject(fileKey: string): Promise<void> {
-    await deleteObject(fileKey).catch(() => logger.warn("orphan item stock outlet return attachment object", { key: fileKey }));
 }
 
 // Download of one attachment as a presigned link (api.md → Response shapes). The storage key never leaves the service.

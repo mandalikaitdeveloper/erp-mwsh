@@ -5,15 +5,13 @@ import type {
     ResponseItemStockConditionAttachmentDownloadDTO,
     ResponseItemStockConditionAttachmentUploadDTO,
 } from "@erp/shared/warehouse/item-stock/condition/condition-attachment.schema";
-import { conditionDateBounds } from "@erp/shared/warehouse/item-stock/condition/condition-date";
 import prisma from "../../../../../config/prisma.js";
 import { env } from "../../../../../config/env.js";
 import { assertDocumentFile } from "../../../../../lib/document-file.js";
 import { AppError, BadRequestError, ConflictError, NotFoundError } from "../../../../../lib/errors.js";
 import { assertItemStockCovers, lockItemStockItems, lockItemStockWarehouse, postItemStockEntries } from "../../../../../lib/item-stock-ledger.js";
-import { logger } from "../../../../../lib/logger.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
-import { deleteObject, generateKey, presignUrl, putObject } from "../../../../../lib/s3.js";
+import { generateKey, presignUrl, putObject } from "../../../../../lib/s3.js";
 import { jakartaToday } from "../../../../../lib/outlet-safety-stock.js";
 import { nextStockDocumentNumber } from "../../../../../lib/stock-document-number.js";
 import { beginItemStockRead, ITEM_STOCK_READ_TX, type ItemStockSnapshotClient } from "../stock/stock-read.shared.js";
@@ -28,12 +26,14 @@ import type {
 } from "./condition.schema.js";
 import {
     assertRejectAttachmentCap,
+    deleteRejectAttachmentObject,
     findRejectAttachmentReplay,
     rejectAttachmentRequestHash,
     rejectAttachmentSelect,
     rejectAttachmentUploadOf,
 } from "./condition-attachment.shared.js";
 import { readRejectDocument, rejectListItemOf, rejectListOrderBy, rejectListSelect, rejectListWhere } from "./condition-read.shared.js";
+import { assertDateWindow, jakartaMonthKey } from "../shared/document-date.shared.js";
 import {
     assertMoveKey,
     assertReversible,
@@ -67,17 +67,6 @@ function assertFgConditionItem(item: { type: string; deleted_at: Date | null } |
 }
 const locationNotFound = () => new NotFoundError("Gudang tidak ditemukan", "STOCK_LOCATION_NOT_FOUND");
 const locationInvalid = () => new BadRequestError("Gudang tidak dapat dipakai untuk stok item", "STOCK_LOCATION_INVALID");
-
-// The window of the document date (README BR15, AC98): one code, two messages (api.md → Error cases).
-function assertDateWindow(occurredOn: string, now: Date): void {
-    const bounds = conditionDateBounds(jakartaToday(now));
-    if (occurredOn > bounds.max) {
-        throw new BadRequestError("Tanggal tidak boleh melewati hari ini", "STOCK_DATE_INVALID");
-    }
-    if (occurredOn < bounds.min) {
-        throw new BadRequestError("Tanggal kejadian maksimal 6 bulan ke belakang", "STOCK_DATE_INVALID");
-    }
-}
 
 // The number prefix of a move: IRJ when the move ends at REJECT, IRT for GOOD to RETURN (flow.md → Document number).
 const movePrefix = (toCondition: StockCondition): "IRJ" | "IRT" => (toCondition === "REJECT" ? "IRJ" : "IRT");
@@ -127,9 +116,6 @@ const replayInSnapshot = (scope: string, key: string, requestHash: string) =>
         await beginItemStockRead(tx, "page");
         return findRejectReplay(tx, scope, key, requestHash);
     }, ITEM_STOCK_READ_TX);
-
-// The month key of the document number: the Asia/Jakarta month, `YYYYMM` (flow.md → Document number, SOP 36).
-const jakartaMonthKey = (now: Date): string => jakartaToday(now).slice(0, 7).replace("-", "");
 
 export async function create(body: RequestItemStockConditionDTO, actor: RejectActor): Promise<RejectCreateResult> {
     // The key of the move answers first (api.md → Endpoints): a missing key is 403 for this move, not a replay.
@@ -443,17 +429,12 @@ export async function uploadAttachment(
             return rejectAttachmentUploadOf(created, false);
         }, WRITE_TX);
         // A replay answered from under the lock: the first request owns the stored object, so this request removes its own.
-        if (outcome.replayed) await deleteOrphanObject(fileKey);
+        if (outcome.replayed) await deleteRejectAttachmentObject(fileKey);
         return outcome;
     } catch (error) {
-        await deleteOrphanObject(fileKey);
+        await deleteRejectAttachmentObject(fileKey);
         throw error;
     }
-}
-
-// Removes the object of a failed or replayed upload (N8). A failed delete leaves the private, unreferenced object: log only the key.
-async function deleteOrphanObject(fileKey: string): Promise<void> {
-    await deleteObject(fileKey).catch(() => logger.warn("orphan item stock condition attachment object", { key: fileKey }));
 }
 
 // Download of one attachment as a presigned link (api.md → Response shapes; AB23). The storage key never leaves the service.
