@@ -41,7 +41,7 @@ function KeyFact({ label, children }: { label: string; children: ReactNode }) {
 /** One difference that the Gudang sends back to the outlet. "Konfirmasi retur" puts the quantity back into Return (AC150). */
 function ReturnConfirmRow({ transfer, resolution }: { transfer: ResponseStockTransferDTO; resolution: Resolution }) {
     const [open, setOpen] = useState(false);
-    const confirm = useActionTransferConfirmReturn(transfer.slug, resolution.id);
+    const confirm = useActionTransferConfirmReturn(transfer.slug, resolution.id, open);
     const line = transfer.items?.find((item) => item.id === resolution.line_id);
     const name = line?.item.name ?? "Barang";
     return (
@@ -80,7 +80,7 @@ export function OutletTransferDetail({ slug }: { slug: string }) {
     const reductionSlot = useCommandAttemptSlot<ReductionAttempt, string | null, string>();
     const send = useActionTransferSend(slug, dialog === "send");
     const cancel = useActionTransferCancel(slug, dialog === "cancel");
-    const receipt = useActionTransferOutletReceipt(slug);
+    const receipt = useActionTransferOutletReceipt(slug, dialog === "receive");
 
     if (query.isPending) return <div aria-label="Memuat transfer" className="space-y-3"><Skeleton className="h-10 w-1/2" /><Skeleton className="h-64 w-full" /></div>;
     if (!transfer) {

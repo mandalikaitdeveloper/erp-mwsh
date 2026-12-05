@@ -9,11 +9,14 @@ export const TransferFormSchema = RequestStockTransferSchema.omit({ idempotency_
   entity_type: MovementEntityTypeEnumSchema,
   source_warehouse_slug: z.string().trim().min(1, "Pilih gudang asal").pipe(StockSlugSchema),
   destination_warehouse_slug: z.string().trim().min(1, "Pilih gudang tujuan").pipe(StockSlugSchema),
+  // Form-only (never sent): the value of the "Tujuan" select, `warehouse:<slug>` or `outlet:<slug>`. A Gudang and an outlet may share one slug.
+  destination: z.string().optional(),
   notes: StockNotesSchema.optional(),
   items: z.array(StockTransferLineInputSchema).min(1, "Minimal 1 baris").max(100, "Maksimal 100 baris"),
 }).superRefine((value, ctx) => {
   validateStockTransferLines(value, ctx);
-  if (value.source_warehouse_slug === value.destination_warehouse_slug) {
+  // An outlet may have the slug of the source Gudang: the two slugs come from two tables.
+  if (!value.destination_outlet_slug && value.source_warehouse_slug === value.destination_warehouse_slug) {
     ctx.addIssue({ code: "custom", path: ["destination_warehouse_slug"], message: "Gudang asal dan tujuan harus berbeda" });
   }
   if (value.entity_type === "FG") {
@@ -55,6 +58,22 @@ export function transferFormSchemaForRoute(route: DestinationRoute): typeof Tran
 
 /** An outlet destination goes as `destination_outlet_slug` alone: each end is a Warehouse or an outlet, never both (BR77). */
 export function toTransferRequest(values: TransferFormValues): Omit<RequestStockTransferDTO, "idempotency_key"> {
-  const { destination_warehouse_slug, destination_outlet_slug, ...rest } = TransferFormSchema.parse(values);
+  const { destination_warehouse_slug, destination_outlet_slug, destination: _formOnly, ...rest } = TransferFormSchema.parse(values);
   return destination_outlet_slug ? { ...rest, destination_outlet_slug } : { ...rest, destination_warehouse_slug };
+}
+
+export type TransferDestinationKind = "warehouse" | "outlet";
+
+/** The value of one "Tujuan" option. The kind keeps a Gudang and an outlet with one slug apart. */
+export function destinationOptionValue(kind: TransferDestinationKind, slug: string): string {
+  return `${kind}:${slug}`;
+}
+
+/** The kind and the slug of a "Tujuan" value. A value with no known kind gives `undefined`. */
+export function parseDestinationOptionValue(value: string | undefined): { kind: TransferDestinationKind; slug: string } | undefined {
+  if (!value) return undefined;
+  const split = value.indexOf(":");
+  const kind = value.slice(0, split);
+  const slug = value.slice(split + 1);
+  return split > 0 && slug && (kind === "warehouse" || kind === "outlet") ? { kind, slug } : undefined;
 }

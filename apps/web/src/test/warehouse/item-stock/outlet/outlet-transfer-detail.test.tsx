@@ -17,6 +17,9 @@ const api = vi.hoisted(() => ({
     receipt: vi.fn(),
     confirm: vi.fn(),
     refetch: vi.fn(),
+    // The `open` argument of each render of the two hooks (FS10, one key per dialog open).
+    receiptOpen: [] as unknown[],
+    confirmOpen: [] as unknown[],
 }));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
@@ -33,8 +36,8 @@ vi.mock("@/features/warehouse/transfer/use.transfer", async (importOriginal) => 
     useTransferDetail: () => ({ data: api.transfer, isPending: false, isError: false, refetch: api.refetch }),
     useActionTransferSend: () => ({ mutateAsync: api.send, isPending: false }),
     useActionTransferCancel: () => ({ mutateAsync: api.cancel, isPending: false }),
-    useActionTransferOutletReceipt: () => ({ mutateAsync: api.receipt, isPending: false }),
-    useActionTransferConfirmReturn: () => ({ mutateAsync: api.confirm, isPending: false }),
+    useActionTransferOutletReceipt: (_slug: string, open?: boolean) => { api.receiptOpen.push(open); return { mutateAsync: api.receipt, isPending: false }; },
+    useActionTransferConfirmReturn: (_slug: string, _id: string, open?: boolean) => { api.confirmOpen.push(open); return { mutateAsync: api.confirm, isPending: false }; },
 }));
 
 const renderPage = () => render(
@@ -55,7 +58,27 @@ beforeEach(() => {
     vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
     Element.prototype.scrollIntoView = () => undefined;
 });
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); api.receiptOpen = []; api.confirmOpen = []; });
+
+describe("OutletTransferDetail, the dialog state reaches the key hooks (FS10)", () => {
+    it("passes the receive dialog state to the receipt hook: false closed, true open", () => {
+        api.transfer = shipmentFixture();
+        renderPage();
+        expect(api.receiptOpen.at(-1)).toBe(false);
+        fireEvent.click(button("Terima")!);
+        expect(api.receiptOpen.at(-1)).toBe(true);
+    });
+
+    it("passes the row dialog state to the Konfirmasi retur hook: false closed, true open", () => {
+        api.transfer = returnedDifferenceFixture();
+        renderPage();
+        // The Gudang sections of the same page call the hook with no `open` (S7c1, accepted there): only the row of the outlet page is read.
+        const rowOpen = () => api.confirmOpen.filter((value) => value !== undefined).at(-1);
+        expect(rowOpen()).toBe(false);
+        fireEvent.click(button("Konfirmasi retur")!);
+        expect(rowOpen()).toBe(true);
+    });
+});
 
 describe("OutletTransferDetail, a Retur draft (BR78)", () => {
     it("shows the header and the actions Ubah, Kurangi reservasi, Batalkan, and Kirim, with Kirim as the one primary", () => {

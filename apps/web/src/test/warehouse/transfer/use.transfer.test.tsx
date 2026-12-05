@@ -45,6 +45,7 @@ describe("transfer query factories and read hooks", () => {
   it("nests query keys and separates parameterized entries", () => {
     expect(transferQueries.list({ page: 1 }).queryKey.slice(0, warehouseTransferKeys.all.length)).toEqual(warehouseTransferKeys.all);
     expect(transferQueries.list({ page: 1 }).queryKey).not.toEqual(transferQueries.list({ page: 2 }).queryKey);
+    expect(transferQueries.list({ page: 1, has_outlet_end: true }).queryKey).not.toEqual(transferQueries.list({ page: 1 }).queryKey);
     expect(transferQueries.itemOptions({ source_warehouse_slug: "wh-a", entity_type: "RM", take: 25 }).queryKey.slice(0, warehouseTransferKeys.all.length)).toEqual(warehouseTransferKeys.all);
     expect(transferQueries.detail("trf-a").queryKey).toEqual(warehouseTransferKeys.detail("trf-a"));
   });
@@ -188,6 +189,29 @@ describe("dialog idempotency scope", () => {
     await act(async () => { rerender({ open: true }); });
     await act(async () => { await expect(result.current.mutateAsync({ reason: "Ditolak", expected_version: 2 })).rejects.toThrow("temporary failure"); });
     expect(action.mock.calls[0]?.[1].idempotency_key).not.toBe(action.mock.calls[1]?.[1].idempotency_key);
+  });
+});
+
+// S7f security finding 1 (FS10): the outlet receipt and "Konfirmasi retur" take the dialog state, as the send and cancel hooks do.
+describe("S7f dialog idempotency scope (FS10)", () => {
+  const receiptBody = { expected_version: 4, lines: [{ item_id: "00000000-0000-4000-8000-000000000001", received_qty: 2 }] };
+  it.each([
+    ["outletReceipt", (open: boolean) => transferHooks.useActionTransferOutletReceipt("trf-a", open), receiptBody],
+    ["confirmReturn", (open: boolean) => transferHooks.useActionTransferConfirmReturn("trf-a", "resolution-a", open), { expected_version: 4 }],
+  ] as const)("%s sends a new key per dialog open and keeps the key for a retry inside one open", async (name, hook, body) => {
+    serviceMock[name].mockRejectedValue(new ApiClientError(400, "Ditolak"));
+    const { wrapper } = makeWrapper();
+    const { result, rerender } = renderHook(({ open }: { open: boolean }) => (hook as (open: boolean) => MutationHandle)(open), { initialProps: { open: false }, wrapper });
+    await act(async () => { rerender({ open: true }); });
+    await act(async () => { await expect(result.current.mutateAsync(body)).rejects.toBeInstanceOf(ApiClientError); });
+    await act(async () => { await expect(result.current.mutateAsync(body)).rejects.toBeInstanceOf(ApiClientError); });
+    await act(async () => { rerender({ open: false }); });
+    await act(async () => { rerender({ open: true }); });
+    await act(async () => { await expect(result.current.mutateAsync(body)).rejects.toBeInstanceOf(ApiClientError); });
+    const keys = serviceMock[name].mock.calls.map((call) => call.at(-1)?.idempotency_key);
+    expect(keys).toHaveLength(3);
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[0]);
   });
 });
 

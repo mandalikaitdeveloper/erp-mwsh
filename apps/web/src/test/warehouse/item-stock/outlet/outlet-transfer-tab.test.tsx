@@ -62,7 +62,7 @@ describe("Stok Item Outlet, tab Transfer", () => {
     it("shows the tab Transfer and sends the outlet filters to the transfer list (AC147, AC150)", () => {
         renderTab({ outlet: "otl-tp", direction: "RETURN" });
         expect(screen.getByRole("tab", { name: "Transfer" }).getAttribute("data-state")).toBe("active");
-        expect(api.queries.at(-1)).toMatchObject({ outlet: "otl-tp", direction: "RETURN", page: 1, take: 25 });
+        expect(api.queries.at(-1)).toMatchObject({ outlet: "otl-tp", direction: "RETURN", page: 1, take: 25, has_outlet_end: true });
     });
 
     it("lists the document number, the direction, the Gudang, the outlet, the status, and the date", () => {

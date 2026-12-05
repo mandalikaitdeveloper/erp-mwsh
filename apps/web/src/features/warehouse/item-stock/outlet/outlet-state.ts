@@ -50,7 +50,7 @@ export function toOutletListQuery(search: OutletItemStockSearch): QueryItemStock
     return withoutUndefined({ search: search.search, outlet: search.outlet, page: search.page, take: search.take });
 }
 
-/** The list query of the tab Transfer: the transfers of the outlet screen. The tab is not part of it. */
+/** The list query of the tab Transfer: the transfers of the outlet screen. The tab is not part of it. `has_outlet_end` is always set: the tab lists no Gudang-to-Gudang transfer. */
 export function toOutletTransferQuery(search: OutletItemStockSearch): Partial<QueryStockTransferDTO> {
     return withoutUndefined({
         search: search.search,
@@ -59,6 +59,7 @@ export function toOutletTransferQuery(search: OutletItemStockSearch): Partial<Qu
         status_group: search.status_group,
         page: search.page,
         take: search.take,
+        has_outlet_end: true,
     });
 }
 

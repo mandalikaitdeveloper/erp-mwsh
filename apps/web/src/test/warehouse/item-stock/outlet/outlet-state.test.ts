@@ -35,8 +35,14 @@ describe("tab Transfer state (BR77, BR78)", () => {
 
     it("maps the URL to the transfer list query: outlet, direction, status group, search, and the window", () => {
         const search = validateOutletItemStockSearch({ tab: "transfer", search: "TRF", outlet: "otl-tp", direction: "SHIPMENT", status_group: "in_transit", page: 2 });
-        expect(toOutletTransferQuery(search)).toEqual({ search: "TRF", outlet: "otl-tp", direction: "SHIPMENT", status_group: "in_transit", page: 2, take: 25 });
-        expect(Object.keys(toOutletTransferQuery(validateOutletItemStockSearch({ tab: "transfer" })))).toEqual(["page", "take"]);
+        expect(toOutletTransferQuery(search)).toEqual({ search: "TRF", outlet: "otl-tp", direction: "SHIPMENT", status_group: "in_transit", page: 2, take: 25, has_outlet_end: true });
+        expect(toOutletTransferQuery(validateOutletItemStockSearch({ tab: "transfer" }))).toEqual({ page: 1, take: 25, has_outlet_end: true });
+    });
+
+    it("always asks for the transfers with an outlet end, with or without a filter (G1)", () => {
+        expect(toOutletTransferQuery(validateOutletItemStockSearch({ tab: "transfer", outlet: "otl-tp" })).has_outlet_end).toBe(true);
+        expect(toOutletTransferQuery(validateOutletItemStockSearch({ tab: "transfer", direction: "RETURN" })).has_outlet_end).toBe(true);
+        expect(toOutletTransferQuery(validateOutletItemStockSearch({ tab: "transfer" })).has_outlet_end).toBe(true);
     });
 
     it("clears the filters of the other tab when the tab changes", () => {

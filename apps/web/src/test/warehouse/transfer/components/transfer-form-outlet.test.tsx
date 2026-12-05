@@ -167,3 +167,66 @@ describe("TransferForm destination 'Tujuan' with an outlet (BR77, AC146, AC148)"
     expect(screen.getByRole("combobox", { name: "Tujuan" }).textContent).toContain("Tunjungan Plaza");
   });
 });
+
+// S7f security finding 2 (FF05, FS01): a Gudang and an outlet may share one slug, so the option value carries the kind.
+describe("TransferForm destination with one slug in a Gudang and an outlet", () => {
+  const SHARED_WAREHOUSE: DestinationOption = { slug: "shared", name: "Gudang Bersama", type: ["FINISH_GOODS"], route: "SUPPLY" };
+  const SHARED_OUTLET: DestinationOption = { slug: "shared", name: "Outlet Bersama", type: [], route: "OUTLET" };
+
+  it("submits destination_outlet_slug for the outlet row although the Gudang row is listed first", async () => {
+    mocks.create.mockResolvedValueOnce({ slug: "trf-1", version: 1 });
+    mocks.destinationOptions = [SHARED_WAREHOUSE, SHARED_OUTLET];
+    await openItemsStep("Outlet Bersama");
+    await addItemLine();
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+    const body = mocks.create.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(body).toMatchObject({ destination_outlet_slug: "shared" });
+    expect(body).not.toHaveProperty("destination_warehouse_slug");
+    expect(body).not.toHaveProperty("destination");
+  });
+
+  it("submits destination_warehouse_slug for the Gudang row although the outlet row is listed first", async () => {
+    mocks.create.mockResolvedValueOnce({ slug: "trf-1", version: 1 });
+    mocks.destinationOptions = [SHARED_OUTLET, SHARED_WAREHOUSE];
+    await openItemsStep("Gudang Bersama");
+    await addItemLine();
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+    const body = mocks.create.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(body).toMatchObject({ destination_warehouse_slug: "shared" });
+    expect(body).not.toHaveProperty("destination_outlet_slug");
+    expect(body).not.toHaveProperty("destination");
+  });
+
+  it("shows the name of the picked row, not the name of the row with the same slug", async () => {
+    mocks.destinationOptions = [SHARED_WAREHOUSE, SHARED_OUTLET];
+    renderForm();
+    await chooseEntity("Finish Good");
+    await chooseDestination("Outlet Bersama");
+    expect(screen.getByRole("combobox", { name: "Tujuan" }).textContent).toContain("Outlet Bersama");
+    expect(screen.getByRole("combobox", { name: "Tujuan" }).textContent).not.toContain("Gudang Bersama");
+  });
+
+  it("keeps the outlet of a saved draft in Tujuan when a Gudang option has its slug", () => {
+    const transfer = {
+      slug: "trf-1", entity_type: "FG", stock_domain: "ITEM", status: "DRAFT", version: 1, notes: null,
+      source_warehouse: { slug: "wh-a", name: "Gudang A" }, destination_warehouse: { slug: "shared", name: "Outlet Bersama" },
+      source: { kind: "WAREHOUSE", slug: "wh-a", name: "Gudang A" }, destination: { kind: "OUTLET", slug: "shared", name: "Outlet Bersama" },
+      items: [],
+    } as unknown as NonNullable<Parameters<typeof TransferForm>[0]["transfer"]>;
+    mocks.destinationOptions = [SHARED_WAREHOUSE];
+    renderForm(transfer);
+    expect(screen.getByRole("combobox", { name: "Tujuan" }).textContent).toContain("Outlet Bersama");
+  });
+
+  it("lets an outlet have the slug of the source Gudang", async () => {
+    mocks.create.mockResolvedValueOnce({ slug: "trf-1", version: 1 });
+    mocks.destinationOptions = [{ slug: "wh-a", name: "Outlet Sama Asal", type: [], route: "OUTLET" }];
+    await openItemsStep("Outlet Sama Asal");
+    await addItemLine();
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+    expect(mocks.create.mock.calls[0]?.[0]).toMatchObject({ source_warehouse_slug: "wh-a", destination_outlet_slug: "wh-a" });
+  });
+});

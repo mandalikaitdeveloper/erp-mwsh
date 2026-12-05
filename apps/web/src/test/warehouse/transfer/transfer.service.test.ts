@@ -63,6 +63,11 @@ const transferCalls = [
     expected: [["/warehouse/transfer", { searchParams: { page: 1, take: 25, outlet: "otl-tp", direction: "RETURN" } }]],
   },
   {
+    name: "list of the transfers with an outlet end (S7f, has_outlet_end)",
+    call: () => transferService.list({ page: 1, take: 25, has_outlet_end: true }),
+    expected: [["/warehouse/transfer", { searchParams: { page: 1, take: 25, has_outlet_end: true } }]],
+  },
+  {
     name: "warehouseOptions",
     call: () => transferService.warehouseOptions({ purpose: "destination", source_warehouse: "gudang-a" }),
     expected: [["/warehouse/transfer/warehouse-options", { searchParams: { purpose: "destination", source_warehouse: "gudang-a" } }]],
