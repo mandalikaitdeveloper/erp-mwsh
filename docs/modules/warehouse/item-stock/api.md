@@ -616,7 +616,7 @@ Decisions: ADR 0028. Requirements: README BR76–BR87, AC144–AC163. Base path 
 | Transfer responses | `source` and `destination` become `{ kind: "WAREHOUSE" \| "OUTLET", slug, name }`; the old `source_warehouse` and `destination_warehouse` stay, null for an outlet end (additive) | AC147 |
 | GET `/transfer/warehouse-options?purpose=destination` | adds outlet rows supplied by the source with `route: "OUTLET"` | AC146, AC148 |
 | GET `/transfer/outlet-warehouse-options` (new) | `outlet:item-stock:transfer`; `outlet_slug` | Warehouses that supply the outlet | AC149, AC152 |
-| GET `/transfer/item-options` | any of (`warehouse:transfer:write`, `outlet:item-stock:transfer`); accepts `source_outlet_slug` with `stock_condition=RETURN` | AC149 |
+| GET `/transfer/outlet-item-options` (new; changed at the contract lock, 2026-12-06: `source_warehouse_slug` of `/item-options` stays required, so the outlet source gets its own additive query) | `outlet:item-stock:transfer`; `source_outlet_slug`, `search`, `take` ≤ 100 | FG items with RETURN Sisa > 0 at the outlet: `item_id`, `sku`, `name`, `qty`, `reserved_qty`, `available_qty` | AC149 |
 | POST `/api/app/warehouse/item-stock/fg/outlet-return` | 409 `STOCK_OUTLET_RETURN_RETIRED` (BR83); reads and reverse unchanged | AC158 |
 | Outlet DELETE (soft delete) | 409 `OUTLET_ITEM_STOCK_EXISTS` (A34) | – |
 
@@ -636,6 +636,6 @@ Decisions: ADR 0028. Requirements: README BR76–BR87, AC144–AC163. Base path 
 
 - `enums.ts`: `StockTransferLocationKind` (`WAREHOUSE`, `OUTLET`), `StockTransferOutletDirection` (`SHIPMENT`, `RETURN`).
 - `warehouse/item-stock/outlet/` (new): list, report, options, card query, adjust, condition, reverse schemas.
-- `warehouse/transfer/transfer.schema.ts`: the source and destination fields, the location reference, the list query, the outlet receipt request, and the outlet route row.
+- `warehouse/transfer/transfer.schema.ts`: the source and destination fields, the location reference, the list query, the outlet receipt request, the outlet item options query, and the destination option row with `route: OUTLET` (`ResponseStockTransferDestinationOptionSchema`; the existing warehouse option route enum stays unchanged, as built at the lock `93dad1b12`). The create body keeps `RequestStockTransferSchema` unrefined; `validateStockTransferEnds` is the refine (L397).
 - `rbac/permissions.ts`, `permission-levels.ts`, `permission-dependencies.ts`: the four keys.
 - Additive for reads; the transfer create body gains optional fields with a refine (the web is the only consumer).
