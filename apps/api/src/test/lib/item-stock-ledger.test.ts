@@ -1933,19 +1933,19 @@ describe("S7f: outlet keys (BR76, BR82, BR86; flow.md → S7f Ledger changes)", 
     });
 
     // D14, T07: the first posting of a key has no balance row to lock, so the item lock is the only guard before the unique key.
-    test("eight parallel first postings on a new outlet balance both land: one row, the sum, and a chain of qty_before 0 to 7", async () => {
+    test("ten parallel first postings on a new outlet balance all land: one row, the sum, and a chain of qty_before 0 to 9", async () => {
         const fg = await newItem("FG");
         const outletId = await newOutlet();
 
-        const results = await Promise.allSettled(Array.from({ length: 8 }, () => postMixed([outletEntry(fg, "FG", outletId, 1)], ctx("Race pertama"))));
+        const results = await Promise.allSettled(Array.from({ length: 10 }, () => postMixed([outletEntry(fg, "FG", outletId, 1)], ctx("Race pertama"))));
 
         expect(results.filter((result) => result.status === "rejected")).toHaveLength(0);
         const rows = await outletRows(fg, outletId);
         expect(rows).toHaveLength(1);
-        expect(Number(rows[0]!.qty)).toBe(8);
+        expect(Number(rows[0]!.qty)).toBe(10);
         const movements = await movementsOf(fg);
-        expect(movements).toHaveLength(8);
-        expect(movements.map((movement) => movement.qty_before).sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+        expect(movements).toHaveLength(10);
+        expect(movements.map((movement) => movement.qty_before).sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
     });
 
     test("a held item lock: two first postings on a new outlet balance wait, then both land on one row", async () => {
