@@ -432,10 +432,17 @@ export async function readItemStockRange(
 // One key is one item at one Warehouse and one condition. Every statement reads the movements of that key through the
 // index (item_id, warehouse_id, stock_condition, created_at, id). The service runs them in one snapshot (L389).
 
-export type ItemStockCardKey = { itemId: string; warehouseId: string; condition: StockCondition };
+// S7f (ADR 0028): the location of a card key is a Warehouse or an outlet, never both. The movement index serves both kinds:
+// (item_id, warehouse_id, stock_condition, created_at, id) and (item_id, outlet_id, stock_condition, created_at, id).
+export type ItemStockCardKey = { itemId: string; condition: StockCondition } & (
+    | { warehouseId: string; outletId?: undefined }
+    | { outletId: string; warehouseId?: undefined }
+);
 
-const cardKeyWhere = (key: ItemStockCardKey): Prisma.Sql =>
-    Prisma.sql`m.item_id = ${key.itemId} AND m.warehouse_id = ${key.warehouseId} AND m.stock_condition = ${key.condition}::"StockCondition"`;
+const cardKeyWhere = (key: ItemStockCardKey): Prisma.Sql => {
+    const place = key.outletId !== undefined ? Prisma.sql`m.outlet_id = ${key.outletId}` : Prisma.sql`m.warehouse_id = ${key.warehouseId}`;
+    return Prisma.sql`m.item_id = ${key.itemId} AND ${place} AND m.stock_condition = ${key.condition}::"StockCondition"`;
+};
 
 export type ItemStockCardItemRow = { id: string; sku: string; name: string };
 
