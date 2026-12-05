@@ -1,6 +1,6 @@
 # Forecast FG — Top 6 forecast groups
 
-Status: planned ([plan](../../../plans/2026-12-05-forecast-group-top6.md))
+Status: implemented ([plan](../../../plans/2026-12-05-forecast-group-top6.md))
 Owner modules: backend `apps/api/src/modules/application/forecast/`, contract `packages/shared/src/forecast/`, frontend `apps/web/src/features/forecast/`
 Base path: `/api/app/forecast`
 Plans: [2026-12-05-forecast-group-top6](../../../plans/2026-12-05-forecast-group-top6.md)
@@ -90,15 +90,15 @@ Out of scope:
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | The rank of a forecast group is its position in the order by total sales of month M−1 (anchor period minus one), highest first; ties follow the group name. | user 2026-12-05; `forecast.read.shared.ts:67-76` | service | planned |
-| BR2 | Only a group with total sales M−1 greater than 0 can be in the top 6. | user 2026-12-05 | service | planned |
-| BR3 | The rank is global per tab and period: search, status filter, sort, page, and page size do not change it. | user 2026-12-05 (backend rank) | service | planned |
-| BR4 | The rows of rank #1–#6 use the brand accent tint; two tint levels alternate (#1, #3, #5 light; #2, #4, #6 strong). | user 2026-12-05 (mockup confirmed) | UI | planned |
-| BR5 | Rows of rank #1–#6 show a group pill with the rank number, for example "#1 <group name>". Other rows show no group pill, as today. | user 2026-12-05 (mockup confirmed; pill on top 6 only) | UI | planned |
-| BR6 | A thick accent line separates the last top 6 group from the next group. | user 2026-12-05 (mockup confirmed) | UI | planned |
-| BR7 | Groups outside the top 6 keep a background that differs from the adjacent group, from the current cycle. FG without a group have no background. | user 2026-12-05; `forecast-group-colors.ts:5` | UI | planned |
-| BR8 | The Forecast FG print uses the same colors, badge, and boundary line as the screen (BR4–BR7). | user 2026-12-05 | print | planned |
-| BR9 | The brand accent value is `#B8935A`. | user 2026-12-05 | `styles.css` | planned |
+| BR1 | The rank of a forecast group is its position in the order by total sales of month M−1 (anchor period minus one), highest first; ties follow the group name. | user 2026-12-05; `forecast.read.shared.ts:67-76` | service | implemented |
+| BR2 | Only a group with total sales M−1 greater than 0 can be in the top 6. | user 2026-12-05 | service | implemented |
+| BR3 | The rank is global per tab and period: search, status filter, sort, page, and page size do not change it. | user 2026-12-05 (backend rank) | service | implemented |
+| BR4 | The rows of rank #1–#6 use the brand accent tint; two tint levels alternate (#1, #3, #5 light; #2, #4, #6 strong). | user 2026-12-05 (mockup confirmed) | UI | implemented |
+| BR5 | Rows of rank #1–#6 show a group pill with the rank number, for example "#1 <group name>". Other rows show no group pill, as today. | user 2026-12-05 (mockup confirmed; pill on top 6 only) | UI | implemented |
+| BR6 | A thick accent line separates the last top 6 group from the next group. | user 2026-12-05 (mockup confirmed) | UI | implemented |
+| BR7 | Groups outside the top 6 keep a background that differs from the adjacent group, from the current cycle. FG without a group have no background. | user 2026-12-05; `forecast-group-colors.ts:5` | UI | implemented |
+| BR8 | The Forecast FG print uses the same colors, badge, and boundary line as the screen (BR4–BR7). | user 2026-12-05 | print | implemented |
+| BR9 | The brand accent value is `#B8935A`. | user 2026-12-05 | `styles.css` | implemented |
 
 ## Acceptance criteria
 
