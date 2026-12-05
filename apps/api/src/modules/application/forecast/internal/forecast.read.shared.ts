@@ -57,6 +57,26 @@ const groupSalesJoin = (period: ForecastPeriod): Prisma.Sql => Prisma.sql`
     ) AS "group_sales" ON "group_sales"."group_id" = "fg_group"."id"
 `;
 
+// Rank of every group with last-month sales above zero (BR1, BR2). It covers all groups, so search, status, sort, and paging do not change it (BR3).
+const loadForecastGroupRanks = async (
+    db: ForecastReadDb,
+    salesJoin: Prisma.Sql,
+): Promise<Map<string, number>> => {
+    const rows = await db.$queryRaw<Array<{ group_id: string; rank: number }>>`
+        SELECT "ranked"."group_id", "ranked"."rank"
+        FROM (
+            SELECT "fg_group"."id" AS "group_id",
+                   CAST(ROW_NUMBER() OVER (
+                       ORDER BY "group_sales"."total_sales" DESC, "fg_group"."name_key" ASC, "fg_group"."id" ASC
+                   ) AS integer) AS "rank"
+            FROM "forecast_groups" AS "fg_group"
+            ${salesJoin}
+            WHERE COALESCE("group_sales"."total_sales", 0) > 0
+        ) AS "ranked"
+    `;
+    return new Map(rows.map((row) => [row.group_id, Number(row.rank)]));
+};
+
 const productMetadataJoin = Prisma.sql`
     LEFT JOIN "finish_good_categories" AS "fg_category"
       ON "fg_category"."id" = "fg"."category_id"
@@ -405,6 +425,12 @@ export const getForecast = async (
         ? query.sales_history_view ?? readSettings.salesHistoryMonths
         : DISPLAY_SALES_HISTORY_MONTHS;
     const orderedIds = fgIds;
+    // The Others tab computes no group sales (api.md), so its rows get no rank.
+    const groupRanks = isOthers ? new Map<string, number>() : await loadForecastGroupRanks(db, salesJoin);
+    const rankOf = (fg: SelectedFG): number | null => {
+        const groupId = fg.forecast_param?.forecast_group?.id;
+        return groupId ? groupRanks.get(groupId) ?? null : null;
+    };
     const items: ResponseForecastDTO[] = [];
     for (let offset = 0; offset < orderedIds.length; offset += 1000) {
         const fgIds = orderedIds.slice(offset, offset + 1000);
@@ -476,6 +502,7 @@ export const getForecast = async (
                 fg.code, salesHistory.at(-1)?.actual_sales ?? 0, outletSafetyStock, readSettings.warehousePercentage,
             ),
             query.is_others ?? false,
+            rankOf(fg),
         );
     });
 

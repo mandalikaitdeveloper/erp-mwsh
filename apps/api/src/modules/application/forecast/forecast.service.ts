@@ -240,6 +240,9 @@ export const reportRows = async (request: import("@erp/shared/forecast/forecast.
             if (key === "model_used" && target === "PRINT") {
                 return [{ key, label: "Model", value: (row: ResponseForecastDTO) => showModel ? resolveForecastModel(row.monthly_data) : null }];
             }
+            if (key === "forecast_group_id" && target === "PRINT") return [{ key, label: "Grup ID", value: (row: ResponseForecastDTO) => row.forecast_group?.id ?? null }];
+            if (key === "forecast_group_name" && target === "PRINT") return [{ key, label: "Grup", value: (row: ResponseForecastDTO) => row.forecast_group?.name ?? null }];
+            if (key === "forecast_group_rank" && target === "PRINT") return [{ key, label: "Peringkat Grup", value: (row: ResponseForecastDTO) => row.forecast_group_rank ?? null }];
             if (key === "sales-history" || key === "forecast-values") {
                 return (key === "sales-history" ? history_periods : periods).map(period => ({ key: `${key}:${period.year}:${period.month}`, label: `${key === "sales-history" ? "ACT" : "FC"} ${CSV_MONTHS_SHORT[period.month - 1]} ${period.year}`, value: (row: ResponseForecastDTO) => {
                     if (key === "sales-history") return row.sales_history.find(p => p.year === period.year && p.month === period.month)?.actual_sales ?? null;
