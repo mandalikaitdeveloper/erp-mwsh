@@ -1200,6 +1200,9 @@ Request (user): "Kita sekarang coba kerjakan Follow-up 1 dulu karena kita habis 
 - Round 3, Q3 (S7e outlet receipt) → "Stop dokumen baru". Applied: BR83, AB29, AB36.
 - Round 3, Q4 (access) → "Key baru, semua outlet". Applied: BR85.
 - Ready stop → "Ya, terima A34–A37".
+- Design Q1 (menu) → "Menu Outlet, layar sendiri": "Stok Item Outlet" at `/outlet/item-stock` in the group "Outlet and Sales"; keys `outlet:item-stock:*`; the backend stays in `warehouse/item-stock`. Applied: `ui.md` → S7f delta, A35.
+- Design Q2 (send to an outlet) → "Form transfer yang sama": the Gudang transfer form lists supplied outlets under "Tujuan". Applied: `ui.md` → S7f delta.
+- Design Q3 (outlet side of transfers) → "Tab Transfer di Stok Item Outlet": incoming transfers and returns, "Buat Retur", the outlet transfer page. Applied: `ui.md` → S7f delta.
 
 Assumptions of S7f (defaults that no question asked; the Ready stop confirms them):
 
@@ -1357,7 +1360,24 @@ Open questions for `ARC`: the section "Open questions for ARC" below holds the f
 
 Ready: 2026-12-05, user ("Ya, terima A34–A37"; branch `feature/item-stock-outlet`, base `staging`). S7f: 12 new rules (BR76–BR87), 20 new examples (AC144–AC163), 4 abuse cases (AB35–AB38), 3 changed rows (BR1, BR69, AB29), and 4 assumptions (A34–A37), accepted at the Ready stop. Definition of Ready: every S7f BR has an AC (BR76 AC144, AC145; BR77 AC146–AC148; BR78 AC149–AC151; BR79 AC152; BR80 AC153–AC155; BR81 AC156; BR82 AC157; BR83 AC158; BR84 AC159; BR85 AC160, AC161; BR86 AC162; BR87 AC163); C5 and C7 are Partial only for the design items A34 and A36.
 
-Next: SA writes the `ui.md` requirements for S7f (`feature-design` step 6 part A), then ARC designs the outlet location shape, the transfer ends, the keys (A35), and the ADR.
+Next: ARC. SA wrote the `ui.md` requirements (`ui.md` → S7f delta).
+
+#### SA hand-off note, S7f (2026-12-05)
+
+SA executor: Mikael (this session, Claude Opus 5.5 writes the docs). GitHub tracking: yes (after the plan approval).
+
+Self-review, `feature-design` step 6 part A: pass.
+- Every answer of "Session 2026-12-05 (S7f)" is in BR, AC, Follow-ups, or `ui.md` → S7f delta (rounds 1–3, Ready, design Q1–Q3).
+- No new business rule. Screen texts, the outlet column label "Penyimpanan Return" (user wording, round 2, Q2), and the empty states are screen defaults.
+- Each S7f AC names its screen and is a test or a QA black-box case.
+- `ui.md` → S7f delta has the Screen design decisions table before the Elements tables (L326), a screen flow, a Screens table, Elements per screen, and a permission matrix with no empty cell.
+
+Open points for ARC (S7f):
+1. The outlet location shape in `item_stock_balances`, `item_stock_movements`, the condition documents, and `stock_transfers` (weak point S7f-3), with its CHECKs, unique keys, and the ledger lock order.
+2. The transfer ends: an outlet as source or destination, the route checks of BR77–BR79, and the "Dalam Perjalanan" step.
+3. The endpoints of every "ARC" cell in `ui.md` → S7f delta, inside the layer rules (no cross-feature service import).
+4. The keys of A35, their levels, dependencies, and grant; the outlet delete guard (A34).
+5. The refusal of new S7e receipts (BR83) and the readers that assume a Warehouse.
 
 ## Open items
 
