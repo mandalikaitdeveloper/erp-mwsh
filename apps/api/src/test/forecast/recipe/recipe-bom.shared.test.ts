@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { loadBomProjection } from "../../../modules/application/forecast/recipe/recipe-bom.shared.js";
 import { getForecast } from "../../../modules/application/forecast/internal/forecast.read.shared.js";
+import { loadForecastSafetyContext } from "../../../modules/application/forecast/internal/forecast.safety-scope.shared.js";
 
 const ACTOR = "bom.shared@test.local";
 const FG_PREFIX = "BOM-FC-";
@@ -35,18 +36,47 @@ async function cleanup() {
   await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CHANNEL_PREFIX } } });
 }
 
+// percentage-settings (T10): the BOM projection reads the scope columns. `warehouse_percentage` is a shorthand for both
+// scopes (sales window 1, n 12); `top6` and `others` set a scope alone. The old column stays out of these tests.
+type ScopeValues = { percentage: number; window: number; months: number };
 type PinnedSetting = {
   fg_forecast_active: boolean;
   safety_window_months: number;
-  warehouse_safety_stock_percentage: number;
   forecast_method: "MODEL" | "PERCENTAGE";
+  warehouse_safety_top6_percentage: number;
+  warehouse_safety_top6_sales_window_months: number;
+  warehouse_safety_top6_application_months: number;
+  warehouse_safety_others_percentage: number;
+  warehouse_safety_others_sales_window_months: number;
+  warehouse_safety_others_application_months: number;
 };
-const DEFAULT_SETTING: PinnedSetting = { fg_forecast_active: true, safety_window_months: 4, warehouse_safety_stock_percentage: 0, forecast_method: "MODEL" };
+const DEFAULT_SETTING: PinnedSetting = {
+  fg_forecast_active: true, safety_window_months: 4, forecast_method: "MODEL",
+  warehouse_safety_top6_percentage: 0, warehouse_safety_top6_sales_window_months: 1, warehouse_safety_top6_application_months: 12,
+  warehouse_safety_others_percentage: 0, warehouse_safety_others_sales_window_months: 1, warehouse_safety_others_application_months: 12,
+};
+const SETTING_COLUMNS = Object.fromEntries(Object.keys(DEFAULT_SETTING).map((key) => [key, true])) as Record<keyof PinnedSetting, true>;
 let previousSetting: PinnedSetting | null = null;
 
+const top6Columns = (values: ScopeValues) => ({
+  warehouse_safety_top6_percentage: values.percentage,
+  warehouse_safety_top6_sales_window_months: values.window,
+  warehouse_safety_top6_application_months: values.months,
+});
+const othersColumns = (values: ScopeValues) => ({
+  warehouse_safety_others_percentage: values.percentage,
+  warehouse_safety_others_sales_window_months: values.window,
+  warehouse_safety_others_application_months: values.months,
+});
 /** Every test starts from FG Forecast active, window 4, Gudang off, method MODEL; the previous row comes back afterwards. */
-const pinSetting = (values: Partial<PinnedSetting> = {}) => {
-  const data = { ...DEFAULT_SETTING, ...values };
+const pinSetting = (values: Partial<Pick<PinnedSetting, "fg_forecast_active" | "safety_window_months" | "forecast_method">> & { warehouse_percentage?: number; top6?: ScopeValues; others?: ScopeValues } = {}) => {
+  const { warehouse_percentage, top6, others, ...plain } = values;
+  const shared: ScopeValues | undefined = warehouse_percentage === undefined ? undefined : { percentage: warehouse_percentage, window: 1, months: 12 };
+  const data = {
+    ...DEFAULT_SETTING, ...plain,
+    ...(shared ? { ...top6Columns(shared), ...othersColumns(shared) } : {}),
+    ...(top6 ? top6Columns(top6) : {}), ...(others ? othersColumns(others) : {}),
+  };
   return prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1, ...data }, update: data });
 };
 
@@ -54,7 +84,7 @@ beforeEach(async () => {
   await cleanup();
   previousSetting = await prisma.forecastSetting.findUnique({
     where: { id: 1 },
-    select: { fg_forecast_active: true, safety_window_months: true, warehouse_safety_stock_percentage: true, forecast_method: true },
+    select: SETTING_COLUMNS,
   });
   await pinSetting();
 });
@@ -288,7 +318,7 @@ describe("loadBomProjection", () => {
     }
     await createIssuance(regular.id, "ADD_REGULAR", [700, 800]);
     await createIssuance(member.id, "ADD_MEMBER", [700, 800]);
-    await pinSetting({ warehouse_safety_stock_percentage: 20 });
+    await pinSetting({ warehouse_percentage: 20 });
     const outlet = new Map([[regular.code, 120], [member.code, 120]]);
 
     const projection = await loadBomProjection(prisma, [regular.id, member.id], ANCHOR, outlet, new Set([member.id]));
@@ -298,7 +328,7 @@ describe("loadBomProjection", () => {
     // Member: gross forecast, no Toko, no Gudang.
     expect(projection.get(member.id)!.projection.forecast.map((row) => row.amount.value)).toEqual([1000, 900, 0, 0]);
 
-    await pinSetting({ warehouse_safety_stock_percentage: 0 });
+    await pinSetting({ warehouse_percentage: 0 });
     const off = await loadBomProjection(prisma, [regular.id], ANCHOR, new Map());
     expect(off.get(regular.id)!.projection.forecast.map((row) => row.amount.value)).toEqual([500, 900, 0, 0]);
   });
@@ -310,7 +340,7 @@ describe("loadBomProjection", () => {
     await createForecast(linear.id, 10, 2026, { base: 1000, model: "LINEAR_REGRESSION" });
     await createIssuance(percentage.id, "AC16_PCT", [700, 800]);
     await createIssuance(linear.id, "AC16_LR", [700, 800]);
-    await pinSetting({ warehouse_safety_stock_percentage: 20 });
+    await pinSetting({ warehouse_percentage: 20 });
     const outlet = new Map([[percentage.code, 50], [linear.code, 50]]);
 
     const projection = await loadBomProjection(prisma, [percentage.id, linear.id], ANCHOR, outlet);
@@ -327,7 +357,7 @@ describe("loadBomProjection", () => {
     await createForecast(noRow.id, 11, 2026, { base: 900, model: "PERCENTAGE" });
     await createIssuance(others.id, "ADD_OTHERS", [700, 800]);
     await createIssuance(noRow.id, "ADD_NOROW", [700, 800]);
-    await pinSetting({ warehouse_safety_stock_percentage: 20 });
+    await pinSetting({ warehouse_percentage: 20 });
     const outlet = new Map([[others.code, 120], [noRow.code, 120]]);
 
     const projection = await loadBomProjection(prisma, [others.id, noRow.id], ANCHOR, outlet);
@@ -344,7 +374,7 @@ describe("loadBomProjection", () => {
     // Sales M−1 (September) is 800, so Gudang = ROUND(800 × 20 ÷ 100) = 160. Toko 120 comes from the outlet map.
     await createIssuance(fg.id, "AC29", [700, 800]);
     await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "BOM-FC-LOC", period_month: anchorDate(10, 2026), qty: 500 } });
-    await pinSetting({ warehouse_safety_stock_percentage: 20 });
+    await pinSetting({ warehouse_percentage: 20 });
     const outlet = new Map([[fg.code, 120]]);
 
     const entry = (await loadBomProjection(prisma, [fg.id], ANCHOR, outlet, undefined, new Set([fg.id]))).get(fg.id)!;
@@ -359,7 +389,7 @@ describe("loadBomProjection", () => {
     await createForecast(fg.id, 2, 2027, { base: 950, model: "PERCENTAGE" });
     const channel = await prisma.issuanceChannel.create({ data: { code: `${CHANNEL_PREFIX}AC30`, name: "BOM actual", created_by: ACTOR } });
     await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 12, qty: 900, created_by: ACTOR } });
-    await pinSetting({ warehouse_safety_stock_percentage: 20 });
+    await pinSetting({ warehouse_percentage: 20 });
 
     const projection = await loadBomProjection(prisma, [fg.id], { start_month: 1, start_year: 2027, horizon: 2 }, new Map());
 
@@ -422,6 +452,142 @@ describe("loadBomProjection", () => {
 
     expect(oneCounter.callCount()).toBeGreaterThan(0);
     expect(manyCounter.callCount()).toBe(oneCounter.callCount());
+  });
+});
+
+// percentage-settings (T10): the BOM projection reads the Top 6 and Lainnya scopes and gates Toko and Gudang with the
+// effective classification, like the Forecast FG list and detail (BR8, BR13).
+describe("loadBomProjection — Safety Stock Gudang per scope (percentage-settings)", () => {
+  const GROUP_PREFIX = "bom-fc-group-";
+  const values = (months: { amount: { value: number | null } }[] | undefined) => months?.map((row) => row.amount.value);
+  afterEach(async () => {
+    await cleanup();
+    await prisma.forecastGroup.deleteMany({ where: { name_key: { startsWith: GROUP_PREFIX } } });
+  });
+
+  async function createGroupFg(suffix: string, label: string, salesSeptember: number) {
+    const group = await prisma.forecastGroup.create({ data: { name: `Group ${label}`, name_key: `${GROUP_PREFIX}${label}` } });
+    const fg = await createFG(suffix);
+    await prisma.finishGoodForecastParam.create({ data: { fg_id: fg.id, forecast_group_id: group.id } });
+    await createIssuance(fg.id, suffix.replaceAll("-", "_"), [salesSeptember]);
+    return fg;
+  }
+
+  async function createPercentageWindow(fgId: string, bases: number[], status: "DRAFT" | "FINALIZED" = "DRAFT") {
+    for (const [index, base] of bases.entries()) {
+      await createForecast(fgId, ((9 + index) % 12) + 1, 2026 + Math.floor((9 + index) / 12), { base, model: "PERCENTAGE", status });
+    }
+  }
+
+  test("AC8: a Lainnya FG with n 3 and a window of 4 months projects 780, 1,280, 1,280, 1,000; the paired gross is 1,280, 1,280, 1,280, 1,000", async () => {
+    const fg = await createFG("AC8");
+    await createPercentageWindow(fg.id, [1000, 1000, 1000, 1000]);
+    await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "BOM-FC-LOC", period_month: anchorDate(10, 2026), qty: 500 } });
+    // Gudang = 20 % of the mean of the 4 months (800 each) = 160; Toko 120 from the outlet map; Sales M−1 is the last month.
+    await createIssuance(fg.id, "AC8", [800, 800, 800, 800]);
+    await pinSetting({ others: { percentage: 20, window: 4, months: 3 } });
+
+    const entry = (await loadBomProjection(prisma, [fg.id], ANCHOR, new Map([[fg.code, 120]]), undefined, new Set([fg.id]))).get(fg.id)!;
+
+    // The gross forecast of a paired FG keeps no stock allocation; the net forecast starts from the same gross (BR8).
+    expect(values(entry.grossForecast)).toEqual([1280, 1280, 1280, 1000]);
+    expect(values(entry.projection.forecast)).toEqual([780, 1280, 1280, 1000]);
+    // The shown history stays at 4 months.
+    expect(entry.projection.history.map((row) => row.amount.value)).toEqual([800, 800, 800, 800]);
+  });
+
+  test("a Top 6 group FG and a Lainnya FG take their own scope: n 6 gives 4 months of 160, n 1 gives M1 only (BR1, BR8)", async () => {
+    const top = await createGroupFg("SCOPE-TOP", "top", 800);
+    const other = await createFG("SCOPE-OTHER");
+    await createIssuance(other.id, "SCOPE_OTHER", [500]);
+    await createPercentageWindow(top.id, [1000, 1000, 1000, 1000]);
+    await createPercentageWindow(other.id, [1000, 1000, 1000, 1000]);
+    await pinSetting({ top6: { percentage: 20, window: 1, months: 6 }, others: { percentage: 10, window: 1, months: 1 } });
+
+    const projection = await loadBomProjection(prisma, [top.id, other.id], ANCHOR, new Map());
+
+    // The group is the only one with Sales M−1 above 0, so it has rank 1. The FG without a group takes Lainnya: 10 % of 500 = 50, M1 only.
+    expect(values(projection.get(top.id)!.projection.forecast)).toEqual([1160, 1160, 1160, 1160]);
+    expect(values(projection.get(other.id)!.projection.forecast)).toEqual([1050, 1000, 1000, 1000]);
+  });
+
+  test("AC17: a FINALIZED FG that moved to Others since the period keeps addition 280 and Need Produce 780 (BR13)", async () => {
+    const fg = await createFG("AC17-FWD", { isOthers: true });
+    await createPercentageWindow(fg.id, [1000, 1000], "FINALIZED");
+    await prisma.forecast.updateMany({ where: { fg_id: fg.id }, data: { is_others_snapshot: false } });
+    await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "BOM-FC-LOC", period_month: anchorDate(10, 2026), qty: 500 } });
+    await createIssuance(fg.id, "AC17_FWD", [800]);
+    await pinSetting({ warehouse_percentage: 20 });
+
+    const entry = (await loadBomProjection(prisma, [fg.id], ANCHOR, new Map([[fg.code, 120]]))).get(fg.id)!;
+
+    // Toko 120 + Gudang 160 = 280 in M1 and M2: 1,000 + 280 − 500 = 780, then M2 1,280.
+    expect(values(entry.projection.forecast)).toEqual([780, 1280, 0, 0]);
+  });
+
+  test("AC17 reverse: a FINALIZED Others FG that moved to regular gets no addition (BR13)", async () => {
+    const fg = await createFG("AC17-REV", { isOthers: false });
+    await createPercentageWindow(fg.id, [1000, 1000], "FINALIZED");
+    await prisma.forecast.updateMany({ where: { fg_id: fg.id }, data: { is_others_snapshot: true } });
+    await createIssuance(fg.id, "AC17_REV", [800]);
+    await pinSetting({ warehouse_percentage: 20 });
+
+    const entry = (await loadBomProjection(prisma, [fg.id], ANCHOR, new Map([[fg.code, 120]]))).get(fg.id)!;
+
+    expect(values(entry.projection.forecast)).toEqual([1000, 1000, 0, 0]);
+  });
+
+  test("AC23: the BOM safety line stays 145 for any scope setting while FG Forecast is inactive (AVG_SALES)", async () => {
+    const fg = await createFG("AC23");
+    await createForecast(fg.id, 10, 2026, { base: 1000, model: "PERCENTAGE" });
+    await createIssuance(fg.id, "AC23", [600, 650, 700, 750, 800]);
+    await prisma.finishGoodForecastParam.create({ data: { fg_id: fg.id, z_value: 1.65, lead_time: 30, safety_percentage: 20 } });
+    await pinSetting({ fg_forecast_active: false, safety_window_months: 4, top6: { percentage: 50, window: 4, months: 6 }, others: { percentage: 50, window: 4, months: 6 } });
+
+    const entry = (await loadBomProjection(prisma, [fg.id], ANCHOR, new Map())).get(fg.id);
+
+    expect(entry?.projection.safety_stock).toEqual({ available: true, value: 145 });
+  });
+
+  test("the safety context carries FG Forecast state and the safety window, and the BOM safety mode follows from it", async () => {
+    const { deriveBomSafetyMode } = await import("../../../modules/application/forecast/recipe/recipe-bom.shared.js");
+    await pinSetting({ fg_forecast_active: false, safety_window_months: 6 });
+
+    const context = await loadForecastSafetyContext(prisma, { year: 2026, month: 10 });
+
+    expect(context).toMatchObject({ fgForecastActive: false, safetyWindowMonths: 6 });
+    expect(deriveBomSafetyMode(context)).toEqual({ source: "AVG_SALES", windowMonths: 6 });
+    await pinSetting({ fg_forecast_active: true, safety_window_months: 4 });
+    expect(deriveBomSafetyMode(await loadForecastSafetyContext(prisma, { year: 2026, month: 10 }))).toEqual({ source: "FORECAST", windowMonths: 4 });
+  });
+
+  test("a given safetyContext wins over the map and costs no settings read (N5)", async () => {
+    const fg = await createFG("CONTEXT");
+    await createPercentageWindow(fg.id, [1000, 1000]);
+    await createIssuance(fg.id, "CONTEXT", [800]);
+    await pinSetting({ warehouse_percentage: 20 });
+    const context = await loadForecastSafetyContext(prisma, { year: 2026, month: 10 });
+    let settingReads = 0;
+    const counting = new Proxy(prisma, {
+      get(target, property): unknown {
+        const value: unknown = Reflect.get(target, property, target);
+        if (property === "forecastSetting") {
+          return new Proxy(value as object, {
+            get(delegate, method): unknown {
+              const member: unknown = Reflect.get(delegate, method, delegate);
+              return typeof member === "function" ? (...args: unknown[]) => { settingReads += 1; return Reflect.apply(member, delegate, args); } : member;
+            },
+          });
+        }
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+
+    const entry = (await loadBomProjection(counting, [fg.id], ANCHOR, new Map([[fg.code, 999]]), undefined, undefined, context)).get(fg.id)!;
+
+    // The context holds Toko 0 (no Outlet Sales file), so the map value 999 is ignored: 1,000 + Gudang 160 in M1 and M2.
+    expect(values(entry.projection.forecast)).toEqual([1160, 1160, 0, 0]);
+    expect(settingReads).toBe(0);
   });
 });
 

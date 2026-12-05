@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { ResponseForecastSchema } from "@erp/shared/forecast/forecast.schema";
 import { buildForecastResponse } from "../../modules/application/forecast/internal/forecast.mapper.utils.js";
 import {
-    hasPercentageMonthWithin, NO_SAFETY_ADDITION, resolveFgSafetyAddition, resolveSafetyAddition, resolveScopedSafetyAddition,
+    hasPercentageMonthWithin, NO_SAFETY_ADDITION, resolveScopedSafetyAddition,
     type SafetyScopeSettings,
 } from "../../modules/application/forecast/internal/forecast.mapper.utils.js";
 import { effectiveIsOthers, resolveSafetyScope, type ForecastSafetyContext } from "../../modules/application/forecast/internal/forecast.safety-scope.shared.js";
@@ -199,7 +199,7 @@ describe("Safety Stock Toko and Gudang inside Forecast M1 (fg-safety-stock BR1, 
         need_produce: new Prisma.Decimal(0),
         created_at: new Date("2026-11-01T00:00:00.000Z"), updated_at: new Date("2026-11-01T00:00:00.000Z"),
     }]]);
-    // N2 transitional form: the old resolvers apply the addition to every window month.
+    // The scoped resolver adds to every PERCENTAGE month of the window here: n 12 covers every month of these windows.
     const addition = { outlet: 120, warehouse: 160, warehousePercentage: 20, applicationMonths: 12 };
 
     test("Gudang = sum × p ÷ (count × 100) half up; 0% and no positive month give 0", () => {
@@ -208,8 +208,10 @@ describe("Safety Stock Toko and Gudang inside Forecast M1 (fg-safety-stock BR1, 
         expect(warehouseSafetyStock(800, 1, 0)).toBe(0);
         expect(warehouseSafetyStock(0, 0, 70)).toBe(0);
         expect(warehouseSafetyStock(800, 0, 20)).toBe(0);
-        expect(resolveSafetyAddition("FG-PCT", 800, new Map([["FG-PCT", 120]]), 20)).toEqual({ ...addition, applicationMonths: Infinity });
-        expect(resolveSafetyAddition(null, 800, new Map([["FG-PCT", 120]]), 20)).toEqual({ outlet: 0, warehouse: 160, warehousePercentage: 20, applicationMonths: Infinity });
+        const regular = { isOthers: false, hasPercentageMonth: true };
+        const scope: SafetyScopeSettings = { percentage: 20, salesWindowMonths: 1, applicationMonths: 12 };
+        expect(resolveScopedSafetyAddition(regular, scope, "FG-PCT", [800], new Map([["FG-PCT", 120]]))).toEqual(addition);
+        expect(resolveScopedSafetyAddition(regular, scope, null, [800], new Map([["FG-PCT", 120]]))).toEqual({ outlet: 0, warehouse: 160, warehousePercentage: 20, applicationMonths: 12 });
     });
 
     test("AC1: Top 6 Sales 900, 1,100, 1,000 with N 3 and p 30 gives Gudang 300", () => {
@@ -309,7 +311,7 @@ describe("Safety Stock Toko and Gudang inside Forecast M1 (fg-safety-stock BR1, 
         expect(ResponseForecastSchema.parse(actual)).toEqual(actual);
 
         const others = buildForecastResponse(product(60, 50, 25), threeMonths, stored, new Map(), history, 0,
-            resolveFgSafetyAddition({ isOthers: true, hasPercentageMonth: true }, "FG-PCT", 800, new Map([["FG-PCT", 120]]), 20), true);
+            resolveScopedSafetyAddition({ isOthers: true, hasPercentageMonth: true }, { percentage: 20, salesWindowMonths: 1, applicationMonths: 12 }, "FG-PCT", [800], new Map([["FG-PCT", 120]])), true);
         expect(others.monthly_data.map((m) => m.gross_forecast)).toEqual([1000, 0, 500]);
         expect(others.monthly_data.map((m) => m.safety_addition)).toEqual([0, 0, 0]);
         expect(others.safety_stock_outlet).toBe(0);
@@ -370,7 +372,7 @@ describe("Safety Stock Toko and Gudang inside Forecast M1 (fg-safety-stock BR1, 
 
 describe("Safety addition decision (method-scope BR3, BR4)", () => {
     const outlet = new Map([["FG-PCT", 120]]);
-    const addition = { outlet: 120, warehouse: 160, warehousePercentage: 20, applicationMonths: Infinity };
+    const addition = { outlet: 120, warehouse: 160, warehousePercentage: 20, applicationMonths: 12 };
     const none = NO_SAFETY_ADDITION;
 
     test.each([
@@ -380,7 +382,7 @@ describe("Safety addition decision (method-scope BR3, BR4)", () => {
         ["an FG Others with a PERCENTAGE month in the window", true, true, none],
         ["an FG Others with no PERCENTAGE month in the window", true, false, none],
     ] as const)("%s", (_name, isOthers, hasPercentageMonth, expected) => {
-        expect(resolveFgSafetyAddition({ isOthers, hasPercentageMonth }, "FG-PCT", 800, outlet, 20)).toEqual(expected);
+        expect(resolveScopedSafetyAddition({ isOthers, hasPercentageMonth }, { percentage: 20, salesWindowMonths: 1, applicationMonths: 12 }, "FG-PCT", [800], outlet)).toEqual(expected);
     });
 
     test("an FG Others reads Safety Stock 0 and Total Demand = Total Fc, whatever FC Safety row exists", () => {
@@ -522,10 +524,9 @@ describe("Scoped Safety Stock addition (percentage-settings BR1, BR5–BR7, BR12
     });
 
     test("BR1 resolveSafetyScope: group rank 1–6 is Top 6; rank 7, no rank, and no group are Lainnya", () => {
-        const context: ForecastSafetyContext = {
+        const context: Pick<ForecastSafetyContext, "scopes" | "ranks"> = {
             scopes: { top6: scope(30, 3, 6), others: scope(10, 1, 3) },
             ranks: new Map([["g1", 1], ["g6", 6], ["g7", 7]]),
-            outletSafetyStock: new Map(), outletServiceLevel: 80, salesHistoryMonths: 3,
         };
         expect(resolveSafetyScope("g1", context)).toEqual(scope(30, 3, 6));
         expect(resolveSafetyScope("g6", context)).toEqual(scope(30, 3, 6));

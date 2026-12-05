@@ -8,6 +8,8 @@ import type { ForecastPeriod } from "./forecast.types.shared.js";
 
 // Mirrors forecast_settings.sales_history_months @default(3).
 const DEFAULT_SALES_HISTORY_MONTHS = 3;
+// Mirrors forecast_settings.safety_window_months @default(4).
+const DEFAULT_SAFETY_WINDOW_MONTHS = 4;
 // A forecast group of rank 1–6 puts its FG in scope Top 6 (percentage-settings BR1).
 const TOP_SCOPE_MAX_RANK = 6;
 
@@ -17,16 +19,24 @@ const toScope = (scope: typeof WAREHOUSE_SAFETY_DEFAULTS.top6): SafetyScopeSetti
     applicationMonths: scope.application_months,
 });
 
-/** Everything one read needs to decide Toko and Gudang of its FG, loaded once per request and anchor period. */
-export type ForecastSafetyContext = {
+/** The settings part of the safety context: one `forecast_settings` read, with no query for ranks or Toko. */
+export type ForecastSafetySettings = {
     scopes: { top6: SafetyScopeSettings; others: SafetyScopeSettings };
+    outletServiceLevel: number;
+    /** Months of Forecast Settings that a report shows by default. */
+    salesHistoryMonths: number;
+    /** `forecast_settings.fg_forecast_active`: the BOM safety source (FORECAST when true, AVG_SALES when false). */
+    fgForecastActive: boolean;
+    /** `forecast_settings.safety_window_months`: the AVG_SALES window of the BOM safety line. */
+    safetyWindowMonths: number;
+};
+
+/** Everything one read needs to decide Toko and Gudang of its FG, loaded once per request and anchor period. */
+export type ForecastSafetyContext = ForecastSafetySettings & {
     /** Rank of every forecast group with Sales M−1 above 0. Empty when the caller reads no regular FG. */
     ranks: ReadonlyMap<string, number>;
     /** Safety Stock Toko by FG code, from the weekly Outlet Sales of M−1 only (BR5). */
     outletSafetyStock: ReadonlyMap<string, number>;
-    outletServiceLevel: number;
-    /** Months of Forecast Settings that a report shows by default. */
-    salesHistoryMonths: number;
 };
 
 export const groupSalesJoin = (period: ForecastPeriod): Prisma.Sql => Prisma.sql`
@@ -71,20 +81,17 @@ export const loadForecastGroupRanks = async (
     return new Map(rows.map((row) => [row.group_id, Number(row.rank)]));
 };
 
-/**
- * One settings read, one rank query (unless `withRanks` is false), and one Toko load for the anchor period.
- * A deployment without a settings row gets the migration defaults.
- */
-export const loadForecastSafetyContext = async (
-    db: Pick<ForecastReadDb, "forecastSetting" | "outlet" | "$queryRaw">,
-    anchor: ForecastPeriod,
-    options: { withRanks?: boolean } = {},
-): Promise<ForecastSafetyContext> => {
+/** One settings read. A deployment without a settings row gets the migration defaults. */
+export const loadForecastSafetySettings = async (
+    db: Pick<ForecastReadDb, "forecastSetting">,
+): Promise<ForecastSafetySettings> => {
     const setting = await db.forecastSetting.findUnique({
         where: { id: 1 },
         select: {
             sales_history_months: true,
             outlet_service_level: true,
+            fg_forecast_active: true,
+            safety_window_months: true,
             warehouse_safety_top6_percentage: true,
             warehouse_safety_top6_sales_window_months: true,
             warehouse_safety_top6_application_months: true,
@@ -93,11 +100,6 @@ export const loadForecastSafetyContext = async (
             warehouse_safety_others_application_months: true,
         },
     });
-    const outletServiceLevel = setting ? Number(setting.outlet_service_level) : DEFAULT_OUTLET_SERVICE_LEVEL;
-    const [ranks, outletSafetyStock] = await Promise.all([
-        options.withRanks === false ? new Map<string, number>() : loadForecastGroupRanks(db, anchor),
-        loadForecastOutletSafetyStock(db, anchor.year, anchor.month, outletServiceLevel),
-    ]);
     return {
         scopes: setting
             ? {
@@ -113,11 +115,47 @@ export const loadForecastSafetyContext = async (
                   },
               }
             : { top6: toScope(WAREHOUSE_SAFETY_DEFAULTS.top6), others: toScope(WAREHOUSE_SAFETY_DEFAULTS.others) },
-        ranks,
-        outletSafetyStock,
-        outletServiceLevel,
+        outletServiceLevel: setting ? Number(setting.outlet_service_level) : DEFAULT_OUTLET_SERVICE_LEVEL,
         salesHistoryMonths: setting?.sales_history_months ?? DEFAULT_SALES_HISTORY_MONTHS,
+        fgForecastActive: setting?.fg_forecast_active ?? true,
+        safetyWindowMonths: setting?.safety_window_months ?? DEFAULT_SAFETY_WINDOW_MONTHS,
     };
+};
+
+export type ForecastSafetyContextOptions = {
+    /** False skips the rank query (a caller that reads no regular FG). */
+    withRanks?: boolean;
+    /** Settings the caller already read: the context then reads none. */
+    settings?: ForecastSafetySettings;
+    /** Toko the caller already holds (a BOM caller that passes its own map): the context then loads none. */
+    outletSafetyStock?: ReadonlyMap<string, number>;
+};
+
+/**
+ * One settings read (none when `settings` is given), one rank query (unless `withRanks` is false), and one Toko load
+ * (none when `outletSafetyStock` is given) for the anchor period.
+ */
+export const loadForecastSafetyContext = async (
+    db: Pick<ForecastReadDb, "forecastSetting" | "outlet" | "$queryRaw">,
+    anchor: ForecastPeriod,
+    options: ForecastSafetyContextOptions = {},
+): Promise<ForecastSafetyContext> => {
+    const settings = options.settings ?? await loadForecastSafetySettings(db);
+    const [ranks, outletSafetyStock] = await Promise.all([
+        options.withRanks === false ? new Map<string, number>() : loadForecastGroupRanks(db, anchor),
+        options.outletSafetyStock ?? loadForecastOutletSafetyStock(db, anchor.year, anchor.month, settings.outletServiceLevel),
+    ]);
+    return { ...settings, ranks, outletSafetyStock };
+};
+
+/** The same context for every caller of one request, loaded on the first call only. */
+export const lazyForecastSafetyContext = (
+    db: Pick<ForecastReadDb, "forecastSetting" | "outlet" | "$queryRaw">,
+    anchor: ForecastPeriod,
+    options: ForecastSafetyContextOptions = {},
+): (() => Promise<ForecastSafetyContext>) => {
+    let loaded: Promise<ForecastSafetyContext> | undefined;
+    return () => (loaded ??= loadForecastSafetyContext(db, anchor, options));
 };
 
 /**
@@ -139,5 +177,5 @@ export const resolveSafetyScope = (
 };
 
 /** The longest sales window of the two scopes, so a caller loads enough issuance months. */
-export const maxSalesWindow = (context: Pick<ForecastSafetyContext, "scopes">): number =>
+export const maxSalesWindow = (context: Pick<ForecastSafetySettings, "scopes">): number =>
     Math.max(context.scopes.top6.salesWindowMonths, context.scopes.others.salesWindowMonths);

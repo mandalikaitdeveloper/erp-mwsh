@@ -1,5 +1,5 @@
 import { readRmNotes } from "./rm-note.read.shared.js";
-import { loadForecastOutletSafetyStock } from "../../internal/forecast.outlet-safety-stock.shared.js";
+import { lazyForecastSafetyContext, loadForecastSafetySettings } from "../../internal/forecast.safety-scope.shared.js";
 import { Prisma } from "@prisma/client";
 import { NotFoundError, BadRequestError, ConflictError } from "../../../../../lib/errors.js";
 import { bomDecimalToNumber } from "../../../../../lib/planning/recipe-bom.utils.js";
@@ -233,26 +233,8 @@ const fetchPreferredSupplierMap = async (
     return map;
 };
 
-const DEFAULT_SAFETY_WINDOW_MONTHS = 4;
-
-const fetchSafetyWindowMonths = async (db: ForecastRmReadDb): Promise<number> => {
-    const setting = await db.forecastSetting.findUnique({ where: { id: 1 } });
-    return setting?.safety_window_months ?? DEFAULT_SAFETY_WINDOW_MONTHS;
-};
-
-const DEFAULT_SALES_HISTORY_MONTHS = 3;
 // The screens filter the shown months themselves (the Forecast FG display filter), like Forecast FG.
 const DISPLAY_SALES_HISTORY_MONTHS = 13;
-
-const fetchSalesHistoryMonths = async (db: ForecastRmReadDb): Promise<number> => {
-    const setting = await db.forecastSetting.findUnique({ where: { id: 1 } });
-    return setting?.sales_history_months ?? DEFAULT_SALES_HISTORY_MONTHS;
-};
-
-const fetchFgForecastActive = async (db: ForecastRmReadDb): Promise<boolean> => {
-    const setting = await db.forecastSetting.findUnique({ where: { id: 1 } });
-    return setting?.fg_forecast_active ?? true;
-};
 
 // Safety average of the BR8 usage (BR9): the total of each window month, divided by the window length.
 const fetchRmAvgSales = async (
@@ -329,7 +311,10 @@ export const getForecastRm = async (
     const validateCount = (count: number) => { if (report?.selected && count !== report.selected.length) throw new ConflictError("Pilihan data berubah. Refresh dan pilih ulang."); if (report && count > report.maxRows) throw new BadRequestError("Data terlalu besar. Persempit filter; maksimal 50.000 baris."); };
     const pagination = report ? Prisma.empty : Prisma.sql`LIMIT ${take} OFFSET ${skip}`;
     const useDirectIssuance = query.is_others === true;
-    const fgForecastActive = await fetchFgForecastActive(db);
+    // percentage-settings N5: the one settings read of the request. The rank and Toko load lazily, once, when a BOM call needs them.
+    const safetySettings = await loadForecastSafetySettings(db);
+    const { fgForecastActive, safetyWindowMonths } = safetySettings;
+    const safetyContext = lazyForecastSafetyContext(db, { year: anchorYear, month: anchorMonth }, { settings: safetySettings });
     // N2: one buffer query per request, none while FG Forecast is active (BA1).
     const bufferContext = await loadRmForecastBufferContext(db, fgForecastActive);
 
@@ -394,6 +379,7 @@ export const getForecastRm = async (
             anchor: { month: anchorMonth, year: anchorYear },
             activeMode: fgForecastActive,
             buffer: bufferContext,
+            safetyContext,
             others: useDirectIssuance,
             report,
             skip,
@@ -407,7 +393,6 @@ export const getForecastRm = async (
 
     // The planning overlay runs for every RM in active mode (FG_BOM). Inactive keeps the Others mapper (no overlay).
     const planningOverlay = !useDirectIssuance || fgForecastActive;
-    const outletSafetyStock = planningOverlay ? await loadForecastOutletSafetyStock(db, anchorYear, anchorMonth) : new Map<string, number>();
     const orderedIds = rmIds;
     const items: ResponseForecastRmDTO[] = [];
     for (let offset = 0; offset < orderedIds.length; offset += 1000) {
@@ -427,10 +412,9 @@ export const getForecastRm = async (
     }));
     // Reports and exports show the months the screen shows (`sales_history_view`), else the months
     // of Forecast Settings; the screen gets the display window.
-    const [safetyWindowMonths, salesHistoryMonths] = await Promise.all([
-        fetchSafetyWindowMonths(db),
-        report ? (query.sales_history_view !== undefined ? Promise.resolve(Number(query.sales_history_view)) : fetchSalesHistoryMonths(db)) : Promise.resolve(DISPLAY_SALES_HISTORY_MONTHS),
-    ]);
+    const salesHistoryMonths = report
+        ? (query.sales_history_view !== undefined ? Number(query.sales_history_view) : safetySettings.salesHistoryMonths)
+        : DISPLAY_SALES_HISTORY_MONTHS;
 
     const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, preferredMap, recipeAvgMap, workOrders, corrections, openPoByRm, openPoMonthlyByRm, workOrderPoGapsByRm, visibilities, notesByRm] =
         await Promise.all([
@@ -505,7 +489,7 @@ export const getForecastRm = async (
                   month: anchorMonth,
                   year: anchorYear,
                   horizon,
-              }, outletSafetyStock),
+              }, undefined, { safetyContext }),
               fetchPlanningGroupMap(db, rmIds),
               loadQcRmStock(db, rmIds, anchorMonth, anchorYear),
               fetchProdevSupplyMap(db, rmIds),
@@ -611,10 +595,9 @@ export const getForecastRmDetail = async (
 
     const rm_id = rm.id;
     const salesHistoryMonths = DISPLAY_SALES_HISTORY_MONTHS;
-    const [safetyWindowMonths, fgForecastActive] = await Promise.all([
-        fetchSafetyWindowMonths(db),
-        fetchFgForecastActive(db),
-    ]);
+    // percentage-settings N5: the one settings read of the request; the BOM call below shares its context.
+    const safetySettings = await loadForecastSafetySettings(db);
+    const { fgForecastActive, safetyWindowMonths } = safetySettings;
 
     // BR11: an Others RM outside every BOM-eligible recipe is not in Forecast RM while active (404).
     if (rm.is_others && fgForecastActive && !(await fetchBomEligibleRmIds(db, [rm_id])).has(rm_id)) {
@@ -719,7 +702,9 @@ export const getForecastRmDetail = async (
     const [overrideMap, lockedKeys, planningSource, groupMap, qcByRm, prodevSupplyByRm] = await Promise.all([
         fetchPlanningOverrideMap(db, [rm_id], readPeriods),
         fetchPlanningFinalizedKeys(db, [rm_id], readPeriods),
-        loadRmPlanningSource(db, [rm_id], { month, year, horizon }),
+        loadRmPlanningSource(db, [rm_id], { month, year, horizon }, undefined, {
+            safetyContext: lazyForecastSafetyContext(db, { year, month }, { settings: safetySettings }),
+        }),
         fetchPlanningGroupMap(db, [rm_id]),
         loadQcRmStock(db, [rm_id], month, year),
         fetchProdevSupplyMap(db, [rm_id]),

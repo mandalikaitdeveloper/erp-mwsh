@@ -14,7 +14,7 @@ const GROUP_PREFIX = "fgsa-group-";
 const PERIOD = { start_month: 11, start_year: 2026, horizon: 2 };
 const monthDate = (month: number, year: number) => new Date(Date.UTC(year, month - 1, 1));
 
-// The list and the detail read the scope columns (T8). The old column stays pinned too: the Need Produce sort (T9) and the BOM projection (T10) still read it.
+// Every reader (list, detail, sort, BOM projection) reads the scope columns (T8–T10). The old column stays pinned until T21 removes it; no reader uses it.
 const SETTING_COLUMNS = {
     sales_history_months: true, warehouse_safety_stock_percentage: true,
     warehouse_safety_top6_percentage: true, warehouse_safety_top6_sales_window_months: true, warehouse_safety_top6_application_months: true,

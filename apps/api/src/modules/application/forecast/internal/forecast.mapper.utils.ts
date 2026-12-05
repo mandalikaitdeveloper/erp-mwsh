@@ -64,22 +64,6 @@ export type SafetyScopeSettings = {
 
 export const NO_SAFETY_ADDITION: ForecastSafetyAddition = { outlet: 0, warehouse: 0, warehousePercentage: 0, applicationMonths: 0 };
 
-/**
- * Transitional (N2): the sort and the BOM projection still use it until T9 and T10 move them to the scoped
- * resolver. Toko from the Outlet Sales map (by FG code); Gudang from Sales M−1; every window month gets the addition.
- */
-export const resolveSafetyAddition = (
-    fgCode: string | null,
-    salesPreviousMonth: number,
-    outletSafetyStock: ReadonlyMap<string, number>,
-    warehousePercentage: number,
-): ForecastSafetyAddition => ({
-    outlet: fgCode ? outletSafetyStock.get(fgCode) ?? 0 : 0,
-    warehouse: warehouseSafetyStock(salesPreviousMonth, salesPreviousMonth > 0 ? 1 : 0, warehousePercentage),
-    warehousePercentage,
-    applicationMonths: Infinity,
-});
-
 /** True when a PERCENTAGE row sits in window months k ≤ n. A month without a row still counts as a month (BR6). */
 export const hasPercentageMonthWithin = (
     monthsWindow: readonly { month: number; year: number }[],
@@ -93,7 +77,7 @@ export const hasPercentageMonthWithin = (
  * The one decision for the Toko and Gudang addition of an FG for one read (percentage-settings BR1, BR5, BR6).
  * An FG Others gets none; a regular FG gets them when a PERCENTAGE row sits within its application months.
  * Gudang uses the scope window over `sales` (loaded months, oldest first, last = M−1); Toko is the Outlet Sales
- * value of M−1 and never follows the window. The FG list and the detail call it.
+ * value of M−1 and never follows the window. The FG list, the detail, the Need Produce sort, and the BOM projection call it.
  */
 export const resolveScopedSafetyAddition = (
     gate: { isOthers: boolean; hasPercentageMonth: boolean },
@@ -111,22 +95,6 @@ export const resolveScopedSafetyAddition = (
         applicationMonths: scope.applicationMonths,
     };
 };
-
-/**
- * Transitional (N2): the sort and the BOM projection call it until T9 and T10 move them to `resolveScopedSafetyAddition`.
- * An FG Others gets none. A regular FG gets them when any window month row is PERCENTAGE; the mapper then adds
- * them to each PERCENTAGE month only.
- */
-export const resolveFgSafetyAddition = (
-    scope: { isOthers: boolean; hasPercentageMonth: boolean },
-    fgCode: string | null,
-    salesPreviousMonth: number,
-    outletSafetyStock: ReadonlyMap<string, number>,
-    warehousePercentage: number,
-): ForecastSafetyAddition =>
-    !scope.isOthers && scope.hasPercentageMonth
-        ? resolveSafetyAddition(fgCode, salesPreviousMonth, outletSafetyStock, warehousePercentage)
-        : NO_SAFETY_ADDITION;
 
 export function buildForecastResponse(
     fg: SelectedFG,

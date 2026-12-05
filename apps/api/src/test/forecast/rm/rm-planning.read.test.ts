@@ -28,6 +28,20 @@ const setMode = async (active: boolean): Promise<void> => {
     });
 };
 
+// percentage-settings (T10): the BOM projection reads the scope columns. A Gudang test pins both scopes to one
+// percentage with a sales window of 1 month and n 12, and restores the columns afterwards.
+const GUDANG_COLUMNS = {
+    warehouse_safety_top6_percentage: true, warehouse_safety_top6_sales_window_months: true, warehouse_safety_top6_application_months: true,
+    warehouse_safety_others_percentage: true, warehouse_safety_others_sales_window_months: true, warehouse_safety_others_application_months: true,
+} as const;
+const gudangColumns = (percentage: number, window = 1, months = 12) => ({
+    warehouse_safety_top6_percentage: percentage, warehouse_safety_top6_sales_window_months: window, warehouse_safety_top6_application_months: months,
+    warehouse_safety_others_percentage: percentage, warehouse_safety_others_sales_window_months: window, warehouse_safety_others_application_months: months,
+});
+const readGudangColumns = () => prisma.forecastSetting.findUniqueOrThrow({ where: { id: FORECAST_SETTING_ID }, select: GUDANG_COLUMNS });
+const pinGudang = (percentage: number, window = 1, months = 12) =>
+    prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: gudangColumns(percentage, window, months) });
+
 beforeAll(async () => {
     const setting = await prisma.forecastSetting.findUnique({ where: { id: FORECAST_SETTING_ID } });
     previousFgForecastActive = setting?.fg_forecast_active ?? null;
@@ -389,10 +403,10 @@ test("Outlet SS goes into every PERCENTAGE month of Forecast and reaches RM once
 
 test("AC16: Toko and Gudang reach the BOM and RM in each PERCENTAGE month (BR3, BR24)", async () => {
     const { rmSlug } = await seedActivePlanningFixture();
-    const previous = await prisma.forecastSetting.findUniqueOrThrow({ where: { id: FORECAST_SETTING_ID }, select: { warehouse_safety_stock_percentage: true } });
+    const previous = await readGudangColumns();
     const period = { start_month: 10, start_year: 2026, horizon: 2 };
     try {
-        await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: { warehouse_safety_stock_percentage: 20 } });
+        await pinGudang(20);
         const recipes = async () => (await recipeService.list({ ...period, search: `${FG_PREFIX}CORE`, recipe_state: "with_recipe" })).items[0]!.calculation!;
         // Sales M−1 (September) is 120, so Gudang = ROUND(120 × 20 ÷ 100) = 24. Both months are PERCENTAGE (BR24):
         // M1 100 + 24 − 150 leaves 26 of stock; M2 100 + 24 − 26 = 98.
@@ -461,18 +475,97 @@ test("AC28: an RM_ENGINE RM shows no change with Gudang 24 on; its planning equa
             forecast_for: monthDate(month, 2026), generated_in: monthDate(month, 2026),
         })),
     });
-    const previous = await prisma.forecastSetting.findUniqueOrThrow({ where: { id: FORECAST_SETTING_ID }, select: { warehouse_safety_stock_percentage: true } });
+    const previous = await readGudangColumns();
     try {
         // Sales M−1 (September) is 120, so Gudang = ROUND(120 × 20 ÷ 100) = 24.
-        await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: { warehouse_safety_stock_percentage: 20 } });
+        await pinGudang(20);
         const withGudang = await getForecastRmDetail(prisma, rmSlug, 10, 2026, 3);
-        await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: { warehouse_safety_stock_percentage: 0 } });
+        await pinGudang(0);
         const withoutGudang = await getForecastRmDetail(prisma, rmSlug, 10, 2026, 3);
 
         expect(withGudang.planning?.source).toBe("RM_ENGINE");
         expect(withGudang.planning?.monthly.map(month => month.source_need)).toEqual([100, 100, 100]);
         expect(withGudang.planning).toEqual(withoutGudang.planning);
         expect(withGudang.effective_safety_stock).toBe(withoutGudang.effective_safety_stock);
+    } finally {
+        await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: previous });
+    }
+});
+
+// percentage-settings (T10): Forecast RM, Recipe BOM, and materials read the Lainnya scope through the BOM projection (BR8).
+test("AC8: Lainnya n 3 with a window of 4 months gives RM need 1,560, 2,560, 2,560, 2,000 on every BOM reader (BR8)", async () => {
+    const { rmSlug } = await seedActivePlanningFixture();
+    const fg = await prisma.finishGood.findUniqueOrThrow({ where: { slug: `${FG_PREFIX}core`.toLowerCase() } });
+    const channel = await prisma.issuanceChannel.findFirstOrThrow({ where: { code: `${CH_PREFIX}ACTUAL` } });
+    await prisma.forecast.deleteMany({ where: { fg_id: fg.id } });
+    await prisma.fGIssuance.deleteMany({ where: { fg_id: fg.id } });
+    await prisma.forecast.createMany({ data: [[10, 2026], [11, 2026], [12, 2026], [1, 2027]].map(([month, year]) => ({
+        fg_id: fg.id, month: month!, year: year!, base_forecast: new Prisma.Decimal(1000), final_forecast: new Prisma.Decimal(1000),
+        model_used: "PERCENTAGE" as const, status: "DRAFT" as const, forecast_for: monthDate(month!, year!), generated_in: monthDate(10, 2026),
+    })) });
+    await prisma.fGIssuance.createMany({ data: [6, 7, 8, 9].map((month) => ({ fg_id: fg.id, channel_id: channel.id, year: 2026, month, qty: 1400, created_by: ACTOR })) });
+    await prisma.fGStock.updateMany({ where: { fg_id: fg.id }, data: { qty: 500 } });
+    const previous = await readGudangColumns();
+    const period = { start_month: 10, start_year: 2026, horizon: 4 };
+    try {
+        // Gudang = 20 % of the mean of 4 months (1,400 each) = 280; Toko is 0 (no Outlet Sales file). Recipe 2 RM per FG.
+        await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: { ...gudangColumns(0), warehouse_safety_others_percentage: 20, warehouse_safety_others_sales_window_months: 4, warehouse_safety_others_application_months: 3 } });
+
+        const fgList = await forecastService.get({ ...period, search: fg.code });
+        expect(fgList.items[0]!.monthly_data.map(month => month.gross_forecast)).toEqual([1280, 1280, 1280, 1000]);
+        const calculation = (await recipeService.list({ ...period, search: fg.code, recipe_state: "with_recipe" })).items[0]!.calculation!;
+        expect(calculation.forecast.map(month => month.amount.value)).toEqual([780, 1280, 1280, 1000]);
+        expect(calculation.ingredients[0]!.monthly.map(month => month.amount.value)).toEqual([1560, 2560, 2560, 2000]);
+        expect((await materialService.detail(rmSlug, period)).totals.monthly.map(month => month.value)).toEqual([1560, 2560, 2560, 2000]);
+        const list = await getForecastRm(prisma, { ...period, search: RM_PREFIX });
+        const detail = await getForecastRmDetail(prisma, rmSlug, 10, 2026, 4);
+        for (const row of [list.items[0]!, detail]) {
+            expect(row.planning?.monthly.map(month => month.source_need)).toEqual([1560, 2560, 2560, 2000]);
+        }
+    } finally {
+        await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: previous });
+    }
+});
+
+/** Counts every call on the `forecastSetting` delegate of one database handle (the plan N5 budget: one settings read per request). */
+const countSettingReads = <T extends object>(db: T): { db: T; reads: () => number } => {
+    let reads = 0;
+    const counted = new Proxy(db, {
+        get(target, property): unknown {
+            const value: unknown = Reflect.get(target, property, target);
+            if (property === "forecastSetting") {
+                return new Proxy(value as object, {
+                    get(delegate, method): unknown {
+                        const member: unknown = Reflect.get(delegate, method, delegate);
+                        return typeof member === "function" ? (...args: unknown[]) => { reads += 1; return Reflect.apply(member, delegate, args); } : member;
+                    },
+                });
+            }
+            return typeof value === "function" ? value.bind(target) : value;
+        },
+    });
+    return { db: counted, reads: () => reads };
+};
+
+test("one settings read per Forecast RM list, sorted list, and detail request (N5)", async () => {
+    const { rmSlug } = await seedActivePlanningFixture();
+    const previous = await readGudangColumns();
+    const period = { start_month: 10, start_year: 2026, horizon: 2 };
+    try {
+        await pinGudang(20);
+        const reads = async (run: (db: Parameters<typeof getForecastRm>[0]) => Promise<unknown>): Promise<number> => {
+            let count = 0;
+            await withRmPlanningSnapshot(prisma, async (db) => {
+                const spy = countSettingReads(db);
+                await run(spy.db);
+                count = spy.reads();
+            });
+            return count;
+        };
+
+        expect(await reads((db) => getForecastRm(db, { ...period, search: RM_PREFIX }))).toBe(1);
+        expect(await reads((db) => getForecastRm(db, { ...period, search: RM_PREFIX, sortBy: "need_produce", sortOrder: "desc" }))).toBe(1);
+        expect(await reads((db) => getForecastRmDetail(db, rmSlug, 10, 2026, 2))).toBe(1);
     } finally {
         await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: previous });
     }

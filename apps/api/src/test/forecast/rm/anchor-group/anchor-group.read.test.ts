@@ -464,12 +464,23 @@ describe("loadRmPlanningSource: member stock, safety, and coverage (A1)", () => 
         // Sales M−1 (September) is 800, so Gudang = ROUND(800 × 20 ÷ 100) = 160. Toko 120 comes from the outlet map.
         const channel = await prisma.issuanceChannel.create({ data: { code: `${CH_PREFIX}AC28`, name: "Anchor member actual", created_by: ACTOR } });
         await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 9, qty: 800, created_by: ACTOR } });
-        const previous = await prisma.forecastSetting.findUniqueOrThrow({ where: { id: 1 }, select: { warehouse_safety_stock_percentage: true } });
+        // percentage-settings (T10): the BOM projection reads the scope columns; both scopes take the percentage (sales window 1, n 12).
+        const scopeColumns = (percentage: number) => ({
+            warehouse_safety_top6_percentage: percentage, warehouse_safety_top6_sales_window_months: 1, warehouse_safety_top6_application_months: 12,
+            warehouse_safety_others_percentage: percentage, warehouse_safety_others_sales_window_months: 1, warehouse_safety_others_application_months: 12,
+        });
+        const previous = await prisma.forecastSetting.findUniqueOrThrow({
+            where: { id: 1 },
+            select: {
+                warehouse_safety_top6_percentage: true, warehouse_safety_top6_sales_window_months: true, warehouse_safety_top6_application_months: true,
+                warehouse_safety_others_percentage: true, warehouse_safety_others_sales_window_months: true, warehouse_safety_others_application_months: true,
+            },
+        });
         const threeMonths = { month: 10, year: 2026, horizon: 3 };
         try {
-            await prisma.forecastSetting.update({ where: { id: 1 }, data: { warehouse_safety_stock_percentage: 20 } });
+            await prisma.forecastSetting.update({ where: { id: 1 }, data: scopeColumns(20) });
             const withToko = await loadRmPlanningSource(prisma, [anchor.id, member.id], threeMonths, new Map([[fg.code, 120]]));
-            await prisma.forecastSetting.update({ where: { id: 1 }, data: { warehouse_safety_stock_percentage: 0 } });
+            await prisma.forecastSetting.update({ where: { id: 1 }, data: scopeColumns(0) });
             const without = await loadRmPlanningSource(prisma, [anchor.id, member.id], threeMonths, new Map());
 
             // Member need 1,000 per month ÷ 250 = 4 sheets for the anchor per month.
