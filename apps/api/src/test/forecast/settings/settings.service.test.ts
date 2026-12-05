@@ -401,10 +401,12 @@ describe("forecast settings warehouse safety scopes (BR10, D14)", () => {
             ready();
             await released;
         }, { timeout: 10000 });
+        let pending: Promise<PromiseSettledResult<unknown>[]> = Promise.resolve([]);
         let results: PromiseSettledResult<unknown>[] = [];
         try {
             await Promise.race([inserted, barrier.then(() => { throw new Error("barrier ended before the insert"); })]);
-            const pending = Promise.allSettled([
+            // The promises start here and stay outside the assertions: the finally below always awaits them (T06, T07).
+            pending = Promise.allSettled([
                 getGlobalSettings(),
                 updateGlobalSettings({ ...base, warehouse_safety: scopes({}, { percentage: 30 }) }, ACTOR),
             ]);
@@ -423,8 +425,10 @@ describe("forecast settings warehouse safety scopes (BR10, D14)", () => {
             await barrier;
             results = await pending;
         } finally {
+            // Release the barrier and settle both operations before afterEach restores the fixture.
             release();
             await barrier.catch(() => undefined);
+            await pending;
         }
 
         expect(results.map((result) => result.status)).toEqual(["fulfilled", "fulfilled"]);

@@ -201,14 +201,20 @@ function groupSnapshot(group: {
     });
 }
 
+/**
+ * D12, D14: create the singleton when it is missing. DO NOTHING never raises P2002 against a concurrent
+ * writer, so the read or lock after it always finds the row. The caller's client keeps it in its transaction.
+ */
+async function ensureSettingRow(tx: Pick<Tx, "$executeRaw">): Promise<void> {
+    await tx.$executeRaw`INSERT INTO "forecast_settings" ("id", "updated_at") VALUES (1, NOW() AT TIME ZONE 'UTC') ON CONFLICT ("id") DO NOTHING`;
+}
+
 async function loadSetting(
     tx: Tx,
 ): Promise<
     NonNullable<Awaited<ReturnType<typeof tx.forecastSetting.findUnique>>>
 > {
-    // D12, D14: DO NOTHING never raises P2002 against a concurrent writer of the singleton (the PUT
-    // path inserts the same way); the read after it always finds the row.
-    await tx.$executeRaw`INSERT INTO "forecast_settings" ("id", "updated_at") VALUES (1, NOW() AT TIME ZONE 'UTC') ON CONFLICT ("id") DO NOTHING`;
+    await ensureSettingRow(tx);
     return tx.forecastSetting.findUniqueOrThrow({ where: { id: 1 } });
 }
 
@@ -255,7 +261,7 @@ export async function updateGlobalSettings(
     return prisma.$transaction(async (tx) => {
         // One writer at a time (D14, BR10): create the singleton when it is missing, then lock it
         // before the before image. History ids are then allocated in write order.
-        await tx.$executeRaw`INSERT INTO "forecast_settings" ("id", "updated_at") VALUES (1, NOW() AT TIME ZONE 'UTC') ON CONFLICT ("id") DO NOTHING`;
+        await ensureSettingRow(tx);
         await tx.$queryRaw`SELECT "id" FROM "forecast_settings" WHERE "id" = 1 FOR UPDATE`;
         const before = await tx.forecastSetting.findUniqueOrThrow({ where: { id: 1 } });
         const after = await tx.forecastSetting.update({
