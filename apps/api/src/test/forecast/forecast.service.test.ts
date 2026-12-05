@@ -5,7 +5,7 @@ import { parse } from "csv-parse/sync";
 import prisma from "../../config/prisma.js";
 import { env } from "../../config/env.js";
 import {
-    run, get, exportCsv, detail, updateManual, updateOthersSafetyPercentage, upsertSafetyRatio, finalize, unfinalize, deleteByPeriod, resetByFg, bulkReset, bulkResetOthers,
+    run, get, reportRows, exportCsv, detail, updateManual, updateOthersSafetyPercentage, upsertSafetyRatio, finalize, unfinalize, deleteByPeriod, resetByFg, bulkReset, bulkResetOthers,
     buildSafetyStockResetWhere,
 } from "../../modules/application/forecast/forecast.service.js";
 import { updateGlobalSettings } from "../../modules/application/forecast/settings/settings.service.js";
@@ -976,6 +976,35 @@ describe("forecast.service.get", () => {
         const result = await get({ ...rankQuery, is_others: true });
         expect(result.items.map((item) => item.fg_code)).toEqual([`${FG_PREFIX}RANK-OTHERS-0`]);
         expect(result.items.map((item) => item.forecast_group_rank)).toEqual([null]);
+    });
+
+    test("prints the group id, name, and rank of each row on the FG print (BR8, AC8)", async () => {
+        const groups = await createRankedGroups([
+            { name: "A", sales: 500, members: 1 },
+            { name: "B", sales: 300, members: 1 },
+            { name: "C", sales: 900, members: 1 },
+        ]);
+        await createFg("RANK-NOGROUP-0");
+        const report = await reportRows({
+            scope: "ALL",
+            query: rankQuery,
+            columns: ["fg_name", "forecast_group_id", "forecast_group_name", "forecast_group_rank"],
+        }, "PRINT");
+        expect(report.columns.map((column) => column.key)).toEqual(["fg_name", "forecast_group_id", "forecast_group_name", "forecast_group_rank"]);
+        expect(report.columns.slice(1).map((column) => column.label)).toEqual(["Grup ID", "Grup", "Peringkat Grup"]);
+        const byGroup = Object.fromEntries(report.rows.map((row) => [row.forecast_group_name ?? "NONE", row]));
+        expect(byGroup.C).toMatchObject({ forecast_group_id: groups[2]!.group.id, forecast_group_name: "C", forecast_group_rank: 1 });
+        expect(byGroup.A).toMatchObject({ forecast_group_id: groups[0]!.group.id, forecast_group_name: "A", forecast_group_rank: 2 });
+        expect(byGroup.B).toMatchObject({ forecast_group_id: groups[1]!.group.id, forecast_group_name: "B", forecast_group_rank: 3 });
+        expect(byGroup.NONE).toMatchObject({ forecast_group_id: null, forecast_group_name: null, forecast_group_rank: null });
+    });
+
+    test("prints only the requested columns when no group key is set (BR8)", async () => {
+        await createRankedGroups([{ name: "A", sales: 500, members: 1 }]);
+        const report = await reportRows({ scope: "ALL", query: rankQuery, columns: ["fg_name"] }, "PRINT");
+        expect(report.columns.map((column) => column.key)).toEqual(["fg_name"]);
+        expect(report.rows.length).toBeGreaterThan(0);
+        expect(report.rows.every((row) => JSON.stringify(Object.keys(row)) === JSON.stringify(["fg_name"]))).toBe(true);
     });
 
     test("retains requested sorting within identical product partitions and for ungrouped FGs", async () => {

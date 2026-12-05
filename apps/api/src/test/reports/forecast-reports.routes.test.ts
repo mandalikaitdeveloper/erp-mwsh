@@ -37,6 +37,21 @@ test("FG forecast model selector is available only to the main FG print route", 
     }
 });
 
+test("forecast group columns are available only to the main FG print route", async () => {
+    const columns = ["fg_name", "forecast_group_id", "forecast_group_name", "forecast_group_rank"];
+    const request = {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ scope: "ALL", query: { search: "REPORT-GROUP-NO-MATCH" }, columns }),
+    };
+    expect((await app.request("/api/app/forecast/report/print", request)).status).toBe(200);
+    for (const path of ["report/csv", "others/report/print", "others/report/csv"]) {
+        expect((await app.request(`/api/app/forecast/${path}`, request)).status).toBe(422);
+    }
+    const rankOnly = { ...request, body: JSON.stringify({ scope: "ALL", query: { search: "REPORT-GROUP-NO-MATCH" }, columns: ["forecast_group_rank"] }) };
+    expect((await app.request("/api/app/forecast/report/print", rankOnly)).status).toBe(422);
+});
+
 test("RM forecast model selector is limited to print", async () => {
     const request = {
         method: "POST",
