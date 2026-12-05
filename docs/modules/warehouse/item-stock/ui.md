@@ -1269,13 +1269,12 @@ Adjust Stok Outlet @primary
 Item: GOR-30, GORGEOUS 30ML
 Outlet: OTL-TP Tunjungan Plaza
 Jumlah (Saldo: 9) | Alasan
-Catatan
 Batal @muted | Simpan @primary
 ```
 
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Adjust: "Jumlah", "Alasan", "Catatan" | signed whole quantity, reason, notes, `idempotency_key` | `POST /api/app/warehouse/item-stock/outlet/adjust` | `outlet:item-stock:write` | AC156, AC157 |
+| Adjust: "Jumlah", "Alasan" | signed whole quantity, reason, `idempotency_key` (no "Catatan": the Gudang adjust has none and movements store no notes; ARC fix 1, 2026-12-06) | `POST /api/app/warehouse/item-stock/outlet/adjust` | `outlet:item-stock:write` | AC156, AC157 |
 | Ubah Kondisi: "Perpindahan" (fixed "Good → Return"), "Tanggal Kejadian", "Jumlah", "Alasan", "Catatan" | as the S7e panel; outlet instead of Gudang; no "Lampiran" at an outlet (ARC, 2026-12-05: no attachment route for outlet documents in S7f) | `POST /api/app/warehouse/item-stock/outlet/condition` | `outlet:item-stock:return` | AC153, AC154 |
 | "Balik Dokumen" on `/outlet/item-stock/condition/$slug` | reason, expected version | `POST /api/app/warehouse/item-stock/outlet/condition/:slug/reverse` | `outlet:item-stock:return` | AC155 |
 
