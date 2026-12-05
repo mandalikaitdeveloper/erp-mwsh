@@ -399,3 +399,7 @@ Historical menu search review replies and ledger rows retain their original iden
 | L388 | 2026-12-04 | tooling | Set REDIS_DB in the backend-integration job env; keep PR jobs on hosted runners. | backend-integration, REDIS_DB, runner, self-hosted, erp-ci, hosted, CI, main, timeout | active |
 | L389 | 2026-12-04 | backend | Scope an export or list assertion in a test to the rows that test created. | export, round-trip, serial, test, isolation, CSV, leftover, rows, order, linux | active |
 | L390 | 2026-12-04 | process | Before you edit from a subagent audit, check each claim against the code at HEAD. | audit, subagent, claim, explore, stale, skills | active |
+| L391 | 2026-12-05 | docs | Before discovery of a print change, read the DS-P rules in docs/DESIGN.md and the existing print colors. | print, DS-P01, grayscale, design, discovery | active |
+| L392 | 2026-12-05 | backend | Give each table-report projection value its own column; a cell holds one primitive and row keys match columns. | report, projection, ResponseTableReportSchema, ReportCellSchema, print, columns | active |
+| L393 | 2026-12-05 | review | Assert the response columns and values in the route test of a new response projection, not only the status. | route, test, projection, response, status, print | active |
+| L394 | 2026-12-05 | frontend | When a design tint gives text below 4.5:1, change the tint value before the plan; a doc note guards nothing. | contrast, tint, highlight, muted-foreground, wcag, DS-C09 | active |
