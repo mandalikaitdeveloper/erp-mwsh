@@ -206,11 +206,10 @@ async function loadSetting(
 ): Promise<
     NonNullable<Awaited<ReturnType<typeof tx.forecastSetting.findUnique>>>
 > {
-    return tx.forecastSetting.upsert({
-        where: { id: 1 },
-        create: { id: 1 },
-        update: {},
-    });
+    // D12, D14: DO NOTHING never raises P2002 against a concurrent writer of the singleton (the PUT
+    // path inserts the same way); the read after it always finds the row.
+    await tx.$executeRaw`INSERT INTO "forecast_settings" ("id", "updated_at") VALUES (1, NOW() AT TIME ZONE 'UTC') ON CONFLICT ("id") DO NOTHING`;
+    return tx.forecastSetting.findUniqueOrThrow({ where: { id: 1 } });
 }
 
 export async function getGlobalSettings(): Promise<ResponseForecastSettingDTO> {

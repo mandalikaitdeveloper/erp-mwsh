@@ -387,6 +387,51 @@ describe("forecast settings warehouse safety scopes (BR10, D14)", () => {
         expect(row.warehouse_safety_others_percentage).toBe(Number(othersPercentageOf(newer?.after)));
     });
 
+    test("a GET and a PUT on an empty table both succeed while another writer inserts the row (D12, D14)", async () => {
+        await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
+        let release = () => {};
+        let ready = () => {};
+        const released = new Promise<void>((resolve) => { release = resolve; });
+        const inserted = new Promise<void>((resolve) => { ready = resolve; });
+        // The barrier holds an uncommitted singleton insert. Both readers see an empty table first,
+        // then wait on the unique index; the commit makes the old get-or-create hit P2002.
+        const barrier = prisma.$transaction(async (tx) => {
+            await tx.$executeRaw`INSERT INTO "forecast_settings" ("id", "updated_at") VALUES (1, NOW() AT TIME ZONE 'UTC')`;
+            ready();
+            await released;
+        }, { timeout: 10000 });
+        let results: PromiseSettledResult<unknown>[] = [];
+        try {
+            await Promise.race([inserted, barrier.then(() => { throw new Error("barrier ended before the insert"); })]);
+            const pending = Promise.allSettled([
+                getGlobalSettings(),
+                updateGlobalSettings({ ...base, warehouse_safety: scopes({}, { percentage: 30 }) }, ACTOR),
+            ]);
+            const deadline = Date.now() + 3000;
+            let waiting = 0;
+            while (Date.now() < deadline && waiting < 2) {
+                const rows = await prisma.$queryRaw<Array<{ count: number }>>`
+                    SELECT COUNT(*)::int AS count FROM pg_stat_activity
+                    WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%forecast_settings%'
+                `;
+                waiting = rows[0]?.count ?? 0;
+                if (waiting < 2) await Bun.sleep(5);
+            }
+            expect(waiting).toBe(2);
+            release();
+            await barrier;
+            results = await pending;
+        } finally {
+            release();
+            await barrier.catch(() => undefined);
+        }
+
+        expect(results.map((result) => result.status)).toEqual(["fulfilled", "fulfilled"]);
+        expect(await prisma.forecastSetting.count()).toBe(1);
+        const row = await prisma.forecastSetting.findUniqueOrThrow({ where: { id: 1 } });
+        expect(row.warehouse_safety_others_percentage).toBe(30);
+    });
+
     test("lists the history by id, newest insert first, also when created_at disagrees", async () => {
         const first = await prisma.forecastConfigHistory.create({
             data: { entity_type: "SETTINGS", entity_id: "1", action: "UPDATE", actor_email: ACTOR, created_at: new Date("2095-06-01T12:00:00Z") },
