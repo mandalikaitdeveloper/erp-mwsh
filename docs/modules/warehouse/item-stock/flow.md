@@ -779,6 +779,7 @@ stateDiagram-v2
 - A Kiriman keeps every S7c1 state on the Warehouse side. Its outlet receipt has no approval step: the receipt row is approved at insert.
 - A Retur skips `PACKING_LIST`, `PREPARED`, `PENDING_SEND_APPROVAL`, and `READY_TO_SEND`. Send sets `sent_qty` = the reserved quantity per line (the outlet sends the draft quantity; "Kurangi reservasi" lowers it before).
 - Kiriman difference: the source Warehouse records it (`/:slug/resolutions` with `warehouse:transfer:receive` and the scope of the source Warehouse, because the outlet has no Warehouse scope); return confirmation and loss approval keep their S7c1 keys.
+- My tasks ("Tugas Saya"): S7f adds no next step for the outlet side. The shared next-step roles have no outlet role and the task link opens the Gudang transfer page, which an outlet-only user cannot open; outlet staff find incoming Kiriman and open Retur in the tab Transfer of "Stok Item Outlet" (ARC, 2026-12-06, after T14).
 - Side check: the outlet key acts only on the outlet steps of the table above; every other step needs the S7c1 key and the scope of its Warehouse end (`assertTransferSide`).
 - Route checks at create, edit, submit or send, after the locks: Kiriman needs `outlet_warehouses(destination outlet, source Warehouse)`; Retur needs `outlet_warehouses(source outlet, destination Warehouse)` (BR77–BR79).
 
