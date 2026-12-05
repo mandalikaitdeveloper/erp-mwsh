@@ -19,7 +19,7 @@ function GrowthLabel({ value, loading }: { value: number | null | undefined; loa
     );
 }
 
-export function ForecastPeriodsHeader({ periods, growthByPeriod, loading, safetyWindowMonths, showGrowth = true, showSafetyLegend = true }: {
+type ForecastPeriodsHeaderProps = {
     periods: Period[];
     growthByPeriod?: ReadonlyMap<string, number | null>;
     loading: boolean;
@@ -27,7 +27,9 @@ export function ForecastPeriodsHeader({ periods, growthByPeriod, loading, safety
     showGrowth?: boolean;
     /** False for Forecast Others: an FG Others gets no Safety Stock Toko and no Gudang (BR1). */
     showSafetyLegend?: boolean;
-}) {
+};
+
+export function ForecastPeriodsHeader({ periods, growthByPeriod, loading, safetyWindowMonths, showGrowth = true, showSafetyLegend = true }: ForecastPeriodsHeaderProps) {
     return (
         <div className="flex flex-col gap-0.5">
             <div className="flex items-center justify-between gap-2 leading-3">
