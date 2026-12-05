@@ -1,4 +1,6 @@
 import { useState } from "react";
+import type { UseFormSetError } from "react-hook-form";
+import type { ResponseQCSamplingStandardDTO } from "@erp/shared/qc/sampling-standard/sampling-standard.schema";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
@@ -12,10 +14,14 @@ import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
 import { notificationAtom } from "@/shared/store";
 import { QCEmpty, QCError, QCLoading, QCStatusBadge } from "../../components/qc-ui";
+import { showQCApiError } from "../../qc-form";
+import { samplingStandardIssuePath } from "../sampling-standard-form";
+import type { SamplingStandardFormValues, toSamplingStandardRequest } from "../sampling-standard.schema";
 import { standardNotice, standardStatus } from "../sampling-standard.labels";
 import { samplingStandardQueries } from "../sampling-standard.queries";
-import { useActionSamplingStandardDelete, useActionSamplingStandardPublish, useSamplingStandardAttemptSlot } from "../use.sampling-standard";
-import { SamplingStandardActionDialog, SamplingStandardActions, SamplingStandardRecovery, type VersionAction, type VersionConfirmation } from "./sampling-standard-actions";
+import { useActionSamplingStandardDelete, useActionSamplingStandardPublish, useFormSamplingStandardSave, useSamplingStandardAttemptSlot } from "../use.sampling-standard";
+import { RecoveryNotice, SamplingStandardActionDialog, SamplingStandardActions, SamplingStandardRecovery, type VersionAction, type VersionConfirmation } from "./sampling-standard-actions";
+import { SamplingStandardEditForm } from "./sampling-standard-edit-form";
 import { SamplingStandardInfo } from "./sampling-standard-info";
 import { SamplingStandardMatrix } from "./sampling-standard-matrix";
 
@@ -49,31 +55,53 @@ export function SamplingStandardPage({ slug }: { slug: string }) {
     const { has } = usePermissions();
     const canManage = has(PERMISSIONS.qc.samplingStandardManage);
     const slot = useSamplingStandardAttemptSlot();
+    const save = useFormSamplingStandardSave({ slug, slot });
     const publish = useActionSamplingStandardPublish({ slug, slot });
     const remove = useActionSamplingStandardDelete({ slug, slot });
     const notify = useSetAtom(notificationAtom);
     const [confirmation, setConfirmation] = useState<VersionConfirmation | null>(null);
     const [notice, setNotice] = useState<Notice | null>(null);
     const [publishedHere, setPublishedHere] = useState(false);
+    const [edit, setEdit] = useState<{ version: ResponseQCSamplingStandardDTO; scope: string } | null>(null);
+    const [createHandled, setCreateHandled] = useState(false);
+    const [savedVersion, setSavedVersion] = useState<{ version: ResponseQCSamplingStandardDTO; scope: string } | null>(null);
 
     const waitingForCreatedVersion = fromCreate && !detail.isFetchedAfterMount && !detail.isError;
-    const version = detail.isError || waitingForCreatedVersion ? undefined : detail.data;
+    const status = detail.error instanceof ApiClientError ? detail.error.status : undefined;
+    const saveUncertain = save.status === "uncertain" || save.resending;
+    const confirmed = savedVersion?.scope === scope ? savedVersion.version : undefined;
+    if (savedVersion && (!confirmed || (detail.isSuccess && !detail.isFetching && detail.data.version >= confirmed.version))) {
+        setSavedVersion(null);
+    }
+    // A replay can be older than a published version already returned by a read.
+    const latest = confirmed && (!detail.data || confirmed.version > detail.data.version) ? confirmed : detail.data;
+    const version = waitingForCreatedVersion || status === 404 || status === 403 || status === 401
+        || (detail.isError && !confirmed) ? undefined : latest;
     const title = version
         ? `Standar Sampling: ${version.status === "DRAFT" ? "Draft" : `Versi ${version.version_number}`}`
         : "Standar Sampling";
     usePageTitle(title);
-    const status = detail.error instanceof ApiClientError ? detail.error.status : undefined;
     if (status === 403 || status === 401) throw detail.error;
+    if (fromCreate && version && !createHandled) {
+        setCreateHandled(true);
+        if (version.status === "DRAFT" && canManage) setEdit({ version, scope });
+    }
+    if (edit && (edit.scope !== scope || !canManage)) setEdit(null);
+    if (edit?.scope === scope && version?.status === "PUBLISHED" && !saveUncertain && !save.isSaving) {
+        setEdit(null);
+        setNotice({ text: standardNotice.published });
+    }
+    const editing = canManage && edit?.scope === scope && (status !== 404 || saveUncertain || save.isSaving) ? edit : null;
 
     const commands = { publish, delete: remove };
     const uncertainKind = publish.status === "uncertain" || publish.resending ? "publish"
         : remove.status === "uncertain" || remove.resending ? "delete" : null;
     const activeDialog = confirmation && canManage && confirmation.scope === scope
         && (uncertainKind || slot.attempt || version?.status === "DRAFT") ? confirmation : null;
-    const savedRefreshFailed = publish.status === "refresh-failed" || (fromCreate && detail.isError && status !== 404);
+    const savedRefreshFailed = save.status === "refresh-failed" || publish.status === "refresh-failed" || (fromCreate && detail.isError && status !== 404 && !createHandled);
     const externallyPublished = version?.status === "PUBLISHED" && fromCreate && !publishedHere;
     const pageNotice = savedRefreshFailed ? { text: standardNotice.saved, reload: true }
-        : notice ?? (externallyPublished ? { text: standardNotice.published } : null);
+        : notice ?? (externallyPublished && !saveUncertain ? { text: standardNotice.published } : null);
 
     const open = (kind: VersionAction) => {
         if (version?.status !== "DRAFT" || !canManage || slot.get() || uncertainKind) return;
@@ -81,10 +109,39 @@ export function SamplingStandardPage({ slug }: { slug: string }) {
         setConfirmation({ kind, expectedVersion: version.version, effectiveFrom: version.effective_from, scope });
     };
     const reload = async () => {
-        const fresh = publish.status === "refresh-failed"
-            ? await publish.checkData()
-            : (await detail.refetch()).isSuccess;
-        if (fresh) setNotice(null);
+        const failed = [save, publish].find(command => command.status === "refresh-failed");
+        const fresh = failed ? await failed.checkData() : (await detail.refetch()).isSuccess;
+        if (fresh) {
+            if (notice?.text === standardNotice.stale) setEdit(null);
+            setNotice(null);
+        }
+    };
+    const runSave = async (body: ReturnType<typeof toSamplingStandardRequest> | undefined, setError: UseFormSetError<SamplingStandardFormValues>) => {
+        if (!canManage || !editing || (body && notice?.text === standardNotice.stale)) return;
+        try {
+            const result = body ? await save.submit(body) : await save.resend();
+            if (!result.sent) return;
+            setSavedVersion({ scope, version: result.response });
+            setEdit(null);
+            setNotice(null);
+            notify({ title: "Perubahan disimpan", message: "" });
+        } catch (error) {
+            const held = slot.get();
+            if (!held || !save.acknowledge(held.key)) return;
+            switch (apiErrorCode(error)) {
+                case "STALE_VERSION":
+                    setNotice({ text: standardNotice.stale, reload: true });
+                    break;
+                case "SAMPLING_STANDARD_PUBLISHED":
+                case "SAMPLING_STANDARD_NOT_FOUND":
+                    setEdit(null);
+                    if (apiErrorCode(error) === "SAMPLING_STANDARD_PUBLISHED") setNotice({ text: standardNotice.published });
+                    void detail.refetch();
+                    break;
+                default:
+                    showQCApiError(error, setError, samplingStandardIssuePath);
+            }
+        }
     };
     const run = async (kind: VersionAction, expectedVersion?: number) => {
         const command = commands[kind];
@@ -130,7 +187,7 @@ export function SamplingStandardPage({ slug }: { slug: string }) {
             }
         }
     };
-    const canStartWrite = version?.status === "DRAFT" && !uncertainKind && !slot.attempt
+    const canStartWrite = version?.status === "DRAFT" && !editing && !saveUncertain && !uncertainKind && !slot.attempt && !savedRefreshFailed
         && !publishedHere && !notice?.reload && notice?.text !== standardNotice.published;
     return (
         <div className="flex w-full min-w-0 flex-col gap-5">
@@ -143,15 +200,22 @@ export function SamplingStandardPage({ slug }: { slug: string }) {
                     {version && <QCStatusBadge {...standardStatus[version.status]} />}
                     {version?.is_active && <QCStatusBadge label="Aktif" tone="success" />}
                 </div>
-                {canStartWrite && <SamplingStandardActions onOpen={open} />}
+                {canStartWrite && <SamplingStandardActions onOpen={open} onEdit={() => {
+                    if (!canManage || slot.get()) return;
+                    setNotice(null);
+                    setEdit({ version, scope });
+                }} />}
             </header>
             {uncertainKind && !activeDialog && <SamplingStandardRecovery outcome={commands[uncertainKind]} onResend={() => void run(uncertainKind)} />}
+            {saveUncertain && <RecoveryNotice outcome={save} />}
             {pageNotice && <MutationOutcomeNotice title={pageNotice.text} actionLabel={pageNotice.reload ? "Muat Ulang" : undefined}
                 onAction={() => void reload()} disabled={detail.isFetching} />}
             {(detail.isLoading || waitingForCreatedVersion) && <QCLoading />}
             {status === 404 && <QCEmpty title="Standar sampling tidak ditemukan" />}
             {detail.isError && status !== 404 && !savedRefreshFailed && <QCError message="Standar sampling tidak dapat dimuat" onRetry={() => void detail.refetch()} />}
-            {version && <>
+            {editing ? <SamplingStandardEditForm version={editing.version} uncertain={saveUncertain} busy={save.isSaving}
+                canResend={save.canResend} stale={notice?.text === standardNotice.stale}
+                onCancel={() => setEdit(null)} onSave={runSave} /> : version && <>
                 <SamplingStandardInfo version={version} />
                 <SamplingStandardMatrix version={version} />
             </>}

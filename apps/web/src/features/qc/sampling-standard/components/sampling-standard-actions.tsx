@@ -18,18 +18,19 @@ export type VersionConfirmation = {
 };
 type Outcome = ReturnType<typeof useActionSamplingStandardPublish>;
 
-export function SamplingStandardActions({ onOpen }: { onOpen: (kind: VersionAction) => void }) {
+export function SamplingStandardActions({ onOpen, onEdit }: { onOpen: (kind: VersionAction) => void; onEdit: () => void }) {
     return (
         <Can perm={PERMISSIONS.qc.samplingStandardManage}>
             <div className="flex flex-wrap gap-2">
                 <Button size="sm" onClick={() => onOpen("publish")}>Terbitkan</Button>
+                <Button size="sm" variant="outline" onClick={onEdit}>Ubah</Button>
                 <Button size="sm" variant="destructive" onClick={() => onOpen("delete")}>Hapus Draft</Button>
             </div>
         </Can>
     );
 }
 
-function RecoveryNotice({ outcome }: { outcome: Outcome }) {
+export function RecoveryNotice({ outcome }: { outcome: Pick<Outcome, "reloadError" | "attempt" | "canResend" | "checkData" | "isSaving"> }) {
     const description = outcome.reloadError ? "Data terbaru gagal dimuat. Coba lagi."
         : !outcome.attempt ? "Sesi berubah. Muat ulang halaman."
         : outcome.canResend ? "Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali."

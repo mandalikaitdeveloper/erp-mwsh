@@ -24,6 +24,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
     ...await importOriginal<typeof import("@tanstack/react-router")>(),
     Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a>,
     useRouter: () => router,
+    useBlocker: () => ({ status: "idle" }),
 }));
 
 const slug = "standard-1";
@@ -176,11 +177,12 @@ it("T21.4 marks only the default header of this version", async () => {
     expect(screen.getByRole("columnheader", { name: "II · Default" })).toBeTruthy();
     expect(screen.getByRole("columnheader", { name: "III" })).toBeTruthy();
 });
-it("T21.5 shows the draft title, pill and both manage controls", async () => {
+it("T21.5 shows the draft title, pill and all three manage controls", async () => {
     await load();
     expect(screen.getByText("Draft")).toBeTruthy();
     expect(button("Terbitkan")).toBeTruthy();
     expect(button("Hapus Draft")).toBeTruthy();
+    expect(button("Ubah")).toBeTruthy();
     expect(screen.queryByText("Aktif")).toBeNull();
 });
 it("T21.5 lets a reader see the draft without controls", async () => {
