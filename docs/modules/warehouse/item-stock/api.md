@@ -537,7 +537,7 @@ Each new key gets a line in `permission-dependencies.ts`, `permission-levels.ts`
 | Endpoint | Change | AC |
 |---|---|---|
 | GET `/fg`, `/rm`, report CSV and print, GET `/api/app/warehouse/:slug/item-stock` | add per item, per balance, and in totals: `return_qty`, `reject_reserved_qty`, `reject_available_qty`, `return_reserved_qty`, `return_available_qty` (FG; RM rows carry 0); `total_qty` adds RETURN; filter `stock_condition` accepts `RETURN`; report labels "Gudang Reject Saldo", "Gudang Reject Dipesan", "Gudang Return Saldo", "Gudang Return Dipesan" | AC124, AC142 |
-| Kartu Stok query | `stock_condition` accepts `RETURN` for FG (`FGStockCondition` adds RETURN) | AC142 |
+| Kartu Stok query | `stock_condition` accepts `RETURN` for FG items (new `ItemFGStockCondition`) | AC142 |
 | POST, PUT `/api/app/warehouse/transfer` | line `stock_condition`: `GOOD` (default), `REJECT`, `RETURN`; REJECT and RETURN only on an FG document; HOLD refused | AC137, AC138 |
 | GET `/api/app/warehouse/transfer/item-options` | query `stock_condition` (default GOOD); answers `qty`, `reserved_qty`, `available_qty` of that condition (the `good_*` fields stay for compatibility) | AC137 |
 | GET `/api/app/warehouse/transfer/warehouse-options?purpose=destination` | adds Warehouses that supply the source; each row gets `route`: `SUPPLY` (destination ← source) or `REVERSE` (source ← destination). A `REVERSE` row only takes REJECT and RETURN | AC143 |
@@ -569,7 +569,7 @@ Each new key gets a line in `permission-dependencies.ts`, `permission-levels.ts`
 
 ### Contract (`packages/shared`)
 
-- `enums.ts`: `StockCondition` and `FGStockCondition` add `RETURN`; new `ItemStockOutletReturnStatus`, `ItemStockDisposalStatus`; parity with Prisma (`check:parity`).
+- `enums.ts`: `StockCondition` adds `RETURN` (it mirrors Prisma for `check:parity`). `FGStockCondition` and `RMStockCondition` stay unchanged: the old FG and RM stock screens and the old stock condition schema read them (`apps/web/src/features/inventory/{fg,rm}/stock/`, `packages/shared/src/inventory/stock-condition/stock-condition.schema.ts:112-125`, `apps/web/src/test/inventory/stock-condition/stock-contract.test.ts:61-63`). New `ItemFGStockCondition` = GOOD, REJECT, RETURN for item stock FG filters, the Kartu Stok, and transfer lines. New `ItemStockOutletReturnStatus`, `ItemStockDisposalStatus`.
 - `warehouse/item-stock/condition/` replaces `reject/` (schemas renamed `…ItemStockCondition…`); new `warehouse/item-stock/outlet-return/` and `warehouse/item-stock/disposal/`.
 - `warehouse/transfer/transfer.schema.ts`: `StockTransferItemConditionSchema` = GOOD, REJECT, RETURN; `STOCK_TRANSFER_CONDITIONS` adds RETURN; item options query and response; destination option `route`.
 - Additive for every read; breaking for the reject write and read paths (web only, same branch).
