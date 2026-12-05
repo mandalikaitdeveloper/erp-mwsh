@@ -72,7 +72,7 @@ import type { AuthUser } from "@/features/auth/auth.schema";
 import { RM_ISSUANCE_QUERY_ROOT } from "@/features/inventory/issuance/rm/issuance.queries";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { forecastKeys } from "@/features/forecast/forecast.queries";
-import type { ResponseForecastSettingDTO } from "@erp/shared/forecast/settings/settings.schema";
+import { WAREHOUSE_SAFETY_DEFAULTS, type ResponseForecastSettingDTO } from "@erp/shared/forecast/settings/settings.schema";
 import { QueryForecastGroupSchema } from "@erp/shared/forecast/settings/group.schema";
 import type { ResponseForecastGroupDTO } from "@erp/shared/forecast/settings/group.schema";
 
@@ -94,7 +94,7 @@ const settingResponse: ResponseForecastSettingDTO = {
     use_lead_time: true,
     sales_history_months: 3,
     safety_window_months: 4,
-    warehouse_safety_stock_percentage: 0,
+    warehouse_safety: WAREHOUSE_SAFETY_DEFAULTS,
     fg_horizon_months: 4,
     fg_forecast_active: true,
     outlet_service_level: 80,
@@ -167,7 +167,7 @@ describe("useFormSettingsGlobal", () => {
         qc.setQueryData(settingsKeys.global(), settingResponse);
         const { result } = renderHook(() => useFormSettingsGlobal(), { wrapper });
         act(() => {
-            result.current.mutate({ forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4 });
+            result.current.mutate({ forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4, warehouse_safety: WAREHOUSE_SAFETY_DEFAULTS });
         });
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
         expect(updateGlobalSettingsMock).toHaveBeenCalled();
@@ -181,7 +181,7 @@ describe("useFormSettingsGlobal", () => {
         qc.setQueryData(rmKey, { items: [], total: 0, page: 1, take: 25, query: {} });
         const { result } = renderHook(() => useFormSettingsGlobal(), { wrapper });
         act(() => {
-            result.current.mutate({ forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4 });
+            result.current.mutate({ forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4, warehouse_safety: WAREHOUSE_SAFETY_DEFAULTS });
         });
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
         expect(qc.getQueryState(rmKey)?.isInvalidated).toBe(true);
@@ -194,7 +194,7 @@ describe("useFormSettingsGlobal", () => {
         const { store, wrapper } = makeWrapper();
         const { result } = renderHook(() => useFormSettingsGlobal(), { wrapper });
         act(() => {
-            result.current.mutate({ forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4 });
+            result.current.mutate({ forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4, warehouse_safety: WAREHOUSE_SAFETY_DEFAULTS });
         });
         await waitFor(() => expect(result.current.isError).toBe(true));
         expect(store.get(errorAtom)).toEqual({
@@ -223,7 +223,7 @@ describe("useFormSettingsGlobal: warehouse_safety", () => {
 
 // AC27 (BR4, BR5): a saved FG Forecast mode reaches the sidebar without a new login.
 describe("useFormSettingsGlobal: the RM Issuance flag after a save", () => {
-    const SAVE_BODY = { forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4 } as const;
+    const SAVE_BODY = { forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4, warehouse_safety: WAREHOUSE_SAFETY_DEFAULTS } as const;
     const adminUser = (flag?: boolean): AuthUser => ({
         id: "admin", email: "admin@example.test", status: "ACTIVE", role: "staff", permissions: ["forecast:settings"],
         profile: { first_name: "Admin", last_name: null, photo: null },

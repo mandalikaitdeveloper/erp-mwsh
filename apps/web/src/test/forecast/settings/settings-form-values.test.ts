@@ -15,7 +15,6 @@ const baseResponse = {
     safety_window_months: 4,
     fg_forecast_active: true,
     outlet_service_level: 90,
-    warehouse_safety_stock_percentage: 20,
     fg_horizon_months: 6,
     auto_selection_metric: "MAE",
     auto_mape_threshold: null,
@@ -47,21 +46,8 @@ describe("settingValues", () => {
         });
     });
 
-    it("takes the old percentage for both scopes and the window and months from the defaults when warehouse_safety is absent (lock window)", () => {
-        const response = ResponseForecastSettingSchema.parse(baseResponse);
-
-        expect(settingValues(response).warehouse_safety).toEqual({
-            top6: {
-                percentage: 20,
-                sales_window_months: WAREHOUSE_SAFETY_DEFAULTS.top6.sales_window_months,
-                application_months: WAREHOUSE_SAFETY_DEFAULTS.top6.application_months,
-            },
-            others: {
-                percentage: 20,
-                sales_window_months: WAREHOUSE_SAFETY_DEFAULTS.others.sales_window_months,
-                application_months: WAREHOUSE_SAFETY_DEFAULTS.others.application_months,
-            },
-        });
+    it("has no lock-window fallback: a response without warehouse_safety fails the shared schema", () => {
+        expect(ResponseForecastSettingSchema.safeParse(baseResponse).success).toBe(false);
     });
 
     it("reads a response without the margin as the default margin", () => {
@@ -79,12 +65,12 @@ describe("settingValues", () => {
         expect(body.warehouse_safety).toEqual(scopes);
     });
 
-    it("does not share the default scope objects with the form", () => {
-        const response = ResponseForecastSettingSchema.parse(baseResponse);
+    it("takes the scopes of the response, not the deploy defaults", () => {
+        const response = ResponseForecastSettingSchema.parse({ ...baseResponse, warehouse_safety: scopes });
 
         const values = settingValues(response);
 
-        expect(values.warehouse_safety?.top6).not.toBe(WAREHOUSE_SAFETY_DEFAULTS.top6);
-        expect(values.warehouse_safety?.others).not.toBe(WAREHOUSE_SAFETY_DEFAULTS.others);
+        expect(values.warehouse_safety).toEqual(scopes);
+        expect(values.warehouse_safety).not.toEqual(WAREHOUSE_SAFETY_DEFAULTS);
     });
 });
