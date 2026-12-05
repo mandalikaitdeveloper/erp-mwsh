@@ -134,7 +134,8 @@ No layout change. The FG projection, the RM need, and the Recommendation follow 
 | Recipe BOM list | `calculation.forecast` and `calculation.ingredients[].monthly` of `ResponseFGRecipeSchema` (`packages/shared/src/forecast/recipe/recipe.schema.ts`), when calculation is on; the recipe detail and reports do not change (api.md) | `GET /api/app/forecast/recipe` | `forecast:recipe:read` | AC8, AC17, AC23 |
 | Recipe materials detail | `totals.monthly` of the materials response (`packages/shared/src/forecast/recipe/materials/materials.schema.ts`) | `GET /api/app/forecast/recipe/materials/:rm_slug` | `forecast:recipe:read` | AC8 |
 | Forecast RM list and Recommendation (`FG_BOM` RM) | `planning.monthly[].effective_need` and `planning.recommendation_quantity` of `ResponseForecastRmSchema` (`packages/shared/src/forecast/rm/`); each screen shows its own columns of the same list | `GET /api/app/forecast/rm` | `forecast:rm:read` | AC8 |
-| Forecast RM detail, CSV, planning report | the same RM values | `GET /api/app/forecast/rm/:rm_slug`, `GET /api/app/forecast/rm/export`, `GET /api/app/forecast/rm/planning/report` | `forecast:rm:read` | AC8 |
+| Forecast RM detail, planning report | the same `planning` values as the list | `GET /api/app/forecast/rm/:rm_slug`, `GET /api/app/forecast/rm/planning/report` | `forecast:rm:read` | AC8 |
+| Forecast RM CSV | `export_mode=table`: the report columns `forecast-values` and `recommendation`; default CSV: `BASE_FORECAST` (source need), `FINAL_FORECAST` (effective need, after an override, `rm/internal/rm-planning.read.shared.ts:229-240`), and `RECOMMENDATION_QUANTITY` (`rm/rm-forecast.service.ts:88-114`) | `GET /api/app/forecast/rm/export` | `forecast:rm:read` | AC8 |
 
 ## Permission matrix
 

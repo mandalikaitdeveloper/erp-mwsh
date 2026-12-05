@@ -70,7 +70,7 @@ The user owns the deploy mechanics. Constraints only:
 | Sales window and application months 1–12 | DB CHECK + `WarehouseSafetyScopeSchema` |
 | One settings row | `forecast_settings_id_check` + the service `where: { id: 1 }` |
 | One writer at a time | Inside the write transaction: `INSERT (id, updated_at) VALUES (1, now()) ON CONFLICT (id) DO NOTHING` creates the singleton row (`updated_at` has no DB default, `20260724102552_add_forecast_module/migration.sql:70`), then `SELECT … FOR UPDATE` locks it before the before image (README AB4, AC28) |
-| History order equals write order | `forecast_config_history.id` is an autoincrement (`schema.prisma:678`) allocated at insert, under the row lock, so settings writes get increasing ids. The history list orders by `id DESC` instead of `created_at DESC, id DESC` (`settings.service.ts:1358`); `created_at` stays for display and filters |
+| History order equals write order | `forecast_config_histories.id` is an autoincrement (`schema.prisma:678`, `@@map` at `:694`) allocated at insert, under the row lock, so settings writes get increasing ids. The history list orders by `id DESC` instead of `created_at DESC, id DESC` (`settings.service.ts:1358`); `created_at` stays for display and filters |
 
 Delete strategy (D11): N/A, a settings row is never deleted.
 
@@ -82,7 +82,7 @@ Delete strategy (D11): N/A, a settings row is never deleted.
   of Sales M−1 (group-top6), now also read by the detail, the Need Produce sort, and the BOM projection.
 - `forecasts.is_others_snapshot` and `status`: the effective classification of a FINALIZED period
   (README BR13).
-- `forecast_config_history.before` and `.after` (JSON): the settings snapshot gains `warehouse_safety`;
+- `forecast_config_histories.before` and `.after` (JSON): the settings snapshot gains `warehouse_safety`;
   old rows keep `warehouse_safety_stock_percentage`.
 
 ## Seeds, scripts, fixtures (L137)

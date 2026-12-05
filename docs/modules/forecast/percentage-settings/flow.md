@@ -14,8 +14,8 @@ once per request and period, and every caller reads from it:
 | Part | Job |
 | --- | --- |
 | `ForecastSafetyContext` | `{ scopes: { top6, others }, ranks: Map<groupId, rank>, outletSafetyStock: Map<fgCode, qty> }` for one anchor period |
-| `loadForecastSafetyContext(db, period)` | One settings read (the six scope columns, `outlet_service_level`, `fg_forecast_active`, and `safety_window_months`; the context derives the BOM safety mode that `loadBomSafetyMode` reads per call today, `recipe-bom.shared.ts:46-55`, `:103`), one rank query, one Toko load. `loadForecastOutletSafetyStock` takes the service level as an argument instead of its own settings read (`forecast.outlet-safety-stock.shared.ts:23`) |
-| `effectiveIsOthers(row)` | `COALESCE(is_others_snapshot, is_others)` when the M1 row is FINALIZED, else `is_others` (README BR13) |
+| `loadForecastSafetyContext(db, period)` | One settings read (the six scope columns, `outlet_service_level`, `fg_forecast_active`, `safety_window_months`, and `sales_history_months`; the context derives the BOM safety mode that `loadBomSafetyMode` reads per call today, `recipe-bom.shared.ts:46-55`, `:103`), one rank query, one Toko load. `loadForecastOutletSafetyStock` takes the service level as an argument instead of its own settings read (`forecast.outlet-safety-stock.shared.ts:23`) |
+| `effectiveIsOthers(fg, m1Row?)` | `COALESCE(is_others_snapshot, is_others)` when the M1 row exists and is FINALIZED; else the live `fg.is_others` (M1 absent, not FINALIZED, or snapshot null) (README BR13) |
 | `loadForecastGroupRanks(db, period)` | Moves here from `forecast.read.shared.ts:62-79` without a rule change |
 | `resolveSafetyScope(groupId, context)` | Rank 1–6 → `top6`; else `others` (README BR1) |
 | `maxSalesWindow(context)` | The longest sales window, so a caller loads enough issuance months |
@@ -45,7 +45,7 @@ The membership filter does not change. The changes:
 
 | Reader | Today | After |
 | --- | --- | --- |
-| FG list mapper | tab flag (`:500-502`) | `effectiveIsOthers` of the M1 row; the live `is_others` for a null snapshot |
+| FG list mapper | tab flag (`:500-502`); `FG_SELECT` has no `is_others` (`forecast.types.shared.ts:5-24`, `forecast.read.shared.ts:437-440`) | the list query also selects `fg.is_others`; `effectiveIsOthers(fg, m1Row?)`; an FG without an M1 row (list branch without a status filter, `:322-324`) still gets the addition in a PERCENTAGE month inside n (BR6) |
 | Need Produce sort | current `fg.is_others` (`:249-265`); no group id | the candidate SQL selects `f.status`, `f.is_others_snapshot`, and the live `forecast_group_id` through a `LEFT JOIN finish_good_forecast_params` (an FG can lack the row, `schema.prisma:483`; group id null → Lainnya); the sort calls the same resolver as the mapper |
 | FG detail | live fallback (`:524-538`), `isOthers: false` at `:597` | the detail reads the M1 row and gates with `effectiveIsOthers` in both directions |
 | BOM projection | current `fg.is_others` (`recipe-bom.shared.ts:170-172`) | gates with `effectiveIsOthers` of the FG's M1 row; anchor members and `RM_ENGINE` RMs keep their skip |
@@ -88,7 +88,7 @@ the average and never changes the shown history.
 | FG list page and reports | 0 (rank and Toko already loaded once) | ≤ page or report FG × 13 (unchanged for the screen) |
 | FG Need Produce sort (≤ 50,000 candidates, existing limit) | 1 settings + 1 rank, once | ≤ 1,000 FG × 12 = 12,000 groupBy rows per batch; ≤ 50 batches = 600,000 rows per request (today ≤ 50,000) |
 | BOM projection | 1 settings + 1 rank, once per context | ≤ linked FG of the call × max(issuanceMonths, W) ≤ linked FG × 12 |
-| Forecast RM read and RM sort | 1 context per request (1 settings read, 1 rank query, 1 Toko load); no settings read per BOM call | sum over sort and page batches of the FG linked by the recipes of the batch RMs, anchor-expanded recipes included (`rm-planning.source.shared.ts:87-104`, `:119-127`), × 12; today × issuanceMonths |
+| Forecast RM read and RM sort | 1 context per request: 1 settings read in total, which replaces `fetchFgForecastActive` (`rm/internal/rm-forecast.read.shared.ts:332`) and the per-batch reads of `safety_window_months` and `sales_history_months` (`:413`, `:430-433`); rank and Toko load lazily, once; no settings read per BOM call | sum over sort and page batches of the FG linked by the recipes of the batch RMs, anchor-expanded recipes included (`rm-planning.source.shared.ts:87-104`, `:119-127`), × 12; today × issuanceMonths |
 | Anchor group preview (2 BOM calls) | 1 context shared by both calls | ≤ 12 × (FG linked by the recipes of the group RMs in call 1, `rm/anchor-group/anchor-group.service.ts:169-186` + member FG of call 2) |
 
 The FG sort keeps its batches of 1,000 and its 50,000-candidate limit (`forecast.read.shared.ts:32`).

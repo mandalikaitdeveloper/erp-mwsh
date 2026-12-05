@@ -47,7 +47,7 @@ both `.strict()`. The key `others` is the scope that the UI calls "Lainnya".
   never writes a scope column (README AC22).
 - Validation errors: 422 through `validate("json", …)` (`apps/api/src/lib/validator.ts:10`).
 - The settings PUT writes the activity log on every call (`settings.controller.ts:45`) and one
-  `forecast_config_history` row when the snapshot changes (README BR10, AC21).
+  `forecast_config_histories` row when the snapshot changes (README BR10, AC21).
 
 ## Contract phases
 
