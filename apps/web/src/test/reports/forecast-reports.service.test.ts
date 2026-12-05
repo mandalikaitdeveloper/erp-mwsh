@@ -93,11 +93,15 @@ describe("/forecast/recipe report transport", () => {
 
 it("requests model data only for FG and RM print requests with a name column", async () => {
     vi.mocked(apiFetch).mockResolvedValue({
-        title: "Forecast", columns: [{ key: "fg_name", label: "Nama FG" }, { key: "model_used", label: "Model" }],
-        rows: [{ fg_name: "FG", model_used: "HOLT_WINTERS" }], total: 1, periods: [], history_periods: [],
+        title: "Forecast", columns: [{ key: "fg_name", label: "Nama FG" }, { key: "model_used", label: "Model" }, { key: "forecast_group_id", label: "Group ID" }, { key: "forecast_group_name", label: "Group" }, { key: "forecast_group_rank", label: "Rank" }],
+        rows: [{ fg_name: "FG", model_used: "HOLT_WINTERS", forecast_group_id: "g1", forecast_group_name: "Group", forecast_group_rank: 1 }], total: 1, periods: [], history_periods: [],
     });
     await forecast.report({ scope: "ALL", columns: ["fg_name"] });
-    expect(apiFetch).toHaveBeenLastCalledWith("/forecast/report/print", { method: "POST", json: { scope: "ALL", columns: ["fg_name", "model_used"] } });
+    expect(apiFetch).toHaveBeenLastCalledWith("/forecast/report/print", { method: "POST", json: { scope: "ALL", columns: ["fg_name", "model_used", "forecast_group_id", "forecast_group_name", "forecast_group_rank"] } });
+    await forecast.report({ scope: "ALL", query: { is_others: true }, columns: ["fg_name"] });
+    expect(apiFetch).toHaveBeenLastCalledWith("/forecast/report/print", { method: "POST", json: { scope: "ALL", query: { is_others: true }, columns: ["fg_name"] } });
+    await forecast.report({ scope: "ALL", columns: ["fg_code"] });
+    expect(apiFetch).toHaveBeenLastCalledWith("/forecast/report/print", { method: "POST", json: { scope: "ALL", columns: ["fg_code"] } });
     vi.mocked(apiFetch).mockResolvedValue({
         title: "Forecast", columns: [{ key: "rm_name", label: "Nama RM" }, { key: "model_used", label: "Model" }],
         rows: [{ rm_name: "RM", model_used: "LINEAR_REGRESSION" }], total: 1, periods: [], history_periods: [], po_periods: [],
