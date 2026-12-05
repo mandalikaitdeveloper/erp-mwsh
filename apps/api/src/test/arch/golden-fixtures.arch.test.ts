@@ -265,6 +265,8 @@ describe("golden fixture shape check", () => {
             "model-switch-margin.json",
             "rm-model-safety.golden.test.ts",
             "rm-model-safety.json",
+            "sampling-plan.golden.test.ts",
+            "sampling-plan.json",
         ]);
         expect(JSON.parse(readFileSync(join(GOLDEN_DIR, "model-safety-stock.json"), "utf8")).cases.length).toBeGreaterThan(0);
     });
