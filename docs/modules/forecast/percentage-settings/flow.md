@@ -1,6 +1,6 @@
 # Forecast PERCENTAGE settings per Top 6 scope — Flow
 
-Status: planned ([plan](../../../plans/2026-12-05-forecast-percentage-settings.md)). No state machine, queue, or new endpoint. The flow is the read-time resolution of
+Status: implemented ([plan](../../../plans/2026-12-05-forecast-percentage-settings.md)). No state machine, queue, or new endpoint. The flow is the read-time resolution of
 Toko and Gudang per FG, shared by every reader, and the locked settings write.
 
 ## One safety context per request and period

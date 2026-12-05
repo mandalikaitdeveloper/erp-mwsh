@@ -1,6 +1,6 @@
 # Forecast PERCENTAGE settings per Top 6 scope — API
 
-Status: planned ([plan](../../../plans/2026-12-05-forecast-percentage-settings.md)). Paths use the `/api/app` prefix. No new endpoint and no new permission key.
+Status: implemented ([plan](../../../plans/2026-12-05-forecast-percentage-settings.md)). Paths use the `/api/app` prefix. No new endpoint and no new permission key.
 The settings request and response change shape in two contract phases (see Contract phases).
 The forecast rows, reports, and the BOM projection keep their shape; only their values change. The Recipe BOM detail (`GET /forecast/recipe/:fg_slug`) and the recipe reports do not change: the detail maps the recipe without a calculation (`recipe.service.ts:150-156`), and the reports read only the BOM safety line (`recipe.service.ts:277-291`), which BR8 keeps.
 
@@ -58,7 +58,7 @@ both `.strict()`. The key `others` is the scope that the UI calls "Lainnya".
 | 3. Contract final (O7, after both tracks merge) | ARC | migration 2: drop the old CHECK and column | `warehouse_safety` required; old field removed | `warehouse_safety` required; old field removed |
 
 Phase 2 keeps every layer compiling: no caller reads a dropped column, and the web form compiles
-against optional fields (L212). Phase 3 is one ARC task: migration 2, the shared schema change, the
+against optional fields (L212). Phase 3 ran in team mode as three tasks (`docs/team.md` → Path ownership): T19 (ARC: migration 2 and the shared schema), T21 (BE), and T24 (FE). Its scope: migration 2, the shared schema change, the
 removal of the old field from the backend mapper (`settings.service.ts:81-104`) and the web
 fallback, the fixture updates, and the AB3 422 test. Its verification runs the shared gate, the API
 gate and tests, and the web gate and tests.

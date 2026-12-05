@@ -4,7 +4,7 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/forecast/se
 `apps/web/src/features/forecast/components/`. Route: `apps/web/src/app/(application)/forecast/settings.tsx`.
 QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-forecast-percentage-settings.md`.
 
-Status: planned ([plan](../../../plans/2026-12-05-forecast-percentage-settings.md)). The change replaces the "Jendela Waktu" card of the global settings panel
+Status: implemented ([plan](../../../plans/2026-12-05-forecast-percentage-settings.md)). The change replaces the "Jendela Waktu" card of the global settings panel
 (`components/operational-settings-section.tsx`), updates the settings history diff and the Forecast
 FG month-cell tooltip. No new screen, dialog, or route.
 

@@ -10432,7 +10432,7 @@
                     "value": "Bearer {{access_token}}"
                   }
                 ],
-                "description": "Permission: forecast:read or forecast:rm:read. The response holds warehouse_safety_stock_percentage (0, 10-70) and fg_horizon_months (1-12).",
+                "description": "Permission: forecast:read or forecast:rm:read. The response holds warehouse_safety (top6 and others: percentage 0, 10-70; sales_window_months 1-12; application_months 1-12) and fg_horizon_months (1-12).",
                 "url": {
                   "raw": "{{base_url}}/api/app/forecast/settings",
                   "host": [
@@ -10461,10 +10461,10 @@
                     "value": "application/json"
                   }
                 ],
-                "description": "Permission: forecast:settings. warehouse_safety_stock_percentage: 0 (Nonaktif), 10, 20, 30, 40, 50, 60, or 70; another value returns 422. This request never changes fg_horizon_months.",
+                "description": "Permission: forecast:settings. warehouse_safety is required: top6 and others, each with percentage 0 (Nonaktif), 10, 20, 30, 40, 50, 60, or 70, sales_window_months 1-12, and application_months 1-12; a missing object or another value returns 422. This request never changes fg_horizon_months.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"forecast_method\": \"PERCENTAGE\",\n  \"use_lead_time\": false,\n  \"sales_history_months\": 3,\n  \"safety_window_months\": 4,\n  \"fg_forecast_active\": true,\n  \"outlet_service_level\": 80,\n  \"warehouse_safety_stock_percentage\": 20,\n  \"auto_selection_metric\": \"MAE\",\n  \"auto_mape_threshold\": null\n}"
+                  "raw": "{\n  \"forecast_method\": \"PERCENTAGE\",\n  \"use_lead_time\": false,\n  \"sales_history_months\": 3,\n  \"safety_window_months\": 4,\n  \"fg_forecast_active\": true,\n  \"outlet_service_level\": 80,\n  \"warehouse_safety\": {\n    \"top6\": { \"percentage\": 30, \"sales_window_months\": 3, \"application_months\": 6 },\n    \"others\": { \"percentage\": 20, \"sales_window_months\": 3, \"application_months\": 3 }\n  },\n  \"auto_selection_metric\": \"MAE\",\n  \"auto_mape_threshold\": null\n}"
                 },
                 "url": {
                   "raw": "{{base_url}}/api/app/forecast/settings",
@@ -11344,7 +11344,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"forecast_method\": \"MODEL\",\n  \"use_lead_time\": false,\n  \"sales_history_months\": 3,\n  \"safety_window_months\": 4,\n  \"fg_forecast_active\": false,\n  \"outlet_service_level\": 80,\n  \"warehouse_safety_stock_percentage\": 0,\n  \"auto_selection_metric\": \"MAPE\",\n  \"auto_mape_threshold\": 30,\n  \"auto_switch_margin\": 2\n}",
+                  "raw": "{\n  \"forecast_method\": \"MODEL\",\n  \"use_lead_time\": false,\n  \"sales_history_months\": 3,\n  \"safety_window_months\": 4,\n  \"fg_forecast_active\": false,\n  \"outlet_service_level\": 80,\n  \"warehouse_safety\": {\n    \"top6\": { \"percentage\": 0, \"sales_window_months\": 1, \"application_months\": 6 },\n    \"others\": { \"percentage\": 0, \"sales_window_months\": 1, \"application_months\": 3 }\n  },\n  \"auto_selection_metric\": \"MAPE\",\n  \"auto_mape_threshold\": 30,\n  \"auto_switch_margin\": 2\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -11383,7 +11383,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"forecast_method\": \"MODEL\",\n  \"use_lead_time\": false,\n  \"sales_history_months\": 3,\n  \"safety_window_months\": 4,\n  \"fg_forecast_active\": false,\n  \"outlet_service_level\": 80,\n  \"warehouse_safety_stock_percentage\": 0,\n  \"auto_selection_metric\": \"MAPE\",\n  \"auto_mape_threshold\": null,\n  \"auto_switch_margin\": -1\n}",
+                  "raw": "{\n  \"forecast_method\": \"MODEL\",\n  \"use_lead_time\": false,\n  \"sales_history_months\": 3,\n  \"safety_window_months\": 4,\n  \"fg_forecast_active\": false,\n  \"outlet_service_level\": 80,\n  \"warehouse_safety\": {\n    \"top6\": { \"percentage\": 0, \"sales_window_months\": 1, \"application_months\": 6 },\n    \"others\": { \"percentage\": 0, \"sales_window_months\": 1, \"application_months\": 3 }\n  },\n  \"auto_selection_metric\": \"MAPE\",\n  \"auto_mape_threshold\": null,\n  \"auto_switch_margin\": -1\n}",
                   "options": {
                     "raw": {
                       "language": "json"
