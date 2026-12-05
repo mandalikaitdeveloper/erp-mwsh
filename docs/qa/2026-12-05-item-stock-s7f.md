@@ -3,7 +3,7 @@
 Date: 2026-12-06 · Branch: `feature/item-stock-outlet` · Plan: [2026-12-05-item-stock-s7f-outlet](../plans/2026-12-05-item-stock-s7f-outlet.md)
 Modules: [item stock](../modules/warehouse/item-stock/README.md), [transfer](../modules/warehouse/transfer/README.md)
 Head commit at launch of this pass: `7c8a95e9a` (code final; the commits after `eadee1188` are docs only) · Team mode: team · QA holder: Mikael
-Result: PASS (59 rows: 59 PASS, 0 FAIL, 0 NOT RUN; see the caveats in Findings Q4 to Q7) · Sign-off: pending QA final review
+Result: PASS (59 rows: 59 PASS, 0 FAIL, 0 NOT RUN; see the caveats in Findings Q4 to Q7) · Sign-off: Mikael (QA), 2026-12-06, after QA final review r3 APPROVED; the user confirms at the end stop
 
 Scope: plan T27 (black box), T28 (white box), and T29 (self-review). T30 is the orchestrator's sign-off. Black box AC144–AC163 and AB35–AB38. White box BR1, BR69, BR76–BR87. Browser rows for the `ui.md` S7f delta.
 
@@ -204,4 +204,4 @@ Ports 3120 and 3121 were free after the stop.
 - [x] No high or medium finding is open. Q3 is an open observation, not a finding.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: pending QA final review.
+QA sign-off: Mikael (QA), 2026-12-06. QA final review: r1 REVISE (BB-AC163 evidence), r2 REVISE (before and after values), r3 APPROVED at `c5bf23958` (`docs/reviews/2026-12-05-item-stock-s7f-qa-final-r{1,2,3}.md`). The user confirms at the end stop.
