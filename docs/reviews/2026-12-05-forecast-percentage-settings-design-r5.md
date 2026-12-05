@@ -33,7 +33,7 @@ Coverage (reviewer): git diff d79c11575..e46ec7148 for flow.md, ui.md, api.md, d
 | r1 | c53be189a | codex gpt-6.2-sol high, one reviewer | REVISE | 2 / 10 / 3 |
 | r2 | dbee46834 | codex gpt-6.2-sol high, 3 slices | REVISE | 1 / 13 / 8 |
 | r3 | 74f393cdf | codex gpt-6.2-sol high, 3 slices | REVISE | 0 / 10 / 6 |
-| r4 | d79c11575 | codex gpt-6.2-sol high, 3 slices | REVISE (B APPROVED) | 0 / 5 / 3 |
+| r4 | d79c11575 | codex gpt-6.2-sol high, 3 slices | REVISE (B APPROVED) | 0 / 4 / 4 |
 | r5 | e46ec7148 | agy gemini-4-neon-high, 2 slices | APPROVED | 0 / 0 / 0 |
 
 Accepted risks: none.
