@@ -77,7 +77,7 @@ describe("Daftar report: CSV and print (BR36, AC49, AC50, AC53, AB13)", () => {
         const text = await csv(DAFTAR_CSV, { query: daftar, columns }, await tokenWith([FG_READ]));
 
         expect(text).toBe(lines([
-            "SKU,Nama,RPT Sidoarjo,Good,REJECT,Total",
+            "SKU,Nama,RPT Sidoarjo,Good,Gudang Reject Saldo,Total",
             `${GOR}-10,${P}Gor 10,0,0,2,2`,
             `${GOR}-30,${P}Gor 30,10,14,0,14`,
             `${GOR}-5,${P}Gor 5,4,4,0,4`,
@@ -112,24 +112,24 @@ describe("Daftar report: CSV and print (BR36, AC49, AC50, AC53, AB13)", () => {
     test("the stock condition filter narrows the report rows like the screen (AC49, AC63)", async () => {
         const text = await csv(DAFTAR_CSV, { query: { ...daftar, stock_condition: "REJECT" }, columns: ["sku", "reject_qty"] }, await tokenWith([FG_READ]));
 
-        expect(text).toBe(lines(["SKU,REJECT", `${GOR}-10,2`]));
+        expect(text).toBe(lines(["SKU,Gudang Reject Saldo", `${GOR}-10,2`]));
     });
 
     test("without columns the server picks the screen columns in table order (AB13)", async () => {
         const text = await csv(DAFTAR_CSV, { query: daftar }, await tokenWith([FG_READ]));
 
         expect(text).toBe(lines([
-            "SKU,Nama,RPT Cibubur,RPT Sidoarjo,Good,Good Dipesan,Good Tersedia,Good Kurang,REJECT,Total",
-            `${GOR}-10,${P}Gor 10,2,0,0,0,0,0,2,2`,
-            `${GOR}-30,${P}Gor 30,4,10,14,0,14,0,0,14`,
-            `${GOR}-5,${P}Gor 5,0,4,4,0,4,0,0,4`,
+            "SKU,Nama,RPT Cibubur,RPT Sidoarjo,Good,Good Dipesan,Good Tersedia,Good Kurang,Gudang Reject Saldo,Gudang Reject Dipesan,Gudang Return Saldo,Gudang Return Dipesan,Total",
+            `${GOR}-10,${P}Gor 10,2,0,0,0,0,0,2,0,0,0,2`,
+            `${GOR}-30,${P}Gor 30,4,10,14,0,14,0,0,0,0,0,14`,
+            `${GOR}-5,${P}Gor 5,0,4,4,0,4,0,0,0,0,0,4`,
         ]));
     });
 
     test("print JSON holds the same 3 rows with the same visible columns (AC50)", async () => {
         const report = await printed(DAFTAR_PRINT, { query: daftar, columns }, await tokenWith([FG_READ]));
 
-        expect(report.columns.map((column) => column.label)).toEqual(["SKU", "Nama", "RPT Sidoarjo", "Good", "REJECT", "Total"]);
+        expect(report.columns.map((column) => column.label)).toEqual(["SKU", "Nama", "RPT Sidoarjo", "Good", "Gudang Reject Saldo", "Total"]);
         expect(report.total).toBe(3);
         expect(report.rows).toEqual([
             { sku: `${GOR}-10`, name: `${P}Gor 10`, [`location_${SBY}`]: 0, good_qty: 0, reject_qty: 2, total_qty: 2 },
@@ -644,7 +644,7 @@ describe("Daftar report: Gudang Reject and Gudang Return columns (S7e, BR75, AC1
         const text = await csv(`${BASE}/fg/report/csv`, { query: daftar, columns }, await tokenWith([FG_READ]));
 
         expect(text).toBe(lines([
-            "SKU,Good,Good Dipesan,Good Tersedia,REJECT,Gudang Reject Dipesan,Gudang Return Saldo,Gudang Return Dipesan,Total",
+            "SKU,Good,Good Dipesan,Good Tersedia,Gudang Reject Saldo,Gudang Reject Dipesan,Gudang Return Saldo,Gudang Return Dipesan,Total",
             `${GOR},7,4,3,2,0,3,0,12`,
             `${REJ},0,0,0,4,3,1,0,5`,
         ]));
@@ -654,11 +654,47 @@ describe("Daftar report: Gudang Reject and Gudang Return columns (S7e, BR75, AC1
         const report = await printed(`${BASE}/fg/report/print`, { query: daftar, columns }, await tokenWith([FG_READ]));
 
         expect(report.columns.map((column) => column.label)).toEqual([
-            "SKU", "Good", "Good Dipesan", "Good Tersedia", "REJECT", "Gudang Reject Dipesan", "Gudang Return Saldo", "Gudang Return Dipesan", "Total",
+            "SKU", "Good", "Good Dipesan", "Good Tersedia", "Gudang Reject Saldo", "Gudang Reject Dipesan", "Gudang Return Saldo", "Gudang Return Dipesan", "Total",
         ]);
         expect(report.rows).toEqual([
             { sku: GOR, good_qty: 7, good_reserved_qty: 4, good_available_qty: 3, reject_qty: 2, reject_reserved_qty: 0, return_qty: 3, return_reserved_qty: 0, total_qty: 12 },
             { sku: REJ, good_qty: 0, good_reserved_qty: 0, good_available_qty: 0, reject_qty: 4, reject_reserved_qty: 3, return_qty: 1, return_reserved_qty: 0, total_qty: 5 },
+        ]);
+    });
+
+    test("BR75: without columns the FG Daftar picks the Gudang Reject and Gudang Return columns after REJECT (AB13)", async () => {
+        const text = await csv(`${BASE}/fg/report/csv`, { query: daftar }, await tokenWith([FG_READ]));
+
+        expect(text).toBe(lines([
+            "SKU,Nama,RSG Sidoarjo,Good,Good Dipesan,Good Tersedia,Good Kurang,Gudang Reject Saldo,Gudang Reject Dipesan,Gudang Return Saldo,Gudang Return Dipesan,Total",
+            `${GOR},${G}Gor 30,12,7,4,3,0,2,0,3,0,12`,
+            `${REJ},${G}Rej 40,5,0,0,0,0,4,3,1,0,5`,
+        ]));
+    });
+});
+
+// S7e (BR75): the RM Daftar keeps the label REJECT and its default columns.
+describe("RM Daftar: default labels keep REJECT (S7e, BR75)", () => {
+    const RL = "rsl-";
+    const PRD = `${RL}prd`;
+    const FO = `${RL}FO-AAA`;
+
+    beforeAll(async () => {
+        await cleanupItemStock(RL);
+        const prd = await newWarehouse({ slug: PRD, name: "RSL Produksi", types: ["RAW_MATERIAL"] });
+        const fo = await newItem("RM", FO, `${RL}Fo AAA`);
+        await postStock(prd, [{ itemId: fo, itemType: "RM", delta: "3" }]);
+    });
+
+    afterAll(async () => {
+        await cleanupItemStock(RL);
+    });
+
+    test("BR75: the RM Daftar print labels the default columns with REJECT and no Gudang column", async () => {
+        const report = await printed(`${BASE}/rm/report/print`, { query: { search: RL } }, await tokenWith([RM_READ]));
+
+        expect(report.columns.map((column) => column.label)).toEqual([
+            "SKU", "Nama", "RSL Produksi", "Good", "Good Dipesan", "Good Tersedia", "Good Kurang", "REJECT", "Total",
         ]);
     });
 });

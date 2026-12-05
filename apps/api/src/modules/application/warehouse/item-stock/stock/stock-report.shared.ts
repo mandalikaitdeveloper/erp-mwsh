@@ -37,14 +37,16 @@ export const locationsOf = (rows: readonly ItemStockPageBalanceRow[]): ReportLoc
     return [...bySlug.values()].sort((left, right) => left.name.localeCompare(right.name) || left.slug.localeCompare(right.slug));
 };
 
-// Daftar columns (ui.md → Columns (Daftar), S7c1 BR55): SKU, Nama, one column per Warehouse of the view, Good, Good Dipesan,
-// Good Tersedia, Good Kurang, HOLD (only when the view holds some), REJECT, Total. A requested column keeps the order of the request (AB13: the server picks the defaults).
+// Daftar columns (ui.md → Columns (Daftar), S7c1 BR55, S7e BR75): SKU, Nama, one column per Warehouse of the view, Good, Good Dipesan,
+// Good Tersedia, Good Kurang, HOLD (only when the view holds some), REJECT, Total. FG adds Gudang Reject Dipesan, Gudang Return Saldo,
+// and Gudang Return Dipesan after REJECT, and labels REJECT as Gudang Reject Saldo. RM keeps REJECT. A requested column keeps the order of the request (AB13: the server picks the defaults).
 export const daftarColumns = (
     requested: readonly string[] | undefined,
     locations: readonly ReportLocation[],
-    options: { showHold: boolean },
+    options: { showHold: boolean; itemType: ItemType },
 ): ReportColumnDTO[] => {
     const locationLabels = new Map(locations.map((location) => [locationColumnKey(location.slug), location.name]));
+    const isFg = options.itemType === "FG";
     const defaults = [
         "sku",
         "name",
@@ -55,10 +57,11 @@ export const daftarColumns = (
         "good_shortage_qty",
         ...(options.showHold ? ["hold_qty"] : []),
         "reject_qty",
+        ...(isFg ? ["reject_reserved_qty", "return_qty", "return_reserved_qty"] : []),
         "total_qty",
     ];
     return (requested ?? defaults).map((key) => {
-        const label = DAFTAR_LABELS.get(key) ?? locationLabels.get(key);
+        const label = (isFg && key === "reject_qty" ? "Gudang Reject Saldo" : DAFTAR_LABELS.get(key)) ?? locationLabels.get(key);
         if (label === undefined) throw unknownColumn();
         return { key, label };
     });

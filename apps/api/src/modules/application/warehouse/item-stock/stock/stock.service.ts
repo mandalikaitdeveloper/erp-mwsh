@@ -416,7 +416,7 @@ export async function reportDaftar(
         });
         const balancesByItem = groupByItem(balanceRows);
         const showHold = balanceRows.some((row) => new Prisma.Decimal(row.hold_txt).gt(0));
-        const columns = daftarColumns(request.columns, locationsOf(balanceRows), { showHold });
+        const columns = daftarColumns(request.columns, locationsOf(balanceRows), { showHold, itemType });
         const rows = itemRows.map((item) => {
             const rowBalances = balancesByItem.get(item.item_id) ?? [];
             const values: Record<string, ReportCellDTO> = { sku: item.sku, name: item.name, ...bodyOf(sumBalances(rowBalances)) };
