@@ -783,7 +783,25 @@ describe("Forecast Settings warehouse safety scopes (contract final)", () => {
     const withScopes = ForecastConfigSnapshotSchema.parse({ ...snapshot, warehouse_safety: warehouseSafety });
     expect(withScopes.kind === "SETTINGS" && withScopes.warehouse_safety).toEqual(warehouseSafety);
     const legacy = ForecastConfigSnapshotSchema.parse({ ...snapshot, warehouse_safety_stock_percentage: 20 });
-    expect(legacy.kind === "SETTINGS" && Object.hasOwn(legacy, "warehouse_safety")).toBe(false);
+    expect(legacy.kind).toBe("SETTINGS");
+    expect(Object.hasOwn(legacy, "warehouse_safety")).toBe(false);
+    expect(legacy.kind === "SETTINGS" && legacy.warehouse_safety_stock_percentage).toBe(20);
     expect(ForecastConfigSnapshotSchema.safeParse({ ...snapshot, warehouse_safety: { top6: scope } }).success).toBe(false);
+  });
+
+  test("SETTINGS snapshot older than both warehouse properties still parses without either", () => {
+    const older = ForecastConfigSnapshotSchema.parse({
+      kind: "SETTINGS",
+      forecast_method: "MODEL",
+      use_lead_time: false,
+      sales_history_months: 3,
+      safety_window_months: 4,
+      fg_forecast_active: false,
+      auto_selection_metric: "MAPE",
+      auto_mape_threshold: null,
+    });
+    expect(older.kind).toBe("SETTINGS");
+    expect(Object.hasOwn(older, "warehouse_safety")).toBe(false);
+    expect(Object.hasOwn(older, "warehouse_safety_stock_percentage")).toBe(false);
   });
 });

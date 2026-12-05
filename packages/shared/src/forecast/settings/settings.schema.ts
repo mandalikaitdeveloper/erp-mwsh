@@ -9,7 +9,10 @@ export const OutletServiceLevelSchema = z.number()
   .refine((value) => (SAFETY_STOCK_SERVICE_LEVELS as readonly number[]).includes(value), "Target layanan Outlet tidak tersedia");
 export type OutletServiceLevelDTO = z.infer<typeof OutletServiceLevelSchema>;
 
-/** Safety Stock Gudang percentage of Sales M−1. 0 = off. Mirrors the CHECK on forecast_settings. */
+/**
+ * Safety Stock Gudang percentage. It applies to the average issuance of the scope sales window (BR4).
+ * Sales M−1 only ranks the Top 6 groups. 0 = off. Mirrors the CHECK on forecast_settings.
+ */
 export const WAREHOUSE_SAFETY_STOCK_PERCENTAGES = [0, 10, 20, 30, 40, 50, 60, 70] as const;
 export const WarehouseSafetyStockPercentageSchema = z.number()
   .refine((value) => (WAREHOUSE_SAFETY_STOCK_PERCENTAGES as readonly number[]).includes(value), "Persentase Safety Stock Gudang tidak tersedia");
