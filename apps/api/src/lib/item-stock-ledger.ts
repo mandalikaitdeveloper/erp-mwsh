@@ -54,6 +54,10 @@ export type ItemStockContext = {
     condition_document_id?: string;
     // ITEM transfer of this posting (S7c1): the send, receipt, return, and loss movements carry it. A posting has either this or condition_document_id (CHECK item_stock_movements_transfer_document_check).
     stock_transfer_id?: string;
+    // Outlet return receipt of this posting (S7e). Its lines carry it; the CHECK item_stock_movements_one_document_check allows one document link.
+    outlet_return_id?: string;
+    // Disposal of this posting (S7e). Its approval carries it; the same one-document CHECK applies.
+    disposal_id?: string;
 };
 
 // One line of an ITEM opname post (S7c2): the counted qty minus the system qty of the line, as a GOOD movement.
@@ -346,7 +350,7 @@ const keyOfEntry = (entry: ItemStockKey): ItemStockKey => ({
 function toChange(entry: ItemStockEntry): Change {
     const qty = normalizeAmount(entry.delta, entry.item_type);
     const reserve = entry.reserve_delta === undefined ? ZERO : normalizeAmount(entry.reserve_delta, entry.item_type);
-    if (!reserve.isZero() && entry.stock_condition !== "GOOD") throw new RangeError("Only a GOOD entry can change a reservation");
+    if (!reserve.isZero() && entry.stock_condition === "HOLD") throw new RangeError("A HOLD entry cannot change a reservation");
     if (reserve.isNegative() && entry.consumes_reservation !== true) {
         throw new RangeError("A posting entry releases a reservation only with consumes_reservation (a Send)");
     }
@@ -358,7 +362,7 @@ function toChange(entry: ItemStockEntry): Change {
 
 // A reservation entry: reserve_delta not 0 and a qty delta of 0 (flow.md → S7c1 Entries 5).
 function toReservationChange(entry: ItemStockReservationEntry): Change {
-    if (entry.stock_condition !== "GOOD") throw new RangeError("Only a GOOD entry can change a reservation");
+    if (entry.stock_condition === "HOLD") throw new RangeError("A HOLD entry cannot change a reservation");
     return {
         source: entry,
         key: keyOfEntry(entry),
@@ -652,6 +656,8 @@ async function insertMovements(
                     posting_group_id: context.posting_group_id,
                     condition_document_id: context.condition_document_id ?? null,
                     stock_transfer_id: context.stock_transfer_id ?? null,
+                    outlet_return_id: context.outlet_return_id ?? null,
+                    disposal_id: context.disposal_id ?? null,
                     stock_opname_id: opnameId,
                     idempotency_scope: context.idempotency?.scope ?? null,
                     idempotency_key: keyOf(entry),
