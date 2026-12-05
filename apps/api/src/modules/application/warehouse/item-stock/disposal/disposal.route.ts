@@ -15,6 +15,7 @@ import {
 import { DOCUMENT_FILE_MAX_BYTES } from "../../../../../lib/document-file.js";
 import { PayloadTooLargeError } from "../../../../../lib/errors.js";
 import { validate } from "../../../../../lib/validator.js";
+import { forbidActAs } from "../../../../../middleware/act-as.js";
 import { requireAnyPerm, requirePerm } from "../../../../../middleware/permission.js";
 import { rateLimiter } from "../../../../../middleware/rate.limit.js";
 import {
@@ -78,15 +79,11 @@ const uploadBodyLimit = bodyLimit({
 });
 
 // The list, the detail, and the download need the read key and either disposal key (api.md → Keys). A creator who approves
-// holds both keys in the same role (AB31).
-const readWithDisposalKey = [
-    requirePerm(keys.itemStockFgRead),
-    requireAnyPerm(keys.itemStockFgDispose, keys.itemStockFgApproveDispose),
-] as const;
-
+// holds both keys in the same role (AB31). Each route declares both keys inline, so the BSEC001 checker sees them (T14 F5).
 route.get(
     "/fg/disposal",
-    ...readWithDisposalKey,
+    requirePerm(keys.itemStockFgRead),
+    requireAnyPerm(keys.itemStockFgDispose, keys.itemStockFgApproveDispose),
     limitReads,
     validate("query", QueryItemStockDisposalSchema),
     listDisposalHandler,
@@ -109,7 +106,8 @@ route.post(
 );
 route.get(
     "/fg/disposal/:slug",
-    ...readWithDisposalKey,
+    requirePerm(keys.itemStockFgRead),
+    requireAnyPerm(keys.itemStockFgDispose, keys.itemStockFgApproveDispose),
     limitReads,
     validate("param", ParamItemStockDisposalSchema),
     detailDisposalHandler,
@@ -132,9 +130,11 @@ route.post(
     validate("json", RequestItemStockDisposalCancelSchema),
     cancelDisposalHandler,
 );
+// S14, BR7 (T14 F1): an act-as session decides no approval. The key, then forbidActAs, then validate.
 route.post(
     "/fg/disposal/:slug/approve",
     requirePerm(keys.itemStockFgApproveDispose),
+    forbidActAs,
     limitWrites,
     smallBodyLimit,
     validate("param", ParamItemStockDisposalSchema),
@@ -151,7 +151,8 @@ route.post(
 );
 route.get(
     "/fg/disposal/:slug/attachments/:attachment_slug/download",
-    ...readWithDisposalKey,
+    requirePerm(keys.itemStockFgRead),
+    requireAnyPerm(keys.itemStockFgDispose, keys.itemStockFgApproveDispose),
     limitReads,
     validate("param", ParamItemStockDisposalAttachmentSchema),
     downloadDisposalAttachmentHandler,

@@ -78,7 +78,7 @@ route.get(
 );
 route.post(
     "/fg/condition",
-    requireMoveKeyHolder,
+    requireAnyPerm(keys.itemStockFgReject, keys.itemStockFgReturn),
     limitWrites,
     conditionBodyLimit,
     validate("json", RequestItemStockConditionSchema),
@@ -104,7 +104,7 @@ route.post(
 );
 route.post(
     "/fg/condition/:slug/attachments",
-    requireMoveKeyHolder,
+    requireAnyPerm(keys.itemStockFgReject, keys.itemStockFgReturn),
     limitUpload,
     uploadBodyLimit,
     validate("param", ParamItemStockConditionSchema),

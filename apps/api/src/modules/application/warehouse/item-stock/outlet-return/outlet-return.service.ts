@@ -14,6 +14,7 @@ import type {
     ResponseItemStockOutletReturnListDTO,
     ResponseItemStockOutletReturnOutletOptionDTO,
 } from "@erp/shared/warehouse/item-stock/outlet-return/outlet-return.schema";
+import { LIST_TAKE_MAX } from "@erp/shared/lib/boundary";
 import { conditionDateBounds } from "@erp/shared/warehouse/item-stock/condition/condition-date";
 import prisma from "../../../../../config/prisma.js";
 import { env } from "../../../../../config/env.js";
@@ -294,11 +295,13 @@ export async function detail(slug: string): Promise<ResponseItemStockOutletRetur
 }
 
 // The outlet picker of the receipt form (api.md → Endpoints): live outlets that this Warehouse supplies. One query.
+// T14 F3 (S22, ADR 0026): the picker has no page, so the query answers at most LIST_TAKE_MAX (500) outlets, ordered by name.
 export async function listOutletOptions(query: QueryItemStockOutletReturnOutletOptionDTO): Promise<ResponseItemStockOutletReturnOutletOptionDTO[]> {
     return prisma.outlet.findMany({
         where: { deleted_at: null, supplies: { some: { warehouse: { slug: query.location_slug } } } },
         select: { slug: true, code: true, name: true },
-        orderBy: [{ code: "asc" }],
+        orderBy: [{ name: "asc" }],
+        take: LIST_TAKE_MAX,
     });
 }
 

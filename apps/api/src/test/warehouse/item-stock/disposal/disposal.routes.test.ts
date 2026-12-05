@@ -6,6 +6,13 @@ import { get, post, tokenWith } from "../stock.fixture.js";
 import { PDF_BYTES, attachmentFile } from "../condition/condition.fixture.js";
 import { cleanupOpnames } from "../../stock-opname/fixtures.js";
 import {
+    actAsTokenFor,
+    cleanupActAsPair,
+    codeOf,
+    createActAsPair,
+    endActAs,
+} from "../../../forecast/sign-off/sign-off.route-helpers.js";
+import {
     APPROVE_KEY,
     DISPOSE_KEY,
     GFG_SLUG,
@@ -13,6 +20,7 @@ import {
     READ_KEY,
     cleanupDisposals,
     disposalBody,
+    disposalOf,
     logRowsOf,
     newDisposalFixture,
     rejectBalance,
@@ -275,5 +283,29 @@ describe("the list and detail reads never show the storage key (H04)", () => {
 
         expect(body.data.document.attachments[0]).not.toHaveProperty("file_key");
         expect(body.data.document.attachments).toHaveLength(1);
+    });
+});
+
+// S14, BR7 (T14 F1 of the BE security review): an act-as session decides no approval. The target holds both keys in the
+// database, so only the act-as guard can refuse the call.
+describe("approve under act-as (S14, BR7, T14 F1)", () => {
+    let pair: Awaited<ReturnType<typeof createActAsPair>>;
+
+    beforeEach(async () => {
+        pair = await createActAsPair([READ_KEY, DISPOSE_KEY, APPROVE_KEY]);
+    });
+    afterEach(() => endActAs(pair.actor));
+    afterAll(cleanupActAsPair);
+
+    test("403 ACT_AS_BLOCKED; the document stays WAITING_APPROVAL and REJECT Dipesan stays 4", async () => {
+        const { slug } = await createRoute();
+        const actAs = await actAsTokenFor(pair.actor, pair.target, [READ_KEY, APPROVE_KEY]);
+
+        const res = await post(`${BASE}/${slug}/approve`, { expected_version: 1 }, actAs);
+
+        expect(res.status).toBe(403);
+        expect(await codeOf(res)).toBe("ACT_AS_BLOCKED");
+        expect((await disposalOf(slug)).status).toBe("WAITING_APPROVAL");
+        expect(await rejectBalance(fixture.fgId)).toEqual({ qty: 5, reserved: 4 });
     });
 });
