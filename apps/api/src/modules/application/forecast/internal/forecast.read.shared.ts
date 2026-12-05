@@ -225,12 +225,14 @@ const loadShownNeedProduce = async (
             fetchSalesHistory(db, batchIds, anchor.year, anchor.month, salesMonths),
         ]);
         for (const row of batch) {
-            const addition = resolveScopedSafetyAddition(
+            const addition = resolveScopedSafetyAddition({
                 // BR13: a FINALIZED M1 row keeps its captured classification; a later master change does not move the sort.
-                { isOthers: effectiveIsOthers(row, { status: row.m1_status, is_others_snapshot: row.is_others_snapshot }), hasPercentageMonth: row.model_used === "PERCENTAGE" },
-                resolveSafetyScope(row.group_id, context), row.fg_code,
-                salesByFg.get(row.fg_id)?.map((entry) => entry.actual_sales) ?? [], context.outletSafetyStock,
-            );
+                gate: { isOthers: effectiveIsOthers(row, { status: row.m1_status, is_others_snapshot: row.is_others_snapshot }), hasPercentageMonth: row.model_used === "PERCENTAGE" },
+                scope: resolveSafetyScope(row.group_id, context),
+                fgCode: row.fg_code,
+                sales: salesByFg.get(row.fg_id)?.map((entry) => entry.actual_sales) ?? [],
+                outletSafetyStock: context.outletSafetyStock,
+            });
             const gross = Math.max(0, Number(row.gross)) + addition.outlet + addition.warehouse;
             fgIds.push(row.fg_id);
             needProduce.push(Math.max(0, gross - Math.max(0, stockByFg.get(row.fg_id) ?? 0)));
@@ -471,10 +473,13 @@ export const getForecast = async (
             ssByFgPeriod.get(fg.id) ?? new Map(),
             salesHistory,
             stockByFg.get(fg.id) ?? 0,
-            resolveScopedSafetyAddition(
-                { isOthers: effectiveIsOthers(fg, m1Row), hasPercentageMonth: hasPercentageMonthWithin(monthsWindow, fgForecasts, scope.applicationMonths) },
-                scope, fg.code, loadedHistory.map((entry) => entry.actual_sales), safetyScopes.outletSafetyStock,
-            ),
+            resolveScopedSafetyAddition({
+                gate: { isOthers: effectiveIsOthers(fg, m1Row), hasPercentageMonth: hasPercentageMonthWithin(monthsWindow, fgForecasts, scope.applicationMonths) },
+                scope,
+                fgCode: fg.code,
+                sales: loadedHistory.map((entry) => entry.actual_sales),
+                outletSafetyStock: safetyScopes.outletSafetyStock,
+            }),
             query.is_others ?? false,
             rankOf(fg),
         );
@@ -570,9 +575,12 @@ export const getForecastDetail = async (
         ssByPeriod,
         salesHistory,
         openingStockByFg.get(fg_id) ?? 0,
-        resolveScopedSafetyAddition(
-            { isOthers: effectiveIsOthers(fg, anchorForecast), hasPercentageMonth: hasPercentageMonthWithin(monthsWindow, forecasts, scope.applicationMonths) },
-            scope, fg.code, salesHistory.map((entry) => entry.actual_sales), safetyScopes.outletSafetyStock,
-        ),
+        resolveScopedSafetyAddition({
+            gate: { isOthers: effectiveIsOthers(fg, anchorForecast), hasPercentageMonth: hasPercentageMonthWithin(monthsWindow, forecasts, scope.applicationMonths) },
+            scope,
+            fgCode: fg.code,
+            sales: salesHistory.map((entry) => entry.actual_sales),
+            outletSafetyStock: safetyScopes.outletSafetyStock,
+        }),
     );
 };

@@ -194,10 +194,13 @@ export const loadBomProjection = async (
     const scope = context ? resolveSafetyScope(fg.forecast_param?.forecast_group?.id, context) : undefined;
     const safetyAddition = grossFgIds?.has(fg.id) || !context || !scope
       ? NO_SAFETY_ADDITION
-      : resolveScopedSafetyAddition(
-          { isOthers: effectiveIsOthers(fg, m1Row), hasPercentageMonth: hasPercentageMonthWithin(months, fgForecasts, scope.applicationMonths) },
-          scope, fg.code, issuance.map((entry) => entry.actual_sales), context.outletSafetyStock,
-        );
+      : resolveScopedSafetyAddition({
+          gate: { isOthers: effectiveIsOthers(fg, m1Row), hasPercentageMonth: hasPercentageMonthWithin(months, fgForecasts, scope.applicationMonths) },
+          scope,
+          fgCode: fg.code,
+          sales: issuance.map((entry) => entry.actual_sales),
+          outletSafetyStock: context.outletSafetyStock,
+        });
     const projected = buildForecastResponse(
       fg,
       months,

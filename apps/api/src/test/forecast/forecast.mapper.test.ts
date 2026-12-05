@@ -210,8 +210,8 @@ describe("Safety Stock Toko and Gudang inside Forecast M1 (fg-safety-stock BR1, 
         expect(warehouseSafetyStock(800, 0, 20)).toBe(0);
         const regular = { isOthers: false, hasPercentageMonth: true };
         const scope: SafetyScopeSettings = { percentage: 20, salesWindowMonths: 1, applicationMonths: 12 };
-        expect(resolveScopedSafetyAddition(regular, scope, "FG-PCT", [800], new Map([["FG-PCT", 120]]))).toEqual(addition);
-        expect(resolveScopedSafetyAddition(regular, scope, null, [800], new Map([["FG-PCT", 120]]))).toEqual({ outlet: 0, warehouse: 160, warehousePercentage: 20, applicationMonths: 12 });
+        expect(resolveScopedSafetyAddition({ gate: regular, scope, fgCode: "FG-PCT", sales: [800], outletSafetyStock: new Map([["FG-PCT", 120]]) })).toEqual(addition);
+        expect(resolveScopedSafetyAddition({ gate: regular, scope, fgCode: null, sales: [800], outletSafetyStock: new Map([["FG-PCT", 120]]) })).toEqual({ outlet: 0, warehouse: 160, warehousePercentage: 20, applicationMonths: 12 });
     });
 
     test("AC1: Top 6 Sales 900, 1,100, 1,000 with N 3 and p 30 gives Gudang 300", () => {
@@ -311,7 +311,7 @@ describe("Safety Stock Toko and Gudang inside Forecast M1 (fg-safety-stock BR1, 
         expect(ResponseForecastSchema.parse(actual)).toEqual(actual);
 
         const others = buildForecastResponse(product(60, 50, 25), threeMonths, stored, new Map(), history, 0,
-            resolveScopedSafetyAddition({ isOthers: true, hasPercentageMonth: true }, { percentage: 20, salesWindowMonths: 1, applicationMonths: 12 }, "FG-PCT", [800], new Map([["FG-PCT", 120]])), true);
+            resolveScopedSafetyAddition({ gate: { isOthers: true, hasPercentageMonth: true }, scope: { percentage: 20, salesWindowMonths: 1, applicationMonths: 12 }, fgCode: "FG-PCT", sales: [800], outletSafetyStock: new Map([["FG-PCT", 120]]) }), true);
         expect(others.monthly_data.map((m) => m.gross_forecast)).toEqual([1000, 0, 500]);
         expect(others.monthly_data.map((m) => m.safety_addition)).toEqual([0, 0, 0]);
         expect(others.safety_stock_outlet).toBe(0);
@@ -382,7 +382,7 @@ describe("Safety addition decision (method-scope BR3, BR4)", () => {
         ["an FG Others with a PERCENTAGE month in the window", true, true, none],
         ["an FG Others with no PERCENTAGE month in the window", true, false, none],
     ] as const)("%s", (_name, isOthers, hasPercentageMonth, expected) => {
-        expect(resolveScopedSafetyAddition({ isOthers, hasPercentageMonth }, { percentage: 20, salesWindowMonths: 1, applicationMonths: 12 }, "FG-PCT", [800], outlet)).toEqual(expected);
+        expect(resolveScopedSafetyAddition({ gate: { isOthers, hasPercentageMonth }, scope: { percentage: 20, salesWindowMonths: 1, applicationMonths: 12 }, fgCode: "FG-PCT", sales: [800], outletSafetyStock: outlet })).toEqual(expected);
     });
 
     test("an FG Others reads Safety Stock 0 and Total Demand = Total Fc, whatever FC Safety row exists", () => {
@@ -417,33 +417,33 @@ describe("Scoped Safety Stock addition (percentage-settings BR1, BR5–BR7, BR12
     const sales = [{ month: 10, year: 2026, actual_sales: 1400 }];
 
     test("AC1: Top 6 with Sales 900, 1,100, 1,000, N 3 and p 30 gives Gudang 300 and carries n", () => {
-        const actual = resolveScopedSafetyAddition(regular, scope(30, 3, 3), "FG-PCT", [900, 1100, 1000], toko);
+        const actual = resolveScopedSafetyAddition({ gate: regular, scope: scope(30, 3, 3), fgCode: "FG-PCT", sales: [900, 1100, 1000], outletSafetyStock: toko });
         expect(actual).toEqual({ outlet: 120, warehouse: 300, warehousePercentage: 30, applicationMonths: 3 });
     });
 
     test("AC3: rounds half up in integers over the window; one month window keeps today's value", () => {
-        expect(resolveScopedSafetyAddition(regular, scope(30, 1, 6), null, [805], toko).warehouse).toBe(242);
-        expect(resolveScopedSafetyAddition(regular, scope(30, 3, 6), null, [131, 132, 132], toko).warehouse).toBe(40);
-        expect(resolveScopedSafetyAddition(regular, scope(10, 3, 6), null, [104, 105, 0], toko).warehouse).toBe(10);
+        expect(resolveScopedSafetyAddition({ gate: regular, scope: scope(30, 1, 6), fgCode: null, sales: [805], outletSafetyStock: toko }).warehouse).toBe(242);
+        expect(resolveScopedSafetyAddition({ gate: regular, scope: scope(30, 3, 6), fgCode: null, sales: [131, 132, 132], outletSafetyStock: toko }).warehouse).toBe(40);
+        expect(resolveScopedSafetyAddition({ gate: regular, scope: scope(10, 3, 6), fgCode: null, sales: [104, 105, 0], outletSafetyStock: toko }).warehouse).toBe(10);
     });
 
     test("the window is the last N of the loaded months; older loaded months never count", () => {
         // 700 is outside N 3: (900 + 0 + 600) × 20 ÷ (2 × 100) = 150.
-        expect(resolveScopedSafetyAddition(regular, scope(20, 3, 6), null, [9000, 700, 900, 0, 600].slice(-4), toko).warehouse).toBe(150);
-        expect(resolveScopedSafetyAddition(regular, scope(20, 3, 6), null, [9000, 700, 900, 0, 600], toko).warehouse).toBe(150);
+        expect(resolveScopedSafetyAddition({ gate: regular, scope: scope(20, 3, 6), fgCode: null, sales: [9000, 700, 900, 0, 600].slice(-4), outletSafetyStock: toko }).warehouse).toBe(150);
+        expect(resolveScopedSafetyAddition({ gate: regular, scope: scope(20, 3, 6), fgCode: null, sales: [9000, 700, 900, 0, 600], outletSafetyStock: toko }).warehouse).toBe(150);
     });
 
     test("BR5: Toko comes from the Outlet Sales map whatever the sales window or n", () => {
         for (const settings of [scope(30, 1, 1), scope(30, 12, 12), scope(0, 5, 2)]) {
-            expect(resolveScopedSafetyAddition(regular, settings, "FG-PCT", [900, 1100, 1000], toko).outlet).toBe(120);
+            expect(resolveScopedSafetyAddition({ gate: regular, scope: settings, fgCode: "FG-PCT", sales: [900, 1100, 1000], outletSafetyStock: toko }).outlet).toBe(120);
         }
-        expect(resolveScopedSafetyAddition(regular, scope(30, 3, 3), "FG-UNKNOWN", [900], toko).outlet).toBe(0);
-        expect(resolveScopedSafetyAddition(regular, scope(30, 3, 3), null, [900], toko).outlet).toBe(0);
+        expect(resolveScopedSafetyAddition({ gate: regular, scope: scope(30, 3, 3), fgCode: "FG-UNKNOWN", sales: [900], outletSafetyStock: toko }).outlet).toBe(0);
+        expect(resolveScopedSafetyAddition({ gate: regular, scope: scope(30, 3, 3), fgCode: null, sales: [900], outletSafetyStock: toko }).outlet).toBe(0);
     });
 
     test("AC11: an FG Others and a regular FG without a PERCENTAGE month in n get no addition", () => {
-        expect(resolveScopedSafetyAddition({ isOthers: true, hasPercentageMonth: true }, scope(30, 3, 3), "FG-PCT", [900], toko)).toEqual(NO_SAFETY_ADDITION);
-        expect(resolveScopedSafetyAddition({ isOthers: false, hasPercentageMonth: false }, scope(30, 3, 3), "FG-PCT", [900], toko)).toEqual(NO_SAFETY_ADDITION);
+        expect(resolveScopedSafetyAddition({ gate: { isOthers: true, hasPercentageMonth: true }, scope: scope(30, 3, 3), fgCode: "FG-PCT", sales: [900], outletSafetyStock: toko })).toEqual(NO_SAFETY_ADDITION);
+        expect(resolveScopedSafetyAddition({ gate: { isOthers: false, hasPercentageMonth: false }, scope: scope(30, 3, 3), fgCode: "FG-PCT", sales: [900], outletSafetyStock: toko })).toEqual(NO_SAFETY_ADDITION);
     });
 
     test("hasPercentageMonthWithin counts window months k ≤ n only; a month without a row still counts as a month", () => {

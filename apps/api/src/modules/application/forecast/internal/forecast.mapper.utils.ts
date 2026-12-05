@@ -79,13 +79,13 @@ export const hasPercentageMonthWithin = (
  * Gudang uses the scope window over `sales` (loaded months, oldest first, last = M−1); Toko is the Outlet Sales
  * value of M−1 and never follows the window. The FG list, the detail, the Need Produce sort, and the BOM projection call it.
  */
-export const resolveScopedSafetyAddition = (
-    gate: { isOthers: boolean; hasPercentageMonth: boolean },
-    scope: SafetyScopeSettings,
-    fgCode: string | null,
-    sales: readonly number[],
-    outletSafetyStock: ReadonlyMap<string, number>,
-): ForecastSafetyAddition => {
+export const resolveScopedSafetyAddition = ({ gate, scope, fgCode, sales, outletSafetyStock }: {
+    gate: { isOthers: boolean; hasPercentageMonth: boolean };
+    scope: SafetyScopeSettings;
+    fgCode: string | null;
+    sales: readonly number[];
+    outletSafetyStock: ReadonlyMap<string, number>;
+}): ForecastSafetyAddition => {
     if (gate.isOthers || !gate.hasPercentageMonth) return NO_SAFETY_ADDITION;
     const { sum, count } = positiveSalesWindow(sales, scope.salesWindowMonths);
     return {
