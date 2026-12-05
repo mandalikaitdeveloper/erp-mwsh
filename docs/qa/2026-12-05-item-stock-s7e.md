@@ -128,7 +128,8 @@ Loading and error states of the S7e screens are not run (Finding Q1).
 | BB94 | AC141 | permission | AC141.6: mover (no reverse key) reverses a condition document: 403 | 403 | 403 FORBIDDEN | PASS | raw/assertions.json |
 | BB95 | AC142 | main | AC142.0: setup: Pemusnahan of 3 waiting (reserves REJECT 3) | 201 | 201 | PASS | raw/assertions.json |
 | BB96 | AC142 | main | AC142.1: Daftar values: Gudang Reject Saldo 4, Dipesan 3; Gudang Return Saldo 1, Dipesan 0 | rej=4, rejRes=3, ret=1, retRes=0 | GOOD 5 (Dipesan 0, Tersedia 5); REJECT 4 (Dipesan 3, Sisa 1); RETURN 1 (Dipesan 0, Sisa 1) | PASS | raw/assertions.json |
-| BB97 | AC142 | main | AC142.2: CSV of the Daftar answers 200 and names the item | 200 with the SKU | 200; sku present true; SKU,Nama,Pusat SBY,Good,Good Dipesan,Good Tersedia,Good Kurang,Gudang Reject Saldo,Gudang Reject Dipesan,Gudang Return Saldo,Gudang Return Dipesan,Total QA7E-G | PASS | raw/assertions.json |
+| BB97 | AC142 | main | AC142.2: CSV of the Daftar answers 200 and names the item | 200 with the SKU | 200; sku present true; SKU,Nama,Pusat SBY,Good,Good Dipesan,Good Tersedia,Good Kurang,Gudang Reject Saldo,Gudang Reject Dipesan,Gudang Return Saldo,Gudang Return Dipesan,Total
+ QA7E-G | PASS | raw/assertions.json |
 | BB98 | AC142 | main | AC142.3: Detail Gudang tab shows the same numbers (REJECT 4, Dipesan 3, RETURN 1) | status 200; numbers present | status 200; contains 4,3,1: true | PASS | raw/assertions.json |
 | BB99 | AC142 | negative | AC142.4: RM report refuses a RETURN column (400) | 400 | 400 STOCK_REPORT_COLUMN_INVALID | PASS | raw/assertions.json |
 | BB100 | AC125 | main | AC125.0: setup: RM item FO-AAA at PRD GOOD 10 (RM adjust 201) | 201 | 201 | PASS | raw/assertions.json |
@@ -201,6 +202,7 @@ CODE review (another model family): `codex:gpt-6-luna high`, branch review r1, v
 |---|---|---|---|---|---|
 | Q1 | low | Black box, States (ui.md → States, S7e) | The loading and error states of the Riwayat Kondisi, Retur Outlet, and Pemusnahan lists, and of the Pemusnahan item lines, are not run. The loading skeleton is too brief to capture, and a load error needs a failing API, which was not forced in this run. Empty states are run (EMPTY rows). | QA (run before the end stop, or accept) | open |
 
+| Q2 | low | QA holder check of the screenshots (orchestrator, 2026-12-05) | `screenshots/AC124-daftar-gudang-return.png` and `screenshots/AC142-daftar-reject-return.png` show the table scrolled to the Good group; the columns "Gudang Reject" and "Gudang Return" are off screen. BB113 and BB114 rest on the DOM row text they record, and the API rows BB2, BB96, and the CSV row BB122 assert the same numbers. Web UI test `stock-list.test.tsx` asserts the rendered column values (T17, code review fe r1 S1-F1) | QA | accepted (low): the values are proven by DOM text, API, CSV, and UI tests; only the picture is cropped |
 No high or medium finding was found. No BB or WB row is FAIL.
 
 ## Sign-off
