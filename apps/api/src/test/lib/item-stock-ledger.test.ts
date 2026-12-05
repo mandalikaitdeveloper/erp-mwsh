@@ -6,12 +6,14 @@ import {
     assertItemStockCovers,
     changeItemStockReservations,
     lockItemStockItems,
+    lockItemStockOutlets,
     lockItemStockWarehouse,
     postItemStockEntries,
     postItemStockOpname,
     readItemStockBalances,
     type ItemStockContext,
     type ItemStockEntry,
+    type ItemStockOpnameEntry,
     type ItemStockPostingResult,
     type ItemStockReservationEntry,
     type ItemStockReservationResult,
@@ -44,6 +46,9 @@ async function cleanup(): Promise<void> {
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
     await prisma.itemStockMovement.deleteMany({ where: { warehouse: { slug: { startsWith: PREFIX } } } });
     await prisma.itemStockBalance.deleteMany({ where: { warehouse: { slug: { startsWith: PREFIX } } } });
+    await prisma.itemStockMovement.deleteMany({ where: { outlet: { slug: { startsWith: PREFIX } } } });
+    await prisma.itemStockBalance.deleteMany({ where: { outlet: { slug: { startsWith: PREFIX } } } });
+    await prisma.outlet.deleteMany({ where: { slug: { startsWith: PREFIX } } });
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: PREFIX } } });
 }
 
@@ -99,7 +104,7 @@ async function lockForPosting(tx: Tx, warehouseId: string, itemIds: string[]): P
 
 async function post(entries: ItemStockEntry[], context: ItemStockContext = ctx()): Promise<ItemStockPostingResult[]> {
     return prisma.$transaction(async (tx) => {
-        await lockForPosting(tx, entries[0]!.warehouse_id, entries.map((row) => row.item_id));
+        await lockForPosting(tx, entries[0]!.warehouse_id!, entries.map((row) => row.item_id));
         return postItemStockEntries(tx, entries, context);
     }, TX);
 }
@@ -873,7 +878,7 @@ describe("S7c1: reservations on the GOOD balance (AC107, BR53)", () => {
 
     async function reserve(entries: ItemStockReservationEntry[]): Promise<ItemStockReservationResult[]> {
         return prisma.$transaction(async (tx) => {
-            await lockForPosting(tx, entries[0]!.warehouse_id, entries.map((row) => row.item_id));
+            await lockForPosting(tx, entries[0]!.warehouse_id!, entries.map((row) => row.item_id));
             return changeItemStockReservations(tx, entries);
         }, TX);
     }
@@ -1529,7 +1534,7 @@ describe("T7: REJECT and RETURN reservations, Sisa, and the document links", () 
 
     async function reserve(entries: ItemStockReservationEntry[]): Promise<ItemStockReservationResult[]> {
         return prisma.$transaction(async (tx) => {
-            await lockForPosting(tx, entries[0]!.warehouse_id, entries.map((row) => row.item_id));
+            await lockForPosting(tx, entries[0]!.warehouse_id!, entries.map((row) => row.item_id));
             return changeItemStockReservations(tx, entries);
         }, TX);
     }
@@ -1665,5 +1670,276 @@ describe("T7: REJECT and RETURN reservations, Sisa, and the document links", () 
         } finally {
             await removeDisposal(disposalId);
         }
+    });
+});
+
+describe("S7f: outlet keys (BR76, BR82, BR86; flow.md → S7f Ledger changes)", () => {
+    const frozenWarehouse = { id: "" };
+    const OPNAME = { warehouseId: "", pjId: TEST_SUPERADMIN_ID };
+
+    beforeAll(async () => {
+        frozenWarehouse.id = (await prisma.warehouse.create({
+            data: { slug: `${PREFIX}gdg-s7f-frozen`, name: "IST Gudang S7f Beku", type: ["FINISH_GOODS"] },
+        })).id;
+        OPNAME.warehouseId = frozenWarehouse.id;
+    });
+
+    async function newOutlet(options: { trashed?: boolean } = {}): Promise<string> {
+        const suffix = randomUUID().slice(0, 8);
+        const outlet = await prisma.outlet.create({
+            data: {
+                slug: `${PREFIX}otl-${suffix}`,
+                code: `${PREFIX}${suffix}`,
+                name: `${PREFIX}Outlet ${suffix}`,
+                deleted_at: options.trashed ? new Date() : null,
+            },
+        });
+        return outlet.id;
+    }
+
+    const outletEntry = (
+        itemId: string,
+        itemType: ItemType,
+        outletId: string,
+        delta: Prisma.Decimal.Value,
+        options: { condition?: StockCondition; key?: string } = {},
+    ): ItemStockEntry => ({
+        item_id: itemId,
+        item_type: itemType,
+        outlet_id: outletId,
+        stock_condition: options.condition ?? "GOOD",
+        delta,
+        idempotency_key: options.key,
+    });
+
+    // The Lock order of flow.md → S7f: Warehouses FOR SHARE, outlets FOR SHARE, items FOR UPDATE, then the ledger.
+    async function postMixed(entries: ItemStockEntry[], context: ItemStockContext = ctx()): Promise<ItemStockPostingResult[]> {
+        return prisma.$transaction(async (tx) => {
+            for (const id of [...new Set(entries.flatMap((row) => (row.warehouse_id === undefined ? [] : [row.warehouse_id])))].sort()) {
+                await lockItemStockWarehouse(tx, id);
+            }
+            await lockItemStockOutlets(tx, entries.flatMap((row) => (row.outlet_id === undefined ? [] : [row.outlet_id])));
+            await lockItemStockItems(tx, entries.map((row) => row.item_id));
+            return postItemStockEntries(tx, entries, context);
+        }, TX);
+    }
+
+    async function reserveAtOutlet(entries: ItemStockReservationEntry[]): Promise<ItemStockReservationResult[]> {
+        return prisma.$transaction(async (tx) => {
+            await lockItemStockOutlets(tx, entries.flatMap((row) => (row.outlet_id === undefined ? [] : [row.outlet_id])));
+            await lockItemStockItems(tx, entries.map((row) => row.item_id));
+            return changeItemStockReservations(tx, entries);
+        }, TX);
+    }
+
+    const outletRows = (itemId: string, outletId: string) =>
+        prisma.itemStockBalance.findMany({ where: { item_id: itemId, outlet_id: outletId }, orderBy: { stock_condition: "asc" } });
+
+    test("AC145: an outlet GOOD entry creates the balance row with outlet_id and a movement with outlet_id", async () => {
+        const fg = await newItem("FG");
+        const outletId = await newOutlet();
+
+        const [result] = await postMixed([outletEntry(fg, "FG", outletId, 5)], ctx("Adjust outlet"));
+
+        expect(result!.qty_before.toString()).toBe("0");
+        expect(result!.qty_after.toString()).toBe("5");
+        const [row] = await outletRows(fg, outletId);
+        expect(row).toMatchObject({ warehouse_id: null, outlet_id: outletId, stock_condition: "GOOD", item_type: "FG" });
+        expect(Number(row!.qty)).toBe(5);
+        const [movement] = await prisma.itemStockMovement.findMany({ where: { item_id: fg } });
+        expect(movement).toMatchObject({ warehouse_id: null, outlet_id: outletId, stock_condition: "GOOD", movement_type: "IN", qty_before: expect.anything() });
+        expect(Number(movement!.qty_after)).toBe(5);
+    });
+
+    test("BR76: a RETURN entry at an outlet posts, and GOOD and RETURN are two rows of one outlet", async () => {
+        const fg = await newItem("FG");
+        const outletId = await newOutlet();
+
+        await postMixed([outletEntry(fg, "FG", outletId, 6)], ctx("Setup"));
+        await postMixed([
+            outletEntry(fg, "FG", outletId, -2),
+            outletEntry(fg, "FG", outletId, 2, { condition: "RETURN" }),
+        ], ctx("Good ke Return"));
+
+        const rows = await outletRows(fg, outletId);
+        expect(rows.map((row) => [row.stock_condition, Number(row.qty)])).toEqual([["GOOD", 4], ["RETURN", 2]]);
+    });
+
+    test("the second posting of an outlet key updates the same row, and the same key at a Warehouse is another row", async () => {
+        const fg = await newItem("FG");
+        const outletId = await newOutlet();
+
+        await postMixed([outletEntry(fg, "FG", outletId, 3)], ctx("Setup"));
+        await postMixed([outletEntry(fg, "FG", outletId, 4)], ctx("Setup"));
+        await post([entry(fg, "FG", 9)], ctx("Setup"));
+
+        expect((await outletRows(fg, outletId)).map((row) => Number(row.qty))).toEqual([7]);
+        expect(await balances(fg)).toEqual([9]);
+    });
+
+    test("BR82: an OUT below 0 at an outlet answers 400 STOCK_INSUFFICIENT with the outlet in the detail and the text", async () => {
+        const fg = await newItem("FG");
+        const outletId = await newOutlet();
+        await postMixed([outletEntry(fg, "FG", outletId, 2)], ctx("Setup"));
+
+        const refused = await postMixed([outletEntry(fg, "FG", outletId, -3)], ctx("Jual")).catch((err: unknown) => err);
+
+        expect(refused).toMatchObject({
+            statusCode: 400,
+            code: "STOCK_INSUFFICIENT",
+            message: "Saldo GOOD di outlet ini 2. Jumlah 3 melebihi saldo itu.",
+            details: [{ item_id: fg, outlet_id: outletId, stock_condition: "GOOD", on_hand_qty: 2, reserved_qty: 0, available_qty: 2 }],
+        });
+        expect((refused as { details: Array<Record<string, unknown>> }).details[0]).not.toHaveProperty("warehouse_id");
+        expect((await outletRows(fg, outletId)).map((row) => Number(row.qty))).toEqual([2]);
+    });
+
+    test("BR76: REJECT, HOLD, and an RM item at an outlet are refused with STOCK_CONDITION_INVALID and change nothing", async () => {
+        const fg = await newItem("FG");
+        const rm = await newItem("RM");
+        const outletId = await newOutlet();
+
+        for (const condition of ["REJECT", "HOLD"] as const) {
+            await expect(postMixed([outletEntry(fg, "FG", outletId, 1, { condition })])).rejects.toMatchObject({
+                statusCode: 400,
+                code: "STOCK_CONDITION_INVALID",
+            });
+        }
+        await expect(postMixed([outletEntry(rm, "RM", outletId, 1)])).rejects.toMatchObject({ statusCode: 400, code: "STOCK_CONDITION_INVALID" });
+
+        expect(await outletRows(fg, outletId)).toHaveLength(0);
+        expect(await outletRows(rm, outletId)).toHaveLength(0);
+        expect(await prisma.itemStockMovement.count({ where: { item_id: { in: [fg, rm] } } })).toBe(0);
+    });
+
+    test("AC145: an outlet in Trash and an unknown outlet are refused with STOCK_LOCATION_INVALID; the lock returns deleted_at", async () => {
+        const fg = await newItem("FG");
+        const trashed = await newOutlet({ trashed: true });
+        const live = await newOutlet();
+        const missing = randomUUID();
+
+        await expect(postMixed([outletEntry(fg, "FG", trashed, 1)])).rejects.toMatchObject({ statusCode: 400, code: "STOCK_LOCATION_INVALID" });
+        await expect(postMixed([outletEntry(fg, "FG", missing, 1)])).rejects.toMatchObject({ statusCode: 400, code: "STOCK_LOCATION_INVALID" });
+        expect(await outletRows(fg, trashed)).toHaveLength(0);
+
+        const locked = await prisma.$transaction((tx) => lockItemStockOutlets(tx, [trashed, live, missing, live]), TX);
+        expect(locked).toHaveLength(2);
+        expect(new Map(locked.map((row) => [row.id, row.deleted_at !== null]))).toEqual(new Map([[trashed, true], [live, false]]));
+    });
+
+    test("an outlet that goes to Trash after the lock waits is refused (L354: the read follows the lock)", async () => {
+        const fg = await newItem("FG");
+        const outletId = await newOutlet();
+        await prisma.outlet.update({ where: { id: outletId }, data: { deleted_at: new Date() } });
+
+        await expect(postMixed([outletEntry(fg, "FG", outletId, 1)])).rejects.toMatchObject({ code: "STOCK_LOCATION_INVALID" });
+    });
+
+    test("BR86: an outlet entry has no freeze check, and a frozen Warehouse still blocks the Warehouse side of a mixed posting", async () => {
+        await cleanupOpnames(PREFIX);
+        const fg = await newItem("FG");
+        const outletId = await newOutlet();
+        await post([entry(fg, "FG", 5, { warehouseId: frozenWarehouse.id })], ctx("Setup"));
+        await createItemOpnameRow({ ...OPNAME, status: "COUNTING" });
+
+        await postMixed([outletEntry(fg, "FG", outletId, 2)], ctx("Terima di outlet"));
+        await expect(postMixed([
+            entry(fg, "FG", -1, { warehouseId: frozenWarehouse.id }),
+            outletEntry(fg, "FG", outletId, 1),
+        ], ctx("Kiriman"))).rejects.toMatchObject({ statusCode: 409, code: "STOCK_WAREHOUSE_FROZEN" });
+
+        expect((await outletRows(fg, outletId)).map((row) => Number(row.qty))).toEqual([2]);
+        await cleanupOpnames(PREFIX);
+    });
+
+    test("BR78: a RETURN reservation at an outlet moves reserved_qty, writes no movement, and holds the OUT to Tersedia", async () => {
+        const fg = await newItem("FG");
+        const outletId = await newOutlet();
+        await postMixed([outletEntry(fg, "FG", outletId, 4, { condition: "RETURN" })], ctx("Setup"));
+
+        const [result] = await reserveAtOutlet([{ item_id: fg, item_type: "FG", outlet_id: outletId, stock_condition: "RETURN", reserve_delta: 3 }]);
+
+        expect(result!.reserved_after.toString()).toBe("3");
+        const [row] = await outletRows(fg, outletId);
+        expect([Number(row!.qty), Number(row!.reserved_qty)]).toEqual([4, 3]);
+        expect(await movementsOf(fg)).toHaveLength(1);
+        await expect(postMixed([outletEntry(fg, "FG", outletId, -2, { condition: "RETURN" })])).rejects.toMatchObject({
+            code: "STOCK_INSUFFICIENT",
+            message: "Tersedia RETURN di outlet ini 1. Jumlah 2 melebihi stok yang tersedia.",
+        });
+        await reserveAtOutlet([{ item_id: fg, item_type: "FG", outlet_id: outletId, stock_condition: "RETURN", reserve_delta: -3 }]);
+        expect(Number((await outletRows(fg, outletId))[0]!.reserved_qty)).toBe(0);
+    });
+
+    test("BR78: a GOOD reservation at an outlet is refused, also on an entry with reserve_delta", async () => {
+        const fg = await newItem("FG");
+        const outletId = await newOutlet();
+        await postMixed([outletEntry(fg, "FG", outletId, 4)], ctx("Setup"));
+
+        await expect(reserveAtOutlet([{ item_id: fg, item_type: "FG", outlet_id: outletId, stock_condition: "GOOD", reserve_delta: 1 }]))
+            .rejects.toMatchObject({ statusCode: 400, code: "STOCK_CONDITION_INVALID" });
+        await expect(postMixed([{ ...outletEntry(fg, "FG", outletId, 1), reserve_delta: 1 }])).rejects.toMatchObject({ code: "STOCK_CONDITION_INVALID" });
+
+        expect(Number((await outletRows(fg, outletId))[0]!.reserved_qty)).toBe(0);
+    });
+
+    test("a key with both ids or none is a RangeError, for a posting, a reservation, a read, and a covers check", async () => {
+        const fg = await newItem("FG");
+        const outletId = await newOutlet();
+        const both = { item_id: fg, item_type: "FG" as const, warehouse_id: warehouse.id, outlet_id: outletId, stock_condition: "GOOD" as const, delta: 1 };
+        const none = { item_id: fg, item_type: "FG" as const, stock_condition: "GOOD" as const, delta: 1 };
+
+        for (const bad of [both, none]) {
+            await expect(postMixed([bad])).rejects.toThrow(RangeError);
+            await expect(reserveAtOutlet([{ ...bad, reserve_delta: 1 }])).rejects.toThrow(RangeError);
+            await expect(readItemStockBalances(prisma, [bad])).rejects.toThrow(RangeError);
+            await expect(assertItemStockCovers(prisma, [bad])).rejects.toThrow(RangeError);
+        }
+        expect(await prisma.itemStockMovement.count({ where: { item_id: fg } })).toBe(0);
+    });
+
+    test("readItemStockBalances and assertItemStockCovers read the outlet key beside a Warehouse key of the same item", async () => {
+        const fg = await newItem("FG");
+        const outletId = await newOutlet();
+        await post([entry(fg, "FG", 9)], ctx("Setup"));
+        await postMixed([outletEntry(fg, "FG", outletId, 2)], ctx("Setup"));
+
+        const rows = await readItemStockBalances(prisma, [
+            { item_id: fg, outlet_id: outletId, stock_condition: "GOOD" },
+            { item_id: fg, warehouse_id: warehouse.id, stock_condition: "GOOD" },
+            { item_id: fg, outlet_id: outletId, stock_condition: "RETURN" },
+        ]);
+
+        expect(rows.map((row) => [row.warehouse_id, row.outlet_id, Number(row.qty)])).toEqual([
+            [warehouse.id, null, 9],
+            [null, outletId, 2],
+        ]);
+        await assertItemStockCovers(prisma, [outletEntry(fg, "FG", outletId, -2)]);
+        await expect(assertItemStockCovers(prisma, [outletEntry(fg, "FG", outletId, -3)])).rejects.toMatchObject({ code: "STOCK_INSUFFICIENT" });
+    });
+
+    test("S11: a retry of an outlet posting with the same key replays its movement and posts once", async () => {
+        const fg = await newItem("FG");
+        const outletId = await newOutlet();
+        const key = randomUUID();
+        const idempotency = { scope: `${PREFIX}s7f-scope`, request_hash: "a".repeat(64) };
+
+        const first = await postMixed([outletEntry(fg, "FG", outletId, 3, { key })], ctx("Adjust", { idempotency }));
+        const again = await postMixed([outletEntry(fg, "FG", outletId, 3, { key })], ctx("Adjust", { idempotency }));
+
+        expect(again[0]!.movement_id).toBe(first[0]!.movement_id);
+        expect((await outletRows(fg, outletId)).map((row) => Number(row.qty))).toEqual([3]);
+        expect(await movementsOf(fg)).toHaveLength(1);
+    });
+
+    test("the opname post stays a Warehouse operation: an outlet entry is a type error and a runtime RangeError", async () => {
+        const fg = await newItem("FG");
+        const outletId = await newOutlet();
+
+        // @ts-expect-error an opname entry needs warehouse_id
+        const outletOpname: ItemStockOpnameEntry = { item_id: fg, item_type: "FG", outlet_id: outletId, stock_condition: "GOOD", delta: 1 };
+
+        await expect(prisma.$transaction((tx) => postItemStockOpname(tx, randomUUID(), [outletOpname], { actor: ACTOR, reason: "x" }), TX))
+            .rejects.toThrow(RangeError);
     });
 });
