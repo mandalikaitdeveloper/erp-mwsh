@@ -1,4 +1,5 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import type { Client } from "pg";
 import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
@@ -8,6 +9,8 @@ import { getAllPermissions } from "../../../lib/permissions.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { cleanupQcIncoming, createInput, jakartaDate, LOCAL_PURCHASE_KEYS, QC_INCOMING_KEYS, SYSTEM_ACTOR, seedQcContext, type QcContext } from "./incoming.fixture.js";
+import { seedPlanIncoming } from "./incoming.sampling-plan.fixture.js";
+import { commitTemplateVersion, connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
 
 // Q04 Langkah 5: every Incoming route has a validator and a permission (QC-24).
 const BASE = "/api/app/qc/incoming";
@@ -403,5 +406,57 @@ describe("Purchase category read on Incoming mutations (code-be r1 F3)", () => {
         })).status).toBe(403);
         expect(await prisma.qCCount.count({ where: { lot: { slug: lot.slug } } })).toBe(0);
         expect(await prisma.qCIncomingCorrection.count({ where: { incoming: { slug: received.data.slug } } })).toBe(0);
+    });
+});
+
+describe("T14.12 GET /qc/incoming/:slug with a sampling plan (S01, S05, AB4)", () => {
+    let observer: Client;
+    beforeAll(async () => {
+        observer = await connectTestClient();
+    });
+    afterAll(async () => {
+        await observer.end();
+    });
+
+    type PlanBody = { data: { items?: Array<{ lots: Array<{ sampling_plan?: unknown }> }> } };
+
+    /** The path of an Incoming whose one lot has a computed plan of the active version: a PCS snapshot, counted 150. */
+    const incomingWithPlan = async (): Promise<string> => {
+        await commitTemplateVersion(observer, 1, { default_level: "III", full_inspection_limit: 3, effective_from: "2026-07-13" });
+        const seeded = await seedPlanIncoming([{ uom_snapshot: "PCS", lots: [{ received: "152", counted: "150" }] }]);
+        return `${BASE}/${seeded.slug}`;
+    };
+
+    /** Positive control: a token that is not a system account, with qc:incoming:read and the LOCAL category grant. */
+    const expectPlanRead = async (path: string): Promise<void> => {
+        const res = await app.request(path, { headers: auth(await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.purchase.localRead])) });
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as PlanBody;
+        expect(ResponseQCIncomingSchema.safeParse(body.data).success).toBe(true);
+        expect(body.data.items?.[0]?.lots[0]?.sampling_plan).toMatchObject({
+            state: "APPLICABLE", lot_qty: 150, sample_size: 32, ac: 3, re: 4, plan_key: expect.stringMatching(/^[0-9a-f]{64}$/),
+        });
+    };
+
+    test("T14.12 key refusal: 401 without a token and 403 without qc:incoming:read; a staff token with the key and the grant reads the plan", async () => {
+        const path = await incomingWithPlan();
+
+        const anonymous = await app.request(path);
+        const withoutKey = await app.request(path, { headers: auth(await token([PERMISSIONS.purchase.localRead])) });
+
+        expect(anonymous.status).toBe(401);
+        expect(withoutKey.status).toBe(403);
+        expect(await withoutKey.text()).not.toContain("plan_key");
+        await expectPlanRead(path);
+    });
+
+    test("T14.12 scope refusal (AB4): the key without the PO category grant gives 403 for a detail with a plan; a staff token with the grant reads it", async () => {
+        const path = await incomingWithPlan();
+
+        const withoutGrant = await app.request(path, { headers: auth(await token([PERMISSIONS.qc.incomingRead])) });
+
+        expect(withoutGrant.status).toBe(403);
+        expect(await withoutGrant.text()).not.toContain("plan_key");
+        await expectPlanRead(path);
     });
 });
