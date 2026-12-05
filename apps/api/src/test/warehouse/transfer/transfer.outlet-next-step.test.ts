@@ -8,15 +8,14 @@ import { MAKER, OTHER, TRF_PREFIX, actorOf, cleanupTransferFixtures, seedItemSto
 import { newOutlet, type OutletFixture } from "../item-stock/outlet/outlet.fixture.js";
 import { cleanupOpnames } from "../stock-opname/fixtures.js";
 
-// The outlet receipt of a Kiriman in transit as a next step (README BR16, BR77, BR85; transfer flow.md → S7f delta). The step has the code
-// RECEIVE (the contract has no outlet code) and the label "Terima di outlet". The outlet key takes it, with no Warehouse scope. It is open
-// until the first outlet receipt; after that the source Warehouse records the difference with its own RECEIVE step. Real Postgres.
+// A Kiriman to an outlet has no next step for the outlet side (README BR16, BR77; item-stock flow.md → S7f delta → My tasks, ARC 2026-12-06).
+// The shared next-step roles have no outlet role, and the task link opens the Gudang page, which an outlet-only user cannot open. The source
+// Warehouse keeps its S7c1 steps: after the first outlet receipt it records the difference with RECEIVE "Catat penerimaan". Real Postgres.
 
 const OUTLET_PREFIX = "ons-";
 const W = PERMISSIONS.warehouse;
 const O_TRANSFER = PERMISSIONS.outlet.itemStockTransfer;
 const O_READ = PERMISSIONS.outlet.itemStockRead;
-const STEP_LABEL = "Terima di outlet";
 
 const OUTLET_ACTOR = actorOf("bbbbbbbb-0000-0000-0000-0000000014b1", "t14-ons-outlet@test.local", [O_READ, O_TRANSFER]);
 const OUTLET_READER = actorOf("bbbbbbbb-0000-0000-0000-0000000014b2", "t14-ons-reader@test.local", [O_READ]);
@@ -75,55 +74,51 @@ const receiveAtOutlet = async (t: ResponseStockTransferDTO, qty: number) => {
 };
 
 const stepsOf = async (slug: string, actor = OUTLET_ACTOR) => (await transfers.detail(slug, actor)).next_steps ?? [];
-const outletStep = async (slug: string, actor = OUTLET_ACTOR) => (await stepsOf(slug, actor)).find((step) => step.label === STEP_LABEL);
 const tasksOf = async (actor: typeof OUTLET_ACTOR) =>
     (await transfers.list(QueryStockTransferSchema.parse({ status_group: "my_tasks", take: 500 }), actor)).items.map((row) => row.slug);
 
-describe("the outlet receipt step on the detail", () => {
-    test("a Kiriman in transit shows RECEIVE 'Terima di outlet' at the outlet, and the holder of the outlet transfer key can act", async () => {
+describe("a Kiriman to an outlet on the detail has no outlet step", () => {
+    test("a Kiriman in transit has no next step for an outlet-only actor, and none for the source Warehouse before the first outlet receipt", async () => {
         const t = await sent(5);
 
-        const step = await outletStep(t.slug);
-
-        expect(step).toEqual({
-            code: "RECEIVE", label: STEP_LABEL, peran: "Staf Gudang",
-            warehouse: { slug: tp.slug, name: tp.name }, can_act: true, reason: null,
-        });
-        // The source Warehouse has no difference to record before the first outlet receipt.
-        expect((await stepsOf(t.slug)).filter((item) => item.code === "RECEIVE")).toHaveLength(1);
+        expect(await stepsOf(t.slug, OUTLET_ACTOR)).toEqual([]);
+        expect(await stepsOf(t.slug, OUTLET_READER)).toEqual([]);
+        expect(await stepsOf(t.slug, SOURCE_USER)).toEqual([]);
     });
 
-    test("an actor without the outlet transfer key sees the step with NO_PERMISSION: the outlet read key, and a Warehouse receive key", async () => {
+    test("after the first outlet receipt the outlet side still has no step, and the source Warehouse records the difference as in S7c1", async () => {
         const t = await sent(5);
 
-        expect(await outletStep(t.slug, OUTLET_READER)).toMatchObject({ can_act: false, reason: "NO_PERMISSION" });
-        expect(await outletStep(t.slug, SOURCE_USER)).toMatchObject({ can_act: false, reason: "NO_PERMISSION" });
-    });
-
-    test("the step does not exist before Send, and not after the first outlet receipt", async () => {
-        const ready = await readyToSend(5);
-        expect(await outletStep(ready.slug)).toBeUndefined();
-
-        const t = await transfers.send(ready.slug, act(), MAKER);
         await receiveAtOutlet(t, 3);
 
-        expect(await outletStep(t.slug)).toBeUndefined();
-        // The remaining 2 is a difference now: the source Warehouse records it with its own RECEIVE step.
-        const afterwards = await stepsOf(t.slug, SOURCE_USER);
-        expect(afterwards.find((step) => step.code === "RECEIVE")).toMatchObject({ label: "Catat penerimaan", can_act: true, warehouse: { slug: fx.source.slug } });
+        // The only step is the source Warehouse's RECEIVE; an outlet-only actor sees it and cannot take it.
+        expect(await stepsOf(t.slug, OUTLET_ACTOR)).toMatchObject([
+            { code: "RECEIVE", label: "Catat penerimaan", can_act: false, reason: "NO_PERMISSION", warehouse: { slug: fx.source.slug } },
+        ]);
+        expect(await stepsOf(t.slug, SOURCE_USER)).toMatchObject([{
+            code: "RECEIVE", label: "Catat penerimaan", peran: "Staf Gudang",
+            warehouse: { slug: fx.source.slug }, can_act: true, reason: null,
+        }]);
+    });
+
+    test("a Kiriman before Send shows only the S7c1 step SEND, which the outlet actor cannot take", async () => {
+        const ready = await readyToSend(5);
+
+        expect(await stepsOf(ready.slug, OUTLET_ACTOR)).toMatchObject([{ code: "SEND", can_act: false, reason: "NO_PERMISSION" }]);
+        expect(await stepsOf(ready.slug, SOURCE_USER)).toMatchObject([{ code: "SEND", can_act: true, reason: null }]);
     });
 });
 
-describe("the outlet receipt step in Perlu Tindakan Saya (my_tasks)", () => {
-    test("the holder of the outlet transfer key sees the Kiriman, and nobody else does", async () => {
-        const t = await sent(5);
+describe("a Kiriman to an outlet in Perlu Tindakan Saya (my_tasks)", () => {
+    test("a Kiriman in transit is no task for an outlet-only actor, and none for the source Warehouse before the first outlet receipt", async () => {
+        await sent(5);
 
-        expect(await tasksOf(OUTLET_ACTOR)).toEqual([t.slug]);
+        expect(await tasksOf(OUTLET_ACTOR)).toEqual([]);
         expect(await tasksOf(OUTLET_READER)).toEqual([]);
         expect(await tasksOf(SOURCE_USER)).toEqual([]);
     });
 
-    test("after a partial outlet receipt the task moves from the outlet to the source Warehouse", async () => {
+    test("after a partial outlet receipt the task is the source Warehouse's only", async () => {
         const t = await sent(5);
 
         await receiveAtOutlet(t, 3);

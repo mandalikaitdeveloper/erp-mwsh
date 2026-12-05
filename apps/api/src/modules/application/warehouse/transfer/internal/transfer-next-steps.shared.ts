@@ -67,11 +67,6 @@ type Step = {
      * `where` is the Prisma form of its own condition. A source-side step without it does not exist for a Retur.
      */
     atOutlet?: { where: (ctx: FilterContext) => Prisma.StockTransferWhereInput };
-    /**
-     * The destination-side step of a Kiriman to an outlet (S7f): its `key` is the outlet key, which covers all outlets. The step has no
-     * Warehouse scope and no freeze check (BR85, BR86).
-     */
-    atOutletEnd?: true;
 };
 
 const O = PERMISSIONS.outlet.itemStockTransfer;
@@ -141,14 +136,6 @@ const STEPS: readonly Step[] = [
         }),
     },
     {
-        // S7f (BR77): the outlet receives a Kiriman in one step. The contract has no outlet code, so the step uses RECEIVE with its own label.
-        // It is open until the first outlet receipt; after that the source Warehouse records the difference (the RECEIVE step above).
-        code: "RECEIVE", label: "Terima di outlet", peran: "Staf Gudang", key: O, side: "destination", freezes: false, holdable: false, atOutletEnd: true,
-        open: (s) => s.status === "IN_TRANSIT" && s.destination_kind === "OUTLET" && s.receipts.length === 0,
-        allowed: () => true,
-        where: () => ({ status: "IN_TRANSIT", destination_outlet_id: { not: null }, receipts: { none: {} } }),
-    },
-    {
         code: "APPROVE_RECEIPT", label: "Setujui penerimaan", peran: "Kepala Gudang", key: P.transferApproveReceive, side: "destination", freezes: true, holdable: false,
         open: (s) => s.status === "IN_TRANSIT" && pendingReceipts(s).length > 0,
         // BR13: the actor did not enter that check.
@@ -202,7 +189,7 @@ function reasonOf(step: Step, s: NextStepSnapshot, actor: NextStepActor): Wareho
     const atOutlet = side === "source" && s.source_kind === "OUTLET";
     if (!hasKey(actor, atOutlet ? O : step.key)) return "NO_PERMISSION";
     const warehouse = side === "source" ? s.source_warehouse : s.destination_warehouse;
-    if (!atOutlet && step.atOutletEnd !== true && !slugInScope(scopeOfActor(actor), warehouse.slug)) return "OUT_OF_SCOPE";
+    if (!atOutlet && !slugInScope(scopeOfActor(actor), warehouse.slug)) return "OUT_OF_SCOPE";
     // The source of a Kiriman records a difference without a freeze check (the record posts nothing, BR86).
     const recordsAtSource = step.difference === true && s.destination_kind === "OUTLET";
     if (step.freezes && !recordsAtSource && !atOutlet && (side === "source" ? s.source_frozen : s.destination_frozen) === true) return "WAREHOUSE_FROZEN";
@@ -289,7 +276,7 @@ export async function myTasksWhere(client: Prisma.DefaultPrismaClient, actor: Ne
         const notHeld = step.holdable && heldIds.length > 0 ? [{ id: { notIn: heldIds } }] : [];
         branches.push({
             AND: [
-                base, ...(step.atOutletEnd === true ? [] : [sideScopeOf(step.side)]), ...(step.freezes ? [sideNotFrozen(step.side)] : []), ...notHeld,
+                base, sideScopeOf(step.side), ...(step.freezes ? [sideNotFrozen(step.side)] : []), ...notHeld,
                 // A difference step of a Warehouse destination stays as it was; the outlet form below takes the Kiriman to an outlet.
                 ...(step.difference === true ? [{ destination_outlet_id: null }] : []),
                 // A source-side step with a Warehouse key never takes a Retur: the source Warehouse of a Retur does not exist.
