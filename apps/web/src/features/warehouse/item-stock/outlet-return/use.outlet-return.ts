@@ -56,6 +56,12 @@ export function useOutletReturnDetail(slug: string) {
     const options = outletReturnQueries.detail(scope, slug);
     return useQuery({ ...options, queryFn: allowed && !!slug ? options.queryFn : skipToken });
 }
+// The outlets that the chosen Gudang supplies. No Gudang, no request (UX: the select is disabled until then).
+export function useOutletReturnOutletOptions(locationSlug: string) {
+    const { scope, allowed } = useReader();
+    const options = outletReturnQueries.outletOptions(scope, locationSlug);
+    return useQuery({ ...options, queryFn: allowed && !!locationSlug ? options.queryFn : skipToken });
+}
 function useCommit(stock: boolean) {
     const client = useQueryClient();
     return useCallback(() => {

@@ -244,7 +244,7 @@ describe("Dokumen menu (S7e)", () => {
         render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
         expect(await openMenu()).toEqual(["Riwayat Kondisi", "Retur Outlet", "Pemusnahan"]);
         expect(screen.getByRole("menuitem", { name: "Riwayat Kondisi" }).getAttribute("href")).toMatch(/^\/warehouse\/item-stock\/fg\/condition(\?|$)/);
-        expect(screen.getByRole("menuitem", { name: "Retur Outlet" }).getAttribute("href")).toBe("/warehouse/item-stock/fg/outlet-return");
+        expect(screen.getByRole("menuitem", { name: "Retur Outlet" }).getAttribute("href")).toMatch(/^\/warehouse\/item-stock\/fg\/outlet-return(\?|$)/);
         expect(screen.getByRole("menuitem", { name: "Pemusnahan" }).getAttribute("href")).toBe("/warehouse/item-stock/fg/disposal");
     });
     it.each([
