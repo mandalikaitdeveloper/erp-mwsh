@@ -135,17 +135,25 @@ function settingResponse(row: {
     updated_by: string | null;
     updated_at: Date;
 }): ResponseForecastSettingDTO {
-    // model_decisions_since is internal: only the RM run reads it (BR3). It is not in the contract.
-    const { model_decisions_since: _internal, ...visible } = row;
+    // Explicit field list (H04, API3): the row is never spread, so a new column stays off the wire
+    // until the contract owns it. model_decisions_since is internal: only the RM run reads it (BR3).
     const warehouseSafety = warehouseSafetyOf(row);
     return {
-        ...visible,
+        forecast_method: row.forecast_method,
+        use_lead_time: row.use_lead_time,
+        sales_history_months: row.sales_history_months,
+        safety_window_months: row.safety_window_months,
+        fg_forecast_active: row.fg_forecast_active,
         outlet_service_level: Number(row.outlet_service_level),
-        warehouse_safety: warehouseSafety,
         // Phase 2 of the contract: the old field is the Lainnya percentage. The old column is never read.
         warehouse_safety_stock_percentage: warehouseSafety.others.percentage,
+        warehouse_safety: warehouseSafety,
+        fg_horizon_months: row.fg_horizon_months,
+        auto_selection_metric: row.auto_selection_metric,
         auto_mape_threshold: asNumber(row.auto_mape_threshold),
         auto_switch_margin: Number(row.auto_switch_margin),
+        updated_by: row.updated_by,
+        updated_at: row.updated_at,
     };
 }
 

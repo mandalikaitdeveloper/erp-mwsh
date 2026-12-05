@@ -389,6 +389,35 @@ describe("forecast settings global routes", () => {
         expect((await latestActivity("UPDATE"))?.description).toContain("Forecast Settings");
     });
 
+    test("GET, PUT, and PUT /horizon answer exactly the keys of the contract (H04, API3)", async () => {
+        const horizonToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:read", "forecast:horizon-settings"], is_system: false, email: ACTOR });
+        const contractKeys = Object.keys(ResponseForecastSettingSchema.shape).sort();
+        const keysOf = async (response: Response): Promise<string[]> => {
+            expect(response.status).toBe(200);
+            return Object.keys(((await response.json()) as { data: Record<string, unknown> }).data).sort();
+        };
+
+        expect(await keysOf(await app.request(BASE, { headers: auth(readToken) }))).toEqual(contractKeys);
+        expect(
+            await keysOf(
+                await app.request(BASE, {
+                    method: "PUT",
+                    headers: json(settingsToken),
+                    body: JSON.stringify({ forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4 }),
+                }),
+            ),
+        ).toEqual(contractKeys);
+        expect(
+            await keysOf(
+                await app.request(`${BASE}/horizon`, {
+                    method: "PUT",
+                    headers: json(horizonToken),
+                    body: JSON.stringify({ fg_horizon_months: 5 }),
+                }),
+            ),
+        ).toEqual(contractKeys);
+    });
+
     test("PUT rejects an incomplete request with 422", async () => {
         const response = await app.request(BASE, { method: "PUT", headers: json(settingsToken), body: "{}" });
         expect(response.status).toBe(422);
