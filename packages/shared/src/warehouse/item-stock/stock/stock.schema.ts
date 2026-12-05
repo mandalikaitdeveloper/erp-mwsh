@@ -28,7 +28,7 @@ export const ITEM_STOCK_QTY_MAX = 1_000_000_000;
 // Report columns. Daftar adds one `location_<slug>` column per Warehouse of the view. Ringkasan has fixed columns.
 // S7c1 (BR55): Good Dipesan, Good Tersedia, and Good Kurang follow the Good column. Ringkasan keeps its own columns.
 export const ITEM_STOCK_REPORT_COLUMN_KEYS = [
-  "sku", "name", "good_qty", "good_reserved_qty", "good_available_qty", "good_shortage_qty", "hold_qty", "reject_qty", "total_qty",
+  "sku", "name", "good_qty", "good_reserved_qty", "good_available_qty", "good_shortage_qty", "hold_qty", "reject_qty", "reject_reserved_qty", "return_qty", "return_reserved_qty", "total_qty",
 ] as const;
 export const ITEM_STOCK_SUMMARY_REPORT_COLUMN_KEYS = ["sku", "name", "opening", "in", "out", "closing", "available"] as const;
 
