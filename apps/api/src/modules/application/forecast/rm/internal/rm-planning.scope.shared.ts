@@ -20,6 +20,7 @@ import { BOM_ELIGIBLE_FG_STATUSES } from "../../recipe/recipe-bom.shared.js";
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
 import type { RmForecastBufferContext } from "../buffer/buffer.read.shared.js";
 import { monthDate, shiftMonth } from "../../internal/forecast.period.utils.js";
+import type { ForecastSafetyContext } from "../../internal/forecast.safety-scope.shared.js";
 
 type ForecastStatusFilter = "DRAFT" | "FINALIZED" | "ADJUSTED";
 
@@ -75,6 +76,8 @@ export type RmPlanningScopeInput = {
     activeMode: boolean;
     /** The `is_others=true` list and report (N8): only Others RM, ordered by the reference-month demand. */
     others?: boolean;
+    /** The safety context of the request (percentage-settings N5): loaded on the first batch, shared by the rest. */
+    safetyContext?: () => Promise<ForecastSafetyContext>;
     skip: number;
     take: number;
     report?: { selected?: readonly string[]; maxRows: number };
@@ -362,7 +365,7 @@ export const fetchRmPlanningScope = async (
         const overrideByRm = new Map<string, number>();
         for (let offset = 0; offset < sourced.length; offset += 1000) {
             const ids = sourced.slice(offset, offset + 1000).map(row => row.id);
-            const batchSource = await loadRmPlanningSource(db, ids, { month: anchor.month, year: anchor.year, horizon: 2 });
+            const batchSource = await loadRmPlanningSource(db, ids, { month: anchor.month, year: anchor.year, horizon: 2 }, undefined, { safetyContext: input.safetyContext });
             batchSource.forEach((value,key) => source.set(key,value));
             const overrides = await db.rMNeedOverride.findMany({ where: { rm_id: { in: ids }, month: anchor.month, year: anchor.year }, select: { rm_id: true, quantity: true } });
             overrides.forEach(row => overrideByRm.set(row.rm_id, row.quantity.toNumber()));

@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test, expect } from "bun:test";
 import { Prisma } from "@prisma/client";
+import { WAREHOUSE_SAFETY_DEFAULTS } from "@erp/shared/forecast/settings/settings.schema";
 import prisma from "../../../config/prisma.js";
 import {
     buildRMSearchWhere,
@@ -1144,7 +1145,7 @@ describe("Forecast RM usage follows FG Forecast mode (BR8, BR9, BR11)", () => {
 
         const settingBefore = await snapshotForecastSetting();
         try {
-            const settings = { forecast_method: "MODEL" as const, use_lead_time: true, sales_history_months: 3, safety_window_months: 4 };
+            const settings = { forecast_method: "MODEL" as const, use_lead_time: true, sales_history_months: 3, safety_window_months: 4, warehouse_safety: WAREHOUSE_SAFETY_DEFAULTS };
             await updateGlobalSettings({ ...settings, fg_forecast_active: true }, USAGE_ACTOR);
             await updateGlobalSettings({ ...settings, fg_forecast_active: false }, USAGE_ACTOR);
 

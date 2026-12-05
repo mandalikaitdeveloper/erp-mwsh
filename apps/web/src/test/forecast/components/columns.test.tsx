@@ -55,6 +55,26 @@ function OthersTable({ row }: { row: ResponseForecastDTO }) {
     </tr>)}</tbody></table>;
 }
 
+function OthersForecastHeader() {
+    const columns = getForecastOthersColumns({
+        periods: [{ month: 1, year: 2026 }],
+        salesHistoryView: 3,
+        onEditBase: () => {}, onResetRow: () => {},
+    });
+    const table = useReactTable({ data: [mockRow()], columns: columns.filter((column) => column.id === "forecast-values"), getCoreRowModel: getCoreRowModel() });
+    return <table><thead>{table.getHeaderGroups().map((group) => <tr key={group.id}>
+        {group.headers.map((header) => <th key={header.id}>{flexRender(header.column.columnDef.header, header.getContext())}</th>)}
+    </tr>)}</thead></table>;
+}
+
+describe("Others Forecast header (BR1, BR12)", () => {
+    it("does not show the Safety Stock Toko + Gudang legend", () => {
+        render(<OthersForecastHeader />);
+        expect(screen.getByText("Jan 2026")).toBeTruthy();
+        expect(screen.queryByText(/sudah termasuk Safety Stock Toko \+ Gudang/)).toBeNull();
+    });
+});
+
 describe("Others allocated monthly values", () => {
     it.each([false, true])("shows allocated final with adjust permission=%s", (canAdjust) => {
         permissionState.permissions = new Set(canAdjust ? ["forecast:adjust"] : []);
@@ -275,7 +295,7 @@ describe("getForecastColumns", () => {
         expect(screen.getByText("+Toko 120")).toBeTruthy();
         expect(screen.getByText("+Gudang 160")).toBeTruthy();
         expect(screen.getByLabelText("Forecast Jan 2026 sudah termasuk Safety Stock Toko 120 dan Gudang 160")).toBeTruthy();
-        expect(screen.getByText("Forecast Percentage sudah termasuk Safety Stock Toko + Gudang di setiap bulan")).toBeTruthy();
+        expect(screen.getByText("Forecast Percentage sudah termasuk Safety Stock Toko + Gudang di bulan penerapan (Top 6 atau Lainnya).")).toBeTruthy();
     });
 
     it("shows the Toko and Gudang note under each Percentage month with an addition, and not under a month without one", () => {
@@ -301,22 +321,43 @@ describe("getForecastColumns", () => {
         expect(within(note).getByText("+Gudang 160")).toBeTruthy();
     });
 
-    it("explains Total Fc in the every-month Percentage wording", async () => {
+    it("AC15: shows +Toko 120 and +Gudang 160 under M1–M3 only when n is 3", () => {
+        const months = [1, 2, 3, 4, 5, 6].map((month): ResponseForecastDTO["monthly_data"][number] => ({
+            month, year: 2026, base_forecast: 1000, gross_forecast: month <= 3 ? 1280 : 1000, safety_addition: month <= 3 ? 280 : 0, final_forecast: month <= 3 ? 1280 : 1000,
+            trend: "STABLE", status: "DRAFT", is_actionable: true,
+            additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0,
+            system_ratio: 0, model_used: "PERCENTAGE", mape: null, actual_sales: null,
+        }));
+        render(<TestTable fgForecastActive periods={months.map(({ month, year }) => ({ month, year }))} row={mockRow({
+            monthly_data: months, safety_stock_outlet: 120, safety_stock_warehouse: 160, safety_stock_warehouse_percentage: 20,
+        })} />, { wrapper });
+
+        expect(screen.getAllByText("+Toko 120")).toHaveLength(3);
+        expect(screen.getAllByText("+Gudang 160")).toHaveLength(3);
+        for (const label of ["Jan", "Feb", "Mar"]) {
+            expect(screen.getByLabelText(`Forecast ${label} 2026 sudah termasuk Safety Stock Toko 120 dan Gudang 160`)).toBeTruthy();
+        }
+        for (const label of ["Apr", "Mei", "Jun"]) {
+            expect(screen.queryByLabelText(new RegExp(`^Forecast ${label} 2026 sudah termasuk`))).toBeNull();
+        }
+    });
+
+    it("explains Total Fc in the application-month Percentage wording", async () => {
         render(<TestTable fgForecastActive />, { wrapper });
         await act(async () => {
             screen.getByRole("button", { name: "Lihat formula Total Forecast" }).focus();
         });
         const tooltip = await screen.findByRole("tooltip");
-        expect(within(tooltip).getByText("Final Forecast setiap bulan Percentage sudah termasuk Safety Stock Toko dan Gudang.")).toBeTruthy();
+        expect(within(tooltip).getByText("Final Forecast bulan Percentage di dalam bulan penerapan sudah termasuk Safety Stock Toko dan Gudang.")).toBeTruthy();
     });
 
-    it("explains Total Demand in the every-month Percentage wording", async () => {
+    it("explains Total Demand in the application-month Percentage wording", async () => {
         render(<TestTable fgForecastActive />, { wrapper });
         await act(async () => {
             screen.getByRole("button", { name: "Lihat formula Total Demand" }).focus();
         });
         const tooltip = await screen.findByRole("tooltip");
-        expect(within(tooltip).getByText("Metode mengikuti baris Forecast M1 tiap FG. Forecast M1 Model sudah termasuk Safety Stock FC, jadi tidak ditambah lagi. FG tanpa baris M1 memakai rumus Percentage. Safety Stock Toko dan Gudang sudah di dalam Total Fc lewat setiap bulan Forecast Percentage.")).toBeTruthy();
+        expect(within(tooltip).getByText("Metode mengikuti baris Forecast M1 tiap FG. Forecast M1 Model sudah termasuk Safety Stock FC, jadi tidak ditambah lagi. FG tanpa baris M1 memakai rumus Percentage. Safety Stock Toko dan Gudang sudah di dalam Total Fc lewat bulan Forecast Percentage di dalam bulan penerapan.")).toBeTruthy();
     });
 
     it("shows no Toko and Gudang note when the month has no addition", () => {

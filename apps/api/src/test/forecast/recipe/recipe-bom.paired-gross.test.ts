@@ -12,12 +12,27 @@ const CHANNEL_PREFIX = "BOM_PG_";
 const ANCHOR = { start_month: 10, start_year: 2026, horizon: 4 };
 const anchorDate = (month: number, year: number) => new Date(Date.UTC(year, month - 1, 1));
 
-type PinnedSetting = { fg_forecast_active: boolean; safety_window_months: number; warehouse_safety_stock_percentage: number };
-const DEFAULT_SETTING: PinnedSetting = { fg_forecast_active: true, safety_window_months: 4, warehouse_safety_stock_percentage: 0 };
+// percentage-settings (T10): the BOM projection reads the scope columns; `warehouse_percentage` sets both scopes (sales window 1, n 12).
+type PinnedSetting = {
+  fg_forecast_active: boolean;
+  safety_window_months: number;
+  warehouse_safety_top6_percentage: number;
+  warehouse_safety_top6_sales_window_months: number;
+  warehouse_safety_top6_application_months: number;
+  warehouse_safety_others_percentage: number;
+  warehouse_safety_others_sales_window_months: number;
+  warehouse_safety_others_application_months: number;
+};
+const DEFAULT_SETTING: PinnedSetting = {
+  fg_forecast_active: true, safety_window_months: 4,
+  warehouse_safety_top6_percentage: 0, warehouse_safety_top6_sales_window_months: 1, warehouse_safety_top6_application_months: 12,
+  warehouse_safety_others_percentage: 0, warehouse_safety_others_sales_window_months: 1, warehouse_safety_others_application_months: 12,
+};
 let previousSetting: PinnedSetting | null = null;
 
-const pinSetting = (values: Partial<PinnedSetting> = {}) => {
-  const data = { ...DEFAULT_SETTING, ...values };
+const pinSetting = (values: { warehouse_percentage?: number } = {}) => {
+  const percentage = values.warehouse_percentage ?? 0;
+  const data = { ...DEFAULT_SETTING, warehouse_safety_top6_percentage: percentage, warehouse_safety_others_percentage: percentage };
   return prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1, ...data }, update: data });
 };
 
@@ -30,7 +45,11 @@ beforeEach(async () => {
   await cleanup();
   previousSetting = await prisma.forecastSetting.findUnique({
     where: { id: 1 },
-    select: { fg_forecast_active: true, safety_window_months: true, warehouse_safety_stock_percentage: true },
+    select: {
+      fg_forecast_active: true, safety_window_months: true,
+      warehouse_safety_top6_percentage: true, warehouse_safety_top6_sales_window_months: true, warehouse_safety_top6_application_months: true,
+      warehouse_safety_others_percentage: true, warehouse_safety_others_sales_window_months: true, warehouse_safety_others_application_months: true,
+    },
   });
   await pinSetting();
 });
@@ -86,7 +105,7 @@ describe("loadBomProjection — paired gross forecast (PS4a)", () => {
     await prisma.fGSafetyStock.create({
       data: { fg_id: fg.id, month: 10, year: 2026, mean_absolute_error: 0, safety_stock_quantity: 75, safety_stock_ratio: 0, z_value_used: 1.65 },
     });
-    await pinSetting({ warehouse_safety_stock_percentage: 20 });
+    await pinSetting({ warehouse_percentage: 20 });
     const outlet = new Map([[fg.code, 120]]);
 
     const withSetting = (await loadBomProjection(prisma, [fg.id], ANCHOR, outlet, undefined, new Set([fg.id]))).get(fg.id)!;
@@ -144,7 +163,7 @@ describe("loadBomProjection — paired gross forecast (PS4a)", () => {
       await createStock(fg.id, 500);
       await createIssuance(fg.id, fg.code.slice(FG_PREFIX.length), [700, 800]);
     }
-    await pinSetting({ warehouse_safety_stock_percentage: 20 });
+    await pinSetting({ warehouse_percentage: 20 });
     const outlet = new Map([[member.code, 120], [paired.code, 120]]);
 
     const projection = await loadBomProjection(prisma, [member.id, paired.id], ANCHOR, outlet, new Set([member.id]), new Set([paired.id]));

@@ -78,10 +78,23 @@ export const run = async (
 ): Promise<ResponseForecastRunDTO> =>
     runForecast(prisma, body, actorEmail);
 
+/**
+ * BR1, BR8, BR9: ranks, sort candidates, the page, and the projection read one snapshot, like the reports.
+ * A group edit between two of these reads can no longer move an FG into another scope mid-request.
+ * S22: maxWait 5 s plus timeout 50 s is 55 s, under the 60 s request timeout of `app.ts`, so the
+ * transaction never holds a connection after the HTTP 504. `statement_timeout` also stops a SQL
+ * statement that still runs when the budget ends.
+ */
 export const get = async (
     query: QueryForecastDTO,
-): Promise<ResponseForecastListDTO> =>
-    getForecast(prisma, query);
+): Promise<ResponseForecastListDTO> => {
+    const { Prisma } = await import("@prisma/client");
+    return prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SET LOCAL statement_timeout = '50s'`;
+        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+        return getForecast(tx, query);
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 5_000, timeout: 50_000 });
+};
 
 const CSV_MONTHS_SHORT = [
     "Jan", "Feb", "Mar", "Apr", "Mei", "Jun",

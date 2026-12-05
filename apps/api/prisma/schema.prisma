@@ -595,8 +595,19 @@ model ForecastSetting {
   safety_window_months  Int                @default(4)
   fg_forecast_active    Boolean            @default(true)
   outlet_service_level  Decimal            @default(80) @db.Decimal(5, 2)
-  // Safety Stock Gudang = Sales M-1 x this percentage. 0 = off. CHECK: 0, 10, ..., 70 (migration).
-  warehouse_safety_stock_percentage Int    @default(0) @db.SmallInt
+  // Warehouse safety stock per scope: Top 6 (group rank of Sales M-1) and Others (every other FG). 0 = off.
+  // CHECK fs_wsafety_top6_pct_check: 0, 10, ..., 70 (migration).
+  warehouse_safety_top6_percentage Int @default(0) @db.SmallInt
+  // CHECK fs_wsafety_top6_window_check: 1..12 (migration).
+  warehouse_safety_top6_sales_window_months Int @default(1) @db.SmallInt
+  // CHECK fs_wsafety_top6_months_check: 1..12 (migration).
+  warehouse_safety_top6_application_months Int @default(6) @db.SmallInt
+  // CHECK fs_wsafety_others_pct_check: 0, 10, ..., 70 (migration).
+  warehouse_safety_others_percentage Int @default(0) @db.SmallInt
+  // CHECK fs_wsafety_others_window_check: 1..12 (migration).
+  warehouse_safety_others_sales_window_months Int @default(1) @db.SmallInt
+  // CHECK fs_wsafety_others_months_check: 1..12 (migration).
+  warehouse_safety_others_application_months Int @default(3) @db.SmallInt
   // Shared horizon of the Forecast FG page: every viewer sees the same months. CHECK: 1..12 (migration).
   fg_horizon_months     Int                @default(4) @db.SmallInt
   auto_selection_metric ForecastAutoMetric @default(MAE)

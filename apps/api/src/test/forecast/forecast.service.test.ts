@@ -11,6 +11,7 @@ import {
 import { updateGlobalSettings } from "../../modules/application/forecast/settings/settings.service.js";
 import { getForecast } from "../../modules/application/forecast/internal/forecast.read.shared.js";
 import { ResponseForecastSchema } from "@erp/shared/forecast/forecast.schema";
+import { WAREHOUSE_SAFETY_DEFAULTS } from "@erp/shared/forecast/settings/settings.schema";
 
 const ACTOR = "forecast.service@test.local";
 const FG_PREFIX = "FC-SVC-";
@@ -2184,8 +2185,8 @@ describe("forecast settings service — updateGlobalSettings concurrent first-wr
 
     test("both callers' complete values land from concurrent first write", async () => {
         const [a, b] = await Promise.all([
-            updateGlobalSettings({ forecast_method: "MODEL", use_lead_time: true, sales_history_months: 3, safety_window_months: 4 }, "actor-a@test.local"),
-            updateGlobalSettings({ forecast_method: "MODEL", use_lead_time: false, sales_history_months: 5, safety_window_months: 6 }, "actor-b@test.local"),
+            updateGlobalSettings({ forecast_method: "MODEL", use_lead_time: true, sales_history_months: 3, safety_window_months: 4, warehouse_safety: WAREHOUSE_SAFETY_DEFAULTS }, "actor-a@test.local"),
+            updateGlobalSettings({ forecast_method: "MODEL", use_lead_time: false, sales_history_months: 5, safety_window_months: 6, warehouse_safety: WAREHOUSE_SAFETY_DEFAULTS }, "actor-b@test.local"),
         ]);
         expect(a.use_lead_time).toBe(true);
         expect(a.sales_history_months).toBe(3);
@@ -4117,5 +4118,49 @@ describe("Others mutation lifecycle recheck", () => {
         expect(await prisma.forecast.findMany({ where: { fg_id: fg.id } })).toEqual([forecast]);
         expect(await prisma.fGSafetyStock.findMany({ where: { fg_id: fg.id } })).toEqual([safety]);
         expect(await prisma.forecastConfigHistory.count()).toBe(historyCount);
+    });
+});
+
+describe("forecast.service.get transaction budget", () => {
+    // S22: connection wait plus execution must end before the 60 s request timeout of app.ts.
+    const HTTP_BUDGET_MS = 55_000;
+
+    test("keeps maxWait plus timeout within the HTTP budget and bounds the SQL with SET LOCAL statement_timeout first", async () => {
+        let options: { maxWait?: number; timeout?: number } | undefined;
+        const statements: string[] = [];
+        let statementTimeout: unknown;
+        const record = <T extends object>(target: T): T => new Proxy(target, {
+            get(source, key, receiver): unknown {
+                const value: unknown = Reflect.get(source, key, receiver);
+                if ((key !== "$executeRaw" && key !== "$queryRaw") || typeof value !== "function") return value;
+                return (...args: unknown[]) => {
+                    statements.push(Array.isArray(args[0]) ? args[0].join("") : String(args[0]));
+                    return Reflect.apply(value, source, args);
+                };
+            },
+        });
+        // spyOn(prisma, "$transaction") does not intercept the PrismaClient 7 proxy, so the property is replaced and restored.
+        const originalTransaction = prisma.$transaction;
+        const boundTransaction = prisma.$transaction.bind(prisma);
+        Reflect.set(prisma, "$transaction", (fn: (tx: Prisma.TransactionClient) => Promise<unknown>, txOptions?: { maxWait?: number; timeout?: number }) => {
+            options = txOptions;
+            return boundTransaction(async (tx) => {
+                const result = await fn(record(tx));
+                statementTimeout = (await tx.$queryRaw<{ statement_timeout: string }[]>`SHOW statement_timeout`)[0]?.statement_timeout;
+                return result;
+            }, txOptions as Parameters<typeof boundTransaction>[1]);
+        });
+        try {
+            await get({ search: "FC-SVC-NO-MATCH", start_month: 1, start_year: 2026, horizon: 2 });
+        } finally {
+            prisma.$transaction = originalTransaction;
+        }
+
+        expect(options?.maxWait).toBeDefined();
+        expect(options?.timeout).toBeDefined();
+        expect((options?.maxWait ?? Infinity) + (options?.timeout ?? Infinity)).toBeLessThanOrEqual(HTTP_BUDGET_MS);
+        expect(statements[0]).toMatch(/^\s*SET LOCAL statement_timeout = '50s'\s*$/);
+        expect(statementTimeout).toBe("50s");
+        expect(50_000).toBeLessThanOrEqual(options?.timeout ?? 0);
     });
 });
