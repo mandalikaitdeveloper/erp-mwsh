@@ -638,7 +638,7 @@ Each guard checks before its write, under the lock named in its item.
 
 As built (plan decision u, `8c21a7197`): `postItemStockEntries` takes a transaction advisory lock per idempotency (scope, key) before the replay read. A parallel request with the same key and another payload answers 409 `IDEMPOTENCY_CONFLICT`; with the same payload it replays the winner.
 
-## S7e delta: condition moves, outlet return receipts, disposals, REJECT and RETURN transfers (planned, [plan](../../../plans/2026-12-05-item-stock-s7e.md))
+## S7e delta: condition moves, outlet return receipts, disposals, REJECT and RETURN transfers (implemented, [plan](../../../plans/2026-12-05-item-stock-s7e.md))
 
 Decisions: ADR 0027, ADR 0025 D3 (amended). Requirements: README BR65–BR75.
 

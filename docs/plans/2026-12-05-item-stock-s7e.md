@@ -134,4 +134,6 @@ No two tracks share a file. A contract change after the lock goes through ARC an
 | review-CODE | fe r1 | codex:gpt-6-luna high, claude:claude-opus-5-5 (terra code) | `bfd0a062b` | 12 parallel slices | REVISE, 0 high, 16 medium | [r1](../reviews/2026-12-05-item-stock-s7e-code-fe-r1.md); fixes `17e066168`…`024ad9dd7` |
 | review-CODE | be r2 | codex:gpt-6-luna high | `9d8700684` | 2 delta slices | APPROVED, 0 open | [r2](../reviews/2026-12-05-item-stock-s7e-code-be-r2.md) |
 | review-CODE | fe r2 | codex:gpt-6-luna high | `024ad9dd7` | 3 delta slices | APPROVED, 0 open | [r2](../reviews/2026-12-05-item-stock-s7e-code-fe-r2.md) |
+| task | T25 | claude:haiku | `68b28e03b` → `63fba7c5d` | `packages/shared gate`, `check:parity`, api build, turbo typecheck api and web | 0 | `reject/` contract removed; the S3 key prefix `item-stock/reject` stays (stored data) |
+| task | T26 | claude:claude-opus-5-5 | `63fba7c5d` → records commit | links, `git diff --check` | 0 | S7e docs implemented; ui.md matrix fixed (T23 gaps 1, 2); api.md errors as built; transfer docs S7e note; ADR 0027 Accepted; PRD `qa`; lessons L437, L438. Repeat incidents: terra empty failures (L391), worker `sed -i` once (L008), one piped RED run twice (L297), T4 missed three exact-list migration tests (L148) |
 

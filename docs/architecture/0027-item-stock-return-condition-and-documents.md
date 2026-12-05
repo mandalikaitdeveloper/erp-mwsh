@@ -1,6 +1,6 @@
 # 0027 Item stock RETURN condition and S7e documents
 
-Status: Proposed (ARC, 2026-12-05, S7e design). The user approves it with the start bundle.
+Status: Accepted (user start bundle, 2026-12-05; implemented on `feature/item-stock-reject-return`). As built: `FGStockCondition` stays unchanged and a new `ItemFGStockCondition` serves item transfer lines (`api.md` → S7e Contract).
 Module docs: [item-stock](../modules/warehouse/item-stock/README.md) (BR65–BR75), [data](../modules/warehouse/item-stock/data.md), [api](../modules/warehouse/item-stock/api.md), [flow](../modules/warehouse/item-stock/flow.md), [ui](../modules/warehouse/item-stock/ui.md). Amends [ADR 0025](0025-item-stock-transfer-reservations-and-opname-shortage.md) D3.
 
 ## Context

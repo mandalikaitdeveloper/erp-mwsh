@@ -959,7 +959,7 @@ Row "Batalkan": the approver cell applies to "Sedang dihitung", "Selesai dihitun
 - Steps with reason `WAREHOUSE_FROZEN` or `BOOKING_SHORTAGE` are hidden, and so are the section buttons that post at a frozen side ("Ubah", "Ubah Persiapan", "Setujui" of a receipt, "Konfirmasi Kembali").
 
 
-## S7e delta: reject and return in every Warehouse (planned, [plan](../../../plans/2026-12-05-item-stock-s7e.md))
+## S7e delta: reject and return in every Warehouse (implemented, [plan](../../../plans/2026-12-05-item-stock-s7e.md))
 
 Written by SA on 2026-12-05 (`feature-design` step 6 part A). Requirements: README BR2, BR10, BR50, BR53, BR56, BR65–BR75; AC102, AC124–AC143; AB29–AB34; A31–A33. Design answers: README → Clarifications → Session 2026-12-05 (S7e), design Q1–Q3. The plan path is written by `feature-plan`.
 
@@ -1149,16 +1149,16 @@ Lampiran (n) | Unggah Lampiran @muted
 
 ### Permission matrix (S7e delta)
 
-Key names are ARC (A32). Role columns: Pembaca (`fg:read`), Pengubah kondisi (read, reject key, return key), Penerima retur (read, outlet return key), Pembuat pemusnahan (read, dispose key), Penyetuju (read, approve key), Pembalik (read, reject or return key, reversal key).
+Key names are ARC (A32). Role columns: Pembaca (`fg:read`), Pengubah kondisi (read, reject key, return key), Penerima retur (read, outlet return key), Pembuat pemusnahan (read, dispose key), Penyetuju (read, approve key), Pembalik (read, reversal key, and the key of the list it opens: reject or return key for condition documents, outlet return key for receipts). Changed in the records task (2026-12-05, T23 screen check): a Pembalik holds a move key, so it may also run that move; a receipt reversal needs the outlet return key to open the receipt page (as S7b-11).
 
 | Action | Pembaca | Pengubah kondisi | Penerima retur | Pembuat pemusnahan | Penyetuju | Pembalik |
 |---|---|---|---|---|---|---|
 | See "Gudang Reject", "Gudang Return" on the Daftar | allow | allow | allow | allow | allow | allow |
-| "Ubah Kondisi" Good → Reject | deny | allow | deny | deny | deny | deny |
-| "Ubah Kondisi" Good → Return, Return → Reject | deny | allow | deny | deny | deny | deny |
+| "Ubah Kondisi" Good → Reject | deny | allow | deny | deny | deny | allow (with the reject key) |
+| "Ubah Kondisi" Good → Return, Return → Reject | deny | allow | deny | deny | deny | allow (with the return key) |
 | Riwayat Kondisi and Dokumen kondisi | deny | allow | deny | deny | deny | allow |
 | "Balik Dokumen" on a condition document or a receipt | deny | deny | deny | deny | deny | allow |
-| Retur Outlet list, "Terima Retur", document | deny | deny | allow | deny | deny | deny |
+| Retur Outlet list, "Terima Retur", document | deny | deny | allow | deny | deny | allow (with the outlet return key) |
 | Pemusnahan list and document | deny | deny | deny | allow | allow | deny |
 | "Buat Pemusnahan", "Ubah", "Batalkan", upload | deny | deny | deny | allow | deny | deny |
 | "Setujui" (also an own document) | deny | deny | deny | deny | allow | deny |

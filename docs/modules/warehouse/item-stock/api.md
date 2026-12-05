@@ -492,7 +492,7 @@ Clean Trash of items and the retention job skip such an item. They answer no err
 |---|---|---|---|
 | 2026-12-04 | S7c2 on item stock: `active_opname` on the Warehouse detail, the 409 `STOCK_WAREHOUSE_FROZEN` on the writers and the import, the frozen `failed_reason`, and the item Trash and Warehouse guards. Codes `ITEM_HAS_ACTIVE_OPNAME` (new) and the reused codes above | No. Additive fields and codes | plan pending (`feature-plan`) |
 
-## S7e delta: condition documents, outlet return receipts, disposals, transfer conditions (planned, [plan](../../../plans/2026-12-05-item-stock-s7e.md))
+## S7e delta: condition documents, outlet return receipts, disposals, transfer conditions (implemented, [plan](../../../plans/2026-12-05-item-stock-s7e.md))
 
 Decisions: ADR 0027. Requirements: README BR65–BR75, AC124–AC143. Base path `/api/app/warehouse/item-stock`. Every route has `validate(...)` and `requirePerm(...)` before its handler, the existing limiters (`warehouse-item-stock-read` 60/min, `warehouse-item-stock-write` 30/min, `warehouse-item-stock-reject-upload` 10/min, renamed `…-document-upload`), and writes the activity log on every non-replayed write (BR74).
 
@@ -518,7 +518,7 @@ Each new key gets a line in `permission-dependencies.ts`, `permission-levels.ts`
 | POST `/fg/condition/:slug/reverse` | `fg:reverse-reject` | `expected_version`, `reason`, `idempotency_key` | 201 reversal document | AC130, AC131 |
 | POST `/fg/condition/:slug/attachments`, GET `…/attachments/:attachment_slug/download` | as the S7b reject routes, with the key of the move | multipart as S7b | as S7b | AC124 |
 | GET `/fg/outlet-return` | `fg:read` and `fg:outlet-return` | `search` (number, outlet code or name, SKU), `page`, `take` | paged list | AC132 |
-| GET `/fg/outlet-return/outlet-options` | `fg:outlet-return` | `location_slug` | live outlets supplied by the Warehouse: `slug`, `code`, `name` | AC132, AC133 |
+| GET `/fg/outlet-return/outlet-options` | `fg:outlet-return` | `location_slug` | live outlets supplied by the Warehouse: `slug`, `code`, `name`; at most 500, ordered by name (security review be F3) | AC132, AC133 |
 | POST `/fg/outlet-return` | `fg:outlet-return` | `location_slug`, `outlet_slug`, `occurred_on`, `reason`, `notes?`, `lines[]` (`item_id`, `qty`; 1–100), `idempotency_key` | 201 document | AC132, AC133, AC140 |
 | GET `/fg/outlet-return/:slug` | `fg:read` and `fg:outlet-return` | – | header, lines with RETURN before and after, attachments | AC132 |
 | POST `/fg/outlet-return/:slug/reverse` | `fg:reverse-reject` | `expected_version`, `reason`, `idempotency_key` | 200 document, status `REVERSED` | AC130, AC131 |
@@ -548,7 +548,7 @@ Each new key gets a line in `permission-dependencies.ts`, `permission-levels.ts`
 
 - `qty`: FG whole number above 0 (`FGStockQuantity`); `occurred_on`: the S7b window (not after today in Asia/Jakarta, not before the first day of the month six months back).
 - `from_condition` → `to_condition` must be one of the three moves; RETURN→GOOD answers 422 (validation), HOLD answers 422.
-- Lines: unique `item_id` per document; at most 100; the body limit is 16 KB for condition moves and 64 KB for documents with lines.
+- Lines: unique `item_id` per receipt or disposal; a transfer document is unique by `item_id` and condition (a Good and a Reject line of one item may coexist, BR71); at most 100; the body limit is 16 KB for condition moves and 64 KB for documents with lines.
 - `expected_version` is required on every write that changes the state or the lines of an existing document: reverse, disposal edit, cancel, and approve.
 - Attachment uploads take no `expected_version` and do not bump `version`, as S7b (`reject.service.ts:397`: an upload changes no quantity and no document state). Each upload locks the document row `FOR UPDATE`, so it serializes with a reversal, an approval, or a cancel of the same document. A disposal upload is refused unless the status is `WAITING_APPROVAL` under that lock; a receipt or condition document upload is allowed in any status, as S7b.
 
@@ -561,7 +561,10 @@ Each new key gets a line in `permission-dependencies.ts`, `permission-levels.ts`
 | Outlet not live, or not supplied by the Warehouse | 400 `STOCK_OUTLET_NOT_SUPPLIED` (`BadRequestError`, as the transfer route refusal) |
 | Item not FG, trashed, or missing | 404 `STOCK_ITEM_NOT_FOUND` (existing); an RM item in a condition move or a REJECT/RETURN transfer line answers 400 `STOCK_CONDITION_INVALID` |
 | Frozen Warehouse | 409 `STOCK_WAREHOUSE_FROZEN` (existing) |
-| Version mismatch, already reversed, wrong status | 409 `CONFLICT` with a reason code (`DOCUMENT_REVERSED`, `DISPOSAL_STATUS`) |
+| Version mismatch, already reversed, wrong status | 409 `STALE_VERSION`, 409 `STOCK_DOCUMENT_REVERSED`, 409 `DISPOSAL_STATUS` (as built, records task 2026-12-05) |
+| A condition document without the movement of its from or to condition | 500 `STOCK_DOCUMENT_INTEGRITY` (data integrity guard, code review be r1 B2-F1) |
+| An RM report that names `reject_reserved_qty`, `return_qty`, or `return_reserved_qty` | 400 (FG-only report keys, code review be r1 E-F1) |
+| Disposal approve in an act-as session | 403 (`forbidActAs`, security review be F1) |
 | Approval without an attachment | 400 `STOCK_DISPOSAL_ATTACHMENT_REQUIRED` |
 | Move needs the other key | 403 |
 | Transfer route outside BR71 | 400 `STOCK_TRANSFER_ROUTE_INVALID` (existing `routeInvalid`, `transfer.shared.ts:42`); for a REJECT/RETURN-only document the text is "Gudang tujuan tidak memiliki rute pasokan dengan gudang asal" |
