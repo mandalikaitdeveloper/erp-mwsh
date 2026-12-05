@@ -38,3 +38,39 @@ it("maps an HTTP 413 to a clear message", async () => {
  vi.mocked(apiFetch).mockRejectedValueOnce(new ApiClientError(413, "Request gagal (413)"));
  await expect(service.upload("doc", { file: new File(["x"], "x.pdf"), title: "x", idempotency_key: key })).rejects.toMatchObject({ status: 413, message: "File terlalu besar untuk diunggah ke server. Coba file yang lebih kecil." });
 });
+
+it("list sends its query", async () => {
+ const query = QueryItemStockConditionSchema.parse({});
+ vi.mocked(apiFetch).mockRejectedValueOnce(new Error("network"));
+ await expect(service.list(query)).rejects.toThrow("network");
+ expect(vi.mocked(apiFetch).mock.calls).toEqual([["/warehouse/item-stock/fg/condition", { searchParams: query }]]);
+});
+it("detail encodes its slug", async () => {
+ vi.mocked(apiFetch).mockRejectedValueOnce(new Error("network"));
+ await expect(service.detail("a/b")).rejects.toThrow("network");
+ expect(vi.mocked(apiFetch).mock.calls).toEqual([["/warehouse/item-stock/fg/condition/a%2Fb"]]);
+});
+it("create sends its body", async () => {
+ const body = RequestItemStockConditionSchema.parse({ item_id: "item-1", location_slug: "loc", occurred_on: "2026-12-01", qty: 1, reason: "Cacat", from_condition: "GOOD", to_condition: "REJECT", idempotency_key: key });
+ vi.mocked(apiFetch).mockRejectedValueOnce(new Error("network"));
+ await expect(service.create(body)).rejects.toThrow("network");
+ expect(vi.mocked(apiFetch).mock.calls).toEqual([["/warehouse/item-stock/fg/condition", { method: "POST", json: body, throwOnUnknownOutcome: true }]]);
+});
+it("reverse sends its body", async () => {
+ const body = RequestItemStockConditionReverseSchema.parse({ expected_version: 1, reason: "Salah", idempotency_key: key });
+ vi.mocked(apiFetch).mockRejectedValueOnce(new Error("network"));
+ await expect(service.reverse("a/b", body)).rejects.toThrow("network");
+ expect(vi.mocked(apiFetch).mock.calls).toEqual([["/warehouse/item-stock/fg/condition/a%2Fb/reverse", { method: "POST", json: body, throwOnUnknownOutcome: true }]]);
+});
+it("upload sends its form data", async () => {
+ const file = new File(["x"], "test.pdf");
+ const formData = new FormData(); formData.append("file", file); formData.append("title", "Test"); formData.append("idempotency_key", key);
+ vi.mocked(apiFetch).mockRejectedValueOnce(new Error("network"));
+ await expect(service.upload("a/b", { file, title: "Test", idempotency_key: key })).rejects.toThrow("network");
+ expect(vi.mocked(apiFetch).mock.calls).toEqual([["/warehouse/item-stock/fg/condition/a%2Fb/attachments", { method: "POST", formData, throwOnUnknownOutcome: true }]]);
+});
+it("download encodes both slugs", async () => {
+ vi.mocked(apiFetch).mockRejectedValueOnce(new Error("network"));
+ await expect(service.download("a/b", "c/d")).rejects.toThrow("network");
+ expect(vi.mocked(apiFetch).mock.calls).toEqual([["/warehouse/item-stock/fg/condition/a%2Fb/attachments/c%2Fd/download"]]);
+});
