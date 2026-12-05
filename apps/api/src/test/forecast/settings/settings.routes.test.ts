@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
@@ -21,6 +22,7 @@ import {
 import {
     FORECAST_AUTO_SWITCH_MARGIN_DEFAULT,
     ResponseForecastSettingSchema,
+    WAREHOUSE_SAFETY_DEFAULTS,
 } from "@erp/shared/forecast/settings/settings.schema";
 import {
     QueryForecastHistorySchema,
@@ -43,6 +45,9 @@ let noPermToken: string;
 let readToken: string;
 let rmReadToken: string;
 let settingsToken: string;
+// Success paths of the main PUT and of the horizon PUT carry only their own key (S01, T02): no extra read key hides a wrong route guard.
+let settingsOnlyToken: string;
+let horizonOnlyToken: string;
 let acuanToken: string;
 let edarToken: string;
 let acuanEdarToken: string;
@@ -89,6 +94,14 @@ async function cleanup(): Promise<void> {
             safety_window_months: 4,
             // The RM run tests of the same worker read the margin: restore the migration default (BR8).
             auto_switch_margin: FORECAST_AUTO_SWITCH_MARGIN_DEFAULT,
+            // The scope tests change the six columns: restore the deploy defaults (data.md → Changed table).
+            warehouse_safety_top6_percentage: WAREHOUSE_SAFETY_DEFAULTS.top6.percentage,
+            warehouse_safety_top6_sales_window_months: WAREHOUSE_SAFETY_DEFAULTS.top6.sales_window_months,
+            warehouse_safety_top6_application_months: WAREHOUSE_SAFETY_DEFAULTS.top6.application_months,
+            warehouse_safety_others_percentage: WAREHOUSE_SAFETY_DEFAULTS.others.percentage,
+            warehouse_safety_others_sales_window_months: WAREHOUSE_SAFETY_DEFAULTS.others.sales_window_months,
+            warehouse_safety_others_application_months: WAREHOUSE_SAFETY_DEFAULTS.others.application_months,
+            warehouse_safety_stock_percentage: 0,
             updated_by: null,
         },
     });
@@ -164,6 +177,8 @@ beforeAll(async () => {
         email: systemAccount ? "superadmin@test.local" : ACTOR,
     });
     rmReadToken = await mint(["forecast:rm:read"]);
+    settingsOnlyToken = await mint(["forecast:settings"]);
+    horizonOnlyToken = await mint(["forecast:horizon-settings"]);
     [systemToken, noPermToken, readToken, settingsToken, acuanToken, edarToken, acuanEdarToken, settingsAcuanToken, allToken, historyClearToken] = await Promise.all([
         mint([], true, true),
         mint([]),
@@ -366,7 +381,7 @@ describe("forecast settings global routes", () => {
 
         const response = await app.request(BASE, {
             method: "PUT",
-            headers: json(settingsToken),
+            headers: json(settingsOnlyToken),
             body: JSON.stringify({
                 forecast_method: "MODEL",
                 use_lead_time: !current.use_lead_time,
@@ -379,13 +394,42 @@ describe("forecast settings global routes", () => {
         expect((await latestActivity("UPDATE"))?.description).toContain("Forecast Settings");
     });
 
+    test("GET, PUT, and PUT /horizon answer exactly the keys of the contract (H04, API3)", async () => {
+        const horizonToken = horizonOnlyToken;
+        const contractKeys = Object.keys(ResponseForecastSettingSchema.shape).sort();
+        const keysOf = async (response: Response): Promise<string[]> => {
+            expect(response.status).toBe(200);
+            return Object.keys(((await response.json()) as { data: Record<string, unknown> }).data).sort();
+        };
+
+        expect(await keysOf(await app.request(BASE, { headers: auth(readToken) }))).toEqual(contractKeys);
+        expect(
+            await keysOf(
+                await app.request(BASE, {
+                    method: "PUT",
+                    headers: json(settingsToken),
+                    body: JSON.stringify({ forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4 }),
+                }),
+            ),
+        ).toEqual(contractKeys);
+        expect(
+            await keysOf(
+                await app.request(`${BASE}/horizon`, {
+                    method: "PUT",
+                    headers: json(horizonToken),
+                    body: JSON.stringify({ fg_horizon_months: 5 }),
+                }),
+            ),
+        ).toEqual(contractKeys);
+    });
+
     test("PUT rejects an incomplete request with 422", async () => {
         const response = await app.request(BASE, { method: "PUT", headers: json(settingsToken), body: "{}" });
         expect(response.status).toBe(422);
     });
 
     test("Forecast FG horizon: own key, shared value, 1–12, and the global settings form never moves it", async () => {
-        const horizonToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:read", "forecast:horizon-settings"], is_system: false, email: ACTOR });
+        const horizonToken = horizonOnlyToken;
         const HORIZON = `${BASE}/horizon`;
         const put = (body: unknown, token?: string) =>
             app.request(HORIZON, { method: "PUT", headers: token ? json(token) : { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -428,37 +472,264 @@ describe("forecast settings global routes", () => {
         await prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_horizon_months: 4 } });
     });
 
-    test("Safety Stock Gudang percentage: old body keeps the value at 0, the list is 0 and 10–70, the history records the change", async () => {
+    describe("warehouse safety scopes (BR2, BR10)", () => {
         const body = { forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4 };
-        const put = (extra: object, token = settingsToken) =>
-            app.request(BASE, { method: "PUT", headers: json(token), body: JSON.stringify({ ...body, ...extra }) });
-        const stored = async () => (await prisma.forecastSetting.findUnique({ where: { id: 1 }, select: { warehouse_safety_stock_percentage: true } }))?.warehouse_safety_stock_percentage;
+        const scopes = (top6: object = {}, others: object = {}) => ({
+            top6: { percentage: 0, sales_window_months: 1, application_months: 6, ...top6 },
+            others: { percentage: 0, sales_window_months: 1, application_months: 3, ...others },
+        });
+        const put = (extra: object, token: string | null = settingsOnlyToken, base: object = body) =>
+            app.request(BASE, {
+                method: "PUT",
+                headers: token ? json(token) : { "content-type": "application/json" },
+                body: JSON.stringify({ ...base, ...extra }),
+            });
+        const storedScopes = async () => {
+            const row = await prisma.forecastSetting.findUniqueOrThrow({ where: { id: 1 } });
+            return {
+                top6: {
+                    percentage: row.warehouse_safety_top6_percentage,
+                    sales_window_months: row.warehouse_safety_top6_sales_window_months,
+                    application_months: row.warehouse_safety_top6_application_months,
+                },
+                others: {
+                    percentage: row.warehouse_safety_others_percentage,
+                    sales_window_months: row.warehouse_safety_others_sales_window_months,
+                    application_months: row.warehouse_safety_others_application_months,
+                },
+            };
+        };
+        const setScopes = async (top6: object, others: object) =>
+            prisma.forecastSetting.update({
+                where: { id: 1 },
+                data: {
+                    warehouse_safety_top6_percentage: scopes(top6).top6.percentage,
+                    warehouse_safety_top6_sales_window_months: scopes(top6).top6.sales_window_months,
+                    warehouse_safety_top6_application_months: scopes(top6).top6.application_months,
+                    warehouse_safety_others_percentage: scopes({}, others).others.percentage,
+                    warehouse_safety_others_sales_window_months: scopes({}, others).others.sales_window_months,
+                    warehouse_safety_others_application_months: scopes({}, others).others.application_months,
+                },
+            });
+        const settingsHistory = () =>
+            prisma.forecastConfigHistory.findMany({ where: { entity_type: "SETTINGS", actor_email: ACTOR }, orderBy: { id: "desc" } });
+        const updateLogCount = () => prisma.loggingActivity.count({ where: { email: ACTOR, activity: "UPDATE" } });
+        const warehouseSafetyOf = (snapshot: unknown) => (snapshot as { warehouse_safety?: unknown } | null)?.warehouse_safety;
+        const readHistory = async () => {
+            const response = await app.request(`${BASE}/history?entity_type=SETTINGS&actor=${ACTOR}`, { headers: auth(readToken) });
+            expect(response.status).toBe(200);
+            return paginatedEnvelope(ResponseForecastHistorySchema, QueryForecastHistorySchema).parse(await response.json()).data.items;
+        };
 
-        // A body from before this field stays valid and means "off".
-        const legacy = await put({});
-        expect(legacy.status).toBe(200);
-        expect(successEnvelope(ResponseForecastSettingSchema).parse(await legacy.json()).data.warehouse_safety_stock_percentage).toBe(0);
+        test("AC12: a changed Lainnya percentage writes the six columns, the activity log, and one history row with the six values", async () => {
+            await setScopes({}, { percentage: 20 });
+            const logs = await updateLogCount();
 
-        const accepted = await put({ warehouse_safety_stock_percentage: 30 });
-        expect(accepted.status).toBe(200);
-        expect(successEnvelope(ResponseForecastSettingSchema).parse(await accepted.json()).data.warehouse_safety_stock_percentage).toBe(30);
-        expect(await stored()).toBe(30);
-        const history = await prisma.forecastConfigHistory.findFirst({ where: { entity_type: "SETTINGS" }, orderBy: { id: "desc" } });
-        expect(history?.before).toMatchObject({ warehouse_safety_stock_percentage: 0 });
-        expect(history?.after).toMatchObject({ warehouse_safety_stock_percentage: 30 });
+            const response = await put({ warehouse_safety: scopes({ percentage: 10, sales_window_months: 2, application_months: 5 }, { percentage: 30, sales_window_months: 4, application_months: 2 }) });
 
-        for (const invalid of [35, 80, -10, 5, "20"]) {
-            expect((await put({ warehouse_safety_stock_percentage: invalid })).status).toBe(422);
-        }
-        // No permission: 403 and the value stays.
-        expect((await put({ warehouse_safety_stock_percentage: 70 }, readToken)).status).toBe(403);
-        expect(await stored()).toBe(30);
-        // The database refuses a value outside the list even when a write skips the schema.
-        const bypassSchema = async () => prisma.forecastSetting.update({ where: { id: 1 }, data: { warehouse_safety_stock_percentage: 35 } });
-        await expect(bypassSchema()).rejects.toThrow();
+            expect(response.status).toBe(200);
+            const sent = scopes({ percentage: 10, sales_window_months: 2, application_months: 5 }, { percentage: 30, sales_window_months: 4, application_months: 2 });
+            const data = successEnvelope(ResponseForecastSettingSchema).parse(await response.json()).data;
+            expect(data.warehouse_safety).toEqual(sent);
+            // The old field of the response is the Lainnya percentage (phase 2).
+            expect(data.warehouse_safety_stock_percentage).toBe(30);
+            expect(await storedScopes()).toEqual(sent);
+            expect(await updateLogCount()).toBe(logs + 1);
+            const history = await settingsHistory();
+            expect(history).toHaveLength(1);
+            expect(warehouseSafetyOf(history[0]?.before)).toEqual(scopes({}, { percentage: 20 }));
+            expect(warehouseSafetyOf(history[0]?.after)).toEqual(sent);
+        });
 
-        expect((await put({ warehouse_safety_stock_percentage: 0 })).status).toBe(200);
-        expect(await stored()).toBe(0);
+        test("AC12, AB1: a value outside the list or range gets 422 and nothing changes", async () => {
+            const logs = await updateLogCount();
+            // Each case names the field path that the 422 must report (AB1: VALIDATION_ERROR on the rejected field).
+            const invalid: Array<{ warehouse_safety: ReturnType<typeof scopes>; path: string[] }> = [
+                { warehouse_safety: scopes({ percentage: 35 }), path: ["warehouse_safety", "top6", "percentage"] },
+                { warehouse_safety: scopes({ percentage: 75 }), path: ["warehouse_safety", "top6", "percentage"] },
+                { warehouse_safety: scopes({}, { percentage: 80 }), path: ["warehouse_safety", "others", "percentage"] },
+                { warehouse_safety: scopes({ sales_window_months: 0 }), path: ["warehouse_safety", "top6", "sales_window_months"] },
+                { warehouse_safety: scopes({ sales_window_months: 13 }), path: ["warehouse_safety", "top6", "sales_window_months"] },
+                { warehouse_safety: scopes({}, { sales_window_months: 99 }), path: ["warehouse_safety", "others", "sales_window_months"] },
+                { warehouse_safety: scopes({ application_months: 13 }), path: ["warehouse_safety", "top6", "application_months"] },
+                { warehouse_safety: scopes({}, { application_months: -1 }), path: ["warehouse_safety", "others", "application_months"] },
+                { warehouse_safety: scopes({ application_months: 0 }), path: ["warehouse_safety", "top6", "application_months"] },
+            ];
+
+            for (const { warehouse_safety, path } of invalid) {
+                const response = await put({ warehouse_safety });
+                expect(response.status).toBe(422);
+                const error = (await response.json()) as { code?: string; details?: Array<{ path?: unknown[] }> };
+                expect(error.code).toBe("VALIDATION_ERROR");
+                expect(error.details?.some((issue) => JSON.stringify(issue.path) === JSON.stringify(path))).toBe(true);
+            }
+
+            expect(await storedScopes()).toEqual(scopes());
+            expect(await settingsHistory()).toHaveLength(0);
+            expect(await updateLogCount()).toBe(logs);
+        });
+
+        test("AC12, AB2: no token gets 401 and a forecast:read holder gets 403, with no change and no log row", async () => {
+            const logs = await updateLogCount();
+            const warehouse_safety = scopes({ percentage: 50 }, { percentage: 60 });
+
+            expect((await put({ warehouse_safety }, null)).status).toBe(401);
+            expect((await put({ warehouse_safety }, readToken)).status).toBe(403);
+
+            expect(await storedScopes()).toEqual(scopes());
+            expect(await settingsHistory()).toHaveLength(0);
+            expect(await updateLogCount()).toBe(logs);
+        });
+
+        test("AB1: the database refuses a direct write outside the list or range", async () => {
+            // An async wrapper: a Prisma promise runs only when awaited, so `rejects` needs a real promise.
+            const refuse = (data: object) =>
+                expect((async () => prisma.forecastSetting.update({ where: { id: 1 }, data }))()).rejects.toThrow();
+
+            await refuse({ warehouse_safety_top6_percentage: 35 });
+            await refuse({ warehouse_safety_top6_sales_window_months: 13 });
+            await refuse({ warehouse_safety_top6_application_months: 0 });
+            await refuse({ warehouse_safety_others_percentage: 75 });
+            await refuse({ warehouse_safety_others_sales_window_months: 0 });
+            await refuse({ warehouse_safety_others_application_months: 13 });
+
+            expect(await storedScopes()).toEqual(scopes());
+        });
+
+        test("AC21: a PUT with the stored values unchanged writes the activity log and no history row", async () => {
+            const same = { warehouse_safety: scopes({ percentage: 40 }, { percentage: 20 }) };
+            expect((await put(same)).status).toBe(200);
+            const history = (await settingsHistory()).length;
+            const logs = await updateLogCount();
+
+            expect((await put(same)).status).toBe(200);
+
+            expect(await updateLogCount()).toBe(logs + 1);
+            expect(await settingsHistory()).toHaveLength(history);
+        });
+
+        test("phase 2: a body without warehouse_safety keeps the stored scopes and ignores the old field", async () => {
+            await setScopes({ percentage: 30, sales_window_months: 3, application_months: 5 }, { percentage: 20, sales_window_months: 2, application_months: 4 });
+            const stored = scopes({ percentage: 30, sales_window_months: 3, application_months: 5 }, { percentage: 20, sales_window_months: 2, application_months: 4 });
+
+            const response = await put({ warehouse_safety_stock_percentage: 50, use_lead_time: true });
+
+            expect(response.status).toBe(200);
+            const data = successEnvelope(ResponseForecastSettingSchema).parse(await response.json()).data;
+            expect(data.warehouse_safety).toEqual(stored);
+            expect(data.warehouse_safety_stock_percentage).toBe(20);
+            expect(await storedScopes()).toEqual(stored);
+            // The old column is never written from the body.
+            const row = await prisma.forecastSetting.findUniqueOrThrow({ where: { id: 1 }, select: { warehouse_safety_stock_percentage: true } });
+            expect(row.warehouse_safety_stock_percentage).toBe(0);
+            const history = await settingsHistory();
+            expect(history).toHaveLength(1);
+            expect(warehouseSafetyOf(history[0]?.before)).toEqual(stored);
+            expect(warehouseSafetyOf(history[0]?.after)).toEqual(stored);
+        });
+
+        test("AC22: a horizon save returns the stored warehouse_safety and leaves the six columns alone", async () => {
+            const stored = scopes({ percentage: 30 }, { percentage: 20 });
+            await setScopes({ percentage: 30 }, { percentage: 20 });
+            const horizonToken = horizonOnlyToken;
+
+            const response = await app.request(`${BASE}/horizon`, { method: "PUT", headers: json(horizonToken), body: JSON.stringify({ fg_horizon_months: 6 }) });
+
+            expect(response.status).toBe(200);
+            const data = successEnvelope(ResponseForecastSettingSchema).parse(await response.json()).data;
+            expect(data.fg_horizon_months).toBe(6);
+            expect(data.warehouse_safety).toEqual(stored);
+            expect(data.warehouse_safety_stock_percentage).toBe(20);
+            expect(await storedScopes()).toEqual(stored);
+            await prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_horizon_months: 4 } });
+        });
+
+        test("AC20, AB4: two parallel PUTs serialize on the row lock and the history chains in API order", async () => {
+            await setScopes({}, { percentage: 20 });
+            let release = () => {};
+            let ready = () => {};
+            const released = new Promise<void>((resolve) => { release = resolve; });
+            const locked = new Promise<void>((resolve) => { ready = resolve; });
+            const barrier = prisma.$transaction(async (tx) => {
+                await tx.$queryRaw`SELECT "id" FROM "forecast_settings" WHERE "id" = 1 FOR UPDATE`;
+                ready();
+                await released;
+            }, { timeout: 15000 });
+            let saves: Promise<Response[]> = Promise.resolve([]);
+            try {
+                await Promise.race([locked, barrier.then(() => { throw new Error("Row lock barrier ended before readiness"); })]);
+                saves = Promise.all([
+                    put({ warehouse_safety: scopes({}, { percentage: 30 }) }),
+                    put({ warehouse_safety: scopes({}, { percentage: 40 }) }),
+                ]);
+                const deadline = Date.now() + 3000;
+                let waiting = 0;
+                while (Date.now() < deadline && waiting < 2) {
+                    const rows = await prisma.$queryRaw<Array<{ count: number }>>`
+                        SELECT COUNT(*)::int AS count FROM pg_stat_activity
+                        WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%forecast_settings%'`;
+                    waiting = rows[0]?.count ?? 0;
+                    if (waiting < 2) await Bun.sleep(5);
+                }
+                expect(waiting).toBe(2);
+            } finally {
+                release();
+                try {
+                    await barrier;
+                } finally {
+                    await saves;
+                }
+            }
+
+            const responses = await saves;
+            expect(responses.map((response) => response.status)).toEqual([200, 200]);
+            const history = await readHistory();
+            expect(history).toHaveLength(2);
+            const [newer, older] = history;
+            // Newest first: x → y, then 20 → x. Each before equals the previous after.
+            expect(warehouseSafetyOf(older?.before)).toEqual(scopes({}, { percentage: 20 }));
+            expect(warehouseSafetyOf(newer?.before)).toEqual(warehouseSafetyOf(older?.after));
+            expect([30, 40].sort()).toEqual([
+                (warehouseSafetyOf(older?.after) as ReturnType<typeof scopes>).others.percentage,
+                (warehouseSafetyOf(newer?.after) as ReturnType<typeof scopes>).others.percentage,
+            ].sort());
+            expect(await storedScopes()).toEqual(warehouseSafetyOf(newer?.after) as ReturnType<typeof scopes>);
+        });
+
+        test("AC28: two parallel PUTs on an empty table both succeed with one row and a defaults → x → y chain", async () => {
+            await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
+
+            const responses = await Promise.all([
+                put({ warehouse_safety: scopes({}, { percentage: 30 }) }),
+                put({ warehouse_safety: scopes({}, { percentage: 40 }) }),
+            ]);
+
+            expect(responses.map((response) => response.status)).toEqual([200, 200]);
+            expect(await prisma.forecastSetting.count()).toBe(1);
+            const history = await readHistory();
+            expect(history).toHaveLength(2);
+            const [newer, older] = history;
+            expect(warehouseSafetyOf(older?.before)).toEqual(WAREHOUSE_SAFETY_DEFAULTS);
+            expect(warehouseSafetyOf(newer?.before)).toEqual(warehouseSafetyOf(older?.after));
+            expect([30, 40].sort()).toEqual([
+                (warehouseSafetyOf(older?.after) as ReturnType<typeof scopes>).others.percentage,
+                (warehouseSafetyOf(newer?.after) as ReturnType<typeof scopes>).others.percentage,
+            ].sort());
+            expect(await storedScopes()).toEqual(warehouseSafetyOf(newer?.after) as ReturnType<typeof scopes>);
+        });
+
+        test("the history list orders by id, also when created_at disagrees with the insert order", async () => {
+            const older = await prisma.forecastConfigHistory.create({
+                data: { entity_type: "SETTINGS", entity_id: "1", action: "UPDATE", before: Prisma.JsonNull, after: Prisma.JsonNull, actor_email: ACTOR, created_at: new Date("2095-06-01T12:00:00Z") },
+            });
+            const newer = await prisma.forecastConfigHistory.create({
+                data: { entity_type: "SETTINGS", entity_id: "1", action: "UPDATE", before: Prisma.JsonNull, after: Prisma.JsonNull, actor_email: ACTOR, created_at: new Date("2095-06-01T11:00:00Z") },
+            });
+
+            const history = await readHistory();
+
+            expect(history.map((row) => row.id)).toEqual([newer.id, older.id]);
+        });
     });
 
     describe("auto switch margin (BR8)", () => {

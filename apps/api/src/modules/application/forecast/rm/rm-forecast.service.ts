@@ -57,6 +57,7 @@ import {
 } from "./internal/rm-planning.report.shared.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../../../../lib/errors.js";
 import { applyRecommendationSettings } from "./internal/rm-recommendation-settings.shared.js";
+import { toForecastSafetySettings } from "../internal/forecast.safety-scope.shared.js";
 
 const DEFAULT_FORECAST_HORIZON = 4;
 const EXPORT_MAX_ROWS = 50_000;
@@ -535,10 +536,11 @@ export const reportRows = async (request: import("@erp/shared/forecast/rm/rm-for
     const recommendation = query.group !== undefined;
     return prisma.$transaction(async tx => {
         await tx.$executeRaw`SET TRANSACTION READ ONLY`;
-        const result = await getForecastRm(tx, query, { selected: request.scope === "SELECTED" ? request.selected_ids : undefined, maxRows: 50_000 });
+        // N5: the one settings read of the report; the rows and the metadata below both use it.
+        const settings = await tx.forecastSetting.findUnique({ where: { id: 1 } });
+        const result = await getForecastRm(tx, query, { selected: request.scope === "SELECTED" ? request.selected_ids : undefined, maxRows: 50_000, safetySettings: toForecastSafetySettings(settings) });
         const now = new Date();
         const anchor = { year: query.start_year ?? now.getUTCFullYear(), month: query.start_month ?? now.getUTCMonth() + 1 };
-        const settings = await tx.forecastSetting.findUnique({ where: { id: 1 } });
         const periods = Array.from({ length: query.horizon ?? 4 }, (_, i) => { const date = new Date(Date.UTC(anchor.year, anchor.month - 1 + i, 1)); return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1 }; });
         // The months the screen shows (display filter of Forecast FG), else the months of Forecast Settings.
         const historyMonths = query.sales_history_view ?? settings?.sales_history_months ?? 3;

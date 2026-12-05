@@ -21,6 +21,7 @@ import type {
     ResponseForecastPercentageDTO,
     ForecastConfigSnapshotDTO,
     ResponseForecastSettingDTO,
+    WarehouseSafetyDTO,
 } from "./settings.schema.js";
 import type { FGStatus } from "@prisma/client";
 import type { ResponseForecastCountDTO } from "../forecast.schema.js";
@@ -78,6 +79,41 @@ const normalizeMembers = (
         safety_percentage: Number(member.safety_percentage),
     }));
 
+type WarehouseSafetyColumns = {
+    warehouse_safety_top6_percentage: number;
+    warehouse_safety_top6_sales_window_months: number;
+    warehouse_safety_top6_application_months: number;
+    warehouse_safety_others_percentage: number;
+    warehouse_safety_others_sales_window_months: number;
+    warehouse_safety_others_application_months: number;
+};
+
+function warehouseSafetyOf(row: WarehouseSafetyColumns): WarehouseSafetyDTO {
+    return {
+        top6: {
+            percentage: row.warehouse_safety_top6_percentage,
+            sales_window_months: row.warehouse_safety_top6_sales_window_months,
+            application_months: row.warehouse_safety_top6_application_months,
+        },
+        others: {
+            percentage: row.warehouse_safety_others_percentage,
+            sales_window_months: row.warehouse_safety_others_sales_window_months,
+            application_months: row.warehouse_safety_others_application_months,
+        },
+    };
+}
+
+function warehouseSafetyColumns(scopes: WarehouseSafetyDTO): WarehouseSafetyColumns {
+    return {
+        warehouse_safety_top6_percentage: scopes.top6.percentage,
+        warehouse_safety_top6_sales_window_months: scopes.top6.sales_window_months,
+        warehouse_safety_top6_application_months: scopes.top6.application_months,
+        warehouse_safety_others_percentage: scopes.others.percentage,
+        warehouse_safety_others_sales_window_months: scopes.others.sales_window_months,
+        warehouse_safety_others_application_months: scopes.others.application_months,
+    };
+}
+
 function settingResponse(row: {
     forecast_method: "MODEL" | "PERCENTAGE";
     use_lead_time: boolean;
@@ -85,7 +121,12 @@ function settingResponse(row: {
     safety_window_months: number;
     fg_forecast_active: boolean;
     outlet_service_level: Prisma.Decimal;
-    warehouse_safety_stock_percentage: number;
+    warehouse_safety_top6_percentage: number;
+    warehouse_safety_top6_sales_window_months: number;
+    warehouse_safety_top6_application_months: number;
+    warehouse_safety_others_percentage: number;
+    warehouse_safety_others_sales_window_months: number;
+    warehouse_safety_others_application_months: number;
     fg_horizon_months: number;
     auto_selection_metric: "MAE" | "MAPE";
     auto_mape_threshold: Prisma.Decimal | null;
@@ -94,13 +135,25 @@ function settingResponse(row: {
     updated_by: string | null;
     updated_at: Date;
 }): ResponseForecastSettingDTO {
-    // model_decisions_since is internal: only the RM run reads it (BR3). It is not in the contract.
-    const { model_decisions_since: _internal, ...visible } = row;
+    // Explicit field list (H04, API3): the row is never spread, so a new column stays off the wire
+    // until the contract owns it. model_decisions_since is internal: only the RM run reads it (BR3).
+    const warehouseSafety = warehouseSafetyOf(row);
     return {
-        ...visible,
+        forecast_method: row.forecast_method,
+        use_lead_time: row.use_lead_time,
+        sales_history_months: row.sales_history_months,
+        safety_window_months: row.safety_window_months,
+        fg_forecast_active: row.fg_forecast_active,
         outlet_service_level: Number(row.outlet_service_level),
+        // Phase 2 of the contract: the old field is the Lainnya percentage. The old column is never read.
+        warehouse_safety_stock_percentage: warehouseSafety.others.percentage,
+        warehouse_safety: warehouseSafety,
+        fg_horizon_months: row.fg_horizon_months,
+        auto_selection_metric: row.auto_selection_metric,
         auto_mape_threshold: asNumber(row.auto_mape_threshold),
         auto_switch_margin: Number(row.auto_switch_margin),
+        updated_by: row.updated_by,
+        updated_at: row.updated_at,
     };
 }
 
@@ -148,16 +201,21 @@ function groupSnapshot(group: {
     });
 }
 
+/**
+ * D12, D14: create the singleton when it is missing. DO NOTHING never raises P2002 against a concurrent
+ * writer, so the read or lock after it always finds the row. The caller's client keeps it in its transaction.
+ */
+async function ensureSettingRow(tx: Pick<Tx, "$executeRaw">): Promise<void> {
+    await tx.$executeRaw`INSERT INTO "forecast_settings" ("id", "updated_at") VALUES (1, NOW() AT TIME ZONE 'UTC') ON CONFLICT ("id") DO NOTHING`;
+}
+
 async function loadSetting(
     tx: Tx,
 ): Promise<
     NonNullable<Awaited<ReturnType<typeof tx.forecastSetting.findUnique>>>
 > {
-    return tx.forecastSetting.upsert({
-        where: { id: 1 },
-        create: { id: 1 },
-        update: {},
-    });
+    await ensureSettingRow(tx);
+    return tx.forecastSetting.findUniqueOrThrow({ where: { id: 1 } });
 }
 
 export async function getGlobalSettings(): Promise<ResponseForecastSettingDTO> {
@@ -200,8 +258,12 @@ export async function updateGlobalSettings(
         : parsed.auto_mape_threshold === null || parsed.auto_mape_threshold === undefined
             ? null
             : Number(parsed.auto_mape_threshold);
-    const persist = () => prisma.$transaction(async (tx) => {
-        const before = await loadSetting(tx);
+    return prisma.$transaction(async (tx) => {
+        // One writer at a time (D14, BR10): create the singleton when it is missing, then lock it
+        // before the before image. History ids are then allocated in write order.
+        await ensureSettingRow(tx);
+        await tx.$queryRaw`SELECT "id" FROM "forecast_settings" WHERE "id" = 1 FOR UPDATE`;
+        const before = await tx.forecastSetting.findUniqueOrThrow({ where: { id: 1 } });
         const after = await tx.forecastSetting.update({
             where: { id: 1 },
             data: {
@@ -211,7 +273,10 @@ export async function updateGlobalSettings(
                 safety_window_months: Number(parsed.safety_window_months),
                 fg_forecast_active: parsed.fg_forecast_active,
                 outlet_service_level: parsed.outlet_service_level,
-                warehouse_safety_stock_percentage: parsed.warehouse_safety_stock_percentage,
+                // Phase 2: an absent warehouse_safety keeps the stored scopes. The old field is ignored.
+                ...(parsed.warehouse_safety === undefined
+                    ? {}
+                    : warehouseSafetyColumns(parsed.warehouse_safety)),
                 auto_selection_metric: metric,
                 auto_mape_threshold: mapeThreshold,
                 // An absent margin keeps the stored value (BR8, AC25).
@@ -229,7 +294,7 @@ export async function updateGlobalSettings(
             safety_window_months: before.safety_window_months,
             fg_forecast_active: before.fg_forecast_active,
             outlet_service_level: Number(before.outlet_service_level),
-            warehouse_safety_stock_percentage: before.warehouse_safety_stock_percentage,
+            warehouse_safety: warehouseSafetyOf(before),
             auto_selection_metric: before.auto_selection_metric,
             auto_mape_threshold: asNumber(before.auto_mape_threshold),
             auto_switch_margin: Number(before.auto_switch_margin),
@@ -242,7 +307,7 @@ export async function updateGlobalSettings(
             safety_window_months: after.safety_window_months,
             fg_forecast_active: after.fg_forecast_active,
             outlet_service_level: Number(after.outlet_service_level),
-            warehouse_safety_stock_percentage: after.warehouse_safety_stock_percentage,
+            warehouse_safety: warehouseSafetyOf(after),
             auto_selection_metric: after.auto_selection_metric,
             auto_mape_threshold: asNumber(after.auto_mape_threshold),
             auto_switch_margin: Number(after.auto_switch_margin),
@@ -260,12 +325,6 @@ export async function updateGlobalSettings(
             });
         return settingResponse(after);
     });
-    try {
-        return await persist();
-    } catch (error) {
-        if (isPrismaUniqueError(error)) return persist();
-        throw error;
-    }
 }
 
 type ParamRow = Prisma.FinishGoodForecastParamGetPayload<{
@@ -1355,7 +1414,8 @@ export async function listHistory(
             where,
             skip,
             take,
-            orderBy: [{ created_at: "desc" }, { id: "desc" }],
+            // id is the insert order; created_at can disagree for writes that waited on a row lock (AC20, AC28).
+            orderBy: { id: "desc" },
         }),
         prisma.forecastConfigHistory.count({ where }),
     ]);
