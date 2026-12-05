@@ -22,15 +22,16 @@ async function mount(page: "list" | "detail") {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const root = createRootRoute();
     const listPath = "/qc/sampling-standard";
-    const list = createRoute({ getParentRoute: () => root, path: listPath,
+    const application = createRoute({ getParentRoute: () => root, id: "(application)" });
+    const list = createRoute({ getParentRoute: () => application, path: "/qc/sampling-standard/",
         validateSearch: raw => QueryQCSamplingStandardSchema.parse(raw),
-        component: () => <SamplingStandardListPage search={list.useSearch()} />,
+        component: SamplingStandardListPage,
     });
     const detail = createRoute({ getParentRoute: () => root, path: "/qc/sampling-standard/$slug",
         component: () => <SamplingStandardPage slug="std-1" />,
     });
     const history = createMemoryHistory({ initialEntries: [page === "list" ? listPath : listPath + "/std-1"] });
-    const router = createRouter({ routeTree: root.addChildren([list, detail]), history });
+    const router = createRouter({ routeTree: root.addChildren([application.addChildren([list]), detail]), history });
     vi.spyOn(window, "scrollTo").mockImplementation(() => {});
     await router.load();
     render(<Provider store={createStore()}><QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider></Provider>);

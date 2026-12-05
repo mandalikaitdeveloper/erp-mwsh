@@ -10,5 +10,5 @@ export const Route = createFileRoute("/(application)/qc/sampling-standard/")({
         const { status, page, take } = parseListSearch(QueryQCSamplingStandardSchema, search);
         return { status, page, take };
     },
-    component: () => <SamplingStandardListPage search={Route.useSearch()} />,
+    component: SamplingStandardListPage,
 });

@@ -71,13 +71,14 @@ afterEach(() => { cleanup(); client.clear(); vi.restoreAllMocks(); vi.unstubAllG
 
 function mount(search = "") {
     const root = createRootRoute();
-    const list = createRoute({ getParentRoute: () => root, path: listPath,
+    const application = createRoute({ getParentRoute: () => root, id: "(application)" });
+    const list = createRoute({ getParentRoute: () => application, path: "/qc/sampling-standard/",
         validateSearch: (raw) => QueryQCSamplingStandardSchema.parse(raw),
-        component: () => <SamplingStandardListPage search={list.useSearch()} />,
+        component: SamplingStandardListPage,
     });
     const item = createRoute({ getParentRoute: () => root, path: "/qc/sampling-standard/$slug", component: () => <p>Halaman versi</p> });
     const history = createMemoryHistory({ initialEntries: [listPath + search] });
-    const router = createRouter({ routeTree: root.addChildren([list, item]), history });
+    const router = createRouter({ routeTree: root.addChildren([application.addChildren([list]), item]), history });
     render(<Provider store={store}><QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider></Provider>);
     return history;
 }

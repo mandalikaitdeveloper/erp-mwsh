@@ -1,4 +1,5 @@
-import { useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useStore } from "jotai";
 import type {
     QueryQCSamplingStandardDeleteDTO,
@@ -10,7 +11,7 @@ import type {
 import { qcSessionAtom, useQCSession, type QCSession } from "../use.qc-session";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { useCommandOutcome } from "@/hooks/use-command-outcome";
-import { samplingStandardKeys as keys } from "./sampling-standard.queries";
+import { samplingStandardKeys as keys, samplingStandardQueries } from "./sampling-standard.queries";
 import * as service from "./sampling-standard.service";
 
 type Save = Omit<RequestQCSamplingStandardSaveDTO, "idempotency_key">;
@@ -30,6 +31,33 @@ const postReplayCodes = [
     "SAMPLING_STANDARD_INCOMPLETE",
     "SAMPLING_STANDARD_EFFECTIVE_DATE_PAST",
 ] as const;
+
+export function useSamplingStandardList(search: QueryQCSamplingStandardDTO) {
+    return useQuery(samplingStandardQueries.list(search));
+}
+
+export function useSamplingStandardDraftProbe(canManage: boolean) {
+    const options = samplingStandardQueries.draftProbe();
+    return useQuery({ ...options, queryFn: canManage ? options.queryFn : skipToken });
+}
+
+export function useSamplingStandardDetail(slug: string, fromCreate: boolean) {
+    return useQuery({ ...samplingStandardQueries.detail(slug), refetchOnMount: fromCreate ? "always" : true });
+}
+
+export function useSamplingStandardTableState() {
+    const search = useSearch({ from: "/(application)/qc/sampling-standard/" });
+    const navigate = useNavigate({ from: "/qc/sampling-standard/" });
+    const patch = (next: Partial<QueryQCSamplingStandardDTO>) => {
+        void navigate({ search: previous => ({ ...previous, ...next }) });
+    };
+    return {
+        search,
+        setStatus: (status: QueryQCSamplingStandardDTO["status"]) => patch({ status, page: 1 }),
+        setPage: (page: number) => patch({ page }),
+        setPageSize: (take: number) => patch({ take, page: 1 }),
+    };
+}
 
 /** The list page owns create. The version page shares one slot between save, publish and delete. */
 export function useSamplingStandardAttemptSlot() {

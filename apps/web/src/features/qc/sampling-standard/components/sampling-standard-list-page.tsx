@@ -1,9 +1,7 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { QCSamplingStandardStatus } from "@erp/shared/enums";
-import type { QueryQCSamplingStandardDTO } from "@erp/shared/qc/sampling-standard/sampling-standard.schema";
 import { usePageTitle } from "@/components/providers/page-title";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -15,18 +13,21 @@ import { notificationAtom } from "@/shared/store";
 import { QCEmpty, QCError } from "../../components/qc-ui";
 import { useQCSession } from "../../use.qc-session";
 import { standardNotice, standardStatus } from "../sampling-standard.labels";
-import { samplingStandardQueries } from "../sampling-standard.queries";
-import { useActionSamplingStandardCreate, useSamplingStandardAttemptSlot } from "../use.sampling-standard";
+import {
+    useActionSamplingStandardCreate, useSamplingStandardAttemptSlot, useSamplingStandardDraftProbe,
+    useSamplingStandardList, useSamplingStandardTableState,
+} from "../use.sampling-standard";
 import { SamplingStandardCreateButton, SamplingStandardCreateRecovery } from "./sampling-standard-create";
 import { SamplingStandardListTable } from "./sampling-standard-list-table";
 
-export function SamplingStandardListPage({ search }: { search: QueryQCSamplingStandardDTO }) {
+export function SamplingStandardListPage() {
     usePageTitle("Standar Sampling");
     const navigate = useNavigate({ from: "/qc/sampling-standard/" });
     const { has } = usePermissions();
     const canManage = has(PERMISSIONS.qc.samplingStandardManage);
-    const list = useQuery(samplingStandardQueries.list(search));
-    const probe = useQuery({ ...samplingStandardQueries.draftProbe(), enabled: canManage });
+    const { search, setStatus, setPage, setPageSize } = useSamplingStandardTableState();
+    const list = useSamplingStandardList(search);
+    const probe = useSamplingStandardDraftProbe(canManage);
     const slot = useSamplingStandardAttemptSlot();
     const create = useActionSamplingStandardCreate({ query: search, slot });
     const notify = useSetAtom(notificationAtom);
@@ -44,9 +45,6 @@ export function SamplingStandardListPage({ search }: { search: QueryQCSamplingSt
     const uncertain = create.status === "uncertain" || create.resending;
     const canStart = canManage && probe.isSuccess && probe.data.items.length === 0 && !uncertain
         && create.status !== "success" && create.status !== "refresh-failed";
-    const patchSearch = (patch: Partial<QueryQCSamplingStandardDTO>) => {
-        void navigate({ search: previous => ({ ...previous, ...patch }) });
-    };
     const runCreate = async (action: "header" | "empty" | "resend") => {
         const resend = action === "resend";
         if (!canManage || (resend ? !create.canResend : !canStart)) return;
@@ -88,9 +86,7 @@ export function SamplingStandardListPage({ search }: { search: QueryQCSamplingSt
                 onAction={() => void create.checkData()} disabled={list.isFetching || probe.isFetching} />}
             <div className="space-y-1">
                 <label htmlFor="sampling-standard-status" className="text-xs font-semibold">Status</label>
-                <Select value={search.status ?? "all"} onValueChange={value => patchSearch({
-                    status: QCSamplingStandardStatus.find(status => status === value), page: 1,
-                })}>
+                <Select value={search.status ?? "all"} onValueChange={value => setStatus(QCSamplingStandardStatus.find(status => status === value))}>
                     <SelectTrigger id="sampling-standard-status" aria-label="Status" className="w-full sm:w-48"><SelectValue /></SelectTrigger>
                     <SelectContent>
                         <SelectItem value="all">Semua status</SelectItem>
@@ -106,7 +102,7 @@ export function SamplingStandardListPage({ search }: { search: QueryQCSamplingSt
                 {noVersions && canStart && <SamplingStandardCreateButton secondary busy={source === "empty" && create.isSaving}
                     disabled={create.isSaving} onCreate={() => void runCreate("empty")} />}
             </section>}
-            {data && data.total > 0 && <SamplingStandardListTable data={data} search={search} onPatch={patchSearch} />}
+            {data && data.total > 0 && <SamplingStandardListTable data={data} search={search} onPageChange={setPage} onPageSizeChange={setPageSize} />}
         </div>
     );
 }

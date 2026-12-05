@@ -35,14 +35,13 @@ const columns: ColumnDef<ResponseQCSamplingStandardListItemDTO>[] = [
     { accessorKey: "published_at", header: "Waktu Terbit", cell: ({ row }) => formatAuditTime(row.original.published_at) },
 ];
 
-export function SamplingStandardListTable({ data, search, onPatch }: {
+export function SamplingStandardListTable({ data, search, onPageChange, onPageSizeChange }: {
     data: ResponseQCSamplingStandardListDTO;
     search: QueryQCSamplingStandardDTO;
-    onPatch: (next: Partial<QueryQCSamplingStandardDTO>) => void;
+    onPageChange: (page: number) => void;
+    onPageSizeChange: (take: number) => void;
 }) {
     const { page, take } = search;
-    const onPageChange = (page: number) => onPatch({ page });
-    const onPageSizeChange = (take: number) => onPatch({ page: 1, take });
 
     if (data.items.length === 0) {
         return <DataTablePagination page={page} take={take} total={data.total}

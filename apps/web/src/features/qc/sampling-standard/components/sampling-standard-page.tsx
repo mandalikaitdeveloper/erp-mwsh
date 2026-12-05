@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import type { UseFormSetError } from "react-hook-form";
 import type { ResponseQCSamplingStandardDTO } from "@erp/shared/qc/sampling-standard/sampling-standard.schema";
-import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useRouter } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { ArrowLeft } from "lucide-react";
@@ -18,8 +17,7 @@ import { useQCSession } from "../../use.qc-session";
 import { samplingStandardIssuePath } from "../sampling-standard-form";
 import type { SamplingStandardFormValues, toSamplingStandardRequest } from "../sampling-standard.schema";
 import { standardNotice, standardStatus } from "../sampling-standard.labels";
-import { samplingStandardQueries } from "../sampling-standard.queries";
-import { useActionSamplingStandardDelete, useActionSamplingStandardPublish, useFormSamplingStandardSave, useSamplingStandardAttemptSlot } from "../use.sampling-standard";
+import { useActionSamplingStandardDelete, useActionSamplingStandardPublish, useFormSamplingStandardSave, useSamplingStandardAttemptSlot, useSamplingStandardDetail } from "../use.sampling-standard";
 import { RecoveryNotice, SamplingStandardActionDialog, SamplingStandardActions, SamplingStandardRecovery, type VersionAction, type VersionConfirmation } from "./sampling-standard-actions";
 import { SamplingStandardEditForm } from "./sampling-standard-edit-form";
 import { SamplingStandardInfo } from "./sampling-standard-info";
@@ -49,10 +47,7 @@ export function SamplingStandardPage({ slug }: { slug: string }) {
             state: ({ samplingStandardCreatedSlug: _, ...rest }) => rest,
         });
     }, [createdSlug, router, slug]);
-    const detail = useQuery({
-        ...samplingStandardQueries.detail(slug),
-        refetchOnMount: fromCreate ? "always" : true,
-    });
+    const detail = useSamplingStandardDetail(slug, fromCreate);
     const { scope, revision } = useQCSession();
     const [pageRevision, setPageRevision] = useState(revision);
     const { has } = usePermissions();
