@@ -6,6 +6,7 @@ Diff: `3fa778451..HEAD` (commits `8c444f925` T7 and `fdf6fb04e` T8), branch `fea
 Findings: none at 🔴 or 🟡. Three 🟢 notes, none blocking.
 Remediation: none required before merge. Optional fixes are listed under Notes.
 Status: PASS
+Re-review: `bun run --cwd apps/api test src/test/forecast/forecast.service.test.ts` exited 0 with 158 tests passed. `bun run --cwd apps/api test src/test/reports/forecast-reports.routes.test.ts` exited 0 with 8 tests passed.
 
 Review basis: production source of the diff (`forecast.service.ts`, `forecast.read.shared.ts`, `forecast.mapper.utils.ts`) and the report schema the print route validates against (`forecast.schema.ts`, `report.schema.ts`). Test files were read for context only. The web print renderer was read for the escaping check only; its gate is the FE review.
 
