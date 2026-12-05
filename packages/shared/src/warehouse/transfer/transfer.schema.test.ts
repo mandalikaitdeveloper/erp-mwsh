@@ -298,8 +298,10 @@ describe("query (list, item options, print)", () => {
     const query = QueryStockTransferItemOptionSchema.parse({ source_warehouse_slug: "gudang-a", entity_type: "FG", search: "  parfum ", take: "30" });
     expect(query).toMatchObject({ search: "parfum", take: 30 });
     expect(QueryStockTransferItemOptionSchema.parse({ source_warehouse_slug: "gudang-a", entity_type: "FG" }).take).toBeGreaterThan(0);
-    expect(QueryStockTransferItemOptionSchema.parse({ source_warehouse_slug: "gudang-a", entity_type: "FG" }).stock_condition).toBe("GOOD");
-    expect(QueryStockTransferItemOptionSchema.parse({ source_warehouse_slug: "gudang-a", entity_type: "FG", stock_condition: "RETURN" }).stock_condition).toBe("RETURN");
+    expect(QueryStockTransferItemOptionSchema.parse({ source_warehouse_slug: "gudang-a", entity_type: "FG" }).stock_condition).toBeUndefined();
+    for (const stock_condition of ["GOOD", "REJECT", "RETURN"] as const) {
+      expect(QueryStockTransferItemOptionSchema.parse({ source_warehouse_slug: "gudang-a", entity_type: "FG", stock_condition }).stock_condition).toBe(stock_condition);
+    }
     expect(ok(QueryStockTransferItemOptionSchema, { source_warehouse_slug: "gudang-a", entity_type: "FG", stock_condition: "HOLD" })).toBe(false);
     expect(ok(QueryStockTransferItemOptionSchema, { source_warehouse_slug: "gudang-a", entity_type: "FG", take: 0 })).toBe(false);
     expect(ok(QueryStockTransferItemOptionSchema, { source_warehouse_slug: "gudang-a", entity_type: "FG", take: 101 })).toBe(false);

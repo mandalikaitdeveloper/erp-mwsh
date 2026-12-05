@@ -361,8 +361,8 @@ export const QueryStockTransferItemOptionSchema = z.object({
   entity_type: MovementEntityTypeEnumSchema,
   search: z.string().trim().max(100, "Pencarian maksimal 100 karakter").transform((value) => value || undefined).optional(),
   take: zQueryNumber.pipe(z.number().int().min(1, "Jumlah minimal 1").max(100, "Jumlah maksimal 100")).default(25),
-  // S7e: the condition whose stock the option shows. GOOD is the default.
-  stock_condition: StockTransferItemConditionSchema.default("GOOD"),
+  // S7e: the condition whose stock the option shows. Optional: the service treats a missing value as GOOD (L212, additive lock).
+  stock_condition: StockTransferItemConditionSchema.optional(),
 });
 export type QueryStockTransferItemOptionDTO = z.infer<typeof QueryStockTransferItemOptionSchema>;
 
