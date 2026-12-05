@@ -26,7 +26,7 @@ import { ValidationError } from "../../../../lib/errors.js";
 import { ResponseStockTransferSchema } from "./transfer.schema.js";
 import { NEXT_STEP_INCLUDE, myTasksWhere, transferNextSteps } from "./internal/transfer-next-steps.shared.js";
 import {
-    assertItemSubmittable, assertItemWarehouseUsable, assertNoRaiseOnShortKey, assertNotHeld, assertPreparedWithinReserved, domainInvalid,
+    assertItemSubmittable, assertItemWarehouseUsable, assertNoRaiseOnShortKey, assertNotHeld, assertPreparedWithinReserved, conditionInvalid, conditionOf, domainInvalid,
     heldTransferIds, itemLineRows, itemOptionRows, keepReducedReservations, lineShortages, lockAndCheckItemWarehouses, postItemMoves, postItemSend, releaseItemReservations, replaceItemLines, reservationEntries, resolveItemLines,
 } from "./internal/transfer-item.shared.js";
 import {
@@ -161,8 +161,9 @@ export const list = async (query: QueryStockTransferDTO, actor: TransferActor): 
 
 /**
  * Warehouses with the STANDARD role for the pickers and filters (BR35, A22). `filter` and `source`: the scope of the
- * actor. `destination`: the Warehouses supplied from the source; an unknown, trashed, or out-of-scope source gives
- * an empty list, and the destinations are not limited by the scope (the maker sees where it may send).
+ * actor. `destination`: the Warehouses supplied from the source (route SUPPLY) and the Warehouses that supply the source (route
+ * REVERSE, BR71: a REJECT or RETURN only document may use it). A Warehouse with both routes is SUPPLY. An unknown, trashed, or
+ * out-of-scope source gives an empty list, and the destinations are not limited by the scope (the maker sees where it may send).
  */
 export const warehouseOptions = async (query: QueryStockTransferWarehouseOptionDTO, actor: TransferActor): Promise<ResponseStockTransferWarehouseOptionDTO[]> => {
     const scope = scopeOfActor(actor);
@@ -177,7 +178,20 @@ export const warehouseOptions = async (query: QueryStockTransferWarehouseOptionD
             orderBy: [{ warehouse: { name: "asc" } }, { warehouse: { slug: "asc" } }],
             take: 500,
         });
-        return supplied.map((row) => row.warehouse);
+        const supplier = await prisma.warehouseSupply.findMany({
+            where: {
+                warehouse: { slug: query.source_warehouse, stock_role: "STANDARD", deleted_at: null },
+                supplier_warehouse: { stock_role: "STANDARD", deleted_at: null },
+            },
+            select: { supplier_warehouse: { select: { slug: true, name: true, type: true } } },
+            take: 500,
+        });
+        const byDestination = new Map<string, ResponseStockTransferWarehouseOptionDTO>();
+        for (const row of supplier) byDestination.set(row.supplier_warehouse.slug, { ...row.supplier_warehouse, route: "REVERSE" });
+        for (const row of supplied) byDestination.set(row.warehouse.slug, { ...row.warehouse, route: "SUPPLY" });
+        return [...byDestination.values()]
+            .sort((a, b) => a.name.localeCompare(b.name) || a.slug.localeCompare(b.slug))
+            .slice(0, 500);
     }
     const rows = await prisma.warehouse.findMany({
         where: { stock_role: "STANDARD", deleted_at: null, ...(scope.all ? {} : { slug: { in: scope.slugs } }) },
@@ -201,7 +215,10 @@ export const itemOptions = async (query: QueryStockTransferItemOptionDTO, actor:
         select: { id: true },
     });
     if (!warehouse) throw transferInvalid("Gudang asal tidak ditemukan");
-    return itemOptionRows(prisma, { warehouse_id: warehouse.id, entity_type: query.entity_type, search: query.search, take: query.take });
+    // BR71: REJECT and RETURN lines are FG only; a missing stock_condition is GOOD (S7e, api.md → Changed endpoints).
+    const condition = query.stock_condition ?? "GOOD";
+    if (condition !== "GOOD" && query.entity_type === "RM") throw conditionInvalid();
+    return itemOptionRows(prisma, { warehouse_id: warehouse.id, entity_type: query.entity_type, search: query.search, take: query.take, condition });
 };
 
 // ─── First result of a write (S11, F2) ───────────────────────────────────────
@@ -246,7 +263,9 @@ export const create = async (input: RequestStockTransferDTO, actor: TransferActo
         const replay = await findReplay(tx, idempotency);
         if (replay) return replayOf(tx, replay);
 
-        const warehouses = await lockAndCheckItemWarehouses(tx, { source_slug: source_warehouse_slug, destination_slug: destination_warehouse_slug });
+        const warehouses = await lockAndCheckItemWarehouses(tx, {
+            source_slug: source_warehouse_slug, destination_slug: destination_warehouse_slug, conditions: items.map(conditionOf),
+        });
         // BR57: a create reserves stock at the source, so a frozen source refuses it before any write.
         await assertNotFrozen(tx, [warehouses.source_id]);
         const lines = await resolveItemLines(tx, entity_type, items);
@@ -326,10 +345,12 @@ export const edit = async (slug: string, input: RequestStockTransferDTO, actor: 
         // BR29, A17: a new source outside the scope answers like a missing Warehouse, before the Warehouse locks.
         if (!slugInScope(scopeOfActor(actor), source_warehouse_slug)) throw transferInvalid("Gudang tidak ditemukan");
         const current = await tx.stockTransfer.findUniqueOrThrow({ where: { id: locked.id }, select: { notes: true } });
-        const warehouses = await lockAndCheckItemWarehouses(tx, { source_slug: source_warehouse_slug, destination_slug: destination_warehouse_slug }, [locked.source_warehouse_id]);
+        const warehouses = await lockAndCheckItemWarehouses(tx, {
+            source_slug: source_warehouse_slug, destination_slug: destination_warehouse_slug, conditions: items.map(conditionOf),
+        }, [locked.source_warehouse_id]);
         // BR57: every edit refuses at a frozen current or new source, also an edit that only lowers a line.
         await assertNotFrozen(tx, [locked.source_warehouse_id, warehouses.source_id]);
-        const previous = (await loadLines(tx, locked.id)).flatMap((line) => (line.item_id === null ? [] : [{ item_id: line.item_id, requested_qty: line.requested_qty, reserved_qty: line.reserved_qty }]));
+        const previous = (await loadLines(tx, locked.id)).flatMap((line) => (line.item_id === null ? [] : [{ item_id: line.item_id, stock_condition: line.stock_condition, requested_qty: line.requested_qty, reserved_qty: line.reserved_qty }]));
         // N6: an unchanged line keeps its reduced reservation; a changed line targets its new request.
         const lines = keepReducedReservations(await resolveItemLines(tx, entity_type, items, previous.map((line) => line.item_id)), previous);
         const entries = reservationEntries({ entity_type, warehouse_id: warehouses.source_id, lines }, { entity_type: locked.entity_type, warehouse_id: locked.source_warehouse_id, lines: previous });
@@ -458,7 +479,7 @@ export const reduceReservation = async (slug: string, input: RequestStockTransfe
         await lockWarehouses(tx, [locked.source_warehouse_id]);
         await lockItemStockItems(tx, plan.map((entry) => entry.item_id));
         await changeItemStockReservations(tx, plan.map((entry): ItemStockReservationEntry => ({
-            item_id: entry.item_id, item_type: entry.item_type, warehouse_id: locked.source_warehouse_id, stock_condition: "GOOD",
+            item_id: entry.item_id, item_type: entry.item_type, warehouse_id: locked.source_warehouse_id, stock_condition: entry.line.stock_condition,
             reserve_delta: entry.target.minus(entry.line.reserved_qty), path: ["lines", entry.position, "reserved_qty"],
         })));
         await saveReserved(tx, plan);

@@ -96,8 +96,8 @@ describe("AC101: a draft reserves its GOOD quantity at the source (BR50)", () =>
     });
 });
 
-describe("AC102: GOOD lines only (BR50)", () => {
-    test("GOOD 4 of GOOD 10 and REJECT 3 books GOOD only; a REJECT or HOLD line is refused and REJECT stays", async () => {
+describe("AC102: GOOD lines only on RM items; a HOLD line is refused (BR50, BR71)", () => {
+    test("GOOD 4 of GOOD 10 and REJECT 3 books GOOD only; a HOLD line is refused and REJECT stays", async () => {
         await seedItemStock(fx.itemRm, "RM", fx.source.id, 10);
         await seedItemStock(fx.itemRm, "RM", fx.source.id, 3, "REJECT");
 
@@ -105,16 +105,26 @@ describe("AC102: GOOD lines only (BR50)", () => {
         expect(draft.items?.[0]).toMatchObject({ reserved_qty: 4, stock_condition: "GOOD" });
         expect(await rmBalance()).toEqual({ qty: 10, reserved: 4 });
 
-        for (const condition of ["REJECT", "HOLD"]) {
-            const body = itemDraft({ items: [{ item_id: fx.itemRm.id, qty: 1, stock_condition: condition as "GOOD" }] });
-            // The wire schema answers 422 (validator); a service call that skips it is refused with the same status.
-            expect(RequestStockTransferSchema.safeParse(body).success).toBe(false);
-            await expect(transferService.create(body, MAKER)).rejects.toMatchObject({ statusCode: 422 });
-            await expect(transferService.edit(draft.slug, { ...body, expected_version: 1 }, MAKER)).rejects.toMatchObject({ statusCode: 422 });
-        }
+        const body = itemDraft({ items: [{ item_id: fx.itemRm.id, qty: 1, stock_condition: "HOLD" as "GOOD" }] });
+        // The wire schema answers 422 (validator); a service call that skips it is refused with the same status.
+        expect(RequestStockTransferSchema.safeParse(body).success).toBe(false);
+        await expect(transferService.create(body, MAKER)).rejects.toMatchObject({ statusCode: 422 });
+        await expect(transferService.edit(draft.slug, { ...body, expected_version: 1 }, MAKER)).rejects.toMatchObject({ statusCode: 422 });
+
         expect(await count()).toBe(1);
         expect(await rmBalance()).toEqual({ qty: 10, reserved: 4 });
         expect(await itemBalance(fx.itemRm.id, fx.source.id, "REJECT")).toEqual({ qty: 3, reserved: 0 });
+    });
+
+    test("a REJECT line on an RM item is refused with 400 STOCK_CONDITION_INVALID (BR71: FG only); REJECT stays", async () => {
+        await seedItemStock(fx.itemRm, "RM", fx.source.id, 10);
+        await seedItemStock(fx.itemRm, "RM", fx.source.id, 3, "REJECT");
+        const body = itemDraft({ items: [{ item_id: fx.itemRm.id, qty: 1, stock_condition: "REJECT" }] });
+
+        await expect(transferService.create(body, MAKER)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_CONDITION_INVALID" });
+        expect(await count()).toBe(0);
+        expect(await itemBalance(fx.itemRm.id, fx.source.id, "REJECT")).toEqual({ qty: 3, reserved: 0 });
+        expect(await rmBalance()).toEqual({ qty: 10, reserved: 0 });
     });
 });
 
@@ -219,7 +229,11 @@ describe("AC111: the picker reads item stock (BR56)", () => {
 
         const options = await transferService.itemOptions({ source_warehouse_slug: fx.source.slug, entity_type: "RM", take: 25 }, MAKER);
 
-        expect(options).toEqual([{ item_id: fx.itemRm.id, sku: fx.itemRm.sku, name: expect.any(String), good_qty: 10, good_reserved_qty: 8, good_available_qty: 2 }]);
+        // S7e: the condition fields of the default GOOD carry the same values as the good_* fields (api.md → Changed endpoints).
+        expect(options).toEqual([{
+            item_id: fx.itemRm.id, sku: fx.itemRm.sku, name: expect.any(String),
+            good_qty: 10, good_reserved_qty: 8, good_available_qty: 2, qty: 10, reserved_qty: 8, available_qty: 2,
+        }]);
         expect(ResponseStockTransferItemOptionSchema.safeParse(options[0]).success).toBe(true);
     });
 

@@ -23,6 +23,7 @@ import {
     type ResponseItemStockSummaryItemDTO,
 } from "./stock.schema.js";
 import {
+    assertDaftarColumnsFor,
     daftarColumns,
     locationColumnKey,
     locationsOf,
@@ -74,14 +75,20 @@ const filterOf = (query: QueryItemStockDTO): ItemStockBalanceFilter => ({
 });
 
 // `reserved`, `available`, and `shortage` are the GOOD values of BR51. Each Warehouse row gives its own values and an item
-// adds them, so Tersedia and Kurang never come from summed totals (N4).
+// adds them, so Tersedia and Kurang never come from summed totals (N4). S7e (BR72): `rejectReserved` and `rejectAvailable`
+// are the Dipesan and Sisa of REJECT, and `returnReserved` and `returnAvailable` those of RETURN.
 type BalanceTotals = {
     good: Prisma.Decimal;
     hold: Prisma.Decimal;
     reject: Prisma.Decimal;
+    return: Prisma.Decimal;
     reserved: Prisma.Decimal;
     available: Prisma.Decimal;
     shortage: Prisma.Decimal;
+    rejectReserved: Prisma.Decimal;
+    rejectAvailable: Prisma.Decimal;
+    returnReserved: Prisma.Decimal;
+    returnAvailable: Prisma.Decimal;
 };
 
 // Groups the page balances by item. The item totals are sums of its Warehouse rows.
@@ -95,38 +102,58 @@ const groupByItem = (rows: ItemStockPageBalanceRow[]): Map<string, ItemStockPage
     return grouped;
 };
 
-const totalsOf = (row: ItemStockPageBalanceRow): BalanceTotals => ({
-    good: new Prisma.Decimal(row.good_txt),
-    hold: new Prisma.Decimal(row.hold_txt),
-    reject: new Prisma.Decimal(row.reject_txt),
-    ...goodReservationOf(row.good_txt, row.reserved_txt, row.standard),
-});
+// S7e (BR72): REJECT and RETURN reserve and sell the same way as GOOD, so each uses the GOOD rule of BR51 (`goodReservationOf`).
+const totalsOf = (row: ItemStockPageBalanceRow): BalanceTotals => {
+    const reject = goodReservationOf(row.reject_txt, row.reject_reserved_txt, row.standard);
+    const returned = goodReservationOf(row.return_txt, row.return_reserved_txt, row.standard);
+    return {
+        good: new Prisma.Decimal(row.good_txt),
+        hold: new Prisma.Decimal(row.hold_txt),
+        reject: new Prisma.Decimal(row.reject_txt),
+        return: new Prisma.Decimal(row.return_txt),
+        ...goodReservationOf(row.good_txt, row.reserved_txt, row.standard),
+        rejectReserved: reject.reserved,
+        rejectAvailable: reject.available,
+        returnReserved: returned.reserved,
+        returnAvailable: returned.available,
+    };
+};
 
 const ZERO_TOTALS: BalanceTotals = {
     good: new Prisma.Decimal(0),
     hold: new Prisma.Decimal(0),
     reject: new Prisma.Decimal(0),
+    return: new Prisma.Decimal(0),
     reserved: new Prisma.Decimal(0),
     available: new Prisma.Decimal(0),
     shortage: new Prisma.Decimal(0),
+    rejectReserved: new Prisma.Decimal(0),
+    rejectAvailable: new Prisma.Decimal(0),
+    returnReserved: new Prisma.Decimal(0),
+    returnAvailable: new Prisma.Decimal(0),
 };
 
+const addTotals = (sum: BalanceTotals, next: BalanceTotals): BalanceTotals => ({
+    good: sum.good.plus(next.good),
+    hold: sum.hold.plus(next.hold),
+    reject: sum.reject.plus(next.reject),
+    return: sum.return.plus(next.return),
+    reserved: sum.reserved.plus(next.reserved),
+    available: sum.available.plus(next.available),
+    shortage: sum.shortage.plus(next.shortage),
+    rejectReserved: sum.rejectReserved.plus(next.rejectReserved),
+    rejectAvailable: sum.rejectAvailable.plus(next.rejectAvailable),
+    returnReserved: sum.returnReserved.plus(next.returnReserved),
+    returnAvailable: sum.returnAvailable.plus(next.returnAvailable),
+});
+
 const sumBalances = (rows: ItemStockPageBalanceRow[]): BalanceTotals => rows.reduce<BalanceTotals>(
-    (sum, row) => {
-        const next = totalsOf(row);
-        return {
-            good: sum.good.plus(next.good),
-            hold: sum.hold.plus(next.hold),
-            reject: sum.reject.plus(next.reject),
-            reserved: sum.reserved.plus(next.reserved),
-            available: sum.available.plus(next.available),
-            shortage: sum.shortage.plus(next.shortage),
-        };
-    },
+    (sum, row) => addTotals(sum, totalsOf(row)),
     ZERO_TOTALS,
 );
 
-const totalOf = (totals: BalanceTotals): Prisma.Decimal => totals.good.plus(totals.hold).plus(totals.reject);
+// BR66, BR75: Total is every condition on hand. RETURN and REJECT add to it, never to Tersedia.
+const totalOf = (totals: BalanceTotals): Prisma.Decimal => totals.good.plus(totals.hold).plus(totals.reject).plus(totals.return);
 
 const bodyOf = (totals: BalanceTotals) => ({
     good_qty: totals.good.toNumber(),
@@ -135,6 +162,11 @@ const bodyOf = (totals: BalanceTotals) => ({
     good_shortage_qty: totals.shortage.toNumber(),
     hold_qty: totals.hold.toNumber(),
     reject_qty: totals.reject.toNumber(),
+    reject_reserved_qty: totals.rejectReserved.toNumber(),
+    reject_available_qty: totals.rejectAvailable.toNumber(),
+    return_qty: totals.return.toNumber(),
+    return_reserved_qty: totals.returnReserved.toNumber(),
+    return_available_qty: totals.returnAvailable.toNumber(),
     total_qty: totalOf(totals).toNumber(),
 });
 
@@ -372,6 +404,7 @@ export async function reportDaftar(
     const query = request.query ?? {};
     const filter: ItemStockBalanceFilter = { locationSlug: query.location_slug, condition: query.stock_condition };
     const scope = { itemType, search: query.search, filter };
+    assertDaftarColumnsFor(itemType, request.columns);
     return db.$transaction(async (tx) => {
         await beginItemStockRead(tx, "report");
         const total = await countItemStock(tx, scope);
@@ -385,7 +418,7 @@ export async function reportDaftar(
         });
         const balancesByItem = groupByItem(balanceRows);
         const showHold = balanceRows.some((row) => new Prisma.Decimal(row.hold_txt).gt(0));
-        const columns = daftarColumns(request.columns, locationsOf(balanceRows), { showHold });
+        const columns = daftarColumns(request.columns, locationsOf(balanceRows), { showHold, itemType });
         const rows = itemRows.map((item) => {
             const rowBalances = balancesByItem.get(item.item_id) ?? [];
             const values: Record<string, ReportCellDTO> = { sku: item.sku, name: item.name, ...bodyOf(sumBalances(rowBalances)) };

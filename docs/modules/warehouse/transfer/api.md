@@ -301,3 +301,8 @@ A refused step changes no line, no reservation, and no stock. The check order is
 7. An edit that raises the reservation on a held key answers 409 `STOCK_TRANSFER_HELD` before the ledger runs.
 8. The wire values of the frozen side are `SOURCE` and `DESTINATION`; the service maps the internal lowercase `TransferSide`.
 9. Held steps are hidden like frozen steps (`ui.md` S7c2 delta, design Q3).
+
+
+## S7e delta: REJECT and RETURN lines (implemented, [plan](../../../plans/2026-12-05-item-stock-s7e.md))
+
+Item lines carry `stock_condition` GOOD, REJECT, or RETURN; REJECT and RETURN on FG items only (400 `STOCK_CONDITION_INVALID`), HOLD refused. `GET /item-options` takes an optional `stock_condition` (missing = GOOD) and answers `qty`, `reserved_qty`, `available_qty` of that condition. `GET /warehouse-options?purpose=destination` adds `route` (`SUPPLY`, `REVERSE`): a `REVERSE` destination takes REJECT and RETURN lines only. The owner of the rules is item stock: README BR50, BR56, BR71, BR72; `api.md` → S7e delta.

@@ -1,13 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
-import { Button } from "@/components/ui/button";
-import { usePermissions } from "@/features/auth/use.permissions";
-import { PERMISSIONS } from "@/shared/permissions";
 import { ApiClientError } from "@/lib/api";
 import { errorAtom, notificationAtom } from "@/shared/store";
-import { useActionRejectFG, useActionUploadRejectAttachment } from "../../reject/use.reject";
-import { RejectPanel } from "../../reject/components/reject-panel";
+import { useActionConditionFG, useActionUploadConditionAttachment } from "../../condition/use.condition";
+import { ConditionPanel } from "../../condition/components/condition-panel";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardContent } from "@/components/ui/card";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
@@ -19,6 +16,7 @@ import type { ItemStockAdjustCommand } from "../stock.schema";
 import { useItemStockReload, type ItemStockAdjustTarget } from "../use.stock";
 import { StockAdjustPanel } from "./stock-adjust-panel";
 import { StockDaftar } from "./stock-daftar";
+import { StockDocumentsMenu } from "./stock-documents-menu";
 import { StockRingkasan } from "./stock-ringkasan";
 import { ITEM_STOCK_TABS, itemStockObjectOf, stockTitleOf, type ItemStockSearch } from "../stock-state";
 
@@ -35,12 +33,11 @@ export function StockListScreen({ type, search, onSearchChange }: StockListScree
     // The topbar breadcrumb shows the same title as the h1 and the menu entry (BR20).
     usePageTitle(stockTitleOf(type));
     // The row whose Adjust panel is open. The panel is local state: it has no URL of its own (ui.md, Side panels).
-    const { has } = usePermissions();
     const navigate = useNavigate();
-    const rejectOutcome = useActionRejectFG();
-    const [rejecting, setRejecting] = useState<ResponseItemStockItemDTO | null>(null);
-    const [rejectTarget, setRejectTarget] = useState<ResponseItemStockItemDTO | null>(null);
-    const [rejectFile, setRejectFile] = useState<File | null>(null);
+    const conditionOutcome = useActionConditionFG();
+    const [changing, setChanging] = useState<ResponseItemStockItemDTO | null>(null);
+    const [conditionTarget, setConditionTarget] = useState<ResponseItemStockItemDTO | null>(null);
+    const [conditionFile, setConditionFile] = useState<File | null>(null);
     const [upload, setUpload] = useState<{ slug: string; file: File } | null>(null);
     const setNotification = useSetAtom(notificationAtom);
     const [adjusting, setAdjusting] = useState<ResponseItemStockItemDTO | null>(null);
@@ -51,8 +48,8 @@ export function StockListScreen({ type, search, onSearchChange }: StockListScree
     const [staleAfterSave, setStaleAfterSave] = useState(false);
     const [reloading, setReloading] = useState(false);
     const reload = useItemStockReload(type);
-    const discardSlotlessReject = () => {
-        if (!rejectOutcome.attempt && (rejectOutcome.status === "uncertain" || rejectOutcome.status === "failure")) rejectOutcome.discard();
+    const discardSlotlessCondition = () => {
+        if (!conditionOutcome.attempt && (conditionOutcome.status === "uncertain" || conditionOutcome.status === "failure")) conditionOutcome.discard();
     };
     const changeTab = (value: string) => {
         const tab = ITEM_STOCK_TABS.find((item) => item === value);
@@ -74,9 +71,7 @@ export function StockListScreen({ type, search, onSearchChange }: StockListScree
         <div className="flex w-full min-w-0 flex-col gap-5">
             <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <h1 className="text-2xl font-bold tracking-tight text-foreground">{stockTitleOf(type)}</h1>
-                {type === "fg" && has(PERMISSIONS.warehouse.itemStockFgRead) && has(PERMISSIONS.warehouse.itemStockFgReject) && (
-                    <Button asChild variant="outline"><Link to="/warehouse/item-stock/fg/reject" search={{ page: 1, take: 25, sortBy: "created_at", sortOrder: "desc" }}>Riwayat Reject</Link></Button>
-                )}
+                {type === "fg" && <StockDocumentsMenu />}
             </header>
 
             {staleAfterSave && (
@@ -94,8 +89,8 @@ export function StockListScreen({ type, search, onSearchChange }: StockListScree
                 />
             )}
 
-            {rejectOutcome.attempt?.phase === "uncertain" && !rejecting && rejectTarget && (
-                <MutationOutcomeNotice title="Status penyimpanan belum pasti" description={`Reject ${rejectTarget.sku} belum dipastikan. Periksa Riwayat Reject untuk memastikan.`} />
+            {conditionOutcome.attempt?.phase === "uncertain" && !changing && conditionTarget && (
+                <MutationOutcomeNotice title="Status penyimpanan belum pasti" description={`Ubah Kondisi ${conditionTarget.sku} belum dipastikan. Periksa Riwayat Kondisi untuk memastikan.`} />
             )}
             <Tabs value={search.tab} onValueChange={changeTab}>
                 <TabsList className="h-auto justify-start gap-1 rounded-none border-b border-border bg-transparent p-0">
@@ -110,7 +105,7 @@ export function StockListScreen({ type, search, onSearchChange }: StockListScree
                 <Card className="mt-4 min-w-0 gap-0 rounded-md border-border py-0 shadow-none">
                     <CardContent className="min-w-0 px-3 py-3 sm:px-4 sm:py-4">
                         <TabsContent value="daftar" className="mt-0">
-                            <StockDaftar type={type} search={search} onSearchChange={onSearchChange} onAdjust={(row) => setAdjusting(row)} onReject={(row) => { discardSlotlessReject(); if (!rejectOutcome.attempt) { setRejectTarget(row); setRejectFile(null); } setRejecting(row); }} />
+                            <StockDaftar type={type} search={search} onSearchChange={onSearchChange} onAdjust={(row) => setAdjusting(row)} onChangeCondition={(row) => { discardSlotlessCondition(); if (!conditionOutcome.attempt) { setConditionTarget(row); setConditionFile(null); } setChanging(row); }} />
                         </TabsContent>
                         <TabsContent value="ringkasan" className="mt-0">
                             <StockRingkasan type={type} search={search} onSearchChange={onSearchChange} />
@@ -119,17 +114,17 @@ export function StockListScreen({ type, search, onSearchChange }: StockListScree
                 </Card>
             </Tabs>
 
-            {rejecting && <RejectPanel row={rejecting} outcome={rejectOutcome} file={rejectTarget?.item_id === rejecting.item_id ? rejectFile : null} targetSku={rejectTarget?.sku} pendingUpload={upload !== null} onFileChange={setRejectFile}
-                onClose={() => { discardSlotlessReject(); setRejecting(null); }} onSaved={(response, file) => {
+            {changing && <ConditionPanel row={changing} outcome={conditionOutcome} file={conditionTarget?.item_id === changing.item_id ? conditionFile : null} targetSku={conditionTarget?.sku} pendingUpload={upload !== null} onFileChange={setConditionFile}
+                onClose={() => { discardSlotlessCondition(); setChanging(null); }} onSaved={(response, file) => {
                     if (file) setUpload({ slug: response.document.slug, file });
                     else {
-                        setNotification({ title: "Reject Stok FG", message: "Dokumen reject tersimpan" });
-                        setRejecting(null);
-                        setRejectFile(null);
-                        void navigate({ to: "/warehouse/item-stock/fg/reject/$slug", params: { slug: response.document.slug } });
+                        setNotification({ title: "Ubah Kondisi FG", message: "Kondisi stok diubah" });
+                        setChanging(null);
+                        setConditionFile(null);
+                        void navigate({ to: "/warehouse/item-stock/fg/condition/$slug", params: { slug: response.document.slug } });
                     }
                 }} />}
-            {upload && <RejectUpload slug={upload.slug} file={upload.file} onDone={() => { setUpload(null); setRejecting(null); setRejectFile(null); void navigate({ to: "/warehouse/item-stock/fg/reject/$slug", params: { slug: upload.slug } }); }} />}
+            {upload && <ConditionUpload slug={upload.slug} file={upload.file} onDone={() => { setUpload(null); setChanging(null); setConditionFile(null); void navigate({ to: "/warehouse/item-stock/fg/condition/$slug", params: { slug: upload.slug } }); }} />}
             {adjusting && (
                 <StockAdjustPanel
                     type={type}
@@ -143,8 +138,8 @@ export function StockListScreen({ type, search, onSearchChange }: StockListScree
     );
 }
 
-function RejectUpload({ slug, file, onDone }: { slug: string; file: File; onDone: () => void }) {
-    const upload = useActionUploadRejectAttachment(slug);
+function ConditionUpload({ slug, file, onDone }: { slug: string; file: File; onDone: () => void }) {
+    const upload = useActionUploadConditionAttachment(slug);
     const setError = useSetAtom(errorAtom);
     const started = useRef(false);
     const mounted = useRef(false);
@@ -160,9 +155,9 @@ function RejectUpload({ slug, file, onDone }: { slug: string; file: File; onDone
             try {
                 const result = await upload.submit({ file, title: file.name.slice(0, 120) });
                 if (!result.sent) throw new Error("Upload did not start");
-                if (mounted.current) setNotification({ title: "Reject Stok FG", message: "Dokumen reject tersimpan" });
+                if (mounted.current) setNotification({ title: "Ubah Kondisi FG", message: "Kondisi stok diubah" });
             } catch (error) {
-                if (mounted.current) setError({ message: error instanceof ApiClientError && error.status === 429 ? "Terlalu banyak permintaan. Tunggu sebentar, lalu coba lagi." : "Dokumen reject tersimpan, tetapi lampiran gagal diunggah." });
+                if (mounted.current) setError({ message: error instanceof ApiClientError && error.status === 429 ? "Terlalu banyak permintaan. Tunggu sebentar, lalu coba lagi." : "Kondisi stok diubah, tetapi lampiran gagal diunggah." });
             }
             if (mounted.current) onDone();
         })();

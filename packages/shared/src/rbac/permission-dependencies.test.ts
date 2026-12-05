@@ -233,7 +233,9 @@ describe("warehouse item stock dependencies", () => {
 
     test("the dependents of each read key are the keys of its own type", () => {
         expect(permissionDependents("warehouse:item-stock:fg:read").sort()).toEqual([
-            "warehouse:item-stock:fg:reject", "warehouse:item-stock:fg:reverse-reject", "warehouse:item-stock:fg:write",
+            "warehouse:item-stock:fg:approve-dispose", "warehouse:item-stock:fg:dispose", "warehouse:item-stock:fg:outlet-return",
+            "warehouse:item-stock:fg:reject", "warehouse:item-stock:fg:return", "warehouse:item-stock:fg:reverse-reject",
+            "warehouse:item-stock:fg:write",
         ]);
         expect(permissionDependents("warehouse:item-stock:rm:read")).toEqual(["warehouse:item-stock:rm:write"]);
     });

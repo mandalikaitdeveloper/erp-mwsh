@@ -461,13 +461,17 @@ test("registers the eight warehouse transfer keys with Indonesian descriptions a
   expect(isValidPermissionKey("warehouse:transfer:print")).toBe(false);
 });
 
-// Item stock (docs/modules/warehouse/item-stock/README.md → A3): six keys in the group "Gudang — Stok Item".
-test("registers the six warehouse item stock keys with Indonesian descriptions and a group", () => {
+// Item stock (docs/modules/warehouse/item-stock/README.md → A3, ADR 0027 S7e): the keys in the group "Gudang — Stok Item".
+test("registers the warehouse item stock keys with Indonesian descriptions and a group", () => {
   const expected = {
     itemStockFgRead: "warehouse:item-stock:fg:read",
     itemStockFgWrite: "warehouse:item-stock:fg:write",
     itemStockFgReject: "warehouse:item-stock:fg:reject",
     itemStockFgReverseReject: "warehouse:item-stock:fg:reverse-reject",
+    itemStockFgReturn: "warehouse:item-stock:fg:return",
+    itemStockFgOutletReturn: "warehouse:item-stock:fg:outlet-return",
+    itemStockFgDispose: "warehouse:item-stock:fg:dispose",
+    itemStockFgApproveDispose: "warehouse:item-stock:fg:approve-dispose",
     itemStockRmRead: "warehouse:item-stock:rm:read",
     itemStockRmWrite: "warehouse:item-stock:rm:write",
   } as const;

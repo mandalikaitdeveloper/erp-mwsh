@@ -31,7 +31,7 @@ describe("stock condition enums", () => {
     test("RM allows GOOD/HOLD/REJECT and FG has no HOLD", () => {
         expect([...RMStockCondition]).toEqual(["GOOD", "HOLD", "REJECT"]);
         expect([...FGStockCondition]).toEqual(["GOOD", "REJECT"]);
-        expect([...StockCondition]).toEqual(["GOOD", "HOLD", "REJECT"]);
+        expect([...StockCondition]).toEqual(["GOOD", "HOLD", "REJECT", "RETURN"]);
         expect(ok(RMStockConditionEnumSchema, "HOLD")).toBe(true);
         expect(ok(FGStockConditionEnumSchema, "HOLD")).toBe(false);
         expect(ok(FGStockConditionEnumSchema, "REJECT")).toBe(true);

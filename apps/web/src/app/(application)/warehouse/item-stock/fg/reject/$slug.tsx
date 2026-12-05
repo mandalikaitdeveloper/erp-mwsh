@@ -1,19 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
-import { requirePermission } from "@/features/auth/require-permission";
-import { RejectDetailScreen } from "@/features/warehouse/item-stock/reject/components/reject-detail-screen";
-import { PERMISSIONS } from "@/shared/permissions";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
+// The old Dokumen reject URL. The condition document has the same slug.
 export const Route = createFileRoute("/(application)/warehouse/item-stock/fg/reject/$slug")({
-    beforeLoad: ({ context }) => {
-        requirePermission(context.store, PERMISSIONS.warehouse.itemStockFgRead);
-        requirePermission(context.store, PERMISSIONS.warehouse.itemStockFgReject);
+    beforeLoad: ({ params }) => {
+        throw redirect({ to: "/warehouse/item-stock/fg/condition/$slug", params: { slug: params.slug } });
     },
-    pendingComponent: TableSkeleton,
-    component: RejectDocumentPage,
 });
-
-function RejectDocumentPage() {
-    const { slug } = Route.useParams();
-    return <RejectDetailScreen key={slug} slug={slug} />;
-}

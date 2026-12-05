@@ -8,7 +8,7 @@ import type { ItemStockSnapshotClient } from "../../../modules/application/wareh
 import { countingTx } from "../../fixtures/counting-tx.js";
 import {
     ACTOR, cleanupItemStock, findRow, get, newItem, newWarehouse, postStock, query,
-    restoreItem, tokenWith, trashItem, type StockLine,
+    restoreItem, setReserved, tokenWith, trashItem, type StockLine,
 } from "./stock.fixture.js";
 
 // GET /api/app/warehouse/item-stock/{fg,rm} (Daftar). Covers the live balance (item-stock-live BR1, BR5), BR20,
@@ -571,5 +571,74 @@ describe("GET /api/app/warehouse/item-stock/rm (Daftar, balance read count F5)",
         } finally {
             spy.mockRestore();
         }
+    });
+});
+
+// S7e (BR66, BR75, AC126, AC142): REJECT and RETURN per item with their Dipesan and Sisa. RETURN is never Tersedia.
+describe("GET /api/app/warehouse/item-stock/fg (Daftar, Gudang Reject and Gudang Return, S7e)", () => {
+    const S = "s7el-";
+    const SBY = `${S}gfg-sby`;
+    const GOR = `${S}GOR-30`;
+    const REJ = `${S}REJ-40`;
+    let token = "";
+
+    beforeAll(async () => {
+        await cleanupItemStock(S);
+        const sby = await newWarehouse({ slug: SBY, name: "S7EL Sidoarjo", types: ["FINISH_GOODS"] });
+        const gor = await newItem("FG", GOR, `${S}Gor 30`);
+        const rej = await newItem("FG", REJ, `${S}Rej 40`);
+        await postStock(sby, [{ itemId: gor, itemType: "FG", delta: 7 }]);
+        await postStock(sby, [{ itemId: gor, itemType: "FG", condition: "RETURN", delta: 3 }]);
+        await postStock(sby, [{ itemId: gor, itemType: "FG", condition: "REJECT", delta: 2 }]);
+        await postStock(sby, [{ itemId: rej, itemType: "FG", condition: "REJECT", delta: 4 }]);
+        await postStock(sby, [{ itemId: rej, itemType: "FG", condition: "RETURN", delta: 1 }]);
+        await setReserved(gor, sby, "GOOD", 4);
+        await setReserved(rej, sby, "REJECT", 3);
+        token = await tokenWith([FG_READ]);
+    });
+
+    afterAll(async () => {
+        await cleanupItemStock(S);
+    });
+
+    const list = async (params: Record<string, string>): Promise<ResponseItemStockDTO> => {
+        const res = await get(`${PATH}?${query({ search: S, ...params })}`, token);
+        expect(res.status).toBe(200);
+        return ResponseItemStockSchema.parse((await res.json()).data);
+    };
+
+    test("AC126: GOR-30 has GOOD Tersedia 3, and RETURN 3 and REJECT 2 add nothing to Tersedia", async () => {
+        const gor = findRow((await list({})).items, GOR);
+
+        expect(gor).toMatchObject({
+            good_qty: 7, good_reserved_qty: 4, good_available_qty: 3,
+            return_qty: 3, return_reserved_qty: 0, return_available_qty: 3,
+            reject_qty: 2, reject_reserved_qty: 0, reject_available_qty: 2,
+            total_qty: 12,
+        });
+    });
+
+    test("AC142: REJ-40 shows Gudang Reject 4 with Dipesan 3, and Gudang Return 1 with Dipesan 0", async () => {
+        const rej = findRow((await list({})).items, REJ);
+
+        expect(rej).toMatchObject({
+            reject_qty: 4, reject_reserved_qty: 3, reject_available_qty: 1,
+            return_qty: 1, return_reserved_qty: 0, return_available_qty: 1,
+            total_qty: 5,
+        });
+    });
+
+    test("AC142: the balance row of the Warehouse holds the same RETURN and REJECT values", async () => {
+        const gor = findRow((await list({})).items, GOR);
+
+        expect(gor.balances).toEqual([expect.objectContaining({ location_slug: SBY, return_qty: 3, reject_qty: 2, total_qty: 12 })]);
+    });
+
+    test("BR75: the Kondisi filter RETURN keeps the items with RETURN above 0 and their RETURN quantity", async () => {
+        const body = await list({ stock_condition: "RETURN" });
+
+        expect(body.items.map((item) => item.sku)).toEqual([GOR, REJ]);
+        expect(findRow(body.items, GOR)).toMatchObject({ return_qty: 3, total_qty: 3 });
+        expect(findRow(body.items, REJ)).toMatchObject({ return_qty: 1, total_qty: 1 });
     });
 });

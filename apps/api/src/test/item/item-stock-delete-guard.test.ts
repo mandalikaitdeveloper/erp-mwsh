@@ -1,8 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
 import app from "../../app.js";
 import prisma from "../../config/prisma.js";
 import { transfers } from "../fixtures/transfer-api.js";
 import { archiveTrashedItems } from "../../modules/application/item/retention/item-retention.service.js";
+import { cleanItemTrash, deleteTrashedItem } from "../../modules/application/item/shared/item-trash.shared.js";
 import { actorOf, cleanupTransferFixtures, seedItemStock, seedTransferFixture, type TransferFixture } from "../fixtures/transfer.js";
 import { TEST_SUPERADMIN_ID } from "../setup.js";
 import { cleanupOpnames, createItemOpnameRow } from "../warehouse/stock-opname/fixtures.js";
@@ -36,6 +38,10 @@ async function cleanup(): Promise<void> {
     await prisma.$executeRaw`DELETE FROM items_archive WHERE sku LIKE ${`${P}%`}`;
     await prisma.itemIssuance.deleteMany({ where: { item: { sku: { startsWith: P } } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: ISSUANCE_CHANNEL } });
+    // S7e: an outlet return line and a disposal line are Restrict keys of the item. Their headers hold the outlet and the Warehouse.
+    await prisma.itemStockOutletReturn.deleteMany({ where: { slug: { startsWith: P } } });
+    await prisma.itemStockDisposal.deleteMany({ where: { slug: { startsWith: P } } });
+    await prisma.outlet.deleteMany({ where: { code: { startsWith: P } } });
     await cleanupItemStock(P);
 }
 
@@ -300,5 +306,77 @@ describe("item stock delete guard: opnames (S7c2, flow.md → Guards 1 to 3)", (
         expect(await prisma.item.count({ where: { id: withLine } })).toBe(1);
         expect(await prisma.item.count({ where: { id: free } })).toBe(0);
         expect(await prisma.stockOpnameItem.count({ where: { item_id: withLine } })).toBe(1);
+    });
+});
+
+// S7e (BR19, ADR 0027): an outlet return line and a disposal line are item stock history, like a transfer line.
+describe("item stock delete guard: outlet return and disposal lines (S7e, BR19)", () => {
+    // A receipt or a disposal of one FG item, with one line. The item then goes to Trash with no stock row.
+    async function trashedWithOutletReturnLine(sku: string): Promise<string> {
+        const warehouseId = await newWarehouse({ slug: `${P}fgw`, name: "IDG FG", types: ["FINISH_GOODS"] });
+        const outlet = await prisma.outlet.create({ data: { slug: `${P}out`, code: `${P}out`, name: "IDG Outlet" } });
+        const item = await newItem("FG", sku, `IDG ${sku}`);
+        const receipt = await prisma.itemStockOutletReturn.create({
+            data: {
+                slug: `${P}rcp-${sku}`,
+                document_number: `IDG-RCP-${sku}`,
+                warehouse_id: warehouseId,
+                outlet_id: outlet.id,
+                occurred_on: new Date("2026-12-01T00:00:00.000Z"),
+                reason: "Uji hapus item",
+                posting_group_id: randomUUID(),
+                idempotency_scope: "item-delete-guard-test",
+                idempotency_key: randomUUID(),
+                request_hash: "0".repeat(64),
+                created_by: ACTOR_EMAIL,
+            },
+        });
+        await prisma.itemStockOutletReturnLine.create({ data: { outlet_return_id: receipt.id, item_id: item, item_type: "FG", qty: 1 } });
+        await trashItem(item);
+        return item;
+    }
+
+    async function trashedWithDisposalLine(sku: string): Promise<string> {
+        const warehouseId = await newWarehouse({ slug: `${P}fgw`, name: "IDG FG", types: ["FINISH_GOODS"] });
+        const item = await newItem("FG", sku, `IDG ${sku}`);
+        const disposal = await prisma.itemStockDisposal.create({
+            data: {
+                slug: `${P}dsp-${sku}`,
+                document_number: `IDG-DSP-${sku}`,
+                warehouse_id: warehouseId,
+                occurred_on: new Date("2026-12-01T00:00:00.000Z"),
+                reason: "Uji hapus item",
+                idempotency_scope: "item-delete-guard-test",
+                idempotency_key: randomUUID(),
+                request_hash: "0".repeat(64),
+                created_by: ACTOR_EMAIL,
+            },
+        });
+        await prisma.itemStockDisposalLine.create({ data: { disposal_id: disposal.id, item_id: item, item_type: "FG", qty: 1 } });
+        await trashItem(item);
+        return item;
+    }
+
+    test("a permanent delete of an FG item with an outlet return line answers ITEM_HAS_STOCK and keeps the item", async () => {
+        const item = await trashedWithOutletReturnLine("idg-rcp-01");
+
+        await expect(deleteTrashedItem("FG", item)).rejects.toMatchObject({ code: "ITEM_HAS_STOCK" });
+        expect(await prisma.item.count({ where: { id: item } })).toBe(1);
+    });
+
+    test("a permanent delete of an FG item with a disposal line answers ITEM_HAS_STOCK and keeps the item", async () => {
+        const item = await trashedWithDisposalLine("idg-dsp-01");
+
+        await expect(deleteTrashedItem("FG", item)).rejects.toMatchObject({ code: "ITEM_HAS_STOCK" });
+        expect(await prisma.item.count({ where: { id: item } })).toBe(1);
+    });
+
+    test("Clean Trash of FG keeps an item with a disposal line and counts it as stock history", async () => {
+        const item = await trashedWithDisposalLine("idg-dsp-02");
+
+        const result = await cleanItemTrash("FG");
+
+        expect(result.skips.stock).toBeGreaterThanOrEqual(1);
+        expect(await prisma.item.count({ where: { id: item } })).toBe(1);
     });
 });

@@ -266,7 +266,15 @@ describe("Migration: item stock, the own-tables rule (BR21, AC59)", () => {
        ORDER BY 1`);
     // Sort in JavaScript (code unit order): the SQL order depends on the database locale. glibc en_US ignores "_", so
     // "items" sorts before "item_stock_condition_documents" in CI, and macOS sorts it after.
-    expect(rows.rows.map((r) => r.referenced).sort()).toEqual(["item_stock_condition_documents", "items", "stock_opnames", "stock_transfers", "warehouses"]);
+    expect(rows.rows.map((r) => r.referenced).sort()).toEqual([
+      "item_stock_condition_documents",
+      "item_stock_disposals",
+      "item_stock_outlet_returns",
+      "items",
+      "stock_opnames",
+      "stock_transfers",
+      "warehouses",
+    ]);
   });
 });
 

@@ -361,10 +361,18 @@ describe("report requests (BR36, AB13)", () => {
 
   test("the fixed column keys match api.md", () => {
     // S7c1 (BR55): the CSV and the Print PDF carry Good, Good Dipesan, Good Tersedia, and Good Kurang.
+    // AC142 (contract fix 2 after the lock): Reject Dipesan, Return Saldo, and Return Dipesan follow Reject.
     expect([...ITEM_STOCK_REPORT_COLUMN_KEYS]).toEqual([
-      "sku", "name", "good_qty", "good_reserved_qty", "good_available_qty", "good_shortage_qty", "hold_qty", "reject_qty", "total_qty",
+      "sku", "name", "good_qty", "good_reserved_qty", "good_available_qty", "good_shortage_qty", "hold_qty", "reject_qty",
+      "reject_reserved_qty", "return_qty", "return_reserved_qty", "total_qty",
     ]);
     expect([...ITEM_STOCK_SUMMARY_REPORT_COLUMN_KEYS]).toEqual(["sku", "name", "opening", "in", "out", "closing", "available"]);
+  });
+
+  test("AC142: a report request with the Reject and Return columns parses", () => {
+    expect(RequestItemStockReportSchema.safeParse({
+      columns: ["sku", "return_qty", "reject_reserved_qty", "return_reserved_qty"],
+    }).success).toBe(true);
   });
 
   test("the response is the table report: total equals the row count", () => {

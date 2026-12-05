@@ -1,6 +1,6 @@
 import type { ItemType } from "@prisma/client";
 import type { ReportCellDTO, ReportColumnDTO, ResponseTableReportDTO } from "@erp/shared/report/report.schema";
-import { ValidationError } from "../../../../../lib/errors.js";
+import { BadRequestError, ValidationError } from "../../../../../lib/errors.js";
 import type { ItemStockPageBalanceRow } from "./stock-read.shared.js";
 import { ITEM_STOCK_SUMMARY_REPORT_COLUMN_KEYS, type ResponseItemStockSummaryItemDTO } from "./stock.schema.js";
 
@@ -19,8 +19,22 @@ const DAFTAR_LABELS = new Map<string, string>([
     ["good_shortage_qty", "Good Kurang"],
     ["hold_qty", "HOLD"],
     ["reject_qty", "REJECT"],
+    ["reject_reserved_qty", "Gudang Reject Dipesan"],
+    ["return_qty", "Gudang Return Saldo"],
+    ["return_reserved_qty", "Gudang Return Dipesan"],
     ["total_qty", "Total"],
 ]);
+
+// The Daftar columns that exist for FG only (S7e BR75). An RM report refuses them before any read (H06).
+const FG_ONLY_DAFTAR_COLUMNS: readonly string[] = ["reject_reserved_qty", "return_qty", "return_reserved_qty"];
+
+// Refuses a requested FG-only column for an RM report. The service calls it before it opens the snapshot.
+export function assertDaftarColumnsFor(itemType: ItemType, requested: readonly string[] | undefined): void {
+    if (itemType !== "RM" || !requested) return;
+    if (requested.some((key) => FG_ONLY_DAFTAR_COLUMNS.includes(key))) {
+        throw new BadRequestError("Kolom ini hanya untuk item FG", "STOCK_REPORT_COLUMN_INVALID");
+    }
+}
 
 const unknownColumn = (): ValidationError =>
     new ValidationError("Kolom laporan tidak dikenal", [{ path: ["columns"], message: "Kolom laporan tidak dikenal" }]);
@@ -34,14 +48,16 @@ export const locationsOf = (rows: readonly ItemStockPageBalanceRow[]): ReportLoc
     return [...bySlug.values()].sort((left, right) => left.name.localeCompare(right.name) || left.slug.localeCompare(right.slug));
 };
 
-// Daftar columns (ui.md → Columns (Daftar), S7c1 BR55): SKU, Nama, one column per Warehouse of the view, Good, Good Dipesan,
-// Good Tersedia, Good Kurang, HOLD (only when the view holds some), REJECT, Total. A requested column keeps the order of the request (AB13: the server picks the defaults).
+// Daftar columns (ui.md → Columns (Daftar), S7c1 BR55, S7e BR75): SKU, Nama, one column per Warehouse of the view, Good, Good Dipesan,
+// Good Tersedia, Good Kurang, HOLD (only when the view holds some), REJECT, Total. FG adds Gudang Reject Dipesan, Gudang Return Saldo,
+// and Gudang Return Dipesan after REJECT, and labels REJECT as Gudang Reject Saldo. RM keeps REJECT. A requested column keeps the order of the request (AB13: the server picks the defaults).
 export const daftarColumns = (
     requested: readonly string[] | undefined,
     locations: readonly ReportLocation[],
-    options: { showHold: boolean },
+    options: { showHold: boolean; itemType: ItemType },
 ): ReportColumnDTO[] => {
     const locationLabels = new Map(locations.map((location) => [locationColumnKey(location.slug), location.name]));
+    const isFg = options.itemType === "FG";
     const defaults = [
         "sku",
         "name",
@@ -52,10 +68,11 @@ export const daftarColumns = (
         "good_shortage_qty",
         ...(options.showHold ? ["hold_qty"] : []),
         "reject_qty",
+        ...(isFg ? ["reject_reserved_qty", "return_qty", "return_reserved_qty"] : []),
         "total_qty",
     ];
     return (requested ?? defaults).map((key) => {
-        const label = DAFTAR_LABELS.get(key) ?? locationLabels.get(key);
+        const label = (isFg && key === "reject_qty" ? "Gudang Reject Saldo" : DAFTAR_LABELS.get(key)) ?? locationLabels.get(key);
         if (label === undefined) throw unknownColumn();
         return { key, label };
     });

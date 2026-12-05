@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
@@ -62,7 +62,32 @@ interface DaftarColumnsProps {
     onSort: (key: string) => void;
     /** The action of one row. Undefined hides the action column. */
     onAdjust?: (row: ResponseItemStockItemDTO) => void;
-    onReject?: (row: ResponseItemStockItemDTO) => void;
+    /** Opens the panel "Ubah Kondisi". Undefined hides the action. */
+    onChangeCondition?: (row: ResponseItemStockItemDTO) => void;
+}
+
+const QTY_CELL_CLASS = () => "text-right tabular-nums";
+
+/**
+ * The column groups "Gudang Reject" and "Gudang Return" of an FG row: Saldo and Dipesan each (ui.md, S7e; AC142). The Return
+ * and reserved fields are optional in the contract, so a missing value shows 0.
+ */
+export function fgConditionColumnGroups<Row extends {
+    reject_qty: number; return_qty?: number; reject_reserved_qty?: number; return_reserved_qty?: number;
+}>(fmt: (value: number) => string, header: (label: string) => () => ReactNode): ColumnDef<Row>[] {
+    const qty = (id: string, label: string, text: string, read: (row: Row) => number | undefined): ColumnDef<Row> => ({
+        id, meta: { label: `${text} ${label}`, getCellClassName: QTY_CELL_CLASS }, header: header(label), cell: ({ row }) => fmt(read(row.original) ?? 0),
+    });
+    return [
+        { id: "reject", header: "Gudang Reject", columns: [
+            qty("reject_qty", "Saldo", "Gudang Reject", (row) => row.reject_qty),
+            qty("reject_reserved_qty", "Dipesan", "Gudang Reject", (row) => row.reject_reserved_qty),
+        ] },
+        { id: "return", header: "Gudang Return", columns: [
+            qty("return_qty", "Saldo", "Gudang Return", (row) => row.return_qty),
+            qty("return_reserved_qty", "Dipesan", "Gudang Return", (row) => row.return_reserved_qty),
+        ] },
+    ];
 }
 
 /** Daftar: SKU, Nama, one column per Warehouse with stock on the page, GOOD, REJECT, Total, and the action (ui.md). */
@@ -107,12 +132,12 @@ export function getStockDaftarColumns(props: DaftarColumnsProps): ColumnDef<Resp
                 { id: "good_available_qty", meta: { label: "Good Tersedia", getCellClassName: () => "text-right tabular-nums" }, header: rightAlignedHeader("Tersedia"), cell: ({ row }) => <div>{row.original.good_available_qty == null ? "–" : fmt(row.original.good_available_qty)}{(row.original.good_shortage_qty ?? 0) > 0 && <div className="text-xs text-destructive">Kurang {fmt(row.original.good_shortage_qty ?? 0)}</div>}</div> },
             ],
         },
-        {
+        ...(type === "fg" ? fgConditionColumnGroups<ResponseItemStockItemDTO>(fmt, rightAlignedHeader) : [{
             id: "reject_qty",
             meta: { label: "Reject", getCellClassName: () => "text-right tabular-nums" },
             header: rightAlignedHeader("Reject"),
-            cell: ({ row }) => <span className="tabular-nums">{fmt(row.original.reject_qty)}</span>,
-        },
+            cell: ({ row }: { row: { original: ResponseItemStockItemDTO } }) => <span className="tabular-nums">{fmt(row.original.reject_qty)}</span>,
+        } satisfies ColumnDef<ResponseItemStockItemDTO>]),
         {
             id: "total_qty",
             meta: { label: "Total", getCellClassName: () => "text-right tabular-nums" },
@@ -120,27 +145,27 @@ export function getStockDaftarColumns(props: DaftarColumnsProps): ColumnDef<Resp
             cell: ({ row }) => <span data-testid="total-qty" className="font-semibold tabular-nums">{fmt(row.original.total_qty)}</span>,
         },
     );
-    const onReject = type === "fg" ? props.onReject : undefined;
+    const onChangeCondition = type === "fg" ? props.onChangeCondition : undefined;
     const onAdjust = props.onAdjust;
-    if (onAdjust || onReject) {
+    if (onAdjust || onChangeCondition) {
         columns.push({
             id: "actions",
             meta: { label: "Aksi" },
             header: () => <span className="sr-only">Aksi</span>,
-            cell: ({ row }) => onAdjust && onReject ? (
-                <StockActionMenu row={row.original} onAdjust={onAdjust} onReject={onReject} />
+            cell: ({ row }) => onAdjust && onChangeCondition ? (
+                <StockActionMenu row={row.original} onAdjust={onAdjust} onChangeCondition={onChangeCondition} />
             ) : onAdjust ? (
                 <Button type="button" variant="outline" size="sm" onClick={() => onAdjust(row.original)}>{type === "fg" ? "Adjust Stok" : "Adjust"}</Button>
             ) : (
-                <Button type="button" variant="outline" size="sm" onClick={() => onReject?.(row.original)}>Reject Stok</Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => onChangeCondition?.(row.original)}>Ubah Kondisi</Button>
             ),
         });
     }
     return columns;
 }
 
-function StockActionMenu({ row, onAdjust, onReject }: { row: ResponseItemStockItemDTO; onAdjust: (row: ResponseItemStockItemDTO) => void; onReject: (row: ResponseItemStockItemDTO) => void }) {
-    const action = useRef<"adjust" | "reject" | null>(null);
+function StockActionMenu({ row, onAdjust, onChangeCondition }: { row: ResponseItemStockItemDTO; onAdjust: (row: ResponseItemStockItemDTO) => void; onChangeCondition: (row: ResponseItemStockItemDTO) => void }) {
+    const action = useRef<"adjust" | "condition" | null>(null);
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild><Button type="button" variant="outline" size="sm">Pilih aksi</Button></DropdownMenuTrigger>
@@ -150,10 +175,10 @@ function StockActionMenu({ row, onAdjust, onReject }: { row: ResponseItemStockIt
                 const selected = action.current;
                 action.current = null;
                 if (selected === "adjust") onAdjust(row);
-                else onReject(row);
+                else onChangeCondition(row);
             }}>
                 <DropdownMenuItem onSelect={() => { action.current = "adjust"; }}>Adjust Stok</DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => { action.current = "reject"; }}>Reject Stok</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => { action.current = "condition"; }}>Ubah Kondisi</DropdownMenuItem>
             </DropdownMenuContent>
         </DropdownMenu>
     );

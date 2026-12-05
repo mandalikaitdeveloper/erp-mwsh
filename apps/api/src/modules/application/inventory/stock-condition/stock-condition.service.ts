@@ -16,6 +16,14 @@ type ItemIdentity = { slug: string; code: string | null; name: string };
 // FG rows never hold HOLD (database CHECK); the guard narrows the type for the FG projection.
 function fgCondition(condition: StockCondition): "GOOD" | "REJECT" {
     if (condition === "HOLD") throw new Error("FG stock condition document holds HOLD");
+    // The old tables refuse RETURN (database CHECK stock_condition_documents_no_return_check, migration 20261205100100).
+    if (condition === "RETURN") throw new Error("FG stock condition document holds RETURN");
+    return condition;
+}
+
+// The old tables refuse RETURN (database CHECK stock_condition_documents_no_return_check, migration 20261205100100).
+function rmCondition(condition: StockCondition): "GOOD" | "HOLD" | "REJECT" {
+    if (condition === "RETURN") throw new Error("RM stock condition document holds RETURN");
     return condition;
 }
 
@@ -64,7 +72,13 @@ async function toResponses(rows: DocumentRow[]): Promise<ResponseStockConditionD
             type: m.type, qty: Number(m.qty), qty_before: Number(m.qty_before), qty_after: Number(m.qty_after), stock_condition: m.stock_condition,
         }));
         if (row.entity_type === "RM") {
-            return { ...fields, entity_type: "RM", from_condition: row.from_condition, to_condition: row.to_condition, movements };
+            return {
+                ...fields,
+                entity_type: "RM",
+                from_condition: rmCondition(row.from_condition),
+                to_condition: rmCondition(row.to_condition),
+                movements: movements.map((m) => ({ ...m, stock_condition: rmCondition(m.stock_condition) })),
+            };
         }
         return {
             ...fields,

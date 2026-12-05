@@ -29,7 +29,8 @@ import { handleApiFormError } from "@/lib/utils/error";
 import { useFormTransferCreate, useFormTransferEdit, useTransferItemOptions, useTransferWarehouses, useActionTransferSubmit, useActionTransferSubmitCreated } from "../use.transfer";
 import { transferConditionLabels, transferEntityLabels } from "../transfer.labels";
 import { TransferFormPage, TransferFormSection } from "./transfer-form-layout";
-import { toTransferRequest, TransferFormSchema, type TransferFormValues } from "../transfer-form.schema";
+import { toTransferRequest, transferFormSchemaForRoute, TRANSFER_CONDITION_INVALID_MESSAGE, TRANSFER_REVERSE_ONLY_HINT, TRANSFER_ROUTE_REVERSE_MESSAGE, transferRouteMessage, type TransferFormValues } from "../transfer-form.schema";
+import { STOCK_TRANSFER_CONDITIONS as TRANSFER_CONDITIONS, type ResponseStockTransferItemOptionDTO, type StockTransferConditionEnumDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
 
 interface Props {
   transfer?: ResponseStockTransferDTO;
@@ -63,16 +64,24 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
   const activeOutcome = create.status === "uncertain" || create.resending ? create : edit;
   const submit = useActionTransferSubmit(transfer?.slug ?? "", true);
   const submitCreated = useActionTransferSubmitCreated();
-  const form = useForm<TransferFormValues>({ resolver: zodResolver(TransferFormSchema), defaultValues: { entity_type: transfer?.entity_type, source_warehouse_slug: transfer?.source_warehouse.slug ?? sourceWarehouse ?? "", destination_warehouse_slug: transfer?.destination_warehouse.slug ?? "", notes: transfer?.notes ?? "", items: transfer?.items?.map((line) => ({ item_id: line.item.id ?? "", stock_condition: "GOOD" as const, qty: line.requested_qty })) ?? [] } });
+  // The route of the chosen destination (BR71) is known only after the form exists, so the resolver reads it through a ref.
+  const destinationRoute = useRef<"SUPPLY" | "REVERSE" | undefined>(undefined);
+  const form = useForm<TransferFormValues>({ resolver: (values, context, options) => zodResolver(transferFormSchemaForRoute(destinationRoute.current))(values, context, options), defaultValues: { entity_type: transfer?.entity_type, source_warehouse_slug: transfer?.source_warehouse.slug ?? sourceWarehouse ?? "", destination_warehouse_slug: transfer?.destination_warehouse.slug ?? "", notes: transfer?.notes ?? "", items: transfer?.items?.map((line) => ({ item_id: line.item.id ?? "", stock_condition: line.stock_condition ?? "GOOD", qty: line.requested_qty })) ?? [] } });
   const { isDirty } = form.formState;
   const blocker = useBlocker({ shouldBlockFn: () => (isDirty || uncertain) && !saved, enableBeforeUnload: () => (isDirty || uncertain) && !saved, withResolver: true });
   const itemFields = useFieldArray({ control: form.control, name: "items" });
   const entity = form.watch("entity_type");
   const source = form.watch("source_warehouse_slug");
   const destinationWarehouses = useTransferWarehouses(source ? { purpose: "destination", source_warehouse: source } : undefined);
-  const itemOptions = useTransferItemOptions(source && entity ? { entity_type: entity, source_warehouse_slug: source, take: 50, search: itemSearch || undefined } : undefined);
   const rows = form.watch("items") ?? [];
-  const [selectedOptions, setSelectedOptions] = useState(new Map<string, NonNullable<typeof itemOptions.data>[number]>());
+  const optionQuery = (stock_condition: StockTransferConditionEnumDTO) => source && entity ? { entity_type: entity, source_warehouse_slug: source, take: 50, search: itemSearch || undefined, stock_condition } : undefined;
+  const usesCondition = (condition: StockTransferConditionEnumDTO) => entity === "FG" && rows.some((row) => row.stock_condition === condition);
+  const itemOptions = useTransferItemOptions(optionQuery("GOOD"));
+  const rejectOptions = useTransferItemOptions(usesCondition("REJECT") ? optionQuery("REJECT") : undefined);
+  const returnOptions = useTransferItemOptions(usesCondition("RETURN") ? optionQuery("RETURN") : undefined);
+  const optionsOf = (condition: StockTransferConditionEnumDTO) => (condition === "REJECT" ? rejectOptions : condition === "RETURN" ? returnOptions : itemOptions).data ?? [];
+  const optionKey = (condition: StockTransferConditionEnumDTO, itemId: string) => `${condition}|${itemId}`;
+  const [selectedOptions, setSelectedOptions] = useState(new Map<string, ResponseStockTransferItemOptionDTO>());
   const sourceOptions = entity ? sourceWarehouses.data ?? [] : [];
   useEffect(() => {
     if (entity && !transfer && !source && !sourceWarehouses.isError && sourceOptions.length === 1) form.setValue("source_warehouse_slug", sourceOptions[0].slug);
@@ -91,23 +100,34 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
   const transferMatchesSelection = Boolean(transfer && entity === transfer.entity_type && source === transfer.source_warehouse.slug);
   const destinationLoading = Boolean(source) && destinationWarehouses.isPending;
   const destinationOptions = (destinationWarehouses.data ?? []).filter((w) => w.slug !== source);
+  const destination = form.watch("destination_warehouse_slug");
+  destinationRoute.current = destinationOptions.find((w) => w.slug === destination)?.route;
+  const reverseOnly = destinationRoute.current === "REVERSE";
   const savedDestinationOption = transferMatchesSelection && transfer && !destinationOptions.some((option) => option.slug === transfer.destination_warehouse.slug)
     ? { value: transfer.destination_warehouse.slug, label: transfer.destination_warehouse.name }
     : undefined;
   const destinationSelectOptions = [
     ...(savedDestinationOption ? [savedDestinationOption] : []),
-    ...destinationOptions.map((w) => ({ value: w.slug, label: w.name })),
+    ...destinationOptions.map((w) => ({ value: w.slug, label: w.name, description: w.route === "REVERSE" ? TRANSFER_REVERSE_ONLY_HINT : undefined })),
   ];
   const savedOptions = new Map((transferMatchesSelection ? transfer?.items ?? [] : []).map((line) => [line.item.id ?? "", {
     item_id: line.item.id ?? "", sku: line.item.sku ?? "", name: line.item.name,
     good_qty: 0, good_reserved_qty: 0, good_available_qty: 0,
   }]));
-  const availableFor = (itemId: string, available: number) => available + (transferMatchesSelection ? transfer?.items?.find((line) => line.item.id === itemId)?.reserved_qty ?? 0 : 0);
+  // Dipesan of the saved line returns to the available quantity of the same item and condition.
+  const availableFor = (itemId: string, condition: StockTransferConditionEnumDTO, available: number) => available + (transferMatchesSelection ? transfer?.items?.find((line) => line.item.id === itemId && (line.stock_condition ?? "GOOD") === condition)?.reserved_qty ?? 0 : 0);
+  const optionAvailable = (option: ResponseStockTransferItemOptionDTO) => option.available_qty ?? option.good_available_qty;
   const rememberVisibleSelections = () => {
-    const selectedIds = new Set(rows.map((row) => row.item_id).filter(Boolean));
-    const visibleSelections = (itemOptions.data ?? []).filter((option) => selectedIds.has(option.item_id));
-    if (visibleSelections.length) setSelectedOptions((current) => new Map([...current, ...visibleSelections.map((option) => [option.item_id, option] as const)]));
+    const visibleSelections = rows.flatMap((row) => {
+      const condition = row.stock_condition ?? "GOOD";
+      const option = optionsOf(condition).find((candidate) => candidate.item_id === row.item_id);
+      return option ? [[optionKey(condition, row.item_id), option] as const] : [];
+    });
+    if (visibleSelections.length) setSelectedOptions((current) => new Map([...current, ...visibleSelections]));
   };
+  const summaryOption = (row: (typeof rows)[number]) => selectedOptions.get(optionKey(row.stock_condition ?? "GOOD", row.item_id))
+    ?? optionsOf(row.stock_condition ?? "GOOD").find((item) => item.item_id === row.item_id)
+    ?? savedOptions.get(row.item_id);
   const handleItemSearchChange = (search: string) => {
     rememberVisibleSelections();
     setItemSearch(search);
@@ -145,9 +165,15 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
         }
         if (mapped) return;
       }
+      if (error instanceof ApiClientError && apiErrorCode(error) === "STOCK_CONDITION_INVALID") {
+        setStep(1);
+        const index = Math.max(0, data.items.findIndex((item) => (item.stock_condition ?? "GOOD") !== "GOOD"));
+        form.setError(`items.${index}.stock_condition`, { type: "server", message: TRANSFER_CONDITION_INVALID_MESSAGE });
+        return;
+      }
       if (error instanceof ApiClientError && apiErrorCode(error) === "STOCK_TRANSFER_ROUTE_INVALID") {
         setStep(0);
-        form.setError("destination_warehouse_slug", { type: "server", message: error.message });
+        form.setError("destination_warehouse_slug", { type: "server", message: transferRouteMessage(data.items) });
         return;
       }
       if (error instanceof ApiClientError && typeof error.body === "object" && error.body !== null && "details" in error.body && Array.isArray(error.body.details)) {
@@ -201,6 +227,16 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
   const busy = refreshingVersion || !versionValid || create.isSaving || edit.isSaving || submit.isPending || submitCreated.isPending;
 
   const lineFieldClass = "md:[&_label]:sr-only";
+  // The REVERSE refusal sits on "Gudang tujuan" (step 0) but depends on the lines (step 1). It sends step 1 back to step 0,
+  // and it does not stop step 0 from going forward, so the user can still fix the lines.
+  const goNext = async () => {
+    const valid = await form.trigger(step === 0 ? ["entity_type", "source_warehouse_slug", "destination_warehouse_slug"] : ["items", "destination_warehouse_slug"]);
+    const routeRefusal = form.getFieldState("destination_warehouse_slug").error?.message === TRANSFER_ROUTE_REVERSE_MESSAGE;
+    if (step === 0) {
+      if (valid || (routeRefusal && !form.getFieldState("entity_type").error && !form.getFieldState("source_warehouse_slug").error)) setStep(1);
+    } else if (valid) setStep(step + 1);
+    else if (routeRefusal) setStep(0);
+  };
   return <TransferFormPage
     backLink={transfer
       ? <Link to="/warehouse/transfer/$slug" params={{ slug: transfer.slug }}><ObjectPageBackLink>Kembali ke Detail Transfer</ObjectPageBackLink></Link>
@@ -220,7 +256,7 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
             {sourceWarehouses.isError && <Alert variant="destructive"><AlertDescription>Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.</AlertDescription><Button type="button" variant="outline" size="sm" onClick={() => void sourceWarehouses.refetch()}>Coba Lagi</Button></Alert>}
           </div>
           <div className="space-y-1.5">
-            <SelectForm control={form.control} name="destination_warehouse_slug" label="Gudang tujuan" placeholder={destinationLoading ? "Memuat..." : "Pilih gudang tujuan"} disabled={uncertain || !entity || !source || destinationLoading || destinationWarehouses.isError} isLoading={destinationLoading} error={form.formState.errors.destination_warehouse_slug} options={destinationSelectOptions} />
+            <SelectForm control={form.control} name="destination_warehouse_slug" label="Gudang tujuan" placeholder={destinationLoading ? "Memuat..." : "Pilih gudang tujuan"} disabled={uncertain || !entity || !source || destinationLoading || destinationWarehouses.isError} isLoading={destinationLoading} error={form.formState.errors.destination_warehouse_slug} description={reverseOnly ? TRANSFER_REVERSE_ONLY_HINT : undefined} options={destinationSelectOptions} />
             {source && !destinationWarehouses.isPending && !destinationWarehouses.isError && destinationOptions.length === 0 && !savedDestinationOption && <div className="space-y-1 text-xs text-muted-foreground"><p>Belum ada gudang yang dipasok dari gudang ini. Atur gudang yang dipasok di Detail Gudang.</p><Button asChild type="button" variant="link" size="sm" className="h-auto p-0"><Link to="/warehouse/$slug" params={{ slug: source }}>Buka Detail Gudang</Link></Button></div>}
             {source && destinationWarehouses.isError && <div role="alert" className="text-xs text-destructive"><p>Gudang tujuan gagal dimuat. Coba lagi.</p><Button type="button" variant="link" size="sm" className="h-auto p-0 text-destructive" onClick={() => void destinationWarehouses.refetch()}>Coba Lagi</Button></div>}
           </div>
@@ -232,6 +268,7 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
         {itemOptions.isPending && <div aria-label="Memuat barang" className="space-y-2"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-full" /></div>}
         {itemOptions.isError && <Alert variant="destructive"><AlertDescription>Barang gagal dimuat. Coba lagi.</AlertDescription><Button type="button" variant="outline" size="sm" onClick={() => void itemOptions.refetch()}>Muat ulang</Button></Alert>}
         {!itemOptions.isPending && !itemOptions.isError && (itemOptions.data ?? []).length === 0 && !itemSearch && <p className="text-sm text-muted-foreground">Tidak ada stok Good tersedia di gudang ini</p>}
+        {reverseOnly && <p className="text-xs text-muted-foreground">Gudang tujuan hanya menerima baris Reject atau Return.</p>}
         {(form.formState.errors.items?.message || form.formState.errors.items?.root?.message) && <p role="alert" className="text-destructive text-xs">{form.formState.errors.items?.message || form.formState.errors.items?.root?.message}</p>}
         {itemFields.fields.length === 0 ? <p className="rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">Belum ada barang. Pilih Tambah Barang untuk mengisi baris pertama.</p> : (
           <div className="hidden gap-3 px-3 text-[10px] font-extrabold uppercase text-muted-foreground md:grid md:grid-cols-[2fr_1fr_1fr_5.5rem]" aria-hidden="true"><span>Barang</span><span>Kondisi</span><span>Jumlah</span><span /></div>
@@ -239,25 +276,30 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
         <div className="flex flex-col gap-3">{itemFields.fields.map((field, index) => {
           const row = rows[index];
           if (!row) return null;
-          const currentOptions = itemOptions.data ?? [];
+          const condition = row.stock_condition ?? "GOOD";
+          const availableLabel = condition === "GOOD" ? "Tersedia" : "Sisa";
+          const currentOptions = optionsOf(condition);
           const rowOption = currentOptions.find((item) => item.item_id === row.item_id)
-            ?? selectedOptions.get(row.item_id)
+            ?? selectedOptions.get(optionKey(condition, row.item_id))
             ?? savedOptions.get(row.item_id);
           const rowOptions = rowOption && !currentOptions.some((item) => item.item_id === row.item_id)
             ? [rowOption, ...currentOptions]
             : currentOptions;
-          const availableQty = availableFor(row.item_id, rowOption?.good_available_qty ?? 0);
+          const availableQty = availableFor(row.item_id, condition, rowOption ? optionAvailable(rowOption) : 0);
+          const conditionError = form.formState.errors.items?.[index]?.stock_condition;
           return <div key={field.id} className={`grid items-start gap-3 rounded-md border border-border p-3 md:grid-cols-[2fr_1fr_1fr_5.5rem] ${lineFieldClass}`}>
-            <div className="min-w-0 space-y-1"><SelectForm control={form.control} name={`items.${index}.item_id`} disabled={uncertain} label="Barang" error={form.formState.errors.items?.[index]?.item_id} options={rowOptions.map((item) => ({ value: item.item_id, label: item.name, description: `${item.sku ? `SKU/Barcode: ${item.sku}` : "SKU/Barcode belum tersedia"} · Tersedia ${formatQuantity(availableFor(item.item_id, item.good_available_qty))}` }))} canSearching placeholder="Pilih barang" onSearchChange={handleItemSearchChange} onValueChange={(slug) => {
+            <div className="min-w-0 space-y-1"><SelectForm control={form.control} name={`items.${index}.item_id`} disabled={uncertain} label="Barang" error={form.formState.errors.items?.[index]?.item_id} options={rowOptions.map((item) => ({ value: item.item_id, label: item.name, description: `${item.sku ? `SKU/Barcode: ${item.sku}` : "SKU/Barcode belum tersedia"} · ${availableLabel} ${formatQuantity(availableFor(item.item_id, condition, optionAvailable(item)))}` }))} canSearching placeholder="Pilih barang" onSearchChange={handleItemSearchChange} onValueChange={(slug) => {
               const picked = currentOptions.find((item) => item.item_id === slug);
-              if (picked) setSelectedOptions((current) => new Map(current).set(slug, picked));
+              if (picked) setSelectedOptions((current) => new Map(current).set(optionKey(condition, slug), picked));
             }} />
             {rowOption && <p className="break-words text-xs text-muted-foreground">{rowOption.sku ? `SKU/Barcode: ${rowOption.sku}` : "SKU/Barcode belum tersedia"}</p>}</div>
-            <div className="text-sm text-success">Good</div>
+            {entity === "FG"
+              ? <SelectForm control={form.control} name={`items.${index}.stock_condition`} disabled={uncertain} label="Kondisi" error={conditionError} options={TRANSFER_CONDITIONS.map((value) => ({ value, label: transferConditionLabels[value] }))} onValueChange={() => form.setValue(`items.${index}.item_id`, "", { shouldDirty: true })} />
+              : <div className="space-y-1"><div className="text-sm text-success">{transferConditionLabels.GOOD}</div>{conditionError?.message && <p role="alert" className="text-xs text-destructive">{conditionError.message}</p>}</div>}
             <div className="space-y-1">
               <InputForm control={form.control} name={`items.${index}.qty`} disabled={uncertain} label="Jumlah" error={form.formState.errors.items?.[index]?.qty} type="number" min="0.01" step={entity === "FG" ? 1 : 0.01} className="text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
               {rowOption && row.qty > availableQty && <p className="text-xs text-destructive">Jumlah melebihi stok tersedia.</p>}
-              <p className="text-xs text-muted-foreground">Tersedia: <span className="tabular-nums">{formatQuantity(availableQty)}</span></p>
+              <p className="text-xs text-muted-foreground">{availableLabel}: <span className="tabular-nums">{formatQuantity(availableQty)}</span></p>
             </div>
             <Button type="button" variant="outline" size="sm" className="h-9 md:mt-0" aria-label={`Hapus barang baris ${index + 1}`} onClick={() => itemFields.remove(index)}><Trash2 aria-hidden="true" /> Hapus</Button>
             {form.formState.errors.items?.[index]?.message && <p role="alert" className="text-destructive text-xs md:col-span-4">{form.formState.errors.items[index]?.message}</p>}
@@ -267,13 +309,13 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
       {step === 2 && <TransferFormSection title="Ringkasan">
         <p>{(entity ? transferEntityLabels[entity] : "—")} · {sourceOptions.find((w) => w.slug === source)?.name ?? source} → {destinationSelectOptions.find((w) => w.value === form.getValues("destination_warehouse_slug"))?.label ?? form.getValues("destination_warehouse_slug")}</p>
         <p>Catatan: {form.getValues("notes") || "—"}</p>
-        {rows.map((row, index) => <p key={itemFields.fields[index]?.id}>{selectedOptions.get(row.item_id)?.name ?? itemOptions.data?.find((item) => item.item_id === row.item_id)?.name ?? savedOptions.get(row.item_id)?.name ?? row.item_id} · SKU/Barcode: {selectedOptions.get(row.item_id)?.sku || itemOptions.data?.find((item) => item.item_id === row.item_id)?.sku || savedOptions.get(row.item_id)?.sku || "belum tersedia"} · <span className={row.stock_condition === "GOOD" ? "text-success" : "text-destructive"}>{transferConditionLabels.GOOD}</span> · {formatQuantity(row.qty)}</p>)}
+        {rows.map((row, index) => <p key={itemFields.fields[index]?.id}>{summaryOption(row)?.name ?? row.item_id} · SKU/Barcode: {summaryOption(row)?.sku || "belum tersedia"} · <span className={(row.stock_condition ?? "GOOD") === "GOOD" ? "text-success" : "text-destructive"}>{transferConditionLabels[row.stock_condition ?? "GOOD"]}</span> · {formatQuantity(row.qty)}</p>)}
         <div className="flex gap-2"><Button type="button" variant="outline" onClick={() => setStep(0)}>Ubah Informasi</Button><Button type="button" variant="outline" onClick={() => setStep(1)}>Ubah Barang</Button></div>
       </TransferFormSection>}
       </fieldset>
       {form.formState.errors.root?.server?.message && <p role="alert" className="text-destructive">{form.formState.errors.root.server.message}</p>}
       {!versionValid && !refreshingVersion && <Button type="button" variant="outline" onClick={() => { const slug = transfer?.slug ?? createdTransfer?.transfer.slug; if (slug) reloadVersion(slug, true); }}>Muat Ulang</Button>}
-      <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" onClick={() => navigate({ to: "/warehouse/transfer" })}>Batal</Button>{step > 0 && <Button type="button" variant="outline" onClick={() => setStep(step - 1)}>Kembali</Button>}<Can perm={PERMISSIONS.warehouse.transferWrite}>{uncertain ? <Button type="button" disabled={!activeOutcome.canResend || busy} onClick={() => void resend()}>Kirim Ulang</Button> : <>{TransferFormSchema.safeParse(form.getValues()).success && <Button type="submit" variant="outline" disabled={busy}>{(refreshingVersion || create.isSaving || edit.isSaving || submit.isPending || submitCreated.isPending) ? "Menyimpan..." : "Simpan Draf"}</Button>}{step < 2 ? <Button type="button" onClick={async () => { const fields = step === 0 ? ["entity_type", "source_warehouse_slug", "destination_warehouse_slug"] as const : ["items"] as const; if (await form.trigger(fields)) setStep(step + 1); }}>Lanjut</Button> : <Button type="button" disabled={busy} onClick={form.handleSubmit((data) => save(data, "submit"), (errors) => setStep(errors.entity_type || errors.source_warehouse_slug || errors.destination_warehouse_slug || errors.notes ? 0 : 1))}>Simpan dan Ajukan</Button>}</>}</Can></div>
+      <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" onClick={() => navigate({ to: "/warehouse/transfer" })}>Batal</Button>{step > 0 && <Button type="button" variant="outline" onClick={() => setStep(step - 1)}>Kembali</Button>}<Can perm={PERMISSIONS.warehouse.transferWrite}>{uncertain ? <Button type="button" disabled={!activeOutcome.canResend || busy} onClick={() => void resend()}>Kirim Ulang</Button> : <>{transferFormSchemaForRoute(destinationRoute.current).safeParse(form.getValues()).success && <Button type="submit" variant="outline" disabled={busy}>{(refreshingVersion || create.isSaving || edit.isSaving || submit.isPending || submitCreated.isPending) ? "Menyimpan..." : "Simpan Draf"}</Button>}{step < 2 ? <Button type="button" onClick={() => void goNext()}>Lanjut</Button> : <Button type="button" disabled={busy} onClick={form.handleSubmit((data) => save(data, "submit"), (errors) => setStep(errors.entity_type || errors.source_warehouse_slug || errors.destination_warehouse_slug || errors.notes ? 0 : 1))}>Simpan dan Ajukan</Button>}</>}</Can></div>
       <ConfirmDialog open={Boolean(pendingChange)} onOpenChange={(open) => { if (!open) setPendingChange(undefined); }} title="Ubah pilihan dan hapus barang?" description="Perubahan ini akan menghapus semua barang yang sudah dipilih." confirmLabel="Ubah" onConfirm={() => { if (pendingChange) applyChange(pendingChange.field, pendingChange.value); }} />
       <ConfirmDialog open={blocker.status === "blocked"} onOpenChange={(open) => { if (!open) blocker.reset?.(); }} title={uncertain ? "Tutup tanpa memastikan status?" : "Buang perubahan?"} description={uncertain ? "Periksa status transfer sebelum mencoba lagi." : "Perubahan yang belum disimpan akan hilang."} confirmLabel={uncertain ? "Tutup" : "Buang"} onConfirm={() => blocker.proceed?.()} />
       </div>

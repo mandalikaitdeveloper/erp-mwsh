@@ -1052,13 +1052,15 @@ describe("S7c1: reservations on the GOOD balance (AC107, BR53)", () => {
         expect(await rowsOf(rm)).toEqual([{ condition: "GOOD", qty: 10, reserved: 2.25 }]);
     });
 
-    test("a reservation on HOLD or REJECT is a programming error and writes nothing", async () => {
+    test("a reservation on HOLD is a programming error and writes nothing", async () => {
         const rm = await newItem("RM");
-        await post([entry(rm, "RM", 5, { condition: "REJECT" })], ctx("Setup"));
+        await post([entry(rm, "RM", 5, { condition: "HOLD" })], ctx("Setup"));
 
-        await expect(reserve([reservationEntry(rm, "RM", 1, { condition: "REJECT" })])).rejects.toBeInstanceOf(RangeError);
+        const failure = await reserve([reservationEntry(rm, "RM", 1, { condition: "HOLD" })]).catch((err: unknown) => err);
 
-        expect(await rowsOf(rm)).toEqual([{ condition: "REJECT", qty: 5, reserved: 0 }]);
+        expect(failure).toBeInstanceOf(RangeError);
+        expect((failure as Error).message).toBe("A HOLD entry cannot change a reservation");
+        expect(await rowsOf(rm)).toEqual([{ condition: "HOLD", qty: 5, reserved: 0 }]);
     });
 
     test("a reservation at a Warehouse that is not STANDARD is refused", async () => {
@@ -1507,5 +1509,161 @@ describe("S7c2: opname entry point (postItemStockOpname)", () => {
 
         await expect(postOpname(opname.id, [opnameEntry(item, "FG", -1)])).rejects.toMatchObject({ statusCode: 404, code: "STOCK_ITEM_NOT_FOUND" });
         await cleanupOpnames(PREFIX);
+    });
+});
+
+// T7 (ADR 0027 D5, BR72): REJECT and RETURN reservations, Sisa per key, and the outlet return and disposal links.
+describe("T7: REJECT and RETURN reservations, Sisa, and the document links", () => {
+    const reservationOf = (
+        itemId: string,
+        itemType: ItemType,
+        reserveDelta: Prisma.Decimal.Value,
+        condition: StockCondition,
+    ): ItemStockReservationEntry => ({
+        item_id: itemId,
+        item_type: itemType,
+        warehouse_id: warehouse.id,
+        stock_condition: condition,
+        reserve_delta: reserveDelta,
+    });
+
+    async function reserve(entries: ItemStockReservationEntry[]): Promise<ItemStockReservationResult[]> {
+        return prisma.$transaction(async (tx) => {
+            await lockForPosting(tx, entries[0]!.warehouse_id, entries.map((row) => row.item_id));
+            return changeItemStockReservations(tx, entries);
+        }, TX);
+    }
+
+    async function stateOf(itemId: string, condition: StockCondition): Promise<{ qty: number; reserved: number }> {
+        const row = await prisma.itemStockBalance.findFirstOrThrow({
+            where: { item_id: itemId, warehouse_id: warehouse.id, stock_condition: condition },
+        });
+        return { qty: Number(row.qty), reserved: Number(row.reserved_qty) };
+    }
+
+    // A minimal posted outlet return header (one line is not needed for the link). Its outlet and header are removed by removeOutletReturn.
+    async function insertOutletReturn(): Promise<{ id: string; outletId: string; postingGroupId: string }> {
+        const suffix = randomUUID().slice(0, 8);
+        const outlet = await prisma.outlet.create({
+            data: { slug: `${PREFIX}out-${suffix}`, code: `${PREFIX}${suffix}`, name: `${PREFIX}Outlet ${suffix}` },
+        });
+        const postingGroupId = randomUUID();
+        const header = await prisma.itemStockOutletReturn.create({
+            data: {
+                slug: `${PREFIX}or-${suffix}`,
+                document_number: `IST-OR-${suffix}`,
+                warehouse_id: warehouse.id,
+                outlet_id: outlet.id,
+                occurred_on: new Date("2026-12-05"),
+                reason: "Setup",
+                posting_group_id: postingGroupId,
+                idempotency_scope: `${PREFIX}scope`,
+                idempotency_key: randomUUID(),
+                request_hash: "0".repeat(64),
+                created_by: ACTOR,
+            },
+        });
+        return { id: header.id, outletId: outlet.id, postingGroupId };
+    }
+
+    async function removeOutletReturn(header: { id: string; outletId: string }): Promise<void> {
+        await prisma.itemStockMovement.deleteMany({ where: { outlet_return_id: header.id } });
+        await prisma.itemStockOutletReturn.delete({ where: { id: header.id } });
+        await prisma.outlet.delete({ where: { id: header.outletId } });
+    }
+
+    // A minimal disposal header in WAITING_APPROVAL (the default status). It is removed by removeDisposal.
+    async function insertDisposal(): Promise<string> {
+        const suffix = randomUUID().slice(0, 8);
+        const disposal = await prisma.itemStockDisposal.create({
+            data: {
+                slug: `${PREFIX}dp-${suffix}`,
+                document_number: `IST-DP-${suffix}`,
+                warehouse_id: warehouse.id,
+                occurred_on: new Date("2026-12-05"),
+                reason: "Setup",
+                idempotency_scope: `${PREFIX}scope`,
+                idempotency_key: randomUUID(),
+                request_hash: "0".repeat(64),
+                created_by: ACTOR,
+            },
+        });
+        return disposal.id;
+    }
+
+    async function removeDisposal(id: string): Promise<void> {
+        await prisma.itemStockMovement.deleteMany({ where: { disposal_id: id } });
+        await prisma.itemStockDisposal.delete({ where: { id } });
+    }
+
+    test("a REJECT reservation of 3 on REJECT 5 moves reserved_qty to 3 and writes no movement", async () => {
+        const rm = await newItem("RM");
+        await post([entry(rm, "RM", 5, { condition: "REJECT" })], ctx("Setup"));
+
+        const [result] = await reserve([reservationOf(rm, "RM", 3, "REJECT")]);
+
+        expect(result!.reserved_after.toString()).toBe("3");
+        expect(await stateOf(rm, "REJECT")).toEqual({ qty: 5, reserved: 3 });
+        expect(await movementsOf(rm)).toHaveLength(1);
+    });
+
+    test("a RETURN reservation of 2 on RETURN 4 moves reserved_qty to 2 and writes no movement", async () => {
+        const fg = await newItem("FG");
+        await post([entry(fg, "FG", 4, { condition: "RETURN" })], ctx("Setup"));
+
+        const [result] = await reserve([reservationOf(fg, "FG", 2, "RETURN")]);
+
+        expect(result!.reserved_after.toString()).toBe("2");
+        expect(await stateOf(fg, "RETURN")).toEqual({ qty: 4, reserved: 2 });
+        expect(await movementsOf(fg)).toHaveLength(1);
+    });
+
+    test("an OUT 3 of REJECT 5 with Dipesan 3 is refused with Sisa 2; an OUT 2 passes", async () => {
+        const rm = await newItem("RM");
+        await post([entry(rm, "RM", 5, { condition: "REJECT" })], ctx("Setup"));
+        await reserve([reservationOf(rm, "RM", 3, "REJECT")]);
+
+        await expect(post([entry(rm, "RM", -3, { condition: "REJECT" })], ctx("Reject"))).rejects.toMatchObject({
+            statusCode: 400,
+            code: "STOCK_INSUFFICIENT",
+            details: [expect.objectContaining({ stock_condition: "REJECT", on_hand_qty: 5, reserved_qty: 3, available_qty: 2 })],
+        });
+        expect(await stateOf(rm, "REJECT")).toEqual({ qty: 5, reserved: 3 });
+
+        await post([entry(rm, "RM", -2, { condition: "REJECT" })], ctx("Reject"));
+
+        expect(await stateOf(rm, "REJECT")).toEqual({ qty: 3, reserved: 3 });
+    });
+
+    test("an entry posted with outlet_return_id writes that id on its movement", async () => {
+        const fg = await newItem("FG");
+        const header = await insertOutletReturn();
+        try {
+            await post([entry(fg, "FG", 2, { condition: "RETURN" })], ctx("Return", {
+                posting_group_id: header.postingGroupId,
+                outlet_return_id: header.id,
+            }));
+
+            const [row] = await prisma.itemStockMovement.findMany({ where: { item_id: fg } });
+            expect(row!.outlet_return_id).toBe(header.id);
+            expect(row!.disposal_id).toBeNull();
+        } finally {
+            await removeOutletReturn(header);
+        }
+    });
+
+    test("an entry posted with disposal_id writes that id on its movement", async () => {
+        const rm = await newItem("RM");
+        await post([entry(rm, "RM", 5, { condition: "REJECT" })], ctx("Setup"));
+        const disposalId = await insertDisposal();
+        try {
+            await post([entry(rm, "RM", -1, { condition: "REJECT" })], ctx("Dispose", { disposal_id: disposalId }));
+
+            const [row] = await prisma.itemStockMovement.findMany({ where: { item_id: rm, disposal_id: disposalId } });
+            expect(row!.disposal_id).toBe(disposalId);
+            expect(row!.outlet_return_id).toBeNull();
+        } finally {
+            await removeDisposal(disposalId);
+        }
     });
 });

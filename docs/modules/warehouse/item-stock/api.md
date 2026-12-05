@@ -491,3 +491,88 @@ Clean Trash of items and the retention job skip such an item. They answer no err
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
 | 2026-12-04 | S7c2 on item stock: `active_opname` on the Warehouse detail, the 409 `STOCK_WAREHOUSE_FROZEN` on the writers and the import, the frozen `failed_reason`, and the item Trash and Warehouse guards. Codes `ITEM_HAS_ACTIVE_OPNAME` (new) and the reused codes above | No. Additive fields and codes | plan pending (`feature-plan`) |
+
+## S7e delta: condition documents, outlet return receipts, disposals, transfer conditions (implemented, [plan](../../../plans/2026-12-05-item-stock-s7e.md))
+
+Decisions: ADR 0027. Requirements: README BR65–BR75, AC124–AC143. Base path `/api/app/warehouse/item-stock`. Every route has `validate(...)` and `requirePerm(...)` before its handler, the existing limiters (`warehouse-item-stock-read` 60/min, `warehouse-item-stock-write` 30/min, `warehouse-item-stock-reject-upload` 10/min, renamed `…-document-upload`), and writes the activity log on every non-replayed write (BR74).
+
+### Keys (`packages/shared/src/rbac/permissions.ts`, group "Gudang — Stok Item")
+
+| Key | Description (UI) | Level | Depends on |
+|---|---|---|---|
+| `warehouse:item-stock:fg:return` | "Pindah kondisi FG item: Good ke Return, Return ke Reject" | full | `…:fg:read` |
+| `warehouse:item-stock:fg:outlet-return` | "Terima retur outlet ke Gudang Return" | manage | `…:fg:read` |
+| `warehouse:item-stock:fg:dispose` | "Buat, ubah, dan batalkan pemusnahan Gudang Reject" | manage | `…:fg:read` |
+| `warehouse:item-stock:fg:approve-dispose` | "Setujui pemusnahan Gudang Reject" | full | `…:fg:read` |
+| `warehouse:item-stock:fg:reverse-reject` (existing) | changed: "Balik dokumen kondisi dan retur outlet FG item" | full | `…:fg:read` |
+
+Each new key gets a line in `permission-dependencies.ts`, `permission-levels.ts`, and the web permission editor scopes. No grant migration (ADR 0027 D7).
+
+### Endpoints
+
+| Method and path | Permission | Body or query | Result | AC |
+|---|---|---|---|---|
+| GET `/fg/condition` | `fg:read` and any of (`fg:reject`, `fg:return`) | `search`, `move` (`GOOD_REJECT`, `GOOD_RETURN`, `RETURN_REJECT`), `page`, `take` (`zListTake`) | paged list; replaces GET `/fg/reject` | AC130 |
+| POST `/fg/condition` | any of (`fg:reject`, `fg:return`); the service answers 403 when the move needs the other key (GOOD→REJECT: reject key; other moves: return key) | `item_id`, `location_slug`, `from_condition`, `to_condition`, `occurred_on`, `qty`, `reason`, `notes?`, `idempotency_key` | 201 document (200 on replay); replaces POST `/fg/reject` | AC124, AC127–AC129, AC140 |
+| GET `/fg/condition/:slug` | as the list | – | document with `balances` of the two conditions of the move | AC130 |
+| POST `/fg/condition/:slug/reverse` | `fg:reverse-reject` | `expected_version`, `reason`, `idempotency_key` | 201 reversal document | AC130, AC131 |
+| POST `/fg/condition/:slug/attachments`, GET `…/attachments/:attachment_slug/download` | as the S7b reject routes, with the key of the move | multipart as S7b | as S7b | AC124 |
+| GET `/fg/outlet-return` | `fg:read` and `fg:outlet-return` | `search` (number, outlet code or name, SKU), `page`, `take` | paged list | AC132 |
+| GET `/fg/outlet-return/outlet-options` | `fg:outlet-return` | `location_slug` | live outlets supplied by the Warehouse: `slug`, `code`, `name`; at most 500, ordered by name (security review be F3) | AC132, AC133 |
+| POST `/fg/outlet-return` | `fg:outlet-return` | `location_slug`, `outlet_slug`, `occurred_on`, `reason`, `notes?`, `lines[]` (`item_id`, `qty`; 1–100), `idempotency_key` | 201 document | AC132, AC133, AC140 |
+| GET `/fg/outlet-return/:slug` | `fg:read` and `fg:outlet-return` | – | header, lines with RETURN before and after, attachments | AC132 |
+| POST `/fg/outlet-return/:slug/reverse` | `fg:reverse-reject` | `expected_version`, `reason`, `idempotency_key` | 200 document, status `REVERSED` | AC130, AC131 |
+| POST `/fg/outlet-return/:slug/attachments`, GET download | `fg:outlet-return` (upload); read keys (download) | multipart | as S7b | AC132 |
+| GET `/fg/disposal` | `fg:read` and any of (`fg:dispose`, `fg:approve-dispose`) | `search`, `status`, `page`, `take` | paged list | AC134 |
+| GET `/fg/disposal/item-options` | `fg:dispose` | `location_slug`, `search`, `take` ≤ 100 | FG items with REJECT `Sisa` > 0: `item_id`, `sku`, `name`, `reject_qty`, `reject_reserved_qty`, `reject_available_qty` | AC134, AC139 |
+| POST `/fg/disposal` | `fg:dispose` | `location_slug`, `occurred_on`, `reason`, `notes?`, `lines[]` (`item_id`, `qty`; 1–100), `idempotency_key` | 201 document, status `WAITING_APPROVAL` | AC134, AC135, AC139 |
+| PUT `/fg/disposal/:slug` | `fg:dispose` | `expected_version`, `occurred_on`, `reason`, `notes?`, `lines[]` | 200 document; reservation diff | AC135 |
+| POST `/fg/disposal/:slug/cancel` | `fg:dispose` | `expected_version`, `reason` | 200 document, `CANCELLED` | AC135 |
+| POST `/fg/disposal/:slug/approve` | `fg:approve-dispose` | `expected_version` | 200 document, `APPROVED` | AC134–AC136 |
+| GET `/fg/disposal/:slug` | as the list | – | header, lines with REJECT on hand and Dipesan, attachments | AC134 |
+| POST `/fg/disposal/:slug/attachments`, GET download | `fg:dispose` (upload, only while `WAITING_APPROVAL`); read keys (download) | multipart | as S7b | AC134, AC135 |
+
+### Changed endpoints
+
+| Endpoint | Change | AC |
+|---|---|---|
+| GET `/fg`, `/rm`, report CSV and print, GET `/api/app/warehouse/:slug/item-stock` | add per item, per balance, and in totals: `return_qty`, `reject_reserved_qty`, `reject_available_qty`, `return_reserved_qty`, `return_available_qty` (FG; RM rows carry 0); `total_qty` adds RETURN; filter `stock_condition` accepts `RETURN`; report labels "Gudang Reject Saldo", "Gudang Reject Dipesan", "Gudang Return Saldo", "Gudang Return Dipesan" | AC124, AC142 |
+| Kartu Stok query | `stock_condition` accepts `RETURN` for FG items (new `ItemFGStockCondition`) | AC142 |
+| POST, PUT `/api/app/warehouse/transfer` | line `stock_condition`: `GOOD` (default), `REJECT`, `RETURN`; REJECT and RETURN only on an FG document; HOLD refused | AC137, AC138 |
+| GET `/api/app/warehouse/transfer/item-options` | query `stock_condition` (default GOOD); answers `qty`, `reserved_qty`, `available_qty` of that condition (the `good_*` fields stay for compatibility) | AC137 |
+| GET `/api/app/warehouse/transfer/warehouse-options?purpose=destination` | adds Warehouses that supply the source; each row gets `route`: `SUPPLY` (destination ← source) or `REVERSE` (source ← destination). A `REVERSE` row only takes REJECT and RETURN | AC143 |
+| Warehouse Clean Trash, item delete guards | count receipts, receipt lines, disposals, and disposal lines as stock history | – |
+| Outlet Clean Trash | keeps an outlet that has a receipt | – |
+
+### Request rules
+
+- `qty`: FG whole number above 0 (`FGStockQuantity`); `occurred_on`: the S7b window (not after today in Asia/Jakarta, not before the first day of the month six months back).
+- `from_condition` → `to_condition` must be one of the three moves; RETURN→GOOD answers 422 (validation), HOLD answers 422.
+- Lines: unique `item_id` per receipt or disposal; a transfer document is unique by `item_id` and condition (a Good and a Reject line of one item may coexist, BR71); at most 100; the body limit is 16 KB for condition moves and 64 KB for documents with lines.
+- `expected_version` is required on every write that changes the state or the lines of an existing document: reverse, disposal edit, cancel, and approve.
+- Attachment uploads take no `expected_version` and do not bump `version`, as S7b (`reject.service.ts:397`: an upload changes no quantity and no document state). Each upload locks the document row `FOR UPDATE`, so it serializes with a reversal, an approval, or a cancel of the same document. A disposal upload is refused unless the status is `WAITING_APPROVAL` under that lock; a receipt or condition document upload is allowed in any status, as S7b.
+
+### Error cases
+
+| Case | Status, code |
+|---|---|
+| Quantity above Tersedia (GOOD) or Sisa (REJECT, RETURN) | 400 `STOCK_INSUFFICIENT` with `details[]` (existing) |
+| Warehouse not live or not STANDARD | 400 `STOCK_LOCATION_INVALID` (existing) |
+| Outlet not live, or not supplied by the Warehouse | 400 `STOCK_OUTLET_NOT_SUPPLIED` (`BadRequestError`, as the transfer route refusal) |
+| Item not FG, trashed, or missing | 404 `STOCK_ITEM_NOT_FOUND` (existing); an RM item in a condition move or a REJECT/RETURN transfer line answers 400 `STOCK_CONDITION_INVALID` |
+| Frozen Warehouse | 409 `STOCK_WAREHOUSE_FROZEN` (existing) |
+| Version mismatch, already reversed, wrong status | 409 `STALE_VERSION`, 409 `STOCK_DOCUMENT_REVERSED`, 409 `DISPOSAL_STATUS` (as built, records task 2026-12-05) |
+| A condition document without the movement of its from or to condition | 500 `STOCK_DOCUMENT_INTEGRITY` (data integrity guard, code review be r1 B2-F1) |
+| An RM report that names `reject_reserved_qty`, `return_qty`, or `return_reserved_qty` | 400 (FG-only report keys, code review be r1 E-F1) |
+| Disposal approve in an act-as session | 403 (`forbidActAs`, security review be F1) |
+| Approval without an attachment | 400 `STOCK_DISPOSAL_ATTACHMENT_REQUIRED` |
+| Move needs the other key | 403 |
+| Transfer route outside BR71 | 400 `STOCK_TRANSFER_ROUTE_INVALID` (existing `routeInvalid`, `transfer.shared.ts:42`); for a REJECT/RETURN-only document the text is "Gudang tujuan tidak memiliki rute pasokan dengan gudang asal" |
+| Replay with another body | 409 `IDEMPOTENCY_CONFLICT` (existing) |
+
+### Contract (`packages/shared`)
+
+- `enums.ts`: `StockCondition` adds `RETURN` (it mirrors Prisma for `check:parity`). `FGStockCondition` and `RMStockCondition` stay unchanged: the old FG and RM stock screens and the old stock condition schema read them (`apps/web/src/features/inventory/{fg,rm}/stock/`, `packages/shared/src/inventory/stock-condition/stock-condition.schema.ts:112-125`, `apps/web/src/test/inventory/stock-condition/stock-contract.test.ts:61-63`). New `ItemFGStockCondition` = GOOD, REJECT, RETURN for item stock FG filters, the Kartu Stok, and transfer lines. New `ItemStockOutletReturnStatus`, `ItemStockDisposalStatus`.
+- `warehouse/item-stock/condition/` replaces `reject/` (schemas renamed `…ItemStockCondition…`); new `warehouse/item-stock/outlet-return/` and `warehouse/item-stock/disposal/`.
+- `warehouse/transfer/transfer.schema.ts`: `StockTransferItemConditionSchema` = GOOD, REJECT, RETURN; `STOCK_TRANSFER_CONDITIONS` adds RETURN; item options query and response; destination option `route`.
+- Additive for every read; breaking for the reject write and read paths (web only, same branch).

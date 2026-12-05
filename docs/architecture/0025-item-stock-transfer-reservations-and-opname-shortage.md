@@ -1,5 +1,7 @@
 # 0025 Item stock reservations and opname shortages
 
+Amended on 2026-12-05 by [ADR 0027](0027-item-stock-return-condition-and-documents.md) (Accepted, S7e): D3 covers GOOD, REJECT, and RETURN again; HOLD stays not reservable. REJECT and RETURN show `Sisa` instead of `Tersedia`.
+
 Status: Accepted (user start bundle, 2026-12-03; re-confirmed by the user on 2026-12-04 for S7c v2). S7c v2 narrows two decisions: D3 covers GOOD only (REJECT reservations move to item-stock README Follow-up 3), and D8 creates item documents only, with `stock_domain` as the marker of old documents (README BR49). S7c1 implements D1–D3 and the transfer part of D8; S7c2 implements D4–D7. This ADR revises ADR 0023 Decision 4 for S7c item reservations. It also records the Warehouse-wide freeze across item and legacy stock domains. ADR 0023 remains Accepted outside the bounded S7c item-reservation revision.
 Module docs: [item-stock](../modules/warehouse/item-stock/README.md), [data](../modules/warehouse/item-stock/data.md), [api](../modules/warehouse/item-stock/api.md), [flow](../modules/warehouse/item-stock/flow.md).
 

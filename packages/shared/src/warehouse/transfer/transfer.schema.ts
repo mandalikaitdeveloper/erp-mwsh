@@ -26,10 +26,10 @@ import { WarehouseNextStepsSchema } from "../next-step.schema.js";
 // is readable only: no request names `item_slug`, `rm_id`, or `fg_id` (BR49, AC99). The server computes every
 // counter, status, and actor: a body key that is not listed here is refused (AB7).
 
-// BR4: a line moves GOOD or REJECT stock. HOLD is refused (AC5).
-export const STOCK_TRANSFER_CONDITIONS = ["GOOD", "REJECT"] as const;
+// BR4 (S7e, ADR 0027): a line moves GOOD, REJECT, or RETURN stock. HOLD is refused (AC5).
+export const STOCK_TRANSFER_CONDITIONS = ["GOOD", "REJECT", "RETURN"] as const;
 export const StockTransferConditionEnumSchema = z.enum(STOCK_TRANSFER_CONDITIONS, {
-  error: "Kondisi stok transfer harus GOOD atau REJECT",
+  error: "Kondisi stok transfer harus GOOD, REJECT, atau RETURN",
 });
 export type StockTransferConditionEnumDTO = z.infer<typeof StockTransferConditionEnumSchema>;
 
@@ -63,12 +63,13 @@ const StockTransferLineIdSchema = z.uuid("ID baris tidak valid");
 const MAX_LINES = 100;
 
 // ─── Request items ───────────────────────────────────────────────────────────
-// BR50: an item transfer carries GOOD lines only. REJECT and HOLD are refused here (REJECT follows in Follow-up 3).
-export const StockTransferItemConditionSchema = z.literal("GOOD", { error: "Saat ini transfer hanya untuk kondisi Good" });
+// BR50 (S7e, ADR 0027): an item transfer carries GOOD, REJECT, or RETURN lines. HOLD is refused.
+// REJECT and RETURN apply to FG items only; the service checks the item type.
+export const StockTransferItemConditionSchema = z.enum(["GOOD", "REJECT", "RETURN"], { error: "Kondisi ini tidak bisa ditransfer" });
 export type StockTransferItemConditionDTO = z.infer<typeof StockTransferItemConditionSchema>;
 
 // Draft ITEM line (create, edit). RM quantities have 2 decimals; the service refuses a fraction on an FG line.
-// `stock_condition` is optional and only the literal GOOD. The strict object refuses item_slug, rm_id, and fg_id (AC99).
+// `stock_condition` is optional: GOOD, REJECT, or RETURN. The strict object refuses item_slug, rm_id, and fg_id (AC99).
 export const StockTransferLineInputSchema = z.strictObject({
   item_id: z.guid("Item tidak valid"),
   qty: RMStockQuantitySchema,
@@ -360,6 +361,8 @@ export const QueryStockTransferItemOptionSchema = z.object({
   entity_type: MovementEntityTypeEnumSchema,
   search: z.string().trim().max(100, "Pencarian maksimal 100 karakter").transform((value) => value || undefined).optional(),
   take: zQueryNumber.pipe(z.number().int().min(1, "Jumlah minimal 1").max(100, "Jumlah maksimal 100")).default(25),
+  // S7e: the condition whose stock the option shows. Optional: the service treats a missing value as GOOD (L212, additive lock).
+  stock_condition: StockTransferItemConditionSchema.optional(),
 });
 export type QueryStockTransferItemOptionDTO = z.infer<typeof QueryStockTransferItemOptionSchema>;
 
@@ -427,10 +430,13 @@ export const ResponseStockTransferWarehouseOptionSchema = z.object({
   slug: z.string(),
   name: z.string(),
   type: z.array(z.enum(WAREHOUSE_TYPE)),
+  // S7e: SUPPLY for a Warehouse that supplies the transfer, REVERSE for a Warehouse that receives a return. Optional in the lock (L212).
+  route: z.enum(["SUPPLY", "REVERSE"]).optional(),
 });
 export type ResponseStockTransferWarehouseOptionDTO = z.infer<typeof ResponseStockTransferWarehouseOptionSchema>;
 
 // One ITEM option: GOOD quantity, Dipesan, and Tersedia at the source Warehouse. The service lists rows with good_available_qty > 0.
+// S7e: qty, reserved_qty, and available_qty of the condition the query names (`stock_condition`). Optional in the lock (L212).
 export const ResponseStockTransferItemOptionSchema = z.object({
   item_id: z.string(),
   sku: z.string(),
@@ -438,6 +444,9 @@ export const ResponseStockTransferItemOptionSchema = z.object({
   good_qty: RMStockBalanceQuantitySchema,
   good_reserved_qty: RMStockBalanceQuantitySchema,
   good_available_qty: RMStockBalanceQuantitySchema,
+  qty: RMStockBalanceQuantitySchema.optional(),
+  reserved_qty: RMStockBalanceQuantitySchema.optional(),
+  available_qty: RMStockBalanceQuantitySchema.optional(),
 });
 export type ResponseStockTransferItemOptionDTO = z.infer<typeof ResponseStockTransferItemOptionSchema>;
 

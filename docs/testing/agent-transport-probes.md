@@ -46,6 +46,8 @@ Add each new run here first. Then update the skill row. The active model recomme
 | 2026-12-01 | Claude 2.1.326 (Orca 1.4.284) | orca | worker | sonnet | this repo (throwaway worktree `probe-live-sonnet`) | **pass**: probe file, `bun --version`, `git status`, `pg_isready`, `redis-cli ping`, two commits; then every contract, `be`, and `fe` task of `feature/live-stock` ran `worker_done` (several rule breaks: Python in-place edits, one pipe) |
 | 2026-12-01 | Codex 0.172.0 (Orca 1.4.284) | orca | worker | terra | this repo | **fail**: `modelUnavailable` ("Codex couldn't use the selected model") |
 | 2026-12-01 | Codex 0.172.0 (Orca 1.4.284) | orca | worker | gpt-6.1-terra medium | this repo (throwaway worktree `probe-live-terra`) | **probe pass, task fail** (L391): the probe passed, but T13 of `feature/live-stock` ended twice with `failed`, no change, no test run |
+| 2026-12-05 | Claude 2.1.332 (Orca 1.4.288) | orca | reviewer probe | sonnet | this repo (detached review worktree) | **pass** (`PROBE OK`, `worker_done`) |
+| 2026-12-05 | AGY 1.5.24 (Orca 1.4.288) | orca | reviewer probe | gemini-4-hydrogen-high | this repo (detached review worktree) | **fail**: usage limit ("Individual quota reached", resets 2026-12-10); Orca would continue it by itself, so stop the worker |
 
 Known machine facts (2026-11-20): Claude 2.1.311, Codex 0.169.0, AGY 1.5.12, OpenCode 2.0.27,
 Orca 1.4.265, bun 1.3.14. Postgres and Redis run on the host; Docker is not used. The workflow

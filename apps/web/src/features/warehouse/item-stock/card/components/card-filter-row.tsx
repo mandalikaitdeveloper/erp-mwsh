@@ -2,16 +2,18 @@ import type { ReactNode } from "react";
 import { MonthRangePicker } from "@/components/ui/form/month-range-picker";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
-import { FGStockCondition, StockCondition, StockConditionEnumSchema } from "@erp/shared/enums";
+import { ItemFGStockCondition, StockCondition, StockConditionEnumSchema, type StockConditionDTO } from "@erp/shared/enums";
 import type { ResponseItemStockCardDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import { useMonthRangeDraft } from "../../stock/use.month-range";
 import type { ItemStockCardSearch } from "../card-state";
 
 type Location = ResponseItemStockCardDTO["locations"][number];
 
-// Every stock condition is offered, for FG and RM items. The FG conditions come first (GOOD, REJECT), then the rest (HOLD).
+// Every stock condition is offered, for FG and RM items. The FG item conditions come first (GOOD, REJECT, Return), then the rest (HOLD).
 // A condition with no movement shows the empty state of the card.
-const CONDITION_OPTIONS = [...FGStockCondition, ...StockCondition.filter((condition) => !FGStockCondition.some((fg) => fg === condition))];
+const CONDITION_OPTIONS = [...ItemFGStockCondition, ...StockCondition.filter((condition) => !ItemFGStockCondition.some((fg) => fg === condition))];
+// Return shows as "Return" (ui.md, S7e field terms). The other options keep their code.
+const conditionLabel = (condition: StockConditionDTO) => condition === "RETURN" ? "Return" : condition;
 
 function FilterField({ label, children }: { label: string; children: ReactNode }) {
     return (
@@ -67,7 +69,7 @@ export function CardFilterRow({ search, locations, location, loading = false, on
                     </SelectTrigger>
                     <SelectContent>
                         {CONDITION_OPTIONS.map((condition) => (
-                            <SelectItem key={condition} value={condition}>{condition}</SelectItem>
+                            <SelectItem key={condition} value={condition}>{conditionLabel(condition)}</SelectItem>
                         ))}
                     </SelectContent>
                 </Select>
