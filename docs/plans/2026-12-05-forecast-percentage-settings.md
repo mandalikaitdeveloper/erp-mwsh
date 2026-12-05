@@ -1,0 +1,177 @@
+# Plan: Forecast PERCENTAGE settings per Top 6 scope
+
+Date: 2026-12-05 · Branch: `feature/forecast-percentage-settings` (flow §2.0) · Tier: Full
+Modules: [forecast / percentage-settings](../modules/forecast/percentage-settings/README.md)
+
+## Change brief
+
+One global `% Safety Gudang` with a fixed Sales M−1 base becomes three settings per scope: Top 6
+(the forecast groups of rank 1–6) and Lainnya. Each scope has % Safety Gudang, a sales window
+(average of the months with sales), and the application months of Toko + Gudang (default 6 and 3).
+Every reader of the addition (Forecast FG list, detail, sort, reports, the BOM projection, Recipe
+BOM, materials, Forecast RM, Recommendation) resolves the same scope from one safety context per
+request. The PERCENTAGE settings card is rebuilt as layout D with new copy.
+
+- Requirements: [README → Business rules BR1–BR14, Acceptance criteria AC1–AC29, Abuse cases](../modules/forecast/percentage-settings/README.md).
+- Design: [ui.md](../modules/forecast/percentage-settings/ui.md), [api.md](../modules/forecast/percentage-settings/api.md) (Contract phases), [data.md](../modules/forecast/percentage-settings/data.md) (Migrations, Rollout note), [flow.md](../modules/forecast/percentage-settings/flow.md) (safety context, effective classification, budget).
+- DESIGN review: closed APPROVED at r5 (`docs/reviews/2026-12-05-forecast-percentage-settings-design-r1.md` … `-r5.md`).
+- Contract phases (api.md): T4 is the additive lock (migration 1); T19 is the contract final (migration 2) after both tracks merge; T21 and T24 remove the old field from the BE and FE paths.
+- Non-goals: the Toko formula, FC Safety, the per-FG `% Safety` label, the Others tab, MODEL rules, the staging back-merge (later, together with #752).
+
+## Per position
+
+Hand-off order: SA → ARC → BE / FE → ARC (contract final) → BE / FE (old field removal) → ARC
+(records) → QA. One holder (Mikael Aditya N) holds every position; the orchestrator session runs
+each group through the roster executors and records each hand-off in the ledger.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael Aditya N | T1–T3 | Ready stop passed (2026-12-05); SA self-review copied as the `self-review SA` row | ARC (Mikael Aditya N) |
+| ARC | Mikael Aditya N | T4–T6, T19–T20, T27–T28 | Start bundle approved, `self-review ARC` row, contract SHA with the shared gate and both app type checks green. Contract final SHA after the track merges. Records: module docs `implemented`, PRD row `qa`, Postman | BE, FE; after T20: BE, FE; after T28: QA |
+| BE | Mikael Aditya N | T7–T13, T21–T23 | `be` tasks in the ledger, affected tests and API type check green, security self-review, track merged into the branch; T21 removes the old field | ARC (Mikael Aditya N) |
+| FE | Mikael Aditya N | T14–T18, T24–T26 | `fe` tasks in the ledger, logic and UI tests and web type check green, security self-review, Elements check, track merged; T24 removes the fallback | ARC (Mikael Aditya N) |
+| QA | Mikael Aditya N | T29–T32 | CODE branch review `APPROVED`, QA report PASS, sign-off | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in
+`branch-finish` §2. It is not a task.
+
+## Tasks
+
+API tests run with `bun run --cwd apps/api test <path>` against the track test database; web
+`.test.ts` and `use.*.test.tsx` files run with `test:logic`, other `.test.tsx` files with `test:ui`.
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/forecast/percentage-settings/README.md`, `docs/modules/forecast/percentage-settings/ui.md` | `feature-discovery`, `module-documentation` | – | Ready stop recorded 2026-12-05 (commit `a4f57c60f`); design closed at `2af070600` | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`: every BR1–BR14 has an AC; AC2, AC3, AC27 cover empty months, exact ties, and MODEL inside n; every `ui.md` element names its source | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Ledger hand-off: commit `2af070600`, next ARC (Mikael Aditya N) | T2 |
+| T4 | contract | ARC | migration, shared contract | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<ts>_forecast_warehouse_safety_scopes/migration.sql`, `packages/shared/src/forecast/settings/settings.schema.ts`, `packages/shared/src/forecast/settings/settings.schema.test.ts`, `packages/shared/src/forecast/settings/history.schema.ts` | `backend-database`, `backend-module` | D01, D13, H01, H06, H07 | One contract-lock commit (L111), see N1. Two phases (`orchestrator` O4): schema edit → the main session writes the SQL with `migrate diff` → SQL reviewed (no `DROP`). Then from `apps/api`: `env DATABASE_URL=<contract dev db> bunx prisma migrate deploy`; same with `migrate status`; `bunx prisma generate`; `env DATABASE_URL=<contract test db> bunx prisma migrate deploy`; `bun run test:migration`. Then `cd packages/shared && bun test src/forecast/settings` (scope schema, defaults, optional fields fail first); `bun run --cwd packages/shared gate`; `bun run check:parity`; `NODE_OPTIONS=--max-old-space-size=8192 bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` green (additive, L247) | T5 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist, `references/plan-checks.md` greps, every endpoint has a consumer | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Ledger hand-off: contract SHA, next BE and FE (Mikael Aditya N) | T4, T5 |
+| T7 | be | BE | service | `apps/api/src/lib/planning/forecast.formula.utils.ts`, `apps/api/src/test/forecast/forecast.mapper.test.ts` | `backend-dev-flow`, `backend-testing` | A08, A09, BR4 | `bun run --cwd apps/api test src/test/forecast/forecast.mapper.test.ts` (fails first: `warehouseSafetyStock(sum, count, p)` and `positiveSalesWindow` give AC1 300, AC2 150 and 0, AC3 242, 40, 10); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck` | T6 |
+| T8 | be | BE | service | `apps/api/src/modules/application/forecast/internal/forecast.safety-scope.shared.ts` (new), `internal/forecast.mapper.utils.ts`, `internal/forecast.types.shared.ts`, `internal/forecast.outlet-safety-stock.shared.ts`, `internal/forecast.read.shared.ts` (list, detail, reports), `apps/api/src/test/forecast/forecast.mapper.test.ts`, `apps/api/src/test/forecast/forecast.safety-addition.test.ts`, `apps/api/src/test/forecast/forecast.routes.test.ts`, `apps/api/src/test/outlet/safety-stock/safety-stock.service.test.ts` | `backend-database`, `backend-testing` | D09, A08, BR1, BR5–BR7, BR12, BR13 | `bun run --cwd apps/api test src/test/forecast/forecast.mapper.test.ts src/test/forecast/forecast.safety-addition.test.ts src/test/forecast/forecast.routes.test.ts src/test/outlet/safety-stock/safety-stock.service.test.ts` (fail first: AC4, AC5, AC6, AC7, AC9, AC11 Others and MODEL, AC16, AC17 list and detail both directions, AC18 values, AC19, AC26, AC27); typecheck as T7. See N2, N3 | T7 |
+| T9 | be | BE | service | `apps/api/src/modules/application/forecast/internal/forecast.read.shared.ts` (Need Produce sort), `apps/api/src/modules/application/forecast/forecast.service.ts` (reports, only if the context threads through), `apps/api/src/test/forecast/forecast.safety-addition.test.ts`, `apps/api/src/test/reports/forecast-reports.service.test.ts` | `backend-database`, `print-report`, `export-csv`, `backend-testing` | D09, BR9, BR13 | `bun run --cwd apps/api test src/test/forecast/forecast.safety-addition.test.ts src/test/reports/forecast-reports.service.test.ts` (fail first: AC10, AC17 sort, AC18 sort 500, AC29 three cases, AC24 PURE and DISPLAY on CSV, print, and `GET /forecast/export`); typecheck as T7. See N4 | T8 |
+| T10 | be | BE | service | `apps/api/src/modules/application/forecast/recipe/recipe-bom.shared.ts`, `rm/internal/rm-forecast.read.shared.ts`, `rm/internal/rm-planning.scope.shared.ts`, `rm/internal/rm-planning.source.shared.ts`, `rm/anchor-group/anchor-group.service.ts`, `apps/api/src/test/forecast/recipe/recipe-bom.shared.test.ts`, `apps/api/src/test/forecast/recipe/recipe-bom.paired-gross.test.ts`, `apps/api/src/test/forecast/rm/rm-planning.read.test.ts`, `apps/api/src/test/forecast/rm/rm-planning.paired-stock.test.ts`, `apps/api/src/test/forecast/rm/rm-planning.paired-stock.report.test.ts`, `apps/api/src/test/forecast/rm/anchor-group/anchor-group.read.test.ts`, `apps/api/src/test/golden/rm-model-safety.golden.test.ts` | `backend-database`, `backend-testing` | D09, S22, BR8, BR13 | `bun run --cwd apps/api test src/test/forecast/recipe src/test/forecast/rm src/test/golden/rm-model-safety.golden.test.ts` (fail first: AC8 projection 780, 1,280, 1,280, 1,000, RM need 1,560, 2,560, 2,560, 2,000, paired gross; AC11 anchor and `RM_ENGINE`; AC17 BOM both directions; AC23 145; one settings read per RM request, see N5); typecheck as T7 | T8 |
+| T11 | be | BE | endpoint | `apps/api/src/modules/application/forecast/settings/settings.service.ts`, `apps/api/src/test/forecast/settings/settings.routes.test.ts`, `apps/api/src/test/forecast/settings/settings.service.test.ts`, `apps/api/src/test/migration/forecast-warehouse-safety-scopes.test.ts` (new) | `backend-endpoint`, `backend-auth`, `backend-database`, `backend-testing` | D14, T07, S01, S02, H02, BR3, BR10, BR14 | `bun run --cwd apps/api test src/test/forecast/settings/settings.routes.test.ts src/test/forecast/settings/settings.service.test.ts` (fail first: AC12 422, 401, 403, changed payload; AC20 parallel chain in API order; AC21 no-op; AC22 horizon keeps scopes; AC28 empty table; AB1, AB2, AB4; a phase-2 body without `warehouse_safety` keeps the stored values); `bun run --cwd apps/api test:migration` (AC13 backfill p 20 → both scopes; six CHECK names); typecheck as T7. See N6 | T6 |
+| T12 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck` green; security evidence file; ledger row `self-review BE` | T9, T10, T11 |
+| T13 | be | BE | hand-off | – | none (hand-off) | – | Track `feature/forecast-percentage-settings-be` CODE review (agy gemini) APPROVED, merged with `git merge --no-ff`; next ARC (Mikael Aditya N). BE stops | T12 |
+| T14 | fe | FE | api-client | `apps/web/src/features/forecast/settings/settings-form-values.ts` (new; `settingValues` moves here from `components/global-settings-panel.tsx`), `apps/web/src/test/forecast/settings/settings-form-values.test.ts` (new), `apps/web/src/test/forecast/settings/settings.service.test.ts`, `apps/web/src/test/forecast/settings/use.settings.test.tsx` | `frontend-api-client`, `frontend-forms`, `frontend-testing` | FA02, FF01, FT02 | `bun run --cwd apps/web test:logic src/test/forecast/settings` (fail first: a response with `warehouse_safety` maps to the form; a lock-window response without it takes the old percentage for both scopes and the window and months from `WAREHOUSE_SAFETY_DEFAULTS`; the PUT body carries `warehouse_safety`; horizon PUT refreshes the cache with it); `bun run --cwd apps/web typecheck` | T6 |
+| T15 | fe | FE | ui | `apps/web/src/features/forecast/settings/components/operational-settings-section.tsx`, `components/percentage-settings-card.tsx` (new), `components/warehouse-safety-table.tsx` (new), `components/global-settings-panel.tsx`, `apps/web/src/test/forecast/settings/components/percentage-settings-card.test.tsx` (new), `apps/web/src/test/forecast/settings/components/global-settings-panel.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-forms`, `frontend-testing` | DS-O03, DS-C09 (recorded exception), DS-N01, BR11 | `bun run --cwd apps/web test:ui src/test/forecast/settings/components` (fail first: AC14 steps, table, month bar M1–M3 for n 3; MODEL hides the table and keeps the values in the PUT body; without `forecast:settings` plain text, no select; copy of `ui.md` → Copy; example 1.000 × p); `bun run --cwd apps/web typecheck`; each component ≤ 400 lines | T14 |
+| T16 | fe | FE | ui | `apps/web/src/features/forecast/settings/components/history-snapshot-diff.tsx`, `apps/web/src/features/forecast/components/forecast-month-cell.tsx`, `apps/web/src/test/forecast/settings/components/history-snapshot-diff.test.tsx`, `apps/web/src/test/forecast/components/forecast-components.test.tsx`, `apps/web/src/test/forecast/components/columns.test.tsx` | `frontend-ui`, `frontend-testing` | DS-C09, BR12, BR14 | `bun run --cwd apps/web test:ui src/test/forecast/settings/components/history-snapshot-diff.test.tsx src/test/forecast/components` (fail first: AC25 new and legacy rows; AC15 notes under M1–M3 only; tooltip says "rata-rata Sales", no "Sales M−1", no "nilai M1"); `bun run --cwd apps/web typecheck` | T14 |
+| T17 | fe | FE | self-review | – | `frontend-security-review` | – | Affected tests and `bun run --cwd apps/web typecheck` green; `bun run check:parity`; security evidence file; each `ui.md` Elements row and permission matrix line checked against the components (L230); `visual: /forecast/settings` PERCENTAGE card with and without `forecast:settings`; ledger row `self-review FE` | T15, T16 |
+| T18 | fe | FE | hand-off | – | none (hand-off) | – | Track `feature/forecast-percentage-settings-fe` CODE review (agy gemini) APPROVED, merged with `git merge --no-ff`; next ARC (Mikael Aditya N). FE stops | T17 |
+| T19 | contract | ARC | migration, shared contract | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<ts>_forecast_drop_global_warehouse_safety/migration.sql`, `packages/shared/src/forecast/settings/settings.schema.ts`, `packages/shared/src/forecast/settings/settings.schema.test.ts` | `backend-database`, `backend-module` | D01, H02, H06, L246 | Runs on the branch after T13 and T18. Migration 2 in the same two phases (drop the old CHECK and column only). `cd packages/shared && bun test src/forecast/settings` (fail first: request without `warehouse_safety` rejected; old field gone; response requires `warehouse_safety`); `bun run --cwd packages/shared gate`; `bun run test:migration`; `NODE_OPTIONS=--max-old-space-size=8192 bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` with errors only in the callers that T21 and T24 fix (plan-checks L115) | T13, T18 |
+| T20 | contract | ARC | hand-off | – | none (hand-off) | – | Ledger hand-off: contract final SHA and the type errors per caller, next BE and FE (Mikael Aditya N) | T19 |
+| T21 | be | BE | endpoint | `apps/api/src/modules/application/forecast/settings/settings.service.ts`, `apps/api/src/test/forecast/settings/settings.routes.test.ts`, every API test fixture that still sets `warehouse_safety_stock_percentage` (list in N7), `apps/api/src/test/migration/forecast-warehouse-safety-scopes.test.ts` | `backend-endpoint`, `backend-testing` | H02, AB3 | `bun run --cwd apps/api test src/test/forecast src/test/reports/forecast-reports.service.test.ts` (fails first: AB3 422 for a body without `warehouse_safety`); `bun run --cwd apps/api test:migration` (column gone); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck` green | T20 |
+| T22 | be | BE | self-review | – | `backend-security-review` | – | Ledger row `self-review BE` (final): T21 tests and API type check green; security evidence updated | T21 |
+| T23 | be | BE | hand-off | – | none (hand-off) | – | Commit on the branch; next ARC (Mikael Aditya N) for records. BE stops | T22 |
+| T24 | fe | FE | api-client | `apps/web/src/features/forecast/settings/settings-form-values.ts`, `apps/web/src/test/forecast/settings/settings-form-values.test.ts`, `apps/web/src/test/forecast/settings/settings.service.test.ts`, `apps/web/src/test/forecast/settings/use.settings.test.tsx`, `apps/web/src/test/forecast/settings/components/global-settings-panel.test.tsx`, `apps/web/src/test/inventory/fg/use.fg-ungrouped-label.test.tsx` | `frontend-api-client`, `frontend-testing` | FA02, L246 | `bun run --cwd apps/web test:logic src/test/forecast/settings src/test/inventory/fg/use.fg-ungrouped-label.test.tsx`; `bun run --cwd apps/web test:ui src/test/forecast/settings/components`; `bun run --cwd apps/web typecheck` green (fallback removed) | T20 |
+| T25 | fe | FE | self-review | – | `frontend-security-review` | – | Ledger row `self-review FE` (final): T24 tests and web type check green | T24 |
+| T26 | fe | FE | hand-off | – | none (hand-off) | – | Commit on the branch; next ARC (Mikael Aditya N) for records. FE stops | T25 |
+| T27 | docs | ARC | docs | `docs/modules/forecast/percentage-settings/`, `docs/modules/forecast/fg-safety-stock/README.md` (BR24 note: months limited by BR6 of percentage-settings), `docs/modules/forecast/README.md`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | – | `bun run check:parity --strict` on the branch after T21 and T24; links resolve; status `implemented`; PRD row `qa` with `Next: QA`; Postman settings PUT body has `warehouse_safety`; `bun run --cwd apps/api postman:validate`; committed before the CODE branch review | T23, T26 |
+| T28 | docs | ARC | hand-off | – | none (hand-off) | – | Ledger hand-off: records commit, next QA (Mikael Aditya N). ARC stops | T27 |
+| T29 | qa | QA | black box | `docs/qa/2026-12-05-forecast-percentage-settings.md` → Black box | `frontend-testing`, `backend-testing` | – | One BB case per AC1–AC29 with negative, boundary (n 1, n 12, window shorter than n, empty months, exact tie), and permission cases; every row PASS | T28 |
+| T30 | qa | QA | white box | `docs/qa/2026-12-05-forecast-percentage-settings.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR1–BR14 with `path:line` and its test; security evidence PASS; CODE branch review (agy gemini, slices) `APPROVED` | T28 |
+| T31 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`: every AC has a BB case, every BR a WB row, every finding a status; QA final review round `APPROVED` | T29, T30 |
+| T32 | qa | QA | hand-off | `docs/qa/2026-12-05-forecast-percentage-settings.md` → Sign-off | none (hand-off) | – | QA sign-off, then `branch-finish`, end stop to the user. QA stops | T31 |
+
+T4 is the contract lock: one task and one commit (L111). T19 is the contract final; it removes the
+old field only after both tracks merge (L246).
+
+Notes (only decisions a skill template cannot show):
+
+- N1 (T4): today `RequestForecastSettingSchema` has `warehouse_safety_stock_percentage` optional with default 0
+  (`packages/shared/src/forecast/settings/settings.schema.ts:30`) and the response requires it (`:69`).
+  T4 keeps both exactly, adds `WarehouseSafetyScopeSchema`, `WarehouseSafetySchema`, `WAREHOUSE_SAFETY_DEFAULTS`
+  (`{ top6: { percentage: 0, sales_window_months: 1, application_months: 6 }, others: { …, application_months: 3 } }`),
+  and `warehouse_safety` as optional in the request and the response; `history.schema.ts` gets
+  `warehouse_safety` optional. Migration 1 follows data.md → Migration 1 (add, fill from the old column, six CHECKs
+  with the names of data.md).
+- N2 (T8): today `resolveFgSafetyAddition` takes `(scope, fgCode, salesPreviousMonth, outletSafetyStock, warehousePercentage)`
+  (`internal/forecast.mapper.utils.ts:68-82`) and `buildForecastResponse` adds it at every PERCENTAGE index (`:123`).
+  T8 gives it the scope settings, the scope sum and count, and `applicationMonths`, and adds at index i only when
+  `i < applicationMonths` (flow.md → One safety context).
+- N3 (T8): `loadForecastGroupRanks` moves from `internal/forecast.read.shared.ts:62-79` into
+  `internal/forecast.safety-scope.shared.ts` without a rule change. `loadForecastOutletSafetyStock`
+  (`internal/forecast.outlet-safety-stock.shared.ts:16-23`) takes the service level as an argument; its callers are
+  `forecast.read.shared.ts:339`, `:588`, `recipe-bom.shared.ts:138`, `rm/internal/rm-forecast.read.shared.ts:410`,
+  and `apps/api/src/test/outlet/safety-stock/safety-stock.service.test.ts:222-227`.
+- N4 (T9): today the sort candidate SQL selects no group id and passes the current `is_others`
+  (`internal/forecast.read.shared.ts:249-265`). T9 adds `f.status`, `f.is_others_snapshot`, and
+  `LEFT JOIN finish_good_forecast_params` for the live `forecast_group_id`, and loads W issuance months per batch.
+- N5 (T10): today `loadBomSafetyMode` reads the settings row per BOM call (`recipe/recipe-bom.shared.ts:46-55`, `:103`)
+  and the Forecast RM read rereads settings per batch (`rm/internal/rm-forecast.read.shared.ts:332`, `:413`,
+  `:430-433`). T10 replaces the optional `outletSafetyStock?` argument of `loadBomProjection` (`:93`) with an
+  optional `ForecastSafetyContext` and loads one context at the top of the RM read and of the anchor preview
+  (`rm/anchor-group/anchor-group.service.ts:171-186`). Callers of `loadBomProjection`: `recipe/recipe.service.ts`,
+  `recipe/materials/materials.service.ts`, `rm/internal/rm-planning.source.shared.ts`, `rm/anchor-group/anchor-group.service.ts`,
+  and the tests in T10.
+- N6 (T11): today the write upserts the row and updates it in a transaction without a lock
+  (`settings/settings.service.ts:151-160`, `:203-205`), and the history list orders by `created_at DESC, id DESC`
+  (`:1358`). T11 inserts the singleton with `id` and `updated_at`, locks it with `SELECT … FOR UPDATE`, and orders the
+  history by `id DESC` (data.md → Invariants).
+- N7 (T21): API test fixtures that set the old field today: `src/test/forecast/recipe/recipe-bom.shared.test.ts`,
+  `recipe/recipe-bom.paired-gross.test.ts`, `rm/rm-planning.read.test.ts`, `rm/rm-planning.paired-stock.test.ts`,
+  `rm/rm-planning.paired-stock.report.test.ts`, `rm/anchor-group/anchor-group.read.test.ts`, `forecast.routes.test.ts`,
+  `forecast.safety-addition.test.ts`, `settings/settings.routes.test.ts`, `src/test/reports/forecast-reports.service.test.ts`.
+  T8–T11 move them to the scope columns first; T21 removes what remains.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | ARC holder (executor `claude:sonnet`) | `feature/forecast-percentage-settings` (this worktree); T19 after the track merges | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `packages/shared/src/forecast/settings/` | `apps/web/`, `apps/api/src/` |
+| be | BE holder (executor `claude:sonnet`) | `feature/forecast-percentage-settings-be` in `../Forecast-Big-6-be`; T21 on the branch | `apps/api/src/lib/planning/forecast.formula.utils.ts`, `apps/api/src/modules/application/forecast/`, `apps/api/src/test/forecast/`, `apps/api/src/test/reports/forecast-reports.service.test.ts`, `apps/api/src/test/outlet/safety-stock/safety-stock.service.test.ts`, `apps/api/src/test/golden/rm-model-safety.golden.test.ts`, `apps/api/src/test/migration/forecast-warehouse-safety-scopes.test.ts` | `apps/web/`, `packages/`, `apps/api/prisma/` |
+| fe | FE holder (executor `claude:opus`) | `feature/forecast-percentage-settings-fe` in `../Forecast-Big-6-fe`; T24 on the branch | `apps/web/src/features/forecast/`, `apps/web/src/test/forecast/`, `apps/web/src/test/inventory/fg/use.fg-ungrouped-label.test.tsx` | `apps/api/`, `packages/` |
+| docs | ARC (orchestrator session) | the branch, after T23 and T26 | `docs/modules/forecast/`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json`, this plan's ledger | `apps/*/src/`, `packages/` |
+| qa | QA holder (new session) | the branch, after the records commit | `docs/qa/2026-12-05-forecast-percentage-settings.md`, its review records in `docs/reviews/`, this plan's ledger | `apps/`, `packages/`, `docs/modules/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `orca` (Orca chat session, `orca-provider-exec`)
+- Orchestrator: `claude:claude-opus-5-5` (this session: planning, specs, verification, gates)
+- Doc author: `claude:claude-opus-5-5`
+- Doc reviewer: `codex:gpt-6.2-sol` effort high for DESIGN r1–r4; `agy:gemini-4-neon-high` for DESIGN r5 and PLAN (user, 2026-12-05: Codex weekly limit on both accounts until 2026-12-11 15:54 WIB)
+- Main executor (contract): `claude:sonnet` (ARC holder)
+- Parallel executors: `be = claude:sonnet` (BE holder; user first chose haiku, changed after the warning); `fe = claude:opus` (FE holder; user, 2026-12-05, replaces `codex:gpt-6.1-terra` because of the Codex limit)
+- Code reviewer: `agy:gemini-4-neon-high` for the `be` and `fe` tracks and the CODE branch review, in parallel slices of at most 5 files (user, 2026-12-05); every executor is family anthropic
+- Fallback code reviewer: none available until the Codex limit resets; a second AGY failure in one round stops the pipeline
+- Review cap: 5 rounds per stage (Full)
+- Finish: `push + draft PR + CI check`, PR base `main`; the staging back-merge runs later together with #752 (user, 2026-12-05)
+- GitHub tracking: `yes`
+- Team mode: `team`
+- Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
+- QA report: `docs/qa/2026-12-05-forecast-percentage-settings.md` (black box AC1–AC29, white box BR1–BR14)
+- Contract SHA: `PENDING`
+- Contract final SHA: `PENDING`
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: `PENDING`
+- Environment per track: `PENDING` (O3: databases `flamboyan_fps`, `flamboyan_fps_test` for contract and the O7 baseline; `flamboyan_fps_be`, `flamboyan_fps_be_test` for be; test Redis 6380 indexes checked with `dbsize` first; fe: Vitest only)
+
+## GitHub
+
+Filled by `github-tracking` after the approval.
+
+- Milestone: `PENDING`
+- Issues: `PENDING`
+- Branch cleanup: `PENDING`
+
+## Discovery
+
+Discovery lives in the module README (`docs/modules/forecast/percentage-settings/README.md`).
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:claude-opus-5-5 | `a4f57c60f` → `2af070600` | manual checklist | 0 | 14 BR, 29 AC; AC2 empty months, AC3 exact ties, AC27 MODEL inside n, AC17 both reclassification directions; every `ui.md` element names its endpoint and field |
+| O0 roster | – | claude:claude-opus-5-5 | `1e34df32b` | AskUserQuestion | 0 | Orca 1.4.290; claude 2.1.332, codex 0.172.0, agy 1.5.24, opencode 2.4.2; roster as Execution Context (FE and reviewers changed after the Codex limit) |
+| O3 probe | – | codex:gpt-6.2-sol high (Orca reviewer) | – | reviewer probe | 0 | pass: `worker_done`, SHA match, clean worktree |
+| review DESIGN r1 | r1 | codex:gpt-6.2-sol (high) | `c53be189a` | Orca worker review | 0 | REVISE 2 high, 10 medium, 3 low (`docs/reviews/2026-12-05-forecast-percentage-settings-design-r1.md`) |
+| review DESIGN r2 | r2 | codex:gpt-6.2-sol (high), 3 slices | `dbee46834` | Orca worker review | 0 | REVISE 1/13/8 (`…-design-r2.md`) |
+| review DESIGN r3 | r3 | codex:gpt-6.2-sol (high), 3 slices | `74f393cdf` | Orca worker review | 0 | REVISE 0/10/6 (`…-design-r3.md`) |
+| review DESIGN r4 | r4 | codex:gpt-6.2-sol (high), 3 slices | `d79c11575` | Orca worker review | 0 | REVISE 0/4/4; slice B APPROVED; two slices retried after the Codex usage limit (`…-design-r4.md`) |
+| O3 probe | – | agy:gemini-4-neon-high (Orca reviewer) | – | reviewer probe | 0 | pass: `worker_done`, SHA match, clean worktree |
+| review DESIGN r5 | r5 | agy:gemini-4-neon-high, 2 slices | `e46ec7148` | Orca worker review | 0 | APPROVED, 0 findings (`…-design-r5.md`) |
+| self-review ARC | – | claude:claude-opus-5-5 | `dbf51caaa` → plan commit | plan checklist + `references/plan-checks.md` greps | 0 | Every task has Owner, skill, rules, Verification; AC1–AC29 and BR1–BR14 map to T4, T7–T11, T14–T16, T19, T21, T24; callers of `loadBomProjection`, `loadForecastOutletSafetyStock`, `warehouseSafetyStock`, and old-field fixtures listed (N3, N5, N7); constraint-name test uses `toContain` (no exact list); no two tracks share a path |
