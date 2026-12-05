@@ -1604,8 +1604,8 @@ model StockDocumentAttachment {
 // Warehouse transfer document (docs/modules/warehouse/transfer/data.md). Never deleted; a draft is cancelled.
 // Quantity, status, and actor CHECKs live in the stock_transfers migration (D13).
 // stock_domain: every row before S7c1 is LEGACY; a new create is ITEM (transfer data.md → S7c1). @@unique([id, stock_domain]) is the target of the line key.
-// S7f (ADR 0028): source_outlet_id and destination_outlet_id are the outlet ends. The Warehouse ends stay NOT NULL here; the T6 migration
-// makes them nullable and adds the CHECKs stock_transfers_{one_source,one_destination,one_outlet_end,outlet_item}_check, hand-written SQL (D13).
+// S7f (ADR 0028): source_outlet_id and destination_outlet_id are the outlet ends. The T6 migration made the Warehouse ends nullable
+// and adds the CHECKs stock_transfers_{one_source,one_destination,one_outlet_end,outlet_item}_check, hand-written SQL (D13).
 model StockTransfer {
   id                       String              @id @default(uuid()) @db.Uuid
   slug                     String              @unique @db.VarChar(255)
@@ -1614,8 +1614,8 @@ model StockTransfer {
   stock_domain             StockDomain         @default(LEGACY)
   status                   StockTransferStatus @default(DRAFT)
   version                  Int                 @default(1)
-  source_warehouse_id      String              @db.VarChar(255)
-  destination_warehouse_id String              @db.VarChar(255)
+  source_warehouse_id      String?             @db.VarChar(255)
+  destination_warehouse_id String?             @db.VarChar(255)
   source_outlet_id         String?
   destination_outlet_id    String?
   notes                    String?             @db.VarChar(2000)
@@ -1634,8 +1634,8 @@ model StockTransfer {
   created_at               DateTime            @default(now())
   updated_at               DateTime            @updatedAt
 
-  source_warehouse      Warehouse                 @relation("StockTransferSourceWarehouse", fields: [source_warehouse_id], references: [id], onDelete: Restrict)
-  destination_warehouse Warehouse                 @relation("StockTransferDestinationWarehouse", fields: [destination_warehouse_id], references: [id], onDelete: Restrict)
+  source_warehouse      Warehouse?                @relation("StockTransferSourceWarehouse", fields: [source_warehouse_id], references: [id], onDelete: Restrict)
+  destination_warehouse Warehouse?                @relation("StockTransferDestinationWarehouse", fields: [destination_warehouse_id], references: [id], onDelete: Restrict)
   source_outlet         Outlet?                   @relation("StockTransferSourceOutlet", fields: [source_outlet_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
   destination_outlet    Outlet?                   @relation("StockTransferDestinationOutlet", fields: [destination_outlet_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
   items                 StockTransferItem[]
@@ -4138,14 +4138,14 @@ model ItemSupplier {
 // CHECKs item_stock_balances_qty_check and item_stock_balances_fg_whole_qty_check are hand-written SQL in the migration (D13).
 // reserved_qty (S7c1) is the GOOD quantity held by drafts of item transfers. CHECKs item_stock_balances_reserved_{qty,good,fg_whole}_check are hand-written SQL (D13).
 // No CHECK reserved_qty <= qty: ADR 0025 D1 lets S7c2 leave a shortage.
-// S7f (ADR 0028): outlet_id is the second location kind. warehouse_id stays NOT NULL here; the T6 migration makes it nullable
+// S7f (ADR 0028): outlet_id is the second location kind. The T6 migration made warehouse_id nullable
 // and adds the CHECKs item_stock_balances_{one_location,outlet_condition,outlet_reserved}_check, hand-written SQL (D13).
 model ItemStockBalance {
   id              Int            @id @default(autoincrement())
   item_id         String
   item_type       ItemType
-  warehouse_id    String
-  outlet_id       String?
+  warehouse_id    String?
+  outlet_id      String?
   stock_condition StockCondition
   qty             Decimal        @default(0) @db.Decimal(18, 2)
   reserved_qty    Decimal        @default(0) @db.Decimal(18, 2)
@@ -4153,8 +4153,8 @@ model ItemStockBalance {
   updated_at      DateTime       @updatedAt
 
   item      Item      @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
-  warehouse Warehouse @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
-  outlet    Outlet?   @relation(fields: [outlet_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  warehouse Warehouse? @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
+  outlet    Outlet?    @relation(fields: [outlet_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([item_id, warehouse_id, stock_condition])
   @@unique([item_id, outlet_id, stock_condition])
@@ -4171,14 +4171,14 @@ model ItemStockBalance {
 // stock_opname_id (S7c2) is set by every movement of an ITEM opname post. The S7c2 migration replaces the CHECK above with
 // item_stock_movements_one_document_check (at most one of condition_document_id, stock_transfer_id, stock_opname_id), hand-written SQL (D13).
 // The idempotency columns are set together or not at all.
-// S7f (ADR 0028): outlet_id is the second location kind. warehouse_id stays NOT NULL here; the T6 migration makes it nullable
+// S7f (ADR 0028): outlet_id is the second location kind. The T6 migration made warehouse_id nullable
 // and adds the CHECKs item_stock_movements_{one_location,outlet_condition}_check, hand-written SQL (D13).
 model ItemStockMovement {
   id                Int            @id @default(autoincrement())
   item_id           String
   item_type         ItemType
-  warehouse_id      String
-  outlet_id         String?
+  warehouse_id      String?
+  outlet_id        String?
   stock_condition   StockCondition
   movement_type     MovementType
   qty               Decimal        @db.Decimal(18, 2)
@@ -4200,8 +4200,8 @@ model ItemStockMovement {
   created_at        DateTime       @default(dbgenerated("(clock_timestamp() AT TIME ZONE 'UTC'::text)"))
 
   item      Item      @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
-  warehouse Warehouse @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
-  outlet    Outlet?   @relation(fields: [outlet_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  warehouse Warehouse? @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
+  outlet    Outlet?    @relation(fields: [outlet_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
   condition_document ItemStockConditionDocument? @relation(fields: [condition_document_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
   stock_transfer     StockTransfer?              @relation(fields: [stock_transfer_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
   stock_opname       StockOpname?                @relation(fields: [stock_opname_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -4238,7 +4238,7 @@ enum ItemStockDisposalStatus {
 
 // FG reject document and its reversal (docs/modules/warehouse/item-stock/data.md, S7b). Never deleted. Its id is the posting group of its movements.
 // CHECKs item_stock_cd_{item_type,qty,whole_qty,direction,reversal,reversal_status,version,reason}_check are hand-written SQL in the migration (D13).
-// S7f (ADR 0028): outlet_id is the second location kind. warehouse_id stays NOT NULL here; the T6 migration makes it nullable
+// S7f (ADR 0028): outlet_id is the second location kind. The T6 migration made warehouse_id nullable
 // and adds the CHECKs item_stock_cd_{one_location,outlet_direction}_check, hand-written SQL (D13).
 model ItemStockConditionDocument {
   id                String                     @id @default(uuid()) @db.Uuid
@@ -4249,9 +4249,9 @@ model ItemStockConditionDocument {
   operation         ConditionDocumentOperation
   item_id           String
   item_type         ItemType
-  warehouse_id      String
+  warehouse_id      String?
   outlet_id         String?
-  from_condition    StockCondition
+  from_condition   StockCondition
   to_condition      StockCondition
   qty               Decimal                    @db.Decimal(18, 2)
   occurred_on       DateTime                   @db.Date
@@ -4266,7 +4266,7 @@ model ItemStockConditionDocument {
   updated_at        DateTime                   @updatedAt
 
   item        Item                           @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
-  warehouse   Warehouse                      @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
+  warehouse   Warehouse?                     @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
   outlet      Outlet?                        @relation(fields: [outlet_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
   reversal_of ItemStockConditionDocument?    @relation("ItemStockConditionDocumentReversal", fields: [reversal_of_id], references: [id], onDelete: Restrict)
   reversed_by ItemStockConditionDocument?    @relation("ItemStockConditionDocumentReversal")

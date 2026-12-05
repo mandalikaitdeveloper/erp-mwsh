@@ -466,6 +466,15 @@ export type QueryStockTransferWarehouseOptionDTO = z.infer<typeof QueryStockTran
 export const QueryStockTransferOutletWarehouseOptionSchema = z.object({ outlet_slug: StockSlugSchema });
 export type QueryStockTransferOutletWarehouseOptionDTO = z.infer<typeof QueryStockTransferOutletWarehouseOptionSchema>;
 
+// GET /outlet-item-options (S7f, api.md → S7f delta; contract-lock deviation 3): FG items with RETURN Sisa at the source outlet of a Retur.
+// A separate query keeps `source_warehouse_slug` required on /item-options.
+export const QueryStockTransferOutletItemOptionSchema = z.object({
+  source_outlet_slug: StockSlugSchema,
+  search: z.string().trim().max(100, "Pencarian maksimal 100 karakter").transform((value) => value || undefined).optional(),
+  take: zQueryNumber.pipe(z.number().int().min(1, "Jumlah minimal 1").max(100, "Jumlah maksimal 100")).default(25),
+});
+export type QueryStockTransferOutletItemOptionDTO = z.infer<typeof QueryStockTransferOutletItemOptionSchema>;
+
 // GET /:slug/print: only the bukti penerimaan names a receipt.
 export const QueryStockTransferPrintSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("PACKING_LIST") }),
@@ -547,6 +556,17 @@ export const ResponseStockTransferItemOptionSchema = z.object({
   available_qty: RMStockBalanceQuantitySchema.optional(),
 });
 export type ResponseStockTransferItemOptionDTO = z.infer<typeof ResponseStockTransferItemOptionSchema>;
+
+// One outlet item option (S7f): RETURN quantity, Dipesan, and Tersedia of an FG item at the source outlet. The service lists rows with available_qty > 0.
+export const ResponseStockTransferOutletItemOptionSchema = z.object({
+  item_id: z.string(),
+  sku: z.string(),
+  name: z.string(),
+  qty: RMStockBalanceQuantitySchema,
+  reserved_qty: RMStockBalanceQuantitySchema,
+  available_qty: RMStockBalanceQuantitySchema,
+});
+export type ResponseStockTransferOutletItemOptionDTO = z.infer<typeof ResponseStockTransferOutletItemOptionSchema>;
 
 // Print data per kind (BR22). The API returns data; the web app writes the HTML. Every kind holds the lines.
 const PrintTransferSchema = ResponseStockTransferSchema.required({ items: true });

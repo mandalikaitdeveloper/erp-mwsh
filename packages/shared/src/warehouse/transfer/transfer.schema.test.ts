@@ -5,6 +5,7 @@ import {
   ParamStockTransferResolutionSchema,
   ParamStockTransferSchema,
   QueryStockTransferItemOptionSchema,
+  QueryStockTransferOutletItemOptionSchema,
   QueryStockTransferOutletWarehouseOptionSchema,
   QueryStockTransferPrintSchema,
   QueryStockTransferWarehouseOptionSchema,
@@ -25,6 +26,7 @@ import {
   RequestStockTransferSchema,
   ResponseStockTransferFrozenSideSchema,
   ResponseStockTransferItemOptionSchema,
+  ResponseStockTransferOutletItemOptionSchema,
   ResponseStockTransferDestinationOptionSchema,
   ResponseStockTransferListSchema,
   ResponseStockTransferOutletWarehouseOptionSchema,
@@ -315,6 +317,27 @@ describe("query (list, item options, print)", () => {
     expect(ok(QueryStockTransferItemOptionSchema, { source_warehouse_slug: "gudang-a", entity_type: "FG", stock_condition: "HOLD" })).toBe(false);
     expect(ok(QueryStockTransferItemOptionSchema, { source_warehouse_slug: "gudang-a", entity_type: "FG", take: 0 })).toBe(false);
     expect(ok(QueryStockTransferItemOptionSchema, { source_warehouse_slug: "gudang-a", entity_type: "FG", take: 101 })).toBe(false);
+  });
+
+  test("outlet item options need the source outlet; take is 1 to 100 (api.md → S7f delta)", () => {
+    expect(ok(QueryStockTransferOutletItemOptionSchema, { source_outlet_slug: "outlet-a" })).toBe(true);
+    expect(ok(QueryStockTransferOutletItemOptionSchema, {})).toBe(false);
+    expect(ok(QueryStockTransferOutletItemOptionSchema, { source_outlet_slug: "" })).toBe(false);
+    const query = QueryStockTransferOutletItemOptionSchema.parse({ source_outlet_slug: "outlet-a", search: "  parfum ", take: "30" });
+    expect(query).toMatchObject({ source_outlet_slug: "outlet-a", search: "parfum", take: 30 });
+    expect(QueryStockTransferOutletItemOptionSchema.parse({ source_outlet_slug: "outlet-a", search: "   " }).search).toBeUndefined();
+    expect(QueryStockTransferOutletItemOptionSchema.parse({ source_outlet_slug: "outlet-a" }).take).toBe(25);
+    expect(ok(QueryStockTransferOutletItemOptionSchema, { source_outlet_slug: "outlet-a", take: 0 })).toBe(false);
+    expect(ok(QueryStockTransferOutletItemOptionSchema, { source_outlet_slug: "outlet-a", take: 101 })).toBe(false);
+    expect(ok(QueryStockTransferOutletItemOptionSchema, { source_outlet_slug: "outlet-a", take: 100 })).toBe(true);
+  });
+
+  test("an outlet item option row holds the RETURN Sisa fields and refuses negatives", () => {
+    const option = { item_id: ITEM, sku: "FG-001", name: "Parfum 30ml", qty: 5, reserved_qty: 1, available_qty: 4 };
+    expect(ok(ResponseStockTransferOutletItemOptionSchema, option)).toBe(true);
+    expect(ok(ResponseStockTransferOutletItemOptionSchema, { ...option, qty: undefined })).toBe(false);
+    expect(ok(ResponseStockTransferOutletItemOptionSchema, { ...option, available_qty: -1 })).toBe(false);
+    expect(ok(ResponseStockTransferOutletItemOptionSchema, { ...option, reserved_qty: -1 })).toBe(false);
   });
 
   test("print takes one of four kinds, and a receipt id for the bukti penerimaan", () => {
