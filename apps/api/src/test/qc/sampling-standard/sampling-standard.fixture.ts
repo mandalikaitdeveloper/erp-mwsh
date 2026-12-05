@@ -360,6 +360,10 @@ export const withCell = (ranges: readonly MatrixRange[], lotMin: number, level: 
         cells: range.cells.map((cell) => (range.lot_min === lotMin && cell.level === level ? { level, ...values } : { ...cell })),
     }));
 
+/** Ranges with the given bounds, each with seven valid cells (n unit 2, Ac 0): the matrix of a publish case (T12). */
+export const matrixOf = (bounds: readonly LotBounds[]): MatrixRange[] =>
+    bounds.map(([lotMin, lotMax]) => ({ lot_min: lotMin, lot_max: lotMax, cells: ALL_LEVELS.map((level) => ({ level, sample_size: 2, ac: 0 })) }));
+
 /** Inserts the ranges, then their cells: two set-based statements, in the lock order of the service. */
 export const insertMatrixRanges = async (client: Client, standardId: string, ranges: readonly MatrixRange[]): Promise<void> => {
     const ids = ranges.map(() => crypto.randomUUID());
