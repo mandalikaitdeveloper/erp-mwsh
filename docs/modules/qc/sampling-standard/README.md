@@ -16,7 +16,7 @@ its sampling plan: the units to inspect (n unit) and the limits Ac and Re.
 ## Problem and impact
 
 - Problem: the ERP records a quality decision as typed GOOD and REJECT quantities
-  (`apps/api/prisma/schema.prisma:3324-3325`). No rule tells QC how many units to inspect.
+  (`apps/api/prisma/schema.prisma:3354-3355`). No rule tells QC how many units to inspect.
 - Problem: the AQL calculation exists only in the IQC application, a separate repository
   (`iqc-mandalika/packages/shared/src/sampling/sampling.calc.ts:240`). Its standard changes only
   through a seed; the screen to edit it was never built (`iqc-mandalika/docs/07-akun-peran-master.md:85-96`).
@@ -37,24 +37,24 @@ its sampling plan: the units to inspect (n unit) and the limits Ac and Re.
 
 - Exists: the Incoming flow `AWAITING_RECEIPT → QUANTITY_CHECK → QUALITY_CHECK →
   INSPECTION_COMPLETED` (the success path; `CANCELLED` also exists,
-  `apps/api/prisma/schema.prisma:3020-3026`); one `QCLot` per receipt item with
-  `received_qty`, `accepted_qty`, and `counted_at` (`schema.prisma:3251`, `:3252`, `:3261`).
+  `apps/api/prisma/schema.prisma:3021-3027`); one `QCLot` per receipt item with
+  `received_qty`, `accepted_qty`, and `counted_at` (`schema.prisma:3281`, `:3282`, `:3291`).
 - Exists: `recordDecisions` writes immutable `QCDecision` rows
   (`apps/api/src/modules/application/qc/incoming/incoming.service.ts:1485`, `:1525`). One lot can
   take several decisions while HOLD remains (count-decision-ux BR8, BR9).
 - Exists: the `Keputusan Kualitas` action shows only for a counted lot with HOLD above 0
   (`apps/web/src/features/qc/incoming/components/incoming-detail.tsx:55`, `:187`;
   `incoming-decision-dialog.tsx:43`). The lots show per receipt item in `incoming-lots.tsx`.
-- Exists: the unit of a line is the snapshot `uom_snapshot` (`schema.prisma:3218`), copied from the
+- Exists: the unit of a line is the snapshot `uom_snapshot` (`schema.prisma:3248`), copied from the
   PO line `rm_uom_snapshot` (`apps/api/src/modules/application/qc/incoming/incoming.service.ts:613`).
   The detail returns it as `rm.uom`, with the RM unit name as fallback (`incoming.service.ts:353`;
-  `packages/shared/src/qc/incoming/incoming.schema.ts:49`).
+  `packages/shared/src/qc/incoming/incoming.schema.ts:51`).
 - Exists: the unit is free text of the `units` master. The seed writes `PCS`
   (`apps/api/prisma/seed-data/rm.json:35`). A production copy (dump 2026-12-02) writes `Pcs`: 428 RM
   rows, then `ML` 29, `ROLL` 5, `KG` 2. Its PO lines hold `Pcs` 567, `ML` 38, `ROLL` 2. So the
   `PCS` test must ignore case and outer spaces, as IQC `normalizeUom` does
   (`iqc-mandalika/packages/shared/src/arrival/arrival.checks.ts:96`).
-- Exists: `UnitConversion` belongs to `Item` only (`schema.prisma:3876`, `:3946`). `RawMaterial`, the
+- Exists: `UnitConversion` belongs to `Item` only (`schema.prisma:4068`, `:4139`). `RawMaterial`, the
   PO line, and the QC line hold one unit and no conversion. This change needs no conversion.
 - Exists: that production copy has no `qc_incomings`, `qc_lots`, or `qc_decisions` row. No
   production decision exists without a plan yet.
@@ -68,7 +68,7 @@ its sampling plan: the units to inspect (n unit) and the limits Ac and Re.
   non-goal, so neither is copied. The steps of BR11 are ERP data, not the IQC formatter. The
   repositories are separate, so reuse is a copy into the ERP.
 - Exists: the decision request is a strict object
-  (`packages/shared/src/qc/incoming/incoming.schema.ts:113`, `:126`); the decide route picks its
+  (`packages/shared/src/qc/incoming/incoming.schema.ts:195`, `:210`); the decide route picks its
   fields (`apps/api/src/modules/application/qc/incoming/incoming.route.ts:57`). An unknown field
   answers 422.
 - Exists: the "Keputusan Kualitas" dialog shows a lost answer as a failure
