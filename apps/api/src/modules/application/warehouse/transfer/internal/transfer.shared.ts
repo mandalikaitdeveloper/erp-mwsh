@@ -12,7 +12,7 @@ import type {
 } from "../transfer.schema.js";
 import { ResponseStockTransferEventDetailSchema } from "../transfer.schema.js";
 import { warehouseScopeOf, type WarehouseScopeOfKeys } from "@erp/shared/rbac/warehouse-access";
-import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
+import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
 import { jakartaToday } from "../../../../../lib/outlet-safety-stock.js";
 import { hashRequest } from "../../../../../lib/idempotency.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
@@ -421,7 +421,26 @@ export const sumItems = (items: readonly Pick<ItemRow, "requested_qty" | "prepar
     open: items.reduce((sum, item) => sum.plus(openQty(item)), dec(0)),
 });
 
-export function mapHeader(row: TransferHeaderRow, sums: ItemSums, names: Map<string, string>): ResponseStockTransferDTO {
+/**
+ * Narrows a transfer row to its two Warehouse ends (S7f, N2). The Warehouse columns are nullable since an end can be an outlet, but
+ * every transfer that the Warehouse code reads has two Warehouse ends. A row with an outlet end here breaks that rule of the caller.
+ */
+export function requireWarehouseEnds<
+    T extends { source_warehouse_id: string | null; destination_warehouse_id: string | null; source_warehouse: unknown; destination_warehouse: unknown },
+>(row: T): T & {
+    source_warehouse_id: string;
+    destination_warehouse_id: string;
+    source_warehouse: NonNullable<T["source_warehouse"]>;
+    destination_warehouse: NonNullable<T["destination_warehouse"]>;
+} {
+    if (row.source_warehouse_id === null || row.destination_warehouse_id === null || !row.source_warehouse || !row.destination_warehouse) {
+        throw new AppError("Data transfer stok tidak lengkap. Hubungi admin.", 500, "STOCK_TRANSFER_INTEGRITY");
+    }
+    return row as ReturnType<typeof requireWarehouseEnds<T>>;
+}
+
+export function mapHeader(input: TransferHeaderRow, sums: ItemSums, names: Map<string, string>): ResponseStockTransferDTO {
+    const row = requireWarehouseEnds(input);
     return {
         slug: row.slug,
         document_number: row.document_number,

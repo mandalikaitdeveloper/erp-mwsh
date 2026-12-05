@@ -38,7 +38,7 @@ import {
     insertResolution, isClosed, lineOf, loadLines, markSent, postMoves, preparedTotal, preparerIds, readPolicySwitches,
     receiptCheckerIds, savePrepared, actorInvalid, systemWarehouseId, takeSharedPolicyLock, freeQty,
     type StockMove, type ItemSums, type LineRow, type LockedTransfer, type ResolvedActor, type TransferActor, type TransferClient,
-    type TransferIdempotency, UNSENT_STATUSES, activeOpnamesAt, assertNotFrozen, frozenSidesOf,
+    type TransferIdempotency, UNSENT_STATUSES, requireWarehouseEnds, activeOpnamesAt, assertNotFrozen, frozenSidesOf,
 } from "./internal/transfer.shared.js";
 
 // Warehouse transfer (docs/modules/warehouse/transfer/). Every write is one transaction: locks, guard,
@@ -56,8 +56,9 @@ async function loadDetail(client: TransferClient | typeof prisma, where: Prisma.
 
 /** Detail of a transfer by slug: lines, receipts, outcomes, and history. Two queries. A transfer outside the scope is a 404 (BR31). */
 export const detail = async (slug: string, actor: TransferActor): Promise<ResponseStockTransferDTO> => {
-    const row = await prisma.stockTransfer.findFirst({ where: { AND: [{ slug }, transferScopeWhere(scopeOfActor(actor))] }, include: DETAIL_INCLUDE });
-    if (!row) throw transferNotFound();
+    const found = await prisma.stockTransfer.findFirst({ where: { AND: [{ slug }, transferScopeWhere(scopeOfActor(actor))] }, include: DETAIL_INCLUDE });
+    if (!found) throw transferNotFound();
+    const row = requireWarehouseEnds(found);
     const [names, shortages, active] = await Promise.all([
         loadActorNames(prisma, detailActorIds(row)),
         row.stock_domain === "ITEM" ? lineShortages(prisma, row, row.items) : Promise.resolve(new Map<string, number>()),
@@ -108,7 +109,7 @@ export const list = async (query: QueryStockTransferDTO, actor: TransferActor): 
     };
     const where = groupFilter();
 
-    const [rows, total, grouped, myTasksTotal] = await Promise.all([
+    const [pageRows, total, grouped, myTasksTotal] = await Promise.all([
         where.then((filter) => prisma.stockTransfer.findMany({
             where: filter, skip, take,
             orderBy: [{ [query.sortBy]: query.sortOrder }, { id: "asc" }],
@@ -121,6 +122,7 @@ export const list = async (query: QueryStockTransferDTO, actor: TransferActor): 
         prisma.stockTransfer.groupBy({ by: ["status"], where: base, _count: { _all: true } }),
         myTasks.then((filter) => prisma.stockTransfer.count({ where: { AND: [base, filter] } })),
     ]);
+    const rows = pageRows.map(requireWarehouseEnds);
     const ids = rows.map((row) => row.id);
     const [sums, names, heldIds, active] = await Promise.all([
         ids.length === 0 ? Promise.resolve([]) : prisma.stockTransferItem.groupBy({

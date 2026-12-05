@@ -631,7 +631,7 @@ async function insertMovements(
     let created: Array<{
         id: number;
         item_id: string;
-        warehouse_id: string;
+        warehouse_id: string | null;
         stock_condition: StockCondition;
         idempotency_key: string | null;
         qty_before: Prisma.Decimal;
