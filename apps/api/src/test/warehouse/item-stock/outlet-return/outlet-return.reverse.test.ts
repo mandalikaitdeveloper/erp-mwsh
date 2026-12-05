@@ -2,15 +2,15 @@ import { afterAll, afterEach, beforeEach, describe, expect, setSystemTime, test 
 import { randomUUID } from "node:crypto";
 import prisma from "../../../../config/prisma.js";
 import { create as createCondition } from "../../../../modules/application/warehouse/item-stock/condition/condition.service.js";
-import { create, reverse } from "../../../../modules/application/warehouse/item-stock/outlet-return/outlet-return.service.js";
+import { reverse } from "../../../../modules/application/warehouse/item-stock/outlet-return/outlet-return.service.js";
 import {
     GFG_SLUG,
     TEST_ACTOR,
     balanceQty,
     cleanupOutletReturns,
     newOutletReturnFixture,
-    outletReturnBody,
     receiptsOf,
+    seedOutletReturn,
     type OutletReturnFixture,
 } from "./outlet-return.fixture.js";
 
@@ -42,7 +42,7 @@ const reverseBody = (over: { expected_version?: number; reason?: string; idempot
 
 describe("outlet return reversal (AC130)", () => {
     test("takes the RETURN out, marks the receipt REVERSED with version 2, and adds no document", async () => {
-        const { document } = await create(outletReturnBody(fixture), TEST_ACTOR);
+        const { document } = await seedOutletReturn(fixture);
 
         const result = await reverse(document.slug, reverseBody(), TEST_ACTOR);
 
@@ -62,7 +62,7 @@ describe("outlet return reversal (AC130)", () => {
     });
 
     test("a second reversal answers 409 once the receipt is reversed", async () => {
-        const { document } = await create(outletReturnBody(fixture), TEST_ACTOR);
+        const { document } = await seedOutletReturn(fixture);
         await reverse(document.slug, reverseBody(), TEST_ACTOR);
 
         await expect(reverse(document.slug, reverseBody({ expected_version: 2 }), TEST_ACTOR))
@@ -73,7 +73,7 @@ describe("outlet return reversal (AC130)", () => {
     });
 
     test("an identical retry of the reversal answers the first reversal and changes nothing", async () => {
-        const { document } = await create(outletReturnBody(fixture), TEST_ACTOR);
+        const { document } = await seedOutletReturn(fixture);
         const body = reverseBody();
         await reverse(document.slug, body, TEST_ACTOR);
 
@@ -85,7 +85,7 @@ describe("outlet return reversal (AC130)", () => {
     });
 
     test("the same reverse key with another reason answers 409 IDEMPOTENCY_CONFLICT", async () => {
-        const { document } = await create(outletReturnBody(fixture), TEST_ACTOR);
+        const { document } = await seedOutletReturn(fixture);
         const body = reverseBody();
         await reverse(document.slug, body, TEST_ACTOR);
 
@@ -94,7 +94,7 @@ describe("outlet return reversal (AC130)", () => {
     });
 
     test("is refused when RETURN Sisa is low: a later RETURN to REJECT move took the stock (AC131)", async () => {
-        const { document } = await create(outletReturnBody(fixture), TEST_ACTOR);
+        const { document } = await seedOutletReturn(fixture);
         const move = await createCondition({
             item_id: fixture.fgId,
             location_slug: GFG_SLUG,

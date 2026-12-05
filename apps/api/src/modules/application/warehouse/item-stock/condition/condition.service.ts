@@ -229,6 +229,8 @@ export async function reverse(slug: string, body: RequestItemStockConditionRever
         });
         if (!target) throw documentNotFound();
         assertReversible(target, body.expected_version);
+        // A document of an outlet (S7f) reverses on the outlet route, so this Warehouse route does not see it.
+        if (target.warehouse === null || target.warehouse_id === null) throw documentNotFound();
         if (target.warehouse.deleted_at) throw locationInvalid();
         if (target.item.deleted_at) throw itemNotFound();
         await assertItemStockCovers(tx, [{
@@ -248,12 +250,13 @@ export async function reverse(slug: string, body: RequestItemStockConditionRever
     try {
         const outcome = await prisma.$transaction(async (tx): Promise<TransactionOutcome> => {
             // Lock order (flow.md → Lock order, N3): the document row FOR UPDATE, then the Warehouse, then the item.
-            const [locked] = await tx.$queryRaw<Array<{ id: string; warehouse_id: string; item_id: string }>>`
+            const [locked] = await tx.$queryRaw<Array<{ id: string; warehouse_id: string | null; item_id: string }>>`
                 SELECT id, warehouse_id, item_id FROM item_stock_condition_documents
                 WHERE slug = ${slug} AND item_type = 'FG' FOR UPDATE
             `;
-            if (!locked) throw documentNotFound();
-            await lockItemStockWarehouse(tx, locked.warehouse_id);
+            if (!locked || locked.warehouse_id === null) throw documentNotFound();
+            const warehouseId = locked.warehouse_id;
+            await lockItemStockWarehouse(tx, warehouseId);
             await lockItemStockItems(tx, [locked.item_id]);
             // An identical reverse that committed while the locks waited answers first (S11).
             const concurrent = await findRejectReplay(tx, scope, key, requestHash);
@@ -273,7 +276,7 @@ export async function reverse(slug: string, body: RequestItemStockConditionRever
                     operation: "REVERSAL",
                     item_id: original.item_id,
                     item_type: "FG",
-                    warehouse_id: original.warehouse_id,
+                    warehouse_id: warehouseId,
                     from_condition: original.to_condition,
                     to_condition: original.from_condition,
                     qty: original.qty,
@@ -290,8 +293,8 @@ export async function reverse(slug: string, body: RequestItemStockConditionRever
             });
             // The reversal id is the posting group and the condition document of both movements (N2, SOP 34).
             await postItemStockEntries(tx, [
-                { item_id: original.item_id, item_type: "FG", warehouse_id: original.warehouse_id, stock_condition: original.to_condition, delta: original.qty.negated() },
-                { item_id: original.item_id, item_type: "FG", warehouse_id: original.warehouse_id, stock_condition: original.from_condition, delta: original.qty },
+                { item_id: original.item_id, item_type: "FG", warehouse_id: warehouseId, stock_condition: original.to_condition, delta: original.qty.negated() },
+                { item_id: original.item_id, item_type: "FG", warehouse_id: warehouseId, stock_condition: original.from_condition, delta: original.qty },
             ], {
                 posting_group_id: reversal.id,
                 actor: actor.email,
@@ -354,7 +357,7 @@ export async function list(query: QueryItemStockConditionDTO, db: ItemStockSnaps
 export async function detail(slug: string, db: ItemStockSnapshotClient = prisma): Promise<ResponseItemStockConditionDTO> {
     const document = await db.$transaction(async (tx) => {
         await beginItemStockRead(tx, "page");
-        const found = await tx.itemStockConditionDocument.findFirst({ where: { slug, item_type: "FG" }, select: { id: true } });
+        const found = await tx.itemStockConditionDocument.findFirst({ where: { slug, item_type: "FG", warehouse_id: { not: null } }, select: { id: true } });
         if (!found) throw documentNotFound();
         return readRejectDocument(tx, found.id);
     }, ITEM_STOCK_READ_TX);
@@ -371,7 +374,7 @@ export async function uploadAttachment(
     actor: RejectActor,
 ): Promise<ResponseItemStockConditionAttachmentUploadDTO> {
     const document = await prisma.itemStockConditionDocument.findFirst({
-        where: { slug, item_type: "FG" },
+        where: { slug, item_type: "FG", warehouse_id: { not: null } },
         select: { id: true, from_condition: true, to_condition: true },
     });
     if (!document) throw documentNotFound();

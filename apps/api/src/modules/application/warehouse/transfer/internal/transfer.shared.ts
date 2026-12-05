@@ -11,10 +11,12 @@ import type {
     StockTransferStatusGroupEnumDTO,
 } from "../transfer.schema.js";
 import { ResponseStockTransferEventDetailSchema } from "../transfer.schema.js";
+import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
 import { warehouseScopeOf, type WarehouseScopeOfKeys } from "@erp/shared/rbac/warehouse-access";
-import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
+import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
 import { jakartaToday } from "../../../../../lib/outlet-safety-stock.js";
 import { hashRequest } from "../../../../../lib/idempotency.js";
+import { lockItemStockOutlets } from "../../../../../lib/item-stock-ledger.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
 import { assertWarehouseNotFrozen, lockStockWarehouse, postStockEntries, type StockPostingEntry } from "../../../../../lib/stock-ledger.js";
 import type { RequestUser } from "../../../../../types/index.js";
@@ -57,15 +59,107 @@ export const slugInScope = (scope: WarehouseScopeOfKeys, slug: string): boolean 
 export const transferScopeWhere = (scope: WarehouseScopeOfKeys): Prisma.StockTransferWhereInput =>
     scope.all ? {} : { OR: [{ source_warehouse: { slug: { in: scope.slugs } } }, { destination_warehouse: { slug: { in: scope.slugs } } }] };
 
+/** Any of the eight transfer keys: a screen that an action key opens can then read what it shows (api.md). */
+export const ANY_TRANSFER_KEYS: readonly PermissionKey[] = [
+    PERMISSIONS.warehouse.transferRead, PERMISSIONS.warehouse.transferWrite, PERMISSIONS.warehouse.transferPrepare, PERMISSIONS.warehouse.transferApproveSend,
+    PERMISSIONS.warehouse.transferSend, PERMISSIONS.warehouse.transferReceive, PERMISSIONS.warehouse.transferApproveReceive, PERMISSIONS.warehouse.transferApproveLoss,
+];
+
+const OUTLET_END_WHERE: Prisma.StockTransferWhereInput = { OR: [{ source_outlet_id: { not: null } }, { destination_outlet_id: { not: null } }] };
+
 /**
- * BR29, BR30, BR31: neither side in scope is a 404 (the reply of a missing slug); the side of the action
- * outside the scope is a 403 (A16). Runs on the locked row, before the replay check (A23).
+ * BR31, BR85: the transfers that a reader may see. A holder of a transfer key sees the transfers with a Warehouse end in its scope. A
+ * holder of `outlet:item-stock:read` sees every transfer with an outlet end (the key covers all outlets). A holder of only the outlet key
+ * sees nothing else. Combine it with `AND`.
  */
-export function assertTransferSide(locked: Pick<LockedTransfer, "source_slug" | "destination_slug">, actor: TransferActor, side: TransferSide): void {
+export function transferVisibleWhere(actor: Pick<TransferActor, "perms" | "is_system">): Prisma.StockTransferWhereInput {
+    const scope = transferScopeWhere(scopeOfActor(actor));
+    if (actor.is_system || !actor.perms.includes(PERMISSIONS.outlet.itemStockRead)) return scope;
+    if (!ANY_TRANSFER_KEYS.some((key) => actor.perms.includes(key))) return OUTLET_END_WHERE;
+    return { OR: [scope, OUTLET_END_WHERE] };
+}
+
+// ─── Side check with an outlet end (S7f, ADR 0028 D6, BR85) ──────────────────────────────────────────────────────
+// A transfer end is a Warehouse or an outlet. An outlet has no Warehouse scope: its steps need the outlet key
+// `outlet:item-stock:transfer`, and the key covers every outlet. A Warehouse end keeps the S7c1 key and scope.
+export type TransferEndKind = "WAREHOUSE" | "OUTLET";
+
+/** The outlet key of the steps that an outlet takes: the Retur steps and the receipt of a Kiriman. */
+export const OUTLET_TRANSFER_KEY: PermissionKey = PERMISSIONS.outlet.itemStockTransfer;
+
+const holdsKey = (actor: Pick<TransferActor, "perms" | "is_system">, key: PermissionKey): boolean => actor.is_system || actor.perms.includes(key);
+
+/**
+ * The step side. `difference` is the Warehouse that records and decides a difference: the destination Warehouse, or the source
+ * Warehouse of a Kiriman, because the outlet has no Warehouse scope (BR77, flow.md → S7f).
+ */
+export type TransferStepSide = TransferSide | "difference";
+
+/**
+ * What a step needs from its end. `dual`: a Warehouse end needs the S7c1 key and its scope, an outlet end needs the outlet key (the
+ * Retur steps). `warehouse`: a Warehouse step; an outlet end does not take it. `outlet`: an outlet step; the end must be an outlet.
+ */
+export type TransferStepAccess = { side: TransferStepSide; key: PermissionKey; ends?: "dual" | "warehouse" | "outlet" };
+
+type SideRow = Pick<LockedTransfer, "source_slug" | "destination_slug" | "source_kind" | "destination_kind">;
+
+const sideOf = (row: SideRow, side: TransferStepSide): TransferSide =>
+    side !== "difference" ? side : row.destination_kind === "WAREHOUSE" ? "destination" : "source";
+
+const outletKeyRequired = () => new ForbiddenError("Langkah ini memerlukan izin transfer outlet", "STOCK_TRANSFER_OUTLET_KEY_REQUIRED");
+const outletKeyForbidden = () => new ForbiddenError("Izin transfer outlet tidak berlaku untuk langkah gudang", "STOCK_TRANSFER_WAREHOUSE_KEY_REQUIRED");
+
+/**
+ * BR85: a write route accepts the S7c1 key or the outlet key, because the route cannot tell a Retur from a Kiriman. The service decides. The
+ * holder of the outlet key without the step key never acts on a Warehouse step. An actor with neither key reaches the service only from a
+ * direct call; the route has refused it.
+ */
+export function assertWarehouseKey(actor: Pick<TransferActor, "perms" | "is_system">, key: PermissionKey): void {
+    if (!actor.is_system && actor.perms.includes(OUTLET_TRANSFER_KEY) && !actor.perms.includes(key)) throw outletKeyForbidden();
+}
+
+/** BR78, BR85: a Retur starts at an outlet, so its create needs the outlet key. A Warehouse key does not stand in for it. */
+export function assertOutletKey(actor: Pick<TransferActor, "perms" | "is_system">): void {
+    if (!holdsKey(actor, OUTLET_TRANSFER_KEY)) throw outletKeyRequired();
+}
+
+/** A Warehouse actor with no scope on any Warehouse end of the transfer gets the reply of a missing slug (BR31). */
+function assertWarehouseVisible(row: SideRow, actor: TransferActor): void {
     const scope = scopeOfActor(actor);
     if (scope.all) return;
-    const sourceIn = slugInScope(scope, locked.source_slug);
-    const destinationIn = slugInScope(scope, locked.destination_slug);
+    const sourceIn = row.source_kind === "WAREHOUSE" && slugInScope(scope, row.source_slug);
+    const destinationIn = row.destination_kind === "WAREHOUSE" && slugInScope(scope, row.destination_slug);
+    if (!sourceIn && !destinationIn) throw transferNotFound();
+}
+
+/**
+ * BR29, BR30, BR31, BR85: the Warehouse end of the step needs the S7c1 key and its scope. Neither Warehouse end in scope is a 404 (the reply of
+ * a missing slug); the side of the action outside the scope is a 403 (A16). An outlet end needs the outlet key. The outlet key never opens a
+ * Warehouse step, and a transfer without an outlet end answers 404 to its holder. Runs on the locked row, before the replay check (A23).
+ */
+export function assertTransferSide(locked: SideRow, actor: TransferActor, step: TransferStepAccess): void {
+    const mode = step.ends ?? "dual";
+    const side = sideOf(locked, step.side);
+    const endKind = side === "source" ? locked.source_kind : locked.destination_kind;
+    if (mode === "outlet" && endKind !== "OUTLET") throw transferNotFound();
+    if (mode === "warehouse" && endKind === "OUTLET") {
+        // S05, API1: the scope reply (404) comes before the state reply (409), so an out-of-scope actor never learns that the slug is a Kiriman.
+        assertWarehouseVisible(locked, actor);
+        throw stateInvalid("Kiriman ke outlet diterima di outlet dalam satu langkah, tanpa pemeriksaan penerimaan");
+    }
+    if (endKind === "OUTLET") {
+        if (holdsKey(actor, OUTLET_TRANSFER_KEY)) return;
+        assertWarehouseVisible(locked, actor);
+        throw outletKeyRequired();
+    }
+    if (!actor.is_system && actor.perms.includes(OUTLET_TRANSFER_KEY) && !actor.perms.includes(step.key)) {
+        if (locked.source_kind === "WAREHOUSE" && locked.destination_kind === "WAREHOUSE") throw transferNotFound();
+        throw outletKeyForbidden();
+    }
+    const scope = scopeOfActor(actor);
+    if (scope.all) return;
+    const sourceIn = locked.source_kind === "WAREHOUSE" && slugInScope(scope, locked.source_slug);
+    const destinationIn = locked.destination_kind === "WAREHOUSE" && slugInScope(scope, locked.destination_slug);
     if (!sourceIn && !destinationIn) throw transferNotFound();
     if (!(side === "source" ? sourceIn : destinationIn)) throw scopeForbidden(side);
 }
@@ -103,12 +197,13 @@ export async function activeOpnamesAt(client: TransferClient | Prisma.DefaultPri
 
 /** The frozen sides of a transfer for the detail (api.md → Read additions): SOURCE first, then DESTINATION. */
 export function frozenSidesOf(
-    transfer: { source_warehouse_id: string; destination_warehouse_id: string },
+    transfer: { source_warehouse_id: string | null; destination_warehouse_id: string | null },
     active: ReadonlyMap<string, ActiveOpname>,
 ): ResponseStockTransferFrozenSideDTO[] {
     const sides = [["SOURCE", transfer.source_warehouse_id], ["DESTINATION", transfer.destination_warehouse_id]] as const;
+    // An outlet end has no opname and no freeze (BR86), so only a Warehouse end can be frozen.
     return sides.flatMap(([side, id]) => {
-        const opname = active.get(id);
+        const opname = id === null ? undefined : active.get(id);
         return opname ? [{ side, warehouse_name: opname.warehouse_name, opname_slug: opname.opname_slug, document_number: opname.document_number }] : [];
     });
 }
@@ -154,7 +249,7 @@ export const transferIdempotency = (
 export const TRANSFER_ACTIONS = [
     "CREATE", "EDIT", "SUBMIT", "CANCEL", "PREPARE", "REQUEST_SEND", "APPROVE_SEND", "REJECT_SEND", "SEND",
     "RECEIPT_SAVE", "RECEIPT_APPROVE", "RECEIPT_REJECT", "RESOLUTION_RECORD", "RETURN_CONFIRM",
-    "LOSS_APPROVE", "LOSS_REJECT", "RESOLUTION_CANCEL", "RESERVATION_REDUCED",
+    "LOSS_APPROVE", "LOSS_REJECT", "RESOLUTION_CANCEL", "RESERVATION_REDUCED", "OUTLET_RECEIPT",
 ] as const;
 export type TransferAction = (typeof TRANSFER_ACTIONS)[number];
 
@@ -248,19 +343,57 @@ export async function lockIdempotencyKey(tx: TransferClient, idempotency: Transf
 }
 
 // ─── Locks and guards ────────────────────────────────────────────────────────
+// S7f: an end is a Warehouse or an outlet, so each id is nullable. `*_slug` is the slug of whichever end the row has.
 export type LockedTransfer = {
     id: string; slug: string; status: StockTransferStatus; version: number; entity_type: MovementEntityType; stock_domain: StockDomain;
-    source_warehouse_id: string; destination_warehouse_id: string; source_slug: string; destination_slug: string;
+    source_warehouse_id: string | null; destination_warehouse_id: string | null; source_outlet_id: string | null; destination_outlet_id: string | null;
+    source_slug: string; destination_slug: string; source_kind: TransferEndKind; destination_kind: TransferEndKind;
 };
 
-/** Locks the transfer row FOR UPDATE (level 2), and reads the slugs of its two Warehouses. A missing slug is a 404. */
+/** A transfer whose source is a Warehouse: every S7c1 step and every Kiriman step. A Retur (outlet source) has its own steps. */
+export type WarehouseSourceTransfer = LockedTransfer & { source_warehouse_id: string };
+
+const integrityError = () => new AppError("Data transfer stok tidak lengkap. Hubungi admin.", 500, "STOCK_TRANSFER_INTEGRITY");
+
+/** The source Warehouse of a step that only a Warehouse source takes, read from a route that may have an outlet source (a Retur). */
+export function requireWarehouseId(id: string | null): string {
+    if (id === null) throw integrityError();
+    return id;
+}
+
+/** A step that only a Warehouse source takes (submit, prepare, the send approval): a Retur from an outlet answers 409, before the replay check. */
+export const returStepRefused = () => stateInvalid("Langkah ini tidak berlaku untuk retur dari outlet");
+
+/** The source outlet of a Retur step. A Kiriman has none, so the CHECK of the table makes this a data error. */
+export function requireSourceOutlet(locked: LockedTransfer): string {
+    if (locked.source_outlet_id === null) throw integrityError();
+    return locked.source_outlet_id;
+}
+
+export function requireSourceWarehouse(locked: LockedTransfer): WarehouseSourceTransfer {
+    if (locked.source_warehouse_id === null) throw integrityError();
+    return locked as WarehouseSourceTransfer;
+}
+
+/** The destination Warehouse of a step that only a Warehouse destination takes (a receipt, a LEGACY document). */
+export function requireDestinationWarehouse(row: { destination_warehouse_id: string | null }): string {
+    if (row.destination_warehouse_id === null) throw integrityError();
+    return row.destination_warehouse_id;
+}
+
+/** Locks the transfer row FOR UPDATE (level 2), and reads the slugs and kinds of its two ends. A missing slug is a 404. */
 export async function lockTransfer(tx: TransferClient, slug: string): Promise<LockedTransfer> {
     const [row] = await tx.$queryRaw<LockedTransfer[]>`
-        SELECT t.id, t.slug, t.status, t.version, t.entity_type, t.stock_domain, t.source_warehouse_id, t.destination_warehouse_id,
-               sw.slug AS source_slug, dw.slug AS destination_slug
+        SELECT t.id, t.slug, t.status, t.version, t.entity_type, t.stock_domain,
+               t.source_warehouse_id, t.destination_warehouse_id, t.source_outlet_id, t.destination_outlet_id,
+               COALESCE(sw.slug, sout.slug) AS source_slug, COALESCE(dw.slug, dout.slug) AS destination_slug,
+               CASE WHEN t.source_outlet_id IS NULL THEN 'WAREHOUSE' ELSE 'OUTLET' END AS source_kind,
+               CASE WHEN t.destination_outlet_id IS NULL THEN 'WAREHOUSE' ELSE 'OUTLET' END AS destination_kind
         FROM stock_transfers t
-        JOIN warehouses sw ON sw.id = t.source_warehouse_id
-        JOIN warehouses dw ON dw.id = t.destination_warehouse_id
+        LEFT JOIN warehouses sw ON sw.id = t.source_warehouse_id
+        LEFT JOIN warehouses dw ON dw.id = t.destination_warehouse_id
+        LEFT JOIN outlets sout ON sout.id = t.source_outlet_id
+        LEFT JOIN outlets dout ON dout.id = t.destination_outlet_id
         WHERE t.slug = ${slug} FOR UPDATE OF t
     `;
     if (!row) throw transferNotFound();
@@ -337,6 +470,45 @@ export async function assertItemRoute(tx: TransferClient, sourceId: string, dest
     if (!(await hasSupplyRoute(tx, sourceId, destinationId))) throw returnRouteInvalid();
 }
 
+// ─── Outlet end (S7f, BR77, BR79) ────────────────────────────────────────────
+export const outletInvalid = () => new BadRequestError("Outlet tidak dapat dipakai untuk stok item", "STOCK_LOCATION_INVALID");
+export const outletRouteInvalid = () => new BadRequestError("Gudang ini tidak memasok outlet terpilih", "STOCK_TRANSFER_ROUTE_INVALID");
+
+export type OutletCheck = { id: string; deleted_at: Date | null };
+
+/**
+ * Locks the outlets FOR SHARE in id order (level 3, after the Warehouses and before the items) and returns their committed state. Each id
+ * comes back or the call fails with 400 (L045). The ledger does not lock an outlet itself.
+ */
+export async function lockOutlets(tx: TransferClient, ids: readonly string[]): Promise<Map<string, OutletCheck>> {
+    const unique = [...new Set(ids)];
+    const rows = await lockItemStockOutlets(tx, unique);
+    if (rows.length !== unique.length) throw transferInvalid("Outlet tidak ditemukan");
+    return new Map(rows.map((row) => [row.id, row]));
+}
+
+/** BR76: only a live outlet takes item stock. */
+export function assertOutletUsable(outlet: OutletCheck): void {
+    if (outlet.deleted_at !== null) throw outletInvalid();
+}
+
+/** BR77, BR79: the Warehouse supplies the outlet (`outlet_warehouses`, any priority). Read after the Warehouse and outlet locks (D14). */
+export async function assertOutletSupply(tx: TransferClient, outletId: string, warehouseId: string): Promise<void> {
+    const route = await tx.outletWarehouse.findUnique({
+        where: { outlet_id_warehouse_id: { outlet_id: outletId, warehouse_id: warehouseId } },
+        select: { outlet_id: true },
+    });
+    if (route === null) throw outletRouteInvalid();
+}
+
+/** The outlet lock, the live check, and the supply route of one Kiriman destination. The caller holds the Warehouse locks. */
+export async function lockAndCheckSuppliedOutlet(tx: TransferClient, outletId: string, warehouseId: string): Promise<void> {
+    const outlet = (await lockOutlets(tx, [outletId])).get(outletId);
+    if (!outlet) throw transferInvalid("Outlet tidak ditemukan");
+    assertOutletUsable(outlet);
+    await assertOutletSupply(tx, outletId, warehouseId);
+}
+
 /** BR2, BR3: the Warehouses differ and both are usable. */
 export function assertWarehousesUsable(entity: MovementEntityType, source: WarehouseCheck, destination: WarehouseCheck): void {
     if (source.id === destination.id) throw transferInvalid("Gudang asal dan tujuan harus berbeda");
@@ -359,9 +531,16 @@ export const groupOfStatus = (status: StockTransferStatus): StockTransferStatusG
     (Object.keys(STATUS_GROUPS) as StockTransferStatusGroupEnumDTO[]).find((group) => (STATUS_GROUPS[group] as readonly StockTransferStatus[]).includes(status)) ?? "draft";
 
 // ─── Response mapping (H04) ──────────────────────────────────────────────────
-export const DETAIL_INCLUDE = {
+// The four ends of a transfer: two Warehouses and two outlets, each one nullable (S7f). One of each side is set.
+export const END_INCLUDE = {
     source_warehouse: { select: { slug: true, name: true } },
     destination_warehouse: { select: { slug: true, name: true } },
+    source_outlet: { select: { slug: true, name: true } },
+    destination_outlet: { select: { slug: true, name: true } },
+} satisfies Prisma.StockTransferInclude;
+
+export const DETAIL_INCLUDE = {
+    ...END_INCLUDE,
     items: {
         include: {
             raw_material: { select: { slug: true, barcode: true, name: true } },
@@ -376,7 +555,7 @@ export const DETAIL_INCLUDE = {
 } satisfies Prisma.StockTransferInclude;
 
 export type TransferDetailRow = Prisma.StockTransferGetPayload<{ include: typeof DETAIL_INCLUDE }>;
-export type TransferHeaderRow = Prisma.StockTransferGetPayload<{ include: { source_warehouse: { select: { slug: true; name: true } }; destination_warehouse: { select: { slug: true; name: true } } } }>;
+export type TransferHeaderRow = Prisma.StockTransferGetPayload<{ include: typeof END_INCLUDE }>;
 type ItemRow = TransferDetailRow["items"][number];
 
 /** Free difference: sent − received − returned − lost − pending (README → Business rules). */
@@ -421,7 +600,27 @@ export const sumItems = (items: readonly Pick<ItemRow, "requested_qty" | "prepar
     open: items.reduce((sum, item) => sum.plus(openQty(item)), dec(0)),
 });
 
+export type TransferEnd = { kind: TransferEndKind; slug: string; name: string };
+
+/**
+ * The two ends of a row as a location reference (S7f, ADR 0028). Each side has a Warehouse or an outlet; a side with neither breaks the
+ * CHECK of the table, so it is a 500, not a 404.
+ */
+export function endsOf(row: TransferHeaderRow): { source: TransferEnd; destination: TransferEnd } {
+    const end = (warehouse: { slug: string; name: string } | null, outlet: { slug: string; name: string } | null): TransferEnd => {
+        if (warehouse) return { kind: "WAREHOUSE", slug: warehouse.slug, name: warehouse.name };
+        if (outlet) return { kind: "OUTLET", slug: outlet.slug, name: outlet.name };
+        throw integrityError();
+    };
+    return { source: end(row.source_warehouse, row.source_outlet), destination: end(row.destination_warehouse, row.destination_outlet) };
+}
+
+/** The Warehouse ids of the ends that are Warehouses: the ids that an opname can freeze. */
+export const warehouseIdsOf = (row: { source_warehouse_id: string | null; destination_warehouse_id: string | null }): string[] =>
+    [row.source_warehouse_id, row.destination_warehouse_id].filter((id): id is string => id !== null);
+
 export function mapHeader(row: TransferHeaderRow, sums: ItemSums, names: Map<string, string>): ResponseStockTransferDTO {
+    const { source, destination } = endsOf(row);
     return {
         slug: row.slug,
         document_number: row.document_number,
@@ -429,8 +628,12 @@ export function mapHeader(row: TransferHeaderRow, sums: ItemSums, names: Map<str
         stock_domain: row.stock_domain,
         status: row.status,
         version: row.version,
-        source_warehouse: { slug: row.source_warehouse.slug, name: row.source_warehouse.name },
-        destination_warehouse: { slug: row.destination_warehouse.slug, name: row.destination_warehouse.name },
+        // The shared schema keeps `source_warehouse` and `destination_warehouse` required, so an outlet end fills the old field with the
+        // outlet reference. `source` and `destination` carry the kind (api.md says null for an outlet end; see the T12 hand-off).
+        source_warehouse: { slug: source.slug, name: source.name },
+        destination_warehouse: { slug: destination.slug, name: destination.name },
+        source: { kind: source.kind, slug: source.slug, name: source.name },
+        destination: { kind: destination.kind, slug: destination.slug, name: destination.name },
         notes: row.notes,
         send_approval_required: row.send_approval_required,
         sent_by: mapActor(row.sent_by_id, row.sent_by, names),

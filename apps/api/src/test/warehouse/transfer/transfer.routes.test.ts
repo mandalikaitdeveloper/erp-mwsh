@@ -376,7 +376,13 @@ describe("per-route request schemas (B2-F1, B2-F2, H02)", () => {
         const empty = await call("POST", "/", token, { idempotency_key: KEY });
         expect(empty.status).toBe(422);
         const text = await errorText(empty);
-        for (const field of ["entity_type", "source_warehouse_slug", "destination_warehouse_slug", "items"]) expect(text).toContain(field);
+        for (const field of ["entity_type", "items"]) expect(text).toContain(field);
+        // S7f: each end is a Warehouse or an outlet slug, so the "exactly one per side" refine names the ends once the other fields pass.
+        const { source_warehouse_slug: _s, destination_warehouse_slug: _d, ...withoutEnds } = draftBody();
+        const noEnds = await call("POST", "/", token, withoutEnds);
+        expect(noEnds.status).toBe(422);
+        const endsText = await errorText(noEnds);
+        for (const field of ["source_warehouse_slug", "destination_warehouse_slug"]) expect(endsText).toContain(field);
         expect((await call("POST", "/", token, draftBody({ expected_version: 1 }))).status).toBe(422);
     });
 

@@ -5,11 +5,11 @@ import {
     type ItemStockEntry, type ItemStockKey, type ItemStockReservationEntry,
 } from "../../../../../lib/item-stock-ledger.js";
 import {
-    STOCK_TRANSFER_CONDITIONS, type ResponseStockTransferItemOptionDTO, type StockTransferItemConditionDTO, type StockTransferLineInputDTO,
+    STOCK_TRANSFER_CONDITIONS, type ResponseStockTransferItemOptionDTO, type ResponseStockTransferOutletItemOptionDTO, type StockTransferItemConditionDTO, type StockTransferLineInputDTO,
 } from "../transfer.schema.js";
 import {
-    UNSENT_STATUSES, assertItemRoute, dec, loadLines, lockWarehouses, quantityInvalid, toQty, transferHeld, transferInvalid,
-    type LineRow, type LockedTransfer, type StockMove, type TransferClient, type WarehouseCheck,
+    UNSENT_STATUSES, assertItemRoute, dec, loadLines, lockAndCheckSuppliedOutlet, lockOutlets, lockWarehouses, quantityInvalid, toQty, transferHeld, transferInvalid,
+    type LineRow, type LockedTransfer, type StockMove, type TransferClient, type WarehouseCheck, type WarehouseSourceTransfer,
 } from "./transfer.shared.js";
 
 // ITEM documents of the warehouse transfer (S7c1; docs/modules/warehouse/transfer/flow.md → S7c1: item transfer delta).
@@ -35,22 +35,47 @@ export function assertItemWarehouseUsable(warehouse: WarehouseCheck): void {
     if (warehouse.stock_role !== "STANDARD") throw transferInvalid(`Gudang ${warehouse.name} tidak berperan STANDARD`);
 }
 
-export type ItemWarehouses = { source_id: string; destination_id: string };
+/** The ids of the two ends of a draft: the source Warehouse, and the destination Warehouse or the destination outlet (one is null). */
+export type ItemEnds = { source_id: string; destination_warehouse_id: string | null; destination_outlet_id: string | null };
+
+/** The destination that a request names: a Warehouse slug or an outlet slug (S7f, BR77). */
+export type ItemDestination = { kind: "WAREHOUSE"; slug: string } | { kind: "OUTLET"; slug: string };
 
 /**
- * Locks every Warehouse that the write reads or books (`also` holds the old source of an edit), sorted by id (level 3).
- * It checks BR2, BR3, and the supply route (BR34, BR71) of the new pair on their committed state. `conditions` are the
- * line conditions of the request: a REJECT or RETURN only document may use the route in either direction.
+ * BR77, BR79: a Kiriman to an outlet carries FG items in GOOD only. The check is static, so it runs before any lock and a refused
+ * request takes no lock.
  */
-export async function lockAndCheckItemWarehouses(
+export function assertOutletLines(entity: MovementEntityType, conditions: readonly StockCondition[]): void {
+    if (entity !== "FG" || conditions.some((condition) => condition !== "GOOD")) throw conditionInvalid();
+}
+
+/**
+ * Locks every Warehouse that the write reads or books (`also` holds the old source of an edit), sorted by id (level 3), then the
+ * destination outlet (level 3, after the Warehouses). It checks BR2, BR3, and the supply route (BR34, BR71, BR77) of the new pair on
+ * their committed state. `conditions` are the line conditions of the request: a REJECT or RETURN only document may use the route in
+ * either direction between two Warehouses. An outlet destination takes GOOD FG lines only, from a Warehouse that supplies the outlet.
+ */
+export async function lockAndCheckItemEnds(
     tx: TransferClient,
-    fields: { source_slug: string; destination_slug: string; conditions: readonly StockCondition[] },
+    fields: { source_slug: string; destination: ItemDestination; entity_type: MovementEntityType; conditions: readonly StockCondition[] },
     also: readonly string[] = [],
-): Promise<ItemWarehouses> {
-    const found = await tx.warehouse.findMany({ where: { slug: { in: [fields.source_slug, fields.destination_slug] } }, select: { id: true, slug: true } });
-    const source = found.find((row) => row.slug === fields.source_slug);
-    const destination = found.find((row) => row.slug === fields.destination_slug);
-    if (!source || !destination) throw transferInvalid("Gudang tidak ditemukan");
+): Promise<ItemEnds> {
+    const outlet = fields.destination.kind === "OUTLET";
+    if (outlet) assertOutletLines(fields.entity_type, fields.conditions);
+    const source = await tx.warehouse.findUnique({ where: { slug: fields.source_slug }, select: { id: true } });
+    if (!source) throw transferInvalid("Gudang tidak ditemukan");
+    if (fields.destination.kind === "OUTLET") {
+        const place = await tx.outlet.findUnique({ where: { slug: fields.destination.slug }, select: { id: true } });
+        if (!place) throw transferInvalid("Outlet tidak ditemukan");
+        const locked = await lockWarehouses(tx, [source.id, ...also]);
+        const sourceRow = locked.get(source.id);
+        if (!sourceRow) throw transferInvalid("Gudang tidak ditemukan");
+        assertItemWarehouseUsable(sourceRow);
+        await lockAndCheckSuppliedOutlet(tx, place.id, source.id);
+        return { source_id: source.id, destination_warehouse_id: null, destination_outlet_id: place.id };
+    }
+    const destination = await tx.warehouse.findUnique({ where: { slug: fields.destination.slug }, select: { id: true } });
+    if (!destination) throw transferInvalid("Gudang tidak ditemukan");
     const locked = await lockWarehouses(tx, [source.id, destination.id, ...also]);
     const sourceRow = locked.get(source.id);
     const destinationRow = locked.get(destination.id);
@@ -59,7 +84,43 @@ export async function lockAndCheckItemWarehouses(
     assertItemWarehouseUsable(sourceRow);
     assertItemWarehouseUsable(destinationRow);
     await assertItemRoute(tx, source.id, destination.id, fields.conditions);
-    return { source_id: source.id, destination_id: destination.id };
+    return { source_id: source.id, destination_warehouse_id: destination.id, destination_outlet_id: null };
+}
+
+/** The ids of the two ends of a Retur draft: the source outlet and the destination Warehouse. */
+export type ReturEnds = { outlet_id: string; destination_warehouse_id: string };
+
+/**
+ * BR78, BR79: a Retur carries FG items in RETURN only. A GOOD line from an outlet, and a line without a condition (GOOD), are refused. The check
+ * is static, so it runs before any lock.
+ */
+export function assertReturLines(entity: MovementEntityType, conditions: readonly StockCondition[]): void {
+    if (entity !== "FG" || conditions.some((condition) => condition !== "RETURN")) throw conditionInvalid();
+}
+
+/**
+ * Locks the destination Warehouse FOR SHARE (level 3), then the source outlet and the outlet of the old reservation of an edit, FOR SHARE in
+ * id order (the outlet lock, flow.md → S7f Lock order). It reads the live state after the locks: the destination is a live STANDARD Warehouse that
+ * supplies the outlet, and the outlet is live (BR78, BR79). The supply route is `outlet_warehouses(outlet, destination)`, read after both locks (D14).
+ */
+export async function lockAndCheckReturEnds(
+    tx: TransferClient,
+    fields: { outlet_slug: string; destination_slug: string; entity_type: MovementEntityType; conditions: readonly StockCondition[] },
+    alsoOutletIds: readonly string[] = [],
+): Promise<ReturEnds> {
+    assertReturLines(fields.entity_type, fields.conditions);
+    const outlet = await tx.outlet.findUnique({ where: { slug: fields.outlet_slug }, select: { id: true } });
+    if (!outlet) throw transferInvalid("Outlet tidak ditemukan");
+    const destination = await tx.warehouse.findUnique({ where: { slug: fields.destination_slug }, select: { id: true } });
+    if (!destination) throw transferInvalid("Gudang tidak ditemukan");
+    const warehouses = await lockWarehouses(tx, [destination.id]);
+    const destinationRow = warehouses.get(destination.id);
+    if (!destinationRow) throw transferInvalid("Gudang tidak ditemukan");
+    assertItemWarehouseUsable(destinationRow);
+    // The old outlet of an edit joins the same ordered lock; only the new outlet is checked for use and supply.
+    if (alsoOutletIds.some((id) => id !== outlet.id)) await lockOutlets(tx, [outlet.id, ...alsoOutletIds]);
+    await lockAndCheckSuppliedOutlet(tx, outlet.id, destination.id);
+    return { outlet_id: outlet.id, destination_warehouse_id: destination.id };
 }
 
 /** `qty` is the request of the line. `reserved_qty` is what the line holds: the request, or the kept reduction of an edit (N6). */
@@ -125,35 +186,51 @@ export async function replaceItemLines(tx: TransferClient, transferId: string, e
     await tx.stockTransferItem.createMany({ data: itemLineRows(transferId, entity, lines) });
 }
 
-type Booking = { warehouse_id: string; item_id: string; item_type: MovementEntityType; stock_condition: StockCondition; qty: Prisma.Decimal; path?: Array<string | number> };
+/** The location of a reservation: a Warehouse (a Kiriman or an S7c1 transfer) or an outlet (a Retur, S7f). Exactly one is set. */
+export type ItemLocation = { warehouse_id: string; outlet_id?: undefined } | { outlet_id: string; warehouse_id?: undefined };
+
+/** The location key fields of a ledger entry. The unused one is left out, so `assertOneLocation` of the ledger sees exactly one. */
+export const locationFields = (location: ItemLocation): { warehouse_id: string } | { outlet_id: string } =>
+    location.outlet_id !== undefined ? { outlet_id: location.outlet_id } : { warehouse_id: location.warehouse_id };
+
+const locationKey = (location: ItemLocation): string => (location.outlet_id !== undefined ? `O:${location.outlet_id}` : `W:${location.warehouse_id}`);
+
+/** The source location of a locked transfer: its source Warehouse, or its source outlet for a Retur. */
+export function sourceLocationOf(transfer: Pick<LockedTransfer, "source_warehouse_id" | "source_outlet_id">): ItemLocation {
+    if (transfer.source_outlet_id !== null) return { outlet_id: transfer.source_outlet_id };
+    if (transfer.source_warehouse_id === null) throw transferInvalid("Data transfer stok tidak lengkap");
+    return { warehouse_id: transfer.source_warehouse_id };
+}
+
+type Booking = { location: ItemLocation; item_id: string; item_type: MovementEntityType; stock_condition: StockCondition; qty: Prisma.Decimal; path?: Array<string | number> };
 
 /**
  * The reservation entries of one create or edit: what the new lines book at the new source, minus what the old lines
- * held at the old source (BR50). The key is the Warehouse, the item, and the condition (BR71), so a GOOD line and a REJECT
+ * held at the old source (BR50). The key is the location (a Warehouse or an outlet), the item, and the condition (BR71), so a GOOD line and a REJECT
  * line of one item reserve apart. The deltas of one key are summed, so an edit with the same source books only the
  * difference. A key with a delta of 0 gives no entry. The path names the request line, for the details of STOCK_INSUFFICIENT.
  * Each side has its own item type: an edit can change the type of the document, and the old lines keep the old type.
  */
 export function reservationEntries(
-    next: { entity_type: MovementEntityType; warehouse_id: string; lines: readonly ResolvedItemLine[] },
-    previous?: { entity_type: MovementEntityType; warehouse_id: string; lines: readonly { item_id: string; stock_condition: StockCondition; reserved_qty: Prisma.Decimal }[] },
+    next: { entity_type: MovementEntityType; location: ItemLocation; lines: readonly ResolvedItemLine[] },
+    previous?: { entity_type: MovementEntityType; location: ItemLocation; lines: readonly { item_id: string; stock_condition: StockCondition; reserved_qty: Prisma.Decimal }[] },
 ): ItemStockReservationEntry[] {
     const bookings: Booking[] = [
         ...(previous?.lines ?? []).map((line) => ({
-            warehouse_id: previous!.warehouse_id, item_id: line.item_id, item_type: previous!.entity_type, stock_condition: line.stock_condition, qty: line.reserved_qty.negated(),
+            location: previous!.location, item_id: line.item_id, item_type: previous!.entity_type, stock_condition: line.stock_condition, qty: line.reserved_qty.negated(),
         })),
         ...next.lines.map((line, index) => ({
-            warehouse_id: next.warehouse_id, item_id: line.item_id, item_type: next.entity_type, stock_condition: line.stock_condition, qty: dec(line.reserved_qty), path: ["items", index, "qty"],
+            location: next.location, item_id: line.item_id, item_type: next.entity_type, stock_condition: line.stock_condition, qty: dec(line.reserved_qty), path: ["items", index, "qty"],
         })),
     ];
     const byKey = new Map<string, Booking>();
     for (const booking of bookings) {
-        const key = `${booking.warehouse_id}|${booking.item_id}|${booking.stock_condition}`;
+        const key = `${locationKey(booking.location)}|${booking.item_id}|${booking.stock_condition}`;
         const known = byKey.get(key);
         byKey.set(key, known ? { ...known, qty: known.qty.plus(booking.qty), path: known.path ?? booking.path } : booking);
     }
     return [...byKey.values()].filter((booking) => !booking.qty.isZero()).map((booking): ItemStockReservationEntry => ({
-        item_id: booking.item_id, item_type: booking.item_type, warehouse_id: booking.warehouse_id, stock_condition: booking.stock_condition,
+        item_id: booking.item_id, item_type: booking.item_type, ...locationFields(booking.location), stock_condition: booking.stock_condition,
         reserve_delta: booking.qty, ...(booking.path === undefined ? {} : { path: booking.path }),
     }));
 }
@@ -201,6 +278,30 @@ export async function itemOptionRows(
     });
 }
 
+/**
+ * FG items with RETURN Sisa above 0 at the source outlet of a Retur (BR78, api.md → outlet-item-options). One query: the balance and the item
+ * come back together, so the count does not depend on the number of items (D09).
+ */
+export async function outletItemOptionRows(
+    client: TransferClient | Prisma.DefaultPrismaClient,
+    input: { outlet_id: string; search: string | undefined; take: number },
+): Promise<ResponseStockTransferOutletItemOptionDTO[]> {
+    const pattern = input.search ? likePattern(input.search) : null;
+    const rows = await client.$queryRaw<Array<{ id: string; sku: string; name: string; qty: Prisma.Decimal; reserved_qty: Prisma.Decimal }>>`
+        SELECT i.id, i.sku, i.name, b.qty, b.reserved_qty
+        FROM item_stock_balances b
+        JOIN items i ON i.id = b.item_id
+        WHERE b.outlet_id = ${input.outlet_id} AND b.stock_condition = 'RETURN'::"StockCondition" AND b.qty > b.reserved_qty
+          AND i.type = 'FG'::"ItemType" AND i.deleted_at IS NULL
+          AND (${pattern}::text IS NULL OR i.name ILIKE ${pattern} OR i.sku ILIKE ${pattern})
+        ORDER BY i.name ASC, i.id ASC
+        LIMIT ${input.take}`;
+    return rows.map((row) => ({
+        item_id: row.id, sku: row.sku, name: row.name,
+        qty: toQty(row.qty), reserved_qty: toQty(row.reserved_qty), available_qty: toQty(dec(row.qty).minus(row.reserved_qty)),
+    }));
+}
+
 // ─── Lifecycle of an ITEM document (S7c1; transfer flow.md → Reservation lifecycle) ──────────────────────
 export const nothingReserved = (): ConflictError =>
     new ConflictError("Tidak ada barang yang dipesan. Ubah draf atau batalkan.", "STOCK_TRANSFER_NOTHING_RESERVED");
@@ -225,11 +326,24 @@ function itemOf(line: LineRow): { item_id: string; item_type: ItemType } {
 
 /**
  * Submit of an ITEM draft (BR54, AC109): a draft with Dipesan 0 on every line cannot move on. BR2, BR3, BR12, and the supply
- * route are checked again on the committed Warehouses (FOR SHARE, sorted). Only the Warehouse type is not compared (BR12).
+ * route are checked again on the committed Warehouses (FOR SHARE, sorted). Only the Warehouse type is not compared (BR12). A Kiriman
+ * checks its outlet the same way: the outlet lock, the live check, and the supply route (BR77).
  */
-export async function assertItemSubmittable(tx: TransferClient, transfer: Pick<LockedTransfer, "id" | "source_warehouse_id" | "destination_warehouse_id">): Promise<void> {
+export async function assertItemSubmittable(
+    tx: TransferClient,
+    transfer: Pick<WarehouseSourceTransfer, "id" | "source_warehouse_id" | "destination_warehouse_id" | "destination_outlet_id">,
+): Promise<void> {
     const lines = await loadLines(tx, transfer.id);
     if (lines.every((line) => line.reserved_qty.isZero())) throw nothingReserved();
+    if (transfer.destination_outlet_id !== null) {
+        const warehouses = await lockWarehouses(tx, [transfer.source_warehouse_id]);
+        const source = warehouses.get(transfer.source_warehouse_id);
+        if (!source) throw transferInvalid("Gudang tidak ditemukan");
+        assertItemWarehouseUsable(source);
+        await lockAndCheckSuppliedOutlet(tx, transfer.destination_outlet_id, source.id);
+        return;
+    }
+    if (transfer.destination_warehouse_id === null) throw transferInvalid("Gudang tidak ditemukan");
     const warehouses = await lockWarehouses(tx, [transfer.source_warehouse_id, transfer.destination_warehouse_id]);
     const source = warehouses.get(transfer.source_warehouse_id);
     const destination = warehouses.get(transfer.destination_warehouse_id);
@@ -244,13 +358,16 @@ export async function assertItemSubmittable(tx: TransferClient, transfer: Pick<L
  * write: no movement. Each line releases its own condition (BR71). Lock order of N3: the source Warehouse FOR SHARE, the
  * items FOR UPDATE (sorted), then the balances (ledger). A transfer with Dipesan 0 releases nothing.
  */
-export async function releaseItemReservations(tx: TransferClient, transfer: Pick<LockedTransfer, "id" | "source_warehouse_id">): Promise<void> {
+export async function releaseItemReservations(tx: TransferClient, transfer: Pick<LockedTransfer, "id" | "source_warehouse_id" | "source_outlet_id">): Promise<void> {
     const booked = (await loadLines(tx, transfer.id)).filter((line) => line.reserved_qty.greaterThan(0));
     if (booked.length === 0) return;
-    await lockWarehouses(tx, [transfer.source_warehouse_id]);
+    // A Retur holds its reservation at the source outlet (S7f): the outlet is locked FOR SHARE instead of the Warehouse.
+    const source = sourceLocationOf(transfer);
+    if (source.outlet_id !== undefined) await lockOutlets(tx, [source.outlet_id]);
+    else await lockWarehouses(tx, [source.warehouse_id]);
     await lockItemStockItems(tx, booked.map((line) => itemOf(line).item_id));
     await changeItemStockReservations(tx, booked.map((line): ItemStockReservationEntry => ({
-        ...itemOf(line), warehouse_id: transfer.source_warehouse_id, stock_condition: line.stock_condition, reserve_delta: line.reserved_qty.negated(),
+        ...itemOf(line), ...locationFields(source), stock_condition: line.stock_condition, reserve_delta: line.reserved_qty.negated(),
     })));
     await tx.stockTransferItem.updateMany({ where: { transfer_id: transfer.id }, data: { reserved_qty: 0 } });
 }
@@ -320,6 +437,39 @@ export async function postItemSend(
 }
 
 /**
+ * Send of a Retur (BR78, AC150): every line with Dipesan above 0 posts its reserved quantity. The outlet RETURN falls and "Dalam Perjalanan" RETURN
+ * rises, and the outlet entry consumes the reservation in the same entry. The line then holds `prepared_qty` and `sent_qty` equal to what it sent
+ * (the CHECKs keep `sent_qty` at most `prepared_qty`) and Dipesan 0. A line reduced to 0 sends nothing. A Retur with Dipesan 0 on every line has nothing
+ * to send. One ledger call locks the balances in key order, so no second ordered lock is needed. The caller holds the transit Warehouse and the outlet
+ * FOR SHARE; this function locks the items.
+ */
+export async function postItemReturSend(
+    tx: TransferClient,
+    transfer: { id: string; outlet_id: string; transit_id: string },
+    context: { actor: string; reason: string },
+): Promise<string> {
+    const lines = await loadLines(tx, transfer.id);
+    const sent = lines.filter((line) => line.reserved_qty.greaterThan(0));
+    if (sent.length === 0) throw nothingReserved();
+    await lockItemStockItems(tx, sent.map((line) => itemOf(line).item_id));
+    const entries = sent.flatMap((line): ItemStockEntry[] => {
+        const identity = { ...itemOf(line), stock_condition: line.stock_condition };
+        return [
+            { ...identity, outlet_id: transfer.outlet_id, delta: line.reserved_qty.negated(), reserve_delta: line.reserved_qty.negated(), consumes_reservation: true },
+            { ...identity, warehouse_id: transfer.transit_id, delta: line.reserved_qty },
+        ];
+    });
+    const group = crypto.randomUUID();
+    await postItemStockEntries(tx, entries, { posting_group_id: group, actor: context.actor, reason: context.reason.slice(0, 255), stock_transfer_id: transfer.id });
+    await tx.$executeRaw`
+        UPDATE stock_transfer_items
+        SET prepared_qty = reserved_qty, sent_qty = reserved_qty, reserved_qty = 0, updated_at = NOW() AT TIME ZONE 'UTC'
+        WHERE transfer_id = ${transfer.id}::uuid
+    `;
+    return group;
+}
+
+/**
  * One posting group for a receipt, a return, or a loss of an ITEM document (BR11): `from` loses the quantity, `to` gains it
  * (no `to` for a loss). The movements carry the transfer. The caller holds the Warehouses (FOR SHARE); this function locks the
  * items (sorted), and the ledger locks the balances in key order.
@@ -337,6 +487,32 @@ export async function postItemMoves(tx: TransferClient, transferId: string, move
     });
     const group = crypto.randomUUID();
     await postItemStockEntries(tx, entries, { posting_group_id: group, actor: context.actor, reason: context.reason.slice(0, 255), stock_transfer_id: transferId });
+    return group;
+}
+
+/**
+ * One posting group that moves goods from "Dalam Perjalanan" into an outlet, for each line (the line condition is kept): the receipt of a Kiriman
+ * at its outlet (BR77, GOOD) and the return of a Retur difference back to its outlet (BR78, RETURN). The movements carry the transfer. The caller
+ * holds the transit Warehouse and the outlet (FOR SHARE); this function locks the items (sorted), and the ledger locks the balances in key order.
+ */
+export async function postItemOutletReceipt(
+    tx: TransferClient,
+    transfer: { id: string; transit_id: string; outlet_id: string },
+    received: readonly { line: LineRow; qty: Prisma.Decimal }[],
+    context: { actor: string; reason: string },
+): Promise<string> {
+    const active = received.filter((entry) => entry.qty.greaterThan(0));
+    if (active.length === 0) throw quantityInvalid("Tidak ada kuantitas untuk diposting");
+    await lockItemStockItems(tx, active.map((entry) => itemOf(entry.line).item_id));
+    const entries = active.flatMap((entry): ItemStockEntry[] => {
+        const identity = { ...itemOf(entry.line), stock_condition: entry.line.stock_condition };
+        return [
+            { ...identity, warehouse_id: transfer.transit_id, delta: entry.qty.negated() },
+            { ...identity, outlet_id: transfer.outlet_id, delta: entry.qty },
+        ];
+    });
+    const group = crypto.randomUUID();
+    await postItemStockEntries(tx, entries, { posting_group_id: group, actor: context.actor, reason: context.reason.slice(0, 255), stock_transfer_id: transfer.id });
     return group;
 }
 
@@ -373,7 +549,7 @@ const isGood = (key: ItemStockKey): boolean => key.stock_condition === "GOOD";
  */
 export async function assertNotHeld(
     tx: TransferClient,
-    transfer: Pick<LockedTransfer, "id" | "source_warehouse_id">,
+    transfer: Pick<WarehouseSourceTransfer, "id" | "source_warehouse_id">,
     options: { alsoWarehouseIds?: readonly string[] } = {},
 ): Promise<void> {
     const booked = (await loadLines(tx, transfer.id)).filter((line) => line.item_id !== null && line.reserved_qty.greaterThan(0));

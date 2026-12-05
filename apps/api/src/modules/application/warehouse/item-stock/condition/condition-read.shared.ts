@@ -36,6 +36,8 @@ export function rejectListWhere(search: string | undefined, move: ItemStockCondi
     const pair = move ? CONDITION_MOVES[move] : undefined;
     return {
         item_type: "FG",
+        // Riwayat Kondisi is a Warehouse screen. The condition documents of an outlet (S7f) have no Warehouse and list elsewhere.
+        warehouse_id: { not: null },
         ...(pair ? { from_condition: pair.from, to_condition: pair.to } : {}),
         ...(term
             ? {
@@ -90,11 +92,19 @@ export type RejectListRow = {
     from_condition: StockCondition;
     to_condition: StockCondition;
     item: { id: string; sku: string; name: string };
-    warehouse: { slug: string; name: string };
+    // Null for the document of an outlet (S7f, BR80). The Warehouse screens never select one.
+    warehouse: { slug: string; name: string } | null;
 };
+
+// The Warehouse of a document of a Warehouse screen. An outlet document here means a stored document that breaks the filter of its read.
+function warehouseOf(row: RejectListRow): { slug: string; name: string } {
+    if (row.warehouse === null) throw new AppError("Data dokumen kondisi tidak lengkap. Hubungi admin.", 500, "STOCK_DOCUMENT_INTEGRITY");
+    return row.warehouse;
+}
 
 // One row of Riwayat Kondisi (api.md → Response shapes). `occurred_on` is a plain calendar date (UTC midnight is stored).
 export function rejectListItemOf(row: RejectListRow): ResponseItemStockConditionListItemDTO {
+    const warehouse = warehouseOf(row);
     return {
         slug: row.slug,
         document_number: row.document_number,
@@ -102,7 +112,7 @@ export function rejectListItemOf(row: RejectListRow): ResponseItemStockCondition
         operation: row.operation,
         version: row.version,
         item: { id: row.item.id, sku: row.item.sku, name: row.item.name },
-        location: { slug: row.warehouse.slug, name: row.warehouse.name },
+        location: { slug: warehouse.slug, name: warehouse.name },
         occurred_on: row.occurred_on.toISOString().slice(0, 10),
         qty: Number(row.qty),
         reason: row.reason,

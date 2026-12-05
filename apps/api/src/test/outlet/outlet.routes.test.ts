@@ -1,10 +1,14 @@
-import { describe, test, expect, beforeAll, afterAll, afterEach } from "bun:test";
+import { describe, test, expect, beforeAll, beforeEach, afterAll, afterEach } from "bun:test";
 import app from "../../app.js";
 import prisma from "../../config/prisma.js";
 import { encryptAccess } from "../../lib/paseto.js";
 import { getAllPermissions } from "../../lib/permissions.js";
 import { ResponseOutletSchema } from "../../modules/application/outlet/outlet.schema.js";
 import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../setup.js";
+import { ensureSystemWarehouse } from "../fixtures/system-warehouse.js";
+import { transfers } from "../fixtures/transfer-api.js";
+import { MAKER, cleanupTransferFixtures, seedItemStock, seedTransferFixture, type TransferFixture } from "../fixtures/transfer.js";
+import { newOutlet, postOutletStock, type OutletFixture } from "../warehouse/item-stock/outlet/outlet.fixture.js";
 
 const ALL_PERMS = getAllPermissions().map((p) => p.key);
 
@@ -289,5 +293,77 @@ describe("outlet routes integration", () => {
         expect(cleanRes.status).toBe(400);
         const body = await cleanRes.json();
         expect(body.message).toContain("Tidak ada outlet di trash");
+    });
+});
+
+// S7f A34 (plan N4): an outlet with item stock cannot go to Trash, and Clean Trash keeps an outlet with item stock rows.
+describe("DELETE /outlet/:slug and Clean Trash with item stock (A34)", () => {
+    const PREFIX = "otdel-";
+    let fx: TransferFixture;
+    let outlet: OutletFixture;
+
+    // Children before parents (Restrict FKs, L290): outlet rows, supply rows, then the Warehouse fixtures and the outlets.
+    async function cleanItemStock() {
+        const owned = { outlet: { slug: { startsWith: PREFIX } } };
+        await prisma.itemStockMovement.deleteMany({ where: owned });
+        await prisma.itemStockBalance.deleteMany({ where: owned });
+        await prisma.outletWarehouse.deleteMany({ where: owned });
+        await cleanupTransferFixtures();
+        await prisma.outlet.deleteMany({ where: { slug: { startsWith: PREFIX } } });
+    }
+
+    beforeEach(async () => {
+        await cleanItemStock();
+        await ensureSystemWarehouse();
+        fx = await seedTransferFixture();
+        outlet = await newOutlet(PREFIX, "a");
+        await prisma.outletWarehouse.create({ data: { outlet_id: outlet.id, warehouse_id: fx.source.id, priority: 1 } });
+        await seedItemStock(fx.itemFg, "FG", fx.source.id, 20);
+    });
+    afterEach(cleanItemStock);
+
+    const del = (slug: string) => app.request(`/api/app/outlet/${slug}`, { method: "DELETE", headers: auth(superToken) });
+    const isTrashed = async (id: string) => (await prisma.outlet.findUniqueOrThrow({ where: { id } })).deleted_at !== null;
+    const draftToOutlet = (qty: number) => transfers.create({
+        entity_type: "FG", source_warehouse_slug: fx.source.slug, destination_outlet_slug: outlet.slug,
+        items: [{ item_id: fx.itemFg.id, qty }], idempotency_key: crypto.randomUUID(),
+    }, MAKER);
+
+    test("409 OUTLET_ITEM_STOCK_EXISTS while the outlet holds GOOD 5, and the outlet stays live", async () => {
+        await postOutletStock(outlet.id, [{ itemId: fx.itemFg.id, delta: 5 }]);
+
+        const res = await del(outlet.slug);
+
+        expect(res.status).toBe(409);
+        expect((await res.json()).code).toBe("OUTLET_ITEM_STOCK_EXISTS");
+        expect(await isTrashed(outlet.id)).toBe(false);
+    });
+
+    test("409 OUTLET_ITEM_STOCK_EXISTS for an open Kiriman to the outlet; once it is cancelled the delete passes", async () => {
+        const open = await draftToOutlet(3);
+
+        const refused = await del(outlet.slug);
+        await transfers.cancel(open.slug, { reason: "Batal", idempotency_key: crypto.randomUUID() }, MAKER);
+        const allowed = await del(outlet.slug);
+
+        expect(refused.status).toBe(409);
+        expect((await refused.json()).code).toBe("OUTLET_ITEM_STOCK_EXISTS");
+        expect(allowed.status).toBe(200);
+        expect(await isTrashed(outlet.id)).toBe(true);
+    });
+
+    test("a zero balance with history does not block the soft delete, and Clean Trash keeps the outlet but removes a clean one", async () => {
+        await postOutletStock(outlet.id, [{ itemId: fx.itemFg.id, delta: 5 }]);
+        await postOutletStock(outlet.id, [{ itemId: fx.itemFg.id, delta: -5 }]);
+        const clean = await newOutlet(PREFIX, "b", { trashed: true });
+
+        const deleted = await del(outlet.slug);
+        const cleaned = await app.request("/api/app/outlet/clean", { method: "DELETE", headers: auth(superToken) });
+
+        expect(deleted.status).toBe(200);
+        expect(cleaned.status).toBe(200);
+        expect((await cleaned.json()).data.deleted).toBe(1);
+        expect(await prisma.outlet.findUnique({ where: { id: outlet.id } })).not.toBeNull();
+        expect(await prisma.outlet.findUnique({ where: { id: clean.id } })).toBeNull();
     });
 });
