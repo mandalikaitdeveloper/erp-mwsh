@@ -3,12 +3,12 @@
 Scope: apps/api/src/modules/application/forecast, apps/api/src/lib/planning, apps/api (track diff `git diff 8bf6b5621..HEAD -- apps/api`)
 Skill: backend-security-review
 Diff: `8bf6b5621..f1e34eda7` (tasks T7–T11: `2ef85bee5`, `e8f2aafe0`, `971fd7432`, `ecf4cec1b`, `f1e34eda7`), branch `feature/forecast-percentage-settings-be`
-Findings: one 🟡 (F1, API3/H04, open). No 🔴.
-Remediation: F1 is open. The proposed fix is below. This launch does not fix findings (T12 rule). A fix needs a new BE launch, then a re-review.
-Status: OPEN
-Re-review: not yet. Re-run the settings route test and this review after the F1 fix, then change `Status:` to `PASS`.
+Findings: one 🟡 (F1, API3/H04, fixed in `cbcf7254e`). No 🔴.
+Remediation: F1 accepted and fixed in `cbcf7254e` (`fix(forecast): map the settings response to the contract keys`). `settingResponse` now builds the response from an explicit field list, with no spread of the row. The route test `GET, PUT, and PUT /horizon answer exactly the keys of the contract` pins the key set of the three responses to `ResponseForecastSettingSchema`. Failing run before the fix: 8 extra keys (`id`, `use_size_calc_default`, six flat `warehouse_safety_*` columns). Run after the fix: pass.
+Re-review: BE continuation launch after `cbcf7254e`. Re-read `settingResponse` (`settings.service.ts:117-153`): the fields are `forecast_method`, `use_lead_time`, `sales_history_months`, `safety_window_months`, `fg_forecast_active`, `outlet_service_level`, `warehouse_safety_stock_percentage`, `warehouse_safety`, `fg_horizon_months`, `auto_selection_metric`, `auto_mape_threshold`, `auto_switch_margin`, `updated_by`, `updated_at`. This list equals the keys of `ResponseForecastSettingSchema` and no row spread remains. Callers: `getGlobalSettings`, `updateForecastHorizon`, `updateGlobalSettings` (the three routes `GET /`, `PUT /horizon`, `PUT /`). Track checks after the fix: `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` exit 0 (74 arch tests pass, `tsc --noEmit`); `bun run --cwd apps/api test src/test/forecast src/test/reports src/test/outlet src/test/golden src/test/migration/forecast-warehouse-safety-scopes.test.ts` exit 0, 2379 pass, 0 fail, 141 files (one more than the first run: the new key-set test); `bun run check:parity` exit 0, 0 error, 0 warn. Scan: `bun run check:security -- --base 1e34df32b1fffd5933beb50d48bacf203de9702b --head HEAD` exit 0, `security-quality: PASS (48 changed files, 1 security scope(s))` (base from the local `origin/main` ref, not fetched in this launch). No other finding changed.
+Status: PASS
 
-Review basis: production source of the diff and the routes of the touched module. Test files were read for the T02, T07, and T11 checks. `bun run check:security` was not run here: under the `orchestrator` the O7 step runs it and reads the evidence file. This file does not say `Status: PASS`, so that scan will fail until F1 is fixed.
+Review basis: production source of the diff and the routes of the touched module. Test files were read for the T02, T07, and T11 checks. `bun run check:security` was not run in the first launch: under the `orchestrator` the O7 step runs it and reads the evidence file.
 
 Routes reviewed: 16 (all routes in `settings/settings.route.ts`). The diff changes the behavior of `GET /`, `PUT /`, `PUT /horizon`, and `GET /history`. The diff also changes the shared read path of the Forecast FG list, detail, export, report, Recipe BOM, and Forecast RM routes. No route file changed.
 
@@ -25,7 +25,7 @@ None.
 
 ## 🟡 Should fix
 
-1. **`apps/api/src/modules/application/forecast/settings/settings.service.ts:139-142` — `settingResponse` spreads the whole database row into the response (H04, API3, sec:BSEC004 not fired).**
+1. **FIXED in `cbcf7254e`. `apps/api/src/modules/application/forecast/settings/settings.service.ts:139-142` — `settingResponse` spreads the whole database row into the response (H04, API3, sec:BSEC004 not fired).**
    `const { model_decisions_since: _internal, ...visible } = row` removes one column only. `...visible` then copies every other column of the Prisma row. The TypeScript type of the parameter does not limit the runtime object, because `after` and `loadSetting` pass the full row.
    Evidence [Pasti]: a probe of `getGlobalSettings()` against the test database returned these keys: `id`, `use_size_calc_default`, and the six flat columns `warehouse_safety_top6_percentage`, `…_sales_window_months`, `…_application_months`, `warehouse_safety_others_percentage`, `…_sales_window_months`, `…_application_months`. None of them is in `ResponseForecastSettingSchema`.
    The six flat columns are new in this track. They duplicate the `warehouse_safety` object, so the same value has two wire names, and the FE can bind to the undeclared one. `id` and `use_size_calc_default` already leaked before this track.
@@ -68,7 +68,7 @@ None.
 - A08 Data integrity: not found: the activity log and the history row run on every real change; the history stays append-only here (only the existing `history/clear` deletes, behind its own key).
 - A09 Logging and alerting: not found: no secret in logs or history; no user text in the log messages. Alerting on 5xx and auth failures has no rule (gap, not part of this change).
 - A10 Exceptional conditions: not found: errors go through `AppError` and `errorHandler`; old history rows still parse; no hand-thrown 500.
-- API3 Object properties: found: F1 (response spreads the full row; six new flat columns plus `id` and `use_size_calc_default`). The request side is fine: bodies pass `validate`, with no client-set owner, status, or actor.
+- API3 Object properties: found and fixed: F1 (response spread the full row; six new flat columns plus `id` and `use_size_calc_default`; fixed in `cbcf7254e`, key-set route test added). The request side is fine: bodies pass `validate`, with no client-set owner, status, or actor.
 - API4 Resource consumption: not found: the new reads are bounded by the 50,000-row sort cap, 1,000-row batches, and the 12-month window maximum; the request schema has fixed-size fields only. Gap: no database `statement_timeout` (S22).
 - API9 Inventory: not found: no public or integration route added.
 - API10 Third-party APIs: n/a: no third-party call in the diff.
