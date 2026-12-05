@@ -263,7 +263,7 @@ describe("loadBomProjection", () => {
     expect(projection.get(withoutRow.id)?.projection.safety_stock).toEqual({ available: true, value: 0 });
   });
 
-  test("AC9: FG Forecast inactive, an FG Others has safety line 0: no 25% fallback, no % Safety (BR4)", async () => {
+  test("method-scope AC9: FG Forecast inactive, an FG Others has safety line 0: no 25% fallback, no % Safety (BR4)", async () => {
     const zeroPercent = await createFG("OTHERS-ZERO", { isOthers: true });
     await createForecast(zeroPercent.id, 10, 2026, { base: 100 });
     await createIssuance(zeroPercent.id, "OTHERS_ZERO", [100, 80, 60]);
@@ -333,7 +333,7 @@ describe("loadBomProjection", () => {
     expect(off.get(regular.id)!.projection.forecast.map((row) => row.amount.value)).toEqual([500, 900, 0, 0]);
   });
 
-  test("AC16: Toko and Gudang follow the M1 model: 1,210 for PERCENTAGE, 1,000 for LINEAR_REGRESSION (BR3)", async () => {
+  test("method-scope AC16: Toko and Gudang follow the M1 model: 1,210 for PERCENTAGE, 1,000 for LINEAR_REGRESSION (BR3)", async () => {
     const percentage = await createFG("AC16-PCT");
     const linear = await createFG("AC16-LR");
     await createForecast(percentage.id, 10, 2026, { base: 1000, model: "PERCENTAGE" });
@@ -367,7 +367,7 @@ describe("loadBomProjection", () => {
     expect(projection.get(noRow.id)!.projection.forecast.map((row) => row.amount.value)).toEqual([0, 1180, 0, 0]);
   });
 
-  test("AC29: a Model M1 gets no Toko and Gudang; a PERCENTAGE M2 gets 280 before the opening stock runs (BR24, BR26)", async () => {
+  test("fg-safety-stock AC29: a Model M1 gets no Toko and Gudang; a PERCENTAGE M2 gets 280 before the opening stock runs (BR24, BR26)", async () => {
     const fg = await createFG("AC29");
     await createForecast(fg.id, 10, 2026, { base: 1000, final: 1000, model: "LINEAR_REGRESSION" });
     await createForecast(fg.id, 11, 2026, { base: 900, model: "PERCENTAGE" });
@@ -383,7 +383,7 @@ describe("loadBomProjection", () => {
     expect(entry.projection.forecast.map((row) => row.amount.value)).toEqual([500, 1180, 0, 0]);
   });
 
-  test("AC30: a window that starts in January 2027 takes Gudang 180 from the December 2026 issuance; both PERCENTAGE months get it (BR2, BR24, BR26)", async () => {
+  test("fg-safety-stock AC30: a window that starts in January 2027 takes Gudang 180 from the December 2026 issuance; both PERCENTAGE months get it (BR2, BR24, BR26)", async () => {
     const fg = await createFG("AC30");
     await createForecast(fg.id, 1, 2027, { base: 900, model: "PERCENTAGE" });
     await createForecast(fg.id, 2, 2027, { base: 950, model: "PERCENTAGE" });
@@ -511,18 +511,37 @@ describe("loadBomProjection — Safety Stock Gudang per scope (percentage-settin
     expect(values(projection.get(other.id)!.projection.forecast)).toEqual([1050, 1000, 1000, 1000]);
   });
 
-  test("AC17: a FINALIZED FG that moved to Others since the period keeps addition 280 and Need Produce 780 (BR13)", async () => {
-    const fg = await createFG("AC17-FWD", { isOthers: true });
-    await createPercentageWindow(fg.id, [1000, 1000], "FINALIZED");
+  test("AC17 (percentage-settings): the AC8 FG in a FINALIZED period that moved to Others since the snapshot keeps 780, 1,280, 1,280, 1,000 in the BOM projection (BR13, n 3)", async () => {
+    // The AC8 fixture: four PERCENTAGE rows, Lainnya p 20 and n 3 with a window of 4 months, stock 500, Toko 120, Sales 800 each month.
+    const fg = await createFG("AC17-FWD");
+    await createPercentageWindow(fg.id, [1000, 1000, 1000, 1000], "FINALIZED");
     await prisma.forecast.updateMany({ where: { fg_id: fg.id }, data: { is_others_snapshot: false } });
     await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "BOM-FC-LOC", period_month: anchorDate(10, 2026), qty: 500 } });
-    await createIssuance(fg.id, "AC17_FWD", [800]);
-    await pinSetting({ warehouse_percentage: 20 });
+    await createIssuance(fg.id, "AC17_FWD", [800, 800, 800, 800]);
+    await pinSetting({ others: { percentage: 20, window: 4, months: 3 } });
+    const read = async () => (await loadBomProjection(prisma, [fg.id], ANCHOR, new Map([[fg.code, 120]]))).get(fg.id)!;
+    expect(values((await read()).projection.forecast)).toEqual([780, 1280, 1280, 1000]);
 
-    const entry = (await loadBomProjection(prisma, [fg.id], ANCHOR, new Map([[fg.code, 120]]))).get(fg.id)!;
+    // The master flag moves after the FINALIZED snapshot: the projection keeps addition 280 (Toko 120 + Gudang 160) and Need Produce 780.
+    await prisma.finishGood.update({ where: { id: fg.id }, data: { is_others: true } });
+    const entry = await read();
 
-    // Toko 120 + Gudang 160 = 280 in M1 and M2: 1,000 + 280 − 500 = 780, then M2 1,280.
-    expect(values(entry.projection.forecast)).toEqual([780, 1280, 0, 0]);
+    expect(values(entry.projection.forecast)).toEqual([780, 1280, 1280, 1000]);
+  });
+
+  test("C1: a sales window of 5 months averages the five months: Gudang 136, not 120 from Sales M−1 or from a 4-month load (BR4, BR8)", async () => {
+    const fg = await createFG("WIN5");
+    await createPercentageWindow(fg.id, [1000, 1000, 1000, 1000]);
+    // Months May–Sep 2026: 1,000, 600, 600, 600, 600 → 3,400 × 20 ÷ (5 × 100) = 136. Sales M−1 alone gives 120; the last 4 months give 120.
+    await createIssuance(fg.id, "WIN5", [1000, 600, 600, 600, 600]);
+    await pinSetting({ others: { percentage: 20, window: 5, months: 3 } });
+
+    const entry = (await loadBomProjection(prisma, [fg.id], ANCHOR, new Map())).get(fg.id)!;
+
+    // Toko 0 (empty map); n 3 gives the addition to M1–M3 only.
+    expect(values(entry.projection.forecast)).toEqual([1136, 1136, 1136, 1000]);
+    // The display window stays at four months.
+    expect(entry.projection.history.map((row) => row.amount.value)).toEqual([600, 600, 600, 600]);
   });
 
   test("AC17 reverse: a FINALIZED Others FG that moved to regular gets no addition (BR13)", async () => {

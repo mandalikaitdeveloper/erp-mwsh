@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { loadRmPlanningSource } from "../../../../modules/application/forecast/rm/internal/rm-planning.source.shared.js";
+import { preview } from "../../../../modules/application/forecast/rm/anchor-group/anchor-group.service.js";
 import * as rmService from "../../../../modules/application/inventory/rm/rm.service.js";
 import { givePairUnit } from "../../../fixtures/pair-unit.js";
 
@@ -451,7 +452,7 @@ describe("loadRmPlanningSource: member stock, safety, and coverage (A1)", () => 
         expect(empty.get(member.id)!.anchor!.coverageMonths).toBeNull();
     });
 
-    test("AC28: an anchor member gets no Toko and no Gudang in any PERCENTAGE month; its need and the anchor need equal the read without them (BR9, BR26)", async () => {
+    test("fg-safety-stock AC28: an anchor member gets no Toko and no Gudang in any PERCENTAGE month; its need and the anchor need equal the read without them (BR9, BR26)", async () => {
         const { anchor, member, fg } = await createGroup({ yieldPerUnit: 250 });
         for (const month of [10, 11, 12]) {
             await prisma.forecast.create({ data: {
@@ -490,6 +491,57 @@ describe("loadRmPlanningSource: member stock, safety, and coverage (A1)", () => 
             expect(values(withToko.get(anchor.id))).toEqual(values(without.get(anchor.id)));
         } finally {
             await prisma.forecastSetting.update({ where: { id: 1 }, data: previous });
+        }
+    });
+});
+
+// percentage-settings N5: the preview reads the settings once for both BOM calls (flow.md → One safety context per request and period).
+describe("anchor group preview through the service entry point", () => {
+    test("C2: a group with a member FG and a non-member FG on the anchor RM reads forecast_settings once in the real transaction", async () => {
+        const { anchor, fg, group } = await createGroup({ yieldPerUnit: 250, anchorLine: 1 });
+        // A non-member FG feeds the anchor RM through its recipe: loadRmPlanningSource runs a BOM projection for it.
+        const outsider = await createFg();
+        await addRecipeLine(outsider.id, anchor.id, 1);
+        for (const target of [fg, outsider]) {
+            for (const month of [10, 11]) {
+                await prisma.forecast.create({ data: {
+                    fg_id: target.id, month, year: 2026, base_forecast: new Prisma.Decimal(1000), final_forecast: new Prisma.Decimal(1000),
+                    model_used: "PERCENTAGE", status: "DRAFT", forecast_for: monthDate(month, 2026), generated_in: monthDate(10, 2026),
+                } });
+            }
+        }
+
+        let settingReads = 0;
+        const counted = <T extends object>(tx: T): T => new Proxy(tx, {
+            get(source, key, receiver): unknown {
+                const value: unknown = Reflect.get(source, key, receiver);
+                if (key !== "forecastSetting" || typeof value !== "object" || value === null) return value;
+                return new Proxy(value, {
+                    get(delegate, method): unknown {
+                        const member: unknown = Reflect.get(delegate, method, delegate);
+                        return typeof member === "function" ? (...args: unknown[]) => { settingReads += 1; return Reflect.apply(member, delegate, args); } : member;
+                    },
+                });
+            },
+        });
+        // spyOn(prisma, "$transaction") does not intercept the PrismaClient 7 proxy, so the property is replaced and restored.
+        const originalTransaction = prisma.$transaction;
+        const boundTransaction = prisma.$transaction.bind(prisma);
+        let transactions = 0;
+        Reflect.set(prisma, "$transaction", (fn: (tx: Prisma.TransactionClient) => Promise<unknown>, options?: Parameters<typeof boundTransaction>[1]) => {
+            transactions += 1;
+            return boundTransaction((tx) => fn(counted(tx)), options);
+        });
+        try {
+            const result = await preview(group.id, { month: 10, year: 2026 });
+
+            expect(result.anchor.rm_slug).toBe(anchor.slug);
+            expect(result.members).toHaveLength(1);
+            // One real snapshot transaction ran, and it read the settings singleton exactly once.
+            expect(transactions).toBeGreaterThan(0);
+            expect(settingReads).toBe(1);
+        } finally {
+            prisma.$transaction = originalTransaction;
         }
     });
 });
