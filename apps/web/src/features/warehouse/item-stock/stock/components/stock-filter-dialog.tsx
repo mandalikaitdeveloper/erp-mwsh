@@ -11,7 +11,7 @@ import type { ItemStockType } from "../stock.service";
 import { countStockFilters, stockFilterResetPatch, type ItemStockSearch } from "../stock-state";
 
 const ALL = "ALL";
-const CONDITION_OPTIONS = [{ value: "GOOD", label: "GOOD" }, { value: "REJECT", label: "REJECT" }] as const;
+const CONDITION_OPTIONS = [{ value: "GOOD", label: "GOOD" }, { value: "REJECT", label: "REJECT" }, { value: "RETURN", label: "RETURN" }] as const;
 
 type Location = ResponseItemStockLocationsDTO["locations"][number];
 type DraftFilter = Pick<ItemStockSearch, "location_slug" | "stock_condition">;

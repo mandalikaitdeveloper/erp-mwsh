@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { MovementEntityTypeEnumSchema } from "@erp/shared/enums";
-import type { RequestStockTransferDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
+import type { RequestStockTransferDTO, StockTransferConditionEnumDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
 import { RequestStockTransferSchema, StockTransferLineInputSchema, validateStockTransferLines } from "@erp/shared/warehouse/transfer/transfer.schema";
 import { StockNotesSchema, StockSlugSchema } from "@erp/shared/inventory/stock-condition/stock-condition.schema";
 
@@ -23,6 +23,28 @@ export const TransferFormSchema = RequestStockTransferSchema.omit({ idempotency_
 });
 
 export type TransferFormValues = z.input<typeof TransferFormSchema>;
+
+export const TRANSFER_REVERSE_ONLY_HINT = "Hanya Reject/Return";
+export const TRANSFER_ROUTE_REVERSE_MESSAGE = "Gudang tujuan tidak dipasok dari gudang asal";
+export const TRANSFER_ROUTE_NONE_MESSAGE = "Gudang tujuan tidak memiliki rute pasokan dengan gudang asal";
+export const TRANSFER_CONDITION_INVALID_MESSAGE = "Kondisi ini tidak bisa ditransfer";
+
+type DestinationRoute = "SUPPLY" | "REVERSE" | undefined;
+
+/** The BR71 route message on "Gudang tujuan" (ui.md S7e Messages): a Good line present, or Reject and Return lines only. */
+export function transferRouteMessage(items: ReadonlyArray<{ stock_condition?: StockTransferConditionEnumDTO }>): string {
+  return items.some((item) => (item.stock_condition ?? "GOOD") === "GOOD") ? TRANSFER_ROUTE_REVERSE_MESSAGE : TRANSFER_ROUTE_NONE_MESSAGE;
+}
+
+/** BR71: a destination on the REVERSE route takes REJECT and RETURN lines only. The route comes from the destination options. The message sits on "Gudang tujuan" (ui.md S7e Messages). */
+export function transferFormSchemaForRoute(route: DestinationRoute): typeof TransferFormSchema {
+  if (route !== "REVERSE") return TransferFormSchema;
+  return TransferFormSchema.superRefine((value, ctx) => {
+    if (value.items.some((item) => (item.stock_condition ?? "GOOD") === "GOOD")) {
+      ctx.addIssue({ code: "custom", path: ["destination_warehouse_slug"], message: transferRouteMessage(value.items) });
+    }
+  });
+}
 
 export function toTransferRequest(values: TransferFormValues): Omit<RequestStockTransferDTO, "idempotency_key"> {
   return TransferFormSchema.parse(values);

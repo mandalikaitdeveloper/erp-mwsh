@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toTransferRequest, TransferFormSchema } from "@/features/warehouse/transfer/transfer-form.schema";
+import { toTransferRequest, TransferFormSchema, transferFormSchemaForRoute, transferRouteMessage, TRANSFER_ROUTE_NONE_MESSAGE, TRANSFER_ROUTE_REVERSE_MESSAGE } from "@/features/warehouse/transfer/transfer-form.schema";
 
 const valid = { entity_type: "FG" as const, source_warehouse_slug: "gudang-a", destination_warehouse_slug: "gudang-b", items: [{ item_id: "00000000-0000-4000-8000-000000000001", stock_condition: "GOOD" as const, qty: 3 }] };
 
@@ -36,7 +36,7 @@ describe("TransferFormSchema", () => {
     if (!tooMany.success) expect(tooMany.error.issues).toContainEqual(expect.objectContaining({ path: ["items"], message: "Maksimal 100 baris" }));
     const invalidCondition = TransferFormSchema.safeParse({ ...valid, items: [{ ...valid.items[0], stock_condition: "HOLD" }] });
     expect(invalidCondition.success).toBe(false);
-    if (!invalidCondition.success) expect(invalidCondition.error.issues).toContainEqual(expect.objectContaining({ path: ["items", 0, "stock_condition"], message: "Saat ini transfer hanya untuk kondisi Good" }));
+    if (!invalidCondition.success) expect(invalidCondition.error.issues).toContainEqual(expect.objectContaining({ path: ["items", 0, "stock_condition"], message: "Kondisi ini tidak bisa ditransfer" }));
     const zero = TransferFormSchema.safeParse({ ...valid, items: [{ ...valid.items[0], qty: 0 }] });
     expect(zero.success).toBe(false);
     if (!zero.success) expect(zero.error.issues).toContainEqual(expect.objectContaining({ path: ["items", 0, "qty"], message: "Too small: expected number to be >=0.01" }));
@@ -58,5 +58,22 @@ describe("TransferFormSchema", () => {
     const tooLong = TransferFormSchema.safeParse({ ...valid, notes: "n".repeat(2001) });
     expect(tooLong.success).toBe(false);
     if (!tooLong.success) expect(tooLong.error.issues).toContainEqual(expect.objectContaining({ path: ["notes"], message: "Catatan maksimal 2.000 karakter" }));
+  });
+
+  it("refuses a Good line only for a destination on the REVERSE route (BR71)", () => {
+    const id = "00000000-0000-4000-8000-000000000001";
+    const mixed = { ...valid, items: [{ item_id: id, stock_condition: "REJECT" as const, qty: 1 }, { item_id: id, stock_condition: "GOOD" as const, qty: 1 }] };
+    const reverse = transferFormSchemaForRoute("REVERSE").safeParse(mixed);
+    expect(reverse.success).toBe(false);
+    if (!reverse.success) expect(reverse.error.issues).toEqual([expect.objectContaining({ path: ["destination_warehouse_slug"], message: "Gudang tujuan tidak dipasok dari gudang asal" })]);
+    expect(transferFormSchemaForRoute("REVERSE").safeParse({ ...valid, items: [mixed.items[0]] }).success).toBe(true);
+    expect(transferFormSchemaForRoute("SUPPLY").safeParse(mixed).success).toBe(true);
+    expect(transferFormSchemaForRoute(undefined).safeParse(mixed).success).toBe(true);
+  });
+
+  it("picks the BR71 route message by the lines: a Good line present or REJECT and RETURN only", () => {
+    expect(transferRouteMessage([{ stock_condition: "REJECT" }, {}])).toBe(TRANSFER_ROUTE_REVERSE_MESSAGE);
+    expect(transferRouteMessage([{ stock_condition: "REJECT" }, { stock_condition: "RETURN" }])).toBe(TRANSFER_ROUTE_NONE_MESSAGE);
+    expect(TRANSFER_ROUTE_NONE_MESSAGE).toBe("Gudang tujuan tidak memiliki rute pasokan dengan gudang asal");
   });
 });

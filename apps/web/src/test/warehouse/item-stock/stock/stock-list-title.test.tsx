@@ -10,13 +10,13 @@ import type { ItemStockType } from "@/features/warehouse/item-stock/stock/stock.
 vi.mock("@/features/warehouse/item-stock/stock/components/stock-daftar", () => ({ StockDaftar: () => null }));
 vi.mock("@/features/warehouse/item-stock/stock/components/stock-ringkasan", () => ({ StockRingkasan: () => null }));
 vi.mock("@/features/warehouse/item-stock/stock/use.stock", () => ({ useItemStockReload: () => async () => true }));
-vi.mock("@/features/warehouse/item-stock/reject/use.reject", () => ({
-    useActionRejectFG: () => ({
+vi.mock("@/features/warehouse/item-stock/condition/use.condition", () => ({
+    useActionConditionFG: () => ({
         status: "idle", isSaving: false, resending: false, canResend: false,
         attempt: null, error: null, firstSendFailure: null, postReplayRejection: null,
         submit: vi.fn(), resend: vi.fn(), acknowledge: vi.fn(),
     }),
-    useActionUploadRejectAttachment: () => ({ submit: vi.fn() }),
+    useActionUploadConditionAttachment: () => ({ submit: vi.fn() }),
 }));
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => false }) }));
 vi.mock("@tanstack/react-router", async (original) => ({
