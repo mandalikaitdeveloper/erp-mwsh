@@ -160,3 +160,6 @@ Discovery lives in the module README (`docs/modules/forecast/group-top6/README.m
 | live QA recheck | T19 | claude:haiku | `892318e8c` | browser recheck | 0 | screen `/6` and `/20`, print rgb(251,249,245) and rgb(241,233,222); orchestrator checked S5 and S7 |
 | QA report | T19, T20 | claude:claude-opus-5-5 | `892318e8c` | – | 0 | `docs/qa/2026-12-05-forecast-group-top6.md`: BB1–BB13 and WB1–WB9 PASS |
 | self-review QA | T21 | claude:claude-opus-5-5 | `892318e8c` | QA checklist (`docs/qa/README.md`) | 0 | every AC has a BB case, every BR a WB row, every finding a status |
+| QA final r1 | – | codex:gpt-6-luna (medium) | `d9e2e8137` | read-only review | 0 | REVISE; F1 rejected: rule 5 "Docs last" requires module `implemented` + PRD `qa` |
+| QA final r2 | – | codex:gpt-6-luna (medium) | `3cb512a08` | read-only review | 0 | APPROVED (`docs/reviews/2026-12-05-forecast-group-top6-qa-final-r2.md`) |
+| hand-off QA | T22 | claude:claude-opus-5-5 | `3cb512a08` | – | 0 | QA sign-off; next `branch-finish`, end stop to the user |
