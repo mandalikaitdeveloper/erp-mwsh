@@ -40,6 +40,7 @@ import {
     quantityMismatch,
     readablePurchaseCategories,
     resolveBusinessDate,
+    samplingPlanChanged,
     staleVersion,
     stateInvalid,
     storeQcResult,
@@ -55,7 +56,7 @@ import {
     type QCIdempotency,
     type QCReplay,
 } from "../internal/qc.shared.js";
-import { effectiveLotUnit } from "../internal/lot-unit.shared.js";
+import { effectiveLotUnit, readLotUnits } from "../internal/lot-unit.shared.js";
 import { computeSamplingPlan, type SamplingPlanStandard } from "../internal/sampling-plan.calc.utils.js";
 import { readActiveSamplingStandard, readStoredSamplingPlans, toSamplingPlanStandard } from "../internal/sampling-standard.shared.js";
 import {
@@ -127,6 +128,8 @@ export type DecideIncomingInput = {
         reject_qty: number;
         reason?: string | undefined;
         notes?: string | undefined;
+        /** The `plan_key` of the plan the reader saw (BR12); without it the plan check of the lot is skipped. */
+        sampling_plan_key?: string | undefined;
     }>;
 };
 export type CorrectIncomingInput = {
@@ -418,26 +421,39 @@ async function coverageFor(client: QCClient, rows: readonly IncomingListRow[]): 
     return new Map(coverage.map((line) => [line.po_item_id, line]));
 }
 
+/** The active version on one business date: its row id, which a stored plan names, and its calculation input. */
+type ActiveStandard = { id: string; standard: SamplingPlanStandard } | null;
+
+/** One read of the active version with its matrix (BR6): three statements, one per table. */
+async function readActiveStandard(client: QCClient, businessDate: string): Promise<ActiveStandard> {
+    const row = await readActiveSamplingStandard(client, businessDate);
+    return row ? { id: row.id, standard: toSamplingPlanStandard(row) } : null;
+}
+
+/** The active version that the request already read in its transaction; the answer build then reads it no second time (T15.17). */
+type KnownActiveStandard = { active: ActiveStandard };
+
 /**
- * The plan sources of one loaded Incoming (flow.md → Main flow — plan of a lot, D09). The active version of today in
- * Asia/Jakarta is read once, and only when a lot has HOLD quantity; the stored plans of all decisions come in one statement.
+ * The plan sources of one loaded Incoming (flow.md → Main flow — plan of a lot, D09). Without `known`, the active version
+ * of today in Asia/Jakarta is read once, and only when a lot has HOLD quantity; the stored plans of all decisions come in
+ * one statement.
  */
-async function samplingPlanSourceFor(client: QCClient, row: IncomingRow): Promise<SamplingPlanSource> {
+async function samplingPlanSourceFor(client: QCClient, row: IncomingRow, known?: KnownActiveStandard): Promise<SamplingPlanSource> {
     const lots = row.items.flatMap((item) => item.lots);
-    const active = lots.some((lot) => lot.hold_qty.gt(0)) ? await readActiveSamplingStandard(client, jakartaToday()) : null;
+    const active = known ? known.active : lots.some((lot) => lot.hold_qty.gt(0)) ? await readActiveStandard(client, jakartaToday()) : null;
     const stored = await readStoredSamplingPlans(client, lots.flatMap((lot) => lot.decisions.map((decision) => decision.id)));
-    return { standard: active ? toSamplingPlanStandard(active) : null, stored };
+    return { standard: active?.standard ?? null, stored };
 }
 
 /** The detail answer of one loaded Incoming: its coverage, its sampling plans, then the projection. */
-async function projectIncoming(client: QCClient, row: IncomingRow): Promise<ResponseQCIncomingDTO> {
-    return mapIncoming(row, await coverageFor(client, [row]), await samplingPlanSourceFor(client, row));
+async function projectIncoming(client: QCClient, row: IncomingRow, known?: KnownActiveStandard): Promise<ResponseQCIncomingDTO> {
+    return mapIncoming(row, await coverageFor(client, [row]), await samplingPlanSourceFor(client, row, known));
 }
 
-async function loadIncoming(client: QCClient, id: string): Promise<ResponseQCIncomingDTO> {
+async function loadIncoming(client: QCClient, id: string, known?: KnownActiveStandard): Promise<ResponseQCIncomingDTO> {
     const [row] = await loadIncomingRows(client, { id });
     if (!row) throw qcNotFound("Incoming QC tidak ditemukan");
-    return projectIncoming(client, row);
+    return projectIncoming(client, row, known);
 }
 
 // ─── Locks and resolution ────────────────────────────────────────────────────
@@ -518,9 +534,12 @@ const itemsHash = (items: readonly IncomingItemInput[] | undefined) =>
 /** The first result of the mutation, or null when a concurrent identical request committed first. */
 type Outcome = ResponseQCIncomingDTO | null;
 
-/** Loads the result in the mutation transaction and stores it with the idempotency key (contract §4). */
-async function storeResult(tx: QCClient, idempotency: QCIdempotency, id: string): Promise<Outcome> {
-    const result = await loadIncoming(tx, id);
+/**
+ * Loads the result in the mutation transaction and stores it with the idempotency key (contract §4). `known` passes the
+ * active version that the mutation read, so the answer shows the plans of that read.
+ */
+async function storeResult(tx: QCClient, idempotency: QCIdempotency, id: string, known?: KnownActiveStandard): Promise<Outcome> {
+    const result = await loadIncoming(tx, id, known);
     await storeQcResult(tx, idempotency, result);
     return result;
 }
@@ -1522,11 +1541,16 @@ const decisionItemsHash = (items: DecideIncomingInput["decision_items"]) =>
         reject_qty: new Prisma.Decimal(item.reject_qty).toFixed(2),
         reason: item.reason?.trim() || null,
         notes: item.notes?.trim() || null,
+        // Only an item with the key carries it: the hash of an item without it stays the hash of the code before the
+        // key, so the retry of an older decision still replays (AB15, L447).
+        ...(item.sampling_plan_key !== undefined && { sampling_plan_key: item.sampling_plan_key }),
     })).sort((left, right) => left.lot_slug.localeCompare(right.lot_slug));
 
 /**
  * Moves HOLD quantities of counted lots to GOOD and REJECT in one posting group. The rest stays HOLD,
  * other lots keep their own state, and REJECT creates no supplier claim or replacement obligation.
+ * After the lot locks the service computes the sampling plan of each decided lot. A `sampling_plan_key` that is not
+ * the key of that plan refuses the whole request; each plan of row 6 is stored with its decision (BR12, S10).
  */
 export const recordDecisions = async (slug: string, data: DecideIncomingInput, actor: QCActor): Promise<IncomingResult> => {
     const idempotency: QCIdempotency = {
@@ -1561,6 +1585,19 @@ export const recordDecisions = async (slug: string, data: DecideIncomingInput, a
             return { row, lot, good, reject, id: crypto.randomUUID() };
         });
 
+        // BR12, AB13: the plan of each locked lot, from one read of the active version and one read of the lot units.
+        // Both reads run after the lot locks, so a version or unit change that commits while the request waits counts.
+        const active = await readActiveStandard(tx, occurredOn.value);
+        const units = await readLotUnits(tx, decisions.map(({ lot }) => lot.id));
+        const planned = decisions.map((decision) => ({
+            ...decision,
+            plan: computeSamplingPlan(
+                { unit: units.get(decision.lot.id) ?? null, quantity: decision.lot.accepted_qty.toFixed(2), is_counted: true },
+                active?.standard ?? null,
+            ),
+        }));
+        if (planned.some(({ row, plan }) => row.sampling_plan_key !== undefined && row.sampling_plan_key !== plan.plan_key)) throw samplingPlanChanged();
+
         const postingGroupId = crypto.randomUUID();
         if ((await lockStockWarehouse(tx, incoming.qc_warehouse_id)) !== "QC_INCOMING") throw invalidQcWarehouse();
         await postStockEntries(tx, decisions.flatMap(({ lot, good, reject }) => [
@@ -1584,6 +1621,21 @@ export const recordDecisions = async (slug: string, data: DecideIncomingInput, a
                 created_by_id: actor.id,
             })),
         });
+        // S10, AB5: the stored plan is the server plan of a lot in row 6, never a value of the request.
+        const planRows = planned.flatMap(({ id, plan }) => (plan.state === "APPLICABLE" && active ? [{
+            decision_id: id,
+            standard_id: active.id,
+            level: plan.level,
+            lot_min: plan.lot_min,
+            lot_max: plan.lot_max,
+            lot_qty: plan.lot_qty,
+            cell_sample_size: plan.cell_sample_size,
+            cell_ac: plan.cell_ac,
+            sample_size: plan.sample_size,
+            ac: plan.ac,
+            full_inspection_reason: plan.full_inspection,
+        }] : []));
+        if (planRows.length > 0) await tx.qCDecisionSamplingPlan.createMany({ data: planRows });
         // BR6: a REJECT of a COUNT incoming waits for Purchasing, one follow-up per lot. A LEGACY incoming keeps today's behavior (BR12).
         if (incoming.coverage_rule === "COUNT") {
             await createRejectFollowups(tx, decisions.filter(({ reject }) => reject.gt(0)).map(({ id, lot, reject }) => ({
@@ -1610,6 +1662,6 @@ export const recordDecisions = async (slug: string, data: DecideIncomingInput, a
             ...(index === 0 && { idempotency }),
             payload: { good_qty: good.toFixed(2), reject_qty: reject.toFixed(2) },
         })));
-        return storeResult(tx, idempotency, incoming.id);
+        return storeResult(tx, idempotency, incoming.id, { active });
     }, TX_OPTIONS));
 };

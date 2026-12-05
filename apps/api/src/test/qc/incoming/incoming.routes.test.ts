@@ -9,7 +9,15 @@ import { getAllPermissions } from "../../../lib/permissions.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { cleanupQcIncoming, createInput, jakartaDate, LOCAL_PURCHASE_KEYS, QC_INCOMING_KEYS, SYSTEM_ACTOR, seedQcContext, type QcContext } from "./incoming.fixture.js";
-import { seedPlanIncoming } from "./incoming.sampling-plan.fixture.js";
+import {
+    countedLot,
+    decisionRequestOf,
+    decisionStateOf,
+    planKeysOf,
+    publishPlanVersion,
+    seedPlanIncoming,
+    type SeededPlanIncoming,
+} from "./incoming.sampling-plan.fixture.js";
 import { commitTemplateVersion, connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
 
 // Q04 Langkah 5: every Incoming route has a validator and a permission (QC-24).
@@ -458,5 +466,82 @@ describe("T14.12 GET /qc/incoming/:slug with a sampling plan (S01, S05, AB4)", (
         expect(withoutGrant.status).toBe(403);
         expect(await withoutGrant.text()).not.toContain("plan_key");
         await expectPlanRead(path);
+    });
+});
+
+describe("T15.15 and T15.16 POST /qc/incoming/:slug/decisions with a sampling plan key (AC20, AB4, AB5, AB13, S01, S05)", () => {
+    let observer: Client;
+    beforeAll(async () => {
+        observer = await connectTestClient();
+    });
+    afterAll(async () => {
+        await observer.end();
+    });
+
+    /** A decidable lot of 150 with a PCS snapshot under version 1, its decision path, and the valid body with the live key. */
+    const decidablePlan = async () => {
+        await publishPlanVersion(observer, 1);
+        const seeded = await seedPlanIncoming([{ uom_snapshot: "PCS", lots: [countedLot("150")] }], { hold_balance: true });
+        const [key] = await planKeysOf(seeded);
+        const body = await decisionRequestOf(seeded, [{ lot: 0, good: 150, sampling_plan_key: key! }]);
+        return { seeded, path: `${BASE}/${seeded.slug}/decisions`, body };
+    };
+
+    /** Positive control: a token that is not a system account, with qc:incoming:decide and the LOCAL grant, sends the body: 201 and one plan row. */
+    const expectDecisionStored = async (seeded: SeededPlanIncoming, path: string, body: Record<string, unknown>): Promise<void> => {
+        const res = await send(await token([PERMISSIONS.qc.incomingDecide, PERMISSIONS.purchase.localRead]), "POST", path, body);
+        expect(res.status).toBe(201);
+        expect(await prisma.qCDecision.count({ where: { incoming_id: seeded.id } })).toBe(1);
+        expect(await prisma.qCDecisionSamplingPlan.count({ where: { decision: { incoming_id: seeded.id } } })).toBe(1);
+    };
+
+    type DecisionItem = Record<string, unknown>;
+    const BAD_ITEMS: Array<[label: string, change: (item: DecisionItem) => DecisionItem]> = [
+        ["an item with sample_size", (item) => ({ ...item, sample_size: 32 })],
+        ["an item with ac", (item) => ({ ...item, ac: 3 })],
+        ["an item with re", (item) => ({ ...item, re: 4 })],
+        ["a key of 63 characters", (item) => ({ ...item, sampling_plan_key: String(item.sampling_plan_key).slice(0, 63) })],
+        ["a key with a capital letter", (item) => ({ ...item, sampling_plan_key: `A${String(item.sampling_plan_key).slice(1)}` })],
+    ];
+
+    test.each(BAD_ITEMS)("T15.15 %s answers 422 and stores no decision, stock posting, or plan row; the valid body then stores them", async (_label, change) => {
+        const { seeded, path, body } = await decidablePlan();
+        const before = await decisionStateOf(seeded);
+
+        const res = await send(tokens.local, "POST", path, { ...body, decision_items: body.decision_items.map((item) => change({ ...item })) });
+
+        expect(res.status).toBe(422);
+        expect(((await res.json()) as { code?: string }).code).toBe("VALIDATION_ERROR");
+        expect(await decisionStateOf(seeded)).toEqual(before);
+        await expectDecisionStored(seeded, path, body);
+    });
+
+    test("T15.16 key refusal: 401 without a token and 403 without qc:incoming:decide store nothing; the positive control stores the decision and its plan", async () => {
+        const { seeded, path, body } = await decidablePlan();
+        const before = await decisionStateOf(seeded);
+
+        const anonymous = await app.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+        const withoutKey = await send(await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.purchase.localRead]), "POST", path, body);
+
+        expect(anonymous.status).toBe(401);
+        expect(withoutKey.status).toBe(403);
+        expect(await decisionStateOf(seeded)).toEqual(before);
+        await expectDecisionStored(seeded, path, body);
+    });
+
+    const SCOPE_BODIES: Array<[label: string, withPlanKey: boolean]> = [["without", false], ["with", true]];
+
+    test.each(SCOPE_BODIES)("T15.16 scope refusal (AB4): the key without the PO category grant gives 403 for an item %s a valid sampling_plan_key and stores nothing; the positive control stores the decision and its plan", async (_label, withPlanKey) => {
+        const { seeded, path, body } = await decidablePlan();
+        const sent = withPlanKey
+            ? body
+            : { ...body, decision_items: body.decision_items.map(({ lot_slug, expected_lot_version, good_qty, reject_qty }) => ({ lot_slug, expected_lot_version, good_qty, reject_qty })) };
+        const before = await decisionStateOf(seeded);
+
+        const withoutGrant = await send(await token([PERMISSIONS.qc.incomingDecide]), "POST", path, sent);
+
+        expect(withoutGrant.status).toBe(403);
+        expect(await decisionStateOf(seeded)).toEqual(before);
+        await expectDecisionStored(seeded, path, sent);
     });
 });
