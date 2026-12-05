@@ -2,6 +2,11 @@ import { QCInspectionLevel } from "@erp/shared/enums";
 import { Client, DatabaseError, type QueryConfig } from "pg";
 import { env } from "../../../config/env.js";
 import prisma from "../../../config/prisma.js";
+import { SAMPLING_TEMPLATE } from "../../../modules/application/qc/internal/sampling-template.shared.js";
+import type {
+    RequestQCSamplingStandardSaveDTO,
+    ResponseQCSamplingStandardDTO,
+} from "../../../modules/application/qc/sampling-standard/sampling-standard.schema.js";
 import { seedLegacyReceipt } from "../../purchase/receipt/receipt.fixtures.js";
 import { seedTrackingPo } from "../../purchase/tracking/tracking.fixture.js";
 import { seedCountCorrection, type CoverageReceiptTarget } from "../qc.fixture.js";
@@ -9,7 +14,8 @@ import { seedCountCorrection, type CoverageReceiptTarget } from "../qc.fixture.j
 // Shared support of the sampling standard database suites (plan 2026-12-04-qc-sampling-standard, T9).
 // The guard cases use a raw `pg` connection: adapter-pg drops the CONSTRAINT field of a raised error,
 // and these tests assert the SQLSTATE and the constraint or guard rule name (data.md → Names of the CHECK
-// rules, Guard functions). The fixture builds a small valid matrix by itself; T11 adds the template builder.
+// rules, Guard functions). The fixture builds a small valid matrix by itself; T11 adds the template builder,
+// the series of published versions, the save input of a loaded version, and the lock wait helpers.
 
 export const SAMPLING_FIXTURE_ACTOR = "qc-sampling-fixture@test.local";
 const SAMPLING_FIXTURE_ACTOR_ID = "qc-sampling-fixture";
@@ -93,8 +99,12 @@ export type StandardInput = {
     version_number?: number | null;
     document_code?: string;
     revision?: string;
+    basis?: string;
     aql?: string;
+    default_level?: InspectionLevel;
     full_inspection_limit?: number;
+    effective_from?: string;
+    notes?: string;
     published_by?: string | null;
     published?: boolean;
 };
@@ -109,12 +119,12 @@ export const standardInsert = (input: StandardInput = {}): { row: StandardRow; q
         row,
         query: sql`
             INSERT INTO "qc_sampling_standards"
-              ("id", "slug", "status", "version_number", "document_code", "revision", "aql", "default_level",
-               "full_inspection_limit", "effective_from", "created_by", "updated_at", "published_by", "published_at")
+              ("id", "slug", "status", "version_number", "document_code", "revision", "basis", "aql", "default_level",
+               "full_inspection_limit", "effective_from", "notes", "created_by", "updated_at", "published_by", "published_at")
             VALUES (${row.id}, ${row.slug}, ${input.status ?? "DRAFT"}, ${input.version_number ?? null},
-                    ${input.document_code ?? "IK.QC.01.01"}, ${input.revision ?? "00"}, ${input.aql ?? "1.000"}, 'II',
-                    ${input.full_inspection_limit ?? 3}, '2026-07-13', ${SAMPLING_FIXTURE_ACTOR}, NOW() AT TIME ZONE 'UTC',
-                    ${input.published_by ?? null}, ${publishedAt})`,
+                    ${input.document_code ?? "IK.QC.01.01"}, ${input.revision ?? "00"}, ${input.basis ?? ""}, ${input.aql ?? "1.000"},
+                    ${input.default_level ?? "II"}, ${input.full_inspection_limit ?? 3}, ${input.effective_from ?? "2026-07-13"},
+                    ${input.notes ?? ""}, ${SAMPLING_FIXTURE_ACTOR}, NOW() AT TIME ZONE 'UTC', ${input.published_by ?? null}, ${publishedAt})`,
     };
 };
 
@@ -333,3 +343,168 @@ export const commitSamplingGraph = async (client: Client, decisionId: string, ve
         throw error;
     }
 };
+
+// ─── T11: versions from the built-in template ────────────────────────────────
+
+export type MatrixCell = { level: InspectionLevel; sample_size: number; ac: number };
+export type MatrixRange = { lot_min: number; lot_max: number | null; cells: MatrixCell[] };
+
+/** The 15 ranges and 105 cells of the built-in template (T10), as a fresh copy. */
+export const templateRanges = (): MatrixRange[] =>
+    SAMPLING_TEMPLATE.ranges.map((range) => ({ lot_min: range.lot_min, lot_max: range.lot_max, cells: range.cells.map((cell) => ({ ...cell })) }));
+
+/** A copy of `ranges` where the cell of the range from `lotMin` and of `level` has new values. */
+export const withCell = (ranges: readonly MatrixRange[], lotMin: number, level: InspectionLevel, values: { sample_size: number; ac: number }): MatrixRange[] =>
+    ranges.map((range) => ({
+        ...range,
+        cells: range.cells.map((cell) => (range.lot_min === lotMin && cell.level === level ? { level, ...values } : { ...cell })),
+    }));
+
+/** Inserts the ranges, then their cells: two set-based statements, in the lock order of the service. */
+export const insertMatrixRanges = async (client: Client, standardId: string, ranges: readonly MatrixRange[]): Promise<void> => {
+    const ids = ranges.map(() => crypto.randomUUID());
+    await client.query(sql`
+        INSERT INTO "qc_sampling_ranges" ("id", "standard_id", "lot_min", "lot_max")
+        SELECT b."id", ${standardId}::uuid, b."lot_min", b."lot_max"
+          FROM unnest(${ids}::uuid[], ${ranges.map((range) => range.lot_min)}::int[], ${ranges.map((range) => range.lot_max)}::int[])
+            AS b("id", "lot_min", "lot_max")`);
+    const cells = ranges.flatMap((range, index) => range.cells.map((cell) => ({ range_id: ids[index]!, ...cell })));
+    await client.query(sql`
+        INSERT INTO "qc_sampling_cells" ("range_id", "level", "sample_size", "ac")
+        SELECT c."range_id", c."level"::"QCInspectionLevel", c."sample_size", c."ac"
+          FROM unnest(${cells.map((cell) => cell.range_id)}::uuid[], ${cells.map((cell) => cell.level)}::text[],
+                      ${cells.map((cell) => cell.sample_size)}::int[], ${cells.map((cell) => cell.ac)}::int[])
+            AS c("range_id", "level", "sample_size", "ac")`);
+};
+
+/** Runs `work` in one committed transaction on `client`; a failure rolls it back. */
+export const committed = async <T>(client: Client, work: () => Promise<T>): Promise<T> => {
+    await client.query(sql`BEGIN`);
+    try {
+        const result = await work();
+        await client.query(sql`COMMIT`);
+        return result;
+    } catch (error) {
+        await client.query(sql`ROLLBACK`);
+        throw error;
+    }
+};
+
+export type VersionInput = Omit<StandardInput, "status" | "version_number" | "published" | "published_by"> & { ranges?: readonly MatrixRange[] };
+
+/** Commits a draft with the template matrix, or with `input.ranges`. */
+export const commitTemplateDraft = async (client: Client, input: VersionInput = {}): Promise<StandardRow> =>
+    committed(client, async () => {
+        const standard = await insertStandard(client, input);
+        await insertMatrixRanges(client, standard.id, input.ranges ?? templateRanges());
+        return standard;
+    });
+
+/** Commits a published version: a draft with the template matrix (or `input.ranges`), then the publish transition. */
+export const commitTemplateVersion = async (client: Client, versionNumber: number, input: VersionInput = {}): Promise<StandardRow> =>
+    committed(client, async () => {
+        const standard = await insertStandard(client, input);
+        await insertMatrixRanges(client, standard.id, input.ranges ?? templateRanges());
+        await client.query(publishUpdate(standard.id, versionNumber));
+        return standard;
+    });
+
+/**
+ * Commits `count` published versions, numbered after the highest number, each with one open range of seven
+ * cells and the effective date 2026-07-13. One client statement: the one-draft index allows a single draft at a
+ * time, and the insert guard allows no published insert, so each version passes draft → matrix → publish in a
+ * database loop (no `await` in a loop over the rows, D09).
+ */
+export const commitPublishedSeries = async (client: Client, count: number): Promise<void> => {
+    await committed(client, async () => {
+        await client.query(sql`SELECT set_config('qc_sampling_fixture.series_count', ${String(count)}, true)`);
+        await client.query(sql`
+            DO $series$
+            DECLARE
+              series_total int := current_setting('qc_sampling_fixture.series_count')::int;
+              first_number int;
+              new_standard uuid;
+              new_range uuid;
+            BEGIN
+              SELECT coalesce(max("version_number"), 0) + 1 INTO first_number FROM "qc_sampling_standards";
+              FOR series_number IN first_number .. first_number + series_total - 1 LOOP
+                new_standard := gen_random_uuid();
+                new_range := gen_random_uuid();
+                INSERT INTO "qc_sampling_standards"
+                  ("id", "slug", "status", "document_code", "revision", "aql", "default_level", "full_inspection_limit",
+                   "effective_from", "created_by", "updated_at")
+                VALUES (new_standard, 'qcs-series-' || new_standard::text, 'DRAFT', 'IK.QC.01.01', '00', 1.000, 'II', 3,
+                        DATE '2026-07-13', 'qc-sampling-fixture@test.local', NOW() AT TIME ZONE 'UTC');
+                INSERT INTO "qc_sampling_ranges" ("id", "standard_id", "lot_min", "lot_max") VALUES (new_range, new_standard, 2, NULL);
+                INSERT INTO "qc_sampling_cells" ("range_id", "level", "sample_size", "ac")
+                SELECT new_range, series_level, 2, 0 FROM unnest(enum_range(NULL::"QCInspectionLevel")) AS series_level;
+                UPDATE "qc_sampling_standards"
+                   SET "status" = 'PUBLISHED', "version_number" = series_number, "published_by" = 'qc-sampling-fixture@test.local',
+                       "published_at" = TIMESTAMP '2026-12-05 03:00:00', "version" = "version" + 1
+                 WHERE "id" = new_standard;
+              END LOOP;
+            END
+            $series$`);
+    });
+};
+
+/** The largest page of T11.20 (AC27, ADR 0026 §3): 499 published versions and one draft. T16 loads it for its EXPLAIN. */
+export const commitLargestPageFixture = async (client: Client): Promise<StandardRow> => {
+    await commitPublishedSeries(client, 499);
+    return commitTemplateDraft(client);
+};
+
+/** The save body of a loaded version: every key, the matrix without Re, its row version, and a new key. */
+export const saveInputFrom = (
+    version: ResponseQCSamplingStandardDTO,
+    overrides: Partial<RequestQCSamplingStandardSaveDTO> = {},
+): RequestQCSamplingStandardSaveDTO => ({
+    document_code: version.document_code,
+    revision: version.revision,
+    basis: version.basis,
+    aql: version.aql,
+    default_level: version.default_level,
+    full_inspection_limit: version.full_inspection_limit,
+    effective_from: version.effective_from,
+    notes: version.notes,
+    ranges: version.ranges.map((range) => ({
+        lot_min: range.lot_min,
+        lot_max: range.lot_max,
+        cells: range.cells.map((cell) => ({ level: cell.level, sample_size: cell.sample_size, ac: cell.ac })),
+    })),
+    expected_version: version.version,
+    idempotency_key: crypto.randomUUID(),
+    ...overrides,
+});
+
+// ─── T11: lock waits (plan N3) ───────────────────────────────────────────────
+
+export const backendPidOf = async (client: Client): Promise<number> => {
+    const { rows } = await client.query<{ pid: number }>(sql`SELECT pg_backend_pid() AS "pid"`);
+    return rows[0]!.pid;
+};
+
+/** One ungranted lock of a session of this database, with the sessions that block it. */
+export type LockWait = { pid: number; locktype: string; relation: string | null; blockers: number[] };
+
+const ungrantedLocks = async (observer: Client): Promise<LockWait[]> => {
+    const { rows } = await observer.query<LockWait>(sql`
+        SELECT l."pid", l."locktype", l."relation"::regclass::text AS "relation", pg_blocking_pids(l."pid") AS "blockers"
+          FROM pg_locks l
+          JOIN pg_stat_activity a ON a."pid" = l."pid"
+         WHERE NOT l."granted" AND a."datname" = current_database()`);
+    return rows;
+};
+
+/** Polls pg_locks until a session waits on a lock that `matches`; never a fixed sleep in place of the check (N3, L153). */
+export const waitForLockWait = async (observer: Client, matches: (wait: LockWait) => boolean, what: string): Promise<LockWait> => {
+    for (let attempt = 0; attempt < 500; attempt += 1) {
+        const found = (await ungrantedLocks(observer)).find(matches);
+        if (found) return found;
+        await Bun.sleep(10);
+    }
+    throw new Error(`no session waited: ${what}`);
+};
+
+/** A wait on a row lock: the row lock itself (`tuple`) or the transaction that holds it (`transactionid`). */
+export const isRowLockWait = (wait: LockWait): boolean => wait.locktype === "tuple" || wait.locktype === "transactionid";
