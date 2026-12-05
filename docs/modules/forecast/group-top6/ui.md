@@ -59,7 +59,9 @@ below 4.5:1, so `highlight-foreground` and `foreground` carry the text in top 6 
 
 The print renders the same rules from the print response: the tints, the boundary line, the
 rank pill in the name cell of rank 1–6 rows only, and the cycle colors for other groups. The print sets
-`print-color-adjust: exact` on these cells so the browser prints the backgrounds.
+`print-color-adjust: exact` on these cells so the browser prints the backgrounds. The rank
+pill text and the boundary line keep the top 6 readable on a black-and-white printer. This
+follows the amended DS-P01 (plan T11).
 
 | Element | Data shown | Action | Endpoint | Permission | AC |
 |---|---|---|---|---|---|

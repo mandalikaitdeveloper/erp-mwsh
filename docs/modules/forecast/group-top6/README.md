@@ -123,6 +123,7 @@ QA scope: black box AC1–AC9, white box BR1–BR9.
 | H06 | Additive contract: a new nullable row field and an optional print selector | Old clients keep working; the FG master shape does not change |
 | DS-C08 | New `highlight` token for rank emphasis only | `warning` carries the critical state and cannot be decoration |
 | DS-C02 | Print CSS keeps its literal colors in `forecast-print.ts` | The print HTML already uses literal colors; the screen uses tokens |
+| DS-P01 | Amend DS-P01: the print base stays neutral, and Forecast prints may use data colors with the same meaning as the screen | The colored RM prints predate DS-P01 (`24190b438`, 2026-10-09, legacy layout restore; DS-P01 written in `5922a953e`, 2026-10-14); the user confirmed colored prints are intended |
 
 ## Coverage
 
@@ -159,6 +160,7 @@ QA scope: black box AC1–AC9, white box BR1–BR9.
 - Q: Where does the rank live in the response? → A: A row field `forecast_group_rank` (number or null); the group membership schema, shared with the FG master, stays unchanged. (user)
 - Q: Token name for the brand accent? → A: `highlight` with `highlight-foreground`; `gold` is banned by DS-C03 and `accent` is taken. (user)
 - Q: The list hides group names today; which rows show a group pill? → A: Only rank #1–#6; other rows stay without a pill. (user)
+- Q: DS-P01 (`docs/DESIGN.md:851`) requires a grayscale print; keep the colored print? → A: DESIGN.md is wrong; the Forecast RM and Recommendation RM prints are colored. BR8 stays; DS-P01 is amended. (user)
 - Decision: groups outside the top 6 take the cycle color in the order they appear on the page or print, so adjacent groups always differ (BR7). (design, ARC)
 
 ## Ready
