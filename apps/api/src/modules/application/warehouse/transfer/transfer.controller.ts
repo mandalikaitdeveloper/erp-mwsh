@@ -11,6 +11,8 @@ import type {
     ParamStockTransferResolutionDTO,
     QueryStockTransferDTO,
     QueryStockTransferItemOptionDTO,
+    QueryStockTransferOutletItemOptionDTO,
+    QueryStockTransferOutletWarehouseOptionDTO,
     QueryStockTransferPrintDTO,
     QueryStockTransferWarehouseOptionDTO,
     RequestStockTransferActionDTO,
@@ -30,6 +32,10 @@ export const listHandler = async (c: TransferContext) => sendSuccess(c, await tr
 export const warehouseOptionsHandler = async (c: TransferContext) => sendSuccess(c, await transferService.warehouseOptions(getValidated<QueryStockTransferWarehouseOptionDTO>(c, "query"), c.get("user")), 200);
 export const itemOptionsHandler = async (c: TransferContext) =>
     sendSuccess(c, await transferService.itemOptions(getValidated<QueryStockTransferItemOptionDTO>(c, "query"), c.get("user")), 200);
+export const outletWarehouseOptionsHandler = async (c: TransferContext) =>
+    sendSuccess(c, await transferService.outletWarehouseOptions(getValidated<QueryStockTransferOutletWarehouseOptionDTO>(c, "query"), c.get("user")), 200);
+export const outletItemOptionsHandler = async (c: TransferContext) =>
+    sendSuccess(c, await transferService.outletItemOptions(getValidated<QueryStockTransferOutletItemOptionDTO>(c, "query"), c.get("user")), 200);
 export const detailHandler = async (c: TransferContext) => sendSuccess(c, await transferService.detail(getValidated<ParamStockTransferDTO>(c, "param").slug, c.get("user")), 200);
 export const printHandler = async (c: TransferContext) => {
     const { slug } = getValidated<ParamStockTransferDTO>(c, "param");

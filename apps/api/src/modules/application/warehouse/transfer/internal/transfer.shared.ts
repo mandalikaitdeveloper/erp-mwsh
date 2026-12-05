@@ -59,6 +59,26 @@ export const slugInScope = (scope: WarehouseScopeOfKeys, slug: string): boolean 
 export const transferScopeWhere = (scope: WarehouseScopeOfKeys): Prisma.StockTransferWhereInput =>
     scope.all ? {} : { OR: [{ source_warehouse: { slug: { in: scope.slugs } } }, { destination_warehouse: { slug: { in: scope.slugs } } }] };
 
+/** Any of the eight transfer keys: a screen that an action key opens can then read what it shows (api.md). */
+export const ANY_TRANSFER_KEYS: readonly PermissionKey[] = [
+    PERMISSIONS.warehouse.transferRead, PERMISSIONS.warehouse.transferWrite, PERMISSIONS.warehouse.transferPrepare, PERMISSIONS.warehouse.transferApproveSend,
+    PERMISSIONS.warehouse.transferSend, PERMISSIONS.warehouse.transferReceive, PERMISSIONS.warehouse.transferApproveReceive, PERMISSIONS.warehouse.transferApproveLoss,
+];
+
+const OUTLET_END_WHERE: Prisma.StockTransferWhereInput = { OR: [{ source_outlet_id: { not: null } }, { destination_outlet_id: { not: null } }] };
+
+/**
+ * BR31, BR85: the transfers that a reader may see. A holder of a transfer key sees the transfers with a Warehouse end in its scope. A
+ * holder of `outlet:item-stock:read` sees every transfer with an outlet end (the key covers all outlets). A holder of only the outlet key
+ * sees nothing else. Combine it with `AND`.
+ */
+export function transferVisibleWhere(actor: Pick<TransferActor, "perms" | "is_system">): Prisma.StockTransferWhereInput {
+    const scope = transferScopeWhere(scopeOfActor(actor));
+    if (actor.is_system || !actor.perms.includes(PERMISSIONS.outlet.itemStockRead)) return scope;
+    if (!ANY_TRANSFER_KEYS.some((key) => actor.perms.includes(key))) return OUTLET_END_WHERE;
+    return { OR: [scope, OUTLET_END_WHERE] };
+}
+
 // ─── Side check with an outlet end (S7f, ADR 0028 D6, BR85) ──────────────────────────────────────────────────────
 // A transfer end is a Warehouse or an outlet. An outlet has no Warehouse scope: its steps need the outlet key
 // `outlet:item-stock:transfer`, and the key covers every outlet. A Warehouse end keeps the S7c1 key and scope.
@@ -96,6 +116,11 @@ const outletKeyForbidden = () => new ForbiddenError("Izin transfer outlet tidak 
  */
 export function assertWarehouseKey(actor: Pick<TransferActor, "perms" | "is_system">, key: PermissionKey): void {
     if (!actor.is_system && actor.perms.includes(OUTLET_TRANSFER_KEY) && !actor.perms.includes(key)) throw outletKeyForbidden();
+}
+
+/** BR78, BR85: a Retur starts at an outlet, so its create needs the outlet key. A Warehouse key does not stand in for it. */
+export function assertOutletKey(actor: Pick<TransferActor, "perms" | "is_system">): void {
+    if (!holdsKey(actor, OUTLET_TRANSFER_KEY)) throw outletKeyRequired();
 }
 
 /** A Warehouse actor with no scope on any Warehouse end of the transfer gets the reply of a missing slug (BR31). */
@@ -325,6 +350,21 @@ export type LockedTransfer = {
 export type WarehouseSourceTransfer = LockedTransfer & { source_warehouse_id: string };
 
 const integrityError = () => new AppError("Data transfer stok tidak lengkap. Hubungi admin.", 500, "STOCK_TRANSFER_INTEGRITY");
+
+/** The source Warehouse of a step that only a Warehouse source takes, read from a route that may have an outlet source (a Retur). */
+export function requireWarehouseId(id: string | null): string {
+    if (id === null) throw integrityError();
+    return id;
+}
+
+/** A step that only a Warehouse source takes (submit, prepare, the send approval): a Retur from an outlet answers 409, before the replay check. */
+export const returStepRefused = () => stateInvalid("Langkah ini tidak berlaku untuk retur dari outlet");
+
+/** The source outlet of a Retur step. A Kiriman has none, so the CHECK of the table makes this a data error. */
+export function requireSourceOutlet(locked: LockedTransfer): string {
+    if (locked.source_outlet_id === null) throw integrityError();
+    return locked.source_outlet_id;
+}
 
 export function requireSourceWarehouse(locked: LockedTransfer): WarehouseSourceTransfer {
     if (locked.source_warehouse_id === null) throw integrityError();

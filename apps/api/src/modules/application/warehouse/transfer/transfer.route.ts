@@ -8,7 +8,8 @@ import { requireAnyPerm, requirePerm } from "../../../../middleware/permission.j
 import type { RequestUser } from "../../../../types/index.js";
 import {
     ParamStockTransferReceiptSchema, ParamStockTransferResolutionSchema, ParamStockTransferSchema,
-    QueryStockTransferItemOptionSchema, QueryStockTransferPrintSchema, QueryStockTransferSchema, QueryStockTransferWarehouseOptionSchema,
+    QueryStockTransferItemOptionSchema, QueryStockTransferOutletItemOptionSchema, QueryStockTransferOutletWarehouseOptionSchema,
+    QueryStockTransferPrintSchema, QueryStockTransferSchema, QueryStockTransferWarehouseOptionSchema,
     RequestStockTransferActionSchema, RequestStockTransferPrepareSchema, RequestStockTransferReceiptSchema,
     RequestStockTransferOutletReceiptSchema, RequestStockTransferReservationReductionSchema, RequestStockTransferResolutionSchema, RequestStockTransferSchema,
     validateStockTransferEnds, validateStockTransferLines,
@@ -16,20 +17,20 @@ import {
 import {
     approveLossHandler, approveReceiptHandler, approveSendHandler, cancelHandler, cancelResolutionHandler, confirmReturnHandler,
     createHandler, detailHandler, editHandler, itemOptionsHandler, listHandler, prepareHandler, printHandler,
-    outletReceiptHandler, recordResolutionHandler, reduceReservationHandler, rejectLossHandler, rejectReceiptHandler, rejectSendHandler, requestSendHandler, saveReceiptHandler,
+    outletItemOptionsHandler, outletReceiptHandler, outletWarehouseOptionsHandler, recordResolutionHandler, reduceReservationHandler, rejectLossHandler, rejectReceiptHandler, rejectSendHandler, requestSendHandler, saveReceiptHandler,
     sendHandler, submitHandler, warehouseOptionsHandler,
 } from "./transfer.controller.js";
 import policyRoute from "./policy/policy.route.js";
+import { ANY_TRANSFER_KEYS } from "./internal/transfer.shared.js";
 
 const P = PERMISSIONS.warehouse;
 // BR85: the outlet key acts on the outlet steps. A route that serves both a Kiriman (Warehouse key) and a Retur (outlet key) accepts either; the
 // service reads the transfer and decides (ADR 0028 D6): the outlet key never acts on a Warehouse step.
 const O = PERMISSIONS.outlet.itemStockTransfer;
 // Any of the eight transfer keys: a screen that an action key opens can then read what it shows (api.md).
-const ANY_TRANSFER_KEY: PermissionKey[] = [
-    P.transferRead, P.transferWrite, P.transferPrepare, P.transferApproveSend,
-    P.transferSend, P.transferReceive, P.transferApproveReceive, P.transferApproveLoss,
-];
+const ANY_TRANSFER_KEY: PermissionKey[] = [...ANY_TRANSFER_KEYS];
+// BR85: the outlet read key opens the list and the detail of the transfers with an outlet end; the service limits an outlet-only actor to those.
+const O_READ = PERMISSIONS.outlet.itemStockRead;
 
 // One schema per operation (H02, D12): the shared base schemas keep the optional keys so each route narrows them.
 // A write on an existing transfer needs expected_version; a plain action takes no reason; a reason action needs one.
@@ -63,11 +64,14 @@ const transferRoute = new Hono<{ Variables: { user: RequestUser } }>();
 transferRoute.route("/settings", policyRoute);
 transferRoute.get("/warehouse-options", requireAnyPerm(...ANY_TRANSFER_KEY), validate("query", QueryStockTransferWarehouseOptionSchema), warehouseOptionsHandler);
 transferRoute.get("/item-options", requirePerm(P.transferWrite), validate("query", QueryStockTransferItemOptionSchema), itemOptionsHandler);
+// BR78: the pickers of a Retur. The outlet key opens them (the form is the outlet's); the Warehouses that supply an outlet and the RETURN Sisa of its items.
+transferRoute.get("/outlet-warehouse-options", requirePerm(O), validate("query", QueryStockTransferOutletWarehouseOptionSchema), outletWarehouseOptionsHandler);
+transferRoute.get("/outlet-item-options", requirePerm(O), validate("query", QueryStockTransferOutletItemOptionSchema), outletItemOptionsHandler);
 
-transferRoute.get("/", requirePerm(P.transferRead), validate("query", QueryStockTransferSchema), listHandler);
+transferRoute.get("/", requireAnyPerm(P.transferRead, O_READ), validate("query", QueryStockTransferSchema), listHandler);
 transferRoute.post("/", requireAnyPerm(P.transferWrite, O), forbidActAs, transferBodyLimit, validate("json", CreateTransferSchema), createHandler);
 
-transferRoute.get("/:slug", requireAnyPerm(...ANY_TRANSFER_KEY), validate("param", ParamStockTransferSchema), detailHandler);
+transferRoute.get("/:slug", requireAnyPerm(...ANY_TRANSFER_KEY, O_READ), validate("param", ParamStockTransferSchema), detailHandler);
 transferRoute.get("/:slug/print", requirePerm(P.transferRead), validate("param", ParamStockTransferSchema), validate("query", QueryStockTransferPrintSchema), printHandler);
 transferRoute.put("/:slug", requireAnyPerm(P.transferWrite, O), forbidActAs, transferBodyLimit, validate("param", ParamStockTransferSchema), validate("json", EditTransferSchema), editHandler);
 
