@@ -4,7 +4,7 @@ Skill: backend-security-review
 Scope: apps/api (warehouse/item-stock condition, disposal, outlet-return, stock, import; warehouse transfer and internal; warehouse.service.ts; item-trash.shared.ts; inventory stock-condition; outlet.service.ts clean; qc issue; lib/item-stock-ledger.ts; with their tests; diff 84c150235..HEAD, HEAD c1071e679; packages/shared and prisma/ are read only here)
 Findings: F1 medium (S14, ADR 0007 line 48: disposal approve has no `forbidActAs`); F2 low (S11: disposal approve posts stock without `idempotency_key`); F3 low (S22, D10: outlet picker has no `take`); F4 low (S05: FG document routes check keys, not Warehouse scope; open decision for ARC); F5 low (BSEC001 checker form: five routes take their key middleware through a named constant or a spread, not an inline call); I1 to I9 info. Status FAIL because of F1 and the open checker findings of F5.
 Remediation: no fix in this launch. Fix F1 to F3 with a failing test first (see "Dispositions"). F4 needs an ARC decision. F2 needs an ARC decision (add the key, or record the documented version-only exception in S11).
-Re-review: this file is the first review of the S7e BE track. The check:security scan runs on the commit of this file. Its exit code is in "Commands and exit codes". No fix was applied, so no fix was re-reviewed.
+Re-review: 60bd352b7 (fix(api): T14 s7e security fixes) fixes F1, F3, and F5. F2 and F4 are rejected with a reason in "Dispositions". The re-review ran on 60bd352b7 and is recorded in "Re-review of T14" below.
 
 Reviewer: BE position (team mode), session of 2026-12-05. Review of the BE track diff, base 84c150235, HEAD c1071e679. No database probe ran. Each finding comes from code read in this session. Confidence labels: **[Certain]** is code seen, **[Likely]** is inference from code and ADR or api.md, **[Guessing]** is a gap in the information.
 
@@ -118,14 +118,28 @@ Section result: pass by reading. No race test was run here.
 | Command | Exit | Result |
 |---|---|---|
 | `bun run team:whoami` | 0 | `Mode: team di origin/staging`; this session holds SA, ARC, BE, FE, QA |
-| `bun run check:security -- --base 84c150235 --head HEAD` | see the final report | run after the commit of this file |
+| `bun run check:security -- --base 84c150235 --head HEAD` (first review, c1071e679) | 1 | FAIL: F1, F3, F5 open |
+
+## Re-review of T14
+
+Fix commit: `60bd352b7`. Tests first. Before the fix, the disposal test failed with 400 where 403 was expected (F1), and the outlet options test returned 502 rows where 500 was expected (F3). The fix commit passes both tests.
+
+| Command | Exit | Result |
+|---|---|---|
+| `bun run --cwd apps/api test:serial src/test/warehouse/item-stock/disposal/ src/test/warehouse/item-stock/outlet-return/ src/test/warehouse/item-stock/condition/` | 0 | 269 pass, 0 fail, on 60bd352b7 |
+| `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` | 0 | on 60bd352b7 |
+| `bun run check:parity` | 0 | on 60bd352b7 |
+| `bun run check:security -- --base 84c150235 --head HEAD` | 1 | on 60bd352b7, before this evidence commit: 0 code findings; evidence error only (no Status: PASS yet) |
 
 ## Dispositions
 
-- F1: open. Test first, then `forbidActAs`. Owner: BE, in the next launch.
-- F2: open. ARC decides (add the key, or record the exception).
-- F3: open. Test first, then the `take` cap.
-- F4: open. ARC decides whether item stock FG routes follow the Warehouse scope.
-- F5: open. Inline the key middleware on the five routes; a checker form fix, no access change.
+Owner: BE. Decided by the orchestrator and ARC on 2026-12-05.
 
-Status: FAIL
+- F1: accepted and fixed in 60bd352b7. `forbidActAs` follows `requirePerm` on `POST /fg/disposal/:slug/approve` (S14, BR7). Creator self-approval stays allowed (AB31, I1). Test: `disposal.routes.test.ts`, "approve under act-as". The shared list `forbid-act-as.routes.test.ts` is outside the item-stock folders, so it is not edited in this run.
+- F2: rejected. The approve is a state change. It is guarded by `expected_version` and by the document row lock (`lockDisposalWrite`). A replay answers 409 and posts nothing twice (T13 race test). No `idempotency_key` is added. The README AB32 note and the api.md S7e Request rules record this decision; those doc edits are not in this run.
+- F3: accepted and fixed in 60bd352b7. `listOutletOptions` caps at `LIST_TAKE_MAX` (500, ADR 0026) and orders by `name`. Test: `outlet-return/outlet-return.options.test.ts`, which seeds 501 outlets.
+- F4: rejected. The item stock FG keys act on all Warehouses (decided in S7a, same as the S7b reject). No Warehouse scope by design. The README "Actors and permissions" note records this; that doc edit is not in this run.
+- F5: accepted and fixed in 60bd352b7. The five routes declare `requirePerm` or `requireAnyPerm` inline. `check:security` reports no BSEC001 finding for them.
+- F2 and F4 are low severity. No high or medium finding is open.
+
+Status: PASS
