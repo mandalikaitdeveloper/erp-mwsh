@@ -104,6 +104,14 @@ describe("PercentageSettingsCard (BR11, AC14)", () => {
         expect(top6.querySelectorAll('[data-marked="true"]')).toHaveLength(6);
     });
 
+    test("wraps the month bar into two rows of 6 chips, so the table fits a narrow card", () => {
+        render(<Harness />);
+        const others = screen.getByRole("img", { name: "Bulan penerapan Lainnya: M1–M3" });
+        expect(others.className).toContain("grid-cols-6");
+        expect(others.className).not.toContain("grid-cols-12");
+        expect(others.className).not.toContain("min-w-48");
+    });
+
     test("the month bar follows the selected application months", async () => {
         render(<Harness />);
         fireEvent.click(screen.getByRole("combobox", { name: "Bulan penerapan Lainnya" }));
