@@ -8,19 +8,29 @@ function isTopRank(row: ResponseForecastDTO): boolean {
     return row.forecast_group_rank != null && row.forecast_group_rank >= 1 && row.forecast_group_rank <= 6;
 }
 
+type GroupTone = "top-light" | "top-strong" | `cycle-${0 | 1 | 2 | 3 | 4 | 5}` | null;
+
+export function forecastGroupTones(rows: ReadonlyArray<{ groupId: string | null; rank: number | null }>): Array<{ tone: GroupTone; boundary: boolean; topEdge: boolean }> {
+    const groups = new Map<string, GroupTone>();
+    const top = (rank: number | null) => rank != null && rank >= 1 && rank <= 6;
+    return rows.map((row, index) => {
+        const topEdge = top(row.rank);
+        let tone: GroupTone = null;
+        if (topEdge) tone = row.rank! % 2 === 1 ? "top-light" : "top-strong";
+        else if (row.groupId) {
+            if (!groups.has(row.groupId)) groups.set(row.groupId, `cycle-${groups.size % 6}` as GroupTone);
+            tone = groups.get(row.groupId)!;
+        }
+        return { tone, boundary: !topEdge && index > 0 && top(rows[index - 1]!.rank), topEdge };
+    });
+}
+
 export function getForecastGroupColors(rows: ResponseForecastDTO[]): ReadonlyMap<string, string> {
     const colors = new Map<string, string>();
-    const groups = new Map<string, string>();
+    const tones = forecastGroupTones(rows.map(row => ({ groupId: row.forecast_group?.id ?? null, rank: row.forecast_group_rank ?? null })));
     rows.forEach((row, index) => {
-        const boundary = !isTopRank(row) && index > 0 && isTopRank(rows[index - 1]!);
-        let background: string | undefined;
-        if (isTopRank(row)) {
-            background = row.forecast_group_rank! % 2 === 1 ? "bg-highlight/12" : "bg-highlight/24";
-        } else if (row.forecast_group) {
-            const id = row.forecast_group.id;
-            if (!groups.has(id)) groups.set(id, groupBackgrounds[groups.size % groupBackgrounds.length]!);
-            background = groups.get(id);
-        }
+        const { tone, boundary } = tones[index]!;
+        const background = tone === "top-light" ? "bg-highlight/12" : tone === "top-strong" ? "bg-highlight/24" : tone ? groupBackgrounds[Number(tone.slice(-1))] : undefined;
         const color = cn(background, boundary && "border-t-4 border-t-highlight");
         if (color) colors.set(row.fg_slug, color);
     });
