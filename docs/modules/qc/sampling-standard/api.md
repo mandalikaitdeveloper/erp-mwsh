@@ -11,14 +11,14 @@ without its key.
 
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| GET | `/api/app/qc/sampling-standard` | List of versions, paged (D10). The draft first, then published versions by number, newest first | `qc:incoming:read` | 200 | 401, 403, 422 | planned |
-| POST | `/api/app/qc/sampling-standard` | Create the draft as a copy, or from the built-in template when no version is published (BR3, BR15). Body: `idempotency_key` | `qc:sampling-standard:manage` | 201; replay 200 | 401, 403, 409, 413, 422 | planned |
-| GET | `/api/app/qc/sampling-standard/:slug` | One version with its ranges and cells. A draft is readable too (BR14) | `qc:incoming:read` | 200 | 401, 403, 404 | planned |
-| PUT | `/api/app/qc/sampling-standard/:slug` | Replace the whole draft. Body: the fields of BR1, the ranges, the cells, `expected_version`, `idempotency_key` | `qc:sampling-standard:manage` | 200 | 401, 403, 404, 409, 413, 422 | planned |
-| POST | `/api/app/qc/sampling-standard/:slug/publish` | Publish the stored draft. Body: `expected_version`, `idempotency_key` | `qc:sampling-standard:manage` | 200 | 401, 403, 404, 409, 413, 422 | planned |
-| DELETE | `/api/app/qc/sampling-standard/:slug` | Delete the draft. Query: `expected_version`, `idempotency_key` | `qc:sampling-standard:manage` | 200 | 401, 403, 404, 409, 422 | planned |
-| GET | `/api/app/qc/incoming/:slug` (existing) | Additive: each lot and each decision gets an optional `sampling_plan` | `qc:incoming:read` + PO category grant (unchanged) | 200 | unchanged | planned |
-| POST | `/api/app/qc/incoming/:slug/decisions` (existing) | Additive: the optional field `sampling_plan_key` on each decision item (BR12). The server stores the plan of each decided lot in the same transaction (S10) | `qc:incoming:decide` + PO category grant (unchanged) | 201; replay 200 (unchanged) | unchanged, plus 409 `SAMPLING_PLAN_CHANGED` | planned |
+| GET | `/api/app/qc/sampling-standard` | List of versions, paged (D10). The draft first, then published versions by number, newest first | `qc:incoming:read` | 200 | 401, 403, 422 | implemented |
+| POST | `/api/app/qc/sampling-standard` | Create the draft as a copy, or from the built-in template when no version is published (BR3, BR15). Body: `idempotency_key` | `qc:sampling-standard:manage` | 201; replay 200 | 401, 403, 409, 413, 422 | implemented |
+| GET | `/api/app/qc/sampling-standard/:slug` | One version with its ranges and cells. A draft is readable too (BR14) | `qc:incoming:read` | 200 | 401, 403, 404 | implemented |
+| PUT | `/api/app/qc/sampling-standard/:slug` | Replace the whole draft. Body: the fields of BR1, the ranges, the cells, `expected_version`, `idempotency_key` | `qc:sampling-standard:manage` | 200 | 401, 403, 404, 409, 413, 422 | implemented |
+| POST | `/api/app/qc/sampling-standard/:slug/publish` | Publish the stored draft. Body: `expected_version`, `idempotency_key` | `qc:sampling-standard:manage` | 200 | 401, 403, 404, 409, 413, 422 | implemented |
+| DELETE | `/api/app/qc/sampling-standard/:slug` | Delete the draft. Query: `expected_version`, `idempotency_key` | `qc:sampling-standard:manage` | 200 | 401, 403, 404, 409, 422 | implemented |
+| GET | `/api/app/qc/incoming/:slug` (existing) | Additive: each lot and each decision gets an optional `sampling_plan` | `qc:incoming:read` + PO category grant (unchanged) | 200 | unchanged | implemented |
+| POST | `/api/app/qc/incoming/:slug/decisions` (existing) | Additive: the optional field `sampling_plan_key` on each decision item (BR12). The server stores the plan of each decided lot in the same transaction (S10) | `qc:incoming:decide` + PO category grant (unchanged) | 201; replay 200 (unchanged) | unchanged, plus 409 `SAMPLING_PLAN_CHANGED` | implemented |
 
 Consumers (`module-documentation` rule 2): every endpoint has an `Elements` row in `ui.md`. The
 list header reads the list with `status=DRAFT&take=1` to know that a draft exists.
@@ -42,7 +42,7 @@ The list row and the detail share the version fields. Both carry:
 - `created_at`, `created_by`, `published_at`, `published_by`. An actor field is the account
   email of the actor at the write. The Incoming response shows the same label
   (`packages/shared/src/qc/incoming/incoming.schema.ts:311`, written at
-  `apps/api/src/modules/application/qc/incoming/incoming.service.ts:1537`). Every reader with
+  `apps/api/src/modules/application/qc/incoming/incoming.service.ts:1620`). Every reader with
   `qc:incoming:read` sees it. It is the one identity field of this module.
 - "Catatan" (`notes`) is free text. The module cannot keep personal data out of it. Its value
   shows to every reader with `qc:incoming:read`, and the event rows keep it without an end date
@@ -101,7 +101,7 @@ The server decides the state of a lot in this fixed order. The first row that fi
 
 The decision field `sampling_plan` always holds the stored plan, or is absent. A stored plan has
 the applicable fields with `is_provisional` as `false`: a decision needs a counted lot
-(`apps/api/src/modules/application/qc/incoming/incoming.service.ts:1510`). A decision stores
+(`apps/api/src/modules/application/qc/incoming/incoming.service.ts:1580`). A decision stores
 a plan only when its lot is in row 6 at the decision. The Incoming list response omits both
 fields.
 
@@ -110,12 +110,20 @@ fields.
 `plan_key` names the plan that a reader saw. Rows 2 to 6 carry it; a stored plan (row 1) does not.
 
 - The server builds it: SHA-256 of one JSON tuple. JSON keeps an empty value apart from a text
-  (L267).
-- Tuple of an applicable plan: the state, the version slug, the level, the range, the lot
-  quantity, and the provisional mark. Then the cell values, the result values, and
-  `full_inspection`.
-- Tuple of the other state: the state, the reason, and `unit` (an empty value for the three
-  other reasons).
+  (L267). The source is `samplingPlanKey`
+  (`apps/api/src/modules/application/qc/internal/sampling-plan.calc.utils.ts:52-67`).
+- Tuple of an applicable plan, in this order (`:54-64`):
+  1. `state`
+  2. the version: `[slug, version_number, document_code, revision]`
+  3. `level`
+  4. the range: `[lot_min, lot_max]`
+  5. `lot_qty`
+  6. `is_provisional`
+  7. the cell values: `[cell_sample_size, cell_ac]`
+  8. the result: `[sample_size, ac, re]`
+  9. `full_inspection`
+- Tuple of the other state (`:66`): `state`, `reason`, and `unit`. For the three other reasons
+  the third value is the JSON value `null`.
 - Wire form: 64 hexadecimal characters in lower case, for `plan_key` and for
   `sampling_plan_key`. A `sampling_plan_key` in another form answers 422. A key in the right
   form that differs from the server key answers 409.
@@ -130,22 +138,22 @@ fields.
 
 | Status | `code` | When | Status |
 |---|---|---|---|
-| 409 | `SAMPLING_STANDARD_DRAFT_EXISTS` | Create while a draft exists (BR3, AB3) | planned |
-| 409 | `SAMPLING_STANDARD_PUBLISHED` | Edit, publish, or delete of a published version (BR2, AB1) | planned |
-| 409 | `STALE_VERSION` | `expected_version` differs from the stored row version, on edit, publish, and delete (D12, AB7, AB11) | planned |
-| 409 | `IDEMPOTENCY_CONFLICT` | An `idempotency_key` sent again with another body, another slug, or another delete query (S11, AB8) | planned |
-| 409 | `SAMPLING_PLAN_CHANGED` | A decision item whose `sampling_plan_key` is not the key of the plan that the server computes on the locked lot (BR12, AB13) | planned |
-| 404 | `SAMPLING_STANDARD_NOT_FOUND` | Unknown slug on a sampling standard endpoint, also a draft that is deleted. The code is apart from the generic `NOT_FOUND` of a path without a route (`apps/api/src/app.ts:152-165`), so a resend can trust it (`flow.md` → Idempotency) | planned |
-| 413 | `PAYLOAD_TOO_LARGE` | A body above 64 KiB (AB9) | planned |
-| 422 | `VALIDATION_ERROR` | A field, a range, or a cell outside its bound (AC9, AC36, AB6). A decision request with a field that the strict schema does not have (AC20, AB5), or with a `sampling_plan_key` in a wrong form (AB13) | planned |
-| 422 | `SAMPLING_STANDARD_INCOMPLETE` | Publish with a blank document code or revision (empty, or white space only), a gap, an overlap, or a closed last range (BR5). `details` names the first cause | planned |
-| 422 | `SAMPLING_STANDARD_EFFECTIVE_DATE_PAST` | Publish with `effective_from` before today in Asia/Jakarta | planned |
+| 409 | `SAMPLING_STANDARD_DRAFT_EXISTS` | Create while a draft exists (BR3, AB3) | implemented |
+| 409 | `SAMPLING_STANDARD_PUBLISHED` | Edit, publish, or delete of a published version (BR2, AB1) | implemented |
+| 409 | `STALE_VERSION` | `expected_version` differs from the stored row version, on edit, publish, and delete (D12, AB7, AB11) | implemented |
+| 409 | `IDEMPOTENCY_CONFLICT` | An `idempotency_key` sent again with another body, another slug, or another delete query (S11, AB8) | implemented |
+| 409 | `SAMPLING_PLAN_CHANGED` | A decision item whose `sampling_plan_key` is not the key of the plan that the server computes on the locked lot (BR12, AB13) | implemented |
+| 404 | `SAMPLING_STANDARD_NOT_FOUND` | Unknown slug on a sampling standard endpoint, also a draft that is deleted. The code is apart from the generic `NOT_FOUND` of a path without a route (`apps/api/src/app.ts:155-168`), so a resend can trust it (`flow.md` → Idempotency) | implemented |
+| 413 | `PAYLOAD_TOO_LARGE` | A body above 64 KiB (AB9) | implemented |
+| 422 | `VALIDATION_ERROR` | A field, a range, or a cell outside its bound (AC9, AC36, AB6). A decision request with a field that the strict schema does not have (AC20, AB5), or with a `sampling_plan_key` in a wrong form (AB13) | implemented |
+| 422 | `SAMPLING_STANDARD_INCOMPLETE` | Publish with a blank document code or revision (empty, or white space only), a gap, an overlap, or a closed last range (BR5). `details` names the first cause | implemented |
+| 422 | `SAMPLING_STANDARD_EFFECTIVE_DATE_PAST` | Publish with `effective_from` before today in Asia/Jakarta | implemented |
 
 ## Contract changes
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-12-04 | New endpoints under `/api/app/qc/sampling-standard` | no | planned |
-| 2026-12-04 | Optional `sampling_plan` on the lot and on the decision of the Incoming detail response. Both schemas are plain `z.object` (`packages/shared/src/qc/incoming/incoming.schema.ts:316`, `:341`), so a deployed client ignores the new key | no | planned |
-| 2026-12-04 | Optional `sampling_plan_key` on the decision item: a field of the strict `QCIncomingDecisionItemInputSchema` (`incoming.schema.ts:195`). A deployed client does not send it, and the server then skips the plan check of that lot | no | planned |
-| 2026-12-04 | New permission key `qc:sampling-standard:manage` | no | planned |
+| 2026-12-04 | New endpoints under `/api/app/qc/sampling-standard` | no | [plan](../../../plans/2026-12-04-qc-sampling-standard.md) |
+| 2026-12-04 | Optional `sampling_plan` on the lot and on the decision of the Incoming detail response. Both schemas are plain `z.object` (`packages/shared/src/qc/incoming/incoming.schema.ts:316`, `:341`), so a deployed client ignores the new key | no | [plan](../../../plans/2026-12-04-qc-sampling-standard.md) |
+| 2026-12-04 | Optional `sampling_plan_key` on the decision item: a field of the strict `QCIncomingDecisionItemInputSchema` (`incoming.schema.ts:195`). A deployed client does not send it, and the server then skips the plan check of that lot | no | [plan](../../../plans/2026-12-04-qc-sampling-standard.md) |
+| 2026-12-04 | New permission key `qc:sampling-standard:manage` | no | [plan](../../../plans/2026-12-04-qc-sampling-standard.md) |

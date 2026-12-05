@@ -1,6 +1,6 @@
 # QC sampling standard — Flows
 
-Status of every item in this file: planned (`docs/plans/2026-12-04-qc-sampling-standard.md`).
+Status of every item in this file: implemented ([plan](../../../plans/2026-12-04-qc-sampling-standard.md)).
 
 ## Status lifecycle
 
@@ -18,10 +18,10 @@ latest `effective_from` on or before today in Asia/Jakarta, then the highest `ve
 
 | Transition | Who | Guard | Side effects | Status |
 |---|---|---|---|---|
-| none → DRAFT | Kepala QC | The create locks `qc_sampling_standards` in `SHARE ROW EXCLUSIVE` mode, then reads the source of its copy (`data.md` → Seed). No draft exists: the partial unique index decides, P2002 → 409 (BR3, D13, E03) | Copy of the active version, else of the latest published version, else the built-in template (BR15). Event row with `after_state`, activity log | planned |
-| DRAFT → DRAFT | Kepala QC | The draft row is locked (`FOR UPDATE`), then `status` and `expected_version` are checked: a difference → 409 (D12). `before_state` is read under that lock, before the matrix changes | Ranges and cells replaced in the same transaction (D03). `version` + 1. Event row with both states, activity log | planned |
-| DRAFT → PUBLISHED | Kepala QC | The draft row is locked (`FOR UPDATE`), then `expected_version`, BR5 (document fields, ranges, cells), and the effective date are checked (D14). The publish guard of the database checks the matrix again (`data.md`) | `version_number` = highest number + 1, `published_by`, `published_at`. Event row with both states, activity log | planned |
-| DRAFT → deleted | Kepala QC | The draft row is locked (`FOR UPDATE`), then `status` and `expected_version` are checked. No row → 404 `SAMPLING_STANDARD_NOT_FOUND`; else 409 `SAMPLING_STANDARD_PUBLISHED` or 409 `STALE_VERSION` (D12). `before_state` is read under that lock, before the delete | Ranges and cells go with the cascade. Event row with `before_state`, activity log | planned |
+| none → DRAFT | Kepala QC | The create locks `qc_sampling_standards` in `SHARE ROW EXCLUSIVE` mode, then reads the source of its copy (`data.md` → Seed). No draft exists: the partial unique index decides, P2002 → 409 (BR3, D13, E03) | The source of the copy is the active version, else the published version with the highest `version_number`, else the built-in template (BR15). The draft takes today in Asia/Jakarta as its effective date (AC3). Event row with `after_state`, activity log | implemented |
+| DRAFT → DRAFT | Kepala QC | The draft row is locked (`FOR UPDATE`), then `status` and `expected_version` are checked: a difference → 409 (D12). `before_state` is read under that lock, before the matrix changes | Ranges and cells replaced in the same transaction (D03). `version` + 1. Event row with both states, activity log | implemented |
+| DRAFT → PUBLISHED | Kepala QC | The draft row is locked (`FOR UPDATE`), then `expected_version`, BR5 (document fields, ranges, cells), and the effective date are checked (D14). The publish guard of the database checks the matrix again (`data.md`) | `version_number` = highest number + 1, `published_by`, `published_at`. Event row with both states, activity log | implemented |
+| DRAFT → deleted | Kepala QC | The draft row is locked (`FOR UPDATE`), then `status` and `expected_version` are checked. No row → 404 `SAMPLING_STANDARD_NOT_FOUND`; else 409 `SAMPLING_STANDARD_PUBLISHED` or 409 `STALE_VERSION` (D12). `before_state` is read under that lock, before the delete | Ranges and cells go with the cascade. Event row with `before_state`, activity log | implemented |
 
 Lock order (D14): each sampling standard write takes the lock of its idempotency key first. A
 create then takes the table lock. A save, a publish, and a delete then lock the standard row.
@@ -34,7 +34,7 @@ is never the active version.
 ## Idempotency of the four standard writes (S11)
 
 Each write carries an `idempotency_key` (UUID). The service uses the QC helpers `qcScope` and
-`qcRequestHash` (`apps/api/src/modules/application/qc/internal/qc.shared.ts:162-166`).
+`qcRequestHash` (`apps/api/src/modules/application/qc/internal/qc.shared.ts:164-169`).
 
 - Scope: the operation and the actor.
 - Key form: the service turns `idempotency_key` into lower case once. The lock, the read, and
@@ -68,7 +68,7 @@ to a resend proves that the key stored no effect. The page lists exactly these c
 `postReplayCodes` (`apps/web/src/hooks/use-command-outcome.ts:246`): a confirmed failure. Any
 other refusal of a resend keeps the outcome uncertain. The generic 404 `NOT_FOUND` is not on the
 list: the router sends it for a path without a route, before any service runs
-(`apps/api/src/app.ts:152-165`).
+(`apps/api/src/app.ts:155-168`).
 
 ## Main flow — plan of a lot
 
@@ -90,7 +90,7 @@ sequenceDiagram
 - The calculation is one pure file in `apps/api` (A09): it takes the lot quantity, the unit, the
   count state, and the version with its ranges and cells. It reads no clock and no database.
 - One resolver gives the effective unit of a lot for both paths: `uom_snapshot` of the Incoming
-  item, then the unit name of the RM (`incoming.service.ts:353`). An empty result is a unit that
+  item, then the unit name of the RM (`effectiveLotUnit`, `apps/api/src/modules/application/qc/internal/lot-unit.shared.ts:11`). An empty result is a unit that
   is not `PCS`.
 - The detail read loads the active version with its ranges and cells in one read: one statement
   for each of the three tables, never one per range or per lot. The stored plans come in the
@@ -103,7 +103,7 @@ sequenceDiagram
   Plan key). It compares that key with `sampling_plan_key` of the item. A difference answers 409
   `SAMPLING_PLAN_CHANGED`. Nothing is stored. An item without the field skips the check.
 - Order of the decision write: the PO and Incoming locks, the replay read under those locks
-  (`apps/api/src/modules/application/qc/incoming/incoming.service.ts:1501`), the existing stale
+  (`apps/api/src/modules/application/qc/incoming/incoming.service.ts:1571`), the existing stale
   checks, the lot locks, then the plan check. So a resend that waited for a first send is a
   replay. `SAMPLING_PLAN_CHANGED` on a resend proves that the key stored nothing; the dialog
   lists it as a `postReplayCodes` value.
@@ -113,9 +113,9 @@ sequenceDiagram
   (`apps/api/src/modules/application/master/unit/unit.service.ts:125-140` raises no lot version).
 - Request hash of the decision (S11): the hash of an item gets `sampling_plan_key` only when the
   item has the field. An item without it keeps the present hash shape
-  (`apps/api/src/modules/application/qc/incoming/incoming.service.ts:1471-1479`), so a retry
+  (`apps/api/src/modules/application/qc/incoming/incoming.service.ts:1536-1547`), so a retry
   that started before the deploy still replays. `qcRequestHash` reads an absent value as null
-  (`qc.shared.ts:152-163`); the service therefore adds the property itself only when it is
+  (`qc.shared.ts:155-166`); the service therefore adds the property itself only when it is
   present.
 - One key with another `sampling_plan_key`, or with the field on one send and not on the other,
   answers 409 `IDEMPOTENCY_CONFLICT`.

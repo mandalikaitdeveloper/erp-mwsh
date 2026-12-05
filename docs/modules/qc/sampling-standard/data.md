@@ -4,7 +4,7 @@ Source of truth after migration: `apps/api/prisma/schema.prisma` and
 `apps/api/prisma/migrations/`. This file shows the model and the decisions, not every column
 type. Global ERD: `apps/api/docs/DATABASE.md`.
 
-Status of every item in this file: planned (`docs/plans/2026-12-04-qc-sampling-standard.md`).
+Status of every item in this file: implemented ([plan](../../../plans/2026-12-04-qc-sampling-standard.md)).
 
 ## Model
 
@@ -71,11 +71,11 @@ plain values, because the events of a deleted draft stay.
 
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `QCSamplingStandard` (`qc_sampling_standards`) | One version of the standard: the fields of BR1 without the matrix, `status`, `version_number` (empty on a draft), the row `version` for the stale check, `created_by`, `created_at`, `published_by`, `published_at` | `slug` unique. `version_number` unique. Partial unique index on `status` where `status = 'DRAFT'` (BR3). CHECK: a draft has no `version_number`, `published_by`, or `published_at`; a published row has all three. Its `document_code` and its `revision` are not blank: each holds a character that is not white space (BR5). CHECK: 0 < `aql` ≤ 1,000; 0 ≤ `full_inspection_limit` ≤ 1,000,000 | `(status, effective_from, version_number)` for the active version read | planned |
-| `QCSamplingRange` (`qc_sampling_ranges`) | One lot range of a version | `@@unique([standard_id, lot_min])`. CHECK: `lot_min` ≥ 1, `lot_max` empty or ≥ `lot_min`, both ≤ 1,000,000,000. FK to the standard, cascade (a draft delete removes its ranges) | the unique key | planned |
-| `QCSamplingCell` (`qc_sampling_cells`) | n unit and Ac of one range and one level | `@@id([range_id, level])`. CHECK: 1 ≤ `sample_size` ≤ 1,000,000 and 0 ≤ `ac` < `sample_size` (BR5). FK to the range, cascade | the primary key | planned |
-| `QCDecisionSamplingPlan` (`qc_decision_sampling_plans`) | The plan that applied to one quality decision (BR12): standard, level, range, lot quantity, the cell values, the result, and the cause of a full inspection | `decision_id` is the primary key and the FK to `qc_decisions`, restrict. FK to the standard, restrict. CHECK: `lot_qty` is whole and 1 to 999,999,999,999; 1 ≤ `sample_size` ≤ 1,000,000; `sample_size` ≤ `lot_qty`; 0 ≤ `ac` < `sample_size`; the cell values follow the cell CHECK; the range values follow the range CHECK; `full_inspection_reason` is set exactly when `sample_size` = `lot_qty` | `standard_id` | planned |
-| `QCSamplingStandardEvent` (`qc_sampling_standard_events`) | One row per accepted write of the standard. The audit record (S14): the event type, the standard, the actor, `before_state`, and `after_state`. The replay record (S11): the idempotency scope and key, the request hash, and `result`, the first answer | `@@unique([idempotency_scope, idempotency_key])`. No FK to the standard. CHECK: `before_state` is empty exactly on `CREATED`; `after_state` is empty exactly on `DELETED`. Append-only guard (Data rules) | `(standard_id, created_at)` | planned |
+| `QCSamplingStandard` (`qc_sampling_standards`) | One version of the standard: the fields of BR1 without the matrix, `status`, `version_number` (empty on a draft), the row `version` for the stale check, `created_by`, `created_at`, `published_by`, `published_at` | `slug` unique. `version_number` unique. Partial unique index on `status` where `status = 'DRAFT'` (BR3). CHECK: a draft has no `version_number`, `published_by`, or `published_at`; a published row has all three. Its `document_code` and its `revision` are not blank: each holds a character that is not white space (BR5). CHECK: 0 < `aql` ≤ 1,000; 0 ≤ `full_inspection_limit` ≤ 1,000,000 | `(status, effective_from, version_number)` for the active version read | implemented |
+| `QCSamplingRange` (`qc_sampling_ranges`) | One lot range of a version | `@@unique([standard_id, lot_min])`. CHECK: `lot_min` ≥ 1, `lot_max` empty or ≥ `lot_min`, both ≤ 1,000,000,000. FK to the standard, cascade (a draft delete removes its ranges) | the unique key | implemented |
+| `QCSamplingCell` (`qc_sampling_cells`) | n unit and Ac of one range and one level | `@@id([range_id, level])`. CHECK: 1 ≤ `sample_size` ≤ 1,000,000 and 0 ≤ `ac` < `sample_size` (BR5). FK to the range, cascade | the primary key | implemented |
+| `QCDecisionSamplingPlan` (`qc_decision_sampling_plans`) | The plan that applied to one quality decision (BR12): standard, level, range, lot quantity, the cell values, the result, and the cause of a full inspection | `decision_id` is the primary key and the FK to `qc_decisions`, restrict. FK to the standard, restrict. CHECK: `lot_qty` is whole and 1 to 999,999,999,999; 1 ≤ `sample_size` ≤ 1,000,000; `sample_size` ≤ `lot_qty`; 0 ≤ `ac` < `sample_size`; the cell values follow the cell CHECK; the range values follow the range CHECK; `full_inspection_reason` is set exactly when `sample_size` = `lot_qty` | `standard_id` | implemented |
+| `QCSamplingStandardEvent` (`qc_sampling_standard_events`) | One row per accepted write of the standard. The audit record (S14): the event type, the standard, the actor, `before_state`, and `after_state`. The replay record (S11): the idempotency scope and key, the request hash, and `result`, the first answer | `@@unique([idempotency_scope, idempotency_key])`. No FK to the standard. CHECK: `before_state` is empty exactly on `CREATED`; `after_state` is empty exactly on `DELETED`. Append-only guard (Data rules) | `(standard_id, created_at)` | implemented |
 
 `QCDecision` (`schema.prisma:3349`) gets no new column. A decision without a plan has no plan row
 (BR13, and every decision recorded before this change).
@@ -156,10 +156,10 @@ isolation rule refuses every level that is not `read committed`.
 
 | Prisma enum | `@erp/shared` export | Values | Status |
 |---|---|---|---|
-| `QCSamplingStandardStatus` | `QCSamplingStandardStatus` in `packages/shared/src/enums.ts` | `DRAFT`, `PUBLISHED` | planned |
-| `QCInspectionLevel` | `QCInspectionLevel` in `packages/shared/src/enums.ts` | `S1`, `S2`, `S3`, `S4`, `I`, `II`, `III` | planned |
-| `QCFullInspectionReason` | `QCFullInspectionReason` in `packages/shared/src/enums.ts` | `LIMIT` (lot at or below the full-inspection limit), `LOT_NOT_ABOVE_SAMPLE` (lot not larger than n unit of its cell) | planned |
-| `QCSamplingStandardEventType` | `QCSamplingStandardEventType` in `packages/shared/src/enums.ts` | `CREATED`, `UPDATED`, `PUBLISHED`, `DELETED` | planned |
+| `QCSamplingStandardStatus` | `QCSamplingStandardStatus` in `packages/shared/src/enums.ts` | `DRAFT`, `PUBLISHED` | implemented |
+| `QCInspectionLevel` | `QCInspectionLevel` in `packages/shared/src/enums.ts` | `S1`, `S2`, `S3`, `S4`, `I`, `II`, `III` | implemented |
+| `QCFullInspectionReason` | `QCFullInspectionReason` in `packages/shared/src/enums.ts` | `LIMIT` (lot at or below the full-inspection limit), `LOT_NOT_ABOVE_SAMPLE` (lot not larger than n unit of its cell) | implemented |
+| `QCSamplingStandardEventType` | `QCSamplingStandardEventType` in `packages/shared/src/enums.ts` | `CREATED`, `UPDATED`, `PUBLISHED`, `DELETED` | implemented |
 
 `bun run check:parity` fails when the two lists differ.
 
@@ -278,9 +278,14 @@ The IQC schema was a reference (`iqc-mandalika/docs/modules/sampling/data.md`).
   before they delete `qc_decisions`: the global test reset (`apps/api/src/test/setup.ts:22`) and
   `cleanupQcRows` (`apps/api/src/test/qc/qc.fixture.ts:9`), which already removes every QC row.
 - A scoped cleanup never truncates. `cleanupTracking` removes only the rows of its own POs
-  (`apps/api/src/test/purchase/tracking/tracking.fixture.ts:42-75`). Precondition: no decision
-  of a Tracking scenario holds a plan row. The reset removes every standard before each test
-  file (`apps/api/src/test/preload.ts:39-44`), and no Tracking test creates one. So no version
-  is active when such a scenario decides a lot. The `Restrict` FK of the plan fails the cleanup
-  when a test breaks the precondition.
+  (`apps/api/src/test/purchase/tracking/tracking.fixture.ts:42-109`). Precondition: no decision
+  of a Tracking scenario holds a plan row.
+- The preload reset runs once per test run, not once per test file (L477). Its `beforeAll` hook
+  calls `resetDatabase` and `flushRedis` (`apps/api/src/test/preload.ts:39-44`). Its `afterAll`
+  hook calls them again at the end of the run (`:46-51`). Neither hook runs for an architecture
+  test or a migration test (`:40`, `:47`).
+- So each test file removes the standards that it commits: its `afterAll` calls `cleanupQcRows`
+  (for example `apps/api/src/test/qc/sampling-standard/sampling-standard.locks.test.ts:259-262`).
+  No Tracking test creates a standard. So no version is active when a Tracking scenario decides
+  a lot. The `Restrict` FK of the plan fails the cleanup when a test breaks the precondition.
 - A test builds the version it needs from the template constant, through the publish transition.

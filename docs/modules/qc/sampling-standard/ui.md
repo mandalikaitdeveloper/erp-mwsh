@@ -5,7 +5,7 @@ and `apps/web/src/features/qc/incoming/` (delta). Routes:
 `apps/web/src/app/(application)/qc/sampling-standard/` (new). QA report (black box per AC):
 `docs/qa/<YYYY-MM-DD>-qc-sampling-standard.md`.
 
-Status of every item in this file: planned (`docs/plans/2026-12-04-qc-sampling-standard.md`).
+Status of every item in this file: implemented ([plan](../../../plans/2026-12-04-qc-sampling-standard.md)).
 
 Pattern source: SAP Fiori for Web v1.154 (skill `sap-fiori`), applied through `frontend-design`.
 The ERP keeps Poppins, its palette, and shadcn/ui (`AGENTS.md` → Frontend rules).
@@ -37,9 +37,9 @@ Entry per role:
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/qc/sampling-standard` (`app/(application)/qc/sampling-standard/index.tsx`) | List of versions | `qc:incoming:read` | create a draft (`qc:sampling-standard:manage`) | planned |
-| `/qc/sampling-standard/$slug` | One version: display, and edit of a draft | `qc:incoming:read` | edit, publish, delete a draft (`qc:sampling-standard:manage`) | planned |
-| `/qc/incoming/$slug` (existing) | Sampling plan per lot (delta) | `qc:incoming:read` + PO category grant (as today) | decide (`qc:incoming:decide`, as today) | planned |
+| `/qc/sampling-standard` (`app/(application)/qc/sampling-standard/index.tsx`) | List of versions | `qc:incoming:read` | create a draft (`qc:sampling-standard:manage`) | implemented |
+| `/qc/sampling-standard/$slug` | One version: display, and edit of a draft | `qc:incoming:read` | edit, publish, delete a draft (`qc:sampling-standard:manage`) | implemented |
+| `/qc/incoming/$slug` (existing) | Sampling plan per lot (delta) | `qc:incoming:read` + PO category grant (as today) | decide (`qc:incoming:decide`, as today) | implemented |
 
 ## Screen design decisions (frontend-design, 2026-12-04)
 
@@ -172,10 +172,10 @@ Roles come from `README.md` → Actors and permissions. A system position passes
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| Draft edit | `document_code`, `revision`, `basis`, `aql`, `default_level`, `full_inspection_limit`, `effective_from`, `notes`, `ranges[]` (`lot_min`, `lot_max`, `cells[]` with `level`, `sample_size`, `ac`), `expected_version` (hidden, from `version` of the detail), `idempotency_key` | 422 → the field or the cell. 409 stale version → page `Alert`. 409 published → the page reloads as a published version. 413 → page `Alert` | planned |
-| Terbitkan | no visible field. Hidden: `expected_version` from `version` of the detail, `idempotency_key` | 422 → page `Alert` with the first cause. 409 stale version → page `Alert`. 409 published → the page reloads as a published version | planned |
-| Hapus Draft | no visible field. Hidden: `expected_version` from `version` of the detail, `idempotency_key` | 409 stale version → page `Alert`, the draft stays. 409 published → the page reloads as a published version | planned |
-| Keputusan Kualitas (existing, delta) | one new hidden field per decided lot: `sampling_plan_key` | 409 `SAMPLING_PLAN_CHANGED` → dialog `Alert` with "Tampilkan Rencana Terbaru", the detail reloads. 422 on the hidden field at a first send → dialog `Alert` "Keputusan tidak dapat disimpan. Muat ulang halaman, lalu coba lagi." The API validates the request before its replay check (`apps/api/src/lib/validator.ts:7-16`). So a 422 answer to a resend is no proof: the dialog keeps the uncertain state, the key, and the payload | planned |
+| Draft edit | `document_code`, `revision`, `basis`, `aql`, `default_level`, `full_inspection_limit`, `effective_from`, `notes`, `ranges[]` (`lot_min`, `lot_max`, `cells[]` with `level`, `sample_size`, `ac`), `expected_version` (hidden, from `version` of the detail), `idempotency_key` | 422 → the field or the cell. 409 stale version → page `Alert`. 409 published → the page reloads as a published version. 413 → page `Alert` | implemented |
+| Terbitkan | no visible field. Hidden: `expected_version` from `version` of the detail, `idempotency_key` | 422 → page `Alert` with the first cause. 409 stale version → page `Alert`. 409 published → the page reloads as a published version | implemented |
+| Hapus Draft | no visible field. Hidden: `expected_version` from `version` of the detail, `idempotency_key` | 409 stale version → page `Alert`, the draft stays. 409 published → the page reloads as a published version | implemented |
+| Keputusan Kualitas (existing, delta) | one new hidden field per decided lot: `sampling_plan_key` | 409 `SAMPLING_PLAN_CHANGED` → dialog `Alert` with "Tampilkan Rencana Terbaru", the detail reloads. 422 on the hidden field at a first send → dialog `Alert` "Keputusan tidak dapat disimpan. Muat ulang halaman, lalu coba lagi." The API validates the request before its replay check (`apps/api/src/lib/validator.ts:7-16`). So a 422 answer to a resend is no proof: the dialog keeps the uncertain state, the key, and the payload | implemented |
 
 ## States
 
