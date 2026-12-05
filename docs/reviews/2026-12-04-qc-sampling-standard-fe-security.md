@@ -1,18 +1,57 @@
 ## Frontend security review of the QC sampling standard
 
 Skill: frontend-security-review
-Scope: apps/web (apps/web/src/features/qc/sampling-standard, apps/web/src/features/qc/incoming, apps/web/src/app/(application)/qc/sampling-standard, apps/web/src/components/layout/sidebar.config.ts)
+Scope: apps/web (apps/web/src/features/qc/sampling-standard, apps/web/src/features/qc/incoming, apps/web/src/features/qc/use.qc-session.ts, apps/web/src/app/(application)/qc/sampling-standard, apps/web/src/components/layout/sidebar.config.ts)
 Findings:
 1. medium — `apps/web/src/features/qc/sampling-standard/sampling-standard.queries.ts:16` — FS01. A mounted standard page can display cached notes and actor emails after read permission changes. Scope and retire all three reads. Gate their rendering on current read access.
+   - Disposition: rejected.
+   - Coordinator decision: REJECTED. The standard has no row scope per session: each account with `qc:incoming:read` reads the same rows (`api.md`). A page that stays open after a grant removal shows only rows that the API already gave to that account. The next read answers 403, and the route shows "Akses Ditolak" (`ui.md` → States, "No permission"). The route guard stops a loaded account without the key before the page renders, as the shared `requirePermission` does. Plan note N16 scopes the Incoming detail alone, because its rows depend on the PO category grant.
 2. medium — `apps/web/src/features/qc/sampling-standard/use.sampling-standard.ts:66` — FS12. A grant removal and restoration before React renders leave the previous attempt eligible for resend. Track every scope transition and retire the old attempt.
+   - Disposition: accepted and fixed in `db8b44a09`.
+   - Coordinator decision: ACCEPTED. `ui.md` → States: "Each other change of the session (account, act-as, or grants) does the same", so each change drops the key and the payload. A change that returns inside one render keeps them today.
 3. medium — `apps/web/src/features/qc/sampling-standard/components/sampling-standard-page.tsx:84` — FS12. A forbidden recovery read unmounts the attempt owner. Preserve the slot behind an access-only notice. Apply this to the list at `sampling-standard-list-page.tsx:34` too.
+   - Disposition: rejected.
+   - Coordinator decision: REJECTED. Plan note N15: "A route refusal unmounts the page, and the attempt ends with it." `ui.md` → States: "No permission: the route shows "Akses Ditolak" (`RouteError`)". The start bundle approved this behavior. The list and the version page show the true state after the next good read.
 4. medium — `apps/web/src/features/qc/incoming/components/incoming-decision-dialog.tsx:149` — D12. A refresh can attach newer versions to a decision that still displays the previous HOLD balance. Bind both expected versions to the reviewed snapshot. Require review when that balance changes.
+   - Disposition: accepted and fixed in `10bee1ee2`.
+   - Coordinator decision: ACCEPTED. A T24 regression: the code before T24 followed each reload with the balance and the version together. The plan owner changed note N7 and added case T24.24 (lesson L479). The plan file of this worktree holds the old text; the text below is the valid one.
+   - Approved N7 update: The sent `expected_lot_version` of each lot also comes from the confirmed lots. A lot whose `version` or HOLD quantity differs from its confirmed lot needs the same review as a changed plan (T24.24; plan change 2026-12-05, L479). The Incoming `expected_version` stays the value of the latest reload.
 5. low — `apps/web/src/features/qc/sampling-standard/components/sampling-standard-page.tsx:186` — FS06. An unrecognized refusal shows the server message. Map known causes and field errors to approved Indonesian text. Use a generic fallback.
+   - Disposition: rejected.
+   - Coordinator decision: REJECTED. Rule FS06 forbids a stack trace and asks a generic Indonesian text for an unknown error. Each fallback of the diff shows that generic text for an error that is not an `ApiClientError`. The message of an `ApiClientError` is the present pattern of the ERP feature code (`error.message` in more than 100 files under `apps/web/src/features/`).
 6. low — `apps/web/src/features/qc/handover/use.handover.ts:81` — FD06. A handover spanning several uncached Incoming records starts one full detail request per distinct receipt. Batch the authorized lot-version lookup.
+   - Disposition: rejected.
+   - Coordinator decision: REJECTED for this change. `use.handover.ts` reads one detail per distinct Incoming at the fork SHA a0b848780. T40 changed only the scope arguments of that call. A batch read needs a backend endpoint and is its own change (`AGENTS.md` → Coding guidelines 6).
 7. low — `apps/web/src/hooks/use-command-outcome.ts:182` — FS12. The shared mutation cache retains private write arguments after a scope change. Retire outgoing QC mutations and their cached responses when the effective identity changes.
-Remediation: pending — orchestrator disposition
-Re-review: pending
-Status: OPEN
+   - Disposition: rejected.
+   - Coordinator decision: REJECTED for this change. `apps/web/src/hooks/use-command-outcome.ts` has no change in this track, and the track must not write `apps/web/src/hooks/`. The orchestrator reports it to the user as a follow-up for the shared layer.
+
+Remediation:
+- Finding 2: `db8b44a09` uses the QC session revision for every standard write and clears session-specific page state.
+- Finding 4: `10bee1ee2` compares lot version, HOLD, and plan key. Decisions use the reviewed lot version and the latest Incoming version.
+- Findings 1, 3, 5, 6, and 7: none needed (rejected with evidence).
+
+Re-review: Checked findings 2 and 4 against both fixes. Repeated checklist sections 1 and 8.
+- Section 1: Compared both route guards, the sidebar, write controls, and Incoming category permissions with the endpoint table in `api.md`.
+- Section 8: Reviewed decision construction, explicit review, attempt ownership, revision changes, the offline send guard, and draft cleanup.
+- T24.24 reproduced six failures before remediation. The Incoming-only version control already passed. All seven clauses passed after remediation.
+- Four UI cases retained the old slot before remediation. Four offline resends reached the mocked service. All eight cases passed after remediation.
+- Each final command below exited 0. All test suites reported zero failures.
+
+| Command | Result |
+|---|---|
+| `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-decision-dialog.test.tsx` | 1 file, 58 passed |
+| `bun run --cwd apps/web test:ui src/test/qc/sampling-standard` | 4 files, 182 passed |
+| `bun run --cwd apps/web test:logic src/test/qc src/test/purchase/tracking src/test/auth src/test/rbac src/test/layout` | 95 files, 1,416 passed |
+| `bun run --cwd apps/web test:ui src/test/qc src/test/ui/table-search-loading.test.tsx` | 21 files, 457 passed |
+| `bun run --cwd apps/web typecheck:heap` | zero diagnostics |
+| `bun run --cwd apps/web check:conventions` | zero errors, one existing F005 warning |
+| `bun run --cwd apps/web check:arch` | 4 files, 10 passed |
+| `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` | zero hits across 4,758 added lines |
+| `bun run --cwd apps/web build` | web build passed with bundler warnings |
+| `bun run check:parity` | zero errors, two warnings for the missing backend module |
+
+Status: PASS
 
 ### Entry points reviewed
 
@@ -31,16 +70,11 @@ Eight entry points use the following chains. The API prefix is `/api/app/qc`. Th
 
 ### Must fix
 
-- **1. Previously authorized reads.** List, draft probe and detail use shared keys. The scope watcher only removes Incoming detail queries. The standard pages check manage access during rendering. They check read access on route entry. A read grant can disappear while the page remains mounted. The successful query still supplies the old version to `SamplingStandardInfo`. Login and logout cleanup also omit this cache. Test revocation with an open version and a delayed replacement read.
-- **2. Returning grants.** The identity contains sorted grants, account, role, system flag and act-as generation. Removing and restoring a grant produces the original string. The cleanup effect can miss both updates. An offline standard command can resume after the grants return. Incoming already uses a scope revision. Add the batched returning-grants case for the four standard writes.
-- **3. Lost recovery after a read refusal.** A manager loses a write answer. The resend receives a permission 403 with the same session. “Periksa Akses” reads again. A 403 on the list or version read throws to the route boundary. React removes the component holding the original key and command. Restoring access creates an empty slot. Test the refused read and subsequent recovery with a real route boundary.
-- **4. Stale decision balance.** A second inspector partially decides a counted lot. A detail refresh changes its HOLD and version. The lot remains decidable. Its plan key can stay constant because the plan uses accepted quantity. The dialog keeps the earlier HOLD and calculates the remaining balance from it. The submit handler instead sends the latest lot and Incoming versions. A partial quantity that fits both balances can pass the optimistic checks. Test two partial decisions with the same plan key.
+Findings 2 and 4 are fixed. The coordinator rejected findings 1 and 3.
 
 ### Should fix
 
-- **5. Unmapped server text.** The create fallback also uses `error.message` at `sampling-standard-list-page.tsx:60`. Publish reads arbitrary detail text at `sampling-standard-page.tsx:41`. Save and decide use `showQCApiError` at `qc-form.ts:83`. For example, the permission middleware returns “Permission required” and the internal key. A first-write refusal can display that text. React escapes it. No examined component reads `error.stack`.
-- **6. Handover request count.** The plan cell has no per-lot fetch. The changed handover consumer retains the fork's separate lookup for each distinct Incoming. The handover editor passes the selected rows at `handover-editor.tsx:177`. The test “reads the lot versions from the Incoming detail of each row, once per Incoming” confirms two reads for two receipts.
-- **7. Private mutation history.** Standard writes and decisions pass their payload and key to the shared outcome hook. Resends also pass the original attempt at `use-command-outcome.ts:239`. TanStack Query retains mutation variables after success or failure. Successful mutations also retain the response. The Incoming watcher removes queries only. Login and logout cleanup also removes queries only. A subsequent user of the same tab can inspect retained mutation entries, including decision notes. Slot and DOM assertions do not inspect that cache. Test eviction independently from blocking an offline send.
+The coordinator rejected findings 5, 6, and 7 for this change. Finding 7 remains a shared-layer follow-up.
 
 ### Checklist
 
@@ -70,22 +104,22 @@ Eight entry points use the following chains. The API prefix is `/api/app/qc`. Th
 - T19.6 “resend preserves the original slug, key and request fields” covers every standard write. A success or acknowledged confirmed rejection ends its key. A later submission gets a fresh key. T19.3 also checks an offline resend against identity.
 - Decision success resets the key. Changed input gets a new key. An ordinary initial refusal can retain its key for identical input. A confirmed plan change or initial idempotency conflict releases it. Acceptance of new plans discards the old attempt.
 - Standard replays recognize six domain codes. They cover a missing standard, stale version, existing draft, published standard, incomplete standard and past effective date. Decision replay recognizes only `SAMPLING_PLAN_CHANGED`. Generic 404, 422 and 429 cannot prove the first write failed. An access refusal blocks resend. Refresh failure after a known commit is a separate state.
-- T24.17–18 verify closed-dialog recovery. T24.21 hides private values on unchanged-scope 403/404 and preserves the original attempt. T24.22 inspects every committed render. T24.23 checks session termination. Findings 2, 3 and 7 identify different paths outside those assertions.
+- T24.17–18 verify closed-dialog recovery. T24.21 hides private values on unchanged-scope 403/404 and preserves the original attempt. T24.22 inspects every committed render. T24.23 checks session termination. The new returning-grants cases cover all four standard writes and their offline resends.
 - `samplingStandardCreatedSlug` contains the returned route slug. This nonsecret identifier selects the initial display mode. The routed version supplies the data. Browser location and history contain no credentials, form payload, decision notes or recovery key. Scoped Incoming query keys hold nonsecret identity metadata and grants.
 
 ### Coverage (owasp.md)
 
-- Idempotency: found. Findings 2 and 3 affect retirement and preservation of standard attempts. All five writes preserve the original command for normal replay. Server uniqueness, hash and replay ordering: verify after merge.
-- Race conditions: found. Findings 2 and 4 cover grant transitions and a concurrent partial decision. Synchronous claims prevent parallel clicks in the same slot. Database locks, row versions and rollback: verify after merge.
+- Idempotency: Finding 2 fixed. Four returning-grants tests confirm attempt retirement. N15 defines route refusal as the end of the attempt. All five writes preserve the original command for normal replay. Server uniqueness, hash and replay ordering: verify after merge.
+- Race conditions: Findings 2 and 4 fixed. Offline sends stop after a session change. A changed lot requires review. Synchronous claims prevent parallel clicks in the same slot. Database locks, row versions and rollback: verify after merge.
 - N+1: found. T23.8 “opens steps on five lots with exactly one detail read” checks five popovers and zero standard preloads. Finding 6 covers the separate handover consumer.
 - A01 Access control / API1 / API5 / API7: found. Findings 1 and 7 concern outgoing session data. Typed route targets are fixed. Permissions and category scope: verify after merge. Tenant isolation: n/a under S09.
 - A02 Misconfiguration / API8: not found in the FE change. The transport, build configuration and existing web-header policy retain their settings. Server body limits and security headers: verify after merge.
 - A03 Supply chain: n/a. The dependency diff is empty.
 - A04 Cryptography: not found. UUID creation uses platform randomness. The change introduces no credential storage or cryptographic implementation.
 - A05 Injection: not found in the FE change. React renders fields as text. There is no HTML, SQL, CSV or print builder in the changed path.
-- A06 Insecure design / API6: found. Finding 4 permits confirmation against a stale displayed balance. Server-side plan computation and sensitive flow guards: verify after merge.
+- A06 Insecure design / API6: Finding 4 fixed. T24.24 confirms the displayed balance and the submitted lot version agree. Server-side plan computation and sensitive flow guards: verify after merge.
 - A07 Authentication / API2: not found in the FE change. The existing session bootstrap, refresh and inactive-account handling remain in use. Server authentication and permission refusals: verify after merge.
-- A08 Data integrity: found. Findings 2–4 affect command lifetime or review. Published immutability, replay records, atomic decisions and audit events: verify after merge. Outbox: n/a under J02.
+- A08 Data integrity: Findings 2 and 4 fixed. Finding 3 follows the approved route behavior. Published immutability, replay records, atomic decisions and audit events: verify after merge. Outbox: n/a under J02.
 - A09 Logging and alerting: not found in the FE change. There are no new credential or payload logs. Activity records, body omission and request logging: verify after merge. Alerting is outside this change.
 - A10 Exceptional conditions: found. Findings 3 and 5 cover loss of recovery and display of unmapped server text.
 - API3 Object properties: not found in request construction. Shared DTOs separate configuration inputs from decision results. Server strictness, response projection and authoritative computation: verify after merge.
@@ -98,5 +132,5 @@ Eight entry points use the following chains. The API prefix is `/api/app/qc`. Th
 - The permission editor registers the manage key. The sidebar, guards and action controls use the shared permission registry.
 - T23.8 proves the request count and the display response to a mocked 403. Its reader fixture uses `purchase:local:read`. The registry key is `purchase:po:local:read`. T24.20 checks the real category key for the decision. Route-side enforcement still needs integration evidence.
 - The scoped Incoming query rejects late answers and removes outgoing query entries. T40 and T24 cover changes during reads and recovery.
-- Scoped checks passed: 58 logic files, 921 tests. The QC UI suite passed 20 files and 440 tests. Both suites had zero failures. TypeScript reported zero diagnostics. The grep check reported zero hits across 4,631 added lines.
+- The final test counts and static checks appear under Re-review.
 - N9 visual checks remain open. This checkpoint used source, shared contracts and Vitest. No browser, backend, database or server ran.
