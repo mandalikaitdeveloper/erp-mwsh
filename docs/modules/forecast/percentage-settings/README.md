@@ -1,8 +1,9 @@
 # Forecast — PERCENTAGE settings per Top 6 scope
 
-Status: ready (design pending)
+Status: designed (plan pending)
 Owner modules: backend `apps/api/src/modules/application/forecast/` (settings, Forecast FG read, recipe BOM, RM planning), contract `packages/shared/src/forecast/settings/`, frontend `apps/web/src/features/forecast/settings/`
 Base path: `/api/app/forecast`
+Files: [ui](ui.md) · [api](api.md) · [data](data.md) · [flow](flow.md)
 Related: [fg-safety-stock](../fg-safety-stock/README.md) (BR1–BR3, BR24–BR27), [group-top6](../group-top6/README.md) (group rank)
 
 ## Purpose
@@ -125,7 +126,19 @@ The change touches permissions (settings write) and stock planning numbers.
 |---|---|---|---|---|---|---|
 | AB1 | Out-of-range value | PUT with % 75, window 99, or months −1 | 422 `VALIDATION_ERROR`; the DB CHECK also rejects a direct write | S10 | planned | planned |
 | AB2 | Missing permission | A `forecast:read` holder sends the settings PUT | 403; no change, no log row | S01 | planned | planned |
-| AB3 | Old client body | A PUT with only the old `warehouse_safety_stock_percentage` field | Design decides (keep, map, or reject); the stored scope values never reset silently | S10 | planned | planned |
+| AB3 | Old client body | A PUT with only the old `warehouse_safety_stock_percentage` field | 422 `VALIDATION_ERROR`: `warehouse_safety` is required with no default; the stored scope values never reset silently (api.md) | S10 | planned | planned |
+
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| D11 | N/A: the settings row is never deleted | One row, `id = 1` |
+| D12 | Six columns on `forecast_settings`, each with a named CHECK | User decision 2026-12-05; one row, one UPDATE (data.md) |
+| D12 | Migration copies the old percentage to both scopes, then drops the old column and CHECK | User decision 2026-12-05; data-preserving (data.md) |
+| H06 | Settings request and response change shape in one release; history snapshot stays additive | Web ships in the same release; no integration client reads settings (api.md) |
+| S10 | `warehouse_safety` is required with no default in the request | A default would let an old client body reset stored values (AB3) |
+| A08 | Pure average and rounding helpers stay in `src/lib/planning/`; the rank and scope loaders live in `forecast/internal/` | `src/lib/` never imports a module (flow.md) |
+| P1 | Group ranks: one query per request; issuance: one query per batch with the longest sales window | No N+1 in the sort and BOM paths (flow.md) |
 
 ## Coverage
 
@@ -160,7 +173,13 @@ The change touches permissions (settings write) and stock planning numbers.
 - Q: Copy? → A: The "Usulan" column of the mockup as written. (user)
 - Q: Target branch? → A: PR to `main`; the staging back-merge runs later together with #752. (user)
 - ASSUMPTION: the scope count stays 6 and follows the group-top6 rank; there is no setting for the count. → default applies; the start bundle shows it.
-- ASSUMPTION: AB3 (old client body) is decided in design by `ARC`. → default: reject the old field after the contract change; the start bundle shows it.
+
+### Session 2026-12-05 (design)
+
+- Q: Storage of the six scope settings? → A: Six columns on `forecast_settings`. (user)
+- Q: Contract shape? → A: Nested object `warehouse_safety: { top6, others }` with one shared scope schema. (user)
+- Q: The old column after the copy? → A: Drop it in the same migration. (user)
+- Decision: `warehouse_safety` is required with no default in the request, so an old client body gets 422 (AB3). (design, ARC; the ASSUMPTION of discovery is closed)
 
 ## Ready
 
@@ -168,4 +187,4 @@ Ready: 2026-12-05, user (Mikael Aditya N) — the Definition of Ready holds (`fe
 
 ## Open questions
 
-- C10: query cost of the rank and N months in the Need Produce sort (up to 50,000 candidates) and the BOM projection — owner: ARC (design), blocks: plan.
+- None. C10 query sizing is in flow.md (one rank query per request, one issuance query per batch).
