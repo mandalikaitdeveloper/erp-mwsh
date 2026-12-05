@@ -1,5 +1,6 @@
 import type { ConditionDocumentOperation, ConditionDocumentStatus, Prisma, StockCondition } from "@prisma/client";
 import type { ItemStockConditionMoveDTO } from "@erp/shared/enums";
+import { AppError } from "../../../../../lib/errors.js";
 import { escapeLike } from "../../../../../lib/sql-like.js";
 import type {
     QueryItemStockConditionDTO,
@@ -130,8 +131,12 @@ export async function readRejectDocument(client: RejectReadClient, documentId: s
         select: { stock_condition: true, qty_before: true, qty_after: true, created_at: true },
         orderBy: { id: "asc" },
     });
-    const from = movements.find((movement) => movement.stock_condition === row.from_condition)!;
-    const to = movements.find((movement) => movement.stock_condition === row.to_condition)!;
+    const from = movements.find((movement) => movement.stock_condition === row.from_condition);
+    const to = movements.find((movement) => movement.stock_condition === row.to_condition);
+    // A posted document has one movement per condition. A missing one means the stored document is damaged (B2-F1).
+    if (!from || !to) {
+        throw new AppError("Data dokumen kondisi tidak lengkap. Hubungi admin.", 500, "STOCK_DOCUMENT_INTEGRITY");
+    }
     const postedAt = new Date(Math.min(...movements.map((movement) => movement.created_at.getTime())));
 
     return {
