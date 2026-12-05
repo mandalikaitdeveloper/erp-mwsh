@@ -7840,7 +7840,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"entity_type\": \"RM\",\n  \"source_warehouse_slug\": \"gudang-rm\",\n  \"destination_warehouse_slug\": \"gudang-rm-2\",\n  \"notes\": \"Pindah stok botol\",\n  \"items\": [\n    {\n      \"item_id\": \"{{item_id}}\",\n      \"stock_condition\": \"GOOD\",\n      \"qty\": 40\n    },\n    {\n      \"item_id\": \"{{item_id}}\",\n      \"stock_condition\": \"REJECT\",\n      \"qty\": 2\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}"
+                  "raw": "{\n  \"entity_type\": \"RM\",\n  \"source_warehouse_slug\": \"gudang-rm\",\n  \"destination_warehouse_slug\": \"gudang-rm-2\",\n  \"notes\": \"Pindah stok botol\",\n  \"items\": [\n    {\n      \"item_id\": \"{{item_id}}\",\n      \"stock_condition\": \"GOOD\",\n      \"qty\": 40\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}"
                 }
               },
               "response": [
