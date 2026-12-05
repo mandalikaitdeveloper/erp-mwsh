@@ -149,6 +149,9 @@ enum StockDocumentSequenceType {
   SO
   IRJ
   IRR
+  IRT
+  IRO
+  IPM
 }
 
 enum StockTransferStatus {
@@ -877,6 +880,8 @@ model Warehouse {
   item_stock_balances  ItemStockBalance[]
   item_stock_movements ItemStockMovement[]
   item_stock_condition_documents ItemStockConditionDocument[]
+  item_stock_outlet_returns      ItemStockOutletReturn[]
+  item_stock_disposals           ItemStockDisposal[]
 
   // Supply relation "Dipasok dari" (docs/modules/warehouse/supply/data.md): rows where this Warehouse is supplied, and rows where it supplies.
   supplied_from WarehouseSupply[] @relation("WarehouseSupplyReceiver")
@@ -917,6 +922,7 @@ model Outlet {
 
   supplies                    OutletWarehouse[]
   integration_stock_locations IntegrationStockLocation[]
+  item_stock_outlet_returns   ItemStockOutletReturn[]
 
   @@index([deleted_at])
   @@index([deleted_at, updated_at])
@@ -1398,10 +1404,12 @@ enum MovementLocationType {
 }
 
 // FG rows never use HOLD (CHECK constraints on fg_stocks, stock_movements, and stock_condition_documents).
+// RETURN (S7e, ADR 0027): item stock only. CHECKs in migration 2 keep it off the old FG and RM tables.
 enum StockCondition {
   GOOD
   HOLD
   REJECT
+  RETURN
 }
 
 enum ConditionDocumentStatus {
@@ -3972,6 +3980,8 @@ model Item {
   stock_balances       ItemStockBalance[]
   stock_movements      ItemStockMovement[]
   stock_condition_documents ItemStockConditionDocument[]
+  stock_outlet_return_lines ItemStockOutletReturnLine[]
+  stock_disposal_lines      ItemStockDisposalLine[]
   stock_transfer_items      StockTransferItem[]
   stock_opname_items        StockOpnameItem[]
 
@@ -4148,6 +4158,8 @@ model ItemStockMovement {
   condition_document_id String?    @db.Uuid
   stock_transfer_id String?        @db.Uuid
   stock_opname_id   String?        @db.Uuid
+  outlet_return_id  String?        @db.Uuid
+  disposal_id       String?        @db.Uuid
   idempotency_scope String?        @db.VarChar(64)
   idempotency_key   String?        @db.Uuid
   request_hash      String?        @db.VarChar(64)
@@ -4159,6 +4171,8 @@ model ItemStockMovement {
   condition_document ItemStockConditionDocument? @relation(fields: [condition_document_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
   stock_transfer     StockTransfer?              @relation(fields: [stock_transfer_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
   stock_opname       StockOpname?                @relation(fields: [stock_opname_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  outlet_return      ItemStockOutletReturn?      @relation(fields: [outlet_return_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  disposal           ItemStockDisposal?          @relation(fields: [disposal_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([posting_group_id, item_id, warehouse_id, stock_condition])
   @@unique([idempotency_scope, idempotency_key])
@@ -4169,7 +4183,20 @@ model ItemStockMovement {
   @@index([condition_document_id])
   @@index([stock_transfer_id])
   @@index([stock_opname_id])
+  @@index([outlet_return_id])
+  @@index([disposal_id])
   @@map("item_stock_movements")
+}
+
+enum ItemStockOutletReturnStatus {
+  POSTED
+  REVERSED
+}
+
+enum ItemStockDisposalStatus {
+  WAITING_APPROVAL
+  APPROVED
+  CANCELLED
 }
 
 // FG reject document and its reversal (docs/modules/warehouse/item-stock/data.md, S7b). Never deleted. Its id is the posting group of its movements.
@@ -4215,12 +4242,14 @@ model ItemStockConditionDocument {
   @@map("item_stock_condition_documents")
 }
 
-// File on a reject document (docs/modules/warehouse/item-stock/data.md, S7b). Never deleted: no tombstone columns (BR37).
+// File on a condition document, an outlet return receipt, or a disposal (item-stock data.md, S7b and S7e). Never deleted. CHECK item_stock_da_one_parent_check (migration 2) needs exactly one parent.
 // CHECKs item_stock_da_{size,mime,title}_check are hand-written SQL in the migration (D13).
 model ItemStockDocumentAttachment {
   id              String   @id @default(uuid()) @db.Uuid
   slug            String   @unique @db.VarChar(255)
-  document_id     String   @db.Uuid
+  document_id     String?  @db.Uuid
+  outlet_return_id String? @db.Uuid
+  disposal_id     String?  @db.Uuid
   title           String   @db.VarChar(120)
   file_key        String   @unique @db.VarChar(255)
   original_name   String   @db.VarChar(255)
@@ -4231,11 +4260,137 @@ model ItemStockDocumentAttachment {
   request_hash    String   @db.VarChar(64)
   created_at      DateTime @default(now())
 
-  document ItemStockConditionDocument @relation(fields: [document_id], references: [id], onDelete: Restrict)
+  document      ItemStockConditionDocument? @relation(fields: [document_id], references: [id], onDelete: Restrict)
+  outlet_return ItemStockOutletReturn?      @relation(fields: [outlet_return_id], references: [id], onDelete: Restrict)
+  disposal      ItemStockDisposal?          @relation(fields: [disposal_id], references: [id], onDelete: Restrict)
 
   @@unique([document_id, idempotency_key])
+  @@unique([outlet_return_id, idempotency_key])
+  @@unique([disposal_id, idempotency_key])
   @@index([document_id, created_at])
+  @@index([outlet_return_id, created_at])
+  @@index([disposal_id, created_at])
   @@map("item_stock_document_attachments")
+}
+
+// Outlet return receipt "Terima Retur Outlet" (item-stock data.md, S7e; README BR69). FG items into RETURN. Never deleted; reversed by status.
+// CHECKs (migration 2): reason not blank, reversal fields all null when POSTED and all set when REVERSED.
+model ItemStockOutletReturn {
+  id                        String                      @id @default(uuid()) @db.Uuid
+  slug                      String                      @unique @db.VarChar(255)
+  document_number           String                      @unique @db.VarChar(30)
+  version                   Int                         @default(1)
+  status                    ItemStockOutletReturnStatus @default(POSTED)
+  warehouse_id              String
+  outlet_id                 String
+  occurred_on               DateTime                    @db.Date
+  reason                    String                      @db.VarChar(500)
+  notes                     String?                     @db.VarChar(2000)
+  posting_group_id          String                      @unique @db.Uuid
+  reversal_posting_group_id String?                     @unique @db.Uuid
+  reversed_by               String?                     @db.VarChar(100)
+  reversed_at               DateTime?
+  reversal_reason           String?                     @db.VarChar(500)
+  reversal_idempotency_key  String?                     @db.Uuid
+  reversal_request_hash     String?                     @db.VarChar(64)
+  idempotency_scope         String                      @db.VarChar(64)
+  idempotency_key           String                      @db.Uuid
+  request_hash              String                      @db.VarChar(64)
+  created_by                String                      @db.VarChar(100)
+  created_at                DateTime                    @default(now())
+  updated_at                DateTime                    @updatedAt
+
+  warehouse   Warehouse                     @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
+  outlet      Outlet                        @relation(fields: [outlet_id], references: [id], onDelete: Restrict)
+  lines       ItemStockOutletReturnLine[]
+  movements   ItemStockMovement[]
+  attachments ItemStockDocumentAttachment[]
+
+  @@unique([idempotency_scope, idempotency_key], map: "item_stock_outlet_returns_idempotency_key")
+  @@index([warehouse_id, created_at])
+  @@index([outlet_id, created_at])
+  @@index([status, created_at])
+  @@index([created_at])
+  @@index([occurred_on])
+  @@index([document_number(ops: raw("gin_trgm_ops"))], type: Gin, map: "item_stock_or_number_trgm_idx")
+  @@map("item_stock_outlet_returns")
+}
+
+// One FG item line of an outlet return receipt. CHECKs (migration 2): item_type FG, qty > 0 and whole.
+model ItemStockOutletReturnLine {
+  id               String   @id @default(uuid()) @db.Uuid
+  outlet_return_id String   @db.Uuid
+  item_id          String
+  item_type        ItemType
+  qty              Decimal  @db.Decimal(18, 2)
+  created_at       DateTime @default(now())
+
+  outlet_return ItemStockOutletReturn @relation(fields: [outlet_return_id], references: [id], onDelete: Cascade)
+  item          Item                  @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([outlet_return_id, item_id])
+  @@index([item_id])
+  @@map("item_stock_outlet_return_lines")
+}
+
+// Disposal "Pemusnahan" of FG REJECT with approval (item-stock data.md, S7e; README BR70). Never deleted; cancelled or approved.
+// CHECKs (migration 2): reason not blank; approval fields set only and always when APPROVED; cancel fields only and always when CANCELLED.
+model ItemStockDisposal {
+  id                        String                  @id @default(uuid()) @db.Uuid
+  slug                      String                  @unique @db.VarChar(255)
+  document_number           String                  @unique @db.VarChar(30)
+  version                   Int                     @default(1)
+  status                    ItemStockDisposalStatus @default(WAITING_APPROVAL)
+  warehouse_id              String
+  occurred_on               DateTime                @db.Date
+  reason                    String                  @db.VarChar(500)
+  notes                     String?                 @db.VarChar(2000)
+  approved_by               String?                 @db.VarChar(100)
+  approved_at               DateTime?
+  approval_posting_group_id String?                 @unique @db.Uuid
+  cancelled_by              String?                 @db.VarChar(100)
+  cancelled_at              DateTime?
+  cancel_reason             String?                 @db.VarChar(500)
+  idempotency_scope         String                  @db.VarChar(64)
+  idempotency_key           String                  @db.Uuid
+  request_hash              String                  @db.VarChar(64)
+  created_by                String                  @db.VarChar(100)
+  updated_by                String?                 @db.VarChar(100)
+  created_at                DateTime                @default(now())
+  updated_at                DateTime                @updatedAt
+
+  warehouse   Warehouse                     @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
+  lines       ItemStockDisposalLine[]
+  movements   ItemStockMovement[]
+  attachments ItemStockDocumentAttachment[]
+
+  @@unique([idempotency_scope, idempotency_key], map: "item_stock_disposals_idempotency_key")
+  @@index([warehouse_id, created_at])
+  @@index([status, created_at])
+  @@index([created_at])
+  @@index([occurred_on])
+  @@index([document_number(ops: raw("gin_trgm_ops"))], type: Gin, map: "item_stock_dp_number_trgm_idx")
+  @@map("item_stock_disposals")
+}
+
+// One FG item line of a disposal. reserved_qty = qty while WAITING_APPROVAL, 0 after approval or cancel.
+// CHECKs (migration 2): item_type FG, qty > 0 and whole, reserved_qty >= 0, whole, and <= qty.
+model ItemStockDisposalLine {
+  id           String   @id @default(uuid()) @db.Uuid
+  disposal_id  String   @db.Uuid
+  item_id      String
+  item_type    ItemType
+  qty          Decimal  @db.Decimal(18, 2)
+  reserved_qty Decimal  @default(0) @db.Decimal(18, 2)
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+
+  disposal ItemStockDisposal @relation(fields: [disposal_id], references: [id], onDelete: Cascade)
+  item     Item              @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([disposal_id, item_id])
+  @@index([item_id])
+  @@map("item_stock_disposal_lines")
 }
 
 // Recipe (BOM) of one FG item (docs/modules/production/recipe/data.md). Hard delete by the user, no Trash.

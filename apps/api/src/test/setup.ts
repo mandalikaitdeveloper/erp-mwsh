@@ -145,6 +145,12 @@ export async function resetDatabase(): Promise<void> {
   // Item stock restricts its item and its Warehouse (L290): movements, then balances, before items and Warehouses.
   // S7b: attachments first, then the movements (they point to their document), then reversals before originals (RESTRICT FKs).
   await prisma.itemStockDocumentAttachment.deleteMany();
+  // S7e: receipts and disposals restrict their Warehouse, outlet, and item (L290). Their movements went above and their attachments just now.
+  // Receipt lines, then receipts, then disposal lines, then disposals.
+  await prisma.itemStockOutletReturnLine.deleteMany();
+  await prisma.itemStockOutletReturn.deleteMany();
+  await prisma.itemStockDisposalLine.deleteMany();
+  await prisma.itemStockDisposal.deleteMany();
   await prisma.itemStockConditionDocument.deleteMany({ where: { reversal_of_id: { not: null } } });
   await prisma.itemStockConditionDocument.deleteMany();
   await prisma.itemStockBalance.deleteMany();

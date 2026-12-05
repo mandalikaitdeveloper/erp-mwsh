@@ -215,8 +215,9 @@ describe("Migration: item stock FG reject (data.md Data rules 8, 11, 12)", () =>
     expect(kept.rowCount).toBe(3);
   });
 
-  test("the document sequence type has IRJ and IRR after SO", async () => {
+  // S7e (migration 1) appends IRT, IRO, IPM after IRR.
+  test("the document sequence type has IRJ and IRR after SO, and the S7e values after them", async () => {
     const { rows } = await client.query<{ value: string }>(`SELECT unnest(enum_range(NULL::"StockDocumentSequenceType"))::text AS value`);
-    expect(rows.map((row) => row.value)).toEqual(["RJF", "RJR", "TRF", "SO", "IRJ", "IRR"]);
+    expect(rows.map((row) => row.value)).toEqual(["RJF", "RJR", "TRF", "SO", "IRJ", "IRR", "IRT", "IRO", "IPM"]);
   });
 });

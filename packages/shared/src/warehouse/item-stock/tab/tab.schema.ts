@@ -54,6 +54,12 @@ export const ResponseItemStockTabItemSchema = z.object({
   good_reserved_qty: qty.optional(),
   good_available_qty: qty.optional(),
   good_shortage_qty: qty.optional(),
+  // S7e (ADR 0027): Return stock and the reserved and available values of REJECT and RETURN. Optional in the lock (L212).
+  return_qty: qty.optional(),
+  reject_reserved_qty: qty.optional(),
+  reject_available_qty: qty.optional(),
+  return_reserved_qty: qty.optional(),
+  return_available_qty: qty.optional(),
   updated_at: zDate,
 });
 export type ResponseItemStockTabItemDTO = z.infer<typeof ResponseItemStockTabItemSchema>;
@@ -61,7 +67,7 @@ export type ResponseItemStockTabItemDTO = z.infer<typeof ResponseItemStockTabIte
 export const ResponseItemStockTabSchema = zPaginated(ResponseItemStockTabItemSchema).extend({
   warehouse: z.object({ slug: z.string(), name: z.string() }),
   // Totals of the filtered set, not of the page.
-  totals: z.object({ total_good: qty, total_hold: qty, total_reject: qty }),
+  totals: z.object({ total_good: qty, total_hold: qty, total_reject: qty, total_return: qty.optional() }),
   take: z.number().int().min(1).max(LIST_TAKE_MAX),
 });
 export type ResponseItemStockTabDTO = z.infer<typeof ResponseItemStockTabSchema>;

@@ -158,6 +158,15 @@ const ItemStockReservationFields = {
   good_shortage_qty: qty.optional(),
 };
 
+// S7e (ADR 0027): Return stock and the reserved and available values of REJECT and RETURN. Optional in the lock (L212).
+const ItemStockReturnFields = {
+  return_qty: qty.optional(),
+  reject_reserved_qty: qty.optional(),
+  reject_available_qty: qty.optional(),
+  return_reserved_qty: qty.optional(),
+  return_available_qty: qty.optional(),
+};
+
 export const ResponseItemStockItemSchema = z.object({
   item_id: z.string(),
   sku: z.string(),
@@ -169,12 +178,14 @@ export const ResponseItemStockItemSchema = z.object({
     reject_qty: qty,
     total_qty: qty,
     ...ItemStockReservationFields,
+    ...ItemStockReturnFields,
   })),
   good_qty: qty,
   hold_qty: qty,
   reject_qty: qty,
   total_qty: qty,
   ...ItemStockReservationFields,
+  ...ItemStockReturnFields,
 });
 export type ResponseItemStockItemDTO = z.infer<typeof ResponseItemStockItemSchema>;
 

@@ -81,20 +81,21 @@ describe("create and edit request (AC1, AC5, AB7)", () => {
     expect(ok(createRequest, validCreate)).toBe(true);
   });
 
-  test("refuses HOLD and REJECT with a validation issue on the line condition (AC5, AC102)", () => {
-    for (const stock_condition of ["HOLD", "REJECT"]) {
-      const result = createRequest.safeParse({ ...validCreate, items: [{ ...line, stock_condition }] });
-      expect(result.success).toBe(false);
-      expect(issuePaths(result)).toContain("items.0.stock_condition");
-    }
+  test("refuses HOLD with a validation issue on the line condition (AC5, AC102, S7e BR50)", () => {
+    const result = createRequest.safeParse({ ...validCreate, items: [{ ...line, stock_condition: "HOLD" }] });
+    expect(result.success).toBe(false);
+    expect(issuePaths(result)).toContain("items.0.stock_condition");
+    expect(result.success ? "" : result.error.issues[0]?.message).toBe("Kondisi ini tidak bisa ditransfer");
   });
 
-  test("an ITEM line takes item_id and qty; stock_condition is optional and only the literal GOOD (BR50)", () => {
+  test("an ITEM line takes GOOD, REJECT, or RETURN; stock_condition is optional (S7e BR50)", () => {
     expect(ok(createRequest, validCreate)).toBe(true);
-    expect(ok(createRequest, { ...validCreate, items: [{ ...line, stock_condition: "GOOD" }] })).toBe(true);
+    for (const stock_condition of ["GOOD", "REJECT", "RETURN"]) {
+      expect(ok(createRequest, { ...validCreate, items: [{ ...line, stock_condition }] })).toBe(true);
+    }
     const refused = createRequest.safeParse({ ...validCreate, items: [{ ...line, stock_condition: "good" }] });
     expect(refused.success).toBe(false);
-    expect(refused.success ? "" : refused.error.issues[0]?.message).toBe("Saat ini transfer hanya untuk kondisi Good");
+    expect(refused.success ? "" : refused.error.issues[0]?.message).toBe("Kondisi ini tidak bisa ditransfer");
   });
 
   test("a line that names item_slug, rm_id, or fg_id is refused (AC99, BR49)", () => {
@@ -297,6 +298,9 @@ describe("query (list, item options, print)", () => {
     const query = QueryStockTransferItemOptionSchema.parse({ source_warehouse_slug: "gudang-a", entity_type: "FG", search: "  parfum ", take: "30" });
     expect(query).toMatchObject({ search: "parfum", take: 30 });
     expect(QueryStockTransferItemOptionSchema.parse({ source_warehouse_slug: "gudang-a", entity_type: "FG" }).take).toBeGreaterThan(0);
+    expect(QueryStockTransferItemOptionSchema.parse({ source_warehouse_slug: "gudang-a", entity_type: "FG" }).stock_condition).toBe("GOOD");
+    expect(QueryStockTransferItemOptionSchema.parse({ source_warehouse_slug: "gudang-a", entity_type: "FG", stock_condition: "RETURN" }).stock_condition).toBe("RETURN");
+    expect(ok(QueryStockTransferItemOptionSchema, { source_warehouse_slug: "gudang-a", entity_type: "FG", stock_condition: "HOLD" })).toBe(false);
     expect(ok(QueryStockTransferItemOptionSchema, { source_warehouse_slug: "gudang-a", entity_type: "FG", take: 0 })).toBe(false);
     expect(ok(QueryStockTransferItemOptionSchema, { source_warehouse_slug: "gudang-a", entity_type: "FG", take: 101 })).toBe(false);
   });
@@ -432,6 +436,9 @@ describe("responses", () => {
     expect(ok(ResponseStockTransferItemOptionSchema, option)).toBe(true);
     expect(ok(ResponseStockTransferItemOptionSchema, { ...option, good_available_qty: -1 })).toBe(false);
     expect(ok(ResponseStockTransferItemOptionSchema, { ...option, good_reserved_qty: -1 })).toBe(false);
+    expect(ok(ResponseStockTransferItemOptionSchema, { ...option, qty: 5, reserved_qty: 1, available_qty: 4 })).toBe(true);
+    expect(ok(ResponseStockTransferWarehouseOptionSchema, { slug: "gudang-a", name: "Gudang A", type: ["RAW_MATERIAL"], route: "REVERSE" })).toBe(true);
+    expect(ok(ResponseStockTransferWarehouseOptionSchema, { slug: "gudang-a", name: "Gudang A", type: ["RAW_MATERIAL"], route: "OTHER" })).toBe(false);
   });
 });
 

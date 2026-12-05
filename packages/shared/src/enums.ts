@@ -102,8 +102,8 @@ export const PurchaseTrackingProductionStage = ["WAITING", "IN_PRODUCTION", "REA
 export const PurchaseRejectFollowupStatus = ["PENDING", "DONE", "VOIDED"] as const;
 export const PurchaseRejectFollowupOutcome = ["REPLACE", "CLOSE_SHORT"] as const;
 export const PurchaseReceiptQuantityCorrectionSourceKind = ["COUNT", "REJECT_REPLACE", "REJECT_REPLACE_REVERSAL"] as const;
-// Stock condition. One database enum; the database rejects HOLD on FG rows.
-export const StockCondition = ["GOOD", "HOLD", "REJECT"] as const;
+// Stock condition. One database enum; the database rejects HOLD on FG rows and RETURN on the old stock tables (ADR 0027).
+export const StockCondition = ["GOOD", "HOLD", "REJECT", "RETURN"] as const;
 export const WarehouseStockRole = ["STANDARD", "QC_INCOMING", "IN_TRANSIT"] as const;
 // Warehouse transfer. Each array matches the Prisma enum with the same name (enum parity).
 export const StockTransferStatus = [
@@ -126,6 +126,11 @@ export const ConditionDocumentOperation = ["RECLASSIFY", "REVERSAL"] as const;
 // Wire subsets per entity (no Prisma enum of their own): RM uses all three; FG never uses HOLD.
 export const RMStockCondition = ["GOOD", "HOLD", "REJECT"] as const;
 export const FGStockCondition = ["GOOD", "REJECT"] as const;
+// Item stock (ADR 0027). Each array below is a wire subset or matches the Prisma enum with the same name.
+export const ItemFGStockCondition = ["GOOD", "REJECT", "RETURN"] as const;
+export const ItemStockConditionMove = ["GOOD_REJECT", "GOOD_RETURN", "RETURN_REJECT"] as const;
+export const ItemStockOutletReturnStatus = ["POSTED", "REVERSED"] as const;
+export const ItemStockDisposalStatus = ["WAITING_APPROVAL", "APPROVED", "CANCELLED"] as const;
 // QC Incoming. Each array matches the Prisma enum with the same name (enum parity).
 export const QCIncomingStatus = ["AWAITING_RECEIPT", "QUANTITY_CHECK", "QUALITY_CHECK", "INSPECTION_COMPLETED", "CANCELLED"] as const;
 export const QCIncomingCorrectionKind = ["RECEIVE", "COUNT", "DECISION"] as const;
@@ -215,6 +220,10 @@ export const PurchaseTrackingProductionStageEnumSchema = z.enum(PurchaseTracking
 export const StockConditionEnumSchema = z.enum(StockCondition);
 export const RMStockConditionEnumSchema = z.enum(RMStockCondition, { error: "Kondisi RM harus GOOD, HOLD, atau REJECT" });
 export const FGStockConditionEnumSchema = z.enum(FGStockCondition, { error: "Kondisi FG harus GOOD atau REJECT" });
+export const ItemFGStockConditionEnumSchema = z.enum(ItemFGStockCondition, { error: "Kondisi harus Good, Reject, atau Return" });
+export const ItemStockConditionMoveEnumSchema = z.enum(ItemStockConditionMove, { error: "Perpindahan kondisi tidak diizinkan" });
+export const ItemStockOutletReturnStatusEnumSchema = z.enum(ItemStockOutletReturnStatus, { error: "Status retur outlet tidak valid" });
+export const ItemStockDisposalStatusEnumSchema = z.enum(ItemStockDisposalStatus, { error: "Status pemusnahan tidak valid" });
 export const WarehouseStockRoleEnumSchema = z.enum(WarehouseStockRole, { error: "Peran gudang tidak valid" });
 export const StockTransferStatusEnumSchema = z.enum(StockTransferStatus, { error: "Status transfer stok tidak valid" });
 export const StockDomainEnumSchema = z.enum(STOCK_DOMAIN, { error: "Domain stok tidak valid" });
@@ -292,6 +301,10 @@ export type PurchaseTrackingProductionStageDTO = z.infer<typeof PurchaseTracking
 export type StockConditionDTO = z.infer<typeof StockConditionEnumSchema>;
 export type RMStockConditionDTO = z.infer<typeof RMStockConditionEnumSchema>;
 export type FGStockConditionDTO = z.infer<typeof FGStockConditionEnumSchema>;
+export type ItemFGStockConditionDTO = z.infer<typeof ItemFGStockConditionEnumSchema>;
+export type ItemStockConditionMoveDTO = z.infer<typeof ItemStockConditionMoveEnumSchema>;
+export type ItemStockOutletReturnStatusDTO = z.infer<typeof ItemStockOutletReturnStatusEnumSchema>;
+export type ItemStockDisposalStatusDTO = z.infer<typeof ItemStockDisposalStatusEnumSchema>;
 export type WarehouseStockRoleDTO = z.infer<typeof WarehouseStockRoleEnumSchema>;
 export type StockTransferStatusDTO = z.infer<typeof StockTransferStatusEnumSchema>;
 export type StockDomainDTO = z.infer<typeof StockDomainEnumSchema>;
