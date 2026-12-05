@@ -573,11 +573,10 @@ describe("loadBomProjection — Safety Stock Gudang per scope (percentage-settin
   };
 
   test("S22: a batch whose effective classification is Others runs no rank query and gets no addition (BR13)", async () => {
-    // Live flag regular, FINALIZED snapshot Others: the effective classification gates the addition off.
-    const fg = await createFG("S22-OTH", { isOthers: false });
+    // Live flag regular, FINALIZED M1 snapshot Others, and a forecast group: only the effective classification keeps the rank query away.
+    const fg = await createGroupFg("S22-OTH", "s22oth", 800);
     await createPercentageWindow(fg.id, [1000, 1000], "FINALIZED");
     await prisma.forecast.updateMany({ where: { fg_id: fg.id }, data: { is_others_snapshot: true } });
-    await createIssuance(fg.id, "S22_OTH", [800]);
     await pinSetting({ warehouse_percentage: 20 });
     const probe = countRankQueries();
 
