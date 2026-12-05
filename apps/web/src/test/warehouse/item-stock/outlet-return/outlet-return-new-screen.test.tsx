@@ -213,4 +213,36 @@ describe("OutletReturnNewScreen", () => {
         fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
         expect(resend).toHaveBeenCalledOnce();
     });
+
+    it("opens the list filtered by the chosen outlet from Periksa Data (FS12)", async () => {
+        const view = mount();
+        await pick(/^Gudang/, "Gudang FG Surabaya");
+        await pick(/^Outlet/, /Outlet Bandung/);
+        hooks.action.mockReturnValue({ ...idle, status: "uncertain", canResend: true, attempt: { payload: {} }, error: null });
+        view.rerender(<Provider store={view.store}><OutletReturnNewScreen /></Provider>);
+        const open = vi.spyOn(window, "open").mockReturnValue(null);
+        fireEvent.click(screen.getByRole("button", { name: "Periksa Data" }));
+        expect(open.mock.calls).toEqual([["/warehouse/item-stock/fg/outlet-return?search=OUT-BDG", "_blank", "noopener,noreferrer"]]);
+        open.mockRestore();
+    });
+
+    it("opens the plain list from Periksa Data when no outlet was chosen", () => {
+        hooks.action.mockReturnValue({ ...idle, status: "uncertain", canResend: true, attempt: { payload: {} }, error: null });
+        mount();
+        const open = vi.spyOn(window, "open").mockReturnValue(null);
+        fireEvent.click(screen.getByRole("button", { name: "Periksa Data" }));
+        expect(open.mock.calls).toEqual([["/warehouse/item-stock/fg/outlet-return", "_blank", "noopener,noreferrer"]]);
+        open.mockRestore();
+    });
+
+    it("opens the document after a Kirim Ulang that the server confirms (FS12)", async () => {
+        const response = { document: outletReturnDocument(), replayed: true };
+        const resend = vi.fn().mockResolvedValue({ sent: true, response });
+        hooks.action.mockReturnValue({ ...idle, status: "uncertain", canResend: true, resend, attempt: { payload: {} }, error: null });
+        const store = createStore();
+        mount(store);
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(hooks.navigate).toHaveBeenCalledWith({ to: "/warehouse/item-stock/fg/outlet-return/$slug", params: { slug: response.document.slug } }));
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Retur Outlet" });
+    });
 });

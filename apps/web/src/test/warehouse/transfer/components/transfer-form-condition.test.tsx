@@ -187,6 +187,21 @@ describe("TransferForm step Barang, condition per line (BR71, AC137, AC138, AC14
     expect(await screen.findByText("Kondisi ini tidak bisa ditransfer")).toBeDefined();
   });
 
+  it.each([
+    ["Reject", "Gudang tujuan tidak memiliki rute pasokan dengan gudang asal"],
+    ["Good", "Gudang tujuan tidak dipasok dari gudang asal"],
+  ] as const)("shows the BR71 route message of a %s line on Gudang tujuan for a 400 STOCK_TRANSFER_ROUTE_INVALID (AC143)", async (condition, message) => {
+    mocks.create.mockRejectedValueOnce(new ApiClientError(400, "Rute transfer tidak valid", { code: "STOCK_TRANSFER_ROUTE_INVALID" }));
+    await openItemsStep("Finish Good");
+    await addItemLine();
+    if (condition !== "Good") await chooseCondition(condition);
+    fireEvent.click(screen.getByRole("combobox", { name: "Barang" }));
+    fireEvent.click(await screen.findByRole("option", { name: /GORGEOUS 30ML/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
+    expect(await screen.findByText(message)).toBeDefined();
+    expect(screen.getByRole("combobox", { name: "Gudang tujuan" })).toBeDefined();
+  });
+
   it("maps a HOLD validation detail to the condition field", async () => {
     mocks.create.mockRejectedValueOnce(new ApiClientError(400, "Validasi gagal", { details: [{ path: ["items", 0, "stock_condition"], message: "Kondisi ini tidak bisa ditransfer" }] }));
     await openItemsStep("Finish Good");

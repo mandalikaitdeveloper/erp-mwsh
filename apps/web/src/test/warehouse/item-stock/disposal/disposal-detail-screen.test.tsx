@@ -48,7 +48,7 @@ it("shows the header, the key facts, the reason, and the lines with REJECT balan
     expect(screen.getByRole("heading", { name: "PMS-202612-00001" })).toBeTruthy();
     expect(screen.getByText("Menunggu Persetujuan")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Kembali ke Pemusnahan" })).toBeTruthy();
-    for (const text of ["Gudang FG Surabaya", "2026-12-01", "Operator", "Rusak"]) expect(screen.getByText(text)).toBeTruthy();
+    for (const text of ["Gudang FG Surabaya", "01 Des 2026", "Operator", "Rusak"]) expect(screen.getByText(text)).toBeTruthy();
     const headers = screen.getAllByRole("columnheader").map((header) => header.textContent?.trim());
     expect(headers).toEqual(["SKU", "Nama", "Jumlah", "Gudang Reject: Saldo", "Gudang Reject: Dipesan"]);
     const rows = screen.getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell").map((cell) => cell.textContent?.trim()));

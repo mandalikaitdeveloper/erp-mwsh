@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toTransferRequest, TransferFormSchema, transferFormSchemaForRoute } from "@/features/warehouse/transfer/transfer-form.schema";
+import { toTransferRequest, TransferFormSchema, transferFormSchemaForRoute, transferRouteMessage, TRANSFER_ROUTE_NONE_MESSAGE, TRANSFER_ROUTE_REVERSE_MESSAGE } from "@/features/warehouse/transfer/transfer-form.schema";
 
 const valid = { entity_type: "FG" as const, source_warehouse_slug: "gudang-a", destination_warehouse_slug: "gudang-b", items: [{ item_id: "00000000-0000-4000-8000-000000000001", stock_condition: "GOOD" as const, qty: 3 }] };
 
@@ -69,5 +69,11 @@ describe("TransferFormSchema", () => {
     expect(transferFormSchemaForRoute("REVERSE").safeParse({ ...valid, items: [mixed.items[0]] }).success).toBe(true);
     expect(transferFormSchemaForRoute("SUPPLY").safeParse(mixed).success).toBe(true);
     expect(transferFormSchemaForRoute(undefined).safeParse(mixed).success).toBe(true);
+  });
+
+  it("picks the BR71 route message by the lines: a Good line present or REJECT and RETURN only", () => {
+    expect(transferRouteMessage([{ stock_condition: "REJECT" }, {}])).toBe(TRANSFER_ROUTE_REVERSE_MESSAGE);
+    expect(transferRouteMessage([{ stock_condition: "REJECT" }, { stock_condition: "RETURN" }])).toBe(TRANSFER_ROUTE_NONE_MESSAGE);
+    expect(TRANSFER_ROUTE_NONE_MESSAGE).toBe("Gudang tujuan tidak memiliki rute pasokan dengan gudang asal");
   });
 });

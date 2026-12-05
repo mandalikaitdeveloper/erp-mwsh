@@ -20,7 +20,7 @@ import { LeaveGuard } from "../../shared/components/leave-guard";
 import { applyOutletReturnRejection } from "../outlet-return-errors";
 import { OutletReturnFormSchema, toOutletReturnRequest, type OutletReturnFormValues } from "../outlet-return-form.schema";
 import { validateOutletReturnSearch } from "../outlet-return-search";
-import { outletReturnConfirmText, outletReturnTotals } from "../outlet-return-view";
+import { outletReturnCheckUrl, outletReturnConfirmText, outletReturnTotals } from "../outlet-return-view";
 import { useActionOutletReturnFG, useOutletReturnOutletOptions } from "../use.outlet-return";
 import { OutletReturnForm } from "./outlet-return-form";
 import { OutletReturnItemPicker } from "./outlet-return-item-picker";
@@ -111,7 +111,7 @@ export function OutletReturnNewScreen() {
                 {uncertain && (
                     <MutationOutcomeNotice title="Status penyimpanan belum pasti"
                         description={adjustOutcomeDescription(null, outcome.error instanceof ApiClientError && outcome.error.status === 429 ? null : outcome.error)}
-                        actionLabel="Periksa Data" onAction={() => { window.open("/warehouse/item-stock/fg/outlet-return", "_blank", "noopener,noreferrer"); }} />
+                        actionLabel="Periksa Data" onAction={() => { window.open(outletReturnCheckUrl(outlets.data?.find((item) => item.slug === form.getValues("outlet_slug"))?.code), "_blank", "noopener,noreferrer"); }} />
                 )}
                 {message && <Alert variant="destructive"><AlertDescription>{message}</AlertDescription></Alert>}
                 {outcome.status === "failure" && outcome.error !== null && !(outcome.error instanceof ApiClientError) && (

@@ -58,6 +58,14 @@ it("shows Balik Dokumen only for a posted receipt and a user with the reversal k
     expect(screen.queryByRole("button", { name: "Balik Dokumen" })).toBeNull();
 });
 
+it("keeps the default emphasis on the reverse confirmation, because a reversal deletes nothing (ui.md S7b)", () => {
+    show({ version: 4 });
+    mocks.useActionReverseOutletReturn.mockReturnValue({ ...idle });
+    render(<Provider store={createStore()}><OutletReturnDetailScreen slug="rtn-1" /></Provider>);
+    fireEvent.click(screen.getByRole("button", { name: "Balik Dokumen" }));
+    expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Balik Dokumen" }).className).not.toContain("bg-destructive");
+});
+
 it("reverses with a reason and the document version, then shows the success toast (AC130)", async () => {
     const store = createStore();
     const submit = vi.fn().mockResolvedValue({ sent: true });

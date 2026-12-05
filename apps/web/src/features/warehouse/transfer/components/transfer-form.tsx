@@ -29,7 +29,7 @@ import { handleApiFormError } from "@/lib/utils/error";
 import { useFormTransferCreate, useFormTransferEdit, useTransferItemOptions, useTransferWarehouses, useActionTransferSubmit, useActionTransferSubmitCreated } from "../use.transfer";
 import { transferConditionLabels, transferEntityLabels } from "../transfer.labels";
 import { TransferFormPage, TransferFormSection } from "./transfer-form-layout";
-import { toTransferRequest, transferFormSchemaForRoute, TRANSFER_CONDITION_INVALID_MESSAGE, TRANSFER_REVERSE_ONLY_HINT, TRANSFER_ROUTE_REVERSE_MESSAGE, type TransferFormValues } from "../transfer-form.schema";
+import { toTransferRequest, transferFormSchemaForRoute, TRANSFER_CONDITION_INVALID_MESSAGE, TRANSFER_REVERSE_ONLY_HINT, TRANSFER_ROUTE_REVERSE_MESSAGE, transferRouteMessage, type TransferFormValues } from "../transfer-form.schema";
 import { STOCK_TRANSFER_CONDITIONS as TRANSFER_CONDITIONS, type ResponseStockTransferItemOptionDTO, type StockTransferConditionEnumDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
 
 interface Props {
@@ -173,7 +173,7 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
       }
       if (error instanceof ApiClientError && apiErrorCode(error) === "STOCK_TRANSFER_ROUTE_INVALID") {
         setStep(0);
-        form.setError("destination_warehouse_slug", { type: "server", message: error.message });
+        form.setError("destination_warehouse_slug", { type: "server", message: transferRouteMessage(data.items) });
         return;
       }
       if (error instanceof ApiClientError && typeof error.body === "object" && error.body !== null && "details" in error.body && Array.isArray(error.body.details)) {

@@ -13,6 +13,11 @@ function mockOutcome(value: object): ReturnType<typeof useActionReverseCondition
 const idle = { status: "idle", isSaving: false, resending: false, canResend: false, submit: vi.fn(), resend: vi.fn(), error: null, attempt: null, firstSendFailure: null, postReplayRejection: null, acknowledge: vi.fn() };
 const dialog = (outcome: object, extra: object = {}) => <ReverseConditionDialog documentNumber="IRR-1" version={3} drainedCondition="RETURN" outcome={mockOutcome(outcome)} onClose={vi.fn()} onCheck={vi.fn()} {...extra} />;
 
+it("keeps the default emphasis on the confirmation, because a reversal deletes nothing (ui.md S7b)", () => {
+    render(dialog({ ...idle }));
+    expect(screen.getByRole("button", { name: "Balik Dokumen" }).className).not.toContain("bg-destructive");
+});
+
 it("requires a reason before sending the document version", async () => {
     const submit = vi.fn().mockResolvedValue({ sent: true });
     render(dialog({ ...idle, submit }));

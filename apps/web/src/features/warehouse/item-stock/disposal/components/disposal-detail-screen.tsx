@@ -10,6 +10,7 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { formatNumber, formatWib } from "@/lib/utils";
 import { PERMISSIONS } from "@/shared/permissions";
 import { ItemStockAttachmentList } from "../../shared/components/item-stock-attachment-list";
+import { formatItemStockDay } from "../../shared/item-stock-date";
 import { DISPOSAL_STATUS_LABELS } from "../disposal.labels";
 import { validateDisposalSearch } from "../disposal-search";
 import { downloadDisposalAttachment, useActionApproveDisposal, useActionCancelDisposal, useDisposalDetail } from "../use.disposal";
@@ -55,7 +56,7 @@ export function DisposalDetailScreen({ slug }: { slug: string }) {
         {dialog === "cancel" && <DisposalCancelDialog document={document} cancel={cancel} onClose={() => setDialog(null)} />}
         <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div><dt>Gudang</dt><dd>{document.location.name}</dd></div>
-            <div><dt>Tanggal Kejadian</dt><dd>{document.occurred_on}</dd></div>
+            <div><dt>Tanggal Kejadian</dt><dd>{formatItemStockDay(document.occurred_on)}</dd></div>
             <div><dt>Dibuat Oleh</dt><dd>{document.created_by}</dd></div>
             <div><dt>Disetujui Oleh</dt><dd>{document.approved_by ?? "—"}</dd></div>
             {document.approved_at && <div><dt>Waktu Persetujuan</dt><dd>{formatWib(document.approved_at)}</dd></div>}

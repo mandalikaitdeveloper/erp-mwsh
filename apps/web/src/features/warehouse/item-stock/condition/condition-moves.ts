@@ -42,10 +42,13 @@ export function conditionMoveValueOf(from: StockConditionDTO, to: StockCondition
     return CONDITION_MOVES.find((move) => move.from === from && move.to === to)?.value;
 }
 
-/** The quantity that the move can still take from its source at one Warehouse: Tersedia of Good, Sisa of Return. Undefined when the read has no value. */
+/**
+ * The quantity that the move can still take from its source at one Warehouse: Tersedia of Good, Sisa of Return. Both
+ * come from the server fields only; the browser never derives them from balance and reservation (FD09). Undefined when the read has no value.
+ */
 export function conditionSourceQty(balance: Balance | undefined, from: ItemFGStockConditionDTO): number | undefined {
     if (!balance) return undefined;
     if (from === "GOOD") return balance.good_available_qty;
-    if (from === "RETURN") return balance.return_available_qty ?? (balance.return_qty == null ? undefined : balance.return_qty - (balance.return_reserved_qty ?? 0));
+    if (from === "RETURN") return balance.return_available_qty ?? undefined;
     return undefined;
 }
