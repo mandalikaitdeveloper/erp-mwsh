@@ -558,6 +558,18 @@ describe("ForecastList — monthly Growth display", () => {
         expect(screen.queryByText("Group B")).toBeNull();
     });
 
+    test("shows the group pill only for a top-ranked row", () => {
+        const rows: ResponseForecastDTO[] = [
+            { ...FIXTURE_ROW, fg_slug: "fg-one", forecast_group_rank: 1, forecast_group: { id: "group-one", name: "Group One", role: "MAIN_BOTTLE" } },
+            { ...FIXTURE_ROW, fg_slug: "fg-seven", forecast_group_rank: 7, forecast_group: { id: "group-seven", name: "Group Seven", role: "MAIN_BOTTLE" } },
+        ];
+        vi.mocked(hooks.useForecastQuery).mockReturnValue(mockQuery({ data: rows }) as never);
+        vi.mocked(hooks.useForecastTableState).mockReturnValue(mockTableState() as never);
+        render(<ForecastList />, { wrapper });
+        expect(screen.getByText("#1 Group One")).toBeTruthy();
+        expect(screen.queryByText(/Group Seven/)).toBeNull();
+    });
+
     test("wires active percentage columns and uses FG safety instead of computed ratios", () => {
         render(<ForecastList />, { wrapper });
         expect(screen.getByRole("columnheader", { name: "%EDAR" })).toBeTruthy();
