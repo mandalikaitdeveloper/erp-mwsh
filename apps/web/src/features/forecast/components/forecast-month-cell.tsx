@@ -12,13 +12,15 @@ type Period = { month: number; year: number };
 
 const periodLabelOf = (period: Period): string => formatForecastPeriod(period.month, period.year);
 
-export function ForecastMonthCell({ period, row, showPeriod = true, safetyHighlighted = false, readOnly: archiveReadOnly = false }: {
+type ForecastMonthCellProps = {
     readOnly?: boolean;
     period: Period;
     row: ResponseForecastDTO;
     showPeriod?: boolean;
     safetyHighlighted?: boolean;
-}) {
+};
+
+export function ForecastMonthCell({ period, row, showPeriod = true, safetyHighlighted = false, readOnly: archiveReadOnly = false }: ForecastMonthCellProps) {
     const { has } = usePermissions();
     const canAdjust = has(PERMISSIONS.forecast.adjust);
     const found = row.monthly_data.find((m) => m.year === period.year && m.month === period.month);

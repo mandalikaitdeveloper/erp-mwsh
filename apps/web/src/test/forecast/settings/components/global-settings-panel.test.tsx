@@ -31,8 +31,7 @@ const mockSetting: {
     safety_window_months: number;
     fg_forecast_active: boolean;
     outlet_service_level: number;
-    warehouse_safety_stock_percentage: number;
-    warehouse_safety?: WarehouseSafetyDTO;
+    warehouse_safety: WarehouseSafetyDTO;
     auto_selection_metric: "MAE" | "MAPE";
     auto_mape_threshold: number | null;
     auto_switch_margin?: number;
@@ -45,7 +44,6 @@ const mockSetting: {
     safety_window_months: 4,
     fg_forecast_active: true,
     outlet_service_level: 80,
-    warehouse_safety_stock_percentage: 20,
     warehouse_safety: {
         top6: { percentage: 30, sales_window_months: 3, application_months: 6 },
         others: { percentage: 20, sales_window_months: 2, application_months: 3 },
@@ -92,7 +90,7 @@ vi.mock("@/features/forecast/settings/use.settings", () => ({
 }));
 
 import { ApiClientError } from "@/lib/api";
-import { WAREHOUSE_SAFETY_DEFAULTS, type WarehouseSafetyDTO } from "@erp/shared/forecast/settings/settings.schema";
+import type { WarehouseSafetyDTO } from "@erp/shared/forecast/settings/settings.schema";
 import { GlobalSettingsPanel } from "@/features/forecast/settings/components/global-settings-panel";
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -364,17 +362,12 @@ describe("GlobalSettingsPanel", () => {
         expect(screen.getByRole("img", { name: "Bulan penerapan Lainnya: M1–M3" })).toBeTruthy();
     });
 
-    test("lock window: a response without warehouse_safety shows the old percentage for both scopes and the default months", async () => {
-        globalQueryState.setting = { ...mockSetting, forecast_method: "PERCENTAGE", warehouse_safety_stock_percentage: 40, warehouse_safety: undefined };
+    test("a save without a change sends the stored scopes of the response, not the deploy defaults", async () => {
+        mockSetting.forecast_method = "PERCENTAGE";
         render(<GlobalSettingsPanel />, { wrapper });
-        expect(screen.getByRole("combobox", { name: "% Safety Gudang Top 6" }).textContent).toContain("40%");
-        expect(screen.getByRole("combobox", { name: "% Safety Gudang Lainnya" }).textContent).toContain("40%");
         fireEvent.click(screen.getByRole("button", { name: /simpan pengaturan/i }));
         await waitFor(() => expect(updateGlobalSettingsMock).toHaveBeenCalled());
-        expect(updateGlobalSettingsMock.mock.calls[0]?.[0].warehouse_safety).toEqual({
-            top6: { ...WAREHOUSE_SAFETY_DEFAULTS.top6, percentage: 40 },
-            others: { ...WAREHOUSE_SAFETY_DEFAULTS.others, percentage: 40 },
-        });
+        expect(updateGlobalSettingsMock.mock.calls[0]?.[0].warehouse_safety).toEqual(mockSetting.warehouse_safety);
     });
 
     test("renders lead time toggle and the FG forecast active toggle", () => {
@@ -547,7 +540,7 @@ describe("GlobalSettingsPanel method scope (BR7-BR9)", () => {
     test("AC12: Model with FG Forecast active hides all four inputs and the card", () => {
         render(<GlobalSettingsPanel />, { wrapper });
         for (const name of WINDOW_INPUTS) expect(screen.queryByLabelText(name)).toBeNull();
-        expect(screen.queryByText("Jendela Waktu")).toBeNull();
+        expect(screen.queryByRole("list", { name: "Alur hitung" })).toBeNull();
         expect(screen.queryByRole("table")).toBeNull();
         expect(screen.getByRole("checkbox", { name: /gunakan lead time/i })).toBeTruthy();
     });
@@ -581,7 +574,8 @@ describe("GlobalSettingsPanel method scope (BR7-BR9)", () => {
         expect(screen.getByLabelText(/riwayat penjualan/i)).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "MODEL" }));
         expect(screen.queryByLabelText(/riwayat penjualan/i)).toBeNull();
-        expect(screen.queryByText("Jendela Waktu")).toBeNull();
+        expect(screen.queryByRole("list", { name: "Alur hitung" })).toBeNull();
+        expect(screen.queryByRole("table")).toBeNull();
         fireEvent.click(screen.getByRole("checkbox", { name: /fg forecast aktif/i }));
         expect(screen.getByLabelText(/rata-rata safety stock fc/i)).toBeTruthy();
     });

@@ -5,6 +5,7 @@ Scope: apps/web/src/features/forecast, apps/web/src/test/forecast
 Findings: none
 Remediation: none needed
 Re-review: security scan is delegated to the orchestrator after integration (O7).
+Re-review: T24 delta on contract final `da4ffabac` (old field and lock-window fallback removed; review fe r1 A1, B1, C1 fixed); no new finding.
 Status: PASS
 
 ## Frontend security review — PERCENTAGE settings per Top 6 scope (T14–T16)
@@ -46,7 +47,7 @@ None.
 - A05 Injection: not found — React text only; no `dangerouslySetInnerHTML`, no print builder change.
 - A06 Insecure design / API6: not found — the example value (1.000 × p) is display only and is not sent.
 - A07 Authentication / API2: n/a — session and token handling unchanged.
-- A08 Data integrity: not found — the body carries `warehouse_safety` from the form; the lock-window fallback keeps the old percentage for both scopes, so a save never writes 0 over the backfill (api.md phase 2).
+- A08 Data integrity: not found — the body carries `warehouse_safety` from the form. T24: the shared response schema requires `warehouse_safety`, so `settingValues` copies the stored scopes and has no fallback; a response without it fails at the service boundary (service test) and never reaches the form.
 - A09 Logging and alerting: n/a — no `console.*` added.
 - A10 Exceptional conditions: not found — error handling unchanged (`handleApiFormError`, `errorAtom`).
 - API3 Object properties: not found — the response is parsed by `ResponseForecastSettingSchema`; scope values are validated by `WarehouseSafetySchema` (`.strict()`).
@@ -71,7 +72,7 @@ Checked against `docs/modules/forecast/percentage-settings/ui.md` and the compon
 
 | ui.md row | Result | Evidence |
 |---|---|---|
-| Card load | Pass | `GlobalSettingsPanel` → `useGlobalSettings` → `GET /forecast/settings`; `settingValues` (`settings-form-values.ts`) maps `warehouse_safety`, with the lock-window fallback |
+| Card load | Pass | `GlobalSettingsPanel` → `useGlobalSettings` → `GET /forecast/settings`; `settingValues` (`settings-form-values.ts`) maps `warehouse_safety` (T24: fallback removed) |
 | Calculation steps 1–4 | Pass | `percentage-settings-card.tsx` `CALCULATION_STEPS`: Forecast, + Safety Stock Toko, + Safety Stock Gudang, − Stok |
 | Riwayat penjualan | Pass | `SettingSelect name="sales_history_months"`, help text verbatim |
 | Rata-rata Safety Stock FC | Pass | `SettingSelect name="safety_window_months"`; help with `{n}` = selected value |
@@ -109,7 +110,7 @@ These are not security findings. They do not change `Status`.
 
 1. `apps/web/src/features/forecast/components/forecast-periods-header.tsx:7` (`SAFETY_ADDITION_LEGEND`), `components/columns.tsx:336` (Total Fc tooltip), and `components/columns.tsx:366` (Total Demand tooltip) still say Toko + Gudang go into every Percentage month. Under BR12 only months 1..n get the addition. ui.md → Copy gives no new text for these three strings, so this launch did not change them. Proposed fix: ARC adds their copy to ui.md (for example "… di bulan penerapan"), then FE changes the three strings and their tests (`columns.test.tsx`).
 2. `apps/web/src/features/forecast/settings/components/history-snapshot-diff.tsx:158` keeps the raw `<table>` listed in `docs/DESIGN.md` → Known Deviations (DS-N02). Proposed fix: move it to the `Table*` parts in a separate change; T16 changed only the row builder.
-3. The PUT body still carries `warehouse_safety_stock_percentage: 0` from the shared request default (contract phase 2 keeps the old field). api.md phase 2 says the backend ignores it. Verify after merge in the `be` track; T19 and T24 remove the field.
+3. The PUT body still carries `warehouse_safety_stock_percentage: 0` from the shared request default (contract phase 2 keeps the old field). api.md phase 2 says the backend ignores it. Verify after merge in the `be` track; T19 and T24 remove the field. Resolved: T19 removed the field from the contract; T24 removed every settings use in `apps/web/src`. The only remaining reads are the history snapshot key of BR14 (`history.schema.ts` keeps it for old snapshots).
 
 ## Verification
 
@@ -118,4 +119,10 @@ These are not security findings. They do not change `Status`.
 - `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`: exit 0; conventions 0 error, 1 existing F005 warn (`integration-client-form.schema.ts:61`); arch passed; typecheck passed; 470 logic files, 4,299 tests.
 - `bun run check:parity`: exit 0; 0 error, 0 warn.
 - `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui`: exit 0; no hit (6a–6i, 886 added lines).
+- T24 (contract final `da4ffabac`):
+  - `bun run --cwd apps/web test:logic src/test/forecast/settings src/test/inventory/fg/use.fg-ungrouped-label.test.tsx`: exit 0; 11 files, 142 tests.
+  - `bun run --cwd apps/web test:ui src/test/forecast`: exit 0; 73 files, 779 tests.
+  - `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`: exit 0; typecheck passed; 470 logic files, 4,300 tests.
+  - `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui`: exit 0; no hit (6a–6i, 892 added lines).
+  - `rg -n "warehouse_safety_stock_percentage" apps/web/src`: hits only in `history-snapshot-diff.tsx:65` and its test (BR14 snapshot key, kept on purpose).
 - Visual (`/forecast/settings`): component tests render the PERCENTAGE card with `forecast:settings` (steps, selects, table, month bars, example) and without it (plain text, no combobox). The orchestrator runs the live browser check.
