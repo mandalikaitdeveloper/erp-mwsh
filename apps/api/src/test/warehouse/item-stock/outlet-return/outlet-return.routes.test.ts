@@ -181,6 +181,15 @@ describe("GET /fg/outlet-return and the detail (AC132)", () => {
 });
 
 describe("POST /fg/outlet-return/:slug/reverse (AC130, AC141)", () => {
+    test("401 without a token, and nothing changes", async () => {
+        const { document } = await create(outletReturnBody(fixture), TEST_ACTOR);
+
+        const res = await post(`${BASE}/${document.slug}/reverse`, { expected_version: 1, reason: "Salah input", idempotency_key: randomUUID() });
+
+        expect(res.status).toBe(401);
+        expect(await balanceQty(fixture.fgId, GFG_SLUG, "RETURN")).toBe(2);
+    });
+
     test("403 with the outlet key but no reverse key, and nothing changes", async () => {
         const { document } = await create(outletReturnBody(fixture), TEST_ACTOR);
 
