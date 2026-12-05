@@ -55,7 +55,7 @@ Committed scan: `bun run check:security -- --base 8fbfa9104 --head HEAD` (exit 0
 
 ```text
 $ bun scripts/check-security-quality.ts --base "8fbfa9104" --head HEAD
-security-quality: PASS (142 changed files, 1 security scope(s))
+security-quality: PASS (144 changed files, 1 security scope(s))
 ```
 
 Status: PASS
