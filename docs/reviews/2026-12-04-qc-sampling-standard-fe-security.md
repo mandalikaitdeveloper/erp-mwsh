@@ -137,7 +137,7 @@ The coordinator rejected findings 5, 6, and 7 for this change. Finding 7 remains
 ### Checked, no issue
 
 - The permission editor registers the manage key. The sidebar, guards and action controls use the shared permission registry.
-- T23.8 proves the request count and the display response to a mocked 403. Its reader fixture uses `purchase:local:read`. The registry key is `purchase:po:local:read`. T24.20 checks the real category key for the decision. Route-side enforcement still needs integration evidence.
+- T23.8 proves the request count and the display response to a mocked 403. Its reader fixture uses the registry key `purchase:po:local:read` since CODE review r1 (finding F7). T24.20 checks the real category key for the decision. Route-side enforcement still needs integration evidence.
 - The scoped Incoming query rejects late answers and removes outgoing query entries. T40 and T24 cover changes during reads and recovery.
 - The final test counts and static checks appear under Re-review.
 - N9 visual checks remain open. This checkpoint used source, shared contracts and Vitest. No browser, backend, database or server ran.
