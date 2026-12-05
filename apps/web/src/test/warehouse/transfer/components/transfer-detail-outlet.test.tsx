@@ -43,6 +43,20 @@ describe("TransferDetail with an outlet end (BR77, BR78)", () => {
     expect(screen.getByText(/Outlet Tunjungan Plaza \(Outlet\) → Pusat SBY/)).toBeDefined();
   });
 
+  // Matrix row 8 ("Terima" a return at a Gudang): the step is the S7c1 receipt step; the server sets can_act (AC161).
+  it("shows the receipt step and the difference action to the destination Gudang of a Retur in transit", () => {
+    const receive = { code: "RECEIVE", label: "Catat Penerimaan", peran: "Staf Gudang", warehouse: { slug: "gfg-sby", name: "Pusat SBY" }, can_act: true, reason: null };
+    api.transfer = returnFixture({ status: "IN_TRANSIT", next_steps: [receive] }, { sent_qty: 3, free_qty: 3, reserved_qty: 0 });
+    renderPage();
+    expect(screen.getByRole("link", { name: "Catat Penerimaan" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Selesaikan Selisih" })).toBeDefined();
+  });
+
+  it("gives the Gudang no difference action on a Kiriman: the outlet receives it (matrix row 6)", () => {
+    renderPage();
+    expect(screen.queryByRole("button", { name: "Selesaikan Selisih" })).toBeNull();
+  });
+
   it("gives a Gudang no draft action on a Retur: the outlet owns the draft (permission matrix)", () => {
     api.transfer = returnFixture();
     renderPage();
