@@ -1,12 +1,9 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { requirePermission } from "@/features/auth/require-permission";
-import { OutletReturnNewScreen } from "@/features/warehouse/item-stock/outlet-return/components/outlet-return-new-screen";
-import { PERMISSIONS } from "@/shared/permissions";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { validateOutletReturnSearch } from "@/features/warehouse/item-stock/outlet-return/outlet-return-search";
 
+// A new receipt is refused from S7f (BR83): returns go through a transfer from Stok Item Outlet. A saved link lands on the list.
 export const Route = createFileRoute("/(application)/warehouse/item-stock/fg/outlet-return/new")({
-    beforeLoad: ({ context }) => {
-        requirePermission(context.store, PERMISSIONS.warehouse.itemStockFgRead);
-        requirePermission(context.store, PERMISSIONS.warehouse.itemStockFgOutletReturn);
+    beforeLoad: () => {
+        throw redirect({ to: "/warehouse/item-stock/fg/outlet-return", search: validateOutletReturnSearch({}) });
     },
-    component: OutletReturnNewScreen,
 });

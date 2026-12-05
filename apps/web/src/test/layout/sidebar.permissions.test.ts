@@ -76,6 +76,7 @@ const GATED = [
     "Gudang",
     "Daftar Outlet",
     "Stok Outlet",
+    "Stok Item Outlet",
     "Suppliers",
     "Pengaturan Forecast",
     "Struktur Organisasi",
@@ -156,7 +157,7 @@ describe("sidebar permission filtering", () => {
             Purchasing: ["Approval PO", "Pesanan Pembelian", "Pelacakan PO", "Draft Logs"],
             "QC Incoming": ["Incoming", "Goods Issue & Pinjaman", "Penyerahan RM"],
             Inventory: ["Produk Jadi (FG)", "Bahan Baku (RM)", "Issuance"],
-            "Outlet and Sales": ["Stok Outlet", "Sales", "Barang Datang"],
+            "Outlet and Sales": ["Stok Outlet", "Stok Item Outlet", "Sales", "Barang Datang"],
             Administrasi: ["Manajemen User", "Struktur Organisasi", "Pengaturan System", "Integrasi API", "Log Aktivitas"],
         };
         for (const [label, titles] of Object.entries(topLevel)) {
@@ -828,6 +829,32 @@ describe("outlet stock menu", () => {
     it("links Stok Outlet to /outlet/stock", () => {
         const [item] = itemsOf(SIDEBAR_GROUPS, "Stok Outlet");
         expect(item?.url).toBe("/outlet/stock");
+    });
+});
+
+describe("outlet item stock menu (S7f, BR84, BR85)", () => {
+    it("shows Stok Item Outlet after Stok Outlet only with outlet:item-stock:read", () => {
+        const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.outlet.stockRead, PERMISSIONS.outlet.itemStockRead]));
+        expect(groupNamed(groups, "Outlet and Sales")?.items.map((item) => item.title)).toEqual(["Stok Outlet", "Stok Item Outlet"]);
+        const only = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.outlet.itemStockRead]));
+        expect(groupNamed(only, "Outlet and Sales")?.items.map((item) => item.title)).toEqual(["Stok Item Outlet"]);
+    });
+
+    it("hides Stok Item Outlet for a user with the other three item stock keys but not read", () => {
+        const keys = [PERMISSIONS.outlet.itemStockWrite, PERMISSIONS.outlet.itemStockReturn, PERMISSIONS.outlet.itemStockTransfer, PERMISSIONS.outlet.stockRead];
+        const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom(keys)));
+        expect(titles.has("Stok Item Outlet")).toBe(false);
+        expect(titles.has("Stok Outlet")).toBe(true);
+    });
+
+    it("keeps the old Stok Outlet and its key unchanged (BR84)", () => {
+        const [stock] = itemsOf(SIDEBAR_GROUPS, "Stok Outlet");
+        expect(stock).toEqual(expect.objectContaining({ url: "/outlet/stock", perm: PERMISSIONS.outlet.stockRead }));
+    });
+
+    it("links Stok Item Outlet to /outlet/item-stock with the read key", () => {
+        const [item] = itemsOf(SIDEBAR_GROUPS, "Stok Item Outlet");
+        expect(item).toEqual(expect.objectContaining({ url: "/outlet/item-stock", perm: PERMISSIONS.outlet.itemStockRead }));
     });
 });
 

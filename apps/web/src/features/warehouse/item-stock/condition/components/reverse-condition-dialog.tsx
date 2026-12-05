@@ -22,7 +22,12 @@ const messages: Record<string, string> = {
     STOCK_LOCATION_INVALID: "Gudang pada dokumen ini ada di Sampah. Pulihkan gudang lebih dulu, lalu balik dokumen.",
     STOCK_ITEM_NOT_FOUND: "Item pada dokumen ini ada di Sampah. Pulihkan item lebih dulu, lalu balik dokumen.",
 };
-type Outcome = ReturnType<typeof useActionReverseCondition>;
+// The Warehouse hook and the outlet hook (S7f) share every field except the response of a send: the dialog reads only `sent`.
+type SendResult = { sent: boolean };
+type Outcome = Omit<ReturnType<typeof useActionReverseCondition>, "submit" | "resend"> & {
+    submit: (command: { reason: string; expected_version: number }) => Promise<SendResult>;
+    resend: () => Promise<SendResult>;
+};
 export function ReverseConditionDialog({ documentNumber, version, drainedCondition, outcome, onClose, onCheck, checking = false, checkError = false }: {
     documentNumber: string; version: number;
     /** The condition the reversal takes stock out of: the condition the document put stock in (`to_condition`). */
