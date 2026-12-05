@@ -24,6 +24,24 @@ export const TransferFormSchema = RequestStockTransferSchema.omit({ idempotency_
 
 export type TransferFormValues = z.input<typeof TransferFormSchema>;
 
+export const TRANSFER_REVERSE_ONLY_HINT = "Hanya Reject/Return";
+export const TRANSFER_ROUTE_REVERSE_MESSAGE = "Gudang tujuan tidak dipasok dari gudang asal";
+export const TRANSFER_CONDITION_INVALID_MESSAGE = "Kondisi ini tidak bisa ditransfer";
+
+type DestinationRoute = "SUPPLY" | "REVERSE" | undefined;
+
+/** BR71: a destination on the REVERSE route takes REJECT and RETURN lines only. The route comes from the destination options. */
+export function transferFormSchemaForRoute(route: DestinationRoute): typeof TransferFormSchema {
+  if (route !== "REVERSE") return TransferFormSchema;
+  return TransferFormSchema.superRefine((value, ctx) => {
+    value.items.forEach((item, index) => {
+      if ((item.stock_condition ?? "GOOD") === "GOOD") {
+        ctx.addIssue({ code: "custom", path: ["items", index, "stock_condition"], message: TRANSFER_ROUTE_REVERSE_MESSAGE });
+      }
+    });
+  });
+}
+
 export function toTransferRequest(values: TransferFormValues): Omit<RequestStockTransferDTO, "idempotency_key"> {
   return TransferFormSchema.parse(values);
 }

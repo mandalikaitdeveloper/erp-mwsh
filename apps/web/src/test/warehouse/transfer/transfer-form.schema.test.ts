@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toTransferRequest, TransferFormSchema } from "@/features/warehouse/transfer/transfer-form.schema";
+import { toTransferRequest, TransferFormSchema, transferFormSchemaForRoute } from "@/features/warehouse/transfer/transfer-form.schema";
 
 const valid = { entity_type: "FG" as const, source_warehouse_slug: "gudang-a", destination_warehouse_slug: "gudang-b", items: [{ item_id: "00000000-0000-4000-8000-000000000001", stock_condition: "GOOD" as const, qty: 3 }] };
 
@@ -58,5 +58,16 @@ describe("TransferFormSchema", () => {
     const tooLong = TransferFormSchema.safeParse({ ...valid, notes: "n".repeat(2001) });
     expect(tooLong.success).toBe(false);
     if (!tooLong.success) expect(tooLong.error.issues).toContainEqual(expect.objectContaining({ path: ["notes"], message: "Catatan maksimal 2.000 karakter" }));
+  });
+
+  it("refuses a Good line only for a destination on the REVERSE route (BR71)", () => {
+    const id = "00000000-0000-4000-8000-000000000001";
+    const mixed = { ...valid, items: [{ item_id: id, stock_condition: "REJECT" as const, qty: 1 }, { item_id: id, stock_condition: "GOOD" as const, qty: 1 }] };
+    const reverse = transferFormSchemaForRoute("REVERSE").safeParse(mixed);
+    expect(reverse.success).toBe(false);
+    if (!reverse.success) expect(reverse.error.issues).toEqual([expect.objectContaining({ path: ["items", 1, "stock_condition"], message: "Gudang tujuan tidak dipasok dari gudang asal" })]);
+    expect(transferFormSchemaForRoute("REVERSE").safeParse({ ...valid, items: [mixed.items[0]] }).success).toBe(true);
+    expect(transferFormSchemaForRoute("SUPPLY").safeParse(mixed).success).toBe(true);
+    expect(transferFormSchemaForRoute(undefined).safeParse(mixed).success).toBe(true);
   });
 });
