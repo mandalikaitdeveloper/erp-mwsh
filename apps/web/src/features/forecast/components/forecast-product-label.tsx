@@ -9,6 +9,8 @@ export function ForecastProductLabel({
     row: ResponseForecastDTO;
     showGroup?: boolean;
 }) {
+    const isTopGroup = row.forecast_group && row.forecast_group_rank != null
+        && row.forecast_group_rank >= 1 && row.forecast_group_rank <= 6;
     const metadata = [
         row.fg_category ?? "Tanpa Kategori",
         row.fg_size == null ? "Tanpa Ukuran" : formatProductSize(row.fg_size),
@@ -23,7 +25,7 @@ export function ForecastProductLabel({
             <span className="text-[10px] font-medium leading-tight text-muted-foreground">
                 {metadata}
             </span>
-            {showGroup && <ForecastGroupLabel group={row.forecast_group} />}
+            {isTopGroup ? <ForecastGroupLabel group={row.forecast_group} rank={row.forecast_group_rank} /> : showGroup && <ForecastGroupLabel group={row.forecast_group} />}
         </div>
     );
 }

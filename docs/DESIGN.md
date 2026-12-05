@@ -252,6 +252,9 @@ Kontras (WCAG 2.x, dihitung 2026-10-14): semua pasangan teks/surface di atas
   → `destructive`, critical → `warning`, positive → `success`, information →
   `info`, neutral → `border-border bg-muted text-muted-foreground`. One state
   per element. Never use a status color as decoration.
+- **DS-C09** Use `highlight` only for rank emphasis in the top six forecast groups.
+  Never use it for status (DS-C08). Use `highlight-foreground` or `foreground`
+  for text on highlight tints.
 
 ## Typography
 
@@ -798,6 +801,8 @@ implementasi.
 | `--warning-foreground` | `#FFFFFF` | `#0F1A26` | 8.22:1 |
 | `--info` | `#416E8B` | `#8DB8D3` | teks di card 7.62:1 |
 | `--info-foreground` | `#FFFFFF` | `#0F1A26` | 8.30:1 |
+| `--highlight` | `#B8935A` | — | Forecast group rank emphasis |
+| `--highlight-foreground` | `#6B4F1F` | — | Text on highlight tints |
 
 Di dark mode, foreground surface solid (`*-foreground`) berubah dari putih
 ke gelap. Karena itu DS-C04 dan DS-C06 penting: kode yang memakai
@@ -848,12 +853,14 @@ primitives.
 
 ## Print & PDF Exception
 
-- **DS-P01** Output print tetap grayscale netral dan boleh memakai
-  hitam/putih/slate literal. Pengecualian hanya berlaku untuk
-  `src/components/ui/print-report.tsx`, `src/lib/utils/print-report.ts`, dan
-  rule `@media print`.
-- Tabel print: border tegas, header berulang, A4 landscape, zebra row, blok
-  tanda tangan tiga kolom. Palet layar DILARANG dipakai di print.
+- **DS-P01** Keep the print base neutral grayscale. Literal black, white, and slate
+  remain allowed in `src/components/ui/print-report.tsx`,
+  `src/lib/utils/print-report.ts`, and `@media print` rules. Forecast prints in
+  `features/forecast/components/forecast-print.ts` may use data colors with the
+  same meaning as the screen. Colored Forecast RM prints predate DS-P01
+  (commit `24190b438`, 2026-10-09).
+- Print tables use strong borders, repeating headers, A4 landscape, zebra rows,
+  and a three-column signature block.
 
 ## Verification Checklist
 
@@ -869,7 +876,7 @@ Untuk setiap perubahan UI di `apps/web`:
   channel, wording (DS-F, DS-G, DS-O, DS-B, DS-M, DS-W; skill
   `frontend-design`).
 - [ ] Komponen ≤ 400 baris (F003, advisory; pakai `frontend-ui` → Splitting a large component).
-- [ ] Print tetap grayscale.
+- [ ] Print base stays neutral grayscale; Forecast data colors retain screen meaning.
 - [ ] Dari `apps/web`: `bun run test src/test/arch/palette.arch.test.ts` dan
   `bun run check`.
 - [ ] Bukti browser/visual (screenshot mobile + desktop) dicatat di PR/report.
