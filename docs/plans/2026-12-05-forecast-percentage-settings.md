@@ -155,7 +155,7 @@ Notes (only decisions a skill template cannot show):
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
 - QA report: `docs/qa/2026-12-05-forecast-percentage-settings.md` (black box AC1–AC29, white box BR1–BR14)
 - Contract SHA: `58b405f5e`
-- Contract final SHA: `PENDING`
+- Contract final SHA: `da4ffabac`
 - Fork SHA (track worktrees start here): `8bf6b5621` (hand-off commit after contract `58b405f5e`; track worktrees `../Forecast-Big-6-be`, `../Forecast-Big-6-fe`)
 - Base commit: `c07a0f9e4`
 - Environment per track: feature worktree (contract, T19–T24 on the branch, O7 baseline): dev `flamboyan_fps`, test `flamboyan_fps_test`, test Redis 6380 index 8. be: dev `flamboyan_fps_be`, test `flamboyan_fps_be_test`, test Redis 6380 index 9. fe: Vitest only, no database or Redis. Indexes 8 and 9 had `dbsize` 0 (2026-12-05); all four databases migrated to `main`
@@ -215,3 +215,7 @@ Discovery lives in the module README (`docs/modules/forecast/percentage-settings
 | review CODE be r3 | r3 | codex:gpt-6.2-sol (high), 3 slices | `1a4ef14e4` | Orca worker review | 0 | B, C APPROVED; B5 medium rejected with evidence (PostgreSQL 14 support, report precedent); 5 low → T21. be CODE loop closed (`docs/reviews/2026-12-05-forecast-percentage-settings-code-be-r3.md`) |
 | hand-off BE | T13 | claude:claude-opus-5-5 | `1a4ef14e4` → merge `167dd411c` | `git merge --no-ff feature/forecast-percentage-settings-be` | 0 | CODE be loop closed (r3); next ARC (Mikael Aditya N) |
 | hand-off FE | T18 | claude:claude-opus-5-5 | `69df34ae0` → merge `ff644665f` | `git merge --no-ff feature/forecast-percentage-settings-fe` | 0 | CODE fe r1 APPROVED; next ARC (Mikael Aditya N) |
+| contract | T19 phase A | claude:sonnet (Orca ctx_541617ed59e0) | `8540689a5` → working tree | `bunx prisma validate` | 0 | old field removed from `ForecastSetting` |
+| migrate diff | T19 | claude:claude-opus-5-5 (orchestrator) | – | `prisma migrate diff --from-config-datasource` on `flamboyan_fps` | 0 | three unintended `DROP INDEX` again removed in phase B |
+| contract | T19 | claude:sonnet (Orca ctx_f227042444b4) | `8540689a5` → `da4ffabac` | migrate deploy dev and test, status, generate, `test:migration`, shared RED→GREEN, shared gate, api build, turbo typecheck | 0 | shared 103 pass (RED 4); gate 2305 pass; 40 expected type errors only in T21/T24 files; `test:migration` 1 fail in the T21 file `forecast-warehouse-safety-scopes.test.ts`; migration checksum equals the file on both databases |
+| hand-off ARC | T20 | claude:claude-opus-5-5 | `da4ffabac` | – | 0 | Contract final SHA `da4ffabac`; type errors per caller in the T19 report; next BE (T21), FE after T23 |
