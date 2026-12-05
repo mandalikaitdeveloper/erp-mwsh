@@ -5,6 +5,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { validateConditionSearch } from "../../condition/condition-search";
+import { validateDisposalSearch } from "../../disposal/disposal-search";
 import { validateOutletReturnSearch } from "../../outlet-return/outlet-return-search";
 
 /**
@@ -35,7 +36,7 @@ export function StockDocumentsMenu() {
                     <DropdownMenuItem asChild><Link to="/warehouse/item-stock/fg/outlet-return" search={validateOutletReturnSearch({})}>Retur Outlet</Link></DropdownMenuItem>
                 )}
                 {disposal && (
-                    <DropdownMenuItem asChild><Link to="/warehouse/item-stock/fg/disposal">Pemusnahan</Link></DropdownMenuItem>
+                    <DropdownMenuItem asChild><Link to="/warehouse/item-stock/fg/disposal" search={validateDisposalSearch({})}>Pemusnahan</Link></DropdownMenuItem>
                 )}
             </DropdownMenuContent>
         </DropdownMenu>

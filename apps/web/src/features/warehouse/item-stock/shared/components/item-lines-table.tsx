@@ -1,20 +1,31 @@
+import type { ReactNode } from "react";
 import { useFieldArray, useFormContext } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { InputForm } from "@/components/ui/form/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { OutletReturnFormValues } from "../outlet-return-form.schema";
-import { OutletReturnItemPicker } from "./outlet-return-item-picker";
+import { formatQuantity } from "@/lib/utils";
+import type { ItemFormLine, ItemLinesFormValues } from "../item-line-form.schema";
 
-/** The item table of the receipt: SKU, Nama, Jumlah, and a remove action per line (ui.md S7e). One line per item. */
-export function OutletReturnLines({ disabled }: { disabled: boolean }) {
-    const { control, formState: { errors } } = useFormContext<OutletReturnFormValues>();
+export interface ItemLinePick { item_id: string; sku: string; name: string; sisa?: number }
+interface Props {
+    disabled: boolean;
+    /** The "Tambah barang" control of the screen. It decides which items it offers; the table never offers an item twice. */
+    renderPicker: (picker: { taken: ReadonlySet<string>; onPick: (item: ItemLinePick) => void; disabled: boolean }) => ReactNode;
+}
+
+/**
+ * The item table of a document with several items (ui.md S7e): SKU, Nama, Jumlah, and a remove action per line, one line
+ * per item. A line that knows its Sisa shows "Sisa: n" under the quantity. Reads the `lines` array of the surrounding form.
+ */
+export function ItemLinesTable({ disabled, renderPicker }: Props) {
+    const { control, formState: { errors } } = useFormContext<ItemLinesFormValues>();
     const { fields, append, remove } = useFieldArray({ control, name: "lines" });
     const listError = errors.lines?.message ?? errors.lines?.root?.message;
     return (
         <section className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-3">
                 <h2 className="text-lg font-semibold">Barang</h2>
-                <OutletReturnItemPicker taken={new Set(fields.map((field) => field.item_id))} disabled={disabled} onPick={(item) => append({ ...item, qty: "" })} />
+                {renderPicker({ taken: new Set(fields.map((field) => field.item_id)), disabled, onPick: (item) => append({ ...item, qty: "" } satisfies ItemFormLine) })}
             </div>
             <Table>
                 <TableHeader>
@@ -33,6 +44,7 @@ export function OutletReturnLines({ disabled }: { disabled: boolean }) {
                             <TableCell>{field.name}</TableCell>
                             <TableCell>
                                 <InputForm name={`lines.${index}.qty`} control={control} aria-label={`Jumlah ${field.sku}`} inputMode="numeric" className="text-right tabular-nums" disabled={disabled} error={errors.lines?.[index]?.qty ?? errors.lines?.[index]?.item_id} />
+                                {field.sisa !== undefined && <p className="mt-1 text-right text-xs text-muted-foreground tabular-nums">Sisa: {formatQuantity(field.sisa)}</p>}
                             </TableCell>
                             <TableCell className="text-right">
                                 <Button type="button" variant="ghost" size="sm" disabled={disabled} aria-label={`Hapus ${field.sku}`} onClick={() => remove(index)}>Hapus</Button>

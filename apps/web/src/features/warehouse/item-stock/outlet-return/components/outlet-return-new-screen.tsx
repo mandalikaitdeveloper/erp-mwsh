@@ -15,13 +15,14 @@ import { ApiClientError } from "@/lib/api";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { adjustOutcomeDescription } from "../../stock/components/stock-adjust-form";
 import { useItemStockLocations } from "../../stock/use.stock";
+import { ItemLinesTable } from "../../shared/components/item-lines-table";
 import { applyOutletReturnRejection } from "../outlet-return-errors";
 import { OutletReturnFormSchema, toOutletReturnRequest, type OutletReturnFormValues } from "../outlet-return-form.schema";
 import { validateOutletReturnSearch } from "../outlet-return-search";
 import { outletReturnConfirmText, outletReturnTotals } from "../outlet-return-view";
 import { useActionOutletReturnFG, useOutletReturnOutletOptions } from "../use.outlet-return";
 import { OutletReturnForm } from "./outlet-return-form";
-import { OutletReturnLines } from "./outlet-return-lines";
+import { OutletReturnItemPicker } from "./outlet-return-item-picker";
 import { OUTLET_RETURN_POSTED_MESSAGE, OutletReturnUpload } from "./outlet-return-upload";
 
 const TOO_MANY_REQUESTS = "Terlalu banyak permintaan. Tunggu sebentar, lalu coba lagi.";
@@ -118,7 +119,7 @@ export function OutletReturnNewScreen() {
                 <OutletReturnForm locations={locationOptions} locationsLoading={locations.isLoading} outlets={outletOptions} outletsLoading={outlets.isLoading}
                     outletsEmpty={!!location && outlets.data?.length === 0} today={today} disabled={uncertain || busy} onFileChange={() => undefined} />
                 <p className="text-sm text-muted-foreground">Semua barang masuk ke Gudang Return.</p>
-                <OutletReturnLines disabled={uncertain || busy} />
+                <ItemLinesTable disabled={uncertain || busy} renderPicker={(picker) => <OutletReturnItemPicker taken={picker.taken} disabled={picker.disabled} onPick={picker.onPick} />} />
                 <div className="flex justify-end gap-2">
                     <Button asChild variant="outline"><Link to="/warehouse/item-stock/fg/outlet-return" search={validateOutletReturnSearch({})}>Batal</Link></Button>
                     {uncertain ? (

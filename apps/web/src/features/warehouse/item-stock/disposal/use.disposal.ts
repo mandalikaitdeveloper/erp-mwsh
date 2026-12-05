@@ -42,7 +42,10 @@ function useIdentity() {
 function useReader() {
     const user = useAtomValue(currentUserAtom);
     const permissions = usePermissions();
-    return { scope: user?.id ?? "", allowed: !!user && permissions.has(PERMISSIONS.warehouse.itemStockFgRead) && permissions.has(PERMISSIONS.warehouse.itemStockFgDispose) };
+    const read = !!user && permissions.has(PERMISSIONS.warehouse.itemStockFgRead);
+    const dispose = permissions.has(PERMISSIONS.warehouse.itemStockFgDispose);
+    // The list and the document are open to the creator and to the approver (ui.md S7e, Permission matrix).
+    return { scope: user?.id ?? "", allowed: read && (dispose || permissions.has(PERMISSIONS.warehouse.itemStockFgApproveDispose)), canDispose: read && dispose };
 }
 export function useDisposalList(query: QueryItemStockDisposalDTO) {
     const { scope, allowed } = useReader();
@@ -53,6 +56,12 @@ export function useDisposalDetail(slug: string) {
     const { scope, allowed } = useReader();
     const options = disposalQueries.detail(scope, slug);
     return useQuery({ ...options, queryFn: allowed && !!slug ? options.queryFn : skipToken });
+}
+// The FG items with REJECT Sisa above 0 at one Gudang, for the item picker. Only the creator reads it; no Gudang, no request.
+export function useDisposalItemOptions(locationSlug: string, search: string) {
+    const { scope, canDispose } = useReader();
+    const options = disposalQueries.itemOptions(scope, { location_slug: locationSlug, search: search || undefined, take: 25 });
+    return useQuery({ ...options, queryFn: canDispose && !!locationSlug ? options.queryFn : skipToken });
 }
 function useCommit(stock: boolean) {
     const client = useQueryClient();
