@@ -595,8 +595,6 @@ model ForecastSetting {
   safety_window_months  Int                @default(4)
   fg_forecast_active    Boolean            @default(true)
   outlet_service_level  Decimal            @default(80) @db.Decimal(5, 2)
-  // Safety Stock Gudang = Sales M-1 x this percentage. 0 = off. CHECK: 0, 10, ..., 70 (migration).
-  warehouse_safety_stock_percentage Int    @default(0) @db.SmallInt
   // Warehouse safety stock per scope: Top 6 (group rank of Sales M-1) and Others (every other FG). 0 = off.
   // CHECK fs_wsafety_top6_pct_check: 0, 10, ..., 70 (migration).
   warehouse_safety_top6_percentage Int @default(0) @db.SmallInt

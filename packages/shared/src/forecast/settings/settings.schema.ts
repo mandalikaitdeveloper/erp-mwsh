@@ -50,9 +50,8 @@ export const RequestForecastSettingSchema = z.object({
   safety_window_months: z.number().int().min(1).max(12),
   fg_forecast_active: z.boolean().default(true),
   outlet_service_level: OutletServiceLevelSchema.default(80),
-  warehouse_safety_stock_percentage: WarehouseSafetyStockPercentageSchema.default(0),
-  // Additive, optional in the contract lock (L212); an absent value keeps the stored scopes.
-  warehouse_safety: WarehouseSafetySchema.optional(),
+  // Required, no default: every save states both scopes (AB3).
+  warehouse_safety: WarehouseSafetySchema,
   auto_selection_metric: ForecastAutoMetricEnumSchema.default("MAE"),
   auto_mape_threshold: z.number().min(0).max(999.99).nullable().default(null),
   // No default: an absent margin keeps the stored value (BR8, AC25).
@@ -91,9 +90,8 @@ export const ResponseForecastSettingSchema = z.object({
   safety_window_months: z.number().int().min(1).max(12),
   fg_forecast_active: z.boolean(),
   outlet_service_level: OutletServiceLevelSchema,
-  warehouse_safety_stock_percentage: WarehouseSafetyStockPercentageSchema,
-  // Additive, optional in the contract lock (L212); the server always fills it.
-  warehouse_safety: WarehouseSafetySchema.optional(),
+  // The server always fills both scopes.
+  warehouse_safety: WarehouseSafetySchema,
   fg_horizon_months: fgHorizonMonths,
   auto_selection_metric: ForecastAutoMetricEnumSchema,
   auto_mape_threshold: z.number().min(0).max(999.99).nullable(),
