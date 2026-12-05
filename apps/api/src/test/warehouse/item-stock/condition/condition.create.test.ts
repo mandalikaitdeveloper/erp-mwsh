@@ -171,13 +171,28 @@ describe("reject create: posting (AC17, service part)", () => {
         expect(await documentsOf(fixture.fgId)).toHaveLength(0);
     });
 
-    test("AC17: an RM item gives 404 STOCK_ITEM_NOT_FOUND and posts nothing", async () => {
+    test("AC17: a live RM item gives 400 STOCK_CONDITION_INVALID, uses no number, and posts nothing", async () => {
+        const before = await sequenceNext("IRJ", "202612");
+        await expect(create(rejectBody(fixture, { item_id: fixture.rmId }), REJECT_ACTOR)).rejects.toMatchObject({
+            statusCode: 400,
+            code: "STOCK_CONDITION_INVALID",
+            message: "Kondisi ini hanya untuk item FG",
+        });
+
+        expect(await sequenceNext("IRJ", "202612")).toBe(before);
+        expect(await documentsOf(fixture.rmId)).toHaveLength(0);
+        expect(await balanceQty(fixture.fgId, GFG_SLUG, "GOOD")).toBe(10);
+    });
+
+    test("a trashed RM item keeps 404 STOCK_ITEM_NOT_FOUND and uses no number", async () => {
+        await prisma.item.update({ where: { id: fixture.rmId }, data: { deleted_at: new Date() } });
+        const before = await sequenceNext("IRJ", "202612");
         await expect(create(rejectBody(fixture, { item_id: fixture.rmId }), REJECT_ACTOR)).rejects.toMatchObject({
             statusCode: 404,
             code: "STOCK_ITEM_NOT_FOUND",
         });
 
+        expect(await sequenceNext("IRJ", "202612")).toBe(before);
         expect(await documentsOf(fixture.rmId)).toHaveLength(0);
-        expect(await balanceQty(fixture.fgId, GFG_SLUG, "GOOD")).toBe(10);
     });
 });

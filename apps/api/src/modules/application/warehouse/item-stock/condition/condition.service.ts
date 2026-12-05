@@ -59,6 +59,12 @@ const WRITE_TX = { maxWait: 10_000, timeout: 30_000 };
 
 const documentNotFound = () => new NotFoundError("Dokumen reject FG tidak ditemukan", "STOCK_DOCUMENT_NOT_FOUND");
 const itemNotFound = () => new NotFoundError("Item tidak ditemukan", "STOCK_ITEM_NOT_FOUND");
+const conditionItemInvalid = () => new BadRequestError("Kondisi ini hanya untuk item FG", "STOCK_CONDITION_INVALID");
+// A missing or trashed item is 404. A live RM item is 400: the condition moves take FG items only (BR65, api.md → Error cases).
+function assertFgConditionItem(item: { type: string; deleted_at: Date | null } | null | undefined): asserts item is { type: string; deleted_at: Date | null } {
+    if (!item || item.deleted_at) throw itemNotFound();
+    if (item.type !== "FG") throw conditionItemInvalid();
+}
 const locationNotFound = () => new NotFoundError("Gudang tidak ditemukan", "STOCK_LOCATION_NOT_FOUND");
 const locationInvalid = () => new BadRequestError("Gudang tidak dapat dipakai untuk stok item", "STOCK_LOCATION_INVALID");
 
@@ -96,7 +102,7 @@ async function precheck(
         const committed = await findRejectReplay(tx, scope, key, requestHash);
         if (committed) return committed;
         const item = await tx.item.findUnique({ where: { id: body.item_id }, select: { type: true, deleted_at: true } });
-        if (!item || item.deleted_at || item.type !== "FG") throw itemNotFound();
+        assertFgConditionItem(item);
         const warehouse = await tx.warehouse.findUnique({
             where: { slug: body.location_slug },
             select: { id: true, stock_role: true, deleted_at: true },
@@ -156,7 +162,7 @@ export async function create(body: RequestItemStockConditionDTO, actor: RejectAc
             if (!warehouse) throw locationNotFound();
             // Only a live STANDARD Warehouse takes item stock (BR15, A26, S7b-1).
             if (warehouse.deleted_at || warehouse.stock_role !== "STANDARD") throw locationInvalid();
-            if (!item || item.deleted_at || item.type !== "FG") throw itemNotFound();
+            assertFgConditionItem(item);
 
             // The server sets the actor, the status, and the version (contract §6). The conditions come from the body.
             const document = await tx.itemStockConditionDocument.create({
