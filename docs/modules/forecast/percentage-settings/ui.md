@@ -131,9 +131,10 @@ No layout change. The FG projection, the RM need, and the Recommendation follow 
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Recipe BOM list and detail | the FG projection and RM need fields of `ResponseFGRecipeSchema` and `ResponseFGRecipeBOMSchema` (`packages/shared/src/forecast/recipe/recipe.schema.ts`) | `GET /api/app/forecast/recipe`, `GET /api/app/forecast/recipe/:fg_slug` | `forecast:recipe:read` | AC8, AC17, AC23 |
-| Recipe materials detail | the RM need per month of the materials response | `GET /api/app/forecast/recipe/materials/:rm_slug` | `forecast:recipe:read` | AC8 |
-| Forecast RM list and Recommendation (`FG_BOM` RM) | the RM forecast and need per month of `ResponseForecastRmSchema` in `ResponseForecastRmListSchema` (`packages/shared/src/forecast/rm/`); each screen shows its own columns of the same list | `GET /api/app/forecast/rm` | `forecast:rm:read` | AC8 |
+| Recipe BOM list | `calculation.forecast` and `calculation.ingredients[].monthly` of `ResponseFGRecipeSchema` (`packages/shared/src/forecast/recipe/recipe.schema.ts`), when calculation is on; the recipe detail and reports do not change (api.md) | `GET /api/app/forecast/recipe` | `forecast:recipe:read` | AC8, AC17, AC23 |
+| Recipe materials detail | `totals.monthly` of the materials response (`packages/shared/src/forecast/recipe/materials/materials.schema.ts`) | `GET /api/app/forecast/recipe/materials/:rm_slug` | `forecast:recipe:read` | AC8 |
+| Forecast RM list and Recommendation (`FG_BOM` RM) | `planning.monthly[].effective_need` and `planning.recommendation_quantity` of `ResponseForecastRmSchema` (`packages/shared/src/forecast/rm/`); each screen shows its own columns of the same list | `GET /api/app/forecast/rm` | `forecast:rm:read` | AC8 |
+| Forecast RM detail, CSV, planning report | the same RM values | `GET /api/app/forecast/rm/:rm_slug`, `GET /api/app/forecast/rm/export`, `GET /api/app/forecast/rm/planning/report` | `forecast:rm:read` | AC8 |
 
 ## Permission matrix
 

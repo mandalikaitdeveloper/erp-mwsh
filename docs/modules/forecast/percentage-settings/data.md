@@ -69,8 +69,8 @@ The user owns the deploy mechanics. Constraints only:
 | Percentage in the step set | DB CHECK + `WarehouseSafetyScopeSchema` |
 | Sales window and application months 1–12 | DB CHECK + `WarehouseSafetyScopeSchema` |
 | One settings row | `forecast_settings_id_check` + the service `where: { id: 1 }` |
-| One writer at a time | Inside the write transaction: `INSERT … ON CONFLICT (id) DO NOTHING` creates the singleton row with its defaults, then `SELECT … FOR UPDATE` locks it before the before image (README AB4, AC28) |
-| History order equals write order | The history insert sets `created_at` after the lock is held, so a write that waited on the lock gets the later timestamp (`settings.service.ts:1354-1358` orders by `created_at`, then `id`) |
+| One writer at a time | Inside the write transaction: `INSERT (id, updated_at) VALUES (1, now()) ON CONFLICT (id) DO NOTHING` creates the singleton row (`updated_at` has no DB default, `20260724102552_add_forecast_module/migration.sql:70`), then `SELECT … FOR UPDATE` locks it before the before image (README AB4, AC28) |
+| History order equals write order | `forecast_config_history.id` is an autoincrement (`schema.prisma:678`) allocated at insert, under the row lock, so settings writes get increasing ids. The history list orders by `id DESC` instead of `created_at DESC, id DESC` (`settings.service.ts:1358`); `created_at` stays for display and filters |
 
 Delete strategy (D11): N/A, a settings row is never deleted.
 

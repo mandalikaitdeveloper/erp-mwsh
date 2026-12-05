@@ -2,7 +2,7 @@
 
 Status: planned. Paths use the `/api/app` prefix. No new endpoint and no new permission key.
 The settings request and response change shape in two contract phases (see Contract phases).
-The forecast rows, reports, and the BOM projection keep their shape; only their values change.
+The forecast rows, reports, and the BOM projection keep their shape; only their values change. The Recipe BOM detail (`GET /forecast/recipe/:fg_slug`) and the recipe reports do not change: the detail maps the recipe without a calculation (`recipe.service.ts:150-156`), and the reports read only the BOM safety line (`recipe.service.ts:277-291`), which BR8 keeps.
 
 | Method | Path | Consumer | Permission | Success | Change |
 | --- | --- | --- | --- | --- | --- |
@@ -14,11 +14,12 @@ The forecast rows, reports, and the BOM projection keep their shape; only their 
 | GET | /forecast/export | Forecast FG legacy CSV | `forecast:read` | 200 | values only |
 | GET | /forecast/:fg_slug | Forecast FG detail | `forecast:read` | 200 | values only |
 | POST | /forecast/report/csv, /forecast/report/print | Forecast FG CSV and print | `forecast:read` | 200 | values only |
-| GET | /forecast/recipe | Recipe BOM list | `forecast:recipe:read` | 200 | values only |
-| GET | /forecast/recipe/:fg_slug | Recipe BOM detail | `forecast:recipe:read` | 200 | values only |
-| GET | /forecast/recipe/materials/:rm_slug | Recipe materials detail | `forecast:recipe:read` | 200 | values only |
-| POST | /forecast/recipe/report/csv, /forecast/recipe/report/print | Recipe BOM CSV and print | `forecast:recipe:read` | 200 | values only |
-| GET | /forecast/rm | Forecast RM list and the Recommendation (same list, own columns) | `forecast:rm:read` | 200 | values only |
+| GET | /forecast/recipe | Recipe BOM list (`calculation.forecast`, `calculation.ingredients[].monthly` when calculation is on) | `forecast:recipe:read` | 200 | values only |
+| GET | /forecast/recipe/materials/:rm_slug | Recipe materials detail (`totals.monthly`) | `forecast:recipe:read` | 200 | values only |
+| GET | /forecast/rm | Forecast RM list and the Recommendation (same list, own columns; `planning.monthly[].effective_need`, `planning.recommendation_quantity`) | `forecast:rm:read` | 200 | values only |
+| GET | /forecast/rm/:rm_slug | Forecast RM detail (`FG_BOM` source) | `forecast:rm:read` | 200 | values only |
+| GET | /forecast/rm/export | Forecast RM CSV | `forecast:rm:read` | 200 | values only |
+| GET | /forecast/rm/planning/report | RM planning report | `forecast:rm:read` | 200 | values only |
 | POST | /forecast/rm/report/csv, /forecast/rm/report/print | Forecast RM and Recommendation CSV and print | `forecast:rm:read` | 200 | values only |
 
 ## Scope settings object
@@ -53,7 +54,7 @@ both `.strict()`. The key `others` is the scope that the UI calls "Lainnya".
 | Phase | Owner | DB | Request | Response |
 | --- | --- | --- | --- | --- |
 | 1. Contract lock (O4) | ARC (contract executor) | migration 1: six new columns filled; old column kept | old contract kept exactly (old field optional with default 0, as today); `warehouse_safety` added as optional | old contract kept exactly (old field required, as today); `warehouse_safety` added as optional |
-| 2. Tracks (O5–O6) | BE, FE | unchanged | BE writes the six columns from `warehouse_safety`; a body without it keeps the stored scope values; BE ignores the old field. FE sends `warehouse_safety` | BE fills both fields (old field = Lainnya percentage). FE reads `warehouse_safety`; while it is absent (lock window only), the form uses `WAREHOUSE_SAFETY_DEFAULTS` from `@erp/shared` |
+| 2. Tracks (O5–O6) | BE, FE | unchanged | BE writes the six columns from `warehouse_safety`; a body without it keeps the stored scope values; BE ignores the old field. FE sends `warehouse_safety` | BE fills both fields (old field = Lainnya percentage). FE reads `warehouse_safety`; while it is absent (lock window only), the form takes the old `warehouse_safety_stock_percentage` for both scopes and only the sales window and the application months from `WAREHOUSE_SAFETY_DEFAULTS` (`@erp/shared`), so a save never writes 0 over the backfill |
 | 3. Contract final (O7, after both tracks merge) | ARC | migration 2: drop the old CHECK and column | `warehouse_safety` required; old field removed | `warehouse_safety` required; old field removed |
 
 Phase 2 keeps every layer compiling: no caller reads a dropped column, and the web form compiles
@@ -68,6 +69,7 @@ gate and tests, and the web gate and tests.
 
 - Keeps `warehouse_safety_stock_percentage` as optional, so old history rows still parse.
 - Gets `warehouse_safety` as optional; new rows always carry it.
+- Order: the list orders by `id DESC` instead of `created_at DESC, id DESC` (`settings.service.ts:1358`), for every entity type of the history. `id` is the insert order; `created_at` (transaction start) can disagree with it for writes that waited on the settings row lock (README AC20, AC28).
 - Render (README BR14): a snapshot with `warehouse_safety` shows six labelled values: "% Safety
   Gudang Top 6", "Rata-rata Sales Top 6", "Bulan penerapan Top 6", and the same three for
   "Lainnya". A snapshot with only the old key shows "Safety Stock Gudang (lama)" with its value. A
