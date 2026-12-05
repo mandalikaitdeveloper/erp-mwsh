@@ -80,6 +80,8 @@ export const OMIT_BODY: readonly RequestLogOmission[] = [
     { path: /^\/api\/oidc(\/|$)/ },
     { path: /^\/api\/app\/me\/password\/?$/ },
     { path: /^\/api\/app\/users\/[^/]+\/reset-password\/?$/ },
+    // QC sampling standard: "Catatan" is free text that the key filter does not mask (S03, api.md → Request bounds).
+    { path: /^\/api\/app\/qc\/sampling-standard(\/|$)/ },
 ];
 app.use("*", createRequestLogger({ omitBody: OMIT_BODY }));
 // The OIDC endpoints take signed tokens in the query (id_token_hint): log their path only (S03, S26).

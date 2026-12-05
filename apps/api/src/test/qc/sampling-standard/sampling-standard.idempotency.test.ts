@@ -1,0 +1,522 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import type { Client } from "pg";
+import type { QCActor } from "../../../modules/application/qc/internal/qc.shared.js";
+import type { ResponseQCSamplingStandardDTO } from "../../../modules/application/qc/sampling-standard/sampling-standard.schema.js";
+import * as service from "../../../modules/application/qc/sampling-standard/sampling-standard.service.js";
+import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
+import { cleanupQcRows } from "../qc.fixture.js";
+import {
+    backendPidOf,
+    checkViolation,
+    commitTemplateVersion,
+    connectTestClient,
+    isRowLockWait,
+    outcome,
+    publishUpdate,
+    samplingState,
+    saveInputFrom,
+    sql,
+    waitForLockWait,
+} from "./sampling-standard.fixture.js";
+
+// bun run --cwd apps/api test src/test/qc/sampling-standard/sampling-standard.idempotency.test.ts
+// Cases T11.16 to T11.19 of docs/plans/2026-12-04-qc-sampling-standard.md: the key lock, the replay before the state
+// guards, the key conflict and scope, and the event rows of create, save, and delete (S11, S14, AB8, AB14, L232, L452).
+// A held-lock case waits through pg_locks and pg_blocking_pids, never by a fixed sleep (plan N3).
+// Each case starts from cleanupQcRows() and the file ends with it: a published version has no scoped delete (L477).
+
+const MANAGER: QCActor = { id: TEST_SUPERADMIN_ID, email: "qc-sampling-manager@test.local", perms: [], is_system: false };
+const OTHER_MANAGER: QCActor = { id: TEST_STAFF_ID, email: "qc-sampling-other@test.local", perms: [], is_system: false };
+const IDEMPOTENCY_CONFLICT = { statusCode: 409, code: "IDEMPOTENCY_CONFLICT" };
+const APPEND_ONLY = "qc_sampling_standard_events_append_only";
+
+let observer: Client;
+let holder: Client;
+let holderPid: number;
+
+beforeAll(async () => {
+    observer = await connectTestClient();
+    holder = await connectTestClient();
+    await holder.query(sql`SET statement_timeout = '20s'`);
+    holderPid = await backendPidOf(holder);
+});
+
+beforeEach(async () => {
+    await holder.query(sql`ROLLBACK`);
+    await cleanupQcRows();
+});
+
+afterAll(async () => {
+    await holder.query(sql`ROLLBACK`);
+    await holder.end();
+    await observer.end();
+    await cleanupQcRows();
+});
+
+const newKey = (): string => crypto.randomUUID();
+const createDraft = (key = newKey(), actor: QCActor = MANAGER) => service.create({ idempotency_key: key }, actor);
+const deleteInput = (version: { version: number }, key = newKey()) => ({ expected_version: version.version, idempotency_key: key });
+
+const countOf = async (query: ReturnType<typeof sql>): Promise<number> => {
+    const { rows } = await observer.query<{ total: number }>(query);
+    return rows[0]!.total;
+};
+const draftCount = () => countOf(sql`SELECT count(*)::int AS "total" FROM "qc_sampling_standards" WHERE "status" = 'DRAFT'`);
+const eventCount = () => countOf(sql`SELECT count(*)::int AS "total" FROM "qc_sampling_standard_events"`);
+const eventsOfKey = (key: string) =>
+    countOf(sql`SELECT count(*)::int AS "total" FROM "qc_sampling_standard_events" WHERE "idempotency_key" = ${key.toLowerCase()}::uuid`);
+
+type EventRow = {
+    event_type: string; standard_id: string; standard_slug: string; actor_id: string; actor_email: string;
+    idempotency_scope: string; idempotency_key: string; request_hash: string;
+    before_state: object | null; after_state: object | null; result: object;
+};
+const eventOfKey = async (key: string): Promise<EventRow> => {
+    const { rows } = await observer.query<EventRow>(sql`
+        SELECT "event_type"::text AS "event_type", "standard_id"::text AS "standard_id", "standard_slug", "actor_id", "actor_email",
+               "idempotency_scope", "idempotency_key"::text AS "idempotency_key", "request_hash", "before_state", "after_state", "result"
+          FROM "qc_sampling_standard_events" WHERE "idempotency_key" = ${key.toLowerCase()}::uuid`);
+    expect(rows).toHaveLength(1);
+    return rows[0]!;
+};
+
+/** The JSON form of an answer, as the event row stores it. */
+const json = (value: object): object => {
+    const parsed: object = JSON.parse(JSON.stringify(value));
+    return parsed;
+};
+/** The state of a version in an event row: the version with its matrix, without the read-time mark and the replay mark. */
+const stateOf = (version: ResponseQCSamplingStandardDTO): object => {
+    const { is_active: _active, replayed: _replayed, ...state } = version;
+    return json(state);
+};
+const answerOf = (version: ResponseQCSamplingStandardDTO): object => {
+    const { replayed: _replayed, ...answer } = version;
+    return json(answer);
+};
+
+/** Fills the two document fields of a template draft, so another session can publish it. */
+const makePublishable = async (draft: ResponseQCSamplingStandardDTO, actor: QCActor = OTHER_MANAGER) =>
+    service.save(draft.slug, saveInputFrom(draft, { document_code: "IK.QC.01.01", revision: "01" }), actor);
+const publishBySql = async (slug: string, versionNumber = 1): Promise<void> => {
+    const { rows } = await observer.query<{ id: string }>(sql`SELECT "id" FROM "qc_sampling_standards" WHERE "slug" = ${slug}`);
+    await observer.query(publishUpdate(rows[0]!.id, versionNumber));
+};
+
+const settle = <T>(pending: Promise<T>): Promise<{ value: T } | { error: unknown }> =>
+    pending.then((value) => ({ value }), (error: unknown) => ({ error }));
+const valueOf = <T>(settled: { value: T } | { error: unknown }): T => {
+    if ("value" in settled) return settled.value;
+    throw settled.error;
+};
+
+// ─── T11.16 key lock (AB8, N3) ───────────────────────────────────────────────
+
+describe("T11.16 key lock: two sends of one key, the second one waits on the advisory lock (AB8, N3)", () => {
+    test("T11.16 create: the first send waits for the held table lock, the second for the key lock; one draft, one event, the stored first result", async () => {
+        const key = newKey();
+        await holder.query(sql`BEGIN`);
+        await holder.query(sql`LOCK TABLE "qc_sampling_standards" IN SHARE ROW EXCLUSIVE MODE`);
+
+        const first = settle(createDraft(key));
+        const firstWait = await waitForLockWait(observer, (wait) => wait.locktype === "relation" && wait.blockers.includes(holderPid), "the first create waits for the table lock");
+        const second = settle(createDraft(key));
+        await waitForLockWait(observer, (wait) => wait.locktype === "advisory" && wait.blockers.includes(firstWait.pid), "the second create waits for the key lock");
+        await holder.query(sql`ROLLBACK`);
+        const [firstAnswer, secondAnswer] = [valueOf(await first), valueOf(await second)];
+
+        expect(firstAnswer.replayed).toBe(false);
+        expect(secondAnswer).toEqual({ ...firstAnswer, replayed: true });
+        expect(await draftCount()).toBe(1);
+        expect(await eventsOfKey(key)).toBe(1);
+    });
+
+    test("T11.16 save: the first send waits for the held row lock, the second for the key lock; one change, one event, the stored first result", async () => {
+        const draft = await createDraft();
+        const key = newKey();
+        const input = saveInputFrom(draft, { notes: "Simpan sekali", idempotency_key: key });
+        await holder.query(sql`BEGIN`);
+        await holder.query(sql`SELECT "id" FROM "qc_sampling_standards" WHERE "slug" = ${draft.slug} FOR UPDATE`);
+
+        const first = settle(service.save(draft.slug, input, MANAGER));
+        const firstWait = await waitForLockWait(observer, (wait) => isRowLockWait(wait) && wait.blockers.includes(holderPid), "the first save waits for the row lock");
+        const second = settle(service.save(draft.slug, input, MANAGER));
+        await waitForLockWait(observer, (wait) => wait.locktype === "advisory" && wait.blockers.includes(firstWait.pid), "the second save waits for the key lock");
+        await holder.query(sql`ROLLBACK`);
+        const [firstAnswer, secondAnswer] = [valueOf(await first), valueOf(await second)];
+
+        expect(firstAnswer.replayed).toBe(false);
+        expect(secondAnswer).toEqual({ ...firstAnswer, replayed: true });
+        expect((await service.detail(draft.slug)).version).toBe(draft.version + 1);
+        expect(await eventsOfKey(key)).toBe(1);
+    });
+
+    test("T11.16 delete: the first send waits for the held row lock, the second for the key lock; one delete, one event, the stored first result", async () => {
+        const draft = await createDraft();
+        const key = newKey();
+        await holder.query(sql`BEGIN`);
+        await holder.query(sql`SELECT "id" FROM "qc_sampling_standards" WHERE "slug" = ${draft.slug} FOR UPDATE`);
+
+        const first = settle(service.remove(draft.slug, deleteInput(draft, key), MANAGER));
+        const firstWait = await waitForLockWait(observer, (wait) => isRowLockWait(wait) && wait.blockers.includes(holderPid), "the first delete waits for the row lock");
+        const second = settle(service.remove(draft.slug, deleteInput(draft, key), MANAGER));
+        await waitForLockWait(observer, (wait) => wait.locktype === "advisory" && wait.blockers.includes(firstWait.pid), "the second delete waits for the key lock");
+        await holder.query(sql`ROLLBACK`);
+        const [firstAnswer, secondAnswer] = [valueOf(await first), valueOf(await second)];
+
+        expect(firstAnswer.replayed).toBe(false);
+        expect(secondAnswer).toEqual({ ...firstAnswer, replayed: true });
+        expect(await draftCount()).toBe(0);
+        expect(await eventsOfKey(key)).toBe(1);
+    });
+});
+
+// ─── T11.17 replay before the state guards (AB8, AC29, L232) ─────────────────
+
+describe("T11.17 a plain resend returns the first result with replayed true and has one effect", () => {
+    test("T11.17 create: the resend returns the first draft; one draft, one event", async () => {
+        const key = newKey();
+        const first = await createDraft(key);
+
+        const resend = await createDraft(key);
+
+        expect(resend).toEqual({ ...first, replayed: true });
+        expect(await draftCount()).toBe(1);
+        expect(await eventsOfKey(key)).toBe(1);
+    });
+
+    test("T11.17 save: the resend returns the first save; the version rose once, one event", async () => {
+        const draft = await createDraft();
+        const input = saveInputFrom(draft, { notes: "Simpan sekali" });
+        const first = await service.save(draft.slug, input, MANAGER);
+
+        const resend = await service.save(draft.slug, input, MANAGER);
+
+        expect(resend).toEqual({ ...first, replayed: true });
+        expect((await service.detail(draft.slug)).version).toBe(draft.version + 1);
+        expect(await eventsOfKey(input.idempotency_key)).toBe(1);
+    });
+
+    test("T11.17 delete: the resend returns the first delete; one event", async () => {
+        const draft = await createDraft();
+        const input = deleteInput(draft);
+        const first = await service.remove(draft.slug, input, MANAGER);
+
+        const resend = await service.remove(draft.slug, input, MANAGER);
+
+        expect(resend).toEqual({ ...first, replayed: true });
+        expect(await draftCount()).toBe(0);
+        expect(await eventsOfKey(input.idempotency_key)).toBe(1);
+    });
+});
+
+describe("T11.17 another session changes the state after the first send; the resend still returns the first result", () => {
+    test("T11.17 create, then another session saves the draft, which stays DRAFT: no 409 SAMPLING_STANDARD_DRAFT_EXISTS", async () => {
+        const key = newKey();
+        const first = await createDraft(key);
+        await service.save(first.slug, saveInputFrom(first, { notes: "Sesi lain" }), OTHER_MANAGER);
+
+        const resend = await createDraft(key);
+
+        expect(resend).toEqual({ ...first, replayed: true });
+        expect(await draftCount()).toBe(1);
+    });
+
+    test("T11.17 create, then another session publishes the draft: no second draft", async () => {
+        const key = newKey();
+        const first = await createDraft(key);
+        await makePublishable(first);
+        await publishBySql(first.slug);
+
+        const resend = await createDraft(key);
+
+        expect(resend).toEqual({ ...first, replayed: true });
+        expect(await draftCount()).toBe(0);
+    });
+
+    test("T11.17 create, then another session deletes the draft: no second draft", async () => {
+        const key = newKey();
+        const first = await createDraft(key);
+        await service.remove(first.slug, deleteInput(first), OTHER_MANAGER);
+
+        const resend = await createDraft(key);
+
+        expect(resend).toEqual({ ...first, replayed: true });
+        expect(await draftCount()).toBe(0);
+    });
+
+    test("T11.17 save, then another session saves again, so expected_version is old: no 409 STALE_VERSION", async () => {
+        const draft = await createDraft();
+        const input = saveInputFrom(draft, { notes: "Simpan pertama" });
+        const first = await service.save(draft.slug, input, MANAGER);
+        await service.save(draft.slug, saveInputFrom(first, { notes: "Sesi lain" }), OTHER_MANAGER);
+
+        const resend = await service.save(draft.slug, input, MANAGER);
+
+        expect(resend).toEqual({ ...first, replayed: true });
+        expect((await service.detail(draft.slug)).notes).toBe("Sesi lain");
+    });
+
+    test("T11.17 save, then another session publishes the draft: no 409 SAMPLING_STANDARD_PUBLISHED", async () => {
+        const draft = await createDraft();
+        const input = saveInputFrom(draft, { document_code: "IK.QC.01.01", revision: "01" });
+        const first = await service.save(draft.slug, input, MANAGER);
+        await publishBySql(draft.slug);
+
+        const resend = await service.save(draft.slug, input, MANAGER);
+
+        expect(resend).toEqual({ ...first, replayed: true });
+        expect((await service.detail(draft.slug)).status).toBe("PUBLISHED");
+    });
+
+    test("T11.17 save, then another session deletes the draft: no 404 SAMPLING_STANDARD_NOT_FOUND", async () => {
+        const draft = await createDraft();
+        const input = saveInputFrom(draft, { notes: "Simpan pertama" });
+        const first = await service.save(draft.slug, input, MANAGER);
+        await service.remove(draft.slug, deleteInput(first), OTHER_MANAGER);
+
+        const resend = await service.save(draft.slug, input, MANAGER);
+
+        expect(resend).toEqual({ ...first, replayed: true });
+        expect(await draftCount()).toBe(0);
+    });
+
+    test("T11.17 delete, and the first delete removed the slug: no 404 SAMPLING_STANDARD_NOT_FOUND", async () => {
+        const draft = await createDraft();
+        const input = deleteInput(draft);
+        const first = await service.remove(draft.slug, input, MANAGER);
+
+        const resend = await service.remove(draft.slug, input, MANAGER);
+
+        expect(resend).toEqual({ ...first, replayed: true });
+    });
+
+    test("T11.17 delete, then another session creates a new draft with another slug: no 404 SAMPLING_STANDARD_NOT_FOUND, and the new draft stays", async () => {
+        const draft = await createDraft();
+        const input = deleteInput(draft);
+        const first = await service.remove(draft.slug, input, MANAGER);
+        const next = await createDraft(newKey(), OTHER_MANAGER);
+
+        const resend = await service.remove(draft.slug, input, MANAGER);
+
+        expect(resend).toEqual({ ...first, replayed: true });
+        expect((await service.detail(next.slug)).status).toBe("DRAFT");
+        expect(await draftCount()).toBe(1);
+    });
+});
+
+// ─── T11.18 key conflict and scope (AB8, T08) ────────────────────────────────
+
+describe("T11.18 key conflict and scope (AB8, T08)", () => {
+    test("T11.18 one key with another body on save answers 409 IDEMPOTENCY_CONFLICT before the stale refusal; nothing stored", async () => {
+        const draft = await createDraft();
+        const input = saveInputFrom(draft, { notes: "Isi pertama" });
+        await service.save(draft.slug, input, MANAGER);
+        const before = await samplingState(observer);
+
+        // expected_version is old now, so a state check would answer 409 STALE_VERSION.
+        await expect(service.save(draft.slug, { ...input, notes: "Isi lain" }, MANAGER)).rejects.toMatchObject(IDEMPOTENCY_CONFLICT);
+
+        expect(await samplingState(observer)).toBe(before);
+    });
+
+    test("T11.18 one key with another slug on save answers 409 IDEMPOTENCY_CONFLICT before the published refusal; nothing stored", async () => {
+        const published = await commitTemplateVersion(observer, 1);
+        const draft = await createDraft();
+        const input = saveInputFrom(draft, { notes: "Isi pertama" });
+        await service.save(draft.slug, input, MANAGER);
+        const before = await samplingState(observer);
+
+        await expect(service.save(published.slug, input, MANAGER)).rejects.toMatchObject(IDEMPOTENCY_CONFLICT);
+
+        expect(await samplingState(observer)).toBe(before);
+    });
+
+    test("T11.18 one key with another slug on delete answers 409 IDEMPOTENCY_CONFLICT before the published refusal; nothing stored", async () => {
+        const published = await commitTemplateVersion(observer, 1);
+        const draft = await createDraft();
+        const input = deleteInput(draft);
+        await service.remove(draft.slug, input, MANAGER);
+        const before = await samplingState(observer);
+
+        await expect(service.remove(published.slug, input, MANAGER)).rejects.toMatchObject(IDEMPOTENCY_CONFLICT);
+
+        expect(await samplingState(observer)).toBe(before);
+    });
+
+    test("T11.18 one key with another expected_version in the delete query answers 409 IDEMPOTENCY_CONFLICT before the not-found refusal", async () => {
+        const draft = await createDraft();
+        const input = deleteInput(draft);
+        await service.remove(draft.slug, input, MANAGER);
+        const before = await samplingState(observer);
+
+        await expect(service.remove(draft.slug, { ...input, expected_version: input.expected_version + 1 }, MANAGER)).rejects.toMatchObject(IDEMPOTENCY_CONFLICT);
+
+        expect(await samplingState(observer)).toBe(before);
+    });
+
+    test("T11.18 create: one key in upper case and in lower case is one key", async () => {
+        const key = newKey();
+        const first = await createDraft(key.toUpperCase());
+
+        const resend = await createDraft(key.toLowerCase());
+
+        expect(resend).toEqual({ ...first, replayed: true });
+        expect(await draftCount()).toBe(1);
+        expect((await eventOfKey(key)).idempotency_key).toBe(key.toLowerCase());
+    });
+
+    test("T11.18 save: one key in upper case and in lower case is one key", async () => {
+        const draft = await createDraft();
+        const key = newKey();
+        const input = saveInputFrom(draft, { notes: "Huruf besar", idempotency_key: key.toUpperCase() });
+        const first = await service.save(draft.slug, input, MANAGER);
+
+        const resend = await service.save(draft.slug, { ...input, idempotency_key: key.toLowerCase() }, MANAGER);
+
+        expect(resend).toEqual({ ...first, replayed: true });
+        expect(await eventsOfKey(key)).toBe(1);
+    });
+
+    test("T11.18 delete: one key in upper case and in lower case is one key", async () => {
+        const draft = await createDraft();
+        const key = newKey();
+        const first = await service.remove(draft.slug, deleteInput(draft, key.toUpperCase()), MANAGER);
+
+        const resend = await service.remove(draft.slug, deleteInput(draft, key.toLowerCase()), MANAGER);
+
+        expect(resend).toEqual({ ...first, replayed: true });
+        expect(await eventsOfKey(key)).toBe(1);
+    });
+
+    // The key column is a UUID, so the database folds the case of the read and of the stored row by itself. The key
+    // lock hashes text, so only a parallel pair proves that the lock uses the one lower-case form too (L452).
+    test("T11.18 create: an upper-case send and a lower-case send of one key take one key lock; the second waits for it and replays", async () => {
+        const key = newKey();
+        await holder.query(sql`BEGIN`);
+        await holder.query(sql`LOCK TABLE "qc_sampling_standards" IN SHARE ROW EXCLUSIVE MODE`);
+
+        const first = settle(createDraft(key.toUpperCase()));
+        const firstWait = await waitForLockWait(observer, (wait) => wait.locktype === "relation" && wait.blockers.includes(holderPid), "the upper-case create waits for the table lock");
+        const second = settle(createDraft(key.toLowerCase()));
+        await waitForLockWait(observer, (wait) => wait.locktype === "advisory" && wait.blockers.includes(firstWait.pid), "the lower-case create waits for the key lock of the upper-case create");
+        await holder.query(sql`ROLLBACK`);
+        const [firstAnswer, secondAnswer] = [valueOf(await first), valueOf(await second)];
+
+        expect(secondAnswer).toEqual({ ...firstAnswer, replayed: true });
+        expect(await draftCount()).toBe(1);
+        expect(await eventsOfKey(key)).toBe(1);
+    });
+
+    test("T11.18 create: the key of actor A sent by actor B is a first send of B, not a replay", async () => {
+        const key = newKey();
+        const ofA = await createDraft(key, MANAGER);
+        await service.remove(ofA.slug, deleteInput(ofA), MANAGER);
+
+        const ofB = await createDraft(key, OTHER_MANAGER);
+
+        expect(ofB.replayed).toBe(false);
+        expect(ofB.slug).not.toBe(ofA.slug);
+        expect(ofB.created_by).toBe(OTHER_MANAGER.email);
+        expect(await eventsOfKey(key)).toBe(2);
+    });
+
+    test("T11.18 save: the key of actor A sent by actor B is a first send of B: the stale refusal of B, not the replay of A", async () => {
+        const draft = await createDraft();
+        const input = saveInputFrom(draft, { notes: "Aktor A" });
+        await service.save(draft.slug, input, MANAGER);
+
+        await expect(service.save(draft.slug, input, OTHER_MANAGER)).rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
+    });
+
+    test("T11.18 delete: the key of actor A sent by actor B is a first send of B: the not-found refusal of B, not the replay of A", async () => {
+        const draft = await createDraft();
+        const input = deleteInput(draft);
+        await service.remove(draft.slug, input, MANAGER);
+
+        await expect(service.remove(draft.slug, input, OTHER_MANAGER)).rejects.toMatchObject({ statusCode: 404, code: "SAMPLING_STANDARD_NOT_FOUND" });
+    });
+});
+
+// ─── T11.19 events (S14, AB14) ───────────────────────────────────────────────
+
+describe("T11.19 events (S14)", () => {
+    test("T11.19 create stores after_state with the matrix and no before_state, with the actor, the key, and the first answer", async () => {
+        const key = newKey();
+        const draft = await createDraft(key.toUpperCase());
+
+        const event = await eventOfKey(key);
+
+        expect(event).toMatchObject({
+            event_type: "CREATED", standard_slug: draft.slug, actor_id: MANAGER.id, actor_email: MANAGER.email,
+            idempotency_scope: `QC_SAMPLING_STANDARD_CREATE:${MANAGER.id}`, idempotency_key: key.toLowerCase(), before_state: null,
+        });
+        expect(event.request_hash).toMatch(/^[0-9a-f]{64}$/);
+        expect(event.after_state).toEqual(stateOf(draft));
+        expect(event.result).toEqual(answerOf(draft));
+    });
+
+    test("T11.19 save stores before_state with the old header and matrix, and after_state with the new ones", async () => {
+        const draft = await createDraft();
+        const input = saveInputFrom(draft, {
+            notes: "Catatan baru", default_level: "III",
+            ranges: saveInputFrom(draft).ranges.map((range) => ({ ...range, cells: range.cells.map((cell) => ({ ...cell, sample_size: cell.sample_size + 1 })) })),
+        });
+
+        const saved = await service.save(draft.slug, input, MANAGER);
+        const event = await eventOfKey(input.idempotency_key);
+
+        expect(event.event_type).toBe("UPDATED");
+        expect(event.idempotency_scope).toBe(`QC_SAMPLING_STANDARD_SAVE:${MANAGER.id}`);
+        expect(event.before_state).toEqual(stateOf(draft));
+        expect(event.after_state).toEqual(stateOf(saved));
+        expect(event.result).toEqual(answerOf(saved));
+    });
+
+    test("T11.19 delete stores before_state with the matrix and no after_state", async () => {
+        const draft = await createDraft();
+        const saved = await service.save(draft.slug, saveInputFrom(draft, { notes: "Sebelum hapus" }), MANAGER);
+        const input = deleteInput(saved);
+
+        const deleted = await service.remove(draft.slug, input, MANAGER);
+        const event = await eventOfKey(input.idempotency_key);
+
+        expect(event).toMatchObject({ event_type: "DELETED", standard_slug: draft.slug, after_state: null, idempotency_scope: `QC_SAMPLING_STANDARD_DELETE:${MANAGER.id}` });
+        expect(event.before_state).toEqual(stateOf(saved));
+        expect((event.before_state as { ranges: unknown[] }).ranges).toHaveLength(15);
+        expect(event.result).toEqual(answerOf(deleted));
+    });
+
+    const refusals: Array<{ name: string; refuse: (draft: ResponseQCSamplingStandardDTO, published: string) => Promise<unknown> }> = [
+        { name: "a second create", refuse: () => createDraft() },
+        { name: "a stale save", refuse: (draft) => service.save(draft.slug, saveInputFrom({ ...draft, version: draft.version + 1 }), MANAGER) },
+        { name: "a save of a published version", refuse: (draft, published) => service.save(published, saveInputFrom(draft), MANAGER) },
+        { name: "a stale delete", refuse: (draft) => service.remove(draft.slug, { expected_version: draft.version + 1, idempotency_key: newKey() }, MANAGER) },
+        { name: "a delete of an unknown slug", refuse: () => service.remove("qcs-unknown-slug", { expected_version: 1, idempotency_key: newKey() }, MANAGER) },
+    ];
+    for (const row of refusals) {
+        test(`T11.19 a refused write stores no event: ${row.name}`, async () => {
+            const published = await commitTemplateVersion(observer, 1);
+            const draft = await createDraft();
+            const events = await eventCount();
+
+            await expect(row.refuse(draft, published.slug)).rejects.toMatchObject({ statusCode: expect.any(Number) });
+
+            expect(await eventCount()).toBe(events);
+        });
+    }
+
+    test("T11.19 after a refused direct update and delete of the event row, a replay still returns the first result (AB14)", async () => {
+        const key = newKey();
+        const first = await createDraft(key);
+
+        const update = await outcome(observer, sql`UPDATE "qc_sampling_standard_events" SET "result" = '{"slug":"forged"}'::jsonb WHERE "idempotency_key" = ${key}::uuid`);
+        const remove = await outcome(observer, sql`DELETE FROM "qc_sampling_standard_events" WHERE "idempotency_key" = ${key}::uuid`);
+        const resend = await createDraft(key);
+
+        expect(update).toMatchObject(checkViolation(APPEND_ONLY));
+        expect(remove).toMatchObject(checkViolation(APPEND_ONLY));
+        expect(resend).toEqual({ ...first, replayed: true });
+        expect(await eventsOfKey(key)).toBe(1);
+    });
+});
