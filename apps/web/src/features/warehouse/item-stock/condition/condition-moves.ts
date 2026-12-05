@@ -6,6 +6,11 @@ type Balance = ResponseItemStockItemDTO["balances"][number];
 
 export const CONDITION_LABELS: Record<ItemFGStockConditionDTO, string> = { GOOD: "Good", REJECT: "Reject", RETURN: "Return" };
 
+/** The label of the condition of a document. The wire enum also names HOLD, which no FG document uses. */
+export function conditionLabel(condition: StockConditionDTO): string {
+    return condition === "HOLD" ? "Hold" : CONDITION_LABELS[condition];
+}
+
 interface ConditionMove {
     value: ItemStockConditionMoveDTO;
     from: ItemFGStockConditionDTO;

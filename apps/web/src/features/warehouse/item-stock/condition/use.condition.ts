@@ -12,13 +12,7 @@ import { ITEM_STOCK_QUERY_ROOT } from "../stock/stock.queries";
 import { ITEM_STOCK_TAB_QUERY_ROOT } from "../tab/tab.queries";
 import { CONDITION_QUERY_ROOT, conditionQueries } from "./condition.queries";
 import * as service from "./condition.service";
-import { ApiClientError } from "@/lib/api";
-function safeConditionDownloadUrl(url: string, pageProtocol: string): string {
-    const parsed = new URL(url);
-    if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && pageProtocol === "http:")) throw new ApiClientError(502, "Tautan unduhan lampiran tidak aman.");
-    return parsed.href;
-}
-
+import { safeConditionDownloadUrl } from "./condition-view";
 const REJECT_POST_REPLAY_CODES = [
     "STOCK_DATE_INVALID",
     "STOCK_LOCATION_NOT_FOUND",

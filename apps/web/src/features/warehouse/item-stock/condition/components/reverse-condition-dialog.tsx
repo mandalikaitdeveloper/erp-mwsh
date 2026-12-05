@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { RequestItemStockRejectReverseSchema } from "@erp/shared/warehouse/item-stock/reject/reject.schema";
+import type { StockConditionDTO } from "@erp/shared/enums";
+import { RequestItemStockConditionReverseSchema } from "@erp/shared/warehouse/item-stock/condition/condition.schema";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
@@ -9,20 +10,24 @@ import { useSetAtom } from "jotai";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
-import type { useActionReverseReject } from "../use.reject";
+import type { useActionReverseCondition } from "../use.condition";
+import { reverseInsufficientMessage } from "../condition-view";
 import { adjustOutcomeDescription } from "../../stock/components/stock-adjust-form";
-import { ReverseRejectForm } from "./reverse-reject-form";
+import { ReverseConditionForm } from "./reverse-condition-form";
 
-const schema = RequestItemStockRejectReverseSchema.pick({ reason: true });
+const schema = RequestItemStockConditionReverseSchema.pick({ reason: true });
 const messages: Record<string, string> = {
     STALE_VERSION: "Dokumen berubah. Muat ulang.",
     STOCK_DOCUMENT_REVERSED: "Dokumen ini sudah dibalik. Muat ulang.",
     STOCK_LOCATION_INVALID: "Gudang pada dokumen ini ada di Sampah. Pulihkan gudang lebih dulu, lalu balik dokumen.",
     STOCK_ITEM_NOT_FOUND: "Item pada dokumen ini ada di Sampah. Pulihkan item lebih dulu, lalu balik dokumen.",
 };
-type Outcome = ReturnType<typeof useActionReverseReject>;
-export function ReverseRejectDialog({ documentNumber, version, outcome, onClose, onCheck, checking = false, checkError = false }: {
-    documentNumber: string; version: number; outcome: Outcome; onClose: () => void; onCheck: () => Promise<void>; checking?: boolean; checkError?: boolean;
+type Outcome = ReturnType<typeof useActionReverseCondition>;
+export function ReverseConditionDialog({ documentNumber, version, drainedCondition, outcome, onClose, onCheck, checking = false, checkError = false }: {
+    documentNumber: string; version: number;
+    /** The condition the reversal takes stock out of: the condition the document put stock in (`to_condition`). */
+    drainedCondition: StockConditionDTO;
+    outcome: Outcome; onClose: () => void; onCheck: () => Promise<void>; checking?: boolean; checkError?: boolean;
 }) {
     const setErrorToast = useSetAtom(errorAtom);
     const setNotification = useSetAtom(notificationAtom);
@@ -43,7 +48,7 @@ export function ReverseRejectDialog({ documentNumber, version, outcome, onClose,
         const code = apiErrorCode(error);
         if (error.status === 429) { outcome.acknowledge(rejection.key); return; }
         if (code && messages[code]) setMessage(messages[code]);
-        else if (code === "STOCK_INSUFFICIENT") setMessage(error.message);
+        else if (code === "STOCK_INSUFFICIENT") setMessage(reverseInsufficientMessage(error, drainedCondition));
         else if (!handleApiFormError(error, (path, issue) => { if (path === "reason") form.setError(path, issue); else setMessage(issue.message ?? "Pembalikan gagal. Coba lagi."); }, { mapPath: (path) => (Array.isArray(path) ? path.join(".") : path) === "reason" ? "reason" : null, onUnmappedIssue: setMessage })) setMessage(error instanceof ApiClientError ? error.message : "Pembalikan gagal. Coba lagi.");
         outcome.acknowledge(rejection.key);
     }, [rejection?.key]);
@@ -51,7 +56,7 @@ export function ReverseRejectDialog({ documentNumber, version, outcome, onClose,
     const confirm = async () => {
         if (uncertain) {
             const result = await outcome.resend();
-            if (result.sent) { setNotification({ title: "Berhasil", message: "Dokumen reject dibalik" }); onClose(); }
+            if (result.sent) { setNotification({ title: "Berhasil", message: "Dokumen kondisi dibalik" }); onClose(); }
             else throw new Error("Not sent");
             return;
         }
@@ -60,7 +65,7 @@ export function ReverseRejectDialog({ documentNumber, version, outcome, onClose,
             valid = true;
             setMessage(null);
             const result = await outcome.submit({ reason, expected_version: version });
-            if (result.sent) { setNotification({ title: "Berhasil", message: "Dokumen reject dibalik" }); onClose(); }
+            if (result.sent) { setNotification({ title: "Berhasil", message: "Dokumen kondisi dibalik" }); onClose(); }
             else throw new Error("Not sent");
         })();
         if (!valid) throw new Error("Invalid form");
@@ -73,7 +78,7 @@ export function ReverseRejectDialog({ documentNumber, version, outcome, onClose,
             {outcome.status === "failure" && outcome.error !== null && !(outcome.error instanceof ApiClientError) && <Alert variant="destructive"><AlertDescription>Pembalikan belum tersimpan. Coba lagi.</AlertDescription></Alert>}
             {checkError && <Alert variant="destructive"><AlertDescription>Data terbaru gagal dimuat. Coba lagi.</AlertDescription></Alert>}
             {message && <Alert variant="destructive"><AlertDescription>{message}</AlertDescription></Alert>}
-            <ReverseRejectForm form={form} readOnly={uncertain || outcome.isSaving} />
+            <ReverseConditionForm form={form} readOnly={uncertain || outcome.isSaving} />
         </ConfirmDialog>
         <ConfirmDialog open={confirmClose} onOpenChange={setConfirmClose} title="Tutup tanpa memastikan status?"
             description="Periksa status dokumen sebelum membalik lagi agar tidak ganda." confirmLabel="Tutup" cancelLabel="Batal"

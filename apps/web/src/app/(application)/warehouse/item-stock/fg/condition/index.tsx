@@ -1,11 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { requirePermission } from "@/features/auth/require-permission";
+import { ConditionHistoryScreen } from "@/features/warehouse/item-stock/condition/components/condition-history-screen";
+import { validateConditionSearch } from "@/features/warehouse/item-stock/condition/condition-search";
 import { PERMISSIONS } from "@/shared/permissions";
 
-// Stub: replaced by T18.
 export const Route = createFileRoute("/(application)/warehouse/item-stock/fg/condition/")({
     beforeLoad: ({ context }) => {
         requirePermission(context.store, PERMISSIONS.warehouse.itemStockFgRead);
+        requirePermission(context.store, [PERMISSIONS.warehouse.itemStockFgReject, PERMISSIONS.warehouse.itemStockFgReturn]);
     },
-    component: () => <h1 className="text-2xl font-bold tracking-tight text-foreground">Riwayat Kondisi</h1>,
+    validateSearch: validateConditionSearch,
+    pendingComponent: TableSkeleton,
+    component: ConditionHistoryScreen,
 });

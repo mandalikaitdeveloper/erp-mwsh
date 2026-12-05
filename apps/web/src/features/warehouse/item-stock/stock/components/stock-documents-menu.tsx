@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
+import { validateConditionSearch } from "../../condition/condition-search";
 
 /**
  * The header button "Dokumen" of Stok FG Item (ui.md, S7e): one menu for the lists of condition documents, outlet returns,
@@ -27,7 +28,7 @@ export function StockDocumentsMenu() {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
                 {condition && (
-                    <DropdownMenuItem asChild><Link to="/warehouse/item-stock/fg/condition">Riwayat Kondisi</Link></DropdownMenuItem>
+                    <DropdownMenuItem asChild><Link to="/warehouse/item-stock/fg/condition" search={validateConditionSearch({})}>Riwayat Kondisi</Link></DropdownMenuItem>
                 )}
                 {outletReturn && (
                     <DropdownMenuItem asChild><Link to="/warehouse/item-stock/fg/outlet-return">Retur Outlet</Link></DropdownMenuItem>
