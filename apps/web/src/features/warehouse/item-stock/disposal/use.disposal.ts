@@ -114,8 +114,8 @@ export async function downloadDisposalAttachment(slug: string, attachmentSlug: s
 
 export function useActionDisposalChanges(slug: string) {
     const onCommit = useCommit(true);
-    const update = useMutation({ mutationFn: (body: import("@erp/shared/warehouse/item-stock/disposal/disposal.schema").RequestItemStockDisposalUpdateDTO) => service.update(slug, body), onSuccess: onCommit });
-    const cancel = useMutation({ mutationFn: (body: import("@erp/shared/warehouse/item-stock/disposal/disposal.schema").RequestItemStockDisposalCancelDTO) => service.cancel(slug, body), onSuccess: onCommit });
-    const approve = useMutation({ mutationFn: (body: import("@erp/shared/warehouse/item-stock/disposal/disposal.schema").RequestItemStockDisposalApproveDTO) => service.approve(slug, body), onSuccess: onCommit });
+    const update = useMutation<ResponseItemStockDisposalDTO, ApiClientError, import("@erp/shared/warehouse/item-stock/disposal/disposal.schema").RequestItemStockDisposalUpdateDTO>({ mutationFn: (body: import("@erp/shared/warehouse/item-stock/disposal/disposal.schema").RequestItemStockDisposalUpdateDTO) => service.update(slug, body), onSuccess: onCommit });
+    const cancel = useMutation<ResponseItemStockDisposalDTO, ApiClientError, import("@erp/shared/warehouse/item-stock/disposal/disposal.schema").RequestItemStockDisposalCancelDTO>({ mutationFn: (body: import("@erp/shared/warehouse/item-stock/disposal/disposal.schema").RequestItemStockDisposalCancelDTO) => service.cancel(slug, body), onSuccess: onCommit });
+    const approve = useMutation<ResponseItemStockDisposalDTO, ApiClientError, import("@erp/shared/warehouse/item-stock/disposal/disposal.schema").RequestItemStockDisposalApproveDTO>({ mutationFn: (body: import("@erp/shared/warehouse/item-stock/disposal/disposal.schema").RequestItemStockDisposalApproveDTO) => service.approve(slug, body), onSuccess: onCommit });
     return { update, cancel, approve };
 }
