@@ -441,9 +441,25 @@ describe("Scoped Safety Stock addition (percentage-settings BR1, BR5–BR7, BR12
         expect(resolveScopedSafetyAddition({ gate: regular, scope: scope(30, 3, 3), fgCode: null, sales: [900], outletSafetyStock: toko }).outlet).toBe(0);
     });
 
-    test("AC11: an FG Others and a regular FG without a PERCENTAGE month in n get no addition", () => {
-        expect(resolveScopedSafetyAddition({ gate: { isOthers: true, hasPercentageMonth: true }, scope: scope(30, 3, 3), fgCode: "FG-PCT", sales: [900], outletSafetyStock: toko })).toEqual(NO_SAFETY_ADDITION);
+    // AC11 is split: this test is the resolver subcase (unit). The FG Others read with PERCENTAGE rows and the MODEL month inside n are the service tests
+    // in forecast.safety-addition.test.ts and the mapper test below that builds months from the resolver result.
+    test("AC11 (unit subcase, resolver gate): an FG Others and a regular FG without a PERCENTAGE month in n get an explicit zero addition", () => {
+        const others = resolveScopedSafetyAddition({ gate: { isOthers: true, hasPercentageMonth: true }, scope: scope(30, 3, 3), fgCode: "FG-PCT", sales: [900], outletSafetyStock: toko });
+        expect(others).toEqual(NO_SAFETY_ADDITION);
+        // The explicit zeros: Toko 0 although the map holds 120, Gudang 0 although Sales 900 × 30 % is 270, and no month receives it (n 0).
+        expect([others.outlet, others.warehouse, others.warehousePercentage, others.applicationMonths]).toEqual([0, 0, 0, 0]);
         expect(resolveScopedSafetyAddition({ gate: { isOthers: false, hasPercentageMonth: false }, scope: scope(30, 3, 3), fgCode: "FG-PCT", sales: [900], outletSafetyStock: toko })).toEqual(NO_SAFETY_ADDITION);
+    });
+
+    test("AC11 (mapper subcase): the result for an FG Others gives 0 in every PERCENTAGE month and in a MODEL month inside n", () => {
+        const resolved = resolveScopedSafetyAddition({ gate: { isOthers: true, hasPercentageMonth: true }, scope: scope(30, 3, 3), fgCode: "FG-PCT", sales: [900], outletSafetyStock: toko });
+        const percentage = buildForecastResponse(product(60, 50, 25), windowOf(3), rowsFor(Array(3).fill("PERCENTAGE"), 1000), new Map(), sales, 0, resolved);
+        const withModel = buildForecastResponse(product(60, 50, 25), windowOf(3), rowsFor(["LINEAR_REGRESSION", "PERCENTAGE", "PERCENTAGE"], 1000), new Map(), sales, 0, resolved);
+
+        expect(percentage.monthly_data.map((m) => m.safety_addition)).toEqual([0, 0, 0]);
+        expect(percentage.monthly_data.map((m) => m.gross_forecast)).toEqual([1000, 1000, 1000]);
+        expect(withModel.monthly_data.map((m) => m.safety_addition)).toEqual([0, 0, 0]);
+        expect(withModel.monthly_data.map((m) => m.gross_forecast)).toEqual([1000, 1000, 1000]);
     });
 
     test("hasPercentageMonthWithin counts window months k ≤ n only; a month without a row still counts as a month", () => {
@@ -468,7 +484,9 @@ describe("Scoped Safety Stock addition (percentage-settings BR1, BR5–BR7, BR12
         expect(ResponseForecastSchema.parse(actual)).toEqual(actual);
     });
 
-    test("AC5: n 6 over the same window adds 280 to every month; Total Fc 7,680", () => {
+    // AC5 is split: this test covers the n 6 arithmetic (unit subcase). Rank 4 → Top 6 and rank 7 → Lainnya are the `resolveSafetyScope` rank test below
+    // and the AC5 service test in forecast.safety-addition.test.ts.
+    test("AC5 (unit subcase, n 6 as resolved): n 6 over the same window adds 280 to every month; Total Fc 7,680", () => {
         const addition = { outlet: 120, warehouse: 160, warehousePercentage: 20, applicationMonths: 6 };
         const actual = buildForecastResponse(product(60, 50, 25), windowOf(6), rowsFor(Array(6).fill("PERCENTAGE"), 1000), new Map(), sales, 0, addition);
         expect(actual.monthly_data.map((m) => m.gross_forecast)).toEqual(Array(6).fill(1280));
@@ -523,12 +541,13 @@ describe("Scoped Safety Stock addition (percentage-settings BR1, BR5–BR7, BR12
         expect(effectiveIsOthers({ is_others: live }, m1Row)).toBe(expected);
     });
 
-    test("BR1 resolveSafetyScope: group rank 1–6 is Top 6; rank 7, no rank, and no group are Lainnya", () => {
+    test("BR1, AC5 (unit subcase, rank): group rank 1–6 is Top 6; rank 7, no rank, and no group are Lainnya", () => {
         const context: Pick<ForecastSafetyContext, "scopes" | "ranks"> = {
             scopes: { top6: scope(30, 3, 6), others: scope(10, 1, 3) },
-            ranks: new Map([["g1", 1], ["g6", 6], ["g7", 7]]),
+            ranks: new Map([["g1", 1], ["g4", 4], ["g6", 6], ["g7", 7]]),
         };
         expect(resolveSafetyScope("g1", context)).toEqual(scope(30, 3, 6));
+        expect(resolveSafetyScope("g4", context)).toEqual(scope(30, 3, 6));
         expect(resolveSafetyScope("g6", context)).toEqual(scope(30, 3, 6));
         expect(resolveSafetyScope("g7", context)).toEqual(scope(10, 1, 3));
         expect(resolveSafetyScope("unranked", context)).toEqual(scope(10, 1, 3));
