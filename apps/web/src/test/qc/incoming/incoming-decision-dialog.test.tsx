@@ -274,6 +274,64 @@ describe("T24.12 counted meanwhile", () => {
   });
 });
 
+describe("T24.24 concurrent partial decision", () => {
+  const plan = applicable(32, 3);
+  function reloadLot(hold: number, lotVersion: number, incomingVersion = 4) {
+    const update = openDialog(planned([plan]));
+    select();
+    typeGood("50");
+    fireEvent.change(screen.getByRole("spinbutton", { name: "REJECT" }), { target: { value: "7" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Alasan reject" }), { target: { value: "Rusak" } });
+    const latest = planned([plan], [hold]);
+    latest.version = incomingVersion;
+    latest.items![0]!.lots[0]!.version = lotVersion;
+    update(latest);
+  }
+  function expectedBody(lotVersion: number) {
+    return { ...body(planKey), expected_version: 4, decision_items: [{
+      ...itemBody(planKey, 50), expected_lot_version: lotVersion, reject_qty: 7, reason: "Rusak",
+    }] };
+  }
+  it("keeps HOLD 150 and warns before review", () => {
+    reloadLot(100, 3);
+    expect(screen.getByText(/^HOLD 150 Pcs · Sampel/)).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain(warning);
+  });
+  it("blocks Simpan before review", async () => {
+    reloadLot(100, 3);
+    click("Simpan");
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("alert")));
+    expect(decideMock.mock.calls).toEqual([]);
+  });
+  it("shows HOLD 100 and preserves the check and typed REJECT after review", () => {
+    reloadLot(100, 3);
+    click("Tampilkan Rencana Terbaru");
+    expect(screen.getByText(/^HOLD 100 Pcs · Sampel/)).toBeTruthy();
+    expect(screen.getByRole("checkbox").getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("spinbutton", { name: "REJECT" })).toHaveProperty("value", "7");
+  });
+  it("sends the reviewed lot version after acceptance", async () => {
+    reloadLot(100, 3);
+    click("Tampilkan Rencana Terbaru");
+    click("Simpan");
+    await expectSent(expectedBody(3));
+  });
+  it("warns when only the lot version changes", () => {
+    reloadLot(150, 3, 3);
+    expect(screen.getByRole("alert").textContent).toContain(warning);
+  });
+  it("warns when only HOLD changes", () => {
+    reloadLot(100, 2, 3);
+    expect(screen.getByRole("alert").textContent).toContain(warning);
+  });
+  it("sends the shown lot version and new Incoming version without a warning", async () => {
+    reloadLot(150, 2);
+    expect(screen.queryByRole("alert")).toBeNull();
+    click("Simpan");
+    await expectSent(expectedBody(2));
+  });
+});
+
 describe("T24.14 lost answer", () => {
   let update: ReturnType<typeof openDialog>;
   const data = planned([applicable(32, 3)]);

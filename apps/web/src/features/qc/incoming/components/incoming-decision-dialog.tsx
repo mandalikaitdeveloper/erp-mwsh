@@ -80,8 +80,12 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
   const wasOpen = useRef(false);
   const alert = useRef<HTMLDivElement>(null);
   const live = decidableLots(incoming);
-  const confirmed = new Map(lots.map(({ lot }) => [lot.slug, lot.sampling_plan?.plan_key]));
-  const differs = ({ lot }: LotRow) => !confirmed.has(lot.slug) || confirmed.get(lot.slug) !== lot.sampling_plan?.plan_key;
+  const confirmed = new Map(lots.map(({ lot }) => [lot.slug, lot]));
+  const differs = ({ lot }: LotRow) => {
+    const shown = confirmed.get(lot.slug);
+    return !shown || shown.version !== lot.version || shown.hold_qty !== lot.hold_qty
+      || shown.sampling_plan?.plan_key !== lot.sampling_plan?.plan_key;
+  };
   const uncertain = Boolean(command.attempt?.replay);
   const plansDiffer = live.length !== lots.length || live.some(differs);
   const warning = !uncertain && (planChanged || needsReview || plansDiffer);
@@ -144,10 +148,7 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
   const submit = form.handleSubmit(async values => {
     if (warning) { alert.current?.focus(); return; }
     if (uncertain || busy) return;
-    const versions = new Map(live.map(({ lot }) => [lot.slug, lot.version]));
-    const { items, wireRows } = buildDecisionItems(values.rows.map(row => ({
-      ...row, expected_lot_version: versions.get(row.lot_slug) ?? row.expected_lot_version,
-    })));
+    const { items, wireRows } = buildDecisionItems(values.rows);
     if (items.some(item => !item.sampling_plan_key)) {
       form.setError("root", { type: "validate", message: decisionReloadMessage });
       return;
