@@ -598,7 +598,7 @@ Decisions: ADR 0028. Requirements: README BR76–BR87, AC144–AC163. Base path 
 | GET `/outlet/report` | read | the list query plus `format` (`csv`, `print`) | the S7a report pattern, cap 50,000 (BR36) | AC159 |
 | GET `/outlet/options` | read | `search`, `take` ≤ 500 | live outlets: `slug`, `code`, `name` | AC159 |
 | GET `/outlet/:itemId/card` | read | `outlet` (slug), the Kartu Stok range and `stock_condition` (GOOD, RETURN) | the Kartu Stok shape of `item-stock-live/api.md`, location = outlet | AC147, AC156 |
-| POST `/outlet/adjust` | `outlet:item-stock:write` | `item_id`, `outlet_slug`, `qty` (signed whole number, not 0), `reason`, `notes?`, `idempotency_key` | 201 movement summary (200 on replay) | AC156, AC157 |
+| POST `/outlet/adjust` | `outlet:item-stock:write` | `item_id`, `outlet_slug`, `qty` (signed whole number, not 0), `reason`, `idempotency_key` (no `notes`, as the Gudang adjust; ARC fix 1, 2026-12-06) | 201 movement summary (200 on replay) | AC156, AC157 |
 | POST `/outlet/condition` | `outlet:item-stock:return` | `item_id`, `outlet_slug`, `occurred_on`, `qty`, `reason`, `notes?`, `idempotency_key` | 201 document (GOOD→RETURN) | AC153, AC154 |
 | GET `/outlet/condition/:slug` | read | – | document with GOOD and RETURN before and after | AC153 |
 | POST `/outlet/condition/:slug/reverse` | `outlet:item-stock:return` | `expected_version`, `reason`, `idempotency_key` | 201 reversal document | AC155 |
