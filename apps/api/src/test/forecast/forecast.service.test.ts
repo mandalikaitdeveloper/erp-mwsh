@@ -4119,3 +4119,47 @@ describe("Others mutation lifecycle recheck", () => {
         expect(await prisma.forecastConfigHistory.count()).toBe(historyCount);
     });
 });
+
+describe("forecast.service.get transaction budget", () => {
+    // S22: connection wait plus execution must end before the 60 s request timeout of app.ts.
+    const HTTP_BUDGET_MS = 55_000;
+
+    test("keeps maxWait plus timeout within the HTTP budget and bounds the SQL with SET LOCAL statement_timeout first", async () => {
+        let options: { maxWait?: number; timeout?: number } | undefined;
+        const statements: string[] = [];
+        let statementTimeout: unknown;
+        const record = <T extends object>(target: T): T => new Proxy(target, {
+            get(source, key, receiver): unknown {
+                const value: unknown = Reflect.get(source, key, receiver);
+                if ((key !== "$executeRaw" && key !== "$queryRaw") || typeof value !== "function") return value;
+                return (...args: unknown[]) => {
+                    statements.push(Array.isArray(args[0]) ? args[0].join("") : String(args[0]));
+                    return Reflect.apply(value, source, args);
+                };
+            },
+        });
+        // spyOn(prisma, "$transaction") does not intercept the PrismaClient 7 proxy, so the property is replaced and restored.
+        const originalTransaction = prisma.$transaction;
+        const boundTransaction = prisma.$transaction.bind(prisma);
+        Reflect.set(prisma, "$transaction", (fn: (tx: Prisma.TransactionClient) => Promise<unknown>, txOptions?: { maxWait?: number; timeout?: number }) => {
+            options = txOptions;
+            return boundTransaction(async (tx) => {
+                const result = await fn(record(tx));
+                statementTimeout = (await tx.$queryRaw<{ statement_timeout: string }[]>`SHOW statement_timeout`)[0]?.statement_timeout;
+                return result;
+            }, txOptions as Parameters<typeof boundTransaction>[1]);
+        });
+        try {
+            await get({ search: "FC-SVC-NO-MATCH", start_month: 1, start_year: 2026, horizon: 2 });
+        } finally {
+            prisma.$transaction = originalTransaction;
+        }
+
+        expect(options?.maxWait).toBeDefined();
+        expect(options?.timeout).toBeDefined();
+        expect((options?.maxWait ?? Infinity) + (options?.timeout ?? Infinity)).toBeLessThanOrEqual(HTTP_BUDGET_MS);
+        expect(statements[0]).toMatch(/^\s*SET LOCAL statement_timeout = '50s'\s*$/);
+        expect(statementTimeout).toBe("50s");
+        expect(50_000).toBeLessThanOrEqual(options?.timeout ?? 0);
+    });
+});
