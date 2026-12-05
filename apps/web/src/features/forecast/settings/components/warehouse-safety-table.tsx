@@ -74,12 +74,13 @@ export function SettingSelect({ form, name, label, options, canWrite, hideLabel 
   );
 }
 
+/** Two rows of 6 chips (M1–M6, M7–M12), so the scope table fits a narrow card without horizontal scroll. */
 function MonthBar({ months, scopeLabel }: { months: number; scopeLabel: string }) {
   return (
     <div
       role="img"
       aria-label={`Bulan penerapan ${scopeLabel}: M1–M${months}`}
-      className="mt-2 grid min-w-48 grid-cols-12 gap-0.5"
+      className="mt-2 grid grid-cols-6 gap-0.5"
     >
       {MONTHS.map((month) => {
         const marked = month <= months;
