@@ -26,7 +26,7 @@ Findings:
 
 Remediation: none needed. Finding 1 is rejected for this change, with the reason in its disposition. No code changed after the review.
 Re-review: The disposition changes no code, so the checks of the review launch on `96c572957` stand: `bun run --cwd apps/api test src/test/qc src/test/middleware` 1010 pass and 0 fail in 49 files; `typecheck:heap`, `check:conventions`, and `check:arch` exit 0. Scan after the disposition commit: `bun run check:security -- --base 8fbfa9104 --head HEAD` printed the line below.
-security-quality: PASS (117 changed files, 1 security scope(s))
+security-quality: PASS (118 changed files, 1 security scope(s))
 Status: PASS
 
 ## Security Review — QC sampling standard (be track)
