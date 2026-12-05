@@ -1,6 +1,6 @@
 import type { ItemType } from "@prisma/client";
 import type { ReportCellDTO, ReportColumnDTO, ResponseTableReportDTO } from "@erp/shared/report/report.schema";
-import { ValidationError } from "../../../../../lib/errors.js";
+import { BadRequestError, ValidationError } from "../../../../../lib/errors.js";
 import type { ItemStockPageBalanceRow } from "./stock-read.shared.js";
 import { ITEM_STOCK_SUMMARY_REPORT_COLUMN_KEYS, type ResponseItemStockSummaryItemDTO } from "./stock.schema.js";
 
@@ -24,6 +24,17 @@ const DAFTAR_LABELS = new Map<string, string>([
     ["return_reserved_qty", "Gudang Return Dipesan"],
     ["total_qty", "Total"],
 ]);
+
+// The Daftar columns that exist for FG only (S7e BR75). An RM report refuses them before any read (H06).
+const FG_ONLY_DAFTAR_COLUMNS: readonly string[] = ["reject_reserved_qty", "return_qty", "return_reserved_qty"];
+
+// Refuses a requested FG-only column for an RM report. The service calls it before it opens the snapshot.
+export function assertDaftarColumnsFor(itemType: ItemType, requested: readonly string[] | undefined): void {
+    if (itemType !== "RM" || !requested) return;
+    if (requested.some((key) => FG_ONLY_DAFTAR_COLUMNS.includes(key))) {
+        throw new BadRequestError("Kolom ini hanya untuk item FG", "STOCK_REPORT_COLUMN_INVALID");
+    }
+}
 
 const unknownColumn = (): ValidationError =>
     new ValidationError("Kolom laporan tidak dikenal", [{ path: ["columns"], message: "Kolom laporan tidak dikenal" }]);

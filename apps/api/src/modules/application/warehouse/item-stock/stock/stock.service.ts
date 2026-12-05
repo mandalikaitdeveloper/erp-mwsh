@@ -23,6 +23,7 @@ import {
     type ResponseItemStockSummaryItemDTO,
 } from "./stock.schema.js";
 import {
+    assertDaftarColumnsFor,
     daftarColumns,
     locationColumnKey,
     locationsOf,
@@ -403,6 +404,7 @@ export async function reportDaftar(
     const query = request.query ?? {};
     const filter: ItemStockBalanceFilter = { locationSlug: query.location_slug, condition: query.stock_condition };
     const scope = { itemType, search: query.search, filter };
+    assertDaftarColumnsFor(itemType, request.columns);
     return db.$transaction(async (tx) => {
         await beginItemStockRead(tx, "report");
         const total = await countItemStock(tx, scope);
