@@ -1,0 +1,80 @@
+# Forecast FG Top 6 Groups — UI
+
+Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/forecast/`. Route:
+`apps/web/src/app/(application)/forecast/index.tsx`. Status: planned (plan follows).
+
+This is a delta on the existing Forecast FG list and its print. No screen, dialog, route,
+filter, or action is added. The floorplan stays a list report (`frontend-design`).
+
+## Screen flow
+
+```mermaid
+flowchart LR
+  list["/forecast Forecast FG list (entry: PPIC)"] -->|"Print"| print[["Forecast FG print"]]
+  list -->|"page, search, filter, sort"| list
+```
+
+## Screens
+
+| Route | Purpose | Read permission | Actions (permission) | Status |
+|---|---|---|---|---|
+| `/forecast` (`app/(application)/forecast/index.tsx`) | Forecast FG list with group colors | `forecast:read` | Print (`forecast:read`), existing | changed, planned |
+
+## Elements
+
+### List `/forecast`
+
+Wireframe (local mockup confirmed by the user: `.design-board/forecast-top6-mockup.html`):
+
+```text
+| Produk                         | ... forecast columns ...           |
+|--------------------------------|------------------------------------|
+| ▌FG name / meta  [#1 Grup A]   |  light highlight tint              |  rank 1
+| ▌FG name / meta  [#2 Grup B]   |  strong highlight tint             |  rank 2
+| ...                            |                                    |  rank 3–6 alternate
+|================================| thick highlight line               |  boundary
+| FG name / meta   [Grup G]      |  cycle color 1                     |  rank 7
+| FG name / meta   [Grup H]      |  cycle color 2                     |  rank 8
+| FG name / meta   [Belum Dikelompokkan] | no background              |  no group
+```
+
+| Element | Data shown | Action | Endpoint | Permission | AC |
+|---|---|---|---|---|---|
+| Row background, rank 1–6 | `forecast_group_rank` 1–6; odd rank light tint, even rank strong tint; left edge `highlight` line | - | `GET /api/app/forecast` | `forecast:read` | AC4, AC5, AC6 |
+| Row background, other groups | `forecast_group.id`; the current cycle of 6 backgrounds, assigned in the order the groups appear, so adjacent groups differ | - | `GET /api/app/forecast` | `forecast:read` | AC7 |
+| Row background, no group | none | - | `GET /api/app/forecast` | `forecast:read` | AC7 |
+| Boundary line | above the first row of a group with `forecast_group_rank` null or > 6 when the row before it on the same page has rank 1–6 | - | `GET /api/app/forecast` | `forecast:read` | AC6 |
+| Group label (in the product cell) | `forecast_group.name`; with rank 1–6: "#<rank> <name>" in a `highlight` pill; otherwise the current `info` pill; no group: "Belum Dikelompokkan" muted pill | - | `GET /api/app/forecast` | `forecast:read` | AC5, AC6 |
+
+Color tokens (`DESIGN.md` → new rule): `highlight` `#B8935A` and `highlight-foreground`
+(dark brown, at least 4.5:1 on both tints). Light tint `bg-highlight/12`, strong tint
+`bg-highlight/24`, pill `border-highlight/45 bg-highlight/18 text-highlight-foreground`. The
+token marks rank emphasis only; it never shows a status (DS-C08).
+
+Contrast (WCAG 2.x, computed 2026-12-05): `foreground` `#19293b` on the light tint `#f6f2eb`
+13.2:1 and on the strong tint `#eee5d7` 11.8:1. `muted-foreground` on the strong tint is 4.48:1,
+below 4.5:1, so `highlight-foreground` and `foreground` carry the text in top 6 rows and pills.
+
+### Print (Forecast FG)
+
+The print renders the same rules from the print response: the tints, the boundary line, the
+rank pill in the name cell, and the cycle colors for other groups. The print sets
+`print-color-adjust: exact` on these cells so the browser prints the backgrounds.
+
+| Element | Data shown | Action | Endpoint | Permission | AC |
+|---|---|---|---|---|---|
+| Name cell group pill | `forecast_group_name`, `forecast_group_rank` | Print | `POST /api/app/forecast/report/print` | `forecast:read` | AC8 |
+| Row background and boundary line | `forecast_group_id`, `forecast_group_rank` | Print | `POST /api/app/forecast/report/print` | `forecast:read` | AC8 |
+
+## Permission matrix
+
+| Role | Read list colors | Print with colors |
+|---|---|---|
+| Holder of `forecast:read` | allow | allow |
+| Without `forecast:read` | deny | deny |
+
+## States
+
+- Loading, empty, and error states do not change.
+- Fewer than 6 groups with sales: only those groups use the highlight (AC3).
+- A page without top 6 rows shows no highlight and no boundary line.

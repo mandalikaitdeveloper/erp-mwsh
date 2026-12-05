@@ -116,6 +116,14 @@ Out of scope:
 
 QA scope: black box AC1–AC9, white box BR1–BR9.
 
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| H06 | Additive contract: a new nullable row field and an optional print selector | Old clients keep working; the FG master shape does not change |
+| DS-C08 | New `highlight` token for rank emphasis only | `warning` carries the critical state and cannot be decoration |
+| DS-C02 | Print CSS keeps its literal colors in `forecast-print.ts` | The print HTML already uses literal colors; the screen uses tokens |
+
 ## Coverage
 
 | # | Category | Status | Source |
@@ -145,6 +153,12 @@ QA scope: black box AC1–AC9, white box BR1–BR9.
 - Q: Run shape? → A: Inline, Codex `gpt-6-luna` effort medium for doc and code review, cap 3 rounds, push + draft PR, GitHub tracking no. (user)
 - Q: Can a group with sales 0 be in the top 6? → A: No, sales must be greater than 0. (user)
 - Q: What does the print show? → A: The same as the screen: accent for the top 6, the cycle for other groups, the boundary line. (user)
+
+### Session 2026-12-05 (design)
+
+- Q: Where does the rank live in the response? → A: A row field `forecast_group_rank` (number or null); the group membership schema, shared with the FG master, stays unchanged. (user)
+- Q: Token name for the brand accent? → A: `highlight` with `highlight-foreground`; `gold` is banned by DS-C03 and `accent` is taken. (user)
+- Decision: groups outside the top 6 take the cycle color in the order they appear on the page or print, so adjacent groups always differ (BR7). (design, ARC)
 
 ## Ready
 
