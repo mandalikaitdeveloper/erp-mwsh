@@ -51,6 +51,8 @@ both `.strict()`. The key `others` is the scope that the UI calls "Lainnya".
 
 ## Contract phases
 
+History of the rollout inside this PR. The active contract is the Final shape above; no deployed release carries phase 1 or phase 2.
+
 | Phase | Owner | DB | Request | Response |
 | --- | --- | --- | --- | --- |
 | 1. Contract lock (O4) | ARC (contract executor) | migration 1: six new columns filled; old column kept | old contract kept exactly (old field optional with default 0, as today); `warehouse_safety` added as optional | old contract kept exactly (old field required, as today); `warehouse_safety` added as optional |

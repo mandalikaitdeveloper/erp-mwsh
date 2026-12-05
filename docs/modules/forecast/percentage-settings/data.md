@@ -58,8 +58,8 @@ The user owns the deploy mechanics. Constraints only:
   server while the tab shows a failure.
 - Rollback boundary: a rollback recreates the old column as `SMALLINT NOT NULL DEFAULT 0` with its CHECK
   `forecast_settings_warehouse_safety_stock_percentage_check`, before the old API and worker start, and
-  fills it from `warehouse_safety_others_percentage`. Before the first scoped save, all six values equal
-  the deploy defaults, so the rollback loses nothing. After a scoped save, the rollback keeps only the
+  fills it from `warehouse_safety_others_percentage`. Before the first scoped save, both percentages equal
+  the global value at the backfill and the four month fields keep their defaults, so the rollback loses nothing. After a scoped save, the rollback keeps only the
   Lainnya percentage; the other five values are lost.
 
 ## Invariants

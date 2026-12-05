@@ -243,7 +243,7 @@ The display filter is not URL state. It is the localStorage key `forecast.sales-
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| Global settings | adds `warehouse_safety_stock_percentage` | 403, 422 → toast | implemented |
+| Global settings | adds `warehouse_safety_stock_percentage` | 403, 422 → toast | replaced 2026-12-05 by `warehouse_safety` ([percentage-settings ui](../percentage-settings/ui.md)) |
 | Horizon select on Forecast FG (auto-save) | `fg_horizon_months` | 403, 422 → toast; the select keeps the saved value. On success the URL `horizon` is removed (BR23, implemented (`docs/plans/2026-11-17-forecast-run-horizon-display.md`)) | implemented |
 
 ## Reports

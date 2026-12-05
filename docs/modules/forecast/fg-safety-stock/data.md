@@ -36,7 +36,7 @@ erDiagram
 
 | Prisma model (table) | Change | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `ForecastSetting` (`forecast_settings`) | `warehouse_safety_stock_percentage`, default 0 | CHECK `forecast_settings_warehouse_safety_stock_percentage_check`: 0, 10, 20, 30, 40, 50, 60, 70 | none | implemented |
+| `ForecastSetting` (`forecast_settings`) | `warehouse_safety_stock_percentage`, default 0 | CHECK `forecast_settings_warehouse_safety_stock_percentage_check`: 0, 10, 20, 30, 40, 50, 60, 70 | none | replaced 2026-12-05 by six scope columns ([percentage-settings data](../percentage-settings/data.md)) |
 | `ForecastSetting` (`forecast_settings`) | `fg_horizon_months`, default 4 | CHECK `forecast_settings_fg_horizon_months_check`: 1 to 12 | none | implemented |
 | `Forecast` (`forecasts`) | None. Toko and Gudang are never written here ([README](README.md) BR5) | — | — | implemented |
 | `FGSafetyStock` (`fg_safety_stocks`) | None. The BOM path reads the M1 row ([README](README.md) BR8a) | existing unique key FG, month, year | — | implemented |
