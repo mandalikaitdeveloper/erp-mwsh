@@ -161,12 +161,17 @@ export const loadBomProjection = async (
   }
   const historyByFg = buildSalesHistoryMap(eligibleIds, historyPeriods, issuanceRows);
 
-  // Ranks and Toko load only when some FG can get an addition: a non-anchor FG with a PERCENTAGE row (BR6, BR8).
-  const needsAddition = fgs.some((fg) =>
-    !grossFgIds?.has(fg.id) && (forecastsByFg.get(fg.id) ?? []).some((row) => row.model_used === "PERCENTAGE"));
-  const context = safetyContext ?? (needsAddition
+  // Ranks and Toko load only when some FG can get an addition: a non-anchor FG with a PERCENTAGE row whose effective
+  // classification is regular (BR6, BR8, BR13). Ranks load only when such a candidate has a forecast group (S22).
+  const candidates = fgs.filter((fg) => {
+    const rows = forecastsByFg.get(fg.id) ?? [];
+    const m1Row = rows.find((row) => row.month === period.start_month && row.year === period.start_year);
+    return !grossFgIds?.has(fg.id) && !effectiveIsOthers(fg, m1Row) && rows.some((row) => row.model_used === "PERCENTAGE");
+  });
+  const context = safetyContext ?? (candidates.length > 0
     ? await loadForecastSafetyContext(db, { year: period.start_year, month: period.start_month }, {
         settings,
+        withRanks: candidates.some((fg) => fg.forecast_param?.forecast_group?.id),
         ...(outletSafetyStock !== undefined && { outletSafetyStock }),
       })
     : undefined);

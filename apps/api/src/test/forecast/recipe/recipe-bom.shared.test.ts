@@ -537,6 +537,61 @@ describe("loadBomProjection — Safety Stock Gudang per scope (percentage-settin
     expect(values(entry.projection.forecast)).toEqual([1000, 1000, 0, 0]);
   });
 
+  /** The real database; `ranks()` counts the rank queries of the projection (S22). */
+  const countRankQueries = () => {
+    let ranks = 0;
+    const db = new Proxy(prisma, {
+      get(target, property): unknown {
+        const value: unknown = Reflect.get(target, property, target);
+        if (property !== "$queryRaw" || typeof value !== "function") return typeof value === "function" ? value.bind(target) : value;
+        return (...args: unknown[]) => {
+          if (Array.isArray(args[0]) && args[0].join("").includes('"ranked"')) ranks += 1;
+          return Reflect.apply(value, target, args);
+        };
+      },
+    });
+    return { db, ranks: () => ranks };
+  };
+
+  test("S22: a batch whose effective classification is Others runs no rank query and gets no addition (BR13)", async () => {
+    // Live flag regular, FINALIZED snapshot Others: the effective classification gates the addition off.
+    const fg = await createFG("S22-OTH", { isOthers: false });
+    await createPercentageWindow(fg.id, [1000, 1000], "FINALIZED");
+    await prisma.forecast.updateMany({ where: { fg_id: fg.id }, data: { is_others_snapshot: true } });
+    await createIssuance(fg.id, "S22_OTH", [800]);
+    await pinSetting({ warehouse_percentage: 20 });
+    const probe = countRankQueries();
+
+    const entry = (await loadBomProjection(probe.db, [fg.id], ANCHOR, new Map())).get(fg.id)!;
+
+    expect(values(entry.projection.forecast)).toEqual([1000, 1000, 0, 0]);
+    expect(probe.ranks()).toBe(0);
+  });
+
+  test("S22: a batch of FG without a forecast group runs no rank query and still gets the Lainnya addition", async () => {
+    const fg = await createFG("S22-UNG");
+    await createPercentageWindow(fg.id, [1000, 1000]);
+    await createIssuance(fg.id, "S22_UNG", [800]);
+    await pinSetting({ warehouse_percentage: 20 });
+    const probe = countRankQueries();
+
+    const entry = (await loadBomProjection(probe.db, [fg.id], ANCHOR, new Map())).get(fg.id)!;
+
+    expect(values(entry.projection.forecast)).toEqual([1160, 1160, 0, 0]);
+    expect(probe.ranks()).toBe(0);
+  });
+
+  test("S22: a batch with one grouped candidate runs one rank query", async () => {
+    const top = await createGroupFg("S22-GRP", "s22", 800);
+    await createPercentageWindow(top.id, [1000, 1000]);
+    await pinSetting({ warehouse_percentage: 20 });
+    const probe = countRankQueries();
+
+    await loadBomProjection(probe.db, [top.id], ANCHOR, new Map());
+
+    expect(probe.ranks()).toBe(1);
+  });
+
   test("AC23: the BOM safety line stays 145 for any scope setting while FG Forecast is inactive (AVG_SALES)", async () => {
     const fg = await createFG("AC23");
     await createForecast(fg.id, 10, 2026, { base: 1000, model: "PERCENTAGE" });
