@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../config/prisma.js";
 import { getForecast, getForecastDetail } from "../../modules/application/forecast/internal/forecast.read.shared.js";
 import { BadRequestError } from "../../lib/errors.js";
-import { reportCsv, reportRows } from "../../modules/application/forecast/forecast.service.js";
+import { get as getForecastScreen, reportCsv, reportRows } from "../../modules/application/forecast/forecast.service.js";
 import { loadBomProjection } from "../../modules/application/forecast/recipe/recipe-bom.shared.js";
 
 // Forecast FG read with Safety Stock Gudang (docs/modules/forecast/fg-safety-stock, BR1–BR6, BR12, BR14).
@@ -934,5 +934,56 @@ describe("Need Produce sort per scope (percentage-settings)", () => {
         const one = await run(`${FG_PREFIX}D09-0`);
         const eight = await run(`${FG_PREFIX}D09-`);
         expect(eight).toBe(one);
+    });
+
+    test("B1: a group edit between the candidate read and the page read leaves the screen list in one snapshot (BR1, BR8, BR9)", async () => {
+        await pinScopes({ percentage: 30, window: 1, months: 6 }, { percentage: 20, window: 1, months: 3 });
+        const top = await group("B1-TOP");
+        await createWindowFixture("FILL-B1-TOP", [], { stock: 0, sales: { year: 2026, month: 10, qty: 9000 }, groupId: top.id });
+        for (const [label, qty] of [["B", 8000], ["C", 7000], ["D", 6000], ["E", 5000], ["F", 4000]] as const) await rankFiller(`B1-${label}`, qty);
+        const shared = await group("B1-SHARED");
+        // Y sits in a Lainnya group (rank 7): Need Produce 610. X has no group: Need Produce 500.
+        const y = await createWindowFixture("B1-Y", pctRows([950, 0]), { stock: 500, groupId: shared.id, sales: { year: 2026, month: 10, qty: 800 } });
+        const x = await createWindowFixture("B1-X", pctRows([1000, 0]), { stock: 500 });
+        const query = { ...PERIOD2, search: `${FG_PREFIX}B1-`, sortBy: "need_produce" as const, sortOrder: "desc" as const, take: 1 };
+        expect((await getForecastScreen(query)).items.map((row) => row.fg_code)).toEqual([y.code]);
+
+        // The edit commits after the candidate read, on its own connection: X moves into the Top 6 group.
+        let edited = false;
+        const afterCandidateRead = async (sql: unknown): Promise<void> => {
+            const text = Array.isArray(sql) ? sql.join("") : "";
+            if (edited || !text.includes("m1_status")) return;
+            edited = true;
+            await prisma.finishGoodForecastParam.upsert({ where: { fg_id: x.id }, create: { fg_id: x.id, forecast_group_id: top.id }, update: { forecast_group_id: top.id } });
+        };
+        const hooked = <T extends object>(target: T): T => new Proxy(target, {
+            get(source, key, receiver): unknown {
+                const value: unknown = Reflect.get(source, key, receiver);
+                if (key !== "$queryRaw" || typeof value !== "function") return value;
+                return async (...args: unknown[]) => {
+                    const rows: unknown = await Reflect.apply(value, source, args);
+                    await afterCandidateRead(args[0]);
+                    return rows;
+                };
+            },
+        });
+        // spyOn(prisma, "$transaction") does not intercept the PrismaClient 7 proxy, so the property is replaced and restored.
+        // A list read that bypasses the transaction never reaches this hook: `edited` then stays false and the test fails.
+        const originalTransaction = prisma.$transaction;
+        const boundTransaction = prisma.$transaction.bind(prisma);
+        Reflect.set(prisma, "$transaction", (fn: (tx: Prisma.TransactionClient) => Promise<unknown>, options?: Parameters<typeof boundTransaction>[1]) =>
+            boundTransaction((tx) => fn(hooked(tx)), options));
+        try {
+            const page = await getForecastScreen(query);
+
+            expect(edited).toBe(true);
+            // One snapshot: the page orders by the groups as the candidate read saw them, so Y (grouped) stays first.
+            expect(page.items.map((row) => row.fg_code)).toEqual([y.code]);
+            expect(page.total).toBe(2);
+        } finally {
+            prisma.$transaction = originalTransaction;
+        }
+        const stored = await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { fg_id: x.id } });
+        expect(stored.forecast_group_id).toBe(top.id);
     });
 });
