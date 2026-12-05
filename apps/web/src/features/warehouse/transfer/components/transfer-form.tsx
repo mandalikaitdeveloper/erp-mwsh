@@ -99,7 +99,8 @@ function ItemTransferForm({ transfer, sourceWarehouse }: Props) {
   };
   const transferMatchesSelection = Boolean(transfer && entity === transfer.entity_type && source === transfer.source_warehouse.slug);
   const destinationLoading = Boolean(source) && destinationWarehouses.isPending;
-  const destinationOptions = (destinationWarehouses.data ?? []).filter((w) => w.slug !== source);
+  // The Warehouse form lists Warehouse rows only. The outlet rows (`route: "OUTLET"`) join the "Tujuan" group in T22 (S7f).
+  const destinationOptions = (destinationWarehouses.data ?? []).filter((w): w is typeof w & { route?: "SUPPLY" | "REVERSE" } => w.slug !== source && w.route !== "OUTLET");
   const destination = form.watch("destination_warehouse_slug");
   destinationRoute.current = destinationOptions.find((w) => w.slug === destination)?.route;
   const reverseOnly = destinationRoute.current === "REVERSE";

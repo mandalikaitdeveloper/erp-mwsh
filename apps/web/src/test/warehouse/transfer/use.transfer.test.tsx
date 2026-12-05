@@ -13,6 +13,7 @@ const { useNavigateMock, useSearchMock, serviceMock } = vi.hoisted(() => ({
     create: vi.fn(), edit: vi.fn(), submit: vi.fn(), requestSend: vi.fn(), approveSend: vi.fn(), rejectSend: vi.fn(), cancel: vi.fn(),
     prepare: vi.fn(), send: vi.fn(), receive: vi.fn(), approveReceipt: vi.fn(), rejectReceipt: vi.fn(), resolveDifference: vi.fn(),
     reduceReservation: vi.fn(), confirmReturn: vi.fn(), approveLoss: vi.fn(), rejectLoss: vi.fn(), cancelResolution: vi.fn(),
+    outletReceipt: vi.fn(), outletWarehouseOptions: vi.fn(), outletItemOptions: vi.fn(),
   },
 }));
 
@@ -28,6 +29,7 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 import { warehouseMyTasksKeys } from "@/features/warehouse/my-tasks/my-tasks.queries";
 import { ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/item-stock/stock/stock.queries";
 import { ITEM_STOCK_TAB_QUERY_ROOT } from "@/features/warehouse/item-stock/tab/tab.queries";
+import { OUTLET_ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/item-stock/outlet/outlet.queries";
 import { transferQueries, warehouseTransferKeys } from "@/features/warehouse/transfer/transfer.queries";
 
 function makeWrapper() {
@@ -389,6 +391,7 @@ describe("reservation reduction outcome", () => {
       { queryKey: warehouseMyTasksKeys.all, type: "all" },
       { queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" },
       { queryKey: [ITEM_STOCK_TAB_QUERY_ROOT], type: "all" },
+      { queryKey: [OUTLET_ITEM_STOCK_QUERY_ROOT], type: "all" },
     ]);
   });
   it("does not send a queued offline command after identity changes", async () => {
@@ -475,6 +478,7 @@ describe("create outcome", () => {
       { queryKey: warehouseMyTasksKeys.all, type: "all" },
       { queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" },
       { queryKey: [ITEM_STOCK_TAB_QUERY_ROOT], type: "all" },
+      { queryKey: [OUTLET_ITEM_STOCK_QUERY_ROOT], type: "all" },
     ]);
   });
   it("unlocks a confirmed rejection", async () => {
@@ -546,6 +550,7 @@ describe("edit outcome", () => {
       { queryKey: warehouseMyTasksKeys.all, type: "all" },
       { queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" },
       { queryKey: [ITEM_STOCK_TAB_QUERY_ROOT], type: "all" },
+      { queryKey: [OUTLET_ITEM_STOCK_QUERY_ROOT], type: "all" },
     ]);
   });
   it("does not fail refresh when detail is absent", async () => {
@@ -600,5 +605,77 @@ describe("edit outcome", () => {
     const { result } = renderHook(() => transferHooks.useFormTransferEdit("trf-a"), { wrapper });
     await act(async () => { expect((await result.current.submit(payload)).sent).toBe(true); });
     await waitFor(() => expect(result.current.status).toBe("refresh-failed"));
+  });
+});
+
+describe("S7f outlet transfer: reads, receipt, and list filters", () => {
+  it("keys the outlet option queries under the transfer root and splits them by query", () => {
+    const warehouses = transferQueries.outletWarehouses({ outlet_slug: "otl-tp" });
+    const items = transferQueries.outletItemOptions({ source_outlet_slug: "otl-tp", take: 25 });
+    expect(warehouses.queryKey.slice(0, warehouseTransferKeys.all.length)).toEqual(warehouseTransferKeys.all);
+    expect(items.queryKey.slice(0, warehouseTransferKeys.all.length)).toEqual(warehouseTransferKeys.all);
+    expect(warehouses.queryKey).not.toEqual(transferQueries.outletWarehouses({ outlet_slug: "otl-bm" }).queryKey);
+    expect(items.queryKey).not.toEqual(transferQueries.outletItemOptions({ source_outlet_slug: "otl-tp", search: "gor", take: 25 }).queryKey);
+  });
+
+  it("calls the outlet option services with the query and stays idle without one", async () => {
+    serviceMock.outletWarehouseOptions.mockResolvedValue([]);
+    serviceMock.outletItemOptions.mockResolvedValue([]);
+    const { wrapper } = makeWrapper();
+    const idleWarehouses = renderHook(() => transferHooks.useTransferOutletWarehouses(undefined), { wrapper });
+    const idleItems = renderHook(() => transferHooks.useTransferOutletItemOptions(undefined), { wrapper });
+    expect(idleWarehouses.result.current.fetchStatus).toBe("idle");
+    expect(idleItems.result.current.fetchStatus).toBe("idle");
+    expect(serviceMock.outletWarehouseOptions).not.toHaveBeenCalled();
+    expect(serviceMock.outletItemOptions).not.toHaveBeenCalled();
+    const warehouses = renderHook(() => transferHooks.useTransferOutletWarehouses({ outlet_slug: "otl-tp" }), { wrapper });
+    const items = renderHook(() => transferHooks.useTransferOutletItemOptions({ source_outlet_slug: "otl-tp", take: 25 }), { wrapper });
+    await waitFor(() => expect(warehouses.result.current.isSuccess && items.result.current.isSuccess).toBe(true));
+    expect(serviceMock.outletWarehouseOptions.mock.calls).toEqual([[{ outlet_slug: "otl-tp" }]]);
+    expect(serviceMock.outletItemOptions.mock.calls).toEqual([[{ source_outlet_slug: "otl-tp", take: 25 }]]);
+  });
+
+  it("the outlet receipt sends one key per payload, reuses it for a retry, and refreshes transfer, item stock, and outlet stock", async () => {
+    const body = { expected_version: 4, lines: [{ item_id: "00000000-0000-4000-8000-000000000001", received_qty: 2 }] };
+    serviceMock.outletReceipt.mockRejectedValueOnce(new ApiClientError(502, "Gateway")).mockResolvedValue({ slug: "trf-a", entity_type: "FG", stock_domain: "ITEM" });
+    const { queryClient, wrapper } = makeWrapper();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const { result } = renderHook(() => transferHooks.useActionTransferOutletReceipt("trf-a"), { wrapper });
+    await act(async () => { await expect(result.current.mutateAsync(body)).rejects.toBeInstanceOf(ApiClientError); });
+    await act(async () => { await result.current.mutateAsync(body); });
+    const keys = serviceMock.outletReceipt.mock.calls.map((call) => call[1].idempotency_key);
+    expect(serviceMock.outletReceipt.mock.calls.map((call) => call[0])).toEqual(["trf-a", "trf-a"]);
+    expect(keys[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+    expect(keys[1]).toBe(keys[0]);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: warehouseTransferKeys.all, type: "all" });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: [OUTLET_ITEM_STOCK_QUERY_ROOT], type: "all" });
+    await act(async () => { await result.current.mutateAsync({ ...body, lines: [{ ...body.lines[0], received_qty: 1 }] }); });
+    expect(serviceMock.outletReceipt.mock.calls[2][1].idempotency_key).not.toBe(keys[0]);
+  });
+
+  it("the outlet receipt keeps a 409 or 422 in the panel and toasts other errors", async () => {
+    const { store, wrapper } = makeWrapper();
+    const { result } = renderHook(() => transferHooks.useActionTransferOutletReceipt("trf-a"), { wrapper });
+    serviceMock.outletReceipt.mockRejectedValueOnce(new ApiClientError(409, "Versi berubah"));
+    await act(async () => { await expect(result.current.mutateAsync({ expected_version: 4, lines: [] })).rejects.toBeInstanceOf(ApiClientError); });
+    expect(store.get(errorAtom)).toMatchObject({ message: "" });
+    serviceMock.outletReceipt.mockRejectedValueOnce(new ApiClientError(500, "Gagal"));
+    await act(async () => { await expect(result.current.mutateAsync({ expected_version: 4, lines: [{ item_id: "00000000-0000-4000-8000-000000000001", received_qty: 1 }] })).rejects.toBeInstanceOf(ApiClientError); });
+    expect(store.get(errorAtom)).toMatchObject({ message: "Gagal" });
+  });
+
+  it("the list state carries the outlet and direction filters and clears them on reset", () => {
+    const navigate = vi.fn();
+    useSearchMock.mockReturnValue({ page: 2, take: 20, outlet: "otl-tp", direction: "RETURN" });
+    useNavigateMock.mockReturnValue(navigate);
+    const { wrapper } = makeWrapper();
+    const { result } = renderHook(() => useTransferTableState(), { wrapper });
+    expect(result.current.queryParams).toMatchObject({ outlet: "otl-tp", direction: "RETURN" });
+    act(() => { result.current.setOutlet("otl-bm"); result.current.setDirection("SHIPMENT"); result.current.reset(); });
+    const updates = navigate.mock.calls.map(([arg]) => arg.search({ page: 2, take: 20, outlet: "otl-tp", direction: "RETURN" }));
+    expect(updates[0]).toMatchObject({ outlet: "otl-bm", page: 1 });
+    expect(updates[1]).toMatchObject({ direction: "SHIPMENT", page: 1 });
+    expect(updates[2]).toMatchObject({ outlet: undefined, direction: undefined, page: 1 });
   });
 });

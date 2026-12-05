@@ -9,8 +9,11 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import type {
   QueryStockTransferDTO,
   QueryStockTransferItemOptionDTO,
+  QueryStockTransferOutletItemOptionDTO,
+  QueryStockTransferOutletWarehouseOptionDTO,
   RequestStockTransferActionDTO,
   RequestStockTransferDTO,
+  RequestStockTransferOutletReceiptDTO,
   RequestStockTransferPrepareDTO,
   RequestStockTransferReceiptDTO,
   RequestStockTransferResolutionDTO,
@@ -25,6 +28,7 @@ import { transferQueries, warehouseTransferKeys } from "./transfer.queries";
 import { warehouseMyTasksKeys } from "@/features/warehouse/my-tasks/my-tasks.queries";
 import { ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/item-stock/stock/stock.queries";
 import { ITEM_STOCK_TAB_QUERY_ROOT } from "@/features/warehouse/item-stock/tab/tab.queries";
+import { OUTLET_ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/item-stock/outlet/outlet.queries";
 import { forecastKeys } from "@/features/forecast/forecast.queries";
 import { forecastOthersKeys } from "@/features/forecast/others/others.queries";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
@@ -45,6 +49,16 @@ export function useTransferWarehouses(query: QueryStockTransferWarehouseOptionDT
 
 export function useTransferItemOptions(query: QueryStockTransferItemOptionDTO | undefined) {
   const options = transferQueries.itemOptions(query ?? { source_warehouse_slug: "", entity_type: "RM", take: 25 });
+  return useQuery({ ...options, queryFn: query ? options.queryFn : skipToken });
+}
+
+export function useTransferOutletWarehouses(query: QueryStockTransferOutletWarehouseOptionDTO | undefined) {
+  const options = transferQueries.outletWarehouses(query ?? { outlet_slug: "" });
+  return useQuery({ ...options, queryFn: query ? options.queryFn : skipToken });
+}
+
+export function useTransferOutletItemOptions(query: QueryStockTransferOutletItemOptionDTO | undefined) {
+  const options = transferQueries.outletItemOptions(query ?? { source_outlet_slug: "", take: 25 });
   return useQuery({ ...options, queryFn: query ? options.queryFn : skipToken });
 }
 
@@ -69,10 +83,12 @@ export function useTransferTableState() {
     entity_type: search.entity_type,
     source_warehouse: search.source_warehouse,
     destination_warehouse: search.destination_warehouse,
+    outlet: search.outlet,
+    direction: search.direction,
   }), [search]);
   const reset = useCallback(() => {
     setSearchInput("");
-    void patch({ search: undefined, status_group: undefined, entity_type: undefined, source_warehouse: undefined, destination_warehouse: undefined, page: 1 });
+    void patch({ search: undefined, status_group: undefined, entity_type: undefined, source_warehouse: undefined, destination_warehouse: undefined, outlet: undefined, direction: undefined, page: 1 });
   }, [patch, setSearchInput]);
   return {
     search: searchInput,
@@ -83,6 +99,8 @@ export function useTransferTableState() {
     setEntityType: (entity_type: QueryStockTransferDTO["entity_type"]) => void patch({ entity_type, page: 1 }),
     setSourceWarehouse: (source_warehouse: string | undefined) => void patch({ source_warehouse, page: 1 }),
     setDestinationWarehouse: (destination_warehouse: string | undefined) => void patch({ destination_warehouse, page: 1 }),
+    setOutlet: (outlet: string | undefined) => void patch({ outlet, page: 1 }),
+    setDirection: (direction: QueryStockTransferDTO["direction"]) => void patch({ direction, page: 1 }),
     setPage: (page: number) => void patch({ page }),
     setPageSize: (take: number) => void patch({ take, page: 1 }),
     reset,
@@ -126,6 +144,7 @@ function useTransferAction<T extends IdempotentBody>(
       if (data.stock_domain === "ITEM") await Promise.all([
         queryClient.invalidateQueries({ queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" }),
         queryClient.invalidateQueries({ queryKey: [ITEM_STOCK_TAB_QUERY_ROOT], type: "all" }),
+        queryClient.invalidateQueries({ queryKey: [OUTLET_ITEM_STOCK_QUERY_ROOT], type: "all" }),
       ]);
       if (postsStock) await Promise.all([
         queryClient.invalidateQueries({ queryKey: data.entity_type === "RM" ? ["inventory.rm.stock"] : ["inventory.fg.stock"], type: "all" }),
@@ -156,7 +175,7 @@ export function useFormTransferCreate() {
     slot, readIdentity: () => store.get(currentUserAtom)?.id ?? null, target: null,
     postReplayCodes: TRANSFER_POST_REPLAY_CODES,
     execute: (body, key, isCurrent) => transferService.create({ ...body, idempotency_key: key }, isCurrent),
-    onCommit: () => { void client.invalidateQueries({ queryKey: warehouseTransferKeys.all, refetchType: "none" }); void client.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" }); void client.invalidateQueries({ queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" }); void client.invalidateQueries({ queryKey: [ITEM_STOCK_TAB_QUERY_ROOT], type: "all" }); },
+    onCommit: () => { void client.invalidateQueries({ queryKey: warehouseTransferKeys.all, refetchType: "none" }); void client.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" }); void client.invalidateQueries({ queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" }); void client.invalidateQueries({ queryKey: [ITEM_STOCK_TAB_QUERY_ROOT], type: "all" }); void client.invalidateQueries({ queryKey: [OUTLET_ITEM_STOCK_QUERY_ROOT], type: "all" }); },
     refreshQueryKeys: () => client.getQueryCache().findAll({ queryKey: warehouseTransferKeys.lists() }).map((query) => query.queryKey),
   });
 }
@@ -169,7 +188,7 @@ export function useFormTransferEdit(slug: string) {
     ownsAttempt: (attempt) => attempt.target === slug,
     postReplayCodes: TRANSFER_POST_REPLAY_CODES,
     execute: (body, key, isCurrent, target) => transferService.edit(target, { ...body, idempotency_key: key }, isCurrent),
-    onCommit: () => { void client.invalidateQueries({ queryKey: warehouseTransferKeys.all, refetchType: "none" }); void client.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" }); void client.invalidateQueries({ queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" }); void client.invalidateQueries({ queryKey: [ITEM_STOCK_TAB_QUERY_ROOT], type: "all" }); },
+    onCommit: () => { void client.invalidateQueries({ queryKey: warehouseTransferKeys.all, refetchType: "none" }); void client.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" }); void client.invalidateQueries({ queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" }); void client.invalidateQueries({ queryKey: [ITEM_STOCK_TAB_QUERY_ROOT], type: "all" }); void client.invalidateQueries({ queryKey: [OUTLET_ITEM_STOCK_QUERY_ROOT], type: "all" }); },
     refreshQueryKeys: () => client.getQueryCache().find({ queryKey: warehouseTransferKeys.detail(slug), exact: true })
       ? [warehouseTransferKeys.detail(slug)]
       : client.getQueryCache().findAll({ queryKey: warehouseTransferKeys.lists() }).map((query) => query.queryKey),
@@ -203,6 +222,8 @@ export function useActionTransferCancel(slug: string, open = true) { return useT
 export function useActionTransferPrepare(slug: string) { return useTransferAction<RequestStockTransferPrepareDTO>((body) => transferService.prepare(slug, body), slug, true, false, true); }
 export function useActionTransferSend(slug: string, open = true) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.send(slug, body), slug, open, true); }
 export function useActionTransferReceive(slug: string) { return useTransferAction<RequestStockTransferReceiptDTO>((body) => transferService.receive(slug, body), slug, true, true, true); }
+// S7f (BR77): the outlet receives a Kiriman in one step. The ITEM branch of the action refreshes item stock and outlet stock.
+export function useActionTransferOutletReceipt(slug: string) { return useTransferAction<RequestStockTransferOutletReceiptDTO>((body) => transferService.outletReceipt(slug, body), slug, true, false, true); }
 export function useActionTransferApproveReceipt(slug: string, receipt: string) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.approveReceipt(slug, receipt, body), `${slug}:${receipt}`, true, true, false, slug); }
 export function useActionTransferRejectReceipt(slug: string, receipt: string, open = true) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.rejectReceipt(slug, receipt, body), `${slug}:${receipt}`, open, false, true, slug); }
 export function useActionTransferResolveDifference(slug: string, open = true) { return useTransferAction<RequestStockTransferResolutionDTO>((body) => transferService.resolveDifference(slug, body), slug, open, false, true); }
@@ -225,7 +246,7 @@ export function useActionReduceTransferReservation(slug: string, suppliedSlot?: 
     ownsAttempt: (attempt) => attempt.target === slug,
     postReplayCodes: ["STALE_VERSION", "STOCK_TRANSFER_STATE_INVALID", "STOCK_TRANSFER_RESERVATION_BELOW_PREPARED"],
     execute: (body, key, isCurrent, target) => transferService.reduceReservation(target, { ...body, idempotency_key: key }, isCurrent),
-    onCommit: () => { void client.invalidateQueries({ queryKey: warehouseTransferKeys.all, refetchType: "none" }); void client.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" }); void client.invalidateQueries({ queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" }); void client.invalidateQueries({ queryKey: [ITEM_STOCK_TAB_QUERY_ROOT], type: "all" }); },
+    onCommit: () => { void client.invalidateQueries({ queryKey: warehouseTransferKeys.all, refetchType: "none" }); void client.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" }); void client.invalidateQueries({ queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" }); void client.invalidateQueries({ queryKey: [ITEM_STOCK_TAB_QUERY_ROOT], type: "all" }); void client.invalidateQueries({ queryKey: [OUTLET_ITEM_STOCK_QUERY_ROOT], type: "all" }); },
     refreshQueryKeys: () => client.getQueryCache().find({ queryKey: warehouseTransferKeys.detail(slug), exact: true })
       ? [warehouseTransferKeys.detail(slug)]
       : client.getQueryCache().findAll({ queryKey: warehouseTransferKeys.lists() }).map((query) => query.queryKey),
