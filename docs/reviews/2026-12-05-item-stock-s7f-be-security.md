@@ -3,15 +3,31 @@
 Skill: backend-security-review
 Scope: apps/api (warehouse/transfer with internal/transfer.shared.ts, internal/transfer-item.shared.ts, internal/transfer-next-steps.shared.ts, warehouse/item-stock/outlet, warehouse/item-stock/condition, warehouse/item-stock/outlet-return, warehouse/item-stock/stock, outlet/outlet.service.ts, lib/item-stock-ledger.ts, with their tests; packages/shared warehouse/transfer and warehouse/item-stock/outlet schemas; diff b7684a3ac..HEAD; the migrations 20261205170727 and 20261205172115 are older than the diff base and were read for their CHECKs only)
 Findings: F1 medium (a Kiriman difference is recorded before the first outlet receipt, S13, D12, AB35); F2 low (a Warehouse receipt step on a Kiriman answers 409 before the scope check, so an out-of-scope actor learns the slug, S05); F3 low, ARC decision (the Retur outlet next steps stay, but flow.md says S7f adds no outlet next step, BR16); F4 low (no test is named after AB35 or AB36, T11); F5 low (the outlet line condition has no database CHECK, D13); I1 to I5 info. No high finding.
-Remediation: none applied. This launch ends at a checkpoint (orchestrator O6): each finding below has a proposed fix, and the continuation launch applies the accepted ones, test first.
-Re-review: not run yet. Baseline `bun run check:security -- --base 544e00c24 --head HEAD` before this file existed printed `security-quality: FAIL (0 finding(s), 1 evidence error(s))` with the error `Evidence is missing backend-security-review`: no BSEC finding fired. The scan after this file is in "Commands and exit codes". With F1 to F5 open it prints a FAIL on `Evidence must contain exact Status: PASS`, which is correct until the findings close.
-Status: OPEN
+Remediation: the orchestrator accepted F1 to F4 and rejected F5 (see "Dispositions and fixes"). The fixes of F1 to F4 are in commit `7548a2376`, test first. Every finding below keeps its original text as the record of the review; the disposition section is the current state.
+Re-review: done on the fix commit `7548a2376` by the BE position (self-review, not the CODE gate). RED before the fix: 5 of 80 tests failed in the four affected transfer files (F1 three, F2 one, F3 one). GREEN after: 80 of 80. Then `bun run --cwd apps/api gate` exit 0, `test:serial` on transfer, item-stock, outlet, and lib exit 0 (2201 pass, 0 fail), `bun run --cwd packages/shared test` exit 0 (2996 pass), `bun run check:parity` exit 0. The fix adds no route, no dependency, no migration, no queue, and no environment variable. The scan result is in "Scan on the evidence commit". Baseline before this file existed: `security-quality: FAIL (0 finding(s), 1 evidence error(s))`, error `Evidence is missing backend-security-review`; no BSEC finding fired.
+Status: PASS
 
 Reviewer: BE position (team mode), session of 2026-12-06, an own review of own code (self-review BE, not the CODE gate). Base b7684a3ac (contract SHA), HEAD after the commit `refactor(transfer): s7f no outlet next step`. The probes ran in a scratch file outside the repository (`/private/tmp/claude-501/.../scratchpad/s7f-probe/probe.test.ts`, not committed). The test slot is flamboyan_s7f_be_test, Redis 6380 index 9.
 
 ## Step 0: ARC change before the review
 
 Section result: done. The outlet receipt next step (RECEIVE "Terima di outlet") is removed from `transfer-next-steps.shared.ts` with the field `atOutletEnd`, which nothing used afterwards. `transfer.outlet-next-step.test.ts` now asserts that a Kiriman in transit has no step and no task for an outlet-only actor, and that the source Warehouse keeps its S7c1 steps (`RECEIVE "Catat penerimaan"` after the first outlet receipt). RED: 4 of 6 failed before the code change. GREEN: 6 of 6, then 102 of 102 in the six affected transfer files. Commit `67647f0ef`.
+
+## Dispositions and fixes
+
+Section result: F1 to F4 fixed in commit `7548a2376` (one commit for the group, test first); F5 rejected with evidence. Source of the dispositions: the orchestrator, 2026-12-06.
+
+| Finding | Disposition | Fix | RED → GREEN |
+|---|---|---|---|
+| F1 medium | ACCEPTED, fixed | `recordResolution` refuses a Kiriman difference (`destination_outlet_id` set) while the transfer has no receipt row: 409 `STOCK_TRANSFER_STATE_INVALID`, before any write. The outlet receipt accepts a receipt of 0 on every line, as the first receipt only (ARC decision for a Kiriman that never arrives): it posts nothing, writes one ACCEPTED receipt row with no lines, and opens the difference step. A later all-zero receipt answers 400 `STOCK_TRANSFER_QUANTITY_INVALID`. | RED: the probe resolved instead of 409, and the receipt of 0 answered 400 (3 tests). GREEN: the probe answers 409 for LOSS and RETURN with no resolution row and no posting; after one receipt of 1 the call passes; receipt 0 then a loss of 10 approved leaves transit 0, outlet 0, source 10 (unchanged after Send), status COMPLETED; a replay of the receipt of 0 writes one row. |
+| F2 low | ACCEPTED, fixed | `assertTransferSide` calls `assertWarehouseVisible` before it throws the 409 of a Warehouse step on a Kiriman. | RED: an actor scoped to another Warehouse got 409 on `POST /:slug/receipts`. GREEN: 404 for receipt save and receipt approve; the source scope still gets 409. |
+| F3 low | ACCEPTED, fixed | Removed `atOutlet` from the SEND and CONFIRM_RETURN steps, its `reasonOf` branch, and its `myTasksWhere` branch. SEND and CONFIRM_RETURN are no step for a Retur (`source_kind` OUTLET). | RED: a Retur draft showed `SEND` with `can_act: true` to an outlet-only actor. GREEN: the Retur next-step test asserts no step and no task for the outlet actor and the destination user, before and after a recorded return. |
+| F4 low | ACCEPTED, fixed | New test `AB35: GOOD moved to RETURN, then a Retur that the Warehouse receives short ...` in `transfer.outlet-return.test.ts`. AB36: the Kiriman case carries the tag in `transfer.outlet-shipment.test.ts`; the "Terima Retur Outlet" case already sits in `outlet-return.create.test.ts` under `describe(... AB36)`, so it is named, not duplicated. | These tests prove existing behavior, so they passed on first run (no RED). |
+| F5 low | REJECTED | None. | n/a |
+
+F5 rejection evidence: `docs/modules/warehouse/item-stock/data.md` → "## S7f" → "New CHECKs" states that the line rule per direction (a Kiriman carries GOOD only, a Retur carries RETURN only) needs the header, so the service enforces it (BR77, BR78). A CHECK on `stock_transfer_items` cannot read the header column, and the only writer is the service, which refuses before it writes (`assertOutletLines`, `assertReturLines`).
+
+Note for ARC (not a finding): the receipt of 0 stores a fresh posting group id on its ACCEPTED receipt row. The CHECK `stock_transfer_receipts_accepted_check` requires a posting group on every ACCEPTED receipt, and a migration is outside this track. No foreign key reads that id, and no movement carries it. If ARC prefers a null group, a later migration must relax that CHECK.
 
 ## Routes reviewed
 
@@ -30,7 +46,7 @@ BR76 to BR87 each name at least one test (`s7f.races.test.ts`, `transfer.outlet-
 
 ## Findings
 
-Section result: 5 findings (1 medium, 4 low) and 5 informational notes, all open.
+Section result: 5 findings (1 medium, 4 low) and 5 informational notes. F1 to F4 are fixed and F5 is rejected (see "Dispositions and fixes"). The text of each finding below is the original record.
 
 ### F1 medium: a Kiriman difference is recorded before the outlet received anything (S13, D12, AB35, BR77)
 
@@ -159,7 +175,15 @@ Section result: pass, with F1.
 - `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck`: exit 0.
 - The probe file (scratch, outside the repository): exit 0, 4 pass; its output is the basis of F1, F2, F3, and I1.
 - `bun run check:security -- --base 544e00c24 --head HEAD`: baseline exit 1 (`Evidence is missing backend-security-review`, 0 findings). The run on the evidence commit is below.
+- Continuation, RED: `bun run --cwd apps/api test:serial` on `transfer.outlet-shipment`, `transfer.outlet-return` (exit 1, 5 fail, 64 pass).
+- Continuation, GREEN: the same two files plus `transfer.outlet-next-step` and `transfer.outlet-list` (exit 0, 80 pass, 0 fail), after one fix of the receipt of 0 (the CHECK `stock_transfer_receipts_accepted_check`, exit 1 once before).
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate`: exit 0 (conventions 0 error, arch 80 pass, typecheck clean).
+- `bun run --cwd apps/api test:serial src/test/warehouse/transfer src/test/warehouse/item-stock src/test/outlet src/test/lib`: exit 0, 2201 pass, 0 fail.
+- `bun run --cwd packages/shared test`: exit 0, 2996 pass, 0 fail.
+- `bun run check:parity`: exit 0 (0 error, 1 existing warn on the web folder of `outlet/item-stock`).
 
 ## Scan on the evidence commit
 
-After commit `ca8158ee7` (this file), `bun run check:security -- --base 544e00c24 --head HEAD` printed `EVIDENCE Evidence must contain exact Status: PASS` and `security-quality: FAIL (0 finding(s), 1 evidence error(s))` (exit 1). The scan found no BSEC finding. The one error is the open `Status: OPEN` line, which is correct while F1 to F5 are open. The continuation launch sets `Status: PASS` after the fixes and records the PASS scan in `Re-review:`.
+First launch: after commit `ca8158ee7` (the first version of this file, with open findings), `bun run check:security -- --base 544e00c24 --head HEAD` printed `EVIDENCE Evidence must contain exact Status: PASS` and `security-quality: FAIL (0 finding(s), 1 evidence error(s))` (exit 1). The scan found no BSEC finding. That one error was correct while F1 to F5 were open.
+
+Continuation launch (fixes and the final evidence): SCAN_PLACEHOLDER
