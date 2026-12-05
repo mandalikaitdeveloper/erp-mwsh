@@ -4,12 +4,13 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
-import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import { ApiOutcomeUnknownError } from "@/lib/api";
 import * as service from "@/features/warehouse/item-stock/condition/condition.service";
-import { useActionConditionFG, useActionReverseCondition, useActionUploadConditionAttachment } from "@/features/warehouse/item-stock/condition/use.condition";
+import { downloadConditionAttachment, useActionConditionFG, useActionReverseCondition, useActionUploadConditionAttachment } from "@/features/warehouse/item-stock/condition/use.condition";
 import { CONDITION_QUERY_ROOT } from "@/features/warehouse/item-stock/condition/condition.queries";
 import { ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/item-stock/stock/stock.queries";
 import { ITEM_STOCK_TAB_QUERY_ROOT } from "@/features/warehouse/item-stock/tab/tab.queries";
+import { describeOutcomePaths, requestKey, STOCK_REVERSE_CODES, STOCK_UPLOAD_CODES, STOCK_WRITE_CODES, unknownOutcome } from "../shared/outcome-paths";
 import { ResponseItemStockConditionSchema } from "@erp/shared/warehouse/item-stock/condition/condition.schema";
 import { ResponseItemStockConditionAttachmentUploadSchema } from "@erp/shared/warehouse/item-stock/condition/condition-attachment.schema";
 vi.mock("@/features/warehouse/item-stock/condition/condition.service", () => ({ list: vi.fn(), detail: vi.fn(), create: vi.fn(), reverse: vi.fn(), upload: vi.fn(), download: vi.fn() }));
@@ -61,12 +62,29 @@ it("upload invalidates condition", async () => {
  expectInvalidation(invalidate, false);
  expect(invalidate).not.toHaveBeenCalledWith({ queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" });
 });
-it("create resend answered with STOCK_CONDITION_INVALID (an RM item) shows the rejection and offers no more resend (FQ08)", async () => {
- const { wrapper } = setup();
- vi.mocked(service.create).mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new Error("lost"))).mockRejectedValueOnce(new ApiClientError(400, "Ditolak", { code: "STOCK_CONDITION_INVALID" }));
- const { result } = renderHook(() => useActionConditionFG(), { wrapper });
- await act(async () => { await expect(result.current.submit(payload)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
- await act(async () => { await expect(result.current.resend()).rejects.toBeInstanceOf(ApiClientError); });
- expect(result.current.postReplayRejection?.error.message).toBe("Ditolak");
- expect(result.current.canResend).toBe(false);
+
+const reversePayload = { expected_version: 1, reason: "Salah" };
+describeOutcomePaths({
+ label: "condition create", useHook: () => useActionConditionFG(), payload: () => payload, keyOf: (call) => requestKey(call[0]),
+ codes: [...STOCK_WRITE_CODES, "STOCK_CONDITION_INVALID"], frozen: true, scoped: false,
+ service: { lose: () => vi.mocked(service.create).mockRejectedValueOnce(unknownOutcome()), succeed: () => vi.mocked(service.create).mockResolvedValueOnce(answer), fail: (error) => vi.mocked(service.create).mockRejectedValueOnce(error), calls: () => vi.mocked(service.create).mock.calls },
+});
+describeOutcomePaths({
+ label: "condition reverse", useHook: (slug) => useActionReverseCondition(slug), payload: () => reversePayload, keyOf: (call) => requestKey(call[1]),
+ codes: STOCK_REVERSE_CODES, frozen: true, scoped: true,
+ service: { lose: () => vi.mocked(service.reverse).mockRejectedValueOnce(unknownOutcome()), succeed: () => vi.mocked(service.reverse).mockResolvedValueOnce(answer), fail: (error) => vi.mocked(service.reverse).mockRejectedValueOnce(error), calls: () => vi.mocked(service.reverse).mock.calls },
+});
+const file = new File(["x"], "a.pdf", { type: "application/pdf" });
+describeOutcomePaths({
+ label: "condition attachment upload", useHook: (slug) => useActionUploadConditionAttachment(slug), payload: () => ({ file, title: "Test" }), changedPayload: () => ({ file: new File(["y"], "a.pdf", { type: "application/pdf" }), title: "Test" }), keyOf: (call) => requestKey(call[1]),
+ codes: STOCK_UPLOAD_CODES, frozen: false, scoped: true,
+ service: { lose: () => vi.mocked(service.upload).mockRejectedValueOnce(unknownOutcome()), succeed: () => vi.mocked(service.upload).mockResolvedValueOnce(uploadAnswer), fail: (error) => vi.mocked(service.upload).mockRejectedValueOnce(error), calls: () => vi.mocked(service.upload).mock.calls },
+});
+it("downloads one attachment of the document with its own service and opens it in the tab", async () => {
+ const popup = { opener: window, location: { href: "" }, close: vi.fn() };
+ vi.mocked(service.download).mockResolvedValueOnce({ url: "https://example.com/file", expires_at: new Date("2026-12-02T01:00:00.000Z") });
+ // reason: a stand-in for the popup window; the helper reads only opener, location.href, and close.
+ await downloadConditionAttachment("doc/1", "att/1", popup as unknown as Window);
+ expect(vi.mocked(service.download).mock.calls).toEqual([["doc/1", "att/1"]]);
+ expect(popup.location.href).toBe("https://example.com/file");
 });
