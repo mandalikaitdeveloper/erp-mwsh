@@ -301,6 +301,27 @@ describe("getForecastColumns", () => {
         expect(within(note).getByText("+Gudang 160")).toBeTruthy();
     });
 
+    it("AC15: shows +Toko 120 and +Gudang 160 under M1–M3 only when n is 3", () => {
+        const months = [1, 2, 3, 4, 5, 6].map((month): ResponseForecastDTO["monthly_data"][number] => ({
+            month, year: 2026, base_forecast: 1000, gross_forecast: month <= 3 ? 1280 : 1000, safety_addition: month <= 3 ? 280 : 0, final_forecast: month <= 3 ? 1280 : 1000,
+            trend: "STABLE", status: "DRAFT", is_actionable: true,
+            additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0,
+            system_ratio: 0, model_used: "PERCENTAGE", mape: null, actual_sales: null,
+        }));
+        render(<TestTable fgForecastActive periods={months.map(({ month, year }) => ({ month, year }))} row={mockRow({
+            monthly_data: months, safety_stock_outlet: 120, safety_stock_warehouse: 160, safety_stock_warehouse_percentage: 20,
+        })} />, { wrapper });
+
+        expect(screen.getAllByText("+Toko 120")).toHaveLength(3);
+        expect(screen.getAllByText("+Gudang 160")).toHaveLength(3);
+        for (const label of ["Jan", "Feb", "Mar"]) {
+            expect(screen.getByLabelText(`Forecast ${label} 2026 sudah termasuk Safety Stock Toko 120 dan Gudang 160`)).toBeTruthy();
+        }
+        for (const label of ["Apr", "Mei", "Jun"]) {
+            expect(screen.queryByLabelText(new RegExp(`^Forecast ${label} 2026 sudah termasuk`))).toBeNull();
+        }
+    });
+
     it("explains Total Fc in the every-month Percentage wording", async () => {
         render(<TestTable fgForecastActive />, { wrapper });
         await act(async () => {

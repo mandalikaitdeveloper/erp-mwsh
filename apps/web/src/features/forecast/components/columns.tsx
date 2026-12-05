@@ -225,7 +225,7 @@ export function getForecastColumns({
                 <ForecastModelSummary showModel={showModel} months={row.original.monthly_data}>
                     <div className="flex items-start gap-2">
                         {periods.map((p, index) => (
-                            <ForecastMonthCell key={`${p.year}-${p.month}`} period={p} row={row.original} isFirstMonth={index === 0}
+                            <ForecastMonthCell key={`${p.year}-${p.month}`} period={p} row={row.original}
                                 readOnly={readOnly} showPeriod={!showGrowth} safetyHighlighted={showGrowth && safetyWindowMonths !== undefined && index < safetyWindowMonths} />
                         ))}
                     </div>
