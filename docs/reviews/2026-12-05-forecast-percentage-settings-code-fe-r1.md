@@ -9,7 +9,7 @@
 - `git status --short` empty in every review worktree before and after.
 - Builder: Claude Code (claude-opus-5-5), position FE
 
-Verdict: APPROVED (A, B, C, D: APPROVED; 2 low findings)
+Verdict: APPROVED (A, B, C, D: APPROVED; 4 low findings: A1, B1, C1, D1)
 
 ## Slice A
 
@@ -102,6 +102,8 @@ Limitations: Did not run tests, typecheck, or convention/security gates (forbidd
 | ID | Disposition |
 | --- | --- |
 | A1 (low) | Accepted. Fixed with the next fe batch (T24): `settings.service.test.ts` asserts the exact `apiFetch` calls. |
+| B1 (low) | Accepted. Fixed in T24 (`f71d1fbd6`). The first version of this record missed this row and D1; corrected after T24. |
 | C1 (low) | Accepted. Fixed with the next fe batch (T24): `ForecastMonthCellProps` named type in `forecast-month-cell.tsx`. |
+| D1 (low) | Accepted. Fix dispatch after T24: `showSafetyLegend` prop, false on the Others tab. |
 
 Accepted risks: none.
