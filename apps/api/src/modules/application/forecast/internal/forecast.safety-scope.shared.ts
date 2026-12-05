@@ -81,46 +81,48 @@ export const loadForecastGroupRanks = async (
     return new Map(rows.map((row) => [row.group_id, Number(row.rank)]));
 };
 
+const SAFETY_SETTING_SELECT = {
+    sales_history_months: true,
+    outlet_service_level: true,
+    fg_forecast_active: true,
+    safety_window_months: true,
+    warehouse_safety_top6_percentage: true,
+    warehouse_safety_top6_sales_window_months: true,
+    warehouse_safety_top6_application_months: true,
+    warehouse_safety_others_percentage: true,
+    warehouse_safety_others_sales_window_months: true,
+    warehouse_safety_others_application_months: true,
+} as const;
+
+/** The settings row, or any wider row of the same table, as the safety settings. No row gives the migration defaults. */
+export const toForecastSafetySettings = (
+    setting: Prisma.ForecastSettingGetPayload<{ select: typeof SAFETY_SETTING_SELECT }> | null,
+): ForecastSafetySettings => ({
+    scopes: setting
+        ? {
+              top6: {
+                  percentage: setting.warehouse_safety_top6_percentage,
+                  salesWindowMonths: setting.warehouse_safety_top6_sales_window_months,
+                  applicationMonths: setting.warehouse_safety_top6_application_months,
+              },
+              others: {
+                  percentage: setting.warehouse_safety_others_percentage,
+                  salesWindowMonths: setting.warehouse_safety_others_sales_window_months,
+                  applicationMonths: setting.warehouse_safety_others_application_months,
+              },
+          }
+        : { top6: toScope(WAREHOUSE_SAFETY_DEFAULTS.top6), others: toScope(WAREHOUSE_SAFETY_DEFAULTS.others) },
+    outletServiceLevel: setting ? Number(setting.outlet_service_level) : DEFAULT_OUTLET_SERVICE_LEVEL,
+    salesHistoryMonths: setting?.sales_history_months ?? DEFAULT_SALES_HISTORY_MONTHS,
+    fgForecastActive: setting?.fg_forecast_active ?? true,
+    safetyWindowMonths: setting?.safety_window_months ?? DEFAULT_SAFETY_WINDOW_MONTHS,
+});
+
 /** One settings read. A deployment without a settings row gets the migration defaults. */
 export const loadForecastSafetySettings = async (
     db: Pick<ForecastReadDb, "forecastSetting">,
-): Promise<ForecastSafetySettings> => {
-    const setting = await db.forecastSetting.findUnique({
-        where: { id: 1 },
-        select: {
-            sales_history_months: true,
-            outlet_service_level: true,
-            fg_forecast_active: true,
-            safety_window_months: true,
-            warehouse_safety_top6_percentage: true,
-            warehouse_safety_top6_sales_window_months: true,
-            warehouse_safety_top6_application_months: true,
-            warehouse_safety_others_percentage: true,
-            warehouse_safety_others_sales_window_months: true,
-            warehouse_safety_others_application_months: true,
-        },
-    });
-    return {
-        scopes: setting
-            ? {
-                  top6: {
-                      percentage: setting.warehouse_safety_top6_percentage,
-                      salesWindowMonths: setting.warehouse_safety_top6_sales_window_months,
-                      applicationMonths: setting.warehouse_safety_top6_application_months,
-                  },
-                  others: {
-                      percentage: setting.warehouse_safety_others_percentage,
-                      salesWindowMonths: setting.warehouse_safety_others_sales_window_months,
-                      applicationMonths: setting.warehouse_safety_others_application_months,
-                  },
-              }
-            : { top6: toScope(WAREHOUSE_SAFETY_DEFAULTS.top6), others: toScope(WAREHOUSE_SAFETY_DEFAULTS.others) },
-        outletServiceLevel: setting ? Number(setting.outlet_service_level) : DEFAULT_OUTLET_SERVICE_LEVEL,
-        salesHistoryMonths: setting?.sales_history_months ?? DEFAULT_SALES_HISTORY_MONTHS,
-        fgForecastActive: setting?.fg_forecast_active ?? true,
-        safetyWindowMonths: setting?.safety_window_months ?? DEFAULT_SAFETY_WINDOW_MONTHS,
-    };
-};
+): Promise<ForecastSafetySettings> =>
+    toForecastSafetySettings(await db.forecastSetting.findUnique({ where: { id: 1 }, select: SAFETY_SETTING_SELECT }));
 
 export type ForecastSafetyContextOptions = {
     /** False skips the rank query (a caller that reads no regular FG). */

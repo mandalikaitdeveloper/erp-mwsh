@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import prisma from "../../../config/prisma.js";
 import * as forecastService from "../../../modules/application/forecast/forecast.service.js";
+import * as rmForecastService from "../../../modules/application/forecast/rm/rm-forecast.service.js";
 import * as recipeService from "../../../modules/application/forecast/recipe/recipe.service.js";
 import * as materialService from "../../../modules/application/forecast/recipe/materials/materials.service.js";
 import { withRmPlanningSnapshot } from "../../../modules/application/forecast/rm/internal/rm-planning.snapshot.shared.js";
@@ -566,6 +567,38 @@ test("one settings read per Forecast RM list, sorted list, and detail request (N
         expect(await reads((db) => getForecastRm(db, { ...period, search: RM_PREFIX }))).toBe(1);
         expect(await reads((db) => getForecastRm(db, { ...period, search: RM_PREFIX, sortBy: "need_produce", sortOrder: "desc" }))).toBe(1);
         expect(await reads((db) => getForecastRmDetail(db, rmSlug, 10, 2026, 2))).toBe(1);
+    } finally {
+        await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: previous });
+    }
+});
+
+test("D4: one settings read per RM report request, CSV rows and print rows alike (N5)", async () => {
+    await seedActivePlanningFixture();
+    const previous = await readGudangColumns();
+    const period = { start_month: 10, start_year: 2026, horizon: 2 };
+    try {
+        await pinGudang(20);
+        const reads = async (run: () => Promise<unknown>): Promise<number> => {
+            let count = 0;
+            const original = prisma.$transaction;
+            const bound = prisma.$transaction.bind(prisma);
+            // spyOn(prisma, "$transaction") does not intercept the PrismaClient 7 proxy, so the property is replaced and restored.
+            Reflect.set(prisma, "$transaction", (fn: (tx: Prisma.TransactionClient) => Promise<unknown>, options?: Parameters<typeof bound>[1]) =>
+                bound((tx) => {
+                    const spy = countSettingReads(tx);
+                    return fn(spy.db).finally(() => { count += spy.reads(); });
+                }, options));
+            try {
+                await run();
+            } finally {
+                prisma.$transaction = original;
+            }
+            return count;
+        };
+        const request = { scope: "ALL" as const, query: { ...period, search: RM_PREFIX } };
+
+        expect(await reads(() => rmForecastService.reportRows(request))).toBe(1);
+        expect(await reads(() => rmForecastService.reportCsv(request))).toBe(1);
     } finally {
         await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: previous });
     }

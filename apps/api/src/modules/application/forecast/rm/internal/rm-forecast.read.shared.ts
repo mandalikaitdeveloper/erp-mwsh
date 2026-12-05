@@ -1,5 +1,5 @@
 import { readRmNotes } from "./rm-note.read.shared.js";
-import { lazyForecastSafetyContext, loadForecastSafetySettings } from "../../internal/forecast.safety-scope.shared.js";
+import { lazyForecastSafetyContext, loadForecastSafetySettings, type ForecastSafetySettings } from "../../internal/forecast.safety-scope.shared.js";
 import { Prisma } from "@prisma/client";
 import { NotFoundError, BadRequestError, ConflictError } from "../../../../../lib/errors.js";
 import { bomDecimalToNumber } from "../../../../../lib/planning/recipe-bom.utils.js";
@@ -279,7 +279,8 @@ const fetchSalesHistory = async (
 export const getForecastRm = async (
     db: ForecastRmReadDb,
     query: QueryForecastRmDTO,
-    report?: { selected?: readonly string[]; maxRows: number },
+    /** `safetySettings`: the settings a report already read in its snapshot, so the request reads them once (N5). */
+    report?: { selected?: readonly string[]; maxRows: number; safetySettings?: ForecastSafetySettings },
 ): Promise<PaginatedResponse<ResponseForecastRmDTO, QueryForecastRmDTO>> => {
     const now = new Date();
     const anchorMonth =
@@ -312,7 +313,7 @@ export const getForecastRm = async (
     const pagination = report ? Prisma.empty : Prisma.sql`LIMIT ${take} OFFSET ${skip}`;
     const useDirectIssuance = query.is_others === true;
     // percentage-settings N5: the one settings read of the request. The rank and Toko load lazily, once, when a BOM call needs them.
-    const safetySettings = await loadForecastSafetySettings(db);
+    const safetySettings = report?.safetySettings ?? await loadForecastSafetySettings(db);
     const { fgForecastActive, safetyWindowMonths } = safetySettings;
     const safetyContext = lazyForecastSafetyContext(db, { year: anchorYear, month: anchorMonth }, { settings: safetySettings });
     // N2: one buffer query per request, none while FG Forecast is active (BA1).
