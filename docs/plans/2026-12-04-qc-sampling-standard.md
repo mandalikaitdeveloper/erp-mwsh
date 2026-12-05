@@ -251,7 +251,10 @@ Only decisions a skill template cannot show.
   `incoming-decision-dialog.tsx:74-92`. Change: the lots, the plan lines, and the sent keys come
   from the confirmed plans, a dialog state that only its open and "Tampilkan Rencana Terbaru"
   write. `buildDecisionItems` (`features/qc/incoming/incoming-forms.ts`) adds
-  `sampling_plan_key`.
+  `sampling_plan_key`. The sent `expected_lot_version` of each lot also comes from the confirmed
+  lots. A lot whose `version` or HOLD quantity differs from its confirmed lot needs the same
+  review as a changed plan (T24.24; plan change 2026-12-05, L479). The Incoming
+  `expected_version` stays the value of the latest reload.
 - N8 (T10): the golden cases are the table of T10.6. Each expected value is a literal of an AC
   row that the user approved at the Ready stop (2026-12-04). The start bundle shows the table
   again; `approved_by` is the user of the start bundle and `approved_on` is its date. T34
@@ -1209,6 +1212,14 @@ Dialog tests (`incoming-decision-dialog.test.tsx`):
   click on "Periksa Akses" sends one detail read and no decision request.
 - T24.15 422 on the hidden field at a first send: the `Alert` "Keputusan tidak dapat disimpan.
   Muat ulang halaman, lalu coba lagi."
+- T24.24 Partial decision by another user (FS10, L479): lot A shows HOLD 150. A reload gives lot
+  A with HOLD 100, a higher lot `version`, and the same `plan_key`. The dialog keeps "HOLD 150"
+  and shows the same `Alert`; "Simpan" sends no request. After the action the line shows HOLD
+  100, and lot A keeps its check and its typed REJECT quantity. The next body holds the lot
+  `version` of that reload. Second clause: a reload that changes only the lot `version` shows
+  the `Alert` too. Control: a reload that changes only the Incoming `version` shows no `Alert`;
+  "Simpan" sends the shown lot `version` and the new Incoming `version` (plan change
+  2026-12-05).
 Page tests (`incoming-detail-decision.test.tsx`, N10):
 
 - T24.16 409 whose reload fails, through `IncomingDetailPage`. The decision answers 409
@@ -1483,6 +1494,7 @@ one table per track. A track branch adds rows only to its own table.
 | launch | T9; T18, T19 | claude:opus; codex:gpt-6.2-astra (high) | `9d5528e78` | Orca workers `ctx_942ddebba364` (`be`, T9 only, L215) and `ctx_e08dabbf53d6` (`fe`, T18 and T19) | started | The track tables below get the task rows after each report. Each spec names the position, forbids each ask-list command, and quotes its AB, AC, and case rows |
 | lesson | T9 | claude:fable | `022388cd5` | `bun .agents/skills/lessons-learned/scripts/lessons.ts new`; `bun .agents/skills/lessons-learned/scripts/lessons.ts check` | 0; 0 | L477: the preload reset runs once per test run. The `be` worker of T9 found it: two files in one run failed 49 tests on a committed published version. Open `ARC` follow-up for the records group: `docs/modules/qc/sampling-standard/data.md` line 283 says "before each test file". Until then, each `be` worker spec states the rule |
 | plan-change | T20.4 | claude:fable | `7c010d1a2` → the commit of this row | case T20.4; `bun .agents/skills/lessons-learned/scripts/lessons.ts check` | pass | The case named a button "2" that the shared pager does not have, so the `fe` worker of T20 built a pager in the feature folder (`6e128fd58`). The case now names "Halaman berikutnya" of `data-table-pagination.tsx` and forbids a feature pager (`AGENTS.md` → Coding guidelines 3). The wireframe line of `ui.md` stays: it is a sketch, and its Elements row names no number button. Lesson L478. A fix dispatch goes to the `fe` executor |
+| plan-change | T24.24 | claude:fable | `7a799466d` → the commit of this row | case T24.24, note N7; `bun .agents/skills/lessons-learned/scripts/lessons.ts check` | pass | The `fe` security review (`bcf181a44`, finding 4) showed that the dialog keeps the HOLD balance of its open and sends the lot `version` of the latest reload. N7 froze the lines and the keys and did not name the versions. N7 now binds the sent lot versions to the confirmed lots, and case T24.24 asks the review for a changed lot. Lesson L479. A fix dispatch goes to the `fe` executor |
 
 ### be track (BE)
 
