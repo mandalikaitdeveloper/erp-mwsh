@@ -48,7 +48,7 @@ All 16 findings are accepted. Fixes are in the commit after 74f393cdf.
 
 | ID | Disposition |
 | --- | --- |
-| A1 | Accepted. AC24 sets FC Safety 150, names the report columns and `export_columns`, and states TOTAL FORECAST, SAFETY STOCK FC, and JML FC per mode (PURE 4,840/150/4,990; DISPLAY 4,340/150/4,490, `forecast-report.ts:48-55`); the default export gives monthly rows only. |
+| A1 | Accepted. AC24 sets FC Safety 150, names the report columns (`forecast-values`, `total_forecast`, `safety_stock`, `total_demand`; `forecast-values` added in r4) and `export_columns`, and states TOTAL FORECAST, SAFETY STOCK FC, and JML FC per mode (PURE 4,840/150/4,990; DISPLAY 4,340/150/4,490, `forecast-report.ts:48-55`); the default export gives monthly rows only. |
 | A2 | Accepted. The reverse case fixes a PERCENTAGE M1, a candidate addition of 280, and actual 0 in the detail and a non-anchor projection. |
 | A7 | Accepted. Same fix as C1: the finding and BR13 separate today's membership filter and period-state COALESCE from the planned reader rule. |
 | A9 | Accepted. AC28 uses two different non-default payloads and asserts exactly two history rows in API order. |
