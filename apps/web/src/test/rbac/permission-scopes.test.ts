@@ -269,11 +269,15 @@ describe("Gudang — Stok Item scope before the Gudang catch-all (N4, BR33)", ()
         "warehouse:item-stock:fg:write",
         "warehouse:item-stock:fg:reject",
         "warehouse:item-stock:fg:reverse-reject",
+        "warehouse:item-stock:fg:return",
+        "warehouse:item-stock:fg:outlet-return",
+        "warehouse:item-stock:fg:dispose",
+        "warehouse:item-stock:fg:approve-dispose",
         "warehouse:item-stock:rm:read",
         "warehouse:item-stock:rm:write",
     ];
 
-    test("one scope 'Gudang — Stok Item' holds the six item stock keys and no other key", () => {
+    test("one scope 'Gudang — Stok Item' holds the ten item stock keys and no other key", () => {
         const scopes = getPermissionScopes(getAllPermissions().filter((item) => item.key.startsWith("warehouse:item-stock:")));
         expect(scopes.map((scope) => scope.id)).toEqual(["warehouse-item-stock"]);
         expect(scopes[0]).toMatchObject({ label: "Gudang — Stok Item", module: "warehouse" });
