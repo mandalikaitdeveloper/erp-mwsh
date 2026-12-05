@@ -51,7 +51,7 @@ Color tokens (`DESIGN.md` → new rule): `highlight` `#B8935A` and `highlight-fo
 `bg-highlight/20`, pill `border-highlight/45 bg-highlight/18 text-highlight-foreground`. The
 token marks rank emphasis only; it never shows a status (DS-C08).
 
-Contrast (WCAG 2.x, computed 2026-12-05): on the light tint `#faf8f4` (6 %), `muted-foreground` is 5.2:1. On the strong tint `#f1e9de` (20 %), `muted-foreground` is 4.65:1 and
+Contrast (WCAG 2.x, computed 2026-12-05): on the light tint `#fbf9f5` (6 %), `muted-foreground` is 5.32:1. On the strong tint `#f1e9de` (20 %), `muted-foreground` is 4.65:1 and
 `highlight-foreground` 6.32:1. A 24 % tint gave `muted-foreground` 4.48:1, below 4.5:1, so the
 strong tint is 20 % (fe security review 2026-12-05). The light tint is 6 % so the two levels stay distinct (user, live QA 2026-12-05).
 
