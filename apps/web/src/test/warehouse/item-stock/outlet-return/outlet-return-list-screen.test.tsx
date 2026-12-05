@@ -19,14 +19,24 @@ beforeEach(() => {
     vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
 });
 
-it("shows the title, the search, the back link, and the one primary action Terima Retur", () => {
+it("shows the title, the search, the back link, and the Alert, with no create action (BR83, AC158)", () => {
     withSearch();
     ready([]);
     render(<OutletReturnListScreen />);
     expect(screen.getByRole("heading", { name: "Retur Outlet" })).toBeTruthy();
     expect(screen.getByPlaceholderText("Cari nomor dokumen, outlet, atau SKU")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Kembali ke Stok Finish Goods" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Terima Retur" }).getAttribute("href")).toBe("/warehouse/item-stock/fg/outlet-return/new");
+    expect(screen.getByText("Retur dari outlet sekarang memakai transfer retur dari Stok Item Outlet.")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Terima Retur" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Terima Retur" })).toBeNull();
+});
+
+it("keeps the Alert above a list with rows", () => {
+    withSearch();
+    ready([outletReturnRow()]);
+    render(<OutletReturnListScreen />);
+    expect(screen.getByText("Retur dari outlet sekarang memakai transfer retur dari Stok Item Outlet.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "RTN-202612-00001" })).toBeTruthy();
 });
 
 it("writes the search text to the debounced input", () => {

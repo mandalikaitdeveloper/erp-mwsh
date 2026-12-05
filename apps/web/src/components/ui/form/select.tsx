@@ -19,7 +19,20 @@ export type Option = {
     label: string;
     description?: string; // Tambah ini untuk info detail di bawah label
     disabled?: boolean;
+    /** Heading of the group the option sits in. Options without a group share one list without a heading. */
+    group?: string;
 };
+
+/** Splits options into sections by `group`, keeping the order of first appearance. No `group` anywhere gives one section. */
+function groupOptions(options: Option[]): Array<{ heading?: string; options: Option[] }> {
+    const sections: Array<{ heading?: string; options: Option[] }> = [];
+    for (const option of options) {
+        const section = sections.find((candidate) => candidate.heading === option.group);
+        if (section) section.options.push(option);
+        else sections.push({ heading: option.group, options: [option] });
+    }
+    return sections.length ? sections : [{ options: [] }];
+}
 
 type SelectFormProps = {
     name: string;
@@ -140,41 +153,43 @@ export function SelectForm({
                                     <CommandList className="max-h-65 overflow-y-auto overscroll-contain">
                                         <CommandEmpty>No results found</CommandEmpty>
 
-                                        <CommandGroup>
-                                            {filteredOptions.map((option) => (
-                                                <CommandItem
-                                                    key={option.value}
-                                                    value={String(option.value)}
-                                                    disabled={option.disabled}
-                                                    onSelect={() => {
-                                                        field.onChange(option.value);
-                                                        onValueChange?.(String(option.value));
-                                                        handleOpenChange(false);
-                                                    }}
-                                                    className="flex flex-col items-start"
-                                                >
-                                                    <div className="flex items-center w-full">
-                                                        <Check
-                                                            className={cn(
-                                                                "mr-2 h-4 w-4 shrink-0",
-                                                                String(field.value) ===
-                                                                    String(option.value)
-                                                                    ? "opacity-100"
-                                                                    : "opacity-0",
-                                                            )}
-                                                        />
-                                                        <span className="font-medium">
-                                                            {option.label}
-                                                        </span>
-                                                    </div>
-                                                    {option.description && (
-                                                        <span className="text-xs font-medium text-muted-foreground ml-6">
-                                                            {option.description}
-                                                        </span>
-                                                    )}
-                                                </CommandItem>
-                                            ))}
-                                        </CommandGroup>
+                                        {groupOptions(filteredOptions).map((section) => (
+                                            <CommandGroup key={section.heading ?? ""} heading={section.heading}>
+                                                {section.options.map((option) => (
+                                                    <CommandItem
+                                                        key={option.value}
+                                                        value={String(option.value)}
+                                                        disabled={option.disabled}
+                                                        onSelect={() => {
+                                                            field.onChange(option.value);
+                                                            onValueChange?.(String(option.value));
+                                                            handleOpenChange(false);
+                                                        }}
+                                                        className="flex flex-col items-start"
+                                                    >
+                                                        <div className="flex items-center w-full">
+                                                            <Check
+                                                                className={cn(
+                                                                    "mr-2 h-4 w-4 shrink-0",
+                                                                    String(field.value) ===
+                                                                        String(option.value)
+                                                                        ? "opacity-100"
+                                                                        : "opacity-0",
+                                                                )}
+                                                            />
+                                                            <span className="font-medium">
+                                                                {option.label}
+                                                            </span>
+                                                        </div>
+                                                        {option.description && (
+                                                            <span className="text-xs font-medium text-muted-foreground ml-6">
+                                                                {option.description}
+                                                            </span>
+                                                        )}
+                                                    </CommandItem>
+                                                ))}
+                                            </CommandGroup>
+                                        ))}
                                     </CommandList>
                                 </Command>
                             </PopoverContent>

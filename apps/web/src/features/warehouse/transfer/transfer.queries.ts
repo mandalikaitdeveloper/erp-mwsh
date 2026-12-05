@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import type { QueryStockTransferDTO, QueryStockTransferItemOptionDTO, QueryStockTransferPrintDTO, QueryStockTransferWarehouseOptionDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
+import type { QueryStockTransferDTO, QueryStockTransferItemOptionDTO, QueryStockTransferOutletItemOptionDTO, QueryStockTransferOutletWarehouseOptionDTO, QueryStockTransferPrintDTO, QueryStockTransferWarehouseOptionDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
 import * as transferService from "./transfer.service";
 
 export const warehouseTransferKeys = {
@@ -11,6 +11,8 @@ export const warehouseTransferKeys = {
   print: (slug: string, query: QueryStockTransferPrintDTO) => [...warehouseTransferKeys.detail(slug), "print", query] as const,
   warehouses: (query: QueryStockTransferWarehouseOptionDTO) => [...warehouseTransferKeys.all, "warehouse-options", query] as const,
   itemOptions: (query: QueryStockTransferItemOptionDTO) => [...warehouseTransferKeys.all, "item-options", query] as const,
+  outletWarehouses: (query: QueryStockTransferOutletWarehouseOptionDTO) => [...warehouseTransferKeys.all, "outlet-warehouse-options", query] as const,
+  outletItemOptions: (query: QueryStockTransferOutletItemOptionDTO) => [...warehouseTransferKeys.all, "outlet-item-options", query] as const,
 };
 
 export const transferQueries = {
@@ -29,5 +31,11 @@ export const transferQueries = {
   }),
   itemOptions: (query: QueryStockTransferItemOptionDTO) => queryOptions({
     queryKey: warehouseTransferKeys.itemOptions(query), queryFn: () => transferService.itemOptions(query),
+  }),
+  outletWarehouses: (query: QueryStockTransferOutletWarehouseOptionDTO) => queryOptions({
+    queryKey: warehouseTransferKeys.outletWarehouses(query), queryFn: () => transferService.outletWarehouseOptions(query),
+  }),
+  outletItemOptions: (query: QueryStockTransferOutletItemOptionDTO) => queryOptions({
+    queryKey: warehouseTransferKeys.outletItemOptions(query), queryFn: () => transferService.outletItemOptions(query),
   }),
 };

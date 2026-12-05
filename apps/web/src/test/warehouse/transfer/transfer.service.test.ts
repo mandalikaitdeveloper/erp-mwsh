@@ -38,11 +38,34 @@ const resolutionBody = {
   idempotency_key: "resolution-key",
 };
 const expectedPost = (path: string, json: object) => [path, { method: "POST", json }];
+// S7f (ADR 0028): a Retur has an outlet source; a Kiriman has an outlet destination.
+const returnBody = {
+  entity_type: "FG" as const,
+  source_outlet_slug: "otl-tp",
+  destination_warehouse_slug: "gudang-a",
+  items: [{ item_id: "00000000-0000-4000-8000-000000000001", stock_condition: "RETURN" as const, qty: 1 }],
+  idempotency_key: "return-key",
+};
+const outletReceiptBody = {
+  expected_version: 4,
+  lines: [{ item_id: "00000000-0000-4000-8000-000000000001", received_qty: 2 }],
+  idempotency_key: "outlet-receipt-key",
+};
 const transferCalls = [
   {
     name: "list",
     call: () => transferService.list({ page: 2, take: 25, status_group: "in_transit" }),
     expected: [["/warehouse/transfer", { searchParams: { page: 2, take: 25, status_group: "in_transit" } }]],
+  },
+  {
+    name: "list with the outlet and direction filters",
+    call: () => transferService.list({ page: 1, take: 25, outlet: "otl-tp", direction: "RETURN" }),
+    expected: [["/warehouse/transfer", { searchParams: { page: 1, take: 25, outlet: "otl-tp", direction: "RETURN" } }]],
+  },
+  {
+    name: "list of the transfers with an outlet end (S7f, has_outlet_end)",
+    call: () => transferService.list({ page: 1, take: 25, has_outlet_end: true }),
+    expected: [["/warehouse/transfer", { searchParams: { page: 1, take: 25, has_outlet_end: true } }]],
   },
   {
     name: "warehouseOptions",
@@ -53,6 +76,16 @@ const transferCalls = [
     name: "itemOptions",
     call: () => transferService.itemOptions({ source_warehouse_slug: "gudang-a", entity_type: "FG", take: 25 }),
     expected: [["/warehouse/transfer/item-options", { searchParams: { source_warehouse_slug: "gudang-a", entity_type: "FG", take: 25 } }]],
+  },
+  {
+    name: "outletWarehouseOptions",
+    call: () => transferService.outletWarehouseOptions({ outlet_slug: "otl-tp" }),
+    expected: [["/warehouse/transfer/outlet-warehouse-options", { searchParams: { outlet_slug: "otl-tp" } }]],
+  },
+  {
+    name: "outletItemOptions",
+    call: () => transferService.outletItemOptions({ source_outlet_slug: "otl-tp", search: "gor", take: 25 }),
+    expected: [["/warehouse/transfer/outlet-item-options", { searchParams: { source_outlet_slug: "otl-tp", search: "gor", take: 25 } }]],
   },
   {
     name: "detail encodes slug",
@@ -68,6 +101,11 @@ const transferCalls = [
     name: "create",
     call: () => transferService.create(transferBody),
     expected: [["/warehouse/transfer", { method: "POST", json: transferBody, throwOnUnknownOutcome: true }]],
+  },
+  {
+    name: "create sends an outlet source for a Retur",
+    call: () => transferService.create(returnBody),
+    expected: [["/warehouse/transfer", { method: "POST", json: returnBody, throwOnUnknownOutcome: true }]],
   },
   {
     name: "edit uses PUT",
@@ -125,6 +163,11 @@ const transferCalls = [
     expected: [expectedPost("/warehouse/transfer/trf%2F1/receipts", receiptBody)],
   },
   {
+    name: "outletReceipt receives a Kiriman in one step",
+    call: () => transferService.outletReceipt(slug, outletReceiptBody),
+    expected: [["/warehouse/transfer/trf%2F1/outlet-receipt", { method: "POST", json: outletReceiptBody, throwOnUnknownOutcome: true }]],
+  },
+  {
     name: "approveReceipt encodes receipt id",
     call: () => transferService.approveReceipt(slug, receipt, actionBody),
     expected: [expectedPost("/warehouse/transfer/trf%2F1/receipts/receipt%2F1/approve", actionBody)],
@@ -171,10 +214,12 @@ describe("warehouse transfer service", () => {
     await transferService.create(transferBody, isCurrent);
     await transferService.edit(slug, transferBody, isCurrent);
     await transferService.reduceReservation(slug, reduction, isCurrent);
+    await transferService.outletReceipt(slug, outletReceiptBody, isCurrent);
     expect(apiFetchMock.mock.calls).toEqual([
       ["/warehouse/transfer", { method: "POST", json: transferBody, throwOnUnknownOutcome: true, isCurrent }],
       ["/warehouse/transfer/trf%2F1", { method: "PUT", json: transferBody, throwOnUnknownOutcome: true, isCurrent }],
       ["/warehouse/transfer/trf%2F1/reservation-reductions", { method: "POST", json: reduction, throwOnUnknownOutcome: true, isCurrent }],
+      ["/warehouse/transfer/trf%2F1/outlet-receipt", { method: "POST", json: outletReceiptBody, throwOnUnknownOutcome: true, isCurrent }],
     ]);
   });
   it.each(transferCalls)("$name calls apiFetch exactly once", async ({ call, expected }) => {
