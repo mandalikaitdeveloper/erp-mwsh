@@ -5,6 +5,7 @@ import {
   ParamStockTransferResolutionSchema,
   ParamStockTransferSchema,
   QueryStockTransferItemOptionSchema,
+  QueryStockTransferOutletWarehouseOptionSchema,
   QueryStockTransferPrintSchema,
   QueryStockTransferWarehouseOptionSchema,
   QueryStockTransferSchema,
@@ -13,6 +14,9 @@ import {
   StockTransferFrozenSideEnumSchema,
   StockTransferListViewEnumSchema,
   RequestStockTransferActionSchema,
+  RequestStockTransferBaseSchema,
+  RequestStockTransferOutletReceiptBaseSchema,
+  RequestStockTransferOutletReceiptSchema,
   RequestStockTransferPrepareSchema,
   RequestStockTransferReceiptSchema,
   RequestStockTransferReservationReductionBaseSchema,
@@ -21,7 +25,11 @@ import {
   RequestStockTransferSchema,
   ResponseStockTransferFrozenSideSchema,
   ResponseStockTransferItemOptionSchema,
+  ResponseStockTransferDestinationOptionSchema,
   ResponseStockTransferListSchema,
+  ResponseStockTransferOutletWarehouseOptionSchema,
+  StockTransferLocationReferenceSchema,
+  validateStockTransferEnds,
   ResponseStockTransferPrintDataSchema,
   ResponseStockTransferSchema,
   ResponseStockTransferWarehouseOptionSchema,
@@ -32,6 +40,8 @@ import {
 import {
   STOCK_DOMAIN,
   StockDomainEnumSchema,
+  StockTransferLocationKind,
+  StockTransferOutletDirection,
   StockTransferReceiptStatus,
   StockTransferResolutionKind,
   StockTransferResolutionStatus,
@@ -642,5 +652,159 @@ describe("print data per kind", () => {
 
   test("the lines are required in every print data", () => {
     expect(ok(ResponseStockTransferPrintDataSchema, { kind: "PACKING_LIST", ...base, transfer: transferResponse })).toBe(false);
+  });
+});
+
+// ─── S7f (ADR 0028): outlet ends ─────────────────────────────────────────────
+describe("S7f enums", () => {
+  test("hold the wire values of api.md → S7f", () => {
+    expect([...StockTransferLocationKind]).toEqual(["WAREHOUSE", "OUTLET"]);
+    expect([...StockTransferOutletDirection]).toEqual(["SHIPMENT", "RETURN"]);
+  });
+});
+
+describe("outlet ends of the draft body (BR77, BR78, BR79)", () => {
+  const withEnds = (ends: Record<string, unknown>) => ({ entity_type: "FG", items: [line], idempotency_key: KEY, ...ends });
+  const refined = RequestStockTransferBaseSchema.superRefine(validateStockTransferEnds);
+
+  test("the body takes source_outlet_slug and destination_outlet_slug next to the Warehouse slugs", () => {
+    expect(ok(RequestStockTransferBaseSchema, withEnds({ source_warehouse_slug: "gudang-a", destination_outlet_slug: "outlet-x" }))).toBe(true);
+    expect(ok(RequestStockTransferBaseSchema, withEnds({ source_outlet_slug: "outlet-x", destination_warehouse_slug: "gudang-a" }))).toBe(true);
+    expect(ok(RequestStockTransferBaseSchema, withEnds({ source_outlet_slug: "" }))).toBe(false);
+  });
+
+  test("a body that names only Warehouse ends still parses on the existing schema (additive lock, L212)", () => {
+    expect(ok(RequestStockTransferSchema, validCreate)).toBe(true);
+    expect(ok(refined, validCreate)).toBe(true);
+  });
+
+  test("exactly one source and exactly one destination", () => {
+    expect(ok(refined, withEnds({ source_warehouse_slug: "gudang-a", destination_outlet_slug: "outlet-x" }))).toBe(true);
+    expect(ok(refined, withEnds({ source_outlet_slug: "outlet-x", destination_warehouse_slug: "gudang-a" }))).toBe(true);
+    expect(ok(refined, withEnds({ destination_warehouse_slug: "gudang-b" }))).toBe(false);
+    expect(ok(refined, withEnds({ source_warehouse_slug: "gudang-a" }))).toBe(false);
+    expect(ok(refined, withEnds({}))).toBe(false);
+  });
+
+  test("a side with both a Warehouse and an outlet is refused, and the path names the side", () => {
+    const both = refined.safeParse(withEnds({
+      source_warehouse_slug: "gudang-a", source_outlet_slug: "outlet-x", destination_warehouse_slug: "gudang-b", destination_outlet_slug: "outlet-y",
+    }));
+    expect(both.success).toBe(false);
+    expect(issuePaths(both).sort()).toEqual(["destination_warehouse_slug", "source_warehouse_slug"]);
+  });
+
+  test("an outlet to outlet draft passes this schema; the service refuses it (BR79)", () => {
+    expect(ok(refined, withEnds({ source_outlet_slug: "outlet-x", destination_outlet_slug: "outlet-y" }))).toBe(true);
+  });
+
+  test("the unrefined base keeps .pick, .required, and .omit for the route and the form (L397)", () => {
+    const base = RequestStockTransferBaseSchema.pick({ entity_type: true, source_outlet_slug: true, destination_warehouse_slug: true, items: true, idempotency_key: true })
+      .required({ entity_type: true, source_outlet_slug: true, destination_warehouse_slug: true, items: true });
+    expect(ok(base, withEnds({ source_outlet_slug: "outlet-x", destination_warehouse_slug: "gudang-a" }))).toBe(true);
+    expect(RequestStockTransferBaseSchema.omit({ idempotency_key: true }).extend({ notes: z.string() }).safeParse({}).success).toBe(false);
+  });
+});
+
+describe("location reference and response ends", () => {
+  test("a reference is a kind, a slug, and a name", () => {
+    expect(ok(StockTransferLocationReferenceSchema, { kind: "OUTLET", slug: "outlet-x", name: "Outlet X" })).toBe(true);
+    expect(ok(StockTransferLocationReferenceSchema, { kind: "WAREHOUSE", slug: "gudang-a", name: "Gudang A" })).toBe(true);
+    expect(ok(StockTransferLocationReferenceSchema, { kind: "STORE", slug: "x", name: "X" })).toBe(false);
+    expect(ok(StockTransferLocationReferenceSchema, { kind: "OUTLET", slug: "x" })).toBe(false);
+  });
+
+  const stored = {
+    slug: "tr-1", document_number: "TRF-1", entity_type: "FG", status: "DRAFT", version: 1,
+    source_warehouse: { slug: "gudang-a", name: "Gudang A" }, destination_warehouse: { slug: "gudang-b", name: "Gudang B" },
+    notes: null, send_approval_required: null, sent_by: null, sent_at: null, send_posting_group_id: null,
+    cancel_reason: null, cancelled_by: null, cancelled_at: null, created_by: "a@b.c", created_at: NOW, updated_at: NOW,
+    summary: { line_count: 1, total_requested: 1, total_prepared: 0, total_sent: 0, total_open: 0 },
+  };
+
+  test("source and destination are optional: a response without them still parses (L212)", () => {
+    expect(ok(ResponseStockTransferSchema, stored)).toBe(true);
+  });
+
+  test("source and destination take a location reference", () => {
+    const ends = { source: { kind: "WAREHOUSE", slug: "gudang-a", name: "Gudang A" }, destination: { kind: "OUTLET", slug: "outlet-x", name: "Outlet X" } };
+    expect(ok(ResponseStockTransferSchema, { ...stored, ...ends })).toBe(true);
+    expect(ok(ResponseStockTransferSchema, { ...stored, source: { slug: "gudang-a", name: "Gudang A" } })).toBe(false);
+  });
+});
+
+describe("list query: outlet and direction", () => {
+  test("both are optional; the outlet is a slug and the direction is SHIPMENT or RETURN", () => {
+    const empty = QueryStockTransferSchema.parse({});
+    expect(empty.outlet).toBeUndefined();
+    expect(empty.direction).toBeUndefined();
+    const parsed = QueryStockTransferSchema.parse({ outlet: "outlet-x", direction: "RETURN" });
+    expect(parsed.outlet).toBe("outlet-x");
+    expect(parsed.direction).toBe("RETURN");
+    expect(ok(QueryStockTransferSchema, { direction: "SIDEWAYS" })).toBe(false);
+    expect(ok(QueryStockTransferSchema, { outlet: "" })).toBe(false);
+  });
+});
+
+describe("outlet receipt request (BR77)", () => {
+  const receipt = { expected_version: 3, lines: [{ item_id: ITEM, received_qty: 9 }], idempotency_key: KEY };
+
+  test("a valid body parses; received_qty may be 0", () => {
+    expect(ok(RequestStockTransferOutletReceiptSchema, receipt)).toBe(true);
+    expect(ok(RequestStockTransferOutletReceiptSchema, { ...receipt, lines: [{ item_id: ITEM, received_qty: 0 }] })).toBe(true);
+  });
+
+  test("received_qty is a whole number: a fraction and a negative number are refused", () => {
+    expect(ok(RequestStockTransferOutletReceiptSchema, { ...receipt, lines: [{ item_id: ITEM, received_qty: 1.5 }] })).toBe(false);
+    expect(ok(RequestStockTransferOutletReceiptSchema, { ...receipt, lines: [{ item_id: ITEM, received_qty: -1 }] })).toBe(false);
+  });
+
+  test("expected_version and idempotency_key are required; lines hold 1 to 100 entries", () => {
+    expect(ok(RequestStockTransferOutletReceiptSchema, { lines: receipt.lines, idempotency_key: KEY })).toBe(false);
+    expect(ok(RequestStockTransferOutletReceiptSchema, { expected_version: 3, lines: receipt.lines })).toBe(false);
+    expect(ok(RequestStockTransferOutletReceiptSchema, { ...receipt, lines: [] })).toBe(false);
+    const many = (count: number) => Array.from({ length: count }, (_, index) => ({ item_id: itemId(index + 1), received_qty: 1 }));
+    expect(ok(RequestStockTransferOutletReceiptSchema, { ...receipt, lines: many(100) })).toBe(true);
+    expect(ok(RequestStockTransferOutletReceiptSchema, { ...receipt, lines: many(101) })).toBe(false);
+  });
+
+  test("a duplicate item is refused on the second line", () => {
+    const result = RequestStockTransferOutletReceiptSchema.safeParse({ ...receipt, lines: [{ item_id: ITEM, received_qty: 1 }, { item_id: ITEM, received_qty: 2 }] });
+    expect(result.success).toBe(false);
+    expect(issuePaths(result)).toEqual(["lines.1.item_id"]);
+  });
+
+  test("an unknown key is refused (the server computes status and actor)", () => {
+    expect(ok(RequestStockTransferOutletReceiptSchema, { ...receipt, status: "COMPLETED" })).toBe(false);
+    expect(ok(RequestStockTransferOutletReceiptSchema, { ...receipt, lines: [{ item_id: ITEM, received_qty: 1, line_id: LINE }] })).toBe(false);
+  });
+
+  test("the unrefined base keeps .pick and .extend (L397)", () => {
+    expect(ok(RequestStockTransferOutletReceiptBaseSchema.pick({ lines: true }), { lines: receipt.lines })).toBe(true);
+    expect(ok(RequestStockTransferOutletReceiptBaseSchema.omit({ idempotency_key: true }).extend({ note: z.string() }), { expected_version: 3, lines: receipt.lines, note: "x" })).toBe(true);
+  });
+});
+
+describe("options for outlets", () => {
+  test("item-options takes an optional source_outlet_slug next to the Warehouse slug", () => {
+    expect(ok(QueryStockTransferItemOptionSchema, { source_warehouse_slug: "gudang-a", entity_type: "FG" })).toBe(true);
+    expect(ok(QueryStockTransferItemOptionSchema, { source_warehouse_slug: "gudang-a", source_outlet_slug: "outlet-x", stock_condition: "RETURN", entity_type: "FG" })).toBe(true);
+  });
+
+  test("the destination option row may carry route OUTLET; the Warehouse option row keeps its closed list (L212)", () => {
+    const row = { slug: "outlet-x", name: "Outlet X", type: [] as string[] };
+    expect(ok(ResponseStockTransferDestinationOptionSchema, { ...row, route: "OUTLET" })).toBe(true);
+    expect(ok(ResponseStockTransferDestinationOptionSchema, { ...row, route: "SUPPLY" })).toBe(true);
+    expect(ok(ResponseStockTransferDestinationOptionSchema, { ...row, route: "ELSEWHERE" })).toBe(false);
+    expect(ok(ResponseStockTransferWarehouseOptionSchema, { ...row, route: "SUPPLY" })).toBe(true);
+    expect(ok(ResponseStockTransferWarehouseOptionSchema, { ...row, route: "OUTLET" })).toBe(false);
+  });
+
+  test("outlet-warehouse-options needs an outlet slug; a row is a Warehouse slug, name, and type", () => {
+    expect(ok(QueryStockTransferOutletWarehouseOptionSchema, { outlet_slug: "outlet-x" })).toBe(true);
+    expect(ok(QueryStockTransferOutletWarehouseOptionSchema, {})).toBe(false);
+    expect(ok(QueryStockTransferOutletWarehouseOptionSchema, { outlet_slug: "" })).toBe(false);
+    expect(ok(ResponseStockTransferOutletWarehouseOptionSchema, { slug: "gudang-a", name: "Gudang A", type: ["FINISH_GOODS"] })).toBe(true);
+    expect(ok(ResponseStockTransferOutletWarehouseOptionSchema, { slug: "gudang-a", name: "Gudang A" })).toBe(false);
   });
 });

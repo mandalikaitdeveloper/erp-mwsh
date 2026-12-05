@@ -170,6 +170,10 @@ const CATALOG = {
     salesUpload: { key: "outlet:sales:upload", description: "Upload data penjualan outlet (Sales)" },
     bardatUpload: { key: "outlet:bardat:upload", description: "Upload data BARDAT outlet" },
     stockRead: { key: "outlet:stock:read", description: "Lihat stok FG per outlet" },
+    itemStockRead: { key: "outlet:item-stock:read", description: "Lihat stok item FG di outlet", group: "Outlet — Stok Item" },
+    itemStockWrite: { key: "outlet:item-stock:write", description: "Adjust stok item FG di outlet", group: "Outlet — Stok Item" },
+    itemStockReturn: { key: "outlet:item-stock:return", description: "Pindah Good ke Return di outlet dan balik dokumennya", group: "Outlet — Stok Item" },
+    itemStockTransfer: { key: "outlet:item-stock:transfer", description: "Buat dan kirim retur outlet, terima kiriman di outlet", group: "Outlet — Stok Item" },
   },
   purchase: {
     fragranceRead: { key: "purchase:po:fragrance:read", description: "Lihat Purchase Order fragrance", group: "Purchase Order — Fragrance" },

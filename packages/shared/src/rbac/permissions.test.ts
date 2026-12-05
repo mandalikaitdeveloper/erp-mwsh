@@ -496,3 +496,20 @@ test("the warehouse keys outside transfer and item stock stay and carry no group
   ]);
   expect(legacy.every((permission) => permission.group === undefined)).toBe(true);
 });
+
+test("S7f outlet item stock keys: group, level, and read dependency (ADR 0028 D8, L339)", () => {
+  const keys = [
+    { leaf: "itemStockRead", key: "outlet:item-stock:read", level: "view", description: "Lihat stok item FG di outlet" },
+    { leaf: "itemStockWrite", key: "outlet:item-stock:write", level: "manage", description: "Adjust stok item FG di outlet" },
+    { leaf: "itemStockReturn", key: "outlet:item-stock:return", level: "full", description: "Pindah Good ke Return di outlet dan balik dokumennya" },
+    { leaf: "itemStockTransfer", key: "outlet:item-stock:transfer", level: "manage", description: "Buat dan kirim retur outlet, terima kiriman di outlet" },
+  ] as const;
+  const all = getAllPermissions();
+  for (const { leaf, key, level, description } of keys) {
+    expect(PERMISSIONS.outlet[leaf]).toBe(key);
+    expect(isValidPermissionKey(key)).toBe(true);
+    expect(all.find((permission) => permission.key === key)).toMatchObject({ module: "outlet", group: "Outlet — Stok Item", description });
+    expect(permissionLevel(key)).toBe(level);
+    expect(permissionPrerequisites(key)).toEqual(key === "outlet:item-stock:read" ? [] : ["outlet:item-stock:read"]);
+  }
+});
