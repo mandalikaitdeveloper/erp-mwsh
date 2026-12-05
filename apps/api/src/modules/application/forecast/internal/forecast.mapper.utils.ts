@@ -91,6 +91,7 @@ export function buildForecastResponse(
     currentStock: number,
     safetyAddition: ForecastSafetyAddition = NO_SAFETY_ADDITION,
     isOthers = false,
+    forecastGroupRank?: number | null,
 ): ResponseForecastDTO {
     // Live on read, never stored (BR25): the engines and the write paths keep base and final without it.
     const addition = safetyAddition.outlet + safetyAddition.warehouse;
@@ -200,6 +201,8 @@ export function buildForecastResponse(
                   role: fg.forecast_param.forecast_role,
               }
             : null,
+        // Set by the list only (BR1-BR3); the detail leaves it out.
+        forecast_group_rank: forecastGroupRank,
         z_value: Number(fg.forecast_param?.z_value ?? 1.65),
         lead_time: fg.forecast_param?.lead_time ?? 30,
         current_stock: currentStock,
