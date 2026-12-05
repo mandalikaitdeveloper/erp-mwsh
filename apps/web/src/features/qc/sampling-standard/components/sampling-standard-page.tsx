@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { UseFormSetError } from "react-hook-form";
 import type { ResponseQCSamplingStandardDTO } from "@erp/shared/qc/sampling-standard/sampling-standard.schema";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useRouter } from "@tanstack/react-router";
+import { Link, useLocation, useRouter } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { ArrowLeft } from "lucide-react";
 import { LIST_TAKE_DEFAULT } from "@erp/shared/lib/boundary";
@@ -25,12 +25,6 @@ import { SamplingStandardEditForm } from "./sampling-standard-edit-form";
 import { SamplingStandardInfo } from "./sampling-standard-info";
 import { SamplingStandardMatrix } from "./sampling-standard-matrix";
 
-declare module "@tanstack/react-router" {
-    interface HistoryState {
-        samplingStandardCreatedSlug?: string;
-    }
-}
-
 const listRoute = { to: "/qc/sampling-standard", search: { page: 1, take: LIST_TAKE_DEFAULT } } as const;
 type Notice = { text: string; reload?: boolean };
 
@@ -45,8 +39,16 @@ function publishCause(error: ApiClientError) {
 }
 
 export function SamplingStandardPage({ slug }: { slug: string }) {
-    const router = useRouter({ warn: false });
-    const fromCreate = router?.state.location.state.samplingStandardCreatedSlug === slug;
+    const router = useRouter();
+    const createdSlug = useLocation({ select: location => location.state.samplingStandardCreatedSlug });
+    const [fromCreate] = useState(() => createdSlug === slug);
+    useEffect(() => {
+        if (createdSlug !== slug) return;
+        void router.navigate({
+            to: ".", search: true, hash: true, replace: true, resetScroll: false,
+            state: ({ samplingStandardCreatedSlug: _, ...rest }) => rest,
+        });
+    }, [createdSlug, router, slug]);
     const detail = useQuery({
         ...samplingStandardQueries.detail(slug),
         refetchOnMount: fromCreate ? "always" : true,

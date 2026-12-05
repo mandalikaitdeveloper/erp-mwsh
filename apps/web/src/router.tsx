@@ -59,6 +59,9 @@ export function getRouter() {
 }
 
 declare module '@tanstack/react-router' {
+  interface HistoryState {
+    samplingStandardCreatedSlug?: string
+  }
   interface Register {
     router: ReturnType<typeof getRouter>
   }

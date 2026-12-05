@@ -1,8 +1,8 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { createStore, Provider } from "jotai";
-import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { QCInspectionLevel } from "@erp/shared";
 import type { ResponseQCSamplingStandardDTO } from "@erp/shared/qc/sampling-standard/sampling-standard.schema";
@@ -16,18 +16,8 @@ import { errorAtom, notificationAtom } from "@/shared/store";
 
 const service = vi.hoisted(() => ({ detail: vi.fn(), publish: vi.fn(), remove: vi.fn() }));
 vi.mock("@/features/qc/sampling-standard/sampling-standard.service", () => service);
-const router = vi.hoisted(() => ({
-    state: { location: { state: { samplingStandardCreatedSlug: "" } } },
-    navigate: vi.fn(),
-}));
-vi.mock("@tanstack/react-router", async (importOriginal) => ({
-    ...await importOriginal<typeof import("@tanstack/react-router")>(),
-    Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a>,
-    useRouter: () => router,
-    useBlocker: () => ({ status: "idle" }),
-}));
-
 const slug = "standard-1";
+const versionPath = "/qc/sampling-standard/" + slug;
 const bounds = [8, 15, 25, 50, 90, 150, 280, 500, 1200, 3200, 10000, 35000, 150000, 500000, null];
 const draft: ResponseQCSamplingStandardDTO = {
     slug, status: "DRAFT", version_number: null, version: 3, is_active: false,
@@ -65,6 +55,19 @@ const listRoute = { to: "/qc/sampling-standard", search: { page: 1, take: 25 } }
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 let client: QueryClient;
 let store: ReturnType<typeof createStore>;
+let history: ReturnType<typeof createMemoryHistory>;
+function pageRouter() {
+    const root = createRootRoute();
+    const list = createRoute({ getParentRoute: () => root, path: "/qc/sampling-standard" });
+    const detail = createRoute({ getParentRoute: () => root, path: "/qc/sampling-standard/$slug",
+        component: () => <SamplingStandardPage slug={slug} />,
+    });
+    return createRouter({ routeTree: root.addChildren([list, detail]), history });
+}
+function observeNavigation(router: ReturnType<typeof pageRouter>) {
+    return vi.spyOn(router, "navigate");
+}
+let navigate: ReturnType<typeof observeNavigation>;
 const observeSlot = () => vi.spyOn(hooks, "useSamplingStandardAttemptSlot");
 let slots: ReturnType<typeof observeSlot>;
 const attempt = () => slots.mock.results.at(-1)?.value.get();
@@ -73,8 +76,9 @@ beforeEach(() => {
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     store = createStore();
     store.set(currentUserAtom, manager);
-    router.state.location.state.samplingStandardCreatedSlug = "";
+    history = createMemoryHistory({ initialEntries: [versionPath] });
     vi.resetAllMocks();
+    vi.spyOn(window, "scrollTo").mockImplementation(() => {});
     slots = observeSlot();
     service.detail.mockResolvedValue(draft);
     service.publish.mockResolvedValue(published);
@@ -82,12 +86,18 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); client.clear(); vi.restoreAllMocks(); });
 
-function mount() {
-    render(<Provider store={store}><QueryClientProvider client={client}><SamplingStandardPage slug={slug} /></QueryClientProvider></Provider>);
+async function mount() {
+    const router = pageRouter();
+    await router.load();
+    navigate = observeNavigation(router);
+    return render(<Provider store={store}><QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider></Provider>);
+}
+function markCreated(href = versionPath) {
+    history.push(href, { samplingStandardCreatedSlug: slug, source: "list" });
 }
 async function load(version = draft) {
     service.detail.mockResolvedValueOnce(version);
-    mount();
+    await mount();
     await screen.findByRole("heading", { name: version.status === "DRAFT" ? "Standar Sampling: Draft" : "Standar Sampling: Versi 1" });
 }
 const operations = [
@@ -293,7 +303,7 @@ it.each([["T21.8", publish], ["T21.9", remove]] as const)("%s preserves the draf
     expect((await screen.findByRole("alert")).textContent).toContain(stale);
     expect(button("Muat Ulang")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Standar Sampling: Draft" })).toBeTruthy();
-    expect(router.navigate).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
 });
 it("T21.8 reloads an already published version", async () => {
     await load();
@@ -319,7 +329,7 @@ it("T21.9 sends expected_version five after reloading a stale delete", async () 
 it("T21.9 confirms deletion with a toast and opens the list", async () => {
     await load();
     submit(remove);
-    await waitFor(() => expect(router.navigate.mock.calls).toEqual([[listRoute]]));
+    await waitFor(() => expect(navigate.mock.calls).toEqual([[listRoute]]));
     expect(store.get(notificationAtom).title).toBe("Draft dihapus");
 });
 it.each(refusals)("T21.10 releases a refused publish resend after %s", async (code, message) => {
@@ -345,22 +355,22 @@ it.each(operations)("T21.10 $kind survives a changed read and completes the orig
     click("Kirim Ulang");
     await waitFor(() => expect(store.get(notificationAtom).title).toBe(op === publish ? publishToast : "Draft dihapus"));
     expectWrites(op, 2);
-    if (op === remove) expect(router.navigate.mock.calls).toEqual([[listRoute]]);
+    if (op === remove) expect(navigate.mock.calls).toEqual([[listRoute]]);
 });
 it("T21.11 shows a published create result with its notice and no actions", async () => {
-    router.state.location.state.samplingStandardCreatedSlug = slug;
+    markCreated();
     await load(published);
     expectAlert(otherSession);
     expectNoControls();
 });
 it("T21.11 reads the current version before showing a cached create result", async () => {
-    router.state.location.state.samplingStandardCreatedSlug = slug;
+    markCreated();
     const key = samplingStandardKeys.detail(slug);
     client.setQueryDefaults(key, { staleTime: 900_000 });
     client.setQueryData(key, draft);
     const fresh = Promise.withResolvers<ResponseQCSamplingStandardDTO>();
     service.detail.mockReturnValueOnce(fresh.promise);
-    mount();
+    await mount();
     expect(service.detail.mock.calls).toEqual([[slug]]);
     expect(screen.getByLabelText("Memuat data")).toBeTruthy();
     expectNoControls();
@@ -369,22 +379,67 @@ it("T21.11 reads the current version before showing a cached create result", asy
     expectAlert(otherSession);
 });
 it("T21.11 shows not found when the created draft was deleted", async () => {
-    router.state.location.state.samplingStandardCreatedSlug = slug;
+    markCreated();
     service.detail.mockRejectedValue(refusal(404, "SAMPLING_STANDARD_NOT_FOUND"));
-    mount();
+    await mount();
     await screen.findByText("Standar sampling tidak ditemukan");
     expect(screen.queryByText(saved)).toBeNull();
     expect(service.detail.mock.calls).toEqual([[slug]]);
 });
 it("T21.11 offers a read-only reload after the create result fails to load", async () => {
-    router.state.location.state.samplingStandardCreatedSlug = slug;
+    markCreated();
     service.detail.mockRejectedValueOnce(new Error("unavailable"));
-    mount();
+    await mount();
     await screen.findByText(saved);
     click("Muat Ulang");
     await screen.findByRole("heading", { name: "Standar Sampling: Draft" });
     expect(screen.queryByText(saved)).toBeNull();
     expect(service.detail.mock.calls).toEqual([[slug], [slug]]);
+});
+it("F1 removes only the create marker from the current history entry", async () => {
+    const href = versionPath + "?view=matrix#ranges";
+    markCreated(href);
+    const length = history.length;
+    await mount();
+    await screen.findByRole("button", { name: "Simpan" });
+    expect(history.location.state).not.toHaveProperty("samplingStandardCreatedSlug");
+    expect(history.location.state).toHaveProperty("source", "list");
+    expect(history.location.href).toBe(href);
+    expect(history.length).toBe(length);
+});
+it("F1 shows the version published here in display mode when the same entry mounts again", async () => {
+    markCreated();
+    const first = await mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Batal" }));
+    service.detail.mockResolvedValue(published);
+    submit(publish);
+    await screen.findByText("Aktif");
+    expect(store.get(notificationAtom).title).toBe(publishToast);
+    first.unmount();
+    await mount();
+    await screen.findByRole("heading", { name: "Standar Sampling: Versi 1" });
+    expect(screen.queryByText(otherSession)).toBeNull();
+    expectNoControls();
+});
+it("F1 shows the draft in display mode when the same entry mounts again", async () => {
+    markCreated();
+    const first = await mount();
+    await screen.findByRole("button", { name: "Simpan" });
+    first.unmount();
+    await mount();
+    await screen.findByRole("heading", { name: "Standar Sampling: Draft" });
+    expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
+    expect(button("Ubah")).toBeTruthy();
+});
+it("F1 shows the load error when a read fails on the next mount of the same entry", async () => {
+    markCreated();
+    const first = await mount();
+    await screen.findByRole("button", { name: "Simpan" });
+    first.unmount();
+    service.detail.mockRejectedValue(new Error("unavailable"));
+    await mount();
+    expect((await screen.findByRole("alert")).textContent).toContain("Standar sampling tidak dapat dimuat");
+    expect(screen.queryByText(saved)).toBeNull();
 });
 it("T21.12 closes the confirmed publish with success and a saved refresh notice", async () => {
     await load();

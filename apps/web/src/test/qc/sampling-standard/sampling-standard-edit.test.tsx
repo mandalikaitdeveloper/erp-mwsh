@@ -23,6 +23,7 @@ vi.mock("@tanstack/react-router", async original => ({
     ...await original<typeof import("@tanstack/react-router")>(),
     Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a>,
     useRouter: () => router,
+    useLocation: ({ select }: { select: (location: typeof router.state.location) => unknown }) => select(router.state.location),
     useBlocker: (options: { shouldBlockFn: () => boolean }) => {
         router.shouldBlock = options.shouldBlockFn;
         return { status: router.blocked ? "blocked" : "idle", proceed: router.proceed, reset: router.reset };
