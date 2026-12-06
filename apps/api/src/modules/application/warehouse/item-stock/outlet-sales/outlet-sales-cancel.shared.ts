@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { ConflictError, NotFoundError } from "../../../../../lib/errors.js";
-import { IDEMPOTENCY_CONFLICT_MESSAGE } from "../../../../../lib/idempotency.js";
+import { hashRequest, IDEMPOTENCY_CONFLICT_MESSAGE } from "../../../../../lib/idempotency.js";
 import { readSalesImportDetail } from "./outlet-sales-read.shared.js";
 import type { RequestCancelItemStockSalesImportDTO, ResponseItemStockSalesImportDTO } from "./outlet-sales.schema.js";
 
@@ -21,27 +21,28 @@ export const salesImportIdempotencyConflict = () => new ConflictError(IDEMPOTENC
 
 type ReplayClient = Pick<Prisma.TransactionClient, "itemStockSalesImport" | "itemStockSalesImportLine" | "$queryRaw">;
 
+// The payload that a cancel key stands for: the import, the version, and the trimmed reason. Stored with the cancel (S11).
+export const salesImportCancelRequestHash = (slug: string, body: RequestCancelItemStockSalesImportDTO): string =>
+    hashRequest(["item-stock-sales-import-cancel", slug, body.expected_version, body.reason.trim()]);
+
 /**
- * The stored result of an earlier cancel with the same key (S11). The header has no request hash column, so the request is compared
- * with what the cancel wrote: the slug, the reason, and `expected_version + 1` equal the version after the cancel (only the cancel changes
- * the version). Another slug, reason, or version on the same key is `409 IDEMPOTENCY_CONFLICT`. Null when no cancel used the key.
+ * The stored result of an earlier cancel with the same key (S11). The cancel stores its request hash in the same transaction. The same
+ * key with another hash (another import, reason, or version) is `409 IDEMPOTENCY_CONFLICT`. Null when no cancel used the key.
  */
 export async function findSalesImportCancelReplay(
     client: ReplayClient,
     scope: string,
     key: string,
     slug: string,
-    body: RequestCancelItemStockSalesImportDTO,
+    requestHash: string,
 ): Promise<ResponseItemStockSalesImportDTO | null> {
     const stored = await client.itemStockSalesImport.findFirst({
         where: { cancel_idempotency_scope: scope, cancel_idempotency_key: key },
-        select: { slug: true, version: true, cancel_reason: true },
+        select: { slug: true, cancel_request_hash: true },
     });
     if (!stored) return null;
-    if (stored.slug !== slug || stored.cancel_reason !== body.reason.trim() || stored.version !== body.expected_version + 1) {
-        throw salesImportIdempotencyConflict();
-    }
-    const detail = await readSalesImportDetail(client, slug);
+    if (stored.cancel_request_hash !== requestHash) throw salesImportIdempotencyConflict();
+    const detail = await readSalesImportDetail(client, stored.slug);
     if (!detail) throw salesImportNotFound();
     return detail;
 }

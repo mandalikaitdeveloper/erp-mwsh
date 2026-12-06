@@ -3,6 +3,7 @@ import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { ResponseItemStockSalesImportSchema } from "@erp/shared/warehouse/item-stock/outlet-sales/outlet-sales.schema";
 import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
+import { hashRequest } from "../../../../lib/idempotency.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { execute, preview } from "../../../../modules/application/warehouse/item-stock/outlet-sales/outlet-sales.service.js";
 import { processItemStockSalesImportJob } from "../../../../modules/application/warehouse/item-stock/outlet-sales/queue/outlet-sales.worker.js";
@@ -204,6 +205,47 @@ describe("idempotency (S11, T08)", () => {
         expect(await dataOf(replay)).toEqual(await dataOf(first));
         expect(await prisma.itemStockMovement.count({ where: { sales_import_id: posted.importId } })).toBe(movements);
         expect(await balance(outlets.tp!.id, `${P}GOR-30`)).toBe("10");
+        expect(await logCount()).toBe(1);
+    });
+
+    test("the cancel stores the request hash in the same transaction (S11)", async () => {
+        const request = body({ reason: "  Salah file  " });
+
+        await cancelRoute(posted.slug, request, await full());
+
+        const header = await prisma.itemStockSalesImport.findUniqueOrThrow({ where: { id: posted.importId } });
+        expect(header.cancel_request_hash).toBe(hashRequest(["item-stock-sales-import-cancel", posted.slug, request.expected_version, "Salah file"]));
+    });
+
+    test("a replay compares the stored hash: another stored hash for the same key answers 409 IDEMPOTENCY_CONFLICT", async () => {
+        const request = body();
+        const token = await full();
+        await cancelRoute(posted.slug, request, token);
+        await prisma.itemStockSalesImport.update({ where: { id: posted.importId }, data: { cancel_request_hash: "b".repeat(64) } });
+
+        const res = await cancelRoute(posted.slug, request, token);
+
+        expect(res.status).toBe(409);
+        expect((await errorOf(res)).code).toBe("IDEMPOTENCY_CONFLICT");
+    });
+
+    test("S02: a committed cancel writes its activity log even when a read after the commit would fail", async () => {
+        // The read after a commit runs in a REPEATABLE READ transaction; the cancel transaction has no isolation level.
+        // spyOn(prisma, "$transaction") does not intercept the PrismaClient 7 proxy, so the property is replaced and restored.
+        const original = prisma.$transaction;
+        const real = original.bind(prisma) as (fn: unknown, options?: unknown) => unknown;
+        prisma.$transaction = ((fn: unknown, options?: { isolationLevel?: string }) => {
+            if (options?.isolationLevel) throw new Error("read after commit failed");
+            return real(fn, options);
+        }) as never;
+        try {
+            const res = await cancelRoute(posted.slug, body(), await full());
+            expect(res.status).toBe(200);
+        } finally {
+            prisma.$transaction = original;
+        }
+
+        expect((await prisma.itemStockSalesImport.findUniqueOrThrow({ where: { id: posted.importId } })).status).toBe("CANCELLED");
         expect(await logCount()).toBe(1);
     });
 

@@ -121,7 +121,8 @@ describe("list (AC176, BR96)", () => {
         await prisma.$executeRaw`
             UPDATE item_stock_sales_imports
             SET status = 'CANCELLED', cancelled_at = now(), cancelled_by = 'x', cancel_reason = 'x',
-                cancel_posting_group_id = gen_random_uuid(), cancel_idempotency_scope = 'x', cancel_idempotency_key = gen_random_uuid()
+                cancel_posting_group_id = gen_random_uuid(), cancel_idempotency_scope = 'x', cancel_idempotency_key = gen_random_uuid(),
+                cancel_request_hash = repeat('a', 64)
             WHERE id = ${first.importId}::uuid`;
 
         const res = await get(`?outlet=${outlets.tp!.slug}&status=CANCELLED`, await tokenFor([READ_KEY]));

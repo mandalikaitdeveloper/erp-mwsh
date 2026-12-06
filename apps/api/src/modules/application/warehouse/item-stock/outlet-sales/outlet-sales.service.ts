@@ -16,6 +16,7 @@ import {
     findSalesImportCancelReplay,
     SALES_IMPORT_CANCEL_REASON,
     salesImportCancelled,
+    salesImportCancelRequestHash,
     salesImportCancelScope,
     salesImportNotFound,
     salesImportStale,
@@ -403,15 +404,16 @@ export const cancel = async (slug: string, body: RequestCancelItemStockSalesImpo
     const key = body.idempotency_key.toLowerCase();
     const scope = salesImportCancelScope(actor.id);
     const request = { ...body, reason: body.reason.trim() };
-    const replay = await findSalesImportCancelReplay(prisma, scope, key, slug, request);
+    const requestHash = salesImportCancelRequestHash(slug, request);
+    const replay = await findSalesImportCancelReplay(prisma, scope, key, slug, requestHash);
     if (replay) return { import: replay, replayed: true };
 
     try {
-        const outcome = await prisma.$transaction(async (tx): Promise<{ replay: ResponseItemStockSalesImportDTO } | { cancelled: true }> => {
+        const outcome = await prisma.$transaction(async (tx): Promise<{ replay: ResponseItemStockSalesImportDTO } | { cancelled: ResponseItemStockSalesImportDTO }> => {
             const [locked] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM item_stock_sales_imports WHERE slug = ${slug} FOR UPDATE`;
             if (!locked) throw salesImportNotFound();
             // An identical cancel that committed while the lock waited answers first (S11).
-            const concurrent = await findSalesImportCancelReplay(tx, scope, key, slug, request);
+            const concurrent = await findSalesImportCancelReplay(tx, scope, key, slug, requestHash);
             if (concurrent) return { replay: concurrent };
 
             const header = await tx.itemStockSalesImport.findUniqueOrThrow({ where: { id: locked.id }, select: { id: true, status: true, version: true } });
@@ -441,7 +443,7 @@ export const cancel = async (slug: string, body: RequestCancelItemStockSalesImpo
                 { posting_group_id: cancelGroup, actor: actor.email, reason: SALES_IMPORT_CANCEL_REASON, sales_import_id: header.id },
             );
 
-            // The status CHECK needs all six cancel columns together. The write stays guarded by the version and the status (D12).
+            // The status CHECK needs all seven cancel columns together. The write stays guarded by the version and the status (D12).
             const updated = await tx.itemStockSalesImport.updateMany({
                 where: { id: header.id, version: request.expected_version, status: "POSTED" },
                 data: {
@@ -452,20 +454,24 @@ export const cancel = async (slug: string, body: RequestCancelItemStockSalesImpo
                     cancel_posting_group_id: cancelGroup,
                     cancel_idempotency_scope: scope,
                     cancel_idempotency_key: key,
+                    cancel_request_hash: requestHash,
                     version: { increment: 1 },
                 },
             });
             if (updated.count !== 1) throw salesImportStale();
             await tx.itemStockSalesImportOutlet.updateMany({ where: { import_id: header.id }, data: { is_active: false } });
-            return { cancelled: true };
+            // The DTO is read inside the transaction: nothing can fail after the commit, so a committed cancel always reaches logActivity (S02).
+            const cancelled = await readSalesImportDetail(tx, slug);
+            if (!cancelled) throw salesImportNotFound();
+            return { cancelled };
         }, CANCEL_TX);
 
         if ("replay" in outcome) return { import: outcome.replay, replayed: true };
-        return { import: await detail(slug), replayed: false };
+        return { import: outcome.cancelled, replayed: false };
     } catch (error) {
         // A parallel identical request commits first and wins the unique (scope, key): answer its result or its conflict (S11).
         if (!(error instanceof AppError) && isPrismaUniqueError(error)) {
-            const concurrent = await findSalesImportCancelReplay(prisma, scope, key, slug, request);
+            const concurrent = await findSalesImportCancelReplay(prisma, scope, key, slug, requestHash);
             if (concurrent) return { import: concurrent, replayed: true };
             throw new ConflictError("Posting stok bentrok, coba lagi", "STOCK_POSTING_CONFLICT");
         }
