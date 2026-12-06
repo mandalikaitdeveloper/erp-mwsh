@@ -29,7 +29,7 @@ import {
 } from "@erp/shared/warehouse/item-stock/outlet-sales/outlet-sales.schema";
 import { downloadBlob } from "@/lib/utils";
 import { errorAtom } from "@/shared/store";
-import { describeOutcomePaths, requestKey, STOCK_REVERSE_CODES, unknownOutcome } from "../shared/outcome-paths";
+import { describeOutcomePaths, requestKey, STOCK_REVERSE_CODES, unknownOutcome } from "@/test/warehouse/item-stock/shared/outcome-paths";
 import { IMPORT_ID, OTHER_IMPORT_ID, cancelledBody, detailBody, enqueueBody, linesBody, listBody, previewBody, statusBody } from "./outlet-sales-fixtures";
 
 vi.mock("@/features/warehouse/item-stock/outlet-sales/outlet-sales.service", () => ({

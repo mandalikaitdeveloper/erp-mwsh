@@ -14,7 +14,7 @@ import { OutletAdjustPanel } from "./outlet-adjust-panel";
 import { OutletConditionPanel } from "./outlet-condition-panel";
 import { OutletDaftar } from "./outlet-daftar";
 import { OutletTransferTab } from "./outlet-transfer-tab";
-import { OutletSalesTab } from "../../outlet-sales/components/outlet-sales-tab";
+import { OutletSalesTab } from "@/features/warehouse/item-stock/outlet-sales/components/outlet-sales-tab";
 
 const TAB_CLASS = "rounded-none border-b-2 border-transparent px-3 data-[state=active]:border-primary";
 const UNCERTAIN_TITLE = "Status penyimpanan belum pasti";

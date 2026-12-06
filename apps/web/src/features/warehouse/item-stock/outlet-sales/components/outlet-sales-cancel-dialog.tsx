@@ -11,8 +11,8 @@ import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom, notificationAtom } from "@/shared/store";
-import { IMPORT_RATE_LIMIT_MESSAGE } from "../../import/import-view";
-import { adjustOutcomeDescription } from "../../stock/components/stock-adjust-form";
+import { IMPORT_RATE_LIMIT_MESSAGE } from "@/features/warehouse/item-stock/import/import-view";
+import { adjustOutcomeDescription } from "@/features/warehouse/item-stock/stock/components/stock-adjust-form";
 import { OutletSalesCancelFormSchema, toOutletSalesCancelCommand, type OutletSalesCancelFormValues } from "../outlet-sales-form.schema";
 import {
     OUTLET_SALES_CANCEL_EXPLANATION,

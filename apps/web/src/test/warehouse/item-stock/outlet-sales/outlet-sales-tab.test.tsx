@@ -6,7 +6,7 @@ import { ResponseItemStockSalesImportListSchema } from "@erp/shared/warehouse/it
 import { OutletStockScreen } from "@/features/warehouse/item-stock/outlet/components/outlet-stock-screen";
 import { validateOutletItemStockSearch } from "@/features/warehouse/item-stock/outlet/outlet-state";
 import { PERMISSIONS } from "@/shared/permissions";
-import { outlet } from "../outlet/outlet-fixtures";
+import { outlet } from "@/test/warehouse/item-stock/outlet/outlet-fixtures";
 import { listRow } from "./outlet-sales-fixtures";
 
 // The tab reads the import list through the feature hook. The table state hook of the outlet screen stays real.
@@ -20,7 +20,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
     ...(await importOriginal<object>()),
     useNavigate: () => vi.fn(),
     useBlocker: () => ({ status: "idle", proceed: () => undefined, reset: () => undefined }),
-    Link: (await import("../card/link-mock")).MockLink,
+    Link: (await import("@/test/warehouse/item-stock/card/link-mock")).MockLink,
 }));
 vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({

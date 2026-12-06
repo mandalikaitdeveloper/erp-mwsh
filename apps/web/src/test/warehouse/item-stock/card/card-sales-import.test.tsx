@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ResponseItemStockOutletCardSchema } from "@erp/shared/warehouse/item-stock/outlet/outlet.schema";
 import { OutletCardScreen } from "@/features/warehouse/item-stock/outlet/components/outlet-card-screen";
 import { validateOutletCardSearch } from "@/features/warehouse/item-stock/outlet/outlet-state";
-import { ITEM_ID, cardBody, outlet } from "../outlet/outlet-fixtures";
+import { ITEM_ID, cardBody, outlet } from "@/test/warehouse/item-stock/outlet/outlet-fixtures";
 
 // The Kartu Stok of an outlet reads through the feature hook; the columns are the real ones.
 const hooks = vi.hoisted(() => ({ card: vi.fn(), options: vi.fn() }));

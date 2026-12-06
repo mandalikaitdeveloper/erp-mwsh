@@ -20,7 +20,7 @@ const detailQuery = vi.hoisted(() => vi.fn());
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
     ...(await importOriginal<object>()),
-    Link: (await import("../card/link-mock")).MockLink,
+    Link: (await import("@/test/warehouse/item-stock/card/link-mock")).MockLink,
 }));
 vi.mock("@/features/warehouse/item-stock/outlet-sales/use.outlet-sales", () => ({
     // The import id of the URL is read and written through the typed search hook.

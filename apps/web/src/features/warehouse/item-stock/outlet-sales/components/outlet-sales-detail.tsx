@@ -13,7 +13,7 @@ import { StatusPill } from "@/components/ui/status-pill";
 import { formatNumber, formatWib } from "@/lib/utils";
 import { PERMISSIONS } from "@/shared/permissions";
 import { notificationAtom } from "@/shared/store";
-import { OUTLET_SALES_IMPORT_TAB_SEARCH } from "../../outlet/outlet-state";
+import { OUTLET_SALES_IMPORT_TAB_SEARCH } from "@/features/warehouse/item-stock/outlet/outlet-state";
 import { OUTLET_SALES_CANCEL_SAVED, OUTLET_SALES_STATUS_CLASSES, OUTLET_SALES_STATUS_LABEL } from "../outlet-sales.labels";
 import type { OutletSalesLinesSearch } from "../outlet-sales-state";
 import { formatSalesDate } from "../outlet-sales-view";

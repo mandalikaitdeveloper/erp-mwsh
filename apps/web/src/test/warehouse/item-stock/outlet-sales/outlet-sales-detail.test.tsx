@@ -28,7 +28,7 @@ const api = vi.hoisted(() => ({
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
     ...(await importOriginal<object>()),
     useNavigate: () => vi.fn(),
-    Link: (await import("../card/link-mock")).MockLink,
+    Link: (await import("@/test/warehouse/item-stock/card/link-mock")).MockLink,
 }));
 vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({

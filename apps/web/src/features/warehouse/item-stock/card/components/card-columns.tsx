@@ -3,7 +3,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { formatWib } from "@/lib/utils";
 import type { ResponseItemStockOutletCardMovementDTO } from "@erp/shared/warehouse/item-stock/outlet/outlet.schema";
 import type { ResponseItemStockCardMovementDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
-import { formatSalesDate } from "../../outlet-sales/outlet-sales-view";
+import { formatSalesDate } from "@/features/warehouse/item-stock/outlet-sales/outlet-sales-view";
 import { stockQtyText } from "../../stock/components/stock-columns";
 import type { ItemStockCardType } from "../card.service";
 
