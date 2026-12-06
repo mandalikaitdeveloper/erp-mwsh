@@ -1,0 +1,182 @@
+/** @vitest-environment jsdom */
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createStore, Provider } from "jotai";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+    ResponseItemStockSalesImportLineListSchema,
+    ResponseItemStockSalesImportSchema,
+} from "@erp/shared/warehouse/item-stock/outlet-sales/outlet-sales.schema";
+import { OutletSalesDetail } from "@/features/warehouse/item-stock/outlet-sales/components/outlet-sales-detail";
+import { validateOutletSalesLinesSearch } from "@/features/warehouse/item-stock/outlet-sales/outlet-sales-state";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import { PERMISSIONS } from "@/shared/permissions";
+import { notificationAtom } from "@/shared/store";
+import { cancelledBody, detailBody, linesBody, outlet } from "./outlet-sales-fixtures";
+
+const SLUG = "ipo-202612-00001";
+const KEY = "key-1";
+// One outlet and item pair is one row: the import refuses a duplicate (BR89), so the two lines name two items.
+const OTHER_ITEM_ID = "00000000-0000-4000-8000-000000000002";
+const api = vi.hoisted(() => ({
+    granted: new Set<string>(),
+    detail: { data: undefined as unknown, isPending: false, isError: false, isFetching: false, refetch: vi.fn() },
+    lines: { data: undefined as unknown, isLoading: false, isError: false, isFetching: false, refetch: vi.fn() },
+    linesQueries: [] as unknown[],
+    outcome: {} as Record<string, unknown>,
+}));
+
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    useNavigate: () => vi.fn(),
+    Link: (await import("../card/link-mock")).MockLink,
+}));
+vi.mock("@/features/auth/use.permissions", () => ({
+    usePermissions: () => ({
+        has: (key: string) => api.granted.has(key),
+        hasAny: (keys: string[]) => keys.some((key) => api.granted.has(key)),
+        hasAll: (keys: string[]) => keys.every((key) => api.granted.has(key)),
+        isSuperAdmin: false,
+    }),
+}));
+vi.mock("@/features/warehouse/item-stock/outlet-sales/use.outlet-sales", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    useOutletSalesImport: () => api.detail,
+    useOutletSalesImportLines: (_slug: string, query: unknown) => { api.linesQueries.push(query); return api.lines; },
+    useActionCancelOutletSalesImport: () => api.outcome,
+}));
+
+const posted = ResponseItemStockSalesImportSchema.parse({ ...detailBody, outlet_count: 2, line_count: 2, sales_qty: 5, outlets: [{ ...outlet, sales_qty: 3, customer_return_qty: 0 }, { slug: "otl-gc", code: "OTL-GC", name: "Outlet Grand City", sales_qty: 2, customer_return_qty: 0 }] });
+const cancelled = ResponseItemStockSalesImportSchema.parse(cancelledBody);
+const idleOutcome = (change: object = {}) => ({
+    status: "idle", error: null, reloadError: null, isSaving: false, attempt: null, postReplayRejection: null, firstSendFailure: null, resending: false, canResend: false,
+    submit: vi.fn(async () => ({ sent: true, response: cancelled })), resend: vi.fn(async () => ({ sent: true, response: cancelled })),
+    checkData: vi.fn(), discard: vi.fn(), acknowledge: vi.fn(() => true), ...change,
+});
+const renderPage = (store = createStore()) => {
+    const onSearchChange = vi.fn();
+    render(<Provider store={store}><OutletSalesDetail slug={SLUG} search={validateOutletSalesLinesSearch({})} onSearchChange={onSearchChange} /></Provider>);
+    return { store, onSearchChange };
+};
+const openDialog = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Batalkan Impor" }));
+    return screen.getByRole("dialog");
+};
+
+beforeEach(() => {
+    api.granted = new Set([PERMISSIONS.outlet.itemStockRead, PERMISSIONS.outlet.itemStockSalesImport]);
+    api.detail.data = posted;
+    api.detail.isPending = false;
+    api.detail.isError = false;
+    api.lines.data = ResponseItemStockSalesImportLineListSchema.parse({ ...linesBody, items: [...linesBody.items, { outlet, item: { id: OTHER_ITEM_ID, sku: "GOR-50", name: "Gor 50" }, qty: -2, kind: "CUSTOMER_RETURN" }], total: 2 });
+    api.lines.isLoading = false;
+    api.lines.isError = false;
+    api.linesQueries = [];
+    api.outcome = idleOutcome();
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    Element.prototype.scrollIntoView = () => undefined;
+});
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+describe("Import page (ui.md S7g, object page)", () => {
+    it("shows the header facts and the totals of a posted import (AC176)", () => {
+        renderPage();
+        expect(screen.getByRole("heading", { level: 1, name: /IPO-202612-00001/ })).toBeTruthy();
+        expect(screen.getByText("Diposting")).toBeTruthy();
+        expect(screen.getByText("05 Des 2026")).toBeTruthy();
+        expect(screen.getByText("admin@test.local")).toBeTruthy();
+        expect(screen.getByText("Total Penjualan").nextElementSibling?.textContent).toBe("5");
+        expect(screen.getByText("Total Retur Pelanggan").nextElementSibling?.textContent).toBe("0");
+        expect(screen.getByText("Outlet", { selector: "dt" }).nextElementSibling?.textContent).toBe("2");
+        expect(screen.queryByText("Dibatalkan oleh")).toBeNull();
+    });
+
+    it("lists the lines with the kind of each row and reads them with the URL state", () => {
+        renderPage();
+        const sale = screen.getByRole("row", { name: /GOR-30/ });
+        expect(within(sale).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["OTL-TP", "GOR-30", "Gor 30", "3", "Penjualan"]);
+        expect(within(screen.getByRole("row", { name: /GOR-50/ })).getByText("Retur Pelanggan")).toBeTruthy();
+        expect(api.linesQueries.at(-1)).toEqual({ page: 1, take: 25 });
+    });
+
+    it("writes the outlet filter of the lines into the URL with the page back to 1", async () => {
+        const { onSearchChange } = renderPage();
+        fireEvent.click(screen.getByRole("combobox", { name: "Outlet" }));
+        fireEvent.click(await screen.findByRole("option", { name: "Outlet Grand City" }));
+        expect(onSearchChange).toHaveBeenCalledWith({ outlet: "otl-gc", page: 1 });
+    });
+
+    it("shows Dibatalkan with who, when, and why for a cancelled import, and no action (BR93)", () => {
+        api.detail.data = cancelled;
+        renderPage();
+        expect(screen.getByText("Dibatalkan")).toBeTruthy();
+        expect(screen.getByText("Dibatalkan oleh").nextElementSibling?.textContent).toBe("admin@test.local");
+        expect(screen.getByText("Alasan").nextElementSibling?.textContent).toBe("Salah file");
+        expect(screen.queryByRole("button", { name: "Batalkan Impor" })).toBeNull();
+    });
+
+    it("hides Batalkan Impor without the import key (BR94)", () => {
+        api.granted = new Set([PERMISSIONS.outlet.itemStockRead]);
+        renderPage();
+        expect(screen.queryByRole("button", { name: "Batalkan Impor" })).toBeNull();
+        expect(screen.getByText("Diposting")).toBeTruthy();
+    });
+
+    it("shows the empty state of the lines and the load error of the page", () => {
+        api.lines.data = ResponseItemStockSalesImportLineListSchema.parse({ items: [], total: 0, page: 1, take: 25 });
+        renderPage();
+        expect(screen.getByText("Tidak ada baris yang cocok.")).toBeTruthy();
+        cleanup();
+        api.detail.data = undefined;
+        api.detail.isError = true;
+        renderPage();
+        fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+        expect(api.detail.refetch).toHaveBeenCalled();
+    });
+});
+
+describe("Dialog Batalkan Impor (AC172, AC173)", () => {
+    it("explains the reverse and refuses an empty reason without a request", async () => {
+        renderPage();
+        const dialog = openDialog();
+        expect(within(dialog).getByText("Semua stok dari impor ini dikembalikan: Good outlet bertambah sebesar penjualan, Penyimpanan Return berkurang sebesar retur pelanggan.")).toBeTruthy();
+        fireEvent.click(within(dialog).getByRole("button", { name: "Batalkan Impor" }));
+        expect(await within(dialog).findByText("Alasan wajib diisi")).toBeTruthy();
+        expect((api.outcome.submit as ReturnType<typeof vi.fn>)).not.toHaveBeenCalled();
+    });
+
+    it("sends the reason with the version, then toasts and closes (AC172)", async () => {
+        const { store } = renderPage();
+        const dialog = openDialog();
+        fireEvent.change(within(dialog).getByRole("textbox", { name: /Alasan/ }), { target: { value: "Salah file" } });
+        fireEvent.click(within(dialog).getByRole("button", { name: "Batalkan Impor" }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(api.outcome.submit).toHaveBeenCalledWith({ reason: "Salah file", expected_version: 1 });
+        expect(store.get(notificationAtom)).toMatchObject({ message: "Impor dibatalkan" });
+    });
+
+    it("keeps the dialog open and shows the refusal when Return Sisa is short (AC173)", () => {
+        const message = "Tidak bisa dibatalkan: Penyimpanan Return di Outlet Tunjungan Plaza sudah dipakai (Sisa: 0).";
+        api.outcome = idleOutcome({ status: "failure", error: new ApiClientError(400, message, { code: "STOCK_INSUFFICIENT" }), firstSendFailure: { key: KEY, error: new ApiClientError(400, message, { code: "STOCK_INSUFFICIENT" }) } });
+        renderPage();
+        const dialog = openDialog();
+        expect(within(dialog).getByText(message)).toBeTruthy();
+        expect(api.outcome.acknowledge).toHaveBeenCalledWith(KEY);
+    });
+
+    it("words a stale version and an import that another user cancelled", () => {
+        api.outcome = idleOutcome({ firstSendFailure: { key: KEY, error: new ApiClientError(409, "x", { code: "SALES_IMPORT_CANCELLED" }) } });
+        renderPage();
+        expect(within(openDialog()).getByText("Impor ini sudah dibatalkan. Muat ulang.")).toBeTruthy();
+    });
+
+    it("offers Kirim Ulang with the same key after a lost answer, never a second Batalkan Impor", async () => {
+        api.outcome = idleOutcome({ status: "uncertain", attempt: { phase: "uncertain", key: KEY, payload: { reason: "Salah file", expected_version: 1 } }, error: new ApiOutcomeUnknownError("network", new Error("lost")), canResend: true });
+        renderPage();
+        const dialog = openDialog();
+        expect(within(dialog).getByText("Status penyimpanan belum pasti")).toBeTruthy();
+        expect(within(dialog).queryByRole("button", { name: "Batalkan Impor" })).toBeNull();
+        fireEvent.click(within(dialog).getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(api.outcome.resend).toHaveBeenCalled();
+    });
+});

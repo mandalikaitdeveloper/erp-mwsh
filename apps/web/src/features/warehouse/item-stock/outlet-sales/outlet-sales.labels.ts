@@ -34,3 +34,20 @@ export const OUTLET_SALES_PREVIEW_RESULT_LABEL: Record<ResponseItemStockSalesImp
 
 export const OUTLET_SALES_TEMPLATE_FILE_NAME = "template-impor-penjualan-outlet.csv";
 export const OUTLET_SALES_TEMPLATE_FAILED_MESSAGE = "Template gagal diunduh. Coba lagi.";
+
+/** The pill classes of the status of an import (DS-C08: success for posted, destructive for cancelled). */
+export const OUTLET_SALES_STATUS_CLASSES: Record<ItemStockSalesImportStatusDTO, string> = {
+    POSTED: "border-success/30 bg-success/10 text-success",
+    CANCELLED: "border-destructive/30 bg-destructive/10 text-destructive",
+};
+
+// ─── Cancel (BR93; ui.md S7g, Messages) ───────────────────────────────────
+export const OUTLET_SALES_CANCEL_SAVED = "Impor dibatalkan";
+export const OUTLET_SALES_CANCEL_EXPLANATION =
+    "Semua stok dari impor ini dikembalikan: Good outlet bertambah sebesar penjualan, Penyimpanan Return berkurang sebesar retur pelanggan.";
+export const OUTLET_SALES_CANCEL_FAILED = "Impor belum dibatalkan. Coba lagi.";
+// The code of the error body picks the text. A code with no entry (STOCK_INSUFFICIENT) shows the server message: it names the outlet and the Sisa.
+export const OUTLET_SALES_CANCEL_MESSAGES: Record<string, string> = {
+    STALE_VERSION: "Impor berubah. Muat ulang.",
+    SALES_IMPORT_CANCELLED: "Impor ini sudah dibatalkan. Muat ulang.",
+};

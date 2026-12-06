@@ -16,6 +16,7 @@ import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { useCommandOutcome } from "@/hooks/use-command-outcome";
 import type { ApiClientError } from "@/lib/api";
 import { downloadBlob } from "@/lib/utils";
+import { useDebouncedUrlInput } from "@/shared/hooks";
 import { PERMISSIONS } from "@/shared/permissions";
 import { errorAtom } from "@/shared/store";
 import { IMPORT_RATE_LIMIT_MESSAGE } from "../import/import-view";
@@ -23,6 +24,7 @@ import { OUTLET_ITEM_STOCK_QUERY_ROOT } from "../outlet/outlet.queries";
 import { ITEM_STOCK_DOCUMENT_POST_REPLAY_CODES, useItemStockIdentity } from "../shared/use.item-stock-command";
 import { OUTLET_SALES_TEMPLATE_FAILED_MESSAGE, OUTLET_SALES_TEMPLATE_FILE_NAME } from "./outlet-sales.labels";
 import { OUTLET_SALES_QUERY_ROOT, outletSalesQueries } from "./outlet-sales.queries";
+import type { OutletSalesLinesSearch } from "./outlet-sales-state";
 import * as service from "./outlet-sales.service";
 
 // A cancel resend answers these for sure: the shared document codes, and an import that another cancel closed (api.md S7g Error cases).
@@ -67,6 +69,13 @@ export function useOutletSalesImportLines(slug: string, query: QueryItemStockSal
     const { scope, canRead } = useOutletSalesAccess();
     const options = outletSalesQueries.lines(scope, slug, query);
     return useQuery({ ...options, queryFn: canRead && !!slug ? options.queryFn : skipToken });
+}
+
+// The SKU search of the lines is debounced into the URL; a search change resets the page to 1 (FD04).
+export function useOutletSalesLinesTableState(search: OutletSalesLinesSearch, onSearchChange: (patch: Partial<OutletSalesLinesSearch>) => void) {
+    const commit = useCallback((value: string) => onSearchChange({ search: value.trim() || undefined, page: 1 }), [onSearchChange]);
+    const input = useDebouncedUrlInput(search.search ?? "", commit);
+    return { search: input.value, setSearch: input.setValue };
 }
 
 // ─── ACTION (template download, preview upload, execute) ──────────────────
