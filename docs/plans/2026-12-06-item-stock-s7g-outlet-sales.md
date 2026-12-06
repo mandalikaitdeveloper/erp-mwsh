@@ -146,3 +146,9 @@ No two tracks share a file. A contract change after the lock goes through ARC an
 | self-review QA | T23 | claude:haiku | `d949ea7e3` | docs/qa/README.md checklist | pass | Every AC164–AC176 and AB39–AB43 has a BB row, every BR81, BR88–BR96 a WB row; Q1–Q3 resolved |
 | review-QA final | r1 | codex:gpt-6-luna medium (cli) | `e848f6e8f` | `codex exec` read-only | APPROVED, 1 low | F1 tested head note added to the report header |
 | sign-off QA | T24 | claude:claude-opus-5-5 (QA holder Mikael) | sign-off commit | – | – | QA PASS; next: branch-finish and the end stop |
+| merge base | – | claude:claude-opus-5-5 | `26050a83f` | `git merge origin/staging` (#781, #782: web forecast, lessons) | 0 | Lesson ids L450/L451 collided with staging → renumbered L452/L453 (`docs(lessons)` commit); README conflict resolved; no code overlap |
+| final verify | – | claude:claude-opus-5-5 | `26050a83f` | `/tmp/item-stock-outlet-sales/final.sh` | 1 | web-ui 1 fail of 4588 (wizard-page flaky; file alone 5/5 green); every other step 0 (bun pin, api build, web gate 5860, web build, greps, parity, postman, lessons, security PASS 126 files, commit-msg, plan-gate). api/shared unchanged since the baseline: backend-verify reused. Lesson: no new lesson (FQ05 covers async queries) |
+| fe-fix3 | final verify | claude:sonnet (Orca `ctx_9f0f3ce2fa46`) | `8c83b0510` | outlet-sales test:ui 3× 59 pass; full test:ui 4588 pass; web gate 0 | 0 | findBy* for the first assertion after each async step; no product change |
+| review-CODE fe | r4 | codex:gpt-6-luna medium (cli, delta) | `18d0be83d` | `codex exec` read-only | APPROVED | – |
+| final verify r2 | – | claude:claude-opus-5-5 | `18d0be83d` | full web test:ui 4588 pass; web gate 5860 pass; check:security PASS (126 files); parity --strict 0; bun pin; commit-msg 52 ok; plan-gate ok | 0 | Ready for PR |
+
