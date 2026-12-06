@@ -58,11 +58,33 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T1 | codex:gpt-6.1-terra high | 07b9ab43b → 39a75085e | `vitest run --config vitest.logic.config.ts src/test/forecast/others-cell-values.test.ts` | 1 → 0 | RED: module not found; GREEN: 6 passed |
+| build | T2 | codex:gpt-6.1-terra high | 39a75085e → b6e491f8a | `bun run --cwd apps/web gate`; `test:ui` | 0; 1 | gate 4306 passed; test:ui 2 failed (old assertion of the replaced display) |
+| build | T2 fix | codex:gpt-6.1-terra high | b6e491f8a → 5a882a5d7 | `test:ui` | 0 | old `not.toContain("500")` replaced by the approved display assertions + no-allocation case |
+| security | T3 | claude:opus-5.5 | 5a882a5d7 → 246485178 | Fast security check (frontend-security-review) | 0 | `docs/reviews/2026-12-06-forecast-others-allocation-ux-fe-security.md` PASS |
+| review | CODE fe r1 | claude:sonnet medium | 5a882a5d7 | read-only review | REVISE | r1 record: F1 medium, F2–F6 low; F3, F5 rejected with evidence |
+| build | r1 fixes | codex:gpt-6.1-terra high | 76aedbeed → 20ba95f78 | gate; test:ui | 0; 0 | 4307; 3321 passed |
+| review | CODE fe r2 | claude:sonnet medium | 20ba95f78 | read-only review (delta) | APPROVED | r2 record: F7 low accepted |
+| build | r2 fix | codex:gpt-6.1-terra high | 20ba95f78 → 8525024f5 | columns.test.tsx; typecheck | 0; 0 | 39 passed |
+| review | CODE fe r3 | claude:sonnet medium | 8525024f5 | read-only review (fix diff) | APPROVED | r3 record: no finding |
+| verify | T3 | claude:opus-5.5 | 7365b69ff | frontend-verify | 0 | see Record |
+| self-review FE | T1–T3 | claude:opus-5.5 | 7365b69ff | diff read, contrast check, review dispositions | 0 | hand-off to QA |
 
 ## Record
 
-Fast: the verify output goes here.
+Frontend verification (final code commit `8525024f5`, docs-only commits after it):
+- contract ⏭️ skipped — `packages/shared` unchanged
+- check ✅ (conventions: 0 error, 1 warn in an untouched file `integration-client-form.schema.ts`; arch ✅; typecheck ✅)
+- test:logic ✅ (471 files, 4307 passed)  test:ui ✅ (325 files, 3322 passed)
+- build ⏭️ skipped — no route, config, or dependency change
+- route tree ✅ tracked, unchanged
+- greps 6a–6i ✅ no hit (152 added lines)
+- check:security ✅ PASS (15 changed files, 1 security scope; evidence `docs/reviews/2026-12-06-forecast-others-allocation-ux-fe-security.md`)
+- bun audit ⏭️ skipped — no dependency change
+- check:bun ✅ Bun 1.4.5
+- browser ⏭️ skipped — not requested
+- CODE review: claude:sonnet medium, r1 REVISE → r2 APPROVED → r3 APPROVED (fix diff)
 
-QA report: PENDING
+QA report: n/a — Fast tier; the QA holder is this developer, and the final review ran as CODE review r1–r3 plus the Fast security check
 
-Lessons: PENDING
+Lessons: L401 (focusable read-only cell as tooltip trigger), L402 (Orca reviewer report in worker_done)
