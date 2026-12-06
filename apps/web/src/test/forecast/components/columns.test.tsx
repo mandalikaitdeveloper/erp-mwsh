@@ -112,6 +112,13 @@ describe("Others allocated monthly values", () => {
         expect(screen.getAllByRole("cell")[0]?.textContent).toBe("—");
     });
 
+    it("offers an edit action for a missing month with permission", () => {
+        permissionState.permissions = new Set(["forecast:adjust"]);
+        render(<OthersTable row={mockRow({ monthly_data: [] })} />);
+        expect(screen.getByRole("button", { name: /Ubah forecast .*belum ada data/ })).toBeTruthy();
+        expect(screen.getAllByRole("cell")[0]?.textContent).toBe("—");
+    });
+
     it("opens the allocation tooltip on keyboard focus without permission", async () => {
         permissionState.permissions = new Set();
         render(<OthersTable row={mockRow({ monthly_data: [allocatedMonth] })} />);

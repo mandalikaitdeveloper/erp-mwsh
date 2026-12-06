@@ -23,7 +23,7 @@ export function OthersMonthCell({ row, period, readOnly, onEdit }: {
     const readLabel = month
         ? `Forecast ${row.fg_name} ${periodLabel}: ${valuesLabel}${locked ? ", periode sudah difinalisasi" : ""}`
         : `Forecast ${row.fg_name} ${periodLabel}: belum ada data`;
-    const editLabel = month ? `Ubah forecast ${row.fg_name} ${periodLabel}: ${valuesLabel}` : readLabel;
+    const editLabel = `Ubah forecast ${row.fg_name} ${periodLabel}: ${month ? valuesLabel : "belum ada data"}`;
     const content = <span className={`text-[10px] font-bold tabular-nums ${month ? "" : "text-muted-foreground"}`}>{month ? formatForecastQty(input) : "—"}</span>;
     const withTooltip = (trigger: ReactElement) => month ? (
         <TooltipProvider><Tooltip delayDuration={300}>
