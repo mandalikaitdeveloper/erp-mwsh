@@ -2,8 +2,8 @@
 
 Date: 2026-12-06 · Branch: `feature/item-stock-outlet-sales` · Plan: [2026-12-06-item-stock-s7g-outlet-sales](../plans/2026-12-06-item-stock-s7g-outlet-sales.md)
 Modules: [item stock](../modules/warehouse/item-stock/README.md), [transfer](../modules/warehouse/transfer/README.md)
-Head commit: `5f99a3e11` (HEAD at launch; the commits after `9c6505329` are docs or merges) · Team mode: team · QA holder: Mikael
-Result: PASS (black box 96 rows: 93 PASS, 1 superseded (BB70), 1 covered by the S7f report (BB87), 1 N/A (BB90); browser 13 rows: 12 PASS, 1 FAIL at run (UI8) resolved by `f605c181e` with UI test evidence (Q3); white box 10 rows: 10 PASS; findings Q1 and Q2 resolved by the AC change `a58700440`, Q3 resolved by the fix `f605c181e`, all low) · Sign-off: pending QA final review
+Head commit: `5f99a3e11` (HEAD at launch). One code commit came after it: `f605c181e` (fe-fix2, the cancel refusal text, Q3), verified by its UI test and CODE fe r3 APPROVED; every other later commit is docs or a merge (QA final review r1 F1) · Team mode: team · QA holder: Mikael
+Result: PASS (black box 96 rows: 93 PASS, 1 superseded (BB70), 1 covered by the S7f report (BB87), 1 N/A (BB90); browser 13 rows: 12 PASS, 1 FAIL at run (UI8) resolved by `f605c181e` with UI test evidence (Q3); white box 10 rows: 10 PASS; findings Q1 and Q2 resolved by the AC change `a58700440`, Q3 resolved by the fix `f605c181e`, all low) · Sign-off: Mikael (QA), 2026-12-06
 
 Scope: plan T21 (black box), T22 (white box and security evidence), T23 (self-review). T24 is the orchestrator's sign-off. Black box AC164–AC176 and AB39–AB43, with the A38 and A43 rules. White box BR81 and BR88–BR96. Browser rows for the `ui.md` S7g delta.
 
@@ -224,4 +224,4 @@ No high or medium finding is open. Q1, Q2, and Q3 are low findings. Q1 and Q2 we
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence. (Checked: the evidence folder has no password, token, or cookie; the scratch script `lib.ts` holds the QA password constant and stays outside this report.)
 
-QA sign-off: pending QA final review (T24, orchestrator). Black box sign-off (solo mode): not applicable.
+QA sign-off: Mikael (QA), 2026-12-06. QA final review: r1 APPROVED at `e848f6e8f` with one low note (the tested head; recorded in the header) (`docs/reviews/2026-12-06-item-stock-s7g-qa-final-r1.md`). The user confirms at the end stop. Black box sign-off (solo mode): not applicable.
