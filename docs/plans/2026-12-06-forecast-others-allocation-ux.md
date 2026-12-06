@@ -68,22 +68,26 @@ its hand-off.
 | build | r2 fix | codex:gpt-6.1-terra high | 20ba95f78 → 8525024f5 | columns.test.tsx; typecheck | 0; 0 | 39 passed |
 | review | CODE fe r3 | claude:sonnet medium | 8525024f5 | read-only review (fix diff) | APPROVED | r3 record: no finding |
 | verify | T3 | claude:opus-5.5 | 7365b69ff | frontend-verify | 0 | see Record |
-| self-review FE | T1–T3 | claude:opus-5.5 | 7365b69ff | diff read, contrast check, review dispositions | 0 | hand-off to QA |
+| qa | live QA | claude:haiku (Orca browser) + claude:opus-5.5 check | 7365b69ff | 7 browser steps on QA copy `flamboyan_foau_qa` (API 3100, web 3111) | 0 | 7/7 PASS (step 6 rechecked by the coordinator: Tab opens the tooltip); one low found: "Alokasi stok −0" |
+| build | QA low fix | codex:gpt-6.1-terra high | 8525024f5 → a1064ee96 | columns.test.tsx; typecheck | 1 → 0 | RED then 40 passed |
+| review | CODE fe r4 | claude:sonnet medium | a1064ee96 | read-only review (fix diff; user-approved past the cap) | APPROVED | r4 record: F8 nit rejected with evidence |
+| verify | final | claude:opus-5.5 | a1064ee96 | frontend-verify | 0 | see Record |
+| self-review FE | T1–T3 | claude:opus-5.5 | a1064ee96 | diff read, contrast check, review dispositions, live QA screenshots | 0 | hand-off to QA |
 
 ## Record
 
-Frontend verification (final code commit `8525024f5`, docs-only commits after it):
+Frontend verification (final code commit `a1064ee96`, docs-only commits after it):
 - contract ⏭️ skipped — `packages/shared` unchanged
 - check ✅ (conventions: 0 error, 1 warn in an untouched file `integration-client-form.schema.ts`; arch ✅; typecheck ✅)
-- test:logic ✅ (471 files, 4307 passed)  test:ui ✅ (325 files, 3322 passed)
+- test:logic ✅ (471 files, 4307 passed)  test:ui ✅ (325 files, 3323 passed)
 - build ⏭️ skipped — no route, config, or dependency change
 - route tree ✅ tracked, unchanged
-- greps 6a–6i ✅ no hit (152 added lines)
+- greps 6a–6i ✅ no hit (162 added lines)
 - check:security ✅ PASS (15 changed files, 1 security scope; evidence `docs/reviews/2026-12-06-forecast-others-allocation-ux-fe-security.md`)
 - bun audit ⏭️ skipped — no dependency change
 - check:bun ✅ Bun 1.4.5
-- browser ⏭️ skipped — not requested
-- CODE review: claude:sonnet medium, r1 REVISE → r2 APPROVED → r3 APPROVED (fix diff)
+- browser ✅ live QA 7/7 PASS on the QA copy (screenshots in `.design-board/qa/forecast-others-allocation-ux/`, gitignored)
+- CODE review: claude:sonnet medium, r1 REVISE → r2 APPROVED → r3 APPROVED (fix diff) → r4 APPROVED (live-QA fix, user-approved past the cap)
 
 QA report: n/a — Fast tier; the QA holder is this developer, and the final review ran as CODE review r1–r3 plus the Fast security check
 

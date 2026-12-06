@@ -1,7 +1,7 @@
 # Frontend security evidence — forecast others allocation ux
 
 Skill: frontend-security-review (Fast security check, flow §2.1)
-Scope: apps/web/src/features/forecast/others, apps/web/src/test/forecast (diff `07b9ab43b..8525024f5`, including the CODE review r1–r3 fixes)
+Scope: apps/web/src/features/forecast/others, apps/web/src/test/forecast (diff `07b9ab43b..a1064ee96`, including the CODE review r1–r4 fixes)
 Findings: no security finding found.
 Remediation: none needed.
 Re-review: not needed; no finding.
