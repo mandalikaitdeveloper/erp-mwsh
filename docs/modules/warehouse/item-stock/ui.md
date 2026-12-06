@@ -1338,7 +1338,7 @@ Role columns: Pembaca outlet (`outlet:item-stock:read`), Pengubah stok outlet (r
 | Retur form, lines | No RETURN at the outlet: "Tidak ada stok Penyimpanan Return di outlet ini." | skeleton rows | load error Alert |
 | Retur form, "Gudang tujuan" | No supplying Gudang: "Outlet ini belum memiliki gudang pemasok." | spinner | inline error |
 
-## S7g delta: daily sales import per outlet (planned, [plan](../../../plans/2026-12-06-item-stock-s7g-outlet-sales.md))
+## S7g delta: daily sales import per outlet (implemented, [plan](../../../plans/2026-12-06-item-stock-s7g-outlet-sales.md))
 
 Written by SA on 2026-12-06 (`feature-design` step 6 part A). Requirements: README BR88–BR96; AC164–AC176; AB39–AB43; A38–A42. Design answers: README → Clarifications → Session 2026-12-06 (S7g), design Q1–Q2. The plan path is written by `feature-plan`.
 
@@ -1374,9 +1374,9 @@ flowchart LR
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/outlet/item-stock?tab=sales-import` | Tab "Impor Penjualan": the list of imports | `outlet:item-stock:read` | "Impor Penjualan" (`outlet:item-stock:sales-import`) | planned |
-| `/outlet/item-stock/sales-import/new` | The wizard | read and `outlet:item-stock:sales-import` | "Unduh Template", "Pilih File", "Jalankan Import" | planned |
-| `/outlet/item-stock/sales-import/$slug` | One import with its lines | `outlet:item-stock:read` | "Batalkan Impor" (`outlet:item-stock:sales-import`) | planned |
+| `/outlet/item-stock?tab=sales-import` | Tab "Impor Penjualan": the list of imports | `outlet:item-stock:read` | "Impor Penjualan" (`outlet:item-stock:sales-import`) | implemented |
+| `/outlet/item-stock/sales-import/new` | The wizard (the route guard needs both keys; as built, T17) | read and `outlet:item-stock:sales-import` | "Unduh Template", "Pilih File", "Jalankan Import" | implemented |
+| `/outlet/item-stock/sales-import/$slug` | One import with its lines | `outlet:item-stock:read` | "Batalkan Impor" (`outlet:item-stock:sales-import`) | implemented |
 
 ### Elements: Tab "Impor Penjualan"
 

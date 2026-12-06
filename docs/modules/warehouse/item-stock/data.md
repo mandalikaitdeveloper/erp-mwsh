@@ -603,7 +603,7 @@ An outlet keeps Restrict FKs from balances, movements, condition documents, and 
 
 One migration: the columns, the FKs, the CHECKs, the unique keys, the indexes, and the grant. Existing rows have `warehouse_id` set and `outlet_id` null, so every new CHECK holds. Grep seeds, `scripts/`, and fixtures for inserts into these four tables before the migration (L137); none sets `outlet_id`.
 
-## S7g: daily sales import per outlet (planned, [plan](../../../plans/2026-12-06-item-stock-s7g-outlet-sales.md))
+## S7g: daily sales import per outlet (implemented, [plan](../../../plans/2026-12-06-item-stock-s7g-outlet-sales.md))
 
 Requirements: README BR88–BR96. Unlike S7d, the import is a document in Postgres: the cancel (BR93), the list (BR96), and the rule "one active import per outlet and sales date" (BR92) need durable rows. The preview and the status stay in Redis as S7d (`item-stock-sales-import:{preview,status,latest}:…`, 1 h), with the S7d rule "one live preview per owner".
 
@@ -611,11 +611,11 @@ Requirements: README BR88–BR96. Unlike S7d, the import is a document in Postgr
 
 | Model (table) | Purpose | Keys and FKs | Indexes |
 |---|---|---|---|
-| `ItemStockSalesImport` (`item_stock_sales_imports`) | One posted import of one sales date. `id` = the preview `import_id` (UUID), so a worker retry finds the committed row | `slug` unique, `document_number` unique (`IPO-YYYYMM-NNNNN`, own sequence), `cancel_posting_group_id` unique (nullable), `@@unique([cancel_idempotency_scope, cancel_idempotency_key])` | `(sales_date, created_at)`, `(status, sales_date)`, `(created_at)` |
+| `ItemStockSalesImport` (`item_stock_sales_imports`) | One posted import of one sales date. `id` = the preview `import_id` (UUID), so a worker retry finds the committed row | `slug` unique, `document_number` unique (`IPO-YYYYMM-NNNNN`; as built: the next number is max + 1 under `pg_advisory_xact_lock` in the execute transaction, because the document sequence enum has no IPO value; the unique key backs it), `cancel_posting_group_id` unique (nullable), `@@unique([cancel_idempotency_scope, cancel_idempotency_key])` | `(sales_date, created_at)`, `(status, sales_date)`, `(created_at)` |
 | `ItemStockSalesImportOutlet` (`item_stock_sales_import_outlets`) | One row per outlet of an import, the guard of BR92 | PK `(import_id, outlet_id)`; FK `import_id` Restrict, FK `outlet_id` Restrict; `sales_date` (copy of the header, pinned by the FK `(import_id, sales_date)` → `item_stock_sales_imports(id, sales_date)`) | partial unique `(outlet_id, sales_date) WHERE is_active` (hand-written SQL) |
 | `ItemStockSalesImportLine` (`item_stock_sales_import_lines`) | One row per outlet and item of the file, signed `qty` | `id`; unique `(import_id, outlet_id, item_id)`; FK `(import_id, outlet_id)` → import outlets Restrict; FK `(item_id, item_type)` → `items(id, type)` Restrict | `(import_id, outlet_id)`; `(item_id)` |
 
-Header columns: `sales_date` (`Date`), `status` (`ItemStockSalesImportStatus`), `original_filename`, `outlet_count`, `line_count`, `sales_qty`, `customer_return_qty` (`Decimal(18,2)`, ≥ 0), `created_by`, `posted_at` (the posting time, `clock_timestamp()` after the locks), `cancelled_by`, `cancelled_at`, `cancel_reason`, `version`, `created_at`, `updated_at`. The header stores totals because the list sorts and shows them; the lines stay the source, and the totals are written once in the same transaction.
+Header columns: `sales_date` (`Date`), `status` (`ItemStockSalesImportStatus`), `original_filename`, `outlet_count`, `line_count`, `sales_qty`, `customer_return_qty` (`Decimal(18,2)`, ≥ 0), `created_by`, `posted_at` (the posting time, `clock_timestamp()` after the locks), `cancelled_by`, `cancelled_at`, `cancel_reason`, `cancel_request_hash` (S11; as built, CODE review r1 c-F1, L450), `version`, `created_at`, `updated_at`. The header stores totals because the list sorts and shows them; the lines stay the source, and the totals are written once in the same transaction.
 
 ### Changed columns
 
@@ -627,7 +627,7 @@ Header columns: `sales_date` (`Date`), `status` (`ItemStockSalesImportStatus`), 
 
 | CHECK | Rule | BR |
 |---|---|---|
-| `item_stock_sales_imports_status_check` | `(status = 'POSTED' AND num_nulls(cancelled_at, cancelled_by, cancel_reason, cancel_posting_group_id, cancel_idempotency_scope, cancel_idempotency_key) = 6) OR (status = 'CANCELLED' AND num_nonnulls(cancelled_at, cancelled_by, cancel_reason, cancel_posting_group_id, cancel_idempotency_scope, cancel_idempotency_key) = 6)` (review r1 F2) | BR93 |
+| `item_stock_sales_imports_status_check` | `(status = 'POSTED' AND num_nulls(cancelled_at, cancelled_by, cancel_reason, cancel_posting_group_id, cancel_idempotency_scope, cancel_idempotency_key, cancel_request_hash) = 7) OR (status = 'CANCELLED' AND num_nonnulls(<the same seven>) = 7)` (DESIGN review r1 F2; seven columns since migration `20261206061657_item_stock_s7g_cancel_request_hash`, CODE review r1 c-F1) | BR93 |
 | `item_stock_sales_import_lines_qty_check` | `qty <> 0 AND qty = trunc(qty) AND item_type = 'FG'` | BR89, BR90 |
 | `item_stock_movements_one_document_check` (changed) | adds `sales_import_id`: `num_nonnulls(condition_document_id, stock_transfer_id, stock_opname_id, outlet_return_id, disposal_id, sales_import_id) <= 1` (present text: `20261205100100_item_stock_s7e_documents/migration.sql:250`) | BR90 |
 | `item_stock_movements_sales_import_check` | `sales_import_id IS NULL OR (outlet_id IS NOT NULL AND stock_condition IN ('GOOD','RETURN'))` | BR90 |
@@ -640,4 +640,4 @@ Posted imports are never deleted or edited; a cancel changes the status (D11, S1
 
 ### Migration (S7g)
 
-One migration: the enum, three tables, the movement column, the CHECKs, the partial unique index, and the changed one-document CHECK (drop and add, L261; present text at `20261205100100_item_stock_s7e_documents/migration.sql:250`). No backfill: no row exists. Grep seeds, `scripts/`, and fixtures for `item_stock_movements` inserts (L137).
+As built: two migrations, `20261206041310_item_stock_s7g_sales_import` (the contract lock) and `20261206061657_item_stock_s7g_cancel_request_hash` (the column and the seven-column status CHECK, after CODE review r1). Each had stray `DROP INDEX` lines from `prisma migrate diff` removed (L014). Planned text: one migration: the enum, three tables, the movement column, the CHECKs, the partial unique index, and the changed one-document CHECK (drop and add, L261; present text at `20261205100100_item_stock_s7e_documents/migration.sql:250`). No backfill: no row exists. Grep seeds, `scripts/`, and fixtures for `item_stock_movements` inserts (L137).

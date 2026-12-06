@@ -640,7 +640,7 @@ Decisions: ADR 0028. Requirements: README BR76–BR87, AC144–AC163. Base path 
 - `rbac/permissions.ts`, `permission-levels.ts`, `permission-dependencies.ts`: the four keys.
 - Additive for reads; the transfer create body gains optional fields with a refine (the web is the only consumer).
 
-## S7g delta: daily sales import per outlet (planned, [plan](../../../plans/2026-12-06-item-stock-s7g-outlet-sales.md))
+## S7g delta: daily sales import per outlet (implemented, [plan](../../../plans/2026-12-06-item-stock-s7g-outlet-sales.md))
 
 Requirements: README BR88–BR96, AC164–AC176. Base path `/api/app/warehouse/item-stock/outlet/sales-import` (backend in `warehouse/item-stock/outlet-sales/`, a new feature folder beside `outlet/` and `import/`). Every route has `validate(...)` and `requirePerm(...)` before its handler. Preview, execute, and cancel write the activity log. Rate limits as S7d (BR47): template 30 per minute; preview, execute, and cancel 10 per minute in one budget; status and preview reload under the S7d read limit.
 
@@ -686,7 +686,7 @@ No grant migration: no role gets the key by default (ADR 0028 D8 pattern).
 | Execute of a preview with errors | 400 `SALES_IMPORT_HAS_ERRORS` |
 | Execute of a preview with 0 valid rows | 400 `SALES_IMPORT_EMPTY` (A43) |
 | Foreign or expired `import_id` | 404 |
-| Execute fails at the worker | status `FAILED` with `failed_reason` `STOCK_INSUFFICIENT`, `SALES_IMPORT_DUPLICATE`, `STOCK_LOCATION_INVALID`, or `ITEM_INVALID`; nothing posts |
+| Execute fails at the worker | status `FAILED` with `failed_reason` `STOCK_INSUFFICIENT`, `SALES_IMPORT_DUPLICATE`, `STOCK_LOCATION_INVALID`, `ITEM_INVALID`, `IMPORT_PREVIEW_EXPIRED`, or `IMPORT_FAILED` (as built: a code; the web maps each code to an Indonesian text); nothing posts |
 | Cancel of a cancelled import | 409 `SALES_IMPORT_CANCELLED` |
 | Cancel with an old version, replay with another body | 409 `STALE_VERSION`, `IDEMPOTENCY_CONFLICT` (existing) |
 | Cancel above RETURN Sisa | 400 `STOCK_INSUFFICIENT` (existing) |

@@ -7514,6 +7514,341 @@
                   }
                 }
               ]
+            },
+            {
+              "name": "Outlet Sales Import (S7g)",
+              "item": [
+                {
+                  "name": "Template Impor Penjualan Outlet",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet/sales-import/template",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "outlet",
+                        "sales-import",
+                        "template"
+                      ]
+                    }
+                  },
+                  "description": "CSV header OUTLET,SKU,QTY, no rows (A38). Needs outlet:item-stock:sales-import."
+                },
+                {
+                  "name": "Preview Impor Penjualan Outlet",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet/sales-import/preview",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "outlet",
+                        "sales-import",
+                        "preview"
+                      ]
+                    },
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "sales_date",
+                          "value": "2026-12-05",
+                          "type": "text"
+                        },
+                        {
+                          "key": "file",
+                          "type": "file",
+                          "src": ""
+                        }
+                      ]
+                    }
+                  },
+                  "description": "Upload one CSV for one sales date (BR88–BR92). Every row is classified; QTY 0 is SKIPPED. Owner-bound preview for 1 h."
+                },
+                {
+                  "name": "Muat Ulang Preview",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet/sales-import/preview/{{sales_import_id}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "outlet",
+                        "sales-import",
+                        "preview",
+                        "{{sales_import_id}}"
+                      ]
+                    }
+                  },
+                  "description": "Owner only; a foreign or expired id answers 404."
+                },
+                {
+                  "name": "Jalankan Impor Penjualan Outlet",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet/sales-import/execute",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "outlet",
+                        "sales-import",
+                        "execute"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"import_id\": \"{{sales_import_id}}\"\n}"
+                    }
+                  },
+                  "description": "202 { import_id, state }; a repeat answers 202 with the current state and writes no new log. 400 SALES_IMPORT_HAS_ERRORS or SALES_IMPORT_EMPTY (A43). All lines post in one transaction or none (A42)."
+                },
+                {
+                  "name": "Status Impor Penjualan Outlet",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet/sales-import/status/{{sales_import_id}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "outlet",
+                        "sales-import",
+                        "status",
+                        "{{sales_import_id}}"
+                      ]
+                    }
+                  },
+                  "description": "QUEUED, RUNNING, DONE (slug), FAILED (failed_reason code, failed_rows). Owner only."
+                },
+                {
+                  "name": "Riwayat Impor Penjualan",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet/sales-import?sales_date_from=2026-12-01&sales_date_to=2026-12-31&outlet=otl-tp&status=POSTED&page=1&take=25",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "outlet",
+                        "sales-import"
+                      ],
+                      "query": [
+                        {
+                          "key": "sales_date_from",
+                          "value": "2026-12-01"
+                        },
+                        {
+                          "key": "sales_date_to",
+                          "value": "2026-12-31"
+                        },
+                        {
+                          "key": "outlet",
+                          "value": "otl-tp"
+                        },
+                        {
+                          "key": "status",
+                          "value": "POSTED"
+                        },
+                        {
+                          "key": "page",
+                          "value": "1"
+                        },
+                        {
+                          "key": "take",
+                          "value": "25"
+                        }
+                      ]
+                    }
+                  },
+                  "description": "Paged list (BR96). Needs outlet:item-stock:read."
+                },
+                {
+                  "name": "Detail Impor Penjualan",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet/sales-import/{{sales_import_slug}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "outlet",
+                        "sales-import",
+                        "{{sales_import_slug}}"
+                      ]
+                    }
+                  },
+                  "description": "Header, totals, outlets, cancel fields. Needs outlet:item-stock:read."
+                },
+                {
+                  "name": "Baris Impor Penjualan",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet/sales-import/{{sales_import_slug}}/lines?search=GOR&outlet=otl-tp&page=1&take=25",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "outlet",
+                        "sales-import",
+                        "{{sales_import_slug}}",
+                        "lines"
+                      ],
+                      "query": [
+                        {
+                          "key": "search",
+                          "value": "GOR"
+                        },
+                        {
+                          "key": "outlet",
+                          "value": "otl-tp"
+                        },
+                        {
+                          "key": "page",
+                          "value": "1"
+                        },
+                        {
+                          "key": "take",
+                          "value": "25"
+                        }
+                      ]
+                    }
+                  },
+                  "description": "Paged lines (outlet, item, signed qty, kind)."
+                },
+                {
+                  "name": "Batalkan Impor Penjualan",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet/sales-import/{{sales_import_slug}}/cancel",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "outlet",
+                        "sales-import",
+                        "{{sales_import_slug}}",
+                        "cancel"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"reason\": \"Salah tanggal\",\n  \"expected_version\": 1,\n  \"idempotency_key\": \"{{$guid}}\"\n}"
+                    }
+                  },
+                  "description": "Reverses every line once (BR93): GOOD back for sales, RETURN out for customer returns; refused whole when RETURN Sisa is short. Replay with the same key and body returns the first result; another body answers 409 IDEMPOTENCY_CONFLICT."
+                }
+              ]
             }
           ]
         },
