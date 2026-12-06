@@ -2,21 +2,22 @@
 
 Skill: backend-security-review
 Scope: apps/api (warehouse/item-stock/outlet-sales with its queue/ worker and the five `*.shared.ts` files, warehouse/item-stock/item-stock.route.ts, warehouse/item-stock/outlet/outlet.service.ts, warehouse/item-stock/stock/stock-read.shared.ts, lib/item-stock-ledger.ts, config/queue.ts, worker.ts, with their tests; diff 0cdc15964..HEAD; packages/shared and apps/api/prisma are ARC-owned and were read for the key, its dependency, and the CHECKs only)
-Findings: F1 low (a late second processor of one import could replace DONE with RUNNING or FAILED; found by T11, fixed in two commits); F2 low (a repeated execute writes one activity log row per call, not one per import); F3 low (AB40, AB42, and AB43 had no test named after them; fixed by names only); I1 to I5 info. No high or medium finding.
-Remediation: F1 and F3 are fixed in commits `6b804bfe2` and `de8359d9d`. F2 stays open as a low item for the orchestrator (see "Dispositions"). Every finding below keeps its original text as the record of the review.
+Findings: F1 low (a late second processor of one import could replace DONE with RUNNING or FAILED; found by T11, fixed in two commits); F2 low (a repeated execute wrote one activity log row per call, not one per import; fixed); F3 low (AB40, AB42, and AB43 had no test named after them; fixed by names only); I1 to I5 info. No high or medium finding.
+Remediation: F1 and F3 are fixed in commits `6b804bfe2` and `de8359d9d`. F2 is fixed in commit `d5a8edad6` (see "Dispositions"). Every finding below keeps its original text as the record of the review.
 Re-review: done on the fix commits `6b804bfe2` and `de8359d9d` by the BE position (self-review, not the CODE gate). RED before FIX1: the test "three runs of the processor for one import at the same time" got `FAILED` from 2 of 3 runs instead of `DONE` with one slug (1 test failed in `s7g.races.test.ts`). GREEN after: 13 of 13 in that file, 141 of 141 in the file plus `outlet-sales/`, 1253 of 1253 in `src/test/lib/item-stock-ledger.test.ts` plus `src/test/warehouse/item-stock`. Then `bun run --cwd apps/api gate` exit 0 (conventions 0 error, arch 80 pass, typecheck clean). The fixes add no route, no dependency, no migration, no queue, and no environment variable. The scan result is in "Scan on the evidence commit". Baseline before this file existed: `Evidence is missing backend-security-review` expected; no BSEC finding is expected.
+Re-review (F2): done on the fix commit `d5a8edad6` by the BE position (self-review, not the CODE gate). RED before the fix: two new tests in `outlet-sales.execute.test.ts` (three sequential executes, three parallel executes) counted 3 log rows instead of 1. GREEN after: 143 of 143 in `outlet-sales/` plus `s7g.races.test.ts`; typecheck exit 0. The fix adds a backend-only `created` flag to the service result; the wire contract, route, dependency, migration, queue, and environment variable do not change. `bun run check:security` after the fix: exit 0 (`security-quality: PASS`, 52 changed files, 1 security scope).
 Status: PASS
 
 Reviewer: BE position (team mode), session of 2026-12-06, an own review of own code (self-review BE, not the CODE gate). Base 7df970d8f, contract SHA a5a8cf5a9, fork SHA 0cdc15964, HEAD after the commit `fix(item-stock): s7g running never overwrites DONE`. The test slot is flamboyan_s7g_be_test, Redis 6380 index 9. No probe file was needed: the existing tests cover each path below.
 
 ## Dispositions
 
-Section result: F1 and F3 fixed; F2 open (low, orchestrator decision). Source of the dispositions: the T11 finding for F1 (orchestrator FIX1 instruction), this review for F2 and F3.
+Section result: F1, F2, and F3 fixed. Source of the dispositions: the T11 finding for F1 (orchestrator FIX1 instruction), this review for F2 and F3.
 
 | Finding | Disposition | Fix | RED → GREEN |
 |---|---|---|---|
 | F1 low | FIXED | On P2002 the worker reads the header with `id = import_id` first. A header means the import is posted: it writes DONE with the slug and returns it (flow.md → S7g Execute step 2). Only a missing header goes to `duplicateRefusal`. Every FAILED write and the RUNNING write go through `writeItemStockSalesImportStatusUnlessDone`, one Lua script that reads and sets in one step and keeps a stored DONE. | RED: 2 of 3 runs ended `FAILED`. GREEN: all 3 end `{ state: "DONE", slug }`, status DONE, one header, one movement, balance 7. The helper test (a stored DONE stays under a FAILED and a RUNNING write; any other state is replaced) failed once with the DONE check broken (mutation), then passed after the restore. The RUNNING write in the worker has no deterministic interleave test (the window is the commit of the first processor); the helper test covers the guard. |
-| F2 low | OPEN | None. See the finding text. | n/a |
+| F2 low | FIXED | `execute` returns `{ data, created }`. `created` is true only for the `SET NX` winner. The handler logs the activity only when `created` is true; a repeat answers 202 with the stored state and writes no row (as the cancel replay does). | RED: 3 log rows after 3 executes, in both the sequential and the parallel test. GREEN: exactly 1 row. |
 | F3 low | FIXED (names only) | The tests of the three cases carry the tag: `AB40, AC167 ...` (`outlet-sales.worker.test.ts`), `AB42: ...` and `AB43: ...` (`outlet-sales.routes.test.ts`). | The tests pass unchanged (names only, no RED). |
 
 ## Routes reviewed
@@ -105,7 +106,7 @@ Risk: a user reads "failed" for a posted import, imports the file again, and the
 
 Fix (done): see "Dispositions". Confidence [Pasti]: the T11 test reproduced it before the fix (RED), and the same test passes after.
 
-### F2 low: a repeated execute writes an activity log row each time
+### F2 low: a repeated execute writes an activity log row each time (fixed in `d5a8edad6`; text below is the original record)
 
 Location: `outlet-sales.controller.ts` `executeSalesImportHandler`.
 
@@ -164,7 +165,7 @@ AB39 and AB41 had named tests; AB40, AB42, and AB43 were covered under AC167, a 
 | GET /template | n/a | ok (limiter) | ok (403 read key only) | n/a | n/a | n/a | ok (header only, `escapeCell`) |
 | POST /preview | ok (strict fields, server date check) | ok (limiter, one live preview) | ok (403) | n/a | ok (5 MiB, 10,000 rows) | n/a | ok (xlsx refused, formula as text) |
 | GET /preview/:import_id | ok (UUID) | n/a | ok (403) | ok (404) | n/a | n/a | n/a |
-| POST /execute | ok (strict body) | 🟡 F2: one log row per call; the job is single | ok (403) | ok (404) | ok (A43 empty, BR89 errors) | ok (replays the state) | n/a |
+| POST /execute | ok (strict body) | ok (F2 fixed: one log row per import; the job is single) | ok (403) | ok (404) | ok (A43 empty, BR89 errors) | ok (replays the state) | n/a |
 | GET /status/:import_id | ok (UUID) | n/a | ok (403) | ok (404) | n/a | n/a | n/a |
 | Worker processing | ok (payload parsed first) | ok (F1 fixed) | n/a | n/a | ok (A42 whole or nothing) | ok (header found replays DONE) | n/a |
 | GET /, /:slug, /:slug/lines | ok | n/a | ok (403) | n/a (BR94, I1) | ok (take cap) | n/a | n/a |
@@ -176,6 +177,7 @@ AB39 and AB41 had named tests; AB40, AB42, and AB43 were covered under AC167, a 
 - `bun run --cwd apps/api test:serial src/test/warehouse/item-stock/s7g.races.test.ts`: exit 1 before FIX1 (1 fail, 11 pass), exit 0 after (13 pass, 0 fail). One mutation of the DONE check in the guarded write: exit 1 (the helper test failed), restored, exit 0.
 - `bun run --cwd apps/api test:serial src/test/warehouse/item-stock/s7g.races.test.ts src/test/warehouse/item-stock/outlet-sales`: exit 0, 141 pass, 0 fail (after both fixes).
 - `bun run --cwd apps/api test:serial src/test/lib/item-stock-ledger.test.ts src/test/warehouse/item-stock`: exit 0, 1253 pass, 0 fail.
+- F2: `bun run --cwd apps/api test:serial src/test/warehouse/item-stock/outlet-sales/outlet-sales.execute.test.ts`: exit 1 before the fix (2 fail, 19 pass), then `bun run --cwd apps/api test:serial src/test/warehouse/item-stock/outlet-sales src/test/warehouse/item-stock/s7g.races.test.ts`: exit 0 after (143 pass, 0 fail). `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck`: exit 0. `git fetch origin main staging`: exit 0. `bun run check:security`: exit 0.
 - `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck`: exit 0.
 - `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate`: exit 0 (conventions 0 error, 0 warn; arch 80 pass; typecheck clean).
 - `bun run check:security`: the result is in the worker report and in the section below.
