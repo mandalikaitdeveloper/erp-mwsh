@@ -47,6 +47,7 @@ const RULE = {
     draftParent: "qc_sampling_matrix_draft_parent",
     planFrozen: "qc_decision_sampling_plans_frozen",
     appendOnly: "qc_sampling_standard_events_append_only",
+    planPublishedStandard: "qc_decision_sampling_plans_published_standard",
 } as const;
 
 let db: Client;
@@ -563,5 +564,14 @@ describe("T9.14 guard probe (L036)", () => {
             SELECT "tgenabled"::text AS "enabled" FROM pg_trigger
              WHERE "tgrelid" = 'qc_sampling_standards'::regclass AND "tgname" = 'qc_sampling_standards_state_guard'`);
         expect(rows).toEqual([{ enabled: "O" }]);
+    });
+});
+
+describe("T50.1 a plan row names a published version only (QA Q4, F8)", () => {
+    test("T50.1 a plan row that names a draft is refused by the published standard guard; no row is stored", async () => {
+        const draft = await insertDraftWithMatrix(db);
+
+        expect(await probe(db, planInsert(decision.decision_id, validPlan(draft.id)))).toMatchObject(checkViolation(RULE.planPublishedStandard));
+        expect(await rowJson("qc_decision_sampling_plans", decision.decision_id)).toBeNull();
     });
 });
