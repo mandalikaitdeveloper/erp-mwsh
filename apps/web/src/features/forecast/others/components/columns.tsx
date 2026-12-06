@@ -5,7 +5,6 @@ import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { FormulaHint } from "@/features/forecast/rm/components/column-cells";
 import {
-    formatForecastPeriod,
     formatQty,
     formatForecastQty,
 } from "@/features/forecast/components/period-label";
@@ -14,6 +13,8 @@ import { ForecastProductLabel } from "@/features/forecast/components/forecast-pr
 import { SalesHistoryHeader, SalesHistoryValues } from "@/features/forecast/components/forecast-sales-history";
 import { ForecastPeriodsHeader } from "@/features/forecast/components/forecast-periods-header";
 import { ForecastNeedProduceCell } from "@/features/forecast/components/forecast-need-produce-cell";
+
+import { OthersMonthCell } from "./others-month-cell";
 
 import type { SalesHistoryView } from "@/features/forecast/sales-history-view";
 
@@ -72,47 +73,16 @@ export function getForecastOthersColumns({
             header: () => <ForecastPeriodsHeader periods={periods} loading={false} showGrowth={false} showSafetyLegend={false} />,
             cell: ({ row }) => (
                 <div className="flex items-start gap-2">
-                    {periods.map((period) => {
-                        const found = row.original.monthly_data.find(
-                            (m) => m.month === period.month && m.year === period.year,
-                        );
-                        const locked = readOnly || found?.status === "FINALIZED";
-                        if (readOnly) return <span key={`${period.year}-${period.month}`} className="flex h-7 min-w-[64px] items-center justify-center text-[10px] font-bold tabular-nums">{found ? formatForecastQty(found.final_forecast ?? found.base_forecast) : "—"}</span>;
-                        return (
-                            <div key={`${period.year}-${period.month}`} className="flex min-w-[64px] flex-1 flex-col items-center">
-                                <Can
-                                    perm={PERMISSIONS.forecast.adjust}
-                                    fallback={
-                                        <div className="flex h-7 w-full items-center justify-center rounded-md border border-transparent bg-card">
-                                            <span className="text-[10px] font-bold tabular-nums text-foreground">
-                                                {formatForecastQty(found?.final_forecast ?? found?.base_forecast ?? 0)}
-                                            </span>
-                                        </div>
-                                    }
-                                >
-                                    <button
-                                        type="button"
-                                        disabled={locked}
-                                        title={locked ? "Periode sudah difinalisasi" : "Ubah base forecast"}
-                                        aria-label={`Ubah base forecast ${row.original.fg_name} ${formatForecastPeriod(period.month, period.year)}`}
-                                        onClick={() => onEditBase(row.original, period)}
-                                        className="flex h-7 w-full items-center justify-center rounded-md border border-transparent bg-card hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:hover:bg-card"
-                                    >
-                                        <span className="text-[10px] font-bold tabular-nums text-foreground">
-                                            {formatForecastQty(found?.final_forecast ?? found?.base_forecast ?? 0)}
-                                        </span>
-                                    </button>
-                                </Can>
-                            </div>
-                        );
-                    })}
+                    {periods.map((period) => (
+                        <OthersMonthCell key={`${period.year}-${period.month}`} row={row.original} period={period} readOnly={readOnly} onEdit={onEditBase} />
+                    ))}
                 </div>
             ),
         },
         {
             id: "total_forecast",
             meta: { label: "Total Fc" },
-            header: () => <span className="text-[9px] uppercase">Total Fc</span>,
+            header: () => <span className="flex items-center gap-1 text-[9px] uppercase">Total Fc <FormulaHint title="Total Fc" formula="Total Fc = jumlah Net semua bulan" description="Net = input forecast dikurangi alokasi Stok FG. Stok dipakai mulai bulan pertama." /></span>,
             cell: ({ row }) => (
                 <span className="font-mono text-sm tabular-nums">
                     {formatForecastQty(row.original.total_forecast)}

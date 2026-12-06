@@ -484,5 +484,7 @@ Lesson ids on staging differ from main for these lessons:
 | L447 | 2026-12-05 | review | Seed every documented AC input separately; a fixture that folds two inputs hides a reader dropping one. | fixture, Toko, Gudang, AC, seed, test data | active |
 | L448 | 2026-12-05 | process | Before committing a review record, match the finding ids of every reply to the dispositions table. | dispositions, review record, findings, count, missed | active |
 | L449 | 2026-12-06 | review | Send a CODE slice above 15 files to the cli reviewer row with a saved diff. | orca, codex, luna, reviewer, BLOCKED, unread, slice size, cli | active |
+| L450 | 2026-12-06 | frontend | Make a read-only value cell focusable with role group as its tooltip trigger; never a disabled button. | tooltip, keyboard, disabled, tabindex, FU05, cell | active |
+| L451 | 2026-12-06 | review | Ask an Orca reviewer to put the whole report in worker_done; its terminal reply can be truncated. | orca, reviewer, truncated, worker_done, worker-read | active |
 | L452 | 2026-12-06 | database | Give every designed cancel or reversal a scope, a key, and a request hash column before the contract lock. | S11, idempotency, request_hash, cancel, reversal, replay, design | active |
 | L453 | 2026-12-06 | tooling | Set API_URL and VITE_API_URL of the web process to the QA API origin in every QA spec. | QA, spec, VITE_API_URL, API_URL, SSR, localhost:3000, browser | active |
