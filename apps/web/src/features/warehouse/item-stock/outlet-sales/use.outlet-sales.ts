@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useAtomValue, useSetAtom } from "jotai";
 import type {
     QueryItemStockSalesImportDTO,
@@ -24,7 +25,7 @@ import { OUTLET_ITEM_STOCK_QUERY_ROOT } from "../outlet/outlet.queries";
 import { ITEM_STOCK_DOCUMENT_POST_REPLAY_CODES, useItemStockIdentity } from "../shared/use.item-stock-command";
 import { OUTLET_SALES_TEMPLATE_FAILED_MESSAGE, OUTLET_SALES_TEMPLATE_FILE_NAME } from "./outlet-sales.labels";
 import { OUTLET_SALES_QUERY_ROOT, outletSalesQueries } from "./outlet-sales.queries";
-import type { OutletSalesLinesSearch } from "./outlet-sales-state";
+import type { OutletSalesImportSearch, OutletSalesLinesSearch } from "./outlet-sales-state";
 import * as service from "./outlet-sales.service";
 
 // A cancel resend answers these for sure: the shared document codes, and an import that another cancel closed (api.md S7g Error cases).
@@ -110,6 +111,19 @@ export function useOutletSalesImportPreview(importId: string) {
     const { scope, canImport } = useOutletSalesAccess();
     const options = outletSalesQueries.preview(scope, importId);
     return useQuery({ ...options, queryFn: canImport ? options.queryFn : skipToken });
+}
+
+// The import id in the wizard URL. A reload loads the preview of this id (AC174). A new file clears it first, so a refused file leaves no stale preview.
+export function useOutletSalesImportSearch() {
+    const search = useSearch({ from: "/(application)/outlet/item-stock/sales-import/new" });
+    const navigate = useNavigate({ from: "/outlet/item-stock/sales-import/new" });
+    const setImportId = useCallback(
+        (importId: string | undefined) => {
+            void navigate({ search: (prev: OutletSalesImportSearch) => ({ ...prev, import_id: importId }), replace: true });
+        },
+        [navigate],
+    );
+    return { importId: search.import_id ?? "", setImportId };
 }
 
 // ─── READ (job status) ────────────────────────────────────────────────────

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+    ParamItemStockSalesImportRunSchema,
     QueryItemStockSalesImportLineSchema,
     QueryItemStockSalesImportSchema,
     type QueryItemStockSalesImportDTO,
@@ -18,6 +19,15 @@ export function toOutletSalesImportQuery(search: OutletItemStockSearch): QueryIt
     const base = withoutUndefined({ outlet: search.outlet, status: search.status, page: search.page, take: search.take });
     const withDates = QueryItemStockSalesImportSchema.safeParse(withoutUndefined({ ...base, sales_date_from: search.sales_date_from, sales_date_to: search.sales_date_to }));
     return withDates.success ? withDates.data : QueryItemStockSalesImportSchema.parse(base);
+}
+
+// ─── Wizard (the URL state of `/outlet/item-stock/sales-import/new`) ─────
+export type OutletSalesImportSearch = { import_id?: string | undefined };
+
+/** The `validateSearch` of the wizard: the import id of the preview stays in the URL, so a reload reads the preview again (AC174). */
+export function validateOutletSalesImportSearch(raw: Record<string, unknown>): OutletSalesImportSearch {
+    const parsed = ParamItemStockSalesImportRunSchema.safeParse({ import_id: raw.import_id });
+    return { import_id: parsed.success ? parsed.data.import_id : undefined };
 }
 
 // ─── Import page, section "Baris" (the URL state of `/outlet/item-stock/sales-import/$slug`) ─

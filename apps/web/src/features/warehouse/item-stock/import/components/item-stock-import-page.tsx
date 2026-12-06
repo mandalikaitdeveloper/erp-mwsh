@@ -4,6 +4,9 @@ import { Link } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { ArrowLeft } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
+import { ImportLoadFailedAlert } from "@/components/import/import-load-failed-alert";
+import { ImportPreviewErrorAlert, ImportStatusErrorAlert, isApiStatus } from "@/components/import/import-run-alerts";
+import { ImportSteps } from "@/components/import/import-steps";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -14,8 +17,6 @@ import { errorAtom } from "@/shared/store";
 import { IMPORT_RATE_LIMIT_MESSAGE, importUploadErrorMessage } from "../import-view";
 import { useActionItemStockImport, useItemStockImportPreview, useItemStockImportStatus } from "../use.import";
 import { useItemStockImportSearch } from "../use.import-search";
-import { ImportLoadFailedAlert } from "./import-load-failed-alert";
-import { ImportSteps } from "./import-steps";
 import { ImportPreviewSection } from "./import-preview-section";
 import { ImportUploadSection } from "./import-upload-section";
 import { ImportProgressSection } from "./import-progress-section";
@@ -29,13 +30,6 @@ interface Props {
 
 // The list route types its search by the validated output, so the typed link names the defaults of an empty URL.
 const LIST_SEARCH = validateItemStockSearch({});
-
-const STATUS_UNCERTAIN_TEXT =
-  "Status impor tidak dapat dimuat. Impor mungkin masih berjalan. Coba lagi untuk memeriksa hasilnya.";
-// The retry button sits inside the description: the Alert grid has no column for a direct child (DS-C08).
-const ALERT_ROW_CLASS = "flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between";
-
-const isApiStatus = (error: unknown, status: number) => error instanceof ApiClientError && error.status === status;
 
 /** The link back to the Daftar tab of the type. It is a page action, so it sits in the header at the right (DS-B02). */
 function BackLink({ type }: Props) {
@@ -54,61 +48,6 @@ function BackLink({ type }: Props) {
       )}
     </Button>
   );
-}
-
-interface RetryAlertProps {
-  variant: "destructive" | "warning";
-  text: string;
-  onRetry: () => void;
-}
-
-/** A section status with its retry action (DS-M01: the status of a section is an Alert). */
-function RetryAlert({ variant, text, onRetry }: RetryAlertProps) {
-  return (
-    <Alert variant={variant}>
-      <AlertDescription className={ALERT_ROW_CLASS}>
-        <span>{text}</span>
-        <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={onRetry}>
-          Coba Lagi
-        </Button>
-      </AlertDescription>
-    </Alert>
-  );
-}
-
-interface StatusErrorProps {
-  error: unknown;
-  onRetry: () => void;
-}
-
-/** The status poll failed. A lost answer is an uncertain outcome (DS-M07): the job may still run. */
-function StatusErrorAlert({ error, onRetry }: StatusErrorProps) {
-  if (isApiStatus(error, 429)) {
-    return <RetryAlert variant="destructive" text={IMPORT_RATE_LIMIT_MESSAGE} onRetry={onRetry} />;
-  }
-  if (isApiStatus(error, 404)) {
-    return (
-      <Alert variant="destructive">
-        <AlertDescription>Status impor tidak ditemukan atau sudah kedaluwarsa.</AlertDescription>
-      </Alert>
-    );
-  }
-  return <RetryAlert variant="warning" text={STATUS_UNCERTAIN_TEXT} onRetry={onRetry} />;
-}
-
-/** The preview reload failed. */
-function PreviewErrorAlert({ error, onRetry }: StatusErrorProps) {
-  if (isApiStatus(error, 404)) {
-    return (
-      <Alert variant="destructive">
-        <AlertDescription>Pratinjau tidak ditemukan. Unggah file lagi.</AlertDescription>
-      </Alert>
-    );
-  }
-  if (isApiStatus(error, 429)) {
-    return <RetryAlert variant="destructive" text={IMPORT_RATE_LIMIT_MESSAGE} onRetry={onRetry} />;
-  }
-  return <ImportLoadFailedAlert title="Pratinjau tidak dapat dimuat" onRetry={onRetry} />;
 }
 
 /**
@@ -192,7 +131,7 @@ export function ItemStockImportPage({ type }: Props) {
         </div>
       )}
       {activeExecute && statusQuery.isError && (
-        <StatusErrorAlert error={statusQuery.error} onRetry={() => void statusQuery.refetch()} />
+        <ImportStatusErrorAlert error={statusQuery.error} onRetry={() => void statusQuery.refetch()} />
       )}
       {activeExecute && statusQuery.data && !(statusDone || statusFailed) && (
         <ImportProgressSection status={statusQuery.data} />
@@ -228,7 +167,7 @@ export function ItemStockImportPage({ type }: Props) {
         </div>
       )}
       {importId && !activeExecute && previewQuery.isError && (
-        <PreviewErrorAlert error={previewQuery.error} onRetry={() => void previewQuery.refetch()} />
+        <ImportPreviewErrorAlert error={previewQuery.error} onRetry={() => void previewQuery.refetch()} />
       )}
       {importId && !activeExecute && previewQuery.data && (
         <ImportPreviewSection

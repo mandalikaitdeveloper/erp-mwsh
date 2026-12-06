@@ -70,9 +70,7 @@ export function OutletSalesTab({ search, onSearchChange }: OutletSalesTabProps) 
             reports={(
                 <Can perm={PERMISSIONS.outlet.itemStockSalesImport}>
                     <Button asChild size="sm">
-                        {/* The wizard route `sales-import/new` comes with T16. Until then the typed link names the dynamic route with the slug "new": the same URL, and
-                            the static route wins once it exists. No hover preload: it would read an import named "new". */}
-                        <Link to="/outlet/item-stock/sales-import/$slug" params={{ slug: "new" }} preload={false}>Impor Penjualan</Link>
+                        <Link to="/outlet/item-stock/sales-import/new">Impor Penjualan</Link>
                     </Button>
                 </Can>
             )}

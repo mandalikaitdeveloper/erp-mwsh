@@ -5,6 +5,7 @@ import {
     type RequestPreviewItemStockSalesImportDTO,
 } from "@erp/shared/warehouse/item-stock/outlet-sales/outlet-sales.schema";
 import { StockBusinessDateSchema } from "@erp/shared/inventory/stock-condition/stock-condition.schema";
+import { OUTLET_SALES_DATE_AFTER_TODAY } from "./outlet-sales-wizard";
 
 /** The business date of today in Asia/Jakarta, `YYYY-MM-DD`: the upper limit of "Tanggal Penjualan" (BR88). */
 export const jakartaBusinessDate = (now: Date = new Date()): string =>
@@ -17,7 +18,7 @@ export const createOutletSalesPreviewFormSchema = (today: string) =>
             .string()
             .min(1, "Tanggal penjualan wajib diisi")
             .pipe(StockBusinessDateSchema)
-            .refine((value) => value <= today, "Tanggal penjualan tidak boleh setelah hari ini"),
+            .refine((value) => value <= today, OUTLET_SALES_DATE_AFTER_TODAY),
     });
 export type OutletSalesPreviewFormValues = z.input<ReturnType<typeof createOutletSalesPreviewFormSchema>>;
 
