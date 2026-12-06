@@ -26,7 +26,7 @@ export function OthersMonthCell({ row, period, readOnly, onEdit }: {
                 <TooltipTrigger asChild>
                     <span className="w-full">
                         {readOnly ? display : <Can perm={PERMISSIONS.forecast.adjust} fallback={display}>
-                            <Button variant="ghost" disabled={locked} aria-label={label} onClick={() => onEdit(row, period)} className="h-7 w-full bg-card p-0">{content}</Button>
+                            <Button variant="ghost" disabled={locked} aria-label={label} onClick={() => onEdit(row, period)} className="h-7 w-full bg-card p-0 disabled:opacity-100">{content}</Button>
                         </Can>}
                     </span>
                 </TooltipTrigger>

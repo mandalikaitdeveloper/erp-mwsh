@@ -76,7 +76,7 @@ describe("Others Forecast header (BR1, BR12)", () => {
 });
 
 describe("Others allocated monthly values", () => {
-    it.each([false, true])("shows allocated final with adjust permission=%s", (canAdjust) => {
+    it.each([false, true])("shows input, stock allocation, and Net with adjust permission=%s", (canAdjust) => {
         permissionState.permissions = new Set(canAdjust ? ["forecast:adjust"] : []);
         const month: ResponseForecastDTO["monthly_data"][number] = {
             month: 1, year: 2026, base_forecast: 500, gross_forecast: 500, final_forecast: 0,
@@ -87,7 +87,23 @@ describe("Others allocated monthly values", () => {
         render(<OthersTable row={mockRow({ monthly_data: [month], need_produce: 0, stock_surplus: 1000 })} />);
         const cells = screen.getAllByRole("cell");
         expect(cells[0]?.textContent).toContain("0");
-        expect(cells[0]?.textContent).not.toContain("500");
+        expect(cells[0]?.textContent).toContain("500");
+        expect(cells[0]?.textContent).toContain("−Stok 500");
+        expect(cells[0]?.textContent).toContain("Net 0");
+    });
+
+    it("shows only input when no stock is allocated", () => {
+        const month: ResponseForecastDTO["monthly_data"][number] = {
+            month: 1, year: 2026, base_forecast: 100, gross_forecast: 100, final_forecast: 100,
+            trend: "STABLE", status: "DRAFT", is_actionable: true,
+            additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0,
+            system_ratio: 0, model_used: null, mape: null, actual_sales: null,
+        };
+        render(<OthersTable row={mockRow({ monthly_data: [month] })} />);
+        const cell = screen.getAllByRole("cell")[0];
+        expect(cell?.textContent).toBe("100");
+        expect(cell?.textContent).not.toContain("Stok");
+        expect(cell?.textContent).not.toContain("Net");
     });
 });
 
