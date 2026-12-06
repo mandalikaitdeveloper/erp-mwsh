@@ -171,13 +171,34 @@ describe("Dialog Batalkan Impor (AC172, AC173)", () => {
         expect(store.get(notificationAtom)).toMatchObject({ message: "Impor dibatalkan" });
     });
 
-    it("keeps the dialog open and shows the refusal when Return Sisa is short (AC173)", () => {
-        const message = "Tidak bisa dibatalkan: Penyimpanan Return di Outlet Tunjungan Plaza sudah dipakai (Sisa: 0).";
-        api.outcome = idleOutcome({ status: "failure", error: new ApiClientError(400, message, { code: "STOCK_INSUFFICIENT" }), firstSendFailure: { key: KEY, error: new ApiClientError(400, message, { code: "STOCK_INSUFFICIENT" }) } });
+    it("keeps the dialog open and shows the ui.md refusal text when Return Sisa is short (AC173)", () => {
+        // The server text names RETURN and Tersedia; the dialog shows the screen term and the Sisa of the first refused entry.
+        const serverText = "Tersedia RETURN di outlet ini 0. Jumlah 2 melebihi stok yang tersedia.";
+        const body = {
+            success: false,
+            code: "STOCK_INSUFFICIENT",
+            message: serverText,
+            details: [{ item_id: "00000000-0000-4000-8000-000000000001", outlet_id: "11111111-1111-4111-8111-111111111111", stock_condition: "RETURN", on_hand_qty: 2, reserved_qty: 2, available_qty: 0, path: [0] }],
+        };
+        const error = new ApiClientError(400, serverText, body);
+        api.outcome = idleOutcome({ status: "failure", error, firstSendFailure: { key: KEY, error } });
         renderPage();
         const dialog = openDialog();
-        expect(within(dialog).getByText(message)).toBeTruthy();
+        expect(within(dialog).getByText("Tidak bisa dibatalkan: Penyimpanan Return di outlet sudah dipakai (Sisa: 0).")).toBeTruthy();
+        expect(within(dialog).queryByText(/RETURN/)).toBeNull();
         expect(api.outcome.acknowledge).toHaveBeenCalledWith(KEY);
+    });
+
+    it("shows the Sisa of the first refused entry and keeps the server text when the details are missing", () => {
+        const withDetails = new ApiClientError(400, "x", { code: "STOCK_INSUFFICIENT", details: [{ stock_condition: "RETURN", outlet_id: "o1", available_qty: 3 }, { stock_condition: "RETURN", outlet_id: "o2", available_qty: 0 }] });
+        api.outcome = idleOutcome({ status: "failure", error: withDetails, firstSendFailure: { key: KEY, error: withDetails } });
+        renderPage();
+        expect(within(openDialog()).getByText("Tidak bisa dibatalkan: Penyimpanan Return di outlet sudah dipakai (Sisa: 3).")).toBeTruthy();
+        cleanup();
+        const bare = new ApiClientError(400, "Pesan server", { code: "STOCK_INSUFFICIENT" });
+        api.outcome = idleOutcome({ status: "failure", error: bare, firstSendFailure: { key: KEY, error: bare } });
+        renderPage();
+        expect(within(openDialog()).getByText("Pesan server")).toBeTruthy();
     });
 
     it("shows the S7d rate-limit text in the toast when the cancel is limited (Messages: Rate limit)", () => {

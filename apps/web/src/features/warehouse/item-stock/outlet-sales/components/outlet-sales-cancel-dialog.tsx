@@ -20,6 +20,7 @@ import {
     OUTLET_SALES_CANCEL_MESSAGES,
     OUTLET_SALES_CANCEL_SAVED,
 } from "../outlet-sales.labels";
+import { outletSalesCancelRefusalText } from "../outlet-sales-view";
 import type { useActionCancelOutletSalesImport } from "../use.outlet-sales";
 
 type Outcome = ReturnType<typeof useActionCancelOutletSalesImport>;
@@ -36,7 +37,7 @@ interface OutletSalesCancelDialogProps {
 
 /**
  * The dialog "Batalkan Impor" (ui.md S7g; BR93): a required "Alasan" and the text of what the cancel gives back. The refusal of a
- * Return Sisa that a Retur draft reserved (AC173) stays in the dialog as an Alert with the server text. A lost answer keeps the
+ * Return Sisa that a Retur draft reserved (AC173) stays in the dialog as an Alert with the ui.md text (Sisa from the error details). A lost answer keeps the
  * key: "Kirim Ulang" sends the same cancel again and never a second one (FS10, FS12).
  */
 export function OutletSalesCancelDialog({ document, outcome, onClose, onCheck, checking = false, checkError = false }: OutletSalesCancelDialogProps) {
@@ -62,7 +63,7 @@ export function OutletSalesCancelDialog({ document, outcome, onClose, onCheck, c
         const code = apiErrorCode(error);
         if (error.status === 429) { outcome.acknowledge(rejection.key); return; }
         if (code && OUTLET_SALES_CANCEL_MESSAGES[code]) setMessage(OUTLET_SALES_CANCEL_MESSAGES[code]);
-        else if (code === "STOCK_INSUFFICIENT") setMessage(error.message);
+        else if (code === "STOCK_INSUFFICIENT") setMessage(outletSalesCancelRefusalText(error.body) ?? error.message);
         else if (!handleApiFormError(error, (path, issue) => { if (path === "reason") form.setError(path, issue); else setMessage(issue.message ?? OUTLET_SALES_CANCEL_FAILED); }, { mapPath: (path) => (Array.isArray(path) ? path.join(".") : path) === "reason" ? "reason" : null, onUnmappedIssue: setMessage })) setMessage(error.message || OUTLET_SALES_CANCEL_FAILED);
         outcome.acknowledge(rejection.key);
         // eslint-disable-next-line react-hooks/exhaustive-deps -- one run per rejected attempt, by its key
