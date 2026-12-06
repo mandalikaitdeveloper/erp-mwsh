@@ -1463,7 +1463,7 @@ Role columns: Pembaca outlet (`outlet:item-stock:read`), Admin penjualan outlet 
 | Execute failed whole | Alert (error), step 4 | "Impor gagal, tidak ada stok yang berubah. {failed_reason}" |
 | Import posted | step 4 text | "Impor {document_number} diposting: {n} baris, {outlet_count} outlet." |
 | Cancel saved | toast | "Impor dibatalkan" |
-| Cancel refused by RETURN Sisa | Alert in the dialog | "Tidak bisa dibatalkan: Penyimpanan Return di {outlet} sudah dipakai (Sisa: {n})." |
+| Cancel refused by RETURN Sisa | Alert in the dialog | "Tidak bisa dibatalkan: Penyimpanan Return di outlet sudah dipakai (Sisa: {n})." (as built, `f605c181e`: the STOCK_INSUFFICIENT details carry the outlet id only, and the import detail lists outlets without an id, so the text names no outlet) |
 | Rate limit | toast | the S7d text (AC75) |
 
 ### States (S7g)
