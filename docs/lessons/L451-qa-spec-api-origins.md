@@ -9,11 +9,11 @@ On S7g the first QA web session (port 3131) sent browser and SSR requests to the
 
 ## Cause
 
-The orchestrator QA spec set only the Vite `/api` proxy target. `apps/web/src/lib/ssr.ts` falls back to `http://localhost:3000` when `API_URL` and `VITE_API_URL` are unset, and the proxy does not serve browser calls (L053, folded into `frontend-testing`). The S7f spec had the same gap; its QA run only did not hit it.
+The orchestrator QA spec set only the Vite `/api` proxy target. `apps/web/src/lib/ssr.ts` falls back to `http://localhost:3000` when `API_URL` and `VITE_API_URL` are unset. The proxy does not serve browser calls (L053, folded into `frontend-testing`). The S7f spec had the same gap; its QA run only did not hit it.
 
 ## Rule
 
-In every QA or browser spec, set `API_URL` and `VITE_API_URL` of the web process to the QA API origin.
+Set API_URL and VITE_API_URL of the web process to the QA API origin in every QA spec.
 
 ## Guard
 
