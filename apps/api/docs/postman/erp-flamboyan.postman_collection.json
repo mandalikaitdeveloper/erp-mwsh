@@ -7587,7 +7587,7 @@
                       ]
                     }
                   },
-                  "description": "Upload one CSV for one sales date (BR88–BR92). Every row is classified; QTY 0 is SKIPPED. Owner-bound preview for 1 h."
+                  "description": "Upload one CSV for one sales date (BR88–BR92). Every row is classified; QTY 0 is SKIPPED. Owner-bound preview for 1 h. Needs outlet:item-stock:sales-import and outlet:item-stock:read."
                 },
                 {
                   "name": "Muat Ulang Preview",
@@ -7616,7 +7616,7 @@
                       ]
                     }
                   },
-                  "description": "Owner only; a foreign or expired id answers 404."
+                  "description": "Owner only; a foreign or expired id answers 404. Needs outlet:item-stock:sales-import and outlet:item-stock:read."
                 },
                 {
                   "name": "Jalankan Impor Penjualan Outlet",
@@ -7652,7 +7652,7 @@
                       "raw": "{\n  \"import_id\": \"{{sales_import_id}}\"\n}"
                     }
                   },
-                  "description": "202 { import_id, state }; a repeat answers 202 with the current state and writes no new log. 400 SALES_IMPORT_HAS_ERRORS or SALES_IMPORT_EMPTY (A43). All lines post in one transaction or none (A42)."
+                  "description": "202 { import_id, state }; a repeat answers 202 with the current state and writes no new log. 400 SALES_IMPORT_HAS_ERRORS or SALES_IMPORT_EMPTY (A43). All lines post in one transaction or none (A42). Needs outlet:item-stock:sales-import and outlet:item-stock:read."
                 },
                 {
                   "name": "Status Impor Penjualan Outlet",
@@ -7681,7 +7681,7 @@
                       ]
                     }
                   },
-                  "description": "QUEUED, RUNNING, DONE (slug), FAILED (failed_reason code, failed_rows). Owner only."
+                  "description": "QUEUED, RUNNING, DONE (slug), FAILED (failed_reason code, failed_rows). Owner only. Needs outlet:item-stock:sales-import and outlet:item-stock:read."
                 },
                 {
                   "name": "Riwayat Impor Penjualan",
@@ -7809,7 +7809,7 @@
                       ]
                     }
                   },
-                  "description": "Paged lines (outlet, item, signed qty, kind)."
+                  "description": "Paged lines (outlet, item, signed qty, kind). Needs outlet:item-stock:read."
                 },
                 {
                   "name": "Batalkan Impor Penjualan",
@@ -7846,7 +7846,7 @@
                       "raw": "{\n  \"reason\": \"Salah tanggal\",\n  \"expected_version\": 1,\n  \"idempotency_key\": \"{{$guid}}\"\n}"
                     }
                   },
-                  "description": "Reverses every line once (BR93): GOOD back for sales, RETURN out for customer returns; refused whole when RETURN Sisa is short. Replay with the same key and body returns the first result; another body answers 409 IDEMPOTENCY_CONFLICT."
+                  "description": "Reverses every line once (BR93): GOOD back for sales, RETURN out for customer returns; refused whole when RETURN Sisa is short. Replay with the same key and body returns the first result; another body answers 409 IDEMPOTENCY_CONFLICT. Needs outlet:item-stock:sales-import and outlet:item-stock:read."
                 }
               ]
             }
