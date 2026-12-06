@@ -7,7 +7,7 @@ import { env } from "../../config/env.js";
 // schema that holds a copy of qc_decisions with one decision recorded before the change, as
 // forecast-model-switch-margin.migration.test.ts does. Public tables are never touched. Every statement is a
 // constant: the scratch schema has a fixed name, and a run that crashed is cleaned by the first statement.
-const MIGRATION = new URL("../../../prisma/migrations/20261205063921_qc_sampling_standard/migration.sql", import.meta.url);
+const MIGRATION = new URL("../../../prisma/migrations/20261206125745_qc_sampling_standard/migration.sql", import.meta.url);
 
 const client = new Client({ connectionString: env.DATABASE_URL });
 let oldDecisionBefore: string;
@@ -43,7 +43,7 @@ async function oldDecision(): Promise<string> {
     return rows[0]!.row;
 }
 
-describe("20261205063921_qc_sampling_standard on the schema before the migration (T9.17)", () => {
+describe("20261206125745_qc_sampling_standard on the schema before the migration (T9.17)", () => {
     test("T9.17 the five new tables exist in the scratch schema", async () => {
         const { rows } = await client.query<{ relname: string }>(`
             SELECT c."relname"::text AS "relname" FROM pg_class c JOIN pg_namespace n ON n."oid" = c."relnamespace"
