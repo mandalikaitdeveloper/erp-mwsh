@@ -502,13 +502,21 @@ it("T21.6 confirms the snapshot shown before a background read", async () => {
     fireEvent.click(view.getByRole("button", { name: "Terbitkan" }));
     await waitFor(() => expectWrites(publish, 1));
 });
-it("T49.1 the back link and the delete return to the list search that opened the version (QA Q11)", async () => {
-    const search = { status: "DRAFT" as const, page: 3, take: 50 };
-    history.push(versionPath, { samplingStandardListSearch: search });
+it("T49.1 the back link returns to the list search that opened the version (QA Q11)", async () => {
+    history.push(versionPath, { samplingStandardListSearch: { status: "DRAFT", page: 3, take: 50 } });
     await load();
 
     const back = screen.getByRole("link", { name: "Standar Sampling" });
     expect(back.getAttribute("href")).toBe("/qc/sampling-standard?status=DRAFT&page=3&take=50");
+});
+it("T49.1 a confirmed delete opens the list search that opened the version (QA Q11)", async () => {
+    const search = { status: "DRAFT" as const, page: 3, take: 50 };
+    history.push(versionPath, { samplingStandardListSearch: search });
+    await load();
+
+    submit(remove);
+
+    await waitFor(() => expect(navigate.mock.calls).toEqual([[{ to: "/qc/sampling-standard", search }]]));
 });
 it("T49.1 without a list search the back link opens the first list page", async () => {
     await load();
