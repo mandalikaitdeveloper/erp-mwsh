@@ -26,6 +26,7 @@ import {
     samplingState,
     saveInputFrom,
     sql,
+    templateRanges,
     withCell,
     type VersionInput,
 } from "./sampling-standard.fixture.js";
@@ -666,4 +667,135 @@ describe("T13.11 largest page through the route (AC27, ADR 0026)", () => {
         expect(list.take).toBe(500);
         expect(list.items).toHaveLength(500);
     }, 60_000);
+});
+
+// ─── T47 black-box clauses through the route (QA Q13) ────────────────────────
+// docs/qa/2026-12-06-qc-sampling-standard.md: BB2, BB3, BB4, BB7, BB8 had only service evidence. Each case below sends
+// the HTTP request through `app` and reads the result back through GET or the state snapshot of the five tables.
+
+const settingsOf = (version: ResponseQCSamplingStandardDTO) => ({
+    document_code: version.document_code, revision: version.revision, basis: version.basis, aql: version.aql,
+    default_level: version.default_level, full_inspection_limit: version.full_inspection_limit, notes: version.notes,
+});
+const SOURCE_HEADER = {
+    document_code: "IK.QC.01.01", revision: "07", basis: "Dasar versi sumber", aql: "2.500",
+    default_level: "III", full_inspection_limit: 3, notes: "Catatan versi sumber",
+} as const;
+const draftTotal = async (): Promise<number> =>
+    (await observer.query<{ total: number }>(sql`SELECT count(*)::int AS "total" FROM "qc_sampling_standards" WHERE "status" = 'DRAFT'`)).rows[0]!.total;
+
+describe("T47.1 BB2 (AC2): PUT and DELETE of a published version", () => {
+    test("T47.1 BB2 PUT save and DELETE of a published version answer 409 SAMPLING_STANDARD_PUBLISHED; GET returns the same version and matrix", async () => {
+        const published = await commitTemplateVersion(observer, 1);
+        const version = await service.detail(published.slug);
+        const before = await state();
+
+        const saved = await send(saveRequest(version, { notes: "Ubah versi terbit", ranges: matrixOf([[2, 8], [9, null]]) }), tokens.manager);
+        const removed = await send(deleteRequest(version), tokens.manager);
+
+        expect(saved.status).toBe(409);
+        expect((await errorOf(saved)).code).toBe("SAMPLING_STANDARD_PUBLISHED");
+        expect(removed.status).toBe(409);
+        expect((await errorOf(removed)).code).toBe("SAMPLING_STANDARD_PUBLISHED");
+        expect(await state()).toBe(before);
+        const res = await read(`${BASE}/${published.slug}`, tokens.reader);
+        expect(res.status).toBe(200);
+        expect(await detailOf(res)).toEqual(version);
+    });
+});
+
+describe("T47.2 BB3 (AC3): POST create copies its source and takes today in Asia/Jakarta", () => {
+    test("T47.2 BB3 with an active version the draft copies its 105 cells and settings; effective_from is today in Asia/Jakarta", async () => {
+        const ranges = withCell(templateRanges(), 281, "III", { sample_size: 60, ac: 6 });
+        const active = await commitTemplateVersion(observer, 1, { ...SOURCE_HEADER, effective_from: "2026-07-13", ranges });
+        const source = await service.detail(active.slug);
+
+        const todayBefore = jakartaToday();
+        const res = await send(createRequest(), tokens.manager);
+        const todayAfter = jakartaToday();
+
+        expect(res.status).toBe(201);
+        const draft = await detailOf(res);
+        expect(draft.status).toBe("DRAFT");
+        expect(draft.ranges.flatMap((range) => range.cells)).toHaveLength(105);
+        expect(draft.ranges).toEqual(source.ranges);
+        expect(settingsOf(draft)).toEqual(settingsOf(source));
+        expect([todayBefore, todayAfter]).toContain(draft.effective_from);
+        expect(draft.effective_from).not.toBe(source.effective_from);
+    });
+
+    test("T47.2 BB3 with only future published versions the draft copies the highest version number; effective_from is today in Asia/Jakarta", async () => {
+        // Opposite order (L481): version 1 starts after version 2, so a copy by date would take version 1.
+        await commitTemplateVersion(observer, 1, { effective_from: "2099-03-01", document_code: "V-1" });
+        const latestRanges = withCell(templateRanges(), 16, "III", { sample_size: 20, ac: 1 });
+        const latest = await commitTemplateVersion(observer, 2, { ...SOURCE_HEADER, document_code: "V-2", effective_from: "2099-02-01", ranges: latestRanges });
+        const source = await service.detail(latest.slug);
+
+        const todayBefore = jakartaToday();
+        const res = await send(createRequest(), tokens.manager);
+        const todayAfter = jakartaToday();
+
+        expect(res.status).toBe(201);
+        const draft = await detailOf(res);
+        expect(settingsOf(draft)).toEqual(settingsOf(source));
+        expect(draft.document_code).toBe("V-2");
+        expect(draft.ranges).toEqual(source.ranges);
+        expect([todayBefore, todayAfter]).toContain(draft.effective_from);
+    });
+});
+
+describe("T47.3 BB4 (AC4): a second POST create while a draft exists", () => {
+    test("T47.3 BB4 answers 409 SAMPLING_STANDARD_DRAFT_EXISTS; exactly one draft remains and nothing is stored", async () => {
+        const draft = await seedDraft();
+        const before = await state();
+
+        const res = await send(createRequest(), tokens.manager);
+
+        expect(res.status).toBe(409);
+        expect((await errorOf(res)).code).toBe("SAMPLING_STANDARD_DRAFT_EXISTS");
+        expect(await draftTotal()).toBe(1);
+        expect(await state()).toBe(before);
+        const list = ResponseQCSamplingStandardListSchema.parse(await dataOf(await read(`${BASE}?status=DRAFT`, tokens.reader)));
+        expect(list.items.map((item) => item.slug)).toEqual([draft.slug]);
+    });
+});
+
+type IncompleteBody = { code: string; details?: Array<{ path: Array<string | number>; message: string }> };
+const LAST_TEMPLATE_RANGE = templateRanges().length - 1;
+
+describe("T47.4 and T47.5 POST publish of an incomplete stored draft (BR5)", () => {
+    const rows: Array<{ id: string; name: string; ranges: VersionInput["ranges"]; path: Array<string | number>; cause: string }> = [
+        {
+            id: "T47.4 BB7 (AC7)",
+            name: "a gap after the first range (2–8, 10–15)",
+            ranges: matrixOf([[2, 8], [10, 15], [16, null]]),
+            path: ["ranges", 1, "lot_min"],
+            cause: "lot 9 tidak masuk",
+        },
+        {
+            id: "T47.5 BB8 (AC8)",
+            name: "a last range with an upper bound (500.001–900.000)",
+            ranges: templateRanges().map((range, index) => (index === LAST_TEMPLATE_RANGE ? { ...range, lot_max: 900_000 } : range)),
+            path: ["ranges", LAST_TEMPLATE_RANGE, "lot_max"],
+            cause: "500.001–900.000",
+        },
+    ];
+
+    for (const row of rows) {
+        test(`${row.id} ${row.name} answers 422 SAMPLING_STANDARD_INCOMPLETE with the cause; the draft stays a draft and nothing is stored`, async () => {
+            const draft = await seedDraft({ ranges: row.ranges });
+            const before = await state();
+
+            const res = await send(publishRequest(draft), tokens.manager);
+
+            expect(res.status).toBe(422);
+            const body = (await res.json()) as IncompleteBody;
+            expect(body.code).toBe("SAMPLING_STANDARD_INCOMPLETE");
+            expect(body.details).toEqual([{ path: row.path, message: expect.stringContaining(row.cause) }]);
+            expect(await state()).toBe(before);
+            const stored = await detailOf(await read(`${BASE}/${draft.slug}`, tokens.reader));
+            expect({ status: stored.status, version: stored.version, version_number: stored.version_number })
+                .toEqual({ status: "DRAFT", version: draft.version, version_number: null });
+        });
+    }
 });
