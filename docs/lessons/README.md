@@ -485,3 +485,4 @@ Lesson ids on staging differ from main for these lessons:
 | L448 | 2026-12-05 | process | Before committing a review record, match the finding ids of every reply to the dispositions table. | dispositions, review record, findings, count, missed | active |
 | L449 | 2026-12-06 | review | Send a CODE slice above 15 files to the cli reviewer row with a saved diff. | orca, codex, luna, reviewer, BLOCKED, unread, slice size, cli | active |
 | L450 | 2026-12-06 | database | Give every designed cancel or reversal a scope, a key, and a request hash column before the contract lock. | S11, idempotency, request_hash, cancel, reversal, replay, design | active |
+| L451 | 2026-12-06 | tooling | In every QA or browser spec, set API_URL and VITE_API_URL of the web process to the QA API origin. | QA, spec, VITE_API_URL, API_URL, SSR, localhost:3000, browser | active |
