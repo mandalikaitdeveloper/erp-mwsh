@@ -226,3 +226,9 @@ The hand review found no `await` in a loop over rows in the 13 production files.
 - `git diff a0b848780..HEAD -- apps/api/package.json package.json bun.lock`: empty.
 - `bun run check:security -- --base 8fbfa9104 --head HEAD` runs after the commit of this file. It reads only committed refs (L158), so its output goes to the worker report.
   With `Status: OPEN` it is expected to fail on the status line.
+
+## Integration re-review (QA fixes, 2026-12-07)
+
+Re-review: The QA final review (`docs/qa/2026-12-06-qc-sampling-standard.md`, Q14) asked for the integration range. The backend changes after this record: T41 (migration folder renamed after the staging merge), T43 (seed events and opt-in), T45 r1 fixes, and T50: QA Q4 adds the trigger `qc_decision_sampling_plans_published_standard_guard` (a plan row names a published version only; T50.1), Q5 refuses U+0000 in the four texts with 422 (T50.2), Q6 limits every Incoming JSON write to 2 MiB with 413 before parsing (T50.3). T47 adds HTTP cases for BB2–BB11. Checklist sections 1 (access), 4 (integrity), and 6 (input bounds) were repeated for these changes; no new finding. Scan on the integration range: `bun run check:security -- --base 4703c3476 --head HEAD` printed the line below.
+security-quality: PASS (202 changed files, 2 security scope(s))
+
