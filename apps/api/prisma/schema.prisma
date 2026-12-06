@@ -940,6 +940,8 @@ model Outlet {
   item_stock_condition_documents ItemStockConditionDocument[]
   stock_transfers_as_source      StockTransfer[]              @relation("StockTransferSourceOutlet")
   stock_transfers_as_destination StockTransfer[]              @relation("StockTransferDestinationOutlet")
+  // S7g: an outlet with sales import rows stays in Trash (Restrict FK).
+  item_stock_sales_import_outlets ItemStockSalesImportOutlet[]
 
   @@index([deleted_at])
   @@index([deleted_at, updated_at])
@@ -4007,6 +4009,7 @@ model Item {
   stock_condition_documents ItemStockConditionDocument[]
   stock_outlet_return_lines ItemStockOutletReturnLine[]
   stock_disposal_lines      ItemStockDisposalLine[]
+  stock_sales_import_lines  ItemStockSalesImportLine[]
   stock_transfer_items      StockTransferItem[]
   stock_opname_items        StockOpnameItem[]
 
@@ -4193,6 +4196,9 @@ model ItemStockMovement {
   stock_opname_id   String?        @db.Uuid
   outlet_return_id  String?        @db.Uuid
   disposal_id       String?        @db.Uuid
+  // S7g: set by every movement of a sales import post or cancel. CHECKs item_stock_movements_one_document_check (changed)
+  // and item_stock_movements_sales_import_check are hand-written SQL in the S7g migration (D13).
+  sales_import_id   String?        @db.Uuid
   idempotency_scope String?        @db.VarChar(64)
   idempotency_key   String?        @db.Uuid
   request_hash      String?        @db.VarChar(64)
@@ -4207,6 +4213,7 @@ model ItemStockMovement {
   stock_opname       StockOpname?                @relation(fields: [stock_opname_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
   outlet_return      ItemStockOutletReturn?      @relation(fields: [outlet_return_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
   disposal           ItemStockDisposal?          @relation(fields: [disposal_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  sales_import       ItemStockSalesImport?       @relation(fields: [sales_import_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([posting_group_id, item_id, warehouse_id, stock_condition])
   @@unique([posting_group_id, item_id, outlet_id, stock_condition])
@@ -4222,6 +4229,7 @@ model ItemStockMovement {
   @@index([stock_opname_id])
   @@index([outlet_return_id])
   @@index([disposal_id])
+  @@index([sales_import_id])
   @@map("item_stock_movements")
 }
 
@@ -4433,6 +4441,88 @@ model ItemStockDisposalLine {
   @@unique([disposal_id, item_id])
   @@index([item_id])
   @@map("item_stock_disposal_lines")
+}
+
+enum ItemStockSalesImportStatus {
+  POSTED
+  CANCELLED
+}
+
+// Daily sales import of one sales date for several outlets (item-stock data.md, S7g; README BR88–BR96). Never deleted or edited; a cancel changes the status.
+// id = the preview import_id (UUID), set by the service so a worker retry finds the committed row; it has no default.
+// CHECK item_stock_sales_imports_status_check (cancel fields: all null when POSTED, all set when CANCELLED) is hand-written SQL in the S7g migration (D13).
+// @@unique([id, sales_date]) lets ItemStockSalesImportOutlet pin sales_date by a composite FK.
+model ItemStockSalesImport {
+  id                       String                     @id @db.Uuid
+  slug                     String                     @unique @db.VarChar(255)
+  document_number          String                     @unique @db.VarChar(30)
+  sales_date               DateTime                   @db.Date
+  status                   ItemStockSalesImportStatus @default(POSTED)
+  original_filename        String                     @db.VarChar(255)
+  outlet_count             Int
+  line_count               Int
+  sales_qty                Decimal                    @db.Decimal(18, 2)
+  customer_return_qty      Decimal                    @db.Decimal(18, 2)
+  created_by               String                     @db.VarChar(100)
+  posted_at                DateTime
+  cancelled_by             String?                    @db.VarChar(100)
+  cancelled_at             DateTime?
+  cancel_reason            String?                    @db.VarChar(500)
+  cancel_posting_group_id  String?                    @unique @db.Uuid
+  cancel_idempotency_scope String?                    @db.VarChar(64)
+  cancel_idempotency_key   String?                    @db.Uuid
+  version                  Int                        @default(1)
+  created_at               DateTime                   @default(now())
+  updated_at               DateTime                   @updatedAt
+
+  outlets   ItemStockSalesImportOutlet[]
+  movements ItemStockMovement[]
+
+  @@unique([id, sales_date])
+  @@unique([cancel_idempotency_scope, cancel_idempotency_key], map: "item_stock_sales_imports_cancel_idempotency_key")
+  @@index([sales_date, created_at])
+  @@index([status, sales_date])
+  @@index([created_at])
+  @@map("item_stock_sales_imports")
+}
+
+// One outlet of a sales import: the guard of BR92 (S7g; README BR92). sales_date copies the header and is pinned by the composite FK.
+// The PARTIAL unique index (outlet_id, sales_date) WHERE is_active cannot be written in Prisma: it is hand-written SQL in the S7g migration (D13).
+// The cancel transaction sets is_active = false on every outlet row of the import (service rule, BR93).
+model ItemStockSalesImportOutlet {
+  import_id  String   @db.Uuid
+  outlet_id  String
+  sales_date DateTime @db.Date
+  is_active  Boolean  @default(true)
+  created_at DateTime @default(now())
+
+  sales_import ItemStockSalesImport       @relation(fields: [import_id, sales_date], references: [id, sales_date], onDelete: Restrict, onUpdate: Restrict)
+  outlet       Outlet                     @relation(fields: [outlet_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  lines        ItemStockSalesImportLine[]
+
+  @@id([import_id, outlet_id])
+  @@index([outlet_id, sales_date])
+  @@map("item_stock_sales_import_outlets")
+}
+
+// One signed FG qty per outlet and item of a sales import (S7g; README BR88–BR90): the file QTY: above 0 is a sale (GOOD out), below 0 is a customer return (RETURN in), BR90.
+// CHECK item_stock_sales_import_lines_qty_check (qty <> 0, whole, item_type FG) is hand-written SQL in the S7g migration (D13).
+model ItemStockSalesImportLine {
+  id         String   @id @default(uuid()) @db.Uuid
+  import_id  String   @db.Uuid
+  outlet_id  String
+  item_id    String
+  item_type  ItemType
+  qty        Decimal  @db.Decimal(18, 2)
+  created_at DateTime @default(now())
+
+  import_outlet ItemStockSalesImportOutlet @relation(fields: [import_id, outlet_id], references: [import_id, outlet_id], onDelete: Restrict, onUpdate: Restrict)
+  item          Item                       @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([import_id, outlet_id, item_id])
+  @@index([import_id, outlet_id])
+  @@index([item_id])
+  @@map("item_stock_sales_import_lines")
 }
 
 // Recipe (BOM) of one FG item (docs/modules/production/recipe/data.md). Hard delete by the user, no Trash.

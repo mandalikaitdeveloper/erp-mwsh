@@ -14,6 +14,7 @@ import {
   ITEM_STOCK_ADJUST_MODE,
   ITEM_STOCK_QTY_MAX,
   QueryItemStockCardFieldsSchema,
+  ResponseItemStockCardMovementSchema,
   ResponseItemStockCardSchema,
   checkMonthRange,
 } from "../stock/stock.schema.js";
@@ -101,8 +102,24 @@ export const QueryItemStockOutletCardSchema = withListWindow(
 );
 export type QueryItemStockOutletCardDTO = z.infer<typeof QueryItemStockOutletCardSchema>;
 
-// Same shape as the Warehouse card; `location` and `locations` name outlets.
-export const ResponseItemStockOutletCardSchema = ResponseItemStockCardSchema;
+// S7g: a movement of a sales import names its import, so the row shows the sales date and links to it (BR96).
+// Optional and nullable (L212): the lock is additive for apps/api, which fills it later.
+export const ResponseItemStockOutletCardSalesImportSchema = z.strictObject({
+  slug: z.string(),
+  document_number: z.string(),
+  sales_date: StockBusinessDateSchema,
+});
+export type ResponseItemStockOutletCardSalesImportDTO = z.infer<typeof ResponseItemStockOutletCardSalesImportSchema>;
+
+export const ResponseItemStockOutletCardMovementSchema = ResponseItemStockCardMovementSchema.extend({
+  sales_import: ResponseItemStockOutletCardSalesImportSchema.nullable().optional(),
+});
+export type ResponseItemStockOutletCardMovementDTO = z.infer<typeof ResponseItemStockOutletCardMovementSchema>;
+
+// Same shape as the Warehouse card; `location` and `locations` name outlets. Each row adds `sales_import`.
+export const ResponseItemStockOutletCardSchema = ResponseItemStockCardSchema.extend({
+  items: z.array(ResponseItemStockOutletCardMovementSchema),
+});
 export type ResponseItemStockOutletCardDTO = z.infer<typeof ResponseItemStockOutletCardSchema>;
 
 // ─── Request: Adjust (BR81) ──────────────────────────────────────────────

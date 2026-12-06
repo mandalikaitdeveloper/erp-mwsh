@@ -135,6 +135,11 @@ export const ItemFGStockCondition = ["GOOD", "REJECT", "RETURN"] as const;
 export const ItemStockConditionMove = ["GOOD_REJECT", "GOOD_RETURN", "RETURN_REJECT"] as const;
 export const ItemStockOutletReturnStatus = ["POSTED", "REVERSED"] as const;
 export const ItemStockDisposalStatus = ["WAITING_APPROVAL", "APPROVED", "CANCELLED"] as const;
+// Item stock S7g, the daily sales import per outlet (README BR88–BR96). The status matches the Prisma enum; the kind and the
+// state are wire values: a line is a SALE (positive file QTY) or a CUSTOMER_RETURN (negative), the state is the worker state.
+export const ItemStockSalesImportStatus = ["POSTED", "CANCELLED"] as const;
+export const ItemStockSalesImportLineKind = ["SALE", "CUSTOMER_RETURN"] as const;
+export const ItemStockSalesImportState = ["QUEUED", "RUNNING", "DONE", "FAILED"] as const;
 // QC Incoming. Each array matches the Prisma enum with the same name (enum parity).
 export const QCIncomingStatus = ["AWAITING_RECEIPT", "QUANTITY_CHECK", "QUALITY_CHECK", "INSPECTION_COMPLETED", "CANCELLED"] as const;
 export const QCIncomingCorrectionKind = ["RECEIVE", "COUNT", "DECISION"] as const;
@@ -228,6 +233,9 @@ export const ItemFGStockConditionEnumSchema = z.enum(ItemFGStockCondition, { err
 export const ItemStockConditionMoveEnumSchema = z.enum(ItemStockConditionMove, { error: "Perpindahan kondisi tidak diizinkan" });
 export const ItemStockOutletReturnStatusEnumSchema = z.enum(ItemStockOutletReturnStatus, { error: "Status retur outlet tidak valid" });
 export const ItemStockDisposalStatusEnumSchema = z.enum(ItemStockDisposalStatus, { error: "Status pemusnahan tidak valid" });
+export const ItemStockSalesImportStatusEnumSchema = z.enum(ItemStockSalesImportStatus, { error: "Status impor penjualan tidak valid" });
+export const ItemStockSalesImportLineKindEnumSchema = z.enum(ItemStockSalesImportLineKind, { error: "Jenis baris impor penjualan tidak valid" });
+export const ItemStockSalesImportStateEnumSchema = z.enum(ItemStockSalesImportState, { error: "Status proses impor penjualan tidak valid" });
 export const WarehouseStockRoleEnumSchema = z.enum(WarehouseStockRole, { error: "Peran gudang tidak valid" });
 export const StockTransferStatusEnumSchema = z.enum(StockTransferStatus, { error: "Status transfer stok tidak valid" });
 export const StockDomainEnumSchema = z.enum(STOCK_DOMAIN, { error: "Domain stok tidak valid" });
@@ -311,6 +319,9 @@ export type ItemFGStockConditionDTO = z.infer<typeof ItemFGStockConditionEnumSch
 export type ItemStockConditionMoveDTO = z.infer<typeof ItemStockConditionMoveEnumSchema>;
 export type ItemStockOutletReturnStatusDTO = z.infer<typeof ItemStockOutletReturnStatusEnumSchema>;
 export type ItemStockDisposalStatusDTO = z.infer<typeof ItemStockDisposalStatusEnumSchema>;
+export type ItemStockSalesImportStatusDTO = z.infer<typeof ItemStockSalesImportStatusEnumSchema>;
+export type ItemStockSalesImportLineKindDTO = z.infer<typeof ItemStockSalesImportLineKindEnumSchema>;
+export type ItemStockSalesImportStateDTO = z.infer<typeof ItemStockSalesImportStateEnumSchema>;
 export type WarehouseStockRoleDTO = z.infer<typeof WarehouseStockRoleEnumSchema>;
 export type StockTransferStatusDTO = z.infer<typeof StockTransferStatusEnumSchema>;
 export type StockDomainDTO = z.infer<typeof StockDomainEnumSchema>;

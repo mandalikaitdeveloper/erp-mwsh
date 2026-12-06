@@ -10,6 +10,7 @@ import {
   RequestItemStockOutletAdjustSchema,
   RequestItemStockOutletConditionReverseSchema,
   RequestItemStockOutletConditionSchema,
+  ResponseItemStockOutletCardSchema,
   ResponseItemStockOutletConditionSchema,
   ResponseItemStockOutletListSchema,
   ResponseItemStockOutletOptionSchema,
@@ -188,5 +189,34 @@ describe("reverse request and document", () => {
   });
   test("a document with one balance line is refused", () => {
     expect(ResponseItemStockOutletConditionSchema.safeParse({ document: { ...document, balances: [document.balances[0]] } }).success).toBe(false);
+  });
+});
+
+describe("card response (S7g: sales_import is additive, L212)", () => {
+  const movement = { id: 1, created_at: "2026-12-07T03:00:00.000Z", movement_type: "OUT", reason: "Impor penjualan", actor: "a@b.c", in_qty: 0, out_qty: 3, balance_qty: 7 };
+  const card = {
+    items: [movement],
+    total: 1,
+    page: 1,
+    take: 25,
+    item: { id: ITEM, sku: "FG-1", name: "Item 1" },
+    locations: [{ slug: "outlet-x", name: "Outlet X" }],
+    location: { slug: "outlet-x", name: "Outlet X" },
+    stock_condition: "GOOD",
+    period_month: "2026-12",
+    period_month_to: "2026-12",
+    summary: { opening_qty: 10, in_qty: 0, out_qty: 3, closing_qty: 7 },
+  };
+  const salesImport = { slug: "ipo-202612-00001", document_number: "IPO-202612-00001", sales_date: "2026-12-05" };
+  test("a row without sales_import still parses: the lock is additive", () => {
+    expect(ResponseItemStockOutletCardSchema.safeParse(card).success).toBe(true);
+  });
+  test("a row carries sales_import as an object or null", () => {
+    expect(ResponseItemStockOutletCardSchema.safeParse({ ...card, items: [{ ...movement, sales_import: salesImport }] }).success).toBe(true);
+    expect(ResponseItemStockOutletCardSchema.safeParse({ ...card, items: [{ ...movement, sales_import: null }] }).success).toBe(true);
+  });
+  test("sales_import refuses a bad date and an unknown field", () => {
+    expect(ResponseItemStockOutletCardSchema.safeParse({ ...card, items: [{ ...movement, sales_import: { ...salesImport, sales_date: "05-12-2026" } }] }).success).toBe(false);
+    expect(ResponseItemStockOutletCardSchema.safeParse({ ...card, items: [{ ...movement, sales_import: { ...salesImport, id: "x" } }] }).success).toBe(false);
   });
 });

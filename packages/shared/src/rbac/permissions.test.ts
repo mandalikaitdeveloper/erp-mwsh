@@ -503,6 +503,7 @@ test("S7f outlet item stock keys: group, level, and read dependency (ADR 0028 D8
     { leaf: "itemStockWrite", key: "outlet:item-stock:write", level: "manage", description: "Adjust stok item FG di outlet" },
     { leaf: "itemStockReturn", key: "outlet:item-stock:return", level: "full", description: "Pindah Good ke Return di outlet dan balik dokumennya" },
     { leaf: "itemStockTransfer", key: "outlet:item-stock:transfer", level: "manage", description: "Buat dan kirim retur outlet, terima kiriman di outlet" },
+    { leaf: "itemStockSalesImport", key: "outlet:item-stock:sales-import", level: "manage", description: "Impor penjualan harian outlet dan batalkan impornya" },
   ] as const;
   const all = getAllPermissions();
   for (const { leaf, key, level, description } of keys) {
