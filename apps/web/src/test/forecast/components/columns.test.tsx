@@ -76,6 +76,12 @@ describe("Others Forecast header (BR1, BR12)", () => {
 });
 
 describe("Others allocated monthly values", () => {
+    const allocatedMonth: ResponseForecastDTO["monthly_data"][number] = {
+        month: 1, year: 2026, base_forecast: 500, gross_forecast: 500, final_forecast: 0,
+        trend: "STABLE", status: "DRAFT", is_actionable: true, additional_ratio: 0,
+        safety_stock_ratio: 0, add_ss_ratio: 0, system_ratio: 0, model_used: null,
+        mape: null, actual_sales: null,
+    };
     it.each([false, true])("shows input, stock allocation, and Net with adjust permission=%s", (canAdjust) => {
         permissionState.permissions = new Set(canAdjust ? ["forecast:adjust"] : []);
         const month: ResponseForecastDTO["monthly_data"][number] = {
@@ -90,6 +96,27 @@ describe("Others allocated monthly values", () => {
         expect(cells[0]?.textContent).toContain("500");
         expect(cells[0]?.textContent).toContain("−Stok 500");
         expect(cells[0]?.textContent).toContain("Net 0");
+    });
+
+    it("makes a finalized month focusable without an edit button", () => {
+        permissionState.permissions = new Set(["forecast:adjust"]);
+        const month = { ...allocatedMonth, status: "FINALIZED" as const };
+        render(<OthersTable row={mockRow({ monthly_data: [month] })} />);
+        expect(screen.queryByRole("button", { name: /Ubah forecast/ })).toBeNull();
+        expect(screen.getByRole("group", { name: /periode sudah difinalisasi/ }).tabIndex).toBe(0);
+    });
+
+    it("shows a dash for a missing month without permission", () => {
+        permissionState.permissions = new Set();
+        render(<OthersTable row={mockRow({ monthly_data: [] })} />);
+        expect(screen.getAllByRole("cell")[0]?.textContent).toBe("—");
+    });
+
+    it("opens the allocation tooltip on keyboard focus without permission", async () => {
+        permissionState.permissions = new Set();
+        render(<OthersTable row={mockRow({ monthly_data: [allocatedMonth] })} />);
+        act(() => screen.getByRole("group", { name: /Forecast Parfum A/ }).focus());
+        expect((await screen.findByRole("tooltip")).textContent).toContain("Forecast bersih (Net)");
     });
 
     it("shows only input when no stock is allocated", () => {

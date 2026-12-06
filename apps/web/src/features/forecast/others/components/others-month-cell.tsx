@@ -1,3 +1,4 @@
+import type { ReactElement } from "react";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
@@ -17,26 +18,29 @@ export function OthersMonthCell({ row, period, readOnly, onEdit }: {
     const month = row.monthly_data.find((item) => item.month === period.month && item.year === period.year);
     const { input, allocated, net } = othersCellValues(month);
     const locked = month?.status === "FINALIZED";
-    const label = `${readOnly ? "Forecast" : "Ubah forecast"} ${row.fg_name} ${formatForecastPeriod(period.month, period.year)}: input ${formatForecastQty(input)}, alokasi stok ${formatForecastQty(allocated)}, net ${formatForecastQty(net)}`;
-    const content = <span className="text-[10px] font-bold tabular-nums">{formatForecastQty(input)}</span>;
-    const display = <span aria-label={label} className="flex h-7 w-full items-center justify-center">{content}</span>;
+    const periodLabel = formatForecastPeriod(period.month, period.year);
+    const valuesLabel = `input ${formatForecastQty(input)}, alokasi stok ${formatForecastQty(allocated)}, net ${formatForecastQty(net)}`;
+    const readLabel = month
+        ? `Forecast ${row.fg_name} ${periodLabel}: ${valuesLabel}${locked ? ", periode sudah difinalisasi" : ""}`
+        : `Forecast ${row.fg_name} ${periodLabel}: belum ada data`;
+    const editLabel = month ? `Ubah forecast ${row.fg_name} ${periodLabel}: ${valuesLabel}` : readLabel;
+    const content = <span className={`text-[10px] font-bold tabular-nums ${month ? "" : "text-muted-foreground"}`}>{month ? formatForecastQty(input) : "—"}</span>;
+    const withTooltip = (trigger: ReactElement) => month ? (
+        <TooltipProvider><Tooltip delayDuration={300}>
+            <TooltipTrigger asChild>{trigger}</TooltipTrigger>
+            <TooltipContent variant="light" side="top">
+                <div>Input forecast {formatForecastQty(input)}</div>
+                <div>Alokasi stok −{formatForecastQty(allocated)}</div>
+                <div>Forecast bersih (Net) {formatForecastQty(net)}</div>
+                {locked && <div>Periode sudah difinalisasi</div>}
+            </TooltipContent>
+        </Tooltip></TooltipProvider>
+    ) : trigger;
+    const display = withTooltip(<div role="group" tabIndex={0} aria-label={readLabel} className="flex h-7 w-full items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{content}</div>);
+    const edit = withTooltip(<Button variant="ghost" aria-label={editLabel} onClick={() => onEdit(row, period)} className="h-7 w-full bg-card p-0">{content}</Button>);
     return (
         <div className="flex min-w-[64px] flex-1 flex-col items-center">
-            <TooltipProvider><Tooltip delayDuration={300}>
-                <TooltipTrigger asChild>
-                    <span className="w-full">
-                        {readOnly ? display : <Can perm={PERMISSIONS.forecast.adjust} fallback={display}>
-                            <Button variant="ghost" disabled={locked} aria-label={label} onClick={() => onEdit(row, period)} className="h-7 w-full bg-card p-0 disabled:opacity-100">{content}</Button>
-                        </Can>}
-                    </span>
-                </TooltipTrigger>
-                <TooltipContent variant="light" side="top">
-                    <div>Input forecast {formatForecastQty(input)}</div>
-                    <div>Alokasi stok −{formatForecastQty(allocated)}</div>
-                    <div>Forecast bersih (Net) {formatForecastQty(net)}</div>
-                    {locked && <div>Periode sudah difinalisasi</div>}
-                </TooltipContent>
-            </Tooltip></TooltipProvider>
+            {readOnly || locked ? display : <Can perm={PERMISSIONS.forecast.adjust} fallback={display}>{edit}</Can>}
             {allocated > 0 && <div className="text-center text-[8px] tabular-nums">
                 <div className="text-success">−Stok {formatForecastQty(allocated)}</div>
                 <div className="font-bold text-foreground">Net {formatForecastQty(net)}</div>
