@@ -3091,6 +3091,35 @@ enum QCAuditEventType {
   ATTACHMENT_DELETED
 }
 
+// QC sampling standard (docs/modules/qc/sampling-standard/data.md).
+enum QCSamplingStandardStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum QCInspectionLevel {
+  S1
+  S2
+  S3
+  S4
+  I
+  II
+  III
+}
+
+// LIMIT: lot at or below the full-inspection limit. LOT_NOT_ABOVE_SAMPLE: lot not larger than n unit of its cell.
+enum QCFullInspectionReason {
+  LIMIT
+  LOT_NOT_ABOVE_SAMPLE
+}
+
+enum QCSamplingStandardEventType {
+  CREATED
+  UPDATED
+  PUBLISHED
+  DELETED
+}
+
 // One arrival of one PO and one SJ. Creation allocates PO remaining quantity; receive links one receipt.
 model QCIncoming {
   id                       String                 @id @default(uuid()) @db.Uuid
@@ -3281,6 +3310,8 @@ model QCDecision {
 
   // At most one follow-up per REJECT decision (unique purchase_reject_followups.qc_decision_id).
   reject_followup PurchaseRejectFollowup?
+  // The sampling plan that applied to this decision; none when no plan applied (BR12, BR13).
+  sampling_plan   QCDecisionSamplingPlan?
 
   @@unique([id, incoming_id])
   // Target of the follow-up key: the follow-up and its decision stay on one lot.
@@ -3702,6 +3733,110 @@ model QCAuditEvent {
   @@index([posting_group_id])
   @@index([actor_id, created_at])
   @@map("qc_audit_events")
+}
+
+// One version of the QC sampling standard (BR1, BR2). CHECK rules and guard triggers live in migration SQL.
+model QCSamplingStandard {
+  id                    String                   @id @default(uuid()) @db.Uuid
+  slug                  String                   @unique(map: "qc_sampling_standards_slug_key") @db.VarChar(255)
+  status                QCSamplingStandardStatus @default(DRAFT)
+  // Empty on a draft; set by the publish transition.
+  version_number        Int?                     @unique(map: "qc_sampling_standards_version_number_key")
+  document_code         String                   @default("") @db.VarChar(50)
+  revision              String                   @default("") @db.VarChar(20)
+  basis                 String                   @default("") @db.VarChar(200)
+  aql                   Decimal                  @db.Decimal(7, 3)
+  default_level         QCInspectionLevel
+  full_inspection_limit Int
+  effective_from        DateTime                 @db.Date
+  notes                 String                   @default("") @db.VarChar(1000)
+  // Row version for expected_version.
+  version               Int                      @default(1)
+  created_by            String                   @db.VarChar(100)
+  created_at            DateTime                 @default(now())
+  updated_at            DateTime                 @updatedAt
+  published_by          String?                  @db.VarChar(100)
+  published_at          DateTime?
+
+  ranges         QCSamplingRange[]
+  decision_plans QCDecisionSamplingPlan[]
+
+  // At most one draft (BR3).
+  @@unique([status], where: raw("status = 'DRAFT'"), map: "qc_sampling_standards_one_draft_key")
+  // Active version read (BR6).
+  @@index([status, effective_from, version_number], map: "qc_sampling_standards_active_idx")
+  @@map("qc_sampling_standards")
+}
+
+// One lot range of a sampling standard version. Deleted with its draft.
+model QCSamplingRange {
+  id          String @id @default(uuid()) @db.Uuid
+  standard_id String @db.Uuid
+  lot_min     Int
+  // Empty on the open last range.
+  lot_max     Int?
+
+  standard QCSamplingStandard @relation(fields: [standard_id], references: [id], onDelete: Cascade)
+  cells    QCSamplingCell[]
+
+  @@unique([standard_id, lot_min], map: "qc_sampling_ranges_standard_id_lot_min_key")
+  @@map("qc_sampling_ranges")
+}
+
+// n unit and Ac of one range and one level. Re = Ac + 1 is not stored (BR1).
+model QCSamplingCell {
+  range_id    String            @db.Uuid
+  level       QCInspectionLevel
+  sample_size Int
+  ac          Int
+
+  range QCSamplingRange @relation(fields: [range_id], references: [id], onDelete: Cascade)
+
+  @@id([range_id, level])
+  @@map("qc_sampling_cells")
+}
+
+// The sampling plan that applied to one quality decision (BR12). Frozen: a trigger refuses update and delete.
+model QCDecisionSamplingPlan {
+  decision_id            String                  @id @db.Uuid
+  standard_id            String                  @db.Uuid
+  level                  QCInspectionLevel
+  lot_min                Int
+  lot_max                Int?
+  // Same type as QCLot.accepted_qty.
+  lot_qty                Decimal                 @db.Decimal(18, 2)
+  cell_sample_size       Int
+  cell_ac                Int
+  sample_size            Int
+  ac                     Int
+  full_inspection_reason QCFullInspectionReason?
+
+  decision QCDecision         @relation(fields: [decision_id], references: [id], onDelete: Restrict)
+  standard QCSamplingStandard @relation(fields: [standard_id], references: [id], onDelete: Restrict)
+
+  @@index([standard_id], map: "qc_decision_sampling_plans_standard_id_idx")
+  @@map("qc_decision_sampling_plans")
+}
+
+// Append-only audit (S14) and replay (S11) record of each accepted standard write. No FK: a deleted draft's events stay.
+model QCSamplingStandardEvent {
+  id                String                      @id @default(uuid()) @db.Uuid
+  event_type        QCSamplingStandardEventType
+  standard_id       String                      @db.Uuid
+  standard_slug     String                      @db.VarChar(255)
+  actor_id          String                      @db.VarChar(36)
+  actor_email       String                      @db.VarChar(100)
+  idempotency_scope String                      @db.VarChar(100)
+  idempotency_key   String                      @db.Uuid
+  request_hash      String                      @db.VarChar(64)
+  before_state      Json?
+  after_state       Json?
+  result            Json
+  created_at        DateTime                    @default(now())
+
+  @@unique([idempotency_scope, idempotency_key], map: "qc_sampling_standard_events_idempotency_key")
+  @@index([standard_id, created_at], map: "qc_sampling_standard_events_standard_id_created_at_idx")
+  @@map("qc_sampling_standard_events")
 }
 
 // One stock opname plan and its count document per Warehouse. Never deleted; ends POSTED or CANCELLED.

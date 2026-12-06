@@ -1,0 +1,481 @@
+{
+  "calculation": "QC sampling plan of one lot: unit test, reason order, AQL lookup, and full inspection",
+  "rules_doc": "docs/modules/qc/sampling-standard/README.md",
+  "note": "Hand-computed expected values, copied from docs/plans/2026-12-04-qc-sampling-standard.md → T10.6. Each value is a literal of an AC row that the user approved at the Ready stop (2026-12-04). Version 1 is the built-in template with the values of version_1, unless a case's inputs say otherwise: inputs.standard null means no active version, inputs.full_inspection_limit replaces the limit, inputs.cell replaces one cell. Level III column of the template: 2–8 n 3 Ac 0, 9–15 n 3 Ac 0, 16–25 n 13 Ac 1, 91–150 n 32 Ac 3, 151–280 n 50 Ac 5, 3.201–10.000 n 315 Ac 21, 500.001 and up n 315 Ac 21. Expected fields: a keyed flag such as reason.UNIT_NOT_PCS reads true only for that value; precision 0 is an exact whole number. Never copy a value from the template or from the calculation. A change needs a new change_reason and approved_on; never delete a case, retire it.",
+  "approval": "The user (Kujangga) approved the table T10.6 of commit 1359945ae (G1–G18) in the start bundle on 2026-12-04 (plan → Execution Context → Golden fixture approval).",
+  "version_1": {
+    "matrix": "SAMPLING_TEMPLATE of apps/api/src/modules/application/qc/internal/sampling-template.shared.ts",
+    "slug": "qcs-golden-version-1",
+    "version_number": 1,
+    "document_code": "IK.QC.01.01",
+    "revision": "Rev 00",
+    "default_level": "III",
+    "full_inspection_limit": 3
+  },
+  "inventory": [
+    {
+      "rule": "BR7 unit test: PCS, Pcs, and ' pcs ' give a plan; ML, ROLL, and an empty unit do not",
+      "test": "apps/api/src/test/qc/sampling-standard/sampling-plan.calc.test.ts → T10.3"
+    },
+    {
+      "rule": "BR13 order of the reasons: unit, whole quantity, quantity bound, active version (AC32)",
+      "test": "apps/api/src/test/qc/sampling-standard/sampling-plan.calc.test.ts → T10.4"
+    },
+    {
+      "rule": "BR12 plan key: form, equality, and one changed shown value",
+      "test": "apps/api/src/test/qc/sampling-standard/sampling-plan.calc.test.ts → T10.1, T10.2"
+    },
+    {
+      "rule": "BR15 template: 15 ranges, 105 cells, the cell 3.201–10.000 × III, the BR5 range rules, the defaults",
+      "test": "apps/api/src/test/qc/sampling-standard/sampling-template.test.ts → T10.5"
+    }
+  ],
+  "cases": [
+    {
+      "id": "G1",
+      "ac": "AC12",
+      "rules": ["BR7"],
+      "tags": ["normal"],
+      "subject": "computeSamplingPlan",
+      "inputs": {
+        "lot": { "unit": "ML", "quantity": "150", "is_counted": true },
+        "standard": "version_1"
+      },
+      "intermediate": [
+        { "step": "unit ML is not PCS (BR7): the first reason of BR13 holds", "value": "UNIT_NOT_PCS", "rounding": "none" }
+      ],
+      "expected": {
+        "state.NOT_APPLICABLE": { "value": true },
+        "reason.UNIT_NOT_PCS": { "value": true },
+        "unit.ML": { "value": true }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-04",
+      "change_reason": "first approval, start bundle 2026-12-04"
+    },
+    {
+      "id": "G2",
+      "ac": "AC13",
+      "rules": ["BR8", "BR9"],
+      "tags": ["normal"],
+      "subject": "computeSamplingPlan",
+      "inputs": {
+        "lot": { "unit": "PCS", "quantity": "152", "is_counted": false },
+        "standard": "version_1"
+      },
+      "intermediate": [
+        { "step": "not counted: the lot quantity is received 152, marked provisional (BR8)", "value": 152, "rounding": "none" },
+        { "step": "range 151–280 holds 152; Level III cell n 50, Ac 5 (BR9)", "value": 50, "rounding": "none" },
+        { "step": "152 > limit 3 and 152 > cell n 50: no full inspection (BR10)", "value": 50, "rounding": "none" },
+        { "step": "Re = Ac 5 + 1", "value": 6, "rounding": "none" }
+      ],
+      "expected": {
+        "sample_size": { "value": 50, "precision": 0 },
+        "ac": { "value": 5, "precision": 0 },
+        "re": { "value": 6, "precision": 0 },
+        "is_provisional": { "value": true }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-04",
+      "change_reason": "first approval, start bundle 2026-12-04"
+    },
+    {
+      "id": "G3",
+      "ac": "AC13",
+      "rules": ["BR8", "BR9"],
+      "tags": ["normal"],
+      "subject": "computeSamplingPlan",
+      "inputs": {
+        "lot": { "unit": "PCS", "quantity": "150", "is_counted": true },
+        "standard": "version_1"
+      },
+      "intermediate": [
+        { "step": "counted: the lot quantity is accepted 150, not provisional (BR8)", "value": 150, "rounding": "none" },
+        { "step": "range 91–150 holds 150; Level III cell n 32, Ac 3 (BR9)", "value": 32, "rounding": "none" },
+        { "step": "150 > limit 3 and 150 > cell n 32: no full inspection (BR10)", "value": 32, "rounding": "none" },
+        { "step": "Re = Ac 3 + 1", "value": 4, "rounding": "none" }
+      ],
+      "expected": {
+        "sample_size": { "value": 32, "precision": 0 },
+        "ac": { "value": 3, "precision": 0 },
+        "re": { "value": 4, "precision": 0 },
+        "is_provisional": { "value": false }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-04",
+      "change_reason": "first approval, start bundle 2026-12-04"
+    },
+    {
+      "id": "G4",
+      "ac": "AC14, AC18",
+      "rules": ["BR9", "BR11"],
+      "tags": ["boundary"],
+      "subject": "computeSamplingPlan",
+      "inputs": {
+        "lot": { "unit": "PCS", "quantity": "10000", "is_counted": true },
+        "standard": "version_1"
+      },
+      "intermediate": [
+        { "step": "range 3.201–10.000 holds 10.000, its upper bound (BR9)", "value": 10000, "rounding": "none" },
+        { "step": "Level III cell n 315, Ac 21", "value": 315, "rounding": "none" },
+        { "step": "10.000 > limit 3 and 10.000 > cell n 315: no full inspection (BR10)", "value": 315, "rounding": "none" },
+        { "step": "Re = Ac 21 + 1", "value": 22, "rounding": "none" }
+      ],
+      "expected": {
+        "sample_size": { "value": 315, "precision": 0 },
+        "ac": { "value": 21, "precision": 0 },
+        "re": { "value": 22, "precision": 0 },
+        "lot_min": { "value": 3201, "precision": 0 },
+        "lot_max": { "value": 10000, "precision": 0 },
+        "level.III": { "value": true },
+        "is_full_inspection": { "value": false }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-04",
+      "change_reason": "first approval, start bundle 2026-12-04"
+    },
+    {
+      "id": "G5",
+      "ac": "AC14",
+      "rules": ["BR9"],
+      "tags": ["large_value"],
+      "subject": "computeSamplingPlan",
+      "inputs": {
+        "lot": { "unit": "PCS", "quantity": "600000", "is_counted": true },
+        "standard": "version_1"
+      },
+      "intermediate": [
+        { "step": "the open range from 500.001 holds 600.000 (BR9)", "value": 500001, "rounding": "none" },
+        { "step": "Level III cell n 315, Ac 21; 600.000 > limit 3 and > n 315: no full inspection", "value": 315, "rounding": "none" },
+        { "step": "Re = Ac 21 + 1", "value": 22, "rounding": "none" }
+      ],
+      "expected": {
+        "sample_size": { "value": 315, "precision": 0 },
+        "ac": { "value": 21, "precision": 0 },
+        "re": { "value": 22, "precision": 0 },
+        "lot_min": { "value": 500001, "precision": 0 },
+        "lot_max_is_open": { "value": true }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-04",
+      "change_reason": "first approval, start bundle 2026-12-04"
+    },
+    {
+      "id": "G6",
+      "ac": "AC15",
+      "rules": ["BR9", "BR10"],
+      "tags": ["boundary"],
+      "subject": "computeSamplingPlan",
+      "inputs": {
+        "lot": { "unit": "PCS", "quantity": "1", "is_counted": true },
+        "standard": "version_1"
+      },
+      "intermediate": [
+        { "step": "1 is below the first range 2–8: the first range applies (BR9)", "value": 2, "rounding": "none" },
+        { "step": "Level III cell n 3, Ac 0", "value": 3, "rounding": "none" },
+        { "step": "1 ≤ limit 3: full inspection LIMIT, n unit = lot 1 (BR10)", "value": 1, "rounding": "none" },
+        { "step": "Ac = min(cell Ac 0, n 1 − 1) = 0; Re = 1", "value": 0, "rounding": "none" }
+      ],
+      "expected": {
+        "lot_min": { "value": 2, "precision": 0 },
+        "lot_max": { "value": 8, "precision": 0 },
+        "sample_size": { "value": 1, "precision": 0 },
+        "ac": { "value": 0, "precision": 0 },
+        "re": { "value": 1, "precision": 0 },
+        "full_inspection.LIMIT": { "value": true }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-04",
+      "change_reason": "first approval, start bundle 2026-12-04"
+    },
+    {
+      "id": "G7",
+      "ac": "AC16",
+      "rules": ["BR10"],
+      "tags": ["boundary"],
+      "subject": "computeSamplingPlan",
+      "inputs": {
+        "lot": { "unit": "PCS", "quantity": "3", "is_counted": true },
+        "standard": "version_1"
+      },
+      "intermediate": [
+        { "step": "range 2–8 holds 3; Level III cell n 3, Ac 0 (BR9)", "value": 3, "rounding": "none" },
+        { "step": "3 ≤ limit 3, the limit itself: full inspection LIMIT, n unit = lot 3 (BR10)", "value": 3, "rounding": "none" },
+        { "step": "Ac = min(cell Ac 0, n 3 − 1) = 0; Re = 1", "value": 0, "rounding": "none" }
+      ],
+      "expected": {
+        "sample_size": { "value": 3, "precision": 0 },
+        "ac": { "value": 0, "precision": 0 },
+        "re": { "value": 1, "precision": 0 },
+        "full_inspection.LIMIT": { "value": true }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-04",
+      "change_reason": "first approval, start bundle 2026-12-04"
+    },
+    {
+      "id": "G8",
+      "ac": "AC16",
+      "rules": ["BR10"],
+      "tags": ["normal"],
+      "subject": "computeSamplingPlan",
+      "inputs": {
+        "lot": { "unit": "PCS", "quantity": "10", "is_counted": true },
+        "standard": "version_1"
+      },
+      "intermediate": [
+        { "step": "range 9–15 holds 10; Level III cell n 3, Ac 0 (BR9)", "value": 3, "rounding": "none" },
+        { "step": "10 > limit 3 and 10 > cell n 3: no full inspection (BR10)", "value": 3, "rounding": "none" },
+        { "step": "Re = Ac 0 + 1", "value": 1, "rounding": "none" }
+      ],
+      "expected": {
+        "sample_size": { "value": 3, "precision": 0 },
+        "ac": { "value": 0, "precision": 0 },
+        "re": { "value": 1, "precision": 0 },
+        "is_full_inspection": { "value": false }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-04",
+      "change_reason": "first approval, start bundle 2026-12-04"
+    },
+    {
+      "id": "G9",
+      "ac": "AC17",
+      "rules": ["BR10"],
+      "tags": ["boundary"],
+      "subject": "computeSamplingPlan",
+      "inputs": {
+        "lot": { "unit": "PCS", "quantity": "18", "is_counted": true },
+        "standard": "version_1",
+        "cell": { "lot_min": 16, "level": "III", "sample_size": 20, "ac": 1 }
+      },
+      "intermediate": [
+        { "step": "range 16–25 holds 18; the changed Level III cell n 20, Ac 1 (BR9)", "value": 20, "rounding": "none" },
+        { "step": "18 > limit 3, and 18 ≤ cell n 20: full inspection LOT_NOT_ABOVE_SAMPLE, n unit = lot 18 (BR10)", "value": 18, "rounding": "none" },
+        { "step": "Ac = min(cell Ac 1, n 18 − 1) = 1; Re = 2", "value": 1, "rounding": "none" }
+      ],
+      "expected": {
+        "sample_size": { "value": 18, "precision": 0 },
+        "ac": { "value": 1, "precision": 0 },
+        "re": { "value": 2, "precision": 0 },
+        "full_inspection.LOT_NOT_ABOVE_SAMPLE": { "value": true }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-04",
+      "change_reason": "first approval, start bundle 2026-12-04"
+    },
+    {
+      "id": "G10",
+      "ac": "AC25",
+      "rules": ["BR7"],
+      "tags": ["normal"],
+      "subject": "computeSamplingPlan",
+      "inputs": {
+        "lot": { "unit": "Pcs", "quantity": "150", "is_counted": true },
+        "standard": "version_1"
+      },
+      "intermediate": [
+        { "step": "unit Pcs is PCS: the test ignores case (BR7)", "value": "PCS", "rounding": "none" },
+        { "step": "range 91–150 holds 150; Level III cell n 32, Ac 3; no full inspection", "value": 32, "rounding": "none" },
+        { "step": "Re = Ac 3 + 1", "value": 4, "rounding": "none" }
+      ],
+      "expected": {
+        "sample_size": { "value": 32, "precision": 0 },
+        "ac": { "value": 3, "precision": 0 },
+        "re": { "value": 4, "precision": 0 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-04",
+      "change_reason": "first approval, start bundle 2026-12-04"
+    },
+    {
+      "id": "G11",
+      "ac": "AC25",
+      "rules": ["BR7"],
+      "tags": ["normal"],
+      "subject": "computeSamplingPlan",
+      "inputs": {
+        "lot": { "unit": "ROLL", "quantity": "150", "is_counted": true },
+        "standard": "version_1"
+      },
+      "intermediate": [
+        { "step": "unit ROLL is not PCS (BR7): the first reason of BR13 holds", "value": "UNIT_NOT_PCS", "rounding": "none" }
+      ],
+      "expected": {
+        "state.NOT_APPLICABLE": { "value": true },
+        "reason.UNIT_NOT_PCS": { "value": true },
+        "unit.ROLL": { "value": true }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-04",
+      "change_reason": "first approval, start bundle 2026-12-04"
+    },
+    {
+      "id": "G12",
+      "ac": "AC31",
+      "rules": ["BR10"],
+      "tags": ["large_value"],
+      "subject": "computeSamplingPlan",
+      "inputs": {
+        "lot": { "unit": "PCS", "quantity": "1000000", "is_counted": true },
+        "standard": "version_1",
+        "full_inspection_limit": 1000000
+      },
+      "intermediate": [
+        { "step": "the open range from 500.001 holds 1.000.000; Level III cell n 315, Ac 21 (BR9)", "value": 315, "rounding": "none" },
+        { "step": "1.000.000 ≤ limit 1.000.000: full inspection LIMIT, n unit = lot 1.000.000 (BR10)", "value": 1000000, "rounding": "none" },
+        { "step": "Ac = min(cell Ac 21, n 1.000.000 − 1) = 21; Re = 22", "value": 21, "rounding": "none" }
+      ],
+      "expected": {
+        "sample_size": { "value": 1000000, "precision": 0 },
+        "ac": { "value": 21, "precision": 0 },
+        "re": { "value": 22, "precision": 0 },
+        "full_inspection.LIMIT": { "value": true }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-04",
+      "change_reason": "first approval, start bundle 2026-12-04"
+    },
+    {
+      "id": "G13",
+      "ac": "AC21",
+      "rules": ["BR13"],
+      "tags": ["rounding"],
+      "subject": "computeSamplingPlan",
+      "inputs": {
+        "lot": { "unit": "PCS", "quantity": "100.50", "is_counted": true },
+        "standard": "version_1"
+      },
+      "intermediate": [
+        { "step": "unit PCS: the first reason does not hold (BR7)", "value": "PCS", "rounding": "none" },
+        { "step": "100,50 has the fraction 0,50: no rounding; the second reason holds (BR13)", "value": 100.5, "rounding": "none, the fraction is kept" }
+      ],
+      "expected": {
+        "state.NOT_APPLICABLE": { "value": true },
+        "reason.QTY_NOT_WHOLE": { "value": true }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-04",
+      "change_reason": "first approval, start bundle 2026-12-04"
+    },
+    {
+      "id": "G14",
+      "ac": "AC22",
+      "rules": ["BR13"],
+      "tags": ["missing_data"],
+      "subject": "computeSamplingPlan",
+      "inputs": {
+        "lot": { "unit": "PCS", "quantity": "150", "is_counted": true },
+        "standard": null
+      },
+      "intermediate": [
+        { "step": "unit PCS, whole 150, not above 999.999.999.999: the first three reasons do not hold", "value": 150, "rounding": "none" },
+        { "step": "no active version: the fourth reason holds (BR13)", "value": "NO_ACTIVE_STANDARD", "rounding": "none" }
+      ],
+      "expected": {
+        "state.NOT_APPLICABLE": { "value": true },
+        "reason.NO_ACTIVE_STANDARD": { "value": true }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-04",
+      "change_reason": "first approval, start bundle 2026-12-04"
+    },
+    {
+      "id": "G15",
+      "ac": "AC32",
+      "rules": ["BR7", "BR13"],
+      "tags": ["missing_data"],
+      "subject": "computeSamplingPlan",
+      "inputs": {
+        "lot": { "unit": "", "quantity": "150", "is_counted": true },
+        "standard": "version_1"
+      },
+      "intermediate": [
+        { "step": "an empty unit is a unit that is not PCS (BR7): the first reason holds, with an empty unit text", "value": "UNIT_NOT_PCS", "rounding": "none" }
+      ],
+      "expected": {
+        "state.NOT_APPLICABLE": { "value": true },
+        "reason.UNIT_NOT_PCS": { "value": true },
+        "unit_is_empty": { "value": true }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-04",
+      "change_reason": "first approval, start bundle 2026-12-04"
+    },
+    {
+      "id": "G16",
+      "ac": "AC32",
+      "rules": ["BR13"],
+      "tags": ["missing_data"],
+      "subject": "computeSamplingPlan",
+      "inputs": {
+        "lot": { "unit": "ROLL", "quantity": "150", "is_counted": true },
+        "standard": null
+      },
+      "intermediate": [
+        { "step": "unit ROLL is not PCS: the first reason holds before the missing active version (BR13)", "value": "UNIT_NOT_PCS", "rounding": "none" }
+      ],
+      "expected": {
+        "state.NOT_APPLICABLE": { "value": true },
+        "reason.UNIT_NOT_PCS": { "value": true },
+        "unit.ROLL": { "value": true }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-04",
+      "change_reason": "first approval, start bundle 2026-12-04"
+    },
+    {
+      "id": "G17",
+      "ac": "AC36",
+      "rules": ["BR10"],
+      "tags": ["boundary"],
+      "subject": "computeSamplingPlan",
+      "inputs": {
+        "lot": { "unit": "PCS", "quantity": "2", "is_counted": true },
+        "standard": "version_1",
+        "cell": { "lot_min": 2, "level": "III", "sample_size": 5, "ac": 2 }
+      },
+      "intermediate": [
+        { "step": "range 2–8 holds 2; the changed Level III cell n 5, Ac 2 (BR9)", "value": 5, "rounding": "none" },
+        { "step": "2 ≤ limit 3 (and 2 ≤ cell n 5): full inspection LIMIT, n unit = lot 2 (BR10)", "value": 2, "rounding": "none" },
+        { "step": "Ac = min(cell Ac 2, n 2 − 1) = 1; Re = 2", "value": 1, "rounding": "none" }
+      ],
+      "expected": {
+        "sample_size": { "value": 2, "precision": 0 },
+        "ac": { "value": 1, "precision": 0 },
+        "re": { "value": 2, "precision": 0 },
+        "full_inspection.LIMIT": { "value": true },
+        "cell_ac": { "value": 2, "precision": 0 }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-04",
+      "change_reason": "first approval, start bundle 2026-12-04"
+    },
+    {
+      "id": "G18",
+      "ac": "AC36",
+      "rules": ["BR10"],
+      "tags": ["boundary"],
+      "subject": "computeSamplingPlan",
+      "inputs": {
+        "lot": { "unit": "PCS", "quantity": "1", "is_counted": true },
+        "standard": "version_1",
+        "cell": { "lot_min": 2, "level": "III", "sample_size": 5, "ac": 2 }
+      },
+      "intermediate": [
+        { "step": "1 is below the first range 2–8: the first range applies; the changed Level III cell n 5, Ac 2 (BR9)", "value": 5, "rounding": "none" },
+        { "step": "1 ≤ limit 3: full inspection LIMIT, n unit = lot 1 (BR10)", "value": 1, "rounding": "none" },
+        { "step": "Ac = min(cell Ac 2, n 1 − 1) = 0; Re = 1", "value": 0, "rounding": "none" }
+      ],
+      "expected": {
+        "sample_size": { "value": 1, "precision": 0 },
+        "ac": { "value": 0, "precision": 0 },
+        "re": { "value": 1, "precision": 0 },
+        "full_inspection.LIMIT": { "value": true }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-04",
+      "change_reason": "first approval, start bundle 2026-12-04"
+    }
+  ]
+}

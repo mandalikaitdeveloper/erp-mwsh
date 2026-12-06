@@ -31,6 +31,9 @@ export const approvalActorInvalid = (message: string) => new BadRequestError(mes
 // Arrival Surat Jalan document (BR1, BR6, BR7): the file guards of an Incoming.
 export const attachmentLocked = (message: string) => new ConflictError(message, "QC_ATTACHMENT_LOCKED");
 export const sjDocumentRequired = (message = "Minimal satu file Surat Jalan wajib ada") => new BadRequestError(message, "QC_SJ_DOCUMENT_REQUIRED");
+// A decision item names a sampling plan that is not the plan of its locked lot (sampling standard BR12, AB13).
+export const samplingPlanChanged = () =>
+    new ConflictError("Rencana sampling sudah berubah. Tampilkan rencana terbaru, lalu simpan lagi.", "SAMPLING_PLAN_CHANGED");
 
 /**
  * Refuses a reversal that posts stock into a trashed warehouse. Call it after the warehouse row lock (FOR SHARE),

@@ -266,6 +266,22 @@
     {
       "key": "purchase_po_version",
       "value": "1"
+    },
+    {
+      "key": "unit_conversion_id",
+      "value": ""
+    },
+    {
+      "key": "qc_sampling_standard_slug",
+      "value": ""
+    },
+    {
+      "key": "qc_sampling_standard_version",
+      "value": ""
+    },
+    {
+      "key": "qc_sampling_plan_key",
+      "value": ""
     }
   ],
   "item": [
@@ -18999,7 +19015,7 @@
                     "{{qc_incoming_slug}}"
                   ]
                 },
-                "description": "Requires qc:incoming:read and the PO category read key. 200 detail with items, lots, counts, decisions, corrections, timeline, attachments. 404 QC_DOCUMENT_NOT_FOUND."
+                "description": "Requires qc:incoming:read and the PO category read key. 200 detail with items, lots, counts, decisions, corrections, timeline, attachments. 404 QC_DOCUMENT_NOT_FOUND. Additive (sampling standard api.md): each lot carries an optional sampling_plan. A lot with HOLD shows the live plan of the active version, APPLICABLE or NOT_APPLICABLE, with its plan_key. A lot without HOLD and each decision show the stored plan, without plan_key. The test script stores plan_key of the first lot as qc_sampling_plan_key."
               },
               "event": [
                 {
@@ -19015,12 +19031,51 @@
                       "const lot = (d.items || []).flatMap((i) => i.lots)[0];",
                       "if (lot) { pm.collectionVariables.set(\"qc_lot_slug\", lot.slug); pm.collectionVariables.set(\"qc_lot_version\", String(lot.version)); }",
                       "if (lot && lot.counts.length) pm.collectionVariables.set(\"qc_count_slug\", lot.counts[lot.counts.length - 1].slug);",
-                      "if (lot && lot.decisions.length) pm.collectionVariables.set(\"qc_decision_slug\", lot.decisions[lot.decisions.length - 1].slug);"
+                      "if (lot && lot.decisions.length) pm.collectionVariables.set(\"qc_decision_slug\", lot.decisions[lot.decisions.length - 1].slug);",
+                      "if (lot && lot.sampling_plan && lot.sampling_plan.plan_key) pm.collectionVariables.set(\"qc_sampling_plan_key\", lot.sampling_plan.plan_key);"
                     ]
                   }
                 }
               ],
-              "response": []
+              "response": [
+                {
+                  "name": "Detail with sampling plans: applicable, provisional, stored, not applicable",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "qc",
+                        "incoming",
+                        "{{qc_incoming_slug}}"
+                      ]
+                    },
+                    "description": "Requires qc:incoming:read and the PO category read key. 200 detail with items, lots, counts, decisions, corrections, timeline, attachments. 404 QC_DOCUMENT_NOT_FOUND. Additive (sampling standard api.md): each lot carries an optional sampling_plan. A lot with HOLD shows the live plan of the active version, APPLICABLE or NOT_APPLICABLE, with its plan_key. A lot without HOLD and each decision show the stored plan, without plan_key. The test script stores plan_key of the first lot as qc_sampling_plan_key."
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"slug\": \"qci-5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b\",\n    \"incoming_number\": \"QCI-202612-00003\",\n    \"version\": 5,\n    \"status\": \"QUALITY_CHECK\",\n    \"po\": {\n      \"slug\": \"po-2026-0042\",\n      \"po_number\": \"PO-202611-000042\",\n      \"category\": \"LOCAL\",\n      \"status\": \"PARTIALLY_RECEIVED\",\n      \"version\": 4\n    },\n    \"supplier\": {\n      \"slug\": \"supplier-kemasan-a\",\n      \"code\": \"SUP-014\",\n      \"name\": \"Pemasok Kemasan A\"\n    },\n    \"sj_number\": \"SJ-778\",\n    \"sj_date\": \"2026-12-03\",\n    \"received_on\": \"2026-12-04\",\n    \"qc_warehouse\": {\n      \"slug\": \"gudang-qc\",\n      \"name\": \"Gudang QC\"\n    },\n    \"destination_warehouse\": null,\n    \"shipment\": {\n      \"slug\": \"trk-9575325a-8193-4537-a206-eea82aeb3114\",\n      \"reference\": \"SHIP-001\",\n      \"po_slug\": \"po-2026-0042\"\n    },\n    \"coverage_rule\": \"COUNT\",\n    \"destination_kind\": \"RM\",\n    \"receipt\": {\n      \"slug\": \"receipt-4e5f6a7b-8c9d-4e0f-8a1b-2c3d4e5f6a7b\",\n      \"receipt_number\": \"RCV-202612-000002\"\n    },\n    \"notes\": null,\n    \"cancel_reason\": null,\n    \"cancelled_by\": null,\n    \"cancelled_at\": null,\n    \"created_by\": \"buyer@example.com\",\n    \"created_at\": \"2026-12-03T08:00:00.000Z\",\n    \"updated_at\": \"2026-12-04T07:30:00.000Z\",\n    \"summary\": {\n      \"sj_qty\": 10307,\n      \"received_qty\": 10307,\n      \"accepted_qty\": 10307,\n      \"count_adjustment_qty\": 0,\n      \"good_qty\": 150,\n      \"hold_qty\": 10157,\n      \"reject_qty\": 0,\n      \"allocated_good_qty\": 0,\n      \"permanent_issue_qty\": 0,\n      \"outstanding_loan_qty\": 0,\n      \"handed_over_qty\": 0,\n      \"supplier_open_qty\": 0,\n      \"lot_count\": 4,\n      \"counted_lot_count\": 3\n    },\n    \"items\": [\n      {\n        \"slug\": \"qcii-5f6a7b8c-9d0e-4f1a-9b2c-3d4e5f6a7b8c\",\n        \"po_item_slug\": \"po-item-1\",\n        \"rm\": {\n          \"slug\": \"rm-botol-30\",\n          \"code\": \"RM-BTL-030\",\n          \"name\": \"Botol Kaca 30 ml\",\n          \"uom\": \"Pcs\"\n        },\n        \"sj_qty\": 10302,\n        \"allocated_qty\": 0,\n        \"received_qty\": 10302,\n        \"accepted_qty\": 10302,\n        \"difference_qty\": 0,\n        \"lots\": [\n          {\n            \"slug\": \"qcl-1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d\",\n            \"lot_code\": \"LOT-202612-00004\",\n            \"version\": 2,\n            \"supplier_batch\": null,\n            \"receipt_item_slug\": \"receipt-item-0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d\",\n            \"received_qty\": 10000,\n            \"accepted_qty\": 10000,\n            \"counted_at\": \"2026-12-04T06:00:00.000Z\",\n            \"good_qty\": 0,\n            \"hold_qty\": 10000,\n            \"reject_qty\": 0,\n            \"allocated_good_qty\": 0,\n            \"free_good_qty\": 0,\n            \"permanent_issue_qty\": 0,\n            \"outstanding_loan_qty\": 0,\n            \"handed_over_qty\": 0,\n            \"counts\": [\n              {\n                \"slug\": \"qcc-8c9d0e1f-2a3b-4c4d-8e5f-6a7b8c9d0e1f\",\n                \"matches_sj\": true,\n                \"expected_qty\": 10000,\n                \"previous_qty\": 10000,\n                \"actual_qty\": 10000,\n                \"delta_qty\": 0,\n                \"reason\": null,\n                \"occurred_on\": \"2026-12-04\",\n                \"created_by\": \"qc.staff@example.com\",\n                \"created_at\": \"2026-12-04T06:00:00.000Z\",\n                \"reversed\": false\n              }\n            ],\n            \"decisions\": [],\n            \"corrections\": [],\n            \"sampling_plan\": {\n              \"state\": \"APPLICABLE\",\n              \"standard\": {\n                \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n                \"version_number\": 1,\n                \"document_code\": \"IK.QC.01.01\",\n                \"revision\": \"00\"\n              },\n              \"level\": \"III\",\n              \"lot_min\": 3201,\n              \"lot_max\": 10000,\n              \"lot_qty\": 10000,\n              \"is_provisional\": false,\n              \"cell_sample_size\": 315,\n              \"cell_ac\": 21,\n              \"sample_size\": 315,\n              \"ac\": 21,\n              \"re\": 22,\n              \"full_inspection\": null,\n              \"plan_key\": \"7da0eb36ffc391626941a1f836eeb967a0dc6ad46b8151585a7e6b2b1cda70f6\"\n            },\n            \"fg\": null\n          },\n          {\n            \"slug\": \"qcl-2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e\",\n            \"lot_code\": \"LOT-202612-00005\",\n            \"version\": 1,\n            \"supplier_batch\": null,\n            \"receipt_item_slug\": \"receipt-item-1b2c3d4e-5f6a-4b7c-9d8e-9f0a1b2c3d4e\",\n            \"received_qty\": 152,\n            \"accepted_qty\": 152,\n            \"counted_at\": null,\n            \"good_qty\": 0,\n            \"hold_qty\": 152,\n            \"reject_qty\": 0,\n            \"allocated_good_qty\": 0,\n            \"free_good_qty\": 0,\n            \"permanent_issue_qty\": 0,\n            \"outstanding_loan_qty\": 0,\n            \"handed_over_qty\": 0,\n            \"counts\": [],\n            \"decisions\": [],\n            \"corrections\": [],\n            \"sampling_plan\": {\n              \"state\": \"APPLICABLE\",\n              \"standard\": {\n                \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n                \"version_number\": 1,\n                \"document_code\": \"IK.QC.01.01\",\n                \"revision\": \"00\"\n              },\n              \"level\": \"III\",\n              \"lot_min\": 151,\n              \"lot_max\": 280,\n              \"lot_qty\": 152,\n              \"is_provisional\": true,\n              \"cell_sample_size\": 50,\n              \"cell_ac\": 5,\n              \"sample_size\": 50,\n              \"ac\": 5,\n              \"re\": 6,\n              \"full_inspection\": null,\n              \"plan_key\": \"15ab1c941f5f1658caf3d88042ba225023824184d43a1118cbad4d0c179b4542\"\n            },\n            \"fg\": null\n          },\n          {\n            \"slug\": \"qcl-3c4d5e6f-7a8b-4c9d-8e0f-2a3b4c5d6e7f\",\n            \"lot_code\": \"LOT-202612-00006\",\n            \"version\": 3,\n            \"supplier_batch\": null,\n            \"receipt_item_slug\": \"receipt-item-2c3d4e5f-6a7b-4c8d-8e9f-0a1b2c3d4e5f\",\n            \"received_qty\": 150,\n            \"accepted_qty\": 150,\n            \"counted_at\": \"2026-12-04T06:20:00.000Z\",\n            \"good_qty\": 150,\n            \"hold_qty\": 0,\n            \"reject_qty\": 0,\n            \"allocated_good_qty\": 0,\n            \"free_good_qty\": 150,\n            \"permanent_issue_qty\": 0,\n            \"outstanding_loan_qty\": 0,\n            \"handed_over_qty\": 0,\n            \"counts\": [\n              {\n                \"slug\": \"qcc-9d0e1f2a-3b4c-4d5e-9f6a-7b8c9d0e1f2a\",\n                \"matches_sj\": true,\n                \"expected_qty\": 150,\n                \"previous_qty\": 150,\n                \"actual_qty\": 150,\n                \"delta_qty\": 0,\n                \"reason\": null,\n                \"occurred_on\": \"2026-12-04\",\n                \"created_by\": \"qc.staff@example.com\",\n                \"created_at\": \"2026-12-04T06:20:00.000Z\",\n                \"reversed\": false\n              }\n            ],\n            \"decisions\": [\n              {\n                \"slug\": \"qcd-6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9d\",\n                \"good_qty\": 150,\n                \"reject_qty\": 0,\n                \"reason\": null,\n                \"notes\": null,\n                \"occurred_on\": \"2026-12-04\",\n                \"created_by\": \"qc.staff@example.com\",\n                \"created_at\": \"2026-12-04T07:30:00.000Z\",\n                \"reversed\": false,\n                \"sampling_plan\": {\n                  \"state\": \"APPLICABLE\",\n                  \"standard\": {\n                    \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n                    \"version_number\": 1,\n                    \"document_code\": \"IK.QC.01.01\",\n                    \"revision\": \"00\"\n                  },\n                  \"level\": \"III\",\n                  \"lot_min\": 91,\n                  \"lot_max\": 150,\n                  \"lot_qty\": 150,\n                  \"is_provisional\": false,\n                  \"cell_sample_size\": 32,\n                  \"cell_ac\": 3,\n                  \"sample_size\": 32,\n                  \"ac\": 3,\n                  \"re\": 4,\n                  \"full_inspection\": null\n                }\n              }\n            ],\n            \"corrections\": [],\n            \"sampling_plan\": {\n              \"state\": \"APPLICABLE\",\n              \"standard\": {\n                \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n                \"version_number\": 1,\n                \"document_code\": \"IK.QC.01.01\",\n                \"revision\": \"00\"\n              },\n              \"level\": \"III\",\n              \"lot_min\": 91,\n              \"lot_max\": 150,\n              \"lot_qty\": 150,\n              \"is_provisional\": false,\n              \"cell_sample_size\": 32,\n              \"cell_ac\": 3,\n              \"sample_size\": 32,\n              \"ac\": 3,\n              \"re\": 4,\n              \"full_inspection\": null\n            },\n            \"fg\": null\n          }\n        ]\n      },\n      {\n        \"slug\": \"qcii-6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9e\",\n        \"po_item_slug\": \"po-item-2\",\n        \"rm\": {\n          \"slug\": \"rm-label-roll\",\n          \"code\": \"RM-LBL-001\",\n          \"name\": \"Label Roll\",\n          \"uom\": \"ROLL\"\n        },\n        \"sj_qty\": 5,\n        \"allocated_qty\": 0,\n        \"received_qty\": 5,\n        \"accepted_qty\": 5,\n        \"difference_qty\": 0,\n        \"lots\": [\n          {\n            \"slug\": \"qcl-4d5e6f7a-8b9c-4d0e-9f1a-3b4c5d6e7f8a\",\n            \"lot_code\": \"LOT-202612-00007\",\n            \"version\": 2,\n            \"supplier_batch\": null,\n            \"receipt_item_slug\": \"receipt-item-3d4e5f6a-7b8c-4d9e-9f0a-1b2c3d4e5f6a\",\n            \"received_qty\": 5,\n            \"accepted_qty\": 5,\n            \"counted_at\": \"2026-12-04T06:40:00.000Z\",\n            \"good_qty\": 0,\n            \"hold_qty\": 5,\n            \"reject_qty\": 0,\n            \"allocated_good_qty\": 0,\n            \"free_good_qty\": 0,\n            \"permanent_issue_qty\": 0,\n            \"outstanding_loan_qty\": 0,\n            \"handed_over_qty\": 0,\n            \"counts\": [\n              {\n                \"slug\": \"qcc-0e1f2a3b-4c5d-4e6f-8a7b-8c9d0e1f2a3b\",\n                \"matches_sj\": true,\n                \"expected_qty\": 5,\n                \"previous_qty\": 5,\n                \"actual_qty\": 5,\n                \"delta_qty\": 0,\n                \"reason\": null,\n                \"occurred_on\": \"2026-12-04\",\n                \"created_by\": \"qc.staff@example.com\",\n                \"created_at\": \"2026-12-04T06:40:00.000Z\",\n                \"reversed\": false\n              }\n            ],\n            \"decisions\": [],\n            \"corrections\": [],\n            \"sampling_plan\": {\n              \"state\": \"NOT_APPLICABLE\",\n              \"reason\": \"UNIT_NOT_PCS\",\n              \"unit\": \"ROLL\",\n              \"plan_key\": \"c596a6b7b4df1979aeaa1c7777df0353fbf784797b475a36e50a46b4b696789d\"\n            },\n            \"fg\": null\n          }\n        ]\n      }\n    ],\n    \"timeline\": [\n      {\n        \"slug\": \"qca-0f1e2d3c-4b5a-4968-8776-5a4b3c2d1e0f\",\n        \"event_type\": \"INCOMING_CREATED\",\n        \"lot_slug\": null,\n        \"actor_email\": \"buyer@example.com\",\n        \"created_at\": \"2026-12-03T08:00:00.000Z\"\n      },\n      {\n        \"slug\": \"qca-1e2d3c4b-5a69-4877-8665-4b3c2d1e0f1a\",\n        \"event_type\": \"INCOMING_RECEIVED\",\n        \"lot_slug\": null,\n        \"actor_email\": \"qc.staff@example.com\",\n        \"created_at\": \"2026-12-04T03:00:00.000Z\"\n      },\n      {\n        \"slug\": \"qca-2d3c4b5a-6978-4766-9554-3c2d1e0f1a2b\",\n        \"event_type\": \"INCOMING_COUNTED\",\n        \"lot_slug\": null,\n        \"actor_email\": \"qc.staff@example.com\",\n        \"created_at\": \"2026-12-04T06:40:00.000Z\"\n      },\n      {\n        \"slug\": \"qca-3c4b5a69-7887-4655-8443-2d1e0f1a2b3c\",\n        \"event_type\": \"INCOMING_DECIDED\",\n        \"lot_slug\": null,\n        \"actor_email\": \"qc.staff@example.com\",\n        \"created_at\": \"2026-12-04T07:30:00.000Z\"\n      }\n    ],\n    \"attachments\": [\n      {\n        \"slug\": \"qcat-7b8c9d0e-1f2a-4b3c-9d4e-5f6a7b8c9d0f\",\n        \"owner_type\": \"INCOMING\",\n        \"document_type\": \"SURAT_JALAN\",\n        \"title\": \"Surat Jalan SJ-778\",\n        \"original_name\": \"sj-778.pdf\",\n        \"mime_type\": \"application/pdf\",\n        \"size_bytes\": 248311,\n        \"uploaded_by\": \"buyer@example.com\",\n        \"created_at\": \"2026-12-03T08:00:00.000Z\",\n        \"deleted_at\": null\n      }\n    ]\n  }\n}"
+                }
+              ]
             },
             {
               "name": "Edit QC Incoming",
@@ -19247,10 +19302,10 @@
                     "decisions"
                   ]
                 },
-                "description": "Move HOLD to GOOD and REJECT on counted lots. Requires qc:incoming:decide and the category read key. REJECT creates no supplier claim. 201 new, 200 replay; 400 QC_STATE_INVALID, STOCK_INSUFFICIENT; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "description": "Move HOLD to GOOD and REJECT on counted lots. Requires qc:incoming:decide and the category read key. REJECT creates no supplier claim. 201 new, 200 replay; 400 QC_STATE_INVALID, STOCK_INSUFFICIENT; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION, SAMPLING_PLAN_CHANGED (the plan of a lot is not the plan of its sampling_plan_key; nothing is stored); 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true. Additive (sampling standard api.md \u2192 Plan key): each item may carry sampling_plan_key, the plan_key of the plan that the operator saw (64 lower-case hexadecimal characters; another form answers 422). An item without it skips the plan check. The server stores its own plan of each decided lot, never the key.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"decision_items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"good_qty\": 8,\n      \"reject_qty\": 1,\n      \"reason\": \"Segel rusak\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "raw": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"decision_items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"good_qty\": 8,\n      \"reject_qty\": 1,\n      \"reason\": \"Segel rusak\",\n      \"sampling_plan_key\": \"{{qc_sampling_plan_key}}\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -19277,7 +19332,164 @@
                   }
                 }
               ],
-              "response": []
+              "response": [
+                {
+                  "name": "Created: the decided lot and its decision hold the stored plan",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/decisions",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "qc",
+                        "incoming",
+                        "{{qc_incoming_slug}}",
+                        "decisions"
+                      ]
+                    },
+                    "description": "Move HOLD to GOOD and REJECT on counted lots. Requires qc:incoming:decide and the category read key. REJECT creates no supplier claim. 201 new, 200 replay; 400 QC_STATE_INVALID, STOCK_INSUFFICIENT; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION, SAMPLING_PLAN_CHANGED (the plan of a lot is not the plan of its sampling_plan_key; nothing is stored); 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true. Additive (sampling standard api.md \u2192 Plan key): each item may carry sampling_plan_key, the plan_key of the plan that the operator saw (64 lower-case hexadecimal characters; another form answers 422). An item without it skips the plan check. The server stores its own plan of each decided lot, never the key.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": 5,\n  \"decision_items\": [\n    {\n      \"lot_slug\": \"qcl-1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d\",\n      \"expected_lot_version\": 2,\n      \"good_qty\": 9990,\n      \"reject_qty\": 10,\n      \"reason\": \"Segel rusak\",\n      \"sampling_plan_key\": \"7da0eb36ffc391626941a1f836eeb967a0dc6ad46b8151585a7e6b2b1cda70f6\"\n    }\n  ],\n  \"idempotency_key\": \"4f1c2b7e-9a3d-4e8b-b6c5-2d1e0f9a8b7c\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "status": "Created",
+                  "code": 201,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"slug\": \"qci-5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b\",\n    \"incoming_number\": \"QCI-202612-00003\",\n    \"version\": 6,\n    \"status\": \"QUALITY_CHECK\",\n    \"po\": {\n      \"slug\": \"po-2026-0042\",\n      \"po_number\": \"PO-202611-000042\",\n      \"category\": \"LOCAL\",\n      \"status\": \"PARTIALLY_RECEIVED\",\n      \"version\": 4\n    },\n    \"supplier\": {\n      \"slug\": \"supplier-kemasan-a\",\n      \"code\": \"SUP-014\",\n      \"name\": \"Pemasok Kemasan A\"\n    },\n    \"sj_number\": \"SJ-778\",\n    \"sj_date\": \"2026-12-03\",\n    \"received_on\": \"2026-12-04\",\n    \"qc_warehouse\": {\n      \"slug\": \"gudang-qc\",\n      \"name\": \"Gudang QC\"\n    },\n    \"destination_warehouse\": null,\n    \"shipment\": {\n      \"slug\": \"trk-9575325a-8193-4537-a206-eea82aeb3114\",\n      \"reference\": \"SHIP-001\",\n      \"po_slug\": \"po-2026-0042\"\n    },\n    \"coverage_rule\": \"COUNT\",\n    \"destination_kind\": \"RM\",\n    \"receipt\": {\n      \"slug\": \"receipt-4e5f6a7b-8c9d-4e0f-8a1b-2c3d4e5f6a7b\",\n      \"receipt_number\": \"RCV-202612-000002\"\n    },\n    \"notes\": null,\n    \"cancel_reason\": null,\n    \"cancelled_by\": null,\n    \"cancelled_at\": null,\n    \"created_by\": \"buyer@example.com\",\n    \"created_at\": \"2026-12-03T08:00:00.000Z\",\n    \"updated_at\": \"2026-12-05T04:10:00.000Z\",\n    \"summary\": {\n      \"sj_qty\": 10307,\n      \"received_qty\": 10307,\n      \"accepted_qty\": 10307,\n      \"count_adjustment_qty\": 0,\n      \"good_qty\": 10140,\n      \"hold_qty\": 157,\n      \"reject_qty\": 10,\n      \"allocated_good_qty\": 0,\n      \"permanent_issue_qty\": 0,\n      \"outstanding_loan_qty\": 0,\n      \"handed_over_qty\": 0,\n      \"supplier_open_qty\": 0,\n      \"lot_count\": 4,\n      \"counted_lot_count\": 3\n    },\n    \"items\": [\n      {\n        \"slug\": \"qcii-5f6a7b8c-9d0e-4f1a-9b2c-3d4e5f6a7b8c\",\n        \"po_item_slug\": \"po-item-1\",\n        \"rm\": {\n          \"slug\": \"rm-botol-30\",\n          \"code\": \"RM-BTL-030\",\n          \"name\": \"Botol Kaca 30 ml\",\n          \"uom\": \"Pcs\"\n        },\n        \"sj_qty\": 10302,\n        \"allocated_qty\": 0,\n        \"received_qty\": 10302,\n        \"accepted_qty\": 10302,\n        \"difference_qty\": 0,\n        \"lots\": [\n          {\n            \"slug\": \"qcl-1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d\",\n            \"lot_code\": \"LOT-202612-00004\",\n            \"version\": 3,\n            \"supplier_batch\": null,\n            \"receipt_item_slug\": \"receipt-item-0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d\",\n            \"received_qty\": 10000,\n            \"accepted_qty\": 10000,\n            \"counted_at\": \"2026-12-04T06:00:00.000Z\",\n            \"good_qty\": 9990,\n            \"hold_qty\": 0,\n            \"reject_qty\": 10,\n            \"allocated_good_qty\": 0,\n            \"free_good_qty\": 9990,\n            \"permanent_issue_qty\": 0,\n            \"outstanding_loan_qty\": 0,\n            \"handed_over_qty\": 0,\n            \"counts\": [\n              {\n                \"slug\": \"qcc-8c9d0e1f-2a3b-4c4d-8e5f-6a7b8c9d0e1f\",\n                \"matches_sj\": true,\n                \"expected_qty\": 10000,\n                \"previous_qty\": 10000,\n                \"actual_qty\": 10000,\n                \"delta_qty\": 0,\n                \"reason\": null,\n                \"occurred_on\": \"2026-12-04\",\n                \"created_by\": \"qc.staff@example.com\",\n                \"created_at\": \"2026-12-04T06:00:00.000Z\",\n                \"reversed\": false\n              }\n            ],\n            \"decisions\": [\n              {\n                \"slug\": \"qcd-7b8c9d0e-1f2a-4b3c-9d4e-5f6a7b8c9d0e\",\n                \"good_qty\": 9990,\n                \"reject_qty\": 10,\n                \"reason\": \"Segel rusak\",\n                \"notes\": null,\n                \"occurred_on\": \"2026-12-05\",\n                \"created_by\": \"qc.staff@example.com\",\n                \"created_at\": \"2026-12-05T04:10:00.000Z\",\n                \"reversed\": false,\n                \"sampling_plan\": {\n                  \"state\": \"APPLICABLE\",\n                  \"standard\": {\n                    \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n                    \"version_number\": 1,\n                    \"document_code\": \"IK.QC.01.01\",\n                    \"revision\": \"00\"\n                  },\n                  \"level\": \"III\",\n                  \"lot_min\": 3201,\n                  \"lot_max\": 10000,\n                  \"lot_qty\": 10000,\n                  \"is_provisional\": false,\n                  \"cell_sample_size\": 315,\n                  \"cell_ac\": 21,\n                  \"sample_size\": 315,\n                  \"ac\": 21,\n                  \"re\": 22,\n                  \"full_inspection\": null\n                }\n              }\n            ],\n            \"corrections\": [],\n            \"sampling_plan\": {\n              \"state\": \"APPLICABLE\",\n              \"standard\": {\n                \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n                \"version_number\": 1,\n                \"document_code\": \"IK.QC.01.01\",\n                \"revision\": \"00\"\n              },\n              \"level\": \"III\",\n              \"lot_min\": 3201,\n              \"lot_max\": 10000,\n              \"lot_qty\": 10000,\n              \"is_provisional\": false,\n              \"cell_sample_size\": 315,\n              \"cell_ac\": 21,\n              \"sample_size\": 315,\n              \"ac\": 21,\n              \"re\": 22,\n              \"full_inspection\": null\n            },\n            \"fg\": null\n          },\n          {\n            \"slug\": \"qcl-2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e\",\n            \"lot_code\": \"LOT-202612-00005\",\n            \"version\": 1,\n            \"supplier_batch\": null,\n            \"receipt_item_slug\": \"receipt-item-1b2c3d4e-5f6a-4b7c-9d8e-9f0a1b2c3d4e\",\n            \"received_qty\": 152,\n            \"accepted_qty\": 152,\n            \"counted_at\": null,\n            \"good_qty\": 0,\n            \"hold_qty\": 152,\n            \"reject_qty\": 0,\n            \"allocated_good_qty\": 0,\n            \"free_good_qty\": 0,\n            \"permanent_issue_qty\": 0,\n            \"outstanding_loan_qty\": 0,\n            \"handed_over_qty\": 0,\n            \"counts\": [],\n            \"decisions\": [],\n            \"corrections\": [],\n            \"sampling_plan\": {\n              \"state\": \"APPLICABLE\",\n              \"standard\": {\n                \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n                \"version_number\": 1,\n                \"document_code\": \"IK.QC.01.01\",\n                \"revision\": \"00\"\n              },\n              \"level\": \"III\",\n              \"lot_min\": 151,\n              \"lot_max\": 280,\n              \"lot_qty\": 152,\n              \"is_provisional\": true,\n              \"cell_sample_size\": 50,\n              \"cell_ac\": 5,\n              \"sample_size\": 50,\n              \"ac\": 5,\n              \"re\": 6,\n              \"full_inspection\": null,\n              \"plan_key\": \"15ab1c941f5f1658caf3d88042ba225023824184d43a1118cbad4d0c179b4542\"\n            },\n            \"fg\": null\n          },\n          {\n            \"slug\": \"qcl-3c4d5e6f-7a8b-4c9d-8e0f-2a3b4c5d6e7f\",\n            \"lot_code\": \"LOT-202612-00006\",\n            \"version\": 3,\n            \"supplier_batch\": null,\n            \"receipt_item_slug\": \"receipt-item-2c3d4e5f-6a7b-4c8d-8e9f-0a1b2c3d4e5f\",\n            \"received_qty\": 150,\n            \"accepted_qty\": 150,\n            \"counted_at\": \"2026-12-04T06:20:00.000Z\",\n            \"good_qty\": 150,\n            \"hold_qty\": 0,\n            \"reject_qty\": 0,\n            \"allocated_good_qty\": 0,\n            \"free_good_qty\": 150,\n            \"permanent_issue_qty\": 0,\n            \"outstanding_loan_qty\": 0,\n            \"handed_over_qty\": 0,\n            \"counts\": [\n              {\n                \"slug\": \"qcc-9d0e1f2a-3b4c-4d5e-9f6a-7b8c9d0e1f2a\",\n                \"matches_sj\": true,\n                \"expected_qty\": 150,\n                \"previous_qty\": 150,\n                \"actual_qty\": 150,\n                \"delta_qty\": 0,\n                \"reason\": null,\n                \"occurred_on\": \"2026-12-04\",\n                \"created_by\": \"qc.staff@example.com\",\n                \"created_at\": \"2026-12-04T06:20:00.000Z\",\n                \"reversed\": false\n              }\n            ],\n            \"decisions\": [\n              {\n                \"slug\": \"qcd-6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9d\",\n                \"good_qty\": 150,\n                \"reject_qty\": 0,\n                \"reason\": null,\n                \"notes\": null,\n                \"occurred_on\": \"2026-12-04\",\n                \"created_by\": \"qc.staff@example.com\",\n                \"created_at\": \"2026-12-04T07:30:00.000Z\",\n                \"reversed\": false,\n                \"sampling_plan\": {\n                  \"state\": \"APPLICABLE\",\n                  \"standard\": {\n                    \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n                    \"version_number\": 1,\n                    \"document_code\": \"IK.QC.01.01\",\n                    \"revision\": \"00\"\n                  },\n                  \"level\": \"III\",\n                  \"lot_min\": 91,\n                  \"lot_max\": 150,\n                  \"lot_qty\": 150,\n                  \"is_provisional\": false,\n                  \"cell_sample_size\": 32,\n                  \"cell_ac\": 3,\n                  \"sample_size\": 32,\n                  \"ac\": 3,\n                  \"re\": 4,\n                  \"full_inspection\": null\n                }\n              }\n            ],\n            \"corrections\": [],\n            \"sampling_plan\": {\n              \"state\": \"APPLICABLE\",\n              \"standard\": {\n                \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n                \"version_number\": 1,\n                \"document_code\": \"IK.QC.01.01\",\n                \"revision\": \"00\"\n              },\n              \"level\": \"III\",\n              \"lot_min\": 91,\n              \"lot_max\": 150,\n              \"lot_qty\": 150,\n              \"is_provisional\": false,\n              \"cell_sample_size\": 32,\n              \"cell_ac\": 3,\n              \"sample_size\": 32,\n              \"ac\": 3,\n              \"re\": 4,\n              \"full_inspection\": null\n            },\n            \"fg\": null\n          }\n        ]\n      },\n      {\n        \"slug\": \"qcii-6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9e\",\n        \"po_item_slug\": \"po-item-2\",\n        \"rm\": {\n          \"slug\": \"rm-label-roll\",\n          \"code\": \"RM-LBL-001\",\n          \"name\": \"Label Roll\",\n          \"uom\": \"ROLL\"\n        },\n        \"sj_qty\": 5,\n        \"allocated_qty\": 0,\n        \"received_qty\": 5,\n        \"accepted_qty\": 5,\n        \"difference_qty\": 0,\n        \"lots\": [\n          {\n            \"slug\": \"qcl-4d5e6f7a-8b9c-4d0e-9f1a-3b4c5d6e7f8a\",\n            \"lot_code\": \"LOT-202612-00007\",\n            \"version\": 2,\n            \"supplier_batch\": null,\n            \"receipt_item_slug\": \"receipt-item-3d4e5f6a-7b8c-4d9e-9f0a-1b2c3d4e5f6a\",\n            \"received_qty\": 5,\n            \"accepted_qty\": 5,\n            \"counted_at\": \"2026-12-04T06:40:00.000Z\",\n            \"good_qty\": 0,\n            \"hold_qty\": 5,\n            \"reject_qty\": 0,\n            \"allocated_good_qty\": 0,\n            \"free_good_qty\": 0,\n            \"permanent_issue_qty\": 0,\n            \"outstanding_loan_qty\": 0,\n            \"handed_over_qty\": 0,\n            \"counts\": [\n              {\n                \"slug\": \"qcc-0e1f2a3b-4c5d-4e6f-8a7b-8c9d0e1f2a3b\",\n                \"matches_sj\": true,\n                \"expected_qty\": 5,\n                \"previous_qty\": 5,\n                \"actual_qty\": 5,\n                \"delta_qty\": 0,\n                \"reason\": null,\n                \"occurred_on\": \"2026-12-04\",\n                \"created_by\": \"qc.staff@example.com\",\n                \"created_at\": \"2026-12-04T06:40:00.000Z\",\n                \"reversed\": false\n              }\n            ],\n            \"decisions\": [],\n            \"corrections\": [],\n            \"sampling_plan\": {\n              \"state\": \"NOT_APPLICABLE\",\n              \"reason\": \"UNIT_NOT_PCS\",\n              \"unit\": \"ROLL\",\n              \"plan_key\": \"c596a6b7b4df1979aeaa1c7777df0353fbf784797b475a36e50a46b4b696789d\"\n            },\n            \"fg\": null\n          }\n        ]\n      }\n    ],\n    \"timeline\": [\n      {\n        \"slug\": \"qca-0f1e2d3c-4b5a-4968-8776-5a4b3c2d1e0f\",\n        \"event_type\": \"INCOMING_CREATED\",\n        \"lot_slug\": null,\n        \"actor_email\": \"buyer@example.com\",\n        \"created_at\": \"2026-12-03T08:00:00.000Z\"\n      },\n      {\n        \"slug\": \"qca-1e2d3c4b-5a69-4877-8665-4b3c2d1e0f1a\",\n        \"event_type\": \"INCOMING_RECEIVED\",\n        \"lot_slug\": null,\n        \"actor_email\": \"qc.staff@example.com\",\n        \"created_at\": \"2026-12-04T03:00:00.000Z\"\n      },\n      {\n        \"slug\": \"qca-2d3c4b5a-6978-4766-9554-3c2d1e0f1a2b\",\n        \"event_type\": \"INCOMING_COUNTED\",\n        \"lot_slug\": null,\n        \"actor_email\": \"qc.staff@example.com\",\n        \"created_at\": \"2026-12-04T06:40:00.000Z\"\n      },\n      {\n        \"slug\": \"qca-3c4b5a69-7887-4655-8443-2d1e0f1a2b3c\",\n        \"event_type\": \"INCOMING_DECIDED\",\n        \"lot_slug\": null,\n        \"actor_email\": \"qc.staff@example.com\",\n        \"created_at\": \"2026-12-04T07:30:00.000Z\"\n      },\n      {\n        \"slug\": \"qca-4b5a6978-8796-4544-9332-1e0f1a2b3c4d\",\n        \"event_type\": \"INCOMING_DECIDED\",\n        \"lot_slug\": null,\n        \"actor_email\": \"qc.staff@example.com\",\n        \"created_at\": \"2026-12-05T04:10:00.000Z\"\n      }\n    ],\n    \"attachments\": [\n      {\n        \"slug\": \"qcat-7b8c9d0e-1f2a-4b3c-9d4e-5f6a7b8c9d0f\",\n        \"owner_type\": \"INCOMING\",\n        \"document_type\": \"SURAT_JALAN\",\n        \"title\": \"Surat Jalan SJ-778\",\n        \"original_name\": \"sj-778.pdf\",\n        \"mime_type\": \"application/pdf\",\n        \"size_bytes\": 248311,\n        \"uploaded_by\": \"buyer@example.com\",\n        \"created_at\": \"2026-12-03T08:00:00.000Z\",\n        \"deleted_at\": null\n      }\n    ],\n    \"replayed\": false\n  }\n}"
+                },
+                {
+                  "name": "Replay: same key and payload, the first result",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/decisions",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "qc",
+                        "incoming",
+                        "{{qc_incoming_slug}}",
+                        "decisions"
+                      ]
+                    },
+                    "description": "Move HOLD to GOOD and REJECT on counted lots. Requires qc:incoming:decide and the category read key. REJECT creates no supplier claim. 201 new, 200 replay; 400 QC_STATE_INVALID, STOCK_INSUFFICIENT; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION, SAMPLING_PLAN_CHANGED (the plan of a lot is not the plan of its sampling_plan_key; nothing is stored); 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true. Additive (sampling standard api.md \u2192 Plan key): each item may carry sampling_plan_key, the plan_key of the plan that the operator saw (64 lower-case hexadecimal characters; another form answers 422). An item without it skips the plan check. The server stores its own plan of each decided lot, never the key.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": 5,\n  \"decision_items\": [\n    {\n      \"lot_slug\": \"qcl-1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d\",\n      \"expected_lot_version\": 2,\n      \"good_qty\": 9990,\n      \"reject_qty\": 10,\n      \"reason\": \"Segel rusak\",\n      \"sampling_plan_key\": \"7da0eb36ffc391626941a1f836eeb967a0dc6ad46b8151585a7e6b2b1cda70f6\"\n    }\n  ],\n  \"idempotency_key\": \"4f1c2b7e-9a3d-4e8b-b6c5-2d1e0f9a8b7c\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"slug\": \"qci-5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b\",\n    \"incoming_number\": \"QCI-202612-00003\",\n    \"version\": 6,\n    \"status\": \"QUALITY_CHECK\",\n    \"po\": {\n      \"slug\": \"po-2026-0042\",\n      \"po_number\": \"PO-202611-000042\",\n      \"category\": \"LOCAL\",\n      \"status\": \"PARTIALLY_RECEIVED\",\n      \"version\": 4\n    },\n    \"supplier\": {\n      \"slug\": \"supplier-kemasan-a\",\n      \"code\": \"SUP-014\",\n      \"name\": \"Pemasok Kemasan A\"\n    },\n    \"sj_number\": \"SJ-778\",\n    \"sj_date\": \"2026-12-03\",\n    \"received_on\": \"2026-12-04\",\n    \"qc_warehouse\": {\n      \"slug\": \"gudang-qc\",\n      \"name\": \"Gudang QC\"\n    },\n    \"destination_warehouse\": null,\n    \"shipment\": {\n      \"slug\": \"trk-9575325a-8193-4537-a206-eea82aeb3114\",\n      \"reference\": \"SHIP-001\",\n      \"po_slug\": \"po-2026-0042\"\n    },\n    \"coverage_rule\": \"COUNT\",\n    \"destination_kind\": \"RM\",\n    \"receipt\": {\n      \"slug\": \"receipt-4e5f6a7b-8c9d-4e0f-8a1b-2c3d4e5f6a7b\",\n      \"receipt_number\": \"RCV-202612-000002\"\n    },\n    \"notes\": null,\n    \"cancel_reason\": null,\n    \"cancelled_by\": null,\n    \"cancelled_at\": null,\n    \"created_by\": \"buyer@example.com\",\n    \"created_at\": \"2026-12-03T08:00:00.000Z\",\n    \"updated_at\": \"2026-12-05T04:10:00.000Z\",\n    \"summary\": {\n      \"sj_qty\": 10307,\n      \"received_qty\": 10307,\n      \"accepted_qty\": 10307,\n      \"count_adjustment_qty\": 0,\n      \"good_qty\": 10140,\n      \"hold_qty\": 157,\n      \"reject_qty\": 10,\n      \"allocated_good_qty\": 0,\n      \"permanent_issue_qty\": 0,\n      \"outstanding_loan_qty\": 0,\n      \"handed_over_qty\": 0,\n      \"supplier_open_qty\": 0,\n      \"lot_count\": 4,\n      \"counted_lot_count\": 3\n    },\n    \"items\": [\n      {\n        \"slug\": \"qcii-5f6a7b8c-9d0e-4f1a-9b2c-3d4e5f6a7b8c\",\n        \"po_item_slug\": \"po-item-1\",\n        \"rm\": {\n          \"slug\": \"rm-botol-30\",\n          \"code\": \"RM-BTL-030\",\n          \"name\": \"Botol Kaca 30 ml\",\n          \"uom\": \"Pcs\"\n        },\n        \"sj_qty\": 10302,\n        \"allocated_qty\": 0,\n        \"received_qty\": 10302,\n        \"accepted_qty\": 10302,\n        \"difference_qty\": 0,\n        \"lots\": [\n          {\n            \"slug\": \"qcl-1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d\",\n            \"lot_code\": \"LOT-202612-00004\",\n            \"version\": 3,\n            \"supplier_batch\": null,\n            \"receipt_item_slug\": \"receipt-item-0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d\",\n            \"received_qty\": 10000,\n            \"accepted_qty\": 10000,\n            \"counted_at\": \"2026-12-04T06:00:00.000Z\",\n            \"good_qty\": 9990,\n            \"hold_qty\": 0,\n            \"reject_qty\": 10,\n            \"allocated_good_qty\": 0,\n            \"free_good_qty\": 9990,\n            \"permanent_issue_qty\": 0,\n            \"outstanding_loan_qty\": 0,\n            \"handed_over_qty\": 0,\n            \"counts\": [\n              {\n                \"slug\": \"qcc-8c9d0e1f-2a3b-4c4d-8e5f-6a7b8c9d0e1f\",\n                \"matches_sj\": true,\n                \"expected_qty\": 10000,\n                \"previous_qty\": 10000,\n                \"actual_qty\": 10000,\n                \"delta_qty\": 0,\n                \"reason\": null,\n                \"occurred_on\": \"2026-12-04\",\n                \"created_by\": \"qc.staff@example.com\",\n                \"created_at\": \"2026-12-04T06:00:00.000Z\",\n                \"reversed\": false\n              }\n            ],\n            \"decisions\": [\n              {\n                \"slug\": \"qcd-7b8c9d0e-1f2a-4b3c-9d4e-5f6a7b8c9d0e\",\n                \"good_qty\": 9990,\n                \"reject_qty\": 10,\n                \"reason\": \"Segel rusak\",\n                \"notes\": null,\n                \"occurred_on\": \"2026-12-05\",\n                \"created_by\": \"qc.staff@example.com\",\n                \"created_at\": \"2026-12-05T04:10:00.000Z\",\n                \"reversed\": false,\n                \"sampling_plan\": {\n                  \"state\": \"APPLICABLE\",\n                  \"standard\": {\n                    \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n                    \"version_number\": 1,\n                    \"document_code\": \"IK.QC.01.01\",\n                    \"revision\": \"00\"\n                  },\n                  \"level\": \"III\",\n                  \"lot_min\": 3201,\n                  \"lot_max\": 10000,\n                  \"lot_qty\": 10000,\n                  \"is_provisional\": false,\n                  \"cell_sample_size\": 315,\n                  \"cell_ac\": 21,\n                  \"sample_size\": 315,\n                  \"ac\": 21,\n                  \"re\": 22,\n                  \"full_inspection\": null\n                }\n              }\n            ],\n            \"corrections\": [],\n            \"sampling_plan\": {\n              \"state\": \"APPLICABLE\",\n              \"standard\": {\n                \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n                \"version_number\": 1,\n                \"document_code\": \"IK.QC.01.01\",\n                \"revision\": \"00\"\n              },\n              \"level\": \"III\",\n              \"lot_min\": 3201,\n              \"lot_max\": 10000,\n              \"lot_qty\": 10000,\n              \"is_provisional\": false,\n              \"cell_sample_size\": 315,\n              \"cell_ac\": 21,\n              \"sample_size\": 315,\n              \"ac\": 21,\n              \"re\": 22,\n              \"full_inspection\": null\n            },\n            \"fg\": null\n          },\n          {\n            \"slug\": \"qcl-2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e\",\n            \"lot_code\": \"LOT-202612-00005\",\n            \"version\": 1,\n            \"supplier_batch\": null,\n            \"receipt_item_slug\": \"receipt-item-1b2c3d4e-5f6a-4b7c-9d8e-9f0a1b2c3d4e\",\n            \"received_qty\": 152,\n            \"accepted_qty\": 152,\n            \"counted_at\": null,\n            \"good_qty\": 0,\n            \"hold_qty\": 152,\n            \"reject_qty\": 0,\n            \"allocated_good_qty\": 0,\n            \"free_good_qty\": 0,\n            \"permanent_issue_qty\": 0,\n            \"outstanding_loan_qty\": 0,\n            \"handed_over_qty\": 0,\n            \"counts\": [],\n            \"decisions\": [],\n            \"corrections\": [],\n            \"sampling_plan\": {\n              \"state\": \"APPLICABLE\",\n              \"standard\": {\n                \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n                \"version_number\": 1,\n                \"document_code\": \"IK.QC.01.01\",\n                \"revision\": \"00\"\n              },\n              \"level\": \"III\",\n              \"lot_min\": 151,\n              \"lot_max\": 280,\n              \"lot_qty\": 152,\n              \"is_provisional\": true,\n              \"cell_sample_size\": 50,\n              \"cell_ac\": 5,\n              \"sample_size\": 50,\n              \"ac\": 5,\n              \"re\": 6,\n              \"full_inspection\": null,\n              \"plan_key\": \"15ab1c941f5f1658caf3d88042ba225023824184d43a1118cbad4d0c179b4542\"\n            },\n            \"fg\": null\n          },\n          {\n            \"slug\": \"qcl-3c4d5e6f-7a8b-4c9d-8e0f-2a3b4c5d6e7f\",\n            \"lot_code\": \"LOT-202612-00006\",\n            \"version\": 3,\n            \"supplier_batch\": null,\n            \"receipt_item_slug\": \"receipt-item-2c3d4e5f-6a7b-4c8d-8e9f-0a1b2c3d4e5f\",\n            \"received_qty\": 150,\n            \"accepted_qty\": 150,\n            \"counted_at\": \"2026-12-04T06:20:00.000Z\",\n            \"good_qty\": 150,\n            \"hold_qty\": 0,\n            \"reject_qty\": 0,\n            \"allocated_good_qty\": 0,\n            \"free_good_qty\": 150,\n            \"permanent_issue_qty\": 0,\n            \"outstanding_loan_qty\": 0,\n            \"handed_over_qty\": 0,\n            \"counts\": [\n              {\n                \"slug\": \"qcc-9d0e1f2a-3b4c-4d5e-9f6a-7b8c9d0e1f2a\",\n                \"matches_sj\": true,\n                \"expected_qty\": 150,\n                \"previous_qty\": 150,\n                \"actual_qty\": 150,\n                \"delta_qty\": 0,\n                \"reason\": null,\n                \"occurred_on\": \"2026-12-04\",\n                \"created_by\": \"qc.staff@example.com\",\n                \"created_at\": \"2026-12-04T06:20:00.000Z\",\n                \"reversed\": false\n              }\n            ],\n            \"decisions\": [\n              {\n                \"slug\": \"qcd-6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9d\",\n                \"good_qty\": 150,\n                \"reject_qty\": 0,\n                \"reason\": null,\n                \"notes\": null,\n                \"occurred_on\": \"2026-12-04\",\n                \"created_by\": \"qc.staff@example.com\",\n                \"created_at\": \"2026-12-04T07:30:00.000Z\",\n                \"reversed\": false,\n                \"sampling_plan\": {\n                  \"state\": \"APPLICABLE\",\n                  \"standard\": {\n                    \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n                    \"version_number\": 1,\n                    \"document_code\": \"IK.QC.01.01\",\n                    \"revision\": \"00\"\n                  },\n                  \"level\": \"III\",\n                  \"lot_min\": 91,\n                  \"lot_max\": 150,\n                  \"lot_qty\": 150,\n                  \"is_provisional\": false,\n                  \"cell_sample_size\": 32,\n                  \"cell_ac\": 3,\n                  \"sample_size\": 32,\n                  \"ac\": 3,\n                  \"re\": 4,\n                  \"full_inspection\": null\n                }\n              }\n            ],\n            \"corrections\": [],\n            \"sampling_plan\": {\n              \"state\": \"APPLICABLE\",\n              \"standard\": {\n                \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n                \"version_number\": 1,\n                \"document_code\": \"IK.QC.01.01\",\n                \"revision\": \"00\"\n              },\n              \"level\": \"III\",\n              \"lot_min\": 91,\n              \"lot_max\": 150,\n              \"lot_qty\": 150,\n              \"is_provisional\": false,\n              \"cell_sample_size\": 32,\n              \"cell_ac\": 3,\n              \"sample_size\": 32,\n              \"ac\": 3,\n              \"re\": 4,\n              \"full_inspection\": null\n            },\n            \"fg\": null\n          }\n        ]\n      },\n      {\n        \"slug\": \"qcii-6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9e\",\n        \"po_item_slug\": \"po-item-2\",\n        \"rm\": {\n          \"slug\": \"rm-label-roll\",\n          \"code\": \"RM-LBL-001\",\n          \"name\": \"Label Roll\",\n          \"uom\": \"ROLL\"\n        },\n        \"sj_qty\": 5,\n        \"allocated_qty\": 0,\n        \"received_qty\": 5,\n        \"accepted_qty\": 5,\n        \"difference_qty\": 0,\n        \"lots\": [\n          {\n            \"slug\": \"qcl-4d5e6f7a-8b9c-4d0e-9f1a-3b4c5d6e7f8a\",\n            \"lot_code\": \"LOT-202612-00007\",\n            \"version\": 2,\n            \"supplier_batch\": null,\n            \"receipt_item_slug\": \"receipt-item-3d4e5f6a-7b8c-4d9e-9f0a-1b2c3d4e5f6a\",\n            \"received_qty\": 5,\n            \"accepted_qty\": 5,\n            \"counted_at\": \"2026-12-04T06:40:00.000Z\",\n            \"good_qty\": 0,\n            \"hold_qty\": 5,\n            \"reject_qty\": 0,\n            \"allocated_good_qty\": 0,\n            \"free_good_qty\": 0,\n            \"permanent_issue_qty\": 0,\n            \"outstanding_loan_qty\": 0,\n            \"handed_over_qty\": 0,\n            \"counts\": [\n              {\n                \"slug\": \"qcc-0e1f2a3b-4c5d-4e6f-8a7b-8c9d0e1f2a3b\",\n                \"matches_sj\": true,\n                \"expected_qty\": 5,\n                \"previous_qty\": 5,\n                \"actual_qty\": 5,\n                \"delta_qty\": 0,\n                \"reason\": null,\n                \"occurred_on\": \"2026-12-04\",\n                \"created_by\": \"qc.staff@example.com\",\n                \"created_at\": \"2026-12-04T06:40:00.000Z\",\n                \"reversed\": false\n              }\n            ],\n            \"decisions\": [],\n            \"corrections\": [],\n            \"sampling_plan\": {\n              \"state\": \"NOT_APPLICABLE\",\n              \"reason\": \"UNIT_NOT_PCS\",\n              \"unit\": \"ROLL\",\n              \"plan_key\": \"c596a6b7b4df1979aeaa1c7777df0353fbf784797b475a36e50a46b4b696789d\"\n            },\n            \"fg\": null\n          }\n        ]\n      }\n    ],\n    \"timeline\": [\n      {\n        \"slug\": \"qca-0f1e2d3c-4b5a-4968-8776-5a4b3c2d1e0f\",\n        \"event_type\": \"INCOMING_CREATED\",\n        \"lot_slug\": null,\n        \"actor_email\": \"buyer@example.com\",\n        \"created_at\": \"2026-12-03T08:00:00.000Z\"\n      },\n      {\n        \"slug\": \"qca-1e2d3c4b-5a69-4877-8665-4b3c2d1e0f1a\",\n        \"event_type\": \"INCOMING_RECEIVED\",\n        \"lot_slug\": null,\n        \"actor_email\": \"qc.staff@example.com\",\n        \"created_at\": \"2026-12-04T03:00:00.000Z\"\n      },\n      {\n        \"slug\": \"qca-2d3c4b5a-6978-4766-9554-3c2d1e0f1a2b\",\n        \"event_type\": \"INCOMING_COUNTED\",\n        \"lot_slug\": null,\n        \"actor_email\": \"qc.staff@example.com\",\n        \"created_at\": \"2026-12-04T06:40:00.000Z\"\n      },\n      {\n        \"slug\": \"qca-3c4b5a69-7887-4655-8443-2d1e0f1a2b3c\",\n        \"event_type\": \"INCOMING_DECIDED\",\n        \"lot_slug\": null,\n        \"actor_email\": \"qc.staff@example.com\",\n        \"created_at\": \"2026-12-04T07:30:00.000Z\"\n      },\n      {\n        \"slug\": \"qca-4b5a6978-8796-4544-9332-1e0f1a2b3c4d\",\n        \"event_type\": \"INCOMING_DECIDED\",\n        \"lot_slug\": null,\n        \"actor_email\": \"qc.staff@example.com\",\n        \"created_at\": \"2026-12-05T04:10:00.000Z\"\n      }\n    ],\n    \"attachments\": [\n      {\n        \"slug\": \"qcat-7b8c9d0e-1f2a-4b3c-9d4e-5f6a7b8c9d0f\",\n        \"owner_type\": \"INCOMING\",\n        \"document_type\": \"SURAT_JALAN\",\n        \"title\": \"Surat Jalan SJ-778\",\n        \"original_name\": \"sj-778.pdf\",\n        \"mime_type\": \"application/pdf\",\n        \"size_bytes\": 248311,\n        \"uploaded_by\": \"buyer@example.com\",\n        \"created_at\": \"2026-12-03T08:00:00.000Z\",\n        \"deleted_at\": null\n      }\n    ],\n    \"replayed\": true\n  }\n}"
+                },
+                {
+                  "name": "Sampling plan changed: another version became active",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/decisions",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "qc",
+                        "incoming",
+                        "{{qc_incoming_slug}}",
+                        "decisions"
+                      ]
+                    },
+                    "description": "Move HOLD to GOOD and REJECT on counted lots. Requires qc:incoming:decide and the category read key. REJECT creates no supplier claim. 201 new, 200 replay; 400 QC_STATE_INVALID, STOCK_INSUFFICIENT; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION, SAMPLING_PLAN_CHANGED (the plan of a lot is not the plan of its sampling_plan_key; nothing is stored); 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true. Additive (sampling standard api.md \u2192 Plan key): each item may carry sampling_plan_key, the plan_key of the plan that the operator saw (64 lower-case hexadecimal characters; another form answers 422). An item without it skips the plan check. The server stores its own plan of each decided lot, never the key.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": 5,\n  \"decision_items\": [\n    {\n      \"lot_slug\": \"qcl-1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d\",\n      \"expected_lot_version\": 2,\n      \"good_qty\": 9990,\n      \"reject_qty\": 10,\n      \"reason\": \"Segel rusak\",\n      \"sampling_plan_key\": \"7da0eb36ffc391626941a1f836eeb967a0dc6ad46b8151585a7e6b2b1cda70f6\"\n    }\n  ],\n  \"idempotency_key\": \"4f1c2b7e-9a3d-4e8b-b6c5-2d1e0f9a8b7c\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "status": "Conflict",
+                  "code": 409,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"Rencana sampling sudah berubah. Tampilkan rencana terbaru, lalu simpan lagi.\",\n  \"code\": \"SAMPLING_PLAN_CHANGED\"\n}"
+                }
+              ]
             },
             {
               "name": "Correct QC Incoming event",
@@ -20782,6 +20994,622 @@
                 }
               ],
               "response": []
+            }
+          ]
+        },
+        {
+          "name": "Sampling Standard",
+          "description": "QC sampling standard: versions of the AQL matrix (draft, then publish) that the sampling plan of an Incoming lot reads. Base path: /api/app/qc/sampling-standard. Reads need qc:incoming:read; writes need qc:sampling-standard:manage. Every endpoint answers 401 without a token and 403 without its key. Each write carries an idempotency_key: a resend of the same key and body returns the first result with replayed=true. Module docs: docs/modules/qc/sampling-standard/api.md.",
+          "item": [
+            {
+              "name": "List QC sampling standard versions",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/sampling-standard?page=1&take=25",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "sampling-standard"
+                  ],
+                  "query": [
+                    {
+                      "key": "status",
+                      "value": "DRAFT",
+                      "disabled": true,
+                      "description": "Optional: DRAFT or PUBLISHED"
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "25"
+                    }
+                  ]
+                },
+                "description": "Requires qc:incoming:read. Query: status (DRAFT or PUBLISHED), page, take (1 to 500, default 25; page \u00d7 take at most 10,000). The draft comes first, then the published versions by number, newest first. 200 paginated list; each row carries is_active, which the server computes. 422 VALIDATION_ERROR."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                      "const first = pm.response.json().data.items[0];",
+                      "if (first) { pm.collectionVariables.set(\"qc_sampling_standard_slug\", first.slug); pm.collectionVariables.set(\"qc_sampling_standard_version\", String(first.version)); }"
+                    ]
+                  }
+                }
+              ],
+              "response": [
+                {
+                  "name": "Page 1: the draft, then version 1",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/qc/sampling-standard?page=1&take=25",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "qc",
+                        "sampling-standard"
+                      ],
+                      "query": [
+                        {
+                          "key": "status",
+                          "value": "DRAFT",
+                          "disabled": true,
+                          "description": "Optional: DRAFT or PUBLISHED"
+                        },
+                        {
+                          "key": "page",
+                          "value": "1"
+                        },
+                        {
+                          "key": "take",
+                          "value": "25"
+                        }
+                      ]
+                    },
+                    "description": "Requires qc:incoming:read. Query: status (DRAFT or PUBLISHED), page, take (1 to 500, default 25; page \u00d7 take at most 10,000). The draft comes first, then the published versions by number, newest first. 200 paginated list; each row carries is_active, which the server computes. 422 VALIDATION_ERROR."
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"items\": [\n      {\n        \"slug\": \"qcs-8d4b6e2f-1a3c-4b5d-8e7f-9a0b1c2d3e4f\",\n        \"status\": \"DRAFT\",\n        \"version_number\": null,\n        \"is_active\": false,\n        \"document_code\": \"IK.QC.01.01\",\n        \"revision\": \"00\",\n        \"basis\": \"ISO 2859-1:1999 Tabel I dan II-A (AQL 4,0 %, normal, sampling tunggal)\",\n        \"aql\": 4,\n        \"default_level\": \"III\",\n        \"full_inspection_limit\": 3,\n        \"notes\": \"\",\n        \"effective_from\": \"2026-12-05\",\n        \"version\": 1,\n        \"created_by\": \"kepala.qc@example.com\",\n        \"created_at\": \"2026-12-05T02:15:00.000Z\",\n        \"published_by\": null,\n        \"published_at\": null\n      },\n      {\n        \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n        \"status\": \"PUBLISHED\",\n        \"version_number\": 1,\n        \"is_active\": true,\n        \"document_code\": \"IK.QC.01.01\",\n        \"revision\": \"00\",\n        \"basis\": \"ISO 2859-1:1999 Tabel I dan II-A (AQL 4,0 %, normal, sampling tunggal)\",\n        \"aql\": 4,\n        \"default_level\": \"III\",\n        \"full_inspection_limit\": 3,\n        \"notes\": \"\",\n        \"effective_from\": \"2026-07-13\",\n        \"version\": 2,\n        \"created_by\": \"system@example.com\",\n        \"created_at\": \"2026-12-01T02:00:00.000Z\",\n        \"published_by\": \"system@example.com\",\n        \"published_at\": \"2026-12-01T02:00:00.000Z\"\n      }\n    ],\n    \"total\": 2,\n    \"page\": 1,\n    \"take\": 25,\n    \"query\": {\n      \"page\": 1,\n      \"take\": 25\n    }\n  }\n}"
+                }
+              ]
+            },
+            {
+              "name": "Create QC sampling standard draft",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/sampling-standard",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "sampling-standard"
+                  ]
+                },
+                "description": "\"Buat Versi Baru\". Requires qc:sampling-standard:manage. Creates the one draft: a copy of the active version, else of the published version with the highest version_number, else the built-in template. The draft takes today in Asia/Jakarta as its effective date. 201 new, 200 replay with replayed=true; 409 SAMPLING_STANDARD_DRAFT_EXISTS, IDEMPOTENCY_CONFLICT; 413 PAYLOAD_TOO_LARGE; 422 VALIDATION_ERROR.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 or 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_sampling_standard_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_sampling_standard_version\", String(d.version));"
+                    ]
+                  }
+                }
+              ],
+              "response": [
+                {
+                  "name": "Created: a draft copied from version 1",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/qc/sampling-standard",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "qc",
+                        "sampling-standard"
+                      ]
+                    },
+                    "description": "\"Buat Versi Baru\". Requires qc:sampling-standard:manage. Creates the one draft: a copy of the active version, else of the published version with the highest version_number, else the built-in template. The draft takes today in Asia/Jakarta as its effective date. 201 new, 200 replay with replayed=true; 409 SAMPLING_STANDARD_DRAFT_EXISTS, IDEMPOTENCY_CONFLICT; 413 PAYLOAD_TOO_LARGE; 422 VALIDATION_ERROR.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "status": "Created",
+                  "code": 201,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"slug\": \"qcs-8d4b6e2f-1a3c-4b5d-8e7f-9a0b1c2d3e4f\",\n    \"status\": \"DRAFT\",\n    \"version_number\": null,\n    \"is_active\": false,\n    \"document_code\": \"IK.QC.01.01\",\n    \"revision\": \"00\",\n    \"basis\": \"ISO 2859-1:1999 Tabel I dan II-A (AQL 4,0 %, normal, sampling tunggal)\",\n    \"aql\": 4,\n    \"default_level\": \"III\",\n    \"full_inspection_limit\": 3,\n    \"notes\": \"\",\n    \"effective_from\": \"2026-12-05\",\n    \"version\": 1,\n    \"created_by\": \"kepala.qc@example.com\",\n    \"created_at\": \"2026-12-05T02:15:00.000Z\",\n    \"published_by\": null,\n    \"published_at\": null,\n    \"ranges\": [\n      {\n        \"lot_min\": 2,\n        \"lot_max\": 8,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"II\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"III\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 }\n        ]\n      },\n      {\n        \"lot_min\": 9,\n        \"lot_max\": 15,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"II\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"III\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 }\n        ]\n      },\n      {\n        \"lot_min\": 16,\n        \"lot_max\": 25,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"II\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"III\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 }\n        ]\n      },\n      {\n        \"lot_min\": 26,\n        \"lot_max\": 50,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"II\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"III\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 }\n        ]\n      },\n      {\n        \"lot_min\": 51,\n        \"lot_max\": 90,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"II\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"III\", \"sample_size\": 20, \"ac\": 2, \"re\": 3 }\n        ]\n      },\n      {\n        \"lot_min\": 91,\n        \"lot_max\": 150,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S4\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"I\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"II\", \"sample_size\": 20, \"ac\": 2, \"re\": 3 },\n          { \"level\": \"III\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 }\n        ]\n      },\n      {\n        \"lot_min\": 151,\n        \"lot_max\": 280,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S4\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"I\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"II\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 },\n          { \"level\": \"III\", \"sample_size\": 50, \"ac\": 5, \"re\": 6 }\n        ]\n      },\n      {\n        \"lot_min\": 281,\n        \"lot_max\": 500,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S4\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"I\", \"sample_size\": 20, \"ac\": 2, \"re\": 3 },\n          { \"level\": \"II\", \"sample_size\": 50, \"ac\": 5, \"re\": 6 },\n          { \"level\": \"III\", \"sample_size\": 80, \"ac\": 7, \"re\": 8 }\n        ]\n      },\n      {\n        \"lot_min\": 501,\n        \"lot_max\": 1200,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S4\", \"sample_size\": 20, \"ac\": 2, \"re\": 3 },\n          { \"level\": \"I\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 },\n          { \"level\": \"II\", \"sample_size\": 80, \"ac\": 7, \"re\": 8 },\n          { \"level\": \"III\", \"sample_size\": 125, \"ac\": 10, \"re\": 11 }\n        ]\n      },\n      {\n        \"lot_min\": 1201,\n        \"lot_max\": 3200,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S3\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S4\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 },\n          { \"level\": \"I\", \"sample_size\": 50, \"ac\": 5, \"re\": 6 },\n          { \"level\": \"II\", \"sample_size\": 125, \"ac\": 10, \"re\": 11 },\n          { \"level\": \"III\", \"sample_size\": 200, \"ac\": 14, \"re\": 15 }\n        ]\n      },\n      {\n        \"lot_min\": 3201,\n        \"lot_max\": 10000,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S3\", \"sample_size\": 20, \"ac\": 2, \"re\": 3 },\n          { \"level\": \"S4\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 },\n          { \"level\": \"I\", \"sample_size\": 80, \"ac\": 7, \"re\": 8 },\n          { \"level\": \"II\", \"sample_size\": 200, \"ac\": 14, \"re\": 15 },\n          { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 }\n        ]\n      },\n      {\n        \"lot_min\": 10001,\n        \"lot_max\": 35000,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S3\", \"sample_size\": 20, \"ac\": 2, \"re\": 3 },\n          { \"level\": \"S4\", \"sample_size\": 50, \"ac\": 5, \"re\": 6 },\n          { \"level\": \"I\", \"sample_size\": 125, \"ac\": 10, \"re\": 11 },\n          { \"level\": \"II\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 },\n          { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 }\n        ]\n      },\n      {\n        \"lot_min\": 35001,\n        \"lot_max\": 150000,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S3\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 },\n          { \"level\": \"S4\", \"sample_size\": 80, \"ac\": 7, \"re\": 8 },\n          { \"level\": \"I\", \"sample_size\": 200, \"ac\": 14, \"re\": 15 },\n          { \"level\": \"II\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 },\n          { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 }\n        ]\n      },\n      {\n        \"lot_min\": 150001,\n        \"lot_max\": 500000,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S3\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 },\n          { \"level\": \"S4\", \"sample_size\": 80, \"ac\": 7, \"re\": 8 },\n          { \"level\": \"I\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 },\n          { \"level\": \"II\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 },\n          { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 }\n        ]\n      },\n      {\n        \"lot_min\": 500001,\n        \"lot_max\": null,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S3\", \"sample_size\": 50, \"ac\": 5, \"re\": 6 },\n          { \"level\": \"S4\", \"sample_size\": 125, \"ac\": 10, \"re\": 11 },\n          { \"level\": \"I\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 },\n          { \"level\": \"II\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 },\n          { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 }\n        ]\n      }\n    ],\n    \"replayed\": false\n  }\n}"
+                }
+              ]
+            },
+            {
+              "name": "Detail QC sampling standard",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/sampling-standard/{{qc_sampling_standard_slug}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "sampling-standard",
+                    "{{qc_sampling_standard_slug}}"
+                  ]
+                },
+                "description": "Requires qc:incoming:read. One version with its ranges and cells; a draft is readable too. Each cell carries re = ac + 1. 200 detail; 404 SAMPLING_STANDARD_NOT_FOUND."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_sampling_standard_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_sampling_standard_version\", String(d.version));"
+                    ]
+                  }
+                }
+              ],
+              "response": [
+                {
+                  "name": "Version 1, active",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/qc/sampling-standard/{{qc_sampling_standard_slug}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "qc",
+                        "sampling-standard",
+                        "{{qc_sampling_standard_slug}}"
+                      ]
+                    },
+                    "description": "Requires qc:incoming:read. One version with its ranges and cells; a draft is readable too. Each cell carries re = ac + 1. 200 detail; 404 SAMPLING_STANDARD_NOT_FOUND."
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n    \"status\": \"PUBLISHED\",\n    \"version_number\": 1,\n    \"is_active\": true,\n    \"document_code\": \"IK.QC.01.01\",\n    \"revision\": \"00\",\n    \"basis\": \"ISO 2859-1:1999 Tabel I dan II-A (AQL 4,0 %, normal, sampling tunggal)\",\n    \"aql\": 4,\n    \"default_level\": \"III\",\n    \"full_inspection_limit\": 3,\n    \"notes\": \"\",\n    \"effective_from\": \"2026-07-13\",\n    \"version\": 2,\n    \"created_by\": \"system@example.com\",\n    \"created_at\": \"2026-12-01T02:00:00.000Z\",\n    \"published_by\": \"system@example.com\",\n    \"published_at\": \"2026-12-01T02:00:00.000Z\",\n    \"ranges\": [\n      {\n        \"lot_min\": 2,\n        \"lot_max\": 8,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"II\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"III\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 }\n        ]\n      },\n      {\n        \"lot_min\": 9,\n        \"lot_max\": 15,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"II\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"III\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 }\n        ]\n      },\n      {\n        \"lot_min\": 16,\n        \"lot_max\": 25,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"II\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"III\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 }\n        ]\n      },\n      {\n        \"lot_min\": 26,\n        \"lot_max\": 50,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"II\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"III\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 }\n        ]\n      },\n      {\n        \"lot_min\": 51,\n        \"lot_max\": 90,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"II\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"III\", \"sample_size\": 20, \"ac\": 2, \"re\": 3 }\n        ]\n      },\n      {\n        \"lot_min\": 91,\n        \"lot_max\": 150,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S4\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"I\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"II\", \"sample_size\": 20, \"ac\": 2, \"re\": 3 },\n          { \"level\": \"III\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 }\n        ]\n      },\n      {\n        \"lot_min\": 151,\n        \"lot_max\": 280,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S4\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"I\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"II\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 },\n          { \"level\": \"III\", \"sample_size\": 50, \"ac\": 5, \"re\": 6 }\n        ]\n      },\n      {\n        \"lot_min\": 281,\n        \"lot_max\": 500,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S4\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"I\", \"sample_size\": 20, \"ac\": 2, \"re\": 3 },\n          { \"level\": \"II\", \"sample_size\": 50, \"ac\": 5, \"re\": 6 },\n          { \"level\": \"III\", \"sample_size\": 80, \"ac\": 7, \"re\": 8 }\n        ]\n      },\n      {\n        \"lot_min\": 501,\n        \"lot_max\": 1200,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S4\", \"sample_size\": 20, \"ac\": 2, \"re\": 3 },\n          { \"level\": \"I\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 },\n          { \"level\": \"II\", \"sample_size\": 80, \"ac\": 7, \"re\": 8 },\n          { \"level\": \"III\", \"sample_size\": 125, \"ac\": 10, \"re\": 11 }\n        ]\n      },\n      {\n        \"lot_min\": 1201,\n        \"lot_max\": 3200,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S3\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S4\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 },\n          { \"level\": \"I\", \"sample_size\": 50, \"ac\": 5, \"re\": 6 },\n          { \"level\": \"II\", \"sample_size\": 125, \"ac\": 10, \"re\": 11 },\n          { \"level\": \"III\", \"sample_size\": 200, \"ac\": 14, \"re\": 15 }\n        ]\n      },\n      {\n        \"lot_min\": 3201,\n        \"lot_max\": 10000,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S3\", \"sample_size\": 20, \"ac\": 2, \"re\": 3 },\n          { \"level\": \"S4\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 },\n          { \"level\": \"I\", \"sample_size\": 80, \"ac\": 7, \"re\": 8 },\n          { \"level\": \"II\", \"sample_size\": 200, \"ac\": 14, \"re\": 15 },\n          { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 }\n        ]\n      },\n      {\n        \"lot_min\": 10001,\n        \"lot_max\": 35000,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S3\", \"sample_size\": 20, \"ac\": 2, \"re\": 3 },\n          { \"level\": \"S4\", \"sample_size\": 50, \"ac\": 5, \"re\": 6 },\n          { \"level\": \"I\", \"sample_size\": 125, \"ac\": 10, \"re\": 11 },\n          { \"level\": \"II\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 },\n          { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 }\n        ]\n      },\n      {\n        \"lot_min\": 35001,\n        \"lot_max\": 150000,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S3\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 },\n          { \"level\": \"S4\", \"sample_size\": 80, \"ac\": 7, \"re\": 8 },\n          { \"level\": \"I\", \"sample_size\": 200, \"ac\": 14, \"re\": 15 },\n          { \"level\": \"II\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 },\n          { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 }\n        ]\n      },\n      {\n        \"lot_min\": 150001,\n        \"lot_max\": 500000,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S3\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 },\n          { \"level\": \"S4\", \"sample_size\": 80, \"ac\": 7, \"re\": 8 },\n          { \"level\": \"I\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 },\n          { \"level\": \"II\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 },\n          { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 }\n        ]\n      },\n      {\n        \"lot_min\": 500001,\n        \"lot_max\": null,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S3\", \"sample_size\": 50, \"ac\": 5, \"re\": 6 },\n          { \"level\": \"S4\", \"sample_size\": 125, \"ac\": 10, \"re\": 11 },\n          { \"level\": \"I\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 },\n          { \"level\": \"II\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 },\n          { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 }\n        ]\n      }\n    ]\n  }\n}"
+                }
+              ]
+            },
+            {
+              "name": "Save QC sampling standard draft",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/sampling-standard/{{qc_sampling_standard_slug}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "sampling-standard",
+                    "{{qc_sampling_standard_slug}}"
+                  ]
+                },
+                "description": "\"Simpan\". Requires qc:sampling-standard:manage. Replaces the whole draft, so every key is required: 1 to 50 ranges, exactly seven cells per range, lot_max null for the open range, and an empty text as \"\". 200 with version + 1; replay 200 with replayed=true. 404 SAMPLING_STANDARD_NOT_FOUND; 409 SAMPLING_STANDARD_PUBLISHED, STALE_VERSION, IDEMPOTENCY_CONFLICT; 413 PAYLOAD_TOO_LARGE; 422 VALIDATION_ERROR.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"document_code\": \"IK.QC.01.01\",\n  \"revision\": \"01\",\n  \"basis\": \"ISO 2859-1:1999 Tabel I dan II-A (AQL 4,0 %, normal, sampling tunggal)\",\n  \"aql\": 4,\n  \"default_level\": \"III\",\n  \"full_inspection_limit\": 3,\n  \"effective_from\": \"2026-12-05\",\n  \"notes\": \"\",\n  \"ranges\": [\n    {\n      \"lot_min\": 2,\n      \"lot_max\": 8,\n      \"cells\": [\n        { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"II\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"III\", \"sample_size\": 3, \"ac\": 0 }\n      ]\n    },\n    {\n      \"lot_min\": 9,\n      \"lot_max\": 15,\n      \"cells\": [\n        { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"II\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"III\", \"sample_size\": 3, \"ac\": 0 }\n      ]\n    },\n    {\n      \"lot_min\": 16,\n      \"lot_max\": 25,\n      \"cells\": [\n        { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"II\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"III\", \"sample_size\": 13, \"ac\": 1 }\n      ]\n    },\n    {\n      \"lot_min\": 26,\n      \"lot_max\": 50,\n      \"cells\": [\n        { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"II\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"III\", \"sample_size\": 13, \"ac\": 1 }\n      ]\n    },\n    {\n      \"lot_min\": 51,\n      \"lot_max\": 90,\n      \"cells\": [\n        { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"II\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"III\", \"sample_size\": 20, \"ac\": 2 }\n      ]\n    },\n    {\n      \"lot_min\": 91,\n      \"lot_max\": 150,\n      \"cells\": [\n        { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S4\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"I\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"II\", \"sample_size\": 20, \"ac\": 2 },\n        { \"level\": \"III\", \"sample_size\": 32, \"ac\": 3 }\n      ]\n    },\n    {\n      \"lot_min\": 151,\n      \"lot_max\": 280,\n      \"cells\": [\n        { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S3\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"S4\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"I\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"II\", \"sample_size\": 32, \"ac\": 3 },\n        { \"level\": \"III\", \"sample_size\": 50, \"ac\": 5 }\n      ]\n    },\n    {\n      \"lot_min\": 281,\n      \"lot_max\": 500,\n      \"cells\": [\n        { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S3\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"S4\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"I\", \"sample_size\": 20, \"ac\": 2 },\n        { \"level\": \"II\", \"sample_size\": 50, \"ac\": 5 },\n        { \"level\": \"III\", \"sample_size\": 50, \"ac\": 5 }\n      ]\n    },\n    {\n      \"lot_min\": 501,\n      \"lot_max\": 1200,\n      \"cells\": [\n        { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S3\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"S4\", \"sample_size\": 20, \"ac\": 2 },\n        { \"level\": \"I\", \"sample_size\": 32, \"ac\": 3 },\n        { \"level\": \"II\", \"sample_size\": 80, \"ac\": 7 },\n        { \"level\": \"III\", \"sample_size\": 125, \"ac\": 10 }\n      ]\n    },\n    {\n      \"lot_min\": 1201,\n      \"lot_max\": 3200,\n      \"cells\": [\n        { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"S3\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"S4\", \"sample_size\": 32, \"ac\": 3 },\n        { \"level\": \"I\", \"sample_size\": 50, \"ac\": 5 },\n        { \"level\": \"II\", \"sample_size\": 125, \"ac\": 10 },\n        { \"level\": \"III\", \"sample_size\": 200, \"ac\": 14 }\n      ]\n    },\n    {\n      \"lot_min\": 3201,\n      \"lot_max\": 10000,\n      \"cells\": [\n        { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"S3\", \"sample_size\": 20, \"ac\": 2 },\n        { \"level\": \"S4\", \"sample_size\": 32, \"ac\": 3 },\n        { \"level\": \"I\", \"sample_size\": 80, \"ac\": 7 },\n        { \"level\": \"II\", \"sample_size\": 200, \"ac\": 14 },\n        { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21 }\n      ]\n    },\n    {\n      \"lot_min\": 10001,\n      \"lot_max\": 35000,\n      \"cells\": [\n        { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"S3\", \"sample_size\": 20, \"ac\": 2 },\n        { \"level\": \"S4\", \"sample_size\": 50, \"ac\": 5 },\n        { \"level\": \"I\", \"sample_size\": 125, \"ac\": 10 },\n        { \"level\": \"II\", \"sample_size\": 315, \"ac\": 21 },\n        { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21 }\n      ]\n    },\n    {\n      \"lot_min\": 35001,\n      \"lot_max\": 150000,\n      \"cells\": [\n        { \"level\": \"S1\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"S3\", \"sample_size\": 32, \"ac\": 3 },\n        { \"level\": \"S4\", \"sample_size\": 80, \"ac\": 7 },\n        { \"level\": \"I\", \"sample_size\": 200, \"ac\": 14 },\n        { \"level\": \"II\", \"sample_size\": 315, \"ac\": 21 },\n        { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21 }\n      ]\n    },\n    {\n      \"lot_min\": 150001,\n      \"lot_max\": 500000,\n      \"cells\": [\n        { \"level\": \"S1\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"S3\", \"sample_size\": 32, \"ac\": 3 },\n        { \"level\": \"S4\", \"sample_size\": 80, \"ac\": 7 },\n        { \"level\": \"I\", \"sample_size\": 315, \"ac\": 21 },\n        { \"level\": \"II\", \"sample_size\": 315, \"ac\": 21 },\n        { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21 }\n      ]\n    },\n    {\n      \"lot_min\": 500001,\n      \"lot_max\": null,\n      \"cells\": [\n        { \"level\": \"S1\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"S3\", \"sample_size\": 50, \"ac\": 5 },\n        { \"level\": \"S4\", \"sample_size\": 125, \"ac\": 10 },\n        { \"level\": \"I\", \"sample_size\": 315, \"ac\": 21 },\n        { \"level\": \"II\", \"sample_size\": 315, \"ac\": 21 },\n        { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21 }\n      ]\n    }\n  ],\n  \"expected_version\": {{qc_sampling_standard_version}},\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_sampling_standard_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_sampling_standard_version\", String(d.version));"
+                    ]
+                  }
+                }
+              ],
+              "response": [
+                {
+                  "name": "Saved: cell 281\u2013500 \u00d7 III set to n 50, Ac 5",
+                  "originalRequest": {
+                    "method": "PUT",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/qc/sampling-standard/{{qc_sampling_standard_slug}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "qc",
+                        "sampling-standard",
+                        "{{qc_sampling_standard_slug}}"
+                      ]
+                    },
+                    "description": "\"Simpan\". Requires qc:sampling-standard:manage. Replaces the whole draft, so every key is required: 1 to 50 ranges, exactly seven cells per range, lot_max null for the open range, and an empty text as \"\". 200 with version + 1; replay 200 with replayed=true. 404 SAMPLING_STANDARD_NOT_FOUND; 409 SAMPLING_STANDARD_PUBLISHED, STALE_VERSION, IDEMPOTENCY_CONFLICT; 413 PAYLOAD_TOO_LARGE; 422 VALIDATION_ERROR.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"document_code\": \"IK.QC.01.01\",\n  \"revision\": \"01\",\n  \"basis\": \"ISO 2859-1:1999 Tabel I dan II-A (AQL 4,0 %, normal, sampling tunggal)\",\n  \"aql\": 4,\n  \"default_level\": \"III\",\n  \"full_inspection_limit\": 3,\n  \"effective_from\": \"2026-12-05\",\n  \"notes\": \"\",\n  \"ranges\": [\n    {\n      \"lot_min\": 2,\n      \"lot_max\": 8,\n      \"cells\": [\n        { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"II\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"III\", \"sample_size\": 3, \"ac\": 0 }\n      ]\n    },\n    {\n      \"lot_min\": 9,\n      \"lot_max\": 15,\n      \"cells\": [\n        { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"II\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"III\", \"sample_size\": 3, \"ac\": 0 }\n      ]\n    },\n    {\n      \"lot_min\": 16,\n      \"lot_max\": 25,\n      \"cells\": [\n        { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"II\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"III\", \"sample_size\": 13, \"ac\": 1 }\n      ]\n    },\n    {\n      \"lot_min\": 26,\n      \"lot_max\": 50,\n      \"cells\": [\n        { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"II\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"III\", \"sample_size\": 13, \"ac\": 1 }\n      ]\n    },\n    {\n      \"lot_min\": 51,\n      \"lot_max\": 90,\n      \"cells\": [\n        { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"II\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"III\", \"sample_size\": 20, \"ac\": 2 }\n      ]\n    },\n    {\n      \"lot_min\": 91,\n      \"lot_max\": 150,\n      \"cells\": [\n        { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S4\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"I\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"II\", \"sample_size\": 20, \"ac\": 2 },\n        { \"level\": \"III\", \"sample_size\": 32, \"ac\": 3 }\n      ]\n    },\n    {\n      \"lot_min\": 151,\n      \"lot_max\": 280,\n      \"cells\": [\n        { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S3\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"S4\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"I\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"II\", \"sample_size\": 32, \"ac\": 3 },\n        { \"level\": \"III\", \"sample_size\": 50, \"ac\": 5 }\n      ]\n    },\n    {\n      \"lot_min\": 281,\n      \"lot_max\": 500,\n      \"cells\": [\n        { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S3\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"S4\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"I\", \"sample_size\": 20, \"ac\": 2 },\n        { \"level\": \"II\", \"sample_size\": 50, \"ac\": 5 },\n        { \"level\": \"III\", \"sample_size\": 50, \"ac\": 5 }\n      ]\n    },\n    {\n      \"lot_min\": 501,\n      \"lot_max\": 1200,\n      \"cells\": [\n        { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S3\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"S4\", \"sample_size\": 20, \"ac\": 2 },\n        { \"level\": \"I\", \"sample_size\": 32, \"ac\": 3 },\n        { \"level\": \"II\", \"sample_size\": 80, \"ac\": 7 },\n        { \"level\": \"III\", \"sample_size\": 125, \"ac\": 10 }\n      ]\n    },\n    {\n      \"lot_min\": 1201,\n      \"lot_max\": 3200,\n      \"cells\": [\n        { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"S3\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"S4\", \"sample_size\": 32, \"ac\": 3 },\n        { \"level\": \"I\", \"sample_size\": 50, \"ac\": 5 },\n        { \"level\": \"II\", \"sample_size\": 125, \"ac\": 10 },\n        { \"level\": \"III\", \"sample_size\": 200, \"ac\": 14 }\n      ]\n    },\n    {\n      \"lot_min\": 3201,\n      \"lot_max\": 10000,\n      \"cells\": [\n        { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"S3\", \"sample_size\": 20, \"ac\": 2 },\n        { \"level\": \"S4\", \"sample_size\": 32, \"ac\": 3 },\n        { \"level\": \"I\", \"sample_size\": 80, \"ac\": 7 },\n        { \"level\": \"II\", \"sample_size\": 200, \"ac\": 14 },\n        { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21 }\n      ]\n    },\n    {\n      \"lot_min\": 10001,\n      \"lot_max\": 35000,\n      \"cells\": [\n        { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0 },\n        { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"S3\", \"sample_size\": 20, \"ac\": 2 },\n        { \"level\": \"S4\", \"sample_size\": 50, \"ac\": 5 },\n        { \"level\": \"I\", \"sample_size\": 125, \"ac\": 10 },\n        { \"level\": \"II\", \"sample_size\": 315, \"ac\": 21 },\n        { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21 }\n      ]\n    },\n    {\n      \"lot_min\": 35001,\n      \"lot_max\": 150000,\n      \"cells\": [\n        { \"level\": \"S1\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"S3\", \"sample_size\": 32, \"ac\": 3 },\n        { \"level\": \"S4\", \"sample_size\": 80, \"ac\": 7 },\n        { \"level\": \"I\", \"sample_size\": 200, \"ac\": 14 },\n        { \"level\": \"II\", \"sample_size\": 315, \"ac\": 21 },\n        { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21 }\n      ]\n    },\n    {\n      \"lot_min\": 150001,\n      \"lot_max\": 500000,\n      \"cells\": [\n        { \"level\": \"S1\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"S3\", \"sample_size\": 32, \"ac\": 3 },\n        { \"level\": \"S4\", \"sample_size\": 80, \"ac\": 7 },\n        { \"level\": \"I\", \"sample_size\": 315, \"ac\": 21 },\n        { \"level\": \"II\", \"sample_size\": 315, \"ac\": 21 },\n        { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21 }\n      ]\n    },\n    {\n      \"lot_min\": 500001,\n      \"lot_max\": null,\n      \"cells\": [\n        { \"level\": \"S1\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1 },\n        { \"level\": \"S3\", \"sample_size\": 50, \"ac\": 5 },\n        { \"level\": \"S4\", \"sample_size\": 125, \"ac\": 10 },\n        { \"level\": \"I\", \"sample_size\": 315, \"ac\": 21 },\n        { \"level\": \"II\", \"sample_size\": 315, \"ac\": 21 },\n        { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21 }\n      ]\n    }\n  ],\n  \"expected_version\": {{qc_sampling_standard_version}},\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"slug\": \"qcs-8d4b6e2f-1a3c-4b5d-8e7f-9a0b1c2d3e4f\",\n    \"status\": \"DRAFT\",\n    \"version_number\": null,\n    \"is_active\": false,\n    \"document_code\": \"IK.QC.01.01\",\n    \"revision\": \"01\",\n    \"basis\": \"ISO 2859-1:1999 Tabel I dan II-A (AQL 4,0 %, normal, sampling tunggal)\",\n    \"aql\": 4,\n    \"default_level\": \"III\",\n    \"full_inspection_limit\": 3,\n    \"notes\": \"\",\n    \"effective_from\": \"2026-12-05\",\n    \"version\": 2,\n    \"created_by\": \"kepala.qc@example.com\",\n    \"created_at\": \"2026-12-05T02:15:00.000Z\",\n    \"published_by\": null,\n    \"published_at\": null,\n    \"ranges\": [\n      {\n        \"lot_min\": 2,\n        \"lot_max\": 8,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"II\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"III\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 }\n        ]\n      },\n      {\n        \"lot_min\": 9,\n        \"lot_max\": 15,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"II\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"III\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 }\n        ]\n      },\n      {\n        \"lot_min\": 16,\n        \"lot_max\": 25,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"II\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"III\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 }\n        ]\n      },\n      {\n        \"lot_min\": 26,\n        \"lot_max\": 50,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"II\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"III\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 }\n        ]\n      },\n      {\n        \"lot_min\": 51,\n        \"lot_max\": 90,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"II\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"III\", \"sample_size\": 20, \"ac\": 2, \"re\": 3 }\n        ]\n      },\n      {\n        \"lot_min\": 91,\n        \"lot_max\": 150,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S4\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"I\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"II\", \"sample_size\": 20, \"ac\": 2, \"re\": 3 },\n          { \"level\": \"III\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 }\n        ]\n      },\n      {\n        \"lot_min\": 151,\n        \"lot_max\": 280,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S4\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"I\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"II\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 },\n          { \"level\": \"III\", \"sample_size\": 50, \"ac\": 5, \"re\": 6 }\n        ]\n      },\n      {\n        \"lot_min\": 281,\n        \"lot_max\": 500,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S4\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"I\", \"sample_size\": 20, \"ac\": 2, \"re\": 3 },\n          { \"level\": \"II\", \"sample_size\": 50, \"ac\": 5, \"re\": 6 },\n          { \"level\": \"III\", \"sample_size\": 50, \"ac\": 5, \"re\": 6 }\n        ]\n      },\n      {\n        \"lot_min\": 501,\n        \"lot_max\": 1200,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S4\", \"sample_size\": 20, \"ac\": 2, \"re\": 3 },\n          { \"level\": \"I\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 },\n          { \"level\": \"II\", \"sample_size\": 80, \"ac\": 7, \"re\": 8 },\n          { \"level\": \"III\", \"sample_size\": 125, \"ac\": 10, \"re\": 11 }\n        ]\n      },\n      {\n        \"lot_min\": 1201,\n        \"lot_max\": 3200,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S3\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S4\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 },\n          { \"level\": \"I\", \"sample_size\": 50, \"ac\": 5, \"re\": 6 },\n          { \"level\": \"II\", \"sample_size\": 125, \"ac\": 10, \"re\": 11 },\n          { \"level\": \"III\", \"sample_size\": 200, \"ac\": 14, \"re\": 15 }\n        ]\n      },\n      {\n        \"lot_min\": 3201,\n        \"lot_max\": 10000,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S3\", \"sample_size\": 20, \"ac\": 2, \"re\": 3 },\n          { \"level\": \"S4\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 },\n          { \"level\": \"I\", \"sample_size\": 80, \"ac\": 7, \"re\": 8 },\n          { \"level\": \"II\", \"sample_size\": 200, \"ac\": 14, \"re\": 15 },\n          { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 }\n        ]\n      },\n      {\n        \"lot_min\": 10001,\n        \"lot_max\": 35000,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S3\", \"sample_size\": 20, \"ac\": 2, \"re\": 3 },\n          { \"level\": \"S4\", \"sample_size\": 50, \"ac\": 5, \"re\": 6 },\n          { \"level\": \"I\", \"sample_size\": 125, \"ac\": 10, \"re\": 11 },\n          { \"level\": \"II\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 },\n          { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 }\n        ]\n      },\n      {\n        \"lot_min\": 35001,\n        \"lot_max\": 150000,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S3\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 },\n          { \"level\": \"S4\", \"sample_size\": 80, \"ac\": 7, \"re\": 8 },\n          { \"level\": \"I\", \"sample_size\": 200, \"ac\": 14, \"re\": 15 },\n          { \"level\": \"II\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 },\n          { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 }\n        ]\n      },\n      {\n        \"lot_min\": 150001,\n        \"lot_max\": 500000,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S3\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 },\n          { \"level\": \"S4\", \"sample_size\": 80, \"ac\": 7, \"re\": 8 },\n          { \"level\": \"I\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 },\n          { \"level\": \"II\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 },\n          { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 }\n        ]\n      },\n      {\n        \"lot_min\": 500001,\n        \"lot_max\": null,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S3\", \"sample_size\": 50, \"ac\": 5, \"re\": 6 },\n          { \"level\": \"S4\", \"sample_size\": 125, \"ac\": 10, \"re\": 11 },\n          { \"level\": \"I\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 },\n          { \"level\": \"II\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 },\n          { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 }\n        ]\n      }\n    ],\n    \"replayed\": false\n  }\n}"
+                }
+              ]
+            },
+            {
+              "name": "Publish QC sampling standard draft",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/sampling-standard/{{qc_sampling_standard_slug}}/publish",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "sampling-standard",
+                    "{{qc_sampling_standard_slug}}",
+                    "publish"
+                  ]
+                },
+                "description": "\"Terbitkan\". Requires qc:sampling-standard:manage. Publishes the stored draft as the next version_number. 200; replay 200 with replayed=true. 404 SAMPLING_STANDARD_NOT_FOUND; 409 SAMPLING_STANDARD_PUBLISHED, STALE_VERSION, IDEMPOTENCY_CONFLICT; 413 PAYLOAD_TOO_LARGE; 422 VALIDATION_ERROR, SAMPLING_STANDARD_INCOMPLETE (details names the first cause), SAMPLING_STANDARD_EFFECTIVE_DATE_PAST.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{qc_sampling_standard_version}},\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_sampling_standard_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_sampling_standard_version\", String(d.version));"
+                    ]
+                  }
+                }
+              ],
+              "response": [
+                {
+                  "name": "Published as version 2",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/qc/sampling-standard/{{qc_sampling_standard_slug}}/publish",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "qc",
+                        "sampling-standard",
+                        "{{qc_sampling_standard_slug}}",
+                        "publish"
+                      ]
+                    },
+                    "description": "\"Terbitkan\". Requires qc:sampling-standard:manage. Publishes the stored draft as the next version_number. 200; replay 200 with replayed=true. 404 SAMPLING_STANDARD_NOT_FOUND; 409 SAMPLING_STANDARD_PUBLISHED, STALE_VERSION, IDEMPOTENCY_CONFLICT; 413 PAYLOAD_TOO_LARGE; 422 VALIDATION_ERROR, SAMPLING_STANDARD_INCOMPLETE (details names the first cause), SAMPLING_STANDARD_EFFECTIVE_DATE_PAST.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": {{qc_sampling_standard_version}},\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"slug\": \"qcs-8d4b6e2f-1a3c-4b5d-8e7f-9a0b1c2d3e4f\",\n    \"status\": \"PUBLISHED\",\n    \"version_number\": 2,\n    \"is_active\": true,\n    \"document_code\": \"IK.QC.01.01\",\n    \"revision\": \"01\",\n    \"basis\": \"ISO 2859-1:1999 Tabel I dan II-A (AQL 4,0 %, normal, sampling tunggal)\",\n    \"aql\": 4,\n    \"default_level\": \"III\",\n    \"full_inspection_limit\": 3,\n    \"notes\": \"\",\n    \"effective_from\": \"2026-12-05\",\n    \"version\": 3,\n    \"created_by\": \"kepala.qc@example.com\",\n    \"created_at\": \"2026-12-05T02:15:00.000Z\",\n    \"published_by\": \"kepala.qc@example.com\",\n    \"published_at\": \"2026-12-05T03:00:00.000Z\",\n    \"ranges\": [\n      {\n        \"lot_min\": 2,\n        \"lot_max\": 8,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"II\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"III\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 }\n        ]\n      },\n      {\n        \"lot_min\": 9,\n        \"lot_max\": 15,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"II\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"III\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 }\n        ]\n      },\n      {\n        \"lot_min\": 16,\n        \"lot_max\": 25,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"II\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"III\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 }\n        ]\n      },\n      {\n        \"lot_min\": 26,\n        \"lot_max\": 50,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"II\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"III\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 }\n        ]\n      },\n      {\n        \"lot_min\": 51,\n        \"lot_max\": 90,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"II\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"III\", \"sample_size\": 20, \"ac\": 2, \"re\": 3 }\n        ]\n      },\n      {\n        \"lot_min\": 91,\n        \"lot_max\": 150,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S4\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"I\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"II\", \"sample_size\": 20, \"ac\": 2, \"re\": 3 },\n          { \"level\": \"III\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 }\n        ]\n      },\n      {\n        \"lot_min\": 151,\n        \"lot_max\": 280,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S4\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"I\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"II\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 },\n          { \"level\": \"III\", \"sample_size\": 50, \"ac\": 5, \"re\": 6 }\n        ]\n      },\n      {\n        \"lot_min\": 281,\n        \"lot_max\": 500,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S4\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"I\", \"sample_size\": 20, \"ac\": 2, \"re\": 3 },\n          { \"level\": \"II\", \"sample_size\": 50, \"ac\": 5, \"re\": 6 },\n          { \"level\": \"III\", \"sample_size\": 50, \"ac\": 5, \"re\": 6 }\n        ]\n      },\n      {\n        \"lot_min\": 501,\n        \"lot_max\": 1200,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S4\", \"sample_size\": 20, \"ac\": 2, \"re\": 3 },\n          { \"level\": \"I\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 },\n          { \"level\": \"II\", \"sample_size\": 80, \"ac\": 7, \"re\": 8 },\n          { \"level\": \"III\", \"sample_size\": 125, \"ac\": 10, \"re\": 11 }\n        ]\n      },\n      {\n        \"lot_min\": 1201,\n        \"lot_max\": 3200,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S3\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S4\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 },\n          { \"level\": \"I\", \"sample_size\": 50, \"ac\": 5, \"re\": 6 },\n          { \"level\": \"II\", \"sample_size\": 125, \"ac\": 10, \"re\": 11 },\n          { \"level\": \"III\", \"sample_size\": 200, \"ac\": 14, \"re\": 15 }\n        ]\n      },\n      {\n        \"lot_min\": 3201,\n        \"lot_max\": 10000,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S3\", \"sample_size\": 20, \"ac\": 2, \"re\": 3 },\n          { \"level\": \"S4\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 },\n          { \"level\": \"I\", \"sample_size\": 80, \"ac\": 7, \"re\": 8 },\n          { \"level\": \"II\", \"sample_size\": 200, \"ac\": 14, \"re\": 15 },\n          { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 }\n        ]\n      },\n      {\n        \"lot_min\": 10001,\n        \"lot_max\": 35000,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S3\", \"sample_size\": 20, \"ac\": 2, \"re\": 3 },\n          { \"level\": \"S4\", \"sample_size\": 50, \"ac\": 5, \"re\": 6 },\n          { \"level\": \"I\", \"sample_size\": 125, \"ac\": 10, \"re\": 11 },\n          { \"level\": \"II\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 },\n          { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 }\n        ]\n      },\n      {\n        \"lot_min\": 35001,\n        \"lot_max\": 150000,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S3\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 },\n          { \"level\": \"S4\", \"sample_size\": 80, \"ac\": 7, \"re\": 8 },\n          { \"level\": \"I\", \"sample_size\": 200, \"ac\": 14, \"re\": 15 },\n          { \"level\": \"II\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 },\n          { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 }\n        ]\n      },\n      {\n        \"lot_min\": 150001,\n        \"lot_max\": 500000,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S3\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 },\n          { \"level\": \"S4\", \"sample_size\": 80, \"ac\": 7, \"re\": 8 },\n          { \"level\": \"I\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 },\n          { \"level\": \"II\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 },\n          { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 }\n        ]\n      },\n      {\n        \"lot_min\": 500001,\n        \"lot_max\": null,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S3\", \"sample_size\": 50, \"ac\": 5, \"re\": 6 },\n          { \"level\": \"S4\", \"sample_size\": 125, \"ac\": 10, \"re\": 11 },\n          { \"level\": \"I\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 },\n          { \"level\": \"II\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 },\n          { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 }\n        ]\n      }\n    ],\n    \"replayed\": false\n  }\n}"
+                }
+              ]
+            },
+            {
+              "name": "Delete QC sampling standard draft",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/sampling-standard/{{qc_sampling_standard_slug}}?expected_version={{qc_sampling_standard_version}}&idempotency_key={{$guid}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "sampling-standard",
+                    "{{qc_sampling_standard_slug}}"
+                  ],
+                  "query": [
+                    {
+                      "key": "expected_version",
+                      "value": "{{qc_sampling_standard_version}}"
+                    },
+                    {
+                      "key": "idempotency_key",
+                      "value": "{{$guid}}"
+                    }
+                  ]
+                },
+                "description": "\"Hapus Draft\". Requires qc:sampling-standard:manage. Deletes the draft with its ranges and cells; the answer is the deleted draft. 200; replay 200 with replayed=true. 404 SAMPLING_STANDARD_NOT_FOUND; 409 SAMPLING_STANDARD_PUBLISHED, STALE_VERSION, IDEMPOTENCY_CONFLICT; 422 VALIDATION_ERROR."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                    ]
+                  }
+                }
+              ],
+              "response": [
+                {
+                  "name": "Deleted: the answer is the deleted draft",
+                  "originalRequest": {
+                    "method": "DELETE",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/qc/sampling-standard/{{qc_sampling_standard_slug}}?expected_version={{qc_sampling_standard_version}}&idempotency_key={{$guid}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "qc",
+                        "sampling-standard",
+                        "{{qc_sampling_standard_slug}}"
+                      ],
+                      "query": [
+                        {
+                          "key": "expected_version",
+                          "value": "{{qc_sampling_standard_version}}"
+                        },
+                        {
+                          "key": "idempotency_key",
+                          "value": "{{$guid}}"
+                        }
+                      ]
+                    },
+                    "description": "\"Hapus Draft\". Requires qc:sampling-standard:manage. Deletes the draft with its ranges and cells; the answer is the deleted draft. 200; replay 200 with replayed=true. 404 SAMPLING_STANDARD_NOT_FOUND; 409 SAMPLING_STANDARD_PUBLISHED, STALE_VERSION, IDEMPOTENCY_CONFLICT; 422 VALIDATION_ERROR."
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"slug\": \"qcs-8d4b6e2f-1a3c-4b5d-8e7f-9a0b1c2d3e4f\",\n    \"status\": \"DRAFT\",\n    \"version_number\": null,\n    \"is_active\": false,\n    \"document_code\": \"IK.QC.01.01\",\n    \"revision\": \"01\",\n    \"basis\": \"ISO 2859-1:1999 Tabel I dan II-A (AQL 4,0 %, normal, sampling tunggal)\",\n    \"aql\": 4,\n    \"default_level\": \"III\",\n    \"full_inspection_limit\": 3,\n    \"notes\": \"\",\n    \"effective_from\": \"2026-12-05\",\n    \"version\": 2,\n    \"created_by\": \"kepala.qc@example.com\",\n    \"created_at\": \"2026-12-05T02:15:00.000Z\",\n    \"published_by\": null,\n    \"published_at\": null,\n    \"ranges\": [\n      {\n        \"lot_min\": 2,\n        \"lot_max\": 8,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"II\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"III\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 }\n        ]\n      },\n      {\n        \"lot_min\": 9,\n        \"lot_max\": 15,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"II\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"III\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 }\n        ]\n      },\n      {\n        \"lot_min\": 16,\n        \"lot_max\": 25,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"II\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"III\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 }\n        ]\n      },\n      {\n        \"lot_min\": 26,\n        \"lot_max\": 50,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"II\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"III\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 }\n        ]\n      },\n      {\n        \"lot_min\": 51,\n        \"lot_max\": 90,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S4\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"I\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"II\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"III\", \"sample_size\": 20, \"ac\": 2, \"re\": 3 }\n        ]\n      },\n      {\n        \"lot_min\": 91,\n        \"lot_max\": 150,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S4\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"I\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"II\", \"sample_size\": 20, \"ac\": 2, \"re\": 3 },\n          { \"level\": \"III\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 }\n        ]\n      },\n      {\n        \"lot_min\": 151,\n        \"lot_max\": 280,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S4\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"I\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"II\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 },\n          { \"level\": \"III\", \"sample_size\": 50, \"ac\": 5, \"re\": 6 }\n        ]\n      },\n      {\n        \"lot_min\": 281,\n        \"lot_max\": 500,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S4\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"I\", \"sample_size\": 20, \"ac\": 2, \"re\": 3 },\n          { \"level\": \"II\", \"sample_size\": 50, \"ac\": 5, \"re\": 6 },\n          { \"level\": \"III\", \"sample_size\": 50, \"ac\": 5, \"re\": 6 }\n        ]\n      },\n      {\n        \"lot_min\": 501,\n        \"lot_max\": 1200,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S3\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S4\", \"sample_size\": 20, \"ac\": 2, \"re\": 3 },\n          { \"level\": \"I\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 },\n          { \"level\": \"II\", \"sample_size\": 80, \"ac\": 7, \"re\": 8 },\n          { \"level\": \"III\", \"sample_size\": 125, \"ac\": 10, \"re\": 11 }\n        ]\n      },\n      {\n        \"lot_min\": 1201,\n        \"lot_max\": 3200,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S3\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S4\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 },\n          { \"level\": \"I\", \"sample_size\": 50, \"ac\": 5, \"re\": 6 },\n          { \"level\": \"II\", \"sample_size\": 125, \"ac\": 10, \"re\": 11 },\n          { \"level\": \"III\", \"sample_size\": 200, \"ac\": 14, \"re\": 15 }\n        ]\n      },\n      {\n        \"lot_min\": 3201,\n        \"lot_max\": 10000,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S3\", \"sample_size\": 20, \"ac\": 2, \"re\": 3 },\n          { \"level\": \"S4\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 },\n          { \"level\": \"I\", \"sample_size\": 80, \"ac\": 7, \"re\": 8 },\n          { \"level\": \"II\", \"sample_size\": 200, \"ac\": 14, \"re\": 15 },\n          { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 }\n        ]\n      },\n      {\n        \"lot_min\": 10001,\n        \"lot_max\": 35000,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 3, \"ac\": 0, \"re\": 1 },\n          { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S3\", \"sample_size\": 20, \"ac\": 2, \"re\": 3 },\n          { \"level\": \"S4\", \"sample_size\": 50, \"ac\": 5, \"re\": 6 },\n          { \"level\": \"I\", \"sample_size\": 125, \"ac\": 10, \"re\": 11 },\n          { \"level\": \"II\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 },\n          { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 }\n        ]\n      },\n      {\n        \"lot_min\": 35001,\n        \"lot_max\": 150000,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S3\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 },\n          { \"level\": \"S4\", \"sample_size\": 80, \"ac\": 7, \"re\": 8 },\n          { \"level\": \"I\", \"sample_size\": 200, \"ac\": 14, \"re\": 15 },\n          { \"level\": \"II\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 },\n          { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 }\n        ]\n      },\n      {\n        \"lot_min\": 150001,\n        \"lot_max\": 500000,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S3\", \"sample_size\": 32, \"ac\": 3, \"re\": 4 },\n          { \"level\": \"S4\", \"sample_size\": 80, \"ac\": 7, \"re\": 8 },\n          { \"level\": \"I\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 },\n          { \"level\": \"II\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 },\n          { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 }\n        ]\n      },\n      {\n        \"lot_min\": 500001,\n        \"lot_max\": null,\n        \"cells\": [\n          { \"level\": \"S1\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S2\", \"sample_size\": 13, \"ac\": 1, \"re\": 2 },\n          { \"level\": \"S3\", \"sample_size\": 50, \"ac\": 5, \"re\": 6 },\n          { \"level\": \"S4\", \"sample_size\": 125, \"ac\": 10, \"re\": 11 },\n          { \"level\": \"I\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 },\n          { \"level\": \"II\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 },\n          { \"level\": \"III\", \"sample_size\": 315, \"ac\": 21, \"re\": 22 }\n        ]\n      }\n    ],\n    \"replayed\": false\n  }\n}"
+                }
+              ]
             }
           ]
         }

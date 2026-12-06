@@ -1,7 +1,9 @@
 import { QCAttachmentDocumentType } from "@erp/shared/enums";
+import type { QCSamplingPlanNotApplicableDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import type {
   QCAttachmentDocumentTypeDTO,
   QCAuditEventTypeDTO,
+  QCFullInspectionReasonDTO,
   QCHandoverStatusDTO,
   QCIncomingCorrectionKindDTO,
   QCIncomingStatusDTO,
@@ -14,6 +16,22 @@ import type {
 // Badge tones map to semantic tokens in QCStatusBadge.
 export type QCTone = "neutral" | "info" | "warning" | "success" | "destructive";
 type StatusLabel = { label: string; tone: QCTone };
+
+const SAMPLING_PLAN_REASON: Record<Exclude<QCSamplingPlanNotApplicableDTO["reason"], "UNIT_NOT_PCS">, string> = {
+  QTY_NOT_WHOLE: "Qty lot PCS bukan bilangan bulat",
+  QTY_ABOVE_LIMIT: "Qty lot di luar batas hitung",
+  NO_ACTIVE_STANDARD: "Standar sampling belum berlaku",
+};
+
+export function samplingPlanReason(plan: QCSamplingPlanNotApplicableDTO): string {
+  if (plan.reason === "UNIT_NOT_PCS") return plan.unit ? `Satuan ${plan.unit}` : "Satuan kosong";
+  return SAMPLING_PLAN_REASON[plan.reason];
+}
+
+export const FULL_INSPECTION_REASON: Record<QCFullInspectionReasonDTO, string> = {
+  LIMIT: "Inspeksi penuh: lot tidak melebihi batas inspeksi penuh.",
+  LOT_NOT_ABOVE_SAMPLE: "Inspeksi penuh: lot tidak lebih besar dari n sel.",
+};
 
 export const INCOMING_STATUS: Record<QCIncomingStatusDTO, StatusLabel> = {
   AWAITING_RECEIPT: { label: "Menunggu Terima", tone: "neutral" },

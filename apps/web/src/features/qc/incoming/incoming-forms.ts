@@ -21,6 +21,7 @@ export type CountRow = {
 };
 export type CountCorrectionRow = CountRow & { correction_reason: string };
 export type DecisionRow = {
+  sampling_plan_key?: string;
   lot_slug: string;
   expected_lot_version: number;
   include: boolean;
@@ -229,6 +230,7 @@ export function countPathMapper<TRow extends CountRow & { correction_reason?: st
 export const buildDecisionItems = (rows: readonly DecisionRow[]) =>
   keepRows(rows, (row) => row.include, (row): QCIncomingDecisionItemInputDTO => {
     const item: QCIncomingDecisionItemInputDTO = {
+      sampling_plan_key: row.sampling_plan_key,
       lot_slug: row.lot_slug,
       expected_lot_version: row.expected_lot_version,
       good_qty: row.good_qty ?? 0,

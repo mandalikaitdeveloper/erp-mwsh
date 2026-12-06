@@ -23,8 +23,13 @@ import {
   QC_ARRIVAL_MAX_FILES,
   QC_ARRIVAL_MAX_PACKING_LIST_FILES,
   QC_ARRIVAL_MAX_TOTAL_BYTES,
+  QCIncomingDecisionItemInputSchema,
   QCIncomingItemInputSchema,
   QCLotReferenceSchema,
+  QCSamplingPlanApplicableSchema,
+  QCSamplingPlanKeySchema,
+  QCSamplingPlanNotApplicableSchema,
+  QCSamplingPlanStoredSchema,
   QueryQCIncomingSchema,
   RequestQCIncomingSchema,
   ResponseQCIncomingListSchema,
@@ -406,5 +411,115 @@ describe("QCSignedQuantitySchema decimal message (BR10, AC16)", () => {
     const tooLong = QCSignedQuantitySchema.safeParse(-3.255);
     expect(tooLong.error?.issues.map((issue) => issue.message)).toContain("Maksimal 2 angka desimal");
     expect(QCSignedQuantitySchema.safeParse(-3.25).success).toBe(true);
+  });
+});
+
+// Cases T6.10 and T6.11 of docs/plans/2026-12-04-qc-sampling-standard.md → Verification cases.
+describe("sampling plan contract (QC sampling standard)", () => {
+  const DIGEST = "0123456789abcdef".repeat(4);
+  const decisionItem = { lot_slug: "lot-a", expected_lot_version: 2, good_qty: 80, reject_qty: 0 };
+  const storedPlan = {
+    state: "APPLICABLE",
+    standard: { slug: "sampling-standard-v1", version_number: 1, document_code: "IK.QC.01.01", revision: "00" },
+    level: "III", lot_min: 3201, lot_max: 10000, lot_qty: 10000, is_provisional: false,
+    cell_sample_size: 315, cell_ac: 21, sample_size: 315, ac: 21, re: 22, full_inspection: null,
+  };
+  const livePlan = { ...storedPlan, plan_key: DIGEST };
+  const unitPlan = { state: "NOT_APPLICABLE", reason: "UNIT_NOT_PCS", unit: "ROLL", plan_key: DIGEST };
+  const decisionRow = {
+    slug: "decision-a", good_qty: 80, reject_qty: 10, reason: "Kemasan rusak", notes: null, occurred_on: "2026-10-07",
+    created_by: "qc@test.local", created_at: "2026-10-07T02:00:00.000Z", reversed: false,
+  };
+  const detail = (lotPatch: Record<string, unknown>, decisionPatch: Record<string, unknown> = {}) => ({
+    ...incoming,
+    items: [{
+      slug: "incoming-item-a", po_item_slug: "poi-a", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "PCS" },
+      sj_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2,
+      lots: [{ ...lot, decisions: [{ ...decisionRow, ...decisionPatch }], ...lotPatch }],
+    }],
+  });
+  const parses = (body: unknown): boolean => ResponseQCIncomingSchema.safeParse(body).success;
+
+  test("T6.10 decision item: optional sampling_plan_key digest; n unit, Ac, Re, and unknown keys fail (AC20, AB5, AB13)", () => {
+    const item = (patch: Record<string, unknown>) => QCIncomingDecisionItemInputSchema.safeParse({ ...decisionItem, ...patch }).success;
+    expect(item({ sampling_plan_key: DIGEST })).toBe(true);
+    expect(item({ sample_size: 315 })).toBe(false);
+    expect(item({ ac: 21 })).toBe(false);
+    expect(item({ re: 22 })).toBe(false);
+    expect(item({ sampling_plan: livePlan })).toBe(false);
+    expect(item({ sampling_plan_key: DIGEST.slice(1) })).toBe(false);
+    expect(item({ sampling_plan_key: `${DIGEST}0` })).toBe(false);
+    for (const capital of ["A", "B", "C", "D", "E", "F"]) {
+      expect(item({ sampling_plan_key: `${capital}${DIGEST.slice(1)}` })).toBe(false);
+    }
+    expect(item({ sampling_plan_key: `g${DIGEST.slice(1)}` })).toBe(false);
+    expect(item({})).toBe(true);
+    expect(decisionRequest.safeParse({
+      expected_version: 2, idempotency_key: KEY, decision_items: [{ ...decisionItem, sampling_plan_key: DIGEST }],
+    }).success).toBe(true);
+  });
+
+  describe("T6.11 sampling_plan shapes (api.md → state table and Plan key)", () => {
+    test("T6.11 live plan, applicable: every field and plan_key", () => {
+      expect(QCSamplingPlanApplicableSchema.safeParse(livePlan).success).toBe(true);
+      expect(QCSamplingPlanApplicableSchema.safeParse({ ...livePlan, is_provisional: true, full_inspection: "LIMIT" }).success).toBe(true);
+      expect(QCSamplingPlanApplicableSchema.safeParse(storedPlan).success).toBe(false);
+      const { re: _re, ...withoutRe } = livePlan;
+      expect(QCSamplingPlanApplicableSchema.safeParse(withoutRe).success).toBe(false);
+    });
+
+    test("T6.11 live plan, not applicable: the reason, plan_key, and unit with UNIT_NOT_PCS", () => {
+      const plan = (body: Record<string, unknown>) => QCSamplingPlanNotApplicableSchema.safeParse(body).success;
+      expect(plan(unitPlan)).toBe(true);
+      expect(plan({ ...unitPlan, unit: "" })).toBe(true);
+      const { unit: _unit, ...withoutUnit } = unitPlan;
+      expect(plan(withoutUnit)).toBe(false);
+      for (const reason of ["QTY_NOT_WHOLE", "QTY_ABOVE_LIMIT", "NO_ACTIVE_STANDARD"]) {
+        expect(plan({ state: "NOT_APPLICABLE", reason, plan_key: DIGEST })).toBe(true);
+        expect(plan({ state: "NOT_APPLICABLE", reason })).toBe(false);
+      }
+      const { plan_key: _key, ...withoutKey } = unitPlan;
+      expect(plan(withoutKey)).toBe(false);
+      expect(plan({ ...unitPlan, reason: "UNIT_EMPTY" })).toBe(false);
+    });
+
+    test("T6.11 stored plan: the applicable fields without plan_key", () => {
+      expect(QCSamplingPlanStoredSchema.safeParse(storedPlan).success).toBe(true);
+      expect(QCSamplingPlanStoredSchema.safeParse(livePlan).success).toBe(false);
+      expect(QCSamplingPlanStoredSchema.safeParse({ state: "NOT_APPLICABLE", reason: "UNIT_NOT_PCS", unit: "ROLL" }).success).toBe(false);
+    });
+
+    test("T6.11 the lot field takes a live or a stored plan; the decision field takes a stored plan only", () => {
+      expect(parses(detail({ sampling_plan: livePlan }))).toBe(true);
+      expect(parses(detail({ sampling_plan: unitPlan }))).toBe(true);
+      expect(parses(detail({ sampling_plan: storedPlan }))).toBe(true);
+      expect(parses(detail({ sampling_plan: { state: "NOT_APPLICABLE", reason: "UNIT_NOT_PCS", unit: "ROLL" } }))).toBe(false);
+      expect(parses(detail({}, { sampling_plan: storedPlan }))).toBe(true);
+      expect(parses(detail({}, { sampling_plan: livePlan }))).toBe(false);
+      expect(parses(detail({}, { sampling_plan: unitPlan }))).toBe(false);
+    });
+
+    test("T6.11 plan_key uses the exported digest pattern of sampling_plan_key", () => {
+      expect(QCSamplingPlanKeySchema.safeParse(DIGEST).success).toBe(true);
+      expect(QCSamplingPlanApplicableSchema.safeParse({ ...livePlan, plan_key: DIGEST.slice(1) }).success).toBe(false);
+      expect(QCSamplingPlanApplicableSchema.safeParse({ ...livePlan, plan_key: `A${DIGEST.slice(1)}` }).success).toBe(false);
+      expect(QCSamplingPlanNotApplicableSchema.safeParse({ ...unitPlan, plan_key: `A${DIGEST.slice(1)}` }).success).toBe(false);
+      expect(QCIncomingDecisionItemInputSchema.shape.sampling_plan_key.unwrap()).toBe(QCSamplingPlanKeySchema);
+      expect(QCSamplingPlanApplicableSchema.shape.plan_key).toBe(QCSamplingPlanKeySchema);
+    });
+
+    test("T6.11 lot_qty is a whole number from 1 to 999.999.999.999", () => {
+      const lotQty = (value: number) => QCSamplingPlanStoredSchema.safeParse({ ...storedPlan, lot_qty: value }).success;
+      expect(lotQty(999_999_999_999)).toBe(true);
+      expect(lotQty(0)).toBe(false);
+      expect(lotQty(100.5)).toBe(false);
+      expect(lotQty(1_000_000_000_000)).toBe(false);
+    });
+
+    test("T6.11 a lot and a decision without the field still parse (H06)", () => {
+      const parsed = ResponseQCIncomingSchema.parse(detail({}));
+      expect(parsed.items?.[0]?.lots[0]?.sampling_plan).toBeUndefined();
+      expect(parsed.items?.[0]?.lots[0]?.decisions[0]?.sampling_plan).toBeUndefined();
+    });
   });
 });
