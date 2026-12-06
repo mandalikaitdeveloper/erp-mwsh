@@ -10,7 +10,7 @@ import { OutletSalesDetail } from "@/features/warehouse/item-stock/outlet-sales/
 import { validateOutletSalesLinesSearch } from "@/features/warehouse/item-stock/outlet-sales/outlet-sales-state";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
-import { notificationAtom } from "@/shared/store";
+import { errorAtom, notificationAtom } from "@/shared/store";
 import { cancelledBody, detailBody, linesBody, outlet } from "./outlet-sales-fixtures";
 
 const SLUG = "ipo-202612-00001";
@@ -121,6 +121,23 @@ describe("Import page (ui.md S7g, object page)", () => {
         expect(screen.getByText("Diposting")).toBeTruthy();
     });
 
+    it.each([
+        ["Pembaca outlet", [PERMISSIONS.outlet.itemStockRead], false],
+        ["Admin penjualan outlet", [PERMISSIONS.outlet.itemStockRead, PERMISSIONS.outlet.itemStockSalesImport], true],
+        ["Pengubah stok outlet", [PERMISSIONS.outlet.itemStockRead, PERMISSIONS.outlet.itemStockWrite], false],
+    ])("Permission matrix, %s: opens the import page and shows Batalkan Impor only when allowed", (_role, keys, canCancel) => {
+        api.granted = new Set(keys);
+        renderPage();
+        expect(screen.getByText("Diposting")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Batalkan Impor" }) !== null).toBe(canCancel);
+    });
+
+    it("writes the SKU or name search of the lines into the URL with the page back to 1", async () => {
+        const { onSearchChange } = renderPage();
+        fireEvent.change(screen.getByRole("textbox", { name: "Cari SKU atau nama" }), { target: { value: " GOR " } });
+        await waitFor(() => expect(onSearchChange).toHaveBeenCalledWith({ search: "GOR", page: 1 }));
+    });
+
     it("shows the empty state of the lines and the load error of the page", () => {
         api.lines.data = ResponseItemStockSalesImportLineListSchema.parse({ items: [], total: 0, page: 1, take: 25 });
         renderPage();
@@ -161,6 +178,15 @@ describe("Dialog Batalkan Impor (AC172, AC173)", () => {
         const dialog = openDialog();
         expect(within(dialog).getByText(message)).toBeTruthy();
         expect(api.outcome.acknowledge).toHaveBeenCalledWith(KEY);
+    });
+
+    it("shows the S7d rate-limit text in the toast when the cancel is limited (Messages: Rate limit)", () => {
+        const store = createStore();
+        const view = render(<Provider store={store}><OutletSalesDetail slug={SLUG} search={validateOutletSalesLinesSearch({})} onSearchChange={vi.fn()} /></Provider>);
+        openDialog();
+        api.outcome = idleOutcome({ status: "failure", error: new ApiClientError(429, "Too many requests", { code: "RATE_LIMITED" }) });
+        view.rerender(<Provider store={store}><OutletSalesDetail slug={SLUG} search={validateOutletSalesLinesSearch({})} onSearchChange={vi.fn()} /></Provider>);
+        expect(store.get(errorAtom)).toMatchObject({ message: "Terlalu banyak permintaan impor. Tunggu sebentar, lalu coba lagi." });
     });
 
     it("words a stale version and an import that another user cancelled", () => {

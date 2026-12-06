@@ -10,7 +10,7 @@ import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { Route } from "@/app/(application)/outlet/item-stock/sales-import/new";
 import { IMPORT_ID } from "./outlet-sales-fixtures";
 
-const { itemStockRead, itemStockSalesImport, itemStockTransfer } = PERMISSIONS.outlet;
+const { itemStockRead, itemStockSalesImport, itemStockTransfer, itemStockWrite } = PERMISSIONS.outlet;
 
 function storeOf(permissions: PermissionKey[]) {
     const store = createStore();
@@ -43,6 +43,14 @@ describe("wizard route guard (FS01, ui.md S7g Permission matrix)", () => {
 
     it("redirects a reader of outlet item stock without the import key", () => {
         expect(runBeforeLoad(storeOf([itemStockRead]))).toMatchObject({ to: "/" });
+    });
+
+    it("redirects a writer of outlet item stock without the import key (Permission matrix: Pengubah stok outlet)", () => {
+        expect(runBeforeLoad(storeOf([itemStockRead, itemStockWrite]))).toMatchObject({ to: "/" });
+    });
+
+    it("redirects a user with the import key but without the read key (Screens: read and the import key)", () => {
+        expect(runBeforeLoad(storeOf([itemStockSalesImport]))).toMatchObject({ to: "/" });
     });
 
     it("redirects a user with another outlet key and a user with no key", () => {

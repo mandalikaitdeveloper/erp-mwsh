@@ -106,6 +106,25 @@ describe("Stok Item Outlet, tab Impor Penjualan", () => {
         expect(screen.getByRole("link", { name: "Impor Penjualan" }).getAttribute("href")).toBe("/outlet/item-stock/sales-import/new");
     });
 
+    it.each([
+        ["Pembaca outlet", [PERMISSIONS.outlet.itemStockRead], false],
+        ["Admin penjualan outlet", [PERMISSIONS.outlet.itemStockRead, PERMISSIONS.outlet.itemStockSalesImport], true],
+        ["Pengubah stok outlet", [PERMISSIONS.outlet.itemStockRead, PERMISSIONS.outlet.itemStockWrite], false],
+    ])("Permission matrix, %s: opens the tab and shows the primary only when allowed", (_role, keys, canImport) => {
+        api.granted = new Set(keys);
+        renderTab();
+        expect(screen.getByRole("row", { name: /IPO-202612-00001/ })).toBeTruthy();
+        expect(screen.queryByRole("link", { name: "Impor Penjualan" }) !== null).toBe(canImport);
+    });
+
+    it("clears the sales date range from the URL and returns to page 1", () => {
+        const onSearchChange = vi.fn();
+        renderTab({ sales_date_from: "2026-12-01", sales_date_to: "2026-12-05", page: 3 }, onSearchChange);
+        expect(screen.getByText("01 Des 2026 - 05 Des 2026")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Hapus rentang tanggal" }));
+        expect(onSearchChange).toHaveBeenCalledWith({ sales_date_from: undefined, sales_date_to: undefined, page: 1 });
+    });
+
     it("filters by status and writes the filter into the URL with the page back to 1", async () => {
         const onSearchChange = vi.fn();
         renderTab({ page: 3 }, onSearchChange);

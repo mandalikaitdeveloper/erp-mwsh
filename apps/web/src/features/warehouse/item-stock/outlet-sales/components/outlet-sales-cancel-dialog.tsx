@@ -11,6 +11,7 @@ import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom, notificationAtom } from "@/shared/store";
+import { IMPORT_RATE_LIMIT_MESSAGE } from "../../import/import-view";
 import { adjustOutcomeDescription } from "../../stock/components/stock-adjust-form";
 import { OutletSalesCancelFormSchema, toOutletSalesCancelCommand, type OutletSalesCancelFormValues } from "../outlet-sales-form.schema";
 import {
@@ -50,7 +51,7 @@ export function OutletSalesCancelDialog({ document, outcome, onClose, onCheck, c
 
     useEffect(() => {
         if (outcome.error !== initialError.current && outcome.error instanceof ApiClientError && outcome.error.status === 429) {
-            setErrorToast({ message: "Terlalu banyak permintaan. Tunggu sebentar, lalu coba lagi." });
+            setErrorToast({ message: IMPORT_RATE_LIMIT_MESSAGE });
         }
     }, [outcome.error, setErrorToast]);
 
