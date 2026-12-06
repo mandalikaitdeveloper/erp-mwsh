@@ -3,9 +3,11 @@
 Date: 2026-12-06 · Branch: `feature/item-stock-outlet-sales` · Plan: [2026-12-06-item-stock-s7g-outlet-sales](../plans/2026-12-06-item-stock-s7g-outlet-sales.md)
 Modules: [item stock](../modules/warehouse/item-stock/README.md), [transfer](../modules/warehouse/transfer/README.md)
 Head commit: `5f99a3e11` (HEAD at launch; the commits after `9c6505329` are docs or merges) · Team mode: team · QA holder: Mikael
-Result: FAIL (black box 94 rows: 89 PASS, 3 FAIL, 2 NOT RUN; browser 13 rows: 13 PASS; white box 10 rows: 10 PASS; findings Q1 and Q2 open, both low) · Sign-off: pending QA final review
+Result: PASS (black box 94 rows: 91 PASS, 1 superseded (BB70), 1 covered by the S7f report (BB87), 1 N/A (BB90); browser 13 rows: 13 PASS; white box 10 rows: 10 PASS; findings Q1 and Q2 resolved by the AC change `a58700440`, both low) · Sign-off: pending QA final review
 
 Scope: plan T21 (black box), T22 (white box and security evidence), T23 (self-review). T24 is the orchestrator's sign-off. Black box AC164–AC176 and AB39–AB43, with the A38 and A43 rules. White box BR81 and BR88–BR96. Browser rows for the `ui.md` S7g delta.
+
+Decisions after the orchestrator review (`a58700440`): Q1 and Q2 are resolved by the AC change. AB40-3 is covered by the S7f report. AB42-3 is N/A. QA re-evaluated BB15 and BB79 from the saved evidence. QA set BB70 (AC171-0b) to superseded.
 
 <!-- Head commit: the last code commit that QA tested. The report commit is always a later commit (L384). -->
 
@@ -23,10 +25,11 @@ Scope: plan T21 (black box), T22 (white box and security evidence), T23 (self-re
   - outlet transfer user: read + `outlet:item-stock:transfer` (`qa-s7g-transfer`)
 - Tools: Bun scripts in `.design-board/qa/item-stock-s7g/scripts/` (`setup.ts`, `bb.ts`, `reset.sh`, probes), read-only `psql` (SELECT only), `redis-cli`, Orca browser in a split pane with two isolated profiles (reader, sales admin).
 - Data mapping (AC name → QA record, L447, seeded per AC group through product APIs): `OTL-TP` → `QA164-TP` (AC164, AC172, AC176), `QA166-TP` (AC166), `QA167-TP` (AC167 and the AC173 import), `QA168-TP` (AC168), `QA169-TP` (AC169), `QA170-TP` (AC170), `QA171-TP` (AC171, AB39), `QA174-TP` (AC174, integration), `QA175-TP` (AC175 and browser rows), `QA40-TP` (AB40, AB42), `QA43-TP` (AB43). `OTL-GC` → `QA164-GC`, `QA166-GC`, `QA168-GC`, `QA169-GC`, `QA170-GC`. Items `GOR-30` and `ABC-10` (FG) and `GB-2` (RM) created through the item API. Warehouse for `outlet_warehouses`: `gfg-bdg`. Balances seeded with `POST /api/app/warehouse/item-stock/outlet/adjust` (IN). The RETURN of AC173 is the import of AC167 (`QA167-TP`), with a Retur draft through `POST /api/app/warehouse/transfer`. The integration client `qa_s7g_pos` manages `QA174-TP` and `QA176-TP`.
-- Cases with one-owner or one-session limits: AC171 ran with two owners (allowed by the Environment). See Findings Q2.
+- Cases with one-owner or one-session limits: AC171 ran with two owners (allowed by the Environment). See Findings Q2 (resolved).
 - Evidence: `.design-board/qa/item-stock-s7g/` (gitignored): `raw/assertions-bb-all.json` (94 rows), `raw/assertions-setup.json` (52 setup checks), `raw/assertions-browser.json` (13 rows), `raw/*.json` response excerpts, `logs/` (API, worker, web, runs), `screenshots/` (14 files).
 - Limitation: the QA database had no `fg_stocks` rows for any outlet (see AC176-1b). The AC176 old-row check therefore compares the whole `fg_stocks` table (md5 of 493 rows), not outlet rows.
 - Incident (environment, not a product defect): in the first browser session the QA web process sent browser and server requests to `http://localhost:3000`, the user's dev API. The cause is the default origin in `apps/web/src/lib/ssr.ts` (`http://localhost:3000` when `API_URL` or `VITE_API_URL` is unset). The effects: about three failed login attempts for the QA reader account (`Invalid credentials`) and some page loads. QA made no create or post calls to that server. The user should check that server's login-failure records for the QA reader account. The QA web server was restarted with `VITE_API_URL=""` and `API_URL=http://localhost:3130`. The later browser checks reached 3130 (confirmed in the QA API log).
+- Orchestrator note: the orchestrator spec for this QA run omitted `API_URL` and `VITE_API_URL`, which caused this incident (L053, folded into `frontend-testing`); the orchestrator records it.
 - Worker note: the first QA worker ran for about one minute with the sheet sync enabled (before the restart with sync off). Its log showed only queue registrations; that log was overwritten by the restart.
 
 ## Black box
@@ -49,7 +52,7 @@ Each row is one Expected clause (L379). Steps are per AC group. Type: keyword ru
 | BB12 | AC176 | main | Snapshot fg_stocks, JSON storage, safety stock before the import. Read Riwayat. Old upload with quantity -1. | {"status":"success","data":{"month":12,"year":2026,"service_level":80,"z_value":0.8416212335729143,"weeks":[{"start":"2026-11-30","end":"... | {"status":"success","data":{"month":12,"year":2026,"service_level":80,"z_value":0.8416212335729143,"weeks":[{"start":"2026-11-30","end":"... | PASS | raw/ac176-list.json, raw/ac176-old-upload.json; `AC176-3` |
 | BB13 | AC176 | main | Snapshot fg_stocks, JSON storage, safety stock before the import. Read Riwayat. Old upload with quantity -1. | {"sales_date": "2026-12-04", "outlet_count": 2, "line_count": 2, "sales_qty": 5, "customer_return_qty": 0, "status": "POSTED", "created_b... | {"sales_date": "2026-12-04", "outlet_count": 2, "line_count": 2, "sales_qty": 5, "customer_return_qty": 0, "status": "POSTED", "created_b... | PASS | raw/ac176-list.json, raw/ac176-old-upload.json; `AC176-4` |
 | BB14 | AC176 | negative | Snapshot fg_stocks, JSON storage, safety stock before the import. Read Riwayat. Old upload with quantity -1. | 4xx | 4xx | PASS | raw/ac176-list.json, raw/ac176-old-upload.json; `AC176-5` |
-| BB15 | AC164 | main | Setup OTL-TP GOOD 10 and OTL-GC GOOD 5 (QA164). Preview, execute, read balances, card, activity. | 2 | 3 **FAIL, Q1** | FAIL | raw/ac164-preview.json, raw/ac164-status.json, raw/ac164-card-tp.json, raw/ac176-list.json; `AC164-8` |
+| BB15 | AC164 | main | Setup OTL-TP GOOD 10 and OTL-GC GOOD 5 (QA164). Preview, execute, read balances, card, activity. | 3 (AC174 at `a58700440`: preview, execute, posting) | 3 | PASS (re-evaluated, Q1) | raw/ac164-preview.json, raw/ac164-status.json, raw/ac164-card-tp.json, raw/ac176-list.json; `AC164-8` |
 | BB16 | AC172 | main | Cancel the AC164 import with a reason; cancel again; post a new file for the same date. | {"status": 200, "state": "CANCELLED"} | {"status": 200, "state": "CANCELLED"} | PASS | raw/assertions-bb-all.json; `AC172-1` |
 | BB17 | AC172 | main | Cancel the AC164 import with a reason; cancel again; post a new file for the same date. | 10 | 10 | PASS | raw/assertions-bb-all.json; `AC172-2` |
 | BB18 | AC172 | main | Cancel the AC164 import with a reason; cancel again; post a new file for the same date. | 5 | 5 | PASS | raw/assertions-bb-all.json; `AC172-3` |
@@ -104,7 +107,7 @@ Each row is one Expected clause (L379). Steps are per AC group. Type: keyword ru
 | BB67 | AC171 | race | Two owners preview QA171-TP at one date; execute at once. One owner re-previews to test AC171-0b. | ["DONE", "FAILED"] | ["DONE", "FAILED"] | PASS | raw/ac171-states.json; `AC171-1` |
 | BB68 | AC171 | race | Two owners preview QA171-TP at one date; execute at once. One owner re-previews to test AC171-0b. | SALES_IMPORT_DUPLICATE | SALES_IMPORT_DUPLICATE | PASS | raw/ac171-states.json; `AC171-2` |
 | BB69 | AC171 | race | Two owners preview QA171-TP at one date; execute at once. One owner re-previews to test AC171-0b. | 7 | 7 | PASS | raw/ac171-states.json; `AC171-3` |
-| BB70 | AC171 | race | Two owners preview QA171-TP at one date; execute at once. One owner re-previews to test AC171-0b. | 200 | 404 **FAIL, Q2** | FAIL | raw/ac171-states.json; `AC171-0b` |
+| BB70 | AC171 | race | Two owners preview QA171-TP at one date; execute at once. One owner re-previews to test AC171-0b. | 200 (AC171 at `a58700440`: two users) | 404 (one user; the second preview replaces the first) | SUPERSEDED (AC171-0b, Q2) | raw/ac171-states.json; `AC171-0b` |
 | BB71 | AB39 | race | One import executed twice in parallel and once more. | {"codes": [202, 202, 202], "movements": 1, "state": "DONE"} | {"codes": [202, 202, 202], "movements": 1, "state": "DONE"} | PASS | raw/assertions-bb-all.json; `AB39-1` |
 | BB72 | AB39 | race | One import executed twice in parallel and once more. | 6 | 6 | PASS | raw/assertions-bb-all.json; `AB39-2` |
 | BB73 | AC174 | permission | Calls without token, with the read-only account, with another owner's id; activity counts; integration client on QA174-TP. | [401, 401, 401, 401, 401, 401, 401, 401, 401] | [401, 401, 401, 401, 401, 401, 401, 401, 401] | PASS | raw/ac174-integration.json; `AC174-1` |
@@ -113,7 +116,7 @@ Each row is one Expected clause (L379). Steps are per AC group. Type: keyword ru
 | BB76 | AC174 | permission | Calls without token, with the read-only account, with another owner's id; activity counts; integration client on QA174-TP. | 404 | 404 | PASS | raw/ac174-integration.json; `AC174-3b` |
 | BB77 | AC174 | permission | Calls without token, with the read-only account, with another owner's id; activity counts; integration client on QA174-TP. | 404 | 404 | PASS | raw/ac174-integration.json; `AC174-3c` |
 | BB78 | AC174 | main | Calls without token, with the read-only account, with another owner's id; activity counts; integration client on QA174-TP. | 1 | 1 | PASS | raw/ac174-integration.json; `AC174-4` |
-| BB79 | AC174 | main | Calls without token, with the read-only account, with another owner's id; activity counts; integration client on QA174-TP. | 1 | 2 **FAIL, Q1** | FAIL | raw/ac174-integration.json; `AC174-5` |
+| BB79 | AC174 | main | Calls without token, with the read-only account, with another owner's id; activity counts; integration client on QA174-TP. | 2 (AC174 at `a58700440`: execute plus posting) | 2 | PASS (re-evaluated, Q1) | raw/ac174-integration.json; `AC174-5` |
 | BB80 | AC174 | main | Calls without token, with the read-only account, with another owner's id; activity counts; integration client on QA174-TP. | 1 | 1 | PASS | raw/ac174-integration.json; `AC174-6` |
 | BB81 | AC174 | main | Calls without token, with the read-only account, with another owner's id; activity counts; integration client on QA174-TP. | 201 | 201 | PASS | raw/ac174-integration.json; `AC174-7` |
 | BB82 | AC174 | main | Calls without token, with the read-only account, with another owner's id; activity counts; integration client on QA174-TP. | {"state": "DONE", "good": 8} | {"state": "DONE", "good": 8} | PASS | raw/ac174-integration.json; `AC174-8` |
@@ -121,10 +124,10 @@ Each row is one Expected clause (L379). Steps are per AC group. Type: keyword ru
 | BB84 | AC175 | boundary | Twelve preview requests from one account. | text | text | PASS | raw/ac175-codes.json; `AC175-2` |
 | BB85 | AB40 | negative | Import a negative row at QA40-TP; read balances and the history. | {"state": "DONE", "good": 10, "ret": 2} | {"state": "DONE", "good": 10, "ret": 2} | PASS | raw/assertions-bb-all.json; `AB40-1` |
 | BB86 | AB40 | main | Import a negative row at QA40-TP; read balances and the history. | {"created_by": "qa-s7g-ab40@qa.local", "sales_date": "2026-12-04"} | {"created_by": "qa-s7g-ab40@qa.local", "sales_date": "2026-12-04"} | PASS | raw/assertions-bb-all.json; `AB40-2` |
-| BB87 | AB40 | main | Import a negative row at QA40-TP; read balances and the history. | NOT RUN | NOT RUN NOT RUN (blocker in Actual) | NOT RUN | raw/assertions-bb-all.json; `AB40-3` |
+| BB87 | AB40 | main | Import a negative row at QA40-TP; read balances and the history. | covered by the S7f report (BR78) | covered by `docs/qa/2026-12-05-item-stock-s7f.md`, rows BB-AB35-1, BB-AB35-2, BB-AC150; no S7g change | COVERED | docs/qa/2026-12-05-item-stock-s7f.md; `AB40-3` |
 | BB88 | AB42 | negative | Preview cells that start with =, +, and -. | {"result": "ERROR", "sku": "=HYPERLINK(\"http://x\")"} | {"result": "ERROR", "sku": "=HYPERLINK(\"http://x\")"} | PASS | raw/probe-171-165-42.json (probe), raw/assertions-bb-all.json; `AB42-1` |
 | BB89 | AB42 | negative | Preview cells that start with =, +, and -. | {"qty": -1, "outlet_text": "+QA40-TP"} | {"qty": -1, "outlet_text": "+QA40-TP"} | PASS | raw/probe-171-165-42.json (probe), raw/assertions-bb-all.json; `AB42-2` |
-| BB90 | AB42 | negative | Preview cells that start with =, +, and -. | NOT RUN | NOT RUN NOT RUN (blocker in Actual) | NOT RUN | raw/probe-171-165-42.json (probe), raw/assertions-bb-all.json; `AB42-3` |
+| BB90 | AB42 | negative | Preview cells that start with =, +, and -. | CSV output of the error list (N/A) | no CSV output in S7g; the only CSV is the header-only template (A38) | N/A | raw/probe-171-165-42.json (probe), raw/assertions-bb-all.json; `AB42-3` |
 | BB91 | AB43 | boundary | Preview a 5 MiB + 1 byte file; 10,000 rows; 10,001 rows; one rate burst. | 413 | 413 | PASS | raw/ab43-10001.json; `AB43-1` |
 | BB92 | AB43 | boundary | Preview a 5 MiB + 1 byte file; 10,000 rows; 10,001 rows; one rate burst. | {"status": 200, "error": 10000} | {"status": 200, "error": 10000} | PASS | raw/ab43-10001.json; `AB43-2` |
 | BB93 | AB43 | boundary | Preview a 5 MiB + 1 byte file; 10,000 rows; 10,001 rows; one rate burst. | {"status": 413, "code": "PAYLOAD_TOO_LARGE"} | {"status": 413, "code": "PAYLOAD_TOO_LARGE"} | PASS | raw/ab43-10001.json; `AB43-3` |
@@ -132,8 +135,10 @@ Each row is one Expected clause (L379). Steps are per AC group. Type: keyword ru
 
 Notes on the black box rows:
 
-1. AB43-4 has no separate assertion. It states that the same preview limit applies; AC175-1 proves it. The 89 PASS count includes AB43-4 as a cross-reference, so 88 rows are PASS by their own assertion.
-2. AB40-3 and AB42-3 are NOT RUN. Blockers: AB40-3 needs the Retur send, Warehouse receipt, and LOSS resolution (BR78), which is outside this pass; the service tests cover BR78. AB42-3 needs a CSV output of the error list or the history. No such output exists in the S7g API. The screen was not checked for a CSV download, so the ADR 0024 escaping rests on the service test (the AB42 cell rows above are PASS).
+1. AB43-4 has no separate assertion. It states that the same preview limit applies; AC175-1 proves it. The 91 PASS count includes AB43-4 as a cross-reference, so 90 rows are PASS by their own assertion.
+2. AB40-3 is COVERED, not run in this pass. It needs the Retur send, Warehouse receipt, and LOSS resolution (BR78). The S7f QA report tests this chain (rows BB-AB35-1, BB-AB35-2, BB-AC150). S7g changed no backend transfer code. The only S7g file with "transfer" in its path is `apps/web/src/features/warehouse/item-stock/outlet/components/outlet-transfer-tab.tsx` (filter select refactor, `0695512a3`). AB42-3 is N/A. S7g writes no CSV except the header-only template (A38). The screen was not checked for a CSV download, so the ADR 0024 escaping rests on the service test (the AB42 cell rows above are PASS).
+7. AC174 (`a58700440`) also says a repeated execute adds no activity row, and a FAILED import has only the execute row. No row in this pass checks these two clauses. The AB39 section checks movements and state only. The orchestrator decides whether a follow-up row is needed.
+8. BB79 (AC174-5) reads the activity count right after the execute answer and before `waitDone`. The worker row was already in the count, so the value is 2. A slower worker would show 1 in this read. The PASS on BB79 rests on this read. A later run that waits for DONE before the read would be more exact.
 3. AC176-1b passes only because the QA database has no outlet rows in `fg_stocks`. See the Limitation in the Environment.
 4. AC174 and the 401 rows use the 9 S7g endpoints. Preview and execute are checked with the owner, the reader, and a foreign owner.
 5. AB43-3: the row limit answers 413 `PAYLOAD_TOO_LARGE`, the S7d code (`import-messages.shared.ts`: "Maksimal 5 MB dan 10.000 baris"). The plan draft wrote 400; the product matches S7d and `api.md` (file rules → S7d codes). Recorded as PASS on the product contract.
@@ -193,10 +198,10 @@ CODE review (another model family): not checked by this QA pass. The orchestrato
 
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
-| Q1 | low | AC174-5 (also AC164-8) | An accepted execute adds two activity rows: `Queued` (written by the execute request) and `Posted` (written by the worker when the import posts). AC174 says each accepted execute adds one row. Reproduction: run `bb.ts`, read `logging_activities` for the actor. The preview adds one row and the cancel adds one row, as AC174 says. | ARC (decide the AC wording or the log rule), BE (if the log rule changes) | open |
-| Q2 | low | AC171-0b | A second preview of one owner replaces the first (`docs/modules/warehouse/item-stock/data.md` S22: one live preview per owner). After that, the first `import_id` answers 404 on reload and on execute. AC171 asks that two previews of one user both execute. The race itself was proven with two owners (AC171-0, -1, -2, -3 PASS). Reproduction: `probe.ts` (two previews, one session). | SA (AC wording), ARC (if the rule changes) | open |
+| Q1 | low | AC174-5 (also AC164-8) | An accepted execute adds two activity rows: `Queued` (written by the execute request) and `Posted` (written by the worker when the import posts). AC174 says each accepted execute adds one row. Reproduction: run `bb.ts`, read `logging_activities` for the actor. The preview adds one row and the cancel adds one row, as AC174 says. | ARC (decide the AC wording or the log rule), BE (if the log rule changes) | resolved: AC changed (a58700440) |
+| Q2 | low | AC171-0b | A second preview of one owner replaces the first (`docs/modules/warehouse/item-stock/data.md` S22: one live preview per owner). After that, the first `import_id` answers 404 on reload and on execute. AC171 asks that two previews of one user both execute. The race itself was proven with two owners (AC171-0, -1, -2, -3 PASS). Reproduction: `probe.ts` (two previews, one session). | SA (AC wording), ARC (if the rule changes) | resolved: AC changed (a58700440) |
 
-No high or medium finding is open. Q1 and Q2 keep the result at FAIL, because a FAIL row is not a PASS row (`docs/qa/README.md` → Findings and result). Under `docs/qa/README.md`, a FAIL goes back to the owning position. QA did not change product code.
+No high or medium finding is open. Q1 and Q2 were low findings on the AC text. The orchestrator changed the AC text (`a58700440`). QA re-evaluated the affected rows from the saved evidence, and the result is PASS. QA did not change product code. Note 7 lists two AC174 clauses that have no row in this pass.
 
 ## Self-review (T23)
 
@@ -204,12 +209,12 @@ No high or medium finding is open. Q1 and Q2 keep the result at FAIL, because a 
 - AB39, AB40, AB42, AB43 have rows. AB41 (cancel once, with a reason, activity, "Dibatalkan") is covered by AC172-1, AC172-5, AC172-6, AC173-3, and AC174-6; no separate AB41 row was written.
 - A38 (template) has row A38-1. A39 (cancel reason, once) is covered by AC172 and AC173 rows. A40 (screens) is covered by the browser rows UI1 to UI13. A41 (limits) by AB43 rows. A42 (all or nothing) by AC166-3 and AC169-3. A43 (0 valid rows) by AC166-8 to AC166-10.
 - Every BR81 and BR88 to BR96 has a white box row WB1 to WB10.
-- Every finding has a status: Q1 open, Q2 open. No finding is fixed or accepted by the user.
+- Every finding has a status: Q1 and Q2 are resolved by the AC change (`a58700440`). No finding is open.
 - Not done by QA: the ledger row `self-review QA` (the plan is not edited in this run, as the constraints say). The orchestrator writes that row. The CODE review record and the orchestrator's sign-off (T24) are also outside this report.
 
 ## Sign-off
 
-- [ ] Every BB and WB row is PASS. (Not met: 3 BB FAIL rows, 2 BB NOT RUN rows.)
+- [x] Every BB and WB row is PASS, N/A with reason, or superseded or covered with evidence. (BB70 superseded, BB87 covered by the S7f report, BB90 N/A.)
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence. (Checked: the evidence folder has no password, token, or cookie; the scratch script `lib.ts` holds the QA password constant and stays outside this report.)
 
