@@ -250,8 +250,13 @@ The IQC schema was a reference (`iqc-mandalika/docs/modules/sampling/data.md`).
 - The migration inserts no standard. The built-in template (BR15) is a constant in
   `apps/api/src/modules/application/qc/internal/`.
 - Seed (BR15): `apps/api/prisma/seed.ts` is the development seed; it also writes a developer
-  account, so it is not a production step. A staging database gets version 1 when its operator
-  runs the seed. Production publishes version 1 by hand.
+  account, so it is not a production step. The step runs only when `SEED_QC_SAMPLING_STANDARD=1`:
+  IK.QC.01.01 Rev 00 is the work instruction of one organization (`docs/product-context.md`).
+  Without the flag the seed prints the skip and writes no row. A staging database gets version 1
+  when its operator runs the seed with the flag. Production publishes version 1 by hand.
+- The seed writes the events `CREATED` and `PUBLISHED` of version 1 in its transaction, as the
+  service does (S14). Actor id `seed`, the email of the seed actor, scope
+  `QC_SAMPLING_STANDARD_SEED:seed`, a new key for each event, and the hash of the header.
 - The seed works in one `READ COMMITTED` transaction. It first locks `qc_sampling_standards` in
   `SHARE ROW EXCLUSIVE` mode. That lock holds back every insert, update, and delete on the
   table, and a second holder of the same lock. A read, a row lock (`FOR UPDATE`, `FOR SHARE`),

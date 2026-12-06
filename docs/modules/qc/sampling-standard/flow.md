@@ -148,3 +148,17 @@ No job: the calculation is one lookup in at most 50 ranges (C01). No cross-modul
 reader of the active version, the unit resolver, and the calculation live in
 `apps/api/src/modules/application/qc/internal/`, the shared folder of the `qc` feature. The
 `incoming` service does not import the `sampling-standard` service (A02).
+
+## Notes for S4 (item master)
+
+Slice S4 (`docs/modules/item/slices-todo.md`) moves `QCIncomingItem.rm_id` and `QCLot.rm_id` to
+`item_id`. It changes two parts of this feature:
+
+- BR7 compares the unit text (`uom_snapshot`, else the RM unit name) with `PCS`. No unit id
+  exists on the PO and QC path (`purchase/po/po.service.ts:1398` stores a text snapshot), and a
+  unit slug changes with its name (`master/unit/unit.service.ts:136`). A rename of the `PCS`
+  unit therefore makes every open lot `UNIT_NOT_PCS`. S4 stores the unit id of the item with the
+  Incoming item and compares that id.
+- `readLotUnits` and `effectiveLotUnit` (`qc/internal/lot-unit.shared.ts`) join
+  `raw_materials`. S4 reads the unit of the item instead. The sampling tables, the calculation,
+  and the migration of this feature hold no RM column.

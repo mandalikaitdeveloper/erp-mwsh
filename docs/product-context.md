@@ -61,7 +61,7 @@ middleware, dan test yang relevan tersedia.
 | Toleransi SO | Persentase selisih per item yang boleh diposting PJ tanpa approval; diatur per Warehouse (default 0 %) dan disalin ke plan saat dibuat. |
 | Freeze (SO) | Sejak "Mulai hitung" sampai posting atau batal, semua posting stok lain ke Warehouse itu ditolak (409). |
 | Projection (Proyeksi) | Rencana Prodev untuk satu FG Grouping New Launching: grup referensi, bulan launch, dan horizon. |
-| Standar Sampling | Matriks AQL berversi yang dipelihara Kepala QC di modul `qc` (`docs/modules/qc/sampling-standard/`). Menu "Standar Sampling" ada di grup sidebar "QC Incoming". Status: dibangun di branch `feature/qc-aql-engine`, menunggu QA, belum di `staging`. |
+| Standar Sampling | Matriks AQL berversi yang dipelihara Kepala QC di modul `qc` (`docs/modules/qc/sampling-standard/`). Menu "Standar Sampling" ada di grup sidebar "QC Incoming". Status: target sampai QA final PR #753 lulus. |
 | Versi (Standar Sampling) | Satu versi standar sampling, berstatus "Draft" atau "Terbit". Versi terbit dan matriksnya tidak pernah berubah atau dihapus; perubahan dibuat sebagai versi baru. Nomor versi (1, 2, 3, …) diberikan saat "Terbitkan". |
 | Draft (Standar Sampling) | Versi yang belum terbit; paling banyak satu draft pada satu waktu. "Buat Versi Baru" menyalin versi aktif, atau versi terbit dengan nomor tertinggi, atau template bawaan. Draft bisa diubah dan dihapus. |
 | Aktif (Standar Sampling) | Versi terbit dengan tanggal berlaku terakhir pada atau sebelum hari ini (Asia/Jakarta). Pada tanggal berlaku yang sama, nomor versi tertinggi yang aktif. Draft tidak pernah aktif. |
