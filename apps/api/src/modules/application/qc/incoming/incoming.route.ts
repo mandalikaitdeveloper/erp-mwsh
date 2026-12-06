@@ -74,9 +74,9 @@ const CancelIncomingSchema = RequestQCIncomingSchema
     .pick({ expected_version: true, idempotency_key: true, reason: true })
     .required({ expected_version: true, reason: true });
 
-// S06 (QA Q6): the largest valid JSON body is about 1.8 MB: 100 decision lots, each with a slug of 255, a reason of 500,
-// and a note of 2,000 characters (each decision item has its own `notes`), plus the request reason and notes, every
-// character an escaped control character (6 bytes). A larger body is refused with 413 before it is parsed.
+// S06 (QA Q6): the largest decision body is about 1.7 MB: 100 decision lots, each with a slug of 255, a reason of 500,
+// and its own note of 2,000 characters, every character an escaped control character (6 bytes). The other writes are
+// smaller. The 2 MiB limit keeps a margin above that. A larger body is refused with 413 before it is parsed.
 const INCOMING_MAX_BODY_BYTES = 2 * 1024 * 1024;
 const incomingBodyLimit = bodyLimit({
     maxSize: INCOMING_MAX_BODY_BYTES,
