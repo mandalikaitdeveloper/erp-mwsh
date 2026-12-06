@@ -5,7 +5,8 @@ Scope: apps/web (apps/web/src/features/qc/sampling-standard, apps/web/src/featur
 Findings:
 1. medium — `apps/web/src/features/qc/sampling-standard/sampling-standard.queries.ts:16` — FS01. A mounted standard page can display cached notes and actor emails after read permission changes. Scope and retire all three reads. Gate their rendering on current read access.
    - Disposition: rejected.
-   - Coordinator decision: REJECTED. The standard has no row scope per session: each account with `qc:incoming:read` reads the same rows (`api.md`). A page that stays open after a grant removal shows only rows that the API already gave to that account. The next read answers 403, and the route shows "Akses Ditolak" (`ui.md` → States, "No permission"). The route guard stops a loaded account without the key before the page renders, as the shared `requirePermission` does. Plan note N16 scopes the Incoming detail alone, because its rows depend on the PO category grant.
+   - QA decision (2026-12-06, Q1): REOPENED and fixed in T46. A mounted page throws the route denial when the read grant goes, and `watchSamplingStandardScope` removes every cached standard read on a session or grant change (T46.1, T46.2).
+   - Coordinator decision (superseded): REJECTED. The standard has no row scope per session: each account with `qc:incoming:read` reads the same rows (`api.md`). A page that stays open after a grant removal shows only rows that the API already gave to that account. The next read answers 403, and the route shows "Akses Ditolak" (`ui.md` → States, "No permission"). The route guard stops a loaded account without the key before the page renders, as the shared `requirePermission` does. Plan note N16 scopes the Incoming detail alone, because its rows depend on the PO category grant.
 2. medium — `apps/web/src/features/qc/sampling-standard/use.sampling-standard.ts:66` — FS12. A grant removal and restoration before React renders leave the previous attempt eligible for resend. Track every scope transition and retire the old attempt.
    - Disposition: accepted and fixed in `db8b44a09`.
    - Coordinator decision: ACCEPTED. `ui.md` → States: "Each other change of the session (account, act-as, or grants) does the same", so each change drops the key and the payload. A change that returns inside one render keeps them today.
@@ -141,3 +142,9 @@ The coordinator rejected findings 5, 6, and 7 for this change. Finding 7 remains
 - The scoped Incoming query rejects late answers and removes outgoing query entries. T40 and T24 cover changes during reads and recovery.
 - The final test counts and static checks appear under Re-review.
 - N9 visual checks remain open. This checkpoint used source, shared contracts and Vitest. No browser, backend, database or server ran.
+
+## Integration re-review (QA fixes, 2026-12-07)
+
+Re-review: The QA final review (Q14) asked for the integration range. The frontend changes after this record: T42 (Incoming details marked stale after a publish), T46 (finding 1 fixed: page guard and scope watcher), T48 (AC39 fixture), T49 (plan cell alignment, sticky dialog footer, plan line without HOLD, list search kept on return), and the T22.15 test fix. Checklist sections 1 (permission layers), 3 (cache and session), and 8 (client trust) were repeated; finding 3 (FS12) stays accepted as QA Q2 (plan N15). Scan on the integration range: `bun run check:security -- --base 4703c3476 --head HEAD` printed the line below.
+security-quality: PASS (202 changed files, 2 security scope(s))
+
