@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import type { Client } from "pg";
 import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
@@ -543,5 +543,66 @@ describe("T15.15 and T15.16 POST /qc/incoming/:slug/decisions with a sampling pl
         expect(withoutGrant.status).toBe(403);
         expect(await decisionStateOf(seeded)).toEqual(before);
         await expectDecisionStored(seeded, path, sent);
+    });
+});
+
+// ─── T47 (QA Q13): the day of the active version through GET /qc/incoming/:slug (BB10, BB11) ─
+// The same versions, lot, and instants as the service cases T14.3 (incoming.sampling-plan.test.ts), sent through `app`.
+
+describe("T47.6 to T47.8 GET /qc/incoming/:slug picks the version of the Jakarta day (AC10, AC11)", () => {
+    let observer: Client;
+    beforeAll(async () => {
+        observer = await connectTestClient();
+    });
+    afterAll(async () => {
+        await observer.end();
+    });
+    afterEach(() => {
+        setSystemTime();
+    });
+
+    type PlanBody = { data: { items?: Array<{ lots: Array<{ sampling_plan?: { state: string; standard?: { version_number: number } } }> }> } };
+
+    /** An Incoming with one counted lot of 150 under a PCS snapshot. */
+    const seedLot = async (): Promise<string> => {
+        const seeded = await seedPlanIncoming([{ uom_snapshot: "PCS", lots: [countedLot("150")] }]);
+        return `${BASE}/${seeded.slug}`;
+    };
+
+    /** The version number of the plan that GET returns at `instant`: the clock and the token both start at that instant. */
+    const versionAt = async (path: string, instant: string): Promise<number | undefined> => {
+        setSystemTime(new Date(instant));
+        const res = await app.request(path, { headers: auth(await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.purchase.localRead])) });
+        setSystemTime();
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as PlanBody;
+        expect(ResponseQCIncomingSchema.safeParse(body.data).success).toBe(true);
+        const plan = body.data.items?.[0]?.lots[0]?.sampling_plan;
+        return plan?.state === "APPLICABLE" ? plan.standard?.version_number : undefined;
+    };
+
+    test("T47.6 BB10 at 2026-12-09 23:59:59 Asia/Jakarta (16:59:59 UTC) the detail plan uses version 1", async () => {
+        await publishPlanVersion(observer, 1, { effective_from: "2026-07-13" });
+        await publishPlanVersion(observer, 2, { effective_from: "2026-12-10" });
+        const path = await seedLot();
+
+        expect(await versionAt(path, "2026-12-09T16:59:59.000Z")).toBe(1);
+    });
+
+    test("T47.7 BB10 at 2026-12-10 00:00:00 Asia/Jakarta (2026-12-09 17:00:00 UTC) the detail plan uses version 2", async () => {
+        await publishPlanVersion(observer, 1, { effective_from: "2026-07-13" });
+        await publishPlanVersion(observer, 2, { effective_from: "2026-12-10" });
+        const path = await seedLot();
+
+        expect(await versionAt(path, "2026-12-09T17:00:00.000Z")).toBe(2);
+    });
+
+    test("T47.8 BB11 with versions 2 and 3 both effective 2026-12-10 the detail plan of that day uses version 3", async () => {
+        await publishPlanVersion(observer, 1, { effective_from: "2026-07-13" });
+        await publishPlanVersion(observer, 2, { effective_from: "2026-12-10" });
+        await publishPlanVersion(observer, 3, { effective_from: "2026-12-10" });
+        const path = await seedLot();
+
+        expect(await versionAt(path, "2026-12-10T03:00:00.000Z")).toBe(3);
     });
 });
