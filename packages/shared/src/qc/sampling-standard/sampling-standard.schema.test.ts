@@ -204,3 +204,12 @@ describe("response shapes", () => {
     }).success).toBe(true);
   });
 });
+
+describe("save request: text without NUL (QA Q5, F9)", () => {
+  test.each(["document_code", "revision", "basis", "notes"] as const)("T50.2 refuses a NUL character in %s with a field issue", (field) => {
+    const result = RequestQCSamplingStandardSaveSchema.safeParse(saveBody({ [field]: "IK\u0000QC" }));
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((issue) => [issue.path.join("."), issue.message])).toEqual([[field, "Teks tidak boleh berisi karakter NUL"]]);
+  });
+});
