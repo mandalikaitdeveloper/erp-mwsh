@@ -276,6 +276,14 @@
       "message": "Map states: negative=destructive, critical=warning, positive=success, information=info, neutral=muted pair. One state per element; never use a status color as decoration."
     },
     {
+      "id": "DS-C09",
+      "title": "Highlight marks forecast group rank",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "Use highlight only for top six forecast group rank emphasis, never status. Use highlight-foreground or foreground on its tints."
+    },
+    {
       "id": "DS-L07",
       "title": "Responsive breakpoints and form columns",
       "severity": "warning",

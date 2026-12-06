@@ -27,7 +27,7 @@ import {
 // Cases T37.1 to T37.7 of docs/plans/2026-12-04-qc-sampling-standard.md: the first version step of the seed (BR15,
 // data.md → Seed, plan N6), from each start state of data.md and under a table lock that a test connection holds
 // (plan N3). A "no change" case compares every row of the sampling tables, ids and `version` included, before and
-// after the step. The preload reset runs once per bun test run (L477), and a published version has no scoped delete
+// after the step. The preload reset runs once per bun test run (L494), and a published version has no scoped delete
 // (AB1). So each case starts from cleanupQcRows(), the QC-wide cleanup that truncates the sampling tables, and the
 // file ends with it.
 

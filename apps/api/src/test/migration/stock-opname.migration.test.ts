@@ -168,6 +168,6 @@ describe("20261122160000_stock_opname", () => {
 
     it("adds SO to the document sequence type (S7b adds IRJ and IRR after it)", async () => {
         const { rows } = await client.query<{ value: string }>(`SELECT unnest(enum_range(NULL::"StockDocumentSequenceType"))::text AS value`);
-        expect(rows.map((row) => row.value)).toEqual(["RJF", "RJR", "TRF", "SO", "IRJ", "IRR"]);
+        expect(rows.map((row) => row.value)).toEqual(["RJF", "RJR", "TRF", "SO", "IRJ", "IRR", "IRT", "IRO", "IPM"]);
     });
 });

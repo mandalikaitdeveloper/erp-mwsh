@@ -28,7 +28,7 @@ import {
 
 // T15.11 and T15.12 (plan 2026-12-04-qc-sampling-standard, N3): held-lock races of the decision write. A test connection
 // holds a row lock; each test waits until pg_locks shows the ungranted lock of the decision (pg_blocking_pids names the
-// holder), then acts. No test sleeps for a fixed time (L381). Every hook removes the rows of the file (L477).
+// holder), then acts. No test sleeps for a fixed time (L381). Every hook removes the rows of the file (L494).
 
 const observer = await connectTestClient();
 afterAll(async () => {

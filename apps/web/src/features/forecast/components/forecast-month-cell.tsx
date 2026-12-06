@@ -12,15 +12,15 @@ type Period = { month: number; year: number };
 
 const periodLabelOf = (period: Period): string => formatForecastPeriod(period.month, period.year);
 
-export function ForecastMonthCell({ period, row, showPeriod = true, safetyHighlighted = false, isFirstMonth = true, readOnly: archiveReadOnly = false }: {
+type ForecastMonthCellProps = {
     readOnly?: boolean;
     period: Period;
     row: ResponseForecastDTO;
     showPeriod?: boolean;
     safetyHighlighted?: boolean;
-    /** True for the first month of the shown window (M1). Later months name M1 as the Gudang source. */
-    isFirstMonth?: boolean;
-}) {
+};
+
+export function ForecastMonthCell({ period, row, showPeriod = true, safetyHighlighted = false, readOnly: archiveReadOnly = false }: ForecastMonthCellProps) {
     const { has } = usePermissions();
     const canAdjust = has(PERMISSIONS.forecast.adjust);
     const found = row.monthly_data.find((m) => m.year === period.year && m.month === period.month);
@@ -46,7 +46,7 @@ export function ForecastMonthCell({ period, row, showPeriod = true, safetyHighli
     const TrendIcon = found.trend === "UP" ? ArrowUp : found.trend === "DOWN" ? ArrowDown : Minus;
     const trendColor = found.trend === "UP" ? "text-success" : found.trend === "DOWN" ? "text-destructive" : "text-muted-foreground";
 
-    // Safety Stock Toko + Gudang inside this month's forecast (every month with an addition). Shown under the cell, no hover needed.
+    // Safety Stock Toko + Gudang inside this month's forecast: only the months with an addition (BR12). Shown under the cell, no hover needed.
     const safetyAddition = found.safety_addition ?? 0;
     const safetyAdditionNote = safetyAddition > 0 && (
         <span
@@ -134,7 +134,7 @@ export function ForecastMonthCell({ period, row, showPeriod = true, safetyHighli
                         <>
                             <span className="text-muted-foreground">Safety Stock Toko</span>
                             <span className="font-mono font-bold tabular-nums text-info">+{formatQty(row.safety_stock_outlet)}</span>
-                            <span className="text-muted-foreground">{`Safety Stock Gudang (${row.safety_stock_warehouse_percentage}% × Sales M−1${isFirstMonth ? "" : ", nilai M1"})`}</span>
+                            <span className="text-muted-foreground">{`Safety Stock Gudang (${row.safety_stock_warehouse_percentage}% × rata-rata Sales)`}</span>
                             <span className="font-mono font-bold tabular-nums text-info">+{formatQty(row.safety_stock_warehouse)}</span>
                         </>
                     )}
@@ -148,7 +148,7 @@ export function ForecastMonthCell({ period, row, showPeriod = true, safetyHighli
                     <span className="font-mono font-bold tabular-nums text-success">{formatQty(Math.max(0, (found.gross_forecast ?? found.base_forecast) - finalFc))}</span>
                     {isPercentage ? (
                         <p className="col-span-2 rounded-md border border-info/25 bg-info/10 px-2 py-1.5 text-[9px] leading-normal text-info">
-                            Gross demand mengikuti growth dan pembagian EDAR sesuai role. Need Produce mengurangi stok dari M1; jika stok cukup, sisanya dialokasikan lagi mulai M1. Trend mengikuti gross demand. Safety Stock FC disimpan terpisah; Safety Stock Toko dan Gudang masuk setiap bulan Forecast Percentage, nilainya sama dengan M1.
+                            Gross demand mengikuti growth dan pembagian EDAR sesuai role. Need Produce mengurangi stok dari M1; jika stok cukup, sisanya dialokasikan lagi mulai M1. Trend mengikuti gross demand. Safety Stock FC disimpan terpisah; Safety Stock Toko dan Gudang masuk ke bulan Forecast Percentage M1 sampai Bulan penerapan kelompok FG (Top 6 atau Lainnya).
                         </p>
                     ) : found.is_actionable ? (
                         <>

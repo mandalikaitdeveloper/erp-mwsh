@@ -194,6 +194,55 @@ test("Forecast FG reads M−1 Outlet SS consistently in list, selected report an
     }
 });
 
+test("AC16: the Lainnya sales window changes Gudang but Safety Stock Toko stays on the weekly Outlet Sales of M−1 only (BR5)", async () => {
+    const { get } = await import("../../../modules/application/forecast/forecast.service.js");
+    const { QueryForecastSchema } = await import("@erp/shared/forecast/forecast.schema");
+    const columns = {
+        warehouse_safety_others_percentage: true, warehouse_safety_others_sales_window_months: true, warehouse_safety_others_application_months: true,
+        outlet_service_level: true,
+    } as const;
+    const previous = await prisma.forecastSetting.findUnique({ where: { id: 1 }, select: columns });
+    // The service level feeds Z of Toko: pin it to 80 and restore it below.
+    const pinOthers = (window: number) => prisma.forecastSetting.upsert({
+        where: { id: 1 },
+        create: { id: 1, outlet_service_level: 80, warehouse_safety_others_percentage: 20, warehouse_safety_others_sales_window_months: window, warehouse_safety_others_application_months: 3 },
+        update: { outlet_service_level: 80, warehouse_safety_others_percentage: 20, warehouse_safety_others_sales_window_months: window, warehouse_safety_others_application_months: 3 },
+    });
+    // Every fixture write sits inside the try, and `channelId` records the channel once it exists, so the finally removes what was written (T06).
+    let channelId: number | undefined;
+    try {
+        // The October file has weekly totals [200, 0, 300, 50, 100] for FG-1. A reader that folds October into Toko moves Toko away from 2.
+        await writeFile(join(root, "sales/2026-10.json"), JSON.stringify([
+            ["2026-10-01", 200], ["2026-10-15", 300], ["2026-10-22", 50], ["2026-10-29", 100],
+        ].map(([date, quantity]) => ({ outlet_code: `${prefix}A`, product_code: `${prefix}FG-1`, date, quantity }))));
+        // Issuance Nov 500, Oct 1,000, Sep 600: window 1 → 500 × 20 ÷ 100 = 100; windows 3 and 12 → 2,100 × 20 ÷ 300 = 140.
+        const channel = await prisma.issuanceChannel.create({ data: { code: `${prefix}CH`, name: "Outlet safety AC16", created_by: prefix } });
+        channelId = channel.id;
+        const fg = await prisma.finishGood.findUniqueOrThrow({ where: { code: `${prefix}FG-1` } });
+        await prisma.fGIssuance.createMany({ data: [[9, 600], [10, 1000], [11, 500]].map(([month, qty]) => ({ fg_id: fg.id, channel_id: channel.id, year: 2026, month: month!, qty: qty!, created_by: prefix })) });
+        await seedM1Row("PERCENTAGE");
+        const read = async () => {
+            const list = await get(QueryForecastSchema.parse({ start_month: "12", start_year: "2026", search: `${prefix}FG-1`, take: "1" }));
+            const row = list.items.find(item => item.fg_code === `${prefix}FG-1`)!;
+            return { toko: row.safety_stock_outlet, gudang: row.safety_stock_warehouse };
+        };
+        // Weekly totals [11, 9, 15, 10] of November give Toko 2 (the first Forecast FG test); no window changes them.
+        for (const [window, gudang] of [[1, 100], [3, 140], [12, 140]] as const) {
+            await pinOthers(window);
+            expect(await read()).toEqual({ toko: 2, gudang });
+        }
+    } finally {
+        await clearM1Row();
+        if (channelId !== undefined) {
+            await prisma.fGIssuance.deleteMany({ where: { channel_id: channelId } });
+            await prisma.issuanceChannel.deleteMany({ where: { id: channelId } });
+        }
+        await rm(join(root, "sales/2026-10.json"), { force: true });
+        if (previous) await prisma.forecastSetting.update({ where: { id: 1 }, data: previous });
+        else await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
+    }
+});
+
 test("Forecast FG reads no Outlet SS when its M1 row is LINEAR_REGRESSION (BR3, AC5)", async () => {
     const { get } = await import("../../../modules/application/forecast/forecast.service.js");
     const { QueryForecastSchema } = await import("@erp/shared/forecast/forecast.schema");
@@ -215,16 +264,21 @@ test("Forecast Outlet SS reads the weekly Sales of M−1 (year rollover) and fol
         date: `2026-12-${String(3 + index * 7).padStart(2, "0")}`, quantity,
     }));
     await writeFile(join(root, "sales/2026-12.json"), JSON.stringify(rows));
+    const { loadForecastSafetyContext } = await import("../../../modules/application/forecast/internal/forecast.safety-scope.shared.js");
     const previousLevel = (await prisma.forecastSetting.findUnique({ where: { id: 1 } }))?.outlet_service_level ?? null;
     try {
         // Start Jan 2027 → Des 2026. Week 0 (30 Nov–6 Des) = Nov 30 (4, from the Nov file) + Dec 3 (1) = 5,
         // so weeks [5,2,3,4,5] → SD 1.30 × Z80 = 1.10 → ROUND 1.
-        expect((await loadForecastOutletSafetyStock(prisma, 2027, 1)).get(`${prefix}FG-1`)).toBe(1);
+        expect((await loadForecastOutletSafetyStock(prisma, 2027, 1, 80)).get(`${prefix}FG-1`)).toBe(1);
         // No file for M−1 (Aug) → empty map.
-        expect((await loadForecastOutletSafetyStock(prisma, 2026, 9)).size).toBe(0);
-        // Z follows forecast_settings.outlet_service_level: 95% → 1.30 × 1.645 = 2.14 → ROUND 2.
+        expect((await loadForecastOutletSafetyStock(prisma, 2026, 9, 80)).size).toBe(0);
+        // Z follows the service level: 95% → 1.30 × 1.645 = 2.14 → ROUND 2.
+        expect((await loadForecastOutletSafetyStock(prisma, 2027, 1, 95)).get(`${prefix}FG-1`)).toBe(2);
+        // The safety context reads forecast_settings.outlet_service_level once and passes it on.
         await prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1, outlet_service_level: 95 }, update: { outlet_service_level: 95 } });
-        expect((await loadForecastOutletSafetyStock(prisma, 2027, 1)).get(`${prefix}FG-1`)).toBe(2);
+        const context = await loadForecastSafetyContext(prisma, { year: 2027, month: 1 });
+        expect(context.outletServiceLevel).toBe(95);
+        expect(context.outletSafetyStock.get(`${prefix}FG-1`)).toBe(2);
     } finally {
         if (previousLevel === null) await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
         else await prisma.forecastSetting.update({ where: { id: 1 }, data: { outlet_service_level: previousLevel } });

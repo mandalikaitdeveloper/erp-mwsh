@@ -200,7 +200,7 @@ describe("S7c1 migration: stock_transfer_items_identity_check (L261)", () => {
       expect.arrayContaining([
         "stock_transfer_items_identity_check",
         "stock_transfer_items_reserved_check",
-        "stock_transfer_items_item_good_check",
+        "stock_transfer_items_item_condition_check",
         "stock_transfer_items_reserved_fg_whole_check",
         "stock_transfer_items_condition_check",
         "stock_transfer_items_requested_qty_positive_check",
@@ -223,12 +223,14 @@ describe("S7c1 migration: reservation and condition CHECKs on the line (BR50)", 
     expect(await refused(() => insertLine(itemLine(f, item, { reserved: -1 })))).toContain("stock_transfer_items_reserved_check");
   });
 
-  test("REJECT is refused on an ITEM line by item_good_check and on a LEGACY line with a reservation by reserved_check", async () => {
+  // S7e (migration 2) allows FG REJECT on an ITEM line. This test uses an RM item, which S7e still refuses (item_condition_check).
+  test("REJECT on an RM ITEM line is refused by item_condition_check, and on a LEGACY line with a reservation by reserved_check", async () => {
     const f = await fixtures();
     const item = await insertHeader(f, "ITEM");
     const legacy = await insertHeader(f, "LEGACY");
-    expect(await refused(() => insertLine(itemLine(f, item, { condition: "REJECT", reserved: 2 })))).toContain("stock_transfer_items_item_good_check");
-    expect(await refused(() => insertLine(itemLine(f, item, { condition: "REJECT" })))).toContain("stock_transfer_items_item_good_check");
+    expect(await refused(() => insertLine(itemLine(f, item, { itemId: f.rm, itemType: "RM", condition: "REJECT" })))).toContain(
+      "stock_transfer_items_item_condition_check",
+    );
     expect(await refused(() => insertLine(legacyLine(f, legacy, { condition: "REJECT", reserved: 2 })))).toContain("stock_transfer_items_reserved_check");
   });
 
@@ -351,10 +353,13 @@ describe("S7c1 migration: item stock balance reservation CHECKs (item-stock data
     expect(await refused(() => insertBalance(f, { itemId: f.rm, itemType: "RM", qty: 5, reserved: "-0.01" }))).toContain("item_stock_balances_reserved_qty_check");
   });
 
-  test("a reservation on a REJECT or HOLD balance is refused", async () => {
+  // S7e (migration 2, ADR 0027 D5) moves REJECT into the reserved set. This test now asserts HOLD is refused by item_stock_balances_reserved_condition_check.
+  test("a reservation on a REJECT balance is accepted by S7e; a reservation on a HOLD balance is refused", async () => {
     const f = await fixtures();
-    expect(await refused(() => insertBalance(f, { itemId: f.fg, itemType: "FG", qty: 5, reserved: 1, condition: "REJECT" }))).toContain("item_stock_balances_reserved_good_check");
-    expect(await refused(() => insertBalance(f, { itemId: f.fg, itemType: "FG", qty: 5, reserved: 1, condition: "HOLD" }))).toContain("item_stock_balances_reserved_good_check");
+    expect(await refused(() => insertBalance(f, { itemId: f.fg, itemType: "FG", qty: 5, reserved: 1, condition: "REJECT" }))).toBe("");
+    expect(await refused(() => insertBalance(f, { itemId: f.fg, itemType: "FG", qty: 5, reserved: 1, condition: "HOLD" }))).toContain(
+      "item_stock_balances_reserved_condition_check",
+    );
   });
 
   test("an FG reservation with a fraction is refused; an RM reservation with a fraction is accepted", async () => {

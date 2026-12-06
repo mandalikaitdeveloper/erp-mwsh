@@ -368,7 +368,7 @@ export const decisionStateOf = async (seeded: SeededPlanIncoming) => {
 export type OldDecisionReplay = { actor: { id: string; email: string }; idempotency_key: string; request_hash: string; decision_index: number };
 
 /**
- * Stores the replay row of a seeded decision as the code before T15 writes it (T15.14, AB15, L447): the INCOMING_DECIDED
+ * Stores the replay row of a seeded decision as the code before T15 writes it (T15.14, AB15, L464): the INCOMING_DECIDED
  * event with the scope `QC_INCOMING_DECIDE:<actor id>`, the key, the request hash, and the quantities, then the first
  * result in its payload (`writeAuditEvents`, then `storeQcResult`). The result is the detail after the event. Returns it.
  */

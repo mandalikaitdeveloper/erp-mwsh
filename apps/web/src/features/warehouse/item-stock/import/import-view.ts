@@ -1,8 +1,8 @@
 import type { ResponseItemStockImportStatusDTO } from "@erp/shared/warehouse/item-stock/import/import.schema";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 
-/** The text of the import rate limit (429). The limiter answers in English, so the web maps it (ui.md → Messages). */
-export const IMPORT_RATE_LIMIT_MESSAGE = "Terlalu banyak permintaan impor. Tunggu sebentar, lalu coba lagi.";
+// The text lives with the shared import alerts. S7d callers keep this import path.
+export { IMPORT_RATE_LIMIT_MESSAGE } from "@/components/import/import-messages";
 
 const UPLOAD_FAILED_MESSAGE = "File gagal diunggah. Coba lagi.";
 const FILE_INVALID_MESSAGE =

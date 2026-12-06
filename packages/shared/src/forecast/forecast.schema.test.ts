@@ -110,6 +110,30 @@ describe("Forecast response stock allocation fields", () => {
   });
 });
 
+describe("ResponseForecastSchema — forecast group rank", () => {
+  const row = {
+    fg_slug: FG_SLUG, fg_code: null, fg_name: "FG", fg_category: null, fg_size: null, fg_unit: null,
+    forecast_group: null, z_value: 1.65, lead_time: 30, current_stock: 0, need_produce: 0,
+    total_forecast: 0, safety_stock: 0, total_demand: 0, stock_surplus: 0, stock_covered_until: null,
+    add_ss_ratio: 0, safety_percentage: 0, distribution_percentage: 0,
+    reference_distribution_percentage: null, mape: null,
+    sales_history: [{ month: 1, year: 2026, actual_sales: 0 }],
+    monthly_data: [], safety_stock_summary: null,
+  };
+
+  test.each([1, 6, 7, null] as const)("preserves rank %s", (forecast_group_rank) => {
+    expect(ResponseForecastSchema.parse({ ...row, forecast_group_rank }).forecast_group_rank).toBe(forecast_group_rank);
+  });
+
+  test("accepts a row without the rank field", () => {
+    expect(ResponseForecastSchema.safeParse(row).success).toBe(true);
+  });
+
+  test.each([0, -1, 1.5, "1"])("rejects invalid rank %s", (forecast_group_rank) => {
+    expect(ResponseForecastSchema.safeParse({ ...row, forecast_group_rank }).success).toBe(false);
+  });
+});
+
 describe("RequestForecastSchema — base contract", () => {
   test("accepts base fields", () => {
     const parsed = RequestForecastSchema.parse({

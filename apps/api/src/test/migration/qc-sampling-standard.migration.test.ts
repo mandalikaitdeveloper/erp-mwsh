@@ -3,7 +3,7 @@ import { Client } from "pg";
 import { env } from "../../config/env.js";
 
 // bun run --cwd apps/api test:migration
-// Case T9.17 of docs/plans/2026-12-04-qc-sampling-standard.md (L466): the real migration.sql runs on a scratch
+// Case T9.17 of docs/plans/2026-12-04-qc-sampling-standard.md (L483): the real migration.sql runs on a scratch
 // schema that holds a copy of qc_decisions with one decision recorded before the change, as
 // forecast-model-switch-margin.migration.test.ts does. Public tables are never touched. Every statement is a
 // constant: the scratch schema has a fixed name, and a run that crashed is cleaned by the first statement.

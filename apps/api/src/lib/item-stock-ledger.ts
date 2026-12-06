@@ -4,18 +4,24 @@ import { isPrismaUniqueConflict, isPrismaUniqueErrorOn } from "./prisma-errors.j
 import { assertWarehouseNotFrozen } from "./stock-ledger.js";
 
 // Item stock posting primitive (docs/modules/warehouse/item-stock-live/flow.md → Ledger). One live balance row per
-// item, Warehouse, and condition, with no month (README BR1). The old ledger lib/stock-ledger.ts stays unchanged
+// item, location (a Warehouse or, since S7f, an outlet), and condition, with no month (README BR1, BR76). The old ledger lib/stock-ledger.ts stays unchanged
 // (parent BR30). The caller owns the transaction and takes the locks of the Lock order first: the Warehouse
-// FOR SHARE, then the items FOR UPDATE.
+// FOR SHARE, then the outlet FOR SHARE (lockItemStockOutlets), then the items FOR UPDATE.
 // This file is the only writer of item_stock_balances and item_stock_movements (SOP 11, item-stock-writer.arch.test.ts).
 // S7c2: an active opname of any domain freezes its Warehouse (BR8). Every entry that changes qty or raises reserved_qty is refused
 // with 409 STOCK_WAREHOUSE_FROZEN after the replay check. Only `postItemStockOpname` passes an opname id and posts under the freeze.
 
+// A key names one location: a Warehouse (`warehouse_id`) or an outlet (`outlet_id`), never both and never none (S7f, ADR 0028 D2).
+// A caller that posts at a Warehouse passes `warehouse_id` only, as before S7f. `assertOneLocation` refuses any other shape.
 export type ItemStockKey = {
     item_id: string;
-    warehouse_id: string;
+    warehouse_id?: string;
+    outlet_id?: string;
     stock_condition: StockCondition;
 };
+
+// The location columns as a raw row or a Prisma row holds them: the unused one is null.
+type LocationColumns = { warehouse_id?: string | null; outlet_id?: string | null };
 
 export type ItemStockEntry = ItemStockKey & {
     item_type: ItemType;
@@ -54,10 +60,18 @@ export type ItemStockContext = {
     condition_document_id?: string;
     // ITEM transfer of this posting (S7c1): the send, receipt, return, and loss movements carry it. A posting has either this or condition_document_id (CHECK item_stock_movements_transfer_document_check).
     stock_transfer_id?: string;
+    // Outlet return receipt of this posting (S7e). Its lines carry it; the CHECK item_stock_movements_one_document_check allows one document link.
+    outlet_return_id?: string;
+    // Disposal of this posting (S7e). Its approval carries it; the same one-document CHECK applies.
+    disposal_id?: string;
+    // Daily sales import of this posting (S7g). Its execute and its cancel carry it; the same one-document CHECK applies.
+    sales_import_id?: string;
 };
 
 // One line of an ITEM opname post (S7c2): the counted qty minus the system qty of the line, as a GOOD movement.
 export type ItemStockOpnameEntry = ItemStockKey & {
+    // An opname counts a Warehouse only (BR86: outlets have no opname).
+    warehouse_id: string;
     stock_condition: "GOOD";
     item_type: ItemType;
     delta: Prisma.Decimal.Value;
@@ -72,12 +86,20 @@ export type ItemStockPostingResult = {
     movement_id: number;
 };
 
-export type ItemStockBalanceRow = ItemStockKey & { qty: Prisma.Decimal; reserved_qty: Prisma.Decimal };
+// A balance row as the database holds it: one of the two location columns is null.
+export type ItemStockBalanceRow = {
+    item_id: string;
+    warehouse_id: string | null;
+    outlet_id: string | null;
+    stock_condition: StockCondition;
+    qty: Prisma.Decimal;
+    reserved_qty: Prisma.Decimal;
+};
 
 // Any client that runs a raw read: the module client or a transaction client.
 type RawClient = Pick<Prisma.TransactionClient, "$queryRaw">;
 
-type BalanceRow = ItemStockKey & { id: number; qty: Prisma.Decimal; reserved_qty: Prisma.Decimal };
+type BalanceRow = ItemStockBalanceRow & { id: number };
 
 // The qty and the GOOD reservation of one balance key at one point of a call.
 type KeyState = { qty: Prisma.Decimal; reserved: Prisma.Decimal };
@@ -127,17 +149,21 @@ class StockInsufficientError extends BadRequestError {
 
 type Failure = { change: Change; before: KeyState; release: boolean };
 
+// The word of the messages for the location of a key (the text of a Warehouse stays as before S7f).
+const placeNoun = (key: ItemStockKey): string => (key.outlet_id === undefined ? "gudang" : "outlet");
+
 // A key without a reservation keeps the message of BR3. A key with Dipesan names Tersedia: the whole balance is not free.
 function insufficientMessage({ change, before, release }: Failure): string {
     const { stock_condition } = change.key;
+    const place = placeNoun(change.key);
     if (release) {
-        return `Dipesan ${stock_condition} di gudang ini ${messageQty(before.reserved, change.item_type)}. Jumlah ${messageQty(change.reserve.negated(), change.item_type)} melebihi jumlah dipesan.`;
+        return `Dipesan ${stock_condition} di ${place} ini ${messageQty(before.reserved, change.item_type)}. Jumlah ${messageQty(change.reserve.negated(), change.item_type)} melebihi jumlah dipesan.`;
     }
     const requested = change.reserve.greaterThan(ZERO) ? change.reserve : change.qty.negated();
     if (before.reserved.isZero() && !change.reserve.greaterThan(ZERO)) {
-        return `Saldo ${stock_condition} di gudang ini ${messageQty(before.qty, change.item_type)}. Jumlah ${messageQty(requested, change.item_type)} melebihi saldo itu.`;
+        return `Saldo ${stock_condition} di ${place} ini ${messageQty(before.qty, change.item_type)}. Jumlah ${messageQty(requested, change.item_type)} melebihi saldo itu.`;
     }
-    return `Tersedia ${stock_condition} di gudang ini ${messageQty(availableOf(before), change.item_type)}. Jumlah ${messageQty(requested, change.item_type)} melebihi stok yang tersedia.`;
+    return `Tersedia ${stock_condition} di ${place} ini ${messageQty(availableOf(before), change.item_type)}. Jumlah ${messageQty(requested, change.item_type)} melebihi stok yang tersedia.`;
 }
 
 // Tersedia of a key: on hand minus Dipesan, never below zero (README BR51).
@@ -146,7 +172,8 @@ const availableOf = (state: KeyState): Prisma.Decimal => Prisma.Decimal.max(stat
 const insufficientDetail = ({ change, before }: Failure): ItemStockInsufficientDetail => ({
     ...(change.path === undefined ? {} : { path: change.path }),
     item_id: change.key.item_id,
-    warehouse_id: change.key.warehouse_id,
+    ...(change.key.warehouse_id === undefined ? {} : { warehouse_id: change.key.warehouse_id }),
+    ...(change.key.outlet_id === undefined ? {} : { outlet_id: change.key.outlet_id }),
     stock_condition: change.key.stock_condition,
     on_hand_qty: before.qty.toNumber(),
     reserved_qty: before.reserved.toNumber(),
@@ -158,8 +185,30 @@ const insufficient = (failures: Failure[]) => new StockInsufficientError(insuffi
 const postingConflict = () => new ConflictError("Saldo stok berubah bersamaan, coba lagi", "STOCK_POSTING_CONFLICT");
 
 const compareText = (left: string, right: string) => (left < right ? -1 : left > right ? 1 : 0);
-const balanceKey = (key: ItemStockKey) => `${key.item_id}|${key.warehouse_id}|${key.stock_condition}`;
-const keySql = (key: ItemStockKey) => Prisma.sql`(${key.item_id}, ${key.warehouse_id}, ${key.stock_condition}::"StockCondition")`;
+
+/**
+ * A key names exactly one location (S7f). Both ids, or none, is a programming error (RangeError, as the other shape checks).
+ * A raw or Prisma row passes too: its unused column is null.
+ */
+function assertOneLocation(key: LocationColumns): { kind: "W" | "O"; id: string } {
+    const warehouseId = key.warehouse_id ?? undefined;
+    const outletId = key.outlet_id ?? undefined;
+    if ((warehouseId === undefined) === (outletId === undefined)) {
+        throw new RangeError("An item stock key needs exactly one of warehouse_id and outlet_id");
+    }
+    return warehouseId !== undefined ? { kind: "W", id: warehouseId } : { kind: "O", id: outletId! };
+}
+
+// The kind prefix keeps a Warehouse id and an outlet id apart in the maps (they are ids of different tables).
+const balanceKey = (key: ItemStockKey | ItemStockBalanceRow): string => {
+    const location = assertOneLocation(key);
+    return `${key.item_id}|${location.kind}:${location.id}|${key.stock_condition}`;
+};
+// One predicate serves both kinds: the unused column is NULL, and IS NOT DISTINCT FROM matches NULL to NULL (flow.md → S7f Ledger changes).
+const keySql = (key: ItemStockKey): Prisma.Sql => Prisma.sql`(item_id = ${key.item_id}
+    AND warehouse_id IS NOT DISTINCT FROM ${key.warehouse_id ?? null}::text
+    AND outlet_id IS NOT DISTINCT FROM ${key.outlet_id ?? null}::text
+    AND stock_condition = ${key.stock_condition}::"StockCondition")`;
 // Stable order by key: the order of the SQL lock, so the first refused entry does not depend on the caller's order.
 const inKeyOrder = (changes: Change[]): Change[] => [...changes].sort((left, right) => compareText(balanceKey(left.key), balanceKey(right.key)));
 const keyOf = (entry: ItemStockEntry): string | null => entry.idempotency_key?.toLowerCase() ?? null;
@@ -173,6 +222,21 @@ export async function lockItemStockWarehouse(
         SELECT id, stock_role, deleted_at FROM warehouses WHERE id = ${warehouseId} FOR SHARE
     `;
     return row ?? null;
+}
+
+/**
+ * Takes the shared lock of the outlets in id order and returns the committed rows, one per outlet that exists (S7f). The lock order puts it
+ * after the Warehouse lock and before the items. An outlet soft delete locks the row FOR UPDATE, so it waits for a posting and a posting waits for it.
+ */
+export async function lockItemStockOutlets(
+    tx: Prisma.TransactionClient,
+    ids: string[],
+): Promise<Array<{ id: string; deleted_at: Date | null }>> {
+    const unique = [...new Set(ids)].sort(compareText);
+    if (unique.length === 0) return [];
+    return tx.$queryRaw<Array<{ id: string; deleted_at: Date | null }>>`
+        SELECT id, deleted_at FROM outlets WHERE id IN (${Prisma.join(unique)}) ORDER BY id FOR SHARE
+    `;
 }
 
 /** Locks the item rows in one sorted statement and returns the committed rows (L354: deleted_at is read after the wait). */
@@ -192,10 +256,10 @@ export async function readItemStockBalances(client: RawClient, keys: ItemStockKe
     if (keys.length === 0) return [];
     const unique = [...new Map(keys.map((key) => [balanceKey(key), keySql(key)])).values()];
     return client.$queryRaw<ItemStockBalanceRow[]>`
-        SELECT item_id, warehouse_id, stock_condition, qty, reserved_qty
+        SELECT item_id, warehouse_id, outlet_id, stock_condition, qty, reserved_qty
         FROM item_stock_balances
-        WHERE (item_id, warehouse_id, stock_condition) IN (${Prisma.join(unique)})
-        ORDER BY item_id, warehouse_id, stock_condition
+        WHERE ${Prisma.join(unique, " OR ")}
+        ORDER BY item_id, warehouse_id, outlet_id, stock_condition
     `;
 }
 
@@ -299,8 +363,11 @@ export async function postItemStockOpname(
     context: ItemStockOpnameContext,
 ): Promise<ItemStockPostingResult[]> {
     if (entries.length === 0) throw new RangeError("Item stock opname posting requires at least one entry");
+    if (entries.some((entry) => entry.warehouse_id === undefined || entry.outlet_id !== undefined)) {
+        throw new RangeError("An opname post covers a Warehouse only");
+    }
     const changes = entries.map((entry) => toChange(entry));
-    const warehouseIds = [...new Set(changes.map((change) => change.key.warehouse_id))];
+    const warehouseIds = [...new Set(entries.map((entry) => entry.warehouse_id))];
     if (warehouseIds.length !== 1) throw new RangeError("An opname post covers one Warehouse");
     await assertActiveItemOpname(tx, opnameId, warehouseIds[0]!);
     await assertWarehouseNotFrozen(tx, warehouseIds, opnameId);
@@ -336,17 +403,21 @@ function normalizeAmount(value: Prisma.Decimal.Value, itemType: ItemType): Prism
     return amount;
 }
 
-const keyOfEntry = (entry: ItemStockKey): ItemStockKey => ({
-    item_id: entry.item_id,
-    warehouse_id: entry.warehouse_id,
-    stock_condition: entry.stock_condition,
-});
+// The key of an entry, a raw row, or a Prisma row: only the used location column stays, and it must be exactly one (assertOneLocation).
+const keyOfEntry = (entry: ItemStockKey | ItemStockBalanceRow): ItemStockKey => {
+    const location = assertOneLocation(entry);
+    return {
+        item_id: entry.item_id,
+        ...(location.kind === "W" ? { warehouse_id: location.id } : { outlet_id: location.id }),
+        stock_condition: entry.stock_condition,
+    };
+};
 
 // Shape rules of a posting entry (flow.md → S7c1 Entries 1). Programming errors throw RangeError, as the other shape checks do.
 function toChange(entry: ItemStockEntry): Change {
     const qty = normalizeAmount(entry.delta, entry.item_type);
     const reserve = entry.reserve_delta === undefined ? ZERO : normalizeAmount(entry.reserve_delta, entry.item_type);
-    if (!reserve.isZero() && entry.stock_condition !== "GOOD") throw new RangeError("Only a GOOD entry can change a reservation");
+    if (!reserve.isZero() && entry.stock_condition === "HOLD") throw new RangeError("A HOLD entry cannot change a reservation");
     if (reserve.isNegative() && entry.consumes_reservation !== true) {
         throw new RangeError("A posting entry releases a reservation only with consumes_reservation (a Send)");
     }
@@ -358,7 +429,7 @@ function toChange(entry: ItemStockEntry): Change {
 
 // A reservation entry: reserve_delta not 0 and a qty delta of 0 (flow.md → S7c1 Entries 5).
 function toReservationChange(entry: ItemStockReservationEntry): Change {
-    if (entry.stock_condition !== "GOOD") throw new RangeError("Only a GOOD entry can change a reservation");
+    if (entry.stock_condition === "HOLD") throw new RangeError("A HOLD entry cannot change a reservation");
     return {
         source: entry,
         key: keyOfEntry(entry),
@@ -379,7 +450,18 @@ function assertIdempotencyShape(entries: ItemStockEntry[], context: ItemStockCon
 }
 
 // The document id is the posting group of its movements. CHECK item_stock_movements_document_group_check pins the same equality.
+// A posting has one document link at most (CHECK item_stock_movements_one_document_check); the check here refuses it before any write.
 function assertDocumentShape(context: ItemStockContext): void {
+    const links = [
+        context.condition_document_id,
+        context.stock_transfer_id,
+        context.outlet_return_id,
+        context.disposal_id,
+        context.sales_import_id,
+    ].filter((id) => id !== undefined);
+    if (links.length > 1) {
+        throw new RangeError("a posting carries one document link at most");
+    }
     if (context.condition_document_id === undefined) return;
     if (context.condition_document_id.toLowerCase() !== context.posting_group_id.toLowerCase()) {
         throw new RangeError("condition_document_id must equal posting_group_id");
@@ -389,11 +471,16 @@ function assertDocumentShape(context: ItemStockContext): void {
 /**
  * Refuses a missing or trashed Warehouse, and a missing, trashed, or other-type item. A change of a reservation also needs a
  * STANDARD Warehouse (flow.md → S7c1 Entries 6). Reads after the caller's locks (L354).
+ * An outlet key (S7f, BR76) needs a live outlet, an FG item, and the condition GOOD or RETURN. A reservation there is RETURN only (BR78).
  */
 async function assertLiveTargets(tx: Prisma.TransactionClient, changes: Change[]): Promise<void> {
-    const warehouseIds = [...new Set(changes.map((change) => change.key.warehouse_id))];
+    const warehouseIds = [...new Set(changes.flatMap((change) => (change.key.warehouse_id === undefined ? [] : [change.key.warehouse_id])))];
+    const outletIds = [...new Set(changes.flatMap((change) => (change.key.outlet_id === undefined ? [] : [change.key.outlet_id])))];
     const itemIds = [...new Set(changes.map((change) => change.key.item_id))];
-    const warehouses = await tx.warehouse.findMany({ where: { id: { in: warehouseIds } }, select: { id: true, deleted_at: true, stock_role: true } });
+    const warehouses = warehouseIds.length === 0
+        ? []
+        : await tx.warehouse.findMany({ where: { id: { in: warehouseIds } }, select: { id: true, deleted_at: true, stock_role: true } });
+    const outlets = outletIds.length === 0 ? [] : await tx.outlet.findMany({ where: { id: { in: outletIds } }, select: { id: true, deleted_at: true } });
     const items = await tx.item.findMany({ where: { id: { in: itemIds } }, select: { id: true, type: true, deleted_at: true } });
     const warehouseById = new Map(warehouses.map((row) => [row.id, row]));
     for (const warehouseId of warehouseIds) {
@@ -401,14 +488,29 @@ async function assertLiveTargets(tx: Prisma.TransactionClient, changes: Change[]
         if (!row) throw new NotFoundError("Gudang tidak ditemukan", "STOCK_LOCATION_NOT_FOUND");
         if (row.deleted_at) throw new BadRequestError("Gudang ada di Sampah", "STOCK_LOCATION_INVALID");
     }
+    const outletById = new Map(outlets.map((row) => [row.id, row]));
+    for (const outletId of outletIds) {
+        const row = outletById.get(outletId);
+        if (!row || row.deleted_at) throw new BadRequestError("Outlet tidak dapat dipakai untuk stok item", "STOCK_LOCATION_INVALID");
+    }
     const itemById = new Map(items.map((row) => [row.id, row]));
     for (const change of changes) {
         const row = itemById.get(change.key.item_id);
         if (!row || row.deleted_at || row.type !== change.item_type) throw new NotFoundError("Item tidak ditemukan", "STOCK_ITEM_NOT_FOUND");
     }
     for (const change of changes) {
+        if (change.key.outlet_id !== undefined) {
+            const { stock_condition } = change.key;
+            if (change.item_type !== "FG" || (stock_condition !== "GOOD" && stock_condition !== "RETURN")) {
+                throw new BadRequestError("Outlet hanya menyimpan stok item FG dengan kondisi Good dan Return", "STOCK_CONDITION_INVALID");
+            }
+            if (!change.reserve.isZero() && stock_condition !== "RETURN") {
+                throw new BadRequestError("Outlet hanya memesan stok Return", "STOCK_CONDITION_INVALID");
+            }
+            continue;
+        }
         if (change.reserve.isZero()) continue;
-        if (warehouseById.get(change.key.warehouse_id)!.stock_role !== "STANDARD") {
+        if (warehouseById.get(change.key.warehouse_id!)!.stock_role !== "STANDARD") {
             throw new BadRequestError("Gudang ini tidak menyimpan stok yang bisa dipesan", "STOCK_LOCATION_INVALID");
         }
     }
@@ -420,8 +522,9 @@ async function assertLiveTargets(tx: Prisma.TransactionClient, changes: Change[]
  * The read is the one of the legacy ledger, so both ledgers refuse with the same code and text.
  */
 async function assertNotFrozen(tx: Prisma.TransactionClient, changes: Change[], ownOpnameId?: string): Promise<void> {
-    const raising = changes.filter((change) => !change.qty.isZero() || change.reserve.greaterThan(ZERO));
-    await assertWarehouseNotFrozen(tx, raising.map((change) => change.key.warehouse_id), ownOpnameId);
+    // An outlet has no opname and no freeze (BR86), so only Warehouse keys reach the check.
+    const raising = changes.filter((change) => change.key.warehouse_id !== undefined && (!change.qty.isZero() || change.reserve.greaterThan(ZERO)));
+    await assertWarehouseNotFrozen(tx, raising.map((change) => change.key.warehouse_id!), ownOpnameId);
 }
 
 /** The opname of a post must be an ITEM opname in the active set at the Warehouse of the entries (flow.md → Opname post and its verification 1). */
@@ -500,15 +603,15 @@ async function findReplays(
 async function lockBalances(tx: Prisma.TransactionClient, changes: Change[]): Promise<BalanceRow[]> {
     const keys = [...new Map(changes.map((change) => [balanceKey(change.key), keySql(change.key)])).values()];
     return tx.$queryRaw<BalanceRow[]>`
-        SELECT id, item_id, warehouse_id, stock_condition, qty, reserved_qty
+        SELECT id, item_id, warehouse_id, outlet_id, stock_condition, qty, reserved_qty
         FROM item_stock_balances
-        WHERE (item_id, warehouse_id, stock_condition) IN (${Prisma.join(keys)})
-        ORDER BY item_id, warehouse_id, stock_condition
+        WHERE ${Prisma.join(keys, " OR ")}
+        ORDER BY item_id, warehouse_id, outlet_id, stock_condition
         FOR UPDATE
     `;
 }
 
-const liveRow = (row: ItemStockKey & { qty: Prisma.Decimal; reserved_qty: Prisma.Decimal }, id: number | null): MutableRow => ({
+const liveRow = (row: ItemStockBalanceRow, id: number | null): MutableRow => ({
     key: keyOfEntry(row),
     item_type: null,
     id,
@@ -583,7 +686,7 @@ async function writeBalances(tx: Prisma.TransactionClient, rows: Map<string, Mut
     for (const row of rows.values()) {
         if (!row.changed) continue;
         if (row.id === null) {
-            inserts.push(Prisma.sql`(${row.key.item_id}, ${row.item_type!}::"ItemType", ${row.key.warehouse_id}, ${row.key.stock_condition}::"StockCondition", ${row.qty.toFixed(2)}::numeric, ${row.reserved.toFixed(2)}::numeric, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC')`);
+            inserts.push(Prisma.sql`(${row.key.item_id}, ${row.item_type!}::"ItemType", ${row.key.warehouse_id ?? null}::text, ${row.key.outlet_id ?? null}::text, ${row.key.stock_condition}::"StockCondition", ${row.qty.toFixed(2)}::numeric, ${row.reserved.toFixed(2)}::numeric, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC')`);
         } else {
             updates.push(Prisma.sql`(${row.id}::int, ${row.qty.toFixed(2)}::numeric, ${row.reserved.toFixed(2)}::numeric)`);
         }
@@ -600,7 +703,7 @@ async function writeBalances(tx: Prisma.TransactionClient, rows: Map<string, Mut
         // No ON CONFLICT: a row created outside the item lock fails the unique key and rolls back the posting (Data rules 1).
         try {
             await tx.$executeRaw`
-                INSERT INTO item_stock_balances (item_id, item_type, warehouse_id, stock_condition, qty, reserved_qty, created_at, updated_at)
+                INSERT INTO item_stock_balances (item_id, item_type, warehouse_id, outlet_id, stock_condition, qty, reserved_qty, created_at, updated_at)
                 VALUES ${Prisma.join(inserts)}
             `;
         } catch (err) {
@@ -627,7 +730,8 @@ async function insertMovements(
     let created: Array<{
         id: number;
         item_id: string;
-        warehouse_id: string;
+        warehouse_id: string | null;
+        outlet_id: string | null;
         stock_condition: StockCondition;
         idempotency_key: string | null;
         qty_before: Prisma.Decimal;
@@ -641,7 +745,8 @@ async function insertMovements(
                 return {
                     item_id: entry.item_id,
                     item_type: entry.item_type,
-                    warehouse_id: entry.warehouse_id,
+                    warehouse_id: entry.warehouse_id ?? null,
+                    outlet_id: entry.outlet_id ?? null,
                     stock_condition: entry.stock_condition,
                     movement_type: change.qty.isNegative() ? ("OUT" as const) : ("IN" as const),
                     qty: change.qty.abs(),
@@ -652,6 +757,9 @@ async function insertMovements(
                     posting_group_id: context.posting_group_id,
                     condition_document_id: context.condition_document_id ?? null,
                     stock_transfer_id: context.stock_transfer_id ?? null,
+                    outlet_return_id: context.outlet_return_id ?? null,
+                    disposal_id: context.disposal_id ?? null,
+                    sales_import_id: context.sales_import_id ?? null,
                     stock_opname_id: opnameId,
                     idempotency_scope: context.idempotency?.scope ?? null,
                     idempotency_key: keyOf(entry),
@@ -659,7 +767,7 @@ async function insertMovements(
                 };
             }),
             select: {
-                id: true, item_id: true, warehouse_id: true, stock_condition: true,
+                id: true, item_id: true, warehouse_id: true, outlet_id: true, stock_condition: true,
                 idempotency_key: true, qty_before: true, qty_after: true,
             },
         });
@@ -675,7 +783,7 @@ async function insertMovements(
         const entry = entryOf(change);
         const { before, after } = steps.get(change)!;
         const matches = row !== undefined
-            && row.item_id === entry.item_id && row.warehouse_id === entry.warehouse_id
+            && row.item_id === entry.item_id && row.warehouse_id === (entry.warehouse_id ?? null) && row.outlet_id === (entry.outlet_id ?? null)
             && row.stock_condition === entry.stock_condition
             && row.idempotency_key === keyOf(entry) && row.qty_before.equals(before.qty) && row.qty_after.equals(after.qty);
         if (!matches) throw new Error("Item stock movement insert returned rows out of input order");

@@ -378,3 +378,8 @@ The edit rule compares each changed line with its current reservation.
 3. On a short key, a line that raises its reservation is refused with 409 `STOCK_TRANSFER_HELD`. The existing available check does not catch every raise. It leaves out the transfer's own reservation. Example: on hand 6, reserved 8, of which this draft holds 3. Raising this draft to 4 passes the available check (6 − 5 = 1), but it raises the shortage.
 4. On a key that is not short, the existing available check applies (400 `STOCK_INSUFFICIENT`).
 5. An unchanged line keeps its reduced reservation. The S7c1 code does not do it yet; S7c2 fixes it (ARC decision 1).
+
+
+## S7e delta: REJECT and RETURN lines (implemented, [plan](../../../plans/2026-12-05-item-stock-s7e.md))
+
+Every item step keeps the line condition: the draft reserves Sisa of its condition, "Kurangi reservasi" and Cancel release per condition, Send moves the condition to "Dalam Perjalanan", Receive, the return of a difference, and the loss keep it. Reservations are keyed by item, Warehouse, and condition. A document with only REJECT and RETURN lines accepts the supply route in either direction; a Good line needs destination ← source. Details: item stock `flow.md` → S7e → Transfer with REJECT and RETURN.

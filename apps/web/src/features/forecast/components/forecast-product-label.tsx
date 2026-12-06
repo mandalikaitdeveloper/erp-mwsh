@@ -1,5 +1,6 @@
 import { formatProductSize } from "@/lib/utils/product-size";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
+import { isTopForecastRank } from "./forecast-group-colors";
 import { ForecastGroupLabel } from "./forecast-group-label";
 
 export function ForecastProductLabel({
@@ -9,6 +10,7 @@ export function ForecastProductLabel({
     row: ResponseForecastDTO;
     showGroup?: boolean;
 }) {
+    const isTopGroup = row.forecast_group && isTopForecastRank(row.forecast_group_rank);
     const metadata = [
         row.fg_category ?? "Tanpa Kategori",
         row.fg_size == null ? "Tanpa Ukuran" : formatProductSize(row.fg_size),
@@ -23,7 +25,7 @@ export function ForecastProductLabel({
             <span className="text-[10px] font-medium leading-tight text-muted-foreground">
                 {metadata}
             </span>
-            {showGroup && <ForecastGroupLabel group={row.forecast_group} />}
+            {isTopGroup ? <ForecastGroupLabel group={row.forecast_group} rank={row.forecast_group_rank} /> : showGroup && <ForecastGroupLabel group={row.forecast_group} />}
         </div>
     );
 }

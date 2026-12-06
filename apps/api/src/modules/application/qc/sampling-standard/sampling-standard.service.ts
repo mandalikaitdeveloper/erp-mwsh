@@ -105,7 +105,7 @@ type SamplingStandardOperation =
 
 /**
  * Scope per operation and actor. The key is turned into lower case once: the lock, the read, the stored row, and
- * the hash use that one form (L452). The hash holds the slug of the path, the body without the key, and the delete query.
+ * the hash use that one form (L469). The hash holds the slug of the path, the body without the key, and the delete query.
  */
 const idempotencyOf = (operation: SamplingStandardOperation, actor: QCActor, key: string, request: Parameters<typeof qcRequestHash>[0]): QCIdempotency => ({
     scope: qcScope(operation, actor.id),

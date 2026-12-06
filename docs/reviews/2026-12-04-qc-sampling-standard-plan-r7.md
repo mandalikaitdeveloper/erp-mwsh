@@ -31,7 +31,7 @@ Findings:
   path: docs/plans/2026-12-04-qc-sampling-standard.md:1212
   evidence: T24.23 mewajibkan asersi selama halaman terpasang, tetapi tidak mewajibkan satu observasi setelah 401 dan sebelum halaman dilepas. Jika harness segera melepas halaman saat navigasi, DOM kosong walaupun logika halaman tidak pernah menyembunyikan detail lama atau mengosongkan slot. Tes lifecycle di apps/web/src/test/auth/act-as-session.test.ts:340 membuktikan navigasi saja.
   fix: Minta satu observasi setelah perubahan scope akibat 401 saat halaman masih terpasang. Periksa bahwa detail dan dialog lama hilang, slot kosong, dan tidak ada permintaan keputusan. Pertahankan tes lifecycle sebagai bukti navigasi.
-  disposition: Accepted. T24.23 keeps the page mounted after the 401 and observes it at least once after the scope change; the assertions run in each observation. The lifecycle test stays the proof of the navigation. Lesson L455 extended.
+  disposition: Accepted. T24.23 keeps the page mounted after the 401 and observes it at least once after the scope change; the assertions run in each observation. The lifecycle test stays the proof of the navigation. Lesson L472 extended.
 - id: F3
   severity: low
   rule: L007, L268

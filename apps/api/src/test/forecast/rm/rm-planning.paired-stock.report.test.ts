@@ -15,7 +15,11 @@ const monthDate = (month: number, year: number) => new Date(Date.UTC(year, month
 
 beforeEach(async () => {
     await resetDatabase();
-    const data = { fg_forecast_active: true, safety_window_months: 4, warehouse_safety_stock_percentage: 0 };
+    // percentage-settings (T10): Gudang off in both scopes.
+    const data = {
+        fg_forecast_active: true, safety_window_months: 4,
+        warehouse_safety_top6_percentage: 0, warehouse_safety_others_percentage: 0,
+    };
     await prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1, ...data }, update: data });
 });
 afterAll(async () => {

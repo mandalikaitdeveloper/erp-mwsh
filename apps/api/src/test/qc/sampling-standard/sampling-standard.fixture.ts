@@ -50,7 +50,7 @@ export const foreignKeyViolation = (constraint: string) => ({ code: "23503", con
 /** The SQLSTATE, the constraint or guard rule name, and the message of a refused statement. */
 export const asViolation = (error: unknown): SqlViolation => {
     if (!(error instanceof DatabaseError)) throw error;
-    // A statement in an aborted transaction says nothing about its own rule (L463).
+    // A statement in an aborted transaction says nothing about its own rule (L480).
     if (error.code === "25P02") throw new Error(`the transaction was aborted before this statement: ${error.message}`);
     return { code: error.code ?? "", constraint: error.constraint ?? null, message: error.message };
 };
@@ -67,7 +67,7 @@ export const outcome = async (client: Client, query: SqlQuery): Promise<SqlViola
 
 /**
  * Runs one statement in a savepoint and always returns to the savepoint, so a refusal never aborts the
- * test transaction and a passing control stores nothing (unit-conversion.migration.test.ts, L463).
+ * test transaction and a passing control stores nothing (unit-conversion.migration.test.ts, L480).
  */
 export const probe = async (client: Client, query: SqlQuery): Promise<SqlViolation | null> => {
     await client.query(sql`SAVEPOINT sampling_probe`);

@@ -28,7 +28,7 @@ export const ITEM_STOCK_QTY_MAX = 1_000_000_000;
 // Report columns. Daftar adds one `location_<slug>` column per Warehouse of the view. Ringkasan has fixed columns.
 // S7c1 (BR55): Good Dipesan, Good Tersedia, and Good Kurang follow the Good column. Ringkasan keeps its own columns.
 export const ITEM_STOCK_REPORT_COLUMN_KEYS = [
-  "sku", "name", "good_qty", "good_reserved_qty", "good_available_qty", "good_shortage_qty", "hold_qty", "reject_qty", "total_qty",
+  "sku", "name", "good_qty", "good_reserved_qty", "good_available_qty", "good_shortage_qty", "hold_qty", "reject_qty", "reject_reserved_qty", "return_qty", "return_reserved_qty", "total_qty",
 ] as const;
 export const ITEM_STOCK_SUMMARY_REPORT_COLUMN_KEYS = ["sku", "name", "opening", "in", "out", "closing", "available"] as const;
 
@@ -76,7 +76,7 @@ const itemStockMonth = PeriodMonthSchema.refine(
 const periodMonthDefault = itemStockMonth.default(() => currentPeriodMonth());
 
 // A missing month counts as the current month, so one month alone still meets the range rules.
-const checkMonthRange = (query: { period_month?: string | undefined; period_month_to?: string | undefined }, ctx: z.RefinementCtx): void => {
+export const checkMonthRange = (query: { period_month?: string | undefined; period_month_to?: string | undefined }, ctx: z.RefinementCtx): void => {
   const current = currentPeriodMonth();
   for (const key of ["period_month", "period_month_to"] as const) {
     const month = query[key];
@@ -108,14 +108,17 @@ export const ParamItemStockCardSchema = z.object({
 });
 export type ParamItemStockCardDTO = z.infer<typeof ParamItemStockCardSchema>;
 
-export const QueryItemStockCardSchema = withListWindow(z.object({
+// The base is exported without the refines (L397). S7f builds the outlet card query from it.
+export const QueryItemStockCardFieldsSchema = z.object({
   location_slug: locationSlug.optional(),
   stock_condition: StockConditionEnumSchema.default("GOOD"),
   period_month: periodMonthDefault,
   period_month_to: periodMonthDefault,
   page,
   take: cardTake,
-}).superRefine(checkMonthRange));
+});
+export type QueryItemStockCardFieldsDTO = z.infer<typeof QueryItemStockCardFieldsSchema>;
+export const QueryItemStockCardSchema = withListWindow(QueryItemStockCardFieldsSchema.superRefine(checkMonthRange));
 export type QueryItemStockCardDTO = z.infer<typeof QueryItemStockCardSchema>;
 
 // ─── Request: Adjust ──────────────────────────────────────────────────
@@ -158,6 +161,15 @@ const ItemStockReservationFields = {
   good_shortage_qty: qty.optional(),
 };
 
+// S7e (ADR 0027): Return stock and the reserved and available values of REJECT and RETURN. Optional in the lock (L212).
+const ItemStockReturnFields = {
+  return_qty: qty.optional(),
+  reject_reserved_qty: qty.optional(),
+  reject_available_qty: qty.optional(),
+  return_reserved_qty: qty.optional(),
+  return_available_qty: qty.optional(),
+};
+
 export const ResponseItemStockItemSchema = z.object({
   item_id: z.string(),
   sku: z.string(),
@@ -169,12 +181,14 @@ export const ResponseItemStockItemSchema = z.object({
     reject_qty: qty,
     total_qty: qty,
     ...ItemStockReservationFields,
+    ...ItemStockReturnFields,
   })),
   good_qty: qty,
   hold_qty: qty,
   reject_qty: qty,
   total_qty: qty,
   ...ItemStockReservationFields,
+  ...ItemStockReturnFields,
 });
 export type ResponseItemStockItemDTO = z.infer<typeof ResponseItemStockItemSchema>;
 

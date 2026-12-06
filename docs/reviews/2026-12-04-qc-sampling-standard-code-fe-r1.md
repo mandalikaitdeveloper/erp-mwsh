@@ -57,7 +57,7 @@ Findings:
   path: apps/web/src/features/qc/sampling-standard/components/sampling-standard-list-table.tsx:51
   evidence: ui.md says "The version label is a link that opens the version ... a row click does the same." The table renders only the link. DataTable (components/ui/table/data.tsx) has no row-click prop. T20.3 tests only the link, so the ui.md clause has no case.
   fix: SA removes the row-click clause from ui.md, because the link alone meets DS-A02. Or a separate task adds row click to the shared DataTable; that change is outside this track.
-  disposition: open, a decision of the user (low). `ui.md:49` says "a row click does the same". The first T20 build had a row click (`6e128fd58`); fix dispatch 1 of T20 removed it, because the orchestrator wrote that no document asks for it. That statement was wrong (lesson L480). No ERP list has a row click, and the shared `DataTable` has no row-click prop. The choice is between an `SA` change of `ui.md` (the link alone) and a row click on the shared table. The orchestrator asks the user; a low finding starts no new round.
+  disposition: open, a decision of the user (low). `ui.md:49` says "a row click does the same". The first T20 build had a row click (`6e128fd58`); fix dispatch 1 of T20 removed it, because the orchestrator wrote that no document asks for it. That statement was wrong (lesson L497). No ERP list has a row click, and the shared `DataTable` has no row-click prop. The choice is between an `SA` change of `ui.md` (the link alone) and a row click on the shared table. The orchestrator asks the user; a low finding starts no new round.
 - id: F7
   severity: low
   rule: FQ04, L230

@@ -402,3 +402,29 @@ describe("Kartu Stok read cost and snapshot (D09, L389)", () => {
         expect(next.items.map((row) => row.balance_qty)).toEqual([10, 15]);
     });
 });
+
+// S7e (BR67, BR75, AC126): the Kondisi filter RETURN of the Kartu Stok reads the RETURN movements and balance of the key.
+describe("GET /api/app/warehouse/item-stock/:itemId/card (Kondisi RETURN, S7e)", () => {
+    const C = "s7ec-";
+
+    test("the Kondisi RETURN shows the RETURN movement and its balance, and GOOD stays out of the rows", async () => {
+        await cleanupItemStock(C);
+        try {
+            const sby = await newWarehouse({ slug: `${C}gfg-sby`, name: "S7EC Sidoarjo", types: ["FINISH_GOODS"] });
+            const gor = await newItem("FG", `${C}GOR-30`, `${C}Gor 30`);
+            await postStock(sby, [{ itemId: gor, itemType: "FG", delta: 7 }]);
+            await postStock(sby, [{ itemId: gor, itemType: "FG", condition: "RETURN", delta: 3 }]);
+            const token = await tokenWith(["warehouse:item-stock:fg:read"]);
+
+            const res = await get(cardPath("fg", gor, { location_slug: `${C}gfg-sby`, stock_condition: "RETURN" }), token);
+
+            expect(res.status).toBe(200);
+            const body = ResponseItemStockCardSchema.parse((await res.json()).data);
+            expect(body.stock_condition).toBe("RETURN");
+            expect(body.summary).toEqual({ opening_qty: 0, in_qty: 3, out_qty: 0, closing_qty: 3 });
+            expect(body.items.map((row) => row.balance_qty)).toEqual([3]);
+        } finally {
+            await cleanupItemStock(C);
+        }
+    });
+});

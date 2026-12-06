@@ -637,3 +637,203 @@ Each guard checks before its write, under the lock named in its item.
 5. The user decides the deploy. This note sets the constraints only.
 
 As built (plan decision u, `8c21a7197`): `postItemStockEntries` takes a transaction advisory lock per idempotency (scope, key) before the replay read. A parallel request with the same key and another payload answers 409 `IDEMPOTENCY_CONFLICT`; with the same payload it replays the winner.
+
+## S7e delta: condition moves, outlet return receipts, disposals, REJECT and RETURN transfers (implemented, [plan](../../../plans/2026-12-05-item-stock-s7e.md))
+
+Decisions: ADR 0027, ADR 0025 D3 (amended). Requirements: README BR65–BR75.
+
+### Ledger changes (`lib/item-stock-ledger.ts`)
+
+1. Planned change. Today `toChange` and `toReservationChange` throw `RangeError("Only a GOOD entry can change a reservation")` for every non-GOOD condition (`item-stock-ledger.ts:349`, `:361`). S7e makes them throw for HOLD only, so REJECT and RETURN can be reserved (ADR 0027 D5).
+2. `ItemStockContext` adds `outlet_return_id?` and `disposal_id?`. The movement insert writes them; the one-document CHECK allows one link.
+3. `evaluateChanges` is unchanged: it checks `qty_after >= 0`, `reserved_after >= 0`, and the shortage rule per key. The key holds the condition, so REJECT and RETURN get the same rules as GOOD. `availableOf` serves both Tersedia (GOOD) and Sisa (REJECT, RETURN).
+4. `StockInsufficientError` details carry the condition; the web shows "Sisa" for REJECT and RETURN and "Tersedia" for GOOD.
+
+### Entries per write
+
+| Write | Entries (one posting group) | Link |
+|---|---|---|
+| Condition move GOOD→REJECT, GOOD→RETURN, RETURN→REJECT | from −qty, to +qty | `condition_document_id` = posting group (existing CHECK) |
+| Reversal of a move | to −qty, from +qty | the reversal document |
+| Outlet return receipt | per line RETURN +qty | `outlet_return_id`; posting group = `posting_group_id` |
+| Receipt reversal | per line RETURN −qty | `outlet_return_id`; posting group = `reversal_posting_group_id` |
+| Disposal create | reservation only: per line REJECT `reserve_delta` +qty (`changeItemStockReservations`) | none (no movement) |
+| Disposal edit | reservation only: the diff of old and new lines per key | none |
+| Disposal cancel | reservation only: per line −`reserved_qty` | none |
+| Disposal approve | per line REJECT −qty with `reserve_delta` −qty and `consumes_reservation` | `disposal_id`; posting group = `approval_posting_group_id` |
+| Transfer draft, edit, cancel, send, receive, return, loss | as S7c1, with the line condition instead of GOOD; `reservationEntries` keys by item, Warehouse, and condition | `stock_transfer_id` |
+
+### Lock order (unchanged levels)
+
+1. The document row `FOR UPDATE` (reverse, edit, cancel, approve).
+2. The Warehouse `FOR SHARE`; for a receipt also the outlet row `FOR SHARE`.
+3. The items `FOR UPDATE`, sorted by id.
+4. The ledger: advisory locks per idempotency key, then the balance rows `FOR UPDATE` in key order.
+
+The outlet supply read (`outlet_warehouses`) runs after step 2. The outlet supply save locks the Warehouse `FOR UPDATE`, so a save and a receipt never both commit on a stale relation (D14).
+
+### Condition move (create)
+
+1. Validate the body. Check the key of the move (403).
+2. Replay check on `(scope, key)`: same hash → 200 with the stored document; other hash → 409.
+3. Pre-check (`assertItemStockCovers`, advice only), then take the number (`IRJ` or `IRT`, Jakarta month) outside the transaction, as S7b.
+4. Transaction: lock (steps 2–3), re-check the replay, check the Warehouse is STANDARD and the item is FG, insert the document, post the two entries. The ledger refuses a frozen Warehouse (409) and low Sisa or Tersedia (400).
+5. Activity log `CREATE` "Pindah kondisi FG {no} {from} → {to}".
+
+### Reversal (condition document and receipt)
+
+1. Lock the document `FOR UPDATE`. Check `expected_version`, `POSTED`, and not a reversal itself.
+2. Lock as above. Post the inverse entries. The ledger refuses when Sisa of the condition taken out is low (AC131).
+3. Condition document: insert the `IRR` reversal document and set the original `REVERSED`, `version + 1`. Receipt: set `REVERSED`, the reversal fields, `version + 1`.
+4. Activity log `CREATE` (condition) or `UPDATE` (receipt).
+
+### Outlet return receipt (create)
+
+1. Validate; replay check; number `IRO` outside the transaction.
+2. Transaction: lock the Warehouse and the outlet, read `outlet_warehouses` for the pair (refuse 400 when missing or the outlet is trashed), lock the items, check every line is a live FG item, insert the header and the lines, post RETURN +qty per line.
+3. Activity log `CREATE` "Terima retur outlet {no} dari {outlet}".
+
+### Disposal lifecycle
+
+```mermaid
+stateDiagram-v2
+  [*] --> WAITING_APPROVAL: create (reserve REJECT)
+  WAITING_APPROVAL --> WAITING_APPROVAL: edit (reservation diff), upload
+  WAITING_APPROVAL --> CANCELLED: cancel (release)
+  WAITING_APPROVAL --> APPROVED: approve (attachment ≥ 1, post REJECT OUT)
+  CANCELLED --> [*]
+  APPROVED --> [*]
+```
+
+- Create and edit raise a reservation, so the freeze refuses them at a frozen Warehouse. Cancel only lowers it, so it runs during a freeze (as "Kurangi reservasi", ADR 0025 D7). Approve moves stock, so the freeze refuses it (BR73).
+- Upload: lock the document `FOR UPDATE`, check `WAITING_APPROVAL`, insert the attachment; no version bump (`api.md` → S7e Request rules).
+- Approve: lock the document `FOR UPDATE` (the same lock as an upload), check `expected_version` and `WAITING_APPROVAL`, count attachments (≥ 1), lock, post, set `APPROVED`, `approved_by`, `approved_at`, `version + 1`, every line `reserved_qty = 0`. The creator may approve (BR70, AB31).
+- Edit: lock the document, check the version and the status, compute the reservation diff per key, change the reservations, replace the lines, `version + 1`.
+
+### Transfer with REJECT and RETURN
+
+1. `resolveItemLines` accepts the line condition: GOOD for any item type; REJECT and RETURN for FG items only (400 otherwise). HOLD stays refused by the schema.
+2. `itemLineRows`, `postItemSend`, and `postItemMoves` use the line condition. "Dalam Perjalanan" holds REJECT and RETURN like GOOD.
+3. Route: when every line is REJECT or RETURN, `assertSupplyRoute` accepts either `(destination ← source)` or `(source ← destination)`; otherwise only `(destination ← source)` (BR71). The check runs at create, edit, and submit, after the Warehouse locks (existing).
+4. Destination options add the reverse rows with `route: REVERSE`; the web hides GOOD lines for such a destination and shows the BR71 hint.
+5. The opname shortage hold (S7c2) stays GOOD only, because the opname counts GOOD only (BR73).
+
+### Rollout and dependencies (S7e)
+
+- Two migrations (ADR 0027 D2). The contract lock carries both, the enums, the shared schemas, and the keys.
+- `staging` only (BR22). No job, no queue, no integration change.
+- The web replaces the reject pages with the condition pages in the same branch; the old routes redirect.
+
+## S7f delta: outlet item stock and outlet transfers (implemented, [plan](../../../plans/2026-12-05-item-stock-s7f-outlet.md))
+
+Decisions: ADR 0028. Requirements: README BR76–BR87.
+
+### Ledger changes (`lib/item-stock-ledger.ts`)
+
+1. Present code: `ItemStockKey = { item_id, warehouse_id: string, stock_condition }` (`item-stock-ledger.ts:14-18`); `ItemStockEntry` and `ItemStockReservationEntry` extend it (`:20-40`). Change: `warehouse_id?: string` and new `outlet_id?: string`; a guard `assertOneLocation` refuses a key with none or both (RangeError, a programming error). Existing callers keep passing `warehouse_id` only, so their code does not change.
+   - `balanceKey` becomes `${item_id}|W:${warehouse_id}|${condition}` or `${item_id}|O:${outlet_id}|${condition}`.
+   - `keySql` (balance read and `lockBalances` `FOR UPDATE`) matches `warehouse_id IS NOT DISTINCT FROM $w AND outlet_id IS NOT DISTINCT FROM $o`, so one predicate serves both kinds.
+   - The balance insert and the movement insert write both columns (one is NULL); the read row type gets `outlet_id: string | null`.
+   - `assertLiveTargets` (`:397-419`) splits the keys by kind: Warehouse keys keep today's checks; outlet keys need the outlet rows from `lockItemStockOutlets`, item type FG, and condition GOOD or RETURN (`STOCK_CONDITION_INVALID` otherwise); a GOOD reservation at an outlet is refused.
+   - `assertNotFrozen` (`:426-429`) runs on Warehouse keys only.
+2. New `lockItemStockOutlets(tx, ids)`: outlets `FOR SHARE` in id order, returns `deleted_at`. `assertLiveTargets` refuses a missing or trashed outlet (`STOCK_LOCATION_INVALID`) and a condition other than GOOD or RETURN at an outlet.
+3. The freeze check skips outlet keys (BR86). The movement insert writes `outlet_id`.
+
+### Lock order (levels unchanged)
+
+1. The document row `FOR UPDATE` (reverse, transfer steps).
+2. Warehouses `FOR SHARE`, then outlets `FOR SHARE`, each in id order (the outlet lock is level 2, as `lib/stock-ledger.ts:77-103`).
+3. Items `FOR UPDATE`, sorted by id.
+4. The ledger: advisory locks per idempotency key, then the balance rows `FOR UPDATE` in key order.
+
+The route read (`outlet_warehouses`) runs after step 2. An outlet supply save locks the Warehouse `FOR UPDATE` (S7e), so a save and a transfer step never both commit on a stale route (D14).
+
+### Entries per write
+
+| Write | Entries (one posting group) | Link |
+|---|---|---|
+| Outlet adjust | outlet GOOD ±qty | none |
+| Outlet GOOD→RETURN | outlet GOOD −qty, outlet RETURN +qty | `condition_document_id` |
+| Its reversal | outlet RETURN −qty, outlet GOOD +qty | the reversal document |
+| Kiriman draft, edit, cancel, send | as S7c1 at the source Warehouse (GOOD) | `stock_transfer_id` |
+| Kiriman outlet receipt | in transit GOOD −received, outlet GOOD +received | `stock_transfer_id` |
+| Kiriman difference | as S7c1 at the source: return to source or loss from in transit | `stock_transfer_id` |
+| Retur draft, edit, "Kurangi reservasi", cancel | outlet RETURN reservation ±qty | none |
+| Retur send | outlet RETURN −qty (consumes the reservation), in transit RETURN +qty | `stock_transfer_id` |
+| Retur receipt and its approval | as S7c1 at the destination Warehouse (RETURN) | `stock_transfer_id` |
+| Retur difference back to the outlet | in transit RETURN −qty, outlet RETURN +qty at the outlet confirmation | `stock_transfer_id` |
+
+### Transfer state machine with an outlet end
+
+```mermaid
+stateDiagram-v2
+  [*] --> DRAFT
+  DRAFT --> PACKING_LIST: Kiriman submit (S7c1)
+  PACKING_LIST --> READY_TO_SEND: Kiriman prepare and send approval (S7c1)
+  READY_TO_SEND --> IN_TRANSIT: Kiriman send
+  DRAFT --> IN_TRANSIT: Retur send (outlet key)
+  DRAFT --> CANCELLED: cancel
+  IN_TRANSIT --> COMPLETED: receipt (outlet one step, or Warehouse S7c1) and differences resolved
+```
+
+- A Kiriman keeps every S7c1 state on the Warehouse side. Its outlet receipt has no approval step: the receipt row is approved at insert.
+- A Retur skips `PACKING_LIST`, `PREPARED`, `PENDING_SEND_APPROVAL`, and `READY_TO_SEND`. Send sets `sent_qty` = the reserved quantity per line (the outlet sends the draft quantity; "Kurangi reservasi" lowers it before).
+- Kiriman difference: the source Warehouse records it (`/:slug/resolutions` with `warehouse:transfer:receive` and the scope of the source Warehouse, because the outlet has no Warehouse scope); return confirmation and loss approval keep their S7c1 keys.
+- My tasks ("Tugas Saya"): S7f adds no next step for the outlet side. The shared next-step roles have no outlet role and the task link opens the Gudang transfer page, which an outlet-only user cannot open; outlet staff find incoming Kiriman and open Retur in the tab Transfer of "Stok Item Outlet" (ARC, 2026-12-06, after T14).
+- Side check: the outlet key acts only on the outlet steps of the table above; every other step needs the S7c1 key and the scope of its Warehouse end (`assertTransferSide`).
+- Route checks at create, edit, submit or send, after the locks: Kiriman needs `outlet_warehouses(destination outlet, source Warehouse)`; Retur needs `outlet_warehouses(source outlet, destination Warehouse)` (BR77–BR79).
+
+### S7e receipt retirement and the outlet delete guard
+
+- `outlet-return.service.ts` create throws `STOCK_OUTLET_RETURN_RETIRED` (409) before any lock. Reads and reverse stay.
+- Outlet soft delete: lock the outlet `FOR UPDATE` (existing), then count non-zero balances and open transfers with an outlet end; refuse with 409 when any exists (A34). The ledger's outlet `FOR SHARE` lock serializes with it.
+
+### Rollout (S7f)
+
+- One migration (`data.md` → S7f). The contract lock carries the migration, the enums, the shared schemas, and the keys.
+- `staging` only (BR22). No job, no queue, no integration change (BR87).
+
+## S7g delta: daily sales import per outlet (implemented, [plan](../../../plans/2026-12-06-item-stock-s7g-outlet-sales.md))
+
+Requirements: README BR88–BR96. Neighbor: the S7d import (`flow.md` → Import "Saldo Awal" (S7d), `warehouse/item-stock/import/`). S7g reuses its CSV parsing (ADR 0024), the Redis preview and status, the owner check, and the queue pattern, in its own feature folder and its own queue `ITEM_STOCK_SALES_IMPORT` (one job at a time).
+
+### Ledger changes (`lib/item-stock-ledger.ts`)
+
+`ItemStockContext` gains `sales_import_id?: string`; the movement insert writes it, and `assertDocumentShape` keeps one document link per posting (data.md → S7g CHECKs). No other ledger change: outlet keys, the shortage check, and `qty_after >= reserved_after` exist since S7f.
+
+### Preview (no lock, advice only)
+
+1. Check `sales_date` ≤ today in Asia/Jakarta. Parse the file with the S7d CSV rules; header `OUTLET`, `SKU`, `QTY` (trim, upper case).
+2. Read the outlets by code (live and in Trash, to name the cause), the items by SKU, the GOOD balances of the (outlet, item) pairs of SALE rows (`readItemStockBalances`), and the active import outlets of `sales_date` (`item_stock_sales_import_outlets WHERE is_active`). One query each; no query per row (D09).
+3. Classify each row (BR89, BR91, BR92): error causes in this order: outlet, SKU, duplicate pair, QTY, already imported, shortage. QTY 0 is `SKIPPED`.
+4. Store the preview in Redis (1 h) under the owner, replacing the owner's older preview (S7d rule).
+
+### Execute (worker, all or nothing; A42)
+
+The route answers 202 and adds the job with `jobId = import_id` (S7d). The worker runs one interactive transaction with an explicit timeout (the plan sets it from a 10,000-row measurement, L380):
+
+1. Read the preview. Missing → `FAILED`, nothing posted. The route already refused a preview with an error row or with 0 valid rows (A43), so the ledger call never gets an empty list.
+2. If a header with `id = import_id` exists → `DONE` with its slug (a retry after commit).
+3. Insert the header (`POSTED`, totals, next `IPO` number) and the outlet rows (`is_active = true`). A unique violation of `(outlet_id, sales_date) WHERE is_active` (P2002) → roll back, `FAILED` `SALES_IMPORT_DUPLICATE` with the outlet. A parallel execute of the same outlet and date waits on the index and then fails (AC171).
+4. Lock outlets `FOR SHARE` (`lockItemStockOutlets`) and items `FOR UPDATE` (`lockItemStockItems`), each in id order. A missing or trashed outlet or item → `FAILED` (`STOCK_LOCATION_INVALID`, `ITEM_INVALID`).
+5. Post every line (as built: two `postItemStockEntries` calls in the same transaction and posting group, one per reason, because a ledger context holds one reason), context `posting_group_id = import_id`, `sales_import_id = import_id`. A SALE line is outlet GOOD −qty with the reason "Penjualan outlet"; a CUSTOMER_RETURN line is outlet RETURN +|qty| with the reason "Retur pelanggan outlet". The ledger refuses the whole call on any shortage (`STOCK_INSUFFICIENT` with the entry paths) → roll back, `FAILED` with the rows (AC169).
+6. Insert the lines (one `createMany`), set `posted_at` from the movement time, commit, then write `DONE` with the slug and the activity log. As built: a status write never replaces `DONE` (a Redis compare script), so a second processor of one `import_id` after a stalled-job restart answers `DONE` with the same slug (T11 finding, FIX1). The execute route writes the activity log only for the call that created the status; a repeat writes none.
+
+A failure before commit leaves no row, so a retry starts clean. The S7d chunk progress does not apply: the status shows `RUNNING` until the commit.
+
+### Cancel
+
+1. Lock the header `FOR UPDATE`; refuse `CANCELLED` (409) and a version mismatch (409 `STALE_VERSION`). A replay of the same `idempotency_key` with the same `cancel_request_hash` returns the stored result; another hash answers 409 `IDEMPOTENCY_CONFLICT` (as built after CODE review r1).
+2. Lock the outlets and items as in Execute step 4.
+3. Post the reverse of every line in one call, context `posting_group_id = cancel_posting_group_id` (new UUID), `sales_import_id = id`, reason "Batal impor penjualan": SALE → outlet GOOD +qty; CUSTOMER_RETURN → outlet RETURN −|qty|. The ledger keeps `qty_after >= reserved_after`, so a RETURN reserved by a Retur draft refuses the whole cancel (BR72, AC173).
+4. Set the header `CANCELLED` with the reason, the user, the time, and the request hash; set `is_active = false` on its outlet rows; `version + 1`. Read the response DTO inside the transaction (as built, CODE review r1 s-F2), commit, then the activity log.
+
+### Lock order (levels unchanged)
+
+The header row `FOR UPDATE` (cancel only), then outlets `FOR SHARE`, then items `FOR UPDATE`, then the ledger balance rows (flow.md → S7f Lock order). Execute takes no header lock: its header is new, and the partial unique index serializes the outlet and date.
+
+### Rollout (S7g)
+
+- One migration (`data.md` → S7g). The contract lock carries the migration, the enums, the shared schemas, and the key.
+- A new queue name in `config/queue.ts` and its worker registered in `src/worker.ts`.
+- `staging` only (BR22). No change to the old outlet sales upload or its readers (BR95).

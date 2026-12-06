@@ -74,6 +74,8 @@ const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
     { id: "warehouse-item-stock", module: "warehouse", family: "item-stock", label: "Gudang — Stok Item", breadcrumb: ["Gudang", "Stok Item"], prefixes: ["warehouse:item-stock:"] },
     // One scope for every other `warehouse:` key, `warehouse:read:<slug>` included (N12). `drp:warehouse:read` stays in DRP.
     { id: "warehouse", module: "warehouse", family: "management", label: "Gudang", breadcrumb: ["Gudang"], kind: "warehouse", prefixes: ["warehouse:"] },
+    // Outlet item stock keys get their own scope before the Outlet catch-all (S7f, BR85). `outlet:stock:` stays in the catch-all.
+    { id: "outlet-item-stock", module: "outlet", family: "item-stock", label: "Outlet — Stok Item", breadcrumb: ["Outlet", "Stok Item"], prefixes: ["outlet:item-stock:"] },
     { id: "outlet", module: "outlet", family: "management", label: "Outlet", breadcrumb: ["Outlet", "Management"], prefixes: ["outlet:"] },
     { id: "user", module: "user", family: "management", label: "User", breadcrumb: ["User", "Management"], prefixes: ["user:"] },
     {

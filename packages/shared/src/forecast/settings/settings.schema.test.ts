@@ -25,7 +25,13 @@ import {
   ResponseForecastPercentageSchema,
   ResponseForecastBootstrapSchema,
   ResponseForecastSettingSchema,
+  WAREHOUSE_SAFETY_DEFAULTS,
+  WarehouseSafetySchema,
+  WarehouseSafetyScopeSchema,
 } from "./index.ts";
+
+// The settings request requires both scopes (AB3); the fixtures below use the deploy defaults.
+const warehouse_safety = WAREHOUSE_SAFETY_DEFAULTS;
 
 describe("Forecast Settings contracts", () => {
   test("validates compact forecast group membership", () => {
@@ -53,23 +59,26 @@ describe("Forecast Settings contracts", () => {
       use_lead_time: true,
       sales_history_months: 3,
       safety_window_months: 4,
+      warehouse_safety,
     }).success).toBe(true);
     expect(RequestForecastSettingSchema.safeParse({
       forecast_method: "PERCENTAGE",
       use_lead_time: true,
       sales_history_months: 3,
       safety_window_months: 4,
+      warehouse_safety,
     }).success).toBe(true);
     expect(RequestForecastSettingSchema.safeParse({
       forecast_method: "UNKNOWN",
       use_lead_time: true,
       sales_history_months: 3,
       safety_window_months: 4,
+      warehouse_safety,
     }).success).toBe(false);
   });
 
   test("rejects PERCENTAGE while FG forecast is inactive, accepts it when active", () => {
-    const base = { use_lead_time: true, sales_history_months: 3, safety_window_months: 4 };
+    const base = { use_lead_time: true, sales_history_months: 3, safety_window_months: 4, warehouse_safety };
     const inactive = RequestForecastSettingSchema.safeParse({
       ...base,
       forecast_method: "PERCENTAGE",
@@ -97,12 +106,14 @@ describe("Forecast Settings contracts", () => {
       use_lead_time: true,
       sales_history_months: 1,
       safety_window_months: 12,
+      warehouse_safety,
     }).success).toBe(true);
     expect(RequestForecastSettingSchema.safeParse({
       forecast_method: "MODEL",
       use_lead_time: true,
       sales_history_months: 13,
       safety_window_months: 4,
+      warehouse_safety,
     }).success).toBe(false);
     expect(ForecastRoleEnumSchema.parse("MAIN_BOTTLE")).toBe("MAIN_BOTTLE");
     expect(RequestForecastGroupSchema.safeParse({
@@ -133,6 +144,7 @@ describe("Forecast Settings contracts", () => {
       use_lead_time: true,
       sales_history_months: 3,
       safety_window_months: 4,
+      warehouse_safety,
     } as const;
     expect(RequestForecastSettingSchema.safeParse({
       ...validSettings,
@@ -477,6 +489,7 @@ describe("Forecast Settings contracts", () => {
       use_lead_time: true,
       sales_history_months: 3,
       safety_window_months: 4,
+      warehouse_safety,
     });
     expect(parsed.fg_forecast_active).toBe(true);
     expect(parsed.auto_selection_metric).toBe("MAE");
@@ -489,6 +502,7 @@ describe("Forecast Settings contracts", () => {
       use_lead_time: true,
       sales_history_months: 3,
       safety_window_months: 4,
+      warehouse_safety,
       auto_selection_metric: value,
     }).success).toBe(true);
   });
@@ -499,6 +513,7 @@ describe("Forecast Settings contracts", () => {
       use_lead_time: true,
       sales_history_months: 3,
       safety_window_months: 4,
+      warehouse_safety,
       auto_selection_metric: "RMSE",
     }).success).toBe(false);
   });
@@ -509,6 +524,7 @@ describe("Forecast Settings contracts", () => {
       use_lead_time: true,
       sales_history_months: 3,
       safety_window_months: 4,
+      warehouse_safety,
       fg_forecast_active: false,
       auto_selection_metric: "MAE",
       auto_mape_threshold: value,
@@ -521,6 +537,7 @@ describe("Forecast Settings contracts", () => {
       use_lead_time: true,
       sales_history_months: 3,
       safety_window_months: 4,
+      warehouse_safety,
       fg_forecast_active: true,
       auto_selection_metric: "MAPE",
       auto_mape_threshold: 25,
@@ -537,6 +554,7 @@ describe("Forecast Settings contracts", () => {
       use_lead_time: true,
       sales_history_months: 3,
       safety_window_months: 4,
+      warehouse_safety,
       auto_mape_threshold: value,
     }).success).toBe(false);
   });
@@ -547,6 +565,7 @@ describe("Forecast Settings contracts", () => {
       use_lead_time: true,
       sales_history_months: 3,
       safety_window_months: 4,
+      warehouse_safety,
       auto_mape_threshold: null,
     }).success).toBe(true);
   });
@@ -565,7 +584,7 @@ describe("Forecast Settings contracts", () => {
 });
 
 test("outlet service level defaults to 80 and only accepts the shared Z levels", () => {
-  const base = { forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4 };
+  const base = { forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4, warehouse_safety };
   expect(RequestForecastSettingSchema.parse(base).outlet_service_level).toBe(80);
   expect(RequestForecastSettingSchema.parse({ ...base, outlet_service_level: 97.5 }).outlet_service_level).toBe(97.5);
   expect(RequestForecastSettingSchema.safeParse({ ...base, outlet_service_level: 82 }).success).toBe(false);
@@ -579,6 +598,7 @@ describe("Forecast Settings auto switch margin (BR8, AB2)", () => {
     sales_history_months: 3,
     safety_window_months: 4,
     fg_forecast_active: false,
+    warehouse_safety,
   } as const;
   const response = {
     forecast_method: "MODEL",
@@ -587,7 +607,7 @@ describe("Forecast Settings auto switch margin (BR8, AB2)", () => {
     safety_window_months: 4,
     fg_forecast_active: false,
     outlet_service_level: 80,
-    warehouse_safety_stock_percentage: 0,
+    warehouse_safety,
     fg_horizon_months: 4,
     auto_selection_metric: "MAPE",
     auto_mape_threshold: null,
@@ -648,5 +668,140 @@ describe("Forecast Settings auto switch margin (BR8, AB2)", () => {
     expect(legacy.kind === "SETTINGS" && Object.hasOwn(legacy, "auto_switch_margin")).toBe(false);
 
     expect(ForecastConfigSnapshotSchema.safeParse({ ...settingsSnapshot, auto_switch_margin: "3" }).success).toBe(false);
+  });
+});
+
+describe("Forecast Settings warehouse safety scopes (contract final)", () => {
+  // Bodies without warehouse_safety: the request must reject them, the response must reject them.
+  const request = {
+    forecast_method: "MODEL",
+    use_lead_time: false,
+    sales_history_months: 3,
+    safety_window_months: 4,
+    fg_forecast_active: false,
+  } as const;
+  const response = {
+    forecast_method: "MODEL",
+    use_lead_time: false,
+    sales_history_months: 3,
+    safety_window_months: 4,
+    fg_forecast_active: false,
+    outlet_service_level: 80,
+    fg_horizon_months: 4,
+    auto_selection_metric: "MAPE",
+    auto_mape_threshold: null,
+    updated_by: null,
+    updated_at: "2026-11-30T08:00:00.000Z",
+  } as const;
+  const scope = { percentage: 30, sales_window_months: 2, application_months: 5 };
+  const warehouseSafety = { top6: scope, others: { ...scope, percentage: 0 } };
+
+  test.each([0, 10, 20, 30, 40, 50, 60, 70])("scope schema accepts percentage %s", (percentage) => {
+    expect(WarehouseSafetyScopeSchema.safeParse({ ...scope, percentage }).success).toBe(true);
+  });
+
+  test.each([35, -10, 80, "10"])("scope schema rejects percentage %p", (percentage) => {
+    expect(WarehouseSafetyScopeSchema.safeParse({ ...scope, percentage }).success).toBe(false);
+  });
+
+  test.each([1, 6, 12])("scope schema accepts months %s for both month fields", (months) => {
+    expect(WarehouseSafetyScopeSchema.safeParse({ ...scope, sales_window_months: months, application_months: months }).success).toBe(true);
+  });
+
+  test.each([0, 13, 1.5, "3"])("scope schema rejects months %p in each month field", (months) => {
+    expect(WarehouseSafetyScopeSchema.safeParse({ ...scope, sales_window_months: months }).success).toBe(false);
+    expect(WarehouseSafetyScopeSchema.safeParse({ ...scope, application_months: months }).success).toBe(false);
+  });
+
+  test("scope schema is strict", () => {
+    expect(WarehouseSafetyScopeSchema.safeParse({ ...scope, extra: 1 }).success).toBe(false);
+    expect(WarehouseSafetyScopeSchema.safeParse({ percentage: 10, sales_window_months: 1 }).success).toBe(false);
+  });
+
+  test("WAREHOUSE_SAFETY_DEFAULTS holds the migration defaults and passes its own schema", () => {
+    expect(WAREHOUSE_SAFETY_DEFAULTS).toEqual({
+      top6: { percentage: 0, sales_window_months: 1, application_months: 6 },
+      others: { percentage: 0, sales_window_months: 1, application_months: 3 },
+    });
+    expect(WarehouseSafetySchema.safeParse(WAREHOUSE_SAFETY_DEFAULTS).success).toBe(true);
+  });
+
+  test("warehouse safety object needs both keys and is strict", () => {
+    expect(WarehouseSafetySchema.safeParse(warehouseSafety).success).toBe(true);
+    expect(WarehouseSafetySchema.safeParse({ top6: scope }).success).toBe(false);
+    expect(WarehouseSafetySchema.safeParse({ others: scope }).success).toBe(false);
+    expect(WarehouseSafetySchema.safeParse({ ...warehouseSafety, lainnya: scope }).success).toBe(false);
+    expect(WarehouseSafetySchema.safeParse({ top6: { ...scope, percentage: 35 }, others: scope }).success).toBe(false);
+  });
+
+  test("request requires warehouse_safety with no default (AB3)", () => {
+    const result = RequestForecastSettingSchema.safeParse(request);
+    expect(result.success).toBe(false);
+    if (result.success) throw new Error("Expected a body without warehouse_safety to fail validation");
+    expect(result.error.issues.some((issue) => issue.path.join(".") === "warehouse_safety")).toBe(true);
+    expect(RequestForecastSettingSchema.safeParse({ ...request, warehouse_safety: undefined }).success).toBe(false);
+    expect(RequestForecastSettingSchema.parse({ ...request, warehouse_safety: warehouseSafety }).warehouse_safety).toEqual(warehouseSafety);
+  });
+
+  test("request rejects an invalid warehouse_safety value", () => {
+    expect(RequestForecastSettingSchema.safeParse({
+      ...request,
+      warehouse_safety: { top6: { ...scope, application_months: 13 }, others: scope },
+    }).success).toBe(false);
+    expect(RequestForecastSettingSchema.safeParse({ ...request, warehouse_safety: { top6: scope } }).success).toBe(false);
+  });
+
+  test("request has no warehouse_safety_stock_percentage: the key is not in the parsed output", () => {
+    const parsed = RequestForecastSettingSchema.parse({ ...request, warehouse_safety: warehouseSafety, warehouse_safety_stock_percentage: 70 });
+    expect(Object.hasOwn(parsed, "warehouse_safety_stock_percentage")).toBe(false);
+    expect(Object.keys(RequestForecastSettingSchema.parse({ ...request, warehouse_safety: warehouseSafety }))).not.toContain(
+      "warehouse_safety_stock_percentage",
+    );
+  });
+
+  test("response requires warehouse_safety", () => {
+    expect(ResponseForecastSettingSchema.safeParse(response).success).toBe(false);
+    expect(ResponseForecastSettingSchema.parse({ ...response, warehouse_safety: warehouseSafety }).warehouse_safety).toEqual(warehouseSafety);
+  });
+
+  test("response has no warehouse_safety_stock_percentage: the key is not in the parsed output", () => {
+    const parsed = ResponseForecastSettingSchema.parse({ ...response, warehouse_safety: warehouseSafety, warehouse_safety_stock_percentage: 0 });
+    expect(Object.hasOwn(parsed, "warehouse_safety_stock_percentage")).toBe(false);
+  });
+
+  test("SETTINGS snapshot carries warehouse_safety as optional", () => {
+    const snapshot = {
+      kind: "SETTINGS",
+      forecast_method: "MODEL",
+      use_lead_time: false,
+      sales_history_months: 3,
+      safety_window_months: 4,
+      fg_forecast_active: false,
+      auto_selection_metric: "MAPE",
+      auto_mape_threshold: null,
+    } as const;
+    const withScopes = ForecastConfigSnapshotSchema.parse({ ...snapshot, warehouse_safety: warehouseSafety });
+    expect(withScopes.kind === "SETTINGS" && withScopes.warehouse_safety).toEqual(warehouseSafety);
+    const legacy = ForecastConfigSnapshotSchema.parse({ ...snapshot, warehouse_safety_stock_percentage: 20 });
+    expect(legacy.kind).toBe("SETTINGS");
+    expect(Object.hasOwn(legacy, "warehouse_safety")).toBe(false);
+    expect(legacy.kind === "SETTINGS" && legacy.warehouse_safety_stock_percentage).toBe(20);
+    expect(ForecastConfigSnapshotSchema.safeParse({ ...snapshot, warehouse_safety: { top6: scope } }).success).toBe(false);
+  });
+
+  test("SETTINGS snapshot older than both warehouse properties still parses without either", () => {
+    const older = ForecastConfigSnapshotSchema.parse({
+      kind: "SETTINGS",
+      forecast_method: "MODEL",
+      use_lead_time: false,
+      sales_history_months: 3,
+      safety_window_months: 4,
+      fg_forecast_active: false,
+      auto_selection_metric: "MAPE",
+      auto_mape_threshold: null,
+    });
+    expect(older.kind).toBe("SETTINGS");
+    expect(Object.hasOwn(older, "warehouse_safety")).toBe(false);
+    expect(Object.hasOwn(older, "warehouse_safety_stock_percentage")).toBe(false);
   });
 });

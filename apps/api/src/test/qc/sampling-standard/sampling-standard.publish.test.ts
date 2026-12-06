@@ -30,7 +30,7 @@ import {
 // Cases T12.1 to T12.12 of docs/plans/2026-12-04-qc-sampling-standard.md: the publish of the stored draft, its
 // refusals, its races, its event row, and its idempotency (BR2, BR5, BR6, S11, S14, AB2, AB8, D12, D14, L232).
 // A held-lock case waits through pg_locks and pg_blocking_pids, never by a fixed sleep (plan N3).
-// Each case starts from cleanupQcRows() and the file ends with it: a published version has no scoped delete (L477).
+// Each case starts from cleanupQcRows() and the file ends with it: a published version has no scoped delete (L494).
 
 const MANAGER: QCActor = { id: TEST_SUPERADMIN_ID, email: "qc-sampling-manager@test.local", perms: [], is_system: false };
 const OTHER_MANAGER: QCActor = { id: TEST_STAFF_ID, email: "qc-sampling-other@test.local", perms: [], is_system: false };

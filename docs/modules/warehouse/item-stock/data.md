@@ -458,3 +458,186 @@ The foreign key targets only `stock_opnames(id)`. The movement row has no `stock
 - The migration is data-preserving. It adds one nullable column, one foreign key, one index, and one replaced CHECK. It makes no backfill.
 - Rehearse the migration on a clone of the staging database first.
 - Production runs `migrate deploy` only. Production data is never reset.
+
+## S7e: RETURN, condition moves, outlet return receipts, disposals (implemented, [plan](../../../plans/2026-12-05-item-stock-s7e.md))
+
+Decisions: [ADR 0027](../../../architecture/0027-item-stock-return-condition-and-documents.md) (Proposed) and the ADR 0025 D3 amendment. Requirements: README BR65–BR75. Names below are the design names; `schema.prisma` and `@erp/shared` stay the source after the contract lock.
+
+### Enum
+
+| Enum | Change | Reason |
+|---|---|---|
+| `StockCondition` | add `RETURN` (migration 1, the value only) | BR65; ADR 0027 D1–D2 |
+| `StockDocumentSequenceType` | add `IRT` (GOOD→RETURN), `IRO` (outlet return receipt), `IPM` (disposal) | numbering per document kind; `IRJ` covers GOOD→REJECT and RETURN→REJECT, `IRR` every condition reversal |
+| `ItemStockOutletReturnStatus` (new) | `POSTED`, `REVERSED` | BR68, BR69 |
+| `ItemStockDisposalStatus` (new) | `WAITING_APPROVAL`, `APPROVED`, `CANCELLED` | BR70 |
+
+### Keep RETURN off the old tables (migration 2)
+
+| Table | New CHECK |
+|---|---|
+| `fg_stocks`, `rm_stocks`, `stock_movements` | `stock_condition <> 'RETURN'` |
+| `stock_condition_documents` | `from_condition <> 'RETURN' AND to_condition <> 'RETURN'` |
+| `stock_transfer_items` | `stock_domain <> 'LEGACY' OR stock_condition <> 'RETURN'` |
+| `qc_issue_items` | `source_condition <> 'RETURN'` |
+
+Grep before the migration: seeds, `scripts/`, and fixtures write none of these columns with an unknown value (L137). Existing rows hold no RETURN, so every CHECK holds.
+
+### Changed item CHECKs (migration 2)
+
+| CHECK | Old | New |
+|---|---|---|
+| `item_stock_cd_direction_check` | RECLASSIFY GOOD→REJECT, or REVERSAL REJECT→GOOD | RECLASSIFY in (GOOD→REJECT, GOOD→RETURN, RETURN→REJECT), or REVERSAL in (REJECT→GOOD, RETURN→GOOD, REJECT→RETURN) |
+| `item_stock_balances_reserved_good_check` | `stock_condition = 'GOOD' OR reserved_qty = 0` | renamed `item_stock_balances_reserved_condition_check`: `stock_condition <> 'HOLD' OR reserved_qty = 0` |
+| `stock_transfer_items_item_good_check` | ITEM lines GOOD only | dropped; new `stock_transfer_items_item_condition_check`: `stock_domain <> 'ITEM' OR stock_condition = 'GOOD' OR (item_type = 'FG' AND stock_condition IN ('REJECT','RETURN'))` |
+| `item_stock_movements_one_document_check` | `num_nonnulls(condition_document_id, stock_transfer_id, stock_opname_id) <= 1` | adds `outlet_return_id`, `disposal_id` to the same `num_nonnulls` |
+
+`item_stock_cd_item_type_check` (FG only) stays: BR65 keeps REJECT and RETURN on FG items.
+
+### New tables
+
+`item_stock_outlet_returns` (header):
+
+| Field | Rule |
+|---|---|
+| `id` uuid, `slug` unique, `document_number` unique (`IRO-YYYYMM-NNNNN`, Jakarta month) | as condition documents |
+| `version` int ≥ 1, `status` (`POSTED`, `REVERSED`) | BR68 |
+| `warehouse_id` → `warehouses` (Restrict), `outlet_id` → `outlets` (Restrict) | BR69; Restrict keeps history |
+| `occurred_on` date, `reason` varchar(500) not blank, `notes` varchar(2000) null | BR69 (rules of BR15) |
+| `posting_group_id` uuid unique | the receipt movements |
+| `reversal_posting_group_id` uuid unique null, `reversed_by` varchar(100) null, `reversed_at` null, `reversal_reason` varchar(500) null | CHECK: all null when `POSTED`, all set when `REVERSED` |
+| `idempotency_scope` varchar(64), `idempotency_key` uuid, `request_hash` varchar(64); unique (scope, key) | AB32 |
+| `reversal_idempotency_key` uuid null, `reversal_request_hash` varchar(64) null | replay of the reversal |
+| `created_by` varchar(100), timestamps | audit |
+| Indexes: `(warehouse_id, created_at)`, `(outlet_id, created_at)`, `(status, created_at)`, `occurred_on`, trigram on `document_number` | list and search |
+
+`item_stock_outlet_return_lines`: `id` uuid, `outlet_return_id` (Cascade from the header only through the test reset; product flows never delete), `item_id` + `item_type` → `items` (Restrict), `qty` decimal(18,2) `> 0` and whole, unique `(outlet_return_id, item_id)`, CHECK `item_type = 'FG'`. At most 100 lines per document.
+
+`item_stock_disposals` (header):
+
+| Field | Rule |
+|---|---|
+| `id`, `slug`, `document_number` (`IPM-YYYYMM-NNNNN`), `version` | as above |
+| `status` (`WAITING_APPROVAL`, `APPROVED`, `CANCELLED`) | BR70 |
+| `warehouse_id` (Restrict), `occurred_on`, `reason`, `notes` | BR70 |
+| `approved_by` varchar(100) null, `approved_at` null, `approval_posting_group_id` uuid unique null | CHECK: set only and always when `APPROVED` |
+| `cancelled_by`, `cancelled_at`, `cancel_reason` null | CHECK: set only and always when `CANCELLED` |
+| idempotency of the create (scope, key, hash), unique | AB32 |
+| `created_by`, `updated_by`, timestamps | audit |
+
+`item_stock_disposal_lines`: `id`, `disposal_id`, `item_id` + `item_type` (Restrict, FG only), `qty` > 0 whole, `reserved_qty` ≥ 0 whole and ≤ `qty`, unique `(disposal_id, item_id)`. `reserved_qty` equals `qty` while the document waits; 0 after approval or cancel.
+
+### Changed columns
+
+| Table | Change |
+|---|---|
+| `item_stock_movements` | add `outlet_return_id` uuid null → `item_stock_outlet_returns` (Restrict) and `disposal_id` uuid null → `item_stock_disposals` (Restrict), each indexed |
+| `item_stock_document_attachments` | `document_id` becomes null; add `outlet_return_id` and `disposal_id` (Restrict); CHECK `num_nonnulls(document_id, outlet_return_id, disposal_id) = 1`; unique `(outlet_return_id, idempotency_key)` and `(disposal_id, idempotency_key)` |
+| `item_stock_balances` | none; `reserved_qty` now holds REJECT and RETURN reservations |
+
+### Quantity terms (S7e)
+
+| Term | Rule | Source |
+|---|---|---|
+| GOOD `Tersedia`, `Kurang` | unchanged (S7c1) | BR51, BR66 |
+| REJECT and RETURN `Dipesan` | `reserved_qty` of that key | BR72 |
+| REJECT and RETURN `Sisa` | `max(qty − reserved_qty, 0)` | BR72 |
+| `total_qty` | GOOD + HOLD + REJECT + RETURN | BR75 |
+
+### Delete strategy (S7e)
+
+- Documents are never deleted by a product flow (S13). A receipt is reversed; a disposal is cancelled.
+- The new foreign keys to `warehouses`, `outlets`, and `items` use Restrict. The Warehouse Clean Trash and the item delete guards add the new tables to their reference reads (`api.md` → S7e). An outlet in Trash keeps its receipts. The outlet Clean Trash (`outlet.service.ts:266`, `deleteMany` with `integration_stock_locations: { none: {} }`) adds `item_stock_outlet_returns: { none: {} }` to its filter, so an outlet with a receipt stays in Trash and the FK never fires (L290). The test fixture delete of `stock-document.fixture.ts:40` deletes receipts first when a test makes one.
+- The test reset deletes, in order: movements that name a receipt or a disposal, attachments, lines, headers, before items, outlets, and Warehouses.
+
+### Migration (S7e)
+
+- Migration 1: `ALTER TYPE "StockCondition" ADD VALUE 'RETURN'` and the three sequence values. Nothing else.
+- Migration 2: the CHECKs, tables, columns, and indexes above. Data-preserving: no backfill, no row change.
+- Rehearse on a clone of the staging database. Production runs `migrate deploy` only.
+
+## S7f: outlets as item stock locations (implemented, [plan](../../../plans/2026-12-05-item-stock-s7f-outlet.md))
+
+Decisions: [ADR 0028](../../../architecture/0028-item-stock-outlet-locations.md). Requirements: README BR76–BR87. Names below are the design names; `schema.prisma` and `@erp/shared` stay the source after the contract lock.
+
+### Changed columns
+
+| Table | Change |
+|---|---|
+| `item_stock_balances` | `warehouse_id` nullable; new `outlet_id` nullable, FK `outlets` Restrict |
+| `item_stock_movements` | `warehouse_id` nullable; new `outlet_id` nullable, FK `outlets` Restrict |
+| `item_stock_condition_documents` | `warehouse_id` nullable; new `outlet_id` nullable, FK `outlets` Restrict |
+| `stock_transfers` | `source_warehouse_id` and `destination_warehouse_id` nullable; new `source_outlet_id` and `destination_outlet_id` nullable, FK `outlets` Restrict |
+
+### New CHECKs (hand-written SQL, D13)
+
+| CHECK | Rule | BR |
+|---|---|---|
+| `item_stock_balances_one_location_check` | `num_nonnulls(warehouse_id, outlet_id) = 1` | BR76 |
+| `item_stock_balances_outlet_condition_check` | `outlet_id IS NULL OR (item_type = 'FG' AND stock_condition IN ('GOOD','RETURN'))` | BR76 |
+| `item_stock_balances_outlet_reserved_check` | `outlet_id IS NULL OR stock_condition = 'RETURN' OR reserved_qty = 0` | BR78 |
+| `item_stock_movements_one_location_check`, `…_outlet_condition_check` | the same two rules on movements | BR76 |
+| `item_stock_cd_one_location_check` | `num_nonnulls(warehouse_id, outlet_id) = 1` | BR80 |
+| `item_stock_cd_outlet_direction_check` | `outlet_id IS NULL OR (operation = 'RECLASSIFY' AND from_condition = 'GOOD' AND to_condition = 'RETURN') OR (operation = 'REVERSAL' AND from_condition = 'RETURN' AND to_condition = 'GOOD')` | BR80 |
+| `stock_transfers_one_source_check`, `…_one_destination_check` | `num_nonnulls(source_warehouse_id, source_outlet_id) = 1`; the same for the destination | BR77, BR78 |
+| `stock_transfers_one_outlet_end_check` | `source_outlet_id IS NULL OR destination_outlet_id IS NULL` | BR79 |
+| `stock_transfers_outlet_item_check` | `(source_outlet_id IS NULL AND destination_outlet_id IS NULL) OR (stock_domain = 'ITEM' AND entity_type = 'FG')` | BR76 |
+
+The line rule (Kiriman: GOOD only; Retur: RETURN only) needs the header, so the service enforces it (BR77, BR78). The existing `stock_transfers_warehouses_check` (source <> destination) stays; NULL ends pass it.
+
+### Keys and indexes
+
+- Unique `(item_id, outlet_id, stock_condition)` on balances, next to the existing `(item_id, warehouse_id, stock_condition)`. NULLs are distinct, so each key covers one location kind (ADR 0028 D3). The ledger insert keeps "no ON CONFLICT" (Data rules 1).
+- Unique `(posting_group_id, item_id, outlet_id, stock_condition)` on movements; indexes `(item_id, outlet_id, stock_condition, created_at, id)` and `(outlet_id, created_at)`.
+- Indexes `(outlet_id, created_at)` on condition documents; `(source_outlet_id, created_at)` and `(destination_outlet_id, created_at)` on transfers.
+
+### Grant migration
+
+Roles that hold `outlet:stock:read` get `outlet:item-stock:read` (the S7a pattern, `20261130215634_item_stock_s7a/migration.sql:108-125`). No write key is granted (ADR 0028 D8).
+
+### Delete strategy (A34)
+
+An outlet keeps Restrict FKs from balances, movements, condition documents, and transfers, so Clean Trash cannot remove an outlet with item stock history. Soft delete refuses an outlet with a non-zero balance (on hand or reserved) or a transfer that is not COMPLETED or CANCELLED (409 `OUTLET_ITEM_STOCK_EXISTS`). Outlet Clean Trash skips outlets that have item stock rows, as it skips receipts today (`outlet.service.ts:270-271`).
+
+### Migration (S7f)
+
+One migration: the columns, the FKs, the CHECKs, the unique keys, the indexes, and the grant. Existing rows have `warehouse_id` set and `outlet_id` null, so every new CHECK holds. Grep seeds, `scripts/`, and fixtures for inserts into these four tables before the migration (L137); none sets `outlet_id`.
+
+## S7g: daily sales import per outlet (implemented, [plan](../../../plans/2026-12-06-item-stock-s7g-outlet-sales.md))
+
+Requirements: README BR88–BR96. Unlike S7d, the import is a document in Postgres: the cancel (BR93), the list (BR96), and the rule "one active import per outlet and sales date" (BR92) need durable rows. The preview and the status stay in Redis as S7d (`item-stock-sales-import:{preview,status,latest}:…`, 1 h), with the S7d rule "one live preview per owner".
+
+### New tables
+
+| Model (table) | Purpose | Keys and FKs | Indexes |
+|---|---|---|---|
+| `ItemStockSalesImport` (`item_stock_sales_imports`) | One posted import of one sales date. `id` = the preview `import_id` (UUID), so a worker retry finds the committed row | `slug` unique, `document_number` unique (`IPO-YYYYMM-NNNNN`; as built: the next number is max + 1 under `pg_advisory_xact_lock` in the execute transaction, because the document sequence enum has no IPO value; the unique key backs it), `cancel_posting_group_id` unique (nullable), `@@unique([cancel_idempotency_scope, cancel_idempotency_key])` | `(sales_date, created_at)`, `(status, sales_date)`, `(created_at)` |
+| `ItemStockSalesImportOutlet` (`item_stock_sales_import_outlets`) | One row per outlet of an import, the guard of BR92 | PK `(import_id, outlet_id)`; FK `import_id` Restrict, FK `outlet_id` Restrict; `sales_date` (copy of the header, pinned by the FK `(import_id, sales_date)` → `item_stock_sales_imports(id, sales_date)`) | partial unique `(outlet_id, sales_date) WHERE is_active` (hand-written SQL) |
+| `ItemStockSalesImportLine` (`item_stock_sales_import_lines`) | One row per outlet and item of the file, signed `qty` | `id`; unique `(import_id, outlet_id, item_id)`; FK `(import_id, outlet_id)` → import outlets Restrict; FK `(item_id, item_type)` → `items(id, type)` Restrict | `(import_id, outlet_id)`; `(item_id)` |
+
+Header columns: `sales_date` (`Date`), `status` (`ItemStockSalesImportStatus`), `original_filename`, `outlet_count`, `line_count`, `sales_qty`, `customer_return_qty` (`Decimal(18,2)`, ≥ 0), `created_by`, `posted_at` (the posting time, `clock_timestamp()` after the locks), `cancelled_by`, `cancelled_at`, `cancel_reason`, `cancel_request_hash` (S11; as built, CODE review r1 c-F1, L452), `version`, `created_at`, `updated_at`. The header stores totals because the list sorts and shows them; the lines stay the source, and the totals are written once in the same transaction.
+
+### Changed columns
+
+| Table | Change |
+|---|---|
+| `item_stock_movements` | new `sales_import_id` nullable, FK `item_stock_sales_imports` Restrict; index `(sales_import_id)` |
+
+### New CHECKs (hand-written SQL, D13)
+
+| CHECK | Rule | BR |
+|---|---|---|
+| `item_stock_sales_imports_status_check` | `(status = 'POSTED' AND num_nulls(cancelled_at, cancelled_by, cancel_reason, cancel_posting_group_id, cancel_idempotency_scope, cancel_idempotency_key, cancel_request_hash) = 7) OR (status = 'CANCELLED' AND num_nonnulls(<the same seven>) = 7)` (DESIGN review r1 F2; seven columns since migration `20261206061657_item_stock_s7g_cancel_request_hash`, CODE review r1 c-F1) | BR93 |
+| `item_stock_sales_import_lines_qty_check` | `qty <> 0 AND qty = trunc(qty) AND item_type = 'FG'` | BR89, BR90 |
+| `item_stock_movements_one_document_check` (changed) | adds `sales_import_id`: `num_nonnulls(condition_document_id, stock_transfer_id, stock_opname_id, outlet_return_id, disposal_id, sales_import_id) <= 1` (present text: `20261205100100_item_stock_s7e_documents/migration.sql:250`) | BR90 |
+| `item_stock_movements_sales_import_check` | `sales_import_id IS NULL OR (outlet_id IS NOT NULL AND stock_condition IN ('GOOD','RETURN'))` | BR90 |
+
+The cancel transaction sets `is_active = false` on every outlet row of the import (flow.md → S7g Cancel); no CHECK can read the header status, so the service owns that rule and a test covers it.
+
+### Delete strategy
+
+Posted imports are never deleted or edited; a cancel changes the status (D11, S13). All FKs are Restrict: an outlet or an item with import rows stays in Trash and Clean Trash skips it (data.md → S7f Delete strategy; the outlet Clean Trash check adds `item_stock_sales_import_outlets`).
+
+### Migration (S7g)
+
+As built: two migrations, `20261206041310_item_stock_s7g_sales_import` (the contract lock) and `20261206061657_item_stock_s7g_cancel_request_hash` (the column and the seven-column status CHECK, after CODE review r1). Each had stray `DROP INDEX` lines from `prisma migrate diff` removed (L014). Planned text: one migration: the enum, three tables, the movement column, the CHECKs, the partial unique index, and the changed one-document CHECK (drop and add, L261; present text at `20261205100100_item_stock_s7e_documents/migration.sql:250`). No backfill: no row exists. Grep seeds, `scripts/`, and fixtures for `item_stock_movements` inserts (L137).

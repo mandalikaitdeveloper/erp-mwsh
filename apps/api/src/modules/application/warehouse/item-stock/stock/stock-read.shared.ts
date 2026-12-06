@@ -159,7 +159,8 @@ export async function countItemStock(client: ItemStockReadClient, scope: ItemSto
 }
 
 // `reserved_txt` is the GOOD reservation (Dipesan) and `standard` tells whether the Warehouse is STANDARD, so the service
-// derives Tersedia and Kurang per Warehouse (BR51, N4).
+// derives Tersedia and Kurang per Warehouse (BR51, N4). S7e (BR66, BR72): `return_txt` is RETURN on hand, and the
+// reservations of REJECT and RETURN come with their on-hand values.
 export type ItemStockPageBalanceRow = {
     item_id: string;
     location_slug: string;
@@ -167,17 +168,32 @@ export type ItemStockPageBalanceRow = {
     good_txt: string;
     hold_txt: string;
     reject_txt: string;
+    return_txt: string;
     reserved_txt: string;
+    reject_reserved_txt: string;
+    return_reserved_txt: string;
     standard: boolean;
 };
+
+// The condition sums of one Warehouse row of an item: on hand of each condition, and the Dipesan of GOOD, REJECT, and RETURN.
+// Both Daftar statements read this fragment, so the lists and the report show the same values (D09).
+const CONDITION_SUMS = Prisma.sql`
+               COALESCE(SUM(b.qty) FILTER (WHERE b.stock_condition = 'GOOD'), 0)::text AS good_txt,
+               COALESCE(SUM(b.qty) FILTER (WHERE b.stock_condition = 'HOLD'), 0)::text AS hold_txt,
+               COALESCE(SUM(b.qty) FILTER (WHERE b.stock_condition = 'REJECT'), 0)::text AS reject_txt,
+               COALESCE(SUM(b.qty) FILTER (WHERE b.stock_condition = 'RETURN'), 0)::text AS return_txt,
+               COALESCE(SUM(b.reserved_qty) FILTER (WHERE b.stock_condition = 'GOOD'), 0)::text AS reserved_txt,
+               COALESCE(SUM(b.reserved_qty) FILTER (WHERE b.stock_condition = 'REJECT'), 0)::text AS reject_reserved_txt,
+               COALESCE(SUM(b.reserved_qty) FILTER (WHERE b.stock_condition = 'RETURN'), 0)::text AS return_reserved_txt`;
 
 export type GoodReservation = { reserved: Prisma.Decimal; available: Prisma.Decimal; shortage: Prisma.Decimal };
 
 /**
  * Dipesan, Tersedia, and Kurang of GOOD stock at one Warehouse (BR51, AC104): Tersedia is max(on hand − Dipesan, 0) and
  * Kurang is max(Dipesan − on hand, 0). Only a STANDARD Warehouse counts; any other Warehouse adds 0 to all three
- * (api.md → S7c1 delta). HOLD and REJECT never reach this function. A row of several Warehouses adds the results of its
+ * (api.md → S7c1 delta). HOLD never reaches this function. A row of several Warehouses adds the results of its
  * Warehouses: the sum of the maxima is not the max of the sums (N4).
+ * S7e (BR72): the same rule gives Dipesan and Sisa of REJECT and RETURN. The caller passes that condition's on hand and Dipesan.
  */
 export function goodReservationOf(good: Prisma.Decimal.Value, reserved: Prisma.Decimal.Value, standard: boolean): GoodReservation {
     const zero = new Prisma.Decimal(0);
@@ -196,10 +212,7 @@ export async function readItemStockPageBalances(
     if (itemIds.length === 0) return [];
     return client.$queryRaw<ItemStockPageBalanceRow[]>`
         SELECT b.item_id, w.slug AS location_slug, w.name AS location_name,
-               COALESCE(SUM(b.qty) FILTER (WHERE b.stock_condition = 'GOOD'), 0)::text AS good_txt,
-               COALESCE(SUM(b.qty) FILTER (WHERE b.stock_condition = 'HOLD'), 0)::text AS hold_txt,
-               COALESCE(SUM(b.qty) FILTER (WHERE b.stock_condition = 'REJECT'), 0)::text AS reject_txt,
-               COALESCE(SUM(b.reserved_qty) FILTER (WHERE b.stock_condition = 'GOOD'), 0)::text AS reserved_txt,
+               ${CONDITION_SUMS},
                (w.stock_role = 'STANDARD') AS standard
         FROM item_stock_balances b
         JOIN warehouses w ON w.id = b.warehouse_id
@@ -214,7 +227,10 @@ type ItemStockReportRow = ItemStockPageRow & {
     good_txt: string | null;
     hold_txt: string | null;
     reject_txt: string | null;
+    return_txt: string | null;
     reserved_txt: string | null;
+    reject_reserved_txt: string | null;
+    return_reserved_txt: string | null;
     standard: boolean | null;
 };
 
@@ -230,10 +246,7 @@ export async function readItemStockReportRows(client: ItemStockReadClient, input
         WITH ${liveTotalsCte(input.filter)},
         live_rows AS (
             SELECT b.item_id, w.slug AS location_slug, w.name AS location_name,
-                   COALESCE(SUM(b.qty) FILTER (WHERE b.stock_condition = 'GOOD'), 0)::text AS good_txt,
-                   COALESCE(SUM(b.qty) FILTER (WHERE b.stock_condition = 'HOLD'), 0)::text AS hold_txt,
-                   COALESCE(SUM(b.qty) FILTER (WHERE b.stock_condition = 'REJECT'), 0)::text AS reject_txt,
-                   COALESCE(SUM(b.reserved_qty) FILTER (WHERE b.stock_condition = 'GOOD'), 0)::text AS reserved_txt,
+                   ${CONDITION_SUMS},
                    (w.stock_role = 'STANDARD') AS standard
             FROM item_stock_balances b
             JOIN warehouses w ON w.id = b.warehouse_id
@@ -241,7 +254,7 @@ export async function readItemStockReportRows(client: ItemStockReadClient, input
             GROUP BY b.item_id, w.id, w.slug, w.name, w.stock_role
         )
         SELECT i.id AS item_id, i.sku, i.name, r.location_slug, r.location_name, r.good_txt, r.hold_txt, r.reject_txt,
-               r.reserved_txt, r.standard
+               r.return_txt, r.reserved_txt, r.reject_reserved_txt, r.return_reserved_txt, r.standard
         ${listFrom(input.itemType, input.search, input.filter, Prisma.sql`${ITEM_STOCK_GROUP_JOINS} LEFT JOIN live_rows r ON r.item_id = i.id`)}
         ORDER BY ${ITEM_STOCK_LIST_SORT[input.sortBy](input.sortOrder)}, r.location_name ASC, r.location_slug ASC`;
 
@@ -258,7 +271,10 @@ export async function readItemStockReportRows(client: ItemStockReadClient, input
             good_txt: row.good_txt ?? "0",
             hold_txt: row.hold_txt ?? "0",
             reject_txt: row.reject_txt ?? "0",
+            return_txt: row.return_txt ?? "0",
             reserved_txt: row.reserved_txt ?? "0",
+            reject_reserved_txt: row.reject_reserved_txt ?? "0",
+            return_reserved_txt: row.return_reserved_txt ?? "0",
             standard: row.standard ?? false,
         });
     }
@@ -416,10 +432,17 @@ export async function readItemStockRange(
 // One key is one item at one Warehouse and one condition. Every statement reads the movements of that key through the
 // index (item_id, warehouse_id, stock_condition, created_at, id). The service runs them in one snapshot (L389).
 
-export type ItemStockCardKey = { itemId: string; warehouseId: string; condition: StockCondition };
+// S7f (ADR 0028): the location of a card key is a Warehouse or an outlet, never both. The movement index serves both kinds:
+// (item_id, warehouse_id, stock_condition, created_at, id) and (item_id, outlet_id, stock_condition, created_at, id).
+export type ItemStockCardKey = { itemId: string; condition: StockCondition } & (
+    | { warehouseId: string; outletId?: undefined }
+    | { outletId: string; warehouseId?: undefined }
+);
 
-const cardKeyWhere = (key: ItemStockCardKey): Prisma.Sql =>
-    Prisma.sql`m.item_id = ${key.itemId} AND m.warehouse_id = ${key.warehouseId} AND m.stock_condition = ${key.condition}::"StockCondition"`;
+const cardKeyWhere = (key: ItemStockCardKey): Prisma.Sql => {
+    const place = key.outletId !== undefined ? Prisma.sql`m.outlet_id = ${key.outletId}` : Prisma.sql`m.warehouse_id = ${key.warehouseId}`;
+    return Prisma.sql`m.item_id = ${key.itemId} AND ${place} AND m.stock_condition = ${key.condition}::"StockCondition"`;
+};
 
 export type ItemStockCardItemRow = { id: string; sku: string; name: string };
 
@@ -471,6 +494,10 @@ export type ItemStockCardMovementRow = {
     in_txt: string;
     out_txt: string;
     balance_txt: string;
+    // S7g (BR96): the sales import of the movement, or null. One LEFT JOIN on the primary key, so a page makes no query per row (D09).
+    sales_import_slug: string | null;
+    sales_import_number: string | null;
+    sales_import_date: string | null;
 };
 
 /**
@@ -487,8 +514,10 @@ export async function readItemStockCardPage(
         SELECT m.id, m.created_at, m.movement_type::text AS movement_type, m.reason, m.actor,
                (CASE WHEN m.movement_type = 'IN' THEN m.qty ELSE 0 END)::text AS in_txt,
                (CASE WHEN m.movement_type = 'OUT' THEN m.qty ELSE 0 END)::text AS out_txt,
-               (${range.openingTxt}::numeric + SUM(${signedQty}) OVER (ORDER BY m.created_at ASC, m.id ASC))::text AS balance_txt
+               (${range.openingTxt}::numeric + SUM(${signedQty}) OVER (ORDER BY m.created_at ASC, m.id ASC))::text AS balance_txt,
+               si.slug AS sales_import_slug, si.document_number AS sales_import_number, to_char(si.sales_date, 'YYYY-MM-DD') AS sales_import_date
         FROM item_stock_movements m
+        LEFT JOIN item_stock_sales_imports si ON si.id = m.sales_import_id
         WHERE ${cardKeyWhere(key)} AND m.created_at >= ${monthStart(range.fromMonth)} AND m.created_at < ${monthStart(range.untilMonth)}
         ORDER BY m.created_at ASC, m.id ASC
         LIMIT ${range.take} OFFSET ${range.skip}`;

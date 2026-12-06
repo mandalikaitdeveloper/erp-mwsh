@@ -470,13 +470,17 @@ test("registers the eight warehouse transfer keys with Indonesian descriptions a
   expect(isValidPermissionKey("warehouse:transfer:print")).toBe(false);
 });
 
-// Item stock (docs/modules/warehouse/item-stock/README.md → A3): six keys in the group "Gudang — Stok Item".
-test("registers the six warehouse item stock keys with Indonesian descriptions and a group", () => {
+// Item stock (docs/modules/warehouse/item-stock/README.md → A3, ADR 0027 S7e): the keys in the group "Gudang — Stok Item".
+test("registers the warehouse item stock keys with Indonesian descriptions and a group", () => {
   const expected = {
     itemStockFgRead: "warehouse:item-stock:fg:read",
     itemStockFgWrite: "warehouse:item-stock:fg:write",
     itemStockFgReject: "warehouse:item-stock:fg:reject",
     itemStockFgReverseReject: "warehouse:item-stock:fg:reverse-reject",
+    itemStockFgReturn: "warehouse:item-stock:fg:return",
+    itemStockFgOutletReturn: "warehouse:item-stock:fg:outlet-return",
+    itemStockFgDispose: "warehouse:item-stock:fg:dispose",
+    itemStockFgApproveDispose: "warehouse:item-stock:fg:approve-dispose",
     itemStockRmRead: "warehouse:item-stock:rm:read",
     itemStockRmWrite: "warehouse:item-stock:rm:write",
   } as const;
@@ -500,4 +504,22 @@ test("the warehouse keys outside transfer and item stock stay and carry no group
     "warehouse:opname:read", "warehouse:opname:write", "warehouse:opname:approve", "warehouse:opname:tolerance",
   ]);
   expect(legacy.every((permission) => permission.group === undefined)).toBe(true);
+});
+
+test("S7f outlet item stock keys: group, level, and read dependency (ADR 0028 D8, L339)", () => {
+  const keys = [
+    { leaf: "itemStockRead", key: "outlet:item-stock:read", level: "view", description: "Lihat stok item FG di outlet" },
+    { leaf: "itemStockWrite", key: "outlet:item-stock:write", level: "manage", description: "Adjust stok item FG di outlet" },
+    { leaf: "itemStockReturn", key: "outlet:item-stock:return", level: "full", description: "Pindah Good ke Return di outlet dan balik dokumennya" },
+    { leaf: "itemStockTransfer", key: "outlet:item-stock:transfer", level: "manage", description: "Buat dan kirim retur outlet, terima kiriman di outlet" },
+    { leaf: "itemStockSalesImport", key: "outlet:item-stock:sales-import", level: "manage", description: "Impor penjualan harian outlet dan batalkan impornya" },
+  ] as const;
+  const all = getAllPermissions();
+  for (const { leaf, key, level, description } of keys) {
+    expect(PERMISSIONS.outlet[leaf]).toBe(key);
+    expect(isValidPermissionKey(key)).toBe(true);
+    expect(all.find((permission) => permission.key === key)).toMatchObject({ module: "outlet", group: "Outlet — Stok Item", description });
+    expect(permissionLevel(key)).toBe(level);
+    expect(permissionPrerequisites(key)).toEqual(key === "outlet:item-stock:read" ? [] : ["outlet:item-stock:read"]);
+  }
 });

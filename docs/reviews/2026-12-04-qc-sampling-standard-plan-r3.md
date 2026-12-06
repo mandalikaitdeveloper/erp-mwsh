@@ -26,7 +26,7 @@ Findings:
   path: docs/plans/2026-12-04-qc-sampling-standard.md:263
   evidence: R2 F1 masih terbuka pada pergantian identitas. N10 mengikat tiga bagian recovery ke account id dan slug. Key query detail hanya memakai slug (apps/web/src/features/qc/incoming/incoming.queries.ts:10–22), dan cache cleanup auth tidak mencakup Incoming (auth.cross-tab.ts:26–36). Setelah identitas berganti, cache sukses dari akun lama masih bisa dirender sebelum GET identitas baru selesai. T24.22 baru memeriksa tampilan setelah GET gagal. Tracking, yang dirujuk N10, menyertakan akun, generasi act-as, dan grant dalam scope key (tracking.queries.ts:12–20, auth-scope.ts:8–16).
   fix: Ikat detail dan pemulihan ke scope sesi yang berwenang melalui primitive auth yang ada. Tandai query dan caller yang terdampak di T24. Tahan data lama sejak pergantian scope, sebelum respons baru. Uji pergantian akun atau act-as dan perubahan grant pada slug yang sama, dengan respons baru sengaja ditahan. Periksa ketiadaan detail dan payload lama pada setiap render.
-  disposition: Accepted. New task T40 puts the session scope of `authScope` into the Incoming detail key, as the Tracking keys have it (note N16, with every caller and test). A new scope has no cache entry, so the page shows its loading state. The recovery identity is that scope with the slug (N10). Cases T40.1–T40.3, and T24.22 with three variants and the new read held open. `ui.md` → States has the line. Lesson L461 extended.
+  disposition: Accepted. New task T40 puts the session scope of `authScope` into the Incoming detail key, as the Tracking keys have it (note N16, with every caller and test). A new scope has no cache entry, so the page shows its loading state. The recovery identity is that scope with the slug (N10). Cases T40.1–T40.3, and T24.22 with three variants and the new read held open. `ui.md` → States has the line. Lesson L478 extended.
 
 - id: F2
   severity: medium
@@ -34,7 +34,7 @@ Findings:
   path: docs/plans/2026-12-04-qc-sampling-standard.md:125
   evidence: R2 F6 masih terbuka pada hand-off pertama. T35 bergantung pada T17 dan T26, dan T8 menahan ARC sampai kedua hand-off. Baris Commit attribution mencadangkan kedua commit T35 untuk ARC PR 2 bersama records (:70). Akibatnya Next untuk track tersisa baru dapat mencapai branch integrasi setelah kedua track selesai dan records ikut masuk.
   fix: Jalankan bagian pertama T35 saat track pertama siap. Masukkan ledger dan Next untuk track tersisa ke branch integrasi saat itu melalui PR ARC tersendiri atau signature terverifikasi. Jadikan merge terakhir syarat untuk built dan records. Selaraskan T8, T35, T29, dan daftar PR ARC.
-  disposition: Accepted. New task T39 runs at the first track hand-off: the ledger row and `Next` go through ARC PR 2, which merges at once. T35 is the last merge with `built`, in ARC PR 3 with the records. T8, T17, T26, T29, Gate order, Commit attribution, and `Execution Context` agree. Lesson L460 extended.
+  disposition: Accepted. New task T39 runs at the first track hand-off: the ledger row and `Next` go through ARC PR 2, which merges at once. T35 is the last merge with `built`, in ARC PR 3 with the records. T8, T17, T26, T29, Gate order, Commit attribution, and `Execution Context` agree. Lesson L477 extended.
 
 - id: F3
   severity: medium
@@ -42,7 +42,7 @@ Findings:
   path: docs/plans/2026-12-04-qc-sampling-standard.md:675
   evidence: R2 F15 masih terbuka pada T13.9. Sebuah 422 domain dari payload yang valid memenuhi kasus tersebut, misalnya publish yang tidak lengkap. Middleware sudah punya c.req.valid('json') untuk respons itu, sehingga cabang raw-body tetap belum terbukti walaupun Content-Length ada (request.logger.ts:35–47). Bagian lot_max, PUT, dan perumusan risiko di README sudah diperbaiki.
   fix: Pada setiap baris 422, kirim JSON yang dapat dibaca, kecil, dan gagal schema validation. Tegaskan 422 VALIDATION_ERROR. Pertahankan asersi satu log, status, dan tidak adanya body.
-  disposition: Accepted. T13.9: each refused request is readable JSON that fails the schema and answers 422 `VALIDATION_ERROR`, so the raw-body branch runs. The three assertions stay. Lesson L454 extended.
+  disposition: Accepted. T13.9: each refused request is readable JSON that fails the schema and answers 422 `VALIDATION_ERROR`, so the raw-body branch runs. The three assertions stay. Lesson L471 extended.
 
 - id: F4
   severity: medium
@@ -50,15 +50,15 @@ Findings:
   path: docs/plans/2026-12-04-qc-sampling-standard.md:707
   evidence: R2 F18 masih terbuka pada T14.11. Dua trace dengan masing-masing satu SELECT per tabel standar, range, dan cell memenuhi hitungan tertulis. Flow.md:95–98 meminta versi dan matriks dalam satu query serta rencana tersimpan dibaca bersama keputusan. Input kecil juga belum menetapkan snapshot unit kosong atau satu keputusan tersimpan. Implementasi yang melewatkan query untuk bagian kosong dapat gagal pada perbandingan total meski batching benar.
   fix: Buat input kecil menempuh cabang yang sama, dengan snapshot unit kosong dan satu keputusan yang punya rencana. Pada kedua trace, buktikan satu pembacaan versi/range/cell dan pembacaan batch rencana bersama keputusan. Pertahankan hitungan replay T15.17.
-  disposition: Accepted. T14.11: the small input has an empty unit snapshot and one stored decision with a plan. Both traces show exactly one statement per table of the version, one statement on the stored plans, and one read of the units. `flow.md` now says what "one read" is. T15.17 keeps the replay count. Lesson L456 extended.
+  disposition: Accepted. T14.11: the small input has an empty unit snapshot and one stored decision with a plan. Both traces show exactly one statement per table of the version, one statement on the stored plans, and one read of the units. `flow.md` now says what "one read" is. T15.17 keeps the replay count. Lesson L473 extended.
 
 - id: F5
   severity: medium
-  rule: D11, T01, L445
+  rule: D11, T01, L462
   path: docs/plans/2026-12-04-qc-sampling-standard.md:772
   evidence: R2 F20 masih terbuka pada T15.18. Cleanup pertama menghapus lot, sehingga pengujian kedua perlu fixture baru. Seed Tracking memakai unit KG secara default (receipt.fixtures.ts:146–150, tracking.fixture.ts:139–144). T15.18 juga menyalin urutan dua helper tanpa langkah 39–44 di incoming.coverage.fixture.ts. Langkah itu menghapus receipt item, stock movement, dan saldo serta membersihkan gudang QC setelah cleanupTracking.
   fix: Pakai dua fixture sepadan dengan unit PCS dan lot terhitung. Pada varian aktif, buktikan bahwa cleanupTracking langsung gagal pada FK plan. Lalu jalankan cleanupCoverage utuh dan periksa bahwa fixture terhapus. Pertahankan pengujian rollback T9.15 dan kontrol T9.16.
-  disposition: Accepted. T15.18 uses two equal coverage fixtures with a counted `PCS` lot. Variant one runs the whole `cleanupCoverage()`. Variant two proves that a direct `cleanupTracking()` fails on the plan foreign key, then runs the whole `cleanupCoverage()` and checks that the fixture is gone. T9.15 and T9.16 stay; T9.16 says that its rows are fixture rows without a receipt. Lesson L445 extended.
+  disposition: Accepted. T15.18 uses two equal coverage fixtures with a counted `PCS` lot. Variant one runs the whole `cleanupCoverage()`. Variant two proves that a direct `cleanupTracking()` fails on the plan foreign key, then runs the whole `cleanupCoverage()` and checks that the fixture is gone. T9.15 and T9.16 stay; T9.16 says that its rows are fixture rows without a receipt. Lesson L462 extended.
 
 - id: F6
   severity: medium
@@ -66,7 +66,7 @@ Findings:
   path: docs/plans/2026-12-04-qc-sampling-standard.md:318
   evidence: N15 dan ui.md:214–217 memerintahkan Kirim Ulang pada setiap load state. Shared outcome menandai resend 401 atau 403 sebagai blocked dan menetapkan canResend false (use-command-outcome.ts:246–252, :326–341). T19.5 cukup lulus bila status tetap uncertain, walaupun Alert menawarkan aksi yang selalu buntu. Kalimat ui.md yang menyatakan hasil hanya berakhir melalui jawaban API juga perlu mencakup perilaku batas identitas yang ditentukan FS12.
   fix: Tampilkan Kirim Ulang hanya saat outcome mengizinkannya. Pada blok akses, tampilkan Periksa Akses dan simpan status uncertain sesuai kontrak. Uji 401 atau 403 setelah resend melalui page, dengan key tetap dan panggilan tambahan nol. Dokumentasikan batas identitas di States.
-  disposition: Accepted. Note N15 and `ui.md` → States: "Kirim Ulang" shows only while `canResend` holds; a resend answered 401 or 403 shows "Periksa Akses" and keeps the uncertain status and the key; a session change drops the key and the payload. Cases T20.12, T21.13, T22.16, and one sentence in T24.14. Lesson L455 extended.
+  disposition: Accepted. Note N15 and `ui.md` → States: "Kirim Ulang" shows only while `canResend` holds; a resend answered 401 or 403 shows "Periksa Akses" and keeps the uncertain status and the key; a session change drops the key and the payload. Cases T20.12, T21.13, T22.16, and one sentence in T24.14. Lesson L472 extended.
 
 - id: F7
   severity: medium
@@ -74,7 +74,7 @@ Findings:
   path: docs/plans/2026-12-04-qc-sampling-standard.md:872
   evidence: R2 F23 masih terbuka pada hand-off aksi setelah dialog create ditutup dan recovery Simpan. T20.8 hanya menuntut Kirim Ulang di page setelah close, meski N15 juga mewajibkan Periksa Data di sana. T22.11 memakai background load dan dapat lulus saat Periksa Data hilang atau tidak memicu GET. T22.14 belum membuktikan mode edit berakhir setelah commit saat refresh gagal.
   fix: Pada page create setelah close dan pada page Simpan yang uncertain, klik Periksa Data. Buktikan GET berjalan dan state serta key bertahan. Di T22.14 periksa mode display sebelum Muat Ulang dan tanpa toast galat refresh. Di T21.12 periksa juga tanpa toast galat refresh.
-  disposition: Accepted. T20.8 clicks "Periksa Data" on the page after the close and asserts the two reads and the kept state and key. T22.11 clicks "Periksa Data" in place of a background load. T22.14 asserts display mode before "Muat Ulang" and no refresh error toast. T21.12 asserts no refresh error toast. Lesson L455 extended.
+  disposition: Accepted. T20.8 clicks "Periksa Data" on the page after the close and asserts the two reads and the kept state and key. T22.11 clicks "Periksa Data" in place of a background load. T22.14 asserts display mode before "Muat Ulang" and no refresh error toast. T21.12 asserts no refresh error toast. Lesson L472 extended.
 
 - id: F8
   severity: medium
@@ -82,7 +82,7 @@ Findings:
   path: docs/plans/2026-12-04-qc-sampling-standard.md:293
   evidence: T16 dan N11 meminta EXPLAIN ANALYZE untuk setiap query baru atau berubah di database dev. Scope itu mencakup INSERT keputusan dan plan serta UPDATE lot. EXPLAIN ANALYZE mengeksekusi statement. Menjalankan pemeriksaan tertulis dapat memposting perubahan di database dev.
   fix: Batasi EXPLAIN ANALYZE T16 ke query baca yang tunduk pada T09. Jika analisis statement write diperlukan, gunakan fixture _test dengan rollback.
-  disposition: Accepted. Note N11 and T16: `EXPLAIN ANALYZE` only for the read queries under T09. A write statement runs only on the track test database in a transaction that rolls back. Lesson L467.
+  disposition: Accepted. Note N11 and T16: `EXPLAIN ANALYZE` only for the read queries under T09. A write statement runs only on the track test database in a transaction that rolls back. Lesson L484.
 
 - id: F9
   severity: medium
@@ -90,7 +90,7 @@ Findings:
   path: docs/plans/2026-12-04-qc-sampling-standard.md:1116
   evidence: Baris coverage Keluarkan Rentang menunjuk T22.1 dan T22.7. T22.7 hanya menghapus baris pertama dan terakhir. Untuk baris tengah, T22.1 mengatakan baris di bawah mulai pada nilai awalnya sendiri (:888–890). Ui.md:55 dan :111 meminta nilai awal baris yang dihapus. Menghapus 9–15 harus membuat baris berikutnya mulai dari 9.
   fix: Nyatakan hasil 2–8 dan 9 dan seterusnya pada kasus tengah T22.1. Tambahkan hasil yang sama ketika menu digunakan di T22.7.
-  disposition: Accepted. T22.1 states the middle case with its result: 2–8, 9–15, and 16 open give 2–8 and 9 open. T22.7 removes a middle row by the menu too. Lesson L454 extended.
+  disposition: Accepted. T22.1 states the middle case with its result: 2–8, 9–15, and 16 open give 2–8 and 9 open. T22.7 removes a middle row by the menu too. Lesson L471 extended.
 
 - id: F10
   severity: low
@@ -114,7 +114,7 @@ Findings:
   path: docs/plans/2026-12-04-qc-sampling-standard.md:103
   evidence: R2 F5 sudah menempatkan fork di T6 dan fast-forward di T7. T7 juga meminta SHA-nya sendiri ditulis ke Execution Context, yang hanya bisa dilakukan sesudah commit T7 ada. Files T7 hanya mencantumkan setup.ts, dan T8 tidak mencantumkan file. Pengecualian metadata pada feature-execute hanya meliputi ledger.
   fix: Namai pembaruan Execution Context sebagai langkah metadata ARC setelah T7 dan sebelum ARC PR 1 siap. Cantumkan path plan dan commit terpisah untuk kedua SHA.
-  disposition: Accepted. T8 has the plan as its file: one metadata commit after T7 writes both SHAs into `Execution Context`, as the last commit of ARC PR 1. T7 no longer writes its own SHA. Lesson L460 extended.
+  disposition: Accepted. T8 has the plan as its file: one metadata commit after T7 writes both SHAs into `Execution Context`, as the last commit of ARC PR 1. T7 no longer writes its own SHA. Lesson L477 extended.
 
 Coverage: Saya memeriksa delta 86c933edb..eb0da94b3 pada rencana dan tiga dokumen modul yang berubah. Saya mencocokkan setiap perubahan dengan README, api.md, data.md, flow.md, ui.md, serta kode, fixture, dan aturan yang dirujuk. Dari 25 temuan ronde 2, yang masih terbuka atau parsial adalah F1 (N10/T24.22), F6 (T8/T35), F15 (T13.9), F18 (T14.11), F20 (T15.18), F23 (N15/T20.8/T22.11/T22.14), dan F25 (T28.1, low). F5 tertutup untuk fork dan urutan, dengan celah pencatatan SHA low di F12 laporan ini. Perbaikan lainnya terverifikasi pada rencana: F2 T24.16/T24.19, F3 T15.11/T15.12, F4 T38, F7 T8/T29 dan bukti merge, F8 N14, F9 T36/T32, F10 T6.14, F11 T9.5/T9.24, F12 T9.7–T9.10, F13 T9.17, F14 T6.11, F16 T14.12/T15.16, F17 T11.14/T11.17/T19.6/T21.10, F19 T11.13/T12.4/T14.3, F21 T20.4/T22.15/T23.5/T24.9, F22 T38.1/T20.5/T21.6/T21.9/T22.7/T23.8, dan F24 N8/T10.6. Bagian wire null, risiko 500, dan shape stored plan selaras dengan dokumen modul. Saya memeriksa path ownership ARC/BE/FE/QA, tabel ledger yang terpisah, baseline, sign-off, kontrak API, serta asersi UI dan efek write. Tidak ada temuan baru di luar delta.
 

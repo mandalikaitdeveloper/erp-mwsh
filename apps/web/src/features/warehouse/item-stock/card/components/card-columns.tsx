@@ -1,10 +1,19 @@
+import { Link } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
 import { formatWib } from "@/lib/utils";
+import type { ResponseItemStockOutletCardMovementDTO } from "@erp/shared/warehouse/item-stock/outlet/outlet.schema";
 import type { ResponseItemStockCardMovementDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
+import { formatSalesDate } from "@/features/warehouse/item-stock/outlet-sales/outlet-sales-view";
 import { stockQtyText } from "../../stock/components/stock-columns";
 import type { ItemStockCardType } from "../card.service";
 
-type Movement = ResponseItemStockCardMovementDTO;
+// A Warehouse row never has `sales_import`; an outlet row may (S7g, BR96). The field is optional, so both answers fit one row type.
+type Movement = ResponseItemStockCardMovementDTO & Pick<ResponseItemStockOutletCardMovementDTO, "sales_import">;
+
+export interface CardColumnOptions {
+    /** The Kartu Stok of an outlet adds the column "Referensi" for the movements of a sales import. */
+    salesImport?: boolean;
+}
 
 // The text of each movement type (FU07). The record is typed with the shared enum, so a new type fails the build here.
 const MOVEMENT_LABELS: Record<Movement["movement_type"], string> = { IN: "Masuk", OUT: "Keluar" };
@@ -20,12 +29,29 @@ function rightAlignedHeader(label: string) {
     return () => <div className="text-right">{label}</div>;
 }
 
+/** The reference of a movement of a sales import: the import number links to the import page, the sales date is below it (BR96). */
+function SalesImportReference({ row }: { row: Movement }) {
+    const reference = row.sales_import;
+    if (!reference) return <span data-testid="card-reference" className="text-muted-foreground">—</span>;
+    return (
+        <span data-testid="card-reference" className="flex flex-col gap-0.5">
+            <Link to="/outlet/item-stock/sales-import/$slug" params={{ slug: reference.slug }} className="font-mono text-xs font-bold text-primary hover:underline">
+                {reference.document_number}
+            </Link>
+            <span className="whitespace-nowrap text-xs text-muted-foreground">{`Tanggal Penjualan ${formatSalesDate(reference.sales_date)}`}</span>
+        </span>
+    );
+}
+
 /**
  * Kartu Stok columns, oldest movement first (ui.md → Kartu Stok table): Waktu, Jenis, Keterangan, Oleh, Masuk, Keluar,
  * and Saldo. The API orders the rows; no header sorts (FU06). A movement has no identifier of its own, so the posting
  * time leads (DS-G02). Saldo is the key number of the row.
  */
-export function getCardColumns(type: ItemStockCardType): ColumnDef<Movement>[] {
+export function getCardColumns(type: ItemStockCardType, options: CardColumnOptions = {}): ColumnDef<Movement>[] {
+    const reference: ColumnDef<Movement>[] = options.salesImport
+        ? [{ id: "reference", meta: { label: "Referensi" }, header: "Referensi", cell: ({ row }) => <SalesImportReference row={row.original} /> }]
+        : [];
     return [
         {
             id: "created_at",
@@ -45,6 +71,7 @@ export function getCardColumns(type: ItemStockCardType): ColumnDef<Movement>[] {
             header: "Keterangan",
             cell: ({ row }) => <span className="text-sm text-foreground">{row.original.reason}</span>,
         },
+        ...reference,
         {
             id: "actor",
             meta: { label: "Oleh" },

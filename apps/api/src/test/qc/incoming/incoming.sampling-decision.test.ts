@@ -44,7 +44,7 @@ import {
 // T15 (plan 2026-12-04-qc-sampling-standard): the sampling plan in the decision write
 // (docs/modules/qc/sampling-standard/api.md → Plan key; flow.md → Main flow — plan of a lot). The service computes the
 // plan of each locked lot, refuses a stale `sampling_plan_key` with 409 SAMPLING_PLAN_CHANGED, and stores the server plan.
-// Each test commits its own versions, Incoming, decisions, and plan rows; every hook removes them (cleanupQcRows, L477).
+// Each test commits its own versions, Incoming, decisions, and plan rows; every hook removes them (cleanupQcRows, L494).
 
 const observer = await connectTestClient();
 afterAll(async () => {
@@ -410,7 +410,7 @@ describe("T15.13 key reuse (AB15)", () => {
 });
 
 /**
- * T15.14 (AB15, L447): the request hash of an old decision retry, recorded from the code at the fork SHA a0b848780 with
+ * T15.14 (AB15, L464): the request hash of an old decision retry, recorded from the code at the fork SHA a0b848780 with
  * /tmp/qc-sampling-standard/be/t15-old-hash.ts. That script imports `qcRequestHash` and `dec` of qc.shared.ts (unchanged
  * since the fork) and copies `decisionItemsHash` of incoming.service.ts:1471-1479 at the fork. The request is `OLD_REQUEST`.
  */
@@ -421,7 +421,7 @@ const OLD_REQUEST = {
     body: { expected_version: 1, decision_items: [{ lot_slug: "qcsp-lot-t15old-0", expected_lot_version: 1, good_qty: 100, reject_qty: 0 }] },
 };
 
-describe("T15.14 old retry (AB15, L447)", () => {
+describe("T15.14 old retry (AB15, L464)", () => {
     test("T15.14 a resend without the field of a decision that the code before T15 stored answers 200 with the stored result", async () => {
         const seeded = await seedPlanIncoming([pcsItem({ received: "100", counted: "100", decisions: [{}] })], { tag: OLD_REQUEST.tag });
         expect([seeded.slug, seeded.lot_slugs[0]]).toEqual([OLD_REQUEST.slug, OLD_REQUEST.body.decision_items[0]!.lot_slug]);
@@ -448,7 +448,7 @@ describe("T15.14 old retry (AB15, L447)", () => {
 
 // ─── T15.17: no N+1 (N11, D09, T09) ───────────────────────────────────────────
 
-/** Counts the statements that reach the driver while `run` works, and keeps their SQL text (N11, L456; as T14.11). */
+/** Counts the statements that reach the driver while `run` works, and keeps their SQL text (N11, L473; as T14.11). */
 const traceStatements = async <T>(run: () => Promise<T>): Promise<{ result: T; statements: string[] }> => {
     const spy = spyOn(pg.Client.prototype, "query");
     spy.mockClear();
@@ -637,7 +637,7 @@ describe("T15.18 Tracking cleanup precondition (N2)", () => {
         await cleanupCoverage();
 
         expect(await trackingRowsOf(po, incomingSlug)).toEqual(TRACKING_GONE);
-        // The file leaves no version behind (L477).
+        // The file leaves no version behind (L494).
         expect(await prisma.qCSamplingStandard.count()).toBe(0);
     });
 });

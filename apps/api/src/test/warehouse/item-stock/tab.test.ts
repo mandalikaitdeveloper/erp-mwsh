@@ -6,7 +6,7 @@ import * as tabService from "../../../modules/application/warehouse/item-stock/t
 import type { WarehouseScope } from "../../../modules/application/warehouse/warehouse.shared.js";
 import { countingTx } from "../../fixtures/counting-tx.js";
 import {
-    cleanupItemStock, findRow, newItem, newWarehouse, postStock, restoreItem, trashItem,
+    cleanupItemStock, findRow, newItem, newWarehouse, postStock, restoreItem, setReserved, trashItem,
 } from "./stock.fixture.js";
 
 // Detail Gudang tab "Stok" of item stock: the service (docs/modules/warehouse/item-stock/api.md → Tab).
@@ -191,7 +191,7 @@ describe("item stock tab service (Detail Gudang, BR20, BR27, BR33, BR40)", () =>
 
         expect(result.items.map((row) => row.sku)).toEqual([`${P}ABC-10`]);
         expect(result.total).toBe(3);
-        expect(result.totals).toEqual({ total_good: 22, total_hold: 0, total_reject: 2 });
+        expect(result.totals).toEqual({ total_good: 22, total_hold: 0, total_reject: 2, total_return: 0 });
     });
 
     test("sortBy total_qty desc orders the rows by their month total", async () => {
@@ -335,5 +335,58 @@ describe("item stock tab service (Dipesan, Tersedia, Kurang; BR51, BR55)", () =>
         const row = findRow((await tabService.readTab(KDN, tabQuery({ search: SKU.hold, include_zero: "true" }), ALL)).items, SKU.hold);
 
         expect(row).toMatchObject({ good_qty: 0, good_reserved_qty: 0, good_available_qty: 0, good_shortage_qty: 0 });
+    });
+});
+
+// S7e (BR66, BR75, AC126, AC142): the Detail Gudang tab shows REJECT and RETURN with Dipesan and Sisa, and their totals.
+describe("item stock tab service (Gudang Reject and Gudang Return, S7e, AC126, AC142)", () => {
+    const E = "ist7e-";
+    const SBY_E = `${E}gfg-sby`;
+    const GOR = `${E}GOR-30`;
+    const REJ = `${E}REJ-40`;
+
+    beforeAll(async () => {
+        await cleanupItemStock(E);
+        const sby = await newWarehouse({ slug: SBY_E, name: "IST7E Sidoarjo", types: ["FINISH_GOODS"] });
+        const gor = await newItem("FG", GOR, `${E}Gor 30`);
+        const rej = await newItem("FG", REJ, `${E}Rej 40`);
+        await postStock(sby, [{ itemId: gor, itemType: "FG", delta: 7 }]);
+        await postStock(sby, [{ itemId: gor, itemType: "FG", condition: "RETURN", delta: 3 }]);
+        await postStock(sby, [{ itemId: gor, itemType: "FG", condition: "REJECT", delta: 2 }]);
+        await postStock(sby, [{ itemId: rej, itemType: "FG", condition: "REJECT", delta: 4 }]);
+        await postStock(sby, [{ itemId: rej, itemType: "FG", condition: "RETURN", delta: 1 }]);
+        await setReserved(gor, sby, "GOOD", 4);
+        await setReserved(rej, sby, "REJECT", 3);
+    });
+
+    afterAll(async () => {
+        await cleanupItemStock(E);
+    });
+
+    test("AC126: GOR-30 shows GOOD Tersedia 3, RETURN 3 with Sisa 3, and REJECT 2 with Sisa 2, and total 12", async () => {
+        const row = findRow((await tabService.readTab(SBY_E, tabQuery({ search: E }), ALL)).items, GOR);
+
+        expect(row).toMatchObject({
+            good_qty: 7, good_reserved_qty: 4, good_available_qty: 3,
+            reject_qty: 2, reject_reserved_qty: 0, reject_available_qty: 2,
+            return_qty: 3, return_reserved_qty: 0, return_available_qty: 3,
+            total_qty: 12,
+        });
+    });
+
+    test("AC142: REJ-40 shows Gudang Reject 4 with Dipesan 3 and Sisa 1, and Gudang Return 1 with Dipesan 0", async () => {
+        const row = findRow((await tabService.readTab(SBY_E, tabQuery({ search: E }), ALL)).items, REJ);
+
+        expect(row).toMatchObject({
+            reject_qty: 4, reject_reserved_qty: 3, reject_available_qty: 1,
+            return_qty: 1, return_reserved_qty: 0, return_available_qty: 1,
+            total_qty: 5,
+        });
+    });
+
+    test("AC142: the totals of the filtered set add the REJECT and RETURN quantities of the Warehouse", async () => {
+        const result = await tabService.readTab(SBY_E, tabQuery({ search: E }), ALL);
+
+        expect(result.totals).toEqual({ total_good: 7, total_hold: 0, total_reject: 6, total_return: 4 });
     });
 });

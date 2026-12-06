@@ -2,9 +2,9 @@ import { useState, type ReactNode } from "react";
 import { DataTable } from "@/components/ui/table/data";
 import { ListReportToolbar } from "@/components/ui/table/list-report-toolbar";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
-import { PERMISSIONS } from "@/shared/permissions";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { ITEM_STOCK_SORT_KEYS, type ResponseItemStockItemDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
+import { allowedConditionMoves } from "../../condition/condition-moves";
 import { useItemStockList, useItemStockLocations, useItemStockTableState } from "../use.stock";
 import type { ItemStockType } from "../stock.service";
 import { ImportEntryLink } from "./import-entry-link";
@@ -20,11 +20,12 @@ interface StockDaftarProps {
     onSearchChange: (patch: Partial<ItemStockSearch>) => void;
     /** Opens the Adjust panel of a row. Undefined hides the action. */
     onAdjust?: (row: ResponseItemStockItemDTO) => void;
-    onReject?: (row: ResponseItemStockItemDTO) => void;
+    /** Opens the panel "Ubah Kondisi" of a row. Undefined hides the action. */
+    onChangeCondition?: (row: ResponseItemStockItemDTO) => void;
 }
 
 /** The Daftar tab: the live balance of every Warehouse. Search, the Filter dialog, the toolbar, and the paged table (ui.md, Tab Daftar). No month (BR5). */
-export function StockDaftar({ type, search, onSearchChange, onAdjust, onReject }: StockDaftarProps) {
+export function StockDaftar({ type, search, onSearchChange, onAdjust, onChangeCondition }: StockDaftarProps) {
     const { has } = usePermissions();
     const query = toDaftarQuery(search);
     const list = useItemStockList(type, query);
@@ -50,7 +51,7 @@ export function StockDaftar({ type, search, onSearchChange, onAdjust, onReject }
             if (patch) onSearchChange(patch);
         },
         onAdjust: adjust,
-        onReject: type === "fg" && has(PERMISSIONS.warehouse.itemStockFgReject) ? onReject : undefined,
+        onChangeCondition: type === "fg" && allowedConditionMoves(has).length > 0 ? onChangeCondition : undefined,
     });
     const title = type === "fg" ? "Item FG" : "Item RM";
     const toolbar = (columnSettings?: ReactNode) => (

@@ -9,3 +9,8 @@ export function stockInsufficientAvailable(error: unknown, fallback: number | nu
 export function stockInsufficientMessage(quantity: number): string {
     return `Melebihi stok tersedia (Tersedia: ${formatQuantity(quantity)})`;
 }
+
+/** The refusal for a source condition that has a Sisa instead of a Tersedia (S7e Messages), for example Return. */
+export function stockInsufficientRemainderMessage(conditionLabel: string, quantity: number): string {
+    return `Melebihi sisa ${conditionLabel} (Sisa: ${formatQuantity(quantity)})`;
+}

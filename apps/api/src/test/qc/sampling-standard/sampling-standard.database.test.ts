@@ -34,7 +34,7 @@ import {
 
 // bun run --cwd apps/api test src/test/qc/sampling-standard/sampling-standard.database.test.ts
 // Cases T9.1 to T9.14 of docs/plans/2026-12-04-qc-sampling-standard.md (AB1, AB10, AB12, AB14).
-// Each test runs in one transaction that rolls back; each refused statement runs in a savepoint (L463).
+// Each test runs in one transaction that rolls back; each refused statement runs in a savepoint (L480).
 // Each case asserts the SQLSTATE and the constraint or guard rule name of data.md. The only committed rows
 // are the decision of seedDecisionFixture, which a plan row needs.
 

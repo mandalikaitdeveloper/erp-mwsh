@@ -280,7 +280,7 @@ The IQC schema was a reference (`iqc-mandalika/docs/modules/sampling/data.md`).
 - A scoped cleanup never truncates. `cleanupTracking` removes only the rows of its own POs
   (`apps/api/src/test/purchase/tracking/tracking.fixture.ts:42-109`). Precondition: no decision
   of a Tracking scenario holds a plan row.
-- The preload reset runs once per test run, not once per test file (L477). Its `beforeAll` hook
+- The preload reset runs once per test run, not once per test file (L494). Its `beforeAll` hook
   calls `resetDatabase` and `flushRedis` (`apps/api/src/test/preload.ts:39-44`). Its `afterAll`
   hook calls them again at the end of the run (`:46-51`). Neither hook runs for an architecture
   test or a migration test (`:40`, `:47`).

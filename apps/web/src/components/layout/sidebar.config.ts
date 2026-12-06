@@ -34,6 +34,7 @@ import {
   HandHelping,
   Container,
   PackageMinus,
+  PackageCheck,
   PackageOpen,
   PackageX,
   ShoppingBag,
@@ -572,6 +573,12 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         url: "/outlet/stock",
         icon: PackageOpen,
         perm: PERMISSIONS.outlet.stockRead,
+      },
+      {
+        title: "Stok Item Outlet",
+        url: "/outlet/item-stock",
+        icon: PackageCheck,
+        perm: PERMISSIONS.outlet.itemStockRead,
       },
       {
         title: "Sales",

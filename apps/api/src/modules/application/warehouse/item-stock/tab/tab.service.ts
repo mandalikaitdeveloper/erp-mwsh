@@ -40,7 +40,10 @@ const liveRowsCte = (warehouseId: string): Prisma.Sql => Prisma.sql`
                COALESCE(SUM(b.qty) FILTER (WHERE b.stock_condition = 'GOOD'), 0) AS good_qty,
                COALESCE(SUM(b.qty) FILTER (WHERE b.stock_condition = 'HOLD'), 0) AS hold_qty,
                COALESCE(SUM(b.qty) FILTER (WHERE b.stock_condition = 'REJECT'), 0) AS reject_qty,
+               COALESCE(SUM(b.qty) FILTER (WHERE b.stock_condition = 'RETURN'), 0) AS return_qty,
                COALESCE(SUM(b.reserved_qty) FILTER (WHERE b.stock_condition = 'GOOD'), 0) AS reserved_qty,
+               COALESCE(SUM(b.reserved_qty) FILTER (WHERE b.stock_condition = 'REJECT'), 0) AS reject_reserved_qty,
+               COALESCE(SUM(b.reserved_qty) FILTER (WHERE b.stock_condition = 'RETURN'), 0) AS return_reserved_qty,
                COALESCE(SUM(b.qty), 0) AS total_qty,
                MAX(b.updated_at) AS updated_at
         FROM item_stock_balances b
@@ -70,11 +73,14 @@ type TabPageRow = {
     good_txt: string;
     hold_txt: string;
     reject_txt: string;
+    return_txt: string;
     reserved_txt: string;
+    reject_reserved_txt: string;
+    return_reserved_txt: string;
     total_txt: string;
     updated_at: Date;
 };
-type TabTotalsRow = { total: number; total_good: string; total_hold: string; total_reject: string };
+type TabTotalsRow = { total: number; total_good: string; total_hold: string; total_reject: string; total_return: string };
 
 const toNumber = (text: string): number => new Prisma.Decimal(text).toNumber();
 
@@ -109,7 +115,10 @@ export async function readTab(
                    COALESCE(t.good_qty, 0)::text AS good_txt,
                    COALESCE(t.hold_qty, 0)::text AS hold_txt,
                    COALESCE(t.reject_qty, 0)::text AS reject_txt,
+                   COALESCE(t.return_qty, 0)::text AS return_txt,
                    COALESCE(t.reserved_qty, 0)::text AS reserved_txt,
+                   COALESCE(t.reject_reserved_qty, 0)::text AS reject_reserved_txt,
+                   COALESCE(t.return_reserved_qty, 0)::text AS return_reserved_txt,
                    COALESCE(t.total_qty, 0)::text AS total_txt,
                    COALESCE(t.updated_at, i.updated_at) AS updated_at
             ${tabFrom(filter, ITEM_STOCK_GROUP_JOINS)}
@@ -121,7 +130,8 @@ export async function readTab(
             SELECT COUNT(*)::int AS total,
                    COALESCE(SUM(COALESCE(t.good_qty, 0)), 0)::text AS total_good,
                    COALESCE(SUM(COALESCE(t.hold_qty, 0)), 0)::text AS total_hold,
-                   COALESCE(SUM(COALESCE(t.reject_qty, 0)), 0)::text AS total_reject
+                   COALESCE(SUM(COALESCE(t.reject_qty, 0)), 0)::text AS total_reject,
+                   COALESCE(SUM(COALESCE(t.return_qty, 0)), 0)::text AS total_return
             ${tabFrom(filter)}`;
         return { warehouse: found, rows: pageRows, totals: totalRows };
     }, ITEM_STOCK_READ_TX);
@@ -130,7 +140,11 @@ export async function readTab(
     return {
         warehouse: { slug: warehouse.slug, name: warehouse.name },
         items: rows.map((row) => {
-            const reservation = goodReservationOf(row.good_txt, row.reserved_txt, warehouse.stock_role === "STANDARD");
+            const standard = warehouse.stock_role === "STANDARD";
+            const reservation = goodReservationOf(row.good_txt, row.reserved_txt, standard);
+            // S7e (BR72): REJECT and RETURN use the same rule as GOOD for Dipesan and Sisa.
+            const reject = goodReservationOf(row.reject_txt, row.reject_reserved_txt, standard);
+            const returned = goodReservationOf(row.return_txt, row.return_reserved_txt, standard);
             return {
                 item_id: row.item_id,
                 sku: row.sku,
@@ -143,6 +157,11 @@ export async function readTab(
                 good_reserved_qty: reservation.reserved.toNumber(),
                 good_available_qty: reservation.available.toNumber(),
                 good_shortage_qty: reservation.shortage.toNumber(),
+                return_qty: toNumber(row.return_txt),
+                reject_reserved_qty: reject.reserved.toNumber(),
+                reject_available_qty: reject.available.toNumber(),
+                return_reserved_qty: returned.reserved.toNumber(),
+                return_available_qty: returned.available.toNumber(),
                 updated_at: row.updated_at,
             };
         }),
@@ -150,6 +169,7 @@ export async function readTab(
             total_good: toNumber(summary?.total_good ?? "0"),
             total_hold: toNumber(summary?.total_hold ?? "0"),
             total_reject: toNumber(summary?.total_reject ?? "0"),
+            total_return: toNumber(summary?.total_return ?? "0"),
         },
         total: summary?.total ?? 0,
         page: query.page,

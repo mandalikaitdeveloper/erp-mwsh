@@ -18,7 +18,7 @@ import {
 } from "./sampling-standard.fixture.js";
 
 // bun run --cwd apps/api test src/test/qc/sampling-standard/sampling-standard.locks.test.ts
-// Cases T9.18 to T9.24 of docs/plans/2026-12-04-qc-sampling-standard.md (AB10, D14, L443, L451).
+// Cases T9.18 to T9.24 of docs/plans/2026-12-04-qc-sampling-standard.md (AB10, D14, L460, L468).
 // Two connections: `holder` (A) and `actor` (B); `observer` commits the fixtures and reads pg_locks.
 // A wait is proved through pg_locks and pg_blocking_pids of B, never by a fixed sleep (plan N3, L153).
 // Committed drafts are deleted after each case: a draft delete cascades to its matrix (T9.23). A published
@@ -194,7 +194,7 @@ describe("T9.20 and T9.21 reverse order: a matrix write first, then the publish"
     });
 });
 
-describe("T9.22 open creating transaction (AB10, L451)", () => {
+describe("T9.22 open creating transaction (AB10, L468)", () => {
     // lot_min 500 is not a lot_min of A's ranges, so the insert never waits on the unique key of an open row.
     const rangeInsert = (standardId: string) =>
         sql`INSERT INTO "qc_sampling_ranges" ("id", "standard_id", "lot_min", "lot_max") VALUES (${crypto.randomUUID()}, ${standardId}, 500, NULL)`;

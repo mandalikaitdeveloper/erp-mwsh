@@ -33,7 +33,7 @@ import {
 // delete, the active version reader, and the held-lock races of create and delete (plan N3). The F1 cases of the CODE
 // review be r1 interleave a write between two statements of a read. The idempotency cases T11.16 to T11.19 are in
 // sampling-standard.idempotency.test.ts.
-// The preload reset runs once per bun test run (L477), and a published version has no scoped delete (AB1). So each
+// The preload reset runs once per bun test run (L494), and a published version has no scoped delete (AB1). So each
 // case starts from cleanupQcRows(), the QC-wide cleanup that truncates the sampling tables, and the file ends with it.
 
 const MANAGER: QCActor = { id: TEST_SUPERADMIN_ID, email: "qc-sampling-manager@test.local", perms: [], is_system: false };
@@ -194,7 +194,7 @@ describe("T11.2 create with an active version (AC3)", () => {
 
 describe("T11.3 create without an active version (BR15, flow.md → Status lifecycle)", () => {
     test("T11.3 with published versions that start later, the draft copies the latest published version (the highest number)", async () => {
-        // Opposite order (L464): version 1 starts after version 2, so a copy by date would take version 1.
+        // Opposite order (L481): version 1 starts after version 2, so a copy by date would take version 1.
         await commitTemplateVersion(observer, 1, { effective_from: "2099-03-01", document_code: "V-1" });
         const latestRanges = withCell(templateRanges(), 16, "III", { sample_size: 20, ac: 1 });
         await commitTemplateVersion(observer, 2, { ...ACTIVE_HEADER, document_code: "V-2", effective_from: "2099-02-01", ranges: latestRanges });
@@ -222,7 +222,7 @@ const listAll = (status?: "DRAFT" | "PUBLISHED") => service.list({ page: 1, take
 
 describe("T11.4 list (AC24, AC27)", () => {
     test("T11.4 the draft comes first, then the versions by number, newest first", async () => {
-        // Opposite orders (L464): the effective dates and the creation order run against the numbers, and the
+        // Opposite orders (L481): the effective dates and the creation order run against the numbers, and the
         // draft is the oldest row. A version passes through the one draft, so the draft is committed last.
         await commitTemplateVersion(observer, 3, { effective_from: "2026-01-01" });
         await commitTemplateVersion(observer, 1, { effective_from: "2026-03-01" });
@@ -279,7 +279,7 @@ const statementText = (query: unknown): string => {
 /** A Prisma read of the table: Prisma writes `FROM "public"."<table>"`. */
 const readsFrom = (text: string, table: string): boolean => new RegExp(`FROM\\s+"public"\\."${table}"`).test(text);
 
-/** Counts the statements that reach the driver while `run` works, and keeps their SQL text (N11, L456). */
+/** Counts the statements that reach the driver while `run` works, and keeps their SQL text (N11, L473). */
 const traceStatements = async <T>(run: () => Promise<T>): Promise<{ result: T; statements: string[] }> => {
     const spy = spyOn(pg.Client.prototype, "query");
     spy.mockClear();

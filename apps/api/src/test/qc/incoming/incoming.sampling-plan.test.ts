@@ -23,7 +23,7 @@ import { cleanupPlanIncoming, seedPlanIncoming, type PlanItemInput, type PlanLot
 
 // T14 (plan 2026-12-04-qc-sampling-standard): the sampling plan of each lot in the Incoming detail
 // (docs/modules/qc/sampling-standard/api.md → Sampling plan in the Incoming detail, Plan key; flow.md → Main flow — plan of a lot).
-// Each test commits its own versions, Incoming, decisions, and plan rows; every hook removes them (cleanupQcRows, L477).
+// Each test commits its own versions, Incoming, decisions, and plan rows; every hook removes them (cleanupQcRows, L494).
 
 const observer = await connectTestClient();
 afterAll(async () => {
@@ -445,7 +445,7 @@ describe("T14.10 detail contract", () => {
 
 // ─── T14.11: no N+1 (N11, D09, T09) ───────────────────────────────────────────
 
-/** Counts the statements that reach the driver while `run` works, and keeps their SQL text (N11, L456). */
+/** Counts the statements that reach the driver while `run` works, and keeps their SQL text (N11, L473). */
 const traceStatements = async <T>(run: () => Promise<T>): Promise<{ result: T; statements: string[] }> => {
     const spy = spyOn(pg.Client.prototype, "query");
     spy.mockClear();

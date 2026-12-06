@@ -1,5 +1,5 @@
 import type { StockTransferStatusDTO, StockTransferResolutionKindDTO, StockTransferResolutionStatusDTO } from "@erp/shared/enums";
-import type { StockTransferPrintKindEnumDTO, StockTransferListViewEnumDTO, StockTransferConditionEnumDTO, ResponseStockTransferDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
+import type { StockTransferPrintKindEnumDTO, StockTransferListViewEnumDTO, StockTransferConditionEnumDTO, StockTransferLocationReferenceDTO, ResponseStockTransferDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
 import type { StockTransferReceiptStatusDTO } from "@erp/shared/enums";
 
 export const transferStatusLabels: Record<StockTransferStatusDTO, string> = {
@@ -39,7 +39,16 @@ export const transferStatusGroupLabels: Record<StockTransferListViewEnumDTO | "a
   cancelled: "Dibatalkan",
 };
 
-export const transferConditionLabels: Record<StockTransferConditionEnumDTO, string> = { GOOD: "Good", REJECT: "Reject" };
+export const transferConditionLabels: Record<StockTransferConditionEnumDTO, string> = { GOOD: "Good", REJECT: "Reject", RETURN: "Return" };
+/**
+ * The name of one end of a transfer. An outlet end carries the label "(Outlet)" after its name (ui.md S7f, BR77).
+ * A response without a location end (a LEGACY document) falls back to the Warehouse reference.
+ */
+export function transferEndName(end: StockTransferLocationReferenceDTO | undefined, warehouse: { name: string }): string {
+  const name = end?.name ?? warehouse.name;
+  return end?.kind === "OUTLET" ? `${name} (Outlet)` : name;
+}
+
 export const transferEntityLabels: Record<ResponseStockTransferDTO["entity_type"], string> = { RM: "Raw Material", FG: "Finish Good" };
 export const transferPrintLabels: Record<StockTransferPrintKindEnumDTO, string> = {
   PACKING_LIST: "Packing List",

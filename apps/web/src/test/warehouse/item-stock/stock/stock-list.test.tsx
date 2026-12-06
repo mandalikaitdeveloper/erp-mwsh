@@ -16,7 +16,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { getDefaultStore } from "jotai";
 import { errorAtom, notificationAtom } from "@/shared/store";
-import { ResponseItemStockRejectSchema } from "@erp/shared/warehouse/item-stock/reject/reject.schema";
+import { ResponseItemStockConditionSchema } from "@erp/shared/warehouse/item-stock/condition/condition.schema";
 
 // The screen reads the API through the feature hooks. The fakes below answer like the API would for the filters
 // and the paging the screen sends, so each test checks what the screen sends and shows.
@@ -38,7 +38,7 @@ const hooks = vi.hoisted(() => ({
 }));
 
 const rejectService = vi.hoisted(() => ({ create: vi.fn(), upload: vi.fn(), navigate: vi.fn() }));
-vi.mock("@/features/warehouse/item-stock/reject/reject.service", async (original) => ({
+vi.mock("@/features/warehouse/item-stock/condition/condition.service", async (original) => ({
     ...(await original<object>()),
     create: rejectService.create,
     upload: rejectService.upload,
@@ -114,7 +114,7 @@ function listAnswer(query: { page?: number; take?: number; location_slug?: strin
             const balances = query.location_slug ? item.balances.filter((balance) => balance.location_slug === query.location_slug) : item.balances;
             const good = balances.reduce((sum, balance) => sum + balance.good_qty, 0);
             const reject = balances.reduce((sum, balance) => sum + balance.reject_qty, 0);
-            return { ...item, balances, good_qty: good, reject_qty: reject, total_qty: good + reject };
+            return { ...item, balances, good_qty: good, reject_qty: reject, total_qty: good + reject + (item.return_qty ?? 0) };
         })
         .filter((item) => {
             if (query.location_slug && item.total_qty <= 0) return false;
@@ -232,26 +232,118 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-describe("Riwayat Reject entry", () => {
-    it("requires both FG read and reject permissions", () => {
-        api.granted = new Set([PERMISSIONS.warehouse.itemStockFgRead]);
+describe("Dokumen menu (S7e)", () => {
+    const READ = PERMISSIONS.warehouse.itemStockFgRead;
+    const KEYS = PERMISSIONS.warehouse;
+    async function openMenu() {
+        fireEvent.keyDown(screen.getByRole("button", { name: "Dokumen" }), { key: "Enter" });
+        return (await screen.findAllByRole("menuitem")).map((item) => item.textContent?.trim());
+    }
+    it("lists every document for a user with every key, and links to its list", async () => {
+        api.granted = new Set([READ, KEYS.itemStockFgReject, KEYS.itemStockFgOutletReturn, KEYS.itemStockFgDispose]);
+        render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
+        expect(await openMenu()).toEqual(["Riwayat Kondisi", "Retur Outlet", "Pemusnahan"]);
+        expect(screen.getByRole("menuitem", { name: "Riwayat Kondisi" }).getAttribute("href")).toMatch(/^\/warehouse\/item-stock\/fg\/condition(\?|$)/);
+        expect(screen.getByRole("menuitem", { name: "Retur Outlet" }).getAttribute("href")).toMatch(/^\/warehouse\/item-stock\/fg\/outlet-return(\?|$)/);
+        expect(screen.getByRole("menuitem", { name: "Pemusnahan" }).getAttribute("href")).toMatch(/^\/warehouse\/item-stock\/fg\/disposal\?page=1&take=25/);
+    });
+    it.each([
+        ["the reject key", [KEYS.itemStockFgReject], ["Riwayat Kondisi"]],
+        ["the return key", [KEYS.itemStockFgReturn], ["Riwayat Kondisi"]],
+        ["the outlet return key", [KEYS.itemStockFgOutletReturn], ["Retur Outlet"]],
+        ["the dispose key", [KEYS.itemStockFgDispose], ["Pemusnahan"]],
+        ["the approve key", [KEYS.itemStockFgApproveDispose], ["Pemusnahan"]],
+    ])("shows only the items of %s", async (_name, keys, expected) => {
+        api.granted = new Set([READ, ...keys]);
+        render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
+        expect(await openMenu()).toEqual(expected);
+    });
+    it("hides the button with the reversal key alone, and without the FG read key", () => {
+        api.granted = new Set([READ, KEYS.itemStockFgReverseReject]);
         const view = render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
-        expect(screen.queryByRole("link", { name: "Riwayat Reject" })).toBeNull();
-        api.granted.add(PERMISSIONS.warehouse.itemStockFgReject);
+        expect(screen.queryByRole("button", { name: "Dokumen" })).toBeNull();
+        api.granted = new Set([KEYS.itemStockFgReject, KEYS.itemStockFgOutletReturn, KEYS.itemStockFgDispose]);
         view.rerender(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
-        expect(screen.getByRole("link", { name: "Riwayat Reject" })).toBeTruthy();
-        api.granted.delete(PERMISSIONS.warehouse.itemStockFgRead);
-        view.rerender(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
+        expect(screen.queryByRole("button", { name: "Dokumen" })).toBeNull();
         expect(screen.queryByRole("link", { name: "Riwayat Reject" })).toBeNull();
+    });
+    it("has no Dokumen button on the RM screen", () => {
+        api.granted = new Set([PERMISSIONS.warehouse.itemStockRmRead]);
+        render(<Harness type="rm" initial={{}} onSearch={vi.fn()} />);
+        expect(screen.queryByRole("button", { name: "Dokumen" })).toBeNull();
     });
 });
 
-describe("Reject save with attachment", () => {
+describe("Row action Ubah Kondisi (S7e)", () => {
+    const KEYS = PERMISSIONS.warehouse;
+    it("offers Adjust Stok and Ubah Kondisi for the return key, and no Reject Stok", async () => {
+        api.granted = new Set([KEYS.itemStockFgRead, KEYS.itemStockFgWrite, KEYS.itemStockFgReturn]);
+        api.items = [stockRow(GOR_30, [{ slug: SBY.slug, good: 7 }])];
+        render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
+        fireEvent.keyDown(screen.getByRole("button", { name: "Pilih aksi" }), { key: "Enter" });
+        expect((await screen.findAllByRole("menuitem")).map((item) => item.textContent?.trim())).toEqual(["Adjust Stok", "Ubah Kondisi"]);
+    });
+    it("shows a direct Ubah Kondisi button with the return key alone", () => {
+        api.granted = new Set([KEYS.itemStockFgRead, KEYS.itemStockFgReturn]);
+        api.items = [stockRow(GOR_30, [{ slug: SBY.slug, good: 7 }])];
+        render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
+        expect(screen.queryByRole("button", { name: "Pilih aksi" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Ubah Kondisi" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Reject Stok" })).toBeNull();
+    });
+    it("opens the panel with Perpindahan from the row action", async () => {
+        api.granted = new Set([KEYS.itemStockFgRead, KEYS.itemStockFgReturn]);
+        api.items = [stockRow(GOR_30, [{ slug: SBY.slug, good: 7 }])];
+        render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
+        fireEvent.click(screen.getByRole("button", { name: "Ubah Kondisi" }));
+        expect(await screen.findByText("Ubah Kondisi FG")).toBeTruthy();
+        expect(screen.getByRole("combobox", { name: /Perpindahan/ }).textContent).toContain("Good → Return");
+    });
+});
+
+describe("Gudang Reject and Gudang Return columns (AC142)", () => {
+    // GOR-30: Good 7 (Dipesan 4, Tersedia 3), Reject 4 (Dipesan 3), Return 1 (Dipesan 0), Total 12.
+    const aco = (): ResponseItemStockItemDTO => ({
+        ...stockRow(GOR_30, [{ slug: SBY.slug, good: 7, reject: 4 }]),
+        good_reserved_qty: 4, good_available_qty: 3, good_shortage_qty: 0,
+        return_qty: 1, reject_reserved_qty: 3, return_reserved_qty: 0, total_qty: 12,
+    });
+    it("shows the two groups with Saldo and Dipesan after Good", () => {
+        api.items = [aco()];
+        render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
+        const groups = screen.getAllByRole("columnheader").map((header) => header.textContent?.trim());
+        expect(groups).toEqual(expect.arrayContaining(["Good", "Gudang Reject", "Gudang Return"]));
+        expect(groups.indexOf("Gudang Reject")).toBeGreaterThan(groups.indexOf("Good"));
+        expect(groups.indexOf("Gudang Return")).toBeGreaterThan(groups.indexOf("Gudang Reject"));
+        expect(groups).not.toContain("Reject");
+        const row = within(screen.getByRole("row", { name: /GOR-30/ }));
+        // After SKU, Nama, and the two Warehouse columns: Good (Saldo, Dipesan, Tersedia), Reject (Saldo, Dipesan), Return (Saldo, Dipesan).
+        const cells = row.getAllByRole("cell").map((cell) => cell.textContent);
+        expect(cells.slice(4, 11)).toEqual(["7", "4", "3", "4", "3", "1", "0"]);
+        expect(row.getByTestId("total-qty").textContent).toBe("12");
+    });
+    it("shows 0 when the optional Return fields are missing", () => {
+        api.items = [stockRow(GOR_30, [{ slug: SBY.slug, good: 7, reject: 4 }])];
+        render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
+        const cells = within(screen.getByRole("row", { name: /GOR-30/ })).getAllByRole("cell").map((cell) => cell.textContent);
+        expect(cells.slice(8, 11)).toEqual(["0", "0", "0"]);
+        expect(cells[7]).toBe("4");
+    });
+    it("offers Return in the filter Kondisi", async () => {
+        api.items = [aco()];
+        render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
+        fireEvent.click(screen.getByRole("button", { name: /Filter/ }));
+        fireEvent.keyDown(within(screen.getByRole("dialog")).getByRole("combobox", { name: "Kondisi" }), { key: "ArrowDown" });
+        expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual(["Semua Kondisi", "GOOD", "REJECT", "RETURN"]);
+    });
+});
+
+describe("Condition save with attachment", () => {
     it.each([[[]], [[PERMISSIONS.warehouse.itemStockFgReverseReject]]])("hides row actions without write or reject permission: %s", (permissions) => {
         api.granted = new Set(permissions);
         api.items = [stockRow(GOR_30, [{ slug: SBY.slug, good: 10 }])];
         render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
-        expect(screen.queryByRole("button", { name: /Pilih aksi|Reject Stok|Adjust Stok/ })).toBeNull();
+        expect(screen.queryByRole("button", { name: /Pilih aksi|Ubah Kondisi|Adjust Stok/ })).toBeNull();
     });
     it("opens Adjust Stok from the menu and focuses its first field", async () => {
         api.granted.add(PERMISSIONS.warehouse.itemStockFgReject);
@@ -266,18 +358,19 @@ describe("Reject save with attachment", () => {
         vi.setSystemTime(new Date("2026-12-02T05:00:00Z"));
         api.granted.add(PERMISSIONS.warehouse.itemStockFgReject);
         api.items = [stockRow(GOR_30, [{ slug: SBY.slug, good: 10 }])];
-        rejectService.create.mockResolvedValue(ResponseItemStockRejectSchema.parse({ document: {
+        rejectService.create.mockResolvedValue(ResponseItemStockConditionSchema.parse({ document: {
             slug: "reject-1", document_number: "IRJ-202612-00001", status: "POSTED", operation: "RECLASSIFY", version: 1,
-            item: { id: "item-1", sku: "SKU", name: "Item" }, location: SBY, occurred_on: "2026-12-02", posted_at: "2026-12-02T05:00:00Z", qty: 2, reason: "Rusak", notes: null, created_by: "Operator", balances: { good: { before: 10, after: 8 }, reject: { before: 0, after: 2 } }, reversal_of: null, reversed_by: null, attachments: [],
+            from_condition: "GOOD", to_condition: "REJECT",
+            item: { id: "item-1", sku: "SKU", name: "Item" }, location: SBY, occurred_on: "2026-12-02", posted_at: "2026-12-02T05:00:00Z", qty: 2, reason: "Rusak", notes: null, created_by: "Operator", balances: [{ condition: "GOOD", before: 10, after: 8 }, { condition: "REJECT", before: 0, after: 2 }], reversal_of: null, reversed_by: null, attachments: [],
         }, replayed: false }));
         let finish: () => void = () => undefined;
         rejectService.upload.mockImplementation(() => new Promise((resolve) => { finish = () => resolve({}); }));
         const view = render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
         fireEvent.keyDown(screen.getByRole("button", { name: "Pilih aksi" }), { key: "Enter" });
-        fireEvent.click(await screen.findByRole("menuitem", { name: "Reject Stok" }));
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Ubah Kondisi" }));
         fireEvent.click(await screen.findByRole("combobox", { name: /Lokasi/ }));
         fireEvent.click(await screen.findByRole("option", { name: SBY.name }));
-        fireEvent.change(screen.getByLabelText(/Jumlah Reject/), { target: { value: "2" } });
+        fireEvent.change(screen.getByLabelText(/Jumlah/), { target: { value: "2" } });
         fireEvent.change(screen.getByLabelText(/Alasan/), { target: { value: "Rusak" } });
         fireEvent.change(screen.getByLabelText("Lampiran"), { target: { files: [new File(["pdf"], "file.pdf", { type: "application/pdf" })] } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
@@ -293,12 +386,12 @@ describe("Reject save with attachment", () => {
         vi.setSystemTime(new Date("2026-12-02T05:00:00Z"));
         api.granted.add(PERMISSIONS.warehouse.itemStockFgReject);
         api.items = [stockRow(GOR_30, [{ slug: SBY.slug, good: 10 }])];
-        rejectService.create.mockResolvedValue(ResponseItemStockRejectSchema.parse({
+        rejectService.create.mockResolvedValue(ResponseItemStockConditionSchema.parse({
             document: {
                 slug: "reject-1", document_number: "IRJ-202612-00001", status: "POSTED", operation: "RECLASSIFY",
-                version: 1, item: { id: "item-1", sku: "SKU", name: "Item" }, location: SBY,
+                version: 1, from_condition: "GOOD", to_condition: "REJECT", item: { id: "item-1", sku: "SKU", name: "Item" }, location: SBY,
                 occurred_on: "2026-12-02", posted_at: "2026-12-02T05:00:00Z", qty: 2, reason: "Rusak",
-                notes: null, created_by: "Operator", balances: { good: { before: 10, after: 8 }, reject: { before: 0, after: 2 } },
+                notes: null, created_by: "Operator", balances: [{ condition: "GOOD", before: 10, after: 8 }, { condition: "REJECT", before: 0, after: 2 }],
                 reversal_of: null, reversed_by: null, attachments: [],
             }, replayed: false,
         }));
@@ -307,27 +400,27 @@ describe("Reject save with attachment", () => {
         else rejectService.upload.mockResolvedValue({});
         render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
         fireEvent.keyDown(screen.getByRole("button", { name: "Pilih aksi" }), { key: "Enter" });
-        fireEvent.click(await screen.findByRole("menuitem", { name: "Reject Stok" }));
-        await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(/Jumlah Reject/)));
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Ubah Kondisi" }));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(/Jumlah/)));
         fireEvent.click(screen.getByRole("combobox", { name: /Lokasi/ }));
         fireEvent.click(await screen.findByRole("option", { name: SBY.name }));
-        fireEvent.change(screen.getByLabelText(/Jumlah Reject/), { target: { value: "2" } });
+        fireEvent.change(screen.getByLabelText(/Jumlah/), { target: { value: "2" } });
         fireEvent.change(screen.getByLabelText(/Alasan/), { target: { value: "Rusak" } });
         const file = new File(["pdf"], `${"a".repeat(120)}.pdf`, { type: "application/pdf" });
         if (scenario !== "no file") fireEvent.change(screen.getByLabelText("Lampiran"), { target: { files: [file] } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
-        await waitFor(() => expect(rejectService.navigate).toHaveBeenCalledWith({ to: "/warehouse/item-stock/fg/reject/$slug", params: { slug: "reject-1" } }));
+        await waitFor(() => expect(rejectService.navigate).toHaveBeenCalledWith({ to: "/warehouse/item-stock/fg/condition/$slug", params: { slug: "reject-1" } }));
         if (scenario === "no file") expect(rejectService.upload).not.toHaveBeenCalled();
         else {
             expect(rejectService.upload).toHaveBeenCalledOnce();
             expect(rejectService.upload.mock.calls[0][1]).toMatchObject({ file, title: file.name.slice(0, 120) });
         }
-        expect(getDefaultStore().get(notificationAtom).message).toBe(scenario === "file" || scenario === "no file" ? "Dokumen reject tersimpan" : "");
-        expect(getDefaultStore().get(errorAtom).message).toBe(scenario === "failure" ? "Dokumen reject tersimpan, tetapi lampiran gagal diunggah." : scenario === "429" ? "Terlalu banyak permintaan. Tunggu sebentar, lalu coba lagi." : "");
+        expect(getDefaultStore().get(notificationAtom).message).toBe(scenario === "file" || scenario === "no file" ? "Kondisi stok diubah" : "");
+        expect(getDefaultStore().get(errorAtom).message).toBe(scenario === "failure" ? "Kondisi stok diubah, tetapi lampiran gagal diunggah." : scenario === "429" ? "Terlalu banyak permintaan. Tunggu sebentar, lalu coba lagi." : "");
     });
 });
 
-describe("Reject after a lost answer", () => {
+describe("Condition after a lost answer", () => {
     it("keeps the uncertain notice above the tabs after closing", async () => {
         vi.setSystemTime(new Date("2026-12-02T05:00:00Z"));
         api.granted.add(PERMISSIONS.warehouse.itemStockFgReject);
@@ -335,16 +428,16 @@ describe("Reject after a lost answer", () => {
         rejectService.create.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("fetch failed")));
         render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
         fireEvent.keyDown(screen.getByRole("button", { name: "Pilih aksi" }), { key: "Enter" });
-        fireEvent.click(await screen.findByRole("menuitem", { name: "Reject Stok" }));
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Ubah Kondisi" }));
         fireEvent.click(await screen.findByRole("combobox", { name: /Lokasi/ }));
         fireEvent.click(await screen.findByRole("option", { name: SBY.name }));
-        fireEvent.change(screen.getByLabelText(/Jumlah Reject/), { target: { value: "2" } });
+        fireEvent.change(screen.getByLabelText(/Jumlah/), { target: { value: "2" } });
         fireEvent.change(screen.getByLabelText(/Alasan/), { target: { value: "Rusak" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
         await screen.findByText("Status penyimpanan belum pasti");
         fireEvent.click(screen.getByRole("button", { name: "Batal" }));
         fireEvent.click(await screen.findByRole("button", { name: "Tutup" }));
-        const notice = await screen.findByText(`Reject ${GOR_30} belum dipastikan. Periksa Riwayat Reject untuk memastikan.`);
+        const notice = await screen.findByText(`Ubah Kondisi ${GOR_30} belum dipastikan. Periksa Riwayat Kondisi untuk memastikan.`);
         expect(screen.getByText("Status penyimpanan belum pasti")).toBeTruthy();
         expect(notice.compareDocumentPosition(screen.getByRole("tablist")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
@@ -873,7 +966,7 @@ describe("S7c1 rendered quantities", () => {
         render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
         expect(screen.getByRole("columnheader", { name: "Good" })).toBeTruthy();
         const cells = within(screen.getByRole("row", { name: /GOR-30/ })).getAllByRole("cell");
-        for (const label of ["Saldo", "Dipesan", "Tersedia", "Reject"]) expect(screen.getByRole("columnheader", { name: label })).toBeTruthy();
+        for (const label of ["Saldo", "Dipesan", "Tersedia", "Gudang Reject", "Gudang Return"]) expect(screen.getAllByRole("columnheader", { name: label }).length).toBeGreaterThan(0);
         expect(cells.slice(4, 8).map((cell) => cell.textContent)).toEqual(["10", "8", shortage ? "2Kurang 2" : "2", "3"]);
         const warning = within(screen.getByRole("row", { name: /GOR-30/ })).queryByText("Kurang 2");
         if (shortage) expect(warning?.classList.contains("text-destructive")).toBe(true);

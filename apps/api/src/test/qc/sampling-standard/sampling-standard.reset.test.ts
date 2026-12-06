@@ -14,7 +14,7 @@ import {
 } from "./sampling-standard.fixture.js";
 
 // bun run --cwd apps/api test src/test/qc/sampling-standard/sampling-standard.reset.test.ts
-// Cases T9.15 and T9.16 of docs/plans/2026-12-04-qc-sampling-standard.md (plan note N2, L445).
+// Cases T9.15 and T9.16 of docs/plans/2026-12-04-qc-sampling-standard.md (plan note N2, L462).
 // The sampling guards refuse a row delete, and a plan row restricts its decision. So the global reset and
 // cleanupQcRows truncate the five sampling tables before the decision delete, inside their transaction.
 // A scoped cleanup (cleanupTracking) never truncates: a plan row of its decisions must fail it.

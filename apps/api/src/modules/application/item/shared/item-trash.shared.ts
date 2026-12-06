@@ -137,7 +137,8 @@ export const trashItemWithRecipe = (
         return { item: { ...mapItem(row), recipe_line_count: 0 }, removedLines };
     });
 
-// The four reasons that keep a Trash item (BR26, BR19): issuance, item stock history (balance, movement, transfer line, or opname line), the FG recipe, and a use as component.
+// The four reasons that keep a Trash item (BR26, BR19): issuance, item stock history (balance, movement, transfer line, opname line, outlet return line, or disposal line), the FG recipe, and a use as component.
+// S7e (ADR 0027): an outlet return receipt and a disposal count through their lines, because a line names the item.
 type TrashReasons = { has_issuance: boolean; has_stock: boolean; has_recipe: boolean; is_component: boolean };
 
 // D14: locks the Trash row of the type first. The lock waits for a recipe save that holds the row.
@@ -155,7 +156,9 @@ const readTrashReasons = (tx: Prisma.TransactionClient, id: string) => tx.$query
         (EXISTS (SELECT 1 FROM item_stock_balances WHERE item_stock_balances.item_id = items.id)
             OR EXISTS (SELECT 1 FROM item_stock_movements WHERE item_stock_movements.item_id = items.id)
             OR EXISTS (SELECT 1 FROM stock_transfer_items WHERE stock_transfer_items.item_id = items.id)
-            OR EXISTS (SELECT 1 FROM stock_opname_items WHERE stock_opname_items.item_id = items.id)) AS has_stock,
+            OR EXISTS (SELECT 1 FROM stock_opname_items WHERE stock_opname_items.item_id = items.id)
+            OR EXISTS (SELECT 1 FROM item_stock_outlet_return_lines WHERE item_stock_outlet_return_lines.item_id = items.id)
+            OR EXISTS (SELECT 1 FROM item_stock_disposal_lines WHERE item_stock_disposal_lines.item_id = items.id)) AS has_stock,
         EXISTS (SELECT 1 FROM production_recipes WHERE production_recipes.item_id = items.id) AS has_recipe,
         EXISTS (SELECT 1 FROM production_recipe_lines WHERE production_recipe_lines.component_item_id = items.id) AS is_component
     FROM items
@@ -230,7 +233,9 @@ export async function cleanItemTrashIn(tx: Prisma.TransactionClient, type: ItemT
             (EXISTS (SELECT 1 FROM item_stock_balances WHERE item_stock_balances.item_id = items.id)
                 OR EXISTS (SELECT 1 FROM item_stock_movements WHERE item_stock_movements.item_id = items.id)
                 OR EXISTS (SELECT 1 FROM stock_transfer_items WHERE stock_transfer_items.item_id = items.id)
-                OR EXISTS (SELECT 1 FROM stock_opname_items WHERE stock_opname_items.item_id = items.id)) AS has_stock,
+                OR EXISTS (SELECT 1 FROM stock_opname_items WHERE stock_opname_items.item_id = items.id)
+                OR EXISTS (SELECT 1 FROM item_stock_outlet_return_lines WHERE item_stock_outlet_return_lines.item_id = items.id)
+                OR EXISTS (SELECT 1 FROM item_stock_disposal_lines WHERE item_stock_disposal_lines.item_id = items.id)) AS has_stock,
             EXISTS (SELECT 1 FROM production_recipes WHERE production_recipes.item_id = items.id) AS has_recipe,
             EXISTS (SELECT 1 FROM production_recipe_lines WHERE production_recipe_lines.component_item_id = items.id) AS is_component
         FROM items

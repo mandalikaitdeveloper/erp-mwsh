@@ -33,7 +33,7 @@ import {
 // bun run --cwd apps/api test src/test/qc/sampling-standard/sampling-standard.routes.test.ts
 // Cases T13.1 to T13.11 of docs/plans/2026-12-04-qc-sampling-standard.md: the six endpoints of
 // docs/modules/qc/sampling-standard/api.md through the real `app` (authenticate, requirePerm, bodyLimit, validate,
-// the controller, the request logger). The preload reset runs once per bun test run (L477), and a published
+// the controller, the request logger). The preload reset runs once per bun test run (L494), and a published
 // version has no scoped delete (AB1). So each case starts from cleanupQcRows(), and the file ends with it.
 
 const BASE = "/api/app/qc/sampling-standard";

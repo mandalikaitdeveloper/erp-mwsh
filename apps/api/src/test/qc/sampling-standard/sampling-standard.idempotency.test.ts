@@ -21,9 +21,9 @@ import {
 
 // bun run --cwd apps/api test src/test/qc/sampling-standard/sampling-standard.idempotency.test.ts
 // Cases T11.16 to T11.19 of docs/plans/2026-12-04-qc-sampling-standard.md: the key lock, the replay before the state
-// guards, the key conflict and scope, and the event rows of create, save, and delete (S11, S14, AB8, AB14, L232, L452).
+// guards, the key conflict and scope, and the event rows of create, save, and delete (S11, S14, AB8, AB14, L232, L469).
 // A held-lock case waits through pg_locks and pg_blocking_pids, never by a fixed sleep (plan N3).
-// Each case starts from cleanupQcRows() and the file ends with it: a published version has no scoped delete (L477).
+// Each case starts from cleanupQcRows() and the file ends with it: a published version has no scoped delete (L494).
 
 const MANAGER: QCActor = { id: TEST_SUPERADMIN_ID, email: "qc-sampling-manager@test.local", perms: [], is_system: false };
 const OTHER_MANAGER: QCActor = { id: TEST_STAFF_ID, email: "qc-sampling-other@test.local", perms: [], is_system: false };
@@ -390,7 +390,7 @@ describe("T11.18 key conflict and scope (AB8, T08)", () => {
     });
 
     // The key column is a UUID, so the database folds the case of the read and of the stored row by itself. The key
-    // lock hashes text, so only a parallel pair proves that the lock uses the one lower-case form too (L452).
+    // lock hashes text, so only a parallel pair proves that the lock uses the one lower-case form too (L469).
     test("T11.18 create: an upper-case send and a lower-case send of one key take one key lock; the second waits for it and replays", async () => {
         const key = newKey();
         await holder.query(sql`BEGIN`);

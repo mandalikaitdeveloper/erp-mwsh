@@ -170,7 +170,7 @@ ALTER TABLE "qc_sampling_cells" ADD CONSTRAINT "qc_sampling_cells_ac_check"
 
 -- BR12: the stored plan. lot_qty is whole (the column has two decimals, L116). The cell values follow
 -- the cell rules, the range values the range rule. A full inspection has a reason exactly when
--- n unit equals lot_qty (BR10, L441).
+-- n unit equals lot_qty (BR10, L458).
 ALTER TABLE "qc_decision_sampling_plans" ADD CONSTRAINT "qc_decision_sampling_plans_lot_qty_check"
     CHECK ("lot_qty" = trunc("lot_qty") AND "lot_qty" >= 1 AND "lot_qty" <= 999999999999);
 ALTER TABLE "qc_decision_sampling_plans" ADD CONSTRAINT "qc_decision_sampling_plans_sample_size_check"

@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
-import { downloadCsv, printForecast, printForecastOthers, printForecastRm, renderMaterialForecastPrint, renderRecommendationPrint } from "@/features/forecast/components/forecast-print";
+import { downloadCsv, printForecast, printForecastOthers, printForecastRm, renderMaterialForecastPrint, renderRecommendationPrint, renderForecastTableReport } from "@/features/forecast/components/forecast-print";
 
 vi.mock("@/lib/brand", () => ({ brand: { name: "Brand <Uji> & Co" } }));
 
@@ -404,4 +404,26 @@ describe("print trigger", () => {
         const html = String(write.mock.calls[0]?.[0]);
         expect(triggerOf(html)).toBe(delayedTrigger);
     });
+});
+
+test("table report prints forecast group tones and escaped rank badges", () => {
+    const keys = ["fg_name", "model_used", "forecast_group_id", "forecast_group_name", "forecast_group_rank"];
+    const groups = [["a", "<b>X</b>", 1], ["b", "Second", 2], ["c", "Third", 7], ["c", "Third", 7], ["d", "Fourth", 8], [null, null, null]] as const;
+    const report = { title: "Forecast", columns: keys.map(key => ({ key, label: key })), rows: groups.map(([id, name, rank], i) => ({ fg_name: `FG ${i}`, model_used: null, forecast_group_id: id, forecast_group_name: name, forecast_group_rank: rank })), total: 6, periods: [], history_periods: [], export_mode: "PURE" as const };
+    const html = renderForecastTableReport(report);
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const rows = [...doc.querySelectorAll<HTMLTableRowElement>("tbody tr")];
+    expect([...rows[0]!.cells].every(cell => cell.classList.contains("grp-top-light"))).toBe(true);
+    expect(rows[0]!.cells[1]!.classList.contains("grp-edge")).toBe(true);
+    expect([...rows[1]!.cells].every(cell => cell.classList.contains("grp-top-strong"))).toBe(true);
+    expect([...rows[2]!.cells].every(cell => cell.classList.contains("grp-boundary"))).toBe(true);
+    expect(rows[3]!.querySelector(".grp-boundary")).toBeNull();
+    expect(rows[2]!.cells[1]!.classList.contains("grp-c0")).toBe(true);
+    expect(rows[4]!.cells[1]!.classList.contains("grp-c1")).toBe(true);
+    expect([...rows[5]!.cells].every(cell => !cell.className.includes("grp-"))).toBe(true);
+    expect(html).toContain("#1 &lt;b&gt;X&lt;/b&gt;");
+    expect(doc.body.textContent).not.toContain("#7");
+    expect([...doc.querySelectorAll("th")].map(cell => cell.textContent)).not.toContain("forecast_group_id");
+    expect([...doc.querySelectorAll("th")].map(cell => cell.textContent)).not.toContain("forecast_group_name");
+    expect([...doc.querySelectorAll("th")].map(cell => cell.textContent)).not.toContain("forecast_group_rank");
 });

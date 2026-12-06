@@ -46,6 +46,8 @@ const BR7_ROUTES = [
     "POST /api/app/qc/handover/:slug/approve-rm",
     "POST /api/app/qc/handover/:slug/reject",
     "POST /api/app/qc/handover/:slug/receive",
+    // S7e disposal approval (security review be F1).
+    "POST /api/app/warehouse/item-stock/fg/disposal/:slug/approve",
 ];
 // BR8: every self-service write of the target, and SSO authorize.
 const BR8_ROUTES = [
@@ -75,6 +77,7 @@ const TRANSFER_ROUTES = [
     `POST ${TRANSFER}/:slug/resolutions`, `POST ${TRANSFER}/:slug/resolutions/:id/confirm`,
     `POST ${TRANSFER}/:slug/resolutions/:id/approve`, `POST ${TRANSFER}/:slug/resolutions/:id/reject`,
     `POST ${TRANSFER}/:slug/resolutions/:id/cancel`, `POST ${TRANSFER}/:slug/reservation-reductions`,
+    `POST ${TRANSFER}/:slug/outlet-receipt`,
 ];
 
 // Stock opname (T15 F1 of its security review, BR7): approve and return decide an approval. The count save, add item, corrections,

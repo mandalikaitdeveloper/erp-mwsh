@@ -1542,7 +1542,7 @@ const decisionItemsHash = (items: DecideIncomingInput["decision_items"]) =>
         reason: item.reason?.trim() || null,
         notes: item.notes?.trim() || null,
         // Only an item with the key carries it: the hash of an item without it stays the hash of the code before the
-        // key, so the retry of an older decision still replays (AB15, L447).
+        // key, so the retry of an older decision still replays (AB15, L464).
         ...(item.sampling_plan_key !== undefined && { sampling_plan_key: item.sampling_plan_key }),
     })).sort((left, right) => left.lot_slug.localeCompare(right.lot_slug));
 
