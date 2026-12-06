@@ -1,13 +1,37 @@
+import { randomUUID } from "node:crypto";
 import type { ItemType } from "@prisma/client";
 import { ItemSkuSchema } from "@erp/shared/item/item.schema";
 import prisma from "../../../../../config/prisma.js";
 import { CsvRecordLimitError, DecodeCsv, DetectCsvDelimiter, ParseCSV } from "../../../../../lib/csv.js";
-import { BadRequestError, ConflictError, NotFoundError, PayloadTooLargeError } from "../../../../../lib/errors.js";
-import { readItemStockBalances } from "../../../../../lib/item-stock-ledger.js";
+import { AppError, BadRequestError, ConflictError, NotFoundError, PayloadTooLargeError } from "../../../../../lib/errors.js";
+import { lockItemStockItems, lockItemStockOutlets, postItemStockEntries, readItemStockBalances } from "../../../../../lib/item-stock-ledger.js";
 import { logger } from "../../../../../lib/logger.js";
 import { jakartaToday } from "../../../../../lib/outlet-safety-stock.js";
 import { escapeCell } from "../../../../../lib/table-report.js";
+import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
 import { ImportCacheService } from "../../../../../lib/utils/import.cache.js";
+import { GetPagination } from "../../../../../lib/utils/pagination.js";
+import { beginItemStockRead, ITEM_STOCK_READ_TX } from "../stock/stock-read.shared.js";
+import {
+    findSalesImportCancelReplay,
+    SALES_IMPORT_CANCEL_REASON,
+    salesImportCancelled,
+    salesImportCancelScope,
+    salesImportNotFound,
+    salesImportStale,
+    type SalesImportCancelActor,
+} from "./outlet-sales-cancel.shared.js";
+import {
+    readSalesImportDetail,
+    salesImportLineOf,
+    salesImportLineOrderBy,
+    salesImportLineSelect,
+    salesImportLineWhere,
+    salesImportListItemOf,
+    salesImportListOrderBy,
+    salesImportListSelect,
+    salesImportListWhere,
+} from "./outlet-sales-read.shared.js";
 import {
     createItemStockSalesImportStatus,
     deleteItemStockSalesImportStatusIfWritten,
@@ -37,13 +61,20 @@ import {
     ResponseItemStockSalesImportStatusSchema,
     type ItemStockSalesImportCachedEntryDTO,
     type ItemStockSalesImportPreviewCacheDTO,
+    type QueryItemStockSalesImportDTO,
+    type QueryItemStockSalesImportLineDTO,
+    type RequestCancelItemStockSalesImportDTO,
     type ResponseEnqueueItemStockSalesImportDTO,
+    type ResponseItemStockSalesImportDTO,
+    type ResponseItemStockSalesImportLineListDTO,
+    type ResponseItemStockSalesImportListDTO,
     type ResponseItemStockSalesImportPreviewDTO,
     type ResponseItemStockSalesImportStatusDTO,
 } from "./outlet-sales.schema.js";
 import { enqueueItemStockSalesImport } from "./queue/outlet-sales.queue.js";
 
-// Item stock S7g sales import (docs/modules/warehouse/item-stock/flow.md → S7g): the template, the preview, the preview reload, the execute, and the status.
+// Item stock S7g sales import (docs/modules/warehouse/item-stock/flow.md → S7g): the template, the preview, the preview reload, the execute, the status,
+// and the posted import: list, detail, lines, cancel.
 // The preview takes no lock. It is advice: the worker repeats every check under the locks (BR91).
 
 const previewNotFound = () => new NotFoundError(ITEM_STOCK_SALES_IMPORT_ERROR_TEXT.PREVIEW_NOT_FOUND, "IMPORT_NOT_FOUND");
@@ -311,4 +342,130 @@ export const getStatus = async (importId: string, ownerEmail: string): Promise<R
     const stored = await readItemStockSalesImportStatus(importId, ownerEmail);
     if (!stored) throw new NotFoundError(ITEM_STOCK_SALES_IMPORT_ERROR_TEXT.STATUS_NOT_FOUND, "IMPORT_NOT_FOUND");
     return ResponseItemStockSalesImportStatusSchema.parse(stored);
+};
+
+// ─── Riwayat Impor Penjualan: list, detail, lines, cancel ────────────────
+
+/** One page of the posted imports (BR96, AC176). The count and the page run in one read-only snapshot (L389). */
+export const list = async (query: QueryItemStockSalesImportDTO): Promise<ResponseItemStockSalesImportListDTO> => {
+    const where = salesImportListWhere(query);
+    const { skip, take } = GetPagination(query.page, query.take);
+    return prisma.$transaction(async (tx) => {
+        await beginItemStockRead(tx, "page");
+        const total = await tx.itemStockSalesImport.count({ where });
+        const rows = await tx.itemStockSalesImport.findMany({ where, select: salesImportListSelect, orderBy: salesImportListOrderBy, skip, take });
+        return { items: rows.map(salesImportListItemOf), total, page: query.page, take };
+    }, ITEM_STOCK_READ_TX);
+};
+
+/** One posted import with the totals of each outlet. An unknown slug answers 404. */
+export const detail = async (slug: string): Promise<ResponseItemStockSalesImportDTO> => {
+    const found = await prisma.$transaction(async (tx) => {
+        await beginItemStockRead(tx, "page");
+        return readSalesImportDetail(tx, slug);
+    }, ITEM_STOCK_READ_TX);
+    if (!found) throw salesImportNotFound();
+    return found;
+};
+
+/** One page of the lines of an import: the outlet, the item, and the signed qty. An unknown slug answers 404. */
+export const lines = async (slug: string, query: QueryItemStockSalesImportLineDTO): Promise<ResponseItemStockSalesImportLineListDTO> => {
+    const { skip, take } = GetPagination(query.page, query.take);
+    const result = await prisma.$transaction(async (tx) => {
+        await beginItemStockRead(tx, "page");
+        const header = await tx.itemStockSalesImport.findUnique({ where: { slug }, select: { id: true } });
+        if (!header) return null;
+        const where = salesImportLineWhere(header.id, query);
+        const total = await tx.itemStockSalesImportLine.count({ where });
+        const rows = await tx.itemStockSalesImportLine.findMany({ where, select: salesImportLineSelect, orderBy: salesImportLineOrderBy, skip, take });
+        return { items: rows.map(salesImportLineOf), total, page: query.page, take };
+    }, ITEM_STOCK_READ_TX);
+    if (!result) throw salesImportNotFound();
+    return result;
+};
+
+// Waits for a lock held by another posting (flow.md → S7g Lock order). The cancel posts up to 10,000 lines in one call, as the execute does.
+const CANCEL_TX = { maxWait: 10_000, timeout: 120_000 } as const;
+
+export type SalesImportCancelResult = { import: ResponseItemStockSalesImportDTO; replayed: boolean };
+
+/**
+ * Cancels a posted import once, whole (BR93; flow.md → S7g → Cancel). Order: an identical retry answers its stored result (S11); the
+ * header row FOR UPDATE; the state checks on the committed row (D12: CANCELLED is 409 SALES_IMPORT_CANCELLED, an old version is 409
+ * STALE_VERSION); the outlets FOR SHARE, then the items FOR UPDATE; one ledger call posts the reverse of every line at the posting time
+ * (SALE → GOOD in, CUSTOMER_RETURN → RETURN out). The ledger keeps `qty_after >= reserved_after`, so a RETURN reserved by a Retur draft
+ * refuses the whole cancel with 400 STOCK_INSUFFICIENT. The same transaction sets CANCELLED and frees the outlet rows (BR92).
+ */
+export const cancel = async (slug: string, body: RequestCancelItemStockSalesImportDTO, actor: SalesImportCancelActor): Promise<SalesImportCancelResult> => {
+    const key = body.idempotency_key.toLowerCase();
+    const scope = salesImportCancelScope(actor.id);
+    const request = { ...body, reason: body.reason.trim() };
+    const replay = await findSalesImportCancelReplay(prisma, scope, key, slug, request);
+    if (replay) return { import: replay, replayed: true };
+
+    try {
+        const outcome = await prisma.$transaction(async (tx): Promise<{ replay: ResponseItemStockSalesImportDTO } | { cancelled: true }> => {
+            const [locked] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM item_stock_sales_imports WHERE slug = ${slug} FOR UPDATE`;
+            if (!locked) throw salesImportNotFound();
+            // An identical cancel that committed while the lock waited answers first (S11).
+            const concurrent = await findSalesImportCancelReplay(tx, scope, key, slug, request);
+            if (concurrent) return { replay: concurrent };
+
+            const header = await tx.itemStockSalesImport.findUniqueOrThrow({ where: { id: locked.id }, select: { id: true, status: true, version: true } });
+            if (header.status === "CANCELLED") throw salesImportCancelled();
+            if (header.version !== request.expected_version) throw salesImportStale();
+
+            const rows = await tx.itemStockSalesImportLine.findMany({
+                where: { import_id: header.id },
+                select: { outlet_id: true, item_id: true, qty: true },
+                orderBy: { id: "asc" },
+            });
+            await lockItemStockOutlets(tx, rows.map((row) => row.outlet_id));
+            await lockItemStockItems(tx, rows.map((row) => row.item_id));
+
+            // The reverse of a line is the line qty itself: a SALE (qty > 0) puts GOOD back, a CUSTOMER_RETURN (qty < 0) takes RETURN out.
+            const cancelGroup = randomUUID();
+            await postItemStockEntries(
+                tx,
+                rows.map((row, index) => ({
+                    item_id: row.item_id,
+                    item_type: "FG" as const,
+                    outlet_id: row.outlet_id,
+                    stock_condition: row.qty.gt(0) ? ("GOOD" as const) : ("RETURN" as const),
+                    delta: Number(row.qty),
+                    path: [index],
+                })),
+                { posting_group_id: cancelGroup, actor: actor.email, reason: SALES_IMPORT_CANCEL_REASON, sales_import_id: header.id },
+            );
+
+            // The status CHECK needs all six cancel columns together. The write stays guarded by the version and the status (D12).
+            const updated = await tx.itemStockSalesImport.updateMany({
+                where: { id: header.id, version: request.expected_version, status: "POSTED" },
+                data: {
+                    status: "CANCELLED",
+                    cancelled_by: actor.email,
+                    cancelled_at: new Date(),
+                    cancel_reason: request.reason,
+                    cancel_posting_group_id: cancelGroup,
+                    cancel_idempotency_scope: scope,
+                    cancel_idempotency_key: key,
+                    version: { increment: 1 },
+                },
+            });
+            if (updated.count !== 1) throw salesImportStale();
+            await tx.itemStockSalesImportOutlet.updateMany({ where: { import_id: header.id }, data: { is_active: false } });
+            return { cancelled: true };
+        }, CANCEL_TX);
+
+        if ("replay" in outcome) return { import: outcome.replay, replayed: true };
+        return { import: await detail(slug), replayed: false };
+    } catch (error) {
+        // A parallel identical request commits first and wins the unique (scope, key): answer its result or its conflict (S11).
+        if (!(error instanceof AppError) && isPrismaUniqueError(error)) {
+            const concurrent = await findSalesImportCancelReplay(prisma, scope, key, slug, request);
+            if (concurrent) return { import: concurrent, replayed: true };
+            throw new ConflictError("Posting stok bentrok, coba lagi", "STOCK_POSTING_CONFLICT");
+        }
+        throw error;
+    }
 };

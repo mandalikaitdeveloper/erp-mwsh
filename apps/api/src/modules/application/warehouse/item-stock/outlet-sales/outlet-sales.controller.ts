@@ -3,17 +3,22 @@ import { logActivity } from "../../../../../lib/activity-logger.js";
 import { csvResponse, sendSuccess } from "../../../../../lib/api.response.js";
 import { ValidationError } from "../../../../../lib/errors.js";
 import { GetUploadedFile } from "../../../../../lib/get.file.js";
+import { withoutControlChars } from "../../../../../lib/log-text.js";
 import { getValidated } from "../../../../../lib/validator.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import {
     RequestPreviewItemStockSalesImportSchema,
+    type ParamItemStockSalesImportDTO,
     type ParamItemStockSalesImportRunDTO,
+    type QueryItemStockSalesImportDTO,
+    type QueryItemStockSalesImportLineDTO,
+    type RequestCancelItemStockSalesImportDTO,
     type RequestExecuteItemStockSalesImportDTO,
 } from "./outlet-sales.schema.js";
 import * as salesImportService from "./outlet-sales.service.js";
 
 // S7g sales import handlers (api.md → S7g delta). Reads answer no-store. The preview and the execute write an activity log row (S02);
-// a GET writes none (A04). The cancel comes with its own task.
+// a GET writes none (A04). The cancel writes one row on its first success; a replay writes none (S11).
 
 const ownerOf = (c: Context): string => (c.get("user") as RequestUser).email;
 
@@ -60,4 +65,38 @@ export const getStatusSalesImportHandler = async (c: Context) => {
     const data = await salesImportService.getStatus(import_id, ownerOf(c));
     c.header("Cache-Control", "no-store");
     return sendSuccess(c, data, 200);
+};
+
+export const listSalesImportHandler = async (c: Context) => {
+    const query = getValidated<QueryItemStockSalesImportDTO>(c, "query");
+    const data = await salesImportService.list(query);
+    c.header("Cache-Control", "no-store");
+    return sendSuccess(c, data, 200);
+};
+
+export const detailSalesImportHandler = async (c: Context) => {
+    const { slug } = getValidated<ParamItemStockSalesImportDTO>(c, "param");
+    const data = await salesImportService.detail(slug);
+    c.header("Cache-Control", "no-store");
+    return sendSuccess(c, data, 200);
+};
+
+export const linesSalesImportHandler = async (c: Context) => {
+    const { slug } = getValidated<ParamItemStockSalesImportDTO>(c, "param");
+    const query = getValidated<QueryItemStockSalesImportLineDTO>(c, "query");
+    const data = await salesImportService.lines(slug, query);
+    c.header("Cache-Control", "no-store");
+    return sendSuccess(c, data, 200);
+};
+
+export const cancelSalesImportHandler = async (c: Context) => {
+    const { slug } = getValidated<ParamItemStockSalesImportDTO>(c, "param");
+    const body = getValidated<RequestCancelItemStockSalesImportDTO>(c, "json");
+    const user = c.get("user") as RequestUser;
+    const { import: salesImport, replayed } = await salesImportService.cancel(slug, body, { id: user.id, email: user.email });
+    // S26: the reason is user text; the log line keeps none of its control characters.
+    if (!replayed) {
+        await logActivity(c, "UPDATE", `Cancelled item stock sales import ${salesImport.document_number} (${salesImport.slug}): ${withoutControlChars(body.reason)}`);
+    }
+    return sendSuccess(c, salesImport, 200);
 };

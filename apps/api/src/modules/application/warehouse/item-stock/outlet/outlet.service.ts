@@ -190,6 +190,10 @@ export async function card(itemId: string, query: QueryItemStockOutletCardDTO, d
                 in_qty: decimalOf(row.in_txt).toNumber(),
                 out_qty: decimalOf(row.out_txt).toNumber(),
                 balance_qty: decimalOf(row.balance_txt).toNumber(),
+                // S7g (BR96): the row of an import movement shows the sales date and links to the import.
+                sales_import: row.sales_import_slug === null || row.sales_import_number === null || row.sales_import_date === null
+                    ? null
+                    : { slug: row.sales_import_slug, document_number: row.sales_import_number, sales_date: row.sales_import_date },
             })),
             total: sums.total,
         };

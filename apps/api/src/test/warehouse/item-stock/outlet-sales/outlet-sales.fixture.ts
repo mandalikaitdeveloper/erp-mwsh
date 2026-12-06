@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import prisma from "../../../../config/prisma.js";
 import { redisClient } from "../../../../config/redis.js";
 import { jakartaToday } from "../../../../lib/outlet-safety-stock.js";
+import { execute, preview } from "../../../../modules/application/warehouse/item-stock/outlet-sales/outlet-sales.service.js";
+import { processItemStockSalesImportJob } from "../../../../modules/application/warehouse/item-stock/outlet-sales/queue/outlet-sales.worker.js";
 import { newItem } from "../stock.fixture.js";
 import { cleanupOutletStock, newOutlet, postOutletStock, type OutletFixture } from "../outlet/outlet.fixture.js";
 
@@ -103,3 +105,16 @@ export const daysAgoJakarta = (days: number): string => {
     past.setUTCDate(past.getUTCDate() - days);
     return past.toISOString().slice(0, 10);
 };
+
+// Posts one import as production does: preview, execute (status and job), then the processor. It returns the posted import.
+export async function postSalesImportThroughWorker(
+    lines: string[],
+    salesDate: string,
+    owner: string = SALES_OWNER,
+): Promise<{ importId: string; slug: string }> {
+    const { import_id } = await preview(csvFile(["OUTLET,SKU,QTY", ...lines]), { sales_date: new Date(salesDate), original_filename: "penjualan.csv" }, owner);
+    await execute(import_id, owner);
+    const result = await processItemStockSalesImportJob({ data: { import_id, actor_email: owner } });
+    if (result.state !== "DONE" || !result.slug) throw new Error(`Fixture import did not post: ${result.state}`);
+    return { importId: import_id, slug: result.slug };
+}
