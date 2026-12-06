@@ -166,7 +166,8 @@ it("maps a refused execute (A43) to its Alert", async () => {
 it("shows the progress of the job in step 3 while it runs", async () => {
     statusQuery.mockReturnValue({ ...idle, data: statusBody("RUNNING"), done: false, failed: false, refetch: vi.fn() });
     await startImport();
-    const progress = screen.getByRole("heading", { name: "3. Jalankan" }).closest("section") as HTMLElement;
+    const progress = (await screen.findByRole("heading", { name: "3. Jalankan" })).closest("section") as HTMLElement;
+    await within(progress).findByText("Berjalan");
     expect(within(progress).getByText("Berjalan")).toBeTruthy();
     expect(within(progress).getByRole("progressbar", { name: "Progres impor" })).toBeTruthy();
 });
@@ -175,8 +176,8 @@ it("shows the result text and the link to the import page when the job is done (
     statusQuery.mockReturnValue({ ...idle, data: statusBody("DONE"), done: true, failed: false, refetch: vi.fn() });
     detailQuery.mockReturnValue({ ...idle, data: detailBody });
     await startImport();
-    expect(screen.getByText("Impor IPO-202612-00001 diposting: 1 baris, 1 outlet.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Lihat Impor" }).getAttribute("href")).toBe("/outlet/item-stock/sales-import/ipo-202612-00001");
+    expect(await screen.findByText("Impor IPO-202612-00001 diposting: 1 baris, 1 outlet.")).toBeTruthy();
+    expect((await screen.findByRole("link", { name: "Lihat Impor" })).getAttribute("href")).toBe("/outlet/item-stock/sales-import/ipo-202612-00001");
     expect(detailQuery).toHaveBeenCalledWith("ipo-202612-00001");
 });
 
@@ -184,8 +185,8 @@ it("keeps the link to the import page when its detail does not load", async () =
     statusQuery.mockReturnValue({ ...idle, data: statusBody("DONE"), done: true, failed: false, refetch: vi.fn() });
     detailQuery.mockReturnValue({ ...idle, isError: true });
     await startImport();
-    expect(screen.getByText("Impor diposting.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Lihat Impor" })).toBeTruthy();
+    expect(await screen.findByText("Impor diposting.")).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "Lihat Impor" })).toBeTruthy();
 });
 
 it("shows the failure Alert with the failed rows and no link to an import (AC169)", async () => {
@@ -195,7 +196,7 @@ it("shows the failure Alert with the failed rows and no link to an import (AC169
     };
     statusQuery.mockReturnValue({ ...idle, data: failed, done: false, failed: true, refetch: vi.fn() });
     await startImport();
-    const alert = screen.getByRole("alert");
+    const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Impor gagal, tidak ada stok yang berubah. Stok Good outlet tidak cukup untuk baris di bawah.");
     expect(alert.textContent).not.toContain("STOCK_INSUFFICIENT");
     const rowEl = screen.getByText("Melebihi stok Good outlet (Stok: 2)").closest("tr") as HTMLElement;
@@ -208,5 +209,5 @@ it("shows the failure Alert with the failed rows and no link to an import (AC169
 it("says that the status is uncertain when the poll fails (DS-M07)", async () => {
     statusQuery.mockReturnValue({ ...idle, isError: true, error: new Error("net"), done: false, failed: false, refetch: vi.fn() });
     await startImport();
-    expect(screen.getByRole("alert").textContent).toContain("Impor mungkin masih berjalan");
+    expect((await screen.findByRole("alert")).textContent).toContain("Impor mungkin masih berjalan");
 });
