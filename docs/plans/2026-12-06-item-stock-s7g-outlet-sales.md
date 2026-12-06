@@ -88,8 +88,8 @@ No two tracks share a file. A contract change after the lock goes through ARC an
 - QA executor: claude:haiku (the orchestrator checks the report and the screenshots). QA final review: codex:gpt-6-luna effort medium (user, start bundle 2026-12-06).
 - Review cap: 3 per stage (user, start-feature step 4). Finish: push + draft PR into `staging` + CI check. The user merges. GitHub tracking: yes.
 - QA report: `docs/qa/2026-12-06-item-stock-s7g.md`. QA scope: black box AC164–AC176, AB39–AB43; white box BR81, BR88–BR96.
-- Contract SHA: PENDING. Fork SHA: PENDING. Base commit: `6323be41d` (`staging`).
-- Environment per track: PENDING (`feature-execute` §2).
+- Contract SHA: `a5a8cf5a9` (T4). Fork SHA: the T6 hand-off commit (be and fe in parallel). Base commit: `6323be41d` (`staging`).
+- Environment per track (O3, 2026-12-06): contract (this worktree) dev DB `flamboyan_s7g` (Redis 6379 index 7), test DB `flamboyan_s7g_test` (Redis 6380 index 15, `dbsize` 0). be: worktree `item-stock-outlet-sales-be`, dev DB `flamboyan_s7g_be`, test DB `flamboyan_s7g_be_test` (Redis 6380 index 9, `dbsize` 0). fe: Vitest only, no database. Orca run `run_4e6fd54d603f`.
 - Rollout note (user owns deploys): no role gets `outlet:item-stock:sales-import` by migration; grant it by hand after release. The worker process needs a restart to pick up the new queue.
 
 ## GitHub
@@ -110,3 +110,6 @@ No two tracks share a file. A contract change after the lock goes through ARC an
 | review-DESIGN | r2 | codex:gpt-6-luna medium | `713ba8510` | `codex exec`, delta | REVISE, 1 medium | F1: A43 needs user approval; accepted, the user approved A43 at the start bundle (README Ready S7g) |
 | review-PLAN | r2 | codex:gpt-6-luna medium | `713ba8510` | `codex exec`, delta | APPROVED | – |
 | start bundle | – | user | `713ba8510` | AskUserQuestion | approved | Mode 1, transport orca, QA claude:haiku + final codex:gpt-6-luna medium, A43 accepted |
+| T4 phase A | T4 | claude:sonnet (Orca `ctx_1156297048d3`) | – | `prisma validate` | 0 | schema.prisma only; migration written by the orchestrator with `prisma migrate diff` (non-interactive) |
+| T4 phase B | T4 | claude:sonnet (Orca `ctx_a70aeee65e0d`) | `a5a8cf5a9` | `test:migration` 749 pass; `packages/shared gate` 3027 pass (orchestrator rerun: 3027 pass, 0 fail); turbo typecheck api+web 0; `check-parity --strict` 0 | 0 | 3 stray DROP INDEX removed; deviations accepted: `item-stock.migration.test.ts` FK-target list (L148), no `index.ts` export (deep imports), permission-levels override for `sales-import` (manage), extra exported constants |
+| hand-off ARC | T6 | claude:claude-opus-5-5 | hand-off commit | – | – | Contract SHA `a5a8cf5a9`; no API or web caller errors (additive lock); next BE and FE (Mikael) |
