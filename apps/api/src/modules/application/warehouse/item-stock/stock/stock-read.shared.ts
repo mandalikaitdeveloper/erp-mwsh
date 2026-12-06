@@ -494,6 +494,10 @@ export type ItemStockCardMovementRow = {
     in_txt: string;
     out_txt: string;
     balance_txt: string;
+    // S7g (BR96): the sales import of the movement, or null. One LEFT JOIN on the primary key, so a page makes no query per row (D09).
+    sales_import_slug: string | null;
+    sales_import_number: string | null;
+    sales_import_date: string | null;
 };
 
 /**
@@ -510,8 +514,10 @@ export async function readItemStockCardPage(
         SELECT m.id, m.created_at, m.movement_type::text AS movement_type, m.reason, m.actor,
                (CASE WHEN m.movement_type = 'IN' THEN m.qty ELSE 0 END)::text AS in_txt,
                (CASE WHEN m.movement_type = 'OUT' THEN m.qty ELSE 0 END)::text AS out_txt,
-               (${range.openingTxt}::numeric + SUM(${signedQty}) OVER (ORDER BY m.created_at ASC, m.id ASC))::text AS balance_txt
+               (${range.openingTxt}::numeric + SUM(${signedQty}) OVER (ORDER BY m.created_at ASC, m.id ASC))::text AS balance_txt,
+               si.slug AS sales_import_slug, si.document_number AS sales_import_number, to_char(si.sales_date, 'YYYY-MM-DD') AS sales_import_date
         FROM item_stock_movements m
+        LEFT JOIN item_stock_sales_imports si ON si.id = m.sales_import_id
         WHERE ${cardKeyWhere(key)} AND m.created_at >= ${monthStart(range.fromMonth)} AND m.created_at < ${monthStart(range.untilMonth)}
         ORDER BY m.created_at ASC, m.id ASC
         LIMIT ${range.take} OFFSET ${range.skip}`;

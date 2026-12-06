@@ -147,6 +147,7 @@ export const PERMISSION_PREREQUISITES = {
   "outlet:item-stock:write": ["outlet:item-stock:read"],
   "outlet:item-stock:return": ["outlet:item-stock:read"],
   "outlet:item-stock:transfer": ["outlet:item-stock:read"],
+  "outlet:item-stock:sales-import": ["outlet:item-stock:read"],
   "purchase:po:fragrance:read": [],
   "purchase:po:fragrance:write": ["purchase:po:fragrance:read", "supplier:fragrance:read", "inventory:rm:read", "master:charge_category:read"],
   "purchase:po:fragrance:delete": ["purchase:po:fragrance:read"],

@@ -269,9 +269,10 @@ describe("Outlet — Stok Item scope before the Outlet catch-all (S7f, BR85)", (
         "outlet:item-stock:write",
         "outlet:item-stock:return",
         "outlet:item-stock:transfer",
+        "outlet:item-stock:sales-import",
     ];
 
-    test("one scope 'Outlet — Stok Item' holds the four outlet item stock keys and no other key", () => {
+    test("one scope 'Outlet — Stok Item' holds the five outlet item stock keys and no other key", () => {
         const scopes = getPermissionScopes(getAllPermissions().filter((item) => item.key.startsWith("outlet:item-stock:")));
         expect(scopes.map((scope) => scope.id)).toEqual(["outlet-item-stock"]);
         expect(scopes[0]).toMatchObject({ label: "Outlet — Stok Item", module: "outlet" });

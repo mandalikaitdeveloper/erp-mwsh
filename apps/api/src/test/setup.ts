@@ -74,6 +74,10 @@ export async function resetDatabase(): Promise<void> {
   // Transfer rows restrict their Warehouses and RM/FG items (RESTRICT FKs): children first.
   // S7c1: an item stock movement points to its transfer (RESTRICT), so the movements go before the transfers.
   await prisma.itemStockMovement.deleteMany();
+  // S7g: a sales import restricts its outlets and items; its movements went above. Lines, outlet rows, then the header.
+  await prisma.itemStockSalesImportLine.deleteMany();
+  await prisma.itemStockSalesImportOutlet.deleteMany();
+  await prisma.itemStockSalesImport.deleteMany();
   await prisma.stockTransferEvent.deleteMany();
   await prisma.stockTransferResolution.deleteMany();
   await prisma.stockTransferReceiptItem.deleteMany();

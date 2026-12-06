@@ -792,3 +792,48 @@ stateDiagram-v2
 
 - One migration (`data.md` → S7f). The contract lock carries the migration, the enums, the shared schemas, and the keys.
 - `staging` only (BR22). No job, no queue, no integration change (BR87).
+
+## S7g delta: daily sales import per outlet (implemented, [plan](../../../plans/2026-12-06-item-stock-s7g-outlet-sales.md))
+
+Requirements: README BR88–BR96. Neighbor: the S7d import (`flow.md` → Import "Saldo Awal" (S7d), `warehouse/item-stock/import/`). S7g reuses its CSV parsing (ADR 0024), the Redis preview and status, the owner check, and the queue pattern, in its own feature folder and its own queue `ITEM_STOCK_SALES_IMPORT` (one job at a time).
+
+### Ledger changes (`lib/item-stock-ledger.ts`)
+
+`ItemStockContext` gains `sales_import_id?: string`; the movement insert writes it, and `assertDocumentShape` keeps one document link per posting (data.md → S7g CHECKs). No other ledger change: outlet keys, the shortage check, and `qty_after >= reserved_after` exist since S7f.
+
+### Preview (no lock, advice only)
+
+1. Check `sales_date` ≤ today in Asia/Jakarta. Parse the file with the S7d CSV rules; header `OUTLET`, `SKU`, `QTY` (trim, upper case).
+2. Read the outlets by code (live and in Trash, to name the cause), the items by SKU, the GOOD balances of the (outlet, item) pairs of SALE rows (`readItemStockBalances`), and the active import outlets of `sales_date` (`item_stock_sales_import_outlets WHERE is_active`). One query each; no query per row (D09).
+3. Classify each row (BR89, BR91, BR92): error causes in this order: outlet, SKU, duplicate pair, QTY, already imported, shortage. QTY 0 is `SKIPPED`.
+4. Store the preview in Redis (1 h) under the owner, replacing the owner's older preview (S7d rule).
+
+### Execute (worker, all or nothing; A42)
+
+The route answers 202 and adds the job with `jobId = import_id` (S7d). The worker runs one interactive transaction with an explicit timeout (the plan sets it from a 10,000-row measurement, L380):
+
+1. Read the preview. Missing → `FAILED`, nothing posted. The route already refused a preview with an error row or with 0 valid rows (A43), so the ledger call never gets an empty list.
+2. If a header with `id = import_id` exists → `DONE` with its slug (a retry after commit).
+3. Insert the header (`POSTED`, totals, next `IPO` number) and the outlet rows (`is_active = true`). A unique violation of `(outlet_id, sales_date) WHERE is_active` (P2002) → roll back, `FAILED` `SALES_IMPORT_DUPLICATE` with the outlet. A parallel execute of the same outlet and date waits on the index and then fails (AC171).
+4. Lock outlets `FOR SHARE` (`lockItemStockOutlets`) and items `FOR UPDATE` (`lockItemStockItems`), each in id order. A missing or trashed outlet or item → `FAILED` (`STOCK_LOCATION_INVALID`, `ITEM_INVALID`).
+5. Post every line (as built: two `postItemStockEntries` calls in the same transaction and posting group, one per reason, because a ledger context holds one reason), context `posting_group_id = import_id`, `sales_import_id = import_id`. A SALE line is outlet GOOD −qty with the reason "Penjualan outlet"; a CUSTOMER_RETURN line is outlet RETURN +|qty| with the reason "Retur pelanggan outlet". The ledger refuses the whole call on any shortage (`STOCK_INSUFFICIENT` with the entry paths) → roll back, `FAILED` with the rows (AC169).
+6. Insert the lines (one `createMany`), set `posted_at` from the movement time, commit, then write `DONE` with the slug and the activity log. As built: a status write never replaces `DONE` (a Redis compare script), so a second processor of one `import_id` after a stalled-job restart answers `DONE` with the same slug (T11 finding, FIX1). The execute route writes the activity log only for the call that created the status; a repeat writes none.
+
+A failure before commit leaves no row, so a retry starts clean. The S7d chunk progress does not apply: the status shows `RUNNING` until the commit.
+
+### Cancel
+
+1. Lock the header `FOR UPDATE`; refuse `CANCELLED` (409) and a version mismatch (409 `STALE_VERSION`). A replay of the same `idempotency_key` with the same `cancel_request_hash` returns the stored result; another hash answers 409 `IDEMPOTENCY_CONFLICT` (as built after CODE review r1).
+2. Lock the outlets and items as in Execute step 4.
+3. Post the reverse of every line in one call, context `posting_group_id = cancel_posting_group_id` (new UUID), `sales_import_id = id`, reason "Batal impor penjualan": SALE → outlet GOOD +qty; CUSTOMER_RETURN → outlet RETURN −|qty|. The ledger keeps `qty_after >= reserved_after`, so a RETURN reserved by a Retur draft refuses the whole cancel (BR72, AC173).
+4. Set the header `CANCELLED` with the reason, the user, the time, and the request hash; set `is_active = false` on its outlet rows; `version + 1`. Read the response DTO inside the transaction (as built, CODE review r1 s-F2), commit, then the activity log.
+
+### Lock order (levels unchanged)
+
+The header row `FOR UPDATE` (cancel only), then outlets `FOR SHARE`, then items `FOR UPDATE`, then the ledger balance rows (flow.md → S7f Lock order). Execute takes no header lock: its header is new, and the partial unique index serializes the outlet and date.
+
+### Rollout (S7g)
+
+- One migration (`data.md` → S7g). The contract lock carries the migration, the enums, the shared schemas, and the key.
+- A new queue name in `config/queue.ts` and its worker registered in `src/worker.ts`.
+- `staging` only (BR22). No change to the old outlet sales upload or its readers (BR95).

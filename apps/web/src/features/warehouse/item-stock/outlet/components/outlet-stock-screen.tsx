@@ -14,6 +14,7 @@ import { OutletAdjustPanel } from "./outlet-adjust-panel";
 import { OutletConditionPanel } from "./outlet-condition-panel";
 import { OutletDaftar } from "./outlet-daftar";
 import { OutletTransferTab } from "./outlet-transfer-tab";
+import { OutletSalesTab } from "@/features/warehouse/item-stock/outlet-sales/components/outlet-sales-tab";
 
 const TAB_CLASS = "rounded-none border-b-2 border-transparent px-3 data-[state=active]:border-primary";
 const UNCERTAIN_TITLE = "Status penyimpanan belum pasti";
@@ -26,8 +27,8 @@ interface OutletStockScreenProps {
 }
 
 /**
- * Stok Item Outlet (ui.md S7f): a list report with the tabs Daftar and Transfer. The title differs from the old "Stok Outlet" (BR84).
- * The header has no primary action: "Buat Retur" sits in the toolbar of the tab Transfer. The panels are local state.
+ * Stok Item Outlet (ui.md S7f, S7g): a list report with the tabs Daftar, Transfer, and Impor Penjualan. The title differs from the old "Stok Outlet" (BR84).
+ * The header has no primary action: "Buat Retur" sits in the toolbar of the tab Transfer, "Impor Penjualan" in the toolbar of its tab. The panels are local state.
  */
 export function OutletStockScreen({ search, onSearchChange }: OutletStockScreenProps) {
     usePageTitle("Stok Item Outlet");
@@ -79,6 +80,7 @@ export function OutletStockScreen({ search, onSearchChange }: OutletStockScreenP
                 <TabsList className="h-auto justify-start gap-1 rounded-none border-b border-border bg-transparent p-0">
                     <TabsTrigger value="daftar" className={TAB_CLASS}>Daftar</TabsTrigger>
                     <TabsTrigger value="transfer" className={TAB_CLASS}>Transfer</TabsTrigger>
+                    <TabsTrigger value="sales-import" className={TAB_CLASS}>Impor Penjualan</TabsTrigger>
                 </TabsList>
                 <Card className="mt-4 min-w-0 gap-0 rounded-md border-border py-0 shadow-none">
                     <CardContent className="min-w-0 px-3 py-3 sm:px-4 sm:py-4">
@@ -87,6 +89,9 @@ export function OutletStockScreen({ search, onSearchChange }: OutletStockScreenP
                         </TabsContent>
                         <TabsContent value="transfer" className="mt-0">
                             <OutletTransferTab search={search} onSearchChange={onSearchChange} />
+                        </TabsContent>
+                        <TabsContent value="sales-import" className="mt-0">
+                            <OutletSalesTab search={search} onSearchChange={onSearchChange} />
                         </TabsContent>
                     </CardContent>
                 </Card>

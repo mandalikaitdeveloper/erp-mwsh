@@ -639,3 +639,62 @@ Decisions: ADR 0028. Requirements: README BR76–BR87, AC144–AC163. Base path 
 - `warehouse/transfer/transfer.schema.ts`: the source and destination fields, the location reference, the list query, the outlet receipt request, the outlet item options query, and the destination option row with `route: OUTLET` (`ResponseStockTransferDestinationOptionSchema`; the existing warehouse option route enum stays unchanged, as built at the lock `93dad1b12`). The create body keeps `RequestStockTransferSchema` unrefined; `validateStockTransferEnds` is the refine (L397).
 - `rbac/permissions.ts`, `permission-levels.ts`, `permission-dependencies.ts`: the four keys.
 - Additive for reads; the transfer create body gains optional fields with a refine (the web is the only consumer).
+
+## S7g delta: daily sales import per outlet (implemented, [plan](../../../plans/2026-12-06-item-stock-s7g-outlet-sales.md))
+
+Requirements: README BR88–BR96, AC164–AC176. Base path `/api/app/warehouse/item-stock/outlet/sales-import` (backend in `warehouse/item-stock/outlet-sales/`, a new feature folder beside `outlet/` and `import/`). Every route has `validate(...)` and `requirePerm(...)` before its handler. Preview, execute, and cancel write the activity log. Rate limits as S7d (BR47): template 30 per minute; preview, execute, and cancel 10 per minute in one budget; status and preview reload under the S7d read limit.
+
+### Keys (`packages/shared/src/rbac/permissions.ts`, group "Outlet — Stok Item")
+
+| Key | Description (UI) | Level | Depends on |
+|---|---|---|---|
+| `outlet:item-stock:sales-import` | "Impor penjualan harian outlet dan batalkan impornya" | manage | `outlet:item-stock:read` |
+
+No grant migration: no role gets the key by default (ADR 0028 D8 pattern).
+
+### Endpoints
+
+| Method and path | Permission | Body or query | Result | AC |
+|---|---|---|---|---|
+| GET `/template` | `outlet:item-stock:sales-import` | – | `text/csv`, the header `OUTLET,SKU,QTY`, no rows (A38) | AC165 |
+| POST `/preview` | import key | multipart: `sales_date` (`zDate`, not after today in Asia/Jakarta), `file` (CSV, ADR 0024 rules, 5 MiB checked before parsing, 10,000 data rows) | 200 preview (Response shapes) | AC165, AC166, AC168, AC170 |
+| GET `/preview/:import_id` | import key | `import_id` UUID | 200 the same preview, owner only (404 otherwise) | AC174 |
+| POST `/execute` | import key | `{ import_id }` (strict) | 202 `{ import_id, state }`; a repeat answers 202 with the current state (L358). 400 `SALES_IMPORT_HAS_ERRORS` when the preview has an error row; 400 `SALES_IMPORT_EMPTY` when it has 0 valid rows (A43) | AC164, AC169, AC171 |
+| GET `/status/:import_id` | import key | `import_id` UUID | 200 `state` (`QUEUED`, `RUNNING`, `DONE`, `FAILED`), `failed_reason`, `failed_rows[]` (`row_number`, `outlet_code`, `sku`, `message`), `slug` when `DONE`; owner only | AC164, AC169 |
+| GET `/` | `outlet:item-stock:read` | `sales_date_from`, `sales_date_to` (`zDate`), `outlet` (slug), `status` (`POSTED`, `CANCELLED`), `page`, `take` (`zListTake`) | paged rows: `slug`, `document_number`, `sales_date`, `status`, `outlet_count`, `line_count`, `sales_qty`, `customer_return_qty`, `created_by`, `posted_at` | AC176 |
+| GET `/:slug` | read | – | the list row plus `version`, `original_filename`, `cancelled_by`, `cancelled_at`, `cancel_reason`, `outlets[]` (`slug`, `code`, `name`, `sales_qty`, `customer_return_qty`) | AC172, AC176 |
+| GET `/:slug/lines` | read | `search` (SKU or name), `outlet` (slug), `page`, `take` | paged lines: `outlet {slug, code, name}`, `item {id, sku, name}`, `qty` (signed), `kind` (`SALE`, `CUSTOMER_RETURN`) | AC176 |
+| POST `/:slug/cancel` | import key | `reason` (required, trimmed, 1–500), `expected_version`, `idempotency_key` | 200 the import, status `CANCELLED` (200 on replay) | AC172, AC173 |
+
+### Changed endpoints
+
+| Endpoint | Change | AC |
+|---|---|---|
+| GET `/api/app/warehouse/item-stock/outlet/:itemId/card` | each row adds `sales_import` (`slug`, `document_number`, `sales_date`) or null; additive | AC164, AC167 |
+
+### Response shapes
+
+- Preview: `import_id`, `sales_date`, `counts` (`valid`, `skipped`, `error`), `outlets[]` (`slug`, `code`, `name`, `sales_qty`, `customer_return_qty`, valid rows only), `rows[]` (`row_number`, `outlet_code`, `sku`, `qty` (number or null), `kind` (`SALE`, `CUSTOMER_RETURN`, or null), `good_qty` (GOOD on hand at the outlet for a SALE row, else null), `result` (`VALID`, `SKIPPED`, `ERROR`), `message`). `rows[]` holds every data row in file order.
+- A row error never stops the preview; the preview stores every row, and execute refuses a preview with `counts.error > 0`.
+
+### Error cases
+
+| Case | Status, code |
+|---|---|
+| `sales_date` after today | 400 `STOCK_DATE_INVALID` (existing code of BR15) |
+| File rules (size, rows, header, delimiter, `.xlsx`) | the S7d codes (413, 400 `IMPORT_*`, `XLSX_NOT_SUPPORTED`) |
+| Execute of a preview with errors | 400 `SALES_IMPORT_HAS_ERRORS` |
+| Execute of a preview with 0 valid rows | 400 `SALES_IMPORT_EMPTY` (A43) |
+| Foreign or expired `import_id` | 404 |
+| Execute fails at the worker | status `FAILED` with `failed_reason` `STOCK_INSUFFICIENT`, `SALES_IMPORT_DUPLICATE`, `STOCK_LOCATION_INVALID`, `ITEM_INVALID`, `IMPORT_PREVIEW_EXPIRED`, or `IMPORT_FAILED` (as built: a code; the web maps each code to an Indonesian text); nothing posts |
+| Cancel of a cancelled import | 409 `SALES_IMPORT_CANCELLED` |
+| Cancel with an old version, replay with another body | 409 `STALE_VERSION`, `IDEMPOTENCY_CONFLICT` (existing) |
+| Cancel above RETURN Sisa | 400 `STOCK_INSUFFICIENT` (existing) |
+| Empty reason | 422 |
+
+### Contract (`packages/shared`)
+
+- `enums.ts`: `ItemStockSalesImportStatus` (`POSTED`, `CANCELLED`), `ItemStockSalesImportLineKind` (`SALE`, `CUSTOMER_RETURN`), `ItemStockSalesImportState` (`QUEUED`, `RUNNING`, `DONE`, `FAILED`).
+- `warehouse/item-stock/outlet-sales/` (new): preview form fields, preview, execute, status, list query and row, detail, lines query and row, cancel request.
+- `warehouse/item-stock/outlet/`: the card row gains `sales_import` (additive).
+- `rbac/permissions.ts`, `permission-levels.ts`, `permission-dependencies.ts`: the key.

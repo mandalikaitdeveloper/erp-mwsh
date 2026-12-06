@@ -1,5 +1,7 @@
 # Item stock
 
+Changed on 2026-12-06 for S7g, Follow-up 1b (branch `feature/item-stock-outlet-sales`; implemented 2026-12-06, [plan](../../../plans/2026-12-06-item-stock-s7g-outlet-sales.md), status `qa`): the daily sales import per outlet "Impor Penjualan Outlet". One CSV per sales date for one or more outlets posts net sales as GOOD out and net customer returns as RETURN in at the outlet, all or nothing, with a cancel of the whole import. Rows BR88–BR96, AC164–AC176, and AB39–AB43 are new. BR81 and Follow-up 8 are changed; each changed row says "changed for S7g (2026-12-06)". See "Problem and impact, S7g", "Codebase findings → S7g", and "Clarifications → Session 2026-12-06 (S7g)".
+
 Changed on 2026-12-05 for S7f, Follow-up 1a (branch `feature/item-stock-outlet`; implemented 2026-12-06, [plan](../../../plans/2026-12-05-item-stock-s7f-outlet.md), status `qa`): live outlets become FG item stock locations with GOOD and RETURN, the item transfer Warehouse to outlet (GOOD) and outlet to Warehouse (RETURN), the condition move GOOD to RETURN at an outlet, adjust at an outlet, and the stop of new "Terima Retur Outlet" documents. Rows BR76–BR87, AC144–AC163, and AB35–AB38 are new. BR1, BR69, and AB29 are changed; each changed row says "changed for S7f (2026-12-05)". See "Problem and impact, S7f", "Codebase findings → S7f", and "Clarifications → Session 2026-12-05 (S7f)".
 
 Changed on 2026-12-05 for S7e (branch `feature/item-stock-reject-return`, discovery, Ready on 2026-12-05): the condition RETURN, the condition moves GOOD to RETURN and RETURN to REJECT, REJECT and RETURN on item transfers, the outlet return receipt, and the disposal "Pemusnahan" with approval. Rows BR65–BR75, AC124–AC143, and AB29–AB34 are new. BR2, BR10, BR50, BR53, BR56, and AC102 are changed; each changed row says "changed for S7e (2026-12-05)". Follow-up 3 and the outlet part of Follow-up 1 move into S7e. See "Problem and impact, S7e", "Codebase findings → S7e", and "Clarifications → Session 2026-12-05 (S7e)".
@@ -46,6 +48,7 @@ S7-0 (the helper that moves the old stock SQL behind `lib/stock-ledger.ts`, S0.2
 | S7c2 | Opname on items and the Warehouse freeze: one active opname per Warehouse freezes item and legacy stock writers, the freeze exceptions for transfers, the cutoff snapshot, the list rule and manual add, count correction log, self-approval, the post-opname shortage hold, the count CSV, the `group` row order of the opname lines. Branch `feature/item-stock-s7c2`. Discovery 2026-12-04; re-check after S7c1 2026-12-04 | S7c1 (#723) | BR8, BR13, BR30, BR31, BR57–BR64; AC9, AC15, AC34, AC112–AC123; AB5, AB24, AB26 |
 | S7e | Reject and return in every Warehouse: the condition RETURN ("Gudang Return") next to REJECT ("Gudang Reject"), the condition moves GOOD to RETURN and RETURN to REJECT, the reversal of every condition document, the outlet return receipt "Terima Retur Outlet" into RETURN, the disposal "Pemusnahan" of REJECT with approval, REJECT and RETURN lines on item transfers with a reservation per condition. FG items only. Branch `feature/item-stock-reject-return`. Discovery 2026-12-05 | S7b (#687), S7c1 (#723), S7c2 (#742) | BR2, BR10, BR50, BR53, BR56, BR65–BR75; AC102, AC124–AC143; AB29–AB34 |
 | S7f | Follow-up 1a (implemented 2026-12-06, status `qa`), item stock in outlets: every live outlet is an FG item stock location with GOOD and RETURN; the item transfer Warehouse to outlet (GOOD lines) and outlet to Warehouse (RETURN lines) on the S7c1 flow; the condition move GOOD to RETURN at an outlet and its reversal; adjust at an outlet; the screen of outlet item stock with Kartu Stok, CSV, and Print PDF; new keys for outlets; no new "Terima Retur Outlet" documents. FG items only. Branch `feature/item-stock-outlet`. Discovery 2026-12-05 | S7e (#759) | BR76–BR87; AC144–AC163; AB35–AB38 |
+| S7g | Follow-up 1b (implemented 2026-12-06, status `qa`), the daily sales import per outlet "Impor Penjualan Outlet": CSV `OUTLET,SKU,QTY` for one sales date and one or more live outlets; positive QTY posts GOOD out (net sales), negative QTY posts RETURN in (net customer returns); the whole file is refused on any row error or shortage; one active import per outlet and sales date; cancel of the whole import; FG items only. Branch `feature/item-stock-outlet-sales`. Discovery 2026-12-06 | S7f (#771) | BR88–BR96; AC164–AC176; AB39–AB43 |
 
 Order: S7a, then S7b and S7d (separate folders, two worktrees), then S7c1, then S7c2, then S7e, then S7f (one PR per slice into `staging`, user 2026-12-04 and 2026-12-05). BR16 (QC), BR17 (outlet and integration), and the readers of S3b, S8, S10 move in their own slices and are in no part. Production gets nothing before the last slice (BR22).
 
@@ -60,7 +63,7 @@ Planned follow-ups. They are not non-goals: each gets its own discovery before i
 5. **Condition checks through the QC Warehouse.** The user: "Kemungkinan akan melalui Gudang QC untuk pengecekan ini" (2026-12-05, round 2). S7e records the condition moves at a STANDARD Warehouse. The QC route waits for QC on items (S4).
 6. **Opname of REJECT and RETURN.** The item opname counts GOOD only (BR57–BR64). Counting REJECT and RETURN is a follow-up (user 2026-12-05, round 4).
 7. **REJECT and RETURN on RM items.** S7e is FG only (user 2026-12-05, round 2). RM gets them when a need appears.
-8. **Daily sales import per outlet (Follow-up 1b).** The user split it from S7f (2026-12-05, round 2, Q1). It reduces outlet GOOD by the sales of a day, from a CSV per item SKU (ADR 0024 rules). Until it exists, sales reduce outlet stock by adjust only.
+8. **Daily sales import per outlet (Follow-up 1b).** The user split it from S7f (2026-12-05, round 2, Q1). It reduces outlet GOOD by the sales of a day, from a CSV per item SKU (ADR 0024 rules). Until it exists, sales reduce outlet stock by adjust only. **S7g (discovery 2026-12-06)** builds it: one CSV per sales date for one or more outlets, net sales as GOOD out, net customer returns as RETURN in, all or nothing (changed for S7g (2026-12-06)).
 9. **GOOD back from an outlet (overstock).** S7f return transfers carry RETURN only (user 2026-12-05, round 3, Q2). A GOOD pull-back from an outlet waits for a need.
 10. **Opname at outlets.** Outlets have no opname in S7f. Outlets hold no REJECT (user 2026-12-05, round 2, Q3).
 
@@ -164,6 +167,23 @@ The S7d rows predate [item stock live](../item-stock-live/README.md) (PR #652, `
 7. **No negative outlet stock** (round 2, Q4). A POS that sells before a receipt would need it; S11 decides again. [Certain]
 8. **Production gets nothing yet.** BR22 holds: S7f goes to `staging`. [Certain]
 
+### Problem and impact, S7g (2026-12-06)
+
+- **Problem.** Outlet GOOD of S7f goes down only by a manual adjust OUT (BR81). Outlets sell every day, so outlet GOOD drifts above the shelf (weak point S7f-1). The sales data reaches ERP only after the day ends.
+- **Who has it.** Outlet and sales admin staff who collect the daily sales of all outlets, and Warehouse planners who read outlet GOOD to decide transfers.
+- **Outcome.** One upload per sales date reduces outlet GOOD by the net sales of each FG item and adds net customer returns to RETURN at the outlet. A wrong import is cancelled whole and imported again.
+- **Success signal.** `OTL-TP` holds GOOD 10 `GOR-30`. The admin imports the sales of 2026-12-05 on 2026-12-07 with `OTL-TP,GOR-30,3`. `OTL-TP` shows GOOD 7, and the Kartu Stok shows one row "Keluar 3" with the sales date 2026-12-05.
+- **Non-goals.** A change to the old outlet sales upload (`/outlet/sales/upload`, JSON), its files, or the forecast that reads them (BR21, BR87; round 2, Q4). Issue #721 stays open for the old upload. Sales as input to forecast, issuance, or reports on items (S8, S10). POS and e-commerce writers (S11). A posting at the sales date or a period lock (ADR 0023 decision 3; round 3). A "Saldo Awal" import for outlets (A37). RETURN to GOOD at an outlet (Follow-up 4). Money values, prices, or revenue. Organization or tenant isolation (AGENTS.md → Open decisions).
+- **Affected modules and data.** `warehouse/item-stock` (a new import beside the S7d import, the outlet ledger postings, the Kartu Stok), `lib/item-stock-ledger.ts` (read only, as the writer), the BullMQ worker (`src/worker.ts`), `@erp/shared` item-stock schemas, the permission registry (one new key), `outlets` and `items` (read).
+
+### Weak points of S7g (2026-12-06)
+
+1. **Outlet stock starts empty.** Outlet GOOD enters only by a transfer or an adjust IN (BR76, A37). The import refuses the whole file when one row exceeds GOOD (round 1, Q2). Until the real outlet stock is entered, every sales file of that outlet fails. [Certain]
+2. **One shortage blocks every outlet of the day.** A file with 33 outlets fails whole for one row (round 1, Q2; round 2, Q2). The user can split the day into one file per outlet: the rule "one active import per outlet and sales date" allows it (BR91). [Certain]
+3. **Outlet GOOD is late by design.** The import posts at its posting time, not at the sales date (round 3, option A; ADR 0023 decision 3). Between the sales date and the import, outlet GOOD is above the shelf, and the Kartu Stok orders the rows by posting time. [Certain]
+4. **All or nothing on up to 10,000 rows.** S7d posts in chunks and skips rows that fail at execute (BR43, BR44). S7g must post nothing when one row fails at execute (A42). ARC decides the mechanism: one transaction, or a check under lock of every key before the first posting. [Certain]
+5. **Two sales uploads.** The old JSON upload feeds the forecast and stays (round 2, Q4). Staff enter the same sales twice, in two formats, until forecast moves to items. [Certain]
+6. **Customer returns land in RETURN only** (round 1, Q3). A returned item that is fit to sell cannot go back to GOOD at the outlet (Follow-up 4). It goes to a Warehouse by a Retur transfer. [Certain]
 ## Codebase findings
 
 Discovery on `feature/item-stock` at `a3a895b09` (staging), 2026-11-30, reopened the same day. `codegraph init` ran in this worktree.
@@ -480,6 +500,27 @@ Practice: Oracle Retail Store Inventory Operations sends store goods back to a w
 
 Recommendation (accepted, rounds 1–3): an outlet is an item stock location like a Warehouse, and goods move to and from it only by the S7c1 transfer flow, as Dynamics 365 and Oracle Retail do.
 
+### S7g: daily sales import per outlet (staging `6323be41d`, 2026-12-06)
+
+SA read the code at `6323be41d` (S7f merged, #771) with grep and file reads.
+
+Codebase: the old outlet sales upload takes one JSON array with `outlet_code`, `product_code`, `date`, and `quantity`, resolves one month per file, and matches `product_code` to `finish_goods.code` (`outlet/upload/upload.service.ts:69-82`). It refuses a negative quantity (`packages/shared/src/outlet/upload/upload.schema.ts:53-58`). It stores JSON files on disk, not stock (`lib/outlet-json-storage.ts`). [Certain]
+
+Codebase: the old sales files feed the outlet views, the outlet safety stock, and the forecast outlet safety stock (`lib/outlet-sales-window.ts`; `outlet/safety-stock/safety-stock.service.ts`; `forecast/internal/forecast.outlet-safety-stock.shared.ts`). Sales Analytics reads the FG issuance tables, not these files (`forecast/sales-analytics/sales-analytics.service.ts:19`). S7g changes none of them (round 2, Q4). [Certain]
+
+Codebase: issue #721 asks net or gross sales for the old upload; the November 2026 data had 6 negative rows (−9 pcs), set to 0 by hand on 2026-12-04. S7g answers it for item sales only: QTY is net, and a negative net is a customer return (round 1, Q3). [Certain]
+
+Codebase: the S7d import is the neighbor: template, preview, execute, and status endpoints (`warehouse/item-stock/import/import.route.ts:47-57`), the queue `ITEM_STOCK_IMPORT` (`config/queue.ts:42`) with one job at a time and chunks (`import/queue/item-stock-import.worker.ts:267-270`), the ADR 0024 CSV rules, and the key `warehouse:item-stock:fg:write`. [Certain]
+
+Codebase: `parseCsvNumber` accepts a leading `+` or `-` (`packages/shared/src/lib/csv-number.ts:10-11`), so a negative QTY needs no new parser. [Certain]
+
+Codebase: outlet balances are FG GOOD and RETURN; a reservation at an outlet exists on RETURN only (ADR 0028 D2). So outlet GOOD on hand equals what a sales row may take out, and RETURN out takes Sisa (BR72). Outlets have no opname freeze (BR86). The outlet keys are `outlet:item-stock:read|write|return|transfer` (`packages/shared/src/rbac/permissions.ts:173-176`). [Certain]
+
+Practice: Dynamics 365 Commerce posts store sales by statement posting. Posting fails with unavailable inventory unless the item model group allows physical negative inventory, which Microsoft recommends for retail. Source: <https://learn.microsoft.com/en-us/troubleshoot/dynamics-365/commerce/financial-statements/inventory-errors-posting> (read 2026-12-06). [Certain]
+
+Practice: Odoo allows negative stock by default; the OCA module `stock_no_negative` blocks a move that makes stock negative, and point of sale moves stay unconfirmed when stock is short. Source: <https://pypi.org/project/odoo-addon-stock-no-negative/>, <https://apps.odoo.com/apps/modules/17.0/stock_no_negative> (read 2026-12-06). [Likely]
+
+Recommendation (round 1, Q2, user chose otherwise than the retail norm): ERP keeps BR82 (no negative outlet stock) and refuses the whole file on a shortage. Weak points S7g-1 and S7g-2 name the cost.
 ## Actors and permissions
 
 Keys follow the module `warehouse` (round 1, Q2) and the names accepted in round 3, Q4 (A3). The grant is a data migration: each role that holds an old key gets the matching new key at the same action, as item README BR15 did.
@@ -503,6 +544,7 @@ Keys follow the module `warehouse` (round 1, Q2) and the names accepted in round
 | Outlet user | Create, edit, cancel, and send a return transfer from an outlet; receive a transfer at an outlet (S7f) | new keys; ARC names them (A35) | manage | all outlets | S7f |
 | Warehouse staff | Create and send a transfer to an outlet; receive a return transfer from an outlet (S7f) | `warehouse:transfer:*` with the Warehouse scope (ADR 0008), as S7c1 | per key | own Warehouse or all | S7f |
 | Outlet user, integration client, forecast user, QC staff | Keep their keys and paths | `outlet:stock:read`, `integration:*`, `forecast:*`, `qc:*` | - | unchanged | exists |
+| Outlet or sales admin | Import the daily outlet sales "Impor Penjualan Outlet" and cancel an import (S7g) | one new key, ARC names it, plus the outlet item stock read key | manage | all outlets (round 2, Q3) | S7g |
 
 Dependencies as the old keys: a write or reject key needs the read key of its type (`permission-dependencies.ts:57-68`). The registry, the level table, and the dependency table each need a line per new key (`permission-levels.ts` fails its test without one). The old keys stay valid for the old screens. The reject keys exist for FG only, as today.
 
@@ -611,13 +653,22 @@ Rows carry an old behavior of the code (L327) unless the status says "decided" o
 | BR78 | An item transfer may go from a live outlet to a live STANDARD Warehouse that supplies this outlet (`outlet_warehouses`). Its lines are FG items in RETURN only. The draft reserves RETURN at the outlet: it is refused whole when a line exceeds Sisa of RETURN there (BR72). The outlet side is short: the draft (create, edit, "Kurangi reservasi", cancel) and Send, with no prepare step and no send approval; Send posts RETURN from the outlet to "Dalam Perjalanan". The Warehouse receives into RETURN with the S7c1 receipt and its approval. A difference is recorded by the Warehouse as a return to the outlet (back into RETURN there, confirmed by the outlet) or a loss (approved with the S7c1 key) (changed by design Q4, 2026-12-05). | user 2026-12-05 (request: "outlet bisa return ke gudang"; round 2, Q2; round 3, Q2; design Q4); BR71, BR72; Practice Oracle Retail | service | decided; S7f |
 | BR79 | No other transfer touches an outlet: no outlet to outlet, no GOOD from an outlet, no RETURN or REJECT to an outlet, and no outlet that the Warehouse does not supply. | user 2026-12-05 (round 3, Q2); Follow-up 9 | service | decided; S7f |
 | BR80 | At an outlet, an FG item moves GOOD to RETURN by a condition document: one item, one whole quantity above 0, a required reason, a document date with the rules of BR15, no approval, posted at the posting time. It is refused when the quantity exceeds GOOD on hand at the outlet. The reversal follows BR68 and is refused when Sisa of RETURN at the outlet is below the document quantity. No other condition move exists at an outlet. | user 2026-12-05 (round 2, Q2: "Penyimpanan untuk barang yang akan di return"; round 2, Q3; round 3, Q1); BR67, BR68 | service | decided; S7f |
-| BR81 | Adjust at an outlet posts FG GOOD IN or OUT at the posting time with a required reason, as BR14 does at a Warehouse. Until Follow-up 1b, adjust OUT is the way to record sales. | user 2026-12-05 (round 1, Q3; round 2, Q1); BR14 | service | decided; S7f |
+| BR81 | Adjust at an outlet posts FG GOOD IN or OUT at the posting time with a required reason, as BR14 does at a Warehouse. Until Follow-up 1b, adjust OUT is the way to record sales; from S7g, the import "Impor Penjualan Outlet" records them (BR88), and adjust stays for single corrections (changed for S7g (2026-12-06)). | user 2026-12-05 (round 1, Q3; round 2, Q1); BR14 | service | decided; S7f |
 | BR82 | No outlet balance goes below 0, and RETURN on hand at an outlet never goes below its Dipesan. A posting that would break this is refused whole. | user 2026-12-05 (round 2, Q4); BR5, BR72 | service + DB | decided; S7f (S11 may reopen it) |
 | BR83 | From S7f, a new "Terima Retur Outlet" document is refused, and its create action is hidden. Existing documents stay readable, and their reversal (BR68) stays available. | user 2026-12-05 (round 3, Q3); AB29 | service + UI | decided; S7f |
 | BR84 | The screen of FG item stock in outlets lists each outlet and FG item with GOOD, RETURN, and Dipesan of RETURN; the Kartu Stok of an outlet shows every outlet movement; CSV and Print PDF follow BR36. The old screen "Stok Outlet" and its key stay unchanged. Outlets that an integration client manages are listed and writable in item stock. | user 2026-12-05 (round 1, Q1); BR21, BR36, BR55; weak point S7f-5 | read + UI | decided; S7f (layout: `ui.md`) |
 | BR85 | Each S7f outlet action needs its own key and the outlet item stock read key: read, adjust, the condition move and its reversal, the return transfer (create, edit, cancel, send), and the receipt at an outlet. A key covers all outlets; S7f has no scope per outlet. The Warehouse side of an outlet transfer uses the transfer keys and the Warehouse scope of S7c1. Each write writes the activity log, with the rate limit of the reject. | user 2026-12-05 (round 3, Q4); BR23, BR74; ADR 0008 | route + service | decided; S7f (key names: ARC) |
 | BR86 | The opname freeze of a Warehouse (BR57, BR73) blocks the Warehouse side of an outlet transfer at a frozen Warehouse. Outlets have no opname and no freeze. | BR57, BR73; Follow-up 10 | service | decided; S7f |
 | BR87 | Integration clients, POS, e-commerce, and the outlet uploads neither read nor write item stock in S7f. Their old paths do not change. | user 2026-12-05 (round 1, Q1; round 2, Q1); BR17, BR21; S10, S11 | design | decided; S7f (a non-goal) |
+| BR88 | S7g adds the import "Impor Penjualan Outlet". One CSV file holds the net sales of one sales date for one or more live outlets, with the columns OUTLET, SKU, and QTY. OUTLET is the outlet code; SKU is the item SKU. The user picks the sales date on the first step. The sales date is a document date only: not after today in Asia/Jakarta, any earlier date allowed. It never sets a movement time (ADR 0023 decision 3). The import is the pipeline template → preview → execute in a worker → status, with the CSV rules of BR46 and ADR 0024. FG items only. | user 2026-12-06 (round 1, Q1; round 3: "untuk inport gini pasti tidak bisa realtime", option A); BR46; ADR 0023, ADR 0024 | service + UI | decided; S7g |
+| BR89 | A row is an error when its OUTLET is unknown or in Trash, its SKU is unknown, not an FG item, or in Trash, its OUTLET and SKU pair appears on two or more rows (every such row is an error), or its QTY is not a whole number (BR3). QTY may be negative. A row with QTY 0 is no error and posts nothing. One error row refuses the whole file: execute does not run. A file with no row to post (every row QTY 0) is refused at execute: no import document is made (A43). | user 2026-12-06 (round 2, Q2); BR3, BR42 | service | decided; S7g |
+| BR90 | A positive QTY is the net sales of the day: it posts GOOD OUT at the outlet. A negative QTY is the net customer return of the day: it posts RETURN IN at the outlet for the absolute value. Every movement of one import posts at the posting time of the worker, shares one posting group (the import), names the sales date, and posts once per key even on a worker retry (BR44 pattern). | user 2026-12-06 (round 1, Q3; round 3, option A); issue #721; BR44, BR76 | service | decided; S7g |
+| BR91 | A positive row is refused when QTY exceeds GOOD on hand of the item at the outlet. The preview marks each such row with the GOOD on hand; the whole file is refused. Execute checks every row again under lock; one failing row fails the whole import, and nothing posts. No outlet balance goes below 0 (BR82). | user 2026-12-06 (round 1, Q2); BR82 | service | decided; S7g |
+| BR92 | An outlet has at most one active import per sales date. A row whose outlet already has an active import on that sales date is an error (BR89). Two executes that touch one outlet and one sales date never both post. A file for the same sales date with other outlets only is accepted. | user 2026-12-06 (round 1, Q4) | service + DB | decided; S7g |
+| BR93 | A posted import can be cancelled once, whole, with a required reason. The cancel posts the reverse of every movement at its posting time: GOOD IN for each sales row, RETURN OUT for each return row. It is refused whole when a RETURN OUT exceeds Sisa of RETURN at its outlet (BR72). After a cancel, its outlets and sales date are free for a new import. | user 2026-12-06 (round 1, Q4); BR68, BR72 | service | decided; S7g |
+| BR94 | Template, preview, execute, status, the import list, and cancel need one new key and the outlet item stock read key. The key covers all outlets; there is no approval. Only the owner reads a preview or a status; a foreign preview answers 404. Preview, execute, and cancel write the activity log. Template, preview, execute, and cancel have a rate limit; the status read has a read limit (BR47). Outlets that an integration client manages are accepted (BR84). | user 2026-12-06 (round 2, Q3); BR47, BR84, BR85 | route + service | decided; S7g (key name: ARC) |
+| BR95 | The old outlet sales upload, its JSON files, and their readers (outlet views, outlet safety stock, forecast outlet safety stock) do not change. The item sales import feeds no forecast, issuance, or old stock. | user 2026-12-06 (round 2, Q4); BR21, BR87 | design | decided; S7g (a non-goal) |
+| BR96 | A list "Riwayat Impor Penjualan" shows each import with the sales date, the outlet count, the row count, the total sales quantity, the total return quantity, the status (posted or cancelled), the user, and the posting time. The Kartu Stok row of an import movement shows the sales date and links to the import. | user 2026-12-06 (round 1, Q4: cancel needs a list); BR84 | read + UI | decided; S7g (layout: `ui.md`) |
 
 Removed on reopen (2026-11-30), with the reason:
 - BR25 (the old code and the map), BR28 (the sum of two old records), BR29 (the posting target by Warehouse type), and BR34 (the field "Kode Lama"): there are no old records to map or add.
@@ -771,6 +822,19 @@ Removed on reopen (2026-11-30), with the reason:
 | AC161 | BR85 | Given a Warehouse user without the Warehouse scope of `gfg-sby`, when the user creates a transfer `gfg-sby` → `OTL-TP` or receives a return at `gfg-sby`, then it is refused as in S7c1. | transfer form | route test |
 | AC162 | BR86 | Given an active opname at `gfg-sby`, when a transfer `gfg-sby` → `OTL-TP` is sent or a return to `gfg-sby` is received, then each is refused and no balance changes. An adjust at `OTL-TP` still posts. | - | service test |
 | AC163 | BR87 | Given an integration stock document for `OTL-TP`, when it posts, then only the old `fg_stocks` row changes and the item stock of `OTL-TP` stays the same. | - | service test |
+| AC164 | BR88, BR90 | Today is 2026-12-07. Given `OTL-TP` with GOOD 10 of `GOR-30` and `OTL-GC` with GOOD 5 of `GOR-30`, when the user imports sales date 2026-12-05 with the rows `OTL-TP,GOR-30,3` and `OTL-GC,GOR-30,2`, then `OTL-TP` shows GOOD 7 and `OTL-GC` shows GOOD 3. Both movements share one posting group and have a `created_at` at the posting time on 2026-12-07. The Kartu Stok of `OTL-TP` shows one row "Keluar 3" with the sales date 2026-12-05 | Impor Penjualan Outlet wizard; Kartu Stok | service test |
+| AC165 | BR88 | Today is 2026-12-07. Given sales date 2026-12-08, when the preview is sent, then it is refused and no preview is stored. Given a header `OUTLET;SKU;QTY` (semicolon) with valid rows, then the preview accepts it. Given a header `OUTLET,SKU` with no QTY, then the preview is refused with the missing column named | wizard step 1 | service test |
+| AC166 | BR89 | Given a file with `OTL-XX,GOR-30,1` (unknown outlet), `OTL-TP,GB-2,1` (RM item), `OTL-TP,GOR-30,1` twice, and `OTL-GC,GOR-30,abc`, when the preview runs, then it lists 5 error rows (both duplicate rows count), execute is refused, and no balance changes. Given one more file with `OTL-TP,GOR-30,0` and `OTL-GC,GOR-30,1` and GOOD 5 at `OTL-GC`, then the preview has no error, and execute posts one movement (`OTL-GC` GOOD 4); the zero row posts nothing. Given a file with only `OTL-TP,GOR-30,0`, then the preview shows 0 valid and 1 skipped, execute answers 400 `SALES_IMPORT_EMPTY`, and no import exists | wizard step 2 | service test |
+| AC167 | BR90 | Given `OTL-TP` with GOOD 10 and RETURN 0 of `GOR-30` and GOOD 4 of `ABC-10`, when sales date 2026-12-05 imports `OTL-TP,GOR-30,-2` and `OTL-TP,ABC-10,4`, then `OTL-TP` shows GOOD 10 and RETURN 2 of `GOR-30`, and GOOD 0 of `ABC-10`. The Kartu Stok of RETURN shows "Masuk 2" with the sales date | Kartu Stok | service test |
+| AC168 | BR91 | Given `OTL-TP` with GOOD 2 of `GOR-30` and `OTL-GC` with GOOD 5, when a file has `OTL-TP,GOR-30,3` and `OTL-GC,GOR-30,1`, then the preview marks the `OTL-TP` row with GOOD on hand 2, execute is refused, and `OTL-GC` stays at 5 | wizard step 2 | service test |
+| AC169 | BR91 | Given a preview that passed with `OTL-TP` GOOD 5 and the row `OTL-TP,GOR-30,4`, plus a valid row for `OTL-GC`, when an adjust OUT 3 at `OTL-TP` posts before execute, then execute fails whole: the status is failed and names the `OTL-TP` row, and neither `OTL-TP` (GOOD 2) nor `OTL-GC` changes | wizard step 3 | service test |
+| AC170 | BR92 | Given a posted import for sales date 2026-12-05 with `OTL-TP`, when a new file for 2026-12-05 has rows for `OTL-TP` and `OTL-GC`, then each `OTL-TP` row is an error and the file is refused. When a file for 2026-12-05 has `OTL-GC` rows only, then it posts. When a file for 2026-12-06 has `OTL-TP` rows, then it posts | wizard step 2 | service test |
+| AC171 | BR92 | Given two previews of two users for sales date 2026-12-05, each with `OTL-TP` rows (changed after QA Q2, 2026-12-06: one user holds one live preview, `data.md` → Import state, so the same user cannot hold two), when both execute at the same time, then exactly one posts and the other fails with no movement | - | race test |
+| AC172 | BR93 | Given the import of AC164, when the user cancels it with a reason, then `OTL-TP` shows GOOD 10 and `OTL-GC` GOOD 5, the reverse movements post at the cancel posting time, and the import shows "Dibatalkan". A second cancel is refused. Then a new file for 2026-12-05 with `OTL-TP` rows posts | Riwayat Impor Penjualan | service test |
+| AC173 | BR93 | Given the import of AC167 (`OTL-TP` RETURN 2 of `GOR-30`) and a Retur draft that reserves RETURN 2 at `OTL-TP` (Dipesan 2, Sisa 0), when the user cancels the import, then the cancel is refused whole and no balance changes. Given a cancel with an empty reason, then it answers 422 | Riwayat Impor Penjualan | service test |
+| AC174 | BR94 | Given no token, each S7g endpoint answers 401. Given a user with `outlet:item-stock:read` only, preview, execute, and cancel answer 403. Given the `import_id` of another user, the status answers 404. Each accepted preview, execute, and cancel adds one activity log row; a repeated execute adds none; the worker adds one more row when the import posts (changed after QA Q1, 2026-12-06: the posting is its own audit event, and a FAILED import has only the execute row). Given an outlet that an integration client manages, its rows post | - | route test |
+| AC175 | BR94 | Given one user, when the user sends preview requests above the rate limit, then the answer is 429 and the screen shows the S7d wording (AC75) | wizard | QA black box (L190) |
+| AC176 | BR95, BR96 | Given the import of AC164, then the old `fg_stocks` rows of `OTL-TP`, the old sales JSON files, and the outlet safety stock stay the same. "Riwayat Impor Penjualan" shows sales date 2026-12-05, 2 outlets, 2 rows, total sales 5, total return 0, status "Diposting", the user, and the posting time. The old upload still refuses a quantity −1 | Riwayat Impor Penjualan; `/outlet/sales/upload` | service test + QA |
 | AC78 | BR48 | Given trashed Warehouses `lama-a` (no item stock history) and `lama-b` (item `GOR-30` had IN 5 and OUT 5 there, balance 0, two movements), when a user with `warehouse:delete` and all-Warehouse access runs Clean Trash, then `lama-a` is deleted and `lama-b` stays in Trash. The answer is `deleted` 1 and `skipped` 1. The item stock rows of `lama-b` are unchanged | `/warehouse` Sampah | route + service test |
 | AC79 | BR48 | Given one trashed Warehouse `lama-b` with item stock history and no other, when Clean Trash runs, then the answer is 200 with `deleted` 0 and `skipped` 1 (not the 400 "Tidak ada gudang di trash"), and `lama-b` can be restored. Given no trashed Warehouse at all, then the answer is the same 400 as before | `/warehouse` Sampah | route test |
 | AC80 | BR48 | Given an active Warehouse `gfg-sby` with item stock history, when a user moves it to Trash and restores it, then both calls succeed as before and the item stock rows stay unchanged. While it is in Trash, the stock tab and every posting refuse it | `/warehouse` | route test |
@@ -824,6 +888,11 @@ The module touches stock, so the section is required.
 | AB36 | Phantom outlet stock | A user sends to an outlet that the Warehouse does not supply, or creates outlet stock by a new "Terima Retur Outlet" | The route check (BR77, BR79) and the stop of new receipts (BR83) | BR77, BR79, BR83 | service test | S7f |
 | AB37 | Double receipt at an outlet | A replayed or parallel receipt of one transfer at an outlet | One receipt per transfer step and idempotency key, as S7c1 (AB25, AB27) | BR77 | race test | S7f |
 | AB38 | Reservation race at an outlet | Two return drafts reserve the same RETURN at one outlet at the same time | Dipesan never exceeds on hand; Sisa never goes below 0 (BR72, BR82) | BR78, BR82 | race test | S7f |
+| AB39 | Double posting | A replayed execute, a double click, or two files of one sales date take the same sales twice | Execute runs once per import (job id, BR44 pattern); one active import per outlet and sales date (BR92); a per-key movement key | BR90, BR92 | race test | S7g |
+| AB40 | Fake customer returns | A user imports negative rows to create RETURN that does not exist, then sends it to a Warehouse to cover missing goods | RETURN is never Tersedia (BR66); the Warehouse counts the receipt and records a loss for a difference (BR78); the import, its user, and the activity log are visible (BR96) | BR90, BR96 | service test + QA | S7g |
+| AB41 | Cancel to inflate stock | A user cancels a posted import to put GOOD back after the goods are gone | Required reason, once only, activity log, status "Dibatalkan" in the list (BR93, BR96) | BR93 | service test | S7g |
+| AB42 | Formula injection | A cell starts with `=`, `+`, `-`, or `@` and runs in a spreadsheet when an error list or report is opened | ADR 0024 escaping on every CSV output; a leading `-` in QTY is read as a number only by `parseCsvNumber` | BR88 | service test | S7g |
+| AB43 | Oversized file | A large or crafted file blocks the API or the worker | 5 MiB body check before parsing, at most 10,000 data rows, rate limits (BR46, BR94) | BR88, BR94 | route test | S7g |
 
 Removed on reopen: AB7 (wrong old record), AB11 (map hijack), AB12 (two records, one overdraw).
 
@@ -887,6 +956,12 @@ ARC, 2026-11-30, for S7a, S7b, and S7d. ARC changed the S7d rows on 2026-12-02 f
 | 51 | Reservations on GOOD, REJECT, and RETURN (not HOLD); Sisa = max(qty − reserved, 0); disposal create, edit, and transfer drafts reserve; disposal cancel releases during a freeze; approve consumes. Added for S7e, implemented (docs/plans/2026-12-05-item-stock-s7e.md). | BR70–BR73; D13, D14 | ADR 0025 D3 (amended); `flow.md` → S7e |
 | 52 | Four new keys plus the existing reverse key; no grant migration; every write logs activity and keeps the item-stock limiters. Added for S7e, implemented (docs/plans/2026-12-05-item-stock-s7e.md). | BR74; S01, S05 | `api.md` → S7e Keys |
 | 53 | Outlet Clean Trash keeps an outlet with a receipt (filter, not an FK error). Added for S7e, implemented (docs/plans/2026-12-05-item-stock-s7e.md). | BR69; D11, L290 | `data.md` → S7e Delete strategy |
+| 54 | The sales import is a Postgres document (header, outlet rows, lines) with the Redis preview and status of S7d; `id` = the preview `import_id`. Added for S7g, implemented (docs/plans/2026-12-06-item-stock-s7g-outlet-sales.md). | D11, J10 | `data.md` → S7g |
+| 55 | One active import per outlet and sales date by a partial unique index `(outlet_id, sales_date) WHERE is_active`; cancel clears `is_active`; P2002 fails the execute, no check-then-act. | D13, D14 | `data.md`, `flow.md` → S7g |
+| 56 | Execute posts all lines in one interactive transaction with one ledger call; any shortage or trashed target rolls back everything (A42). The timeout comes from a 10,000-row measurement. | D09, D12, J03, L380 | `flow.md` → S7g Execute |
+| 57 | Cancel locks the header, checks `expected_version` and the idempotency key, and posts the reverse in one call; RETURN reserved by a Retur draft refuses it. | D12, D14, S11 | `flow.md` → S7g Cancel |
+| 58 | One new key `outlet:item-stock:sales-import` for template, preview, execute, status, and cancel; reads use `outlet:item-stock:read`; no grant migration; the S7d limiters. | S01, S05, H03 | `api.md` → S7g |
+| 59 | Own queue `ITEM_STOCK_SALES_IMPORT` with `jobId = import_id`, registered in `src/worker.ts`; no Redis lock: the database index serializes. | J01, J03 | `flow.md` → S7g |
 
 ## Coverage
 
@@ -1001,6 +1076,24 @@ State at the Ready stop (2026-12-02). Q1 and Q2 are answered, and A26–A29 are 
 | C11 | Impact on modules and the contract | Clear | Problem and impact, S7f → affected modules; weak points 3 and 5 |
 | C12 | Terminology | Clear | "Penyimpanan Return" at an outlet = RETURN (user, round 2, Q2); the screens keep "Gudang Return" for Warehouses; outlet wording in `ui.md` |
 | C13 | Completion signal | Clear | 12 new rules (BR76–BR87), 20 new examples (AC144–AC163), 4 abuse cases (AB35–AB38), and the success signal of Problem and impact, S7f |
+
+### Coverage of S7g (2026-12-06)
+
+| # | Category | Status | Source |
+|---|---|---|---|
+| C1 | Problem and outcome | Clear | Problem and impact, S7g; user request 2026-12-06 |
+| C2 | Actors, permissions, scope | Clear | Actors and permissions (S7g row); BR94; all outlets (round 2, Q3). Key name: ARC |
+| C3 | Scope and non-goals | Clear | Slices (S7g); non-goals in Problem and impact, S7g; BR95 |
+| C4 | Rules and examples | Clear | BR88–BR96 with AC164–AC176 |
+| C5 | Data, lifecycle, delete strategy | Clear | An import is posted or cancelled, never deleted (BR93); movements never change (S13). Storage shape: ARC |
+| C6 | States and transitions | Clear | Preview → execute → POSTED or FAILED; POSTED → CANCELLED once (BR88, BR91, BR93) |
+| C7 | UX flow and list mode | Clear | Wizard as S7d and the paged list "Riwayat Impor Penjualan" (BR96, A40). Layout and entry points: `ui.md` S7g delta by `feature-design` |
+| C8 | Edge, failure, and abuse cases | Clear | AC165, AC166, AC168–AC171, AC173; AB39–AB43 |
+| C9 | Integrations and background work | Clear | BullMQ worker as S7d; no integration, POS, or old upload change (BR95) |
+| C10 | Non-functional, privacy, compliance | Clear | Limits (A41); all or nothing (A42); audit (BR94); no personal data |
+| C11 | Impact on modules and the contract | Clear | Problem and impact, S7g → affected modules |
+| C12 | Terminology | Clear | "Impor Penjualan Outlet", "Riwayat Impor Penjualan", "Tanggal Penjualan" (sales date); net sales and customer return (issue #721) |
+| C13 | Completion signal | Clear | 9 new rules (BR88–BR96), 13 new examples (AC164–AC176), 5 abuse cases (AB39–AB43), and the success signal of Problem and impact, S7g |
 
 ## Clarifications
 
@@ -1214,6 +1307,37 @@ Assumptions of S7f (defaults that no question asked; the Ready stop confirms the
 | A36 | Screens | One screen "Stok Item Outlet" (FG) with Daftar and Kartu Stok, side panels for adjust and the condition move, the transfer pages of S7c1 with an outlet as an end; paged lists (ADR 0026). `feature-design` places the menu | BR84; S7e A33 |
 | A37 | First stock at an outlet | By transfer from a Warehouse or by adjust; no "Saldo Awal" import for outlets in S7f | BR38, BR81 |
 
+### Session 2026-12-06 (S7g)
+
+Request (user): "oke kalau gitu seperti biasa lanjut 1b" after S7f merged (#771).
+
+- Start, roster → pipeline (CLI transport): doc author this session (Claude Opus 5.5); contract and be = Claude Sonnet, fe = Claude Sonnet; doc and code reviewer Codex gpt-6-luna, effort medium; finish: push and draft PR to `staging`. GitHub tracking: yes. Positions: SA, ARC, BE, FE, QA = Mikael.
+- Round 1, Q1 (file shape) → "1 file = 1 hari, semua outlet": columns OUTLET, SKU, QTY; the sales date on step 1. Applied: BR88.
+- Round 1, Q2 (sales above outlet GOOD) → "Tolak seluruh file". Applied: BR91, weak points 1 and 2.
+- Round 1, Q3 (negative QTY, issue #721) → "Net, negatif = masuk RETURN". Applied: BR89, BR90, weak point 6, Codebase findings → S7g.
+- Round 1, Q4 (re-import) → "Tolak + bisa dibatalkan". Applied: BR92, BR93, BR96.
+- Round 2, Q1 (sales date) → "untuk inport gini pasti tidak bisa realtime". SA asked again with an example (round 3).
+- Round 2, Q2 (error rows) → "Tolak seluruh file"; QTY 0 posts nothing. Applied: BR89.
+- Round 2, Q3 (permission) → "Key baru untuk impor + batal". Applied: BR94, Actors and permissions.
+- Round 2, Q4 (old upload) → "Tidak diubah". Applied: BR95, non-goals. Note: the question said "forecast reads it"; the code shows that the forecast outlet safety stock reads the files, and Sales Analytics does not (Codebase findings → S7g).
+- Round 3 (late import) → "A: catat saat impor": the movement posts at the import posting time; the sales date is a document date, not after today, no lower limit. Applied: BR88, BR90, weak point 3.
+- Ready stop → "Ya, terima A38–A42".
+- Design Q1 (entry) → "Tab ketiga 'Impor Penjualan'": the list in a third tab of "Stok Item Outlet" with the primary "Impor Penjualan" to the wizard page. Applied: `ui.md` → S7g delta.
+- Design Q2 (cancel) → "Halaman detail impor": an object page with the lines and "Batalkan Impor". Applied: `ui.md` → S7g delta.
+- QA Q1 (2026-12-06, SA/ARC decision, no business rule): an accepted execute logs "Queued" and the worker logs "Posted". The two rows stay: the posting time is an audit event of its own. Applied: AC174.
+- QA Q2 (2026-12-06, SA): AC171 named two previews of one user, which the one-live-preview-per-owner rule (S7d, adopted by S7g) forbids. The example now uses two users. Applied: AC171.
+
+Assumptions of S7g (defaults that no question asked; the Ready stop confirms them):
+
+| ID | Item | Default | Source |
+|---|---|---|---|
+| A38 | Template | A CSV with the header `OUTLET,SKU,QTY` and no rows; the outlet × SKU product is too large for a filled template | [Guessing]; BR41 pattern |
+| A39 | Cancel | Required reason, once, no approval, posts at the cancel posting time | BR68 pattern; round 2, Q3 |
+| A40 | Screens | The screen "Stok Item Outlet" gets the wizard "Impor Penjualan Outlet" (4 steps as S7d) and the list "Riwayat Impor Penjualan" (paged, ADR 0026). `feature-design` places the entry points | BR84; S7d `ui.md` |
+| A41 | Limits | 5 MiB, 10,000 data rows, and the S7d rate limits | BR46, BR47 |
+| A42 | All or nothing | No partial posting, also when the worker reads the file in chunks; ARC picks the mechanism | round 1, Q2; round 2, Q2; weak point 4 |
+| A43 | A file with nothing to post | Execute refuses a preview with 0 valid rows (every row QTY 0); no document, no movement. Added after DESIGN review r1 F1 (2026-12-06) | the old upload refuses it too (`outlet/upload/upload.service.ts:96`, `NO_VALID_ROWS`); `postItemStockEntries` refuses an empty call (`lib/item-stock-ledger.ts:294`) |
+
 ## Definition of Ready check
 
 `feature-discovery/references/coverage.md` §4, checked on 2026-11-30 after round 4. The S7d re-check of 2026-12-02 follows in "Ready".
@@ -1379,6 +1503,24 @@ Open points for ARC (S7f):
 3. The endpoints of every "ARC" cell in `ui.md` → S7f delta, inside the layer rules (no cross-feature service import).
 4. The keys of A35, their levels, dependencies, and grant; the outlet delete guard (A34).
 5. The refusal of new S7e receipts (BR83) and the readers that assume a Warehouse.
+
+### Ready, S7g (2026-12-06)
+
+Ready (S7g): 2026-12-06, user ("Ya, terima A38–A42"; A43 added after DESIGN review r1 and accepted at the start bundle 2026-12-06, "Ya, setujui + A43"; branch `feature/item-stock-outlet-sales`, base `staging`). S7g: 9 new rules (BR88–BR96), 13 new examples (AC164–AC176), 5 abuse cases (AB39–AB43), 2 changed rows (BR81, Follow-up 8), and 5 assumptions (A38–A42), accepted at the Ready stop. Definition of Ready (`feature-discovery/references/coverage.md` §4): problem and success signal in "Problem and impact, S7g"; 13 coverage categories Clear; every BR has an AC (BR88 AC164, AC165; BR89 AC166; BR90 AC164, AC167; BR91 AC168, AC169; BR92 AC170, AC171; BR93 AC172, AC173; BR94 AC174, AC175; BR95 and BR96 AC176); every question answered (rounds 1–3); each `Practice:` line has a source; abuse cases exist; no organization boundary; tier Full (new endpoints, a permission key, a migration, a queue).
+
+Implemented on `feature/item-stock-outlet-sales` (tracks merged 2026-12-06: fe `a6a3b6173`, be `b761b77ed`); CODE reviews fe r2 APPROVED, contract+be r2 with one docs low fixed in the records; security evidence PASS for both tracks. Next: QA. Earlier: ARC (contract lock T4; start bundle approved 2026-12-06, mode 1). SA wrote the `ui.md` requirements (`ui.md` → S7g delta); ARC wrote `api.md`, `data.md`, `flow.md` (S7g deltas) and SOP rows 54–59.
+
+#### SA hand-off note, S7g (2026-12-06)
+
+SA executor: Mikael (this session, Claude Opus 5.5 writes the docs). GitHub tracking: yes (after the plan approval).
+
+Self-review, `feature-design` step 6 part A: pass.
+- Every answer of "Session 2026-12-06 (S7g)" is in BR, AC, A38–A42, or `ui.md` → S7g delta (rounds 1–3, Ready, design Q1–Q2).
+- No new business rule. Screen texts, column labels, and the empty states are screen defaults.
+- Every AC is a service, route, race, or QA black-box case (AC175 is QA only, L190). Every S7g screen has a Screen flow entry and an `Elements` table; the permission matrix has no empty cell; the Screen design decisions table comes first (L326).
+
+Open points for ARC (answered in the ARC files): the storage of an import (a document, SOP 54), the BR92 guard (SOP 55), all or nothing (SOP 56), the key name (SOP 58).
+
 
 ## Open items
 

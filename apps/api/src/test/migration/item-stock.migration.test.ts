@@ -259,6 +259,7 @@ describe("Migration: item stock, the own-tables rule (BR21, AC59)", () => {
   // S7c1: the movement also points to the transfer header (stock_transfers). That is a document table, not an old stock table.
   // S7c2: the movement also points to the opname header (stock_opnames), the same kind of document table.
   // S7f: the balance and the movement also point to the outlet (outlets) as the second location kind (ADR 0028).
+  // S7g: the movement also points to the sales import header (item_stock_sales_imports), the same kind of document table.
   test("BR21: the new tables have foreign keys to items, warehouses, outlets, and the own document tables only", async () => {
     const rows = await client.query<{ referenced: string }>(
       `SELECT DISTINCT confrelid::regclass::text AS referenced
@@ -271,6 +272,7 @@ describe("Migration: item stock, the own-tables rule (BR21, AC59)", () => {
       "item_stock_condition_documents",
       "item_stock_disposals",
       "item_stock_outlet_returns",
+      "item_stock_sales_imports",
       "items",
       "outlets",
       "stock_opnames",
