@@ -65,14 +65,14 @@ function SamplingSteps({ plan, result }: { plan: ApplicablePlan; result: string 
 export function IncomingSamplingPlan({ plan }: { plan?: QCSamplingPlanDTO }) {
   if (!plan) return <>—</>;
   if (plan.state === "NOT_APPLICABLE") {
-    return <div className="text-left">Tidak berlaku<span className="block text-xs text-muted-foreground">{samplingPlanReason(plan)}</span></div>;
+    return <div className="text-right">Tidak berlaku<span className="block text-xs text-muted-foreground">{samplingPlanReason(plan)}</span></div>;
   }
   const size = formatNumber(plan.sample_size);
   const result = `${size} pcs${plan.full_inspection ? " (100%)" : ""} · ${samplingLimits(plan)}`;
   return (
     <div className="space-y-1">
       <p className="text-right tabular-nums">{result}</p>
-      <div className="flex flex-wrap items-center gap-1">
+      <div className="flex flex-wrap items-center justify-end gap-1">
         {plan.is_provisional && <QCStatusBadge label="Sementara" tone="info" />}
         {plan.plan_key === undefined && <span className="text-xs text-muted-foreground">{versionLabel(plan)}</span>}
         <SamplingSteps plan={plan} result={result} />

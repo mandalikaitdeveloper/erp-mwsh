@@ -152,7 +152,7 @@ const body = (key: string, good = 73) => ({ expected_version: 3, decision_items:
 const expectSent = async (...bodies: object[]) => waitFor(() => expect(decideMock.mock.calls).toEqual(bodies.map(b => ["inc-1", b, expect.any(Function)])));
 
 it.each([
-  [applicable(32, 3), "HOLD 150 Pcs · Sampel 32 pcs · Ac 3 / Re 4"],
+  [applicable(32, 3), "Sampel 32 pcs · Ac 3 / Re 4"],
   [reasonPlan("ROLL"), "Rencana sampling tidak berlaku: Satuan ROLL"],
   [reasonPlan(""), "Rencana sampling tidak berlaku: Satuan kosong"],
   ...([["QTY_NOT_WHOLE", "Qty lot PCS bukan bilangan bulat"], ["QTY_ABOVE_LIMIT", "Qty lot di luar batas hitung"], ["NO_ACTIVE_STANDARD", "Standar sampling belum berlaku"]] as const)
@@ -184,7 +184,7 @@ describe.each(["T24.5 server refusal", "T24.7 background reload"])("%s", source 
 });
 
 describe.each([
-  ["T24.6 version 2", applicable(315, 21), applicable(200, 14, nextKey), "HOLD 10.000 Pcs · Sampel 200 pcs · Ac 14 / Re 15"],
+  ["T24.6 version 2", applicable(315, 21), applicable(200, 14, nextKey), "Sampel 200 pcs · Ac 14 / Re 15"],
   ["T24.8 PCS to ROLL", applicable(32, 3), reasonPlan("ROLL", nextKey), "Rencana sampling tidak berlaku: Satuan ROLL"],
   ["T24.9 ROLL to ML", reasonPlan("ROLL"), reasonPlan("ML", nextKey), "Rencana sampling tidak berlaku: Satuan ML"],
   ["T24.9 empty to ROLL", reasonPlan(""), reasonPlan("ROLL", nextKey), "Rencana sampling tidak berlaku: Satuan ROLL"],
@@ -295,7 +295,7 @@ describe("T24.24 concurrent partial decision", () => {
   }
   it("keeps HOLD 150 and warns before review", () => {
     reloadLot(100, 3);
-    expect(screen.getByText(/^HOLD 150 Pcs · Sampel/)).toBeTruthy();
+    expect(screen.getByText(/^HOLD 150 Pcs · Sisa HOLD/)).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toContain(warning);
   });
   it("blocks Simpan before review", async () => {
@@ -307,7 +307,7 @@ describe("T24.24 concurrent partial decision", () => {
   it("shows HOLD 100 and preserves the check and typed REJECT after review", () => {
     reloadLot(100, 3);
     click("Tampilkan Rencana Terbaru");
-    expect(screen.getByText(/^HOLD 100 Pcs · Sampel/)).toBeTruthy();
+    expect(screen.getByText(/^HOLD 100 Pcs · Sisa HOLD/)).toBeTruthy();
     expect(screen.getByRole("checkbox").getAttribute("aria-checked")).toBe("true");
     expect(screen.getByRole("spinbutton", { name: "REJECT" })).toHaveProperty("value", "7");
   });

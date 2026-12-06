@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { Link } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { QueryQCSamplingStandardDTO, ResponseQCSamplingStandardListDTO, ResponseQCSamplingStandardListItemDTO } from "@erp/shared/qc/sampling-standard/sampling-standard.schema";
@@ -7,10 +8,12 @@ import { formatQuantity } from "@/lib/utils";
 import { formatAuditTime, formatBusinessDate, QCStatusBadge } from "../../components/qc-ui";
 import { standardStatus } from "../sampling-standard.labels";
 
-const columns: ColumnDef<ResponseQCSamplingStandardListItemDTO>[] = [
+/** The version link carries the list search, so "Standar Sampling" on the version page returns to this page (QA Q11). */
+const columnsFor = (search: QueryQCSamplingStandardDTO): ColumnDef<ResponseQCSamplingStandardListItemDTO>[] => [
     {
         id: "version", header: "Versi", enableHiding: false,
         cell: ({ row: { original } }) => <Link to="/qc/sampling-standard/$slug" params={{ slug: original.slug }}
+            state={(previous) => ({ ...previous, samplingStandardListSearch: search })}
             className="font-bold text-info hover:underline">
             {original.status === "DRAFT" ? "Draft" : `Versi ${original.version_number}`}
         </Link>,
@@ -42,6 +45,7 @@ export function SamplingStandardListTable({ data, search, onPageChange, onPageSi
     onPageSizeChange: (take: number) => void;
 }) {
     const { page, take } = search;
+    const columns = useMemo(() => columnsFor(search), [search]);
 
     if (data.items.length === 0) {
         return <DataTablePagination page={page} take={take} total={data.total}

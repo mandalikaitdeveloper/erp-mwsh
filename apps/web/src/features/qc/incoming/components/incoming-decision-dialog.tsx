@@ -216,7 +216,7 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
                   <span className={cn("font-mono font-bold tabular-nums", left < 0 ? "text-destructive" : "text-foreground")}>{qty(left, item.rm.uom)}</span>
                 </p>
                 {plan && <p className="text-sm">{plan.state === "APPLICABLE"
-                  ? `HOLD ${qty(lot.hold_qty, item.rm.uom)} · Sampel ${formatNumber(plan.sample_size)} pcs · ${samplingLimits(plan)}`
+                  ? `Sampel ${formatNumber(plan.sample_size)} pcs · ${samplingLimits(plan)}`
                   : `Rencana sampling tidak berlaku: ${samplingPlanReason(plan)}`}</p>}
                 {changed.has(lot.slug) && <p className="text-xs font-semibold">Rencana berubah</p>}
                 <CheckboxForm name={`rows.${index}.include`} control={form.control} label="Putuskan lot ini" />
@@ -257,7 +257,7 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming, command, 
             );
           })}
           {errors.root?.message === decisionReloadMessage ? <MutationOutcomeNotice title={decisionReloadMessage} /> : <QCFormError message={errors.root?.message} />}
-          <div className="flex justify-end gap-2">
+          <div className="sticky bottom-0 -mb-6 flex justify-end gap-2 border-t border-border bg-background py-3">
             <Button type="button" variant="outline" size="sm" disabled={busy} onClick={close}>
               {uncertain ? "Tutup" : "Batal"}
             </Button>
