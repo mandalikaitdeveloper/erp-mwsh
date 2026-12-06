@@ -14,6 +14,7 @@ import { notificationAtom } from "@/shared/store";
 import { QCEmpty, QCError, QCLoading, QCStatusBadge } from "../../components/qc-ui";
 import { showQCApiError } from "../../qc-form";
 import { useQCSession } from "../../use.qc-session";
+import { useRequireSamplingStandardRead } from "../require-sampling-standard-read";
 import { samplingStandardIssuePath } from "../sampling-standard-form";
 import type { SamplingStandardFormValues, toSamplingStandardRequest } from "../sampling-standard.schema";
 import { standardNotice, standardStatus } from "../sampling-standard.labels";
@@ -37,6 +38,7 @@ function publishCause(error: ApiClientError) {
 }
 
 export function SamplingStandardPage({ slug }: { slug: string }) {
+    useRequireSamplingStandardRead();
     const router = useRouter();
     const createdSlug = useLocation({ select: location => location.state.samplingStandardCreatedSlug });
     const [fromCreate] = useState(() => createdSlug === slug);

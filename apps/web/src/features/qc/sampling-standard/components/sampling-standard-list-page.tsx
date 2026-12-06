@@ -12,6 +12,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { notificationAtom } from "@/shared/store";
 import { QCEmpty, QCError } from "../../components/qc-ui";
 import { useQCSession } from "../../use.qc-session";
+import { useRequireSamplingStandardRead } from "../require-sampling-standard-read";
 import { standardNotice, standardStatus } from "../sampling-standard.labels";
 import {
     useActionSamplingStandardCreate, useSamplingStandardAttemptSlot, useSamplingStandardDraftProbe,
@@ -21,6 +22,7 @@ import { SamplingStandardCreateButton, SamplingStandardCreateRecovery } from "./
 import { SamplingStandardListTable } from "./sampling-standard-list-table";
 
 export function SamplingStandardListPage() {
+    useRequireSamplingStandardRead();
     usePageTitle("Standar Sampling");
     const navigate = useNavigate({ from: "/qc/sampling-standard/" });
     const { has } = usePermissions();

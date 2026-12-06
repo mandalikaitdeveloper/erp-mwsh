@@ -7,6 +7,7 @@ import { registerAuthBridge } from './features/auth/auth.bridge'
 import { registerAuthCrossTab } from './features/auth/auth.cross-tab'
 import { watchTrackingScope } from './features/purchase/tracking/tracking-scope'
 import { watchIncomingScope } from './features/qc/incoming/incoming-scope'
+import { watchSamplingStandardScope } from './features/qc/sampling-standard/sampling-standard-scope'
 import { DefaultRouteError } from './components/route-error'
 import { RoutePending } from './components/route-pending'
 
@@ -52,6 +53,7 @@ export function getRouter() {
   // screen. The server has no per-user store (one process, many requests), so nothing is watched there.
   if (typeof window !== 'undefined') watchTrackingScope(queryClient, jotaiStore)
   if (typeof window !== 'undefined') watchIncomingScope(queryClient, jotaiStore)
+  if (typeof window !== 'undefined') watchSamplingStandardScope(queryClient, jotaiStore)
   // Browser only: a logout or a login of another account in another tab ends this tab's session (#387).
   registerAuthCrossTab(jotaiStore, queryClient)
 
