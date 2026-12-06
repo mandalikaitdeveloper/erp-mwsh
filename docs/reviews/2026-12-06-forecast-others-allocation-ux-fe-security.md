@@ -1,7 +1,7 @@
 # Frontend security evidence — forecast others allocation ux
 
 Skill: frontend-security-review (Fast security check, flow §2.1)
-Scope: apps/web/src/features/forecast/others, apps/web/src/test/forecast (diff `07b9ab43b..5a882a5d7`)
+Scope: apps/web/src/features/forecast/others, apps/web/src/test/forecast (diff `07b9ab43b..8525024f5`, including the CODE review r1–r3 fixes)
 Findings: no security finding found.
 Remediation: none needed.
 Re-review: not needed; no finding.
@@ -20,7 +20,7 @@ of the manual update is unchanged (`fg_slug`, `month`, `year`, `final_forecast`)
 |---|---|---|
 | Month cell, holder of `forecast:adjust` | Pass | `OthersMonthCell` keeps `<Can perm={PERMISSIONS.forecast.adjust}>`; the button opens the dialog. |
 | Month cell, without `forecast:adjust` | Pass | `Can` fallback shows the read-only values; no edit control. UX only; the backend `requirePerm` decides. |
-| Month cell, FINALIZED | Pass | The button stays `disabled`; the tooltip says "Periode sudah difinalisasi". |
+| Month cell, FINALIZED | Pass | No edit button renders; a focusable read-only element (`role="group"`, `tabIndex={0}`) shows the values and "Periode sudah difinalisasi". |
 | Read-only (archive) | Pass | `readOnly` renders values only; the actions column stays removed. |
 | Info Alert, Total Fc hint, dialog stock line | Pass | Static Indonesian text and numbers from the response; React escapes text. |
 
