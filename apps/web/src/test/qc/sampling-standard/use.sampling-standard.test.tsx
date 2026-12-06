@@ -10,6 +10,7 @@ import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import * as hooks from "@/features/qc/sampling-standard/use.sampling-standard";
 import { samplingStandardQueries as queries } from "@/features/qc/sampling-standard/sampling-standard.queries";
+import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
 
 const service = vi.hoisted(() => ({
     list: vi.fn(), detail: vi.fn(), create: vi.fn(), save: vi.fn(), publish: vi.fn(), remove: vi.fn(),
@@ -173,6 +174,15 @@ describe.each(cases)("$operation", ({ operation, send, body, needsSlug }) => {
         const result = mount();
         await act(async () => { await result.current.submit(); });
         expect(client.getQueryState(oldPage)?.isInvalidated).toBe(true);
+    });
+
+    it("T42.1 only a confirmed publish invalidates the cached Incoming reads", async () => {
+        const incomingDetail = qcIncomingKeys.detail("incoming-1");
+        client.setQueryData(incomingDetail, { slug: "incoming-1" });
+        send.mockResolvedValueOnce(replay);
+        const result = mount();
+        await act(async () => { await result.current.submit(); });
+        expect(client.getQueryState(incomingDetail)?.isInvalidated).toBe(operation === "publish");
     });
 
     it("T19.4 attempt stores exactly the six post-replay codes", async () => {

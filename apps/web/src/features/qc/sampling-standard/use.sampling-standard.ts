@@ -11,6 +11,7 @@ import type {
 import { qcSessionAtom, useQCSession, type QCSession } from "../use.qc-session";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { useCommandOutcome } from "@/hooks/use-command-outcome";
+import { qcIncomingKeys } from "../incoming/incoming.queries";
 import { samplingStandardKeys as keys, samplingStandardQueries } from "./sampling-standard.queries";
 import * as service from "./sampling-standard.service";
 
@@ -101,6 +102,8 @@ function useStandardWrite(
         onRefreshResult: options.onRefreshResult,
         onCommit: () => {
             void client.invalidateQueries({ queryKey: keys.all, type: "all", refetchType: "none" });
+            // A publish can change the active version, so the cached "Rencana Sampling" of an Incoming detail is stale.
+            if (kind === "publish") void client.invalidateQueries({ queryKey: qcIncomingKeys.details(), type: "all", refetchType: "none" });
         },
     });
     return {
