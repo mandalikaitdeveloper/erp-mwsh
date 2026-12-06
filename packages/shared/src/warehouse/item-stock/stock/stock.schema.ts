@@ -76,7 +76,7 @@ const itemStockMonth = PeriodMonthSchema.refine(
 const periodMonthDefault = itemStockMonth.default(() => currentPeriodMonth());
 
 // A missing month counts as the current month, so one month alone still meets the range rules.
-const checkMonthRange = (query: { period_month?: string | undefined; period_month_to?: string | undefined }, ctx: z.RefinementCtx): void => {
+export const checkMonthRange = (query: { period_month?: string | undefined; period_month_to?: string | undefined }, ctx: z.RefinementCtx): void => {
   const current = currentPeriodMonth();
   for (const key of ["period_month", "period_month_to"] as const) {
     const month = query[key];
@@ -108,14 +108,17 @@ export const ParamItemStockCardSchema = z.object({
 });
 export type ParamItemStockCardDTO = z.infer<typeof ParamItemStockCardSchema>;
 
-export const QueryItemStockCardSchema = withListWindow(z.object({
+// The base is exported without the refines (L397). S7f builds the outlet card query from it.
+export const QueryItemStockCardFieldsSchema = z.object({
   location_slug: locationSlug.optional(),
   stock_condition: StockConditionEnumSchema.default("GOOD"),
   period_month: periodMonthDefault,
   period_month_to: periodMonthDefault,
   page,
   take: cardTake,
-}).superRefine(checkMonthRange));
+});
+export type QueryItemStockCardFieldsDTO = z.infer<typeof QueryItemStockCardFieldsSchema>;
+export const QueryItemStockCardSchema = withListWindow(QueryItemStockCardFieldsSchema.superRefine(checkMonthRange));
 export type QueryItemStockCardDTO = z.infer<typeof QueryItemStockCardSchema>;
 
 // ─── Request: Adjust ──────────────────────────────────────────────────

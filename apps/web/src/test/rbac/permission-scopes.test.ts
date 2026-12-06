@@ -263,6 +263,34 @@ describe("Stock Opname scope before Gudang (BR26, N4, AC36)", () => {
     });
 });
 
+describe("Outlet — Stok Item scope before the Outlet catch-all (S7f, BR85)", () => {
+    const OUTLET_ITEM_STOCK_KEYS = [
+        "outlet:item-stock:read",
+        "outlet:item-stock:write",
+        "outlet:item-stock:return",
+        "outlet:item-stock:transfer",
+    ];
+
+    test("one scope 'Outlet — Stok Item' holds the four outlet item stock keys and no other key", () => {
+        const scopes = getPermissionScopes(getAllPermissions().filter((item) => item.key.startsWith("outlet:item-stock:")));
+        expect(scopes.map((scope) => scope.id)).toEqual(["outlet-item-stock"]);
+        expect(scopes[0]).toMatchObject({ label: "Outlet — Stok Item", module: "outlet" });
+        expect(scopes[0]?.items.map((item) => item.key).sort()).toEqual([...OUTLET_ITEM_STOCK_KEYS].sort());
+    });
+
+    test.each(OUTLET_ITEM_STOCK_KEYS)("classifies %s in the outlet item stock scope, not in unknown or the Outlet catch-all", (key) => {
+        expect(classifyPermission(permission(key)).id).toBe("outlet-item-stock");
+    });
+
+    test("the Outlet catch-all keeps every other outlet key, the old stock key included, and no item stock key", () => {
+        const outlet = getPermissionScopes(getAllPermissions().filter((item) => item.key.startsWith("outlet:"))).find((scope) => scope.id === "outlet");
+        const keys = outlet?.items.map((item) => item.key) ?? [];
+        expect(keys).toEqual(expect.arrayContaining(["outlet:read", "outlet:stock:read"]));
+        expect(keys.some((key) => key.startsWith("outlet:item-stock:"))).toBe(false);
+        expect(classifyPermission(permission("outlet:stock:read")).id).toBe("outlet");
+    });
+});
+
 describe("Gudang — Stok Item scope before the Gudang catch-all (N4, BR33)", () => {
     const ITEM_STOCK_KEYS = [
         "warehouse:item-stock:fg:read",

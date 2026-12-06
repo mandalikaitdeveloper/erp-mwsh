@@ -11,9 +11,12 @@ import type {
     ParamStockTransferResolutionDTO,
     QueryStockTransferDTO,
     QueryStockTransferItemOptionDTO,
+    QueryStockTransferOutletItemOptionDTO,
+    QueryStockTransferOutletWarehouseOptionDTO,
     QueryStockTransferPrintDTO,
     QueryStockTransferWarehouseOptionDTO,
     RequestStockTransferActionDTO,
+    RequestStockTransferOutletReceiptDTO,
     RequestStockTransferDTO,
     RequestStockTransferPrepareDTO,
     RequestStockTransferReceiptDTO,
@@ -29,6 +32,10 @@ export const listHandler = async (c: TransferContext) => sendSuccess(c, await tr
 export const warehouseOptionsHandler = async (c: TransferContext) => sendSuccess(c, await transferService.warehouseOptions(getValidated<QueryStockTransferWarehouseOptionDTO>(c, "query"), c.get("user")), 200);
 export const itemOptionsHandler = async (c: TransferContext) =>
     sendSuccess(c, await transferService.itemOptions(getValidated<QueryStockTransferItemOptionDTO>(c, "query"), c.get("user")), 200);
+export const outletWarehouseOptionsHandler = async (c: TransferContext) =>
+    sendSuccess(c, await transferService.outletWarehouseOptions(getValidated<QueryStockTransferOutletWarehouseOptionDTO>(c, "query"), c.get("user")), 200);
+export const outletItemOptionsHandler = async (c: TransferContext) =>
+    sendSuccess(c, await transferService.outletItemOptions(getValidated<QueryStockTransferOutletItemOptionDTO>(c, "query"), c.get("user")), 200);
 export const detailHandler = async (c: TransferContext) => sendSuccess(c, await transferService.detail(getValidated<ParamStockTransferDTO>(c, "param").slug, c.get("user")), 200);
 export const printHandler = async (c: TransferContext) => {
     const { slug } = getValidated<ParamStockTransferDTO>(c, "param");
@@ -114,6 +121,12 @@ export const sendHandler = async (c: TransferContext) => {
 export const saveReceiptHandler = async (c: TransferContext) => {
     const data = await transferService.saveReceipt(slugOf(c), getValidated<RequestStockTransferReceiptDTO>(c, "json"), c.get("user"));
     if (!data.replayed) await logActivity(c, "CREATE", label("Pemeriksaan penerimaan dicatat:", data));
+    return reply(c, data, "created");
+};
+
+export const outletReceiptHandler = async (c: TransferContext) => {
+    const data = await transferService.outletReceipt(slugOf(c), getValidated<RequestStockTransferOutletReceiptDTO>(c, "json"), c.get("user"));
+    if (!data.replayed) await logActivity(c, "CREATE", label("Penerimaan kiriman di outlet dicatat:", data));
     return reply(c, data, "created");
 };
 

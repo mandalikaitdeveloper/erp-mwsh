@@ -426,8 +426,8 @@ An invalid value falls back to its default. The Riwayat Reject list keeps `searc
 | Form | Fields (names) | Server errors mapped | Status |
 |---|---|---|---|
 | Adjust (S7a) | `item_id`, `location_slug`, `period_month`, `mode`, `qty`, `reason`, `idempotency_key` | `STOCK_INSUFFICIENT` → field "Qty" with the text below. Changed by S7c1: see Messages (S7c1), field text "Melebihi stok tersedia (Tersedia: n)". 409 `STOCK_WAREHOUSE_FROZEN` → field "Lokasi" (S7c, planned). 409 `IDEMPOTENCY_CONFLICT` → `Alert` with the server text, and the next save sends a new key (section "Adjust panel texts"). 400 and 422 with details → fields; other refusals → `Alert`. The form has no `idempotency_key` field: the hook owns it | implemented (S7a) |
-| Reject (S7b) | `item_id`, `location_slug`, `occurred_on`, `qty`, `reason`, `notes`, attachment, `idempotency_key` | Changed for S7b on the live model (2026-12-02). 400 `STOCK_DATE_INVALID` → field "Tanggal Kejadian" (a date after today, or older than the window). 400 `STOCK_INSUFFICIENT` → field "Jumlah Reject" with the server text. Changed by S7c1: see Messages (S7c1), field text "Melebihi stok tersedia (Tersedia: n)". 400 `STOCK_LOCATION_INVALID` → field "Lokasi". 404 `STOCK_ITEM_NOT_FOUND` and `STOCK_LOCATION_NOT_FOUND` → `Alert` in the panel. 409 `IDEMPOTENCY_CONFLICT` → `Alert` with the server text; the key is released and the next "Simpan" sends a new key (as the Adjust panel, `hooks/use-command-key.ts`). 422 with details → fields. The form has no `idempotency_key` field: the hook owns it, one key per unchanged payload (FS10, FS12). A failed attachment upload after a saved document shows an error toast: "Dokumen reject tersimpan, tetapi lampiran gagal diunggah." | planned |
-| Balik Dokumen (S7b) | `reason`, `expected_version`, `idempotency_key` | Changed for S7b on the live model (2026-12-02). 409 `STALE_VERSION` → `Alert` "Dokumen berubah. Muat ulang." 409 `STOCK_DOCUMENT_REVERSED` → `Alert` "Dokumen ini sudah dibalik. Muat ulang." 400 `STOCK_INSUFFICIENT` → `Alert` with the server text. 400 `STOCK_LOCATION_INVALID` and 404 `STOCK_ITEM_NOT_FOUND` (AC96) → `Alert` with the texts of Messages. 409 `IDEMPOTENCY_CONFLICT` → `Alert` with the server text, and the next click sends a new key. Missing reason → field "Alasan" | planned |
+| Reject (S7b) | `item_id`, `location_slug`, `occurred_on`, `qty`, `reason`, `notes`, attachment, `idempotency_key` | Changed for S7b on the live model (2026-12-02). 400 `STOCK_DATE_INVALID` → field "Tanggal Kejadian" (a date after today, or older than the window). 400 `STOCK_INSUFFICIENT` → field "Jumlah Reject" with the server text. Changed by S7c1: see Messages (S7c1), field text "Melebihi stok tersedia (Tersedia: n)". 400 `STOCK_LOCATION_INVALID` → field "Lokasi". 404 `STOCK_ITEM_NOT_FOUND` and `STOCK_LOCATION_NOT_FOUND` → `Alert` in the panel. 409 `IDEMPOTENCY_CONFLICT` → `Alert` with the server text; the key is released and the next "Simpan" sends a new key (as the Adjust panel, `hooks/use-command-key.ts`). 422 with details → fields. The form has no `idempotency_key` field: the hook owns it, one key per unchanged payload (FS10, FS12). A failed attachment upload after a saved document shows an error toast: "Dokumen reject tersimpan, tetapi lampiran gagal diunggah." | implemented |
+| Balik Dokumen (S7b) | `reason`, `expected_version`, `idempotency_key` | Changed for S7b on the live model (2026-12-02). 409 `STALE_VERSION` → `Alert` "Dokumen berubah. Muat ulang." 409 `STOCK_DOCUMENT_REVERSED` → `Alert` "Dokumen ini sudah dibalik. Muat ulang." 400 `STOCK_INSUFFICIENT` → `Alert` with the server text. 400 `STOCK_LOCATION_INVALID` and 404 `STOCK_ITEM_NOT_FOUND` (AC96) → `Alert` with the texts of Messages. 409 `IDEMPOTENCY_CONFLICT` → `Alert` with the server text, and the next click sends a new key. Missing reason → field "Alasan" | implemented |
 | Filter dialog (S7a) | `location_slug`, `stock_condition` | – | implemented (S7a) |
 | Import "Saldo Awal", step 1 (S7d) | `location_slug` (required), the file | 400 file, header, delimiter, or Warehouse → `Alert` in step 1. 400 "Format CSV tidak valid" (an unquoted comma decimal, or a row with the wrong number of cells for the delimiter) → `Alert` in step 1 with the line of Messages. 413 file or rows over the limit → `Alert`. 400 `XLSX_NOT_SUPPORTED` (an `.xlsx` file renamed to `.csv`) → `Alert` in step 1 with the server text of Messages. 429 → toast with the rate text. Row errors do not go to an `Alert`: they show in the preview table. Changed for S7d on the live model (2026-12-02). Changed for S7d: ADR 0024 rules (2026-12-02): the `.xlsx` case is new | implemented (S7d branch) |
 | Import "Saldo Awal", step 2 (S7d) | `import_id` | 404 foreign or expired preview → `Alert` "Pratinjau tidak ditemukan. Unggah file lagi." 409 lock held → `Alert` "Import untuk gudang ini sedang berjalan. Coba lagi nanti." 400 no valid row, 429, and the failed job: the rows of Messages (S7d, changed for S7d on the live model (2026-12-02)) | implemented (S7d branch) |
@@ -1007,15 +1007,15 @@ Transfer keeps its flow (S7c1). Only the step Barang and the detail change.
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/warehouse/item-stock/fg/condition` | Riwayat Kondisi: every condition document | `…:fg:read` with the reject key or the return key (ARC) | open a document | planned |
-| `/warehouse/item-stock/fg/condition/$slug` | One condition document | same keys | download attachment; "Balik Dokumen" (reversal key, A32) | planned |
-| `/warehouse/item-stock/fg/reject`, `/warehouse/item-stock/fg/reject/$slug` | Old routes | – | redirect to the two routes above | planned |
-| `/warehouse/item-stock/fg/outlet-return` | List of outlet return receipts | `…:fg:read` and the outlet return key (ARC) | "Terima Retur" (same keys) | planned |
-| `/warehouse/item-stock/fg/outlet-return/new` | Create and post a receipt | same keys | "Simpan" | planned |
-| `/warehouse/item-stock/fg/outlet-return/$slug` | One receipt | same keys | download attachment; "Balik Dokumen" (reversal key) | planned |
-| `/warehouse/item-stock/fg/disposal` | List of disposals | `…:fg:read` with the dispose key or the approve key (ARC) | "Buat Pemusnahan" (dispose key) | planned |
-| `/warehouse/item-stock/fg/disposal/new`, `/warehouse/item-stock/fg/disposal/$slug/edit` | Create or edit a waiting disposal | `…:fg:read` and the dispose key | "Simpan" | planned |
-| `/warehouse/item-stock/fg/disposal/$slug` | One disposal | read with the dispose key or the approve key | "Setujui" (approve key); "Ubah", "Batalkan", upload (dispose key) | planned |
+| `/warehouse/item-stock/fg/condition` | Riwayat Kondisi: every condition document | `…:fg:read` with the reject key or the return key (ARC) | open a document | implemented |
+| `/warehouse/item-stock/fg/condition/$slug` | One condition document | same keys | download attachment; "Balik Dokumen" (reversal key, A32) | implemented |
+| `/warehouse/item-stock/fg/reject`, `/warehouse/item-stock/fg/reject/$slug` | Old routes | – | redirect to the two routes above | implemented |
+| `/warehouse/item-stock/fg/outlet-return` | List of outlet return receipts | `…:fg:read` and the outlet return key (ARC) | "Terima Retur" (same keys) | implemented |
+| `/warehouse/item-stock/fg/outlet-return/new` | Create and post a receipt | same keys | "Simpan" | implemented |
+| `/warehouse/item-stock/fg/outlet-return/$slug` | One receipt | same keys | download attachment; "Balik Dokumen" (reversal key) | implemented |
+| `/warehouse/item-stock/fg/disposal` | List of disposals | `…:fg:read` with the dispose key or the approve key (ARC) | "Buat Pemusnahan" (dispose key) | implemented |
+| `/warehouse/item-stock/fg/disposal/new`, `/warehouse/item-stock/fg/disposal/$slug/edit` | Create or edit a waiting disposal | `…:fg:read` and the dispose key | "Simpan" | implemented |
+| `/warehouse/item-stock/fg/disposal/$slug` | One disposal | read with the dispose key or the approve key | "Setujui" (approve key); "Ubah", "Batalkan", upload (dispose key) | implemented |
 
 ### Elements: Stok FG Item, header and Daftar (changed)
 
@@ -1188,3 +1188,152 @@ Key names are ARC (A32). Role columns: Pembaca (`fg:read`), Pengubah kondisi (re
 | Retur Outlet new, "Outlet" | No supplied outlet: "Gudang ini belum memasok outlet." | spinner in the select | inline error |
 | Pemusnahan new, item lines | No Reject at the Gudang: "Tidak ada stok Gudang Reject di gudang ini." | skeleton rows | load error Alert |
 | Panel "Ubah Kondisi" | No allowed move: the action is hidden | "Simpan" busy | the server error maps to its field |
+
+## S7f delta: item stock in outlets (implemented, [plan](../../../plans/2026-12-05-item-stock-s7f-outlet.md))
+
+Written by SA on 2026-12-05 (`feature-design` step 6 part A). Requirements: README BR1, BR69, BR76–BR87; AC144–AC163; AB29, AB35–AB38; A34–A37. Design answers: README → Clarifications → Session 2026-12-05 (S7f), design Q1–Q3. The plan path is written by `feature-plan`.
+
+Field terms: at an outlet, RETURN shows as "Return" in a cell and as "Penyimpanan Return" in a column group or a title (user, round 2, Q2). GOOD keeps "Good". A Warehouse keeps "Gudang Return". API bases: `/api/app/warehouse/item-stock/outlet` (outlet item stock) and `/api/app/warehouse/transfer` (transfers). Web routes: `/outlet/item-stock` (design Q1). Field names: `api.md` → S7f.
+
+### Screen design decisions (frontend-design, 2026-12-05)
+
+| Screen | Decision | Rules |
+|---|---|---|
+| Stok Item Outlet `/outlet/item-stock` | A new list report in the sidebar group "Outlet and Sales", after "Stok Outlet" (design Q1). Two tabs: "Daftar" and "Transfer" (design Q3). FG items only; the title says "Stok Item Outlet" so that it differs from the old "Stok Outlet". Header has no primary action; the tab "Transfer" has the one primary "Buat Retur" | DS-F01, B01; README BR84; design Q1, Q3 |
+| Tab Daftar | One row per outlet and FG item with a balance row. Filter row: search (SKU or name) and a select "Outlet" (Semua, then each live outlet). Columns: Outlet, SKU, Nama, Good, "Penyimpanan Return": Saldo, Dipesan, Total, Aksi. "Pilih aksi" has "Adjust Stok", "Ubah Kondisi", "Kartu Stok"; with one allowed action it is a direct `outline` button. CSV and Print PDF in the table toolbar, as the Stok FG Item Daftar. Paged list (ADR 0026, A36) | DS-G01, G02, G04; README BR84, AC159 |
+| Panel "Adjust Stok" at an outlet | The S7a adjust side panel with "Lokasi" replaced by "Outlet" (read only when opened from a row). Good only. "Jumlah" is signed as in S7a; "Saldo: n" under the input | DS-F04; README BR81, BR82 |
+| Panel "Ubah Kondisi" at an outlet | The S7e panel with "Perpindahan" fixed to "Good → Return" (read only) and "Lokasi" replaced by "Outlet". "Jumlah" shows "Saldo Good: n" | DS-F04; README BR80 |
+| Kartu Stok of an outlet `/outlet/item-stock/$itemId` | The Kartu Stok of `item-stock-live/ui.md` with the location select listing outlets instead of Gudang; conditions Good and Return | README BR84 |
+| Tab Transfer | A list of the item transfers with an outlet end: incoming transfers (Gudang → Outlet) and returns (Outlet → Gudang). Columns: No. Dokumen, Arah ("Kiriman" or "Retur"), Gudang, Outlet, Status, Tanggal. Filter row: search (document number), "Outlet", "Arah", "Status". Primary "Buat Retur" in the table toolbar. A row opens the outlet transfer page | DS-G01, B01; design Q3; README BR77, BR78 |
+| Retur baru and ubah `/outlet/item-stock/transfer/new`, `…/$slug/edit` | The S7c1 transfer form with the source "Outlet" and the destination "Gudang tujuan" (only Gudang that supply the outlet). Lines are FG items with the condition fixed to "Return"; the picker shows "Sisa: n" of Penyimpanan Return at the outlet. "Simpan" saves a draft and reserves | DS-F04; README BR78, BR79 |
+| Transfer outlet `/outlet/item-stock/transfer/$slug` | The S7c1 transfer detail component. Actions follow the outlet key: on a Retur draft "Ubah", "Kurangi reservasi", "Batalkan", "Kirim" (no prepare step, no send approval; design Q4); on a Kiriman in transit "Terima" in one step with the received quantity per line (no receipt approval); on a Retur difference that the Gudang sends back, "Konfirmasi retur". The Gudang records differences and approvals on `/warehouse/transfer/$slug` | DS-F03, B01; README BR77, BR78 |
+| Transfer form of a Gudang, field "Tujuan" | The destination select groups its options: "Gudang" (as S7e, BR71) and "Outlet" (live outlets that the source Gudang supplies, BR77). With an outlet as destination, every line is fixed to "Good"; the condition select is hidden (design Q2) | DS-G02; README BR77, AC148 |
+| Transfer list and detail of a Gudang | A transfer with an outlet end shows the outlet name in "Asal" or "Tujuan" with the label "(Outlet)". A Retur in transit shows the S7c1 step "Catat Penerimaan" for a user with the Gudang transfer key and the scope of the destination Gudang | README BR78, AC161 |
+| Retur Outlet list (S7e) `/warehouse/item-stock/fg/outlet-return` | "Terima Retur" is removed. An Alert (info) above the table: "Retur dari outlet sekarang memakai transfer retur dari Stok Item Outlet." The list, the document page, and "Balik Dokumen" stay | DS-M02; README BR83, AC158 |
+
+### Screen flow (S7f delta)
+
+Entry per role: outlet users enter from "Stok Item Outlet"; Gudang staff enter from the transfer list of a Gudang.
+
+```mermaid
+flowchart LR
+  osl["/outlet/item-stock Daftar"] -->|"Pilih aksi"| pnl{{"Panel Adjust Stok atau Ubah Kondisi"}}
+  osl -->|"Kartu Stok"| card["Kartu Stok outlet"]
+  osl -->|"tab Transfer"| otr["Tab Transfer"]
+  otr -->|"Buat Retur"| rnew["Retur baru atau ubah"]
+  rnew -->|"Simpan"| odet["Transfer outlet"]
+  otr -->|"baris"| odet
+  odet -->|"Kirim, Terima, Batalkan"| conf{{"Konfirmasi"}}
+  wnew["/warehouse/transfer/new"] -->|"Tujuan: Outlet, Simpan"| wdet["/warehouse/transfer/$slug"]
+  wdet -->|"Kirim; Terima retur"| conf
+```
+
+### Screens (S7f delta)
+
+| Route | Purpose | Read permission | Actions (permission) | Status |
+|---|---|---|---|---|
+| `/outlet/item-stock` | Stok Item Outlet, tabs Daftar and Transfer | `outlet:item-stock:read` | "Adjust Stok" (`outlet:item-stock:write`); "Ubah Kondisi" (`outlet:item-stock:return`); "Buat Retur" (`outlet:item-stock:transfer`); CSV, Print PDF (read) | implemented |
+| `/outlet/item-stock/$itemId` | Kartu Stok of one FG item at outlets | `outlet:item-stock:read` | – | implemented |
+| `/outlet/item-stock/transfer/new`, `/outlet/item-stock/transfer/$slug/edit` | Create or edit a return draft | read and `outlet:item-stock:transfer` | "Simpan" | implemented |
+| `/outlet/item-stock/transfer/$slug` | One transfer with an outlet end | `outlet:item-stock:read` | "Ubah", "Kurangi reservasi", "Batalkan", "Kirim" (return draft), "Terima" (incoming) (`outlet:item-stock:transfer`) | implemented |
+| `/outlet/item-stock/condition/$slug` | One outlet condition document | `outlet:item-stock:read` | "Balik Dokumen" (`outlet:item-stock:return`) | implemented |
+| `/warehouse/transfer/new`, `/warehouse/transfer/$slug` | Gudang transfer (changed) | as S7c1 | outlet destination; "Terima" on a return | implemented |
+| `/warehouse/item-stock/fg/outlet-return` | S7e receipts (changed) | as S7e | "Terima Retur" removed | implemented |
+
+Key names (A35, ARC): `outlet:item-stock:read`, `outlet:item-stock:write` (adjust), `outlet:item-stock:return` (Good → Return and its reversal), `outlet:item-stock:transfer` (return draft, send, cancel, and receipt at an outlet). Each write key depends on the read key.
+
+### Elements: Stok Item Outlet, tab Daftar
+
+```wireframe
+Stok Item Outlet @primary
+Daftar | Transfer
+Cari SKU atau nama | Outlet (Semua)
+Item FG di outlet (n) | Muat Ulang @muted | Kolom @muted | CSV | Print PDF
+Outlet | SKU | Nama | Good | Penyimpanan Return: Saldo | Penyimpanan Return: Dipesan | Total | Aksi @table
+OTL-TP Tunjungan Plaza | GOR-30 | GORGEOUS 30ML | 3 | 2 | 1 | 5 | Pilih aksi
+```
+
+| Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Table rows | outlet code and name, item SKU and name, GOOD on hand, RETURN on hand and reserved, total (`api.md` → S7f fields) | `GET /api/app/warehouse/item-stock/outlet` | `outlet:item-stock:read` | AC144, AC159 |
+| Search, "Outlet" | `search`, `outlet` (slug) | the same `GET` | read | AC159 |
+| "CSV", "Print PDF" | the same values as flat columns | `GET /api/app/warehouse/item-stock/outlet/report` | read | AC159 |
+| "Adjust Stok" | – | opens the panel | `outlet:item-stock:write` | AC156 |
+| "Ubah Kondisi" | – | opens the panel | `outlet:item-stock:return` | AC153 |
+| "Kartu Stok" | – | `/outlet/item-stock/$itemId?outlet=<slug>`; `GET /api/app/warehouse/item-stock/outlet/:itemId/card` | read | AC147, AC156 |
+
+### Elements: Panels at an outlet
+
+```wireframe
+Adjust Stok Outlet @primary
+Item: GOR-30, GORGEOUS 30ML
+Outlet: OTL-TP Tunjungan Plaza
+Jumlah (Saldo: 9) | Alasan
+Batal @muted | Simpan @primary
+```
+
+| Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Adjust: "Jumlah", "Alasan" | signed whole quantity, reason, `idempotency_key` (no "Catatan": the Gudang adjust has none and movements store no notes; ARC fix 1, 2026-12-06) | `POST /api/app/warehouse/item-stock/outlet/adjust` | `outlet:item-stock:write` | AC156, AC157 |
+| Ubah Kondisi: "Perpindahan" (fixed "Good → Return"), "Tanggal Kejadian", "Jumlah", "Alasan", "Catatan" | as the S7e panel; outlet instead of Gudang; no "Lampiran" at an outlet (ARC, 2026-12-05: no attachment route for outlet documents in S7f) | `POST /api/app/warehouse/item-stock/outlet/condition` | `outlet:item-stock:return` | AC153, AC154 |
+| "Balik Dokumen" on `/outlet/item-stock/condition/$slug` | reason, expected version | `POST /api/app/warehouse/item-stock/outlet/condition/:slug/reverse` | `outlet:item-stock:return` | AC155 |
+
+### Elements: Tab Transfer and the outlet transfer pages
+
+```wireframe
+Stok Item Outlet @primary
+Daftar | Transfer
+Cari nomor dokumen | Outlet | Arah | Status
+Transfer outlet (n) | Muat Ulang @muted | Buat Retur @primary
+No. Dokumen | Arah | Gudang | Outlet | Status | Tanggal @table
+TRF-2612-0007 | Kiriman | gfg-sby | OTL-TP | Dalam Perjalanan | 05 Des 2026
+```
+
+| Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Table rows | document number, direction, Warehouse, outlet, status, date | `GET /api/app/warehouse/transfer` (`outlet`, `direction`) | `outlet:item-stock:read` | AC147, AC150 |
+| "Buat Retur" | – | `/outlet/item-stock/transfer/new` | `outlet:item-stock:transfer` | AC149 |
+| Retur form: "Outlet", "Gudang tujuan", lines (SKU, Jumlah with "Sisa: n") | outlet, supplying Warehouse, FG items with RETURN Sisa at the outlet | `GET /api/app/warehouse/transfer/outlet-warehouse-options`, `GET /api/app/warehouse/transfer/outlet-item-options`, `POST /api/app/warehouse/transfer`, `PUT /api/app/warehouse/transfer/:slug` | `outlet:item-stock:transfer` | AC149, AC151, AC152 |
+| Detail actions on a return | "Ubah", "Kurangi reservasi", "Batalkan", "Kirim" | `POST /api/app/warehouse/transfer/:slug/reservation-reductions`, `/:slug/cancel`, `/:slug/send` | `outlet:item-stock:transfer` | AC149, AC150 |
+| Detail action on an incoming transfer | "Terima" with received quantities, one step | `POST /api/app/warehouse/transfer/:slug/outlet-receipt` | `outlet:item-stock:transfer` | AC147 |
+| Detail action "Konfirmasi retur" | a difference of a Retur that the Gudang sends back to the outlet | `POST /api/app/warehouse/transfer/:slug/resolutions/:id/confirm` | `outlet:item-stock:transfer` | AC150 |
+| Gudang form "Tujuan" group "Outlet" | outlets that the source Gudang supplies | `GET /api/app/warehouse/transfer/warehouse-options?purpose=destination` (`route: OUTLET` rows) | `warehouse:transfer:write`, source scope | AC146, AC148 |
+
+### Permission matrix (S7f delta)
+
+Role columns: Pembaca outlet (`outlet:item-stock:read`), Pengubah stok outlet (read, write), Pengubah kondisi outlet (read, return), Petugas transfer outlet (read, transfer), Staf Gudang (`warehouse:transfer:*` with the Gudang scope, no outlet key).
+
+| Action | Pembaca outlet | Pengubah stok outlet | Pengubah kondisi outlet | Petugas transfer outlet | Staf Gudang |
+|---|---|---|---|---|---|
+| Open Stok Item Outlet, Kartu Stok, CSV, Print PDF | allow | allow | allow | allow | deny |
+| "Adjust Stok" at an outlet | deny | allow | deny | deny | deny |
+| "Ubah Kondisi" and "Balik Dokumen" at an outlet | deny | deny | allow | deny | deny |
+| Tab Transfer and the outlet transfer page | allow | allow | allow | allow | deny |
+| "Buat Retur", "Ubah", "Kurangi reservasi", "Batalkan", "Kirim" a return | deny | deny | deny | allow | deny |
+| "Terima" a transfer at an outlet | deny | deny | deny | allow | deny |
+| Create and send a transfer Gudang → Outlet | deny | deny | deny | deny | allow |
+| "Catat Penerimaan" of a Retur at a Gudang (S7c1 receipt step) | deny | deny | deny | deny | allow |
+| "Terima Retur" (S7e receipt) | deny | deny | deny | deny | deny |
+
+### Messages (S7f)
+
+| Situation | Channel | Indonesian text |
+|---|---|---|
+| Adjust saved | toast | "Stok outlet disesuaikan" |
+| Result below 0 | field error on "Jumlah" | "Stok outlet tidak boleh minus (Saldo: {n})" |
+| Good → Return saved | toast | "Barang dipindah ke Penyimpanan Return" |
+| Return draft saved | toast | "Draft retur disimpan" |
+| A quantity above Sisa | field error on the quantity | "Melebihi sisa Return (Sisa: {n})" |
+| A Gudang that does not supply the outlet | field error on "Gudang tujuan" or "Tujuan" | "Gudang ini tidak memasok outlet terpilih" |
+| A non-Good line to an outlet, or a non-Return line from an outlet | form error | "Kondisi ini tidak bisa ditransfer ke atau dari outlet" |
+| Receipt at an outlet saved | toast | "Transfer diterima di outlet" |
+| S7e "Terima Retur" called | Alert or toast | "Retur dari outlet sekarang memakai transfer retur dari Stok Item Outlet." |
+
+### States (S7f)
+
+| Screen | Empty | Loading | Error |
+|---|---|---|---|
+| Tab Daftar | "Belum ada stok item di outlet." With a search or filter: "Tidak ada item yang cocok. Ubah pencarian atau filter." | skeleton rows | load error Alert with "Muat ulang" |
+| Tab Transfer | "Belum ada transfer outlet." With a filter: "Tidak ada transfer yang cocok. Ubah pencarian atau filter." | skeleton rows | load error Alert |
+| Retur form, lines | No RETURN at the outlet: "Tidak ada stok Penyimpanan Return di outlet ini." | skeleton rows | load error Alert |
+| Retur form, "Gudang tujuan" | No supplying Gudang: "Outlet ini belum memiliki gudang pemasok." | spinner | inline error |

@@ -555,3 +555,50 @@ Grep before the migration: seeds, `scripts/`, and fixtures write none of these c
 - Migration 1: `ALTER TYPE "StockCondition" ADD VALUE 'RETURN'` and the three sequence values. Nothing else.
 - Migration 2: the CHECKs, tables, columns, and indexes above. Data-preserving: no backfill, no row change.
 - Rehearse on a clone of the staging database. Production runs `migrate deploy` only.
+
+## S7f: outlets as item stock locations (implemented, [plan](../../../plans/2026-12-05-item-stock-s7f-outlet.md))
+
+Decisions: [ADR 0028](../../../architecture/0028-item-stock-outlet-locations.md). Requirements: README BR76–BR87. Names below are the design names; `schema.prisma` and `@erp/shared` stay the source after the contract lock.
+
+### Changed columns
+
+| Table | Change |
+|---|---|
+| `item_stock_balances` | `warehouse_id` nullable; new `outlet_id` nullable, FK `outlets` Restrict |
+| `item_stock_movements` | `warehouse_id` nullable; new `outlet_id` nullable, FK `outlets` Restrict |
+| `item_stock_condition_documents` | `warehouse_id` nullable; new `outlet_id` nullable, FK `outlets` Restrict |
+| `stock_transfers` | `source_warehouse_id` and `destination_warehouse_id` nullable; new `source_outlet_id` and `destination_outlet_id` nullable, FK `outlets` Restrict |
+
+### New CHECKs (hand-written SQL, D13)
+
+| CHECK | Rule | BR |
+|---|---|---|
+| `item_stock_balances_one_location_check` | `num_nonnulls(warehouse_id, outlet_id) = 1` | BR76 |
+| `item_stock_balances_outlet_condition_check` | `outlet_id IS NULL OR (item_type = 'FG' AND stock_condition IN ('GOOD','RETURN'))` | BR76 |
+| `item_stock_balances_outlet_reserved_check` | `outlet_id IS NULL OR stock_condition = 'RETURN' OR reserved_qty = 0` | BR78 |
+| `item_stock_movements_one_location_check`, `…_outlet_condition_check` | the same two rules on movements | BR76 |
+| `item_stock_cd_one_location_check` | `num_nonnulls(warehouse_id, outlet_id) = 1` | BR80 |
+| `item_stock_cd_outlet_direction_check` | `outlet_id IS NULL OR (operation = 'RECLASSIFY' AND from_condition = 'GOOD' AND to_condition = 'RETURN') OR (operation = 'REVERSAL' AND from_condition = 'RETURN' AND to_condition = 'GOOD')` | BR80 |
+| `stock_transfers_one_source_check`, `…_one_destination_check` | `num_nonnulls(source_warehouse_id, source_outlet_id) = 1`; the same for the destination | BR77, BR78 |
+| `stock_transfers_one_outlet_end_check` | `source_outlet_id IS NULL OR destination_outlet_id IS NULL` | BR79 |
+| `stock_transfers_outlet_item_check` | `(source_outlet_id IS NULL AND destination_outlet_id IS NULL) OR (stock_domain = 'ITEM' AND entity_type = 'FG')` | BR76 |
+
+The line rule (Kiriman: GOOD only; Retur: RETURN only) needs the header, so the service enforces it (BR77, BR78). The existing `stock_transfers_warehouses_check` (source <> destination) stays; NULL ends pass it.
+
+### Keys and indexes
+
+- Unique `(item_id, outlet_id, stock_condition)` on balances, next to the existing `(item_id, warehouse_id, stock_condition)`. NULLs are distinct, so each key covers one location kind (ADR 0028 D3). The ledger insert keeps "no ON CONFLICT" (Data rules 1).
+- Unique `(posting_group_id, item_id, outlet_id, stock_condition)` on movements; indexes `(item_id, outlet_id, stock_condition, created_at, id)` and `(outlet_id, created_at)`.
+- Indexes `(outlet_id, created_at)` on condition documents; `(source_outlet_id, created_at)` and `(destination_outlet_id, created_at)` on transfers.
+
+### Grant migration
+
+Roles that hold `outlet:stock:read` get `outlet:item-stock:read` (the S7a pattern, `20261130215634_item_stock_s7a/migration.sql:108-125`). No write key is granted (ADR 0028 D8).
+
+### Delete strategy (A34)
+
+An outlet keeps Restrict FKs from balances, movements, condition documents, and transfers, so Clean Trash cannot remove an outlet with item stock history. Soft delete refuses an outlet with a non-zero balance (on hand or reserved) or a transfer that is not COMPLETED or CANCELLED (409 `OUTLET_ITEM_STOCK_EXISTS`). Outlet Clean Trash skips outlets that have item stock rows, as it skips receipts today (`outlet.service.ts:270-271`).
+
+### Migration (S7f)
+
+One migration: the columns, the FKs, the CHECKs, the unique keys, the indexes, and the grant. Existing rows have `warehouse_id` set and `outlet_id` null, so every new CHECK holds. Grep seeds, `scripts/`, and fixtures for inserts into these four tables before the migration (L137); none sets `outlet_id`.

@@ -1,4 +1,5 @@
 import { Prisma, type MovementEntityType, type StockTransferStatus } from "@prisma/client";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../../config/prisma.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { nextStockDocumentNumber } from "../../../../lib/stock-document-number.js";
@@ -9,36 +10,45 @@ import type {
     QueryStockTransferPrintDTO,
     ResponseStockTransferPrintDataDTO,
     RequestStockTransferPrepareDTO,
+    RequestStockTransferOutletReceiptDTO,
     RequestStockTransferReceiptDTO,
     RequestStockTransferResolutionDTO,
     QueryStockTransferDTO,
     QueryStockTransferItemOptionDTO,
     QueryStockTransferWarehouseOptionDTO,
+    QueryStockTransferOutletItemOptionDTO,
+    QueryStockTransferOutletWarehouseOptionDTO,
     RequestStockTransferActionDTO,
     RequestStockTransferDTO,
     ResponseStockTransferDTO,
     ResponseStockTransferItemOptionDTO,
     ResponseStockTransferListDTO,
-    ResponseStockTransferWarehouseOptionDTO,
+    ResponseStockTransferDestinationOptionDTO,
+    ResponseStockTransferOutletItemOptionDTO,
+    ResponseStockTransferOutletWarehouseOptionDTO,
     StockTransferLineInputDTO,
 } from "./transfer.schema.js";
-import { ValidationError } from "../../../../lib/errors.js";
+import { BadRequestError, ValidationError } from "../../../../lib/errors.js";
 import { ResponseStockTransferSchema } from "./transfer.schema.js";
-import { NEXT_STEP_INCLUDE, myTasksWhere, transferNextSteps } from "./internal/transfer-next-steps.shared.js";
+import { NEXT_STEP_INCLUDE, myTasksWhere, nextStepEnds, transferNextSteps } from "./internal/transfer-next-steps.shared.js";
 import {
     assertItemSubmittable, assertItemWarehouseUsable, assertNoRaiseOnShortKey, assertNotHeld, assertPreparedWithinReserved, conditionInvalid, conditionOf, domainInvalid,
-    heldTransferIds, itemLineRows, itemOptionRows, keepReducedReservations, lineShortages, lockAndCheckItemWarehouses, postItemMoves, postItemSend, releaseItemReservations, replaceItemLines, reservationEntries, resolveItemLines,
+    heldTransferIds, itemLineRows, itemOptionRows, keepReducedReservations, lineShortages, lockAndCheckItemEnds, lockAndCheckReturEnds, locationFields, outletItemOptionRows,
+    postItemMoves, postItemOutletReceipt, postItemReturSend, postItemSend, releaseItemReservations, replaceItemLines, reservationEntries, resolveItemLines, sourceLocationOf,
+    type ItemDestination, type ItemLocation,
 } from "./internal/transfer-item.shared.js";
 import {
-    DETAIL_INCLUDE, STATUS_GROUPS, assertVersion, assertWarehousesUsable, detailActorIds, dec, groupOfStatus,
+    DETAIL_INCLUDE, END_INCLUDE, STATUS_GROUPS, assertVersion, assertWarehousesUsable, detailActorIds, dec, groupOfStatus,
     loadActorNames, lockIdempotencyKey, lockTransfer, lockWarehouses, mapDetail, mapHeader, quantityInvalid,
     reasonRequired, pendingExists, resolveActor, serverPeriod, stateInvalid, transferNotFound, transferIdempotency, transferInvalid,
-    assertSupplyRoute, assertTransferSide, scopeOfActor, slugInScope, transferScopeWhere, type TransferSide,
+    assertSupplyRoute, assertTransferSide, assertWarehouseKey, assertOutletKey, scopeOfActor, slugInScope, transferVisibleWhere, type TransferSide, type TransferStepAccess,
     findReplay, storeResponse, writeEvent, assertLineInputs, assertWarehouseUsable, bumpCounters, decideReceipt, decideResolution, insertReceipt,
     insertResolution, isClosed, lineOf, loadLines, markSent, postMoves, preparedTotal, preparerIds, readPolicySwitches,
     receiptCheckerIds, savePrepared, actorInvalid, systemWarehouseId, takeSharedPolicyLock, freeQty,
     type StockMove, type ItemSums, type LineRow, type LockedTransfer, type ResolvedActor, type TransferActor, type TransferClient,
-    type TransferIdempotency, UNSENT_STATUSES, activeOpnamesAt, assertNotFrozen, frozenSidesOf,
+    type TransferIdempotency, UNSENT_STATUSES, activeOpnamesAt, assertNotFrozen, frozenSidesOf, OUTLET_TRANSFER_KEY,
+    assertOutletUsable, lockAndCheckSuppliedOutlet, lockOutlets, requireDestinationWarehouse, requireSourceOutlet, requireSourceWarehouse, requireWarehouseId, returStepRefused,
+    transferScopeWhere, warehouseIdsOf, type WarehouseSourceTransfer,
 } from "./internal/transfer.shared.js";
 
 // Warehouse transfer (docs/modules/warehouse/transfer/). Every write is one transaction: locks, guard,
@@ -54,14 +64,21 @@ async function loadDetail(client: TransferClient | typeof prisma, where: Prisma.
     return mapDetail(row, names);
 }
 
-/** Detail of a transfer by slug: lines, receipts, outcomes, and history. Two queries. A transfer outside the scope is a 404 (BR31). */
+const isFrozen = (warehouseId: string | null, active: ReadonlyMap<string, unknown>): boolean => warehouseId !== null && active.has(warehouseId);
+
+/**
+ * Detail of a transfer by slug: lines, receipts, outcomes, and history. Two queries. A transfer outside the scope is a 404 (BR31). A holder of
+ * only the outlet read key sees a transfer with an outlet end, and gets 404 for any other (BR85).
+ */
 export const detail = async (slug: string, actor: TransferActor): Promise<ResponseStockTransferDTO> => {
-    const row = await prisma.stockTransfer.findFirst({ where: { AND: [{ slug }, transferScopeWhere(scopeOfActor(actor))] }, include: DETAIL_INCLUDE });
+    const row = await prisma.stockTransfer.findFirst({ where: { AND: [{ slug }, transferVisibleWhere(actor)] }, include: DETAIL_INCLUDE });
     if (!row) throw transferNotFound();
+    // An outlet end has no hold and no freeze (BR86): only a Warehouse source has a reservation to hold.
+    const sourceWarehouseId = row.source_warehouse_id;
     const [names, shortages, active] = await Promise.all([
         loadActorNames(prisma, detailActorIds(row)),
-        row.stock_domain === "ITEM" ? lineShortages(prisma, row, row.items) : Promise.resolve(new Map<string, number>()),
-        activeOpnamesAt(prisma, [row.source_warehouse_id, row.destination_warehouse_id]),
+        row.stock_domain === "ITEM" && sourceWarehouseId !== null ? lineShortages(prisma, { source_warehouse_id: sourceWarehouseId }, row.items) : Promise.resolve(new Map<string, number>()),
+        activeOpnamesAt(prisma, warehouseIdsOf(row)),
     ]);
     const held = row.stock_domain === "ITEM" && (UNSENT_STATUSES as readonly StockTransferStatus[]).includes(row.status) && shortages.size > 0;
     const base = mapDetail(row, names);
@@ -71,19 +88,33 @@ export const detail = async (slug: string, actor: TransferActor): Promise<Respon
         held,
         frozen_sides: frozenSidesOf(row, active),
         items: base.items?.map((line) => ({ ...line, shortage_qty: shortages.get(line.id) ?? 0 })),
-        next_steps: transferNextSteps({ ...row, held, source_frozen: active.has(row.source_warehouse_id), destination_frozen: active.has(row.destination_warehouse_id) }, actor),
+        next_steps: transferNextSteps({ ...row, ...nextStepEnds(row), held, source_frozen: isFrozen(row.source_warehouse_id, active), destination_frozen: isFrozen(row.destination_warehouse_id, active) }, actor),
     };
+};
+
+// `has_outlet_end` (ARC fix 2): true keeps a transfer with an outlet source or destination, false keeps one with no outlet end.
+// It is its own `AND` member, because the `outlet` filter below already owns the `OR` key of its member.
+const outletEndWhere = (hasOutletEnd: boolean | undefined): Prisma.StockTransferWhereInput[] => {
+    if (hasOutletEnd === undefined) return [];
+    return [hasOutletEnd
+        ? { OR: [{ source_outlet_id: { not: null } }, { destination_outlet_id: { not: null } }] }
+        : { source_outlet_id: null, destination_outlet_id: null }];
 };
 
 // The scope condition is its own `AND` member, so no filter of the query can widen it (BR31, AB13).
 const listWhere = (query: QueryStockTransferDTO, actor: TransferActor): Prisma.StockTransferWhereInput => ({
     AND: [
-        transferScopeWhere(scopeOfActor(actor)),
+        transferVisibleWhere(actor),
+        ...outletEndWhere(query.has_outlet_end),
         {
             ...(query.search && { document_number: { contains: query.search, mode: "insensitive" } }),
             ...(query.entity_type && { entity_type: query.entity_type }),
             ...(query.source_warehouse && { source_warehouse: { slug: query.source_warehouse } }),
             ...(query.destination_warehouse && { destination_warehouse: { slug: query.destination_warehouse } }),
+            // S7f: the outlet at either end, and the direction of the outlet end: SHIPMENT goes to an outlet, RETURN comes from one.
+            ...(query.outlet && { OR: [{ source_outlet: { slug: query.outlet } }, { destination_outlet: { slug: query.outlet } }] }),
+            ...(query.direction === "SHIPMENT" && { destination_outlet_id: { not: null } }),
+            ...(query.direction === "RETURN" && { source_outlet_id: { not: null } }),
         },
     ],
 });
@@ -108,19 +139,17 @@ export const list = async (query: QueryStockTransferDTO, actor: TransferActor): 
     };
     const where = groupFilter();
 
-    const [rows, total, grouped, myTasksTotal] = await Promise.all([
+    const [pageRows, total, grouped, myTasksTotal] = await Promise.all([
         where.then((filter) => prisma.stockTransfer.findMany({
             where: filter, skip, take,
             orderBy: [{ [query.sortBy]: query.sortOrder }, { id: "asc" }],
-            include: {
-                source_warehouse: { select: { slug: true, name: true } }, destination_warehouse: { select: { slug: true, name: true } },
-                ...NEXT_STEP_INCLUDE,
-            },
+            include: { ...END_INCLUDE, ...NEXT_STEP_INCLUDE },
         })),
         where.then((filter) => prisma.stockTransfer.count({ where: filter })),
         prisma.stockTransfer.groupBy({ by: ["status"], where: base, _count: { _all: true } }),
         myTasks.then((filter) => prisma.stockTransfer.count({ where: { AND: [base, filter] } })),
     ]);
+    const rows = pageRows;
     const ids = rows.map((row) => row.id);
     const [sums, names, heldIds, active] = await Promise.all([
         ids.length === 0 ? Promise.resolve([]) : prisma.stockTransferItem.groupBy({
@@ -130,7 +159,7 @@ export const list = async (query: QueryStockTransferDTO, actor: TransferActor): 
         loadActorNames(prisma, rows.flatMap((row) => [row.sent_by_id, row.cancelled_by_id])),
         // S7c2: the hold and the freeze of the whole page, one query each (D09, N5).
         heldTransferIds(prisma, ids),
-        activeOpnamesAt(prisma, rows.flatMap((row) => [row.source_warehouse_id, row.destination_warehouse_id])),
+        activeOpnamesAt(prisma, rows.flatMap(warehouseIdsOf)),
     ]);
     const held = new Set(heldIds);
     const byTransfer = new Map<string, ItemSums>(sums.map((sum) => {
@@ -152,7 +181,7 @@ export const list = async (query: QueryStockTransferDTO, actor: TransferActor): 
         items: rows.map((row) => ({
             ...mapHeader(row, byTransfer.get(row.id) ?? empty, names),
             held: held.has(row.id),
-            next_steps: transferNextSteps({ ...row, held: held.has(row.id), source_frozen: active.has(row.source_warehouse_id), destination_frozen: active.has(row.destination_warehouse_id) }, actor)
+            next_steps: transferNextSteps({ ...row, ...nextStepEnds(row), held: held.has(row.id), source_frozen: isFrozen(row.source_warehouse_id, active), destination_frozen: isFrozen(row.destination_warehouse_id, active) }, actor)
                 .filter((step) => step.can_act),
         })),
         total, page: query.page, take, query, group_counts,
@@ -165,7 +194,7 @@ export const list = async (query: QueryStockTransferDTO, actor: TransferActor): 
  * REVERSE, BR71: a REJECT or RETURN only document may use it). A Warehouse with both routes is SUPPLY. An unknown, trashed, or
  * out-of-scope source gives an empty list, and the destinations are not limited by the scope (the maker sees where it may send).
  */
-export const warehouseOptions = async (query: QueryStockTransferWarehouseOptionDTO, actor: TransferActor): Promise<ResponseStockTransferWarehouseOptionDTO[]> => {
+export const warehouseOptions = async (query: QueryStockTransferWarehouseOptionDTO, actor: TransferActor): Promise<ResponseStockTransferDestinationOptionDTO[]> => {
     const scope = scopeOfActor(actor);
     if (query.purpose === "destination") {
         if (query.source_warehouse === undefined || !slugInScope(scope, query.source_warehouse)) return [];
@@ -186,10 +215,19 @@ export const warehouseOptions = async (query: QueryStockTransferWarehouseOptionD
             select: { supplier_warehouse: { select: { slug: true, name: true, type: true } } },
             take: 500,
         });
-        const byDestination = new Map<string, ResponseStockTransferWarehouseOptionDTO>();
+        // BR77: the live outlets that the source supplies (any priority). An outlet has no Warehouse type, so `type` is empty.
+        const outlets = await prisma.outletWarehouse.findMany({
+            where: { warehouse: { slug: query.source_warehouse, stock_role: "STANDARD", deleted_at: null }, outlet: { deleted_at: null } },
+            select: { outlet: { select: { slug: true, name: true } } },
+            orderBy: [{ outlet: { name: "asc" } }, { outlet: { slug: "asc" } }],
+            take: 500,
+        });
+        const byDestination = new Map<string, ResponseStockTransferDestinationOptionDTO>();
         for (const row of supplier) byDestination.set(row.supplier_warehouse.slug, { ...row.supplier_warehouse, route: "REVERSE" });
         for (const row of supplied) byDestination.set(row.warehouse.slug, { ...row.warehouse, route: "SUPPLY" });
-        return [...byDestination.values()]
+        // The key carries the kind, so an outlet and a Warehouse with the same slug stay apart.
+        const outletRows = outlets.map((row): ResponseStockTransferDestinationOptionDTO => ({ slug: row.outlet.slug, name: row.outlet.name, type: [], route: "OUTLET" }));
+        return [...byDestination.values(), ...outletRows]
             .sort((a, b) => a.name.localeCompare(b.name) || a.slug.localeCompare(b.slug))
             .slice(0, 500);
     }
@@ -221,6 +259,27 @@ export const itemOptions = async (query: QueryStockTransferItemOptionDTO, actor:
     return itemOptionRows(prisma, { warehouse_id: warehouse.id, entity_type: query.entity_type, search: query.search, take: query.take, condition });
 };
 
+/**
+ * The live STANDARD Warehouses that supply one outlet, for the destination of a Retur (BR78, AC149, AC152). The outlet key covers all outlets, so the
+ * answer is not limited by a Warehouse scope. An unknown or trashed outlet gives an empty list. One query.
+ */
+export const outletWarehouseOptions = async (query: QueryStockTransferOutletWarehouseOptionDTO, _actor: TransferActor): Promise<ResponseStockTransferOutletWarehouseOptionDTO[]> => {
+    const rows = await prisma.outletWarehouse.findMany({
+        where: { outlet: { slug: query.outlet_slug, deleted_at: null }, warehouse: { stock_role: "STANDARD", deleted_at: null } },
+        select: { warehouse: { select: { slug: true, name: true, type: true } } },
+        orderBy: [{ warehouse: { name: "asc" } }, { warehouse: { slug: "asc" } }],
+        take: 500,
+    });
+    return rows.map((row) => row.warehouse);
+};
+
+/** FG items with RETURN Sisa above 0 at the source outlet of a Retur (BR78, BR72). An unknown or trashed outlet answers 400, as a missing source Warehouse does. */
+export const outletItemOptions = async (query: QueryStockTransferOutletItemOptionDTO, _actor: TransferActor): Promise<ResponseStockTransferOutletItemOptionDTO[]> => {
+    const outlet = await prisma.outlet.findFirst({ where: { slug: query.source_outlet_slug, deleted_at: null }, select: { id: true } });
+    if (!outlet) throw transferInvalid("Outlet asal tidak ditemukan");
+    return outletItemOptionRows(prisma, { outlet_id: outlet.id, search: query.search, take: query.take });
+};
+
 // ─── First result of a write (S11, F2) ───────────────────────────────────────
 /** The response of a write: read in its transaction and stored on its event row, so a replay returns it unchanged. */
 async function respondWith(tx: TransferClient, idempotency: TransferIdempotency, transferId: string): Promise<ResponseStockTransferDTO> {
@@ -245,38 +304,104 @@ const requiredOnCreate = (): ValidationError => new ValidationError("Data transf
 const hashedLines = (items: readonly StockTransferLineInputDTO[]) =>
     items.map((line) => ({ item_id: line.item_id, qty: line.qty, stock_condition: line.stock_condition ?? "GOOD" }));
 
+/** The ends of a draft: a Kiriman (a Warehouse source) or a Retur (an outlet source, a Warehouse destination). */
+type DraftEnds =
+    | { kind: "SHIPMENT"; source_slug: string; destination: ItemDestination }
+    | { kind: "RETURN"; outlet_slug: string; destination_slug: string };
+
+/**
+ * The ends of a draft request (S7f). A Kiriman goes from a Warehouse to a Warehouse or an outlet. A Retur goes from an outlet to a Warehouse. The shared
+ * schema already refuses a side with both or neither slug; a direct caller gets the same 422. BR79: no outlet to outlet.
+ */
+function draftEnds(input: Pick<RequestStockTransferDTO, "source_warehouse_slug" | "source_outlet_slug" | "destination_warehouse_slug" | "destination_outlet_slug">): DraftEnds {
+    const { source_warehouse_slug, source_outlet_slug, destination_warehouse_slug, destination_outlet_slug } = input;
+    if (source_outlet_slug !== undefined) {
+        if (destination_outlet_slug !== undefined) throw new BadRequestError("Transfer dari outlet ke outlet tidak diizinkan", "STOCK_TRANSFER_ROUTE_INVALID");
+        if (source_warehouse_slug !== undefined || destination_warehouse_slug === undefined) throw requiredOnCreate();
+        return { kind: "RETURN", outlet_slug: source_outlet_slug, destination_slug: destination_warehouse_slug };
+    }
+    if (source_warehouse_slug === undefined || (destination_warehouse_slug === undefined) === (destination_outlet_slug === undefined)) throw requiredOnCreate();
+    return {
+        kind: "SHIPMENT",
+        source_slug: source_warehouse_slug,
+        destination: destination_outlet_slug !== undefined ? { kind: "OUTLET", slug: destination_outlet_slug } : { kind: "WAREHOUSE", slug: destination_warehouse_slug! },
+    };
+}
+
+/** The source and destination fields of the request hash. A Kiriman keeps the keys of S7c1, so a stored replay still matches (S11). */
+const endsHash = (ends: DraftEnds) =>
+    ends.kind === "RETURN"
+        ? { source_outlet_slug: ends.outlet_slug, destination_warehouse_slug: ends.destination_slug }
+        : { source_warehouse_slug: ends.source_slug, ...destinationHash(ends.destination) };
+
+/** The ids of the resolved ends of a draft, one shape for both kinds: the source location and the columns of the row. */
+type ResolvedDraft = { source: ItemLocation; source_warehouse_id: string | null; source_outlet_id: string | null; destination_warehouse_id: string | null; destination_outlet_id: string | null };
+
+/**
+ * Locks and checks the ends of a draft after the replay check, in the lock order of N3 (Warehouses, then outlets). `also` holds the old source
+ * Warehouse of an edit and `alsoOutlets` its old source outlet (the lock only; the new ends are the ones checked).
+ */
+async function lockDraftEnds(
+    tx: TransferClient, ends: DraftEnds, entity_type: MovementEntityType, conditions: ReturnType<typeof conditionOf>[],
+    also: { warehouse_ids?: readonly string[]; outlet_ids?: readonly string[] } = {},
+): Promise<ResolvedDraft> {
+    if (ends.kind === "RETURN") {
+        const resolved = await lockAndCheckReturEnds(tx, { outlet_slug: ends.outlet_slug, destination_slug: ends.destination_slug, entity_type, conditions }, also.outlet_ids);
+        return {
+            source: { outlet_id: resolved.outlet_id }, source_warehouse_id: null, source_outlet_id: resolved.outlet_id,
+            destination_warehouse_id: resolved.destination_warehouse_id, destination_outlet_id: null,
+        };
+    }
+    const resolved = await lockAndCheckItemEnds(tx, { source_slug: ends.source_slug, destination: ends.destination, entity_type, conditions }, also.warehouse_ids);
+    return {
+        source: { warehouse_id: resolved.source_id }, source_warehouse_id: resolved.source_id, source_outlet_id: null,
+        destination_warehouse_id: resolved.destination_warehouse_id, destination_outlet_id: resolved.destination_outlet_id,
+    };
+}
+
+/** The destination field of the request hash. A Warehouse destination keeps the key of S7c1, so a stored replay still matches (S11). */
+const destinationHash = (destination: ItemDestination): { destination_warehouse_slug: string } | { destination_outlet_slug: string } =>
+    destination.kind === "OUTLET" ? { destination_outlet_slug: destination.slug } : { destination_warehouse_slug: destination.slug };
+
 /**
  * Creates an ITEM draft (AC1–AC3, AC101) and reserves its GOOD quantity at the source (BR50). The key lock comes first so
  * identical parallel requests make one document. Then the lock order of N3: Warehouses FOR SHARE, items FOR UPDATE, balances.
  * The reservation comes before the document number, so a refused line takes no number. A refusal rolls back the whole create.
  */
 export const create = async (input: RequestStockTransferDTO, actor: TransferActor): Promise<ResponseStockTransferDTO> => {
-    const { entity_type, source_warehouse_slug, destination_warehouse_slug, items, expected_version, idempotency_key, ...rest } = input;
-    if (!entity_type || !source_warehouse_slug || !destination_warehouse_slug || !items || expected_version !== undefined) throw requiredOnCreate();
-    // BR29, A17: the scope reads only the token, so a request outside it takes no lock and writes nothing.
-    if (!slugInScope(scopeOfActor(actor), source_warehouse_slug)) throw transferInvalid("Gudang tidak ditemukan");
+    const { entity_type, items, expected_version, idempotency_key, ...rest } = input;
+    const ends = draftEnds(input);
+    if (!entity_type || !items || expected_version !== undefined) throw requiredOnCreate();
+    if (ends.kind === "RETURN") {
+        // BR78, BR85: a Retur starts at an outlet, so it needs the outlet key. The outlet key covers all outlets and a Retur has no source Warehouse scope.
+        assertOutletKey(actor);
+    } else {
+        // BR85: the holder of the outlet key alone never starts a Warehouse step (the route accepts both keys).
+        assertWarehouseKey(actor, P.transferWrite);
+        // BR29, A17: the scope reads only the token, so a request outside it takes no lock and writes nothing.
+        if (!slugInScope(scopeOfActor(actor), ends.source_slug)) throw transferInvalid("Gudang tidak ditemukan");
+    }
     const idempotency = transferIdempotency("CREATE", actor, idempotency_key, {
-        entity_type, source_warehouse_slug, destination_warehouse_slug, notes: rest.notes ?? null, items: hashedLines(items),
+        entity_type, ...endsHash(ends), notes: rest.notes ?? null, items: hashedLines(items),
     });
     return prisma.$transaction(async (tx) => {
         await lockIdempotencyKey(tx, idempotency);
         const replay = await findReplay(tx, idempotency);
         if (replay) return replayOf(tx, replay);
 
-        const warehouses = await lockAndCheckItemWarehouses(tx, {
-            source_slug: source_warehouse_slug, destination_slug: destination_warehouse_slug, conditions: items.map(conditionOf),
-        });
-        // BR57: a create reserves stock at the source, so a frozen source refuses it before any write.
-        await assertNotFrozen(tx, [warehouses.source_id]);
+        const resolved = await lockDraftEnds(tx, ends, entity_type, items.map(conditionOf));
+        // BR57: a create reserves stock at a Warehouse source, so a frozen source refuses it before any write. An outlet has no freeze (BR86).
+        if (resolved.source_warehouse_id !== null) await assertNotFrozen(tx, [resolved.source_warehouse_id]);
         const lines = await resolveItemLines(tx, entity_type, items);
-        const entries = reservationEntries({ entity_type, warehouse_id: warehouses.source_id, lines });
+        const entries = reservationEntries({ entity_type, location: resolved.source, lines });
         if (entries.length > 0) await changeItemStockReservations(tx, entries);
         const who = await resolveActor(tx, actor);
         const documentNumber = await issueDocumentNumber(tx);
         const created = await tx.stockTransfer.create({
             data: {
                 slug: documentNumber.toLowerCase(), document_number: documentNumber, entity_type, stock_domain: "ITEM", status: "DRAFT",
-                source_warehouse_id: warehouses.source_id, destination_warehouse_id: warehouses.destination_id,
+                source_warehouse_id: resolved.source_warehouse_id, source_outlet_id: resolved.source_outlet_id,
+                destination_warehouse_id: resolved.destination_warehouse_id, destination_outlet_id: resolved.destination_outlet_id,
                 notes: rest.notes?.trim() || null, created_by_id: actor.id, created_by: actor.email,
             },
             select: { id: true },
@@ -287,24 +412,49 @@ export const create = async (input: RequestStockTransferDTO, actor: TransferActo
     }, TX_OPTIONS);
 };
 
-// Runs one action on an existing transfer under the lock order: transfer row, replay check, then `run`.
-async function withTransfer(
-    slug: string, actor: TransferActor, idempotency: TransferIdempotency, side: TransferSide,
+// The side and the key of each step (BR85). `warehouse` steps never take an outlet end; the outlet receipt takes only an outlet end.
+const P = PERMISSIONS.warehouse;
+const STEP = {
+    write: { side: "source", key: P.transferWrite },
+    prepare: { side: "source", key: P.transferPrepare },
+    approveSend: { side: "source", key: P.transferApproveSend },
+    send: { side: "source", key: P.transferSend },
+    receive: { side: "destination", key: P.transferReceive, ends: "warehouse" },
+    approveReceive: { side: "destination", key: P.transferApproveReceive, ends: "warehouse" },
+    // The difference is the destination Warehouse's, or the source Warehouse's for a Kiriman to an outlet (BR77).
+    recordDifference: { side: "difference", key: P.transferReceive },
+    approveLoss: { side: "difference", key: P.transferApproveLoss },
+    outletReceive: { side: "destination", key: OUTLET_TRANSFER_KEY, ends: "outlet" },
+} as const satisfies Record<string, TransferStepAccess>;
+
+// Runs one action on an existing transfer under the lock order: transfer row, replay check, then `run`. `warehouseSource` keeps a Retur out of the
+// steps that only a Warehouse source takes (submit, prepare, the send approval): they answer 409 before the replay check.
+async function withAnyTransfer(
+    slug: string, actor: TransferActor, idempotency: TransferIdempotency, step: TransferStepAccess,
     run: (tx: TransferClient, locked: LockedTransfer, who: ResolvedActor) => Promise<void>,
-    options: { policy?: "shared" } = {},
+    options: { policy?: "shared"; warehouseSource?: true } = {},
 ): Promise<ResponseStockTransferDTO> {
     return prisma.$transaction(async (tx) => {
         // Level 1: the policy lock, shared by a request-send and a saved receipt check (N4).
         if (options.policy === "shared") await takeSharedPolicyLock(tx);
         const locked = await lockTransfer(tx, slug);
-        // Scope before replay (A23, AB16): a lost scope never returns a stored response.
-        assertTransferSide(locked, actor, side);
+        // Scope and key before replay (A23, AB16, BR85): a lost scope never returns a stored response.
+        assertTransferSide(locked, actor, step);
+        if (options.warehouseSource === true && locked.source_kind === "OUTLET") throw returStepRefused();
         const replay = await findReplay(tx, idempotency);
         if (replay) return replayOf(tx, replay);
         await run(tx, locked, await resolveActor(tx, actor));
         return respondWith(tx, idempotency, locked.id);
     }, TX_OPTIONS);
 }
+
+// The steps that run on a Warehouse source: every S7c1 step and every Kiriman step. A Retur (outlet source) has its own steps.
+const withTransfer = (
+    slug: string, actor: TransferActor, idempotency: TransferIdempotency, step: TransferStepAccess,
+    run: (tx: TransferClient, locked: WarehouseSourceTransfer, who: ResolvedActor) => Promise<void>,
+    options: { policy?: "shared" } = {},
+): Promise<ResponseStockTransferDTO> =>
+    withAnyTransfer(slug, actor, idempotency, step, (tx, locked, who) => run(tx, requireSourceWarehouse(locked), who), { ...options, warehouseSource: true });
 
 /**
  * One conditional status write (D12): the guard names the status and the version read under the lock,
@@ -332,35 +482,42 @@ const assertStatus = (locked: LockedTransfer, allowed: readonly StockTransferSta
  * A LEGACY document has no item lines to replace, so it answers 409 (transfer flow.md → S7c1, hand-off (f)).
  */
 export const edit = async (slug: string, input: RequestStockTransferDTO, actor: TransferActor): Promise<ResponseStockTransferDTO> => {
-    const { expected_version, idempotency_key, entity_type, source_warehouse_slug, destination_warehouse_slug, items, notes } = input;
+    const { expected_version, idempotency_key, entity_type, items, notes } = input;
     if (expected_version === undefined) throw new ValidationError("Versi dokumen wajib diisi");
-    if (!entity_type || !source_warehouse_slug || !destination_warehouse_slug || !items) throw requiredOnCreate();
+    const ends = draftEnds(input);
+    if (!entity_type || !items) throw requiredOnCreate();
     const idempotency = transferIdempotency("EDIT", actor, idempotency_key, {
-        slug, expected_version, entity_type, source_warehouse_slug, destination_warehouse_slug, notes: notes ?? null, items: hashedLines(items),
+        slug, expected_version, entity_type, ...endsHash(ends), notes: notes ?? null, items: hashedLines(items),
     });
-    return withTransfer(slug, actor, idempotency, "source", async (tx, locked, who) => {
+    return withAnyTransfer(slug, actor, idempotency, STEP.write, async (tx, locked, who) => {
         assertStatus(locked, ["DRAFT"], "Hanya draft yang dapat diubah");
         if (locked.stock_domain !== "ITEM") throw domainInvalid();
         assertVersion(locked, expected_version);
-        // BR29, A17: a new source outside the scope answers like a missing Warehouse, before the Warehouse locks.
-        if (!slugInScope(scopeOfActor(actor), source_warehouse_slug)) throw transferInvalid("Gudang tidak ditemukan");
+        // A Retur stays a Retur and a Kiriman stays a Kiriman: the reservation sits at a Warehouse or at an outlet, and the steps differ (BR78).
+        if ((ends.kind === "RETURN") !== (locked.source_kind === "OUTLET")) throw transferInvalid("Jenis transfer tidak dapat diubah. Batalkan draft ini lalu buat transfer baru");
+        // BR29, A17: a new source outside the scope answers like a missing Warehouse, before the Warehouse locks. A Retur has no source Warehouse scope.
+        if (ends.kind === "SHIPMENT" && !slugInScope(scopeOfActor(actor), ends.source_slug)) throw transferInvalid("Gudang tidak ditemukan");
         const current = await tx.stockTransfer.findUniqueOrThrow({ where: { id: locked.id }, select: { notes: true } });
-        const warehouses = await lockAndCheckItemWarehouses(tx, {
-            source_slug: source_warehouse_slug, destination_slug: destination_warehouse_slug, conditions: items.map(conditionOf),
-        }, [locked.source_warehouse_id]);
-        // BR57: every edit refuses at a frozen current or new source, also an edit that only lowers a line.
-        await assertNotFrozen(tx, [locked.source_warehouse_id, warehouses.source_id]);
+        const previousSource = sourceLocationOf(locked);
+        const resolved = await lockDraftEnds(tx, ends, entity_type, items.map(conditionOf), {
+            warehouse_ids: previousSource.warehouse_id === undefined ? [] : [previousSource.warehouse_id],
+            outlet_ids: previousSource.outlet_id === undefined ? [] : [previousSource.outlet_id],
+        });
+        // BR57: every edit refuses at a frozen current or new source Warehouse, also an edit that only lowers a line. An outlet has no freeze (BR86).
+        const frozenCheck = [locked.source_warehouse_id, resolved.source_warehouse_id].filter((id): id is string => id !== null);
+        if (frozenCheck.length > 0) await assertNotFrozen(tx, frozenCheck);
         const previous = (await loadLines(tx, locked.id)).flatMap((line) => (line.item_id === null ? [] : [{ item_id: line.item_id, stock_condition: line.stock_condition, requested_qty: line.requested_qty, reserved_qty: line.reserved_qty }]));
         // N6: an unchanged line keeps its reduced reservation; a changed line targets its new request.
         const lines = keepReducedReservations(await resolveItemLines(tx, entity_type, items, previous.map((line) => line.item_id)), previous);
-        const entries = reservationEntries({ entity_type, warehouse_id: warehouses.source_id, lines }, { entity_type: locked.entity_type, warehouse_id: locked.source_warehouse_id, lines: previous });
-        // BR61, ARC decision 7: a raise on a short key answers 409 STOCK_TRANSFER_HELD before the ledger runs.
-        await assertNoRaiseOnShortKey(tx, entries);
+        const entries = reservationEntries({ entity_type, location: resolved.source, lines }, { entity_type: locked.entity_type, location: previousSource, lines: previous });
+        // BR61, ARC decision 7: a raise on a short key answers 409 STOCK_TRANSFER_HELD before the ledger runs. The hold is a GOOD Warehouse rule; a Retur has none.
+        if (ends.kind === "SHIPMENT") await assertNoRaiseOnShortKey(tx, entries);
         if (entries.length > 0) await changeItemStockReservations(tx, entries);
         await replaceItemLines(tx, locked.id, entity_type, lines);
         await transition(tx, locked, ["DRAFT"], "DRAFT", {
             entity_type, notes: notes !== undefined ? notes.trim() || null : current.notes,
-            source_warehouse_id: warehouses.source_id, destination_warehouse_id: warehouses.destination_id,
+            source_warehouse_id: resolved.source_warehouse_id, source_outlet_id: resolved.source_outlet_id,
+            destination_warehouse_id: resolved.destination_warehouse_id, destination_outlet_id: resolved.destination_outlet_id,
         });
         await writeEvent(tx, { transfer_id: locked.id, action: "EDIT", status_before: "DRAFT", status_after: "DRAFT", actor: who, idempotency });
     });
@@ -369,7 +526,7 @@ export const edit = async (slug: string, input: RequestStockTransferDTO, actor: 
 /** DRAFT → PACKING_LIST at once (BR7). At least one line (the create already holds one). */
 export const submit = async (slug: string, input: RequestStockTransferActionDTO, actor: TransferActor): Promise<ResponseStockTransferDTO> => {
     const idempotency = transferIdempotency("SUBMIT", actor, input.idempotency_key, { slug, expected_version: input.expected_version ?? null });
-    return withTransfer(slug, actor, idempotency, "source", async (tx, locked, who) => {
+    return withTransfer(slug, actor, idempotency, STEP.write, async (tx, locked, who) => {
         assertStatus(locked, ["DRAFT"], "Hanya draft yang dapat diajukan");
         assertVersion(locked, input.expected_version);
         if ((await tx.stockTransferItem.count({ where: { transfer_id: locked.id } })) === 0) throw transferInvalid("Dokumen belum punya baris");
@@ -380,9 +537,10 @@ export const submit = async (slug: string, input: RequestStockTransferActionDTO,
             await assertNotHeld(tx, locked);
         } else {
             // BR2, BR3, BR34: the Warehouses are locked FOR SHARE (level 3), then the pair is checked again on its committed state.
-            const warehouses = await lockWarehouses(tx, [locked.source_warehouse_id, locked.destination_warehouse_id]);
+            const destinationId = requireDestinationWarehouse(locked);
+            const warehouses = await lockWarehouses(tx, [locked.source_warehouse_id, destinationId]);
             const source = warehouses.get(locked.source_warehouse_id);
-            const destination = warehouses.get(locked.destination_warehouse_id);
+            const destination = warehouses.get(destinationId);
             if (!source || !destination) throw transferInvalid("Gudang tidak ditemukan");
             assertWarehousesUsable(locked.entity_type, source, destination);
             await assertSupplyRoute(tx, source.id, destination.id);
@@ -403,7 +561,7 @@ export const cancel = async (slug: string, input: RequestStockTransferActionDTO,
     const reason = input.reason?.trim();
     if (!reason) throw reasonRequired();
     const idempotency = transferIdempotency("CANCEL", actor, input.idempotency_key, { slug, expected_version: input.expected_version ?? null, reason });
-    return withTransfer(slug, actor, idempotency, "source", async (tx, locked, who) => {
+    return withAnyTransfer(slug, actor, idempotency, STEP.write, async (tx, locked, who) => {
         assertStatus(locked, BEFORE_SEND, "Transfer yang sudah dikirim atau selesai tidak dapat dibatalkan");
         assertVersion(locked, input.expected_version);
         if (locked.stock_domain === "ITEM") await releaseItemReservations(tx, locked);
@@ -471,15 +629,18 @@ export const reduceReservation = async (slug: string, input: RequestStockTransfe
     const idempotency = transferIdempotency("RESERVATION_REDUCED", actor, input.idempotency_key, {
         slug, expected_version: input.expected_version, reason, lines: input.lines.map((line) => ({ line_id: line.line_id, reserved_qty: line.reserved_qty })),
     });
-    return withTransfer(slug, actor, idempotency, "source", async (tx, locked, who) => {
+    return withAnyTransfer(slug, actor, idempotency, STEP.write, async (tx, locked, who) => {
         assertStatus(locked, BEFORE_SEND, "Reservasi hanya dapat dikurangi sebelum transfer dikirim");
         if (locked.stock_domain !== "ITEM") throw domainInvalid();
         assertVersion(locked, input.expected_version);
         const plan = planReduction(locked.entity_type, await loadLines(tx, locked.id), input.lines);
-        await lockWarehouses(tx, [locked.source_warehouse_id]);
+        // A Retur holds its reservation at the source outlet (S7f): the outlet is locked FOR SHARE instead of the Warehouse.
+        const source = sourceLocationOf(locked);
+        if (source.outlet_id !== undefined) await lockOutlets(tx, [source.outlet_id]);
+        else await lockWarehouses(tx, [source.warehouse_id]);
         await lockItemStockItems(tx, plan.map((entry) => entry.item_id));
         await changeItemStockReservations(tx, plan.map((entry): ItemStockReservationEntry => ({
-            item_id: entry.item_id, item_type: entry.item_type, warehouse_id: locked.source_warehouse_id, stock_condition: entry.line.stock_condition,
+            item_id: entry.item_id, item_type: entry.item_type, ...locationFields(source), stock_condition: entry.line.stock_condition,
             reserve_delta: entry.target.minus(entry.line.reserved_qty), path: ["lines", entry.position, "reserved_qty"],
         })));
         await saveReserved(tx, plan);
@@ -498,7 +659,7 @@ export const reduceReservation = async (slug: string, input: RequestStockTransfe
  * transfer flow.md → Check order: the source Warehouse FOR SHARE, the freeze check, then (ITEM) the items, the balance rows, and the
  * hold check. The caller has done the status, version, and actor checks. A LEGACY document has no reservation, so no hold.
  */
-async function assertSourceOpen(tx: TransferClient, locked: LockedTransfer): Promise<void> {
+async function assertSourceOpen(tx: TransferClient, locked: WarehouseSourceTransfer): Promise<void> {
     await lockWarehouses(tx, [locked.source_warehouse_id]);
     await assertNotFrozen(tx, [locked.source_warehouse_id]);
     if (locked.stock_domain === "ITEM") await assertNotHeld(tx, locked);
@@ -526,7 +687,7 @@ export const prepare = async (slug: string, input: RequestStockTransferPrepareDT
     const { items } = input;
     if (!items) throw new ValidationError("Baris wajib diisi");
     const idempotency = transferIdempotency("PREPARE", actor, input.idempotency_key, { slug, expected_version: input.expected_version ?? null, items: items.map((item) => ({ ...item })) });
-    return withTransfer(slug, actor, idempotency, "source", async (tx, locked, who) => {
+    return withTransfer(slug, actor, idempotency, STEP.prepare, async (tx, locked, who) => {
         assertStatus(locked, PREPARABLE, "Qty hanya dapat disiapkan pada packing list");
         assertVersion(locked, input.expected_version);
         await assertSourceOpen(tx, locked);
@@ -544,7 +705,7 @@ export const requestSend = async (slug: string, input: RequestStockTransferPrepa
     const idempotency = transferIdempotency("REQUEST_SEND", actor, input.idempotency_key, {
         slug, expected_version: input.expected_version ?? null, items: input.items?.map((item) => ({ ...item })) ?? null,
     });
-    return withTransfer(slug, actor, idempotency, "source", async (tx, locked, who) => {
+    return withTransfer(slug, actor, idempotency, STEP.prepare, async (tx, locked, who) => {
         assertStatus(locked, PREPARABLE, "Pengajuan kirim hanya dari packing list yang sudah disiapkan");
         assertVersion(locked, input.expected_version);
         await assertSourceOpen(tx, locked);
@@ -567,7 +728,7 @@ async function decideSend(slug: string, input: RequestStockTransferActionDTO, ac
     if (decision === "REJECT" && !reason) throw reasonRequired();
     const action = decision === "APPROVE" ? "APPROVE_SEND" : "REJECT_SEND";
     const idempotency = transferIdempotency(action, actor, input.idempotency_key, { slug, expected_version: input.expected_version ?? null, reason: decision === "REJECT" ? reason ?? null : null });
-    return withTransfer(slug, actor, idempotency, "source", async (tx, locked, who) => {
+    return withTransfer(slug, actor, idempotency, STEP.approveSend, async (tx, locked, who) => {
         assertStatus(locked, ["PENDING_SEND_APPROVAL"], "Persiapan tidak sedang menunggu persetujuan kirim");
         assertVersion(locked, input.expected_version);
         await assertNotPreparer(tx, locked.id, actor);
@@ -583,15 +744,33 @@ export const approveSend = (slug: string, input: RequestStockTransferActionDTO, 
 export const rejectSend = (slug: string, input: RequestStockTransferActionDTO, actor: TransferActor): Promise<ResponseStockTransferDTO> => decideSend(slug, input, actor, "REJECT");
 
 // ─── Posting steps ───────────────────────────────────────────────────────────
-type Route = { entity: MovementEntityType; document_number: string; source_id: string; destination_id: string; transit_id: string };
+// S7f: a Kiriman to an outlet has no destination Warehouse (`destination_id` is null). Its outlet is locked by the step that posts there.
+// A Retur has no source Warehouse (`source_id` is null); its source outlet is `source_outlet_id`.
+type Route = {
+    entity: MovementEntityType; document_number: string; source_id: string | null; source_outlet_id: string | null;
+    destination_id: string | null; destination_outlet_id: string | null; transit_id: string;
+};
+
+/** The destination Warehouse of a step that only a Warehouse destination takes (a receipt). `assertTransferSide` refuses an outlet end before. */
+const destinationOf = (route: Route): string => requireDestinationWarehouse({ destination_warehouse_id: route.destination_id });
+
+/** The source Warehouse of a step that only a Warehouse source takes (every S7c1 step and every Kiriman step). */
+const sourceOf = (route: Route): string => requireWarehouseId(route.source_id);
 
 /** Locks the Warehouses of a step in sorted id order (level 3) and returns the ones the step needs. */
 async function lockRoute(tx: TransferClient, locked: LockedTransfer): Promise<{ route: Route; warehouses: Awaited<ReturnType<typeof lockWarehouses>> }> {
     const transfer = await tx.stockTransfer.findUniqueOrThrow({ where: { id: locked.id }, select: { document_number: true } });
     const transitId = await systemWarehouseId(tx);
-    const warehouses = await lockWarehouses(tx, [locked.source_warehouse_id, locked.destination_warehouse_id, transitId]);
+    const warehouses = await lockWarehouses(tx, [
+        ...(locked.source_warehouse_id === null ? [] : [locked.source_warehouse_id]),
+        ...(locked.destination_warehouse_id === null ? [] : [locked.destination_warehouse_id]),
+        transitId,
+    ]);
     return {
-        route: { entity: locked.entity_type, document_number: transfer.document_number, source_id: locked.source_warehouse_id, destination_id: locked.destination_warehouse_id, transit_id: transitId },
+        route: {
+            entity: locked.entity_type, document_number: transfer.document_number, source_id: locked.source_warehouse_id, source_outlet_id: locked.source_outlet_id,
+            destination_id: locked.destination_warehouse_id, destination_outlet_id: locked.destination_outlet_id, transit_id: transitId,
+        },
         warehouses,
     };
 }
@@ -607,15 +786,16 @@ const warehouseOf = (warehouses: Awaited<ReturnType<typeof lockWarehouses>>, id:
  * a LEGACY document keeps its type rule (A30).
  */
 function assertRouteUsable(locked: LockedTransfer, route: Route, warehouses: Awaited<ReturnType<typeof lockWarehouses>>, sides: readonly TransferSide[]): void {
-    const source = warehouseOf(warehouses, route.source_id);
-    const destination = warehouseOf(warehouses, route.destination_id);
+    // A Retur has no source Warehouse, and an outlet end is checked by `lockAndCheckSuppliedOutlet` or `assertOutletUsable`: only a Warehouse end is read here.
+    const source = route.source_id === null ? null : warehouseOf(warehouses, route.source_id);
+    const destination = route.destination_id === null ? null : warehouseOf(warehouses, route.destination_id);
     if (locked.stock_domain === "ITEM") {
-        if (sides.includes("source")) assertItemWarehouseUsable(source);
-        if (sides.includes("destination")) assertItemWarehouseUsable(destination);
+        if (source !== null && sides.includes("source")) assertItemWarehouseUsable(source);
+        if (destination !== null && sides.includes("destination")) assertItemWarehouseUsable(destination);
     } else if (sides.length === 2) {
-        assertWarehousesUsable(route.entity, source, destination);
+        assertWarehousesUsable(route.entity, warehouseOf(warehouses, sourceOf(route)), warehouseOf(warehouses, destinationOf(route)));
     } else {
-        assertWarehouseUsable(route.entity, sides[0] === "source" ? source : destination);
+        assertWarehouseUsable(route.entity, sides[0] === "source" ? warehouseOf(warehouses, sourceOf(route)) : warehouseOf(warehouses, destinationOf(route)));
     }
 }
 
@@ -633,25 +813,48 @@ async function statusAfterCounters(tx: TransferClient, transferId: string): Prom
 /** LEGACY Send: the prepared quantity of every line moves from the source to Dalam Perjalanan on the old ledger (A30). */
 async function sendLegacy(tx: TransferClient, locked: LockedTransfer, route: Route, actor: TransferActor): Promise<string> {
     const lines = await loadLines(tx, locked.id);
-    const moves = lines.map((line) => ({ line, qty: line.prepared_qty, from: route.source_id, to: route.transit_id }));
+    const moves = lines.map((line) => ({ line, qty: line.prepared_qty, from: sourceOf(route), to: route.transit_id }));
     if (!moves.some((move) => move.qty.greaterThan(0))) throw quantityInvalid("Belum ada qty yang disiapkan untuk dikirim");
     return postMoves(tx, route.entity, moves, { actor: actor.email, reason: `Transfer ${route.document_number}: kirim` });
 }
 
-/** Posts the prepared quantity: source falls, Dalam Perjalanan rises, in one posting (BR10, BR11). */
+/**
+ * Send of a Retur (BR78): DRAFT to IN_TRANSIT at once, with no prepare and no send approval. The outlet RETURN falls by the reserved quantity of each
+ * line, "Dalam Perjalanan" RETURN rises, and `sent_qty` equals what was reserved. Lock order (flow.md → S7f): the transfer row, the destination and
+ * transit Warehouses FOR SHARE, the source outlet FOR SHARE, the items FOR UPDATE, then the balances. The outlet, its supply route to the destination,
+ * and the destination Warehouse are read again after the locks (D14). A frozen destination does not stop the Send (ARC decision 3, AC113).
+ */
+async function sendRetur(tx: TransferClient, locked: LockedTransfer, actor: TransferActor): Promise<string> {
+    const { route, warehouses } = await lockRoute(tx, locked);
+    assertRouteUsable(locked, route, warehouses, ["destination"]);
+    await lockAndCheckSuppliedOutlet(tx, requireSourceOutlet(locked), destinationOf(route));
+    return postItemReturSend(tx, { id: locked.id, outlet_id: requireSourceOutlet(locked), transit_id: route.transit_id }, { actor: actor.email, reason: `Transfer ${route.document_number}: kirim retur` });
+}
+
+/** Posts the prepared quantity: source falls, Dalam Perjalanan rises, in one posting (BR10, BR11). A Retur sends from DRAFT (BR78). */
 export const send = async (slug: string, input: RequestStockTransferActionDTO, actor: TransferActor): Promise<ResponseStockTransferDTO> => {
     const idempotency = transferIdempotency("SEND", actor, input.idempotency_key, { slug, expected_version: input.expected_version ?? null });
-    return withTransfer(slug, actor, idempotency, "source", async (tx, locked, who) => {
-        assertStatus(locked, ["READY_TO_SEND"], "Transfer belum siap dikirim");
+    return withAnyTransfer(slug, actor, idempotency, STEP.send, async (tx, locked, who) => {
+        const retur = locked.source_kind === "OUTLET";
+        assertStatus(locked, retur ? ["DRAFT"] : ["READY_TO_SEND"], retur ? "Retur hanya dapat dikirim dari draft" : "Transfer belum siap dikirim");
         assertVersion(locked, input.expected_version);
+        if (retur) {
+            const group = await sendRetur(tx, locked, actor);
+            await transition(tx, locked, ["DRAFT"], "IN_TRANSIT", { send_posting_group_id: group, sent_by_id: actor.id, sent_by: actor.email, sent_at: new Date() });
+            await writeEvent(tx, { transfer_id: locked.id, action: "SEND", status_before: "DRAFT", status_after: "IN_TRANSIT", actor: who, idempotency });
+            return;
+        }
         const { route, warehouses } = await lockRoute(tx, locked);
         assertRouteUsable(locked, route, warehouses, ["source", "destination"]);
+        const sourceId = sourceOf(route);
+        // BR77: a Kiriman to an outlet reads the outlet and its supply route again, after the Warehouse locks (D14).
+        if (route.destination_outlet_id !== null) await lockAndCheckSuppliedOutlet(tx, route.destination_outlet_id, sourceId);
         // BR57, BR61: the source is not frozen and not held. A frozen destination does not stop the Send (ARC decision 3, AC113).
-        await assertNotFrozen(tx, [route.source_id]);
-        if (locked.stock_domain === "ITEM") await assertNotHeld(tx, locked, { alsoWarehouseIds: [route.transit_id] });
+        await assertNotFrozen(tx, [sourceId]);
+        if (locked.stock_domain === "ITEM") await assertNotHeld(tx, requireSourceWarehouse(locked), { alsoWarehouseIds: [route.transit_id] });
         // An ITEM document posts the prepared quantity and releases the rest of its reservation in one step (BR52, AC105).
         const group = locked.stock_domain === "ITEM"
-            ? await postItemSend(tx, { id: locked.id, source_id: route.source_id, transit_id: route.transit_id }, { actor: actor.email, reason: `Transfer ${route.document_number}: kirim` }, { locked: true })
+            ? await postItemSend(tx, { id: locked.id, source_id: sourceId, transit_id: route.transit_id }, { actor: actor.email, reason: `Transfer ${route.document_number}: kirim` }, { locked: true })
             : await sendLegacy(tx, locked, route, actor);
         await markSent(tx, locked.id);
         await transition(tx, locked, ["READY_TO_SEND"], "IN_TRANSIT", { send_posting_group_id: group, sent_by_id: actor.id, sent_by: actor.email, sent_at: new Date() });
@@ -663,12 +866,12 @@ export const send = async (slug: string, input: RequestStockTransferActionDTO, a
 /** Saves a receipt check. Switch on: the quantity waits. Switch off: it posts at once (AC19). */
 export const saveReceipt = async (slug: string, input: RequestStockTransferReceiptDTO, actor: TransferActor): Promise<ResponseStockTransferDTO> => {
     const idempotency = transferIdempotency("RECEIPT_SAVE", actor, input.idempotency_key, { slug, expected_version: input.expected_version, items: input.items.map((item) => ({ ...item })) });
-    return withTransfer(slug, actor, idempotency, "destination", async (tx, locked, who) => {
+    return withAnyTransfer(slug, actor, idempotency, STEP.receive, async (tx, locked, who) => {
         assertStatus(locked, ["IN_TRANSIT"], "Penerimaan hanya untuk transfer yang sedang dalam perjalanan");
         assertVersion(locked, input.expected_version);
         // BR57: the receipt check refuses at a frozen destination, also when it only waits for the approval. One lock for both branches.
         const { route, warehouses } = await lockRoute(tx, locked);
-        await assertNotFrozen(tx, [route.destination_id]);
+        await assertNotFrozen(tx, [destinationOf(route)]);
         if (await tx.stockTransferReceipt.findFirst({ where: { transfer_id: locked.id, status: "PENDING_APPROVAL" }, select: { id: true } })) throw pendingExists();
         assertLineInputs(locked.entity_type, input.items.map((item) => ({ line_id: item.line_id, qty: item.qty })));
         const lines = await loadLines(tx, locked.id);
@@ -687,7 +890,7 @@ export const saveReceipt = async (slug: string, input: RequestStockTransferRecei
             await bumpCounters(tx, lineQty.map((row) => ({ line_id: row.line_id, pending: row.qty })));
         } else {
             assertRouteUsable(locked, route, warehouses, ["destination"]);
-            const group = await postStep(tx, locked, route, received.map(({ line, qty }) => ({ line, qty, from: route.transit_id, to: route.destination_id })), actor, "terima");
+            const group = await postStep(tx, locked, route, received.map(({ line, qty }) => ({ line, qty, from: route.transit_id, to: destinationOf(route) })), actor, "terima");
             await insertReceipt(tx, { transfer_id: locked.id, sequence, approval_required: false, actor: who, posting_group_id: group, lines: lineQty });
             await bumpCounters(tx, lineQty.map((row) => ({ line_id: row.line_id, received: row.qty })));
         }
@@ -695,6 +898,55 @@ export const saveReceipt = async (slug: string, input: RequestStockTransferRecei
         await transition(tx, locked, ["IN_TRANSIT"], next);
         await writeEvent(tx, { transfer_id: locked.id, action: "RECEIPT_SAVE", status_before: "IN_TRANSIT", status_after: next, actor: who, idempotency });
     }, { policy: "shared" });
+};
+
+/**
+ * The receipt of a Kiriman at its outlet, in one step (BR77, AC147). The receipt row is approved at insert, so the receive approval
+ * switch does not apply and no policy lock is taken. "Dalam Perjalanan" GOOD falls and the outlet GOOD rises in one posting. A difference
+ * stays in "Dalam Perjalanan" until the source Warehouse records it. Lock order (flow.md → S7f): the transfer row, the transit Warehouse
+ * FOR SHARE, the outlet FOR SHARE, the items FOR UPDATE, then the balances. The outlet has no opname and no freeze (BR86).
+ */
+export const outletReceipt = async (slug: string, input: RequestStockTransferOutletReceiptDTO, actor: TransferActor): Promise<ResponseStockTransferDTO> => {
+    const idempotency = transferIdempotency("OUTLET_RECEIPT", actor, input.idempotency_key, {
+        slug, expected_version: input.expected_version, lines: input.lines.map((line) => ({ item_id: line.item_id, received_qty: line.received_qty })),
+    });
+    return withTransfer(slug, actor, idempotency, STEP.outletReceive, async (tx, locked, who) => {
+        assertStatus(locked, ["IN_TRANSIT"], "Penerimaan hanya untuk transfer yang sedang dalam perjalanan");
+        assertVersion(locked, input.expected_version);
+        const outletId = locked.destination_outlet_id;
+        if (outletId === null) throw transferNotFound();
+        const transitId = await systemWarehouseId(tx);
+        await lockWarehouses(tx, [transitId]);
+        const outlet = (await lockOutlets(tx, [outletId])).get(outletId);
+        if (!outlet) throw transferInvalid("Outlet tidak ditemukan");
+        assertOutletUsable(outlet);
+
+        const lines = await loadLines(tx, locked.id);
+        const checked = input.lines.map((entry) => {
+            const line = lines.find((row) => row.item_id === entry.item_id && row.stock_condition === "GOOD");
+            if (!line) throw transferInvalid("Baris tidak ditemukan pada transfer ini");
+            return { line, qty: entry.received_qty };
+        });
+        const received = checked.filter((entry) => entry.qty > 0).map((entry) => ({ line: entry.line, qty: dec(entry.qty) }));
+        for (const { line, qty } of received) if (qty.greaterThan(freeQty(line))) throw quantityInvalid("Qty diterima melebihi selisih yang masih bebas");
+        const sequence = ((await tx.stockTransferReceipt.aggregate({ where: { transfer_id: locked.id }, _max: { sequence: true } }))._max.sequence ?? 0) + 1;
+        // ARC decision (security review F1): a Kiriman that never arrives has one path. The outlet records a receipt of 0 on every line, as the first
+        // receipt only. It posts nothing and opens the difference step; the source Warehouse then records the whole difference as a loss with approval.
+        if (received.length === 0 && sequence > 1) throw quantityInvalid("Qty diterima harus lebih dari 0");
+
+        const transfer = await tx.stockTransfer.findUniqueOrThrow({ where: { id: locked.id }, select: { document_number: true } });
+        // CHECK stock_transfer_receipts_accepted_check needs a posting group on an ACCEPTED receipt. The receipt of 0 posts no movement, so its group is a
+        // fresh id that names no movement (no foreign key reads it). Relaxing the CHECK needs a migration and an ARC decision.
+        const group = received.length === 0 ? crypto.randomUUID() : await postItemOutletReceipt(tx, { id: locked.id, transit_id: transitId, outlet_id: outletId }, received, {
+            actor: actor.email, reason: `Transfer ${transfer.document_number}: terima di outlet`,
+        });
+        const lineQty = received.map(({ line, qty }) => ({ line_id: line.id, qty }));
+        await insertReceipt(tx, { transfer_id: locked.id, sequence, approval_required: false, actor: who, posting_group_id: group, lines: lineQty });
+        if (lineQty.length > 0) await bumpCounters(tx, lineQty.map((row) => ({ line_id: row.line_id, received: row.qty })));
+        const next = await statusAfterCounters(tx, locked.id);
+        await transition(tx, locked, ["IN_TRANSIT"], next);
+        await writeEvent(tx, { transfer_id: locked.id, action: "OUTLET_RECEIPT", status_before: "IN_TRANSIT", status_after: next, actor: who, idempotency });
+    });
 };
 
 async function waitingReceipt(tx: TransferClient, transferId: string, receiptId: string) {
@@ -709,7 +961,7 @@ async function decideReceiptStep(slug: string, receiptId: string, input: Request
     if (decision === "REJECT" && !reason) throw reasonRequired();
     const action = decision === "APPROVE" ? "RECEIPT_APPROVE" : "RECEIPT_REJECT";
     const idempotency = transferIdempotency(action, actor, input.idempotency_key, { slug, receipt: receiptId, expected_version: input.expected_version ?? null, reason: decision === "REJECT" ? reason ?? null : null });
-    return withTransfer(slug, actor, idempotency, "destination", async (tx, locked, who) => {
+    return withAnyTransfer(slug, actor, idempotency, STEP.approveReceive, async (tx, locked, who) => {
         assertStatus(locked, ["IN_TRANSIT"], "Transfer tidak sedang dalam perjalanan");
         assertVersion(locked, input.expected_version);
         const receipt = await waitingReceipt(tx, locked.id, receiptId);
@@ -721,8 +973,8 @@ async function decideReceiptStep(slug: string, receiptId: string, input: Request
             const { route, warehouses } = await lockRoute(tx, locked);
             assertRouteUsable(locked, route, warehouses, ["destination"]);
             // BR57, ARC decision 4: the approval posts destination stock, so a frozen destination refuses it. The reject passes.
-            await assertNotFrozen(tx, [route.destination_id]);
-            const group = await postStep(tx, locked, route, quantities.map(({ line, qty }) => ({ line, qty, from: route.transit_id, to: route.destination_id })), actor, "terima");
+            await assertNotFrozen(tx, [destinationOf(route)]);
+            const group = await postStep(tx, locked, route, quantities.map(({ line, qty }) => ({ line, qty, from: route.transit_id, to: destinationOf(route) })), actor, "terima");
             await decideReceipt(tx, receipt.id, { ...decided, status: "ACCEPTED", posting_group_id: group });
             await bumpCounters(tx, quantities.map(({ line, qty }) => ({ line_id: line.id, pending: qty.negated(), received: qty })));
         } else {
@@ -745,9 +997,13 @@ export const recordResolution = async (slug: string, input: RequestStockTransfer
     const reason = input.reason.trim();
     if (!reason) throw reasonRequired();
     const idempotency = transferIdempotency("RESOLUTION_RECORD", actor, input.idempotency_key, { slug, line_id: input.line_id, kind: input.kind, qty: input.qty, reason, expected_version: input.expected_version });
-    return withTransfer(slug, actor, idempotency, "destination", async (tx, locked, who) => {
+    return withAnyTransfer(slug, actor, idempotency, STEP.recordDifference, async (tx, locked, who) => {
         assertStatus(locked, ["IN_TRANSIT"], "Selisih hanya dapat diselesaikan saat transfer dalam perjalanan");
         assertVersion(locked, input.expected_version);
+        // BR77, S13, D12: the source Warehouse of a Kiriman records the difference from the first outlet receipt, never before the outlet acts.
+        if (locked.destination_outlet_id !== null && (await tx.stockTransferReceipt.count({ where: { transfer_id: locked.id } })) === 0) {
+            throw stateInvalid("Selisih Kiriman ke outlet dicatat setelah outlet menerima");
+        }
         assertLineInputs(locked.entity_type, [{ line_id: input.line_id, qty: input.qty }]);
         if (input.qty <= 0) throw quantityInvalid("Qty harus lebih dari 0");
         const line = lineOf(await loadLines(tx, locked.id), input.line_id);
@@ -772,7 +1028,8 @@ async function decideResolutionStep(slug: string, resolutionId: string, input: R
     const reason = input.reason?.trim();
     if (step === "LOSS_REJECT" && !reason) throw reasonRequired();
     const idempotency = transferIdempotency(step, actor, input.idempotency_key, { slug, resolution: resolutionId, expected_version: input.expected_version ?? null, reason: step === "LOSS_REJECT" ? reason ?? null : null });
-    return withTransfer(slug, actor, idempotency, step === "RETURN_CONFIRM" ? "source" : "destination", async (tx, locked, who) => {
+    const access = step === "RETURN_CONFIRM" ? STEP.send : step === "RESOLUTION_CANCEL" ? STEP.recordDifference : STEP.approveLoss;
+    return withAnyTransfer(slug, actor, idempotency, access, async (tx, locked, who) => {
         assertStatus(locked, ["IN_TRANSIT"], "Transfer tidak sedang dalam perjalanan");
         assertVersion(locked, input.expected_version);
         const resolution = await waitingResolution(tx, locked.id, resolutionId, step === "RETURN_CONFIRM" ? "RETURN" : step === "RESOLUTION_CANCEL" ? null : "LOSS");
@@ -786,14 +1043,28 @@ async function decideResolutionStep(slug: string, resolutionId: string, input: R
         const decided = { decided_by_id: actor.id, decided_by: actor.email, decided_at: new Date() };
         if (step === "RETURN_CONFIRM" || step === "LOSS_APPROVE") {
             const { route, warehouses } = await lockRoute(tx, locked);
-            if (step === "RETURN_CONFIRM") {
+            const toOutlet = step === "RETURN_CONFIRM" && route.source_outlet_id !== null;
+            if (step === "RETURN_CONFIRM" && !toOutlet) {
                 assertRouteUsable(locked, route, warehouses, ["source"]);
                 // BR57: the return posts source stock. The loss approval posts from transit only and has no Warehouse check.
-                await assertNotFrozen(tx, [route.source_id]);
+                await assertNotFrozen(tx, [sourceOf(route)]);
             }
-            const move = { line, qty: resolution.qty, from: route.transit_id, to: step === "RETURN_CONFIRM" ? route.source_id : null };
-            const label = step === "RETURN_CONFIRM" ? "retur" : `selisih hilang (${resolution.reason})`;
-            const group = await postStep(tx, locked, route, [move], actor, label);
+            let group: string;
+            if (toOutlet) {
+                // BR78: a Retur difference goes back into RETURN at the source outlet, confirmed by the outlet key. The outlet is locked FOR SHARE (level 3)
+                // after the Warehouses, and it must still be live. An outlet has no freeze (BR86).
+                const outletId = requireSourceOutlet(locked);
+                const outlet = (await lockOutlets(tx, [outletId])).get(outletId);
+                if (!outlet) throw transferInvalid("Outlet tidak ditemukan");
+                assertOutletUsable(outlet);
+                group = await postItemOutletReceipt(tx, { id: locked.id, transit_id: route.transit_id, outlet_id: outletId }, [{ line, qty: resolution.qty }], {
+                    actor: actor.email, reason: `Transfer ${route.document_number}: retur ke outlet`,
+                });
+            } else {
+                const move = { line, qty: resolution.qty, from: route.transit_id, to: step === "RETURN_CONFIRM" ? sourceOf(route) : null };
+                const label = step === "RETURN_CONFIRM" ? "retur" : `selisih hilang (${resolution.reason})`;
+                group = await postStep(tx, locked, route, [move], actor, label);
+            }
             await decideResolution(tx, resolution.id, { ...decided, status: "DONE", posting_group_id: group });
             await bumpCounters(tx, [step === "RETURN_CONFIRM"
                 ? { line_id: line.id, pending: resolution.qty.negated(), returned: resolution.qty }

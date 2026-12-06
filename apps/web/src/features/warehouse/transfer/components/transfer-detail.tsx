@@ -27,7 +27,7 @@ import { formatQuantity, formatWib } from "@/lib/utils";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { transferQueries } from "../transfer.queries";
 import { renderTransferPrintHtml } from "../transfer-print";
-import { transferEntityLabels, transferHeldClasses, transferPrintLabels, transferStatusClasses, transferStatusLabels } from "../transfer.labels";
+import { transferEndName, transferEntityLabels, transferHeldClasses, transferPrintLabels, transferStatusClasses, transferStatusLabels } from "../transfer.labels";
 import { useActionTransferApproveSend, useActionTransferCancel, useTransferDetail, useActionTransferRejectSend, useActionTransferRequestSend, useActionTransferResolveDifference, useActionTransferSend, useActionTransferSubmit } from "../use.transfer";
 import { TransferReduceDialog } from "./transfer-reduce-dialog";
 import { TransferDecisionDialog } from "./transfer-decision-dialog";
@@ -125,8 +125,11 @@ export function TransferDetail({ slug }: TransferDetailProps) {
   };
   const canPrintPackingList = (transfer.status !== "DRAFT" && transfer.status !== "CANCELLED") || (transfer.status === "CANCELLED" && transfer.timeline?.some((event) => event.action === "SUBMIT") === true);
   const warehouseScope = warehouseScopeOf(permissions.perms, permissions.isSuperAdmin);
-  const sourceInScope = warehouseScope.all || warehouseScope.slugs.includes(transfer.source_warehouse.slug);
-  const destinationInScope = warehouseScope.all || warehouseScope.slugs.includes(transfer.destination_warehouse.slug);
+  // The Warehouse scope never covers an outlet end: the outlet screen owns it (BR77, BR78; permission matrix).
+  const sourceInScope = transfer.source?.kind !== "OUTLET" && (warehouseScope.all || warehouseScope.slugs.includes(transfer.source_warehouse.slug));
+  const destinationInScope = transfer.destination?.kind !== "OUTLET" && (warehouseScope.all || warehouseScope.slugs.includes(transfer.destination_warehouse.slug));
+  const sourceName = transferEndName(transfer.source, transfer.source_warehouse);
+  const destinationName = transferEndName(transfer.destination, transfer.destination_warehouse);
   // An opname freezes a side and a shortage holds the transfer (BR57, BR61): the server answers 409 to the actions below
   // while it lasts, so the screen hides them like the card hides its steps. "Kurangi reservasi" and "Batalkan" stay.
   const frozenSides = (transfer.frozen_sides ?? []).map((entry) => entry.side);
@@ -140,7 +143,7 @@ export function TransferDetail({ slug }: TransferDetailProps) {
   const keyFacts = <>
     <KeyFact label="Dibuat Oleh">{transfer.created_by}</KeyFact>
     <KeyFact label="Tanggal">{formatWib(transfer.created_at)}</KeyFact>
-    <KeyFact label="Dikirim Oleh">{transfer.sent_by ? `${transfer.sent_by.name} · ${transfer.source_warehouse.name}` : "—"}</KeyFact>
+    <KeyFact label="Dikirim Oleh">{transfer.sent_by ? `${transfer.sent_by.name} · ${sourceName}` : "—"}</KeyFact>
     <KeyFact label="Catatan">{transfer.notes?.trim() ? transfer.notes : "—"}</KeyFact>
   </>;
   const detailSections = transferDetailSectionLinks(transfer);
@@ -170,7 +173,7 @@ export function TransferDetail({ slug }: TransferDetailProps) {
       backLink={<Link to="/warehouse/transfer"><ObjectPageBackLink>Kembali ke Daftar Transfer</ObjectPageBackLink></Link>}
       title={transfer.document_number}
       statuses={<span className="inline-flex items-center gap-2"><StatusPill className={transferStatusClasses[transfer.status]}>{transferStatusLabels[transfer.status]}</StatusPill>{transfer.stock_domain === "LEGACY" && <StatusPill className="border-border bg-muted text-muted-foreground">Stok lama</StatusPill>}{transfer.held && <StatusPill className={transferHeldClasses}>Ditahan</StatusPill>}</span>}
-      subtitle={`${transfer.source_warehouse.name} → ${transfer.destination_warehouse.name} · ${transferEntityLabels[transfer.entity_type]}`}
+      subtitle={`${sourceName} → ${destinationName} · ${transferEntityLabels[transfer.entity_type]}`}
       note={<dl className="mt-2 hidden grid-cols-2 gap-x-6 gap-y-2 md:grid">
         {keyFacts}
       </dl>}

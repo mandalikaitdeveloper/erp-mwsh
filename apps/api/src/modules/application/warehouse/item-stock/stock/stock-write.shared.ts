@@ -49,7 +49,8 @@ export async function findAdjustReplay(
         throw new ConflictError("Kunci idempotensi sudah dipakai untuk permintaan lain", "IDEMPOTENCY_CONFLICT");
     }
     const [warehouse, item] = await Promise.all([
-        client.warehouse.findUnique({ where: { id: movement.warehouse_id }, select: { slug: true } }),
+        // A movement of an outlet (S7f) has no Warehouse; the Warehouse adjust never replays one, so its slug stays empty.
+        movement.warehouse_id === null ? null : client.warehouse.findUnique({ where: { id: movement.warehouse_id }, select: { slug: true } }),
         client.item.findUnique({ where: { id: movement.item_id }, select: { sku: true } }),
     ]);
     return {

@@ -723,3 +723,72 @@ stateDiagram-v2
 - Two migrations (ADR 0027 D2). The contract lock carries both, the enums, the shared schemas, and the keys.
 - `staging` only (BR22). No job, no queue, no integration change.
 - The web replaces the reject pages with the condition pages in the same branch; the old routes redirect.
+
+## S7f delta: outlet item stock and outlet transfers (implemented, [plan](../../../plans/2026-12-05-item-stock-s7f-outlet.md))
+
+Decisions: ADR 0028. Requirements: README BR76–BR87.
+
+### Ledger changes (`lib/item-stock-ledger.ts`)
+
+1. Present code: `ItemStockKey = { item_id, warehouse_id: string, stock_condition }` (`item-stock-ledger.ts:14-18`); `ItemStockEntry` and `ItemStockReservationEntry` extend it (`:20-40`). Change: `warehouse_id?: string` and new `outlet_id?: string`; a guard `assertOneLocation` refuses a key with none or both (RangeError, a programming error). Existing callers keep passing `warehouse_id` only, so their code does not change.
+   - `balanceKey` becomes `${item_id}|W:${warehouse_id}|${condition}` or `${item_id}|O:${outlet_id}|${condition}`.
+   - `keySql` (balance read and `lockBalances` `FOR UPDATE`) matches `warehouse_id IS NOT DISTINCT FROM $w AND outlet_id IS NOT DISTINCT FROM $o`, so one predicate serves both kinds.
+   - The balance insert and the movement insert write both columns (one is NULL); the read row type gets `outlet_id: string | null`.
+   - `assertLiveTargets` (`:397-419`) splits the keys by kind: Warehouse keys keep today's checks; outlet keys need the outlet rows from `lockItemStockOutlets`, item type FG, and condition GOOD or RETURN (`STOCK_CONDITION_INVALID` otherwise); a GOOD reservation at an outlet is refused.
+   - `assertNotFrozen` (`:426-429`) runs on Warehouse keys only.
+2. New `lockItemStockOutlets(tx, ids)`: outlets `FOR SHARE` in id order, returns `deleted_at`. `assertLiveTargets` refuses a missing or trashed outlet (`STOCK_LOCATION_INVALID`) and a condition other than GOOD or RETURN at an outlet.
+3. The freeze check skips outlet keys (BR86). The movement insert writes `outlet_id`.
+
+### Lock order (levels unchanged)
+
+1. The document row `FOR UPDATE` (reverse, transfer steps).
+2. Warehouses `FOR SHARE`, then outlets `FOR SHARE`, each in id order (the outlet lock is level 2, as `lib/stock-ledger.ts:77-103`).
+3. Items `FOR UPDATE`, sorted by id.
+4. The ledger: advisory locks per idempotency key, then the balance rows `FOR UPDATE` in key order.
+
+The route read (`outlet_warehouses`) runs after step 2. An outlet supply save locks the Warehouse `FOR UPDATE` (S7e), so a save and a transfer step never both commit on a stale route (D14).
+
+### Entries per write
+
+| Write | Entries (one posting group) | Link |
+|---|---|---|
+| Outlet adjust | outlet GOOD ±qty | none |
+| Outlet GOOD→RETURN | outlet GOOD −qty, outlet RETURN +qty | `condition_document_id` |
+| Its reversal | outlet RETURN −qty, outlet GOOD +qty | the reversal document |
+| Kiriman draft, edit, cancel, send | as S7c1 at the source Warehouse (GOOD) | `stock_transfer_id` |
+| Kiriman outlet receipt | in transit GOOD −received, outlet GOOD +received | `stock_transfer_id` |
+| Kiriman difference | as S7c1 at the source: return to source or loss from in transit | `stock_transfer_id` |
+| Retur draft, edit, "Kurangi reservasi", cancel | outlet RETURN reservation ±qty | none |
+| Retur send | outlet RETURN −qty (consumes the reservation), in transit RETURN +qty | `stock_transfer_id` |
+| Retur receipt and its approval | as S7c1 at the destination Warehouse (RETURN) | `stock_transfer_id` |
+| Retur difference back to the outlet | in transit RETURN −qty, outlet RETURN +qty at the outlet confirmation | `stock_transfer_id` |
+
+### Transfer state machine with an outlet end
+
+```mermaid
+stateDiagram-v2
+  [*] --> DRAFT
+  DRAFT --> PACKING_LIST: Kiriman submit (S7c1)
+  PACKING_LIST --> READY_TO_SEND: Kiriman prepare and send approval (S7c1)
+  READY_TO_SEND --> IN_TRANSIT: Kiriman send
+  DRAFT --> IN_TRANSIT: Retur send (outlet key)
+  DRAFT --> CANCELLED: cancel
+  IN_TRANSIT --> COMPLETED: receipt (outlet one step, or Warehouse S7c1) and differences resolved
+```
+
+- A Kiriman keeps every S7c1 state on the Warehouse side. Its outlet receipt has no approval step: the receipt row is approved at insert.
+- A Retur skips `PACKING_LIST`, `PREPARED`, `PENDING_SEND_APPROVAL`, and `READY_TO_SEND`. Send sets `sent_qty` = the reserved quantity per line (the outlet sends the draft quantity; "Kurangi reservasi" lowers it before).
+- Kiriman difference: the source Warehouse records it (`/:slug/resolutions` with `warehouse:transfer:receive` and the scope of the source Warehouse, because the outlet has no Warehouse scope); return confirmation and loss approval keep their S7c1 keys.
+- My tasks ("Tugas Saya"): S7f adds no next step for the outlet side. The shared next-step roles have no outlet role and the task link opens the Gudang transfer page, which an outlet-only user cannot open; outlet staff find incoming Kiriman and open Retur in the tab Transfer of "Stok Item Outlet" (ARC, 2026-12-06, after T14).
+- Side check: the outlet key acts only on the outlet steps of the table above; every other step needs the S7c1 key and the scope of its Warehouse end (`assertTransferSide`).
+- Route checks at create, edit, submit or send, after the locks: Kiriman needs `outlet_warehouses(destination outlet, source Warehouse)`; Retur needs `outlet_warehouses(source outlet, destination Warehouse)` (BR77–BR79).
+
+### S7e receipt retirement and the outlet delete guard
+
+- `outlet-return.service.ts` create throws `STOCK_OUTLET_RETURN_RETIRED` (409) before any lock. Reads and reverse stay.
+- Outlet soft delete: lock the outlet `FOR UPDATE` (existing), then count non-zero balances and open transfers with an outlet end; refuse with 409 when any exists (A34). The ledger's outlet `FOR SHARE` lock serializes with it.
+
+### Rollout (S7f)
+
+- One migration (`data.md` → S7f). The contract lock carries the migration, the enums, the shared schemas, and the keys.
+- `staging` only (BR22). No job, no queue, no integration change (BR87).

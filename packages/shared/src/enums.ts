@@ -118,6 +118,10 @@ export const StockTransferStatus = [
 ] as const;
 // Marks a stock transfer document: LEGACY = made before S7c1 on fg_stocks or rm_stocks, ITEM = item stock (transfer data.md → S7c1).
 export const STOCK_DOMAIN = ["LEGACY", "ITEM"] as const;
+// S7f (ADR 0028): the kind of one transfer end, and the direction of a transfer that has an outlet end. Wire values only; no Prisma enum.
+export const StockTransferLocationKind = ["WAREHOUSE", "OUTLET"] as const;
+// SHIPMENT = a Warehouse sends GOOD to an outlet (Kiriman). RETURN = an outlet sends RETURN to a Warehouse (Retur).
+export const StockTransferOutletDirection = ["SHIPMENT", "RETURN"] as const;
 export const StockTransferReceiptStatus = ["PENDING_APPROVAL", "ACCEPTED", "REJECTED"] as const;
 export const StockTransferResolutionKind = ["RETURN", "LOSS"] as const;
 export const StockTransferResolutionStatus = ["PENDING", "DONE", "REJECTED", "CANCELLED"] as const;
@@ -227,6 +231,8 @@ export const ItemStockDisposalStatusEnumSchema = z.enum(ItemStockDisposalStatus,
 export const WarehouseStockRoleEnumSchema = z.enum(WarehouseStockRole, { error: "Peran gudang tidak valid" });
 export const StockTransferStatusEnumSchema = z.enum(StockTransferStatus, { error: "Status transfer stok tidak valid" });
 export const StockDomainEnumSchema = z.enum(STOCK_DOMAIN, { error: "Domain stok tidak valid" });
+export const StockTransferLocationKindEnumSchema = z.enum(StockTransferLocationKind, { error: "Jenis lokasi transfer harus WAREHOUSE atau OUTLET" });
+export const StockTransferOutletDirectionEnumSchema = z.enum(StockTransferOutletDirection, { error: "Arah transfer outlet harus SHIPMENT atau RETURN" });
 export const StockTransferReceiptStatusEnumSchema = z.enum(StockTransferReceiptStatus, { error: "Status pemeriksaan penerimaan tidak valid" });
 export const StockTransferResolutionKindEnumSchema = z.enum(StockTransferResolutionKind, { error: "Jenis penyelesaian selisih harus RETURN atau LOSS" });
 export const StockTransferResolutionStatusEnumSchema = z.enum(StockTransferResolutionStatus, { error: "Status penyelesaian selisih tidak valid" });
@@ -308,6 +314,8 @@ export type ItemStockDisposalStatusDTO = z.infer<typeof ItemStockDisposalStatusE
 export type WarehouseStockRoleDTO = z.infer<typeof WarehouseStockRoleEnumSchema>;
 export type StockTransferStatusDTO = z.infer<typeof StockTransferStatusEnumSchema>;
 export type StockDomainDTO = z.infer<typeof StockDomainEnumSchema>;
+export type StockTransferLocationKindDTO = z.infer<typeof StockTransferLocationKindEnumSchema>;
+export type StockTransferOutletDirectionDTO = z.infer<typeof StockTransferOutletDirectionEnumSchema>;
 export type StockTransferReceiptStatusDTO = z.infer<typeof StockTransferReceiptStatusEnumSchema>;
 export type StockTransferResolutionKindDTO = z.infer<typeof StockTransferResolutionKindEnumSchema>;
 export type StockTransferResolutionStatusDTO = z.infer<typeof StockTransferResolutionStatusEnumSchema>;

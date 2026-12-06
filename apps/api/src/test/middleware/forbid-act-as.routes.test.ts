@@ -77,6 +77,7 @@ const TRANSFER_ROUTES = [
     `POST ${TRANSFER}/:slug/resolutions`, `POST ${TRANSFER}/:slug/resolutions/:id/confirm`,
     `POST ${TRANSFER}/:slug/resolutions/:id/approve`, `POST ${TRANSFER}/:slug/resolutions/:id/reject`,
     `POST ${TRANSFER}/:slug/resolutions/:id/cancel`, `POST ${TRANSFER}/:slug/reservation-reductions`,
+    `POST ${TRANSFER}/:slug/outlet-receipt`,
 ];
 
 // Stock opname (T15 F1 of its security review, BR7): approve and return decide an approval. The count save, add item, corrections,

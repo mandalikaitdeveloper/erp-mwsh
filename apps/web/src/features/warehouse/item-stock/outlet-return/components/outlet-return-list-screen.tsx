@@ -10,9 +10,10 @@ import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { validateItemStockSearch } from "../../stock/stock-state";
 import { useOutletReturnList } from "../use.outlet-return";
 import { useOutletReturnSearch } from "../use.outlet-return-search";
+import { OUTLET_RETURN_MOVED_MESSAGE } from "../outlet-return.labels";
 import { outletReturnColumns } from "./outlet-return-columns";
 
-/** Retur Outlet: the list report of receipts (ui.md S7e). Paged, as Riwayat Kondisi (A33). The one primary action is "Terima Retur". */
+/** Retur Outlet: the list report of receipts (ui.md S7e). Paged, as Riwayat Kondisi (A33). From S7f it has no create action: an Alert points to the transfer return (BR83, AC158). */
 export function OutletReturnListScreen() {
     usePageTitle("Retur Outlet");
     const { search, patch, input } = useOutletReturnSearch();
@@ -24,10 +25,8 @@ export function OutletReturnListScreen() {
     return (
         <div className="flex w-full min-w-0 flex-col gap-5">
             <Link to="/warehouse/item-stock/fg" search={validateItemStockSearch({})} className="text-sm text-primary">Kembali ke Stok Finish Goods</Link>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-                <h1 className="text-2xl font-bold">Retur Outlet</h1>
-                <Button asChild><Link to="/warehouse/item-stock/fg/outlet-return/new">Terima Retur</Link></Button>
-            </div>
+            <h1 className="text-2xl font-bold">Retur Outlet</h1>
+            <Alert><AlertDescription>{OUTLET_RETURN_MOVED_MESSAGE}</AlertDescription></Alert>
             <Input aria-label="Cari retur outlet" placeholder="Cari nomor dokumen, outlet, atau SKU" value={input.value} onChange={(event) => input.setValue(event.target.value)} />
             {list.isError && <Alert variant="destructive"><AlertTitle>Retur outlet gagal dimuat. Coba lagi.</AlertTitle><AlertDescription><Button type="button" size="sm" variant="outline" onClick={() => void list.refetch()}>Muat ulang</Button></AlertDescription></Alert>}
             {list.isLoading ? <TableSkeleton /> : rows.length ? (

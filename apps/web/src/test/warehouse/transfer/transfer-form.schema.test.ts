@@ -77,3 +77,32 @@ describe("TransferFormSchema", () => {
     expect(TRANSFER_ROUTE_NONE_MESSAGE).toBe("Gudang tujuan tidak memiliki rute pasokan dengan gudang asal");
   });
 });
+
+describe("TransferFormSchema with an outlet destination (BR77, AC148)", () => {
+  const outlet = { ...valid, destination_warehouse_slug: "otl-tp", destination_outlet_slug: "otl-tp" };
+
+  it("sends destination_outlet_slug and drops destination_warehouse_slug", () => {
+    const request = toTransferRequest(outlet);
+    expect(request).toMatchObject({ entity_type: "FG", source_warehouse_slug: "gudang-a", destination_outlet_slug: "otl-tp", items: valid.items });
+    expect(request).not.toHaveProperty("destination_warehouse_slug");
+  });
+
+  it("keeps a Gudang destination as destination_warehouse_slug without an outlet key", () => {
+    const request = toTransferRequest(valid);
+    expect(request).toMatchObject({ destination_warehouse_slug: "gudang-b" });
+    expect(request).not.toHaveProperty("destination_outlet_slug");
+  });
+
+  it("refuses a Reject or Return line to an outlet with the form message on the lines (AC148)", () => {
+    for (const stock_condition of ["REJECT", "RETURN"] as const) {
+      const result = TransferFormSchema.safeParse({ ...outlet, items: [{ ...valid.items[0], stock_condition }] });
+      expect(result.success).toBe(false);
+      if (!result.success) expect(result.error.issues).toContainEqual(expect.objectContaining({ path: ["items"], message: "Kondisi ini tidak bisa ditransfer ke atau dari outlet" }));
+    }
+  });
+
+  it("refuses an outlet destination on an RM document", () => {
+    const result = TransferFormSchema.safeParse({ ...outlet, entity_type: "RM" });
+    expect(result.success).toBe(false);
+  });
+});

@@ -1,10 +1,12 @@
 import { z } from "zod";
-import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
+import { zDate, zQueryBool, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { zPaginated } from "../../lib/paginated.js";
 import {
   ITEM_TYPE,
   MovementEntityTypeEnumSchema,
   StockDomainEnumSchema,
+  StockTransferLocationKindEnumSchema,
+  StockTransferOutletDirectionEnumSchema,
   StockTransferReceiptStatusEnumSchema,
   StockTransferResolutionKindEnumSchema,
   StockTransferResolutionStatusEnumSchema,
@@ -107,18 +109,51 @@ export function validateStockTransferLines(value: StockTransferLineRules, ctx: z
   });
 }
 
+type StockTransferEndRules = {
+  source_warehouse_slug?: string | undefined;
+  source_outlet_slug?: string | undefined;
+  destination_warehouse_slug?: string | undefined;
+  destination_outlet_slug?: string | undefined;
+};
+
+// S7f (ADR 0028, BR77–BR79): each side of a draft is a Warehouse or an outlet, never both and never neither. The route applies
+// this check with .superRefine(validateStockTransferEnds), as it does for the lines. The base stays unrefined (L397). The rules that
+// need the database (the outlet is live, the Warehouse supplies it, no outlet to outlet) stay in the service.
+export function validateStockTransferEnds(value: StockTransferEndRules, ctx: z.RefinementCtx): void {
+  const sides = [
+    { warehouse: value.source_warehouse_slug, outlet: value.source_outlet_slug, name: "source", label: "asal" },
+    { warehouse: value.destination_warehouse_slug, outlet: value.destination_outlet_slug, name: "destination", label: "tujuan" },
+  ] as const;
+  for (const side of sides) {
+    const path = [`${side.name}_warehouse_slug`];
+    if (side.warehouse !== undefined && side.outlet !== undefined) {
+      ctx.addIssue({ code: "custom", path, message: `Pilih gudang atau outlet ${side.label}, tidak keduanya` });
+    } else if (side.warehouse === undefined && side.outlet === undefined) {
+      ctx.addIssue({ code: "custom", path, message: `Pilih gudang atau outlet ${side.label}` });
+    }
+  }
+}
+
 // ─── Request: draft (create POST /, edit PUT /:slug) ─────────────────────────
 // Create takes no expected_version; edit requires it. The server sets the document number, status, and actors.
 // `entity_type` is required with no default: it is the item type of an ITEM document (BR49, transfer data.md → S7c1).
-export const RequestStockTransferSchema = z.strictObject({
+// S7f: each end is a Warehouse slug or an outlet slug; the refine "exactly one source and one destination" is `validateStockTransferEnds`.
+export const RequestStockTransferBaseSchema = z.strictObject({
   entity_type: MovementEntityTypeEnumSchema,
   source_warehouse_slug: StockSlugSchema.optional(),
   destination_warehouse_slug: StockSlugSchema.optional(),
+  source_outlet_slug: StockSlugSchema.optional(),
+  destination_outlet_slug: StockSlugSchema.optional(),
   notes: StockNotesSchema.optional(),
   items: z.array(StockTransferLineInputSchema).min(1, "Minimal 1 baris").max(MAX_LINES, `Maksimal ${MAX_LINES} baris`).optional(),
   expected_version: StockTransferVersionSchema.optional(),
   idempotency_key: StockTransferIdempotencyKeySchema,
 });
+export type RequestStockTransferBaseDTO = z.input<typeof RequestStockTransferBaseSchema>;
+
+// The name stays an unrefined object (L212): the API route and the web form call .pick(), .required(), and .omit() on it, and Zod 4
+// refuses those on a refined object. Callers that need the ends rule add .superRefine(validateStockTransferEnds).
+export const RequestStockTransferSchema = RequestStockTransferBaseSchema;
 export type RequestStockTransferDTO = z.input<typeof RequestStockTransferSchema>;
 
 // ─── Request: prepare (POST /:slug/prepare) and request-send (POST /:slug/request-send) ──
@@ -176,6 +211,31 @@ export const RequestStockTransferReservationReductionSchema = RequestStockTransf
 });
 export type RequestStockTransferReservationReductionDTO = z.input<typeof RequestStockTransferReservationReductionSchema>;
 
+// ─── Request: receipt at an outlet (POST /:slug/outlet-receipt) ──────────────
+// S7f (BR77): the outlet receives a Kiriman in one step, with no approval. A line names the item, not the line id: FG items only.
+// `received_qty` is a whole number from 0 to the sent quantity; the service checks the upper bound and the free difference.
+export const StockTransferOutletReceiptLineSchema = z.strictObject({
+  item_id: z.guid("Item tidak valid"),
+  received_qty: z.number("Jumlah harus berupa angka").finite().int("Jumlah FG harus bilangan bulat").min(0, "Jumlah tidak boleh negatif").max(1_000_000_000, "Jumlah melebihi batas maksimum"),
+});
+export type StockTransferOutletReceiptLineDTO = z.input<typeof StockTransferOutletReceiptLineSchema>;
+
+export const RequestStockTransferOutletReceiptBaseSchema = z.strictObject({
+  expected_version: StockTransferVersionSchema,
+  lines: z.array(StockTransferOutletReceiptLineSchema).min(1, "Minimal 1 baris").max(MAX_LINES, `Maksimal ${MAX_LINES} baris`),
+  idempotency_key: StockTransferIdempotencyKeySchema,
+});
+export type RequestStockTransferOutletReceiptBaseDTO = z.input<typeof RequestStockTransferOutletReceiptBaseSchema>;
+
+export const RequestStockTransferOutletReceiptSchema = RequestStockTransferOutletReceiptBaseSchema.superRefine((value, ctx) => {
+  const seen = new Set<string>();
+  value.lines.forEach((receiptLine, index) => {
+    if (seen.has(receiptLine.item_id)) ctx.addIssue({ code: "custom", path: ["lines", index, "item_id"], message: "Barang tidak boleh ganda" });
+    seen.add(receiptLine.item_id);
+  });
+});
+export type RequestStockTransferOutletReceiptDTO = z.input<typeof RequestStockTransferOutletReceiptSchema>;
+
 // ─── Request: one action on an existing document ─────────────────────────────
 // Submit, approve, send, receipt approve, return confirm, loss approve, and outcome cancel pick
 // expected_version and idempotency_key. Reject and cancel also require reason.
@@ -191,6 +251,15 @@ export const StockTransferActorSchema = z.object({ id: z.string(), email: z.stri
 export type StockTransferActorDTO = z.infer<typeof StockTransferActorSchema>;
 
 const StockTransferWarehouseReferenceSchema = z.object({ slug: z.string(), name: z.string() });
+
+// S7f (ADR 0028): one end of a transfer, a Warehouse or an outlet. The old `source_warehouse` and `destination_warehouse` stay;
+// the response holds both forms, and a later task makes the Warehouse ones null for an outlet end.
+export const StockTransferLocationReferenceSchema = z.object({
+  kind: StockTransferLocationKindEnumSchema,
+  slug: z.string(),
+  name: z.string(),
+});
+export type StockTransferLocationReferenceDTO = z.infer<typeof StockTransferLocationReferenceSchema>;
 
 // Counters are stored sums (data.md → Normalization). free_qty is sent − received − returned − lost − pending.
 // S7c1 (L212): a LEGACY line has `slug` and `code`; an ITEM line has `id`, `sku`, and `type`. Every S7c1 field is optional in the lock,
@@ -310,6 +379,9 @@ export const ResponseStockTransferSchema = z.object({
   version: StockTransferVersionSchema,
   source_warehouse: StockTransferWarehouseReferenceSchema,
   destination_warehouse: StockTransferWarehouseReferenceSchema,
+  // S7f: the two ends as a location reference. Optional in the lock (L212); the service sends both from T8 on.
+  source: StockTransferLocationReferenceSchema.optional(),
+  destination: StockTransferLocationReferenceSchema.optional(),
   notes: z.string().nullable(),
   // Taken once at the request-send; null before it (BR21).
   send_approval_required: z.boolean().nullable(),
@@ -348,6 +420,11 @@ export const QueryStockTransferSchema = withListWindow(z.object({
   entity_type: MovementEntityTypeEnumSchema.optional(),
   source_warehouse: StockSlugSchema.optional(),
   destination_warehouse: StockSlugSchema.optional(),
+  // S7f: filters the transfers that have this outlet at an end, and the direction of the outlet end (api.md → Changed endpoints).
+  outlet: StockSlugSchema.optional(),
+  direction: StockTransferOutletDirectionEnumSchema.optional(),
+  // S7f: `true` keeps only the transfers with an outlet source or an outlet destination. Absent: no change (the "Stok Item Outlet" Transfer tab).
+  has_outlet_end: zQueryBool.optional(),
   page: zQueryNumber.pipe(z.number().int().min(1, "Halaman minimal 1")).default(1),
   take: zQueryNumber.pipe(z.number().int().min(1, "Jumlah per halaman minimal 1").max(500, "Jumlah per halaman maksimal 500")).default(20),
   sortBy: z.enum(STOCK_TRANSFER_SORT_KEYS).default("created_at"),
@@ -358,6 +435,9 @@ export type QueryStockTransferDTO = z.infer<typeof QueryStockTransferSchema>;
 // GET /item-options (S7c1, ITEM only): items of `entity_type` with their GOOD stock at the source Warehouse.
 export const QueryStockTransferItemOptionSchema = z.object({
   source_warehouse_slug: StockSlugSchema,
+  // S7f (BR78): the source outlet of a Retur, with `stock_condition=RETURN`. Optional in the lock (L212). `source_warehouse_slug` stays
+  // required here: making it optional breaks `transfer.service.ts:211` in apps/api (additive lock). The BE task that serves a Retur lookup relaxes it.
+  source_outlet_slug: StockSlugSchema.optional(),
   entity_type: MovementEntityTypeEnumSchema,
   search: z.string().trim().max(100, "Pencarian maksimal 100 karakter").transform((value) => value || undefined).optional(),
   take: zQueryNumber.pipe(z.number().int().min(1, "Jumlah minimal 1").max(100, "Jumlah maksimal 100")).default(25),
@@ -383,6 +463,19 @@ export const QueryStockTransferWarehouseOptionSchema = z
     }
   });
 export type QueryStockTransferWarehouseOptionDTO = z.infer<typeof QueryStockTransferWarehouseOptionSchema>;
+
+// GET /outlet-warehouse-options (S7f, BR78): the Warehouses that supply one outlet.
+export const QueryStockTransferOutletWarehouseOptionSchema = z.object({ outlet_slug: StockSlugSchema });
+export type QueryStockTransferOutletWarehouseOptionDTO = z.infer<typeof QueryStockTransferOutletWarehouseOptionSchema>;
+
+// GET /outlet-item-options (S7f, api.md → S7f delta; contract-lock deviation 3): FG items with RETURN Sisa at the source outlet of a Retur.
+// A separate query keeps `source_warehouse_slug` required on /item-options.
+export const QueryStockTransferOutletItemOptionSchema = z.object({
+  source_outlet_slug: StockSlugSchema,
+  search: z.string().trim().max(100, "Pencarian maksimal 100 karakter").transform((value) => value || undefined).optional(),
+  take: zQueryNumber.pipe(z.number().int().min(1, "Jumlah minimal 1").max(100, "Jumlah maksimal 100")).default(25),
+});
+export type QueryStockTransferOutletItemOptionDTO = z.infer<typeof QueryStockTransferOutletItemOptionSchema>;
 
 // GET /:slug/print: only the bukti penerimaan names a receipt.
 export const QueryStockTransferPrintSchema = z.discriminatedUnion("kind", [
@@ -435,6 +528,22 @@ export const ResponseStockTransferWarehouseOptionSchema = z.object({
 });
 export type ResponseStockTransferWarehouseOptionDTO = z.infer<typeof ResponseStockTransferWarehouseOptionSchema>;
 
+// S7f (BR77): `purpose=destination` also lists the outlets that the source Warehouse supplies, with `route: "OUTLET"` and an empty `type`.
+// A separate schema keeps the closed list of `route` above unchanged: widening it breaks the web form type (additive lock, L212).
+// The BE and FE tasks of S7f move the destination options to this schema.
+export const ResponseStockTransferDestinationOptionSchema = ResponseStockTransferWarehouseOptionSchema.extend({
+  route: z.enum(["SUPPLY", "REVERSE", "OUTLET"]).optional(),
+});
+export type ResponseStockTransferDestinationOptionDTO = z.infer<typeof ResponseStockTransferDestinationOptionSchema>;
+
+// GET /outlet-warehouse-options: one Warehouse that supplies the outlet.
+export const ResponseStockTransferOutletWarehouseOptionSchema = z.object({
+  slug: z.string(),
+  name: z.string(),
+  type: z.array(z.enum(WAREHOUSE_TYPE)),
+});
+export type ResponseStockTransferOutletWarehouseOptionDTO = z.infer<typeof ResponseStockTransferOutletWarehouseOptionSchema>;
+
 // One ITEM option: GOOD quantity, Dipesan, and Tersedia at the source Warehouse. The service lists rows with good_available_qty > 0.
 // S7e: qty, reserved_qty, and available_qty of the condition the query names (`stock_condition`). Optional in the lock (L212).
 export const ResponseStockTransferItemOptionSchema = z.object({
@@ -449,6 +558,17 @@ export const ResponseStockTransferItemOptionSchema = z.object({
   available_qty: RMStockBalanceQuantitySchema.optional(),
 });
 export type ResponseStockTransferItemOptionDTO = z.infer<typeof ResponseStockTransferItemOptionSchema>;
+
+// One outlet item option (S7f): RETURN quantity, Dipesan, and Tersedia of an FG item at the source outlet. The service lists rows with available_qty > 0.
+export const ResponseStockTransferOutletItemOptionSchema = z.object({
+  item_id: z.string(),
+  sku: z.string(),
+  name: z.string(),
+  qty: RMStockBalanceQuantitySchema,
+  reserved_qty: RMStockBalanceQuantitySchema,
+  available_qty: RMStockBalanceQuantitySchema,
+});
+export type ResponseStockTransferOutletItemOptionDTO = z.infer<typeof ResponseStockTransferOutletItemOptionSchema>;
 
 // Print data per kind (BR22). The API returns data; the web app writes the HTML. Every kind holds the lines.
 const PrintTransferSchema = ResponseStockTransferSchema.required({ items: true });

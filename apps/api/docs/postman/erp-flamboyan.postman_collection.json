@@ -4120,7 +4120,7 @@
                       "mode": "raw",
                       "raw": "{\n  \"location_slug\": \"gudang-jakarta-pusat\",\n  \"outlet_slug\": \"pakuwon-mall-surabaya\",\n  \"occurred_on\": \"{{reject_occurred_on}}\",\n  \"reason\": \"Retur outlet\",\n  \"notes\": \"Opsional\",\n  \"lines\": [\n    {\n      \"item_id\": \"00000000-0000-4000-8000-000000000001\",\n      \"qty\": 3\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}"
                     },
-                    "description": "Receive outlet return FG into the Return condition at one Warehouse. The server sets RETURN for each line. Needs fg:outlet-return. 201 new; 200 replayed."
+                    "description": "Retired by S7f (README BR83, ADR 0028 D9): a valid, authorized request answers 409 STOCK_OUTLET_RETURN_RETIRED and posts nothing (401, 403, and body validation run first). Outlet returns use the Retur transfer (Stok Item Outlet → tab Transfer → Buat Retur). Existing receipts stay readable and reversible."
                   }
                 },
                 {
@@ -7215,6 +7215,305 @@
                   "body": "{\n  \"success\": false,\n  \"error\": \"ForbiddenError\",\n  \"message\": \"Permission required: warehouse:item-stock:rm:write\",\n  \"code\": \"FORBIDDEN\"\n}"
                 }
               ]
+            },
+            {
+              "name": "Outlet (S7f)",
+              "item": [
+                {
+                  "name": "Daftar Stok Item Outlet",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet?search=GOR&outlet=otl-tp&page=1&take=25",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "outlet"
+                      ],
+                      "query": [
+                        {
+                          "key": "search",
+                          "value": "GOR"
+                        },
+                        {
+                          "key": "outlet",
+                          "value": "otl-tp"
+                        },
+                        {
+                          "key": "page",
+                          "value": "1"
+                        },
+                        {
+                          "key": "take",
+                          "value": "25"
+                        }
+                      ]
+                    },
+                    "description": "Outlet FG item stock (GOOD, RETURN, Dipesan of RETURN). Needs outlet:item-stock:read."
+                  }
+                },
+                {
+                  "name": "Report Stok Item Outlet",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet/report?format=csv",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "outlet",
+                        "report"
+                      ],
+                      "query": [
+                        {
+                          "key": "format",
+                          "value": "csv"
+                        }
+                      ]
+                    },
+                    "description": "CSV (BOM) or print (format=print). Needs outlet:item-stock:read."
+                  }
+                },
+                {
+                  "name": "Pilihan Outlet",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet/options?take=500",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "outlet",
+                        "options"
+                      ],
+                      "query": [
+                        {
+                          "key": "take",
+                          "value": "500"
+                        }
+                      ]
+                    },
+                    "description": "Live outlets: slug, code, name (bare array)."
+                  }
+                },
+                {
+                  "name": "Kartu Stok Outlet",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet/:itemId/card?outlet=otl-tp",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "outlet",
+                        ":itemId",
+                        "card"
+                      ],
+                      "query": [
+                        {
+                          "key": "outlet",
+                          "value": "otl-tp"
+                        }
+                      ]
+                    },
+                    "description": "Kartu Stok of one FG item at one outlet; stock_condition GOOD or RETURN."
+                  }
+                },
+                {
+                  "name": "Adjust Stok Outlet",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet/adjust",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "outlet",
+                        "adjust"
+                      ]
+                    },
+                    "description": "Outlet GOOD IN or OUT. No notes (strict). Needs outlet:item-stock:write.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"item_id\": \"{{item_id}}\",\n  \"outlet_slug\": \"otl-tp\",\n  \"qty\": -4,\n  \"reason\": \"Penjualan 4 Des\",\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "name": "Pindah Good ke Return Outlet",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet/condition",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "outlet",
+                        "condition"
+                      ]
+                    },
+                    "description": "GOOD to RETURN (Penyimpanan Return). Needs outlet:item-stock:return.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"item_id\": \"{{item_id}}\",\n  \"outlet_slug\": \"otl-tp\",\n  \"occurred_on\": \"2026-12-06\",\n  \"qty\": 2,\n  \"reason\": \"Kemasan penyok\",\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "name": "Detail Dokumen Kondisi Outlet",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet/condition/:slug",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "outlet",
+                        "condition",
+                        ":slug"
+                      ]
+                    },
+                    "description": "Outlet condition document. Needs outlet:item-stock:read."
+                  }
+                },
+                {
+                  "name": "Balik Dokumen Kondisi Outlet",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/outlet/condition/:slug/reverse",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "outlet",
+                        "condition",
+                        ":slug",
+                        "reverse"
+                      ]
+                    },
+                    "description": "Reversal once; refused when RETURN Sisa is low. Needs outlet:item-stock:return.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": 1,\n  \"reason\": \"Salah input\",\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
             }
           ]
         },
@@ -8825,6 +9124,161 @@
                 }
               },
               "response": []
+            },
+            {
+              "name": "Terima Kiriman di Outlet",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/transfer/:slug/outlet-receipt",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "transfer",
+                    ":slug",
+                    "outlet-receipt"
+                  ]
+                },
+                "description": "One-step receipt of a Kiriman at the outlet. Needs outlet:item-stock:transfer.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": 1,\n  \"lines\": [\n    {\n      \"item_id\": \"{{item_id}}\",\n      \"received_qty\": 9\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Gudang Pemasok Outlet",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/transfer/outlet-warehouse-options?outlet_slug=otl-tp",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "transfer",
+                    "outlet-warehouse-options"
+                  ],
+                  "query": [
+                    {
+                      "key": "outlet_slug",
+                      "value": "otl-tp"
+                    }
+                  ]
+                },
+                "description": "Warehouses that supply the outlet (Retur destination). Needs outlet:item-stock:transfer."
+              }
+            },
+            {
+              "name": "Pilihan Item Retur Outlet",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/transfer/outlet-item-options?source_outlet_slug=otl-tp&take=100",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "transfer",
+                    "outlet-item-options"
+                  ],
+                  "query": [
+                    {
+                      "key": "source_outlet_slug",
+                      "value": "otl-tp"
+                    },
+                    {
+                      "key": "take",
+                      "value": "100"
+                    }
+                  ]
+                },
+                "description": "FG items with RETURN Sisa > 0 at the outlet. Needs outlet:item-stock:transfer."
+              }
+            },
+            {
+              "name": "Daftar Transfer Outlet",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/transfer?has_outlet_end=true&outlet=otl-tp&direction=RETURN&page=1&take=25",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "transfer"
+                  ],
+                  "query": [
+                    {
+                      "key": "has_outlet_end",
+                      "value": "true"
+                    },
+                    {
+                      "key": "outlet",
+                      "value": "otl-tp"
+                    },
+                    {
+                      "key": "direction",
+                      "value": "RETURN"
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "25"
+                    }
+                  ]
+                },
+                "description": "Transfers with an outlet end. Readable with outlet:item-stock:read (outlet ends only)."
+              }
             }
           ]
         },

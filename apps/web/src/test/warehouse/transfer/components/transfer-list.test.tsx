@@ -144,6 +144,20 @@ describe("TransferList", () => {
     expect(screen.getByText("Ada Selisih")).toBeTruthy();
   });
 
+  it("shows the label (Outlet) after the outlet name of an outlet end, in Asal and Tujuan (BR77)", () => {
+    const outletRow = (change: object) => ({
+      slug: "trf-9", document_number: "TRF-0009", entity_type: "FG", status: "IN_TRANSIT", created_at: "2026-12-05T01:00:00.000Z", summary: { total_open: 0 },
+      source_warehouse: { slug: "gfg-sby", name: "Pusat SBY" }, destination_warehouse: { slug: "otl-tp", name: "Outlet TP" },
+      source: { kind: "WAREHOUSE", slug: "gfg-sby", name: "Pusat SBY" }, destination: { kind: "OUTLET", slug: "otl-tp", name: "Outlet TP" }, ...change,
+    });
+    listMock.mockReturnValue({ data: { ...emptyData, total: 2, items: [outletRow({}), outletRow({ slug: "trf-8", document_number: "TRF-0008", source_warehouse: { slug: "otl-tp", name: "Outlet TP" }, destination_warehouse: { slug: "gfg-sby", name: "Pusat SBY" }, source: { kind: "OUTLET", slug: "otl-tp", name: "Outlet TP" }, destination: { kind: "WAREHOUSE", slug: "gfg-sby", name: "Pusat SBY" } })] }, isLoading: false, isFetching: false, isError: false, refetch: vi.fn() });
+    renderList([PERMISSIONS.warehouse.transferRead]);
+    expect(screen.getAllByText("Outlet TP (Outlet)")).toHaveLength(2);
+    expect(screen.getAllByText("Pusat SBY")).toHaveLength(2);
+    expect(screen.getByRole("columnheader", { name: "Asal" })).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Tujuan" })).toBeTruthy();
+  });
+
   it("hides create action without transfer-write permission", () => {
     renderList([PERMISSIONS.warehouse.transferRead]);
     expect(screen.queryByRole("link", { name: "Buat Transfer Stok" })).toBeNull();
