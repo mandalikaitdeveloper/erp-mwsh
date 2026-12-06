@@ -3,7 +3,8 @@ import {
     ITEM_STOCK_IMPORT_PREVIEW_ROW_RESULT,
     ITEM_STOCK_IMPORT_MAX_LINE_NUMBER,
 } from "@erp/shared/warehouse/item-stock/import/import.schema";
-import { ItemStockSalesImportLineKindEnumSchema } from "@erp/shared/enums";
+import { ItemStockSalesImportLineKindEnumSchema, ItemStockSalesImportStateEnumSchema } from "@erp/shared/enums";
+import { ResponseItemStockSalesImportFailedRowSchema } from "@erp/shared/warehouse/item-stock/outlet-sales/outlet-sales.schema";
 
 // Item stock S7g sales import contract: the wire schemas live in @erp/shared (H01). This file re-exports them and adds the
 // internal schemas of the backend: the stored preview (docs/modules/warehouse/item-stock/data.md → S7g).
@@ -44,3 +45,32 @@ export const ItemStockSalesImportPreviewCacheSchema = z.object({
     entries: z.array(ItemStockSalesImportCachedEntrySchema),
 }).strict();
 export type ItemStockSalesImportPreviewCacheDTO = z.input<typeof ItemStockSalesImportPreviewCacheSchema>;
+
+// The job payload: the import id and the actor email only. The rows stay in the stored preview (J04). The worker parses it first (J06).
+export const ItemStockSalesImportJobPayloadSchema = z.object({
+    import_id: z.guid(),
+    actor_email: z.string().min(1),
+}).strict();
+export type ItemStockSalesImportJobPayloadDTO = z.infer<typeof ItemStockSalesImportJobPayloadSchema>;
+
+// The fixed `failed_reason` codes of the worker (E04: never the raw error). The first four are the codes of api.md → S7g → Error cases.
+// IMPORT_PREVIEW_EXPIRED (the preview is gone) and IMPORT_FAILED (the last attempt of a transient error) are the two codes that the
+// contract does not list; the web maps an unknown code to a generic text.
+export const ITEM_STOCK_SALES_IMPORT_FAILED_REASON = {
+    STOCK_INSUFFICIENT: "STOCK_INSUFFICIENT",
+    SALES_IMPORT_DUPLICATE: "SALES_IMPORT_DUPLICATE",
+    STOCK_LOCATION_INVALID: "STOCK_LOCATION_INVALID",
+    ITEM_INVALID: "ITEM_INVALID",
+    IMPORT_PREVIEW_EXPIRED: "IMPORT_PREVIEW_EXPIRED",
+    IMPORT_FAILED: "IMPORT_FAILED",
+} as const;
+export type ItemStockSalesImportFailedReason = (typeof ITEM_STOCK_SALES_IMPORT_FAILED_REASON)[keyof typeof ITEM_STOCK_SALES_IMPORT_FAILED_REASON];
+
+// The stored status as Redis holds it (data.md → S7g): the state, the fixed reason, the rows that failed, and the slug of the posted import.
+export const ItemStockSalesImportStatusCacheSchema = z.object({
+    state: ItemStockSalesImportStateEnumSchema,
+    failed_reason: z.string().min(1).nullable(),
+    failed_rows: z.array(ResponseItemStockSalesImportFailedRowSchema),
+    slug: z.string().min(1).nullable(),
+}).strict();
+export type ItemStockSalesImportStatusCacheDTO = z.infer<typeof ItemStockSalesImportStatusCacheSchema>;

@@ -13,6 +13,7 @@ export const SALES_OWNER = "item-stock-sales-import@test.local";
 export const SALES_OTHER_OWNER = "item-stock-sales-import-other@test.local";
 // A literal on purpose: a test must fail when the code renames the key.
 export const SALES_PREVIEW_KEY = (importId: string): string => `item-stock-sales-import:preview:${importId}`;
+export const SALES_STATUS_KEY = (importId: string): string => `item-stock-sales-import:status:${importId}`;
 export const SALES_PREVIEW_PATTERN = "item-stock-sales-import:*";
 
 // A CSV file from lines, with a LF line end and no BOM. The caller writes quotes and delimiters.
@@ -68,12 +69,14 @@ export async function insertPostedImport(
     return { id, documentNumber };
 }
 
-// Children before parents (Restrict): lines, outlet rows, headers (by the prefix of the slug), then the item stock rows and outlets.
+// Children before parents (Restrict): lines, outlet rows, movements, headers, then the item stock rows and outlets. The imports that
+// the worker posts have the slug of their document number, so the cleanup finds them by the outlets of the prefix too.
 export async function cleanupSalesImport(prefix: string): Promise<void> {
-    await prisma.itemStockSalesImportLine.deleteMany({ where: { import_outlet: { sales_import: { slug: { startsWith: prefix } } } } });
-    await prisma.itemStockSalesImportOutlet.deleteMany({ where: { sales_import: { slug: { startsWith: prefix } } } });
-    await prisma.itemStockMovement.deleteMany({ where: { sales_import: { slug: { startsWith: prefix } } } });
-    await prisma.itemStockSalesImport.deleteMany({ where: { slug: { startsWith: prefix } } });
+    const ownedImport = { OR: [{ slug: { startsWith: prefix } }, { outlets: { some: { outlet: { slug: { startsWith: prefix } } } } }] };
+    await prisma.itemStockSalesImportLine.deleteMany({ where: { import_outlet: { sales_import: ownedImport } } });
+    await prisma.itemStockSalesImportOutlet.deleteMany({ where: { sales_import: ownedImport } });
+    await prisma.itemStockMovement.deleteMany({ where: { sales_import: ownedImport } });
+    await prisma.itemStockSalesImport.deleteMany({ where: ownedImport });
     await cleanupOutletStock(prefix);
 }
 

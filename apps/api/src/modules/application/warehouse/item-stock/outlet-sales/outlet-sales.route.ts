@@ -6,16 +6,22 @@ import { validate } from "../../../../../lib/validator.js";
 import { requirePerm } from "../../../../../middleware/permission.js";
 import { rateLimiter } from "../../../../../middleware/rate.limit.js";
 import { limitTableReports } from "../../../../../middleware/report-rate-limit.js";
-import { getPreviewSalesImportHandler, previewSalesImportHandler, templateSalesImportHandler } from "./outlet-sales.controller.js";
+import {
+    executeSalesImportHandler,
+    getPreviewSalesImportHandler,
+    getStatusSalesImportHandler,
+    previewSalesImportHandler,
+    templateSalesImportHandler,
+} from "./outlet-sales.controller.js";
 import { ITEM_STOCK_SALES_IMPORT_ERROR_TEXT } from "./outlet-sales-preview.shared.js";
-import { ITEM_STOCK_SALES_IMPORT_MAX_BYTES, ParamItemStockSalesImportRunSchema } from "./outlet-sales.schema.js";
+import { ITEM_STOCK_SALES_IMPORT_MAX_BYTES, ParamItemStockSalesImportRunSchema, RequestExecuteItemStockSalesImportSchema } from "./outlet-sales.schema.js";
 
 // S7g sales import routes (api.md → S7g delta). Mounted at /outlet/sales-import in item-stock.route.ts, before the other /outlet routes.
-// Each route has its own `requirePerm` (S01). Static paths come first. In this task: template, preview, and preview reload.
+// Each route has its own `requirePerm` (S01). Static paths come first. In this task: template, preview, preview reload, execute, and status.
 // S15 (NODE_ENV=test skips the limiters, L190), as S7d (BR47):
 //  - the template: 30 per minute per account and per client IP;
-//  - the preview (and later the execute and the cancel): 10 per minute per account, one shared budget;
-//  - the preview reload (and later the status): 120 per minute per account, their own budget.
+//  - the preview and the execute (and later the cancel): 10 per minute per account, one shared budget;
+//  - the preview reload and the status: 120 per minute per account, their own budget.
 const route = new Hono();
 const key = PERMISSIONS.outlet.itemStockSalesImport;
 
@@ -44,5 +50,7 @@ const uploadLimit = bodyLimit({
 route.get("/template", requirePerm(key), limitTemplate, templateSalesImportHandler);
 route.post("/preview", requirePerm(key), limitImport, uploadLimit, previewSalesImportHandler);
 route.get("/preview/:import_id", requirePerm(key), limitStatus, validate("param", ParamItemStockSalesImportRunSchema), getPreviewSalesImportHandler);
+route.post("/execute", requirePerm(key), limitImport, validate("json", RequestExecuteItemStockSalesImportSchema), executeSalesImportHandler);
+route.get("/status/:import_id", requirePerm(key), limitStatus, validate("param", ParamItemStockSalesImportRunSchema), getStatusSalesImportHandler);
 
 export default route;

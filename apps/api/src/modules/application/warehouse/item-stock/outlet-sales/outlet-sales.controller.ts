@@ -5,11 +5,15 @@ import { ValidationError } from "../../../../../lib/errors.js";
 import { GetUploadedFile } from "../../../../../lib/get.file.js";
 import { getValidated } from "../../../../../lib/validator.js";
 import type { RequestUser } from "../../../../../types/index.js";
-import { RequestPreviewItemStockSalesImportSchema, type ParamItemStockSalesImportRunDTO } from "./outlet-sales.schema.js";
+import {
+    RequestPreviewItemStockSalesImportSchema,
+    type ParamItemStockSalesImportRunDTO,
+    type RequestExecuteItemStockSalesImportDTO,
+} from "./outlet-sales.schema.js";
 import * as salesImportService from "./outlet-sales.service.js";
 
-// S7g sales import handlers (api.md → S7g delta). Reads answer no-store. Only the preview writes an activity log row here
-// (S02); a GET writes none (A04). The execute and the cancel come with their own tasks.
+// S7g sales import handlers (api.md → S7g delta). Reads answer no-store. The preview and the execute write an activity log row (S02);
+// a GET writes none (A04). The cancel comes with its own task.
 
 const ownerOf = (c: Context): string => (c.get("user") as RequestUser).email;
 
@@ -40,6 +44,20 @@ export const previewSalesImportHandler = async (c: Context) => {
 export const getPreviewSalesImportHandler = async (c: Context) => {
     const { import_id } = getValidated<ParamItemStockSalesImportRunDTO>(c, "param");
     const data = await salesImportService.getPreview(import_id, ownerOf(c));
+    c.header("Cache-Control", "no-store");
+    return sendSuccess(c, data, 200);
+};
+
+export const executeSalesImportHandler = async (c: Context) => {
+    const { import_id } = getValidated<RequestExecuteItemStockSalesImportDTO>(c, "json");
+    const data = await salesImportService.execute(import_id, ownerOf(c));
+    await logActivity(c, "CREATE", `Queued item stock sales import ${import_id}`);
+    return sendSuccess(c, data, 202);
+};
+
+export const getStatusSalesImportHandler = async (c: Context) => {
+    const { import_id } = getValidated<ParamItemStockSalesImportRunDTO>(c, "param");
+    const data = await salesImportService.getStatus(import_id, ownerOf(c));
     c.header("Cache-Control", "no-store");
     return sendSuccess(c, data, 200);
 };

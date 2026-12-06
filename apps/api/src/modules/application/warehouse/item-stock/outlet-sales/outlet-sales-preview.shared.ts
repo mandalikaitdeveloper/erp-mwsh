@@ -41,6 +41,10 @@ export const ITEM_STOCK_SALES_IMPORT_ERROR_TEXT = {
     FILE_EMPTY: "File kosong atau hanya berisi header",
     DATE_AFTER_TODAY: "Tanggal penjualan tidak boleh setelah hari ini",
     PREVIEW_NOT_FOUND: "Pratinjau tidak ditemukan. Unggah file lagi.",
+    STATUS_NOT_FOUND: "Status impor tidak ditemukan atau sudah kedaluwarsa.",
+    HAS_ERRORS: "File tidak bisa diimpor: perbaiki baris error lalu unggah lagi.",
+    EMPTY: "Tidak ada baris untuk diposting: semua jumlah 0.",
+    IN_PROGRESS: "Import sedang berjalan. Coba lagi nanti.",
 } as const;
 
 export const itemStockSalesImportUnknownColumnText = (column: string): string => ` Kolom tidak dikenal: ${column}.`;

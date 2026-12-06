@@ -2,15 +2,23 @@ import type { ItemType } from "@prisma/client";
 import { ItemSkuSchema } from "@erp/shared/item/item.schema";
 import prisma from "../../../../../config/prisma.js";
 import { CsvRecordLimitError, DecodeCsv, DetectCsvDelimiter, ParseCSV } from "../../../../../lib/csv.js";
-import { BadRequestError, NotFoundError, PayloadTooLargeError } from "../../../../../lib/errors.js";
+import { BadRequestError, ConflictError, NotFoundError, PayloadTooLargeError } from "../../../../../lib/errors.js";
 import { readItemStockBalances } from "../../../../../lib/item-stock-ledger.js";
 import { logger } from "../../../../../lib/logger.js";
 import { jakartaToday } from "../../../../../lib/outlet-safety-stock.js";
 import { escapeCell } from "../../../../../lib/table-report.js";
-import { hasItemStockSalesImportStatus } from "./outlet-sales-state.shared.js";
+import { ImportCacheService } from "../../../../../lib/utils/import.cache.js";
+import {
+    createItemStockSalesImportStatus,
+    deleteItemStockSalesImportStatusIfWritten,
+    hasItemStockSalesImportStatus,
+    readItemStockSalesImportStatus,
+} from "./outlet-sales-state.shared.js";
 import {
     checkItemStockSalesImportHeaders,
     ITEM_STOCK_SALES_IMPORT_ERROR_TEXT,
+    ITEM_STOCK_SALES_IMPORT_PREVIEW_PREFIX,
+    ITEM_STOCK_SALES_IMPORT_TTL_SECONDS,
     ITEM_STOCK_SALES_IMPORT_ROW_TEXT,
     kindOfQty,
     pairKey,
@@ -26,12 +34,16 @@ import {
     ITEM_STOCK_SALES_IMPORT_MAX_BYTES,
     ITEM_STOCK_SALES_IMPORT_MAX_ROWS,
     ResponseItemStockSalesImportPreviewSchema,
+    ResponseItemStockSalesImportStatusSchema,
     type ItemStockSalesImportCachedEntryDTO,
     type ItemStockSalesImportPreviewCacheDTO,
+    type ResponseEnqueueItemStockSalesImportDTO,
     type ResponseItemStockSalesImportPreviewDTO,
+    type ResponseItemStockSalesImportStatusDTO,
 } from "./outlet-sales.schema.js";
+import { enqueueItemStockSalesImport } from "./queue/outlet-sales.queue.js";
 
-// Item stock S7g sales import (docs/modules/warehouse/item-stock/flow.md → S7g): the template, the preview, and the preview reload.
+// Item stock S7g sales import (docs/modules/warehouse/item-stock/flow.md → S7g): the template, the preview, the preview reload, the execute, and the status.
 // The preview takes no lock. It is advice: the worker repeats every check under the locks (BR91).
 
 const previewNotFound = () => new NotFoundError(ITEM_STOCK_SALES_IMPORT_ERROR_TEXT.PREVIEW_NOT_FOUND, "IMPORT_NOT_FOUND");
@@ -243,4 +255,60 @@ export const getPreview = async (importId: string, ownerEmail: string): Promise<
     const cache = await readItemStockSalesImportPreview(importId, ownerEmail);
     if (!cache) throw previewNotFound();
     return toResponse(cache);
+};
+
+/**
+ * Queues the posting job of a preview (BR90; flow.md → S7g → Execute). The first execute and every repeat of one import id answer 202 with
+ * the stored state, so a double click or a retry adds no second job (S11, J03, L358). A preview with an error row (BR89) or with no valid
+ * row (A43) is refused before any status is written. The execute checks no stock and no outlet: the worker decides under the locks (L142).
+ * It never enqueues inside a transaction (J02, D03), and it writes no movement.
+ */
+export const execute = async (importId: string, ownerEmail: string): Promise<ResponseEnqueueItemStockSalesImportDTO> => {
+    // (1) The preview of this owner, else 404 (S05).
+    const cache = await readItemStockSalesImportPreview(importId, ownerEmail);
+    if (!cache) throw previewNotFound();
+    const payload = { import_id: importId, actor_email: ownerEmail };
+
+    // (2) A stored status answers with its state. A QUEUED one adds the job again: BullMQ keeps one job per `jobId`, and this covers an
+    // add that failed after the status was created. The replay comes before the preview checks, so a state is never hidden.
+    const stored = await readItemStockSalesImportStatus(importId, ownerEmail);
+    if (stored) {
+        if (stored.state === "QUEUED") await enqueueItemStockSalesImport(payload);
+        return { import_id: importId, state: stored.state };
+    }
+
+    // (3) The preview checks (BR89, A43). The error rows come first: a file with errors is refused whole.
+    if (cache.entries.some((entry) => entry.result === "ERROR")) {
+        throw new BadRequestError(ITEM_STOCK_SALES_IMPORT_ERROR_TEXT.HAS_ERRORS, "SALES_IMPORT_HAS_ERRORS");
+    }
+    if (!cache.entries.some((entry) => entry.result === "VALID")) {
+        throw new BadRequestError(ITEM_STOCK_SALES_IMPORT_ERROR_TEXT.EMPTY, "SALES_IMPORT_EMPTY");
+    }
+
+    // (4) The status, with `SET NX`. A lost `NX` means a parallel identical execute won: answer its state, touch nothing else.
+    const created = await createItemStockSalesImportStatus(importId, ownerEmail, { state: "QUEUED", failed_reason: null, failed_rows: [], slug: null });
+    if (!created.created) {
+        const winner = await readItemStockSalesImportStatus(importId, ownerEmail);
+        if (winner) return { import_id: importId, state: winner.state };
+        // The winner freed its status (a failed add), or the value cannot be read. Ask the user to try again.
+        throw new ConflictError(ITEM_STOCK_SALES_IMPORT_ERROR_TEXT.IN_PROGRESS, "IMPORT_IN_PROGRESS");
+    }
+
+    try {
+        // (5) The preview must outlive the queue wait and the retries. (6) Add the job.
+        await ImportCacheService.extendTTL(ITEM_STOCK_SALES_IMPORT_PREVIEW_PREFIX, importId, ITEM_STOCK_SALES_IMPORT_TTL_SECONDS);
+        await enqueueItemStockSalesImport(payload);
+    } catch (error) {
+        // Compare-and-delete, never a plain DEL (L364). The first error wins.
+        await Promise.allSettled([deleteItemStockSalesImportStatusIfWritten(importId, created.written)]);
+        throw error;
+    }
+    return { import_id: importId, state: "QUEUED" };
+};
+
+/** The status of one import for its owner (api.md → S7g). A foreign, expired, or unreadable status answers 404 (S05, E05). */
+export const getStatus = async (importId: string, ownerEmail: string): Promise<ResponseItemStockSalesImportStatusDTO> => {
+    const stored = await readItemStockSalesImportStatus(importId, ownerEmail);
+    if (!stored) throw new NotFoundError(ITEM_STOCK_SALES_IMPORT_ERROR_TEXT.STATUS_NOT_FOUND, "IMPORT_NOT_FOUND");
+    return ResponseItemStockSalesImportStatusSchema.parse(stored);
 };
