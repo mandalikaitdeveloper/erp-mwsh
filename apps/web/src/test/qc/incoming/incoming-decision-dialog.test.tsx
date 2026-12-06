@@ -215,7 +215,8 @@ describe.each([
 
 describe.each(["T24.10 exhausted HOLD", "T24.13 reversed count"])("%s", variant => {
   beforeEach(() => {
-    const plans = [applicable(32, 3), reasonPlan("ROLL")];
+    // AC39 (QA Q15): two counted PCS lots, each with its plan; T24.13 keeps a lot of another unit.
+    const plans = variant.startsWith("T24.10") ? [applicable(32, 3), applicable(50, 5)] : [applicable(32, 3), reasonPlan("ROLL")];
     const update = openDialog(planned(plans));
     select(); typeGood(); select(1);
     update(variant.startsWith("T24.10") ? planned(plans, [150, 0]) : planned(plans, [150, 150], [1]));
