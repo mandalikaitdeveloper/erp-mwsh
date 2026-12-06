@@ -3,7 +3,7 @@
 Date: 2026-12-06 · Branch: `feature/item-stock-outlet-sales` · Plan: [2026-12-06-item-stock-s7g-outlet-sales](../plans/2026-12-06-item-stock-s7g-outlet-sales.md)
 Modules: [item stock](../modules/warehouse/item-stock/README.md), [transfer](../modules/warehouse/transfer/README.md)
 Head commit: `5f99a3e11` (HEAD at launch; the commits after `9c6505329` are docs or merges) · Team mode: team · QA holder: Mikael
-Result: PASS (black box 96 rows: 93 PASS, 1 superseded (BB70), 1 covered by the S7f report (BB87), 1 N/A (BB90); browser 13 rows: 13 PASS; white box 10 rows: 10 PASS; findings Q1 and Q2 resolved by the AC change `a58700440`, both low) · Sign-off: pending QA final review
+Result: PASS (black box 96 rows: 93 PASS, 1 superseded (BB70), 1 covered by the S7f report (BB87), 1 N/A (BB90); browser 13 rows: 12 PASS, 1 FAIL at run (UI8) resolved by `f605c181e` with UI test evidence (Q3); white box 10 rows: 10 PASS; findings Q1 and Q2 resolved by the AC change `a58700440`, Q3 resolved by the fix `f605c181e`, all low) · Sign-off: pending QA final review
 
 Scope: plan T21 (black box), T22 (white box and security evidence), T23 (self-review). T24 is the orchestrator's sign-off. Black box AC164–AC176 and AB39–AB43, with the A38 and A43 rules. White box BR81 and BR88–BR96. Browser rows for the `ui.md` S7g delta.
 
@@ -161,14 +161,14 @@ Screenshots are in `.design-board/qa/item-stock-s7g/screenshots/` (the folder is
 | UI5 | A43 | step 2 warns when no row posts (all QTY 0) | PASS | screenshots/06-step2-zero-valid-warning.png |
 | UI6 | AC164 | step 4 text 'Impor ... diposting: 1 baris, 1 outlet.' and link Lihat Impor | PASS | screenshots/07-step4-success.png |
 | UI7 | AC164, AC176 | import page shows lines (paged) and the action Batalkan Impor for the admin | PASS | screenshots/08-import-page-lines-cancel-button.png |
-| UI8 | AC173 | cancel dialog needs a reason; the refusal Alert shows the RETURN shortfall | PASS | screenshots/09-cancel-refused-return.png |
+| UI8 | AC173 | cancel dialog needs a reason; the refusal Alert shows the exact ui.md text 'Tidak bisa dibatalkan: Penyimpanan Return di outlet sudah dipakai (Sisa: {n}).' | FAIL at run, fixed f605c181e, re-verified by UI test | screenshots/09-cancel-refused-return.png (old server text, kept as evidence of the old text); Q3 |
 | UI9 | AC172 | cancelled import shows status DIBATALKAN with the reason, no cancel action | PASS | screenshots/10-cancelled-import-status.png (text is upper case by CSS) |
 | UI10 | AC164 | Kartu Stok row shows Penjualan outlet with the sales date reference and a link to the import | PASS | screenshots/11-kartu-stok-sales-reference.png |
 | UI11 | AC167 | Kartu Stok RETURN row shows Retur pelanggan outlet with the sales date reference | PASS | screenshots/12-kartu-stok-return-sales-reference.png |
 | UI12 | AC169 | step 4 failure text after a stock change between preview and execute (reproduced in the browser) | PASS | screenshots/13-step4-failure-text.png |
 | UI13 | AC175 | the screen shows the S7d rate-limit wording after a 429 (text 'Terlalu banyak permintaan impor. Tunggu sebentar, lalu coba lagi.') | PASS | screenshots/14-ac175-rate-limit-429-wording.png; browser check by document text after the 429 upload |
 
-Browser notes: the UI text in the cancelled import status is upper case (`DIBATALKAN`) by CSS. The AC173 refusal text and the AC169 failure text come from the live UI. The AC175 check is the S7d text after a real 429 burst from the browser session (wording: `apps/web/src/components/import/import-messages.ts:2`). The UI check for AB43 and AB42 was not run in the browser; the API rows cover them.
+Browser notes: the UI text in the cancelled import status is upper case (`DIBATALKAN`) by CSS. The AC173 refusal text in screenshot 09 is the old server text (Q3). The fixed text was checked by the UI test, not by a new browser run. The AC169 failure text comes from the live UI. The AC175 check is the S7d text after a real 429 burst from the browser session (wording: `apps/web/src/components/import/import-messages.ts:2`). The UI check for AB43 and AB42 was not run in the browser; the API rows cover them.
 
 ## White box
 
@@ -204,16 +204,18 @@ CODE review (another model family): not checked by this QA pass. The orchestrato
 |---|---|---|---|---|---|
 | Q1 | low | AC174-5 (also AC164-8) | An accepted execute adds two activity rows: `Queued` (written by the execute request) and `Posted` (written by the worker when the import posts). AC174 says each accepted execute adds one row. Reproduction: run `bb.ts`, read `logging_activities` for the actor. The preview adds one row and the cancel adds one row, as AC174 says. | ARC (decide the AC wording or the log rule), BE (if the log rule changes) | resolved: AC changed (a58700440) |
 | Q2 | low | AC171-0b | A second preview of one owner replaces the first (`docs/modules/warehouse/item-stock/data.md` S22: one live preview per owner). After that, the first `import_id` answers 404 on reload and on execute. AC171 asks that two previews of one user both execute. The race itself was proven with two owners (AC171-0, -1, -2, -3 PASS). Reproduction: `probe.ts` (two previews, one session). | SA (AC wording), ARC (if the rule changes) | resolved: AC changed (a58700440) |
+| Q3 | low | UI8 (AC173, screenshot 09) | The cancel dialog showed the server text for a refused cancel: `Tersedia RETURN di outlet ini 0. Jumlah 2 melebihi stok yang tersedia.` The ui.md text is `Tidak bisa dibatalkan: Penyimpanan Return di outlet sudah dipakai (Sisa: {n}).` Root cause: the cancel dialog had no error mapping for STOCK_INSUFFICIENT. Row UI8 was marked PASS because it checked only that a refusal appears. Evidence: `apps/web/src/test/warehouse/item-stock/outlet-sales/outlet-sales-detail.test.tsx` (new cases for the exact text, lines 187 and 196); `bun run --cwd apps/web test:ui src/test/warehouse/item-stock/outlet-sales` 59 pass (fe-fix2 report). | FE (cancel dialog error mapping) | resolved: fixed `f605c181e`; screenshot 09 kept as evidence of the old text |
 
-No high or medium finding is open. Q1 and Q2 were low findings on the AC text. The orchestrator changed the AC text (`a58700440`). QA re-evaluated the affected rows from the saved evidence, and the result is PASS. QA did not change product code. Note 7: both AC174 clauses now have rows, BB95 and BB96 (run 5).
+No high or medium finding is open. Q1, Q2, and Q3 are low findings. Q1 and Q2 were on the AC text, and the orchestrator changed the AC text (`a58700440`). Q3 was a missing error mapping in the cancel dialog, fixed in `f605c181e`. QA re-evaluated the affected rows from the saved evidence, and the result is PASS. QA did not change product code. Note 7: both AC174 clauses now have rows, BB95 and BB96 (run 5).
 
 ## Self-review (T23)
 
 - Every AC164 to AC176 has black box rows (rows per group: AC164 9, AC165 5, AC166 10, AC167 5, AC168 3, AC169 6, AC170 5, AC171 5, AC172 8, AC173 7, AC174 12, AC175 2, AC176 6, AB39 2, AB40 3, AB42 3, AB43 4, A38 1). AC175 has rows in the black box table (API 429) and in the browser table (UI13, screen wording).
 - AB39, AB40, AB42, AB43 have rows. AB41 (cancel once, with a reason, activity, "Dibatalkan") is covered by AC172-1, AC172-5, AC172-6, AC173-3, and AC174-6; no separate AB41 row was written.
 - A38 (template) has row A38-1. A39 (cancel reason, once) is covered by AC172 and AC173 rows. A40 (screens) is covered by the browser rows UI1 to UI13. A41 (limits) by AB43 rows. A42 (all or nothing) by AC166-3 and AC169-3. A43 (0 valid rows) by AC166-8 to AC166-10.
+- Every browser Message row compares the exact `ui.md` text. The first browser run passed UI8 on the presence of a refusal only. Q3 records this miss.
 - Every BR81 and BR88 to BR96 has a white box row WB1 to WB10.
-- Every finding has a status: Q1 and Q2 are resolved by the AC change (`a58700440`). No finding is open.
+- Every finding has a status: Q1 and Q2 are resolved by the AC change (`a58700440`), and Q3 is resolved by the fix `f605c181e`. No finding is open.
 - Not done by QA: the ledger row `self-review QA` (the plan is not edited in this run, as the constraints say). The orchestrator writes that row. The CODE review record and the orchestrator's sign-off (T24) are also outside this report.
 
 ## Sign-off
