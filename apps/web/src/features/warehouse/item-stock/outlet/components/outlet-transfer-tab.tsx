@@ -4,7 +4,7 @@ import { Can } from "@/components/auth/can";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SelectItem } from "@/components/ui/select";
 import { DataTable } from "@/components/ui/table/data";
 import { ListReportToolbar } from "@/components/ui/table/list-report-toolbar";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
@@ -15,10 +15,9 @@ import { useTransferList } from "@/features/warehouse/transfer/use.transfer";
 import { toOutletTransferQuery, type OutletItemStockSearch } from "../outlet-state";
 import { OUTLET_DIRECTION_LABELS, type OutletTransferDirection } from "../outlet-transfer-view";
 import { useOutletItemStockOptions, useOutletItemStockTableState } from "../use.outlet";
+import { OutletFilterSelect } from "./outlet-filter-select";
 import { getOutletTransferColumns } from "./outlet-transfer-columns";
 
-// The sentinel of "Semua". A slug, a direction, and a status group never hold "*" (L335).
-const ALL = "*";
 const SEARCH_LABEL = "Cari nomor dokumen";
 const DIRECTIONS = Object.keys(OUTLET_DIRECTION_LABELS) as OutletTransferDirection[];
 const columns = getOutletTransferColumns();
@@ -26,20 +25,6 @@ const columns = getOutletTransferColumns();
 interface OutletTransferTabProps {
     search: OutletItemStockSearch;
     onSearchChange: (patch: Partial<OutletItemStockSearch>) => void;
-}
-
-function FilterSelect({ label, value, onChange, children }: { label: string; value: string | undefined; onChange: (value: string | undefined) => void; children: React.ReactNode }) {
-    return (
-        <Select value={value ?? ALL} onValueChange={(next) => onChange(next === ALL ? undefined : next)}>
-            <SelectTrigger aria-label={label} className="h-9 w-full bg-card sm:w-48">
-                <SelectValue placeholder={label} />
-            </SelectTrigger>
-            <SelectContent>
-                <SelectItem value={ALL}>Semua</SelectItem>
-                {children}
-            </SelectContent>
-        </Select>
-    );
 }
 
 /** The two empty cases of the tab (ui.md S7f → States). */
@@ -102,15 +87,15 @@ export function OutletTransferTab({ search, onSearchChange }: OutletTransferTabP
                         </InputGroupAddon>
                     )}
                 </InputGroup>
-                <FilterSelect label="Outlet" value={search.outlet} onChange={(outlet) => onSearchChange({ outlet, page: 1 })}>
+                <OutletFilterSelect label="Outlet" value={search.outlet} onChange={(outlet) => onSearchChange({ outlet, page: 1 })}>
                     {(outlets.data ?? []).map((outlet) => <SelectItem key={outlet.slug} value={outlet.slug}>{outlet.name}</SelectItem>)}
-                </FilterSelect>
-                <FilterSelect label="Arah" value={search.direction} onChange={(direction) => onSearchChange({ direction: DIRECTIONS.find((item) => item === direction), page: 1 })}>
+                </OutletFilterSelect>
+                <OutletFilterSelect label="Arah" value={search.direction} onChange={(direction) => onSearchChange({ direction: DIRECTIONS.find((item) => item === direction), page: 1 })}>
                     {DIRECTIONS.map((direction) => <SelectItem key={direction} value={direction}>{OUTLET_DIRECTION_LABELS[direction]}</SelectItem>)}
-                </FilterSelect>
-                <FilterSelect label="Status" value={search.status_group} onChange={(group) => onSearchChange({ status_group: STOCK_TRANSFER_STATUS_GROUPS.find((item) => item === group), page: 1 })}>
+                </OutletFilterSelect>
+                <OutletFilterSelect label="Status" value={search.status_group} onChange={(group) => onSearchChange({ status_group: STOCK_TRANSFER_STATUS_GROUPS.find((item) => item === group), page: 1 })}>
                     {STOCK_TRANSFER_STATUS_GROUPS.map((group: StockTransferStatusGroupEnumDTO) => <SelectItem key={group} value={group}>{transferStatusGroupLabels[group]}</SelectItem>)}
-                </FilterSelect>
+                </OutletFilterSelect>
             </div>
 
             {list.isError && (

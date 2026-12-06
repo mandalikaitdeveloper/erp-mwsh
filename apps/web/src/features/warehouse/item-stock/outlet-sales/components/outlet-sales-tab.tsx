@@ -5,40 +5,25 @@ import { Can } from "@/components/auth/can";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { DateRangePickerFilter, type DateRangeFilterValue } from "@/components/ui/form/date-picker";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SelectItem } from "@/components/ui/select";
 import { DataTable } from "@/components/ui/table/data";
 import { ListReportToolbar } from "@/components/ui/table/list-report-toolbar";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { OutletItemStockSearch } from "../../outlet/outlet-state";
+import { OutletFilterSelect } from "../../outlet/components/outlet-filter-select";
 import { useOutletItemStockOptions } from "../../outlet/use.outlet";
 import { OUTLET_SALES_STATUS_LABEL } from "../outlet-sales.labels";
 import { toOutletSalesImportQuery } from "../outlet-sales-state";
 import { useOutletSalesImportList } from "../use.outlet-sales";
 import { getOutletSalesImportColumns } from "./outlet-sales-columns";
 
-// The sentinel of "Semua". A slug and a status never hold "*" (L335).
-const ALL = "*";
 const STATUSES = ItemStockSalesImportStatusEnumSchema.options;
 const columns = getOutletSalesImportColumns();
 
 interface OutletSalesTabProps {
     search: OutletItemStockSearch;
     onSearchChange: (patch: Partial<OutletItemStockSearch>) => void;
-}
-
-function FilterSelect({ label, value, onChange, children }: { label: string; value: string | undefined; onChange: (value: string | undefined) => void; children: React.ReactNode }) {
-    return (
-        <Select value={value ?? ALL} onValueChange={(next) => onChange(next === ALL ? undefined : next)}>
-            <SelectTrigger aria-label={label} className="h-9 w-full bg-card sm:w-48">
-                <SelectValue placeholder={label} />
-            </SelectTrigger>
-            <SelectContent>
-                <SelectItem value={ALL}>Semua</SelectItem>
-                {children}
-            </SelectContent>
-        </Select>
-    );
 }
 
 /** The two empty cases of the tab (ui.md S7g → States). */
@@ -103,12 +88,12 @@ export function OutletSalesTab({ search, onSearchChange }: OutletSalesTabProps) 
         <div className="flex w-full min-w-0 flex-col gap-3">
             <div role="group" aria-label="Filter Impor Penjualan" className="flex flex-wrap items-center gap-2">
                 <DateRangePickerFilter from={range.from} to={range.to} autoClose={false} placeholder="Tanggal Penjualan" className="w-full sm:w-72" onChange={changeRange} />
-                <FilterSelect label="Outlet" value={search.outlet} onChange={(outlet) => onSearchChange({ outlet, page: 1 })}>
+                <OutletFilterSelect label="Outlet" value={search.outlet} onChange={(outlet) => onSearchChange({ outlet, page: 1 })}>
                     {(outlets.data ?? []).map((outlet) => <SelectItem key={outlet.slug} value={outlet.slug}>{outlet.name}</SelectItem>)}
-                </FilterSelect>
-                <FilterSelect label="Status" value={search.status} onChange={(status) => onSearchChange({ status: STATUSES.find((item) => item === status), page: 1 })}>
+                </OutletFilterSelect>
+                <OutletFilterSelect label="Status" value={search.status} onChange={(status) => onSearchChange({ status: STATUSES.find((item) => item === status), page: 1 })}>
                     {STATUSES.map((status: ItemStockSalesImportStatusDTO) => <SelectItem key={status} value={status}>{OUTLET_SALES_STATUS_LABEL[status]}</SelectItem>)}
-                </FilterSelect>
+                </OutletFilterSelect>
             </div>
 
             {list.isError && (
