@@ -23,8 +23,11 @@ const lotBoundSchema = (label: string) => z.number()
   .min(1, `${label} minimal 1`)
   .max(QC_SAMPLING_MAX_LOT, `${label} maksimal 1.000.000.000`);
 
-// An empty value is "", never null; the key is required (data.md → Column decisions).
-const textSchema = (max: number, message: string) => z.string().max(max, message);
+// An empty value is "", never null; the key is required (data.md → Column decisions). PostgreSQL text cannot hold
+// U+0000, so the boundary refuses it with a field issue instead of a 500 at the write (QA Q5).
+const textSchema = (max: number, message: string) => z.string()
+  .max(max, message)
+  .refine((value) => !value.includes("\u0000"), "Teks tidak boleh berisi karakter NUL");
 
 // ─── Request: draft save (PUT) ───────────────────────────────────────────────
 // n unit and Ac of one level. Re is not sent: the server returns Re = Ac + 1 (BR1).
