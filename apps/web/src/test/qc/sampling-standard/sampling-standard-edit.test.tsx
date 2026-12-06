@@ -419,12 +419,13 @@ it("T22.15 publishes the first draft on the same day after correcting the refuse
     change(field("Kode Dokumen"), updated.document_code); change(field("Revisi"), updated.revision);
     fireEvent.click(field("Level Inspeksi")); fireEvent.click(await screen.findByRole("option", { name: "III" }));
     change(field("Batas Inspeksi Penuh"), "3"); fireEvent.click(field("Tanggal Berlaku"));
-    fireEvent.click(document.querySelector<HTMLButtonElement>('button[data-day="2026-12-05"]')!); click("Simpan");
+    fireEvent.click(document.querySelector<HTMLButtonElement>(`button[data-day="${updated.effective_from}"]`)!); click("Simpan");
     await screen.findByRole("button", { name: "Ubah" }); expect(service.save.mock.calls).toEqual([[slug, expected, expect.any(Function)]]);
     await screen.findByText(updated.document_code); publishDraft(); await screen.findByText("Aktif"); expect(screen.getByText("Terbit")).toBeTruthy();
     expect(store.get(notificationAtom).title).toBe("Standar sampling versi 1 diterbitkan");
     expect(service.publish.mock.calls).toEqual([3,4].map(expected_version => [slug, { expected_version, idempotency_key: freshKey }, expect.any(Function)]));
-});
+// The case fills a whole header and publishes twice: about 14 s alone, past the 30 s default under the full parallel suite.
+}, 60_000);
 it("T22.16 locks the draft and retains the key after a permission refusal", async () => {
     await lose(); const held = attempt(); service.save.mockRejectedValueOnce(refusal(403, "FORBIDDEN")); click("Kirim Ulang");
     await screen.findByRole("button", { name: "Periksa Akses" }); expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
