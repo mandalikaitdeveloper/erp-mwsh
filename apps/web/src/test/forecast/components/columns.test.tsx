@@ -126,6 +126,16 @@ describe("Others allocated monthly values", () => {
         expect((await screen.findByRole("tooltip")).textContent).toContain("Forecast bersih (Net)");
     });
 
+    it("shows zero allocation without a minus sign in the tooltip", async () => {
+        permissionState.permissions = new Set();
+        const month = { ...allocatedMonth, base_forecast: 100, gross_forecast: 100, final_forecast: 100 };
+        render(<OthersTable row={mockRow({ monthly_data: [month] })} />);
+        act(() => screen.getByRole("group", { name: /Forecast Parfum A/ }).focus());
+        const tooltip = await screen.findByRole("tooltip");
+        expect(tooltip.textContent).toContain("Alokasi stok 0");
+        expect(tooltip.textContent).not.toContain("−0");
+    });
+
     it("shows only input when no stock is allocated", () => {
         const month: ResponseForecastDTO["monthly_data"][number] = {
             month: 1, year: 2026, base_forecast: 100, gross_forecast: 100, final_forecast: 100,

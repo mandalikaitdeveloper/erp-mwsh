@@ -30,7 +30,7 @@ export function OthersMonthCell({ row, period, readOnly, onEdit }: {
             <TooltipTrigger asChild>{trigger}</TooltipTrigger>
             <TooltipContent variant="light" side="top">
                 <div>Input forecast {formatForecastQty(input)}</div>
-                <div>Alokasi stok −{formatForecastQty(allocated)}</div>
+                <div>Alokasi stok {allocated > 0 ? "−" : ""}{formatForecastQty(allocated)}</div>
                 <div>Forecast bersih (Net) {formatForecastQty(net)}</div>
                 {locked && <div>Periode sudah difinalisasi</div>}
             </TooltipContent>
