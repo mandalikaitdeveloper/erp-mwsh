@@ -24,7 +24,7 @@ import { SamplingStandardEditForm } from "./sampling-standard-edit-form";
 import { SamplingStandardInfo } from "./sampling-standard-info";
 import { SamplingStandardMatrix } from "./sampling-standard-matrix";
 
-const listRoute = { to: "/qc/sampling-standard", search: { page: 1, take: LIST_TAKE_DEFAULT } } as const;
+const firstListPage = { page: 1, take: LIST_TAKE_DEFAULT } as const;
 type Notice = { text: string; reload?: boolean };
 
 function publishCause(error: ApiClientError) {
@@ -42,6 +42,9 @@ export function SamplingStandardPage({ slug }: { slug: string }) {
     const router = useRouter();
     const createdSlug = useLocation({ select: location => location.state.samplingStandardCreatedSlug });
     const [fromCreate] = useState(() => createdSlug === slug);
+    // QA Q11: return to the list page, filter, and page size that opened this version.
+    const listSearch = useLocation({ select: location => location.state.samplingStandardListSearch });
+    const [listRoute] = useState(() => ({ to: "/qc/sampling-standard", search: listSearch ?? firstListPage }) as const);
     useEffect(() => {
         if (createdSlug !== slug) return;
         void router.navigate({

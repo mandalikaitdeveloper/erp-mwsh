@@ -8,6 +8,7 @@ import { registerAuthCrossTab } from './features/auth/auth.cross-tab'
 import { watchTrackingScope } from './features/purchase/tracking/tracking-scope'
 import { watchIncomingScope } from './features/qc/incoming/incoming-scope'
 import { watchSamplingStandardScope } from './features/qc/sampling-standard/sampling-standard-scope'
+import type { QueryQCSamplingStandardDTO } from '@erp/shared/qc/sampling-standard/sampling-standard.schema'
 import { DefaultRouteError } from './components/route-error'
 import { RoutePending } from './components/route-pending'
 
@@ -63,6 +64,8 @@ export function getRouter() {
 declare module '@tanstack/react-router' {
   interface HistoryState {
     samplingStandardCreatedSlug?: string
+    /** The list search of "Standar Sampling" when a version link was opened from it (QA Q11). */
+    samplingStandardListSearch?: QueryQCSamplingStandardDTO
   }
   interface Register {
     router: ReturnType<typeof getRouter>
