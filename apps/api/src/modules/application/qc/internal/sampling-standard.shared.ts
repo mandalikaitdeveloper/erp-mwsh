@@ -1,7 +1,11 @@
-import type { Prisma, QCFullInspectionReason, QCInspectionLevel } from "@prisma/client";
+import type { Prisma, QCFullInspectionReason, QCInspectionLevel, QCSamplingStandardEventType } from "@prisma/client";
 import type { QCSamplingPlanStoredDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import type {
+    ResponseQCSamplingStandardDTO,
+    ResponseQCSamplingStandardListItemDTO,
+} from "@erp/shared/qc/sampling-standard/sampling-standard.schema";
 import type { SamplingPlanStandard } from "./sampling-plan.calc.utils.js";
-import type { QCClient } from "./qc.shared.js";
+import { dateOnly, toQcResultJson, type QCActor, type QCClient, type QCIdempotency } from "./qc.shared.js";
 
 // The active version of the sampling standard (BR6, flow.md → Status lifecycle). The sampling standard service and
 // the Incoming service both read it, so it lives in the shared folder of the qc feature (A02). Each reader takes the
@@ -135,4 +139,82 @@ export async function readStoredSamplingPlans(client: QCClient, decisionIds: rea
         WHERE p.decision_id = ANY(${[...decisionIds]}::uuid[])
     `;
     return new Map(rows.map((row) => [row.decision_id, toStoredPlan(row)]));
+}
+
+// ─── Version response and event row (api.md → Version response, S11, S14) ────
+// The service and the seed step both answer a version and write its event row (A02, AGENTS.md → Coding guidelines 3).
+
+type StandardHeader = Omit<SamplingStandardRow, "ranges">;
+
+/** The version fields of a list row and of the detail. `is_active` is computed by the server (BR6); a draft is never active. */
+export const toListItem = (row: StandardHeader, activeId: string | null): ResponseQCSamplingStandardListItemDTO => ({
+    slug: row.slug,
+    status: row.status,
+    version_number: row.version_number,
+    is_active: row.status === "PUBLISHED" && row.id === activeId,
+    document_code: row.document_code,
+    revision: row.revision,
+    basis: row.basis,
+    // The CHECK keeps aql at most 1,000 with three decimals, far below the safe-integer bound (D07).
+    aql: row.aql.toNumber(),
+    default_level: row.default_level,
+    full_inspection_limit: row.full_inspection_limit,
+    effective_from: dateOnly(row.effective_from),
+    notes: row.notes,
+    version: row.version,
+    created_by: row.created_by,
+    created_at: row.created_at,
+    published_by: row.published_by,
+    published_at: row.published_at,
+});
+
+/** The detail adds the matrix; each cell carries Re = Ac + 1 (BR1). */
+export const toDetail = (row: SamplingStandardRow, activeId: string | null): ResponseQCSamplingStandardDTO => ({
+    ...toListItem(row, activeId),
+    ranges: row.ranges.map((range) => ({
+        lot_min: range.lot_min,
+        lot_max: range.lot_max,
+        cells: range.cells.map((cell) => ({ level: cell.level, sample_size: cell.sample_size, ac: cell.ac, re: cell.ac + 1 })),
+    })),
+});
+
+/** One read of the standard, its ranges, and its cells: a statement per table, never one per range (D09). */
+export const loadStandard = (client: QCClient, id: string): Promise<SamplingStandardRow> =>
+    client.qCSamplingStandard.findUniqueOrThrow({ where: { id }, include: samplingStandardInclude });
+
+/** The state of a version in an event row: the version with its matrix. `is_active` is a read-time mark, not state. */
+const stateOf = (version: ResponseQCSamplingStandardDTO): Prisma.InputJsonObject => {
+    const { is_active: _readTimeMark, replayed: _replayMark, ...state } = version;
+    return toQcResultJson(state);
+};
+
+type EventInput = {
+    event_type: QCSamplingStandardEventType;
+    standard: { id: string; slug: string };
+    /** The account of the write; the seed step passes its seed actor. */
+    actor: Pick<QCActor, "id" | "email">;
+    idempotency: QCIdempotency;
+    before?: ResponseQCSamplingStandardDTO;
+    after?: ResponseQCSamplingStandardDTO;
+    /** The first answer; a replay returns it (S11). */
+    result: ResponseQCSamplingStandardDTO;
+};
+
+/** The one event row of an accepted write, in its transaction: the audit record (S14) and the replay record (S11). */
+export async function writeEvent(tx: QCClient, input: EventInput): Promise<void> {
+    await tx.qCSamplingStandardEvent.create({
+        data: {
+            event_type: input.event_type,
+            standard_id: input.standard.id,
+            standard_slug: input.standard.slug,
+            actor_id: input.actor.id,
+            actor_email: input.actor.email,
+            idempotency_scope: input.idempotency.scope,
+            idempotency_key: input.idempotency.key,
+            request_hash: input.idempotency.hash,
+            ...(input.before && { before_state: stateOf(input.before) }),
+            ...(input.after && { after_state: stateOf(input.after) }),
+            result: toQcResultJson(input.result),
+        },
+    });
 }

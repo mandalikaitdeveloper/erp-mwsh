@@ -8,6 +8,7 @@ import {
 } from "../../../modules/application/qc/internal/sampling-standard-seed.shared.js";
 import { SAMPLING_TEMPLATE } from "../../../modules/application/qc/internal/sampling-template.shared.js";
 import * as service from "../../../modules/application/qc/sampling-standard/sampling-standard.service.js";
+import { seedQcSamplingStandard } from "../../../../prisma/seed-data/qc-sampling-standard.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
 import { cleanupQcRows } from "../qc.fixture.js";
 import {
@@ -252,10 +253,41 @@ describe("T37.1 empty table (BR15, data.md → Seed)", () => {
         expect(cells).toEqual(cellsOf(templateRanges()));
     });
 
-    test("T37.1 the step writes no event row (N6)", async () => {
-        await publishFirstSamplingStandard(prisma, HEADER);
+    test("T43.2 the step writes the events CREATED and PUBLISHED of version 1 with the seed actor (S14)", async () => {
+        const result = await publishFirstSamplingStandard(prisma, HEADER);
 
-        expect(await eventCount()).toBe(0);
+        expect(await eventCount()).toBe(2);
+        const { rows } = await observer.query<{ event_type: string; standard_slug: string; actor_email: string; status: string; version_number: number | null }>(sql`
+            SELECT e."event_type"::text AS "event_type", e."standard_slug", e."actor_email",
+                   e."result"->>'status' AS "status", (e."result"->>'version_number')::int AS "version_number"
+              FROM "qc_sampling_standard_events" e ORDER BY e."created_at", e."event_type"`);
+        const slug = result.outcome === "PUBLISHED" ? result.slug : "";
+        expect(rows).toEqual([
+            { event_type: "CREATED", standard_slug: slug, actor_email: HEADER.actor_email, status: "DRAFT", version_number: null },
+            { event_type: "PUBLISHED", standard_slug: slug, actor_email: HEADER.actor_email, status: "PUBLISHED", version_number: 1 },
+        ]);
+    });
+});
+
+describe("T43.1 the development seed runs the step only on opt-in (AGENTS.md → Project)", () => {
+    test("T43.1 without SEED_QC_SAMPLING_STANDARD=1 the seed answers SKIPPED and writes no row", async () => {
+        const before = await samplingState(observer);
+
+        for (const flag of [undefined, "", "0", "true"]) {
+            expect(await seedQcSamplingStandard(prisma, HEADER.actor_email, { SEED_QC_SAMPLING_STANDARD: flag })).toBe("SKIPPED");
+        }
+
+        expect(await samplingState(observer)).toBe(before);
+    });
+
+    test("T43.1 with SEED_QC_SAMPLING_STANDARD=1 the seed publishes version 1, and a second run changes nothing", async () => {
+        expect(await seedQcSamplingStandard(prisma, HEADER.actor_email, { SEED_QC_SAMPLING_STANDARD: "1" })).toBe("PUBLISHED");
+        const before = await samplingState(observer);
+
+        expect(await seedQcSamplingStandard(prisma, HEADER.actor_email, { SEED_QC_SAMPLING_STANDARD: "1" })).toBe("VERSION_EXISTS");
+
+        expect(await samplingState(observer)).toBe(before);
+        expect(await eventCount()).toBe(2);
     });
 });
 

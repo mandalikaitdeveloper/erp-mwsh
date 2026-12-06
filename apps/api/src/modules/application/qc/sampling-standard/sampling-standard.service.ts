@@ -21,8 +21,12 @@ import {
     businessDateValue,
     findActiveSamplingStandardId,
     insertSamplingMatrix,
+    loadStandard,
     readActiveSamplingStandard,
     samplingStandardInclude,
+    toDetail,
+    toListItem,
+    writeEvent,
     type SamplingStandardRow,
 } from "../internal/sampling-standard.shared.js";
 import { SAMPLING_TEMPLATE } from "../internal/sampling-template.shared.js";
@@ -57,45 +61,6 @@ const samplingStandardNotFound = () => new NotFoundError("Standar sampling tidak
 const draftExists = () => new ConflictError("Draft standar sampling sudah ada", "SAMPLING_STANDARD_DRAFT_EXISTS");
 const publishedVersion = () => new ConflictError("Versi standar sampling sudah terbit dan tidak dapat diubah", "SAMPLING_STANDARD_PUBLISHED");
 
-// ─── Response projection (api.md → Version response) ─────────────────────────
-type StandardHeader = Omit<SamplingStandardRow, "ranges">;
-
-/** The version fields of a list row and of the detail. `is_active` is computed by the server (BR6); a draft is never active. */
-const toListItem = (row: StandardHeader, activeId: string | null): ResponseQCSamplingStandardListItemDTO => ({
-    slug: row.slug,
-    status: row.status,
-    version_number: row.version_number,
-    is_active: row.status === "PUBLISHED" && row.id === activeId,
-    document_code: row.document_code,
-    revision: row.revision,
-    basis: row.basis,
-    // The CHECK keeps aql at most 1,000 with three decimals, far below the safe-integer bound (D07).
-    aql: row.aql.toNumber(),
-    default_level: row.default_level,
-    full_inspection_limit: row.full_inspection_limit,
-    effective_from: dateOnly(row.effective_from),
-    notes: row.notes,
-    version: row.version,
-    created_by: row.created_by,
-    created_at: row.created_at,
-    published_by: row.published_by,
-    published_at: row.published_at,
-});
-
-/** The detail adds the matrix; each cell carries Re = Ac + 1 (BR1). */
-const toDetail = (row: SamplingStandardRow, activeId: string | null): ResponseQCSamplingStandardDTO => ({
-    ...toListItem(row, activeId),
-    ranges: row.ranges.map((range) => ({
-        lot_min: range.lot_min,
-        lot_max: range.lot_max,
-        cells: range.cells.map((cell) => ({ level: cell.level, sample_size: cell.sample_size, ac: cell.ac, re: cell.ac + 1 })),
-    })),
-});
-
-/** One read of the standard, its ranges, and its cells: a statement per table, never one per range (D09). */
-const loadStandard = (client: QCClient, id: string): Promise<SamplingStandardRow> =>
-    client.qCSamplingStandard.findUniqueOrThrow({ where: { id }, include: samplingStandardInclude });
-
 // ─── Idempotency and events (flow.md → Idempotency, S11, S14) ────────────────
 type SamplingStandardOperation =
     | "QC_SAMPLING_STANDARD_CREATE"
@@ -126,42 +91,6 @@ async function lockKeyAndReplay(tx: QCClient, idempotency: QCIdempotency): Promi
     if (!event) return null;
     if (event.request_hash !== idempotency.hash) throw idempotencyConflict();
     return { ...ResponseQCSamplingStandardSchema.parse(event.result), replayed: true };
-}
-
-/** The state of a version in an event row: the version with its matrix. `is_active` is a read-time mark, not state. */
-const stateOf = (version: ResponseQCSamplingStandardDTO): Prisma.InputJsonObject => {
-    const { is_active: _readTimeMark, replayed: _replayMark, ...state } = version;
-    return toQcResultJson(state);
-};
-
-type EventInput = {
-    event_type: QCSamplingStandardEventType;
-    standard: { id: string; slug: string };
-    actor: QCActor;
-    idempotency: QCIdempotency;
-    before?: ResponseQCSamplingStandardDTO;
-    after?: ResponseQCSamplingStandardDTO;
-    /** The first answer; a replay returns it (S11). */
-    result: ResponseQCSamplingStandardDTO;
-};
-
-/** The one event row of an accepted write, in its transaction: the audit record (S14) and the replay record (S11). */
-async function writeEvent(tx: QCClient, input: EventInput): Promise<void> {
-    await tx.qCSamplingStandardEvent.create({
-        data: {
-            event_type: input.event_type,
-            standard_id: input.standard.id,
-            standard_slug: input.standard.slug,
-            actor_id: input.actor.id,
-            actor_email: input.actor.email,
-            idempotency_scope: input.idempotency.scope,
-            idempotency_key: input.idempotency.key,
-            request_hash: input.idempotency.hash,
-            ...(input.before && { before_state: stateOf(input.before) }),
-            ...(input.after && { after_state: stateOf(input.after) }),
-            result: toQcResultJson(input.result),
-        },
-    });
 }
 
 // ─── Locks and matrix ────────────────────────────────────────────────────────
