@@ -659,7 +659,7 @@ No grant migration: no role gets the key by default (ADR 0028 D8 pattern).
 | GET `/template` | `outlet:item-stock:sales-import` | – | `text/csv`, the header `OUTLET,SKU,QTY`, no rows (A38) | AC165 |
 | POST `/preview` | import key | multipart: `sales_date` (`zDate`, not after today in Asia/Jakarta), `file` (CSV, ADR 0024 rules, 5 MiB checked before parsing, 10,000 data rows) | 200 preview (Response shapes) | AC165, AC166, AC168, AC170 |
 | GET `/preview/:import_id` | import key | `import_id` UUID | 200 the same preview, owner only (404 otherwise) | AC174 |
-| POST `/execute` | import key | `{ import_id }` (strict) | 202 `{ import_id, state }`; a repeat answers 202 with the current state (L358). 400 `SALES_IMPORT_HAS_ERRORS` when the preview has an error row | AC164, AC169, AC171 |
+| POST `/execute` | import key | `{ import_id }` (strict) | 202 `{ import_id, state }`; a repeat answers 202 with the current state (L358). 400 `SALES_IMPORT_HAS_ERRORS` when the preview has an error row; 400 `SALES_IMPORT_EMPTY` when it has 0 valid rows (A43) | AC164, AC169, AC171 |
 | GET `/status/:import_id` | import key | `import_id` UUID | 200 `state` (`QUEUED`, `RUNNING`, `DONE`, `FAILED`), `failed_reason`, `failed_rows[]` (`row_number`, `outlet_code`, `sku`, `message`), `slug` when `DONE`; owner only | AC164, AC169 |
 | GET `/` | `outlet:item-stock:read` | `sales_date_from`, `sales_date_to` (`zDate`), `outlet` (slug), `status` (`POSTED`, `CANCELLED`), `page`, `take` (`zListTake`) | paged rows: `slug`, `document_number`, `sales_date`, `status`, `outlet_count`, `line_count`, `sales_qty`, `customer_return_qty`, `created_by`, `posted_at` | AC176 |
 | GET `/:slug` | read | – | the list row plus `version`, `original_filename`, `cancelled_by`, `cancelled_at`, `cancel_reason`, `outlets[]` (`slug`, `code`, `name`, `sales_qty`, `customer_return_qty`) | AC172, AC176 |
@@ -684,6 +684,7 @@ No grant migration: no role gets the key by default (ADR 0028 D8 pattern).
 | `sales_date` after today | 400 `STOCK_DATE_INVALID` (existing code of BR15) |
 | File rules (size, rows, header, delimiter, `.xlsx`) | the S7d codes (413, 400 `IMPORT_*`, `XLSX_NOT_SUPPORTED`) |
 | Execute of a preview with errors | 400 `SALES_IMPORT_HAS_ERRORS` |
+| Execute of a preview with 0 valid rows | 400 `SALES_IMPORT_EMPTY` (A43) |
 | Foreign or expired `import_id` | 404 |
 | Execute fails at the worker | status `FAILED` with `failed_reason` `STOCK_INSUFFICIENT`, `SALES_IMPORT_DUPLICATE`, `STOCK_LOCATION_INVALID`, or `ITEM_INVALID`; nothing posts |
 | Cancel of a cancelled import | 409 `SALES_IMPORT_CANCELLED` |

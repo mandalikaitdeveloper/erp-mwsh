@@ -627,7 +627,7 @@ Header columns: `sales_date` (`Date`), `status` (`ItemStockSalesImportStatus`), 
 
 | CHECK | Rule | BR |
 |---|---|---|
-| `item_stock_sales_imports_status_check` | `(status = 'POSTED' AND cancelled_at IS NULL AND cancel_posting_group_id IS NULL) OR (status = 'CANCELLED' AND cancelled_at IS NOT NULL AND cancel_reason IS NOT NULL AND cancel_posting_group_id IS NOT NULL)` | BR93 |
+| `item_stock_sales_imports_status_check` | `(status = 'POSTED' AND num_nulls(cancelled_at, cancelled_by, cancel_reason, cancel_posting_group_id, cancel_idempotency_scope, cancel_idempotency_key) = 6) OR (status = 'CANCELLED' AND num_nonnulls(cancelled_at, cancelled_by, cancel_reason, cancel_posting_group_id, cancel_idempotency_scope, cancel_idempotency_key) = 6)` (review r1 F2) | BR93 |
 | `item_stock_sales_import_lines_qty_check` | `qty <> 0 AND qty = trunc(qty) AND item_type = 'FG'` | BR89, BR90 |
 | `item_stock_movements_one_document_check` (changed) | adds `sales_import_id`: `num_nonnulls(condition_document_id, stock_transfer_id, stock_opname_id, outlet_return_id, disposal_id, sales_import_id) <= 1` (present text: `20261205100100_item_stock_s7e_documents/migration.sql:250`) | BR90 |
 | `item_stock_movements_sales_import_check` | `sales_import_id IS NULL OR (outlet_id IS NOT NULL AND stock_condition IN ('GOOD','RETURN'))` | BR90 |

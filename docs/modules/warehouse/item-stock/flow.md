@@ -812,7 +812,7 @@ Requirements: README BR88–BR96. Neighbor: the S7d import (`flow.md` → Import
 
 The route answers 202 and adds the job with `jobId = import_id` (S7d). The worker runs one interactive transaction with an explicit timeout (the plan sets it from a 10,000-row measurement, L380):
 
-1. Read the preview. Missing → `FAILED`, nothing posted.
+1. Read the preview. Missing → `FAILED`, nothing posted. The route already refused a preview with an error row or with 0 valid rows (A43), so the ledger call never gets an empty list.
 2. If a header with `id = import_id` exists → `DONE` with its slug (a retry after commit).
 3. Insert the header (`POSTED`, totals, next `IPO` number) and the outlet rows (`is_active = true`). A unique violation of `(outlet_id, sales_date) WHERE is_active` (P2002) → roll back, `FAILED` `SALES_IMPORT_DUPLICATE` with the outlet. A parallel execute of the same outlet and date waits on the index and then fails (AC171).
 4. Lock outlets `FOR SHARE` (`lockItemStockOutlets`) and items `FOR UPDATE` (`lockItemStockItems`), each in id order. A missing or trashed outlet or item → `FAILED` (`STOCK_LOCATION_INVALID`, `ITEM_INVALID`).
