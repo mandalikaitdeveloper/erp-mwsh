@@ -1,4 +1,4 @@
-# L450 — A designed cancel or reversal stores its request hash
+# L452 — A designed cancel or reversal stores its request hash
 
 Date: 2026-12-06 · Area: database · Source: review · Status: active
 Keywords: S11, idempotency, request_hash, cancel, reversal, replay, design, data.md, migration after lock
