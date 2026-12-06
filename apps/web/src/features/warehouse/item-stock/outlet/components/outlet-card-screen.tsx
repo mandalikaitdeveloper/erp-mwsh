@@ -139,7 +139,7 @@ function OutletCardBody({ search, card, outlets, patch }: OutletCardBodyProps) {
                             tableId="item-stock-outlet-card"
                             // The toolbar has the title, the count, and the reload only: no column settings, no export (as the Kartu Stok of a Gudang).
                             renderToolbar={toolbar}
-                            columns={getCardColumns("fg")}
+                            columns={getCardColumns("fg", { salesImport: true })}
                             data={rows}
                             page={search.page}
                             pageSize={search.take}

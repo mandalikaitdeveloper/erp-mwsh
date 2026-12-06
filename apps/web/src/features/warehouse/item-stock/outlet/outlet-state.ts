@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { withListWindow } from "@erp/shared/lib/boundary";
 import { PeriodMonthSchema } from "@erp/shared/lib/period-month";
-import { StockTransferOutletDirectionEnumSchema } from "@erp/shared/enums";
+import { ItemStockSalesImportStatusEnumSchema, StockTransferOutletDirectionEnumSchema } from "@erp/shared/enums";
+import { StockBusinessDateSchema } from "@erp/shared/inventory/stock-condition/stock-condition.schema";
 import {
     QueryItemStockOutletCardSchema,
     QueryItemStockOutletSchema,
@@ -13,15 +14,20 @@ import { StockTransferListViewEnumSchema, type QueryStockTransferDTO } from "@er
 import { parseSearchFieldByField } from "@/lib/search-params";
 import { checkMonthRangeSearch, monthRangeOf, withoutUndefined } from "../stock/stock-state";
 
-// The screen of FG item stock in outlets keeps its state in the URL (FD04, ui.md → S7f delta). The two tabs share the keys
-// `search`, `outlet`, `page`, and `take`; `direction` and `status_group` belong to the tab Transfer.
-export const OUTLET_ITEM_STOCK_TABS = ["daftar", "transfer"] as const;
+// The screen of FG item stock in outlets keeps its state in the URL (FD04, ui.md → S7f and S7g deltas). The tabs share the keys
+// `outlet`, `page`, and `take`; `search` is shared by Daftar and Transfer. `direction` and `status_group` belong to the tab Transfer;
+// `sales_date_from`, `sales_date_to`, and `status` belong to the tab Impor Penjualan.
+export const OUTLET_ITEM_STOCK_TABS = ["daftar", "transfer", "sales-import"] as const;
 
-// The list query of the shared contract, the tab, and the filters of the tab Transfer. An unknown tab falls back to Daftar.
+// The list query of the shared contract, the tab, and the filters of the other tabs. An unknown tab falls back to Daftar.
+// The sales dates stay `YYYY-MM-DD` text in the URL; `toOutletSalesImportQuery` turns them into the dates of the shared query.
 export const OutletItemStockRouteSearchSchema = QueryItemStockOutletSchema.extend({
     tab: z.enum(OUTLET_ITEM_STOCK_TABS).catch("daftar"),
     direction: StockTransferOutletDirectionEnumSchema.optional(),
     status_group: StockTransferListViewEnumSchema.optional(),
+    sales_date_from: StockBusinessDateSchema.optional(),
+    sales_date_to: StockBusinessDateSchema.optional(),
+    status: ItemStockSalesImportStatusEnumSchema.optional(),
 });
 export type OutletItemStockSearch = z.infer<typeof OutletItemStockRouteSearchSchema>;
 
@@ -39,6 +45,9 @@ export function validateOutletItemStockSearch(raw: Record<string, unknown>): Out
 
 /** The search of a typed link to the tab Transfer. The list route types its search by the validated output. */
 export const OUTLET_TRANSFER_TAB_SEARCH = validateOutletItemStockSearch({ tab: "transfer" });
+
+/** The search of a typed link to the tab Impor Penjualan. */
+export const OUTLET_SALES_IMPORT_TAB_SEARCH = validateOutletItemStockSearch({ tab: "sales-import" });
 
 /** A URL write: an undefined value removes its key, so a cleared filter leaves no key in the URL. */
 export function applyOutletSearchPatch(prev: OutletItemStockSearch, patch: Partial<OutletItemStockSearch>): OutletItemStockSearch {
@@ -65,7 +74,7 @@ export function toOutletTransferQuery(search: OutletItemStockSearch): Partial<Qu
 
 /** A tab change drops the filters of the other tab: a SKU search is not a document number search. */
 export function outletTabPatch(tab: OutletItemStockSearch["tab"]): Partial<OutletItemStockSearch> {
-    return { tab, search: undefined, outlet: undefined, direction: undefined, status_group: undefined, page: 1 };
+    return { tab, search: undefined, outlet: undefined, direction: undefined, status_group: undefined, sales_date_from: undefined, sales_date_to: undefined, status: undefined, page: 1 };
 }
 
 /** The filters of the report: the view without a window (BR36). */
