@@ -409,3 +409,5 @@ Historical menu search review replies and ledger rows retain their original iden
 | L398 | 2026-12-05 | process | When tasks split a signature change and its callers, plan transitional forms and one removal task. | transitional, signature, callers, typecheck, plan, task order | active |
 | L399 | 2026-12-05 | review | Seed every documented AC input separately; a fixture that folds two inputs hides a reader dropping one. | fixture, Toko, Gudang, AC, seed, test data | active |
 | L400 | 2026-12-05 | process | Before committing a review record, match the finding ids of every reply to the dispositions table. | dispositions, review record, findings, count, missed | active |
+| L401 | 2026-12-06 | frontend | Make a read-only value cell focusable with role group as its tooltip trigger; never a disabled button. | tooltip, keyboard, disabled, tabindex, FU05, cell | active |
+| L402 | 2026-12-06 | review | Ask an Orca reviewer to put the whole report in worker_done; its terminal reply can be truncated. | orca, reviewer, truncated, worker_done, worker-read | active |

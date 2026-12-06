@@ -1,3 +1,4 @@
+import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { useTableReportSelection } from "@/hooks/use-table-report-selection";
 import { GenericReportActions } from "@/components/ui/table/report-actions";
 import { useActionForecastReport } from "@/features/forecast/use.forecast-report";
@@ -6,7 +7,7 @@ import { useAuthQuery } from "@/features/auth/use.auth";
 import { isForecastReportColumnId } from "@erp/shared/forecast/forecast-report";
 import { useSalesHistoryView } from "@/features/forecast/use.sales-history-view";
 import { salesHistoryCalculationLabel } from "@/features/forecast/sales-history-view";
-import { Search, Printer, LockOpen } from "lucide-react";
+import { Search, Printer, LockOpen, Info } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -143,6 +144,11 @@ export function ForecastOthersList() {
                 <span className="text-xs text-muted-foreground" aria-label="Jumlah terpilih">Terpilih: {reportSelection.selectedCount}</span>
                 <GenericReportActions scope="SELECTED" selectedCount={reportSelection.selectedCount} isPending={report.isPending} onClear={reportSelection.clearSelection} onCsv={() => void report.exportCsv(reportOptions("SELECTED", "DISPLAY"))} onPrint={() => void report.printPdf(reportOptions("SELECTED"))} />
             </div>
+            <Alert className="border-info/25 bg-info/10 text-info">
+                <Info aria-hidden="true" />
+                <AlertTitle>Angka input dikurangi Stok FG</AlertTitle>
+                <AlertDescription>Angka yang Anda input adalah kebutuhan kotor. Sistem memakai Stok FG mulai bulan pertama. Net 0 berarti kebutuhan bulan itu sudah tertutup stok, bukan error.</AlertDescription>
+            </Alert>
             <Card className="rounded-md border-border shadow-none">
                 <CardHeader className="p-4 md:p-6">
                     <div role="group" aria-label="Filter Forecast Others" className="flex flex-col gap-4 rounded-md border border-border bg-muted/50 p-4 lg:flex-row lg:items-end">
