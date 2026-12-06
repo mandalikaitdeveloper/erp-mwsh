@@ -533,3 +533,4 @@ Lesson ids on staging differ from main for these lessons:
 | L496 | 2026-12-05 | frontend | When a plan freezes the rows a dialog shows, send each row's frozen version; review each changed row. | dialog, snapshot, expected_lot_version, stale balance, HOLD, optimistic lock, plan note, N7, T24, confirmed plans | active |
 | L497 | 2026-12-05 | process | Before a fix dispatch says that no document asks for a behavior, grep the module docs for it. | fix dispatch, orchestrator, ui.md, row click, module docs, grep, claim, T20, code review, disposition | active |
 | L498 | 2026-12-05 | tooling | Never print a line of an env file; print a fixed text or a hash of the value instead. | env, secret, credential, DATABASE_URL, print, sed, regex, worker | active |
+| L499 | 2026-12-06 | review | Start every `codex exec` with `</dev/null`, and read its output file within two minutes. | codex, exec, stdin, dev/null, background, reviewer, hang, timeout | active |
