@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { formatForecastPeriod } from "@/features/forecast/components/period-label";
+import { formatForecastPeriod, formatQty } from "@/features/forecast/components/period-label";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 import { useFormForecastOthersManualUpdate } from "../use.others";
 
@@ -59,7 +59,7 @@ export function BaseForecastDialog({
                 <div className="flex flex-col gap-4">
                     <div>
                         <Label className="text-[10px] font-extrabold uppercase text-muted-foreground">
-                            {target ? formatForecastPeriod(target.month, target.year) : ""}
+                            Input forecast {target ? formatForecastPeriod(target.month, target.year) : ""}
                         </Label>
                         <Input
                             type="number"
@@ -69,10 +69,12 @@ export function BaseForecastDialog({
                             onChange={(e) => { setValue(e.target.value); setError(null); }}
                             aria-invalid={!!error}
                             className="mt-1 h-9 text-xs font-bold"
-                            aria-label="Nilai base forecast"
+                            aria-label={`Input forecast ${target ? formatForecastPeriod(target.month, target.year) : ""}`}
                         />
                     </div>
+                    <p className="text-xs">Stok FG saat ini: {formatQty(target?.row.current_stock ?? 0)}</p>
                     <div className="flex flex-col gap-1 text-[10px]">
+                        <span className="rounded border border-info/25 bg-info/5 px-2 py-1 text-info">Net = input dikurangi sisa Stok FG, mulai bulan pertama. Bila stok cukup, Net bulan itu 0.</span>
                         <span className="rounded border border-info/25 bg-info/5 px-2 py-1 text-info">
                             Simpan = base ditulis ke bulan ini dan hingga 11 bulan ke depan
                         </span>
