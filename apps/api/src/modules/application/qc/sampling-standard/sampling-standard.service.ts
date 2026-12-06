@@ -1,5 +1,5 @@
 import { QCInspectionLevel as INSPECTION_LEVELS } from "@erp/shared/enums";
-import { Prisma, type QCSamplingStandardEventType, type QCSamplingStandardStatus } from "@prisma/client";
+import { Prisma, type QCSamplingStandardStatus } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { ConflictError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
 import { isPrismaCheckViolationOn, isPrismaUniqueErrorOn } from "../../../../lib/prisma-errors.js";
@@ -12,7 +12,6 @@ import {
     qcRequestHash,
     qcScope,
     staleVersion,
-    toQcResultJson,
     type QCActor,
     type QCClient,
     type QCIdempotency,

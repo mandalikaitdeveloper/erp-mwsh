@@ -207,6 +207,9 @@ const createDraft = () => service.create({ idempotency_key: crypto.randomUUID() 
 
 // ─── T37.1 to T37.4: start states ────────────────────────────────────────────
 
+/** The actor and scope of a seed event (data.md → Seed). */
+const SEED_EVENT_ACTOR = { actor_id: "seed", actor_email: HEADER.actor_email, idempotency_scope: "QC_SAMPLING_STANDARD_SEED:seed" };
+
 describe("T37.1 empty table (BR15, data.md → Seed)", () => {
     test("T37.1 an empty table: the step publishes version 1 and answers its slug", async () => {
         expect(await storedStandards()).toEqual([]);
@@ -257,14 +260,14 @@ describe("T37.1 empty table (BR15, data.md → Seed)", () => {
         const result = await publishFirstSamplingStandard(prisma, HEADER);
 
         expect(await eventCount()).toBe(2);
-        const { rows } = await observer.query<{ event_type: string; standard_slug: string; actor_email: string; status: string; version_number: number | null }>(sql`
-            SELECT e."event_type"::text AS "event_type", e."standard_slug", e."actor_email",
+        const { rows } = await observer.query<{ event_type: string; standard_slug: string; actor_id: string; actor_email: string; idempotency_scope: string; status: string; version_number: number | null }>(sql`
+            SELECT e."event_type"::text AS "event_type", e."standard_slug", e."actor_id", e."actor_email", e."idempotency_scope",
                    e."result"->>'status' AS "status", (e."result"->>'version_number')::int AS "version_number"
               FROM "qc_sampling_standard_events" e ORDER BY e."created_at", e."event_type"`);
         const slug = result.outcome === "PUBLISHED" ? result.slug : "";
         expect(rows).toEqual([
-            { event_type: "CREATED", standard_slug: slug, actor_email: HEADER.actor_email, status: "DRAFT", version_number: null },
-            { event_type: "PUBLISHED", standard_slug: slug, actor_email: HEADER.actor_email, status: "PUBLISHED", version_number: 1 },
+            { event_type: "CREATED", standard_slug: slug, ...SEED_EVENT_ACTOR, status: "DRAFT", version_number: null },
+            { event_type: "PUBLISHED", standard_slug: slug, ...SEED_EVENT_ACTOR, status: "PUBLISHED", version_number: 1 },
         ]);
     });
 });
