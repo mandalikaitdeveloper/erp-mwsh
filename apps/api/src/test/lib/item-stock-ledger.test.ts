@@ -1671,6 +1671,99 @@ describe("T7: REJECT and RETURN reservations, Sisa, and the document links", () 
             await removeDisposal(disposalId);
         }
     });
+
+    // A minimal posted sales import header with one outlet (S7g). The header, the outlet row, and the outlet are removed by removeSalesImport.
+    async function insertSalesImport(): Promise<{ id: string; outletId: string }> {
+        const suffix = randomUUID().slice(0, 8);
+        const outlet = await prisma.outlet.create({
+            data: { slug: `${PREFIX}osi-${suffix}`, code: `${PREFIX}${suffix}`, name: `${PREFIX}Outlet ${suffix}` },
+        });
+        const header = await prisma.itemStockSalesImport.create({
+            data: {
+                id: randomUUID(),
+                slug: `${PREFIX}si-${suffix}`,
+                document_number: `IST-IPO-${suffix}`,
+                sales_date: new Date("2026-12-05"),
+                original_filename: "sales.csv",
+                outlet_count: 1,
+                line_count: 2,
+                sales_qty: 3,
+                customer_return_qty: 0,
+                created_by: ACTOR,
+                posted_at: new Date(),
+            },
+        });
+        return { id: header.id, outletId: outlet.id };
+    }
+
+    async function removeSalesImport(header: { id: string; outletId: string }): Promise<void> {
+        await prisma.itemStockMovement.deleteMany({ where: { outlet_id: header.outletId } });
+        await prisma.itemStockBalance.deleteMany({ where: { outlet_id: header.outletId } });
+        await prisma.itemStockSalesImport.delete({ where: { id: header.id } });
+        await prisma.outlet.delete({ where: { id: header.outletId } });
+    }
+
+    const salesEntry = (itemId: string, outletId: string, delta: number, condition: StockCondition = "GOOD"): ItemStockEntry => ({
+        item_id: itemId,
+        item_type: "FG",
+        outlet_id: outletId,
+        stock_condition: condition,
+        delta,
+    });
+
+    // The S7g lock order: outlets FOR SHARE, then items FOR UPDATE, then the ledger.
+    async function postAtOutlet(entries: ItemStockEntry[], context: ItemStockContext): Promise<ItemStockPostingResult[]> {
+        return prisma.$transaction(async (tx) => {
+            await lockItemStockOutlets(tx, entries.flatMap((row) => (row.outlet_id === undefined ? [] : [row.outlet_id])));
+            await lockItemStockItems(tx, entries.map((row) => row.item_id));
+            return postItemStockEntries(tx, entries, context);
+        }, TX);
+    }
+
+    test("S7g: a posting with sales_import_id writes that id on every movement", async () => {
+        const fgA = await newItem("FG");
+        const fgB = await newItem("FG");
+        const header = await insertSalesImport();
+        try {
+            await postAtOutlet([salesEntry(fgA, header.outletId, 5), salesEntry(fgB, header.outletId, 4)], ctx("Setup"));
+            const group = randomUUID();
+
+            await postAtOutlet(
+                [salesEntry(fgA, header.outletId, -2), salesEntry(fgB, header.outletId, 1, "RETURN")],
+                ctx("Penjualan outlet", { posting_group_id: group, sales_import_id: header.id }),
+            );
+
+            const linked = await prisma.itemStockMovement.findMany({ where: { sales_import_id: header.id }, orderBy: { item_id: "asc" } });
+            expect(linked).toHaveLength(2);
+            expect(linked.every((row) => row.posting_group_id === group && row.outlet_id === header.outletId)).toBe(true);
+            expect(linked.every((row) => row.disposal_id === null && row.outlet_return_id === null)).toBe(true);
+            const setup = await prisma.itemStockMovement.findMany({ where: { item_id: { in: [fgA, fgB] }, sales_import_id: null } });
+            expect(setup).toHaveLength(2);
+        } finally {
+            await removeSalesImport(header);
+        }
+    });
+
+    test("S7g: a context with sales_import_id and another document link throws RangeError before any write", async () => {
+        const fg = await newItem("FG");
+        const header = await insertSalesImport();
+        try {
+            await postAtOutlet([salesEntry(fg, header.outletId, 5)], ctx("Setup"));
+
+            await expect(
+                postAtOutlet([salesEntry(fg, header.outletId, -1)], ctx("Both", { sales_import_id: header.id, disposal_id: randomUUID() })),
+            ).rejects.toBeInstanceOf(RangeError);
+            await expect(
+                postAtOutlet([salesEntry(fg, header.outletId, -1)], ctx("Both", { sales_import_id: header.id, outlet_return_id: randomUUID() })),
+            ).rejects.toBeInstanceOf(RangeError);
+
+            expect(await prisma.itemStockMovement.findMany({ where: { item_id: fg } })).toHaveLength(1);
+            const rows = await prisma.itemStockBalance.findMany({ where: { item_id: fg, outlet_id: header.outletId } });
+            expect(rows.map((row) => Number(row.qty))).toEqual([5]);
+        } finally {
+            await removeSalesImport(header);
+        }
+    });
 });
 
 describe("S7f: outlet keys (BR76, BR82, BR86; flow.md → S7f Ledger changes)", () => {

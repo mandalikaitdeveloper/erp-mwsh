@@ -13,6 +13,7 @@ import { createFGImportWorker } from './modules/application/inventory/fg/import/
 import { createItemImportWorker } from './modules/application/item/import/queue/item-import.worker.js';
 import { createItemIssuanceImportWorker } from './modules/application/item/issuance/import/queue/issuance-import.worker.js';
 import { createItemStockImportWorker } from './modules/application/warehouse/item-stock/import/queue/item-stock-import.worker.js';
+import { createItemStockSalesImportWorker } from './modules/application/warehouse/item-stock/outlet-sales/queue/outlet-sales.worker.js';
 import { createItemRetentionWorker } from './modules/application/item/retention/item-retention.worker.js';
 import { bootstrapItemRetention } from './modules/application/item/retention/item-retention.queue.js';
 import { createRMImportWorker } from './modules/application/inventory/rm/import/queue/rm-import.worker.js';
@@ -92,6 +93,7 @@ attachWorkerLogging(QUEUES.RM_IMPORT, createRMImportWorker());
 attachWorkerLogging(QUEUES.ITEM_IMPORT, createItemImportWorker());
 attachWorkerLogging(QUEUES.ITEM_ISSUANCE_IMPORT, createItemIssuanceImportWorker());
 attachWorkerLogging(QUEUES.ITEM_STOCK_IMPORT, createItemStockImportWorker());
+attachWorkerLogging(QUEUES.ITEM_STOCK_SALES_IMPORT, createItemStockSalesImportWorker());
 attachWorkerLogging(QUEUES.ITEM_RETENTION, createItemRetentionWorker());
 bootstrapItemRetention().catch((error: unknown) =>
   logger.error('Item retention bootstrap failed', {

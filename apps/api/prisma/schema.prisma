@@ -4450,7 +4450,8 @@ enum ItemStockSalesImportStatus {
 
 // Daily sales import of one sales date for several outlets (item-stock data.md, S7g; README BR88–BR96). Never deleted or edited; a cancel changes the status.
 // id = the preview import_id (UUID), set by the service so a worker retry finds the committed row; it has no default.
-// CHECK item_stock_sales_imports_status_check (cancel fields: all null when POSTED, all set when CANCELLED) is hand-written SQL in the S7g migration (D13).
+// CHECK item_stock_sales_imports_status_check (the seven cancel columns: all null when POSTED, all set when CANCELLED) is hand-written SQL in the S7g migration (D13).
+// cancel_request_hash is the request hash of the cancel; a replay with the same key and another hash is a conflict (precedent: ItemStockOutletReturn.reversal_request_hash).
 // @@unique([id, sales_date]) lets ItemStockSalesImportOutlet pin sales_date by a composite FK.
 model ItemStockSalesImport {
   id                       String                     @id @db.Uuid
@@ -4471,6 +4472,7 @@ model ItemStockSalesImport {
   cancel_posting_group_id  String?                    @unique @db.Uuid
   cancel_idempotency_scope String?                    @db.VarChar(64)
   cancel_idempotency_key   String?                    @db.Uuid
+  cancel_request_hash      String?                    @db.VarChar(64)
   version                  Int                        @default(1)
   created_at               DateTime                   @default(now())
   updated_at               DateTime                   @updatedAt

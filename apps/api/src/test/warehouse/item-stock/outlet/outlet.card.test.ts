@@ -5,6 +5,8 @@ import { adjust, card } from "../../../../modules/application/warehouse/item-sto
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { newItem } from "../stock.fixture.js";
 import { cleanupOutletStock, newOutlet, postOutletStock, type OutletFixture } from "./outlet.fixture.js";
+import { getItemStockSalesImportQueue } from "../../../../modules/application/warehouse/item-stock/outlet-sales/queue/outlet-sales.queue.js";
+import { cleanupSalesImport, clearSalesImportRedis, codeOf, postSalesImportThroughWorker } from "../outlet-sales/outlet-sales.fixture.js";
 import { randomUUID } from "node:crypto";
 import { TEST_STAFF_ID } from "../../../setup.js";
 
@@ -29,7 +31,7 @@ let gor30: string;
 let rmAlc: string;
 
 beforeAll(async () => {
-    await cleanupOutletStock(P);
+    await cleanupSalesImport(P);
     tp = await newOutlet(P, "tp");
     other = await newOutlet(P, "other");
     gor30 = await newItem("FG", `${P}gor-30`, "IOC GOR 30");
@@ -39,7 +41,9 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-    await cleanupOutletStock(P);
+    await cleanupSalesImport(P);
+    await clearSalesImportRedis();
+    await getItemStockSalesImportQueue().obliterate({ force: true });
 });
 
 describe("card", () => {
@@ -100,5 +104,27 @@ describe("card", () => {
         expect(result.items).toEqual([]);
         expect(result.total).toBe(0);
         expect(result.summary).toEqual({ opening_qty: 5, in_qty: 0, out_qty: 0, closing_qty: 5 });
+    });
+});
+
+// S7g (BR96, AC164): the Kartu Stok row of an import movement names the import and its sales date; other rows carry null.
+describe("card rows of a sales import (S7g)", () => {
+    test("a movement of an import has sales_import (slug, document number, sales date); the opening movement has null", async () => {
+        const outlet = await newOutlet(P, "sales");
+        const item = await newItem("FG", `${P}sales-1`, "IOC sales item");
+        await postOutletStock(outlet.id, [{ itemId: item, delta: 10 }]);
+        const posted = await postSalesImportThroughWorker([`${codeOf(P, "sales")},${P}sales-1,3`], "2026-12-05");
+        const header = await prisma.itemStockSalesImport.findUniqueOrThrow({ where: { id: posted.importId } });
+
+        const result = await card(item, { ...range(), outlet: outlet.slug });
+
+        expect(ResponseItemStockOutletCardSchema.safeParse(result).success).toBe(true);
+        expect(result.items).toHaveLength(2);
+        expect(result.items[0]!.sales_import).toBeNull();
+        expect(result.items[1]).toMatchObject({
+            movement_type: "OUT",
+            out_qty: 3,
+            sales_import: { slug: posted.slug, document_number: header.document_number, sales_date: "2026-12-05" },
+        });
     });
 });

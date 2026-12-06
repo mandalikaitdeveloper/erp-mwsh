@@ -58,6 +58,14 @@ describe("preview response", () => {
     const rows = [validRow, returnRow, skippedRow, { ...errorRow, message: null }];
     expect(ResponseItemStockSalesImportPreviewSchema.safeParse({ ...preview, rows }).success).toBe(false);
   });
+  test("a SKIPPED row has qty 0, no kind, and no good_qty", () => {
+    const wrong = (row: object) => ResponseItemStockSalesImportPreviewSchema.safeParse({ ...preview, rows: [validRow, returnRow, row, errorRow] }).success;
+    expect(wrong(skippedRow)).toBe(true);
+    expect(wrong({ ...skippedRow, qty: 2 })).toBe(false);
+    expect(wrong({ ...skippedRow, qty: null })).toBe(false);
+    expect(wrong({ ...skippedRow, kind: "SALE" })).toBe(false);
+    expect(wrong({ ...skippedRow, good_qty: 5 })).toBe(false);
+  });
   test("a VALID row has a sign that fits its kind and no message", () => {
     const wrong = (row: object) => ResponseItemStockSalesImportPreviewSchema.safeParse({ ...preview, rows: [row, returnRow, skippedRow, errorRow] }).success;
     expect(wrong({ ...validRow, qty: -3 })).toBe(false);

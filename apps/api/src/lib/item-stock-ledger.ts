@@ -64,6 +64,8 @@ export type ItemStockContext = {
     outlet_return_id?: string;
     // Disposal of this posting (S7e). Its approval carries it; the same one-document CHECK applies.
     disposal_id?: string;
+    // Daily sales import of this posting (S7g). Its execute and its cancel carry it; the same one-document CHECK applies.
+    sales_import_id?: string;
 };
 
 // One line of an ITEM opname post (S7c2): the counted qty minus the system qty of the line, as a GOOD movement.
@@ -448,7 +450,18 @@ function assertIdempotencyShape(entries: ItemStockEntry[], context: ItemStockCon
 }
 
 // The document id is the posting group of its movements. CHECK item_stock_movements_document_group_check pins the same equality.
+// A posting has one document link at most (CHECK item_stock_movements_one_document_check); the check here refuses it before any write.
 function assertDocumentShape(context: ItemStockContext): void {
+    const links = [
+        context.condition_document_id,
+        context.stock_transfer_id,
+        context.outlet_return_id,
+        context.disposal_id,
+        context.sales_import_id,
+    ].filter((id) => id !== undefined);
+    if (links.length > 1) {
+        throw new RangeError("a posting carries one document link at most");
+    }
     if (context.condition_document_id === undefined) return;
     if (context.condition_document_id.toLowerCase() !== context.posting_group_id.toLowerCase()) {
         throw new RangeError("condition_document_id must equal posting_group_id");
@@ -746,6 +759,7 @@ async function insertMovements(
                     stock_transfer_id: context.stock_transfer_id ?? null,
                     outlet_return_id: context.outlet_return_id ?? null,
                     disposal_id: context.disposal_id ?? null,
+                    sales_import_id: context.sales_import_id ?? null,
                     stock_opname_id: opnameId,
                     idempotency_scope: context.idempotency?.scope ?? null,
                     idempotency_key: keyOf(entry),

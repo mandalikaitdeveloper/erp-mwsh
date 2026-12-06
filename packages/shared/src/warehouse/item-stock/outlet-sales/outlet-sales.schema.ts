@@ -101,6 +101,9 @@ export const ResponseItemStockSalesImportPreviewSchema = z
       if (row.result === "ERROR" && row.message === null) {
         ctx.addIssue({ code: "custom", path: ["rows", index, "message"], message: "Baris eror harus punya pesan" });
       }
+      if (row.result === "SKIPPED" && (row.qty !== 0 || row.kind !== null || row.good_qty !== null)) {
+        ctx.addIssue({ code: "custom", path: ["rows", index], message: "Baris dilewati punya jumlah 0, tanpa jenis, dan tanpa stok GOOD" });
+      }
       if (row.result === "VALID") {
         const signMatchesKind = row.qty !== null && ((row.kind === "SALE" && row.qty > 0) || (row.kind === "CUSTOMER_RETURN" && row.qty < 0));
         if (!signMatchesKind || row.message !== null) {
