@@ -154,7 +154,7 @@ describe("posting (AC164, AC167, BR90, A42)", () => {
         expect(await balance(outlets.tp!.id, "GOR-30")).toBe("10");
     });
 
-    test("AC167: a negative QTY posts RETURN IN for the absolute value, GOOD stays, and the sale of ABC-10 reaches 0", async () => {
+    test("AB40, AC167: a negative QTY posts RETURN IN for the absolute value, GOOD stays, and the sale of ABC-10 reaches 0", async () => {
         const { importId } = await runImport([`${code("tp")},${P}GOR-30,-2`, `${code("tp")},${P}ABC-10,4`]);
 
         expect(await balance(outlets.tp!.id, "GOR-30", "GOOD")).toBe("10");

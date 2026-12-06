@@ -209,7 +209,7 @@ describe("AB39, BR90: a replayed execute posts once (J03, T08)", () => {
         expect(await getStatus(import_id, SALES_OWNER)).toMatchObject({ state: "DONE", slug: first.slug });
     });
 
-    test("the status write that carries FAILED keeps a stored DONE and replaces any other state", async () => {
+    test("the guarded status write (FAILED or RUNNING) keeps a stored DONE and replaces any other state", async () => {
         const { import_id } = await previewOf([`${code("tp")},${ITEM},3`]);
         const failedStatus = { state: "FAILED" as const, failed_reason: "IMPORT_FAILED" as const, failed_rows: [], slug: null };
         await writeItemStockSalesImportStatus(import_id, SALES_OWNER, { state: "RUNNING", failed_reason: null, failed_rows: [], slug: null });
@@ -217,6 +217,7 @@ describe("AB39, BR90: a replayed execute posts once (J03, T08)", () => {
         await writeItemStockSalesImportStatus(import_id, SALES_OWNER, { state: "DONE", failed_reason: null, failed_rows: [], slug: "ipo-x" });
 
         expect(await writeItemStockSalesImportStatusUnlessDone(import_id, SALES_OWNER, failedStatus)).toBe(false);
+        expect(await writeItemStockSalesImportStatusUnlessDone(import_id, SALES_OWNER, { state: "RUNNING", failed_reason: null, failed_rows: [], slug: null })).toBe(false);
 
         expect(await getStatus(import_id, SALES_OWNER)).toMatchObject({ state: "DONE", slug: "ipo-x" });
     });

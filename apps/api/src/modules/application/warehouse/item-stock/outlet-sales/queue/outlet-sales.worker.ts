@@ -90,7 +90,8 @@ export const processItemStockSalesImportJob = async (job: SalesImportJob): Promi
         await writeItemStockSalesImportStatusUnlessDone(importId, actor, failed(ITEM_STOCK_SALES_IMPORT_FAILED_REASON.IMPORT_PREVIEW_EXPIRED));
         return { state: "FAILED" };
     }
-    await writeItemStockSalesImportStatus(importId, actor, { state: "RUNNING", failed_reason: null, failed_rows: [], slug: null });
+    // A second processor of one job (a stalled-job restart) can pass the header check above while the first one commits: RUNNING never replaces DONE.
+    await writeItemStockSalesImportStatusUnlessDone(importId, actor, { state: "RUNNING", failed_reason: null, failed_rows: [], slug: null });
 
     let refusal: SalesImportRefusal | null = null;
     try {

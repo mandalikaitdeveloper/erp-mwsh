@@ -157,7 +157,7 @@ describe("preview: file checks and the form (AC165)", () => {
         expect(error.message).toContain("QTY");
     });
 
-    test("413 for a file of 5 MiB plus 1 byte, and for a body over the limit of the route, before it is parsed", async () => {
+    test("AB43: 413 for a file of 5 MiB plus 1 byte, and for a body over the limit of the route, before it is parsed", async () => {
         const token = await writeToken();
 
         expect((await upload(new Uint8Array(ITEM_STOCK_SALES_IMPORT_MAX_BYTES + 1).fill(0x61), token)).status).toBe(413);
@@ -187,7 +187,7 @@ describe("preview: file checks and the form (AC165)", () => {
         expect((await dataOf(res)).counts).toEqual({ valid: 1, skipped: 0, error: 0 });
     });
 
-    test("a cell that starts like a formula is shown as text in the row and never executed by the server", async () => {
+    test("AB42: a cell that starts like a formula is shown as text in the row and never executed by the server", async () => {
         const res = await upload(csv(["OUTLET,SKU,QTY", `=1+1,${P}GOR-30,1`]), await writeToken());
 
         expect(res.status).toBe(200);
