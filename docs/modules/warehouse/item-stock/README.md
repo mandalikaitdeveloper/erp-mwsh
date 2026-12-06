@@ -1504,9 +1504,9 @@ Open points for ARC (S7f):
 
 ### Ready, S7g (2026-12-06)
 
-Ready (S7g): 2026-12-06, user ("Ya, terima A38–A42"; branch `feature/item-stock-outlet-sales`, base `staging`). S7g: 9 new rules (BR88–BR96), 13 new examples (AC164–AC176), 5 abuse cases (AB39–AB43), 2 changed rows (BR81, Follow-up 8), and 5 assumptions (A38–A42), accepted at the Ready stop. Definition of Ready (`feature-discovery/references/coverage.md` §4): problem and success signal in "Problem and impact, S7g"; 13 coverage categories Clear; every BR has an AC (BR88 AC164, AC165; BR89 AC166; BR90 AC164, AC167; BR91 AC168, AC169; BR92 AC170, AC171; BR93 AC172, AC173; BR94 AC174, AC175; BR95 and BR96 AC176); every question answered (rounds 1–3); each `Practice:` line has a source; abuse cases exist; no organization boundary; tier Full (new endpoints, a permission key, a migration, a queue).
+Ready (S7g): 2026-12-06, user ("Ya, terima A38–A42"; A43 added after DESIGN review r1 and accepted at the start bundle 2026-12-06, "Ya, setujui + A43"; branch `feature/item-stock-outlet-sales`, base `staging`). S7g: 9 new rules (BR88–BR96), 13 new examples (AC164–AC176), 5 abuse cases (AB39–AB43), 2 changed rows (BR81, Follow-up 8), and 5 assumptions (A38–A42), accepted at the Ready stop. Definition of Ready (`feature-discovery/references/coverage.md` §4): problem and success signal in "Problem and impact, S7g"; 13 coverage categories Clear; every BR has an AC (BR88 AC164, AC165; BR89 AC166; BR90 AC164, AC167; BR91 AC168, AC169; BR92 AC170, AC171; BR93 AC172, AC173; BR94 AC174, AC175; BR95 and BR96 AC176); every question answered (rounds 1–3); each `Practice:` line has a source; abuse cases exist; no organization boundary; tier Full (new endpoints, a permission key, a migration, a queue).
 
-Next: USER (start bundle). SA wrote the `ui.md` requirements (`ui.md` → S7g delta); ARC wrote `api.md`, `data.md`, `flow.md` (S7g deltas) and SOP rows 54–59.
+Next: ARC (contract lock T4; start bundle approved 2026-12-06, mode 1). SA wrote the `ui.md` requirements (`ui.md` → S7g delta); ARC wrote `api.md`, `data.md`, `flow.md` (S7g deltas) and SOP rows 54–59.
 
 #### SA hand-off note, S7g (2026-12-06)
 

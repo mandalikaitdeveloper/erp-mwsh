@@ -640,7 +640,7 @@ Decisions: ADR 0028. Requirements: README BR76–BR87, AC144–AC163. Base path 
 - `rbac/permissions.ts`, `permission-levels.ts`, `permission-dependencies.ts`: the four keys.
 - Additive for reads; the transfer create body gains optional fields with a refine (the web is the only consumer).
 
-## S7g delta: daily sales import per outlet (planned)
+## S7g delta: daily sales import per outlet (planned, [plan](../../../plans/2026-12-06-item-stock-s7g-outlet-sales.md))
 
 Requirements: README BR88–BR96, AC164–AC176. Base path `/api/app/warehouse/item-stock/outlet/sales-import` (backend in `warehouse/item-stock/outlet-sales/`, a new feature folder beside `outlet/` and `import/`). Every route has `validate(...)` and `requirePerm(...)` before its handler. Preview, execute, and cancel write the activity log. Rate limits as S7d (BR47): template 30 per minute; preview, execute, and cancel 10 per minute in one budget; status and preview reload under the S7d read limit.
 

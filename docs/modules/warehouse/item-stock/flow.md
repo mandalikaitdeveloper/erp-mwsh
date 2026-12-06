@@ -793,7 +793,7 @@ stateDiagram-v2
 - One migration (`data.md` → S7f). The contract lock carries the migration, the enums, the shared schemas, and the keys.
 - `staging` only (BR22). No job, no queue, no integration change (BR87).
 
-## S7g delta: daily sales import per outlet (planned)
+## S7g delta: daily sales import per outlet (planned, [plan](../../../plans/2026-12-06-item-stock-s7g-outlet-sales.md))
 
 Requirements: README BR88–BR96. Neighbor: the S7d import (`flow.md` → Import "Saldo Awal" (S7d), `warehouse/item-stock/import/`). S7g reuses its CSV parsing (ADR 0024), the Redis preview and status, the owner check, and the queue pattern, in its own feature folder and its own queue `ITEM_STOCK_SALES_IMPORT` (one job at a time).
 

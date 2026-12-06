@@ -79,18 +79,25 @@ No two tracks share a file. A contract change after the lock goes through ARC an
 
 ## Execution Context
 
-- Tier: Full. Run shape: pipeline. Transport: PENDING (start bundle; Orca session detected). Orchestrator: claude:claude-opus-5-5.
+- Tier: Full. Run shape: pipeline. Transport: orca (user, start bundle 2026-12-06). Orchestrator: claude:claude-opus-5-5.
 - Team mode: team. Positions: SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael.
 - Doc author: claude:claude-opus-5-5 (this session). Doc reviewer: codex:gpt-6-luna effort medium (user, start-feature step 4, 2026-12-06). The DESIGN and PLAN reviews run in parallel on the plan commit.
-- Execution mode: PENDING (start bundle).
+- Execution mode: 1 = Full execution (user, start bundle 2026-12-06). The user approved the module docs, the plan, and A43 as one set at `713ba8510`.
 - Contract executor (ARC): claude:sonnet. be executor (BE): claude:sonnet. fe executor (FE): claude:sonnet. (User, start-feature step 4, 2026-12-06: "Pipeline (Recommended)".)
 - Code reviewer: codex:gpt-6-luna effort medium for every track; fewer, larger review slices (BRIEF). CODE branch review: codex:gpt-6-luna medium.
-- QA executor: PENDING. QA final review: PENDING.
+- QA executor: claude:haiku (the orchestrator checks the report and the screenshots). QA final review: codex:gpt-6-luna effort medium (user, start bundle 2026-12-06).
 - Review cap: 3 per stage (user, start-feature step 4). Finish: push + draft PR into `staging` + CI check. The user merges. GitHub tracking: yes.
 - QA report: `docs/qa/2026-12-06-item-stock-s7g.md`. QA scope: black box AC164–AC176, AB39–AB43; white box BR81, BR88–BR96.
 - Contract SHA: PENDING. Fork SHA: PENDING. Base commit: `6323be41d` (`staging`).
 - Environment per track: PENDING (`feature-execute` §2).
 - Rollout note (user owns deploys): no role gets `outlet:item-stock:sales-import` by migration; grant it by hand after release. The worker process needs a restart to pick up the new queue.
+
+## GitHub
+
+- Milestone: #67
+- Phase issues: SA #772 (closed at approval), ARC #773, BE #774, FE #775, QA #776
+- Issues: contract #777, be #778, fe #779, docs #780
+- Branch cleanup: ask after merge (repo auto-delete off, `POLICY.md`)
 
 ## Ledger
 
@@ -100,3 +107,6 @@ No two tracks share a file. A contract change after the lock goes through ARC an
 | self-review ARC | T5 | claude:claude-opus-5-5 | plan commit | `feature-plan` checklist, `plan-checks.md` | pass | Every task has Owner, REQUIRED SKILL, Rules, Verification; every S7g BR (BR81, BR88–BR96) and AC (AC164–AC176) maps to a Verification; §6.3 files one owner each (`config/queue.ts`, `worker.ts`, `item-stock.route.ts` = be; `routeTree.gen.ts`, `permission-scopes.ts` = fe); the lock is additive (L212); new FE folder mirrors the BE folder `item-stock/outlet-sales` (L135); constraint-list migration tests listed (L148); every `ui.md` S7g data name has a source in `api.md` |
 | review-DESIGN | r1 | codex:gpt-6-luna medium | `00bd5b883` | `codex exec` read-only, review worktree | REVISE, 1 medium, 1 low | F1 (zero-only file) accepted: A43, BR89, AC166, api/flow/ui; F2 (status CHECK) accepted: data.md |
 | review-PLAN | r1 | codex:gpt-6-luna medium | `00bd5b883` | `codex exec`, parallel with DESIGN r1 | REVISE, 2 medium | F1 (old upload −1) accepted: T11; F2 (integration-managed outlet) accepted: T9 |
+| review-DESIGN | r2 | codex:gpt-6-luna medium | `713ba8510` | `codex exec`, delta | REVISE, 1 medium | F1: A43 needs user approval; accepted, the user approved A43 at the start bundle (README Ready S7g) |
+| review-PLAN | r2 | codex:gpt-6-luna medium | `713ba8510` | `codex exec`, delta | APPROVED | – |
+| start bundle | – | user | `713ba8510` | AskUserQuestion | approved | Mode 1, transport orca, QA claude:haiku + final codex:gpt-6-luna medium, A43 accepted |

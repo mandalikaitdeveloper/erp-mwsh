@@ -603,7 +603,7 @@ An outlet keeps Restrict FKs from balances, movements, condition documents, and 
 
 One migration: the columns, the FKs, the CHECKs, the unique keys, the indexes, and the grant. Existing rows have `warehouse_id` set and `outlet_id` null, so every new CHECK holds. Grep seeds, `scripts/`, and fixtures for inserts into these four tables before the migration (L137); none sets `outlet_id`.
 
-## S7g: daily sales import per outlet (planned)
+## S7g: daily sales import per outlet (planned, [plan](../../../plans/2026-12-06-item-stock-s7g-outlet-sales.md))
 
 Requirements: README BR88–BR96. Unlike S7d, the import is a document in Postgres: the cancel (BR93), the list (BR96), and the rule "one active import per outlet and sales date" (BR92) need durable rows. The preview and the status stay in Redis as S7d (`item-stock-sales-import:{preview,status,latest}:…`, 1 h), with the S7d rule "one live preview per owner".
 
