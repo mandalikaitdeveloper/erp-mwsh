@@ -17,8 +17,8 @@ import {
 } from "./outlet-sales.schema.js";
 import * as salesImportService from "./outlet-sales.service.js";
 
-// S7g sales import handlers (api.md → S7g delta). Reads answer no-store. The preview and the execute write an activity log row (S02);
-// a GET writes none (A04). The cancel writes one row on its first success; a replay writes none (S11).
+// S7g sales import handlers (api.md → S7g delta). Reads answer no-store. The preview writes an activity log row (S02); the execute and the cancel write one on
+// their first success, and a replay writes none (S11). A GET writes none (A04).
 
 const ownerOf = (c: Context): string => (c.get("user") as RequestUser).email;
 
@@ -55,8 +55,9 @@ export const getPreviewSalesImportHandler = async (c: Context) => {
 
 export const executeSalesImportHandler = async (c: Context) => {
     const { import_id } = getValidated<RequestExecuteItemStockSalesImportDTO>(c, "json");
-    const data = await salesImportService.execute(import_id, ownerOf(c));
-    await logActivity(c, "CREATE", `Queued item stock sales import ${import_id}`);
+    const { data, created } = await salesImportService.execute(import_id, ownerOf(c));
+    // S11: only the call that wrote the status logs. A repeat answers the stored state and writes no row.
+    if (created) await logActivity(c, "CREATE", `Queued item stock sales import ${import_id}`);
     return sendSuccess(c, data, 202);
 };
 

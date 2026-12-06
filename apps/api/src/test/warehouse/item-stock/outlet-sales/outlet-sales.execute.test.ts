@@ -120,6 +120,27 @@ describe("execute (AC164 route part, L358, J03)", () => {
         expect(await jobIds()).toEqual([import_id]);
     });
 
+    test("F2: a repeated execute of one import leaves exactly one activity log row (S11)", async () => {
+        const { import_id } = await previewOf([`${code("tp")},${P}GOR-30,3`]);
+        const token = await tokenFor([KEY]);
+
+        const first = await executeRoute({ import_id }, token);
+        const second = await executeRoute({ import_id }, token);
+        const third = await executeRoute({ import_id }, token);
+
+        expect([first.status, second.status, third.status]).toEqual([202, 202, 202]);
+        expect(await logCount(`Queued item stock sales import ${import_id}`)).toBe(1);
+    });
+
+    test("F2: two parallel executes of one import leave exactly one activity log row", async () => {
+        const { import_id } = await previewOf([`${code("tp")},${P}GOR-30,3`]);
+        const token = await tokenFor([KEY]);
+
+        await Promise.all([executeRoute({ import_id }, token), executeRoute({ import_id }, token), executeRoute({ import_id }, token)]);
+
+        expect(await logCount(`Queued item stock sales import ${import_id}`)).toBe(1);
+    });
+
     test("two parallel executes of one import add one job and both answer 202", async () => {
         const { import_id } = await previewOf([`${code("tp")},${P}GOR-30,3`]);
         const token = await tokenFor([KEY]);

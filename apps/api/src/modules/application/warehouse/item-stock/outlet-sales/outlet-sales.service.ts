@@ -288,13 +288,16 @@ export const getPreview = async (importId: string, ownerEmail: string): Promise<
     return toResponse(cache);
 };
 
+/** `created` is true only for the call that wrote the status (the `SET NX` winner). The controller logs the activity for that call only (S11). */
+export type SalesImportExecuteResult = { data: ResponseEnqueueItemStockSalesImportDTO; created: boolean };
+
 /**
  * Queues the posting job of a preview (BR90; flow.md → S7g → Execute). The first execute and every repeat of one import id answer 202 with
  * the stored state, so a double click or a retry adds no second job (S11, J03, L358). A preview with an error row (BR89) or with no valid
  * row (A43) is refused before any status is written. The execute checks no stock and no outlet: the worker decides under the locks (L142).
  * It never enqueues inside a transaction (J02, D03), and it writes no movement.
  */
-export const execute = async (importId: string, ownerEmail: string): Promise<ResponseEnqueueItemStockSalesImportDTO> => {
+export const execute = async (importId: string, ownerEmail: string): Promise<SalesImportExecuteResult> => {
     // (1) The preview of this owner, else 404 (S05).
     const cache = await readItemStockSalesImportPreview(importId, ownerEmail);
     if (!cache) throw previewNotFound();
@@ -305,7 +308,7 @@ export const execute = async (importId: string, ownerEmail: string): Promise<Res
     const stored = await readItemStockSalesImportStatus(importId, ownerEmail);
     if (stored) {
         if (stored.state === "QUEUED") await enqueueItemStockSalesImport(payload);
-        return { import_id: importId, state: stored.state };
+        return { data: { import_id: importId, state: stored.state }, created: false };
     }
 
     // (3) The preview checks (BR89, A43). The error rows come first: a file with errors is refused whole.
@@ -320,7 +323,7 @@ export const execute = async (importId: string, ownerEmail: string): Promise<Res
     const created = await createItemStockSalesImportStatus(importId, ownerEmail, { state: "QUEUED", failed_reason: null, failed_rows: [], slug: null });
     if (!created.created) {
         const winner = await readItemStockSalesImportStatus(importId, ownerEmail);
-        if (winner) return { import_id: importId, state: winner.state };
+        if (winner) return { data: { import_id: importId, state: winner.state }, created: false };
         // The winner freed its status (a failed add), or the value cannot be read. Ask the user to try again.
         throw new ConflictError(ITEM_STOCK_SALES_IMPORT_ERROR_TEXT.IN_PROGRESS, "IMPORT_IN_PROGRESS");
     }
@@ -334,7 +337,7 @@ export const execute = async (importId: string, ownerEmail: string): Promise<Res
         await Promise.allSettled([deleteItemStockSalesImportStatusIfWritten(importId, created.written)]);
         throw error;
     }
-    return { import_id: importId, state: "QUEUED" };
+    return { data: { import_id: importId, state: "QUEUED" }, created: true };
 };
 
 /** The status of one import for its owner (api.md → S7g). A foreign, expired, or unreadable status answers 404 (S05, E05). */
