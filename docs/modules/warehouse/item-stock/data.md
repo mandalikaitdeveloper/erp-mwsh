@@ -602,3 +602,42 @@ An outlet keeps Restrict FKs from balances, movements, condition documents, and 
 ### Migration (S7f)
 
 One migration: the columns, the FKs, the CHECKs, the unique keys, the indexes, and the grant. Existing rows have `warehouse_id` set and `outlet_id` null, so every new CHECK holds. Grep seeds, `scripts/`, and fixtures for inserts into these four tables before the migration (L137); none sets `outlet_id`.
+
+## S7g: daily sales import per outlet (planned)
+
+Requirements: README BR88–BR96. Unlike S7d, the import is a document in Postgres: the cancel (BR93), the list (BR96), and the rule "one active import per outlet and sales date" (BR92) need durable rows. The preview and the status stay in Redis as S7d (`item-stock-sales-import:{preview,status,latest}:…`, 1 h), with the S7d rule "one live preview per owner".
+
+### New tables
+
+| Model (table) | Purpose | Keys and FKs | Indexes |
+|---|---|---|---|
+| `ItemStockSalesImport` (`item_stock_sales_imports`) | One posted import of one sales date. `id` = the preview `import_id` (UUID), so a worker retry finds the committed row | `slug` unique, `document_number` unique (`IPO-YYYYMM-NNNNN`, own sequence), `cancel_posting_group_id` unique (nullable), `@@unique([cancel_idempotency_scope, cancel_idempotency_key])` | `(sales_date, created_at)`, `(status, sales_date)`, `(created_at)` |
+| `ItemStockSalesImportOutlet` (`item_stock_sales_import_outlets`) | One row per outlet of an import, the guard of BR92 | PK `(import_id, outlet_id)`; FK `import_id` Restrict, FK `outlet_id` Restrict; `sales_date` (copy of the header, pinned by the FK `(import_id, sales_date)` → `item_stock_sales_imports(id, sales_date)`) | partial unique `(outlet_id, sales_date) WHERE is_active` (hand-written SQL) |
+| `ItemStockSalesImportLine` (`item_stock_sales_import_lines`) | One row per outlet and item of the file, signed `qty` | `id`; unique `(import_id, outlet_id, item_id)`; FK `(import_id, outlet_id)` → import outlets Restrict; FK `(item_id, item_type)` → `items(id, type)` Restrict | `(import_id, outlet_id)`; `(item_id)` |
+
+Header columns: `sales_date` (`Date`), `status` (`ItemStockSalesImportStatus`), `original_filename`, `outlet_count`, `line_count`, `sales_qty`, `customer_return_qty` (`Decimal(18,2)`, ≥ 0), `created_by`, `posted_at` (the posting time, `clock_timestamp()` after the locks), `cancelled_by`, `cancelled_at`, `cancel_reason`, `version`, `created_at`, `updated_at`. The header stores totals because the list sorts and shows them; the lines stay the source, and the totals are written once in the same transaction.
+
+### Changed columns
+
+| Table | Change |
+|---|---|
+| `item_stock_movements` | new `sales_import_id` nullable, FK `item_stock_sales_imports` Restrict; index `(sales_import_id)` |
+
+### New CHECKs (hand-written SQL, D13)
+
+| CHECK | Rule | BR |
+|---|---|---|
+| `item_stock_sales_imports_status_check` | `(status = 'POSTED' AND cancelled_at IS NULL AND cancel_posting_group_id IS NULL) OR (status = 'CANCELLED' AND cancelled_at IS NOT NULL AND cancel_reason IS NOT NULL AND cancel_posting_group_id IS NOT NULL)` | BR93 |
+| `item_stock_sales_import_lines_qty_check` | `qty <> 0 AND qty = trunc(qty) AND item_type = 'FG'` | BR89, BR90 |
+| `item_stock_movements_one_document_check` (changed) | adds `sales_import_id`: `num_nonnulls(condition_document_id, stock_transfer_id, stock_opname_id, outlet_return_id, disposal_id, sales_import_id) <= 1` (present text: `20261205100100_item_stock_s7e_documents/migration.sql:250`) | BR90 |
+| `item_stock_movements_sales_import_check` | `sales_import_id IS NULL OR (outlet_id IS NOT NULL AND stock_condition IN ('GOOD','RETURN'))` | BR90 |
+
+The cancel transaction sets `is_active = false` on every outlet row of the import (flow.md → S7g Cancel); no CHECK can read the header status, so the service owns that rule and a test covers it.
+
+### Delete strategy
+
+Posted imports are never deleted or edited; a cancel changes the status (D11, S13). All FKs are Restrict: an outlet or an item with import rows stays in Trash and Clean Trash skips it (data.md → S7f Delete strategy; the outlet Clean Trash check adds `item_stock_sales_import_outlets`).
+
+### Migration (S7g)
+
+One migration: the enum, three tables, the movement column, the CHECKs, the partial unique index, and the changed one-document CHECK (drop and add, L261; present text at `20261205100100_item_stock_s7e_documents/migration.sql:250`). No backfill: no row exists. Grep seeds, `scripts/`, and fixtures for `item_stock_movements` inserts (L137).

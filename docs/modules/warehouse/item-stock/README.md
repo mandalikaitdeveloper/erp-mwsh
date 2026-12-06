@@ -956,6 +956,12 @@ ARC, 2026-11-30, for S7a, S7b, and S7d. ARC changed the S7d rows on 2026-12-02 f
 | 51 | Reservations on GOOD, REJECT, and RETURN (not HOLD); Sisa = max(qty − reserved, 0); disposal create, edit, and transfer drafts reserve; disposal cancel releases during a freeze; approve consumes. Added for S7e, implemented (docs/plans/2026-12-05-item-stock-s7e.md). | BR70–BR73; D13, D14 | ADR 0025 D3 (amended); `flow.md` → S7e |
 | 52 | Four new keys plus the existing reverse key; no grant migration; every write logs activity and keeps the item-stock limiters. Added for S7e, implemented (docs/plans/2026-12-05-item-stock-s7e.md). | BR74; S01, S05 | `api.md` → S7e Keys |
 | 53 | Outlet Clean Trash keeps an outlet with a receipt (filter, not an FK error). Added for S7e, implemented (docs/plans/2026-12-05-item-stock-s7e.md). | BR69; D11, L290 | `data.md` → S7e Delete strategy |
+| 54 | The sales import is a Postgres document (header, outlet rows, lines) with the Redis preview and status of S7d; `id` = the preview `import_id`. Added for S7g (planned). | D11, J10 | `data.md` → S7g |
+| 55 | One active import per outlet and sales date by a partial unique index `(outlet_id, sales_date) WHERE is_active`; cancel clears `is_active`; P2002 fails the execute, no check-then-act. | D13, D14 | `data.md`, `flow.md` → S7g |
+| 56 | Execute posts all lines in one interactive transaction with one ledger call; any shortage or trashed target rolls back everything (A42). The timeout comes from a 10,000-row measurement. | D09, D12, J03, L380 | `flow.md` → S7g Execute |
+| 57 | Cancel locks the header, checks `expected_version` and the idempotency key, and posts the reverse in one call; RETURN reserved by a Retur draft refuses it. | D12, D14, S11 | `flow.md` → S7g Cancel |
+| 58 | One new key `outlet:item-stock:sales-import` for template, preview, execute, status, and cancel; reads use `outlet:item-stock:read`; no grant migration; the S7d limiters. | S01, S05, H03 | `api.md` → S7g |
+| 59 | Own queue `ITEM_STOCK_SALES_IMPORT` with `jobId = import_id`, registered in `src/worker.ts`; no Redis lock: the database index serializes. | J01, J03 | `flow.md` → S7g |
 
 ## Coverage
 
@@ -1315,6 +1321,9 @@ Request (user): "oke kalau gitu seperti biasa lanjut 1b" after S7f merged (#771)
 - Round 2, Q3 (permission) → "Key baru untuk impor + batal". Applied: BR94, Actors and permissions.
 - Round 2, Q4 (old upload) → "Tidak diubah". Applied: BR95, non-goals. Note: the question said "forecast reads it"; the code shows that the forecast outlet safety stock reads the files, and Sales Analytics does not (Codebase findings → S7g).
 - Round 3 (late import) → "A: catat saat impor": the movement posts at the import posting time; the sales date is a document date, not after today, no lower limit. Applied: BR88, BR90, weak point 3.
+- Ready stop → "Ya, terima A38–A42".
+- Design Q1 (entry) → "Tab ketiga 'Impor Penjualan'": the list in a third tab of "Stok Item Outlet" with the primary "Impor Penjualan" to the wizard page. Applied: `ui.md` → S7g delta.
+- Design Q2 (cancel) → "Halaman detail impor": an object page with the lines and "Batalkan Impor". Applied: `ui.md` → S7g delta.
 
 Assumptions of S7g (defaults that no question asked; the Ready stop confirms them):
 
@@ -1496,7 +1505,18 @@ Open points for ARC (S7f):
 
 Ready (S7g): 2026-12-06, user ("Ya, terima A38–A42"; branch `feature/item-stock-outlet-sales`, base `staging`). S7g: 9 new rules (BR88–BR96), 13 new examples (AC164–AC176), 5 abuse cases (AB39–AB43), 2 changed rows (BR81, Follow-up 8), and 5 assumptions (A38–A42), accepted at the Ready stop. Definition of Ready (`feature-discovery/references/coverage.md` §4): problem and success signal in "Problem and impact, S7g"; 13 coverage categories Clear; every BR has an AC (BR88 AC164, AC165; BR89 AC166; BR90 AC164, AC167; BR91 AC168, AC169; BR92 AC170, AC171; BR93 AC172, AC173; BR94 AC174, AC175; BR95 and BR96 AC176); every question answered (rounds 1–3); each `Practice:` line has a source; abuse cases exist; no organization boundary; tier Full (new endpoints, a permission key, a migration, a queue).
 
-Next: SA (the `ui.md` requirements of the S7g wizard and list, `feature-design` step 6 part A), then ARC.
+Next: USER (start bundle). SA wrote the `ui.md` requirements (`ui.md` → S7g delta); ARC wrote `api.md`, `data.md`, `flow.md` (S7g deltas) and SOP rows 54–59.
+
+#### SA hand-off note, S7g (2026-12-06)
+
+SA executor: Mikael (this session, Claude Opus 5.5 writes the docs). GitHub tracking: yes (after the plan approval).
+
+Self-review, `feature-design` step 6 part A: pass.
+- Every answer of "Session 2026-12-06 (S7g)" is in BR, AC, A38–A42, or `ui.md` → S7g delta (rounds 1–3, Ready, design Q1–Q2).
+- No new business rule. Screen texts, column labels, and the empty states are screen defaults.
+- Every AC is a service, route, race, or QA black-box case (AC175 is QA only, L190). Every S7g screen has a Screen flow entry and an `Elements` table; the permission matrix has no empty cell; the Screen design decisions table comes first (L326).
+
+Open points for ARC (answered in the ARC files): the storage of an import (a document, SOP 54), the BR92 guard (SOP 55), all or nothing (SOP 56), the key name (SOP 58).
 
 
 ## Open items

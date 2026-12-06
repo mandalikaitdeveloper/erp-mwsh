@@ -1337,3 +1337,138 @@ Role columns: Pembaca outlet (`outlet:item-stock:read`), Pengubah stok outlet (r
 | Tab Transfer | "Belum ada transfer outlet." With a filter: "Tidak ada transfer yang cocok. Ubah pencarian atau filter." | skeleton rows | load error Alert |
 | Retur form, lines | No RETURN at the outlet: "Tidak ada stok Penyimpanan Return di outlet ini." | skeleton rows | load error Alert |
 | Retur form, "Gudang tujuan" | No supplying Gudang: "Outlet ini belum memiliki gudang pemasok." | spinner | inline error |
+
+## S7g delta: daily sales import per outlet (planned)
+
+Written by SA on 2026-12-06 (`feature-design` step 6 part A). Requirements: README BR88–BR96; AC164–AC176; AB39–AB43; A38–A42. Design answers: README → Clarifications → Session 2026-12-06 (S7g), design Q1–Q2. The plan path is written by `feature-plan`.
+
+Field terms: "Impor Penjualan Outlet" (the wizard), "Riwayat Impor Penjualan" (the list), "Tanggal Penjualan" (the sales date, a document date), "Penjualan" (positive QTY, GOOD out), "Retur Pelanggan" (negative QTY, RETURN in). API base: `/api/app/warehouse/item-stock/outlet/sales-import`. Web routes: `/outlet/item-stock?tab=sales-import`, `/outlet/item-stock/sales-import/new`, `/outlet/item-stock/sales-import/$slug`. Field names: `api.md` → S7g.
+
+### Screen design decisions (frontend-design, 2026-12-06)
+
+| Screen | Decision | Rules |
+|---|---|---|
+| Stok Item Outlet, tab "Impor Penjualan" | A third tab after "Daftar" and "Transfer" (design Q1). A list report of the imports, newest sales date first. Filter row: "Tanggal Penjualan" range, "Outlet", "Status" (Semua, Diposting, Dibatalkan). Columns: No. Impor, Tanggal Penjualan, Outlet (count), Baris, Total Penjualan, Total Retur Pelanggan, Status, Diimpor oleh, Waktu Posting. One primary "Impor Penjualan" in the table toolbar. A row opens the import page. Paged list (ADR 0026, A40). The tab shows for a user with the read key; the primary shows only with the import key | DS-F01, G01, B01; README BR96; design Q1 |
+| Wizard "Impor Penjualan Outlet" `/outlet/item-stock/sales-import/new` | The S7d wizard (DS-F05, four steps: "1. Unggah", "2. Pratinjau", "3. Jalankan", "4. Hasil"), a stand-alone page. Step 1: the date picker "Tanggal Penjualan" (required, not after today, no default), `CsvRulesAlert`, "Unduh Template", "Pilih File", and the format help text. Step 2: the summary line "<n> baris valid, <n> dilewati (QTY 0), <n> error" and a count per outlet; the preview table (Baris, Outlet, SKU, QTY, Jenis "Penjualan" or "Retur Pelanggan", Stok Good, Hasil, Pesan) with a toggle "Hanya error". "Jalankan Import" is the one primary, disabled while any row is an error or a shortage (BR89, BR91): the Alert (error) above the table says why. Step 3: progress. Step 4: the result and the link to the import page, or the failure with the row named | DS-F05, B01, M01, M05; README BR88–BR91 |
+| Import page `/outlet/item-stock/sales-import/$slug` | An object page (design Q2). Header: No. Impor, Status pill, Tanggal Penjualan, Diimpor oleh, Waktu Posting, the totals. When cancelled: Dibatalkan oleh, Waktu Batal, Alasan. Section "Baris": a paged table (Outlet, SKU, Nama, QTY, Jenis) with a search and an "Outlet" filter. One action "Batalkan Impor" (`destructive` outline) in the header, only on a posted import and only with the import key | DS-F03, B01; README BR93, BR96; design Q2 |
+| Dialog "Batalkan Impor" | ConfirmDialog with a required "Alasan" (textarea) and the text "Semua stok dari impor ini dikembalikan: Good outlet bertambah sebesar penjualan, Penyimpanan Return berkurang sebesar retur pelanggan." Confirm "Batalkan Impor" (destructive) | DS-M04, N03; README BR93, A39 |
+| Kartu Stok of an outlet (changed) | An import movement shows the reason ("Penjualan outlet", "Retur pelanggan outlet", or "Batal impor penjualan"), the "Tanggal Penjualan" in the reference column, and a link to the import page | README BR90, BR96 |
+
+### Screen flow (S7g delta)
+
+Entry: outlet or sales admin staff enter from the tab "Impor Penjualan" of "Stok Item Outlet".
+
+```mermaid
+flowchart LR
+  tab["/outlet/item-stock tab Impor Penjualan"] -->|"Impor Penjualan"| s1["1. Unggah: Tanggal Penjualan, Pilih File"]
+  s1 -->|"Pilih File"| s2["2. Pratinjau"]
+  s2 -->|"Jalankan Import"| s3["3. Jalankan"]
+  s3 --> s4["4. Hasil"]
+  s4 -->|"Lihat Impor"| page["/outlet/item-stock/sales-import/$slug"]
+  tab -->|"baris"| page
+  page -->|"Batalkan Impor"| dlg{{"Dialog Batalkan Impor"}}
+  card["Kartu Stok outlet"] -->|"No. Impor"| page
+```
+
+### Screens (S7g delta)
+
+| Route | Purpose | Read permission | Actions (permission) | Status |
+|---|---|---|---|---|
+| `/outlet/item-stock?tab=sales-import` | Tab "Impor Penjualan": the list of imports | `outlet:item-stock:read` | "Impor Penjualan" (`outlet:item-stock:sales-import`) | planned |
+| `/outlet/item-stock/sales-import/new` | The wizard | read and `outlet:item-stock:sales-import` | "Unduh Template", "Pilih File", "Jalankan Import" | planned |
+| `/outlet/item-stock/sales-import/$slug` | One import with its lines | `outlet:item-stock:read` | "Batalkan Impor" (`outlet:item-stock:sales-import`) | planned |
+
+### Elements: Tab "Impor Penjualan"
+
+```wireframe
+Stok Item Outlet @primary
+Daftar | Transfer | Impor Penjualan
+Tanggal Penjualan (dari - sampai) | Outlet | Status
+Impor penjualan (n) | Muat Ulang @muted | Impor Penjualan @primary
+No. Impor | Tanggal Penjualan | Outlet | Baris | Total Penjualan | Total Retur Pelanggan | Status | Diimpor oleh | Waktu Posting @table
+IPO-202612-00001 | 05 Des 2026 | 2 | 2 | 5 | 0 | Diposting | admin@… | 07 Des 2026 10:00
+```
+
+| Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Table rows | `document_number`, `sales_date`, `outlet_count`, `line_count`, `sales_qty`, `customer_return_qty`, `status`, `created_by`, `posted_at` | `GET /api/app/warehouse/item-stock/outlet/sales-import` | `outlet:item-stock:read` | AC176 |
+| Filters | `sales_date_from`, `sales_date_to`, `outlet` (slug), `status`, `page`, `take` | the same `GET` | read | AC176 |
+| "Impor Penjualan" | – | `/outlet/item-stock/sales-import/new` | `outlet:item-stock:sales-import` | AC164 |
+| Row | `slug` | `/outlet/item-stock/sales-import/$slug` | read | AC172 |
+
+### Elements: Wizard "Impor Penjualan Outlet"
+
+```wireframe
+Impor Penjualan Outlet @primary
+1. Unggah | 2. Pratinjau | 3. Jalankan | 4. Hasil
+Aturan file CSV (Alert info)
+Tanggal Penjualan | Unduh Template @muted | Pilih File
+Kolom: OUTLET, SKU, QTY. QTY bilangan bulat; negatif = retur pelanggan; 0 dilewati.
+2 baris valid, 0 dilewati, 0 error | Hanya error
+Baris | Outlet | SKU | QTY | Jenis | Stok Good | Hasil | Pesan @table
+2 | OTL-TP | GOR-30 | 3 | Penjualan | 10 | Valid | -
+Kembali ke Daftar @muted | Jalankan Import @primary
+```
+
+| Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| "Tanggal Penjualan" | `sales_date` (YYYY-MM-DD, not after today in Asia/Jakarta) | sent with the file | `outlet:item-stock:sales-import` | AC165 |
+| "Unduh Template" | the header `OUTLET,SKU,QTY`, no rows (A38) | `GET /api/app/warehouse/item-stock/outlet/sales-import/template` | import key | AC165 |
+| "Pilih File" | the CSV (5 MiB, 10,000 rows, comma or semicolon) and `sales_date` | `POST /api/app/warehouse/item-stock/outlet/sales-import/preview` (multipart) | import key | AC165, AC166, AC168, AC170 |
+| Preview table and summary | `import_id`, `sales_date`, `counts` (`valid`, `skipped`, `error`), `outlets[]` (`slug`, `code`, `sales_qty`, `customer_return_qty`), `rows[]` (`row_number`, `outlet_code`, `sku`, `qty`, `kind`, `good_qty`, `result`, `message`) | reload: `GET /…/sales-import/preview/:import_id` | import key | AC166, AC168, AC170 |
+| "Jalankan Import" | `import_id` | `POST /…/sales-import/execute` → 202 | import key | AC164, AC169, AC171 |
+| Step 3 and 4 | `state`, `counts`, `failed_reason`, `failed_rows[]`, `slug` of the posted import | `GET /…/sales-import/status/:import_id` (poll 1 s) | import key | AC164, AC169 |
+
+### Elements: Import page
+
+```wireframe
+IPO-202612-00001 | Diposting @primary
+Tanggal Penjualan: 05 Des 2026 | Diimpor oleh: admin@… | Waktu Posting: 07 Des 2026 10:00 | Batalkan Impor @destructive
+Outlet: 2 | Baris: 2 | Total Penjualan: 5 | Total Retur Pelanggan: 0
+Cari SKU atau nama | Outlet
+Outlet | SKU | Nama | QTY | Jenis @table
+OTL-TP | GOR-30 | GORGEOUS 30ML | 3 | Penjualan
+```
+
+| Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Header | `document_number`, `status`, `sales_date`, `created_by`, `posted_at`, `outlet_count`, `line_count`, `sales_qty`, `customer_return_qty`, `version`; when cancelled `cancelled_by`, `cancelled_at`, `cancel_reason` | `GET /…/sales-import/:slug` | read | AC172, AC176 |
+| Section "Baris" | `outlet {slug, code, name}`, `item {id, sku, name}`, `qty`, `kind` | `GET /…/sales-import/:slug/lines` (`search`, `outlet`, `page`, `take`) | read | AC176 |
+| "Batalkan Impor" | `reason`, `expected_version`, `idempotency_key` | `POST /…/sales-import/:slug/cancel` | `outlet:item-stock:sales-import` | AC172, AC173 |
+
+### Permission matrix (S7g delta)
+
+Role columns: Pembaca outlet (`outlet:item-stock:read`), Admin penjualan outlet (read, `outlet:item-stock:sales-import`), Pengubah stok outlet (read, write).
+
+| Action | Pembaca outlet | Admin penjualan outlet | Pengubah stok outlet |
+|---|---|---|---|
+| Open the tab "Impor Penjualan" and an import page | allow | allow | allow |
+| "Impor Penjualan" (template, preview, execute, status) | deny | allow | deny |
+| "Batalkan Impor" | deny | allow | deny |
+
+### Messages (S7g)
+
+| Situation | Channel | Indonesian text |
+|---|---|---|
+| Sales date after today | field error on "Tanggal Penjualan" | "Tanggal penjualan tidak boleh setelah hari ini" |
+| Any error row in the preview | Alert (error) above the table | "File tidak bisa diimpor: perbaiki {n} baris error lalu unggah lagi." |
+| Unknown outlet / outlet in Trash | row message | "Outlet '{code}' tidak ditemukan" / "Outlet '{code}' ada di Trash" |
+| Unknown SKU / not FG / item in Trash | row message | "SKU '{sku}' tidak ditemukan" / "SKU '{sku}' bukan item FG" / "Item '{sku}' ada di Trash" |
+| Duplicate outlet and SKU | row message | "Outlet dan SKU ini muncul lebih dari sekali" |
+| QTY not a whole number | row message | "Jumlah harus bilangan bulat" (the S7d number messages for other causes) |
+| Shortage | row message | "Melebihi stok Good outlet (Stok: {n})" |
+| Outlet already imported for the date | row message | "Outlet ini sudah diimpor untuk tanggal {date} ({document_number})" |
+| QTY 0 | row message (skipped) | "Dilewati: jumlah 0" |
+| Execute failed whole | Alert (error), step 4 | "Impor gagal, tidak ada stok yang berubah. {failed_reason}" |
+| Import posted | step 4 text | "Impor {document_number} diposting: {n} baris, {outlet_count} outlet." |
+| Cancel saved | toast | "Impor dibatalkan" |
+| Cancel refused by RETURN Sisa | Alert in the dialog | "Tidak bisa dibatalkan: Penyimpanan Return di {outlet} sudah dipakai (Sisa: {n})." |
+| Rate limit | toast | the S7d text (AC75) |
+
+### States (S7g)
+
+| Screen | Empty | Loading | Error |
+|---|---|---|---|
+| Tab "Impor Penjualan" | "Belum ada impor penjualan." With a filter: "Tidak ada impor yang cocok. Ubah filter." | skeleton rows | load error Alert with "Muat ulang" |
+| Wizard step 2 | – | spinner on "Pilih File" | the S7d preview error Alerts |
+| Import page, section "Baris" | "Tidak ada baris yang cocok." | skeleton rows | load error Alert |
