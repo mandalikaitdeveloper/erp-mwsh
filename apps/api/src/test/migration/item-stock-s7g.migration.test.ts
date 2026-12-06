@@ -96,6 +96,7 @@ const CANCEL_FIELDS = {
   cancel_posting_group_id: null as string | null,
   cancel_idempotency_scope: "ITEM_STOCK_SALES_IMPORT_CANCEL",
   cancel_idempotency_key: null as string | null,
+  cancel_request_hash: "a".repeat(64),
 };
 
 // A sales import header. Default: POSTED, no cancel fields, valid totals. Overrides use column names.
@@ -208,7 +209,7 @@ describe("S7g migration: enum and tables", () => {
 });
 
 describe("S7g migration: header status CHECK (BR93)", () => {
-  test("a POSTED import with no cancel field and a CANCELLED import with all six are accepted", async () => {
+  test("a POSTED import with no cancel field and a CANCELLED import with all seven are accepted", async () => {
     expect(await refused(() => insertImport())).toBe("");
     expect(await refused(() => insertImport({ status: "CANCELLED", ...cancelFields() }))).toBe("");
   });
@@ -216,6 +217,7 @@ describe("S7g migration: header status CHECK (BR93)", () => {
   test("a POSTED import with a cancel field is refused by item_stock_sales_imports_status_check", async () => {
     expect(await refused(() => insertImport({ cancelled_by: "s7g@test.local" }))).toContain("item_stock_sales_imports_status_check");
     expect(await refused(() => insertImport({ cancel_posting_group_id: randomUUID() }))).toContain("item_stock_sales_imports_status_check");
+    expect(await refused(() => insertImport({ cancel_request_hash: "a".repeat(64) }))).toContain("item_stock_sales_imports_status_check");
   });
 
   test("a CANCELLED import with a missing cancel field is refused by item_stock_sales_imports_status_check", async () => {
@@ -224,6 +226,9 @@ describe("S7g migration: header status CHECK (BR93)", () => {
       "item_stock_sales_imports_status_check",
     );
     expect(await refused(() => insertImport({ status: "CANCELLED", ...cancelFields(), cancel_idempotency_key: null }))).toContain(
+      "item_stock_sales_imports_status_check",
+    );
+    expect(await refused(() => insertImport({ status: "CANCELLED", ...cancelFields(), cancel_request_hash: null }))).toContain(
       "item_stock_sales_imports_status_check",
     );
   });
