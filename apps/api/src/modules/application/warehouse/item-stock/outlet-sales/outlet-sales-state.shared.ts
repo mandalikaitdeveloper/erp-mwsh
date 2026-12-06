@@ -30,6 +30,24 @@ export const deleteItemStockSalesImportStatusIfWritten = async (importId: string
 export const writeItemStockSalesImportStatus = (importId: string, ownerEmail: string, data: ItemStockSalesImportStatusCacheDTO): Promise<void> =>
     ImportCacheService.save(ITEM_STOCK_SALES_IMPORT_STATUS_PREFIX, importId, data, ownerEmail, ITEM_STOCK_SALES_IMPORT_TTL_SECONDS);
 
+// A FAILED write never replaces a DONE status: a second processor of one import (a BullMQ stalled-job restart) or a late `failed` handler
+// could otherwise hide a posted import. The script reads and writes in one step, so no write lands between the check and the set.
+const WRITE_UNLESS_DONE_SCRIPT = `
+  local current = redis.call("get", KEYS[1])
+  if current then
+    local ok, parsed = pcall(cjson.decode, current)
+    if ok and type(parsed) == "table" and type(parsed["data"]) == "table" and parsed["data"]["state"] == "DONE" then
+      return 0
+    end
+  end
+  redis.call("setex", KEYS[1], tonumber(ARGV[2]), ARGV[1])
+  return 1
+`;
+
+/** Writes a status that is not DONE. It keeps a stored DONE and answers false in that case. */
+export const writeItemStockSalesImportStatusUnlessDone = async (importId: string, ownerEmail: string, data: ItemStockSalesImportStatusCacheDTO): Promise<boolean> =>
+    (await redisClient.eval(WRITE_UNLESS_DONE_SCRIPT, 1, statusKey(importId), JSON.stringify({ owner: ownerEmail, data }), ITEM_STOCK_SALES_IMPORT_TTL_SECONDS)) === 1;
+
 // An envelope that is not JSON, or fails its schema, is a missing status (E05). Another owner reads null (S05).
 export const readItemStockSalesImportStatus = async (importId: string, ownerEmail: string): Promise<ItemStockSalesImportStatusCacheDTO | null> => {
     let raw: unknown;

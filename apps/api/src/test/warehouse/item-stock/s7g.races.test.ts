@@ -4,7 +4,8 @@ import prisma from "../../../config/prisma.js";
 import { changeItemStockReservations, lockItemStockItems, lockItemStockOutlets, postItemStockEntries } from "../../../lib/item-stock-ledger.js";
 import { cancel, execute, getStatus, preview } from "../../../modules/application/warehouse/item-stock/outlet-sales/outlet-sales.service.js";
 import { getItemStockSalesImportQueue } from "../../../modules/application/warehouse/item-stock/outlet-sales/queue/outlet-sales.queue.js";
-import { processItemStockSalesImportJob } from "../../../modules/application/warehouse/item-stock/outlet-sales/queue/outlet-sales.worker.js";
+import { processItemStockSalesImportJob, recordItemStockSalesImportFailure } from "../../../modules/application/warehouse/item-stock/outlet-sales/queue/outlet-sales.worker.js";
+import { writeItemStockSalesImportStatus, writeItemStockSalesImportStatusUnlessDone } from "../../../modules/application/warehouse/item-stock/outlet-sales/outlet-sales-state.shared.js";
 import { holdLock, lockWaiters } from "../../fixtures/race.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import {
@@ -181,17 +182,43 @@ describe("AB39, BR90: a replayed execute posts once (J03, T08)", () => {
     });
 
     // A second run of one job at the same time happens only when BullMQ restarts a stalled job. The ledger and the header keys keep the
-    // posting single; this test checks the data, not the status text of the runs that lose (the status of the losers is a known gap).
-    test("three runs of the processor for one import at the same time post the sales once", async () => {
+    // posting single, and every run ends DONE with the slug of the one posting: the loser of the header index finds its own import id and
+    // replays DONE (flow.md → S7g Execute step 2), never FAILED SALES_IMPORT_DUPLICATE.
+    test("three runs of the processor for one import at the same time post the sales once and all end DONE with one slug", async () => {
         const { import_id } = await previewOf([`${code("tp")},${ITEM},3`]);
         await execute(import_id, SALES_OWNER);
 
-        await Promise.allSettled(Array.from({ length: 3 }, () => runJob(import_id)));
+        const results = await Promise.all(Array.from({ length: 3 }, () => runJob(import_id)));
 
+        const slug = (await prisma.itemStockSalesImport.findUniqueOrThrow({ where: { id: import_id }, select: { slug: true } })).slug;
+        expect(results).toEqual(Array.from({ length: 3 }, () => ({ state: "DONE", slug })));
+        expect(await getStatus(import_id, SALES_OWNER)).toMatchObject({ state: "DONE", failed_reason: null, slug });
         expect(await headers()).toBe(1);
         expect(await movementsOfImports()).toBe(1);
         expect(await balanceOf(outlets.tp!.id)).toEqual({ qty: 7, reserved: 0 });
         expect(await activeRows(outlets.tp!.id)).toBe(1);
+    });
+
+    test("a failed-handler run after DONE never overwrites DONE", async () => {
+        const { import_id } = await previewOf([`${code("tp")},${ITEM},3`]);
+        await execute(import_id, SALES_OWNER);
+        const first = await runJob(import_id);
+
+        await recordItemStockSalesImportFailure({ ...jobOf(import_id), attemptsMade: 1, opts: { attempts: 1 } }, new Error("late"));
+
+        expect(await getStatus(import_id, SALES_OWNER)).toMatchObject({ state: "DONE", slug: first.slug });
+    });
+
+    test("the status write that carries FAILED keeps a stored DONE and replaces any other state", async () => {
+        const { import_id } = await previewOf([`${code("tp")},${ITEM},3`]);
+        const failedStatus = { state: "FAILED" as const, failed_reason: "IMPORT_FAILED" as const, failed_rows: [], slug: null };
+        await writeItemStockSalesImportStatus(import_id, SALES_OWNER, { state: "RUNNING", failed_reason: null, failed_rows: [], slug: null });
+        expect(await writeItemStockSalesImportStatusUnlessDone(import_id, SALES_OWNER, failedStatus)).toBe(true);
+        await writeItemStockSalesImportStatus(import_id, SALES_OWNER, { state: "DONE", failed_reason: null, failed_rows: [], slug: "ipo-x" });
+
+        expect(await writeItemStockSalesImportStatusUnlessDone(import_id, SALES_OWNER, failedStatus)).toBe(false);
+
+        expect(await getStatus(import_id, SALES_OWNER)).toMatchObject({ state: "DONE", slug: "ipo-x" });
     });
 });
 

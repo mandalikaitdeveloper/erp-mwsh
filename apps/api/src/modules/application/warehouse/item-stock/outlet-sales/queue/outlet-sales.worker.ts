@@ -8,7 +8,7 @@ import { logger } from "../../../../../../lib/logger.js";
 import { isPrismaUniqueError } from "../../../../../../lib/prisma-errors.js";
 import { ITEM_STOCK_SALES_IMPORT_ROW_TEXT, readItemStockSalesImportPreview } from "../outlet-sales-preview.shared.js";
 import { failedRowOf, postSalesImport, SALES_IMPORT_TRANSACTION, SalesImportRefusal } from "../outlet-sales-post.shared.js";
-import { readItemStockSalesImportStatus, writeItemStockSalesImportStatus } from "../outlet-sales-state.shared.js";
+import { readItemStockSalesImportStatus, writeItemStockSalesImportStatus, writeItemStockSalesImportStatusUnlessDone } from "../outlet-sales-state.shared.js";
 import {
     ITEM_STOCK_SALES_IMPORT_FAILED_REASON,
     ItemStockSalesImportJobPayloadSchema,
@@ -87,7 +87,7 @@ export const processItemStockSalesImportJob = async (job: SalesImportJob): Promi
     }
     const cache = await readItemStockSalesImportPreview(importId, actor);
     if (!cache) {
-        await writeItemStockSalesImportStatus(importId, actor, failed(ITEM_STOCK_SALES_IMPORT_FAILED_REASON.IMPORT_PREVIEW_EXPIRED));
+        await writeItemStockSalesImportStatusUnlessDone(importId, actor, failed(ITEM_STOCK_SALES_IMPORT_FAILED_REASON.IMPORT_PREVIEW_EXPIRED));
         return { state: "FAILED" };
     }
     await writeItemStockSalesImportStatus(importId, actor, { state: "RUNNING", failed_reason: null, failed_rows: [], slug: null });
@@ -103,10 +103,19 @@ export const processItemStockSalesImportJob = async (job: SalesImportJob): Promi
         const details = detailsOf(error);
         if (error instanceof SalesImportRefusal) refusal = error;
         else if (details !== null) refusal = new SalesImportRefusal(ITEM_STOCK_SALES_IMPORT_FAILED_REASON.STOCK_INSUFFICIENT, insufficientRows(cache, details));
-        else if (isPrismaUniqueError(error)) refusal = await duplicateRefusal(cache);
+        else if (isPrismaUniqueError(error)) {
+            // A header of this import id means another processor of the same job posted it first (a stalled-job restart): the import is
+            // posted, so this run replays DONE (flow.md → S7g Execute step 2). Only another import that holds the outlet is a duplicate.
+            const posted = await prisma.itemStockSalesImport.findUnique({ where: { id: importId }, select: { slug: true } });
+            if (posted) {
+                await writeItemStockSalesImportStatus(importId, actor, done(posted.slug));
+                return { state: "DONE", slug: posted.slug };
+            }
+            refusal = await duplicateRefusal(cache);
+        }
         if (refusal === null) throw error instanceof AppError && UNRECOVERABLE_CODES.has(error.code) ? new UnrecoverableError(error.code) : error;
     }
-    await writeItemStockSalesImportStatus(importId, actor, failed(refusal.reason, refusal.rows));
+    await writeItemStockSalesImportStatusUnlessDone(importId, actor, failed(refusal.reason, refusal.rows));
     return { state: "FAILED" };
 };
 
@@ -132,7 +141,7 @@ export const recordItemStockSalesImportFailure = async (job: FailedJob, error: E
     try {
         const stored = await readItemStockSalesImportStatus(importId, actor);
         if (stored && stored.state !== "DONE") {
-            await writeItemStockSalesImportStatus(importId, actor, failed(ITEM_STOCK_SALES_IMPORT_FAILED_REASON.IMPORT_FAILED));
+            await writeItemStockSalesImportStatusUnlessDone(importId, actor, failed(ITEM_STOCK_SALES_IMPORT_FAILED_REASON.IMPORT_FAILED));
         }
     } catch (writeError) {
         logger.error("Item stock sales import: failed to record the final failure", {
