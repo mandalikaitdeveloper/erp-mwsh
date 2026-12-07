@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { auditIdentityOf, logActivity } from "../../../../lib/activity-logger.js";
+import { auditIdentityOf, logActivities, logActivity } from "../../../../lib/activity-logger.js";
 import { csvResponse, sendSuccess } from "../../../../lib/api.response.js";
 import { ForbiddenError } from "../../../../lib/errors.js";
 import { getValidated, hasPerm } from "../../../../lib/validator.js";
@@ -57,12 +57,14 @@ const assertRecipeAccess = (c: Context, recipe: FgRecipe | undefined): void => {
     }
 };
 
-// A-F2-2, S02: after the commit, one CREATE row per new RM item and one recipe row. A failed log write does not undo the save.
-// The loop is bounded by the 100-line cap of the recipe; `logActivity` keeps the rows in the order of the lines.
+// A-F2-2, S02, D09: after the commit, one CREATE row per new RM item and one recipe row, written in one statement
+// in that order. A failed log write does not undo the save.
 const logBuilderRecipe = async (c: Context, fgSku: string, saved: itemService.SavedBuilderRecipe | undefined): Promise<void> => {
     if (!saved) return;
-    for (const sku of saved.newItemSkus) await logActivity(c, "CREATE", describeItemCreate({ type: "RM", sku }));
-    await logActivity(c, saved.action, describeBuilderRecipe(fgSku, saved.lineCount));
+    await logActivities(c, [
+        ...saved.newItemSkus.map((sku) => ({ activity: "CREATE" as const, description: describeItemCreate({ type: "RM", sku }) })),
+        { activity: saved.action, description: describeBuilderRecipe(fgSku, saved.lineCount) },
+    ]);
 };
 
 export const createFGItemHandler = async (c: Context) => {

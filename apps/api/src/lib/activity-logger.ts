@@ -77,6 +77,34 @@ export async function logActivityFor(
     }
 }
 
+export type ActivityEntry = { activity: LogActivities; description: string };
+
+/**
+ * Log many activity entries in one statement, in the order of the list (D09, S22).
+ * Same identity rule and description limit as `logActivityFor`. Fail-safe: swallows errors.
+ */
+export async function logActivitiesFor(actor: AuditActor, entries: readonly ActivityEntry[]): Promise<void> {
+    if (entries.length === 0) return;
+    const identity = toIdentity(actor);
+    try {
+        await prisma.loggingActivity.createMany({
+            data: entries.map(({ activity, description }) => ({
+                email: identity.email,
+                activity,
+                description: describeFor(identity, description),
+            })),
+        });
+    } catch (error) {
+        logger.error("Failed to write activity log", { error, email: identity.email, count: entries.length });
+    }
+}
+
+/** Batch form of `logActivity`: the identity of the request user from Context. */
+export async function logActivities(c: Context, entries: readonly ActivityEntry[]): Promise<void> {
+    const user = c.get("user") as RequestUser | undefined;
+    await logActivitiesFor(user ? auditIdentityOf(user) : "system@system.local", entries);
+}
+
 /**
  * Log activity to database using the identity of the request user from Context.
  * Fail-safe: swallows errors so it doesn't break the main request.
