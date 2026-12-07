@@ -531,7 +531,7 @@ One row per track. A worker writes only its `May write` paths. `apps/web/src/lib
 ## Record
 
 - QA report: `PENDING`
-- Lessons: `PENDING`
+- Lessons: L501 (list loader never awaits), L502 (check each rule condition per screen, finding O2), L503 (follow up an unfinished Orca review). Slip without a lesson: one RED run piped through `tee` (fe-forecast), covered by L110. Fold due: 112 active lessons (separate `docs/` branch)
 
 ## Ledger
 
@@ -566,3 +566,4 @@ before its hand-off. The first row is `self-review SA`, copied by `ARC` from the
 | Docs | T21b | claude:opus-5-5 (ARC) | `969ee89f6` → `243a3815e` | skill edits; `git diff --check`; twin-file grep | 0 | frontend-route SKILL.md, errors-and-pending.md, templates/list-route.md, rules.md FD05, frontend-code-review FD05 row, architecture.md, frontend-api-client loaders line (twin files of the same rule) |
 | Verify | O7 baseline | claude:opus-5-5 (orchestrator) | `d5088af11` | `frontend-verify` steps 1, 3–7 | 0 | check 0 error (1 F005 warn in an untouched file); test:logic 490 files / 4552 tests; test:ui 342 files / 3697 tests; build ✅; route tree unchanged; verify-greps no hit (2595 added lines); `check:security` PASS (104 files, 1 scope). Steps 0, 8 skipped: no `packages/shared` or dependency change |
 | review-CODE | r1 | codex:gpt-6-luna high (9 slices) | `41254017c` | Orca `ctx_c01805529040`, `ctx_fb429b43710e`, `ctx_56b00d2fba76`, `ctx_95e4a32501f4`, `ctx_eec0e997062d`, `ctx_7bf451176d98`, `ctx_2c92640339ee`, `ctx_8e36f93f6130`, `ctx_3215d9d9f747` | APPROVED, 0 findings | `docs/reviews/2026-12-07-list-search-loading-code-branch-r1.md` |
+| Docs | T23 | claude:opus-5-5 (ARC) | `f41cb52e9` → (this commit) | Forecast doc lines, lessons, review-lessons line | 0 | `fg-safety-stock/README.md` root-cause line, `ui.md` state lines; L501–L503; `lessons.ts check` ok (pre-existing index warnings) |
