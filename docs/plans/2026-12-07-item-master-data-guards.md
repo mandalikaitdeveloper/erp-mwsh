@@ -113,3 +113,8 @@ Notes:
 | build | T10 | worker-fe:claude-sonnet-5-5 | e561457f4 → df79409fb | `test:ui src/test/master-unit`; `test:logic`; typecheck | 1 then 0; 0; 0 | `/tmp/item-master-data-guards/fe/t10-{red,green}.log`; DS-O05 discard guard added (frontend-forms) |
 | security | T9, T19, T10 | worker-fe:claude-sonnet-5-5 | df79409fb → 3934e6661 | `frontend-security-review`; web gate; verify-greps | 0; 0; 0 | `docs/reviews/2026-12-07-item-master-data-guards-fe-security.md` (3 info, Status PASS); self-review FE |
 | scope gap | T10 | claude:claude-opus-5-5 (ARC) | – | – | – | The ui.md refresh-failure row (DS-M07) had no AC; added AC12 and sent to the fe worker. Plan T10 Verification gets clause (i) |
+| build | T10 (i), AC12 | worker-fe:claude-sonnet-5-5 | 3934e6661 → cf3b095f3 | test:ui and test:logic master-unit; typecheck; web gate; verify-greps | 1 then 0; 1 then 0; 0; 0; 0 | `/tmp/item-master-data-guards/fe/ac12-*.log` |
+| fix | T19, T10 (CODE fe r1) | worker-fe:claude-sonnet-5-5 | cf3b095f3 → dd581ae06 | FQ08 paths and AC12 resend tests; web gate | 0 | `/tmp/item-master-data-guards/fe/fq08-break.log` |
+| fix | T19 (CODE fe r2) | worker-fe:claude-sonnet-5-5 | dd581ae06 → acbbddff2 | resend after a rejected resend; web gate | 0 | `/tmp/item-master-data-guards/fe/f1-break.log` |
+| code-fe | – | codex:gpt-6-luna medium | cf3b095f3; dd581ae06; acbbddff2 | CODE review r1 REVISE (2 slices, FQ08 and AC12 test gaps), r2 REVISE (1 medium), r3 scope-limited APPROVED | – | `docs/reviews/2026-12-07-item-master-data-guards-code-fe-r{1,2,3}.md` |
+| hand-off fe | – | claude:claude-opus-5-5 (ARC) | acbbddff2 → merge | `git merge --no-ff feature/item-master-data-guards-fe` | 0 | fe track merged into the plan branch |
