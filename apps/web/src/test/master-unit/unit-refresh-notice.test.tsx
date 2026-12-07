@@ -2,7 +2,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
+import { ApiOutcomeUnknownError } from "@/lib/api";
 import { errorAtom, notificationAtom } from "@/shared/store";
 
 vi.mock("@/features/master/unit/unit.service", () => ({ list: vi.fn(), detail: vi.fn(), create: vi.fn(), update: vi.fn(), deleteUnit: vi.fn(), bulkDelete: vi.fn() }));
@@ -23,6 +24,11 @@ vi.mock("@/features/master/unit-conversion/components/unit-conversion-sheet", ()
 import * as service from "@/features/master/unit/unit.service";
 import { UnitList } from "@/features/master/unit/components";
 
+afterEach(() => {
+    vi.mocked(service.list).mockReset();
+    vi.mocked(service.create).mockReset();
+});
+
 const NOTICE = "Unit tersimpan. Data terbaru gagal dimuat.";
 const page = { items: [], total: 0, page: 1, take: 25, query: { take: 25 } };
 
@@ -39,6 +45,36 @@ it("shows the saved-but-stale Alert on the list when the refresh after a save fa
     fireEvent.click(screen.getByRole("button", { name: /Tambah Satuan/ }));
     fireEvent.change(await screen.findByLabelText(/Nama Unit/), { target: { value: "Box" } });
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    expect(await screen.findByText(NOTICE)).toBeDefined();
+    expect(store.get(notificationAtom)).toMatchObject({ title: "Tambah Unit" });
+    expect(store.get(errorAtom).message).toBe("");
+    await waitFor(() => expect(screen.queryByLabelText(/Nama Unit/)).toBeNull());
+
+    vi.mocked(service.list).mockReset();
+    vi.mocked(service.list).mockResolvedValue(page);
+    fireEvent.click(screen.getByRole("button", { name: "Muat Ulang" }));
+
+    await waitFor(() => expect(screen.queryByText(NOTICE)).toBeNull());
+});
+
+it("shows the same Alert when Kirim Ulang answers 201 and the refresh after it fails (AC12)", async () => {
+    vi.mocked(service.list).mockResolvedValueOnce(page);
+    vi.mocked(service.create)
+        .mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch")))
+        .mockResolvedValueOnce({ id: 1, name: "Box", slug: "box" });
+    const store = createStore();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(<Provider store={store}><QueryClientProvider client={client}><UnitList /></QueryClientProvider></Provider>);
+    await waitFor(() => expect(service.list).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+
+    fireEvent.click(screen.getByRole("button", { name: /Tambah Satuan/ }));
+    fireEvent.change(await screen.findByLabelText(/Nama Unit/), { target: { value: "Box" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await screen.findByText("Status penyimpanan belum pasti");
+    vi.mocked(service.list).mockRejectedValue(new Error("refresh failed"));
+    fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
 
     expect(await screen.findByText(NOTICE)).toBeDefined();
     expect(store.get(notificationAtom)).toMatchObject({ title: "Tambah Unit" });

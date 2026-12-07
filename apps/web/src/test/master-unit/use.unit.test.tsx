@@ -1,12 +1,13 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import type { ReactNode } from "react";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { errorAtom, notificationAtom } from "@/shared/store";
+import { currentUserAtom } from "@/features/auth/auth.store";
 
 vi.mock("@/features/master/unit/unit.service", () => ({
     list: vi.fn(),
@@ -42,6 +43,10 @@ function makeWrapper() {
 
 afterEach(() => {
     vi.clearAllMocks();
+    listMock.mockReset();
+    createMock.mockReset();
+    updateMock.mockReset();
+    onlineManager.setOnline(true);
 });
 
 describe("useInventoryUnit", () => {
@@ -71,6 +76,7 @@ const nameTaken = () =>
         details: [{ path: ["name"], message: "Nama unit sudah ada" }],
     });
 const lostAnswer = () => new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch"));
+const authUser = (id: string) => ({ id, email: `${id}@b.com`, status: "ACTIVE" as const, role: "STAFF", permissions: [], profile: { first_name: "Mika", last_name: null, photo: null } });
 const created = { id: 1, name: "Box", slug: "box" };
 
 describe("useFormInventoryUnit", () => {
@@ -285,6 +291,119 @@ describe("useFormInventoryUnit", () => {
         });
 
         await waitFor(() => expect(onRefreshResult).toHaveBeenCalledWith(true));
+    });
+
+    it.each([
+        ["429", new ApiClientError(429, "Terlalu banyak permintaan", { code: "RATE_LIMITED", message: "Terlalu banyak permintaan" })],
+        ["a generic 422", new ApiClientError(422, "Data tidak valid", { code: "VALIDATION_ERROR", message: "Data tidak valid" })],
+    ])("a resend rejected with %s keeps the outcome uncertain and can resend again (FQ08)", async (_label, rejection) => {
+        const { wrapper } = makeWrapper();
+        createMock.mockRejectedValueOnce(lostAnswer()).mockRejectedValueOnce(rejection);
+        const { result } = renderHook(() => useFormInventoryUnit(), { wrapper });
+        await act(async () => {
+            await result.current.create({ name: "Box" }).catch(() => undefined);
+        });
+
+        await act(async () => {
+            await result.current.resend().catch(() => undefined);
+        });
+
+        expect(result.current.status).toBe("uncertain");
+        expect(result.current.canResend).toBe(true);
+        expect(result.current.nameTaken).toBe(false);
+        expect(result.current.attempt?.payload).toEqual({ kind: "create", body: { name: "Box" } });
+    });
+
+    it("an identity change before a resend sends zero requests and drops the attempt (FQ08)", async () => {
+        const { wrapper, store } = makeWrapper();
+        store.set(currentUserAtom, authUser("u1"));
+        createMock.mockRejectedValueOnce(lostAnswer()).mockResolvedValueOnce(created);
+        const { result } = renderHook(() => useFormInventoryUnit(), { wrapper });
+        await act(async () => {
+            await result.current.create({ name: "Box" }).catch(() => undefined);
+        });
+
+        act(() => store.set(currentUserAtom, authUser("u2")));
+        await act(async () => {
+            expect(await result.current.resend()).toMatchObject({ sent: false });
+        });
+
+        expect(createMock).toHaveBeenCalledTimes(1);
+        expect(result.current.attempt).toBeNull();
+        expect(result.current.canResend).toBe(false);
+    });
+
+    it("an identity change while a send waits offline sends zero requests (FQ08)", async () => {
+        const { wrapper, store } = makeWrapper();
+        store.set(currentUserAtom, authUser("u1"));
+        createMock.mockResolvedValue(created);
+        const { result } = renderHook(() => useFormInventoryUnit(), { wrapper });
+        onlineManager.setOnline(false);
+        try {
+            let send: Promise<unknown> | undefined;
+            await act(async () => {
+                send = result.current.create({ name: "Box" });
+                await Promise.resolve();
+            });
+            act(() => store.set(currentUserAtom, authUser("u2")));
+            onlineManager.setOnline(true);
+            await act(async () => {
+                await send?.catch(() => undefined);
+            });
+
+            expect(createMock).not.toHaveBeenCalled();
+            expect(result.current.attempt).toBeNull();
+        } finally {
+            onlineManager.setOnline(true);
+        }
+    });
+
+    it("a refresh that stays paused after the commit keeps the success and reports not fresh (FQ08)", async () => {
+        const { wrapper, store } = makeWrapper();
+        listMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: { take: 25 } });
+        const onRefreshResult = vi.fn();
+        const { result } = renderHook(() => ({ list: useInventoryUnit({ take: 25 }), form: useFormInventoryUnit({ onRefreshResult }) }), { wrapper });
+        await waitFor(() => expect(result.current.list.units).toBeDefined());
+        createMock.mockImplementationOnce(async () => {
+            onlineManager.setOnline(false);
+            return created;
+        });
+        try {
+            let outcome: Awaited<ReturnType<typeof result.current.form.create>> | undefined;
+            await act(async () => {
+                outcome = await result.current.form.create({ name: "Box" });
+            });
+
+            expect(outcome).toEqual({ sent: true, response: created });
+            await waitFor(() => expect(onRefreshResult).toHaveBeenCalledWith(false));
+            expect(onRefreshResult).not.toHaveBeenCalledWith(true);
+            expect(store.get(errorAtom).message).toBe("");
+        } finally {
+            onlineManager.setOnline(true);
+        }
+    });
+
+    it("Kirim Ulang that answers 201 followed by a failed list refresh reports not fresh and keeps the success (AC12)", async () => {
+        const { wrapper, store } = makeWrapper();
+        listMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: { take: 25 } });
+        const onRefreshResult = vi.fn();
+        const { result } = renderHook(() => ({ list: useInventoryUnit({ take: 25 }), form: useFormInventoryUnit({ onRefreshResult }) }), { wrapper });
+        await waitFor(() => expect(result.current.list.units).toBeDefined());
+        createMock.mockRejectedValueOnce(lostAnswer()).mockResolvedValueOnce(created);
+        await act(async () => {
+            await result.current.form.create({ name: "Box" }).catch(() => undefined);
+        });
+        listMock.mockRejectedValue(new Error("refresh failed"));
+
+        let outcome: Awaited<ReturnType<typeof result.current.form.resend>> | undefined;
+        await act(async () => {
+            outcome = await result.current.form.resend();
+        });
+
+        expect(outcome).toEqual({ sent: true, response: created });
+        await waitFor(() => expect(onRefreshResult).toHaveBeenCalledWith(false));
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Tambah Unit" });
+        expect(store.get(errorAtom).message).toBe("");
     });
 
     it("discard drops an uncertain attempt so the user can save again", async () => {
