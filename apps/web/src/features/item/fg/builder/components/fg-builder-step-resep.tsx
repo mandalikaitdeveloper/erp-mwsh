@@ -4,7 +4,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import {
-  NO_RECIPE_ITEM_ID, RecipeLinesHeader, RecipeSheetLine, type RecipeLineFieldNames, type RecipeLineLabel,
+  RecipeLinesHeader, RecipeSheetLine, type RecipeLineFieldNames, type RecipeLineLabel,
 } from "@/features/production/recipe/components/recipe-sheet-lines";
 import { PRODUCTION_RECIPE_DESCRIPTION_MAX_LENGTH, type ResponseProductionRecipeLookupItemDTO } from "@erp/shared/production/recipe/recipe.schema";
 import type { FgBuilderFormValues } from "../builder.schema";
@@ -72,7 +72,7 @@ export function FgBuilderStepResep({
           control={control}
           names={recipeLineNames(index)}
           index={index}
-          recipeItemId={itemId ?? NO_RECIPE_ITEM_ID}
+          recipeItemId={itemId}
           labelById={labelById}
           readOnly={!editable}
           onPick={onPick}

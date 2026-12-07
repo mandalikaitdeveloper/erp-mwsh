@@ -51,13 +51,11 @@ export function recipeSheetLineNames(index: number): RecipeLineFieldNames<Recipe
   };
 }
 
-/** A create has no FG item id yet. The component lookup leaves out the item with this id, so it leaves out none (BR6). */
-export const NO_RECIPE_ITEM_ID = "00000000-0000-0000-0000-000000000000";
-
 type Props = {
   control: Control<RecipeFormValues>;
   fields: FieldArrayWithId<RecipeFormValues, "items", "id">[];
-  recipeItemId: string;
+  /** The FG item of the recipe. A create of the FG Builder has no item yet and passes none (BR6). */
+  recipeItemId?: string;
   labelById: Record<string, RecipeLineLabel>;
   readOnly: boolean;
   onPick: (item: ResponseProductionRecipeLookupItemDTO, index: number) => void;

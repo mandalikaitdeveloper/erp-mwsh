@@ -11,6 +11,7 @@ import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import type { FgBuilderFormValues } from "@/features/item/fg/builder/builder.schema";
 import { FgBuilderStepResep, type FgBuilderStepResepProps } from "@/features/item/fg/builder/components/fg-builder-step-resep";
 import type { RecipeLineLabel } from "@/features/production/recipe/components/recipe-sheet-lines";
+import { lookupComponents } from "@/features/production/recipe/recipe.service";
 import { CATEGORIES, queryStub } from "../../fixtures";
 
 vi.mock("@/features/item/category/use-item-categories", () => ({ useItemCategories: vi.fn() }));
@@ -154,6 +155,28 @@ describe("step Resep of a create (ui.md F2)", () => {
     expect(screen.getByLabelText("Kuantitas bahan")).toBeTruthy();
     expect(screen.queryByRole("combobox", { name: "Satuan bahan" })).toBeNull();
     expect(screen.queryByRole("combobox", { name: "Pilih bahan" })).toBeNull();
+  });
+
+  it("asks the component lookup without an exclude id when the create has no FG id (BR6, FA04)", async () => {
+    vi.mocked(lookupComponents).mockResolvedValue({ items: [], total: 0, page: 1, take: 20 });
+    renderStep();
+    fireEvent.click(screen.getByRole("button", { name: "Tambah Bahan" }));
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Pilih bahan" }));
+
+    await waitFor(() => expect(lookupComponents).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(lookupComponents).mock.calls[0]?.[0]).not.toHaveProperty("recipe_item_id");
+  });
+
+  it("asks the component lookup to leave out the FG item of an edit (BR6)", async () => {
+    vi.mocked(lookupComponents).mockResolvedValue({ items: [], total: 0, page: 1, take: 20 });
+    renderStep({ itemId: guid(1), edit: true });
+    fireEvent.click(screen.getByRole("button", { name: "Tambah Bahan" }));
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Pilih bahan" }));
+
+    await waitFor(() => expect(lookupComponents).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(lookupComponents).mock.calls[0]?.[0]).toMatchObject({ recipe_item_id: guid(1) });
   });
 
   it("Keluarkan Bahan removes the line", () => {
