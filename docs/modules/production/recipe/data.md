@@ -147,3 +147,15 @@ Grep before the migration (L137, L261, L290), 2026-12-07: the new column is null
 
 Normalization: `unit_id` depends on the line (BCNF stays). The value in the item unit is derived (Q-F1-1), so no column holds it.
 
+
+## F2 delta — Builder step "Resep" (ARC, 2026-12-07)
+
+Requirements: README BR27, BR49–BR55. Status: planned ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)). No schema change and no migration. The Builder writes rows that exist today:
+
+| Table | Row | Values |
+|---|---|---|
+| `items` | a new RM item (BR51) | `type` RM, `sku`, `name`, `category_id`, `unit_id` from the four fields; `status` ACTIVE, `is_others` false, `unit_conversion_id` null, `min_stock` null, `plan_purchase` false, `updated_by` the actor; no `item_suppliers` row |
+| `production_recipes`, `production_recipe_lines` | the recipe of the FG item | as the recipe save (BR9, BR37); a new RM line stores `unit_id` null |
+| `item_categories`, `units` | created on the fly | as the RM form today |
+
+Invariants: the unique `items.sku` index (BR51, AB26); the existing recipe CHECKs and FKs. No new invariant.

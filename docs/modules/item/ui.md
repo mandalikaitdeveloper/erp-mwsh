@@ -98,7 +98,7 @@ Floorplan: wizard page (DS-W), as the FG Builder of "Daftar Produk". Slice 1a ha
 
 ```wireframe
 Side panel title: Produk Baru (edit: Ubah Produk <SKU>)
-Stepper: 1 Identitas | 2 Detail | 3 Tinjau
+Stepper: 1 Identitas | 2 Detail | 3 Tinjau (built later: Identitas | Detail | Pembelian | Tinjau; F2 planned: Identitas | Detail | Resep | Pembelian | Tinjau, see production/recipe/ui.md → F2 delta)
 Identitas: SKU (edit: plain text) | Nama | Kategori (combobox, creatable) | Satuan (combobox, creatable)
 Detail: Ukuran (combobox, creatable, right-aligned number) | Gender (select: Women, Men, Unisex) | Others (checkbox) | Status (select: Active, New Launching, Discontinue) | Deskripsi
 Tinjau: read-only summary per section, each with "Ubah" back to its step
@@ -215,3 +215,7 @@ Designed by [production/recipe/ui.md](../production/recipe/ui.md#item-screens-de
 ## S1b delta (item issuance)
 
 The Kosongkan Sampah confirm and result text, and the Hapus Permanen error, change for items with issuance: [issuance/ui.md](issuance/ui.md#item-screens-delta-of-br13). Implemented (S1b).
+
+## F2 delta (step "Resep" in the FG Builder, 2026-12-07)
+
+Designed in [production/recipe/ui.md → F2 delta](../production/recipe/ui.md) (README BR27, BR49–BR55). Status: planned ([plan](../../plans/2026-12-07-item-fg-builder-recipe.md)). The FG Builder gets the step "Resep" after "Detail" for a user with `production:recipe:write`, with existing components and new RM rows ("Tambah Bahan Baru", needs `item:rm:write`), and a section "Resep" in Tinjau.
