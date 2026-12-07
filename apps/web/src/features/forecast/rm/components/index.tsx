@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { TableLoadError } from "@/components/table-load-error";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { useActionUnfinalizeForecastRm, useForecastRmQuery, useForecastRmTableState } from "../use.rm";
@@ -90,7 +91,7 @@ export function ForecastRmList() {
     const [needTarget, setNeedTarget] = useState<{ row: ResponseForecastRmDTO; period: { month: number; year: number } } | null>(null);
     const [visibleColumnIds, setVisibleColumnIds] = useState<string[] | undefined>();
     const [reviewSlug, setReviewSlug] = useState<string | null>(null);
-    const { data: forecasts, meta, isLoading, isError } = useForecastRmQuery(table.queryParams);
+    const { data: forecasts, meta, isLoading, isError, refetch } = useForecastRmQuery(table.queryParams);
     const { data: settings } = useGlobalSettings();
     const fgForecastActive = settings?.fg_forecast_active ?? true;
     const showModel = !table.queryParams.is_others && canShowForecastModel(settings);
@@ -278,7 +279,7 @@ export function ForecastRmList() {
                     {isLoading ? (
                         <div className="p-6"><TableSkeleton /></div>
                     ) : isError ? (
-                        <p className="text-sm text-destructive">Gagal memuat data forecast RM.</p>
+                        <TableLoadError object="forecast RM" onRetry={() => void refetch()} />
                     ) : !forecasts || forecasts.length === 0 ? (
                         <div className="flex flex-col items-center justify-center gap-1 rounded-md border border-dashed border-border bg-muted/30 py-12 text-center">
                             <Search className="h-6 w-6 text-muted-foreground" />
