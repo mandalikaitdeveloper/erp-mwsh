@@ -16,7 +16,7 @@ The plan checks grep callers of the changed table, not of the referenced model's
 
 ## Rule
 
-Before a plan adds an FK to an existing model, grep `<Model>CountOutputType` and `_count` uses of the referenced model, and list each hit as a lock caller.
+Before a plan adds an FK, grep `_count` uses of the referenced model; list each hit as lock caller.
 
 ## Guard
 
