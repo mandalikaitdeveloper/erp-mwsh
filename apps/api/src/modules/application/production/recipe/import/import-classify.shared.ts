@@ -97,12 +97,17 @@ const readQuantityAndFlag = (quantityText: string, flagText: string): Pick<RowEn
 
 type UnitResolution = { unit_id: number | null; message: null } | { unit_id: null; message: string };
 
+// F3 (H03, S22): a row message echoes at most 60 characters of a UNIT cell, so a long cell cannot grow the message.
+const ECHOED_CELL_LIMIT = 60;
+const echoedCell = (cell: string): string =>
+    cell.length > ECHOED_CELL_LIMIT ? `${cell.slice(0, ECHOED_CELL_LIMIT)}…` : cell;
+
 // BR45: an empty cell is the item unit. A cell matches an option name, trimmed and case-insensitive. The item unit is stored as null.
 const resolveUnit = (cell: string, component: ImportItem, options: readonly UnitOption[]): UnitResolution => {
     if (cell.length === 0) return { unit_id: null, message: null };
     const wanted = cell.toLowerCase();
     const option = options.find((entry) => entry.name.trim().toLowerCase() === wanted);
-    if (!option) return { unit_id: null, message: `Satuan '${cell}' tidak ada di konversi ${component.sku}` };
+    if (!option) return { unit_id: null, message: `Satuan '${echoedCell(cell)}' tidak ada di konversi ${component.sku}` };
     return { unit_id: option.unit_id === component.unit_id ? null : option.unit_id, message: null };
 };
 

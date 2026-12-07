@@ -348,6 +348,25 @@ describe("AC100, AC101, BR45: the UNIT column", () => {
         expect(result.invalid_fg).toBe(2);
     });
 
+    test("F3 (H03): a 300-character UNIT cell is cut to 60 characters with an ellipsis in the row message", async () => {
+        await seedUnits();
+        const longCell = "X".repeat(300);
+
+        const result = await preview(unitCsv([[`${PREFIX}KTP-GOR`, KA, "1", "FALSE", longCell]]), ACTOR);
+
+        expect(result.rows[0]?.status).toBe("skipped");
+        expect(result.rows[0]?.errors[0]?.message).toBe(`Satuan '${"X".repeat(60)}…' tidak ada di konversi ${KA}`);
+    });
+
+    test("F3 (H03): a cell of exactly 60 characters is echoed whole, without an ellipsis", async () => {
+        await seedUnits();
+        const cellOf60 = "Y".repeat(60);
+
+        const result = await preview(unitCsv([[`${PREFIX}KTP-GOR`, KA, "1", "FALSE", cellOf60]]), ACTOR);
+
+        expect(result.rows[0]?.errors[0]?.message).toBe(`Satuan '${cellOf60}' tidak ada di konversi ${KA}`);
+    });
+
     test("BR45: a bad UNIT cell skips only its group; the group of another FG stays valid", async () => {
         await seedUnits();
 
