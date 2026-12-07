@@ -1,4 +1,4 @@
-# L500 — An interrupted scoped API test run left rows in the test template
+# L500 — A scoped API test run left rows in the test template
 
 Date: 2026-12-07 · Area: backend · Source: verify · Status: active
 Keywords: template, scoped, parallel, leftover, benchmark, contiguous, truncate
@@ -11,9 +11,9 @@ Keywords: template, scoped, parallel, leftover, benchmark, contiguous, truncate
 ## Cause
 
 A scoped run (`bun run test <file>`) uses the `_test` template database directly; only the full run uses clones.
-Earlier scoped runs in this worktree stopped before their `afterAll` cleanup. They left purchase receipt movements and
-accounts, roles, positions, divisions, outlets, and a forecast setting in the template. Every clone of the next full run
-copied those rows. A rerun of the four changed QC test files alone left no rows.
+Scoped runs leave rows there, also when they end normally. A finished scoped run of `src/test/qc/sampling-standard`
+on #784 left 2 stock movements and account, role, position, division, and forecast setting rows. Every clone of the
+next full run copies those rows. The first guess, that only an interrupted run leaves rows, was wrong.
 
 ## Rule
 
@@ -28,3 +28,4 @@ Follow-up for `ARC`: let `scripts/test-parallel.ts` refuse a template with rows 
 
 `/tmp/review-qc-sampling/v-api-test.log` (12287 pass, 2 fail). After `TRUNCATE ... RESTART IDENTITY CASCADE` of the seven
 tables on `flamboyan_qcs_review_test`, the rerun `/tmp/review-qc-sampling/v-api-test2.log` gave 12291 pass, 0 fail.
+On 2026-12-07 the hotfix template `flamboyan_qcs_main_test` held the same kind of rows after a finished scoped run.
