@@ -181,9 +181,10 @@ The integrated CODE branch review closed with Q16 and Q17 fixed above.
 - [x] Each finding has an owner and status.
 - [x] The BE and FE integration evidence matches the reviewed head (Q14).
 - [x] The integrated CODE branch review is approved.
-- [ ] The separate QA final review is approved.
+- [x] The separate QA final review is approved ([r1](../reviews/2026-12-07-qc-sampling-standard-qa-final-r1.md), [r2](../reviews/2026-12-07-qc-sampling-standard-qa-final-r2.md), claude:sonnet).
 
 Coverage: 40/40 black box, 16/16 white box, and 15/15 abuse cases passed.
 
 QA self-review: Mikael, 2026-12-07 · PASS for the report on the reconciled head; Q16 and Q17 verified.
-The separate QA final review remains open. The user owns the PR ready state, golden fixture label, and merge.
+QA final review: APPROVED (r2), Mikael, 2026-12-07. T33 hands this sign-off to the user (end stop).
+The user owns the PR ready state, golden fixture label, and merge.
