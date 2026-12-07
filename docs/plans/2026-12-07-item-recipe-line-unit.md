@@ -65,9 +65,9 @@ Notes:
 
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
-| contract | ARC: Mikael (executor PENDING) | `feature/item-recipe-line-unit` | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `apps/api/src/test/migration/production-recipe-line-unit.migration.test.ts`, `packages/shared/src/lib/unit-ratio*.ts`, `packages/shared/src/production/recipe/`. ARC keeps these after the lock (team mode) | `apps/web/`, `apps/api/src/modules/`, `apps/api/src/lib/` |
-| be | BE: Mikael (executor PENDING) | `feature/item-recipe-line-unit-be` | `apps/api/src/lib/unit-ratio.ts`, `apps/api/src/lib/recipe-usage.ts`, `apps/api/src/modules/application/production/recipe/`, `apps/api/src/modules/application/master/unit-conversion/unit-conversion.service.ts`, `apps/api/src/modules/application/item/shared/item.shared.ts`, `apps/api/src/test/production/recipe/`, `apps/api/src/test/lib/unit-ratio.test.ts`, `apps/api/src/test/lib/recipe-usage.test.ts`, `apps/api/src/test/master/unit-conversion/`, `apps/api/src/test/item/item-unit-conversion.test.ts` | `apps/web/`, `packages/`, `apps/api/prisma/` |
-| fe | FE: Mikael (executor PENDING) | `feature/item-recipe-line-unit-fe` | `apps/web/src/features/production/recipe/`, `apps/web/src/features/item/rm/components/rm-item-form-sheet.tsx`, `apps/web/src/features/item/fg/builder/components/fg-builder-form.tsx`, `apps/web/src/test/production/recipe/`, `apps/web/src/test/item/rm/`, `apps/web/src/test/item/fg/`, `apps/web/src/test/master-unit-conversion/unit-conversion-sheet.test.tsx` | `apps/api/`, `packages/` |
+| contract | ARC: Mikael (claude:sonnet worker) | `feature/item-recipe-line-unit` | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `apps/api/src/test/migration/production-recipe-line-unit.migration.test.ts`, `packages/shared/src/lib/unit-ratio*.ts`, `packages/shared/src/production/recipe/`. ARC keeps these after the lock (team mode) | `apps/web/`, `apps/api/src/modules/`, `apps/api/src/lib/` |
+| be | BE: Mikael (claude:sonnet worker) | `feature/item-recipe-line-unit-be` | `apps/api/src/lib/unit-ratio.ts`, `apps/api/src/lib/recipe-usage.ts`, `apps/api/src/modules/application/production/recipe/`, `apps/api/src/modules/application/master/unit-conversion/unit-conversion.service.ts`, `apps/api/src/modules/application/item/shared/item.shared.ts`, `apps/api/src/test/production/recipe/`, `apps/api/src/test/lib/unit-ratio.test.ts`, `apps/api/src/test/lib/recipe-usage.test.ts`, `apps/api/src/test/master/unit-conversion/`, `apps/api/src/test/item/item-unit-conversion.test.ts` | `apps/web/`, `packages/`, `apps/api/prisma/` |
+| fe | FE: Mikael (claude:sonnet worker) | `feature/item-recipe-line-unit-fe` | `apps/web/src/features/production/recipe/`, `apps/web/src/features/item/rm/components/rm-item-form-sheet.tsx`, `apps/web/src/features/item/fg/builder/components/fg-builder-form.tsx`, `apps/web/src/test/production/recipe/`, `apps/web/src/test/item/rm/`, `apps/web/src/test/item/fg/`, `apps/web/src/test/master-unit-conversion/unit-conversion-sheet.test.tsx` | `apps/api/`, `packages/` |
 | docs | ARC: Mikael (this session) | `feature/item-recipe-line-unit`, after the tracks merge | `docs/modules/production/recipe/`, `docs/modules/master/unit-conversion/`, `docs/modules/item/api.md`, `docs/modules/item/slices-todo.md`, `docs/prd/README.md`, Postman collection, the plan's ledger | `apps/*/src/`, `packages/` |
 | qa | QA: Mikael | `feature/item-recipe-line-unit`, after the records commit | `docs/qa/2026-12-07-item-recipe-line-unit.md`, its review records in `docs/reviews/`, the plan's ledger | `apps/`, `packages/`, `docs/modules/` |
 
@@ -75,18 +75,18 @@ No new route, permission key, queue, or feature folder: `app.routes.ts`, `routeT
 
 ## Execution Context
 
-- Execution mode: `PENDING`
-- Transport: `PENDING` (proposed `orca`)
-- Orchestrator: `PENDING` (proposed this session, claude:opus-5-5)
+- Execution mode: `1` (Full execution; user, start bundle 2026-12-07)
+- Transport: `orca`
+- Orchestrator: `claude:opus-5-5` (this session)
 - Doc author: `claude:opus-5-5` (this session)
 - Doc reviewer: `codex:gpt-6-luna` effort high (user, 2026-12-07)
-- Main executor (contract): `PENDING` (proposed claude:sonnet)
-- Parallel executors: `be = PENDING; fe = PENDING` (proposed claude:sonnet for both)
-- Per-position fields: `SA executor = claude:opus-5-5 (this session); Contract executor = PENDING; be run shape = PENDING; fe run shape = PENDING; Code reviewer (branch) = PENDING; QA final reviewer = PENDING` (proposed codex:gpt-6-luna medium for both)
-- Code reviewer: `PENDING` (proposed codex:gpt-6-luna medium)
-- Review cap: `PENDING` (Full: 5)
-- Finish: `PENDING`
-- GitHub tracking: `PENDING`
+- Main executor (contract): `claude:sonnet` (Orca worker; user, start bundle)
+- Parallel executors: `be = claude:sonnet; fe = claude:sonnet` (Orca workers, own worktrees; user, start bundle)
+- Per-position fields: `SA executor = claude:opus-5-5 (this session); Contract executor = claude:sonnet; be run shape = Orca worker, worktree feature/item-recipe-line-unit-be; fe run shape = Orca worker, worktree feature/item-recipe-line-unit-fe; Code reviewer (branch) = codex:gpt-6-luna medium; QA final reviewer = codex:gpt-6-luna medium`
+- Code reviewer: `codex:gpt-6-luna` medium (per track and branch; fewer, larger slices)
+- Review cap: `5` (Full)
+- Finish: `push + PR into staging` (no CI watch: CI billing blocked, 2026-12-07)
+- GitHub tracking: `yes` (standing user rule: keep issues and milestones in sync)
 - Team mode: `team` (from `docs/team.md` at `origin/staging`)
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
 - QA report: `docs/qa/2026-12-07-item-recipe-line-unit.md` (black box AC86–AC107, white box BR37–BR48)
@@ -94,6 +94,13 @@ No new route, permission key, queue, or feature folder: `app.routes.ts`, `routeT
 - Fork SHA: `PENDING`
 - Base commit: `PENDING`
 - Environment per track: `PENDING`
+
+## GitHub
+
+- Milestone: #68
+- Phase issues: SA #787 (closed at the SA hand-off), ARC #788, BE #789, FE #790, QA #791
+- Issues: contract #792, be #793, fe #794, docs #795
+- Branch cleanup: ask after merge (repo setting off, `POLICY.md`)
 
 ## Ledger
 
@@ -105,3 +112,4 @@ No new route, permission key, queue, or feature folder: `app.routes.ts`, `routeT
 | self-review ARC | – | claude:opus-5-5 | `f04bad846` → plan commit | `feature-plan` checklist and `references/plan-checks.md` | 0 | Every task has Owner, REQUIRED SKILL, Rules, Verification; groups in hand-off order with self-review and hand-off rows; AC86–AC107 and BR37–BR48 each map to a task Verification; no path in two tracks; lock type errors listed (N3, L115); header-assertion tests listed (N5) |
 | plan review r1 | – | codex:gpt-6-luna high | `d743bd942` | `.agents/prompt-review.md` stage PLAN | REVISE | F1 medium rejected (the helper is created in the lock T4, N2; text clarified); F2 low accepted (four explicit race cases in T10) |
 | plan review r2 | – | codex:gpt-6-luna high | `018ce5b75` | `.agents/prompt-review.md` stage PLAN, delta only | APPROVED | `docs/reviews/2026-12-07-item-recipe-line-unit-plan.md` |
+| start bundle | – | user | `fe65466c7` | start bundle (AskUserQuestion) | approved | Docs and plan approved; mode 1; executors claude:sonnet for contract, be, fe; code and QA reviewer codex:gpt-6-luna medium; finish push + PR into staging; GitHub tracking yes |

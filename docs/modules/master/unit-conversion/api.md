@@ -85,4 +85,4 @@ covers more cases.
 
 | Method | Path | Change | Status |
 |---|---|---|---|
-| PUT | `/api/app/master/unit-conversion/:id` | 409 `UNIT_IN_RECIPE_LINE` when the new levels drop a unit that a recipe line uses (BR19; recipe BR46). Shape: [recipe api.md → F1 delta](../../production/recipe/api.md) | planned (F1) |
+| PUT | `/api/app/master/unit-conversion/:id` | 409 `UNIT_IN_RECIPE_LINE` when the new levels drop a unit that a recipe line uses (BR19; recipe BR46). Shape: [recipe api.md → F1 delta](../../production/recipe/api.md) | planned (F1, [plan](../../../plans/2026-12-07-item-recipe-line-unit.md)) |

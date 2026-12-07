@@ -140,7 +140,7 @@ Out of scope:
 | BR16 | The item side panel (RM form, FG Builder) shows each unit of the item's conversion as its value in the item base unit, by BR5. | user Q12, D4 | service + UI | implemented |
 | BR17 | The conversion list uses infinite scroll and searches by name. | user Q13 | UI | implemented |
 | BR18 | Each number of a level is above 0, at most 1,000,000,000, and has at most 6 decimals. A conversion holds at most 20 units, the base unit included. | user Q16 | shared schema + DB CHECK | implemented |
-| BR19 | A conversion edit that removes a unit that a recipe line uses is refused with 409 `UNIT_IN_RECIPE_LINE`. Owned by the recipe module: [production recipe README](../../production/recipe/README.md) BR46 (F1). | user, 2026-12-07 (F1) | service | planned (F1) |
+| BR19 | A conversion edit that removes a unit that a recipe line uses is refused with 409 `UNIT_IN_RECIPE_LINE`. Owned by the recipe module: [production recipe README](../../production/recipe/README.md) BR46 (F1). | user, 2026-12-07 (F1) | service | planned (F1, [plan](../../../plans/2026-12-07-item-recipe-line-unit.md)) |
 
 ## Acceptance criteria
 

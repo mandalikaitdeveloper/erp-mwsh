@@ -138,7 +138,7 @@ Preview response fields (names for the contract, README ARC answer 14): `import_
 
 ## F1 delta — unit on recipe lines (ARC, 2026-12-07)
 
-Requirements: README BR37–BR48. Status of every row: planned. All changes are additive (H06): no path, key, or success shape is removed. The response schemas are not `.strict()`, so an old client ignores the new fields.
+Requirements: README BR37–BR48. Status of every row: planned ([plan](../../../plans/2026-12-07-item-recipe-line-unit.md)). All changes are additive (H06): no path, key, or success shape is removed. The response schemas are not `.strict()`, so an old client ignores the new fields.
 
 ### Changed endpoints
 
