@@ -73,8 +73,9 @@ export function RecipeItemRow({ item }: { item: ResponseProductionRecipeListItem
           </TableRow>
         </TableHeader>
         <TableBody>
-          {item.lines.map((line) => (
-            <TableRow key={line.component_item_id}>
+          {/* BR35: one component may have several lines and a line has no id, so the key is its saved position plus the component. */}
+          {item.lines.map((line, index) => (
+            <TableRow key={`${index}:${line.component_item_id}`}>
               <TableCell><MaterialCell line={line} /></TableCell>
               <TableCell className="text-right tabular-nums">
                 <BomQuantityCell line={line} />

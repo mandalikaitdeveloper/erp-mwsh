@@ -159,3 +159,26 @@ describe("BR39 BR43 AC86 AC92 AC97 a line shows its unit and its value in the it
     expect(within(lines).getAllByText(/^= /).map((node) => node.textContent)).toEqual(["= 0,001437 KG"]);
   });
 });
+
+describe("BR35 two lines of one component render as two rows with unique keys", () => {
+  const FO_HIGH = { ...LINE_FO, quantity: 10.85, use_size_calc: false };
+  const FO_LOW = { ...LINE_FO, quantity: 0.7, use_size_calc: true };
+
+  it("shows both rows of FO-AAA (10,85 and 0,7) and React logs no duplicate-key warning", () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      render(<RecipeItemRow item={{ ...GOR, lines: [FO_HIGH, FO_LOW], line_count: 2 }} />);
+
+      const lines = screen.getByRole("table", { name: "Bahan resep GOR-30" });
+      expect(within(lines).getAllByText("FO-AAA")).toHaveLength(2);
+      expect(within(lines).getByText("10,85 ML")).toBeTruthy();
+      expect(within(lines).getByText("0,7 ML")).toBeTruthy();
+      expect(within(lines).getByText("per FG")).toBeTruthy();
+      expect(within(lines).getByText("× ukuran FG")).toBeTruthy();
+      const keyWarnings = errorSpy.mock.calls.filter((call) => String(call[0]).includes("same key"));
+      expect(keyWarnings).toEqual([]);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+});
