@@ -232,8 +232,8 @@ Requirements: README BR37–BR48, AC86–AC107. Status of every row: planned (pl
 | Edit sheet | A server refusal of a unit (400 `INVALID_RECIPE_UNIT`) shows the server message at its row: "Satuan tidak ada di konversi bahan" | DS-M01, BR38 |
 | List, expanded row | "BOM Qty" shows the quantity with the line unit ("1 PCS KTP"). When the line unit is not the item unit, a second muted line shows "= 0,001437 KG". "× ukuran FG" or "per FG" stays after it. The unit under the material name stays the item unit | BR43 |
 | Import page | The preview table gets the column "Unit" after "Quantity": the raw cell, or a muted "satuan item" when the cell is empty or the file has no `UNIT` column. A unit error shows in "Masalah" with the text of api.md | BR45 |
-| Conversion sheet (`/master/unit`, tab "Konversi") | A 409 `UNIT_IN_RECIPE_LINE` uses the existing 409 channel of the sheet (`unit-conversion-sheet.tsx:60`): an `Alert` at the top of the body with the server message, for example "Satuan PCS KTP masih dipakai di resep: KTP-GOR. Ubah baris resep itu dulu." The sheet stays open with the user's edits | BR46, DS-M01 |
-| RM form and FG Builder | A 409 `UNIT_IN_RECIPE_LINE` shows the server message at the field "Konversi", through the existing form error mapping. The form stays open | BR47, DS-M01 |
+| Conversion sheet (`/master/unit`, tab "Konversi") | A 409 `UNIT_IN_RECIPE_LINE` uses the existing fallback of the sheet (`unit-conversion-sheet.tsx:64`): the server message goes to `errorAtom`, for example "Satuan PCS KTP masih dipakai di resep: KTP-GOR. Ubah baris resep itu dulu." The sheet stays open with the user's edits. No code change is needed; a UI test proves it | BR46, DS-M01 |
+| RM form and FG Builder | Today a 409 other than `SKU_TAKEN` falls to the generic failed-save text (`rm-item-form-sheet.tsx:116-117`, `fg-builder-form.tsx:137-141`), because `handleApiFormError` maps only 400 and 422 (`lib/utils/error.ts:81-83`). New: a 409 `UNIT_IN_RECIPE_LINE` shows the server message in the form message area of each form (`setFormMessage`). The FG Builder moves to the step that holds the field "Konversi". The form stays open | BR47, DS-M01 |
 
 ### Edit sheet (F1 wireframe)
 
@@ -259,8 +259,8 @@ Batal @muted | Simpan @primary
 | Expanded row "BOM Qty" | `quantity`, `unit`, `quantity_in_item_unit`, `component_unit` | – | `production:recipe:read` | AC86, AC92, AC95 |
 | CSV, Print PDF | default columns with `UNIT` and `QUANTITY RM UNIT` | `POST /api/app/production/recipe/report/csv`, `/print` | `production:recipe:read` | AC99 |
 | Import preview column "Unit" | `rows[].unit_text` | `POST /api/app/production/recipe/import/preview` | `production:recipe:write` | AC100, AC101 |
-| Conversion sheet Alert | server message of 409 `UNIT_IN_RECIPE_LINE` | `PUT /api/app/master/unit-conversion/:id` | `master:unit:update` | AC103, AC104 |
-| RM form and FG Builder field "Konversi" | server message of 409 `UNIT_IN_RECIPE_LINE` | `PUT /api/app/item/rm/:id`, `PUT /api/app/item/fg/:id` | `item:rm:write`, `item:fg:write` | AC105, AC106 |
+| Conversion sheet error (`errorAtom`) | server message of 409 `UNIT_IN_RECIPE_LINE` | `PUT /api/app/master/unit-conversion/:id` | `master:unit:update` | AC103, AC104 |
+| RM form and FG Builder form message | server message of 409 `UNIT_IN_RECIPE_LINE` | `PUT /api/app/item/rm/:id`, `PUT /api/app/item/fg/:id` | `item:rm:write`, `item:fg:write` | AC105, AC106 |
 
 No new permission key and no new screen, so the permission matrix below is unchanged.
 

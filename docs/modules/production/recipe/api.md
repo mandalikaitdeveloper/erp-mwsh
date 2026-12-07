@@ -173,7 +173,7 @@ The client computes the sheet preview as `quantity × n ÷ d` with the shared fr
 | a name that equals, trimmed and case-insensitive, the `name` of one of the component's `unit_options` | that unit; the item unit is stored as null |
 | anything else | row error "Satuan '<cell>' tidak ada di konversi <RM SKU>"; the group is skipped (BR17) |
 
-The preview fingerprint `payload_hash` adds `unit_text` to the JSON tuple of each row (L267), so an edit of only the `UNIT` cell gives a new hash.
+The snapshot line of a group (`groups[].items[]`) gains the resolved `unit_id` (null = the item unit). The fingerprint `payload_hash` hashes the group line tuples (`import.service.ts:69-81`); each tuple becomes `[component_item_id, rm_sku, quantity, unit_id, use_size_calc, row_number]` (L267). So a `UNIT` edit that resolves to another unit gives a new hash. A `UNIT` cell that fails adds a row error to `groups[].errors`, which the hash already covers. Two cells that resolve to the same unit (`pcs ktp`, `PCS KTP`) give the same hash, because the import writes the same line. `rows[].unit_text` is display data only, as `quantity_text`.
 
 ### New error cases
 

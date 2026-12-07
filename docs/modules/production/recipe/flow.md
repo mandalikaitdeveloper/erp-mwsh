@@ -254,6 +254,6 @@ The list, the detail, and the component lookup read the levels of the components
 
 ### Import (changed steps)
 
-- Preview: the parser reads the optional `UNIT` header. The classifier matches each cell against the component's `unit_options` (one query for the conversions and levels of the file's components). A miss is a row error that skips the group (BR45).
+- Preview: the parser reads the optional `UNIT` header. The classifier matches each cell against the component's `unit_options` (one query for the conversions and levels of the file's components). A miss is a row error that skips the group (BR45). The snapshot group line stores the resolved `unit_id`, and the fingerprint tuple includes it (api.md → F1 delta → Import `UNIT` cell). The worker writes the stored `unit_id` after its re-check.
 - Worker chunk: after the item locks, the same `FOR SHARE` on the conversions and one levels read; each row's unit is checked again (AC102). A refused row skips its group, as the other re-checks.
 
