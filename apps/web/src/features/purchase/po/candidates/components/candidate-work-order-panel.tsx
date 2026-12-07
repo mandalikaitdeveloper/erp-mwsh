@@ -26,6 +26,8 @@ export type CandidateWorkOrderPanelProps = {
     correction: ResponsePurchaseRmCandidateCorrectionDTO;
     /** False for a Prodev bucket: no correction control, because the server refuses one (BR21). */
     canCorrect?: boolean;
+    /** Hide approval when this panel is embedded in a correction-only workflow. */
+    canApprove?: boolean;
     /** "General" or "Prodev · …"; set only when the RM has a Prodev bucket (BR11). */
     sourceLabel?: string | null;
     uom?: string | null;
@@ -49,7 +51,7 @@ const conflictMessage = (error: unknown, fallback: string) =>
  * enters a Draft PO. Once APPROVED the correction step is over and the sheet
  * moves straight to supplier selection.
  */
-export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder, correction, canCorrect = true, sourceLabel = null, uom, estimate }: CandidateWorkOrderPanelProps) {
+export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder, correction, canCorrect = true, canApprove = true, sourceLabel = null, uom, estimate }: CandidateWorkOrderPanelProps) {
     const approve = useActionApproveCandidateWorkOrder(scope);
     const saveCorrection = useFormCandidateCorrection(scope);
     const deleteCorrection = useActionDeleteCandidateCorrection(scope);
@@ -163,7 +165,7 @@ export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder,
                         </div>
                     )}
                 </div>
-                {workOrder?.status === "DRAFT" && (
+                {canApprove && workOrder?.status === "DRAFT" && (
                     <Can perm={poPermission(scope, "candidate-approve")}>
                         <Button type="button" size="sm" onClick={() => void handleApprove()} disabled={approve.isPending}>
                             <CheckCircle2 className="size-4" aria-hidden /> {approve.isPending ? "Menyetujui..." : "Setujui WO"}

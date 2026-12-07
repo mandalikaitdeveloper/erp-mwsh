@@ -38,6 +38,7 @@ import {
   Rocket,
   BarChart3,
   ListChecks,
+  Workflow,
 } from "lucide-react";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { WAREHOUSE_READ_BASE, type ScopedKeyBase } from "@erp/shared/rbac/scoped-keys";
@@ -281,6 +282,13 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         url: "/forecast/discontinue",
         icon: PackageX,
         perm: PERMISSIONS.forecastRm.read,
+      },
+      {
+        title: "Rekomendasi FG",
+        keywords: ["fg recommendation", "rekomendasi fg", "bom"],
+        url: "/forecast/fg-recommendation",
+        icon: Workflow,
+        perm: PERMISSIONS.forecast.fgRecommendationRead,
       },
       {
         title: "Pengaturan Forecast",

@@ -77,6 +77,7 @@ const CATALOG = {
   },
   forecast: {
     read: { key: "forecast:read", description: "Lihat data forecast FG" },
+    fgRecommendationRead: { key: "forecast:fg-recommendation:read", description: "Lihat rekomendasi RM per FG" },
     run: { key: "forecast:run", description: "Jalankan forecast engine" },
     adjust: { key: "forecast:adjust", description: "Override manual forecast & safety ratio per FG" },
     finalize: { key: "forecast:finalize", description: "Finalize/lock periode forecast, reset periode" },
