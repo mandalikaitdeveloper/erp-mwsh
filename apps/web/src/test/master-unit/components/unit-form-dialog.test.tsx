@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider, createStore } from "jotai";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { errorAtom, notificationAtom } from "@/shared/store";
 
@@ -16,9 +16,19 @@ vi.mock("@/features/master/unit/unit.service", () => ({
     bulkDelete: vi.fn(),
 }));
 // The panel guard reads the router blocker. No router runs here.
+const blocker = vi.hoisted(() => ({ shouldBlockFn: null as null | (() => boolean) }));
 vi.mock("@tanstack/react-router", async (original) => ({
     ...(await original<typeof import("@tanstack/react-router")>()),
-    useBlocker: () => ({ status: "idle", proceed: vi.fn(), reset: vi.fn() }),
+    useBlocker: (options: { shouldBlockFn: () => boolean }) => {
+        // The router drops a blocker when its component unmounts.
+        useEffect(() => {
+            blocker.shouldBlockFn = options.shouldBlockFn;
+            return () => {
+                blocker.shouldBlockFn = null;
+            };
+        });
+        return { status: "idle", proceed: vi.fn(), reset: vi.fn() };
+    },
 }));
 
 import * as unitService from "@/features/master/unit/unit.service";
@@ -50,6 +60,29 @@ function setup(props: { id?: number | null } = {}) {
     return { store, onOpenChange, onCheckData };
 }
 
+/** A parent that owns `open`, as the unit list does, so the panel can close and open again. */
+function setupHost() {
+    const store = createStore();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    function Host() {
+        const [open, setOpen] = useState(true);
+        return (
+            <>
+                <button type="button" onClick={() => setOpen(true)}>Buka</button>
+                <UnitFormDialog id={null} open={open} onOpenChange={setOpen} onCheckData={vi.fn()} />
+            </>
+        );
+    }
+    render(
+        <QueryClientProvider client={client}>
+            <JotaiProvider store={store}>
+                <Host />
+            </JotaiProvider>
+        </QueryClientProvider>,
+    );
+}
+const guardIsOff = () => blocker.shouldBlockFn === null || blocker.shouldBlockFn() === false;
+
 const nameField = () => screen.getByLabelText(/Nama Unit/) as HTMLInputElement;
 const typeName = (value: string) => fireEvent.change(nameField(), { target: { value } });
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
@@ -62,6 +95,7 @@ async function loseCreate(name = "Box") {
 }
 
 afterEach(() => {
+    blocker.shouldBlockFn = null;
     vi.clearAllMocks();
     createMock.mockReset();
     updateMock.mockReset();
@@ -197,6 +231,19 @@ describe("UnitFormDialog", () => {
         expect(screen.queryByText("Tutup tanpa memastikan status?")).toBeNull();
     });
 
+    it("Periksa Data lets the list search navigation pass the panel guard (QA Q1)", async () => {
+        const { onCheckData } = setup();
+        await loseCreate("Box");
+        // While uncertain, the guard blocks a navigation.
+        expect(blocker.shouldBlockFn?.()).toBe(true);
+
+        click("Periksa Data");
+
+        expect(onCheckData).toHaveBeenCalledWith("Box");
+        // The debounced search commit of the list is a navigation: the guard must not block it.
+        expect(blocker.shouldBlockFn?.()).toBe(false);
+    });
+
     it("a rename resend that answers 409 shows the name-taken message and stays uncertain (AC11 c)", async () => {
         detailMock.mockResolvedValue({ id: 7, name: "Gram", slug: "gram" });
         updateMock.mockRejectedValueOnce(lostAnswer()).mockRejectedValueOnce(nameTaken());
@@ -227,6 +274,40 @@ describe("UnitFormDialog", () => {
         expect(await screen.findByText(UNCERTAIN_TITLE)).toBeDefined();
         expect((screen.getByRole("button", { name: "Kirim Ulang" }) as HTMLButtonElement).disabled).toBe(true);
         expect(store.get(errorAtom).message).toBe("");
+    });
+
+    it("the guard ends with the panel: after Tutup on the uncertain close the blocker no longer blocks (QA Q2 a)", async () => {
+        setupHost();
+        await loseCreate();
+        click("Batal");
+        click("Tutup");
+        await waitFor(() => expect(screen.queryByLabelText(/Nama Unit/)).toBeNull());
+
+        expect(guardIsOff()).toBe(true);
+    });
+
+    it("after Buang and a reopen, a new typed name is guarded again (QA Q2 b)", async () => {
+        setupHost();
+        typeName("Box");
+        click("Batal");
+        click("Buang");
+        await waitFor(() => expect(screen.queryByLabelText(/Nama Unit/)).toBeNull());
+
+        click("Buka");
+        typeName("Kg");
+
+        expect(blocker.shouldBlockFn?.()).toBe(true);
+    });
+
+    it("asks 'Buang perubahan?' when the user closes a changed form that is not uncertain", async () => {
+        const { onOpenChange } = setup();
+        typeName("Box");
+
+        click("Batal");
+
+        expect(await screen.findByText("Buang perubahan?")).toBeDefined();
+        expect(onOpenChange).not.toHaveBeenCalled();
+        expect(blocker.shouldBlockFn?.()).toBe(true);
     });
 
     it("asks 'Tutup tanpa memastikan status?' when the user closes while uncertain", async () => {
