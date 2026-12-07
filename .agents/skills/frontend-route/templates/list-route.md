@@ -55,7 +55,7 @@ export const QueryChargeCategorySchema = z.object({
 import { createFileRoute } from "@tanstack/react-router";
 import { requirePermission } from "@/features/auth/require-permission";
 import { PERMISSIONS } from "@/shared/permissions";
-import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { startQuery } from "@/lib/loader-prefetch";
 import { chargeCategoryQueries } from "@/features/master/charge-category/charge-category.queries";
 import { QueryChargeCategorySchema } from "@erp/shared/master/charge-category/charge-category.schema";
 import { ChargeCategoryList } from "@/features/master/charge-category/components";
@@ -64,9 +64,10 @@ export const Route = createFileRoute("/(application)/master/charge-category/")({
     beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.master.chargeCategoryRead),
     validateSearch: (search) => QueryChargeCategorySchema.parse(search),
     loaderDeps: ({ search }) => ({ search }),
-    loader: ({ context, deps }) =>
-        context.queryClient.query({ ...chargeCategoryQueries.list(deps.search), staleTime: "static" }),
-    pendingComponent: () => <TableSkeleton />,
+    // The list never waits: the table shows TableSkeleton and TableLoadError (FD05).
+    loader: ({ context, deps }) => {
+        startQuery(context.queryClient, chargeCategoryQueries.list(deps.search));
+    },
     component: ChargeCategoryListPage,
 });
 
@@ -75,7 +76,7 @@ function ChargeCategoryListPage() {
 }
 ```
 
-The real file still uses `ensureQueryData`; new lines use `query` (FD05).
+The real file `master/charge-category/index.tsx` uses this form (FD05).
 
 ## Mode 1 `paged` — list component (excerpt)
 
@@ -140,12 +141,13 @@ export function ChargeCategoryList() {
 
 ```tsx
 import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
+import { startInfiniteQuery } from "@/lib/loader-prefetch";
 // route: strip stale page and take from the URL (FD04), as purchase/po/index.tsx does
 search: { middlewares: [stripSearchParams(["page", "take"] as never)] },
 // loader: first page only; page and take never come from the URL
 loader: ({ context, deps }) => {
     const { page: _page, take: _take, ...filters } = deps.search;
-    return context.queryClient.infiniteQuery({ ...chargeCategoryQueries.feed(filters), staleTime: "static" });
+    startInfiniteQuery(context.queryClient, chargeCategoryQueries.feed(filters));
 },
 ```
 
