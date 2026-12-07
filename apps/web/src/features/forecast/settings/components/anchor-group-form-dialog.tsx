@@ -18,7 +18,7 @@ import { Input } from "@/components/ui/input";
 import { RmPicker, type RmPickerQueryParams } from "@/features/inventory/rm/components/rm-picker";
 import { ApiClientError } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
-import { isConflictDetailsBody } from "@/features/forecast/settings/conflict-details";
+import { isConflictDetailsBody } from "@/lib/utils/conflict-details";
 import { anchorGroupQueries } from "@/features/forecast/settings/anchor-group.queries";
 import { useFormAnchorGroup } from "@/features/forecast/settings/use.anchor-group";
 import {

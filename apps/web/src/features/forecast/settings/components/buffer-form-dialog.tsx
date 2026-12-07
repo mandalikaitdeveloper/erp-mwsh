@@ -17,7 +17,7 @@ import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { ApiClientError } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom } from "@/shared/store";
-import { isConflictDetailsBody } from "@/features/forecast/settings/conflict-details";
+import { isConflictDetailsBody } from "@/lib/utils/conflict-details";
 import { useFormForecastBuffer } from "@/features/forecast/rm/use.buffer";
 import {
     BufferFormSchema,
