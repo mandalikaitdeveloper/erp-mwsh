@@ -105,3 +105,6 @@ Notes:
 | scope change | T10 | user | `e5005de1c` | – | – | DS-F04 adoption: the unit form moves to a side panel (user 2026-12-07, before the fe dispatch) |
 | build | T6 | worker-be:claude-sonnet-5-5 | e5005de1c → 78b6da6d2 | `bun run --cwd apps/api test src/test/master/unit/` (RED 27 pass 4 fail, then GREEN 31 pass) | 1, then 0 | `/tmp/item-master-data-guards/red.txt`, `green.txt`; AC7, AC8 passed before the change (regression guards); old suffix test replaced; worker did not read the REQUIRED SKILL files (deviation, CODE review checks the catalogs) |
 | security | T6 | worker-be:claude-sonnet-5-5 | 78b6da6d2 → 092f7f3ee | `backend-security-review`; API gate; `check:parity` | 0 | `docs/reviews/2026-12-07-item-master-data-guards-be-security.md` (5 info, Status PASS); self-review BE |
+| security fix | T6 | worker-be:claude-sonnet-5-5 | 092f7f3ee → 85c06c4fc | OWASP coverage block completed (CODE be r1 F1) | – | evidence file, 17 rows |
+| code-be | – | codex:gpt-6-luna medium | 092f7f3ee; 85c06c4fc | CODE review r1 REVISE (1 medium, evidence format), r2 APPROVED | – | `docs/reviews/2026-12-07-item-master-data-guards-code-be-r{1,2}.md` |
+| hand-off be | – | claude:claude-opus-5-5 (ARC) | 85c06c4fc → merge | `git merge --no-ff feature/item-master-data-guards-be` | 0 | be track merged into the plan branch |
