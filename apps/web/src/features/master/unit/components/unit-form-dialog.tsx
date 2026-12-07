@@ -117,6 +117,8 @@ export function UnitFormDialog({ id, open, onOpenChange, onCheckData, onRefreshR
     const onCheck = () => {
         const sent = attempt?.payload.body.name;
         if (sent === undefined) return;
+        // The list search is a navigation. The panel closes, so its guard must let that navigation pass.
+        guard.allowLeave();
         onCheckData(sent);
         closePanel();
     };

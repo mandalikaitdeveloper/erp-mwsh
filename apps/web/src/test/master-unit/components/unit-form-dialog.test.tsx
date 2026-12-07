@@ -16,9 +16,13 @@ vi.mock("@/features/master/unit/unit.service", () => ({
     bulkDelete: vi.fn(),
 }));
 // The panel guard reads the router blocker. No router runs here.
+const blocker = vi.hoisted(() => ({ shouldBlockFn: null as null | (() => boolean) }));
 vi.mock("@tanstack/react-router", async (original) => ({
     ...(await original<typeof import("@tanstack/react-router")>()),
-    useBlocker: () => ({ status: "idle", proceed: vi.fn(), reset: vi.fn() }),
+    useBlocker: (options: { shouldBlockFn: () => boolean }) => {
+        blocker.shouldBlockFn = options.shouldBlockFn;
+        return { status: "idle", proceed: vi.fn(), reset: vi.fn() };
+    },
 }));
 
 import * as unitService from "@/features/master/unit/unit.service";
@@ -62,6 +66,7 @@ async function loseCreate(name = "Box") {
 }
 
 afterEach(() => {
+    blocker.shouldBlockFn = null;
     vi.clearAllMocks();
     createMock.mockReset();
     updateMock.mockReset();
@@ -197,6 +202,19 @@ describe("UnitFormDialog", () => {
         expect(screen.queryByText("Tutup tanpa memastikan status?")).toBeNull();
     });
 
+    it("Periksa Data lets the list search navigation pass the panel guard (QA Q1)", async () => {
+        const { onCheckData } = setup();
+        await loseCreate("Box");
+        // While uncertain, the guard blocks a navigation.
+        expect(blocker.shouldBlockFn?.()).toBe(true);
+
+        click("Periksa Data");
+
+        expect(onCheckData).toHaveBeenCalledWith("Box");
+        // The debounced search commit of the list is a navigation: the guard must not block it.
+        expect(blocker.shouldBlockFn?.()).toBe(false);
+    });
+
     it("a rename resend that answers 409 shows the name-taken message and stays uncertain (AC11 c)", async () => {
         detailMock.mockResolvedValue({ id: 7, name: "Gram", slug: "gram" });
         updateMock.mockRejectedValueOnce(lostAnswer()).mockRejectedValueOnce(nameTaken());
@@ -227,6 +245,17 @@ describe("UnitFormDialog", () => {
         expect(await screen.findByText(UNCERTAIN_TITLE)).toBeDefined();
         expect((screen.getByRole("button", { name: "Kirim Ulang" }) as HTMLButtonElement).disabled).toBe(true);
         expect(store.get(errorAtom).message).toBe("");
+    });
+
+    it("asks 'Buang perubahan?' when the user closes a changed form that is not uncertain", async () => {
+        const { onOpenChange } = setup();
+        typeName("Box");
+
+        click("Batal");
+
+        expect(await screen.findByText("Buang perubahan?")).toBeDefined();
+        expect(onOpenChange).not.toHaveBeenCalled();
+        expect(blocker.shouldBlockFn?.()).toBe(true);
     });
 
     it("asks 'Tutup tanpa memastikan status?' when the user closes while uncertain", async () => {
