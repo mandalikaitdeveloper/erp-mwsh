@@ -6,6 +6,7 @@ import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { TableLoadError } from "@/components/table-load-error";
 import {
     useIssuanceChannelQuery,
     useIssuanceChannelTableState,
@@ -21,7 +22,7 @@ export function ChannelManager() {
     const [formOpen, setFormOpen] = useState(false);
     const [editChannel, setEditChannel] = useState<ResponseIssuanceChannelDTO | null>(null);
 
-    const { data, meta, isLoading, isFetching } = useIssuanceChannelQuery(table.queryParams);
+    const { data, meta, isLoading, isFetching, isError, refetch } = useIssuanceChannelQuery(table.queryParams);
     const { deleteChannel } = useActionIssuanceChannel();
 
     const columns = useMemo(
@@ -106,7 +107,9 @@ export function ChannelManager() {
                     </div>
                 </CardHeader>
                 <CardContent className="p-6 border-t border-border">
-                    {isTableLoading ? (
+                    {isError ? (
+                        <TableLoadError object="channel pengeluaran FG" onRetry={() => void refetch()} />
+                    ) : isTableLoading ? (
                         <div className="p-6"><TableSkeleton /></div>
                     ) : (
                         <DataTable
