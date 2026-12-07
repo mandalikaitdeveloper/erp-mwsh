@@ -25,19 +25,25 @@ export type ProductionRecipeQuantityDTO = z.infer<typeof ProductionRecipeQuantit
 
 // BR37, BR38: absent or null is the item unit; a unit outside the conversion of the component is refused by the service (400).
 // The value in the item unit and the unit list are computed by the server, so this strict line refuses them (AB20, S10).
-const RecipeLineInputSchema = z.object({
+// Exported for the FG item request, which composes it with a new-item line (F2 N1).
+export const ProductionRecipeLineInputSchema = z.object({
   component_item_id: z.guid("Bahan tidak valid"),
   quantity: ProductionRecipeQuantitySchema,
   unit_id: z.number().int().positive().nullable().optional(),
   use_size_calc: z.boolean().optional().default(false),
 }).strict();
+export type ProductionRecipeLineInputDTO = z.input<typeof ProductionRecipeLineInputSchema>;
+
+// BR9: shared by the recipe save and the recipe of the FG item request (F2).
+export const ProductionRecipeDescriptionSchema = z.string().trim().max(PRODUCTION_RECIPE_DESCRIPTION_MAX_LENGTH).nullable().optional();
+export type ProductionRecipeDescriptionDTO = z.input<typeof ProductionRecipeDescriptionSchema>;
 
 // BR2, BR3, BR4, BR33, BR35. S10: the body carries no actor, status, or total; `.strict()` refuses them.
 export const RequestSaveProductionRecipeSchema = z.object({
   // The item `version` the sheet loaded (BR33).
   version: z.number().int().min(1),
-  description: z.string().trim().max(PRODUCTION_RECIPE_DESCRIPTION_MAX_LENGTH).nullable().optional(),
-  items: z.array(RecipeLineInputSchema, { message: "Item resep tidak boleh kosong" })
+  description: ProductionRecipeDescriptionSchema,
+  items: z.array(ProductionRecipeLineInputSchema, { message: "Item resep tidak boleh kosong" })
     .min(1, "Resep minimal punya 1 bahan baku")
     .max(PRODUCTION_RECIPE_MAX_LINES, `Resep maksimal ${PRODUCTION_RECIPE_MAX_LINES} bahan`),
 }).strict();
