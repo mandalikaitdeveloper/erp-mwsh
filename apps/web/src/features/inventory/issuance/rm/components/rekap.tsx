@@ -18,6 +18,7 @@ import {
 import { MonthPicker } from "@/components/ui/form/month-picker";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { TableLoadError } from "@/components/table-load-error";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { cn } from "@/lib/utils";
@@ -40,7 +41,7 @@ function RMIssuanceRekapScreen() {
   usePageTitle("Rekap Pengeluaran RM");
   const navigate = useNavigate();
   const table = useRMIssuanceRekapTableState();
-  const { data, meta, isLoading, isFetching } = useRMIssuanceRekapQuery(
+  const { data, meta, isLoading, isFetching, isError, refetch } = useRMIssuanceRekapQuery(
     table.queryParams,
   );
   const user = useAtomValue(currentUserAtom);
@@ -180,7 +181,9 @@ function RMIssuanceRekapScreen() {
           </div>
         </CardHeader>
         <CardContent className="p-6 border-t border-border">
-          {isTableLoading ? (
+          {isError ? (
+            <TableLoadError object="rekap pengeluaran RM" onRetry={() => void refetch()} />
+          ) : isTableLoading ? (
             <div className="p-6">
               <TableSkeleton />
             </div>

@@ -36,7 +36,7 @@ GET /master/charge-category?search=bea&page=2
     ├─ beforeLoad: requirePermission(context.store, PERMISSIONS.master.chargeCategoryRead)  (FS01, UX)
     ├─ validateSearch: (search) => QueryChargeCategorySchema.parse(search)           (FD04)
     ├─ loaderDeps: ({ search }) => ({ search })
-    └─ loader: context.queryClient.query({ ...chargeCategoryQueries.list(deps.search), staleTime: "static" })
+    └─ loader: startQuery(context.queryClient, chargeCategoryQueries.list(deps.search))   (FD05, never awaited)
          queryFn → service.list(params) → apiFetch("/master/charge-category", { searchParams })
            ├─ Authorization: Bearer <accessToken from authBridge>
            ├─ 401 → authBridge.refresh() once → retry; still 401 → onAuthFail (clear session)

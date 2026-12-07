@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { createFileRoute, Link, type SearchSchemaInput } from "@tanstack/react-router";
 import { AlertTriangle } from "lucide-react";
 import { parseListSearch } from "@/lib/list-search";
+import { startQuery } from "@/lib/loader-prefetch";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ApiClientError } from "@/lib/api";
@@ -28,7 +29,7 @@ export const Route = createFileRoute("/(application)/outlet/$slug/")({
         const canStock = superAdmin || perms.includes(PERMISSIONS.outlet.stockRead);
         const info = canInfo ? await context.queryClient.ensureQueryData(outletQueries.detail(params.slug)) : undefined;
         if (shouldFetchOutletStock({ canInfo, canStock, deletedAt: info?.deleted_at })) {
-            await context.queryClient.prefetchQuery(outletStockQueries.detail(user.id, params.slug, deps.search));
+            startQuery(context.queryClient, outletStockQueries.detail(user.id, params.slug, deps.search));
         }
     },
     component: OutletDetailPage,

@@ -8,6 +8,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { TableLoadError } from "@/components/table-load-error";
 import type { ResponseChargeCategoryDTO } from "@erp/shared/master/charge-category/charge-category.schema";
 import { useActionChargeCategory, useChargeCategoryQuery, useChargeCategoryTableState } from "../use.charge-category";
 import { ChargeCategoryColumns } from "./table/columns";
@@ -18,7 +19,7 @@ export function ChargeCategoryList() {
     const table = useChargeCategoryTableState();
     const [formOpen, setFormOpen] = useState(false);
     const [editId, setEditId] = useState<number | null>(null);
-    const { data, meta, isLoading, isFetching } = useChargeCategoryQuery(table.queryParams);
+    const { data, meta, isLoading, isFetching, isError, refetch } = useChargeCategoryQuery(table.queryParams);
     const { remove } = useActionChargeCategory();
 
     const columns = useMemo(
@@ -57,7 +58,9 @@ export function ChargeCategoryList() {
                     </div>
                 </CardHeader>
                 <CardContent className="border-t border-border p-6">
-                    {isLoading || isFetching ? (
+                    {isError ? (
+                        <TableLoadError object="jenis biaya PO" onRetry={() => void refetch()} />
+                    ) : isLoading || isFetching ? (
                         <TableSkeleton />
                     ) : (
                         <DataTable

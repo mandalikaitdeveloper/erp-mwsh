@@ -1,8 +1,9 @@
 import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
 import { currentUserAtom } from "@/features/auth/auth.store";
+import { startInfiniteQuery } from "@/lib/loader-prefetch";
 import { requirePurchaseOrderListCategory } from "@/features/purchase/po/po-capability-guard";
 import { PurchaseOrderListPage } from "@/features/purchase/po/components";
-import { PurchaseOrderRouteError, PurchaseOrderRoutePending } from "@/features/purchase/po/components/po-route-boundary";
+import { PurchaseOrderRouteError } from "@/features/purchase/po/components/po-route-boundary";
 import { poQueries } from "@/features/purchase/po/po.queries";
 import { parsePurchaseOrderListSearch } from "@/features/purchase/po/po-list.schema";
 import { purchaseOrderFeedQuery, purchaseOrderListTab } from "@/features/purchase/po/po-list-tabs";
@@ -23,9 +24,8 @@ export const Route = createFileRoute("/(application)/purchase/po/")({
         if (tab === "wo") return undefined;
         const lineTab = tab === "open" || tab === "received" || tab === "cancelled";
         if (lineTab && readPurchaseOrderViewMode(user.id) === "item") return undefined;
-        return context.queryClient.infiniteQuery({ ...poQueries.feed(purchaseOrderFeedQuery(deps.search)), staleTime: "static" });
+        startInfiniteQuery(context.queryClient, poQueries.feed(purchaseOrderFeedQuery(deps.search)));
     },
-    pendingComponent: PurchaseOrderRoutePending,
     errorComponent: PurchaseOrderRouteError,
     component: () => <PurchaseOrderListPage search={Route.useSearch()} />,
 });

@@ -181,6 +181,7 @@ export function useUserQuery(params: QueryUserDTO) {
         isLoading: q.isLoading,
         isFetching: q.isFetching,
         isError: q.isError,
+        refetch: q.refetch,
     };
 }
 

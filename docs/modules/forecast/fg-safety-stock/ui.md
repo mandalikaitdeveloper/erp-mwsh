@@ -255,7 +255,8 @@ after Safety Stock FC ([api.md](api.md#report-columns)).
 
 - FG Forecast inactive: Forecast FG shows the audit columns (code, name, Sales History with MoM,
   MAPE). The Horizon select is hidden, as before.
-- Settings failed on the first load: the loader still reads the settings, so the route error shows, as before.
+- Settings failed on the first load (no cached settings): the loader waits for the settings, so the route error shows, as before.
+- Search, filter, sort, or page change: the page stays; only the table area shows `TableSkeleton`, and a failed list shows `TableLoadError` with "Coba Lagi" (plan `docs/plans/2026-12-07-list-search-loading.md` BR1–BR3).
 - Settings loading or failed on a later refetch: Forecast FG uses the URL `horizon`, else 4, and the label "Tampil N bln".
 - Mutation pending: the Horizon select is disabled until the save returns.
 - Storage blocked: the display filter works in memory for the page and starts at 3.

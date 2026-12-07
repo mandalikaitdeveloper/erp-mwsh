@@ -8,6 +8,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { TableLoadError } from "@/components/table-load-error";
 import {
     useInventoryUnitQuery,
     useInventoryUnitTableState,
@@ -38,7 +39,7 @@ export function UnitList() {
         void navigate({ search: (prev) => ({ ...prev, tab: "conversion", panel: id ? "edit" : "create", id }) });
     }, [navigate]);
 
-    const { data, meta, isLoading, isFetching } = useInventoryUnitQuery(table.queryParams);
+    const { data, meta, isLoading, isFetching, isError, refetch } = useInventoryUnitQuery(table.queryParams);
     const { deleteUnit } = useActionInventoryUnit();
 
     const columns = useMemo(
@@ -109,7 +110,9 @@ export function UnitList() {
                     </InputGroup>
                 </CardHeader>
                 <CardContent className="p-6 border-t border-border">
-                    {isTableLoading ? (
+                    {isError ? (
+                        <TableLoadError object="satuan" onRetry={() => void refetch()} />
+                    ) : isTableLoading ? (
                         <div className="p-6">
                             <TableSkeleton />
                         </div>

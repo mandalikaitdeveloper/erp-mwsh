@@ -379,17 +379,18 @@ describe("Kartu Stok route through the router (FD04, FR01)", () => {
         expect(leaf?.routeId).toBe("/(application)/warehouse/item-stock/rm/$itemId/kartu-stok");
     });
 
-    it("prefetches the Kartu Stok of the URL in the loader, with both months, through the query factory", async () => {
+    // The loader starts the card without a wait, so the cache fills after the route loaded.
+    it("starts the Kartu Stok of the URL in the loader, with both months, through the query factory", async () => {
         const { queryClient } = await loadCardAt(FG_URL);
 
+        await vi.waitFor(() => expect(queryClient.getQueryData(itemStockCardQueries.card("u1", "fg", CARD_ITEM_ID, FG_QUERY).queryKey)).toEqual(cardAnswerOf()));
         expect(vi.mocked(cardService.card).mock.calls).toEqual([["fg", CARD_ITEM_ID, FG_QUERY]]);
-        expect(queryClient.getQueryData(itemStockCardQueries.card("u1", "fg", CARD_ITEM_ID, FG_QUERY).queryKey)).toEqual(cardAnswerOf());
     });
 
-    it("prefetches the RM type for the RM route", async () => {
+    it("starts the RM type for the RM route", async () => {
         await loadCardAt(`/warehouse/item-stock/rm/${CARD_ITEM_ID}/kartu-stok?location_slug=grm-prd&period_month=2026-11&period_month_to=2026-11`);
 
-        expect(vi.mocked(cardService.card).mock.calls.map((call) => call[0])).toEqual(["rm"]);
+        await vi.waitFor(() => expect(vi.mocked(cardService.card).mock.calls.map((call) => call[0])).toEqual(["rm"]));
     });
 
     it("does not fail the route when the prefetch fails, so the page can show the 404 states", async () => {
