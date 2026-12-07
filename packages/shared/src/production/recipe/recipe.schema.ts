@@ -23,9 +23,12 @@ export const ProductionRecipeQuantitySchema = z.number({ message: "Kuantitas waj
   .refine(hasMaxDecimals(6), "Kuantitas maksimal 6 angka desimal");
 export type ProductionRecipeQuantityDTO = z.infer<typeof ProductionRecipeQuantitySchema>;
 
+// BR37, BR38: absent or null is the item unit; a unit outside the conversion of the component is refused by the service (400).
+// The value in the item unit and the unit list are computed by the server, so this strict line refuses them (AB20, S10).
 const RecipeLineInputSchema = z.object({
   component_item_id: z.guid("Bahan tidak valid"),
   quantity: ProductionRecipeQuantitySchema,
+  unit_id: z.number().int().positive().nullable().optional(),
   use_size_calc: z.boolean().optional().default(false),
 }).strict();
 
@@ -106,6 +109,20 @@ const periodSchema = z.object({
 // The "Sales" months before the anchor month; 0 for a month without rows (BR28).
 const salesHistory = z.array(monthlyAmountSchema).length(4);
 
+// BR43: one unit a line can use. `ratio` = item units per one of this unit, as an exact reduced fraction of two digit strings
+// (the bigint numerator and denominator). The item unit is first, with 1/1. The client multiplies `quantity × n ÷ d` (AC98).
+const digitsAbove0 = z.string().regex(/^[1-9]\d*$/, "Rasio harus berupa angka bulat positif");
+export const ProductionRecipeUnitOptionSchema = z.object({
+  unit_id: z.number().int().positive(),
+  name: z.string(),
+  ratio: z.object({ n: digitsAbove0, d: digitsAbove0 }),
+});
+export type ProductionRecipeUnitOptionDTO = z.infer<typeof ProductionRecipeUnitOptionSchema>;
+
+// BR39: at most 6 decimals, no trailing zeros ("0", "12", "1.436782"); the server rounds the exact value half-up.
+const quantityInItemUnitText = z.string().regex(/^(0|[1-9]\d*)(\.\d{0,5}[1-9])?$/, "Nilai dalam satuan item tidak valid");
+
+// The F1 fields are optional so the lock stays additive for the API before the service writes them (L212).
 export const ResponseProductionRecipeLineSchema = z.object({
   component_item_id: z.guid(),
   component_sku: z.string(),
@@ -113,6 +130,10 @@ export const ResponseProductionRecipeLineSchema = z.object({
   component_unit: z.string(),
   component_type: z.enum(ITEM_TYPE),
   quantity: z.number(),
+  // BR37: null is the item unit. `unit` is the name of the line unit; it equals `component_unit` when `unit_id` is null.
+  unit_id: z.number().int().positive().nullable().optional(),
+  unit: z.string().optional(),
+  quantity_in_item_unit: quantityInItemUnitText.optional(),
   use_size_calc: z.boolean(),
   // BR11: a line whose component left the rules stays visible with `valid = false` and a reason.
   valid: z.boolean(),
@@ -120,7 +141,14 @@ export const ResponseProductionRecipeLineSchema = z.object({
 });
 export type ResponseProductionRecipeLineDTO = z.infer<typeof ResponseProductionRecipeLineSchema>;
 
-export const ResponseProductionRecipeSchema = z.object({
+// BR43: the detail and the save response add the unit list of each component. The list keeps the line above.
+export const ResponseProductionRecipeDetailLineSchema = ResponseProductionRecipeLineSchema.extend({
+  unit_options: z.array(ProductionRecipeUnitOptionSchema).optional(),
+});
+export type ResponseProductionRecipeDetailLineDTO = z.infer<typeof ResponseProductionRecipeDetailLineSchema>;
+
+// The header of a recipe, without its lines: the detail adds the detail lines, the list adds the plain lines.
+const recipeHeaderShape = {
   item_id: z.guid(),
   sku: z.string(),
   name: z.string(),
@@ -128,11 +156,15 @@ export const ResponseProductionRecipeSchema = z.object({
   status: itemStatus,
   description: z.string().nullable(),
   line_count: z.number().int().min(0),
-  lines: z.array(ResponseProductionRecipeLineSchema),
   updated_by: z.string().nullable(),
   updated_at: zDate,
   // The item `version` (BR33); the save and the Trash with the recipe send it back.
   version: z.number().int(),
+};
+
+export const ResponseProductionRecipeSchema = z.object({
+  ...recipeHeaderShape,
+  lines: z.array(ResponseProductionRecipeDetailLineSchema),
 });
 export type ResponseProductionRecipeDTO = z.infer<typeof ResponseProductionRecipeSchema>;
 
@@ -146,7 +178,10 @@ export const ResponseProductionRecipeCalculationSchema = z.object({
 });
 export type ResponseProductionRecipeCalculationDTO = z.infer<typeof ResponseProductionRecipeCalculationSchema>;
 
-export const ResponseProductionRecipeListItemSchema = ResponseProductionRecipeSchema.extend({
+// BR43: the list lines carry the unit fields but no `unit_options`.
+export const ResponseProductionRecipeListItemSchema = z.object({
+  ...recipeHeaderShape,
+  lines: z.array(ResponseProductionRecipeLineSchema),
   calculation: ResponseProductionRecipeCalculationSchema,
 });
 export type ResponseProductionRecipeListItemDTO = z.infer<typeof ResponseProductionRecipeListItemSchema>;
@@ -163,6 +198,8 @@ export const ResponseProductionRecipeLookupItemSchema = z.object({
   name: z.string(),
   unit: z.string(),
   type: z.enum(ITEM_TYPE),
+  // BR43: the units the line can pick for this component; absent in an old response.
+  unit_options: z.array(ProductionRecipeUnitOptionSchema).optional(),
 });
 export type ResponseProductionRecipeLookupItemDTO = z.infer<typeof ResponseProductionRecipeLookupItemSchema>;
 
@@ -210,9 +247,10 @@ export const ResponseProductionRecipeComponentSchema = z.object({
 });
 export type ResponseProductionRecipeComponentDTO = z.infer<typeof ResponseProductionRecipeComponentSchema>;
 
-// BR15, BR21: the default report columns are the eight columns of the export; they are also the import header keys.
+// BR15, BR21, BR44: the default report columns are the ten columns of the export; they are also the import header keys.
+// `unit` is the line unit name (UNIT) and `quantity_item_unit` is the BR39 value in the item unit (QUANTITY RM UNIT).
 export const PRODUCTION_RECIPE_REPORT_COLUMN_KEYS = [
-  "fg_sku", "fg_name", "fg_unit", "rm_sku", "rm_name", "rm_unit", "quantity", "use_size_calc",
+  "fg_sku", "fg_name", "fg_unit", "rm_sku", "rm_name", "rm_unit", "quantity", "unit", "quantity_item_unit", "use_size_calc",
 ] as const;
 const reportColumn = z.enum(PRODUCTION_RECIPE_REPORT_COLUMN_KEYS);
 

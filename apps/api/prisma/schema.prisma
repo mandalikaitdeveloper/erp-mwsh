@@ -451,6 +451,8 @@ model Unit {
   parent_conversion_levels UnitConversionLevel[] @relation("UnitConversionLevelParent")
   child_conversion_levels  UnitConversionLevel[] @relation("UnitConversionLevelChild")
 
+  production_recipe_lines ProductionRecipeLine[]
+
   @@index([name])
   // Created by raw SQL in 20260914100000_add_unit_name_indexes; declared so migrate dev keeps it.
   @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "units_name_trgm_idx")
@@ -4692,15 +4694,19 @@ model ProductionRecipeLine {
   component_item_id String
   quantity          Decimal  @db.Decimal(18, 6)
   use_size_calc     Boolean  @default(false)
+  // Null means the component's item unit (BR37). A non-null value is a unit of the component's conversion.
+  unit_id           Int?
   created_at        DateTime @default(now())
   updated_at        DateTime @updatedAt
 
   // Cascade: a recipe dies with its lines (BR10). Restrict: an item that is a component is never deleted (BR26).
   recipe    ProductionRecipe @relation(fields: [recipe_item_id], references: [item_id], onDelete: Cascade)
   component Item             @relation(fields: [component_item_id], references: [id], onDelete: Restrict)
+  unit      Unit?            @relation(fields: [unit_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([recipe_item_id, id])
   @@index([component_item_id])
+  @@index([unit_id])
   @@map("production_recipe_lines")
 }
 

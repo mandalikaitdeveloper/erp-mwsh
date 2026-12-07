@@ -3,6 +3,7 @@ import { PRODUCTION_RECIPE_REPORT_COLUMN_KEYS } from "../recipe.schema.ts";
 import {
   PRODUCTION_RECIPE_IMPORT_HEADERS,
   PRODUCTION_RECIPE_IMPORT_IGNORED_HEADERS,
+  PRODUCTION_RECIPE_IMPORT_OPTIONAL_HEADERS,
   PRODUCTION_RECIPE_IMPORT_REQUIRED_HEADERS,
   ParamProductionRecipeImportSchema,
   ProductionRecipeImportGroupSchema,
@@ -27,13 +28,19 @@ describe("headers (BR21)", () => {
     }
   });
 
-  test("the ignored headers are DESCRIPTION, FG NAME, FG UNIT, RM NAME, and RM UNIT", () => {
-    expect([...PRODUCTION_RECIPE_IMPORT_IGNORED_HEADERS].sort()).toEqual(["DESCRIPTION", "FG NAME", "FG UNIT", "RM NAME", "RM UNIT"]);
+  test("BR45: UNIT is an optional header, and it is not required", () => {
+    expect([...PRODUCTION_RECIPE_IMPORT_OPTIONAL_HEADERS]).toEqual(["UNIT"]);
+    expect(PRODUCTION_RECIPE_IMPORT_REQUIRED_HEADERS as readonly string[]).not.toContain("UNIT");
   });
 
-  test("BR15: the export headers are the eight columns, in the order of the report keys, with no DESCRIPTION", () => {
+  test("BR45: the ignored headers are DESCRIPTION, FG NAME, FG UNIT, RM NAME, RM UNIT, and QUANTITY RM UNIT", () => {
+    expect([...PRODUCTION_RECIPE_IMPORT_IGNORED_HEADERS].sort()).toEqual(["DESCRIPTION", "FG NAME", "FG UNIT", "QUANTITY RM UNIT", "RM NAME", "RM UNIT"]);
+    expect(PRODUCTION_RECIPE_IMPORT_IGNORED_HEADERS as readonly string[]).not.toContain("UNIT");
+  });
+
+  test("BR15, BR44: the export headers are the ten columns, in the order of the report keys, with no DESCRIPTION", () => {
     expect(Object.values(PRODUCTION_RECIPE_IMPORT_HEADERS)).toEqual([
-      "FG SKU", "FG NAME", "FG UNIT", "RM SKU", "RM NAME", "RM UNIT", "QUANTITY", "USE SIZE CALC",
+      "FG SKU", "FG NAME", "FG UNIT", "RM SKU", "RM NAME", "RM UNIT", "QUANTITY", "UNIT", "QUANTITY RM UNIT", "USE SIZE CALC",
     ]);
     expect(Object.keys(PRODUCTION_RECIPE_IMPORT_HEADERS)).toEqual([...PRODUCTION_RECIPE_REPORT_COLUMN_KEYS]);
     for (const header of PRODUCTION_RECIPE_IMPORT_REQUIRED_HEADERS) {
@@ -73,10 +80,19 @@ describe("ProductionRecipeImportRowSchema", () => {
     expect(ProductionRecipeImportRowSchema.safeParse(row({ "FG SKU": "a".repeat(255) })).success).toBe(true);
   });
 
-  test("ignores the accepted extra columns (DESCRIPTION, names, units)", () => {
-    const parsed = ProductionRecipeImportRowSchema.parse({ ...row(), DESCRIPTION: "x", "FG NAME": "n", "RM UNIT": "ML" });
+  test("ignores the accepted extra columns (DESCRIPTION, names, units, QUANTITY RM UNIT)", () => {
+    const parsed = ProductionRecipeImportRowSchema.parse({ ...row(), DESCRIPTION: "x", "FG NAME": "n", "RM UNIT": "ML", "QUANTITY RM UNIT": "0.001437" });
     expect(parsed).not.toHaveProperty("DESCRIPTION");
     expect(parsed).not.toHaveProperty("FG NAME");
+    expect(parsed).not.toHaveProperty("QUANTITY RM UNIT");
+  });
+
+  test("BR45: the UNIT cell is optional and trimmed; an absent column and an empty cell both read as no unit", () => {
+    expect(ProductionRecipeImportRowSchema.parse(row()).UNIT).toBeUndefined();
+    expect(ProductionRecipeImportRowSchema.parse(row({ UNIT: "  PCS KTP " })).UNIT).toBe("PCS KTP");
+    expect(ProductionRecipeImportRowSchema.parse(row({ UNIT: "   " })).UNIT).toBe("");
+    // An old file without UNIT stays valid; a row error for a bad unit is the service's job (BR38), not the cell shape.
+    expect(ProductionRecipeImportRowSchema.safeParse(row({ UNIT: "LUSIN" })).success).toBe(true);
   });
 });
 
@@ -102,6 +118,26 @@ const preview = {
   import_id: importId, payload_hash: "a".repeat(64), total_fg: 1, total_rows: 1, valid_fg: 1, invalid_fg: 0, orphan_rows: 0, warning_rows: 0,
   rows: [previewRow], groups: [group], orphan_errors: [],
 };
+
+describe("F1 import unit fields (BR45)", () => {
+  test("the preview row takes an optional unit_text, as quantity_text", () => {
+    expect(ResponseProductionRecipeImportPreviewSchema.parse({ ...preview, rows: [previewRow] }).rows[0]?.unit_text).toBeUndefined();
+    const parsed = ResponseProductionRecipeImportPreviewSchema.parse({ ...preview, rows: [{ ...previewRow, unit_text: "PCS KTP" }] });
+    expect(parsed.rows[0]?.unit_text).toBe("PCS KTP");
+    expect(ResponseProductionRecipeImportPreviewSchema.parse({ ...preview, rows: [{ ...previewRow, unit_text: "" }] }).rows[0]?.unit_text).toBe("");
+    expect(ResponseProductionRecipeImportPreviewSchema.safeParse({ ...preview, rows: [{ ...previewRow, unit_text: 3 }] }).success).toBe(false);
+  });
+
+  test("the snapshot line takes an optional, nullable unit_id (null is the item unit)", () => {
+    const withUnit = (unit_id: unknown) => ({ ...group, items: [{ ...group.items[0], unit_id }] });
+    expect(ProductionRecipeImportGroupSchema.parse(group).items[0]?.unit_id).toBeUndefined();
+    expect(ProductionRecipeImportGroupSchema.parse(withUnit(null)).items[0]?.unit_id).toBeNull();
+    expect(ProductionRecipeImportGroupSchema.parse(withUnit(4)).items[0]?.unit_id).toBe(4);
+    for (const bad of [0, -1, 1.5, "4"]) {
+      expect(ProductionRecipeImportGroupSchema.safeParse(withUnit(bad)).success).toBe(false);
+    }
+  });
+});
 
 describe("import preview, result, and status", () => {
   test("the public group drops the worker-only identity", () => {
