@@ -625,6 +625,11 @@ Ready: 2026-11-30, Mikael (SA) — the Definition of Ready holds (`feature-disco
 
 F1 Ready: 2026-12-07, user — the Definition of Ready holds (`feature-discovery` step 7). Tier: Full (user confirmed weak point 14). The ASSUMPTION rows A-F1-1 to A-F1-4 apply. Next: SA (`ui.md` delta of F1), then ARC.
 
+F1 SA hand-off (2026-12-07, holder Mikael, SA executor `claude:opus-5-5` in this session):
+- Self-review part A (`feature-design` step 6): pass. Q-F1-1 to Q-F1-4 and A-F1-1 to A-F1-4 are in BR37–BR48. Every F1 BR has an AC; AC90, AC91, AC96, AC101, AC103–AC106 are negative cases. `ui.md` → F1 delta has the decisions table before its Elements table; every Elements row names its data; the permission matrix does not change.
+- No design question for the user: every open choice was technical (ARC).
+- Open for `ARC`: the exact client preview of the item-unit value (where the fraction helper lives); the wire shape of `unit_options` and `quantity_in_item_unit`; the lock order of BR46 and BR47 against a recipe save (AB21, AB22); the import fingerprint with `UNIT`.
+
 SA hand-off (2026-11-30, S3a-1, holder Mikael): `ui.md` written (screens of S3a-1 only; the Builder step of S3a-2 is designed when S3a-2 starts). Self-review part A (`feature-design` step 6): pass. Every user answer of the discovery rounds, the Ready stop, and the design session is in `Clarifications`. No business rule or term is invented: the design defaults are listed under "Applied without a question" in `Clarifications`, and `ui.md` names the three user decisions that break a rule (the combined cell "Produk" against DS-G02, the edit sheet with line items against DS-F04, the infinite list with its footer). Every AC is a route, contract, import, report, UI, or migration test, or a QA black-box case. Every S3a-1 screen has its flow entry and its `Elements` table, every `Elements` row names its data or action and its permission, the permission matrix has no empty cell, and the Screen design decisions table comes before the `Elements` tables. Open questions for ARC: the SA hand-off listed 16; ARC answered them in "Answers of ARC" below (item 1 belongs to S3a-2). `docs/DESIGN.md` is not an SA file: its two rows are in item 12. SA executor: claude:sonnet (Orca worker). Next: ARC.
 
 ## Open questions

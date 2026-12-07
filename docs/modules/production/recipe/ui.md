@@ -1,6 +1,6 @@
 # Production — Resep (BOM) — UI
 
-Slice S3a-1 of the item master. Requirements: [README.md](README.md) (BR, AC, Slices). Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/production/`. Routes: `apps/web/src/app/(application)/production/recipe/`. Status of every row: implemented on the branch `feature/item-recipe` (QA pending).
+Slice S3a-1 of the item master, and Foundation F1 (section F1 delta). Requirements: [README.md](README.md) (BR, AC, Slices). Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/production/`. Routes: `apps/web/src/app/(application)/production/recipe/`. Status of every row: implemented on the branch `feature/item-recipe` (QA pending).
 
 The screens copy the legacy "Resep (BOM)" under "Forecast FG" (`apps/web/src/features/forecast/recipe/`), because the user chose "same as legacy" (README BR28). They run on items, not on `finish_goods`. Where a legacy part breaks a rule of `docs/DESIGN.md`, the table "Screen design decisions" says what is kept and why.
 
@@ -217,6 +217,52 @@ Progress | Hasil: counters, daftar dilewati, daftar peringatan | Kembali ke Rese
 | Old entry in "Forecast FG" | label "Resep (BOM) (Lama)" | → `/forecast/recipe` (unchanged) | `forecast:recipe:read` | AC40 |
 
 The new group sits right after the group "PPIC". The label change of the old entry breaks the exact-title checks in `apps/web/src/test/layout/sidebar.permissions.test.ts:179-180,251`, the option name in `apps/web/src/test/layout/menu-search.test.tsx:322`, and the link names in `apps/web/src/test/layout/sidebar-nav.test.tsx:62,69`. The plan updates them. The rule `"recipe"` in `sidebar.config.ts:662` keeps "Forecast FG" inactive on the old child; the new entry lives in another group and needs no rule.
+
+## F1 delta — unit on recipe lines (SA, 2026-12-07)
+
+Requirements: README BR37–BR48, AC86–AC107. Status of every row: planned (plan path set by `feature-plan`). The screens, routes, menu, list mode, and permission matrix stay as above. Only the parts below change.
+
+### Screen design decisions (frontend-design, F1)
+
+| Screen | Decision | Rules |
+|---|---|---|
+| Edit sheet | Each line gets the column "Satuan" between "Kuantitas" and "Size-Calc": a shadcn `Select` (no native select). Options: the item unit first, with the suffix "(satuan item)", then the other units of the component's conversion in tree order (BR43). A component without a conversion shows its item unit as plain text, not a select. The default is the item unit | DS-N01, O01, BR43 |
+| Edit sheet | When the line unit is not the item unit and the quantity is valid, a muted text under "Kuantitas" shows the value in the item unit: "= 0,001437 KG". The client computes it exactly from the unit options of the line (shared fraction helper), rounded half-up to 6 decimals, Indonesian number format. An empty or invalid quantity shows no text | BR39, BR43, DS-W01 |
+| Edit sheet | A change of the component resets "Satuan" to the new item unit. The quantity stays | BR43 |
+| Edit sheet | A server refusal of a unit (400 `INVALID_RECIPE_UNIT`) shows at its row: "Satuan tidak ada di konversi bahan ini." | DS-M01, BR38 |
+| List, expanded row | "BOM Qty" shows the quantity with the line unit ("1 PCS KTP"). When the line unit is not the item unit, a second muted line shows "= 0,001437 KG". "× ukuran FG" or "per FG" stays after it. The unit under the material name stays the item unit | BR43 |
+| Import page | The preview table gets the column "Unit" after "Quantity": the raw cell, or a muted "satuan item" when the cell is empty or the file has no `UNIT` column. A unit error shows in "Masalah" with the text of api.md | BR45 |
+| Conversion sheet (`/master/unit`, tab "Konversi") | A 409 `UNIT_IN_RECIPE_LINE` uses the existing 409 channel of the sheet (`unit-conversion-sheet.tsx:60`): an `Alert` at the top of the body with the server message, for example "Satuan PCS KTP masih dipakai di resep: KTP-GOR. Ubah baris resep itu dulu." The sheet stays open with the user's edits | BR46, DS-M01 |
+| RM form and FG Builder | A 409 `UNIT_IN_RECIPE_LINE` shows the server message at the field "Konversi", through the existing form error mapping. The form stays open | BR47, DS-M01 |
+
+### Edit sheet (F1 wireframe)
+
+```wireframe
+Resep — KERTAS TESTER GORGEOUS (KTP-GOR)
+Keterangan (textarea, 0/500)
+Bahan (2) | Tambah Bahan
+Bahan (SKU — nama, RM or FG) | Kuantitas | Satuan | Size-Calc | Keluarkan
+KA-0.6MM — KERTAS ABSORB 0.6MM RM | 1 (= 0,001437 KG) | PCS KTP (select) | off | x
+BTL-30 — BOTOL 30ML RM | 1 | PCS | off | x
+Batal @muted | Simpan @primary
+```
+
+### Elements (F1 changes)
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Sheet load | lines also carry `unit_id`, `unit`, `quantity_in_item_unit`, `unit_options[]` (`unit_id`, `name`, `ratio`) | open → `GET /api/app/production/recipe/:item_id` | `production:recipe:read` | AC86, AC98 |
+| Component combobox | options also carry `unit_options[]` | search → `GET /api/app/production/recipe/lookup/components` | `production:recipe:write` | AC98 |
+| Satuan (select or text) | `unit_options[].name`; the item unit first | – (sent on save as `unit_id`) | `production:recipe:write` | AC90, AC91, AC98 |
+| Value in the item unit (sheet) | quantity × `unit_options[].ratio`, the item unit name | – (client, exact) | `production:recipe:write` | AC98 |
+| Buat, Simpan | lines with `unit_id` | `PUT /api/app/production/recipe/:item_id` | `production:recipe:write` | AC86–AC92, AC96, AC97 |
+| Expanded row "BOM Qty" | `quantity`, `unit`, `quantity_in_item_unit`, `component_unit` | – | `production:recipe:read` | AC86, AC92, AC95 |
+| CSV, Print PDF | default columns with `UNIT` and `QUANTITY RM UNIT` | `POST /api/app/production/recipe/report/csv`, `/print` | `production:recipe:read` | AC99 |
+| Import preview column "Unit" | `rows[].unit_text` | `POST /api/app/production/recipe/import/preview` | `production:recipe:write` | AC100, AC101 |
+| Conversion sheet Alert | server message of 409 `UNIT_IN_RECIPE_LINE` | `PUT /api/app/master/unit-conversion/:id` | `master:unit:update` | AC103, AC104 |
+| RM form and FG Builder field "Konversi" | server message of 409 `UNIT_IN_RECIPE_LINE` | `PUT /api/app/item/rm/:id`, `PUT /api/app/item/fg/:id` | `item:rm:write`, `item:fg:write` | AC105, AC106 |
+
+No new permission key and no new screen, so the permission matrix below is unchanged.
 
 ## Permission matrix
 
