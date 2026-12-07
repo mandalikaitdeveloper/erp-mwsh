@@ -124,3 +124,6 @@ Notes:
 | qa black box | – | claude:claude-opus-5-5 + haiku (live UI) | 271d99053 | API BB1–BB11 (python), live UI BB12–BB20b (Playwright via proxy) | – | 20 of 21 PASS; BB17 FAIL → Q1; Q2 from the fe worker note |
 | fix | T10 QA Q1 | worker-fe:claude-sonnet-5-5 | 271d99053 → 134e92160 | test:ui, test:logic master-unit, web gate, verify-greps | 0 | `/tmp/item-master-data-guards/fe/q1-{red,green}.log`; lesson L503 |
 | fix | T10 QA Q2 | worker-fe:claude-sonnet-5-5 | 134e92160 → 0e3b04d1f | test:ui, test:logic master-unit, web gate, verify-greps | 0 | `/tmp/item-master-data-guards/fe/q2-{red,green}.log`; merged 2529fac48 |
+| code-qa-fix | – | codex:gpt-6-luna medium | 0e3b04d1f; f6dcc8c4a | CODE review of the Q1 and Q2 fixes: r1 REVISE (1 medium, reopen after an outside close), r2 APPROVED | – | `docs/reviews/2026-12-07-item-master-data-guards-code-qa-fix-r{1,2}.md` |
+| fix | T10 review F1 | worker-fe:claude-sonnet-5-5 | 0e3b04d1f → f6dcc8c4a | test:ui, test:logic master-unit, web gate, verify-greps | 0 | `/tmp/item-master-data-guards/fe/f1b-{red,green}.log` |
+| qa live rerun | – | haiku (Playwright) | 2529fac48 | BB12–BB22 live, proxy modes | 0 | 12 of 12 PASS; `.design-board/qa/item-master-data-guards/ui-qa-results-r2.json`, `ui-qa-r2-extra-results.json` |
