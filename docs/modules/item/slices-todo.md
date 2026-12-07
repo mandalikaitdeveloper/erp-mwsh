@@ -116,7 +116,7 @@ These break without a compile error.
 | Job payload `{ fgId }` in Redis | `queues/fg-sheet.queue.ts:6-8` | In-flight jobs at deploy hold the old id | S12 |
 | Queue names per type | `config/queue.ts:17-36` (`FG_SHEET_SYNC`, `FG_IMPORT`, `RM_IMPORT`, `FG_ISSUANCE_IMPORT`, `RM_ISSUANCE_IMPORT`, `RM_SHEET_SYNC`, `RM_FORECAST_RUN`, `RECIPE_IMPORT`, `SHEET_FAILURE_CLEANUP`) | Names stay. Check the payload of each | per slice |
 | Permission keys per type | `packages/shared/src/rbac/permissions.ts:49-68`: `inventory:fg*`, `rm*`, `fg-stock`, `rm-stock`, `fg-forecast`, `rm-forecast`, `fg-issuance`, `rm-issuance` | Which key guards FG purchase data (D10) | S2 |
-| Integration OpenAPI | `lib/integration-openapi.ts` (`fg_code` ×10, `barcode`), `docs/integration/openapi.v1.json`, web `integration-client/integration-docs.openapi.ts`, `apps/api/docs/postman/` | Wire shape stays (BR18) | S0.1, S11 |
+| Integration OpenAPI | `lib/integration-openapi.ts` (`fg_code` ×10, `barcode`), `docs/integration/openapi.v1.json`, web `integration-client/integration-docs.openapi.ts`, `apps/api/docs/postman/` | Wire shape stays (S0.1 rule, S11) | S0.1, S11 |
 | Web cache helper | `apps/web/src/lib/rm-cache.ts` ("An FG delete or restore moves its paired RM") | Pair behavior | S5 |
 | Sheet failure cleanup | `queues/sheet-failure-cleanup.processor.ts` | Reads FG and RM failure rows | S12 |
 
@@ -153,7 +153,7 @@ The first S3b discovery (2026-12-07) was stopped and its draft branch deleted (u
 | F1 | Unit on recipe lines: `production_recipe_lines` holds a quantity only. Each line gets a unit of the component's unit conversion; the default is the item unit, so a normal line does not change (for example `1 PCS KTP` of KA, not `0.003910` KG). Recipe screen, import (optional `UNIT` column), and export show the unit. Model: see "Three unit roles" below. | S8 and S3b (the BOM) | Built on `feature/item-recipe-line-unit` (plan [2026-12-07-item-recipe-line-unit](../../plans/2026-12-07-item-recipe-line-unit.md)), QA pending |
 | F2 | S3a-2: the "Resep" step in the item FG Builder (section S3a-2). | Editors (a complete FG item in one save) | Built on `feature/item-fg-builder-recipe` (plan [2026-12-07-item-fg-builder-recipe](../../plans/2026-12-07-item-fg-builder-recipe.md)), QA pending |
 | F3 | S6: master data guards count items (section S6). Discovery 2026-12-07: only the unit has a delete, and its guard is done (unit BR4); F3 holds the unit name rule (#796) and the S6 correction. | S12 (unit, size, and category stay safe when FG and RM go) | Built on `feature/item-master-data-guards` (plan [2026-12-07-item-master-data-guards](../../plans/2026-12-07-item-master-data-guards.md), [unit README](../master/unit/README.md) BR5–BR9), QA pending |
-| F4 | S0.1: Integration API wire baseline tests (section S0). | S8 (integration forecast group), S10, S11 | Open |
+| F4 | S0.1: Integration API wire baseline tests (section S0). | No slice waits for it. A slice that changes an integration endpoint saves its baseline first (section S0.1) | Deferred (user, 2026-12-08: "skip dulu integrations; cukup foundation supaya bisa dikembangkan ke module yang sudah ada; integration nanti masuk ke phase items") |
 
 **Three unit roles (user, 2026-12-07).** One item can use three units for three purposes. The item's unit conversion links them.
 
@@ -177,13 +177,13 @@ The recommendation computes the need in the recipe unit, converts it to the stoc
 
 | Order | Slice | Needs | Why this place |
 |---|---|---|---|
-| 1 | S8 Forecast FG (with Settings, Sales Analytics, and the integration forecast group) | F1, F4; item issuance and item stock (done) | The default RM Recommendation mode reads the FG forecast × BOM. |
+| 1 | S8 Forecast FG (with Settings, Sales Analytics, and the integration forecast group) | F1; item issuance and item stock (done). Task 1: the S0.1 baseline of the integration forecast group | The default RM Recommendation mode reads the FG forecast × BOM. |
 | 2 | S3b RM Recommendation | S8, F1 | It reads the FG forecast, the item recipe, and the item stock. Its Work Orders feed the PO. |
 | 3 | S4 PO and QC (with the purchase unit, section S4) | S3b | PO lines are allocated to Work Orders (`po_work_order_allocations`). |
 | 4 | S9 Prodev and Forecast Discontinue | S8, S3b | Both read the forecast and the recipe, and write Work Orders. |
 | 5 | S5 pair removal | S3b, S4 | The pair lives in the RM planning, the PO, and the QC handover. |
-| 6 | S10 Outlet and POS | F4, S8 | The old outlet upload and safety stock feed the FG forecast. |
-| 7 | S11 Integration API | F4, S8, S10 | Same wire shape for the clients (BR18). |
+| 6 | S10 Outlet and POS | S8 | The old outlet upload and safety stock feed the FG forecast. |
+| 7 | S11 Integration API | S8, S10. Task 1: the S0.1 baseline of every integration endpoint without one | Same wire shape for the clients (S0.1 rule). |
 | 8 | S12 migration script, release gate, removal of FG and RM, release to `main` | every slice above, F3 | Last step (D5). |
 
 Between two module moves, the parts that are not moved yet can stop on `staging`. Production does not see this (D5).
@@ -192,8 +192,18 @@ Between two module moves, the parts that are not moved yet can stop on `staging`
 
 ### S0 — Preparation (no schema change, behavior-neutral; one small PR each)
 
-- [ ] **S0.1 Integration wire baseline** (Foundation F4). Save the current responses of catalog, forecast groups, outlet stock,
-  stock document, warehouse, and purchase order as tests. S1 AC22 needs it.
+- [ ] **S0.1 Integration wire baseline** (Foundation F4, deferred 2026-12-08). Rule: the integration endpoints keep the same
+  wire shape for the clients (field names, types, null, pagination and error envelopes, status codes). No BR row holds this
+  rule yet; the item README BR18 and AC22 mean other things. A slice that first changes an integration endpoint saves its
+  baseline as its first task: S8 (forecast group), S4 (purchase order), S11 (the rest).
+  Inputs from the F4 discovery (2026-12-08, [plan](../../plans/2026-12-08-defer-integration-wire-baseline.md)):
+  - The module has 14 endpoints, not 6 groups: catalog finished goods (cursor feed, `/page`, `/filter-options`),
+    catalog outlets, outlets list and detail, outlet stock, forecast groups, purchase orders list and detail,
+    stock documents (POST), warehouses list and detail.
+  - ADR 0019 golden fixtures fit calculations (`subject`, `intermediate`, `rounding` tags), not wire shapes.
+  - A strict `@erp/shared` schema parse is weak: the slice changes the schema and the code together.
+  - Proposed style (not decided): one frozen shape JSON per endpoint (status, keys sorted, type and null per field),
+    edited by hand only. The OpenAPI document stays out; `openapi.test.ts` already checks its drift.
 - [ ] **S0.2 Stock table helper.** Move the direct SQL on `fg_stocks` / `rm_stocks` / `stock_movements` behind
   `lib/stock-ledger.ts`: `warehouse/transfer/carry/carry.service.ts`, `warehouse/transfer/transfer.service.ts`,
   `warehouse/stock-opname/count/*`, `warehouse/stock/stock.service.ts`, `warehouse/warehouse.service.ts`,
@@ -358,7 +368,7 @@ Note from item stock (2026-12-02): when this slice moves a receipt to items, the
 - [ ] QC sampling standard: store the unit id of the item with the Incoming item; BR7 compares that id, not the unit text.
   `qc/internal/lot-unit.shared.ts` reads the unit of the item, not of `raw_materials`
   (`docs/modules/qc/sampling-standard/flow.md` → Notes for S4).
-- [ ] Integration purchase order (`integration/purchase-order/purchase-order.service.ts`: `barcode`, `rm_code`): same wire shape (S0.1).
+- [ ] Integration purchase order (`integration/purchase-order/purchase-order.service.ts`: `barcode`, `rm_code`): same wire shape; save the S0.1 baseline of the purchase order endpoints first.
 - [ ] **Purchase unit** (user, 2026-12-07; open, decide at the S4 discovery). One supplier can sell one item in more than one unit, for example plastic shrink by ROLL and by PCS. One PO then holds two lines for the same item, one per unit. Every PO line gets a unit, the quantity in that unit, and the quantity in the item base unit. Receipt, QC, and item stock post in the base unit. The unit must be the item unit or a unit of the item's conversion with a fixed factor (unit conversion BR6, BR7).
   - Open: does the supplier row (`item_suppliers`) also hold a unit, with its own price, currency, MOQ, and lead time per unit? Today it has no unit, and its unique key is `(item_id, supplier_id)`. The user: "per unit bisa beda harga". Option A: the unit is on the PO line only, and the price converts through the factor. Option B: the supplier row holds a unit too; the unique key becomes `(item_id, supplier_id, unit_id)`, and the preferred row gives the default purchase unit.
   - Data check (development database, 2026-12-07; Guessing, confirm with purchasing): 607 old PO lines. 605 use the RM unit. No PO holds one RM on two lines. Two RM (`SHR-10`, `SHR-HB`, unit ROLL, one supplier) have older lines with the text "Pcs" at a price close to the ROLL lines. This is maybe a relabel of the RM unit, not a purchase per PCS. The supplier master price of `SHR-*` (0.003–0.02, MOQ 1000) looks like a price per piece, while the PO buys per roll.
@@ -454,7 +464,7 @@ In place with archive tables ([Decision 2026-12-07](#decision-2026-12-07-in-plac
 
 In place with archive tables ([Decision 2026-12-07](#decision-2026-12-07-in-place-with-archive-tables)).
 
-- [ ] `integration/catalog`, `forecast-group`, `outlet-stock`, `stock-document`; S0.1 baseline stays green (BR18).
+- [ ] `integration/catalog`, `forecast-group`, `outlet-stock`, `stock-document`; the S0.1 baseline stays green.
 - [ ] `lib/integration-openapi.ts`, `docs/integration/openapi.v1.json`, `apps/api/scripts/integration-openapi.ts`,
   web `integration-client/integration-docs.openapi.ts`, Postman collection (`apps/api/scripts/sync-postman.ts`).
 
@@ -476,11 +486,11 @@ Current order (2026-12-07; it replaces the diagram below for the open work):
 ```
 Foundation:  F1 recipe line unit ─┐
              F2 S3a-2 Resep step ─┤
-             F3 S6 master guards ─┼─► S8 ─► S3b ─► S4 ─► S9 + Discontinue ─► S5 ─► S10 ─► S11 ─► S12
-             F4 S0.1 baseline ────┘
+             F3 S6 master guards ─┴─► S8 ─► S3b ─► S4 ─► S9 + Discontinue ─► S5 ─► S10 ─► S11 ─► S12
+             (F4 S0.1 baseline: deferred 2026-12-08; S8, S4, and S11 save it per endpoint)
 ```
 
-F1–F4 touch separate folders. Two of them can run at the same time, each in its own worktree and test slot.
+F1–F3 touch separate folders. Two of them can run at the same time, each in its own worktree and test slot.
 
 First draft (2026-11-27, history):
 
