@@ -150,10 +150,20 @@ The first S3b discovery (2026-12-07) was stopped and its draft branch deleted (u
 
 | Part | What | Needed by | Status |
 |---|---|---|---|
-| F1 | Unit on recipe lines: `production_recipe_lines` holds a quantity only. Each line gets a unit of the component's unit conversion (for example `1 PCS KTP` of KA, not `0.003910`). Recipe screen, import, and export show the unit. | S8 and S3b (the BOM) | Open |
+| F1 | Unit on recipe lines: `production_recipe_lines` holds a quantity only. Each line gets a unit of the component's unit conversion; the default is the item unit, so a normal line does not change (for example `1 PCS KTP` of KA, not `0.003910` KG). Recipe screen, import (optional `UNIT` column), and export show the unit. Model: see "Three unit roles" below. | S8 and S3b (the BOM) | Open |
 | F2 | S3a-2: the "Resep" step in the item FG Builder (section S3a-2). | Editors (a complete FG item in one save) | Open |
 | F3 | S6: master data guards count items (section S6). | S12 (unit, size, and category stay safe when FG and RM go) | Open |
 | F4 | S0.1: Integration API wire baseline tests (section S0). | S8 (integration forecast group), S10, S11 | Open |
+
+**Three unit roles (user, 2026-12-07).** One item can use three units for three purposes. The item's unit conversion links them.
+
+| Role | Stored in | Plastic shrink (`SHR-*`) | Kertas Absorb (`KA-*`) |
+|---|---|---|---|
+| Stock (balance, opname, receipt) | the item unit (`unit_id`) | PCS or ROLL (one of them) | KG (weighed) |
+| Recipe (need per FG) | the recipe line unit (F1; default the item unit) | PCS | PCS KTP |
+| Purchase (recommendation and PO) | the PO line unit (S4); maybe the supplier row (section S4, "Purchase unit") | ROLL or PCS | KG or PACK |
+
+The recommendation computes the need in the recipe unit, converts it to the stock unit to subtract the stock, and converts the rest to the purchase unit. Data check (development database, 2026-12-07): the old recipes hold `SHR-*` (unit ROLL) at quantity 1 or 2, which means PCS per FG, and `KA-*` (unit KG) at 0.001724–0.006944, which means one KT piece in KG. The old data has no unit per line, so these lines are wrong or hidden decimals today. Items are entered again by hand (fresh start), so the editors set the units right at entry.
 
 **B. Module moves to items (after the foundation; in place; one slice and one PR each into `staging`; each slice starts with its own discovery):**
 
