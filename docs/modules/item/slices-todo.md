@@ -131,8 +131,10 @@ User decision (2026-12-07, at the S3b discovery). It binds S3b and every later i
 3. Old history rows keyed by FG or RM ids (for example RM forecasts, sign-offs, Work Orders, planning notes) move to archive tables in the migration of their slice. Nothing is deleted. No map from old ids to items (fresh start). No UI for the archive.
 4. Each such migration is data-preserving and gets a rehearsal on a database clone (production is never reset).
 5. Already-built item modules stay as they are: `item`, the `production` recipe, and item issuance.
-6. The archive keeps a way back. A standby script, built in its own job after the four PRs below, can move FG and RM data (and the archive rows) to items with the map FG code or RM barcode = SKU. It runs by hand only when needed, after a rehearsal on a clone. It is not part of a slice migration.
+6. A migration script, built in its own job after the four PRs below, moves FG and RM data (and the archive rows) to items with the map FG code or RM barcode = SKU. It is not part of a slice migration. It always runs on a production clone before the `staging` → `main` release (item 8); on production it runs by hand.
 7. S8, S3b, S4, S9, and Forecast Discontinue move in one job, as four PRs into `staging` in this order: P1 S8, P2 S3b, P3 S4, P4 S9 and Discontinue. Between two PRs, the parts that are not moved yet can stop on `staging`.
+8. Release gate (user, 2026-12-07): before `staging` merges into `main`, compare FG and RM against items on one production clone. Side A: the `main` build on the clone. Side B: the `staging` build on the same clone after the migration script. Compare two things. (1) Data per SKU: master rows, stock per Warehouse and condition, issuance per month, recipe lines, suppliers, open PO, and Work Orders. (2) Results per SKU and month: FG Forecast, BOM need, and RM Recommendation. A difference that is not on the "intended differences" list is a GAP and blocks the release.
+9. Each PR (P1–P4) writes its "intended differences" list in its module docs, for example: anchor group removed, tester safety dropped, rounding to the purchase unit, recipe lines in conversion units.
 
 The slice texts below that say "expand", "new module", or "(Lama)" are older than this decision. Each slice rewrites its text at its own discovery.
 
