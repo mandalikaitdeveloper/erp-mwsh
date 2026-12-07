@@ -1,0 +1,95 @@
+# Plan: item FG Builder recipe step (Foundation F2, S3a-2)
+
+Branch: `feature/item-fg-builder-recipe` (from `origin/staging` 452a5f658). Tier: Full (README → Ready, F2).
+Requirements: [production/recipe/README.md](../modules/production/recipe/README.md) BR27, BR49–BR55; AC45, AC54, AC55, AC71, AC72, AC75, AC108–AC119; AB13, AB17, AB24–AB27.
+
+## Change brief
+
+- **What.** The item FG Builder gets the optional step "Resep" after "Detail" (BR49). One Builder save writes the FG item, its recipe with F1 line units, and new RM items in one transaction (BR27). Designs: [ui.md → F2 delta](../modules/production/recipe/ui.md), [api.md → F2 delta](../modules/production/recipe/api.md), [flow.md → F2 delta](../modules/production/recipe/flow.md), [data.md → F2 delta](../modules/production/recipe/data.md).
+- **Why.** Editors create a complete FG item in one save (slices-todo F2). Today the recipe and each new RM item need separate screens and saves.
+- **How (ARC answer 1).** The recipe write steps and the loop check move from `production/recipe/recipe-write.shared.ts` and `recipe-loop.shared.ts` to `src/lib/recipe-write.ts`. The production recipe service and the item FG create and edit call them (A02, A08).
+- **Contract.** Optional `recipe` on `POST /api/app/item/fg` and `PUT /api/app/item/fg/:id` (additive, H06). No Prisma change: the inspected models `Item`, `ProductionRecipe`, `ProductionRecipeLine` (`apps/api/prisma/schema.prisma`) already hold every row (data.md → F2 delta). No migration, no permission key, no queue, no route.
+- **Non-goals.** README → Problem and impact → F2 non-goals: S3b, S4, S8, S9 readers; anchor group; purchase unit; conversion edit from the Builder; a recipe delete from the Builder; the legacy FG Builder.
+
+## Per position
+
+Hand-off order: SA → ARC → BE / FE → ARC (records) → QA (`docs/team.md` → Hand-offs). One holder, Mikael, holds every position.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael | T1–T3 | Ready stop passed; SA hand-off note (README → Ready, F2) | ARC (Mikael) |
+| ARC | Mikael | T4–T6, T14–T15 | Start bundle approved, `self-review ARC`, contract SHA with the shared gate and both type checks green. Records: module docs `implemented`, PRD row, Postman | BE, FE (Mikael); after T15: QA (Mikael) |
+| BE | Mikael | T7–T9 | `be` tasks in the ledger, affected tests and API type check green, security self-review, track merged | ARC (Mikael) |
+| FE | Mikael | T10–T13 | `fe` tasks in the ledger, affected tests and web type check green, security self-review, track merged | ARC (Mikael) |
+| QA | Mikael | T16–T19 | CODE branch review `APPROVED`, QA report PASS, no open high or medium finding, sign-off | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in `branch-finish` §2. It is not a task.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/production/recipe/README.md` (F2 rows), `docs/modules/production/recipe/ui.md` (F2 delta) | `feature-discovery`, `module-documentation` | – | Ready stop recorded 2026-12-07 (commit `bf186b7e3`); ui.md delta (commit `7368223f7`) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`, copied from the F2 SA hand-off note | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note in README → Ready (F2); next ARC (Mikael) | T2 |
+| T4 | contract | ARC | shared contract | `packages/shared/src/item/item.schema.ts`, `packages/shared/src/item/item.schema.test.ts`, `packages/shared/src/production/recipe/recipe.schema.ts` (export the line schema parts the item schema composes, N1) | `backend-dev-flow`, `backend-endpoint` | H06, A05, S10, FF02 | Test first: `item.schema.test.ts` cases for a valid `recipe`, zero lines, a repeat new SKU and name (path of the second), a new SKU equal to the FG SKU, a `unit_id` on a new line, extra RM fields, `recipe` with status NEW_LAUNCHING (AC110, AC112, AC113, AC119, AB25) fail, then pass. `bun run --cwd packages/shared gate`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (L247) | T3 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist, `references/plan-checks.md` greps, every changed endpoint has a consumer (ui.md F2 Elements) | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA in Execution Context; next BE and FE (Mikael); boundary question | T4, T5 |
+| T7 | be | BE | lib (refactor) | `apps/api/src/lib/recipe-write.ts` (new), `apps/api/src/modules/application/production/recipe/recipe-write.shared.ts`, `recipe-loop.shared.ts`, and every caller of the moved functions (`recipe.service.ts`, `recipe-read.shared.ts`, `recipe-lookup.shared.ts`, `import/import.service.ts`, `import/bulk/bulk.upsert.ts`; grep 2026-12-07); tests `apps/api/src/test/lib/recipe-write.test.ts` (new), the existing `apps/api/src/test/production/recipe/` suites unchanged | `backend-dev-flow`, `backend-testing` | A02, A08, B1, D14 | Behavior-neutral move (N2): `bun test apps/api/src/test/production/recipe` all green before and after with the same count; new `recipe-write.test.ts` green; `bun run --cwd apps/api check:arch`; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck` | T6 |
+| T8 | be | BE | service, endpoint | `apps/api/src/modules/application/item/shared/item.shared.ts`, `item/shared/item-log.shared.ts`, `item/fg/fg.controller.ts`; tests `apps/api/src/test/item/fg/builder-recipe.test.ts` (new), `apps/api/src/test/item/fg/builder-recipe.race.test.ts` (new), `apps/api/src/test/item/fg/routes.test.ts` | `backend-endpoint`, `backend-database`, `backend-auth`, `backend-testing` | S01, S02, S10, D12, D13, D14, T07, A02 | Test first (N3, N4): route tests for AC45, AC54, AC55, AC71, AC72, AC74, AC75, AC109–AC113, AC115–AC117, AC119, AB13, AB17, AB24, AB25 (401, 403 per key, 409, 400, 422) fail, then pass; held-lock race tests for AB26 (same new SKU) and AB27 (Builder against the recipe sheet) (L381); activity log rows (A-F2-2); `bun test apps/api/src/test/item apps/api/src/test/production/recipe` green; API typecheck (L319) | T7 |
+| T9 | be | BE | self-review, hand-off | – | `backend-security-review` | – | Affected tests and API typecheck green; `bun run check:security` evidence file; ledger row `self-review BE`; track merged after its CODE review; next ARC (Mikael) | T8 |
+| T10 | fe | FE | form, api-client | `apps/web/src/features/item/fg/builder/builder.schema.ts`, `builder.utils.ts`, a new `builder-recipe.ts` (form rows → `recipe` body, edit dirty rule, error path → step, N5); `apps/web/src/features/item/fg/use.fg.ts` (success toast with the new RM count, invalidation of the production recipe queries); `apps/web/src/features/production/recipe/recipe-form.ts` (export the reused quantity and unit helpers only if needed); tests `apps/web/src/test/item/fg/builder/builder.schema.test.ts`, `builder.utils.test.ts`, `builder-recipe.test.ts` (new), `apps/web/src/test/item/fg/use.fg.test.tsx` | `frontend-forms`, `frontend-api-client`, `frontend-testing` | FF02, FF03, FF04, FA03, FS1 | Test first: converter sends no `recipe` for an unchanged edit step and for an empty create step (BR50), the full set after a change, `new_item` lines without `unit_id` (BR51), NEW_LAUNCHING sends none (BR55); `recipe.items.N.*` paths open the step "Resep"; `bun run --cwd apps/web test:logic` green; web typecheck | T6 |
+| T11 | fe | FE | ui | `apps/web/src/features/item/fg/builder/components/fg-builder-form.tsx`, a new `fg-builder-step-resep.tsx`, `fg-builder-step-review.tsx`, a new `fg-builder-recipe-new-row.tsx`; `apps/web/src/features/production/recipe/components/recipe-sheet-lines.tsx`, `recipe-item-row.tsx` (generalize for the Builder field prefix, no copy, N6); tests `apps/web/src/test/item/fg/builder/fg-builder-form.test.tsx`, `fg-builder-step-resep.test.tsx` (new), `apps/web/src/test/production/recipe/components/recipe-sheet.test.tsx`, `recipe-item-row.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-forms`, `frontend-auth`, `frontend-testing` | DS-W01, DS-O01–O05, DS-M01–M03, DS-N01–N04, FA03, FAU | UI tests for AC108 (stepper per key), AC111 (no "Tambah Bahan Baru" without `item:rm:write`), AC113 (unit text), AC114 (preview "= 0,001437 KG"), AC118 (Tinjau section), AC119 (locked step), AC110 (step error), the edit load and its failure `Alert`; the recipe sheet tests stay green; `bun run --cwd apps/web test:ui` green; web typecheck; visual: FG Builder create and edit with the step (L331) | T10 |
+| T12 | fe | FE | self-review | – | `frontend-security-review` | – | Each `ui.md` F2 Elements row and both permission matrix rows checked against the components (L230); `bun run --cwd apps/web gate` green; security evidence file; ledger row `self-review FE` | T11 |
+| T13 | fe | FE | hand-off | – | none (hand-off) | – | Track merged after its CODE review; next ARC (Mikael) | T12 |
+| T14 | docs | ARC | docs | `docs/modules/production/recipe/` (F2 rows `implemented`, header status), `docs/modules/item/ui.md`, `api.md`, `flow.md`, `docs/modules/item/slices-todo.md` (F2 status, S3a-2 ticks), `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` (FG create and edit with `recipe`) | `module-documentation` | – | Links resolve; F2 statuses `implemented`; PRD row `qa`, `Next: QA` | T9, T13 |
+| T15 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA (Mikael) | T14 |
+| T16 | qa | QA | black box | `docs/qa/2026-12-07-item-fg-builder-recipe.md` → Black box | `frontend-testing`, `backend-testing` | – | One BB case per AC45, AC54, AC55, AC71, AC72, AC75, AC108–AC119 with negative and boundary cases; every row PASS; live browser check of the Builder (Haiku subagent, screenshots checked) | T15 |
+| T17 | qa | QA | white box | `docs/qa/2026-12-07-item-fg-builder-recipe.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR27, BR49–BR55 with `path:line` and its test; security evidence PASS; CODE branch review `APPROVED` | T15 |
+| T18 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`; QA final review round `APPROVED` | T16, T17 |
+| T19 | qa | QA | hand-off | `docs/qa/2026-12-07-item-fg-builder-recipe.md` → Sign-off | none (hand-off) | – | QA sign-off, then `branch-finish`, end stop to the user | T18 |
+
+Notes:
+- N1 (T4, contract): `packages/shared/src/production/recipe/recipe.schema.ts:40-43` holds the strict save schema with `items` 1 to `PRODUCTION_RECIPE_MAX_LINES`. T4 adds to `item.schema.ts` an optional `recipe` on the FG create and update request schemas: `description`, and `items[]` as a union of the existing strict `RecipeLineInputSchema` and a strict new-item line `{ new_item: { sku, name, category, unit }, quantity, use_size_calc }`. `new_item` picks the four fields of the RM create schema. A `superRefine` refuses a repeat new SKU, a repeat new name (trimmed, case-insensitive), a new SKU equal to the FG `sku`, and `recipe` with status NEW_LAUNCHING (path `recipe`). Export the unrefined base too (L397): `FgBuilderFormSchema` (`apps/web/src/features/item/fg/builder/builder.schema.ts:21`) extends `RequestCreateFgItemSchema` and overrides `recipe` with its form rows (T10). Callers of the two request schemas (grep 2026-12-07): `fg.schema.ts`, `fg.controller.ts`, `item.shared.ts` (be); `builder.schema.ts`, `builder.utils.ts`, `fg.service.ts`, `use.fg.ts`, `item-supplier-form.ts` and their tests (fe). An optional field changes none of them at the lock. No response change.
+- N2 (T7, move): move `lockItemsInOrder`, `lockConversionsInOrder`, `conversionIdsOf`, `readConversionTrees`, `unitOptionsByComponent`, `optionsOfComponent`, `componentRefusals`, `invalidComponentError`, `invalidUnitError`, `normalizeLineUnits`, `replaceRecipe`, and the loop check of `recipe-loop.shared.ts` into `src/lib/recipe-write.ts`. Keep `requireFgRecipeTarget`, `requireVersion`, `bumpItemVersion`, `readSavedRecipe`, and the log text in the production feature unless the item path needs them; then they move too. `src/lib/` imports only `@prisma/client`, `@erp/shared`, and `src/lib/` (A08). The F1 lock order stays (flow.md → F1 delta → Save).
+- N3 (T8, lock order): `item.shared.ts:345-460` today: `createItem` resolves suppliers, then creates; `updateItem` locks suppliers (step 1), then the item row `FOR UPDATE` (step 2). With `recipe`: take `takeDomainLock(PRODUCTION_RECIPE_GRAPH)` as the first statement, then the supplier step, then one `lockItemsInOrder` over the FG id (edit) and every existing component id, replacing the single-row lock of step 2. Then the item checks, the item write (one version bump), the new RM item inserts (`createItem` columns for RM: ACTIVE, Others off, no conversion), the conversions `FOR SHARE`, `componentRefusals`, `normalizeLineUnits`, the loop check (edit), `replaceRecipe` (flow.md → F2 delta). Without `recipe` the path stays as today.
+- N4 (T8, errors and permissions): the controller checks `hasPerm(production.recipeWrite)` when `recipe` exists and `hasPerm(item.rmWrite)` when a line has `new_item`, before the service call (`fg.controller.ts:74` pattern). A P2002 on `sku` rolls back; one read of the sent SKUs after the rollback builds one `SKU_TAKEN` issue per taken SKU with its path (`item.shared.ts:122-130` shape). Map the recipe `details.lines[].index` to the `recipe.items` index. Log rows after the commit: the item row as today, one CREATE per new RM item, one recipe row "Resep <SKU>: n bahan" (A-F2-2).
+- N5 (T10, edit dirty rule): the step sends `recipe` only when its fields are dirty against the loaded recipe; a load failure or a NEW_LAUNCHING status sends none (BR50, BR55). The edit load reads `GET /api/app/production/recipe/:item_id` through the production queries (FA03; no import of `recipe.service.ts`, FS1).
+- N6 (T11, reuse): `recipe-sheet-lines.tsx:34-47` types its rows to `Control<RecipeFormValues>` at `items.<i>`. Generalize it to a field-path prefix (or extract the row parts) so the sheet and the Builder render the same row, picker, unit select, and preview. The recipe sheet tests prove the sheet does not change.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | ARC: Mikael (PENDING executor) | `feature/item-fg-builder-recipe` | `packages/shared/src/item/item.schema.ts`, `packages/shared/src/item/item.schema.test.ts`, `packages/shared/src/production/recipe/recipe.schema.ts`. ARC keeps them after the lock (team mode) | `apps/` |
+| be | BE: Mikael (PENDING executor) | `feature/item-fg-builder-recipe-be` | `apps/api/src/lib/recipe-write.ts`, `apps/api/src/modules/application/production/recipe/`, `apps/api/src/modules/application/item/shared/item.shared.ts`, `item/shared/item-log.shared.ts`, `item/fg/fg.controller.ts`, `apps/api/src/test/lib/recipe-write.test.ts`, `apps/api/src/test/item/fg/`, `apps/api/src/test/production/recipe/` | `packages/`, `apps/web/`, `docs/` |
+| fe | FE: Mikael (PENDING executor) | `feature/item-fg-builder-recipe-fe` | `apps/web/src/features/item/fg/builder/`, `apps/web/src/features/item/fg/use.fg.ts`, `apps/web/src/test/item/fg/use.fg.test.tsx`, `apps/web/src/features/production/recipe/recipe-form.ts`, `apps/web/src/features/production/recipe/components/recipe-sheet-lines.tsx`, `recipe-item-row.tsx`, `apps/web/src/test/item/fg/builder/`, `apps/web/src/test/production/recipe/components/recipe-sheet.test.tsx`, `recipe-item-row.test.tsx` | `packages/`, `apps/api/`, `docs/` |
+| docs | ARC: Mikael (this session) | `feature/item-fg-builder-recipe`, after the tracks merge | `docs/modules/production/recipe/`, `docs/modules/item/`, `docs/prd/README.md`, Postman collection, the plan's ledger | `apps/*/src/`, `packages/` |
+| qa | QA: Mikael | `feature/item-fg-builder-recipe`, after the records commit | `docs/qa/2026-12-07-item-fg-builder-recipe.md`, its review records in `docs/reviews/`, the plan's ledger | `apps/`, `packages/`, `docs/modules/` |
+
+No new route, permission key, queue, migration, or feature folder: `app.routes.ts`, `routeTree.gen.ts`, `permission-scopes.ts`, and `schema.prisma` do not change.
+
+## Execution Context
+
+- Execution mode: `PENDING` (start bundle)
+- Transport: `orca` (proposed; F1 roster, user Q-F2-1)
+- Orchestrator: `claude:opus-5-5` (this session)
+- Doc author: `claude:opus-5-5` (this session)
+- Doc reviewer: `codex:gpt-6-luna` effort high (user, Q-F2-1: F1 roster)
+- Main executor (contract): `PENDING` (proposed `claude:sonnet`)
+- Parallel executors: `PENDING` (proposed `be = claude:sonnet; fe = claude:sonnet`, Orca workers, own worktrees)
+- Code reviewer: `PENDING` (proposed `codex:gpt-6-luna` medium; the BE track by `cli` with saved diffs)
+- Review cap: `5` (Full)
+- Finish: `PENDING` (proposed `push + PR into staging`)
+- GitHub tracking: `yes` (standing user rule: keep issues and milestones in sync)
+- Team mode: `team` (from `docs/team.md` at `origin/staging`)
+- Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
+- QA report: `docs/qa/2026-12-07-item-fg-builder-recipe.md` (black box AC45, AC54, AC55, AC71, AC72, AC75, AC108–AC119; white box BR27, BR49–BR55)
+- Contract SHA: `PENDING`
+- Base commit: `PENDING`
+- Environment per track: `PENDING` (this worktree has no `apps/api/.env` yet; run `orchestrator/references/worktree-env.md`)
+
+## Ledger
+
+| Date | Task | Commit | Result |
+|---|---|---|---|

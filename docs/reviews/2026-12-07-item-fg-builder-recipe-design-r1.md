@@ -63,3 +63,29 @@ Limitations: Implementasi F2 belum ada pada sumber yang ditinjau; F2 masih berup
 - F6: accepted. Status line says designed, in DESIGN review.
 
 Candidate lesson: none new (F3 is L292: read the route validate status before an AC names a code).
+
+# DESIGN review r2
+
+Reviewed commit: a2712215d (delta 7368223f7..a2712215d) · Reviewer: Codex CLI `codex exec -s read-only`, gpt-6-luna, effort high
+
+## Reply
+
+Verdict: REVISE  
+Summary: [Certain] Temuan F2 dari Round 1 ditolak dengan bukti yang sesuai: flow.md mengizinkan resep tersembunyi setelah status FG berubah menjadi `NEW_LAUNCHING`. Temuan F1 masih terbuka karena desain tetap menempatkan aturan domain di `src/lib/`, bertentangan dengan A08 yang berstatus MUST.
+
+Findings:
+- id: F1
+  severity: medium
+  rule: A08
+  path: docs/modules/production/recipe/flow.md:267
+  evidence: Desain menyebut `src/lib/recipe-write.ts` “holds recipe domain rules” dan mencatatnya sebagai “A08 deviation”. Katalog `.agents/skills/backend-dev-flow/references/rules.md:95` mewajibkan `src/lib/**` tetap business-agnostic. Mencatat penyimpangan dan membatasi impornya tidak menyelesaikan konflik aturan tersebut.
+  fix: Tempatkan helper pada batas yang memenuhi A02 dan A08, atau dokumentasikan perubahan aturan yang menyetujui pengecualian ini sebelum desain disetujui.
+
+Coverage: Delta pada `README.md` (status F2, BR27, BR55, AC113, QA scope, dan SOP decisions), `flow.md` (mekanisme F2 dan bukti pada bagian Trash), serta disposisi temuan Round 1. Memeriksa A08 dan menilai bukti penolakan F2.
+Limitations: Tidak membaca ulang berkas target yang tidak berubah dan tidak menjalankan tes atau gate, sesuai instruksi. `team:whoami` tidak dapat memeriksa posisi karena `origin/staging` tidak terjangkau.
+## Dispositions (r2)
+
+- F2 of r1: the reviewer accepts the rejection evidence (closed).
+- F1 (A08): rejected with evidence; wording fixed. The rule text defines the term: `rules.md:95` "MUST keep `src/lib/**` business-agnostic: it never imports `src/modules/**`", enforced by arch B1. A02 (`rules.md:89`) names `src/lib/` or `@erp/shared` as the only sharing path, and the S1 arch test says "Cross-feature sharing belongs in lib" (`apps/api/src/test/arch/slices.arch.test.ts:6`). `src/lib/` already holds shared domain primitives under the same reading: `recipe-usage.ts`, `item-stock-ledger.ts`, `stock-ledger.ts`, `planning/recipe-bom.utils.ts`. The r1 fix called the move a "deviation"; that word was wrong and is removed from flow.md and the SOP row. No other placement satisfies A02: `@erp/shared` has no Prisma access.
+
+Candidate lesson: do not label a design "a deviation" before reading how the rule text and its machine check define the term.
