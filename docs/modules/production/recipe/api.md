@@ -230,11 +230,15 @@ The errors of the recipe save apply with the same `code` and message. `details.l
 | 409 | `STALE_VERSION` | edit only: the sent `version` is old (AC75) |
 | 422 | `VALIDATION_ERROR` | schema: zero lines, a repeat new SKU or name, a tampered new line, `recipe` with the status NEW_LAUNCHING at path `recipe` (AC110, AC112, AC119, AB25) |
 
+### Response line `id` (F2, live QA)
+
+Every recipe line in the list, the detail, and the save response gains `id` (integer, the `production_recipe_lines.id`, optional in the schema). The web keys line rows by it (FT08): two lines of one component (BR35) need distinct keys. Additive (H06).
+
 ### Contract changes (F2)
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-12-07 | Optional `recipe` on `POST /api/app/item/fg` and `PUT /api/app/item/fg/:id`; the item create and update request schemas gain it; the 409 `SKU_TAKEN` issue `path` can name a recipe line | no | [plan](../../../plans/2026-12-07-item-fg-builder-recipe.md) |
+| 2026-12-07 | Response recipe lines gain an optional `id`; optional `recipe` on `POST /api/app/item/fg` and `PUT /api/app/item/fg/:id`; the item create and update request schemas gain it; the 409 `SKU_TAKEN` issue `path` can name a recipe line | no | [plan](../../../plans/2026-12-07-item-fg-builder-recipe.md) |
 
 ## Contract changes
 
