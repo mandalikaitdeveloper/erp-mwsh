@@ -541,3 +541,8 @@ Lesson ids on staging differ from main for these lessons:
 | L502 | 2026-12-07 | frontend | Start a URL-search list with startQuery in the loader; never await or return the list query. | loader, await, pendingComponent, RoutePending, search, skeleton, startQuery, FD05 | active |
 | L503 | 2026-12-07 | process | Before marking an existing screen state compliant, check every condition of the rule on that screen. | discovery, inventory, exists, error-state, retry, BR, compliant, audit | active |
 | L504 | 2026-12-07 | review | When an Orca reviewer reports an unfinished audit, send a follow-up to the same dispatch before relaunching. | orca, codex, reviewer, limitations, unfinished, partial, follow-up, effort | active |
+| L505 | 2026-12-07 | review | Before labeling a design a rule deviation, read the rule row and its machine check; quote both. | deviation, A08, rule text, machine check, B1, review, disposition | active |
+| L506 | 2026-12-07 | tooling | Record the PID of each server you start; stop it by that PID, never by a pkill pattern. | pkill, pid, dev server, process, stop, worktree, L219 | active |
+| L507 | 2026-12-07 | frontend | When a list allows repeated items, return each row id in the response; key rows by it. | FT08, key, index, BR35, repeated, line id, response, React | active |
+| L508 | 2026-12-07 | process | Save QA screenshots and scripts under .design-board/qa/<topic>/; quote exact test titles in white box rows. | qa, evidence, screenshot, design-board, white box, test title, report | active |
+| L509 | 2026-12-07 | process | Before a plan adds an export to a hook module, grep every test that mocks that module. | vi.mock, mock, hook, export, plan-checks, ownership, use.fg | active |
