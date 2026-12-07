@@ -125,8 +125,9 @@ export function UnitList() {
                     </InputGroup>
                 </CardHeader>
                 <CardContent className="p-6 border-t border-border">
-                    {/* After a confirmed save with a failed refresh, the notice above is the one channel; the table keeps its last rows (DS-M07, DS-M01). */}
-                    {isError && !savedStale ? (
+                    {/* After a confirmed save with a failed refresh, the notice above is the one channel while the table keeps rows
+                        from an earlier load (DS-M07, DS-M01). With no earlier rows, the load error still shows. */}
+                    {isError && !(savedStale && data.length > 0) ? (
                         <TableLoadError object="satuan" onRetry={() => void refetch()} />
                     ) : isTableLoading ? (
                         <div className="p-6">

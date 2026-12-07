@@ -96,3 +96,48 @@ it("shows the same Alert when Kirim Ulang answers 201 and the refresh after it f
 
     await waitFor(() => expect(screen.queryByText(NOTICE)).toBeNull());
 });
+
+async function saveBoxWithFailingRefresh() {
+    vi.mocked(service.create).mockResolvedValueOnce({ id: 1, name: "Box", slug: "box" });
+    const store = createStore();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(<Provider store={store}><QueryClientProvider client={client}><UnitList /></QueryClientProvider></Provider>);
+    await waitFor(() => expect(service.list).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+    return store;
+}
+
+async function saveBox() {
+    fireEvent.click(screen.getByRole("button", { name: /Tambah Satuan/ }));
+    fireEvent.change(await screen.findByLabelText(/Nama Unit/), { target: { value: "Box" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+}
+
+it("keeps the load error when the refresh fails and no earlier load gave rows (DS-M01, F1)", async () => {
+    vi.mocked(service.list).mockRejectedValue(new Error("never loaded"));
+    await saveBoxWithFailingRefresh();
+    expect(await screen.findByText(LOAD_ERROR)).toBeDefined();
+
+    await saveBox();
+
+    expect(await screen.findByText(NOTICE)).toBeDefined();
+    expect(screen.getByText(LOAD_ERROR)).toBeDefined();
+});
+
+it("keeps the notice and the rows when Muat Ulang fails again (F2)", async () => {
+    vi.mocked(service.list).mockResolvedValueOnce(page);
+    await saveBoxWithFailingRefresh();
+    vi.mocked(service.list).mockRejectedValue(new Error("refresh failed"));
+    await saveBox();
+    expect(await screen.findByText(NOTICE)).toBeDefined();
+    await waitFor(() => expect(screen.getByText("ROLL")).toBeDefined());
+    const callsBefore = vi.mocked(service.list).mock.calls.length;
+
+    fireEvent.click(screen.getByRole("button", { name: "Muat Ulang" }));
+
+    await waitFor(() => expect(vi.mocked(service.list).mock.calls.length).toBeGreaterThan(callsBefore));
+    await waitFor(() => expect((screen.getByRole("button", { name: "Muat Ulang" }) as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.getByText(NOTICE)).toBeDefined();
+    expect(screen.getByText("ROLL")).toBeDefined();
+    expect(screen.queryByText(LOAD_ERROR)).toBeNull();
+});
