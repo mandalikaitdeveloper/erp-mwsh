@@ -525,7 +525,8 @@ One row per track. A worker writes only its `May write` paths. `apps/web/src/lib
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=n/a; FE=Mikael Aditya N; QA=Mikael Aditya N`
 - QA report: `docs/qa/2026-12-07-list-search-loading.md` (scope: AC1–AC9 of `## Discovery` as black-box cases, C13)
 - Contract SHA: `n/a` (no contract lock)
-- Base commit, Fork SHA, Environment per track: `PENDING`
+- Base commit: `84562ac49` (approval). Fork SHA: fe-core `84562ac49`; other fe groups `d48ffe3ba` (fe-core merge)
+- Environment per track: one worktree per group at `~/orca/workspaces/ERP-FLAMBOYAN/list-search-loading-fe-<group>`; frontend Vitest only, no database and no Redis slot
 
 ## Record
 
@@ -550,3 +551,7 @@ before its hand-off. The first row is `self-review SA`, copied by `ARC` from the
 | self-review ARC | T5 | claude:opus-5-5 (ARC Mikael Aditya N) | `41eda08a6` | plan checklist, ownership, AC/BR map | 0 | 32 routes in one task each (r3 C); disjoint `May write`; fe-core first; DESIGN+PLAN loop APPROVED (r3, r4) |
 | Start bundle | T6 | user | f07460e94 | approve + mode 1 + D8 Q1 yes, Q2 yes | 0 | AskUserQuestion answers, 2026-12-07 |
 | review-PLAN | r5 | codex:gpt-6-luna high | `93156cb7f` | Orca `ctx_5fa5cf13cd50`, delta | APPROVED, 0 open (1 low, no action) | `docs/reviews/2026-12-07-list-search-loading-plan-r5.md` |
+| Build | T7, T8 + security | claude:sonnet (Orca `ctx_78723ca40804`) | `84562ac49` → `35105d49a` | T7, T8, track checks, frontend-security-review | 0 | `992f9fbb6`, `b2c95ea47`; web gate 4483 tests; Status PASS, 0 findings |
+| Fix | O1 (orchestrator, medium: optional `revalidate`) | claude:sonnet (Orca `ctx_caf2563cec16`) | `35105d49a` → `26c53bdb1` | loader-prefetch test, typecheck:heap, verify-greps | 0 | RED (TypeError on the default call) → GREEN 14 tests; orchestrator rerun 14 passed |
+| Merge | fe-core | claude:opus-5-5 (orchestrator) | `26c53bdb1` → `d48ffe3ba` | `git merge --no-ff --no-edit` | 0 | Fork SHA of the other groups |
+| Launch | T9 / T10–T11 / T14–T18 / T19–T20 | claude:sonnet (Orca `ctx_c5544b7f3093`, `ctx_265377fa7d1f`, `ctx_ac10c0cca326`, `ctx_68b0189f59aa`) | `d48ffe3ba` | fe-forecast, fe-inventory, fe-admin, fe-purchase-warehouse | – | fe-outlet launches when a slot frees (Orca: about 4 parallel workers) |
