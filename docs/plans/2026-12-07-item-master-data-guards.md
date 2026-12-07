@@ -68,7 +68,7 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user, start bundle 2026-12-07)
 - Transport: `inline` (Agent tool subagents in track worktrees, N6; this session has no Orca terminal handle)
 - Orchestrator: `none`
 - Doc author: `claude:claude-opus-5-5`
@@ -90,9 +90,10 @@ Notes:
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING`
+- Milestone: #70
+- Phase issues: SA #809, ARC #810, BE #811, FE #812, QA #813
+- Issues: be #814, fe #815 (docs and qa run on the phase issues ARC #810 and QA #813)
+- Branch cleanup: ask after merge (repo setting off, `POLICY.md`)
 
 ## Ledger
 
@@ -100,3 +101,4 @@ Notes:
 |---|---|---|---|---|---|---|
 | self-review SA | – | claude:claude-opus-5-5 | `f4cd90c24` | – | – | BR5–BR8 each have an AC; BR5 negatives AC3, AC5, AC6; ASSUMPTION `M²`/`M` recorded; Coverage all Clear or N/A |
 | self-review ARC | – | claude:claude-opus-5-5 | `25d58b1ca` | plan-checks greps (old 400 text, `generateUniqueSlug`, `conflict-details` importers) | 0 | No test asserts the old suffix or 400; two importers of `conflict-details` listed in T9; every BR5–BR8 and AC3–AC9 maps to T6 or T10 Verification; no contract task |
+| start bundle | – | user | `a934ef1e7` | – | – | Docs and plan approved; mode 1; review r1–r3 records in `docs/reviews/2026-12-07-item-master-data-guards-design-plan-r{1,2,3}.md` |
