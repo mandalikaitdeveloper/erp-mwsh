@@ -104,13 +104,13 @@ Out of scope:
 |---|---|---|
 | AC1 | Given an active account without `master:unit:read`, when it opens the RM list or the FG form, then the unit choices load. | `lets an active account without a permission read the unit list (S01 global lookup read)`; UIT U-01, U-02 |
 | AC2 | Given no token, when a client calls any unit endpoint, then the API answers 401. | `requires a token on every unit endpoint` |
-| AC3 | BR5. Given unit `KG` (slug `kg`), when a unit editor posts the name ` kg `, then the API answers 409 `UNIT_NAME_TAKEN` with `details` path `name`, and the unit count stays the same. | planned |
+| AC3 | BR5. Given unit `KG` (slug `kg`), when a unit editor posts the name ` kg `, then the API answers 409 `UNIT_NAME_TAKEN` with `details` path `name`, and the unit count stays the same. | planned; Screen: unit dialog |
 | AC4 | BR5. Given unit `KG`, when a unit editor posts `Liter`, then the API answers 201 with slug `liter`. | planned |
 | AC5 | BR5. Given units `KG` and `Liter`, when a unit editor renames `Liter` to `Kg`, then the API answers 409 `UNIT_NAME_TAKEN`, and `Liter` keeps its name and slug. | planned |
 | AC6 | BR5. Given no unit `Box`, when two unit editors post `Box` at the same time, then one gets 201 and one gets 409 `UNIT_NAME_TAKEN`, and one `box` row exists. | planned |
 | AC7 | BR6. Given unit `KG` (slug `kg`), when a unit editor renames it to `Kg`, then the API answers 200 with name `Kg` and slug `kg`. | planned |
 | AC8 | BR6. Given units `KG` (slug `kg`) and `KG` (slug `kg-2`), when a unit editor saves `kg-2` with the name `KG`, then the API answers 200 and the slug stays `kg-2`. When it renames `kg-2` to `Kilogram`, the slug becomes `kilogram`. | planned |
-| AC9 | BR8. Given unit `KG`, when a unit editor adds `kg` in the "Tambah Unit" dialog, then "Nama unit sudah ada" shows under the name field and the dialog stays open. | planned (UI test) |
+| AC9 | BR8. Given unit `KG`, when a unit editor adds `kg` in the "Tambah Unit" dialog, then "Nama unit sudah ada" shows under the name field and the dialog stays open. | planned (UI test); Screen: unit dialog ([ui.md](ui.md)) |
 
 ## Abuse cases
 
@@ -130,6 +130,11 @@ The model has no scope (warehouse, outlet, client), so no cross-scope row applie
 |---|---|
 | S01 | The list is a global lookup read: no `requirePerm`, listed in `GLOBAL_LOOKUP_READ_ROUTES` (`scripts/check-security-quality.ts`). Owner decision 2026-11-13. |
 | T02 | The list tests 401 and 200 for a token without a permission; it has no 403 test. |
+| D13 | BR5 has its database constraint already: `units.slug` `@unique` (`schema.prisma`, model `Unit`). |
+| D14 | BR5 uses the `units.slug` unique key as the lock: a create or rename writes the plain slug, and P2002 maps to 409 `UNIT_NAME_TAKEN`. No check-then-act read decides the result. A pre-check read may give the same 409 early. |
+| D11 | No schema change, no migration. Existing duplicate rows stay (BR7). |
+| H06 | No `@erp/shared` change: the error code is a `ConflictError` string, the 409 body follows the existing `details` shape. |
+| DRY (AGENTS.md coding guideline 3) | The web helper `isConflictDetailsBody` (`apps/web/src/features/forecast/settings/conflict-details.ts`) gets its first use outside forecast; it moves to `apps/web/src/lib/utils/` and the two forecast dialogs import it from there. |
 
 
 ## Coverage
