@@ -512,6 +512,24 @@ describe("recipe sheet unit of a line (ui.md F1, BR37, BR43, AC86, AC98)", () =>
     expect(savedBody().items).toEqual([{ component_item_id: KA_ID, quantity: 1, unit_id: 4, use_size_calc: false }]);
   });
 
+  it("BR3: a loaded quantity shows with a decimal comma and a save sends the same number", async () => {
+    const stored = [{ ...LINE_KA, quantity: 10.85 }, { ...LINE_KA, quantity: 0.7, unit_id: null, unit: "KG" }];
+    service.detail.mockResolvedValue(recipe({ lines: stored, line_count: 2 }));
+    service.save.mockResolvedValueOnce(recipe({ lines: stored, line_count: 2, version: 4 }));
+    renderSheet();
+
+    await waitFor(() => expect(screen.getAllByLabelText("Kuantitas bahan")).toHaveLength(2));
+    expect(screen.getAllByLabelText("Kuantitas bahan").map((input) => (input as HTMLInputElement).value)).toEqual(["10,85", "0,7"]);
+    fireEvent.change(screen.getByLabelText("Keterangan"), { target: { value: "Parfum diubah" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    await waitFor(() => expect(service.save).toHaveBeenCalledTimes(1));
+    expect(savedBody().items).toEqual([
+      { component_item_id: KA_ID, quantity: 10.85, unit_id: 4, use_size_calc: false },
+      { component_item_id: KA_ID, quantity: 0.7, unit_id: null, use_size_calc: false },
+    ]);
+  });
+
   it("a user without write sees the unit but cannot change it", async () => {
     service.detail.mockResolvedValue(recipe({ lines: [LINE_KA], line_count: 1 }));
     renderSheet({ canWrite: false });

@@ -15,6 +15,11 @@ export function parseRecipeQuantity(text: string): number {
     return Number(text.trim().replace(",", "."));
 }
 
+/** The form text of a stored quantity: the Indonesian decimal comma, like a typed value and every read view (FF04). */
+export function recipeQuantityText(quantity: number): string {
+    return String(quantity).replace(".", ",");
+}
+
 /** The quantity text of a line. The FG Builder step "Resep" uses the same rule and messages (F2, BR52). */
 export const RecipeQuantityTextSchema = z.string().trim().superRefine((text, ctx) => {
     if (!QUANTITY_TEXT.test(text)) {

@@ -5,6 +5,8 @@ import {
     invalidRecipeUnitLines,
     isStaleRecipeVersion,
     isSubmittedLine,
+    parseRecipeQuantity,
+    recipeQuantityText,
     toRecipeSaveRequest,
 } from "@/features/production/recipe/recipe-form";
 
@@ -142,5 +144,22 @@ describe("production recipe submitted line check (FS09)", () => {
         expect(isSubmittedLine(line("2", false, 4), submitted)).toBe(false);
         expect(isSubmittedLine(line("1,5", false, null), submitted)).toBe(false);
         expect(isSubmittedLine(line("1,5", true, 4), submitted)).toBe(false);
+    });
+});
+
+describe("production recipe quantity text (BR3, FF04)", () => {
+    it.each([
+        [10.85, "10,85"],
+        [0.7, "0,7"],
+        [1, "1"],
+        [0.001437, "0,001437"],
+    ])("loads the stored quantity %s as the form text %s with a decimal comma", (quantity, text) => {
+        expect(recipeQuantityText(quantity)).toBe(text);
+    });
+
+    it("round-trips: the loaded text parses back to the stored number", () => {
+        for (const quantity of [10.85, 0.7, 1, 0.001437, 250.5]) {
+            expect(parseRecipeQuantity(recipeQuantityText(quantity))).toBe(quantity);
+        }
     });
 });

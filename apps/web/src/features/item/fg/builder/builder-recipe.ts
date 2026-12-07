@@ -1,6 +1,6 @@
 import type { FieldPath } from "react-hook-form";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
-import { parseRecipeQuantity, refusedLineIndexes } from "@/features/production/recipe/recipe-form";
+import { parseRecipeQuantity, recipeQuantityText, refusedLineIndexes } from "@/features/production/recipe/recipe-form";
 import type { RecipeLineLabel } from "@/features/production/recipe/components/recipe-sheet-lines";
 import type { RequestFgRecipeDTO } from "@erp/shared/item/item.schema";
 import type { ResponseProductionRecipeDTO } from "@erp/shared/production/recipe/recipe.schema";
@@ -21,7 +21,7 @@ export function toRecipeFormValues(recipe: ResponseProductionRecipeDTO): FgBuild
     description: recipe.description ?? "",
     items: recipe.lines.map((line) => ({
       component_item_id: line.component_item_id,
-      quantity: String(line.quantity),
+      quantity: recipeQuantityText(line.quantity),
       unit_id: line.unit_id ?? null,
       use_size_calc: line.use_size_calc,
     })),

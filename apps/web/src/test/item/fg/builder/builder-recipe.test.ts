@@ -58,7 +58,7 @@ describe("toRecipeFormValues", () => {
     expect(toRecipeFormValues(STORED)).toEqual({
       description: "Parfum",
       items: [
-        { component_item_id: FO_ID, quantity: "10.85", unit_id: null, use_size_calc: false },
+        { component_item_id: FO_ID, quantity: "10,85", unit_id: null, use_size_calc: false },
         { component_item_id: KA_ID, quantity: "1", unit_id: 4, use_size_calc: true },
       ],
     });

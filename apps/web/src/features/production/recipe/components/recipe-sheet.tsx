@@ -23,6 +23,7 @@ import {
   invalidRecipeUnitLines,
   isStaleRecipeVersion,
   isSubmittedLine,
+  recipeQuantityText,
   toRecipeSaveRequest,
   type RecipeFormValues,
 } from "../recipe-form";
@@ -50,7 +51,7 @@ function toFormValues(recipe: ResponseProductionRecipeDTO): RecipeFormValues {
     description: recipe.description ?? "",
     items: recipe.lines.map((line) => ({
       component_item_id: line.component_item_id,
-      quantity: String(line.quantity),
+      quantity: recipeQuantityText(line.quantity),
       unit_id: line.unit_id ?? null,
       use_size_calc: line.use_size_calc,
     })),
