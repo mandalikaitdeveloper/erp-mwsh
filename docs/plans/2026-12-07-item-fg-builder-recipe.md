@@ -122,3 +122,5 @@ No new route, permission key, queue, migration, or feature folder: `app.routes.t
 | 2026-12-07 | be continuation (dispatch ctx_b30139d03b24) | `c6f93e3a7`, `412143a04`, `1647ae4a6` | succeeded: security findings 1 (control-character strip in the recipe log texts) and 2 (one `createMany` batch log) fixed test-first; scoped api tests 1426 pass; api gate, check:parity, check:security exit 0; evidence `Status: PASS`; orchestrator rerun batch and builder tests 49 pass |
 | 2026-12-07 | CODE review be r1 (codex gpt-6-luna medium, cli, 3 slices) | `1647ae4a6` | started |
 | 2026-12-07 | CODE review be r1 | `1647ae4a6` | APPROVED, all 3 slices, no finding ([record](../reviews/2026-12-07-item-fg-builder-recipe-code-be-r1.md)); be track settled |
+| 2026-12-07 | O7 merge | `6cc7f700e`, `1a10e516a` | be and fe merged with `--no-ff`, no conflict |
+| 2026-12-07 | T14 records (ARC) | (this commit) | F2 rows `implemented`; module and item docs statuses; slices-todo F2 row and S3a-2 ticks; PRD row `qa`, `Next: QA`; Postman "Create with recipe (FG Builder, F2)"; `postman:validate` and `git diff --check` pass |

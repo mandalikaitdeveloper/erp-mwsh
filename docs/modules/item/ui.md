@@ -218,4 +218,4 @@ The Kosongkan Sampah confirm and result text, and the Hapus Permanen error, chan
 
 ## F2 delta (step "Resep" in the FG Builder, 2026-12-07)
 
-Designed in [production/recipe/ui.md → F2 delta](../production/recipe/ui.md) (README BR27, BR49–BR55). Status: planned ([plan](../../plans/2026-12-07-item-fg-builder-recipe.md)). The FG Builder gets the step "Resep" after "Detail" for a user with `production:recipe:write`, with existing components and new RM rows ("Tambah Bahan Baru", needs `item:rm:write`), and a section "Resep" in Tinjau.
+Designed in [production/recipe/ui.md → F2 delta](../production/recipe/ui.md) (README BR27, BR49–BR55). Status: implemented ([plan](../../plans/2026-12-07-item-fg-builder-recipe.md)). The FG Builder gets the step "Resep" after "Detail" for a user with `production:recipe:write`, with existing components and new RM rows ("Tambah Bahan Baru", needs `item:rm:write`), and a section "Resep" in Tinjau.

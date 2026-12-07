@@ -150,7 +150,7 @@ Normalization: `unit_id` depends on the line (BCNF stays). The value in the item
 
 ## F2 delta — Builder step "Resep" (ARC, 2026-12-07)
 
-Requirements: README BR27, BR49–BR55. Status: planned ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)). No schema change and no migration. The Builder writes rows that exist today:
+Requirements: README BR27, BR49–BR55. Status: implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)). No schema change and no migration. The Builder writes rows that exist today:
 
 | Table | Row | Values |
 |---|---|---|

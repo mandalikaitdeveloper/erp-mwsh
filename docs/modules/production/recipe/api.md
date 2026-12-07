@@ -190,7 +190,7 @@ The snapshot line of a group (`groups[].items[]`) gains the resolved `unit_id` (
 
 ## F2 delta — step "Resep" in the item FG Builder (ARC, 2026-12-07)
 
-Requirements: README BR27, BR49–BR55. Status of every row: planned ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)). All changes are additive (H06): one optional request field on two existing endpoints. No new path, no new key, no new response field. The Builder reads the recipe with the existing `GET /api/app/production/recipe/:item_id`.
+Requirements: README BR27, BR49–BR55. Status of every row: implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)). All changes are additive (H06): one optional request field on two existing endpoints. No new path, no new key, no new response field. The Builder reads the recipe with the existing `GET /api/app/production/recipe/:item_id`.
 
 ### Changed endpoints
 

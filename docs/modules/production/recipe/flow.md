@@ -260,7 +260,7 @@ The list, the detail, and the component lookup read the levels of the components
 
 ## F2 delta — Builder save with a recipe (ARC, 2026-12-07)
 
-Requirements: README BR27, BR49–BR55. Status: planned ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)). This answers ARC question 1 (atomic save across features).
+Requirements: README BR27, BR49–BR55. Status: implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)). This answers ARC question 1 (atomic save across features).
 
 ### Mechanism (A02, A08)
 

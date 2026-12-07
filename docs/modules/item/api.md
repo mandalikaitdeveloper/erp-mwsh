@@ -130,4 +130,4 @@ New 409 codes: `ITEM_HAS_RECIPE`, `ITEM_IN_RECIPE`, `COMPONENT_USED_IN_RECIPE`. 
 
 | Method | Path | Change | Status |
 |---|---|---|---|
-| POST, PUT | `/api/app/item/fg`, `/api/app/item/fg/:id` | Optional body field `recipe` (description, lines with an existing component or a `new_item` of four RM fields). Needs `production:recipe:write`; a `new_item` line also needs `item:rm:write`. One transaction with the FG item and the new RM items; one version bump. Shape and errors: [production/recipe/api.md → F2 delta](../production/recipe/api.md) | planned ([plan](../../plans/2026-12-07-item-fg-builder-recipe.md)) |
+| POST, PUT | `/api/app/item/fg`, `/api/app/item/fg/:id` | Optional body field `recipe` (description, lines with an existing component or a `new_item` of four RM fields). Needs `production:recipe:write`; a `new_item` line also needs `item:rm:write`. One transaction with the FG item and the new RM items; one version bump. Shape and errors: [production/recipe/api.md → F2 delta](../production/recipe/api.md) | implemented ([plan](../../plans/2026-12-07-item-fg-builder-recipe.md)) |

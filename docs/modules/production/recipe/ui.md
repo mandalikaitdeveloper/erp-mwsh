@@ -266,7 +266,7 @@ No new permission key and no new screen, so the permission matrix below is uncha
 
 ## F2 delta — step "Resep" in the item FG Builder (SA, 2026-12-07)
 
-Requirements: README BR27, BR49–BR55; AC45, AC54, AC55, AC71, AC72, AC75, AC108–AC119. Status of every row: planned ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)). The screen is the FG Builder side panel on `/item/fg` (item [ui.md](../../item/ui.md) → FG Builder). No new route, menu, or list.
+Requirements: README BR27, BR49–BR55; AC45, AC54, AC55, AC71, AC72, AC75, AC108–AC119. Status of every row: implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)). The screen is the FG Builder side panel on `/item/fg` (item [ui.md](../../item/ui.md) → FG Builder). No new route, menu, or list.
 
 Task: an editor creates or changes an FG item with its recipe, and new RM components, in one wizard and one save.
 
