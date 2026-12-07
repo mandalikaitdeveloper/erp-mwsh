@@ -3,10 +3,10 @@
 Rerun date: 2026-12-07 · Branch: `feature/qc-aql-engine` · PR #753 → `staging`
 Plan: [QC sampling standard](../plans/2026-12-04-qc-sampling-standard.md) · Module: [Sampling standard](../modules/qc/sampling-standard/README.md)
 
-Tested head: `488e3f203` · Team mode: team · QA holder: Mikael
+Behavior and build tested at `488e3f203` · T36 reconciled and CODE reviewed at `cfc484eab` · QA holder: Mikael
 First run: 2026-12-06 · Report commit: `3e9188bea` · Result: FAIL
 
-**Result: FAIL · T36 evidence reconciliation remains open (Q14).**
+**Result: PASS · T36 reconciliation and integrated CODE branch review complete.**
 
 ## Environment
 
@@ -35,9 +35,9 @@ First run: 2026-12-06 · Report commit: `3e9188bea` · Result: FAIL
 | Canonical greps | PASS. Checks 6a–6i reported 0 hits across 5,021 added lines. |
 | Strict parity | PASS. 0 errors and 0 warnings. |
 | Dependency audit | N/A. The PR changes no dependency manifest or lockfile. |
-| Full integration security scan | PASS. Merge base `4703c34763332eb0dc16feb7623e21702718c238`, 206 changed files and 2 scopes. |
-| Evidence reconciliation | BLOCKED. Both T51 integration notes record 202 files, which QA reproduced on `b182049f6`. Q14 explains the difference on the tested head. |
-| CODE review | [T52 fix-round review](../reviews/2026-12-07-qc-sampling-standard-qa-fix-r3.md) approved its delta on `b182049f6`. The T36 review of the integrated branch waits for reconciliation. |
+| Full integration security scan | PASS on `cfc484eab`. Merge base `4703c34763332eb0dc16feb7623e21702718c238`. The scan counted 206 changed files and two scopes. |
+| Evidence reconciliation | PASS. The BE and FE re-reviews match the scan on `cfc484eab`. The 202-file result remains bound to `b182049f6`. |
+| CODE branch review | APPROVED at `cfc484eab` after dispositions. The [review record](../reviews/2026-12-04-qc-sampling-standard-code-branch-r1.md) covers 128 files across 66 read-only slices. Two low findings remain. |
 | Local hand-off checks | Branch, plan gate, advisory position check, Postman JSON, and golden fixture check passed. The `golden-fixture-approved` label remains part of the user's end stop. |
 
 Execution logs and the Q1 probes are under `.design-board/qa/qc-sampling-standard/rerun-2026-12-07/` in this worktree.
@@ -134,13 +134,13 @@ Each row cites API or jsdom UI assertions. Service and calculation tests corrobo
 
 | Track | Evidence | QA check |
 |---|---|---|
-| BE | [Integration re-review](../reviews/2026-12-04-qc-sampling-standard-be-security.md#integration-re-review-qa-fixes-2026-12-07) | The scan passes with both scopes. The recorded file count differs from the tested head. Route tests confirm the permission gates and the seven 413 responses. |
-| FE | [Integration re-review](../reviews/2026-12-04-qc-sampling-standard-fe-security.md#integration-re-review-qa-fixes-2026-12-07) | The scan passes with both scopes. The recorded file count differs from the tested head. The mounted list and detail probes confirm route denial and eviction after revocation. |
+| BE | [Integration re-review](../reviews/2026-12-04-qc-sampling-standard-be-security.md#integration-re-review-qa-fixes-2026-12-07) | The re-review matches the scan on `cfc484eab`. Route tests confirm the permission gates and the seven 413 responses. |
+| FE | [Integration re-review](../reviews/2026-12-04-qc-sampling-standard-fe-security.md#integration-re-review-qa-fixes-2026-12-07) | The re-review matches the scan on `cfc484eab`. The mounted list and detail probes confirm route denial and eviction after revocation. |
 
-Both evidence files match the scan at `b182049f6` on merge base `4703c34763332eb0dc16feb7623e21702718c238`.
-On the same merge base, the scan at `488e3f203` passes with 206 changed files and two scopes.
-The four additional paths are lesson L500 and the three T52 review records. The existing plan and lesson index also changed.
-The `apps/` and `packages/` diff between these two heads is empty. Q14 remains open under the T36 evidence comparison.
+The scan on `b182049f6` counted 202 files. Lesson L500 and the three T52 review records raised the count to 206.
+Commit `cfc484eab` updates the two existing evidence files. Both now match the scan of that commit.
+The `apps/` and `packages/` diff from the tested head is empty. The full baseline still applies. QA reran parity and security.
+The count of 206 is bound to the reviewed head. This QA commit adds the CODE review record.
 
 - Q4 uses `FOR KEY SHARE` on the referenced standard. The publish service takes `FOR UPDATE` first. The insert waits if that publish holds the lock.
   A committed publish permits the insert. A rollback leaves a draft and the guard refuses it.
@@ -167,21 +167,23 @@ The `apps/` and `packages/` diff between these two heads is empty. Q14 remains o
 | Q11 | Low | FE | Fixed in `3ec164746`, verified in `5b741b9c6` | T49.1 covers the back link, return after confirmed delete, and defaults on direct entry. |
 | Q12 | Low | FE | Observation | `incoming-detail.tsx` remains at 399 lines. The advisory limit is 400. |
 | Q13 | Low | BE / QA | Fixed in `523a6e1ba` | T47.1–T47.8 provide HTTP evidence for BB2–BB4, BB7–BB8, and BB10–BB11. |
-| Q14 | Medium | BE / FE | Open evidence gate | Both integration records say 202 files and two scopes. QA reproduced 202 at `b182049f6` and 206 at `488e3f203`. T36 assigns both evidence updates to their track owners. |
+| Q14 | Medium | BE / FE | Fixed in `cfc484eab` | Both integration records match the scan of the reviewed head. QA reproduced PASS with 206 files and two scopes on the same merge base. |
 | Q15 | Low | FE | Fixed in `7e84a0053` | T24.10 exercises two counted PCS lots and verifies the blocked and resumed submissions. |
+| Q16 | Low | ARC | Open | Plan N6 and the historical Ready assumptions still describe a seed without events. T43 and T43.2 establish the two events. Mark the earlier assumption as superseded. |
+| Q17 | Low | ARC / BE | Open | The Standard DELETE query strips unknown keys. The route still validates the version and idempotency key. The review proposes strict query validation. |
 
-No new product finding arose in the rerun. Q14 is the remaining release gate.
+The integrated CODE branch review closed with the two low findings above.
 
 ## Sign-off (T32)
 
 - [x] AC1–AC40, BR1–BR16, and AB1–AB15 each have a row.
 - [x] Every black box, white box, and abuse case passes.
 - [x] Each finding has an owner and status.
-- [ ] The BE and FE integration evidence matches the tested head (Q14).
-- [ ] The integrated CODE branch and QA final reviews are approved.
+- [x] The BE and FE integration evidence matches the reviewed head (Q14).
+- [x] The integrated CODE branch review is approved.
+- [ ] The separate QA final review is approved.
 
 Coverage: 40/40 black box, 16/16 white box, and 15/15 abuse cases passed.
 
-QA decision signed by Mikael, 2026-12-07 · FAIL. Release sign-off is withheld for Q14.
-BE and FE own the evidence update. T36 reruns after their update.
-The QA final review and T33 hand-off remain open. The user owns the PR ready state, golden fixture label, and merge.
+QA sign-off: Mikael, 2026-12-07 · PASS for the report on the reconciled head.
+The separate QA final review and T33 hand-off remain open. The user owns the PR ready state, golden fixture label, and merge.
