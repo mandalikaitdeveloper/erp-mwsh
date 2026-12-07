@@ -19,6 +19,7 @@ import {
     seedRm,
     seedTwoRecipes,
     seedUnitConversion,
+    unitByName,
     writerActivity,
 } from "./recipe.fixture.js";
 
@@ -227,6 +228,23 @@ describe("AC99, BR44, BR39: the report adds UNIT and QUANTITY RM UNIT after QUAN
             [`${PREFIX}KG`, "0.5"],
         ]);
         expect(queries.filter((text) => text.includes("unit_conversion_levels"))).toHaveLength(1);
+    });
+
+    test("BR38, flow F1: a stored line unit outside its conversion fails the CSV and the print with 500, and no file is sent", async () => {
+        const conversion = await seedUnitConversion();
+        const gor = await seedFg(`${PREFIX}KTP-GOR`);
+        const ka = await seedConvertedRm(`${PREFIX}KA-0.6MM`, conversion);
+        await seedRecipe(gor.id, [{ component_item_id: ka.id, quantity: 1, unit_id: conversion.ktp }]);
+        // The data state that BR46 and BR47 forbid: a unit of no level of the conversion, written outside the guards.
+        const stray = await unitByName("STRAY");
+        await prisma.$executeRaw`UPDATE production_recipe_lines SET unit_id = ${stray} WHERE recipe_item_id = ${gor.id}`;
+
+        for (const route of REPORT_ROUTES) {
+            const response = await postReport(route, reader, { scope: "ALL" });
+            expect(response.status).toBe(500);
+            expect(response.headers.get("content-disposition")).toBeNull();
+            expect(response.headers.get("content-type")).not.toContain("text/csv");
+        }
     });
 
     test("AB23: a unit name that starts with = is written with the leading apostrophe in the CSV, and the print keeps the value", async () => {

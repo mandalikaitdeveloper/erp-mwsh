@@ -140,12 +140,14 @@ function conversionValues(lines: readonly LineRow[], levels: readonly LevelRow[]
 }
 
 // BR39: quantity × the ratio of the line unit to the item unit, exact; only the shown text rounds (6 decimals).
-// A line unit that its conversion does not hold breaks BR38, so it gets an empty cell, not a guess.
-function quantityInItemUnit(line: LineRow, values: ConversionValues): string | null {
+// With BR46 and BR47 a stored unit is always in its conversion (flow F1 → Reads). A miss is an internal
+// error, as in the detail and lookup reads (`lineUnitFields`): the report fails and the handler logs it.
+function quantityInItemUnit(line: LineRow, values: ConversionValues): string {
     const quantity = parseRatio(line.quantity.toFixed());
     if (line.unit_id === null || line.unit_id === line.rm_unit_id) return formatRatio(multiplyRatio(quantity, ONE));
     const ratio = line.rm_conversion_id === null ? undefined : values.get(line.rm_conversion_id)?.get(line.unit_id);
-    return ratio ? formatRatio(multiplyRatio(quantity, ratio)) : null;
+    if (!ratio) throw new Error(`Recipe line unit ${line.unit_id} is not a unit of its component`);
+    return formatRatio(multiplyRatio(quantity, ratio));
 }
 
 function toRow(line: LineRow, values: ConversionValues, keys: readonly ReportKey[]): Record<string, ReportCellDTO> {
