@@ -16,6 +16,7 @@ const SLUG_PREFIX = PREFIX.toLowerCase();
 const EMAIL_SUFFIX = "@uom-conv-route.test.local";
 const BASE = "/api/app/master/unit-conversion";
 const NAME = `${PREFIX}Absorb 0.6MM`;
+const FG_SIZE = 9923;
 const NOT_IN_CONVERSION_MESSAGE = "Satuan tidak ada di konversi ini";
 const ALL_PERMS = getAllPermissions().map((permission) => permission.key);
 const P = PERMISSIONS;
@@ -37,9 +38,12 @@ const call = (method: string, path: string, token: string | null, body?: unknown
     });
 
 async function cleanup(): Promise<void> {
+    await prisma.productionRecipeLine.deleteMany({ where: { OR: [{ recipe: { item: { sku: { startsWith: PREFIX } } } }, { component: { sku: { startsWith: PREFIX } } }] } });
+    await prisma.productionRecipe.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
     await prisma.unitConversion.deleteMany({ where: { name: { startsWith: PREFIX } } });
     await prisma.itemCategory.deleteMany({ where: { slug: { startsWith: SLUG_PREFIX } } });
+    await prisma.finishGoodSize.deleteMany({ where: { size: FG_SIZE } });
     await prisma.unit.deleteMany({ where: { slug: { startsWith: SLUG_PREFIX } } });
     await prisma.loggingActivity.deleteMany({ where: { email: { endsWith: EMAIL_SUFFIX } } });
 }
@@ -110,6 +114,32 @@ const seedItem = async (conversionId: number, sku = `${PREFIX}RM-1`) => {
     return prisma.item.create({
         data: { sku, type: "RM", name: `${PREFIX}Item`, category_id: category.id, unit_id: ids.kg, unit_conversion_id: conversionId },
     });
+};
+
+// F1 (BR46): an FG item whose recipe holds one line of the component in the given unit.
+const seedLine = async (componentId: string, unitId: number | null, fgSku = `${PREFIX}KTP-GOR`, trashed = false) => {
+    const category = await prisma.itemCategory.upsert({
+        where: { slug: `${SLUG_PREFIX}cat` },
+        update: {},
+        create: { slug: `${SLUG_PREFIX}cat`, name: `${PREFIX}Category` },
+    });
+    const size = await prisma.finishGoodSize.upsert({ where: { size: FG_SIZE }, update: {}, create: { size: FG_SIZE } });
+    const fg = await prisma.item.create({
+        data: {
+            sku: fgSku,
+            type: "FG",
+            name: `${PREFIX}Parfum`,
+            category_id: category.id,
+            unit_id: ids.ml,
+            size_id: size.id,
+            gender: "WOMEN",
+            deleted_at: trashed ? new Date() : null,
+        },
+    });
+    await prisma.productionRecipe.create({
+        data: { item_id: fg.id, item_type: "FG", created_by: "seed@test.local", lines: { create: [{ component_item_id: componentId, quantity: 1, unit_id: unitId }] } },
+    });
+    return fg;
 };
 
 const errorOf = async (response: Response) =>
@@ -399,6 +429,64 @@ describe("master unit-conversion routes", () => {
             });
 
             expect(response.status).toBe(409);
+        });
+    });
+
+    describe("PUT /:id: a unit that a recipe line uses (BR46)", () => {
+        const withoutLevel = (dropped: number): RequestCreateUnitConversionDTO => {
+            const body = absorbBody();
+            return { ...body, levels: body.levels.filter((row) => row.child_unit_id !== dropped) };
+        };
+
+        test("AC103: answers 409 UNIT_IN_RECIPE_LINE that names the recipe, and the conversion is unchanged", async () => {
+            const conversion = await createAbsorb();
+            const rm = await seedItem(conversion.id, `${PREFIX}KA-0.6MM`);
+            await seedLine(rm.id, ids.ktp);
+
+            const response = await call("PUT", `/${conversion.id}`, tokens.super, { ...withoutLevel(ids.ktp), version: conversion.version });
+
+            expect(response.status).toBe(409);
+            const body = (await response.json()) as { code: string; message: string; details: { units: Array<Record<string, unknown>> } };
+            expect(body.code).toBe("UNIT_IN_RECIPE_LINE");
+            expect(body.message).toBe(`Satuan ${PREFIX}PCS KTP masih dipakai di resep: ${PREFIX}KTP-GOR. Ubah baris resep itu dulu.`);
+            expect(body.details.units).toEqual([{ unit_id: ids.ktp, name: `${PREFIX}PCS KTP`, recipes: [`${PREFIX}KTP-GOR`], recipes_total: 1 }]);
+            const stored = await prisma.unitConversion.findUniqueOrThrow({ where: { id: conversion.id }, include: { levels: true } });
+            expect(stored.version).toBe(conversion.version);
+            expect(stored.levels).toHaveLength(5);
+            expect(await activityOf("super", "UPDATE")).toHaveLength(0);
+        });
+
+        test("AC103: removing only PCS KTL, which no line uses, saves", async () => {
+            const conversion = await createAbsorb();
+            const rm = await seedItem(conversion.id, `${PREFIX}KA-0.6MM`);
+            await seedLine(rm.id, ids.ktp);
+
+            const response = await call("PUT", `/${conversion.id}`, tokens.super, { ...withoutLevel(ids.ktl), version: conversion.version });
+
+            expect(response.status).toBe(200);
+            expect(await prisma.unitConversionLevel.count({ where: { conversion_id: conversion.id } })).toBe(4);
+        });
+
+        test("AC104: a recipe of an FG item in Trash still blocks the removal", async () => {
+            const conversion = await createAbsorb();
+            const rm = await seedItem(conversion.id, `${PREFIX}KA-0.6MM`);
+            await seedLine(rm.id, ids.ktp, `${PREFIX}KTP-GOR`, true);
+
+            const response = await call("PUT", `/${conversion.id}`, tokens.super, { ...withoutLevel(ids.ktp), version: conversion.version });
+
+            expect(response.status).toBe(409);
+            expect((await errorOf(response)).code).toBe("UNIT_IN_RECIPE_LINE");
+            expect(await prisma.unitConversionLevel.count({ where: { conversion_id: conversion.id } })).toBe(5);
+        });
+
+        test("a line with the item unit (no line unit) blocks nothing", async () => {
+            const conversion = await createAbsorb();
+            const rm = await seedItem(conversion.id, `${PREFIX}KA-0.6MM`);
+            await seedLine(rm.id, null);
+
+            const response = await call("PUT", `/${conversion.id}`, tokens.super, { ...withoutLevel(ids.ktp), version: conversion.version });
+
+            expect(response.status).toBe(200);
         });
     });
 

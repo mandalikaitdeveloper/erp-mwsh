@@ -1,8 +1,10 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { ConflictError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
+import { findLineUnitUsage, lineUnitInUseError } from "../../../../lib/recipe-usage.js";
 import { isPrismaForeignKeyError, isPrismaNotFoundError, isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
+import { unitValuesInTreeOrder as sharedUnitValuesInTreeOrder, type UnitValue } from "@erp/shared/lib/unit-ratio";
 import { divideRatio, formatRatio, multiplyRatio, parseRatio, type Ratio } from "../../../../lib/unit-ratio.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import {
@@ -34,7 +36,6 @@ const DETAIL_INCLUDE = {
 } satisfies Prisma.UnitConversionInclude;
 
 type ConversionRow = Prisma.UnitConversionGetPayload<{ include: typeof DETAIL_INCLUDE }>;
-type UnitRef = { id: number; name: string };
 type LevelBody = RequestCreateUnitConversionDTO["levels"][number];
 type ConversionBody = RequestCreateUnitConversionDTO;
 type Issue = { code: "custom"; path: Array<string | number>; message: string };
@@ -72,32 +73,18 @@ const notFound = (): NotFoundError => new NotFoundError("Konversi tidak ditemuka
 const unitMissing = (): ValidationError =>
     invalid([issue(["levels"], "Satuan tidak ditemukan")]);
 
-// The exact value of a level: one child unit is parent_quantity / child_quantity parent units (BR5).
-const levelFactor = (row: ConversionRow["levels"][number]): Ratio =>
-    divideRatio(parseRatio(row.parent_quantity.toFixed()), parseRatio(row.child_quantity.toFixed()));
-
-type UnitValue = { unit: UnitRef; value: Ratio };
-
 // Every unit but the base unit, depth first in row order, with its exact value in the base unit.
-const unitValuesInTreeOrder = (row: ConversionRow): UnitValue[] => {
-    const childrenOf = new Map<number, ConversionRow["levels"]>();
-    for (const level of row.levels) {
-        const siblings = childrenOf.get(level.parent_unit.id) ?? [];
-        siblings.push(level);
-        childrenOf.set(level.parent_unit.id, siblings);
-    }
-
-    const values: UnitValue[] = [];
-    const walk = (parentId: number, parentValue: Ratio): void => {
-        for (const level of childrenOf.get(parentId) ?? []) {
-            const value = multiplyRatio(parentValue, levelFactor(level));
-            values.push({ unit: level.child_unit, value });
-            walk(level.child_unit.id, value);
-        }
-    };
-    walk(row.base_unit.id, ONE);
-    return values;
-};
+// The walk is the shared helper (recipe BR39 reads the same one); the stored decimals go in as exact text.
+const unitValuesInTreeOrder = (row: ConversionRow): UnitValue[] =>
+    sharedUnitValuesInTreeOrder({
+        base_unit: row.base_unit,
+        levels: row.levels.map((level) => ({
+            parent_unit: level.parent_unit,
+            parent_quantity: level.parent_quantity.toFixed(),
+            child_unit: level.child_unit,
+            child_quantity: level.child_quantity.toFixed(),
+        })),
+    });
 
 const mapDetail = (row: ConversionRow): ResponseUnitConversionDTO => ({
     id: row.id,
@@ -176,6 +163,11 @@ const levelRows = (conversionId: number, body: ConversionBody): Prisma.UnitConve
         child_unit_id: row.child_unit_id,
         child_quantity: row.child_quantity,
     }));
+
+// The units a body keeps: the base unit and every unit of its levels (BR18).
+const unitIdsOf = (body: ConversionBody): number[] => [
+    ...new Set([body.base_unit_id, ...body.levels.flatMap((row) => [row.parent_unit_id, row.child_unit_id])]),
+];
 
 // The unique index on lower(name) decides a duplicate name (BR1, D13, AB2).
 // A restricting FK (P2003, P2039 for RESTRICT, SQLSTATE 23001) on a write means a unit vanished after the tree check.
@@ -313,6 +305,9 @@ export const update = async (
                 data: { name: body.name, base_unit_id: body.base_unit_id, updated_by: actorEmail, version: { increment: 1 } },
             });
             if (updated.count !== 1) throw staleVersion();
+            // BR46, N6: the row lock above serializes this check with a recipe save (its `FOR SHARE`). A unit that a line uses stays.
+            const usage = await findLineUnitUsage(tx, { conversionId: id, keptUnitIds: unitIdsOf(body) });
+            if (usage.length > 0) throw lineUnitInUseError(usage);
 
             await tx.unitConversionLevel.deleteMany({ where: { conversion_id: id } });
             await tx.unitConversionLevel.createMany({ data: levelRows(id, body) });

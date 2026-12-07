@@ -4,6 +4,7 @@ import prisma from "../../../config/prisma.js";
 import type { ResponseProductionRecipeReportDTO } from "@erp/shared/production/recipe/recipe.schema";
 import { readRecipeReport, type RecipeReportRequest } from "../../../modules/application/production/recipe/recipe-report.shared.js";
 import {
+    FORMULA_UNIT_PREFIX,
     PREFIX,
     READ_PERMS,
     RECIPE_URL,
@@ -12,18 +13,21 @@ import {
     cleanup,
     deleteRecipe,
     mint,
+    seedConvertedRm,
     seedFg,
     seedRecipe,
     seedRm,
     seedTwoRecipes,
+    seedUnitConversion,
+    unitByName,
     writerActivity,
 } from "./recipe.fixture.js";
 
 // The table report of the recipe (T10): CSV and print of the list rows, default columns, the cap,
 // the selection, the formula escaping, the activity log, and the auth of both routes (docs/modules/production/recipe).
 
-const REPORT_HEADER = "FG SKU,FG NAME,FG UNIT,RM SKU,RM NAME,RM UNIT,QUANTITY,USE SIZE CALC";
-const DEFAULT_KEYS = ["fg_sku", "fg_name", "fg_unit", "rm_sku", "rm_name", "rm_unit", "quantity", "use_size_calc"];
+const REPORT_HEADER = "FG SKU,FG NAME,FG UNIT,RM SKU,RM NAME,RM UNIT,QUANTITY,UNIT,QUANTITY RM UNIT,USE SIZE CALC";
+const DEFAULT_KEYS = ["fg_sku", "fg_name", "fg_unit", "rm_sku", "rm_name", "rm_unit", "quantity", "unit", "quantity_item_unit", "use_size_calc"];
 const REPORT_TOO_LARGE = "Data terlalu besar. Persempit filter; maksimal 50.000 baris.";
 const STALE_SELECTION = "Pilihan data berubah. Refresh dan pilih ulang.";
 const REPORT_ROUTES = ["csv", "print"] as const;
@@ -137,7 +141,8 @@ describe("AC11, AC21, AC22: the CSV carries the default columns, one row per rec
         const { lines } = await csvLines(response);
         const foLine = lines.find((line) => line.includes(",PRD-FO-AAA,"));
 
-        expect(foLine?.endsWith(",0.9,TRUE")).toBe(true);
+        // BR44: a line without a unit shows the item unit and its own quantity (BR37, BR39).
+        expect(foLine?.endsWith(`,0.9,${PREFIX}UNIT,0.9,TRUE`)).toBe(true);
     });
 
     test("AC22: the print of the default columns has the BR15 keys in order, no description, and 5 rows", async () => {
@@ -170,6 +175,89 @@ describe("AC11, AC21, AC22: the CSV carries the default columns, one row per rec
         expect(list.status).toBe(200);
         expect(printed).toEqual(screen);
         expect(printed.some((row) => row.fg_sku === `${PREFIX}NEW-01`)).toBe(false);
+    });
+});
+
+describe("AC99, BR44, BR39: the report adds UNIT and QUANTITY RM UNIT after QUANTITY", () => {
+    test("AC99: KTP-GOR with the line KA-0.6MM of 1 PCS KTP exports RM UNIT KG, QUANTITY 1, UNIT PCS KTP, QUANTITY RM UNIT 0.001437", async () => {
+        const conversion = await seedUnitConversion();
+        const gor = await seedFg(`${PREFIX}KTP-GOR`);
+        const ka = await seedConvertedRm(`${PREFIX}KA-0.6MM`, conversion);
+        await seedRecipe(gor.id, [{ component_item_id: ka.id, quantity: 1, unit_id: conversion.ktp }]);
+
+        const csv = await csvLines(await postReport("csv", reader, { scope: "ALL" }));
+        const printed = await printData(await postReport("print", reader, { scope: "ALL" }));
+
+        expect(csv.lines[0]).toBe(REPORT_HEADER);
+        expect(csv.lines[1]).toBe(
+            `${PREFIX}KTP-GOR,${PREFIX}KTP-GOR uji,${PREFIX}UNIT,${PREFIX}KA-0.6MM,${PREFIX}KA-0.6MM uji,${PREFIX}KG,1,${PREFIX}PCS KTP,0.001437,FALSE`,
+        );
+        expect(printed.rows[0]).toMatchObject({ rm_unit: `${PREFIX}KG`, quantity: 1, unit: `${PREFIX}PCS KTP`, quantity_item_unit: "0.001437" });
+    });
+
+    test("BR39: a line of 562500 PCS KTP is the exact product in KG, and the conversion levels are read once for the batch (D09)", async () => {
+        const conversion = await seedUnitConversion();
+        const gor = await seedFg(`${PREFIX}KTP-GOR`);
+        const lav = await seedFg(`${PREFIX}KTP-LAV`);
+        const ka = await seedConvertedRm(`${PREFIX}KA-0.6MM`, conversion);
+        await seedRecipe(gor.id, [
+            { component_item_id: ka.id, quantity: 562500, unit_id: conversion.ktp },
+            { component_item_id: ka.id, quantity: 2, unit_id: conversion.pack },
+        ]);
+        await seedRecipe(lav.id, [{ component_item_id: ka.id, quantity: 0.5 }]);
+
+        const queries: string[] = [];
+        const report = await prisma.$transaction(async (tx) => {
+            const spy = new Proxy(tx, {
+                get(target, prop) {
+                    const value = Reflect.get(target, prop, target) as unknown;
+                    if (prop !== "$queryRaw") return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+                    return (strings: TemplateStringsArray | { sql: string }, ...rest: unknown[]) => {
+                        queries.push(Array.isArray(strings) ? strings.join("?") : (strings as { sql: string }).sql);
+                        return (value as (...args: unknown[]) => unknown).call(target, strings, ...rest);
+                    };
+                },
+            });
+            return readRecipeReport(spy as unknown as typeof tx, { scope: "ALL", query: { search: "KTP-", sortBy: "sku", sortOrder: "asc" } });
+        });
+
+        // 562500 × 5000/150/100/232 = 808.189655...; 2 PACK = 66.666667; an item-unit line keeps its quantity.
+        expect(report.rows.map((row) => [row.unit, row.quantity_item_unit])).toEqual([
+            [`${PREFIX}PCS KTP`, "808.189655"],
+            [`${PREFIX}PACK`, "66.666667"],
+            [`${PREFIX}KG`, "0.5"],
+        ]);
+        expect(queries.filter((text) => text.includes("unit_conversion_levels"))).toHaveLength(1);
+    });
+
+    test("BR38, flow F1: a stored line unit outside its conversion fails the CSV and the print with 500, and no file is sent", async () => {
+        const conversion = await seedUnitConversion();
+        const gor = await seedFg(`${PREFIX}KTP-GOR`);
+        const ka = await seedConvertedRm(`${PREFIX}KA-0.6MM`, conversion);
+        await seedRecipe(gor.id, [{ component_item_id: ka.id, quantity: 1, unit_id: conversion.ktp }]);
+        // The data state that BR46 and BR47 forbid: a unit of no level of the conversion, written outside the guards.
+        const stray = await unitByName("STRAY");
+        await prisma.$executeRaw`UPDATE production_recipe_lines SET unit_id = ${stray} WHERE recipe_item_id = ${gor.id}`;
+
+        for (const route of REPORT_ROUTES) {
+            const response = await postReport(route, reader, { scope: "ALL" });
+            expect(response.status).toBe(500);
+            expect(response.headers.get("content-disposition")).toBeNull();
+            expect(response.headers.get("content-type")).not.toContain("text/csv");
+        }
+    });
+
+    test("AB23: a unit name that starts with = is written with the leading apostrophe in the CSV, and the print keeps the value", async () => {
+        const conversion = await seedUnitConversion(`${FORMULA_UNIT_PREFIX}=SUM(A1)`);
+        const gor = await seedFg(`${PREFIX}KTP-GOR`);
+        const ka = await seedConvertedRm(`${PREFIX}KA-0.6MM`, conversion);
+        await seedRecipe(gor.id, [{ component_item_id: ka.id, quantity: 1, unit_id: conversion.ktp }]);
+
+        const csv = await csvLines(await postReport("csv", reader, { scope: "ALL" }));
+        const printed = await printData(await postReport("print", reader, { scope: "ALL" }));
+
+        expect(csv.lines[1]).toContain(`,'${conversion.ktp_name},0.001437,`);
+        expect(printed.rows[0]?.unit).toBe(conversion.ktp_name);
     });
 });
 

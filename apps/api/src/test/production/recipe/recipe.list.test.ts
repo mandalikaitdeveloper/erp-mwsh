@@ -12,10 +12,12 @@ import {
     mint,
     seedChannels,
     seedFg,
+    seedConvertedRm,
     seedIssuance,
     seedLegacyFg,
     seedRecipe,
     seedRm,
+    seedUnitConversion,
     setItem,
 } from "./recipe.fixture.js";
 
@@ -289,6 +291,55 @@ describe("D09: the list sends the same statements for one row and for 100 rows",
         expect(small.body.items).toHaveLength(1);
         expect(large.body.items).toHaveLength(100);
         expect(small.calls).toBeGreaterThan(0);
+        expect(large.calls).toBe(small.calls);
+    });
+});
+
+// F1: the list lines carry the unit fields and no unit_options (BR37, BR39, BR43).
+describe("BR37, BR39: the list lines show the unit and the value in the item unit, without unit_options", () => {
+    test("a converted line and a default line carry unit_id, unit, and quantity_in_item_unit", async () => {
+        const conversion = await seedUnitConversion();
+        const ka = await seedConvertedRm(`${PREFIX}KA-0.6MM`, conversion);
+        const btl = await seedRm(`${PREFIX}BTL-30`);
+        const fg = await seedFg(`${PREFIX}KTP-GOR`);
+        await seedRecipe(fg.id, [
+            { component_item_id: ka.id, quantity: 1000, unit_id: conversion.ktp },
+            { component_item_id: btl.id, quantity: 2 },
+        ]);
+
+        const body = await listBody(`recipe_state=with_recipe&${SCOPE}&${ANCHOR}`);
+
+        const [item] = body.items;
+        expect(item?.lines[0]).toMatchObject({ unit_id: conversion.ktp, unit: `${PREFIX}PCS KTP`, quantity_in_item_unit: "1.436782" });
+        expect(item?.lines[1]).toMatchObject({ unit_id: null, unit: `${PREFIX}UNIT`, quantity_in_item_unit: "2" });
+        expect(item?.lines.every((line) => !("unit_options" in line))).toBe(true);
+    });
+});
+
+describe("D09: converted lines keep the statement count of the list", () => {
+    test("a page of 1 row and a page of 30 rows with converted lines send the same number of statements", async () => {
+        const conversion = await seedUnitConversion();
+        const ka = await seedConvertedRm(`${PREFIX}KA-0.6MM`, conversion);
+        const count = async (take: number) => {
+            const spy = spyOn(pg.Client.prototype, "query");
+            spy.mockClear();
+            const response = await list(reader, `recipe_state=with_recipe&take=${take}&${SCOPE}&${ANCHOR}`);
+            const calls = spy.mock.calls.length;
+            spy.mockRestore();
+            expect(response.status).toBe(200);
+            return { calls, items: ResponseProductionRecipeListSchema.parse(((await response.json()) as { data: unknown }).data).items };
+        };
+        for (let index = 0; index < 30; index += 1) {
+            const fg = await seedFg(`${PREFIX}G${String(index).padStart(3, "0")}`);
+            await seedRecipe(fg.id, [{ component_item_id: ka.id, quantity: 1, unit_id: conversion.ktp }]);
+        }
+
+        const small = await count(1);
+        const large = await count(30);
+
+        expect(small.items).toHaveLength(1);
+        expect(large.items).toHaveLength(30);
+        expect(large.items.every((item) => item.lines[0]?.quantity_in_item_unit === "0.001437")).toBe(true);
         expect(large.calls).toBe(small.calls);
     });
 });
