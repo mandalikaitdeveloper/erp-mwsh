@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { ResponseItemSchema, type ResponseItemDTO } from "@erp/shared/item/item.schema";
 import type { FgBuilderFormValues } from "@/features/item/fg/builder/builder.schema";
 import {
-  stepForError, toFgBuilderFormValues, toFgBuilderRequest, toFgBuilderUpdateRequest,
+  FG_BUILDER_STEPS, FG_BUILDER_STEP_FIELDS, builderStepsFor, stepForError, toFgBuilderFormValues, toFgBuilderRequest,
+  toFgBuilderUpdateRequest,
 } from "@/features/item/fg/builder/builder.utils";
 import { GOR_ID, itemRow } from "../../fixtures";
 
@@ -222,9 +223,53 @@ describe("stepForError", () => {
     ["plan_purchase", "pembelian"],
     ["suppliers", "pembelian"],
     ["suppliers.0.unit_price", "pembelian"],
+    ["recipe", "resep"],
+    ["recipe.description", "resep"],
+    ["recipe.items", "resep"],
+    ["recipe.items.0.quantity", "resep"],
+    ["recipe.items.2.new_item.sku", "resep"],
     ["unexpected", "identitas"],
   ])("routes a %s error to step %s", (path, step) => {
     expect(stepForError(path)).toBe(step);
+  });
+});
+
+// F2 BR49: the step "Resep" follows Detail and shows only with production:recipe:write.
+describe("the builder steps (BR49, AC108)", () => {
+  it("lists Identitas, Detail, Resep, Pembelian, Tinjau in that order", () => {
+    expect(FG_BUILDER_STEPS).toEqual(["identitas", "detail", "resep", "pembelian", "tinjau"]);
+  });
+
+  it("drops the step Resep without the recipe key", () => {
+    expect(builderStepsFor(true)).toEqual(["identitas", "detail", "resep", "pembelian", "tinjau"]);
+    expect(builderStepsFor(false)).toEqual(["identitas", "detail", "pembelian", "tinjau"]);
+  });
+
+  it("validates the recipe on the step Resep and nothing on Tinjau", () => {
+    expect(FG_BUILDER_STEP_FIELDS.resep).toEqual(["recipe"]);
+    expect(FG_BUILDER_STEP_FIELDS.tinjau).toEqual([]);
+  });
+});
+
+describe("the recipe in the builder bodies (BR50, BR51)", () => {
+  const recipe = {
+    description: null,
+    items: [{ new_item: { sku: "BTL-NEW", name: "BOTOL BARU", category: "Botol", unit: "PCS" }, quantity: 1, use_size_calc: false }],
+  };
+
+  it("adds the recipe to the create body only when one is given", () => {
+    expect(toFgBuilderRequest(createForm, true)).not.toHaveProperty("recipe");
+    expect(toFgBuilderRequest(createForm, true, undefined)).not.toHaveProperty("recipe");
+    expect(toFgBuilderRequest(createForm, true, recipe).recipe).toStrictEqual(recipe);
+  });
+
+  it("adds the recipe to the edit body beside the version and keeps the SKU out (BR20, AC45)", () => {
+    const body = toFgBuilderUpdateRequest(createForm, 3, true, recipe);
+
+    expect(body).not.toHaveProperty("sku");
+    expect(body.recipe).toStrictEqual(recipe);
+    expect(body.version).toBe(3);
+    expect(toFgBuilderUpdateRequest(createForm, 3, true)).not.toHaveProperty("recipe");
   });
 });
 

@@ -15,17 +15,20 @@ export function parseRecipeQuantity(text: string): number {
     return Number(text.trim().replace(",", "."));
 }
 
+/** The quantity text of a line. The FG Builder step "Resep" uses the same rule and messages (F2, BR52). */
+export const RecipeQuantityTextSchema = z.string().trim().superRefine((text, ctx) => {
+    if (!QUANTITY_TEXT.test(text)) {
+        ctx.addIssue({ code: "custom", message: "Kuantitas wajib berupa angka" });
+        return;
+    }
+    // The shared rule owns the limits (BR3); the form shows its message.
+    const parsed = ProductionRecipeQuantitySchema.safeParse(parseRecipeQuantity(text));
+    if (!parsed.success) ctx.addIssue({ code: "custom", message: parsed.error.issues[0]?.message ?? "Kuantitas tidak valid" });
+});
+
 const RecipeFormLineSchema = z.object({
     component_item_id: z.guid("Bahan tidak valid"),
-    quantity: z.string().trim().superRefine((text, ctx) => {
-        if (!QUANTITY_TEXT.test(text)) {
-            ctx.addIssue({ code: "custom", message: "Kuantitas wajib berupa angka" });
-            return;
-        }
-        // The shared rule owns the limits (BR3); the form shows its message.
-        const parsed = ProductionRecipeQuantitySchema.safeParse(parseRecipeQuantity(text));
-        if (!parsed.success) ctx.addIssue({ code: "custom", message: parsed.error.issues[0]?.message ?? "Kuantitas tidak valid" });
-    }),
+    quantity: RecipeQuantityTextSchema,
     // BR37: null is the item unit; a number is a unit of the component's conversion (the server checks BR38).
     unit_id: z.number().int().positive().nullable(),
     use_size_calc: z.boolean(),
@@ -64,7 +67,15 @@ export function isStaleRecipeVersion(error: unknown): boolean {
 // It returns the line indexes (empty when the details hold none), or null for any other error. Not a Zod issue list, so
 // `handleApiFormError` cannot map it.
 export function invalidRecipeUnitLines(error: unknown): number[] | null {
-    if (!(error instanceof ApiClientError) || error.status !== 400 || apiErrorCode(error) !== "INVALID_RECIPE_UNIT") return null;
+    return refusedLineIndexes(error, "INVALID_RECIPE_UNIT");
+}
+
+/**
+ * The line indexes of a 400 refusal with `details.lines[].index` (INVALID_RECIPE_UNIT, INVALID_RECIPE_COMPONENT).
+ * Empty when the details hold none; null for any other error. The FG Builder reads its recipe refusals with it (F2).
+ */
+export function refusedLineIndexes(error: unknown, code: "INVALID_RECIPE_UNIT" | "INVALID_RECIPE_COMPONENT"): number[] | null {
+    if (!(error instanceof ApiClientError) || error.status !== 400 || apiErrorCode(error) !== code) return null;
     const body: unknown = error.body;
     if (typeof body !== "object" || body === null || !("details" in body)) return [];
     const details: unknown = body.details;

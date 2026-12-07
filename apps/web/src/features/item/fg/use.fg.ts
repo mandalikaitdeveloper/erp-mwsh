@@ -24,7 +24,10 @@ import type {
   ResponseItemDTO,
   ResponseReportFgItemDTO,
 } from "@erp/shared/item/item.schema";
+import { PRODUCTION_RECIPE_KEY, productionRecipeQueries } from "@/features/production/recipe/recipe.queries";
 import { ITEM_CATEGORY_KEY } from "../category/category.queries";
+import { ITEM_RM_KEY } from "../rm/rm.queries";
+import { newRecipeItemCount } from "./builder/builder-recipe";
 import { ITEM_FG_KEY, itemFgQueries } from "./fg.queries";
 import * as fgService from "./fg.service";
 
@@ -59,25 +62,45 @@ function useInvalidateItemFg() {
   };
 }
 
+// F2: the recipe of the FG item to edit, read through the production queries (N5, FA03). `staleTime` 0: the Builder
+// edits the copy that matches the item version it loaded (BR53). `enabled` false (no `production:recipe:read` and
+// `write` key, or a create) sends no request.
+export function useFgBuilderRecipe(itemId: string | undefined, enabled: boolean) {
+  return useQuery({ ...productionRecipeQueries.detail(enabled && itemId !== undefined ? itemId : null), staleTime: 0 });
+}
+
 // ─── WRITE ─────────────────────────────────────────────────────────
+// A save writes the item and, with a recipe, the lines and the new RM items (BR27). The version moved (BR53), so the
+// recipe screens reload; the RM list reloads only when the save created RM items.
+function savedMessage(base: string, newItems: number): string {
+  return newItems > 0 ? `${base}. ${newItems} bahan baru dibuat.` : base;
+}
+
 export function useFormFgItem() {
   const setNotif = useSetAtom(notificationAtom);
   const qc = useQueryClient();
-  const invalidate = useInvalidateItemFg();
+  const invalidateFg = useInvalidateItemFg();
+  const invalidate = (newItems: number) => {
+    invalidateFg();
+    void qc.invalidateQueries({ queryKey: [PRODUCTION_RECIPE_KEY], type: "all" });
+    if (newItems > 0) void qc.invalidateQueries({ queryKey: [ITEM_RM_KEY], type: "all" });
+  };
 
   const create = useMutation<ResponseItemDTO, ApiClientError, RequestCreateFgItemDTO>({
     mutationFn: (body) => fgService.create(body),
-    onSuccess: (item) => {
-      setNotif({ title: "Tambah Produk", message: `Produk ${item.sku} ditambahkan` });
-      invalidate();
+    onSuccess: (item, body) => {
+      const newItems = newRecipeItemCount(body.recipe);
+      setNotif({ title: "Tambah Produk", message: savedMessage(`Produk ${item.sku} ditambahkan`, newItems) });
+      invalidate(newItems);
     },
   });
 
   const update = useMutation<ResponseItemDTO, ApiClientError, { id: string; body: RequestUpdateFgItemDTO }>({
     mutationFn: ({ id, body }) => fgService.update(id, body),
-    onSuccess: (item) => {
-      setNotif({ title: "Ubah Produk", message: `Produk ${item.sku} diperbarui` });
-      invalidate();
+    onSuccess: (item, { body }) => {
+      const newItems = newRecipeItemCount(body.recipe);
+      setNotif({ title: "Ubah Produk", message: savedMessage(`Produk ${item.sku} diperbarui`, newItems) });
+      invalidate(newItems);
     },
   });
 

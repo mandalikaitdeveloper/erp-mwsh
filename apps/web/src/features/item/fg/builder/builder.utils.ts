@@ -1,26 +1,37 @@
 import type { FieldPath } from "react-hook-form";
 import type {
-  RequestCreateFgItemDTO, RequestUpdateFgItemDTO, ResponseItemDTO,
+  RequestCreateFgItemDTO, RequestFgRecipeDTO, RequestUpdateFgItemDTO, ResponseItemDTO,
 } from "@erp/shared/item/item.schema";
 import type { FgBuilderFormValues } from "./builder.schema";
 import { itemSupplierBody, toItemSupplierFormRows } from "../../item-supplier-form";
 
-// The builder steps (ui.md → FG Builder). Recipe, forecast, and supplier steps come later.
-export const FG_BUILDER_STEPS = ["identitas", "detail", "pembelian", "tinjau"] as const;
+// The builder steps (ui.md → FG Builder, F2): Resep follows Detail (BR49). The forecast step comes later.
+export const FG_BUILDER_STEPS = ["identitas", "detail", "resep", "pembelian", "tinjau"] as const;
 export type FgBuilderStep = (typeof FG_BUILDER_STEPS)[number];
 
-// The fields that the step button (Lanjut on Identitas and Detail, Tinjau on Pembelian) validates before it leaves a step.
+/** BR49: the step "Resep" shows only to a user with `production:recipe:write`; without it the Builder keeps its four steps. */
+export function builderStepsFor(canWriteRecipe: boolean): FgBuilderStep[] {
+  return FG_BUILDER_STEPS.filter((step) => step !== "resep" || canWriteRecipe);
+}
+
+// The fields that the step button (Lanjut on Identitas, Detail, and Resep; Tinjau on Pembelian) validates before it leaves a step.
 // The summary step (Tinjau) has none; Tambah or Simpan validates every field on submit.
 export const FG_BUILDER_STEP_FIELDS: Record<FgBuilderStep, FieldPath<FgBuilderFormValues>[]> = {
   identitas: ["sku", "name", "category", "unit", "unit_conversion_id"],
   detail: ["size", "gender", "is_others", "status", "description"],
+  resep: ["recipe"],
   pembelian: ["plan_purchase", "suppliers"],
   tinjau: [],
 };
 
 // Form (strings) → create body (numbers). Called after the form schema validated the input.
 // `canEditSuppliers` false omits the rows of a read-only section (BR8); a create is always editable.
-export function toFgBuilderRequest(values: FgBuilderFormValues, canEditSuppliers: boolean): RequestCreateFgItemDTO {
+// `recipe` is the body that `toFgBuilderRecipeBody` built; undefined sends no recipe (BR50, BR55).
+export function toFgBuilderRequest(
+  values: FgBuilderFormValues,
+  canEditSuppliers: boolean,
+  recipe?: RequestFgRecipeDTO,
+): RequestCreateFgItemDTO {
   return {
     sku: values.sku,
     name: values.name,
@@ -33,6 +44,7 @@ export function toFgBuilderRequest(values: FgBuilderFormValues, canEditSuppliers
     gender: values.gender,
     is_others: values.is_others,
     ...itemSupplierBody(values, canEditSuppliers),
+    ...(recipe ? { recipe } : {}),
   };
 }
 
@@ -41,8 +53,9 @@ export function toFgBuilderUpdateRequest(
   values: FgBuilderFormValues,
   version: number,
   canEditSuppliers: boolean,
+  recipe?: RequestFgRecipeDTO,
 ): RequestUpdateFgItemDTO {
-  const { sku: _sku, ...body } = toFgBuilderRequest(values, canEditSuppliers);
+  const { sku: _sku, ...body } = toFgBuilderRequest(values, canEditSuppliers, recipe);
   return { ...body, version };
 }
 
@@ -100,5 +113,7 @@ const STEP_BY_FIELD = new Map<string, FgBuilderStep>([
 // Supplier rows report their own paths (`suppliers.1.unit_price`), so the prefix decides the step.
 export function stepForError(path: string): FgBuilderStep {
   if (path === "suppliers" || path.startsWith("suppliers.")) return "pembelian";
+  // F2: `recipe`, `recipe.description`, and `recipe.items.N.*` (also `.new_item.sku`) belong to the step "Resep".
+  if (path === "recipe" || path.startsWith("recipe.")) return "resep";
   return STEP_BY_FIELD.get(path) ?? "identitas";
 }
