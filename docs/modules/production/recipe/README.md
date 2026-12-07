@@ -1,6 +1,6 @@
 # Production — Resep (BOM) on items
 
-Status: S3a-1 implemented on the branch, QA pending (2026-11-30); S3a-2 planned; slice S3a of the item master, split in two (see Slices). S3a-1 is on branch `feature/item-recipe`. S3a-2 gets its own branch after S3a-1 merges to `staging`.
+Status: F1 (unit on recipe lines) ready for design on `feature/item-recipe-line-unit` (2026-12-07). S3a-1 implemented on the branch, QA pending (2026-11-30); S3a-2 planned; slice S3a of the item master, split in two (see Slices). S3a-1 is on branch `feature/item-recipe`. S3a-2 gets its own branch after S3a-1 merges to `staging`.
 Owner modules: backend `apps/api/src/modules/application/production/` (new, the first module of the domain), contract `packages/shared/src/production/` (new), frontend `apps/web/src/features/production/` (new). The FG Builder step lives in the item feature, `apps/web/src/features/item/`.
 Base screen: `/production/recipe` (sidebar group "Produksi" → "Resep (BOM)")
 Parent: [item module README](../../item/README.md) (BR1–BR27, Target T1–T7). Slice list: [slices-todo.md](../../item/slices-todo.md) → S3a
@@ -23,6 +23,7 @@ The user split S3a in two at the Ready stop (2026-11-30, "Pisah S3a-1 dan S3a-2"
 |---|---|---|---|
 | S3a-1 | `feature/item-recipe`, this PR into `staging` | Module `production`; the recipe and its rules; the screens (list, detail, quick edit sheet, component detail); import, export, and print; the keys and the grant; the menu; the block on turning "Rencanakan Pembelian" off on every item write path (BR30); the choice to delete the recipe when the FG item moves to Trash (BR36) | BR1–BR26, BR28–BR36; AC1–AC44, AC46–AC53, AC56–AC70, AC73, AC74, AC76–AC85; AB1–AB12, AB14–AB16, AB18, AB19 |
 | S3a-2 | a later branch and PR, after S3a-1 merges to `staging`; needs S3a-1 | The step "Resep" in the item FG Builder, with inline new RM items and the atomic save (BR27). ARC question 1 (atomic save across features) belongs here | BR27; AC45, AC54, AC55, AC71, AC72, AC75; AB13, AB17 |
+| F1 | `feature/item-recipe-line-unit`, its own PR into `staging` (2026-12-07) | Foundation F1 of the item slices: a unit on each recipe line, picked from the component's unit conversion; screen, import, export, and print; guards in the conversion edit and the item edit | BR37–BR48; AC86–AC107; AB20–AB23 |
 
 Order: S3a-1 first. S3a-1 has a complete recipe screen, so PPIC can create and edit recipes without the Builder step. S3a-2 adds the shortcut inside the FG Builder.
 
@@ -43,13 +44,30 @@ Order: S3a-1 first. S3a-1 has a complete recipe screen, so PPIC can create and e
   - Work orders, production orders, and every other production feature. S3a holds the BOM only.
   - Item stock, RM Recommendation on items (S3b), PO and QC on items (S4), Prodev on items (S9).
   - Real values for forecast, safety stock, opening FG stock, and RM stock on the recipe screen. They come when Forecast FG (S8) and stock (S7) move to items. Until then the screen shows "belum tersedia", and it reads no old table and no SKU bridge (BR28, user, 2026-11-30).
-  - Versioning, effective dates, scrap or yield, a unit per line, alternate BOM, and phantom BOM. The current recipe has none of them, and the user chose reuse. The Practice lines below show that other ERP products have them.
+  - Versioning, effective dates, scrap or yield, a unit per line (F1 adds it later: BR37), alternate BOM, and phantom BOM. The current recipe has none of them, and the user chose reuse. The Practice lines below show that other ERP products have them.
   - A copy job or script from the current recipe. The user moves the data by CSV.
   - The two endpoints `GET /export/csv` and `GET /export/print` of the current recipe. No screen calls them (dead code, reported in the recipe-discontinue README).
   - The Prodev OPEN guard of the current recipe. It reads `finish_goods`, and items are not Prodev members (Codebase findings).
   - The column DESCRIPTION in the import, export, and print (BR21). The description stays in the editor and the detail.
 - **Note for S3b (not an S3a rule).** A bought FG item needs no recipe line for itself. Its demand goes directly to RM Recommendation. This replaces the 1:1 pair line of the current recipe. D8 of the item `slices-todo.md` (usage of an FG item with the flag) decides the mechanism in S3b (user, 2026-11-30).
 - **Affected modules and data.** New: module `production` (recipe). Changed: the permission registry and roles (new keys), the sidebar (new group "Produksi", relabeled old menu), the item FG Builder (a recipe step, S3a-2), item permanent delete, Clean Trash, and retention, and the write paths that turn "Rencanakan Pembelian" off (BR30). Read only: `items`, item suppliers and item categories (component detail), and item issuance (history). No change to `fg_recipes`, `fg_recipe_items`, or their readers.
+
+### F1 — Unit on recipe lines (discovery 2026-12-07)
+
+Foundation part F1 of [slices-todo → Principle and order](../../item/slices-todo.md#principle-and-order-user-2026-12-07). It changes this module in place.
+
+- **Problem.** A line holds a quantity in the component's item unit only (BR7). One KA item feeds several KT products at a different piece size each. One item unit cannot hold this, so the editor writes a hidden decimal, for example `0.003910` KG for one piece of KTL. A reader cannot see what the decimal means, and a factor fix does not reach it.
+- **Who has it.** PPIC, who keep the recipes. Later the readers of the BOM: Forecast FG (S8) and RM Recommendation (S3b).
+- **Outcome.** A line has a unit. The default is the component's item unit, so a normal line does not change. For a component with a unit conversion, the editor can pick another unit of that conversion, for example `1 PCS KTP` of KA-0.6MM. The screen, the export, and the print also show the value in the item unit, computed from the conversion.
+- **Success signal.** An editor saves the line `KA-0.6MM 1 PCS KTP` in the recipe of a KTP item. The detail shows `1 PCS KTP` and `0,001437 KG`. The export holds `UNIT` = `PCS KTP` and imports again to the same line.
+- **Non-goals (F1).**
+  - The old recipe `fg_recipe_items` and its screens.
+  - The readers of the BOM: Forecast FG (S8), RM Recommendation and the Kertas Tester grouping (S3b), Forecast Discontinue and Prodev (S9). No module reads the item recipe yet (BR23).
+  - The anchor group and the KT/KA grouping (S3b).
+  - The purchase unit and the PO line unit (S4).
+  - A correction of the old KT data. Items are entered again by hand (fresh start).
+  - A second unit setting on the item or the line. The unit conversion of the item is the one path for unit calculations (user, 2026-12-07).
+- **Affected modules and data.** Changed: `production` recipe (lines, save, read, report, import, screen), `master/unit-conversion` (edit guard, BR46), and the item edit paths that clear or change the conversion (BR47). Data: `production_recipe_lines` gets a unit; the existing lines keep their quantity in the item unit (BR48).
 
 ## Codebase findings
 
@@ -172,6 +190,25 @@ Each source below is a search result summary read on 2026-11-30. Pages were not 
 
 Build the item recipe in the new module `production`, beside the current recipe. Copy the rules and the screens of the inventory above, and follow the SKU mapping of BR22 and BR29. Move no reader. Reason: the pattern of slices 1 and S1b, zero blast radius on five modules, and the BOM is production data.
 
+### F1 findings (2026-12-07)
+
+Discovery on `feature/item-recipe-line-unit` (from `origin/staging` 7d39ea9e4), 2026-12-07.
+
+- Exists: `production_recipe_lines` has `component_item_id`, `quantity Decimal(18,6)`, and `use_size_calc`, no unit (`apps/api/prisma/schema.prisma:4689-4705`).
+- Exists: the save writes the lines with `createMany` after a `deleteMany` (`recipe-write.shared.ts` → `replaceRecipe`). The FG item and every component are locked `FOR UPDATE` first (`lockItemsInOrder`).
+- Exists: the line response carries `component_unit` (the item unit name) and `quantity` as a number (`packages/shared/src/production/recipe/recipe.schema.ts` → `ResponseProductionRecipeLineSchema`).
+- Exists: the CSV and print rows join the component unit as `RM UNIT` (`recipe-report.shared.ts:104-115`). The import reads `QUANTITY` and `USE SIZE CALC` through one row schema (`import/import-classify.shared.ts:76-87`).
+- Exists: the recipe screen computes no need today. The BOM cells show "Belum tersedia" (BR28). The web reads `quantity` only in the row expansion (`recipe-item-row.tsx:68`) and the edit sheet.
+- Exists: exact fraction arithmetic for unit conversions (`apps/api/src/lib/unit-ratio.ts`; unit-conversion BR5). The conversion service walks the tree to compute each unit in the base unit (`unit-conversion.service.ts:76-112`).
+- Exists: a conversion edit replaces all its levels in one transaction (`unit-conversion.service.ts:316-317`). It checks only the base unit against items (BR11). Nothing checks a removed unit against recipe lines.
+- Exists: an item with a conversion cannot change its unit (unit-conversion BR14). An item without a conversion can change its unit on the item edit and the item import (`item/import/bulk/bulk.upsert.ts:257`). Today the recipe quantity is then read in the new unit, without a warning.
+- Exists: the item create and edit check the conversion against the unit (`item.shared.ts` → `assertConversionMatchesUnit`). The item import does not set a conversion (unit-conversion Q17).
+- Data (development database, 2026-12-07, from slices-todo → Three unit roles): old recipes hold `SHR-*` (unit ROLL) at 1 or 2, which means PCS per FG, and `KA-*` (unit KG) at 0.001724–0.006944, which means LEMBAR per piece. Table `items` holds no real data yet (fresh start).
+- Practice: SAP converts an alternative unit to the base unit by a fixed factor in the material master. A BOM item quantity relates to the item unit, which can be the base unit or the issue unit (an alternative unit). Sources: SAP Help, "Units of Measure", <https://help.sap.com/saphelp_46c/helpdata/en/ff/515f4349d811d182b80000e829fbfe/content.htm>; SAP community answer, <https://answers.sap.com/questions/7823579/unit-of-issue-or-base-unit-of-measure-to-be-mainta.html> (search result summaries, 2026-12-07; community answer, not official).
+- Practice: Odoo converts a quantity between two units only inside one unit category, by a stored factor. Source: Odoo 18 documentation, "Units of measure", <https://www.odoo.com/documentation/18.0/applications/inventory_and_mrp/inventory/product_management/configure/uom.html> (search result summary, 2026-12-07). The official page does not describe a unit per BOM line; that part is [Guessing] from forum answers.
+- Practice (this repo): the unit conversion of an item is the category of the item's units (unit-conversion README, Codebase findings). A line unit picked from that conversion is the Odoo category rule applied to the BOM line.
+- Recommendation: a unit per line, picked from the component's conversion, default the item unit; the value in the item unit computed on read with the exact helper. This is the user's decision 1–2 (Clarifications, Session 2026-12-07).
+
 ## Weak points of the request
 
 Each point has its evidence. The user decided the approach; these points do not reopen it.
@@ -188,6 +225,9 @@ Each point has its evidence. The user decided the approach; these points do not 
 10. **The block on turning the setting off spans four write paths.** The edit, the bulk set, the item import, and the FG Builder all write the setting. Each one needs the check. A race between a recipe save and a bulk set needs the row locks of D14. Status: answered (Q8B, BR30, AB14, AB15).
 11. **The in-place change of `/forecast/recipe` costs more than the new module.** Evidence: Non-goals, reasons 1–5. Status: the user chose the new module `production` (2026-11-30).
 12. **Three features need data that another feature owns.** The FG Builder step (item, S3a-2) saves into `production` tables. The item delete paths (BR26) and the item write paths (BR30) must see the recipe lines. The recipe screen reads item issuance and item suppliers. The backend forbids a cross-feature service import. Evidence: AGENTS.md → Backend rules ("No cross-feature service import"; `src/lib/` never imports `src/modules/`). Status: not a requirement question; ARC decides the mechanism in design (Answers of ARC, 2).
+13. **(F1) The brief writes "`1 PCS KTP` (1/232 KG)". That is not the KG value.** By the conversion "Absorb 0.6MM" (unit-conversion AC4), 1 PCS KTP = 1/232 LEMBAR = 5000 ÷ 150 ÷ 100 ÷ 232 = 0,001437 KG. The old decimal 1/232 is LEMBAR per piece. The F1 examples use the conversion values. Status: no question; the conversion is the one path (user decision 1).
+14. **(F1) The tier is Full, not Standard.** F1 has a backend and a frontend track, a changed `@erp/shared` contract that both apps use, and guards in two other modules (BR46, BR47). `docs/ai-development-flow.md` §2 table rates each of these as Full. Effect: a DESIGN review and a PLAN review (two reviews), and the contract lock before the FE track. Status: answered at the Ready stop (user, 2026-12-07): Full.
+15. **(F1) A default line follows a change of the item unit.** An item without a conversion can change its unit (F1 findings). The line then reads in the new unit, as today. Status: answered (Q-F1-3): accepted; the alternative needs guards in the item edit, the item import, and the FG Builder.
 
 ## Actors and permissions
 
@@ -214,6 +254,14 @@ In scope (S3a-1, this PR):
 In scope (S3a-2, a later PR after S3a-1 merges):
 - A recipe step in the item FG Builder, with inline creation of a new RM item and the atomic save across the two features (BR27). A Builder save with a recipe step needs `production:recipe:write` as well as `item:fg:write`.
 
+In scope (F1, `feature/item-recipe-line-unit`, its own PR into `staging`):
+- A unit on each recipe line, default the item unit (BR37–BR42), with the data-preserving migration (BR48).
+- The edit sheet, the row expansion, and the detail with the line unit and the value in the item unit (BR43).
+- The `UNIT` and `QUANTITY RM UNIT` columns in the CSV and the print, and the optional `UNIT` column in the import (BR44, BR45).
+- The guards in the conversion edit and the item edit paths (BR46, BR47).
+
+Out of scope (F1): see Problem and impact → F1 → Non-goals.
+
 Out of scope (S3a-1 and S3a-2): see Problem and impact → Non-goals.
 
 ## Business rules
@@ -228,7 +276,7 @@ One rule per row.
 | BR4 | The description is optional, trimmed, and at most 500 characters. The editor and the detail show it. The import, the export, and the print do not carry it (BR21). | inventory #4; user, 2026-11-30 (Q6) | contract | implemented |
 | BR5 | A recipe belongs to a live FG item with the status ACTIVE or DISCONTINUE. An FG item in Trash takes no recipe change; the one exception is the recipe delete that the Trash transaction runs itself (BR36). An FG item with the status NEW_LAUNCHING is hidden in the list, the detail, and the export. A save for it answers 404. An import row for it is a row error, until Prodev moves to items (S9). | user, 2026-11-30 (Q4); `recipe-read.shared.ts:38-39`; D11 | service + import | implemented |
 | BR6 | A component is a live item with Others off. It is an RM item, or an FG item whose "Rencanakan Pembelian" is on. An FG item with the setting off cannot be a component. A component equal to the recipe's own FG item is refused. | user, 2026-11-30 (Q1, follow-up, "Terima semua" for the Others rule); inventory #6, #30; purchase README BR1 | service + import | implemented |
-| BR7 | The quantity of a line is in the unit of its component item. A line has no unit of its own. | inventory #7, #8 | contract + UI | implemented |
+| BR7 | The quantity of a line is in the unit of its component item. A line has no unit of its own. Replaced by BR37 in F1. | inventory #7, #8 | contract + UI | implemented; replaced by BR37 (F1) |
 | BR8 | With the flag on, the need of a line is demand × quantity × the size of the FG item. The size of an FG item is required, so the factor is never missing. Example: demand 100, quantity 0.9, size 30 gives 2,700. | inventory #9; item `data.md` CHECK `size_id IS NOT NULL` for FG | contract + DB | implemented |
 | BR9 | A save replaces the description and all lines in one atomic write. The save sends the FG item `version` (BR33). The FG item row is locked during the write. The activity log gets CREATE when the recipe had no lines, otherwise UPDATE. | inventory #1, #10, #26 | service | implemented |
 | BR10 | Delete removes the recipe and its lines. The FG item stays. A delete of a missing recipe answers 404. | inventory #11; user, 2026-11-30 ("Terima semua": hard delete, as today) | service | implemented |
@@ -258,6 +306,18 @@ One rule per row.
 | BR34 | A recipe has no loop of any length. A save or an import row is refused when the new line closes a chain of recipes back to its own FG item, for example A holds B, B holds C, and C holds A. The message names the chain. In an import, every group that is part of a loop is a row error, and the check reads the stored recipes and the other groups of the file. The own-item line is the loop of length 1 (BR6, BR29). | user, 2026-11-30 (Q14, option 1); Practice (circular reference) | service + import | implemented |
 | BR35 | Two lines of the same component in one recipe are allowed, on the screen, in the quick edit sheet, in the import, and (in S3a-2) in the FG Builder. The BOM adds each line, floored per line. | user, 2026-11-30 (Q12, option 1); inventory #7; `recipe-bom.utils.ts:57-64`; Data (8 pairs in 4 FG) | contract + service | implemented |
 | BR36 | When the user moves an FG item that has a recipe to Trash, the confirmation asks "Hapus juga Resep (BOM)", with the answer "tidak" as the default. With "ya", the recipe (header and lines) is hard deleted in the same transaction as the Trash, the FG item `version` increments once, and one activity log row names both. With "tidak", the item goes to Trash and keeps its recipe (BR26). The choice needs `production:recipe:write` as well as `item:fg:delete`: a user without it sees no choice, and a request that asks for the recipe delete answers 403. A request that asks for the recipe delete sends the `version` that the user saw, and a stale one answers 409 `STALE_VERSION`. An FG item without a recipe gets no question. The Trash of an RM item does not change. The item feature has one soft-delete path (the single Trash); no bulk Trash exists and S3a-1 adds none. | user, 2026-11-30 ("Gini saja: if FG di soft_delete ada konfirmasi, hapus sekalian recipes (BOM) dulu atau tidak"); AGENTS.md → S01 (the key of the data written); D12 | item service + UI | implemented |
+| BR37 | (F1) A line has a quantity and a unit. The unit is the component's item unit or another unit of the component's unit conversion. The default is the item unit, so a normal line does not change. A line with the default unit follows a change of the item unit, as today (BR7). | user, 2026-12-07 (decisions 1–2; Q-F1-3); slices-todo → Three unit roles | contract + service + DB | proposed (F1) |
+| BR38 | (F1) A save or an import row with a unit that is not the component's item unit and not a unit of its conversion is refused. A component without a conversion takes only its item unit. | user, 2026-12-07 (decision 3); unit-conversion BR6, BR8 | service + import | proposed (F1) |
+| BR39 | (F1) The value of a line in the item unit is the quantity times the ratio from the line unit to the item unit along the conversion tree (unit-conversion BR5). The server computes it exactly on each read and stores it nowhere. The screen, the export, and the print round only the shown value, half-up to 6 decimals, without trailing zeros. With the flag on, the need is demand × the exact value in the item unit × the FG size (BR8); only the final result rounds. | user, 2026-12-07 (Q-F1-1); unit-conversion BR5, Q15 | service | proposed (F1) |
+| BR40 | (F1) A change of the conversion factors (unit-conversion BR9) changes the value of a line in the item unit at the next read. The line keeps its quantity and its unit. | user, 2026-12-07 (Q-F1-2); unit-conversion BR9 | service | proposed (F1) |
+| BR41 | (F1) The bounds of BR3 apply to the quantity in the line unit. | BR3; derived | contract | proposed (F1) |
+| BR42 | (F1) Two lines of one component may use different units in one recipe (BR35). | BR35; ASSUMPTION A-F1-1 | contract + service | proposed (F1) |
+| BR43 | (F1) The edit sheet has a unit select on each line. Its options are the item unit (first, the default) and the other units of the component's conversion in tree order. A component without a conversion shows its item unit only. A change of the component resets the unit to the new item unit. When the unit is not the item unit, the line shows its value in the item unit. The row expansion and the detail show the quantity with the line unit, and the value in the item unit when the units differ. | user, 2026-12-07 (decision 1; scope seed "Cek hitung" style); unit-conversion BR16 | UI | proposed (F1) |
+| BR44 | (F1) The CSV and print default columns add `UNIT` (the line unit name) after `QUANTITY`, and `QUANTITY RM UNIT` (the BR39 value in the item unit) after `UNIT`. `RM UNIT` stays the item unit. An export file imports again to the same lines. | user, 2026-12-07 (Q-F1-4); BR15 | report | proposed (F1) |
+| BR45 | (F1) The import accepts an optional column `UNIT`. An absent column or an empty cell means the item unit. A cell matches a unit name, trimmed and case-insensitive. A cell that BR38 refuses, or that matches no unit, is a row error that names the cell; the group is skipped (BR17). The column `QUANTITY RM UNIT` is accepted and ignored. An old file without `UNIT` imports as before. The worker checks the unit again under the locks. | user, 2026-12-07 (scope seed); BR17, BR21; ADR 0024; ASSUMPTION A-F1-4 | import preview + job | proposed (F1) |
+| BR46 | (F1) A conversion edit that removes a unit that a recipe line uses is refused with 409. The message names the recipes (FG SKUs). A line uses a unit when its component selects the conversion and the line unit is not the item unit. Recipes of FG items in Trash count too. | user, 2026-12-07 (scope seed); unit-conversion BR9, BR10; ASSUMPTION A-F1-2 | service (unit-conversion) | proposed (F1) |
+| BR47 | (F1) An item edit that clears its conversion, or changes it to a conversion without a unit that a recipe line of this component uses, is refused with 409. The message names the recipes. The rule holds on the RM form and the FG Builder (the item edit paths). Recipes of FG items in Trash count too. | user, 2026-12-07 (scope seed); unit-conversion BR7, BR14; ASSUMPTION A-F1-2 | service (item) | proposed (F1) |
+| BR48 | (F1) The migration is data-preserving. Every existing line gets the default unit (the item unit) and keeps its quantity. No line is removed or rewritten. | user, 2026-12-07 (scope seed); production DB never reset (Rollout) | migration | proposed (F1) |
 
 ## Acceptance criteria
 
@@ -350,6 +410,28 @@ Examples use these items. FG items: `GOR-30` (size 30, ACTIVE), `MYS-50` (DISCON
 | AC83 | BR36 | Given `GOR-30` already in Trash, when a request asks to move it to Trash with the recipe delete, then the API answers 409 and its recipe is unchanged | `/item/fg` | route test |
 | AC84 | BR36 | Given `GOR-30` with a recipe, when the editor ticks "Hapus juga Resep (BOM)" in the dialog and presses "Hapus", then the request carries the recipe delete and the `version` of the row. When the editor leaves the box unticked, the request carries neither. The box starts unticked | `/item/fg` | UI test |
 | AC85 | BR36 | Given an RM item that is a component of `GOR-30`, when an editor moves it to Trash, then the dialog has no recipe question and the RM item goes to Trash as before (BR26); its line shows "tidak valid" (BR11) | `/item/rm` | route + UI test |
+| AC86 | BR37, BR39, BR43 | F1 fixtures: conversion "Absorb 0.6MM" (base KG): `5000 KG = 150 PACK`, `1 PACK = 100 LEMBAR`, `1 LEMBAR = 232 PCS KTP`, `1 LEMBAR = 256 PCS KTL`, `1 LEMBAR = 580 PCS KTP-PEL` (unit-conversion AC1). RM item `KA-0.6MM` (unit KG) selects it. FG item `KTP-GOR` (ACTIVE). Given these, when a user saves the line `KA-0.6MM` 1 with the unit PCS KTP, then the detail shows `1 PCS KTP` and `0,001437 KG` (5000 ÷ 150 ÷ 100 ÷ 232) | `/production/recipe` | route + UI test |
+| AC87 | BR37, BR39 | Given `KA-0.6MM` and the FG items `KTL-GOR` and `KTPPEL-GOR`, when a user saves `KA-0.6MM` 1 PCS KTL in `KTL-GOR` and `KA-0.6MM` 1 PCS KTP-PEL in `KTPPEL-GOR`, then the details show `0,001302 KG` (5000 ÷ 150 ÷ 100 ÷ 256) and `0,000575 KG` (5000 ÷ 150 ÷ 100 ÷ 580) | `/production/recipe` | service test |
+| AC88 | BR37, BR39 | Fixture (test values, not real data): conversion "Absorb 0.4MM" (base KG): `5000 KG = 200 PACK`, `1 PACK = 100 LEMBAR`, `1 LEMBAR = 144 PCS KTB`; RM item `KA-0.4MM` (unit KG) selects it. Given `KTB-GOR`, when a user saves `KA-0.4MM` 1 PCS KTB, then the detail shows `0,001736 KG` (5000 ÷ 200 ÷ 100 ÷ 144) | `/production/recipe` | service test |
+| AC89 | BR39 | Given `KTP-GOR`, when a user saves `KA-0.6MM` 1000 PCS KTP, then the detail shows `1,436782 KG` (exact 1,4367816…), not 1000 × 0,001437 = `1,437` | `/production/recipe` | service test |
+| AC90 | BR38 | Given `KTP-GOR`, when a save holds `KA-0.6MM` 1 with the unit ML (not in the conversion) or with the unit PCS KTB (a unit of "Absorb 0.4MM" only), then the save is refused, the error names the line, and no line changes | `/production/recipe` | route test |
+| AC91 | BR38, BR37 | Given the RM item `BTL-30` (unit PCS, no conversion), when a user saves `BTL-30` 1 with the unit PCS or without a unit, then the save succeeds and the line shows `1 PCS`. With the unit ROLL the save is refused | `/production/recipe` | route test |
+| AC92 | BR37, BR39 | Fixture: RM item `SHR-A` (unit ROLL) selects the conversion "Shrink A" (`1 ROLL = 500 PCS`). RM item `SHR-B` (unit PCS, no conversion). Given `GOR-30`, when a user saves `SHR-A` 2 PCS and `SHR-B` 2 (default), then the detail shows `2 PCS` with `0,004 ROLL` for `SHR-A`, and `2 PCS` without a second value for `SHR-B` | `/production/recipe` | route + UI test |
+| AC93 | BR39 | Given `GOR-30` (size 30) and the line `SHR-A` 2 PCS with the flag on, then the need for demand 100 is 100 × 0,004 × 30 = `12` ROLL, as a documented rule and a unit test of the computation helper | – | helper test |
+| AC94 | BR37 | Given `BTL-30` (unit PCS, no conversion) and the line `BTL-30` 1 with the default unit in `GOR-30`, when an editor changes the unit of `BTL-30` to BOX, then the line shows `1 BOX`, as today | `/production/recipe` | route test |
+| AC95 | BR40 | Given the line `KA-0.6MM` 1 PCS KTP in `KTP-GOR`, when an editor changes `5000 KG = 150 PACK` to `5000 KG = 140 PACK`, then the next read shows `1 PCS KTP` and `0,001539 KG` (5000 ÷ 140 ÷ 100 ÷ 232) | `/production/recipe` | service test |
+| AC96 | BR41 | Given `KTP-GOR`, when a user saves `KA-0.6MM` 0.000001 PCS KTP, then the save succeeds. With 0.0000001 PCS KTP the API answers 422 | `/production/recipe` | contract test |
+| AC97 | BR42 | Given `KTP-GOR`, when a user saves `KA-0.6MM` 1 PCS KTP and `KA-0.6MM` 0.002 (default KG), then the recipe has both lines in this order, with `0,001437 KG` and `0,002 KG` | `/production/recipe` | route test |
+| AC98 | BR43 | Given the edit sheet of `KTP-GOR`, when the user picks `KA-0.6MM`, then the unit select shows KG (selected), PACK, LEMBAR, PCS KTP, PCS KTL, PCS KTP-PEL. When the user picks PCS KTP and types 1, then the line shows `= 0,001437 KG`. When the user then changes the component to `BTL-30`, then the select shows PCS only and PCS is selected | `/production/recipe` | UI test |
+| AC99 | BR44 | Given `KTP-GOR` with the line `KA-0.6MM` 1 PCS KTP, when a user exports the CSV, then the row holds `RM UNIT` = `KG`, `QUANTITY` = `1`, `UNIT` = `PCS KTP`, `QUANTITY RM UNIT` = `0.001437`. When the file is imported in Replace mode, then the recipe holds the same line | `/production/recipe` | export + import test |
+| AC100 | BR45 | Given a file without the column `UNIT` (an S3a-1 export), when the user imports it, then every line uses the item unit and the quantities of the file. Given a file with `UNIT` = `pcs ktp` for `KA-0.6MM`, then the line uses PCS KTP. Given an empty `UNIT` cell, then the line uses the item unit | `/production/recipe/import` | import test |
+| AC101 | BR45, BR38 | Given a file row `KTP-GOR`, `KA-0.6MM`, `UNIT` = `PCS KTB`, and another row `GOR-30`, `BTL-30`, `UNIT` = `LUSIN` (no such unit), when the preview runs, then each row has a row error that names its cell, and the groups `KTP-GOR` and `GOR-30` are skipped | `/production/recipe/import` | import test |
+| AC102 | BR45 | Given a preview with the row `KA-0.6MM` 1 PCS KTP, when an editor clears the conversion of `KA-0.6MM` before the execute (no line uses it yet), then the worker marks the row as an error and skips the group | `/production/recipe/import` | worker test |
+| AC103 | BR46 | Given the line `KA-0.6MM` 1 PCS KTP in `KTP-GOR`, when an editor saves "Absorb 0.6MM" without the level PCS KTP, then the API answers 409, the message names `KTP-GOR`, and the conversion is unchanged. When the editor removes only PCS KTL (no line uses it), then the save succeeds | conversion form | route test |
+| AC104 | BR46 | Given the same line and `KTP-GOR` in Trash with its recipe kept, when the editor removes PCS KTP, then the API answers 409 | conversion form | route test |
+| AC105 | BR47 | Given the line `KA-0.6MM` 1 PCS KTP, when an editor clears the conversion of `KA-0.6MM` on the RM form, then the API answers 409, the message names `KTP-GOR`, and the item is unchanged. When every line of `KA-0.6MM` uses the default unit KG, then the clear succeeds | RM form | route test |
+| AC106 | BR47 | Given the same line and a second conversion "Absorb 0.6MM B" (base KG) that also has PCS KTP, when the editor changes the conversion of `KA-0.6MM` to it, then the save succeeds and the line reads its value from the new conversion. A conversion without PCS KTP answers 409 | RM form | route test |
+| AC107 | BR48 | Given 3 recipes with 5 lines before the migration, when the migration runs, then 5 lines exist, each with the default unit and the same quantity, and the detail of each recipe equals the detail before | – | migration test |
 
 QA scope: report needed. S3a-1: black box AC1–AC44, AC46–AC53, AC56–AC70, AC73, AC74, AC76–AC85; white box BR1–BR26, BR28–BR36. S3a-2: black box AC45, AC54, AC55, AC71, AC72, AC75; white box BR27. `feature-plan` copies the line of the slice it plans into `Execution Context`.
 
@@ -380,6 +462,10 @@ The module touches imports, exports, and permissions. It touches no money and no
 | AB17 | Recipe through the Builder without the key | A user with `item:fg:write` only sends a recipe step in the Builder body | 403; nothing is saved: no FG item change, no new RM item, no recipe | BR27, BR12, S01 | route test | S3a-2 |
 | AB18 | Recipe delete through the Trash flag without the key | A user with `item:fg:delete` only sends the Trash request with the recipe delete | 403; the item stays live; the recipe is unchanged (the check runs before the transaction) | BR36, S01 | route test | implemented |
 | AB19 | Trash with the recipe delete against a recipe save | A Trash with the recipe delete and a recipe save of the same FG item run in parallel | The item row lock serializes them. Either the save commits first, so its version bump makes the Trash answer 409 `STALE_VERSION` and the recipe stays, or the Trash commits first, so the save answers 404 (the item is in Trash). No recipe lines of a trashed FG item are lost without a Trash, and none are saved after it | BR36, BR33, D14 | held-lock race test | implemented |
+| AB20 | (F1) Tampered unit | A client sends a unit id of another conversion, an unknown unit id, or a computed value in the item unit in the body | The save is refused (BR38); a computed field answers 422 (strict schema, S10); no line changes | BR38, S10 | route test | proposed (F1) |
+| AB21 | (F1) Save against a conversion edit | A recipe save with `KA-0.6MM` PCS KTP and a conversion edit that removes PCS KTP run in parallel | One wins. No stored line holds a unit outside its component's conversion | BR38, BR46, D14 | held-lock race test | proposed (F1) |
+| AB22 | (F1) Save against an item conversion clear | A recipe save with PCS KTP and the clear of the conversion of `KA-0.6MM` run in parallel | One wins. No stored line holds a unit outside its component's conversion | BR38, BR47, D14 | held-lock race test | proposed (F1) |
+| AB23 | (F1) Formula in the unit cell | A unit name starts with `=` | The export protects the `UNIT` cell as every other cell | BR44, S18 | export test | proposed (F1) |
 
 Not an abuse case: a mass delete of recipes through the Trash flag. No bulk Trash exists; each request moves one FG item and deletes at most its own recipe, needs two keys, and writes one activity row (S02).
 
@@ -432,6 +518,24 @@ No ADR: every decision above is module-level and sits in this table.
 | C11 | Impact on modules and the contract | Clear | new module `production` and its contract; item FG write paths (BR30); permission registry, sidebar, item delete paths, builder step; 19 reader files stay unchanged (Codebase findings) |
 | C12 | Terminology | Clear | `RM SKU` means "component in the RM role" (user, Q6); "bought FG item" = setting "Rencanakan Pembelian" on; "Produksi" and "Resep (BOM)" (user, location change); `docs/product-context.md` gets the terms in design |
 | C13 | Completion signal | Clear | AC33 (data move) and AC38 (no change to existing modules); every AC is a test or a QA black-box case |
+
+### F1 coverage (2026-12-07)
+
+| # | Category | Status | Source |
+|---|---|---|---|
+| C1 | Problem and outcome | Clear | user 2026-12-07 (F1 row, Three unit roles, Special cases); Problem and impact → F1 |
+| C2 | Actors, permissions, scope | Clear | no new key: the recipe keys (BR12), the unit keys (unit-conversion), and the item write keys stay; global master data (S09) |
+| C3 | Scope and non-goals | Clear | brief scope seed confirmed by Q-F1-1–Q-F1-4; F1 non-goals |
+| C4 | Rules and examples | Clear | BR37–BR48 with AC86–AC107; each BR has an AC; BR38, BR41, BR45, BR46, BR47 have negative examples |
+| C5 | Data, lifecycle, delete strategy | Clear | a column on the line; no new delete path; BR48 (data-preserving); BR46, BR47 keep a used unit |
+| C6 | States and transitions | N/A | a line has no status; BR11 states stay |
+| C7 | UX flow and list mode | Clear | BR43; list mode unchanged (BR13); layout in `ui.md` at design |
+| C8 | Edge, failure, and abuse cases | Clear | AB20–AB23; AC89 (round only the result), AC94 (unit change), AC102 (worker re-check) |
+| C9 | Integrations and background work | Clear | the existing import worker re-checks the unit (BR45); no new queue, sheet, or Integration API |
+| C10 | Non-functional, privacy, compliance | Clear | exact decimals (unit-conversion BR5, D07); no personal data; activity log unchanged (BR24) |
+| C11 | Impact on modules and the contract | Clear | `production` recipe, `master/unit-conversion` (BR46), `item` edit (BR47); `@erp/shared` recipe line request and response gain fields (both apps) |
+| C12 | Terminology | Clear | "satuan item" (item unit, `unit_id`), "satuan baris" (line unit); CSV `UNIT`, `QUANTITY RM UNIT`; the three unit roles (slices-todo) |
+| C13 | Completion signal | Clear | AC86 (KTP), AC92 (shrink), AC99 (round trip), AC107 (migration) |
 
 ## Clarifications
 
@@ -496,9 +600,30 @@ Ready stop (the user answered; the orchestrator showed the two derived rules fir
 
 Location change (user, 2026-11-30). The user asked twice why the recipe is not built by changing `/forecast/recipe` in place. The orchestrator showed the in-place cost (Non-goals, reasons 1–5). The user then said the BOM belongs under a Production menu ("harusnya BOM ini di menu /production (Produksi) yang memang sekarang belum ada") and approved: "Recipe item (BOM) dibangun sebagai module baru 'production' dengan menu grup baru 'Produksi' → 'Resep (BOM)' di /production/recipe. Recipe lama /forecast/recipe tidak disentuh, menunya jadi 'Resep (BOM) (Lama)' sampai S12. Key baru production:recipe:read/write, otomatis untuk role yang punya forecast:recipe:*." → "Setuju, bangun di /production". Applied: this document moved from `docs/modules/item/recipe/` to `docs/modules/production/recipe/`; the title; Owner modules; Non-goals; BR12, BR23, BR25; Codebase findings → The production domain (new); the Practice line on the BOM place; all routes and keys; `slices-todo.md` S3a, S3b, S8.
 
+### Session 2026-12-07 (F1 discovery, SA)
+
+Inputs decided by the user before discovery (brief and slices-todo §6; not asked again):
+- The unit conversion of the item is the one path for unit calculations. A line unit is picked from it; it is not a new setting. → BR37, BR38.
+- Three unit roles: stock = item unit, recipe = line unit (default the item unit), purchase = PO line unit (S4). → BR37; purchase out of scope.
+- Cases that must work: KA in KT recipes, plastic shrink in PCS, a component without a conversion. → AC86–AC88, AC91, AC92.
+
+Round 1 (AskUserQuestion, 2026-12-07):
+- Q-F1-1: Store the value in the item unit as a column, or compute it on read? → A: compute on read. (user) → BR39.
+- Q-F1-2: A conversion factor edit changes the value in the item unit at the next read. Accept? → A: accept. (user) → BR40, AC95.
+- Q-F1-3: An item without a conversion changes its unit. What happens to a default line? → A: it follows the new unit, as today. (user) → BR37, AC94.
+- Q-F1-4: Export columns? → A: `UNIT` and `QUANTITY RM UNIT`; the import ignores `QUANTITY RM UNIT`. (user) → BR44, BR45, AC99.
+
+ASSUMPTION rows (defaults that apply unless the user changes them at the Ready stop):
+- A-F1-1: two lines of one component may use different units (BR35 allows repeated lines). → BR42, AC97.
+- A-F1-2: the guards BR46 and BR47 count the recipes of FG items in Trash too, because the item can come back from Trash with its recipe (BR26). → AC104.
+- A-F1-3: a very small value can show as `0` in the item unit after rounding to 6 decimals (for example 0.000001 PCS KTP). The server keeps the exact value for the readers (BR39).
+- A-F1-4: an import `UNIT` cell matches the unit name, trimmed and case-insensitive. → BR45, AC100.
+
 ## Ready
 
 Ready: 2026-11-30, Mikael (SA) — the Definition of Ready holds (`feature-discovery` step 7). Scope of the first slice: S3a-1 (see Slices).
+
+F1 Ready: 2026-12-07, user — the Definition of Ready holds (`feature-discovery` step 7). Tier: Full (user confirmed weak point 14). The ASSUMPTION rows A-F1-1 to A-F1-4 apply. Next: SA (`ui.md` delta of F1), then ARC.
 
 SA hand-off (2026-11-30, S3a-1, holder Mikael): `ui.md` written (screens of S3a-1 only; the Builder step of S3a-2 is designed when S3a-2 starts). Self-review part A (`feature-design` step 6): pass. Every user answer of the discovery rounds, the Ready stop, and the design session is in `Clarifications`. No business rule or term is invented: the design defaults are listed under "Applied without a question" in `Clarifications`, and `ui.md` names the three user decisions that break a rule (the combined cell "Produk" against DS-G02, the edit sheet with line items against DS-F04, the infinite list with its footer). Every AC is a route, contract, import, report, UI, or migration test, or a QA black-box case. Every S3a-1 screen has its flow entry and its `Elements` table, every `Elements` row names its data or action and its permission, the permission matrix has no empty cell, and the Screen design decisions table comes before the `Elements` tables. Open questions for ARC: the SA hand-off listed 16; ARC answered them in "Answers of ARC" below (item 1 belongs to S3a-2). `docs/DESIGN.md` is not an SA file: its two rows are in item 12. SA executor: claude:sonnet (Orca worker). Next: ARC.
 
