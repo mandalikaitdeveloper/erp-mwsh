@@ -39,8 +39,14 @@ Baseline on `86bb21868` (full, all exit 0): `bun run --cwd apps/api test` 12353 
 | BB19 | AC105 | negative (API) | Clear the conversion of KA-0.6MM | 409 `UNIT_IN_RECIPE_LINE` | 409 naming KTL-GOR, KTP-GOR | PASS | qa-bb.py |
 | BB20 | AC105 | negative (UI) | RM form KA-0.6MM, Konversi "Tanpa konversi", Simpan | form stays open with the server message, not a generic failure | as expected | PASS | qa-shots/b6-rm-409.png |
 | BB21 | AB20 | negative | Save body with `quantity_in_item_unit` | 422 | 422 | PASS | qa-bb.py |
+| BB22 | AC94 | main | GOR-30 line BTL-30 1 (default); edit BTL-30 unit PCS → BOX | line reads 1 BOX | 1 BOX | PASS | qa-bb2.py |
+| BB23 | AC106 | main + negative | KA-0.6MM to a conversion without PCS KTP, then to "Absorb 0.6MM B" (has PCS KTP); read KTP-GOR | 409; 200; value from B 0.001437 | 409 `UNIT_IN_RECIPE_LINE`; 200; 0.001437 | PASS | qa-bb2.py |
+| BB24 | AC104 | negative | Move KTP-GOR to Trash (recipe kept), then remove PCS KTP from its conversion | 409 naming KTP-GOR | 200 Trash; 409 "Satuan PCS KTP masih dipakai di resep: KTP-GOR. …" | PASS | qa-bb2.py |
+| BB25 | AC93 | automated | Need = demand 100 × 2 PCS at 1/500 ROLL × size 30 | 12 ROLL | 12 | PASS | `packages/shared/src/lib/unit-ratio.test.ts` (AC93), shared gate 3085 pass |
+| BB26 | AC102 | automated | Preview with PCS KTP, clear the conversion before execute | the worker marks the row and skips the group | as expected | PASS | `import.worker.test.ts` (AC102), api suite 12353 pass |
+| BB27 | AC107 | automated | 3 recipes, 5 lines, run the migration | 5 lines, same quantities, `unit_id` null | as expected | PASS | `production-recipe-line-unit.migration.test.ts`, test:migration 757 pass |
 
-Evidence paths are outside the repo: `/tmp/item-recipe-line-unit/qa-shots/` and `/tmp/item-recipe-line-unit/qa-bb.py`. The cases AC93 (computation helper), AC94 (unit change of an item without a conversion), AC102 (worker re-check after a conversion change between preview and execute), AC104 (Trash recipe counts), AC106 (change to a conversion that keeps the unit), and AC107 (migration) need a set-up that a live session cannot hold reliably; their tests are the WB rows.
+Evidence paths are outside the repo: `/tmp/item-recipe-line-unit/qa-shots/`, `/tmp/item-recipe-line-unit/qa-bb.py`, and `qa-bb2.py`. BB25–BB27 run as automated tests, because a live session cannot hold their set-up (a timed change between preview and execute, a migration on old rows, a documented formula without a screen). Every AC86–AC107 row has a case.
 
 ## White box
 

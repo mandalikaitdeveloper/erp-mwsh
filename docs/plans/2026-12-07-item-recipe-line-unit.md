@@ -136,5 +136,5 @@ No new route, permission key, queue, or feature folder: `app.routes.ts`, `routeT
 | hand-off ARC | T19 | claude:opus-5-5 (ARC) | records commit | close ARC #788, comment QA #791 | – | next QA (Mikael) |
 | baseline O7 | – | claude:opus-5-5 (QA) | `86bb21868` | check:bun; api build, gate, test (parallel), test:migration; shared gate; check-parity --strict; web gate, test:ui; check:security | 0 | api 12353 pass 0 fail; migration 757; shared 3085; parity 0/0; web gate 6053; test:ui 4927; security PASS (81 files); logs /tmp/item-recipe-line-unit/o7/ |
 | code review branch | – | codex:gpt-6-luna medium (cli) | `86bb21868` | whole-branch CODE review (integration) | APPROVED | no finding |
-| QA black box | T20 | claude:opus-5-5 (QA) + Haiku browser subagent | `86bb21868` | qa-bb.py (API), Orca browser B1–B6 | PASS | BB1–BB21 PASS; screenshots checked by the QA session |
+| QA black box | T20 | claude:opus-5-5 (QA) + Haiku browser subagent | `86bb21868` | qa-bb.py (API), Orca browser B1–B6 | PASS | BB1–BB27 PASS (BB22–BB24 API on a second run, BB25–BB27 automated); screenshots checked by the QA session |
 | QA white box | T21 | claude:opus-5-5 (QA) | `86bb21868` | WB rows per BR37–BR48 | PASS | WB1–WB13 |
