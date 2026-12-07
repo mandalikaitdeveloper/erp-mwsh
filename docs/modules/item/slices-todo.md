@@ -122,11 +122,77 @@ These break without a compile error.
 
 ## 6. TODO order
 
-`[ ]` = open. `S1` is in progress on `feature/items-fg-rm`.
+### Decision 2026-12-07: in place, with archive tables
+
+User decision (2026-12-07, at the S3b discovery). It binds S3b and every later item slice: S4, S8, S9, S10, and S11.
+
+1. Each slice changes the existing module, routes, menu, and screens from FG and RM to items, in place, on `staging`. No new parallel module. No "(Lama)" screen. The "new module beside the old one" pattern was a miscommunication.
+2. Production is safe: it gets the change only at the final `staging` → `main` release (D5).
+3. Old history rows keyed by FG or RM ids (for example RM forecasts, sign-offs, Work Orders, planning notes) move to archive tables in the migration of their slice. Nothing is deleted. No map from old ids to items (fresh start). No UI for the archive.
+4. Each such migration is data-preserving and gets a rehearsal on a database clone (production is never reset).
+5. Already-built item modules stay as they are: `item`, the `production` recipe, and item issuance.
+6. A migration script, built in its own job after the module moves below, moves FG and RM data (and the archive rows) to items with the map FG code or RM barcode = SKU. It is not part of a slice migration. It always runs on a production clone before the `staging` → `main` release (item 8); on production it runs by hand.
+7. Withdrawn (user, later on 2026-12-07): "S8, S3b, S4, S9, and Forecast Discontinue move in one job, as four PRs P1–P4". Each module move gets its own discovery again, in the order of [Principle and order](#principle-and-order-user-2026-12-07). Between two module moves, the parts that are not moved yet can stop on `staging`.
+8. Release gate (user, 2026-12-07): before `staging` merges into `main`, compare FG and RM against items on one production clone. Side A: the `main` build on the clone. Side B: the `staging` build on the same clone after the migration script. Compare two things. (1) Data per SKU: master rows, stock per Warehouse and condition, issuance per month, recipe lines, suppliers, open PO, and Work Orders. (2) Results per SKU and month: FG Forecast, BOM need, and RM Recommendation. A difference that is not on the "intended differences" list is a GAP and blocks the release.
+9. Each module move writes its "intended differences" list in its module docs, for example: anchor group removed, tester safety dropped, rounding to the purchase unit, recipe lines in conversion units.
+
+The slice texts below that say "expand", "new module", or "(Lama)" are older than this decision. Each slice rewrites its text at its own discovery.
+
+`[ ]` = open. Status on `staging` (2026-12-07): S1 (PR #494), S1b (PR #510), S2 (PR #565), S2B (PR #575), S3a-1 (PR #621), and S7a–S7g (table in S7) are merged. S3a-2 is open. Production (`main`) has no item slice (D5).
+
+### Principle and order (user, 2026-12-07)
+
+Items are the foundation that replaces FG and RM. First the item foundation is complete. Then each existing module that uses FG or RM (transactions, planning, integration) changes to items in place, one slice at a time, without a rebuild of the module ([Decision 2026-12-07](#decision-2026-12-07-in-place-with-archive-tables)).
+
+The first S3b discovery (2026-12-07) was stopped and its draft branch deleted (user: "hapus saja s3b nanti kita bahas dari awal"). S3b starts again from its own discovery in the order below. The user inputs recorded in section S3b (KT/KA prefixes, no anchor settings, no D14 flag) and in section S4 (purchase unit) are inputs for those discoveries, not a design.
+
+**A. Foundation (first; one PR per part into `staging`; no module moves to items here):**
+
+| Part | What | Needed by | Status |
+|---|---|---|---|
+| F1 | Unit on recipe lines: `production_recipe_lines` holds a quantity only. Each line gets a unit of the component's unit conversion; the default is the item unit, so a normal line does not change (for example `1 PCS KTP` of KA, not `0.003910` KG). Recipe screen, import (optional `UNIT` column), and export show the unit. Model: see "Three unit roles" below. | S8 and S3b (the BOM) | Open |
+| F2 | S3a-2: the "Resep" step in the item FG Builder (section S3a-2). | Editors (a complete FG item in one save) | Open |
+| F3 | S6: master data guards count items (section S6). | S12 (unit, size, and category stay safe when FG and RM go) | Open |
+| F4 | S0.1: Integration API wire baseline tests (section S0). | S8 (integration forecast group), S10, S11 | Open |
+
+**Three unit roles (user, 2026-12-07).** One item can use three units for three purposes. The item's unit conversion links them.
+
+| Role | Stored in | Plastic shrink (`SHR-*`) | Kertas Absorb (`KA-*`) |
+|---|---|---|---|
+| Stock (balance, opname, receipt) | the item unit (`unit_id`) | PCS or ROLL (one of them) | KG (weighed) |
+| Recipe (need per FG) | the recipe line unit (F1; default the item unit) | PCS | PCS KTP |
+| Purchase (recommendation and PO) | the PO line unit (S4); maybe the supplier row (section S4, "Purchase unit") | ROLL or PCS | KG or PACK |
+
+The recommendation computes the need in the recipe unit, converts it to the stock unit to subtract the stock, and converts the rest to the purchase unit. Data check (development database, 2026-12-07): the old recipes hold `SHR-*` (unit ROLL) at quantity 1 or 2, which means PCS per FG, and `KA-*` (unit KG) at 0.001724–0.006944, which means one KT piece in KG. The old data has no unit per line, so these lines are wrong or hidden decimals today. Items are entered again by hand (fresh start), so the editors set the units right at entry.
+
+**Special cases (user, 2026-12-07).** Rule: the unit conversion of the item is the one path for every unit calculation. No other unit setting exists, so the user sees no duplicate setting. A recipe line unit (F1) and a PO line unit (S4) are picked from that conversion; they are not new settings.
+
+| Case | Item type | What is special | Handled by |
+|---|---|---|---|
+| Kertas Absorb `KA-*` | RM | Stock in KG. One KA item feeds several KT products, each at its own piece size: KA-0.6MM is 1/232 KG per piece in KTP, about 1/256 in KTL, and 1/580 in KTP-PEL; KA-0.4MM is 1/144 in KTB (unit conversion README → Data). One unit per item cannot hold this, so the unit is per recipe line, picked from the branches of the KA conversion (BR4). | F1 (recipe line unit); conversion branches |
+| Kertas Tester `KT*` | FG | A KT item is FG with a recipe of KA. It also appears in RM Recommendation, because it must be processed (made from KA) before it is used, as today in the Kertas Tester tab. | S3b (KT/KA grouping by SKU prefix, section S3b) |
+| Plastic shrink `SHR-*` | RM | Used in the recipe per PCS. Bought by ROLL, and sometimes by PCS. | F1 (recipe in PCS, or the default when the stock unit is PCS); S4 (PO line unit, section S4 "Purchase unit") |
+
+**B. Module moves to items (after the foundation; in place; one slice and one PR each into `staging`; each slice starts with its own discovery):**
+
+| Order | Slice | Needs | Why this place |
+|---|---|---|---|
+| 1 | S8 Forecast FG (with Settings, Sales Analytics, and the integration forecast group) | F1, F4; item issuance and item stock (done) | The default RM Recommendation mode reads the FG forecast × BOM. |
+| 2 | S3b RM Recommendation | S8, F1 | It reads the FG forecast, the item recipe, and the item stock. Its Work Orders feed the PO. |
+| 3 | S4 PO and QC (with the purchase unit, section S4) | S3b | PO lines are allocated to Work Orders (`po_work_order_allocations`). |
+| 4 | S9 Prodev and Forecast Discontinue | S8, S3b | Both read the forecast and the recipe, and write Work Orders. |
+| 5 | S5 pair removal | S3b, S4 | The pair lives in the RM planning, the PO, and the QC handover. |
+| 6 | S10 Outlet and POS | F4, S8 | The old outlet upload and safety stock feed the FG forecast. |
+| 7 | S11 Integration API | F4, S8, S10 | Same wire shape for the clients (BR18). |
+| 8 | S12 migration script, release gate, removal of FG and RM, release to `main` | every slice above, F3 | Last step (D5). |
+
+Between two module moves, the parts that are not moved yet can stop on `staging`. Production does not see this (D5).
+
+**C. Outside this order (when a need appears):** item stock Follow-ups 4–7, 9, and 10 ([item stock README → Follow-ups](../warehouse/item-stock/README.md)).
 
 ### S0 — Preparation (no schema change, behavior-neutral; one small PR each)
 
-- [ ] **S0.1 Integration wire baseline.** Save the current responses of catalog, forecast groups, outlet stock,
+- [ ] **S0.1 Integration wire baseline** (Foundation F4). Save the current responses of catalog, forecast groups, outlet stock,
   stock document, warehouse, and purchase order as tests. S1 AC22 needs it.
 - [ ] **S0.2 Stock table helper.** Move the direct SQL on `fg_stocks` / `rm_stocks` / `stock_movements` behind
   `lib/stock-ledger.ts`: `warehouse/transfer/carry/carry.service.ts`, `warehouse/transfer/transfer.service.ts`,
@@ -216,7 +282,7 @@ Added 2026-11-30. S3 cannot run yet: RM Recommendation reads `fg_recipe_items`, 
 
 #### S3a-1 — Recipe in module `production` · `feature/item-recipe`
 
-Status: implemented on the branch `feature/item-recipe` (2026-11-30), QA pending. Plan: [2026-11-30-production-recipe.md](../../plans/2026-11-30-production-recipe.md).
+Status: merged into `staging` (PR #621, 2026-12-01). Built on the branch `feature/item-recipe` (2026-11-30). Plan: [2026-11-30-production-recipe.md](../../plans/2026-11-30-production-recipe.md).
 
 - [x] A new recipe on items in the new module `production` (backend `apps/api/src/modules/application/production/`, web `features/production/`, shared `packages/shared/src/production/`; sidebar group "Produksi" → "Resep (BOM)" at `/production/recipe`): an FG item has lines of component items with a quantity and the flag `use_size_calc`. It sits beside the current recipe (`forecast/recipe`, tables `fg_recipes`, `fg_recipe_items`).
 - [x] Reuse the logic of `forecast/recipe`: validation, `use_size_calc`, the editor screen, CSV import, export.
@@ -235,7 +301,7 @@ Status: implemented on the branch `feature/item-recipe` (2026-11-30), QA pending
 
 #### S3a-2 — "Resep" step in the item FG Builder · after S3a-1 merges to `staging`
 
-Needs S3a-1.
+Foundation F2. Needs S3a-1.
 
 - [ ] The item FG Builder gets an optional "Resep" step in create and edit, with inline new RM items (SKU, Nama, Kategori, Satuan only). FG item, recipe, and new RM items save together in one atomic write.
 - [ ] A Builder save with the step needs `production:recipe:write` as well as `item:fg:write`.
@@ -243,6 +309,8 @@ Needs S3a-1.
 - [ ] Open for ARC at design: the atomic save across the `item` and `production` features (the backend forbids a cross-feature service import).
 
 ### S3b — RM Recommendation reads items (migrate)
+
+In place with archive tables ([Decision 2026-12-07](#decision-2026-12-07-in-place-with-archive-tables)).
 
 Was S3 until 2026-11-30. Needs S3a (item recipe, module `production`) and item stock (a later slice, not yet defined). The text below uses the expand approach: rewrite it at its own discovery.
 
@@ -253,9 +321,11 @@ Note from item stock (2026-12-02): item stock exists as a live balance with a le
 Note from the unit conversion discovery (user, 2026-12-01; [unit conversion README](../master/unit-conversion/README.md)). These decisions apply when S3b runs:
 
 - A recipe line holds a quantity and a unit of the component's unit conversion. The KT recipe line is `1 PCS KTx` of KA; the units convert it to KG. No hidden decimal such as `0.003910`.
-- The anchor group is removed. KT items and KA items group in the Kertas Tester tab by a field on the item category ("Grup forecast").
+- The anchor group is removed. Its settings are not carried to items: the unit conversions replace its conversion fields.
+- Changed 2026-12-07 (user): the Kertas Tester grouping is hardcoded by SKU prefix, FG `KT*` (Kertas Tester) and RM `KA*` (Kertas Absorb). It replaces the field on the item category ("Grup forecast") of 2026-12-01. Keep the prefixes in one named shared constant. Risk: a new tester SKU with another prefix leaves the group with no error. Confirm the exact prefixes at the S3b discovery if the code shows more (for example `KTL-*`, `KTP`).
 - No tester-specific safety: the group `safety_percentage` (anchor BR14) is dropped. A KT item uses the standard item safety (it may be 0). Its safety converts to KA through the recipe units.
-- The recommendation rounds up to the purchase unit of the item's conversion, as a general rule. This replaces anchor BR19. Open: where the purchase unit of an item is stored (KA is bought in KG).
+- The recommendation rounds up to a purchase unit. This replaces anchor BR19. Where the purchase unit is stored is open and belongs to the S4 scope (section S4, "Purchase unit"). Until S4 decides it, S3b rounds in the item unit.
+- Decided 2026-12-07 (user): `count_fg_stock_in_rm_planning` is not used on items. An item is FG or RM itself, so a bought FG item counts its own stock. No flag (D14).
 - Data check before entry: anchor group "Kertas Absorb 0.6MM" stores `140 pack = 5000 KG`; the user stated `5000 KG = 150 pack`.
 
 The largest single module: 19 API files, 3 shared files, 30 API test files, 11 web test files.
@@ -273,6 +343,8 @@ The largest single module: 19 API files, 3 shared files, 30 API test files, 11 w
 
 ### S4 — PO and QC accept FG items (migrate)
 
+In place with archive tables ([Decision 2026-12-07](#decision-2026-12-07-in-place-with-archive-tables)).
+
 Note from item stock (2026-12-02): when this slice moves a receipt to items, the receipt writes to the item stock ledger (`postItemStockEntries`), not to `fg_stocks` or `rm_stocks`. It posts at the posting time and never back-dates a movement (ADR 0023 decision 3). The line about `stock_movements` below describes the old ledger; rewrite it at the discovery of this slice.
 
 - [ ] One migration for the composite FK chain: `PurchaseOrderItem.rm_id`, `QCIncomingItem.rm_id`, `QCLot.rm_id` → `item_id`.
@@ -287,6 +359,11 @@ Note from item stock (2026-12-02): when this slice moves a receipt to items, the
   `qc/internal/lot-unit.shared.ts` reads the unit of the item, not of `raw_materials`
   (`docs/modules/qc/sampling-standard/flow.md` → Notes for S4).
 - [ ] Integration purchase order (`integration/purchase-order/purchase-order.service.ts`: `barcode`, `rm_code`): same wire shape (S0.1).
+- [ ] **Purchase unit** (user, 2026-12-07; open, decide at the S4 discovery). One supplier can sell one item in more than one unit, for example plastic shrink by ROLL and by PCS. One PO then holds two lines for the same item, one per unit. Every PO line gets a unit, the quantity in that unit, and the quantity in the item base unit. Receipt, QC, and item stock post in the base unit. The unit must be the item unit or a unit of the item's conversion with a fixed factor (unit conversion BR6, BR7).
+  - Open: does the supplier row (`item_suppliers`) also hold a unit, with its own price, currency, MOQ, and lead time per unit? Today it has no unit, and its unique key is `(item_id, supplier_id)`. The user: "per unit bisa beda harga". Option A: the unit is on the PO line only, and the price converts through the factor. Option B: the supplier row holds a unit too; the unique key becomes `(item_id, supplier_id, unit_id)`, and the preferred row gives the default purchase unit.
+  - Data check (development database, 2026-12-07; Guessing, confirm with purchasing): 607 old PO lines. 605 use the RM unit. No PO holds one RM on two lines. Two RM (`SHR-10`, `SHR-HB`, unit ROLL, one supplier) have older lines with the text "Pcs" at a price close to the ROLL lines. This is maybe a relabel of the RM unit, not a purchase per PCS. The supplier master price of `SHR-*` (0.003–0.02, MOQ 1000) looks like a price per piece, while the PO buys per roll.
+  - Ask purchasing: does a supplier give a price per unit that is not proportional (for example PCS dearer than ROLL divided by its content)? Is the MOQ given per unit?
+  - S3b rounds the recommendation in the item unit until this decision exists.
 - [ ] `@erp/shared` `purchase/po`, `purchase/approval`, `integration/purchase-order`, `qc/incoming`, `qc/handover`;
   web `purchase/po`, `qc`.
 
@@ -306,32 +383,42 @@ Needs S2, S3b, S4 on `main`.
 
 ### S6 — Master data
 
+Foundation F3.
+
 - [ ] `master/fg-category`, `master/size`, `master/unit`: the delete guards count items.
 - [ ] `master/rm-category` (`RawMatCategories`): stays for RM items; check its guards.
 - [ ] `lib/get-or-create.ts` (FG size and category upsert used by imports).
 
 ### S7 — Stock, stock ledger, and warehouse (migrate)
 
-Split and status (updated 2026-12-02). The first draft of this slice was one expand-and-migrate list. Item stock took another shape: a new ledger of its own with no link to the old FG and RM stock (D3 and D11 are answered by that choice). The old writers keep the old stock until their slice moves to items.
+Split and status (updated 2026-12-07). The first draft of this slice was one expand-and-migrate list. Item stock took another shape: a new ledger of its own with no link to the old FG and RM stock (D3 and D11 are answered by that choice). The old writers keep the old stock until their slice moves to items.
 
 | Part | What | Status | Module docs |
 |---|---|---|---|
 | S7a | Item stock: the ledger, the adjust, the reads, the reports, the tab, the delete guards | Merged into `staging` (PR #623, 2026-12-01) | [item stock](../warehouse/item-stock/README.md) |
 | Live balance | One live balance per item, Warehouse, and condition; Kartu Stok; the quantity model (ADR 0023) | Merged into `staging` (PR #652, 2026-12-02) | [item stock live](../warehouse/item-stock-live/README.md) |
-| S7d | Import "Saldo Awal": one CSV per item type and Warehouse, posted by a worker (plan `docs/plans/2026-12-02-item-stock-opening-import.md`) | Implemented on branch `feature/item-stock-opening-import`; QA next; PR number after the push | [item stock](../warehouse/item-stock/README.md) (S7d rows) |
-| S7b | FG reject and its reversal (plan `docs/plans/2026-12-02-item-stock-fg-reject.md`) | Implemented on branch `feature/item-stock-fg-reject`; QA next; PR number after the push | [item stock](../warehouse/item-stock/README.md) (S7b rows) |
-| S7c | Transfer and opname on items (the in-transit Warehouse, the freeze of a Warehouse during an opname). The opname is the cut-off history (ADR 0023 decision 6); there is no carry job | Needs discovery | [item stock flow](../warehouse/item-stock/flow.md) (Notes for S7c, S4, S3b, and the S1 docs) |
-| Outlet item stock | Stock of outlets on items | Needs discovery | – |
+| S7d | Import "Saldo Awal": one CSV per item type and Warehouse, posted by a worker (plan `docs/plans/2026-12-02-item-stock-opening-import.md`) | Merged into `staging` (PR #671, 2026-12-02) | [item stock](../warehouse/item-stock/README.md) (S7d rows) |
+| S7b | FG reject and its reversal (plan `docs/plans/2026-12-02-item-stock-fg-reject.md`) | Merged into `staging` (PR #687, 2026-12-02) | [item stock](../warehouse/item-stock/README.md) (S7b rows) |
+| S7c1 | Transfer on items, GOOD only: the reservation at draft creation, Send to "Dalam Perjalanan", Receive, return, and loss | Merged into `staging` (PR #723, 2026-12-04) | [item stock](../warehouse/item-stock/README.md) (S7c1 rows), ADR 0025 |
+| S7c2 | Stock opname on items, GOOD only; the opname is the cut-off history (ADR 0023 decision 6); no carry job | Merged into `staging` (PR #742, 2026-12-05) | [item stock](../warehouse/item-stock/README.md) (S7c2 rows) |
+| S7e | The condition RETURN, the condition moves, REJECT and RETURN on item transfers, the outlet return receipt, and the disposal "Pemusnahan" with approval | Merged into `staging` (PR #759, 2026-12-05) | [item stock](../warehouse/item-stock/README.md) (S7e rows) |
+| S7f | Outlet item stock (Follow-up 1a): live outlets hold FG GOOD and RETURN; transfers to and from outlets; adjust at an outlet | Merged into `staging` (PR #771, 2026-12-06) | [item stock](../warehouse/item-stock/README.md) (S7f rows) |
+| S7g | Outlet sales import "Impor Penjualan Outlet" (Follow-up 1b) | Merged into `staging` (PR #783, 2026-12-06) | [item stock](../warehouse/item-stock/README.md) (S7g rows) |
+
+Every S7 part is on `staging` only. The PRD status stays `qa` until the release to `main`. The open item-stock work is in [item stock README → Follow-ups](../warehouse/item-stock/README.md) 4–7, 9, and 10.
 
 S7d and the CSV rules of ADR 0024 (user decision, 2026-12-02; since the back-merge of #672 every CSV import uses them). S7d implements the primitives of ADR 0024 at the places the ADR names, and only the S7d import uses them: `parseCsvNumber` (`packages/shared/src/lib/csv-number.ts`, a verbatim copy of the file of the CSV branch), `DecodeCsv` and `DetectCsvDelimiter(text)` (`apps/api/src/lib/csv.ts`), the option `excelCompat` of `GetUploadedFile` (`apps/api/src/lib/get.file.ts`), and `CsvRulesAlert` (`apps/web/src/components/import/csv-rules-alert.tsx`). The other eight CSV imports stay unchanged here. The branch `bugfix/csv-excel-sheets-compat` rewires them later. Its merge rules are in ADR 0024 §8, which sits on that branch until it merges: the two branches hold the same copies of these files, so the second merge sees no conflict in them.
 
-Still open for S7c and the outlet follow-up (from the first draft; each needs its own discovery):
+Items of the first draft (status 2026-12-07):
 
-- [ ] `warehouse/transfer` (`StockTransferItem` → `item_id`, `internal/transfer.shared.ts`), `warehouse/stock-opname` (count, decision), `warehouse.service.ts` (role change check).
-- [ ] The `entity_type` CHECKs of section 4.3 for an FG item with the flag in an RM warehouse (D6, D7).
-- [ ] `@erp/shared` `enums.ts` (`MovementEntityType`), `integration/warehouse`; web `inventory` stock.
+- [x] `warehouse/transfer` and `warehouse/stock-opname` on items: done by S7c1 and S7c2 with new item documents, not by `item_id` on the old tables. The old documents stay on the old stock until S12.
+- [x] The `entity_type` CHECKs of section 4.3 (D6, D7): not needed. Item stock has its own tables with no `entity_type` and no link to the old stock.
+- [ ] `@erp/shared` `enums.ts` (`MovementEntityType`), `integration/warehouse`; web `inventory` stock: these stay on the old stock. They move with S11 (integration) and S12 (contract).
+- [ ] Still open in item stock: RETURN to GOOD through production rework, condition checks through the QC Warehouse, opname of REJECT and RETURN, REJECT and RETURN on RM items, GOOD back from an outlet, and opname at outlets ([item stock README → Follow-ups](../warehouse/item-stock/README.md) 4–7, 9, 10). POS and e-commerce on outlet item stock: S10 and S11.
 
 ### S8 — Forecast FG core (migrate)
+
+In place with archive tables ([Decision 2026-12-07](#decision-2026-12-07-in-place-with-archive-tables)).
 
 Note from item stock (2026-12-02): a forecast that reads item stock uses the live balance (`readItemStockBalances`) or the ledger for a past month, never a month row. A write that needs stock posts at the posting time and never back-dates (ADR 0023).
 
@@ -345,6 +432,8 @@ Note from item stock (2026-12-02): a forecast that reads item stock uses the liv
 
 ### S9 — Prodev (migrate)
 
+In place with archive tables ([Decision 2026-12-07](#decision-2026-12-07-in-place-with-archive-tables)).
+
 - [ ] `ProdevProjectionMember` (`fg_id`, `reference_fg_id`), `ProdevForecast`, `ProdevSalesCopy`,
   `ProdevRecommendationCorrection` → `item_id`.
 - [ ] `prodev/internal` (`prodev.role.utils.ts`), `prodev/options`, `prodev/projection`, `prodev/forecast`,
@@ -353,10 +442,14 @@ Note from item stock (2026-12-02): a forecast that reads item stock uses the liv
 
 ### S10 — Outlet (migrate)
 
+In place with archive tables ([Decision 2026-12-07](#decision-2026-12-07-in-place-with-archive-tables)).
+
 - [ ] `outlet/safety-stock`, `outlet/stock`, `outlet/upload` (matches `product_code` to the FG code), `outlet/view`;
   `@erp/shared` `outlet/*`; web `outlet`.
 
 ### S11 — Integration API (migrate, same wire shape)
+
+In place with archive tables ([Decision 2026-12-07](#decision-2026-12-07-in-place-with-archive-tables)).
 
 - [ ] `integration/catalog`, `forecast-group`, `outlet-stock`, `stock-document`; S0.1 baseline stays green (BR18).
 - [ ] `lib/integration-openapi.ts`, `docs/integration/openapi.v1.json`, `apps/api/scripts/integration-openapi.ts`,
@@ -366,13 +459,26 @@ Note from item stock (2026-12-02): a forecast that reads item stock uses the liv
 
 - [ ] Drop every old `fg_id` / `rm_id` / `raw_material_id` / `anchor_rm_id` / `reference_fg_id` key that a slice replaced.
 - [ ] Decide the end shape of `finish_goods` / `raw_materials`: detail tables of `items`, or merged into it.
-- [ ] Sheet sync failure tables, `queues/fg-sheet.queue.ts` payload, `sheet-failure-cleanup`; drain the queues before deploy.
+- [ ] Sheet sync failure tables, `queues/fg-sheet.queue.ts` payload, `sheet-failure-cleanup`; drain the queues before deploy. Decided 2026-12-07 (user): the FG and RM sheet sync is likely not used. Items get no sheet sync; S12 removes the old one.
 - [ ] Frozen-table arch test, seeds and `seed-data/*`, scripts (`benchmark/*`, `repair-forecast-percentage-data.ts`).
 - [ ] Module docs with FG/RM terms: `docs/modules/{inventory,forecast,prodev,purchase,qc,warehouse,integration}`,
   `docs/modules/table-reports.md`, `docs/product-context.md` (item, SKU, type).
 - [ ] Runbook and a rehearsal on a fresh production copy (production database is never reset).
 
 ## 7. Dependencies
+
+Current order (2026-12-07; it replaces the diagram below for the open work):
+
+```
+Foundation:  F1 recipe line unit ─┐
+             F2 S3a-2 Resep step ─┤
+             F3 S6 master guards ─┼─► S8 ─► S3b ─► S4 ─► S9 + Discontinue ─► S5 ─► S10 ─► S11 ─► S12
+             F4 S0.1 baseline ────┘
+```
+
+F1–F4 touch separate folders. Two of them can run at the same time, each in its own worktree and test slot.
+
+First draft (2026-11-27, history):
 
 ```
 S0.1 ─► S1 ─► S1b ─┬─► S2 ─► S3b ┐   (S2 ─► S2B; S1 ─► S3a-1 ─► S3a-2; S3a-1 ─► S3b, S3a-1 ─► S8)
@@ -406,3 +512,13 @@ S3b and S4 both need S2. S3b also needs S3a and item stock. S8 reads the item re
 | D12 | Active sign-offs when an id changes: keep valid (D2 reuse) or end them in the migration | S3, S8, S9 |
 | D13 | Warehouse type that receives an FG item from a PO | S4 |
 | D14 | `count_fg_stock_in_rm_planning` (F1–F3): merge into the flag, keep, or drop | S2, S5 |
+
+Status of these decisions (2026-12-07):
+
+- Answered by the new `item` module and the fresh start: D1, D2, D3, D9, D11, D12 (no `item_id` on old tables, no reuse of old ids, item stock in its own tables).
+- D5: production waits for the final `staging` → `main` release, with the release gate of the [Decision 2026-12-07](#decision-2026-12-07-in-place-with-archive-tables).
+- D6, D7: not needed (section S7, "Items of the first draft").
+- D10: `item:fg:write` / `item:rm:write` (section S2).
+- D14: dropped. No flag on items (section S3b).
+- Item status: stays ACTIVE, NEW_LAUNCHING, DISCONTINUE (user, 2026-12-07). No PENDING or FAVOURITE on items.
+- Still open: D4 (S5), D8 (S3b), D13 (S4), and the purchase unit (S4).

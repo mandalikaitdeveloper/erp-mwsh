@@ -115,7 +115,7 @@ Out of scope:
   group stays as it is until S3b.
 - The legacy FG and RM modules (`finish_goods`, `raw_materials`). They are removed in S12.
 - Item CSV import, export, and print of the conversion (user Q17).
-- A purchase unit field on the item. The S3b rounding needs it; S3b decides it.
+- A purchase unit field on the item. The S3b rounding needs it; S3b decides it. Changed 2026-12-07 (user): the purchase unit belongs to the S4 scope (PO lines, maybe supplier rows), because one supplier can sell one item in more than one unit ([slices-todo → S4](../../item/slices-todo.md)).
 - Correction of the anchor group data (140 vs 150 packs). That is data work, not this change.
 
 ## Business rules
