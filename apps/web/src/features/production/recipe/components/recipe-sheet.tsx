@@ -26,6 +26,7 @@ import {
   toRecipeSaveRequest,
   type RecipeFormValues,
 } from "../recipe-form";
+import { toRecipeLineLabels } from "@/features/item/fg/builder/builder-recipe";
 import { useFormRecipe, useRecipeDetail } from "../use.recipe";
 import { RecipeSheetLines, type RecipeLineLabel } from "./recipe-sheet-lines";
 
@@ -54,22 +55,6 @@ function toFormValues(recipe: ResponseProductionRecipeDTO): RecipeFormValues {
       use_size_calc: line.use_size_calc,
     })),
   };
-}
-
-function labelsFromRecipe(recipe: ResponseProductionRecipeDTO | undefined): Record<string, RecipeLineLabel> {
-  const labels: Record<string, RecipeLineLabel> = {};
-  for (const line of recipe?.lines ?? []) {
-    labels[line.component_item_id] = {
-      sku: line.component_sku,
-      name: line.component_name,
-      type: line.component_type,
-      unit: line.component_unit,
-      unitOptions: line.unit_options ?? [],
-      valid: line.valid,
-      invalidReason: line.invalid_reason,
-    };
-  }
-  return labels;
 }
 
 /** The quick edit sheet of one FG recipe: create the first recipe or change it (BR32, BR33, BR35). */
@@ -101,7 +86,7 @@ function RecipeSheetEditor({ target, onClose }: { target: RecipeSheetTarget; onC
   const [discardOpen, setDiscardOpen] = useState(false);
   const [uncertainCloseOpen, setUncertainCloseOpen] = useState(false);
 
-  const labelById = useMemo(() => ({ ...labelsFromRecipe(recipe), ...picked }), [recipe, picked]);
+  const labelById = useMemo(() => ({ ...(recipe ? toRecipeLineLabels(recipe) : {}), ...picked }), [recipe, picked]);
   // L197: no submit while the detail is in error or reloads, so the form never saves a stale copy.
   const isReady = recipe !== undefined && detail.isSuccess && !detail.isFetching;
   const editable = canWrite && outcome.kind !== "uncertain";

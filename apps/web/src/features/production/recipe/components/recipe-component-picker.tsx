@@ -10,17 +10,21 @@ import { useRecipeComponentLookup } from "../use.recipe";
 
 type Props = {
   selectedLabel: string | null;
-  /** The FG item being edited; the lookup leaves it out (BR6). */
-  recipeItemId: string;
+  /** The FG item being edited; the lookup leaves it out (BR6). A create has no item yet, so the lookup sends no id. */
+  recipeItemId?: string;
   disabled: boolean;
   onSelect: (item: ResponseProductionRecipeLookupItemDTO) => void;
 };
 
 /** The options. Mounted only while the popover is open, so a closed line sends no lookup request. */
-function RecipeComponentOptions({ recipeItemId, onSelect }: { recipeItemId: string; onSelect: (item: ResponseProductionRecipeLookupItemDTO) => void }) {
+function RecipeComponentOptions({ recipeItemId, onSelect }: { recipeItemId?: string; onSelect: (item: ResponseProductionRecipeLookupItemDTO) => void }) {
   const [search, setSearch] = useState("");
   const debounced = useDebounce(search, 300);
-  const lookup = useRecipeComponentLookup({ search: debounced || undefined, recipe_item_id: recipeItemId, take: 20 });
+  const lookup = useRecipeComponentLookup({
+    search: debounced || undefined,
+    ...(recipeItemId === undefined ? {} : { recipe_item_id: recipeItemId }),
+    take: 20,
+  });
   const items = lookup.data?.items ?? [];
 
   return (
