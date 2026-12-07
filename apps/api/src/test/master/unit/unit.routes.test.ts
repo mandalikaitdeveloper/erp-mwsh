@@ -176,6 +176,24 @@ describe("master unit routes", () => {
         expect(response.status).toBe(422);
     });
 
+    test("AC3: answers 409 UNIT_NAME_TAKEN with a name detail for a look-alike unit", async () => {
+        await prisma.unit.create({ data: { name: `${PREFIX}Ton`, slug: `${PREFIX.toLowerCase()}ton` } });
+
+        const response = await app.request("/api/app/master/unit", {
+            method: "POST",
+            headers: auth(superToken),
+            body: JSON.stringify({ name: ` ${PREFIX}ton ` }),
+        });
+
+        expect(response.status).toBe(409);
+        const body = (await response.json()) as {
+            code: string;
+            details: { path: string[]; message: string }[];
+        };
+        expect(body.code).toBe("UNIT_NAME_TAKEN");
+        expect(body.details[0]?.path).toEqual(["name"]);
+    });
+
     test("AC16: answers 409, never 500, when an item uses the unit", async () => {
         const unit = await prisma.unit.create({ data: { name: `${PREFIX} Roll`, slug: `${PREFIX.toLowerCase()}roll` } });
         const category = await prisma.itemCategory.create({

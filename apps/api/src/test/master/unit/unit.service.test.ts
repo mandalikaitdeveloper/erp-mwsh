@@ -27,12 +27,86 @@ describe("master unit service", () => {
         expect(result.slug).toBe("unit-svc-kilogram");
     });
 
-    test("adds a numeric suffix when the generated slug already exists", async () => {
-        await unitService.create({ name: `${PREFIX} Liter` }, ACTOR);
+    describe("BR5 and BR6: unit name is unique by slug", () => {
+        const expectNameTaken = async (promise: Promise<unknown>) => {
+            const error = await promise.then(() => null, (e: unknown) => e);
+            expect(error).toBeInstanceOf(ConflictError);
+            const conflict = error as ConflictError;
+            expect(conflict.statusCode).toBe(409);
+            expect(conflict.code).toBe("UNIT_NAME_TAKEN");
+            expect(conflict.message).toBe("Nama unit sudah ada");
+            expect(conflict.details).toEqual([{ path: ["name"], message: "Nama unit sudah ada" }]);
+        };
 
-        const result = await unitService.create({ name: `${PREFIX} Liter` }, ACTOR);
+        test("AC3: refuses a create whose slug another unit has", async () => {
+            await unitService.create({ name: `${PREFIX}KG` }, ACTOR);
+            const before = await prisma.unit.count({ where: { name: { startsWith: PREFIX } } });
 
-        expect(result.slug).toBe("unit-svc-liter-2");
+            await expectNameTaken(unitService.create({ name: ` ${PREFIX}kg ` }, ACTOR));
+
+            expect(await prisma.unit.count({ where: { name: { startsWith: PREFIX } } })).toBe(before);
+        });
+
+        test("AC4: creates a different name with its plain slug", async () => {
+            await unitService.create({ name: `${PREFIX}KG` }, ACTOR);
+
+            const result = await unitService.create({ name: `${PREFIX}Liter` }, ACTOR);
+
+            expect(result.slug).toBe("unit-svc-liter");
+        });
+
+        test("AC5: refuses a rename to a slug another unit has", async () => {
+            await unitService.create({ name: `${PREFIX}KG` }, ACTOR);
+            const liter = await unitService.create({ name: `${PREFIX}Liter` }, ACTOR);
+
+            await expectNameTaken(unitService.update(liter.id, { name: `${PREFIX}Kg` }, ACTOR));
+
+            const stored = await prisma.unit.findUniqueOrThrow({ where: { id: liter.id } });
+            expect(stored.name).toBe(`${PREFIX}Liter`);
+            expect(stored.slug).toBe("unit-svc-liter");
+        });
+
+        test("AC6: one of two parallel creates wins, the other gets 409", async () => {
+            const results = await Promise.allSettled([
+                unitService.create({ name: `${PREFIX}Box` }, ACTOR),
+                unitService.create({ name: `${PREFIX}Box` }, ACTOR),
+            ]);
+
+            const fulfilled = results.filter((r) => r.status === "fulfilled");
+            const rejected = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+            expect(fulfilled).toHaveLength(1);
+            expect(rejected).toHaveLength(1);
+            await expectNameTaken(Promise.reject(rejected[0]!.reason));
+            expect(await prisma.unit.count({ where: { slug: "unit-svc-box" } })).toBe(1);
+        });
+
+        test("AC7: a case-only rename succeeds and keeps the slug", async () => {
+            const created = await unitService.create({ name: `${PREFIX}KG` }, ACTOR);
+
+            const updated = await unitService.update(created.id, { name: `${PREFIX}Kg` }, ACTOR);
+
+            expect(updated.name).toBe(`${PREFIX}Kg`);
+            expect(updated.slug).toBe("unit-svc-kg");
+        });
+
+        test("AC8: a unit with a legacy suffix slug stays editable", async () => {
+            await unitService.create({ name: `${PREFIX}KG` }, ACTOR);
+            const legacy = await prisma.unit.create({
+                data: { name: `${PREFIX}KG`, slug: "unit-svc-kg-2" },
+            });
+
+            const same = await unitService.update(legacy.id, { name: `${PREFIX}KG` }, ACTOR);
+            expect(same.slug).toBe("unit-svc-kg-2");
+
+            const renamed = await unitService.update(legacy.id, { name: `${PREFIX}Kilogram` }, ACTOR);
+            expect(renamed.slug).toBe("unit-svc-kilogram");
+        });
+
+        test("refuses a name without a valid slug", async () => {
+            await expect(unitService.create({ name: "!!!" }, ACTOR)).rejects.toThrow(
+                "Nama unit harus menghasilkan slug yang valid",
+            );
+        });
     });
 
     test("lists units using the requested sort and search", async () => {
