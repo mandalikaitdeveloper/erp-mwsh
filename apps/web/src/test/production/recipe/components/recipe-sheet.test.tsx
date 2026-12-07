@@ -539,4 +539,27 @@ describe("recipe sheet unit of a line (ui.md F1, BR37, BR43, AC86, AC98)", () =>
     expect(secondLine?.contains(message)).toBe(false);
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
+
+  it("FS09: a line removed while the save is pending moves the INVALID_RECIPE_UNIT message to the strip, not to another row", async () => {
+    service.detail.mockResolvedValue(recipe({ lines: [LINE_KA, { ...LINE_KA, unit_id: null, unit: "KG", quantity: 0.002 }], line_count: 2 }));
+    let rejectSave: (error: unknown) => void = () => undefined;
+    service.save.mockReturnValueOnce(new Promise((_resolve, reject) => { rejectSave = reject; }));
+    renderSheet();
+    await screen.findAllByRole("combobox", { name: "Satuan bahan" });
+
+    fireEvent.change(screen.getByLabelText("Keterangan"), { target: { value: "Parfum diubah" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(service.save).toHaveBeenCalledTimes(1));
+    // The editor removes the first line, the one the server will refuse.
+    fireEvent.click(screen.getAllByRole("button", { name: "Keluarkan Bahan KA-0.6MM" })[0] as HTMLElement);
+    await waitFor(() => expect(screen.getAllByLabelText("Kuantitas bahan")).toHaveLength(1));
+    await act(async () => {
+      rejectSave(new ApiClientError(400, "Satuan tidak ada di konversi bahan", { code: "INVALID_RECIPE_UNIT", details: { lines: [{ index: 0 }] } }));
+    });
+
+    const message = await screen.findByText("Satuan tidak ada di konversi bahan");
+    const remainingLine = screen.getByLabelText("Kuantitas bahan").closest(".rounded-md") as HTMLElement;
+    expect(remainingLine.contains(message)).toBe(false);
+    expect(within(screen.getByRole("dialog")).getAllByText("Satuan tidak ada di konversi bahan")).toHaveLength(1);
+  });
 });

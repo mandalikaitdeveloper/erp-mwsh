@@ -22,6 +22,7 @@ import {
   RecipeFormSchema,
   invalidRecipeUnitLines,
   isStaleRecipeVersion,
+  isSubmittedLine,
   toRecipeSaveRequest,
   type RecipeFormValues,
 } from "../recipe-form";
@@ -123,8 +124,11 @@ function RecipeSheetEditor({ target, onClose }: { target: RecipeSheetTarget; onC
     const refusedUnits = invalidRecipeUnitLines(error);
     if (refusedUnits) {
       const message = error instanceof Error ? error.message : "Satuan tidak ada di konversi bahan";
-      for (const index of refusedUnits) form.setError(`items.${index}.unit_id`, { type: "server", message });
-      if (refusedUnits.length === 0) setServerAlert(message);
+      // FS09: the editor may have changed the lines while the save was pending; a moved line gets no row error.
+      const current = form.getValues("items");
+      const stillThere = refusedUnits.filter((index) => isSubmittedLine(current[index], body.items[index]));
+      for (const index of stillThere) form.setError(`items.${index}.unit_id`, { type: "server", message });
+      if (stillThere.length < refusedUnits.length || refusedUnits.length === 0) setServerAlert(message);
       return;
     }
     if (!handleApiFormError(error, form.setError, { onUnmappedIssue: setServerAlert })) {

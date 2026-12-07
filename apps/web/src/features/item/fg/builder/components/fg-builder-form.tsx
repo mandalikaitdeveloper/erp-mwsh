@@ -11,12 +11,12 @@ import { Stepper } from "@/components/ui/stepper";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { useSingleFlight } from "@/hooks/use-single-flight";
 import { PERMISSIONS } from "@/shared/permissions";
-import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
 import { ItemPanelGuardDialogs, ItemUncertainCloseDialog } from "@/features/item/components/item-panel-guard-dialogs";
 import {
   componentUsedMessage, componentUsedRefusal, FAILED_SAVE_MESSAGE, RELOAD_FAILED_MESSAGE, SKU_TAKEN_MESSAGE,
   SKU_TAKEN_UNCERTAIN_MESSAGE, staleVersionMessage, UNCERTAIN_MESSAGE, UNCERTAIN_TITLE, type ItemSaveOutcome, itemSaveFailure,
+  unitInRecipeLineText,
 } from "@/features/item/item-messages";
 import { useCheckItemData } from "@/features/item/use-check-item-data";
 import { savedRefreshFailedMessage } from "@/features/item/item-refresh-notice";
@@ -43,10 +43,6 @@ const STEP_ITEMS = [
   { id: "pembelian", label: "Pembelian" },
   { id: "tinjau", label: "Tinjau" },
 ] satisfies Array<{ id: FgBuilderStep; label: string }>;
-
-// BR47: a 409 UNIT_IN_RECIPE_LINE names the recipes that still use a unit. The server message is the whole text (DS-M01).
-const unitInRecipeLineMessage = (error: unknown): string | null =>
-  error instanceof ApiClientError && error.status === 409 && apiErrorCode(error) === "UNIT_IN_RECIPE_LINE" ? error.message : null;
 
 interface FgBuilderFormProps {
   /** The item to edit, or null to create one. The type is fixed to FG (BR1). */
@@ -135,8 +131,8 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
       setStep("identitas");
       return;
     }
-    const unitInRecipeLine = unitInRecipeLineMessage(error);
-    if (unitInRecipeLine !== null) {
+    const unitInRecipeLine = unitInRecipeLineText(error);
+    if (unitInRecipeLine !== undefined) {
       // BR47: the field "Konversi" sits on Identitas, so the panel moves there and shows the message (DS-M01).
       setFormMessage(unitInRecipeLine);
       setStep("identitas");

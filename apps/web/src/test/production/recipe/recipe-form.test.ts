@@ -4,6 +4,7 @@ import {
     RecipeFormSchema,
     invalidRecipeUnitLines,
     isStaleRecipeVersion,
+    isSubmittedLine,
     toRecipeSaveRequest,
 } from "@/features/production/recipe/recipe-form";
 
@@ -123,5 +124,23 @@ describe("production recipe INVALID_RECIPE_UNIT mapping (BR38, AC90)", () => {
         expect(invalidRecipeUnitLines(new ApiClientError(400, "x", { code: "INVALID_RECIPE_COMPONENT", details: { lines: [{ index: 0 }] } }))).toBeNull();
         expect(invalidRecipeUnitLines(new ApiClientError(409, "x", { code: "INVALID_RECIPE_UNIT", details: { lines: [{ index: 0 }] } }))).toBeNull();
         expect(invalidRecipeUnitLines(new Error("INVALID_RECIPE_UNIT"))).toBeNull();
+    });
+});
+
+describe("production recipe submitted line check (FS09)", () => {
+    const submitted = { component_item_id: RM_ID, quantity: 1.5, unit_id: 4, use_size_calc: false };
+
+    it("accepts the same line, and null for an absent unit_id", () => {
+        expect(isSubmittedLine(line("1,5", false, 4), submitted)).toBe(true);
+        expect(isSubmittedLine(line("1,5"), { ...submitted, unit_id: undefined })).toBe(true);
+    });
+
+    it("refuses a missing line and a line that changed in any field", () => {
+        expect(isSubmittedLine(undefined, submitted)).toBe(false);
+        expect(isSubmittedLine(line("1,5", false, 4), undefined)).toBe(false);
+        expect(isSubmittedLine({ ...line("1,5", false, 4), component_item_id: "33333333-3333-4333-8333-333333333333" }, submitted)).toBe(false);
+        expect(isSubmittedLine(line("2", false, 4), submitted)).toBe(false);
+        expect(isSubmittedLine(line("1,5", false, null), submitted)).toBe(false);
+        expect(isSubmittedLine(line("1,5", true, 4), submitted)).toBe(false);
     });
 });

@@ -16,7 +16,6 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useSingleFlight } from "@/hooks/use-single-flight";
 import { PERMISSIONS } from "@/shared/permissions";
-import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
 import { useItemCategories } from "../../category/use-item-categories";
 import { ItemUnitConversionField, ItemUnitField } from "../../components/item-unit-conversion-field";
@@ -24,7 +23,7 @@ import { ITEM_STATUS_OPTIONS } from "../../components/item-labels";
 import { ItemPanelGuardDialogs, ItemUncertainCloseDialog } from "../../components/item-panel-guard-dialogs";
 import {
   FAILED_SAVE_MESSAGE, RELOAD_FAILED_MESSAGE, SKU_TAKEN_MESSAGE, SKU_TAKEN_UNCERTAIN_MESSAGE,
-  staleVersionMessage, UNCERTAIN_MESSAGE, UNCERTAIN_TITLE, type ItemSaveOutcome, itemSaveFailure,
+  staleVersionMessage, UNCERTAIN_MESSAGE, UNCERTAIN_TITLE, type ItemSaveOutcome, itemSaveFailure, unitInRecipeLineText,
 } from "../../item-messages";
 import { useCheckItemData } from "../../use-check-item-data";
 import { savedRefreshFailedMessage } from "../../item-refresh-notice";
@@ -47,10 +46,6 @@ interface RmItemFormSheetProps {
   /** Reports a confirmed save whose list refetch failed; the list container shows the notice (DS-M07). */
   onSavedRefreshFailed: (message: string) => void;
 }
-
-// BR47: a 409 UNIT_IN_RECIPE_LINE names the recipes that still use a unit. The server message is the whole text (DS-M01).
-const unitInRecipeLineMessage = (error: unknown): string | null =>
-  error instanceof ApiClientError && error.status === 409 && apiErrorCode(error) === "UNIT_IN_RECIPE_LINE" ? error.message : null;
 
 /**
  * The RM create and edit side panel (ui.md → RM create and edit side panel, DS-F04). One column; the
@@ -118,8 +113,8 @@ export function RmItemFormSheet({ item, onClose, onSavedRefreshFailed }: RmItemF
       form.setError("sku", { type: "server", message: SKU_TAKEN_MESSAGE });
       return;
     }
-    const unitInRecipeLine = unitInRecipeLineMessage(error);
-    if (unitInRecipeLine !== null) {
+    const unitInRecipeLine = unitInRecipeLineText(error);
+    if (unitInRecipeLine !== undefined) {
       setFormMessage(unitInRecipeLine);
       return;
     }

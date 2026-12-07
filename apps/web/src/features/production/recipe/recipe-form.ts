@@ -75,3 +75,16 @@ export function invalidRecipeUnitLines(error: unknown): number[] | null {
     }
     return indexes;
 }
+
+// FS09: a refusal names a line by its index. While the save is pending the editor may remove or change lines, so the row
+// error shows only when the line at that index is still the submitted one. Otherwise the message goes to the strip.
+export function isSubmittedLine(
+    current: RecipeFormValues["items"][number] | undefined,
+    submitted: RequestSaveProductionRecipeDTO["items"][number] | undefined,
+): boolean {
+    return current !== undefined && submitted !== undefined
+        && current.component_item_id === submitted.component_item_id
+        && current.unit_id === (submitted.unit_id ?? null)
+        && current.use_size_calc === submitted.use_size_calc
+        && parseRecipeQuantity(current.quantity) === submitted.quantity;
+}

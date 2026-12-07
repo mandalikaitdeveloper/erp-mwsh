@@ -4,7 +4,7 @@ import {
   cleanTrashDescription, componentUsedMessage, componentUsedRefusal, DISCARD_CANCEL_LABEL,
   DISCARD_CONFIRM_LABEL, DISCARD_TITLE, itemHasRecipeMessage, itemHasSuppliersSkus, itemInRecipeDetails,
   itemInRecipeMessage, recipeNoteText, SIZE_NOT_FOUND_MESSAGE, trashActiveWorkText, trashRecipeOutcomeText,
-  trashRecipeRefusalText,
+  trashRecipeRefusalText, unitInRecipeLineText,
 } from "@/features/item/item-messages";
 
 const conflict = (body: unknown) => new ApiClientError(409, "Conflict", body);
@@ -29,6 +29,23 @@ describe("trashActiveWorkText, the refused Trash of an item with open stock work
   it("returns undefined for any other conflict or a non-API error", () => {
     expect(trashActiveWorkText(conflict({ success: false, code: "CONFLICT", message: "Item sudah ada di Trash" }))).toBeUndefined();
     expect(trashActiveWorkText(new Error("network"))).toBeUndefined();
+  });
+});
+
+describe("unitInRecipeLineText, the refused item edit that drops a unit used by a recipe line (BR47, AC105)", () => {
+  it("returns the server message of a 409 UNIT_IN_RECIPE_LINE", () => {
+    const message = "Satuan PCS KTP masih dipakai di resep: KTP-GOR. Ubah baris resep itu dulu.";
+    const error = conflict({ success: false, code: "UNIT_IN_RECIPE_LINE", message });
+    const named = new ApiClientError(409, message, { success: false, code: "UNIT_IN_RECIPE_LINE", message });
+
+    expect(unitInRecipeLineText(named)).toBe(message);
+    expect(unitInRecipeLineText(error)).toBe("Conflict");
+  });
+
+  it("returns undefined for another code, another status, or a non-API error", () => {
+    expect(unitInRecipeLineText(conflict({ success: false, code: "STALE_VERSION" }))).toBeUndefined();
+    expect(unitInRecipeLineText(new ApiClientError(400, "x", { code: "UNIT_IN_RECIPE_LINE" }))).toBeUndefined();
+    expect(unitInRecipeLineText(new Error("UNIT_IN_RECIPE_LINE"))).toBeUndefined();
   });
 });
 
