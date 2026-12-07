@@ -155,6 +155,8 @@ names its commands; its test cases are in "Verification cases" below, by case ID
 | T50 | be | ARC, BE | database and boundary (QA Q4, Q5, Q6) | `apps/api/prisma/migrations/20261206174748_qc_sampling_plan_published_standard/migration.sql` (new: a plan row must name a published version; deviation, see ledger), `packages/shared/src/qc/sampling-standard/sampling-standard.schema.ts` (U+0000 → 422), `qc/incoming/incoming.route.ts` (`bodyLimit`), tests | `backend-database`, `backend-testing` | D13, S06 | `test:migration`; the database, schema, and route tests fail first. `apps/api` gate; `packages/shared` gate | T45 |
 | T51 | docs | SA, BE, FE | docs (QA Q3, Q14) | `docs/modules/qc/sampling-standard/README.md` (BR12: the optional key), `docs/reviews/2026-12-04-qc-sampling-standard-{be,fe}-security.md` (the integration range) | `module-documentation`, `backend-security-review`, `frontend-security-review` | – | `bun run check:security -- --base <merge-base> --head HEAD` matches both evidence files; `check:workflow` | T46–T50 |
 | T52 | review | QA | review-CODE (QA fixes) | `docs/reviews/2026-12-07-qc-sampling-standard-qa-fix-r<n>.md` | `.agents/prompt-review.md` | – | `codex:gpt-6-luna` (medium), `</dev/null`, slices of at most two files, loop to `APPROVED`. Then cherry-pick T46–T51 to `hotfix/qc-sampling-standard` (#784) and verify there; then the QA rerun of T36, T30–T33 by codex:gpt-6.2-sol | T51 |
+| T53 | be | ARC, BE | contract (QA Q17) | `packages/shared/src/qc/sampling-standard/sampling-standard.schema.ts`, `sampling-standard.schema.test.ts`, `qc/sampling-standard/sampling-standard.routes.test.ts` (test) | `backend-endpoint`, `backend-testing` | H02, T07 | The DELETE query uses `z.strictObject`: an unknown key answers 422 and the draft stays. `bun test` of the shared file (T53.1 fails first); `bun run --cwd apps/api test src/test/qc/sampling-standard/sampling-standard.routes.test.ts` (T53.2 fails first); shared gate; web `test:logic src/test/qc/sampling-standard` | T52 |
+| T54 | docs | SA, ARC | docs (QA Q16) | plan note N6, `docs/modules/qc/sampling-standard/README.md` (the start-bundle `ASSUMPTION`) | `module-documentation` | – | N6 states the two seed events of T43; the README assumption is marked superseded, not rewritten. `bun run check:workflow` | T52 |
 
 T6 is the contract lock: one task and one commit for the migration, the enums, the shared
 schemas, and the permission key (L111). It registers no route and writes nothing under
@@ -243,8 +245,10 @@ Only decisions a skill template cannot show.
   `qc/internal/sampling-standard-seed.shared.ts`. It takes the header values as an argument and
   holds no organization data. In one `READ COMMITTED` transaction it locks the table in
   `SHARE ROW EXCLUSIVE` mode and stops when any version exists. Else it inserts the draft, then
-  the matrix of the template (T10), then sets `PUBLISHED`. It writes no event row: an event
-  needs an idempotency key, and the seed has none (`ASSUMPTION`, start bundle). `BE` owns the
+  the matrix of the template (T10), then sets `PUBLISHED`. Plan change 2026-12-06 (T43, QA Q16):
+  it writes the events `CREATED` and `PUBLISHED` in the same transaction, each with a seed
+  idempotency record, and it runs only with `SEED_QC_SAMPLING_STANDARD=1`. The start-bundle
+  `ASSUMPTION` (no event row) is superseded. `BE` owns the
   step and its tests, so the six start states have permanent tests (T37). The seed file of
   `ARC` holds the header values of IK.QC.01.01 Rev 00 and calls the step, as
   `apps/api/prisma/seed-data/forecast-percentages.ts:6` imports from `src/modules`. The scratch

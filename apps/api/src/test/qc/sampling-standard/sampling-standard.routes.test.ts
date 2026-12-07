@@ -684,6 +684,19 @@ const SOURCE_HEADER = {
 const draftTotal = async (): Promise<number> =>
     (await observer.query<{ total: number }>(sql`SELECT count(*)::int AS "total" FROM "qc_sampling_standards" WHERE "status" = 'DRAFT'`)).rows[0]!.total;
 
+describe("T53.2 DELETE query with an unknown key (QA Q17)", () => {
+    test("T53.2 DELETE with an unknown query key answers 422 VALIDATION_ERROR; the draft stays", async () => {
+        const draft = await seedDraft();
+        const before = await state();
+
+        const res = await send(deleteRequest(draft, { force: "true" }), tokens.manager);
+
+        expect(res.status).toBe(422);
+        expect((await errorOf(res)).code).toBe("VALIDATION_ERROR");
+        expect(await state()).toBe(before);
+    });
+});
+
 describe("T47.1 BB2 (AC2): PUT and DELETE of a published version", () => {
     test("T47.1 BB2 PUT save and DELETE of a published version answer 409 SAMPLING_STANDARD_PUBLISHED; GET returns the same version and matrix", async () => {
         const published = await commitTemplateVersion(observer, 1);
