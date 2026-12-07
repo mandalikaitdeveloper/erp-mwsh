@@ -28,7 +28,7 @@ interface Props {
 export function UnitFormDialog({ id, open, onOpenChange }: Props) {
     const isEdit = id !== null;
     const { unit } = useInventoryUnit(undefined, id ?? undefined);
-    const { create, update } = useFormInventoryUnit();
+    const { create, update, isSaving } = useFormInventoryUnit();
 
     const form = useForm<RequestUnitDTO>({
         resolver: zodResolver(RequestUnitSchema),
@@ -43,9 +43,9 @@ export function UnitFormDialog({ id, open, onOpenChange }: Props) {
     const onSubmit = async (body: RequestUnitDTO) => {
         try {
             if (isEdit && id) {
-                await update.mutateAsync({ id, body });
+                await update(id, body);
             } else {
-                await create.mutateAsync(body);
+                await create(body);
             }
             onOpenChange(false);
         } catch (e) {
@@ -53,7 +53,7 @@ export function UnitFormDialog({ id, open, onOpenChange }: Props) {
         }
     };
 
-    const pending = create.isPending || update.isPending;
+    const pending = isSaving;
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>

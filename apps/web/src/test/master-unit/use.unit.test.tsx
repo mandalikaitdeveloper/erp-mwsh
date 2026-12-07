@@ -1,10 +1,12 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import type { ReactNode } from "react";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import { errorAtom, notificationAtom } from "@/shared/store";
 
 vi.mock("@/features/master/unit/unit.service", () => ({
     list: vi.fn(),
@@ -62,37 +64,210 @@ describe("useInventoryUnit", () => {
     });
 });
 
-describe("useFormInventoryUnit", () => {
-    it("create invalidates query with type all", async () => {
-        const { wrapper, qc } = makeWrapper();
-        createMock.mockResolvedValueOnce({ id: 1, name: "Kilogram", slug: "kilogram" });
+const nameTaken = () =>
+    new ApiClientError(409, "Nama unit sudah ada", {
+        code: "UNIT_NAME_TAKEN",
+        message: "Nama unit sudah ada",
+        details: [{ path: ["name"], message: "Nama unit sudah ada" }],
+    });
+const lostAnswer = () => new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch"));
+const created = { id: 1, name: "Box", slug: "box" };
 
+describe("useFormInventoryUnit", () => {
+    it("create sends the payload, shows the toast, and invalidates query with type all", async () => {
+        const { wrapper, qc, store } = makeWrapper();
+        createMock.mockResolvedValueOnce(created);
         const { result } = renderHook(() => useFormInventoryUnit(), { wrapper });
 
-        result.current.create.mutate({ name: "Kilogram" });
-
-        await waitFor(() => {
-            expect(result.current.create.isSuccess).toBe(true);
+        let outcome: Awaited<ReturnType<typeof result.current.create>> | undefined;
+        await act(async () => {
+            outcome = await result.current.create({ name: "Box" });
         });
 
-        expect(createMock).toHaveBeenCalledWith({ name: "Kilogram" });
+        expect(outcome).toEqual({ sent: true, response: created });
+        expect(createMock.mock.calls).toEqual([[{ name: "Box" }, expect.any(Function)]]);
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Tambah Unit" });
         expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ["inventory.unit"], type: "all" });
     });
 
-    it("update invalidates query with type all", async () => {
-        const { wrapper, qc } = makeWrapper();
+    it("update sends the id and body, shows the toast, and invalidates query with type all", async () => {
+        const { wrapper, qc, store } = makeWrapper();
         updateMock.mockResolvedValueOnce({ id: 1, name: "Gram", slug: "gram" });
-
         const { result } = renderHook(() => useFormInventoryUnit(), { wrapper });
 
-        result.current.update.mutate({ id: 1, body: { name: "Gram" } });
-
-        await waitFor(() => {
-            expect(result.current.update.isSuccess).toBe(true);
+        await act(async () => {
+            await result.current.update(1, { name: "Gram" });
         });
 
-        expect(updateMock).toHaveBeenCalledWith(1, { name: "Gram" });
+        expect(updateMock.mock.calls).toEqual([[1, { name: "Gram" }, expect.any(Function)]]);
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Ubah Unit" });
         expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ["inventory.unit"], type: "all" });
+    });
+
+    it("a lost answer is uncertain and sets no error toast", async () => {
+        const { wrapper, store } = makeWrapper();
+        createMock.mockRejectedValueOnce(lostAnswer());
+        const { result } = renderHook(() => useFormInventoryUnit(), { wrapper });
+
+        await act(async () => {
+            await expect(result.current.create({ name: "Box" })).rejects.toBeInstanceOf(ApiOutcomeUnknownError);
+        });
+
+        expect(result.current.status).toBe("uncertain");
+        expect(result.current.canResend).toBe(true);
+        expect(result.current.nameTaken).toBe(false);
+        expect(store.get(errorAtom).message).toBe("");
+        expect(store.get(notificationAtom).title).toBe("");
+    });
+
+    it("Kirim Ulang sends the same payload; a 201 resolves success (AC10)", async () => {
+        const { wrapper, qc, store } = makeWrapper();
+        createMock.mockRejectedValueOnce(lostAnswer()).mockResolvedValueOnce(created);
+        const { result } = renderHook(() => useFormInventoryUnit(), { wrapper });
+        await act(async () => {
+            await result.current.create({ name: "Box" }).catch(() => undefined);
+        });
+
+        await act(async () => {
+            await result.current.resend();
+        });
+
+        expect(createMock.mock.calls).toEqual([
+            [{ name: "Box" }, expect.any(Function)],
+            [{ name: "Box" }, expect.any(Function)],
+        ]);
+        expect(result.current.status).toBe("success");
+        expect(result.current.attempt).toBeNull();
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Tambah Unit" });
+        expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ["inventory.unit"], type: "all" });
+    });
+
+    it("Kirim Ulang of a rename resolves on a 200 with the same id and body", async () => {
+        const { wrapper, store } = makeWrapper();
+        updateMock.mockRejectedValueOnce(lostAnswer()).mockResolvedValueOnce({ id: 1, name: "Kg", slug: "kg" });
+        const { result } = renderHook(() => useFormInventoryUnit(), { wrapper });
+        await act(async () => {
+            await result.current.update(1, { name: "Kg" }).catch(() => undefined);
+        });
+
+        await act(async () => {
+            await result.current.resend();
+        });
+
+        expect(updateMock.mock.calls).toEqual([
+            [1, { name: "Kg" }, expect.any(Function)],
+            [1, { name: "Kg" }, expect.any(Function)],
+        ]);
+        expect(result.current.status).toBe("success");
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Ubah Unit" });
+    });
+
+    it("a create resend that answers 409 UNIT_NAME_TAKEN stays uncertain with the name-taken flag (AC11 a)", async () => {
+        const { wrapper, store } = makeWrapper();
+        createMock.mockRejectedValueOnce(lostAnswer()).mockRejectedValueOnce(nameTaken());
+        const { result } = renderHook(() => useFormInventoryUnit(), { wrapper });
+        await act(async () => {
+            await result.current.create({ name: "Box" }).catch(() => undefined);
+        });
+
+        await act(async () => {
+            await result.current.resend().catch(() => undefined);
+        });
+
+        expect(result.current.status).toBe("uncertain");
+        expect(result.current.nameTaken).toBe(true);
+        expect(result.current.canResend).toBe(true);
+        expect(store.get(errorAtom).message).toBe("");
+    });
+
+    it("a rename resend that answers 409 UNIT_NAME_TAKEN stays uncertain with the name-taken flag (AC11 c)", async () => {
+        const { wrapper } = makeWrapper();
+        updateMock.mockRejectedValueOnce(lostAnswer()).mockRejectedValueOnce(nameTaken());
+        const { result } = renderHook(() => useFormInventoryUnit(), { wrapper });
+        await act(async () => {
+            await result.current.update(1, { name: "Kg" }).catch(() => undefined);
+        });
+
+        await act(async () => {
+            await result.current.resend().catch(() => undefined);
+        });
+
+        expect(result.current.status).toBe("uncertain");
+        expect(result.current.nameTaken).toBe(true);
+    });
+
+    it("a resend that answers 403 stays uncertain and cannot resend again (AC11 d)", async () => {
+        const { wrapper } = makeWrapper();
+        createMock
+            .mockRejectedValueOnce(lostAnswer())
+            .mockRejectedValueOnce(new ApiClientError(403, "Forbidden", { code: "FORBIDDEN", message: "Forbidden" }));
+        const { result } = renderHook(() => useFormInventoryUnit(), { wrapper });
+        await act(async () => {
+            await result.current.create({ name: "Box" }).catch(() => undefined);
+        });
+
+        await act(async () => {
+            await result.current.resend().catch(() => undefined);
+        });
+
+        expect(result.current.status).toBe("uncertain");
+        expect(result.current.nameTaken).toBe(false);
+        expect(result.current.canResend).toBe(false);
+    });
+
+    it("a first-send rejection unlocks the form and a new submit sends again", async () => {
+        const { wrapper } = makeWrapper();
+        createMock.mockRejectedValueOnce(nameTaken()).mockResolvedValueOnce(created);
+        const { result } = renderHook(() => useFormInventoryUnit(), { wrapper });
+
+        await act(async () => {
+            await expect(result.current.create({ name: "Box" })).rejects.toBeInstanceOf(ApiClientError);
+        });
+
+        expect(result.current.attempt).toBeNull();
+        expect(result.current.status).toBe("idle");
+        expect(result.current.nameTaken).toBe(false);
+
+        await act(async () => {
+            await result.current.create({ name: "Box 2" });
+        });
+        expect(createMock).toHaveBeenCalledTimes(2);
+        expect(result.current.status).toBe("success");
+    });
+
+    it("a refresh failure after the save keeps the success", async () => {
+        const { wrapper, qc, store } = makeWrapper();
+        vi.mocked(qc.invalidateQueries).mockImplementation(() => {
+            throw new Error("refresh failed");
+        });
+        createMock.mockResolvedValueOnce(created);
+        const { result } = renderHook(() => useFormInventoryUnit(), { wrapper });
+
+        let outcome: Awaited<ReturnType<typeof result.current.create>> | undefined;
+        await act(async () => {
+            outcome = await result.current.create({ name: "Box" });
+        });
+
+        expect(outcome).toEqual({ sent: true, response: created });
+        expect(store.get(errorAtom).message).toBe("");
+    });
+
+    it("discard drops an uncertain attempt so the user can save again", async () => {
+        const { wrapper } = makeWrapper();
+        createMock.mockRejectedValueOnce(lostAnswer());
+        const { result } = renderHook(() => useFormInventoryUnit(), { wrapper });
+        await act(async () => {
+            await result.current.create({ name: "Box" }).catch(() => undefined);
+        });
+
+        let discarded = false;
+        act(() => {
+            discarded = result.current.discard();
+        });
+
+        expect(discarded).toBe(true);
+        expect(result.current.attempt).toBeNull();
+        expect(result.current.status).toBe("idle");
     });
 });
 

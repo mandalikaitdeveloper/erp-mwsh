@@ -9,6 +9,8 @@ import * as unitService from "@/features/master/unit/unit.service";
 
 const apiFetchMock = vi.mocked(apiFetch);
 
+const isCurrent = () => true;
+
 afterEach(() => vi.clearAllMocks());
 
 describe("master unit service transport", () => {
@@ -22,15 +24,15 @@ describe("master unit service transport", () => {
 
         await unitService.list({ page: 1, take: 20 });
         await unitService.detail(7);
-        await unitService.create({ name: "Gram" });
-        await unitService.update(7, { name: "Gram Baru" });
+        await unitService.create({ name: "Gram" }, isCurrent);
+        await unitService.update(7, { name: "Gram Baru" }, isCurrent);
         await unitService.deleteUnit(7);
 
         expect(apiFetchMock.mock.calls).toEqual([
             ["/master/unit", { searchParams: { page: 1, take: 20 } }],
             ["/master/unit/7"],
-            ["/master/unit", { method: "POST", json: { name: "Gram" } }],
-            ["/master/unit/7", { method: "PUT", json: { name: "Gram Baru" } }],
+            ["/master/unit", { method: "POST", json: { name: "Gram" }, isCurrent, throwOnUnknownOutcome: true }],
+            ["/master/unit/7", { method: "PUT", json: { name: "Gram Baru" }, isCurrent, throwOnUnknownOutcome: true }],
             ["/master/unit/7", { method: "DELETE" }],
         ]);
     });
