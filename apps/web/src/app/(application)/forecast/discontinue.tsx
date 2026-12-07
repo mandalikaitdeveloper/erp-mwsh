@@ -3,19 +3,19 @@ import { discontinueQueries } from "@/features/forecast/discontinue/discontinue.
 import { parseDiscontinueSearch } from "@/features/forecast/discontinue/discontinue-search.schema";
 import { toFgQuery, toMaterialQuery } from "@/features/forecast/discontinue/discontinue-state";
 import { ForecastDiscontinue } from "@/features/forecast/discontinue/components";
-import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { requirePermission } from "@/features/auth/require-permission";
 import { PERMISSIONS } from "@/shared/permissions";
+import { startQuery } from "@/lib/loader-prefetch";
 
 export const Route = createFileRoute("/(application)/forecast/discontinue")({
     validateSearch: (search) => parseDiscontinueSearch(search),
     loaderDeps: ({ search }) => ({ search }),
     // The hook of the active tab reads the same factory call, so the loader and the hook share one key.
-    loader: ({ context, deps }) => deps.search.tab === "fg"
-        ? context.queryClient.query({ ...discontinueQueries.fgList(toFgQuery(deps.search)), staleTime: "static" })
-        : context.queryClient.query({ ...discontinueQueries.materialList(toMaterialQuery(deps.search)), staleTime: "static" }),
+    loader: ({ context, deps }) => {
+        if (deps.search.tab === "fg") startQuery(context.queryClient, discontinueQueries.fgList(toFgQuery(deps.search)));
+        else startQuery(context.queryClient, discontinueQueries.materialList(toMaterialQuery(deps.search)));
+    },
     beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.forecastRm.read),
-    pendingComponent: () => <TableSkeleton />,
     component: ForecastDiscontinuePage,
 });
 

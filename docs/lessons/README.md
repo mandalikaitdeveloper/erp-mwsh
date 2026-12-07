@@ -473,6 +473,8 @@ Lesson ids on staging differ from main for these lessons:
 - The forecast safety lesson L382 from main is L420.
 - The Redis owner rule L367 from main is already folded as L378.
 - The subagent audit lesson L390 from main is L433.
+- The list search loading lessons L501–L503 from main are L502–L504.
+- The review spec lesson L352 from main is L359, and the whoami fetch lesson L360 from main is L371 (merged earlier with an edited rule).
 | L439 | 2026-12-05 | docs | Before discovery of a print change, read the DS-P rules in docs/DESIGN.md and the existing print colors. | print, DS-P01, grayscale, design, discovery | active |
 | L440 | 2026-12-05 | backend | Give each table-report projection value its own column; a cell holds one primitive and row keys match columns. | report, projection, ResponseTableReportSchema, ReportCellSchema, print, columns | active |
 | L441 | 2026-12-05 | review | Assert the response columns and values in the route test of a new response projection, not only the status. | route, test, projection, response, status, print | active |
@@ -536,3 +538,6 @@ Lesson ids on staging differ from main for these lessons:
 | L499 | 2026-12-06 | review | Start every `codex exec` with `</dev/null`, and read its output file within two minutes. | codex, exec, stdin, dev/null, background, reviewer, hang, timeout | active |
 | L500 | 2026-12-07 | backend | Before a full API run in a worktree, count the template rows and truncate the tables that scoped runs left. | template, scoped, parallel, leftover, benchmark, contiguous, truncate | active |
 | L501 | 2026-12-07 | backend | Before a plan adds an FK, grep `_count` uses of the referenced model; list each hit as lock caller. | prisma, relation, back relation, CountOutputType, _count, contract lock, typecheck, caller | active |
+| L502 | 2026-12-07 | frontend | Start a URL-search list with startQuery in the loader; never await or return the list query. | loader, await, pendingComponent, RoutePending, search, skeleton, startQuery, FD05 | active |
+| L503 | 2026-12-07 | process | Before marking an existing screen state compliant, check every condition of the rule on that screen. | discovery, inventory, exists, error-state, retry, BR, compliant, audit | active |
+| L504 | 2026-12-07 | review | When an Orca reviewer reports an unfinished audit, send a follow-up to the same dispatch before relaunching. | orca, codex, reviewer, limitations, unfinished, partial, follow-up, effort | active |

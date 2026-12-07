@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { DataTable } from "@/components/ui/table/data";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { TableLoadError } from "@/components/table-load-error";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -75,7 +76,7 @@ export function ForecastList() {
     const table = useForecastTableState(setting?.fg_horizon_months);
     const canManageHorizon = usePermissions().has(PERMISSIONS.forecast.horizonSettings);
     const horizonSetting = useActionForecastHorizon();
-    const { data: forecasts, meta, isLoading, isError } = useForecastQuery(table.queryParams);
+    const { data: forecasts, meta, isLoading, isError, refetch } = useForecastQuery(table.queryParams);
     const {
         runOpen, setRunOpen, runRow, setRunRow,
         finalizeOpen, setFinalizeOpen,
@@ -284,7 +285,7 @@ export function ForecastList() {
                     {isLoading ? (
                         <div className="p-6"><TableSkeleton /></div>
                     ) : isError ? (
-                        <p className="text-sm text-destructive">Gagal memuat data forecast.</p>
+                        <TableLoadError object="forecast FG" onRetry={() => void refetch()} />
                     ) : !forecasts || forecasts.length === 0 ? (
                         <p className="text-sm text-muted-foreground text-center py-10">Tidak ada data forecast untuk periode ini.</p>
                     ) : (

@@ -57,7 +57,7 @@ The full route file is `templates/list-route.md` → Mode 1 `paged` — route fi
 | `validateSearch` | `(search) => QueryXSchema.parse(search)` with the shared query schema. A bad URL value throws and renders the error component |
 | `loaderDeps` | `({ search }) => ({ search })`. Each change reruns the loader |
 | `loader` | Prefetch through `context.queryClient` with the query factory only. Never call a service, `apiFetch`, or `process.env` (FD07) |
-| `pendingComponent` | `TableSkeleton` (`@/components/ui/usage/table.skeleton`) or a local skeleton (FU04) |
+| `pendingComponent` | Only for a loader that waits (detail, or data that decides the key, a redirect, or a 404): `TableSkeleton` (`@/components/ui/usage/table.skeleton`) or a local skeleton (FU04). A list loader does not wait, so it needs none |
 | `errorComponent` | Default is `RouteError` from `src/router.tsx`. Override only for a route-specific message |
 | params | Read with `Route.useParams()` in the route, or `useParams({ from: "<route id>" })` in a feature component |
 
@@ -65,19 +65,27 @@ Existing routes call `context.queryClient.ensureQueryData(...)`. TanStack Query 
 deprecated. Write new or changed loader lines as `context.queryClient.query({ ...opts,
 staleTime: "static" })` (FD05). `frontend-verify` step 6d flags `ensureQueryData` on added lines.
 
+A list that follows the URL search never waits in the loader (FD05). A waiting loader reruns on each
+search change, and after 300 ms the router replaces the page with `RoutePending`. Start the list with
+`startQuery(context.queryClient, opts)` or `startInfiniteQuery(context.queryClient, opts)` from
+`@/lib/loader-prefetch`. They return nothing and catch the rejection. The table shows `TableSkeleton`
+while it loads and `TableLoadError` (`@/components/table-load-error`) with the hook's `refetch` when it fails.
+
 ## Loaders and TanStack Query
 
 | Need | Loader | Component |
 |---|---|---|
-| Main content | `context.queryClient.query({ ...opts, staleTime: "static" })` | Feature hook with `useQuery(opts)` through `use<X>` / `use<X>Query` |
-| Infinite list, first page | `context.queryClient.infiniteQuery({ ...opts, staleTime: "static" })` | `useInfiniteQuery(opts)` |
+| List that follows the URL search | `startQuery(context.queryClient, opts)`; never awaited | Feature hook with `useQuery(opts)`; `TableSkeleton` on `isLoading`, `TableLoadError` on `isError` |
+| Infinite list, first page | `startInfiniteQuery(context.queryClient, opts)`; never awaited | `useInfiniteQuery(opts)` with the same in-table states |
+| Detail, or data that decides the list key, a redirect, or a 404 | `await context.queryClient.query({ ...opts, staleTime: "static" })` | Feature hook with `useQuery(opts)` through `use<X>` / `use<X>Query` |
 | Non-critical data | Nothing | `useQuery(opts)` with its own loading state |
 | Independent queries | `Promise.all([...])` (FD06) | One hook per query |
 
 - Build the loader query and the hook query from the same factory call with the same input.
   A different key means a second fetch.
 - `staleTime: "static"` fetches only when the cache has no data. The hook keeps the global
-  `staleTime` (15 min, `@/lib/query`) unless the factory sets its own.
+  `staleTime` (15 min, `@/lib/query`) unless the factory sets its own. `startQuery` adds it; pass
+  `{ revalidate: true }` to keep a factory `staleTime: 0` (shared settings, outlet grids).
 - The protected shell has `ssr: false`, so its child loaders run in the browser. A loader that
   needs the user reads `context.store.get(currentUserAtom)` and skips the prefetch when it is
   still `null` (`outlet/sales/index.tsx`).

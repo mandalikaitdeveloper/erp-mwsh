@@ -65,3 +65,4 @@ What cross-model review rounds taught about the reviewer side. Every prompt that
 - Wait for the output file with one background `until` loop (L011), never with chained `sleep`.
 - Redirect every reviewer run to its output file before you record the verdict (L194).
 - Give a review slice only the plan sections it needs. When a slice answers BLOCKED because it could not read every file, split it and shorten its reading list (L117).
+- When an Orca reviewer reports an unfinished audit, send a follow-up to the same dispatch first; it keeps the files it read (L504).

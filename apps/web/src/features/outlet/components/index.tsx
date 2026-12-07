@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { TableLoadError } from "@/components/table-load-error";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Can } from "@/components/auth/can";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -210,7 +211,9 @@ export function OutletList() {
                 </CardHeader>
 
                 <CardContent className="p-6 border-t border-border">
-                    {isTableLoading ? (
+                    {isError ? (
+                        <TableLoadError object="outlet" onRetry={() => void refetch()} />
+                    ) : isTableLoading ? (
                         <div className="p-6">
                             <TableSkeleton />
                         </div>

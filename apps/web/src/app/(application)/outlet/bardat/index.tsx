@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { OutletDataView, ViewPending, ViewRouteError } from "@/features/outlet/view/components";
+import { startQuery } from "@/lib/loader-prefetch";
+import { OutletDataView, ViewRouteError } from "@/features/outlet/view/components";
 import { normalizeViewSearch } from "@/features/outlet/view/view-state";
 import { viewQueries } from "@/features/outlet/view/view.queries";
 import { requirePermission } from "@/features/auth/require-permission";
@@ -18,9 +19,9 @@ export const Route = createFileRoute("/(application)/outlet/bardat/")({
     loader: ({ context, deps }) => {
         const user = context.store.get(currentUserAtom);
         if (!user) return;
-        return context.queryClient.ensureQueryData({ ...viewQueries.grid(user.id, "BARDAT", deps.search), revalidateIfStale: true });
+        startQuery(context.queryClient, viewQueries.grid(user.id, "BARDAT", deps.search), { revalidate: true });
     },
-    component: BardatPage, pendingComponent: ViewPending, errorComponent: ViewRouteError,
+    component: BardatPage, errorComponent: ViewRouteError,
 });
 function BardatPage() {
     const query = Route.useSearch();

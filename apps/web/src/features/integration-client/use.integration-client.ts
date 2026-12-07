@@ -23,7 +23,7 @@ const TITLE = "Integrasi API";
 
 export function useIntegrationClients(params: QueryIntegrationClientDTO) {
     const query = useQuery(integrationClientQueries.list(params));
-    return { clients: query.data, isLoading: query.isLoading, isFetching: query.isFetching, isError: query.isError };
+    return { clients: query.data, isLoading: query.isLoading, isFetching: query.isFetching, isError: query.isError, refetch: query.refetch };
 }
 
 export function useIntegrationClient(code: string) {

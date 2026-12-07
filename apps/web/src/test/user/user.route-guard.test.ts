@@ -20,7 +20,11 @@ import {
   currentUserAtom,
 } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
+import { Route } from "@/app/(application)/user/index";
+import { actAsQueries } from "@/features/me/act-as/act-as.queries";
 import { prefetchUserManagement, requireUserManagementAccess } from "@/features/user/user-access";
+import { userQueries } from "@/features/user/user.queries";
+import { loaderOutcome, recordingQueryClient } from "@/test/lib/loader-probe";
 import { PERMISSIONS } from "@/shared/permissions";
 
 function makeUser(overrides: Partial<AuthUser> = {}): AuthUser {
@@ -112,14 +116,14 @@ describe("requireUserManagementAccess (UX only, AC25, AC27)", () => {
   });
 });
 
-describe("prefetchUserManagement", () => {
+describe("prefetchUserManagement (BR1, BR4: the list request runs without the wait)", () => {
   it("loads the full list with user:read", async () => {
     vi.mocked(userService.list).mockResolvedValue({ items: [], total: 0, page: 1, take: 20, query: {} });
     const { context } = setup(makeUser({ permissions: [PERMISSIONS.user.read] }));
 
-    await prefetchUserManagement(context, { search: "sari", page: 2, take: 20 });
+    expect(prefetchUserManagement(context, { search: "sari", page: 2, take: 20 })).toBeUndefined();
 
-    expect(userService.list).toHaveBeenCalledWith({ search: "sari", page: 2, take: 20 });
+    await vi.waitFor(() => expect(userService.list).toHaveBeenCalledWith({ search: "sari", page: 2, take: 20 }));
     expect(actAsService.listTargets).not.toHaveBeenCalled();
   });
 
@@ -127,9 +131,65 @@ describe("prefetchUserManagement", () => {
     vi.mocked(actAsService.listTargets).mockResolvedValue({ items: [], total: 0, page: 1, take: 20, query: { page: 1, take: 20 } });
     const { context } = setup(makeUser());
 
-    await prefetchUserManagement(context, { search: "sari" });
+    expect(prefetchUserManagement(context, { search: "sari" })).toBeUndefined();
 
-    expect(actAsService.listTargets).toHaveBeenCalledWith({ search: "sari", page: 1, take: 20 });
+    await vi.waitFor(() => expect(actAsService.listTargets).toHaveBeenCalledWith({ search: "sari", page: 1, take: 20 }));
     expect(userService.list).not.toHaveBeenCalled();
+  });
+
+  it("returns at once while the full list never resolves", async () => {
+    vi.mocked(userService.list).mockReturnValue(new Promise(() => {}));
+    const { context } = setup(makeUser({ permissions: [PERMISSIONS.user.read] }));
+
+    expect(await loaderOutcome(() => prefetchUserManagement(context, { search: "sari" }))).toBe("resolved");
+    await vi.waitFor(() => expect(userService.list).toHaveBeenCalledTimes(1));
+  });
+
+  it("returns at once while the target list never resolves", async () => {
+    vi.mocked(actAsService.listTargets).mockReturnValue(new Promise(() => {}));
+    const { context } = setup(makeUser());
+
+    expect(await loaderOutcome(() => prefetchUserManagement(context, { search: "sari" }))).toBe("resolved");
+    await vi.waitFor(() => expect(actAsService.listTargets).toHaveBeenCalledTimes(1));
+  });
+
+  it("a failed list request raises no rejection in the loader (the table shows the error)", async () => {
+    vi.mocked(userService.list).mockRejectedValue(new Error("boom"));
+    const { context, queryClient } = setup(makeUser({ permissions: [PERMISSIONS.user.read] }));
+
+    expect(prefetchUserManagement(context, { search: "sari" })).toBeUndefined();
+
+    await vi.waitFor(() => expect(queryClient.getQueryState(userQueries.list({ search: "sari" }).queryKey)?.status).toBe("error"));
+  });
+});
+
+describe("/user route loader (D5 key table, row 29)", () => {
+  it("starts the full list under the table key with user:read, and returns at once", async () => {
+    const queryClient = recordingQueryClient();
+    const store = createStore();
+    store.set(currentUserAtom, makeUser({ permissions: [PERMISSIONS.user.read] }));
+    const search = { search: "sari", page: 2, take: 10 };
+    const loader = Route.options.loader;
+    if (typeof loader !== "function") throw new Error("Expected the user loader function");
+
+    const outcome = await loaderOutcome(() => loader({ context: { queryClient, store }, deps: { search } } as never));
+
+    expect(outcome).toBe("resolved");
+    expect(queryClient.queries.map((query) => query.queryKey)).toEqual([userQueries.list(search).queryKey]);
+  });
+
+  it("starts the target list under the table key without user:read, and returns at once", async () => {
+    const queryClient = recordingQueryClient();
+    const store = createStore();
+    store.set(currentUserAtom, makeUser());
+    const loader = Route.options.loader;
+    if (typeof loader !== "function") throw new Error("Expected the user loader function");
+
+    const outcome = await loaderOutcome(() => loader({ context: { queryClient, store }, deps: { search: { search: "sari" } } } as never));
+
+    expect(outcome).toBe("resolved");
+    expect(queryClient.queries.map((query) => query.queryKey)).toEqual([
+      actAsQueries.targets({ search: "sari", page: 1, take: 20 }).queryKey,
+    ]);
   });
 });
