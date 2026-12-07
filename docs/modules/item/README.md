@@ -250,6 +250,11 @@ Round 4 (design):
 - ASSUMPTION A6: SKU equality is exact and case-sensitive, as the current unique keys on FG code and RM barcode.
 - ASSUMPTION A7 (replaced by BR21, 2026-11-27): units and FG sizes are master rows (`units`, `finish_good_sizes`); the form and the import may create a missing one.
 
+### Session 2026-12-07
+
+- Q (S3b discovery): build each later item slice as a new module beside the old one with a "(Lama)" screen, or change the existing module in place? → A: In place, for S3b, S4, S8, S9, S10, and S11 (user, 2026-12-07). The earlier "new module beside the old one" pattern was a miscommunication. Production gets the change only at the final `staging` → `main` release. Already-built item modules stay (`item`, the `production` recipe, item issuance).
+- Q (S3b discovery): what happens to the old history rows keyed by FG or RM ids (RM forecasts, sign-offs, Work Orders, planning notes)? → A: The migration of each slice moves them to archive tables. Nothing is deleted, no map to items, no UI for the archive. Each migration is data-preserving and gets a rehearsal on a database clone (user, 2026-12-07). Details: [slices-todo.md → Decision 2026-12-07](slices-todo.md#decision-2026-12-07-in-place-with-archive-tables).
+
 ## Ready
 
 Ready: 2026-11-27, user. A1–A7 accepted as defaults. Next: SA (`ui.md` requirements in `feature-design` step 6 part A).

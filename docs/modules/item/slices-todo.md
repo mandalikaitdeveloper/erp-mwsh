@@ -122,6 +122,18 @@ These break without a compile error.
 
 ## 6. TODO order
 
+### Decision 2026-12-07: in place, with archive tables
+
+User decision (2026-12-07, at the S3b discovery). It binds S3b and every later item slice: S4, S8, S9, S10, and S11.
+
+1. Each slice changes the existing module, routes, menu, and screens from FG and RM to items, in place, on `staging`. No new parallel module. No "(Lama)" screen. The "new module beside the old one" pattern was a miscommunication.
+2. Production is safe: it gets the change only at the final `staging` → `main` release (D5).
+3. Old history rows keyed by FG or RM ids (for example RM forecasts, sign-offs, Work Orders, planning notes) move to archive tables in the migration of their slice. Nothing is deleted. No map from old ids to items (fresh start). No UI for the archive.
+4. Each such migration is data-preserving and gets a rehearsal on a database clone (production is never reset).
+5. Already-built item modules stay as they are: `item`, the `production` recipe, and item issuance.
+
+The slice texts below that say "expand", "new module", or "(Lama)" are older than this decision. Each slice rewrites its text at its own discovery.
+
 `[ ]` = open. Status on `staging` (2026-12-07): S1 (PR #494), S1b (PR #510), S2 (PR #565), S2B (PR #575), S3a-1 (PR #621), and S7a–S7g (table in S7) are merged. S3a-2 is open. S3b starts on `feature/item-rm-recommendation`. Production (`main`) has no item slice (D5).
 
 ### S0 — Preparation (no schema change, behavior-neutral; one small PR each)
@@ -244,6 +256,8 @@ Needs S3a-1.
 
 ### S3b — RM Recommendation reads items (migrate)
 
+In place with archive tables ([Decision 2026-12-07](#decision-2026-12-07-in-place-with-archive-tables)).
+
 Was S3 until 2026-11-30. Needs S3a (item recipe, module `production`) and item stock (a later slice, not yet defined). The text below uses the expand approach: rewrite it at its own discovery.
 
 Note from S3a (user, 2026-11-30): a bought FG item ("Rencanakan Pembelian" on) needs no recipe line for itself. Its demand goes directly to RM Recommendation. This replaces the 1:1 pair line. D8 (section 8, not edited here) decides the usage source. An FG item with the setting on can also be a component in the recipe of another FG item, in the RM role.
@@ -272,6 +286,8 @@ The largest single module: 19 API files, 3 shared files, 30 API test files, 11 w
 - [ ] `@erp/shared` `forecast/rm`; web `forecast/rm`.
 
 ### S4 — PO and QC accept FG items (migrate)
+
+In place with archive tables ([Decision 2026-12-07](#decision-2026-12-07-in-place-with-archive-tables)).
 
 Note from item stock (2026-12-02): when this slice moves a receipt to items, the receipt writes to the item stock ledger (`postItemStockEntries`), not to `fg_stocks` or `rm_stocks`. It posts at the posting time and never back-dates a movement (ADR 0023 decision 3). The line about `stock_movements` below describes the old ledger; rewrite it at the discovery of this slice.
 
@@ -339,6 +355,8 @@ Items of the first draft (status 2026-12-07):
 
 ### S8 — Forecast FG core (migrate)
 
+In place with archive tables ([Decision 2026-12-07](#decision-2026-12-07-in-place-with-archive-tables)).
+
 Note from item stock (2026-12-02): a forecast that reads item stock uses the live balance (`readItemStockBalances`) or the ledger for a past month, never a month row. A write that needs stock posts at the posting time and never back-dates (ADR 0023).
 
 - [ ] Forecast FG reads the item recipe of S3a, in module `production` (from 2026-11-30). `FGRecipe` and `FGRecipeItem` get no `item_id`: the item recipe replaces them. Rewrite this slice at its own discovery.
@@ -351,6 +369,8 @@ Note from item stock (2026-12-02): a forecast that reads item stock uses the liv
 
 ### S9 — Prodev (migrate)
 
+In place with archive tables ([Decision 2026-12-07](#decision-2026-12-07-in-place-with-archive-tables)).
+
 - [ ] `ProdevProjectionMember` (`fg_id`, `reference_fg_id`), `ProdevForecast`, `ProdevSalesCopy`,
   `ProdevRecommendationCorrection` → `item_id`.
 - [ ] `prodev/internal` (`prodev.role.utils.ts`), `prodev/options`, `prodev/projection`, `prodev/forecast`,
@@ -359,10 +379,14 @@ Note from item stock (2026-12-02): a forecast that reads item stock uses the liv
 
 ### S10 — Outlet (migrate)
 
+In place with archive tables ([Decision 2026-12-07](#decision-2026-12-07-in-place-with-archive-tables)).
+
 - [ ] `outlet/safety-stock`, `outlet/stock`, `outlet/upload` (matches `product_code` to the FG code), `outlet/view`;
   `@erp/shared` `outlet/*`; web `outlet`.
 
 ### S11 — Integration API (migrate, same wire shape)
+
+In place with archive tables ([Decision 2026-12-07](#decision-2026-12-07-in-place-with-archive-tables)).
 
 - [ ] `integration/catalog`, `forecast-group`, `outlet-stock`, `stock-document`; S0.1 baseline stays green (BR18).
 - [ ] `lib/integration-openapi.ts`, `docs/integration/openapi.v1.json`, `apps/api/scripts/integration-openapi.ts`,
