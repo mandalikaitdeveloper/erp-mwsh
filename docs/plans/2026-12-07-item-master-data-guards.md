@@ -118,3 +118,4 @@ Notes:
 | fix | T19 (CODE fe r2) | worker-fe:claude-sonnet-5-5 | dd581ae06 → acbbddff2 | resend after a rejected resend; web gate | 0 | `/tmp/item-master-data-guards/fe/f1-break.log` |
 | code-fe | – | codex:gpt-6-luna medium | cf3b095f3; dd581ae06; acbbddff2 | CODE review r1 REVISE (2 slices, FQ08 and AC12 test gaps), r2 REVISE (1 medium), r3 scope-limited APPROVED | – | `docs/reviews/2026-12-07-item-master-data-guards-code-fe-r{1,2,3}.md` |
 | hand-off fe | – | claude:claude-opus-5-5 (ARC) | acbbddff2 → merge | `git merge --no-ff feature/item-master-data-guards-fe` | 0 | fe track merged into the plan branch |
+| records | T13 | claude:claude-opus-5-5 (ARC) | c1742df8b → (this commit) | `bun run --cwd apps/api postman:validate` | 0 | Unit README BR5–BR9 and AC3–AC12 implemented with test titles; api.md, ui.md; slices-todo F3 row and S6 line; PRD row `qa`, Next QA; Postman `Create Unit` with the 409 example |

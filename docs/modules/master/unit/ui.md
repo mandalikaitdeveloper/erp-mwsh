@@ -10,7 +10,7 @@
 The management screen keeps its three permission layers, because it also calls the detail and
 the writes (plan note N3). UIT: [master-unit-global-read-fe-uit.md](../../../testing/master-unit-global-read-fe-uit.md).
 
-## Unit name rule (F3, planned)
+## Unit name rule (F3, implemented)
 
 Requirements: [README](README.md) BR5–BR8, AC9. The change touches the "Tambah Unit" and
 "Ubah Unit" form only (`apps/web/src/features/master/unit/components/unit-form-dialog.tsx`). The form moves from a `Dialog` to a side panel (DS-F04 adoption, user 2026-12-07). The text below says "dialog" for that side panel.

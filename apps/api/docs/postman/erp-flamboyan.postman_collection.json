@@ -1535,6 +1535,96 @@
                   ]
                 }
               }
+            },
+            {
+              "name": "Create Unit",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"KG\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/master/unit",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "master",
+                    "unit"
+                  ]
+                },
+                "description": "Create one unit. Needs master:unit:create. The slug is normalizeSlug(name) with no number suffix. 409 UNIT_NAME_TAKEN with details path name when another unit has that slug: case, outer spaces, and removed symbols do not count (BR5, F3). 400 when the name gives no valid slug. 422 on a bad body."
+              },
+              "response": [
+                {
+                  "name": "409 UNIT_NAME_TAKEN (look-alike name)",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"name\": \"KG\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    },
+                    "url": {
+                      "raw": "{{base_url}}/api/app/master/unit",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "master",
+                        "unit"
+                      ]
+                    }
+                  },
+                  "status": "Conflict",
+                  "code": 409,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"Nama unit sudah ada\",\n  \"code\": \"UNIT_NAME_TAKEN\",\n  \"details\": [\n    {\n      \"path\": [\n        \"name\"\n      ],\n      \"message\": \"Nama unit sudah ada\"\n    }\n  ],\n  \"requestId\": \"<request id>\"\n}"
+                }
+              ]
             }
           ]
         },
