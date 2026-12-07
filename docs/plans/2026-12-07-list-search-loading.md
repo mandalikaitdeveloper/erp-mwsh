@@ -575,3 +575,4 @@ before its hand-off. The first row is `self-review SA`, copied by `ARC` from the
 | review-QA | r2 | codex:gpt-6-luna high | `fc905ea0b` | Orca `ctx_422182576598`, delta | APPROVED, 0 findings | `docs/reviews/2026-12-07-list-search-loading-qa-final-r2.md` |
 | End stop | T28 | user | `0b31f288f` | Q1 decision, black box sign-off | 0 | Q1: fix on this branch; sign-off: Setuju |
 | Fix | Q1 (QA, low) | claude:sonnet (Orca `ctx_d61db7596589`, fe-core) | `0b31f288f` → `59be8ae78` | components UI tests, related UI tests, web gate, verify-greps, check:security | 0 | `5e53f35c3`; RED 2 failing → GREEN; gate 4552; orchestrator rerun 44 files / 313 tests |
+| review-CODE | r3 | codex:gpt-6-luna high | `caf1b4257` | Orca `ctx_b8018f74426b`, delta (Q1) | APPROVED, 0 findings | `docs/reviews/2026-12-07-list-search-loading-code-branch-r3.md` |
