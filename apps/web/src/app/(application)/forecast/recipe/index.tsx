@@ -4,14 +4,15 @@ import { recipeQueries } from "@/features/forecast/recipe/recipe.queries";
 import { RecipeList } from "@/features/forecast/recipe/components";
 import { requirePermission } from "@/features/auth/require-permission";
 import { PERMISSIONS } from "@/shared/permissions";
+import { startQuery } from "@/lib/loader-prefetch";
 
 export const Route = createFileRoute("/(application)/forecast/recipe/")({
   validateSearch: (search) => RecipePageSearchSchema.parse(search),
   loaderDeps: ({ search }) => ({ search }),
-  loader: ({ context, deps }) => Promise.all([
-    context.queryClient.ensureQueryData(recipeQueries.list(recipeTableQuery(deps.search, "recipes"))),
-    context.queryClient.ensureQueryData(recipeQueries.list(recipeTableQuery(deps.search, "missing"))),
-  ]),
+  loader: ({ context, deps }) => {
+    startQuery(context.queryClient, recipeQueries.list(recipeTableQuery(deps.search, "recipes")));
+    startQuery(context.queryClient, recipeQueries.list(recipeTableQuery(deps.search, "missing")));
+  },
   beforeLoad: ({ context, search }) => {
     requirePermission(context.store, PERMISSIONS.forecastRecipe.read);
     const period = resolveRecipePeriod(search, new Date());

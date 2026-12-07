@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/table/data";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { TableLoadError } from "@/components/table-load-error";
 import { Can } from "@/components/auth/can";
 import { FgDiscontinueBadge } from "./table/fg-status-badge";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -31,7 +32,7 @@ type Props = {
 
 export function RecipeTable({ scope, state, query, onEdit, onDelete, actions }: Props) {
     const report = useRecipeReport(state.queryParams, scope);
-    const { data, meta, isLoading, isError, isFetching } = query;
+    const { data, meta, isLoading, isError, isFetching, refetch } = query;
     useEffect(() => {
         if (meta && !isFetching && !isError && meta.page === state.queryParams.page && meta.take === state.queryParams.take) state.correctPage(meta.total);
     }, [meta, isFetching, isError, state.correctPage, state.queryParams.page, state.queryParams.take]);
@@ -60,7 +61,7 @@ export function RecipeTable({ scope, state, query, onEdit, onDelete, actions }: 
     return <Card className="min-w-0 overflow-hidden rounded-md border-border shadow-none">
         <CardHeader className="p-4 md:p-6"><RecipeToolbar title={title} search={state.search} onSearch={state.setSearch} filters={<RecipeFilterDialog title={title} values={state.filters} onApply={filters => { void state.applyFilters(filters); }} onReset={() => { void state.resetFilters(); }} />} actions={<>{actions}<Can perm={PERMISSIONS.forecastRecipe.read}><GenericReportActions scope="ALL" isPending={report.isPending} onCsv={() => void report.exportCsv("ALL")} onPrint={() => void report.printPdf("ALL")} />{missing && <p className="text-xs text-muted-foreground">CSV ini daftar tindak lanjut FG, bukan template import resep.</p>}</Can></>} /></CardHeader>
         <CardContent className="border-t border-border p-4 md:p-6">
-            {isLoading ? <TableSkeleton /> : isError ? <p role="alert" className="rounded-md border border-destructive/25 p-4 text-destructive">Gagal memuat {title.toLowerCase()}.</p> : <DataTable
+            {isLoading ? <TableSkeleton /> : isError ? <TableLoadError object={title.toLowerCase()} onRetry={() => void refetch()} /> : <DataTable
                 tableId={missing ? "forecast-recipe-without" : "forecast-recipe-with"}
                 enableMultiSelect rowSelection={report.rowSelection} onRowSelectionChange={report.onRowSelectionChange} selectedCount={report.selectedCount}
                 renderSelectedActions={() => <GenericReportActions scope="SELECTED" selectedCount={report.selectedCount} isPending={report.isPending} onCsv={() => void report.exportCsv("SELECTED")} onPrint={() => void report.printPdf("SELECTED")} onClear={report.clearSelection} />}

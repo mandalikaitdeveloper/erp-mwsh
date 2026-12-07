@@ -8,6 +8,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { TableLoadError } from "@/components/table-load-error";
 import type { ResponseIntegrationClientDTO } from "@erp/shared/integration/client/client.schema";
 import { useIntegrationClientTableState, useIntegrationClients } from "../use.integration-client";
 import { IntegrationClientColumns } from "./table/columns";
@@ -16,7 +17,7 @@ import { IntegrationClientFormDialog } from "./integration-client-form-dialog";
 export function IntegrationClientList() {
     usePageTitle("Integrasi API");
     const table = useIntegrationClientTableState();
-    const { clients, isLoading, isFetching } = useIntegrationClients(table.queryParams);
+    const { clients, isLoading, isFetching, isError, refetch } = useIntegrationClients(table.queryParams);
     const [formOpen, setFormOpen] = useState(false);
     const columns = useMemo(() => IntegrationClientColumns(), []);
 
@@ -43,7 +44,9 @@ export function IntegrationClientList() {
                     </InputGroup>
                 </CardHeader>
                 <CardContent className="border-t border-border p-6">
-                    {isLoading || isFetching ? (
+                    {isError ? (
+                        <TableLoadError object="client integrasi" onRetry={() => void refetch()} />
+                    ) : isLoading || isFetching ? (
                         <TableSkeleton />
                     ) : (
                         <DataTable

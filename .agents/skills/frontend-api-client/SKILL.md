@@ -101,7 +101,8 @@ export const chargeCategoryQueries = {
   retry for 401 / 403 / 429, two retries otherwise. A feature overrides `staleTime` only with a reason.
 - Never set retry in a shared queryOptions factory; the screen that needs a rule passes it (L165).
 - Hold an action that needs fresh data while its query is in error, including during the retry fetch (L197).
-- Loaders: `context.queryClient.query({ ...opts, staleTime: "static" })` in new code.
+- Loaders: `context.queryClient.query({ ...opts, staleTime: "static" })` in new code. A list that follows
+  the URL search starts with `startQuery` (`@/lib/loader-prefetch`) and is never awaited (FD05).
   `ensureQueryData` is deprecated in TanStack Query 5.104; existing routes still use it (FD05).
   Loader wiring: `frontend-route`.
 

@@ -7,6 +7,7 @@ import { QueryForecastRmSchema } from "@erp/shared/forecast/rm/rm-forecast.schem
 import { ForecastRmList } from "@/features/forecast/rm/components";
 import { requirePermission } from "@/features/auth/require-permission";
 import { PERMISSIONS } from "@/shared/permissions";
+import { startQuery } from "@/lib/loader-prefetch";
 
 export const Route = createFileRoute("/(application)/forecast/rm")({
     validateSearch: (search) => normalizeForecastRmQuery(QueryForecastRmSchema.parse(search)),
@@ -22,7 +23,7 @@ export const Route = createFileRoute("/(application)/forecast/rm")({
             ? (await context.queryClient.ensureQueryData({ ...forecastRmQueries.recommendationSettings(), revalidateIfStale: true })).find((item) => item.group === deps.search.group)
             : undefined;
         const query = saved ? { ...deps.search, horizon: saved.need_horizon, po_months: saved.open_po_months } : deps.search;
-        return context.queryClient.ensureQueryData(forecastRmQueries.list(query));
+        startQuery(context.queryClient, forecastRmQueries.list(query));
     },
     beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.forecastRm.read),
     component: ForecastRmListPage,

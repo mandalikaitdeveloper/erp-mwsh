@@ -9,6 +9,7 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission } from "../po-permissions";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { TableLoadError } from "@/components/table-load-error";
 import { formatPoNumberLabel } from "../po-number-label";
 
 type Row = ResponsePurchaseOrderDTO;
@@ -19,6 +20,8 @@ export function PurchaseOrderApprovalTable({
     page,
     pageSize,
     isLoading,
+    isError,
+    onRetry,
     onPageChange,
     onPageSizeChange,
 }: {
@@ -27,6 +30,8 @@ export function PurchaseOrderApprovalTable({
     page: number;
     pageSize: number;
     isLoading: boolean;
+    isError: boolean;
+    onRetry: () => void;
     onPageChange: (page: number) => void;
     onPageSizeChange: (size: number) => void;
 }) {
@@ -104,6 +109,7 @@ export function PurchaseOrderApprovalTable({
         },
     ], [has]);
 
+    if (isError) return <TableLoadError object="persetujuan PO" onRetry={onRetry} />;
     if (isLoading && data.length === 0) return <TableSkeleton />;
 
     return (

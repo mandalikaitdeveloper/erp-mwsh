@@ -1,0 +1,153 @@
+/** @vitest-environment jsdom */
+import type { ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PaginatedResponse } from "@erp/shared";
+import type { QueryPurchaseOrderApprovalDTO, ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { ApiClientError } from "@/lib/api";
+import { buildPurchaseOrder } from "@/test/purchase/po/fixtures";
+
+const listApprovals = vi.hoisted(() => vi.fn());
+
+vi.mock("@tanstack/react-router", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@tanstack/react-router")>();
+    return {
+        ...actual,
+        Link: ({ children, to }: { children: ReactNode; to?: string }) => <a href={to}>{children}</a>,
+        useNavigate: () => vi.fn(),
+        useRouter: () => ({ invalidate: vi.fn(() => Promise.resolve()) }),
+        useRouterState: () => ({}),
+    };
+});
+
+vi.mock("@/features/purchase/po/po.service", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/features/purchase/po/po.service")>();
+    return { ...actual, listApprovals };
+});
+
+import { PurchaseOrderApprovalPage } from "@/features/purchase/po/components/approval-route";
+import { PurchaseOrderApprovalTable } from "@/features/purchase/po/components/po-approval-table";
+
+type ApprovalPage = PaginatedResponse<ResponsePurchaseOrderDTO, QueryPurchaseOrderApprovalDTO>;
+
+const TITLE = "Persetujuan PO";
+const ERROR_TEXT = "Gagal memuat data persetujuan PO. Silakan coba lagi.";
+const SEARCH_PLACEHOLDER = "Cari nomor PO, nama supplier...";
+
+function pageOf(page: number, supplierName: string): ApprovalPage {
+    const base = buildPurchaseOrder();
+    const query: QueryPurchaseOrderApprovalDTO = { page, take: 25 };
+    return { items: [{ ...base, supplier: { ...base.supplier, name: supplierName } }], total: 50, page, take: 25, query };
+}
+
+function renderPage(search: QueryPurchaseOrderApprovalDTO, client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
+    const tree = (value: QueryPurchaseOrderApprovalDTO) => (
+        <QueryClientProvider client={client}>
+            <PurchaseOrderApprovalPage search={value} />
+        </QueryClientProvider>
+    );
+    const view = render(tree(search));
+    return { ...view, showSearch: (value: QueryPurchaseOrderApprovalDTO) => view.rerender(tree(value)) };
+}
+
+const skeletonCount = () => document.querySelectorAll('[data-slot="skeleton"]').length;
+
+beforeEach(() => {
+    listApprovals.mockReset();
+});
+afterEach(cleanup);
+
+describe("PO approvals list error state (BR3, D3 row 26)", () => {
+    it("shows the exact text and Coba Lagi in the table area, and keeps the title and the search field", async () => {
+        listApprovals.mockRejectedValue(new ApiClientError(500, "Internal error"));
+
+        renderPage({ page: 1, take: 25 });
+
+        expect(await screen.findByText(ERROR_TEXT)).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Coba Lagi" })).toBeTruthy();
+        expect(screen.getByRole("heading", { name: TITLE })).toBeTruthy();
+        expect(screen.getByPlaceholderText(SEARCH_PLACEHOLDER)).toBeTruthy();
+        expect(screen.queryByText(/Internal error/)).toBeNull();
+    });
+
+    it("fetches the list again on Coba Lagi and shows the rows when the API answers", async () => {
+        listApprovals.mockRejectedValueOnce(new ApiClientError(500, "Internal error")).mockResolvedValue(pageOf(1, "Supplier Baru"));
+
+        renderPage({ page: 1, take: 25 });
+        fireEvent.click(await screen.findByRole("button", { name: "Coba Lagi" }));
+
+        expect(await screen.findByText("Supplier Baru")).toBeTruthy();
+        expect(listApprovals).toHaveBeenCalledTimes(2);
+        expect(screen.queryByText(ERROR_TEXT)).toBeNull();
+    });
+
+    it("shows the error before any row, even when the table has rows", () => {
+        render(
+            <PurchaseOrderApprovalTable
+                data={pageOf(1, "Supplier Lama").items}
+                total={1}
+                page={1}
+                pageSize={25}
+                isLoading={false}
+                isError
+                onRetry={vi.fn()}
+                onPageChange={vi.fn()}
+                onPageSizeChange={vi.fn()}
+            />,
+        );
+
+        expect(screen.getByText(ERROR_TEXT)).toBeTruthy();
+        expect(screen.queryByText("Supplier Lama")).toBeNull();
+    });
+
+    it("calls onRetry once when the user clicks Coba Lagi", () => {
+        const onRetry = vi.fn();
+        render(
+            <PurchaseOrderApprovalTable
+                data={[]}
+                total={0}
+                page={1}
+                pageSize={25}
+                isLoading={false}
+                isError
+                onRetry={onRetry}
+                onPageChange={vi.fn()}
+                onPageSizeChange={vi.fn()}
+            />,
+        );
+
+        fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+
+        expect(onRetry).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("PO approvals list loading state (BR1, BR2, BR6)", () => {
+    it("shows TableSkeleton in the table area on a first load, with the title and the search field", () => {
+        listApprovals.mockReturnValue(new Promise(() => {}));
+
+        renderPage({ page: 1, take: 25 });
+
+        expect(screen.getByRole("heading", { name: TITLE })).toBeTruthy();
+        expect(screen.getByPlaceholderText(SEARCH_PLACEHOLDER)).toBeTruthy();
+        expect(skeletonCount()).toBeGreaterThan(0);
+        expect(screen.queryByText(ERROR_TEXT)).toBeNull();
+    });
+
+    // ASSUMPTION `keepPreviousData`: poQueries.approvals sets `placeholderData: keepPreviousData`.
+    it("keeps the old rows and shows no skeleton while the next page loads", async () => {
+        listApprovals.mockResolvedValueOnce(pageOf(1, "Supplier Halaman Satu"));
+        const view = renderPage({ page: 1, take: 25 });
+        expect(await screen.findByText("Supplier Halaman Satu")).toBeTruthy();
+
+        listApprovals.mockReturnValue(new Promise(() => {}));
+        view.showSearch({ page: 2, take: 25 });
+
+        await waitFor(() => expect(listApprovals).toHaveBeenCalledTimes(2));
+        expect(screen.getByText("Supplier Halaman Satu")).toBeTruthy();
+        expect(skeletonCount()).toBe(0);
+        expect(screen.getByRole("heading", { name: TITLE })).toBeTruthy();
+        expect(screen.getByPlaceholderText(SEARCH_PLACEHOLDER)).toBeTruthy();
+    });
+});

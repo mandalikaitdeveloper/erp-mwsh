@@ -4,12 +4,14 @@ import { QueryRMSchema } from "@erp/shared/inventory/rm/rm.schema";
 import { RMList } from "@/features/inventory/rm/components";
 import { requirePermission } from "@/features/auth/require-permission";
 import { PERMISSIONS } from "@/shared/permissions";
+import { startQuery } from "@/lib/loader-prefetch";
 
 export const Route = createFileRoute("/(application)/inventory/rm/")({
     validateSearch: (search) => QueryRMSchema.parse(search),
     loaderDeps: ({ search }) => ({ search }),
-    loader: ({ context, deps }) =>
-        context.queryClient.ensureQueryData(inventoryRmQueries.list(deps.search)),
+    loader: ({ context, deps }) => {
+        startQuery(context.queryClient, inventoryRmQueries.list(deps.search));
+    },
     beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.inventory.rmRead),
     component: RMListPage,
 });

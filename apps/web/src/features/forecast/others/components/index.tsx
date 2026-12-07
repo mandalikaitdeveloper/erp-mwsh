@@ -18,6 +18,7 @@ import { Label } from "@/components/ui/label";
 import { DataTable } from "@/components/ui/table/data";
 import { Can } from "@/components/auth/can";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { TableLoadError } from "@/components/table-load-error";
 import { useActionUnfinalizeForecastOthers, useForecastOthersQuery, useForecastOthersTableState } from "../use.others";
 import { useGlobalSettings } from "@/features/forecast/settings/use.settings";
 import { getForecastOthersColumns } from "./columns";
@@ -46,7 +47,7 @@ export function ForecastOthersList() {
     usePageTitle("Forecast Others");
     const { user } = useAuthQuery();
     const table = useForecastOthersTableState();
-    const { data: forecasts, meta, isLoading, isError } = useForecastOthersQuery(table.queryParams);
+    const { data: forecasts, meta, isLoading, isError, refetch } = useForecastOthersQuery(table.queryParams);
     const { data: settings } = useGlobalSettings();
     const safetyWindowMonths = settings?.safety_window_months ?? 4;
     const [salesHistoryView, setSalesHistoryView] = useSalesHistoryView();
@@ -196,7 +197,7 @@ export function ForecastOthersList() {
                     {isLoading ? (
                         <div className="p-6"><TableSkeleton /></div>
                     ) : isError ? (
-                        <p className="text-sm text-destructive">Gagal memuat data Forecast Others.</p>
+                        <TableLoadError object="forecast others" onRetry={() => void refetch()} />
                     ) : !forecasts || forecasts.length === 0 ? (
                         <p className="text-sm text-muted-foreground text-center py-10">Tidak ada FG Others untuk periode ini.</p>
                     ) : (
