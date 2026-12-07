@@ -4,12 +4,14 @@ import { QueryFGSchema } from "@/features/inventory/fg/fg.schema";
 import { FGList } from "@/features/inventory/fg/components";
 import { requirePermission } from "@/features/auth/require-permission";
 import { PERMISSIONS } from "@/shared/permissions";
+import { startQuery } from "@/lib/loader-prefetch";
 
 export const Route = createFileRoute("/(application)/inventory/fg/")({
     validateSearch: (search) => QueryFGSchema.parse(search),
     loaderDeps: ({ search }) => ({ search }),
-    loader: ({ context, deps }) =>
-        context.queryClient.ensureQueryData(inventoryFgQueries.list(deps.search)),
+    loader: ({ context, deps }) => {
+        startQuery(context.queryClient, inventoryFgQueries.list(deps.search));
+    },
     beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.inventory.fgRead),
     component: FGListPage,
 });
