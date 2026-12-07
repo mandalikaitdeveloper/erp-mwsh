@@ -89,6 +89,13 @@ No new route, permission key, queue, migration, or feature folder: `app.routes.t
 - Base commit: `PENDING`
 - Environment per track: `PENDING` (this worktree has no `apps/api/.env` yet; run `orchestrator/references/worktree-env.md`)
 
+## GitHub
+
+- Milestone: #69
+- Phase issues: SA #800 (closed at the SA hand-off), ARC #801, BE #802, FE #803, QA #804
+- Issues: contract #805, be #806, fe #807, docs #808
+- Branch cleanup: ask after merge (repo setting off, `POLICY.md`)
+
 ## Ledger
 
 | Date | Task | Commit | Result |
