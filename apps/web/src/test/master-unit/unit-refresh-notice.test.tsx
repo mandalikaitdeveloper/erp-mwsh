@@ -13,6 +13,8 @@ vi.mock("@/features/master/unit/use.unit", async (importOriginal) => ({
 }));
 vi.mock("@tanstack/react-router", async (original) => ({
     ...(await original<typeof import("@tanstack/react-router")>()),
+    useRouter: () => ({ invalidate: vi.fn(() => Promise.resolve()) }),
+    Link: ({ children }: { children: React.ReactNode }) => <a href="/">{children}</a>,
     useNavigate: () => vi.fn(),
     useSearch: () => ({ tab: "unit" }),
     useBlocker: () => ({ status: "idle", proceed: vi.fn(), reset: vi.fn() }),
@@ -30,7 +32,8 @@ afterEach(() => {
 });
 
 const NOTICE = "Unit tersimpan. Data terbaru gagal dimuat.";
-const page = { items: [], total: 0, page: 1, take: 25, query: { take: 25 } };
+const LOAD_ERROR = "Gagal memuat data satuan. Silakan coba lagi.";
+const page = { items: [{ id: 5, name: "ROLL", slug: "roll" }], total: 1, page: 1, take: 25, query: { take: 25 } };
 
 it("shows the saved-but-stale Alert on the list when the refresh after a save fails, and Muat Ulang clears it (AC12)", async () => {
     vi.mocked(service.list).mockResolvedValueOnce(page);
@@ -47,6 +50,9 @@ it("shows the saved-but-stale Alert on the list when the refresh after a save fa
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
     expect(await screen.findByText(NOTICE)).toBeDefined();
+    // One channel per situation (DS-M01): the screen keeps its last rows and shows no second error.
+    await waitFor(() => expect(screen.getByText("ROLL")).toBeDefined());
+    expect(screen.queryByText(LOAD_ERROR)).toBeNull();
     expect(store.get(notificationAtom)).toMatchObject({ title: "Tambah Unit" });
     expect(store.get(errorAtom).message).toBe("");
     await waitFor(() => expect(screen.queryByLabelText(/Nama Unit/)).toBeNull());
@@ -77,6 +83,9 @@ it("shows the same Alert when Kirim Ulang answers 201 and the refresh after it f
     fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
 
     expect(await screen.findByText(NOTICE)).toBeDefined();
+    // One channel per situation (DS-M01): the screen keeps its last rows and shows no second error.
+    await waitFor(() => expect(screen.getByText("ROLL")).toBeDefined());
+    expect(screen.queryByText(LOAD_ERROR)).toBeNull();
     expect(store.get(notificationAtom)).toMatchObject({ title: "Tambah Unit" });
     expect(store.get(errorAtom).message).toBe("");
     await waitFor(() => expect(screen.queryByLabelText(/Nama Unit/)).toBeNull());
