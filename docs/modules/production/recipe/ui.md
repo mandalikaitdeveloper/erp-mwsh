@@ -220,7 +220,7 @@ The new group sits right after the group "PPIC". The label change of the old ent
 
 ## F1 delta — unit on recipe lines (SA, 2026-12-07)
 
-Requirements: README BR37–BR48, AC86–AC107. Status of every row: planned ([plan](../../../plans/2026-12-07-item-recipe-line-unit.md)). The screens, routes, menu, list mode, and permission matrix stay as above. Only the parts below change.
+Requirements: README BR37–BR48, AC86–AC107. Status of every row: implemented ([plan](../../../plans/2026-12-07-item-recipe-line-unit.md)). The screens, routes, menu, list mode, and permission matrix stay as above. Only the parts below change.
 
 ### Screen design decisions (frontend-design, F1)
 

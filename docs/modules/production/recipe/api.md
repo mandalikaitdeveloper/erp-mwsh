@@ -138,7 +138,7 @@ Preview response fields (names for the contract, README ARC answer 14): `import_
 
 ## F1 delta — unit on recipe lines (ARC, 2026-12-07)
 
-Requirements: README BR37–BR48. Status of every row: planned ([plan](../../../plans/2026-12-07-item-recipe-line-unit.md)). All changes are additive (H06): no path, key, or success shape is removed. The response schemas are not `.strict()`, so an old client ignores the new fields.
+Requirements: README BR37–BR48. Status of every row: implemented ([plan](../../../plans/2026-12-07-item-recipe-line-unit.md)). All changes are additive (H06): no path, key, or success shape is removed. The response schemas are not `.strict()`, so an old client ignores the new fields.
 
 ### Changed endpoints
 
@@ -186,7 +186,7 @@ The snapshot line of a group (`groups[].items[]`) gains the resolved `unit_id` (
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-12-07 | Line `unit_id` in the save body (optional); line `unit_id`, `unit`, `quantity_in_item_unit` in every read; `unit_options[]` in the detail, the save response, and the lookup; report keys `unit`, `quantity_item_unit`; import `UNIT` and `rows[].unit_text`; 400 `INVALID_RECIPE_UNIT`; 409 `UNIT_IN_RECIPE_LINE` on the conversion edit and the item edit | no (additive) | planned |
+| 2026-12-07 | Line `unit_id` in the save body (optional); line `unit_id`, `unit`, `quantity_in_item_unit` in every read; `unit_options[]` in the detail, the save response, and the lookup; report keys `unit`, `quantity_item_unit`; import `UNIT` and `rows[].unit_text`; 400 `INVALID_RECIPE_UNIT`; 409 `UNIT_IN_RECIPE_LINE` on the conversion edit and the item edit | no (additive) | implemented |
 
 ## Contract changes
 

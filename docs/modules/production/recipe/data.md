@@ -125,7 +125,7 @@ The permission editor classifies each key by prefix (`apps/web/src/features/rbac
 
 ## F1 delta — unit on recipe lines (ARC, 2026-12-07)
 
-Requirements: README BR37–BR48. Status: planned ([plan](../../../plans/2026-12-07-item-recipe-line-unit.md)).
+Requirements: README BR37–BR48. Status: implemented ([plan](../../../plans/2026-12-07-item-recipe-line-unit.md)).
 
 | Change | Detail | Rule |
 |---|---|---|
