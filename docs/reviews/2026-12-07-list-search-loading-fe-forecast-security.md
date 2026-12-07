@@ -1,10 +1,10 @@
 # Frontend security evidence — list search loading, track fe-forecast
 
-Skill: frontend-security-review (Standard tier gate, track `fe-forecast`, task T9)
-Scope: apps/web/src/app/(application)/forecast/{index,rm,others,discontinue,sales-analytics}.tsx, apps/web/src/app/(application)/forecast/recipe/index.tsx, apps/web/src/test/forecast/forecast-route-loader.test.ts, apps/web/src/test/forecast/forecast-list-loaders.test.ts (diff `d48ffe3ba..HEAD`)
-Findings: none. Three remarks for QA are listed under "Remarks"; none is a defect of this diff.
+Skill: frontend-security-review (Standard tier gate, track `fe-forecast`, task T9 and the O2 fix)
+Scope: apps/web/src/app/(application)/forecast/{index,rm,others,discontinue,sales-analytics}.tsx, apps/web/src/app/(application)/forecast/recipe/index.tsx, apps/web/src/test/forecast/forecast-route-loader.test.ts, apps/web/src/test/forecast/forecast-list-loaders.test.ts, apps/web/src/features/forecast/{components,others/components,rm/components,recipe/components}, apps/web/src/test/forecast/forecast-list-load-error.test.tsx, apps/web/src/test/forecast/components/forecast-list.test.tsx (diff `d48ffe3ba..HEAD`)
+Findings: none in the code. Orchestrator finding O2 (BR3, medium) is fixed in the second delta; see "Delta 2". Remarks 1 and 3 are for QA.
 Remediation: none needed.
-Re-review: not needed; no finding.
+Re-review: delta 2 reviewed in this file (O2 fix); no new finding.
 Status: PASS
 
 ## Frontend security review
@@ -45,14 +45,32 @@ They live under `src/test/` and are not part of the bundle.
    403). Now the table component shows its own error branch. The permission guard in `beforeLoad` still stops a
    user without the read key before any list request. The backend still answers 403. QA can confirm this in the
    black-box run.
-2. In-table error text of the unchanged components. Discontinue FG and Material (`fg-tab.tsx:55-57`,
-   `material-tab.tsx:112-114`) show `error.message` or a generic text. This is the backend text, allowed by
-   FS06. Recipe (`recipe-table.tsx:63`) shows "Gagal memuat <judul>." with no "Coba Lagi" button. D3 says
-   these components stay unchanged in T9 to T20, so the wording and the retry gap belong to a later decision. They are
-   a BR3 wording gap, not a security gap.
+2. In-table error text. Discontinue FG and Material (`fg-tab.tsx:55-57`, `material-tab.tsx:112-114`) show
+   `error.message` or a generic text. This is the backend text, allowed by FS06. They have no "Coba Lagi" button;
+   D3 left them unchanged. The four screens named in O2 (Forecast FG, Others, RM, Recipe) now use the shared
+   `TableLoadError` (see "Delta 2").
 3. Forecast RM keeps awaited reads of the settings and the recommendation settings. With a cache they return at
    once and the second one re-reads in the background (`revalidateIfStale`). Without a cache, a failure of those
    reads still reaches the route error page, as before (BR4).
+
+## Delta 2: O2 fix (BR3 retry on four forecast tables)
+
+Entry points: `ForecastList`, `ForecastOthersList`, `ForecastRmList`, `RecipeTable`. Each replaces a plain error
+paragraph with `TableLoadError` and `onRetry = () => void refetch()` from its own query hook. No route, service,
+hook, request body, permission key, or query key changes. `refetch` repeats the same GET with the same key.
+
+| Area | Result | Evidence |
+|---|---|---|
+| 1 Authorization (FS01) | Not affected | No guard, `<Can>`, or sidebar change. A retry repeats a read the backend already authorizes with `requirePerm`. A 403 on retry shows the same in-table text and leaks nothing. |
+| 3 Transport and auth errors | Pass | `refetch` goes through the same query function and `apiFetch` (401 refresh once, then `onAuthFail`). The retry adds no `fetch` and no loop. |
+| 5 Rendering (FS03) | Pass | `TableLoadError` builds the text from a fixed template and a fixed object name. React escapes it. The Recipe object is `title.toLowerCase()` of two fixed literals. |
+| 7 Errors (FS06, DS-W03) | Pass | The old paragraphs showed no server text. The new text names the object and the action and shows no server text, status, or stack. |
+| 8 Client trust and integrity | Not affected | Read only. No body, no `idempotency_key`, no authority field, no personal data in a URL. |
+| 2, 4, 6, 9, 10 | Not affected | No token, env, redirect, upload, or dependency change. |
+
+Abuse cases: a user who clicks "Coba Lagi" many times shares one in-flight query per key in TanStack Query
+and gets the same rate limit as the table search. No new request type exists. The changed test
+`forecast-list.test.tsx` mocks `Link` and `useRouter` only; no secret or token is in the diff.
 
 ### Coverage (owasp.md)
 
