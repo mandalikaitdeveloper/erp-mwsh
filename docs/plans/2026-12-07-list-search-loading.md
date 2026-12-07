@@ -530,7 +530,7 @@ One row per track. A worker writes only its `May write` paths. `apps/web/src/lib
 
 ## Record
 
-- QA report: `PENDING`
+- QA report: `docs/qa/2026-12-07-list-search-loading.md` — PASS (15 BB, 7 WB; Q1 low open for the user, Q2 low and Q3 info accepted)
 - Lessons: L501 (list loader never awaits), L502 (check each rule condition per screen, finding O2), L503 (follow up an unfinished Orca review). Slip without a lesson: one RED run piped through `tee` (fe-forecast), covered by L110. Fold due: 112 active lessons (separate `docs/` branch)
 
 ## Ledger
@@ -569,3 +569,5 @@ before its hand-off. The first row is `self-review SA`, copied by `ARC` from the
 | Docs | T23 | claude:opus-5-5 (ARC) | `f41cb52e9` → (this commit) | Forecast doc lines, lessons, review-lessons line | 0 | `fg-safety-stock/README.md` root-cause line, `ui.md` state lines; L501–L503; `lessons.ts check` ok (pre-existing index warnings) |
 | review-CODE | r2 | codex:gpt-6-luna high | `dcc9caef9` | Orca `ctx_5816eccabc59`, delta (docs) | APPROVED, 0 findings | `docs/reviews/2026-12-07-list-search-loading-code-branch-r2.md` |
 | QA setup | T25 | claude:opus-5-5 (QA) | `dcc9caef9` | dev account `qa-list-search@local.test` (role `dev`, local dev DB, user request "Buatkan akun saja"); web on :3011; QA delay proxy :3013 (`/tmp/list-search-loading/qa/slow-proxy.ts`: list GET + 2 s, `qa500` → HTTP 500) | 0 | live run by claude:haiku subagent in the Orca browser split pane |
+| QA | T25–T26 | claude:haiku (live browser) + claude:opus-5-5 (QA holder) | `195ce5c8f` | live rounds 1–2, A/B outlet 404, screenshot check; QA report | 0 | `docs/qa/2026-12-07-list-search-loading.md` PASS; env fixes: dev DB `migrate deploy`, main checkout `prisma generate`, API restart, QA proxy gzip header fix |
+| self-review QA | T27 | claude:opus-5-5 (QA Mikael Aditya N) | (this commit) | QA checklist `docs/qa/README.md` | 0 | every AC has a BB row (AC6, AC7, AC9 automated with the reason); every BR has a WB row; every finding has a status; test paths checked to exist |
