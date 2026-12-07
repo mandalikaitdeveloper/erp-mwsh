@@ -110,7 +110,7 @@ In scope:
 
 Out of scope:
 - Recipe lines with a unit (`production_recipe_lines`, `fg_recipe_items`). They come with S3b
-  (user, Q4 "UOM saja dulu").
+  (user, Q4 "UOM saja dulu"). Changed 2026-12-07: `production_recipe_lines` gets the unit in Foundation F1 ([recipe README](../../production/recipe/README.md) BR37–BR48); `fg_recipe_items` stays out.
 - Any change to forecast, the anchor group, RM Recommendation, purchase, QC, or stock. The anchor
   group stays as it is until S3b.
 - The legacy FG and RM modules (`finish_goods`, `raw_materials`). They are removed in S12.
@@ -140,6 +140,7 @@ Out of scope:
 | BR16 | The item side panel (RM form, FG Builder) shows each unit of the item's conversion as its value in the item base unit, by BR5. | user Q12, D4 | service + UI | implemented |
 | BR17 | The conversion list uses infinite scroll and searches by name. | user Q13 | UI | implemented |
 | BR18 | Each number of a level is above 0, at most 1,000,000,000, and has at most 6 decimals. A conversion holds at most 20 units, the base unit included. | user Q16 | shared schema + DB CHECK | implemented |
+| BR19 | A conversion edit that removes a unit that a recipe line uses is refused with 409 `UNIT_IN_RECIPE_LINE`. Owned by the recipe module: [production recipe README](../../production/recipe/README.md) BR46 (F1). | user, 2026-12-07 (F1) | service | implemented (F1, [plan](../../../plans/2026-12-07-item-recipe-line-unit.md)) |
 
 ## Acceptance criteria
 

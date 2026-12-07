@@ -218,6 +218,24 @@ it("discards changes only after Buang", () => {
     expect(close).toHaveBeenCalledWith(false);
 });
 
+it("shows a 409 UNIT_IN_RECIPE_LINE message through errorAtom and keeps the sheet open with the edits (BR46, AC103)", async () => {
+    state.editable = true;
+    const { ApiClientError } = await import("@/lib/api");
+    const message = "Satuan PCS KTP masih dipakai di resep: KTP-GOR. Ubah baris resep itu dulu.";
+    state.update.mockRejectedValueOnce(new ApiClientError(409, message, {
+        code: "UNIT_IN_RECIPE_LINE",
+        details: { units: [{ unit_id: 4, name: "PCS KTP", recipes: ["KTP-GOR"], recipes_total: 1 }] },
+    }));
+    const store = createStore();
+    const close = vi.fn();
+    render(<Provider store={store}><QueryClientProvider client={new QueryClient()}><UnitConversionSheet open id={1} onOpenChange={close} /></QueryClientProvider></Provider>);
+    fireEvent.change(screen.getByLabelText("Nama"), { target: { value: "Absorb baru" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(store.get(errorAtom).message).toBe(message));
+    expect(close).not.toHaveBeenCalled();
+    expect((screen.getByLabelText("Nama") as HTMLInputElement).value).toBe("Absorb baru");
+});
+
 it("maps a base-unit conflict and displays another conflict", async () => {
     state.editable = true;
     const { ApiClientError } = await import("@/lib/api");

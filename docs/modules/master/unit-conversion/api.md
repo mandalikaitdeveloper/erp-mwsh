@@ -80,3 +80,9 @@ the server computes (`value_in_base`, `units`) → 422 (AB7).
 Additive. New module contract; the item request gains an optional field, the item response an
 optional field. No field is removed or renamed. The unit delete keeps its shape; only the 409
 covers more cases.
+
+## F1 delta (2026-12-07)
+
+| Method | Path | Change | Status |
+|---|---|---|---|
+| PUT | `/api/app/master/unit-conversion/:id` | 409 `UNIT_IN_RECIPE_LINE` when the new levels drop a unit that a recipe line uses (BR19; recipe BR46). Shape: [recipe api.md → F1 delta](../../production/recipe/api.md) | implemented (F1, [plan](../../../plans/2026-12-07-item-recipe-line-unit.md)) |

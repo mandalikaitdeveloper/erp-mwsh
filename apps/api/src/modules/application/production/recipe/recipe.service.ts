@@ -20,8 +20,12 @@ import { findRecipeLoop, recipeLoopError } from "./recipe-loop.shared.js";
 import {
     bumpItemVersion,
     componentRefusals,
+    conversionIdsOf,
     invalidComponentError,
+    lockConversionsInOrder,
     lockItemsInOrder,
+    normalizeLineUnits,
+    readConversionTrees,
     readSavedRecipe,
     replaceRecipe,
     requireFgRecipeTarget,
@@ -50,18 +54,24 @@ export async function saveProductionRecipe(
         // Step 2: the FG item and every component, in one statement ordered by id (D14).
         const componentIds = [...new Set(input.items.map((line) => line.component_item_id))];
         const locked = await lockItemsInOrder(tx, [...new Set([itemId, ...componentIds])]);
+        // Step 2b (F1, N4): the conversions of the components `FOR SHARE` in id order, then their levels in one query.
+        const conversionIds = conversionIdsOf(componentIds.map((id) => locked.get(id)));
+        await lockConversionsInOrder(tx, conversionIds);
+        const trees = await readConversionTrees(tx, conversionIds);
         // Step 3: every check reads the rows under the locks (L354, L233).
         const fg = requireFgRecipeTarget(locked.get(itemId));
         requireVersion(fg.version, input.version);
         const refusals = componentRefusals(itemId, input.items, locked);
         if (refusals.length > 0) throw invalidComponentError(refusals);
+        // BR37, BR38: the unit check runs after the component check; a unit equal to the item unit becomes null.
+        const items = normalizeLineUnits(input.items, locked, trees);
         const loop = await findRecipeLoop(tx, itemId, componentIds);
         if (loop) throw await recipeLoopError(tx, loop);
         // Step 4: the writes. The version bump runs last (D12).
         const hadLines = ((await countRecipeLines(tx, [itemId])).get(itemId) ?? 0) > 0;
-        const header = await replaceRecipe(tx, itemId, input, actorEmail);
+        const header = await replaceRecipe(tx, itemId, { description: input.description, items }, actorEmail);
         await bumpItemVersion(tx, itemId, fg.version, actorEmail);
-        const detail = await readSavedRecipe(tx, fg, header, fg.version + 1);
+        const detail = await readSavedRecipe(tx, fg, header, fg.version + 1, trees);
         return { action: hadLines ? "UPDATE" : "CREATE", sku: fg.sku, lineCount: detail.line_count, detail };
     }, TX_OPTIONS);
 }
@@ -105,9 +115,9 @@ export async function getComponentRecipe(
     }, READ_OPTIONS);
 }
 
-/** GET lookup: the eligible components of the recipe sheet, one page (BR6, BR12). One statement, no transaction. */
+/** GET lookup: the eligible components of the recipe sheet, one page (BR6, BR12). The levels of their conversions read in the same snapshot (BR43). */
 export async function lookupRecipeComponents(query: RecipeLookupQuery): Promise<RecipeLookupResult> {
-    return findRecipeComponents(prisma, query);
+    return prisma.$transaction((tx) => findRecipeComponents(tx, query), READ_OPTIONS);
 }
 
 // The report bounds are the table report bounds (lib/table-report.ts, S22): the 50,000 row cap reads more than a page.

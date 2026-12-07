@@ -136,6 +136,58 @@ Preview response fields (names for the contract, README ARC answer 14): `import_
 | 413 | `PAYLOAD_TOO_LARGE` | A save body over 512 KiB; an import file over 10 MiB or 50,000 rows; a report body over 16 MiB |
 | 422 | `VALIDATION_ERROR` | A field fails the shared schema (a quantity out of range, a `status` of `NEW_LAUNCHING`, an empty `items`, a body without `version`; a Trash with `delete_recipe` and no `version`, or with `version` and no `delete_recipe`) |
 
+## F1 delta — unit on recipe lines (ARC, 2026-12-07)
+
+Requirements: README BR37–BR48. Status of every row: implemented ([plan](../../../plans/2026-12-07-item-recipe-line-unit.md)). All changes are additive (H06): no path, key, or success shape is removed. The response schemas are not `.strict()`, so an old client ignores the new fields.
+
+### Changed endpoints
+
+| Method | Path | Change |
+|---|---|---|
+| PUT | `/api/app/production/recipe/:item_id` | A line of `items[]` takes `unit_id` (whole number above 0, nullable, optional). Absent or null means the item unit. A `unit_id` equal to the component's item unit is stored as the item unit (null). A `unit_id` outside the component's unit options answers 400 `INVALID_RECIPE_UNIT` (BR37, BR38) |
+| GET | `/api/app/production/recipe` | Each line gains `unit_id`, `unit`, `quantity_in_item_unit` (BR39). No `unit_options` in the list |
+| GET | `/api/app/production/recipe/:item_id` and the save response | Each line gains `unit_id`, `unit`, `quantity_in_item_unit`, and `unit_options[]` (BR43) |
+| GET | `/api/app/production/recipe/lookup/components` | Each item gains `unit_options[]` (BR43) |
+| POST | `/api/app/production/recipe/report/csv`, `/report/print` | Two new report column keys, `unit` (`UNIT`) and `quantity_item_unit` (`QUANTITY RM UNIT`). The default column order is `FG SKU`, `FG NAME`, `FG UNIT`, `RM SKU`, `RM NAME`, `RM UNIT`, `QUANTITY`, `UNIT`, `QUANTITY RM UNIT`, `USE SIZE CALC` (BR44) |
+| POST | `/api/app/production/recipe/import/preview`, `GET …/preview/:import_id` | The optional header `UNIT`; `rows[]` gains `unit_text` (the trimmed cell, empty when absent). The header `QUANTITY RM UNIT` is ignored (BR45) |
+| POST | `/api/app/production/recipe/import/execute` | No change in the body; the worker re-checks the unit (BR45) |
+| PUT | `/api/app/master/unit-conversion/:id` | 409 `UNIT_IN_RECIPE_LINE` when the new levels drop a unit that a recipe line uses (BR46) |
+| PUT | `/api/app/item/rm/:id`, `/api/app/item/fg/:id` | 409 `UNIT_IN_RECIPE_LINE` when the new `unit_conversion_id` (null or another conversion) lacks a unit that a recipe line of this item uses (BR47). The FG Builder uses the FG route |
+
+### New fields
+
+| Field | Type on the wire | Meaning |
+|---|---|---|
+| `unit_id` (line, response) | integer or null | null = the item unit (BR37) |
+| `unit` (line, response) | string | the name of the line unit; equals `component_unit` when `unit_id` is null |
+| `quantity_in_item_unit` (line, response) | decimal string, at most 6 decimals, no trailing zeros | BR39; the server rounds the exact value half-up (`formatRatio`). It can be `"0"` for a very small value (A-F1-3) |
+| `unit_options[]` | `{ unit_id: integer, name: string, ratio: { n: string, d: string } }` | the item unit first (`ratio` 1/1), then the other units of the component's conversion in tree order. `ratio` = item units per one of this unit, as an exact fraction of two digit strings (the bigint numerator and denominator, reduced). A component without a conversion has one option |
+
+The client computes the sheet preview as `quantity × n ÷ d` with the shared fraction helper (`packages/shared/src/lib/unit-ratio.ts`), so the preview equals the server value (AC98).
+
+### Import `UNIT` cell
+
+| Cell | Result |
+|---|---|
+| column absent, or an empty cell | the item unit (BR45) |
+| a name that equals, trimmed and case-insensitive, the `name` of one of the component's `unit_options` | that unit; the item unit is stored as null |
+| anything else | row error "Satuan '<cell>' tidak ada di konversi <RM SKU>"; the group is skipped (BR17) |
+
+The snapshot line of a group (`groups[].items[]`) gains the resolved `unit_id` (null = the item unit). The fingerprint `payload_hash` hashes the group line tuples (`import.service.ts:69-81`); each tuple becomes `[component_item_id, rm_sku, quantity, unit_id, use_size_calc, row_number]` (L267). So a `UNIT` edit that resolves to another unit gives a new hash. A `UNIT` cell that fails adds a row error to `groups[].errors`, which the hash already covers. Two cells that resolve to the same unit (`pcs ktp`, `PCS KTP`) give the same hash, because the import writes the same line. `rows[].unit_text` is display data only, as `quantity_text`.
+
+### New error cases
+
+| Status | `code` | When |
+|---|---|---|
+| 400 | `INVALID_RECIPE_UNIT` | A save line has a `unit_id` outside its component's unit options (BR38). Message "Satuan tidak ada di konversi bahan". `details.lines[]`: `index`. The component check (`INVALID_RECIPE_COMPONENT`) runs first |
+| 409 | `UNIT_IN_RECIPE_LINE` | A conversion edit (BR46) or an item edit (BR47) would drop a unit that a recipe line uses. Message "Satuan <names> masih dipakai di resep: <FG SKUs>. Ubah baris resep itu dulu." `details.units[]`: `unit_id`, `name`, `recipes[]` (FG SKUs, at most 20), `recipes_total`. Recipes of FG items in Trash count (A-F1-2) |
+
+### Contract changes (F1)
+
+| Date | Change | Breaking (H06) | Plan |
+|---|---|---|---|
+| 2026-12-07 | Line `unit_id` in the save body (optional); line `unit_id`, `unit`, `quantity_in_item_unit` in every read; `unit_options[]` in the detail, the save response, and the lookup; report keys `unit`, `quantity_item_unit`; import `UNIT` and `rows[].unit_text`; 400 `INVALID_RECIPE_UNIT`; 409 `UNIT_IN_RECIPE_LINE` on the conversion edit and the item edit | no (additive) | implemented |
+
 ## Contract changes
 
 | Date | Change | Breaking (H06) | Plan |

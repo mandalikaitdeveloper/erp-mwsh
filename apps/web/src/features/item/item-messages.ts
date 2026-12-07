@@ -135,6 +135,15 @@ export function trashActiveWorkText(error: unknown): string | undefined {
   return error instanceof ApiClientError ? error.message : undefined;
 }
 
+/**
+ * The server text of a refused item edit that drops a unit a recipe line uses (409 UNIT_IN_RECIPE_LINE, BR47). The reply names
+ * the unit and the recipes, so no retry text follows. Undefined means another error: the caller shows its own text.
+ */
+export function unitInRecipeLineText(error: unknown): string | undefined {
+  if (!(error instanceof ApiClientError) || error.status !== 409 || apiErrorCode(error) !== "UNIT_IN_RECIPE_LINE") return undefined;
+  return error.message;
+}
+
 function usedInRow(entry: unknown): ComponentUsedRow | undefined {
   if (typeof entry !== "object" || entry === null || !("sku" in entry) || typeof entry.sku !== "string") return undefined;
   const recipes = "recipes" in entry ? stringList(entry.recipes) : [];

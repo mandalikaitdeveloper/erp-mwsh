@@ -33,6 +33,7 @@ type RowSpec = {
     fg_sku: string;
     rm_sku: string;
     status: "valid" | "warning" | "skipped";
+    unit_text?: string;
     errors?: string[];
     warnings?: string[];
 };
@@ -53,6 +54,7 @@ function previewOf(rows: RowSpec[], overrides: { valid_fg?: number; warning_rows
             fg_sku: row.fg_sku,
             rm_sku: row.rm_sku,
             quantity_text: "1",
+            ...(row.unit_text === undefined ? {} : { unit_text: row.unit_text }),
             use_size_calc_text: "FALSE",
             status: row.status,
             errors: (row.errors ?? []).map((message) => ({ row_number: row.row_number, message })),
@@ -156,6 +158,37 @@ describe("recipe import wizard", () => {
             expect(screen.getByText(label)).toBeTruthy();
         }
         expect(screen.getByText("Detail data tidak valid (dilewati)")).toBeTruthy();
+    });
+
+    it("AC100: shows the column Unit after Quantity with the raw cell, and satuan item for an empty cell or no column", async () => {
+        const rows: RowSpec[] = [
+            { row_number: 2, fg_sku: "KTP-GOR", rm_sku: "KA-0.6MM", status: "valid", unit_text: "pcs ktp" },
+            { row_number: 3, fg_sku: "KTP-GOR", rm_sku: "KA-0.4MM", status: "valid", unit_text: "" },
+            { row_number: 4, fg_sku: "KTP-GOR", rm_sku: "BTL-30", status: "valid" },
+        ];
+        hooks.preview.mutateAsync.mockResolvedValueOnce(previewOf(rows));
+        const { container } = render(<RecipeImportPage />);
+
+        uploadFile(container);
+
+        await screen.findByText("pcs ktp");
+        const headers = screen.getAllByRole("columnheader").map((header) => header.textContent);
+        expect(headers.indexOf("Unit")).toBe(headers.indexOf("Quantity") + 1);
+        expect(screen.getAllByText("satuan item")).toHaveLength(2);
+    });
+
+    it("AC101: shows the unit error of a row at its row with the server text", async () => {
+        const unitError = "Satuan 'PCS KTB' tidak ada di konversi KA-0.6MM";
+        const rows: RowSpec[] = [
+            { row_number: 2, fg_sku: "KTP-GOR", rm_sku: "KA-0.6MM", status: "skipped", unit_text: "PCS KTB", errors: [unitError] },
+        ];
+        hooks.preview.mutateAsync.mockResolvedValueOnce(previewOf(rows, { valid_fg: 0 }));
+        const { container } = render(<RecipeImportPage />);
+
+        uploadFile(container);
+
+        expect((await screen.findAllByText(unitError)).length).toBeGreaterThan(0);
+        expect(screen.getByText("PCS KTB")).toBeTruthy();
     });
 
     it("shows the pair warning on its line and keeps the group valid", async () => {

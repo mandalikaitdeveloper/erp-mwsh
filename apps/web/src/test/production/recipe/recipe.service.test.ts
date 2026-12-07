@@ -85,6 +85,43 @@ describe("production recipe service paths and query strings (api.md)", () => {
         expect(apiFetchMock.mock.calls).toEqual([[`/production/recipe/${FG_ID}`, { method: "PUT", json: body, throwOnUnknownOutcome: true }]]);
     });
 
+    it("saves a line with its unit_id, null for the item unit, and reads the unit fields back (BR37, BR39)", async () => {
+        const unitLine = {
+            ...recipePayload.lines[0],
+            unit_id: 4,
+            unit: "PCS KTP",
+            quantity_in_item_unit: "0.001437",
+            unit_options: [{ unit_id: 1, name: "GR", ratio: { n: "1", d: "1" } }, { unit_id: 4, name: "PCS KTP", ratio: { n: "1", d: "696" } }],
+        };
+        apiFetchMock.mockResolvedValueOnce(ResponseProductionRecipeSchema.parse({ ...recipePayload, lines: [unitLine] }));
+        const body = {
+            version: 3,
+            description: null,
+            items: [
+                { component_item_id: RM_ID, quantity: 1, unit_id: 4, use_size_calc: false },
+                { component_item_id: RM_ID, quantity: 0.002, unit_id: null, use_size_calc: false },
+            ],
+        };
+
+        const saved = await recipeService.save(FG_ID, body);
+
+        expect(apiFetchMock.mock.calls).toEqual([[`/production/recipe/${FG_ID}`, { method: "PUT", json: body, throwOnUnknownOutcome: true }]]);
+        expect(saved.lines[0]).toMatchObject({ unit_id: 4, unit: "PCS KTP", quantity_in_item_unit: "0.001437" });
+        expect(saved.lines[0]?.unit_options?.[1]?.ratio).toEqual({ n: "1", d: "696" });
+    });
+
+    it("keeps the lookup unit_options of a component (BR43)", async () => {
+        const unitOptions = [{ unit_id: 1, name: "GR", ratio: { n: "1", d: "1" } }, { unit_id: 4, name: "PCS KTP", ratio: { n: "1", d: "696" } }];
+        apiFetchMock.mockResolvedValueOnce(ResponseProductionRecipeLookupListSchema.parse({
+            items: [{ item_id: RM_ID, sku: "KTB-GOR", name: "Ketubuh", unit: "GR", type: "RM", unit_options: unitOptions }],
+            total: 1, page: 1, take: 20,
+        }));
+
+        const result = await recipeService.lookupComponents({ take: 20 });
+
+        expect(result.items[0]?.unit_options).toEqual(unitOptions);
+    });
+
     it("deletes the recipe of one item with DELETE", async () => {
         apiFetchMock.mockResolvedValueOnce(ResponseProductionRecipeDeleteSchema.parse({ message: "Resep dihapus" }));
 

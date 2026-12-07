@@ -150,7 +150,7 @@ The first S3b discovery (2026-12-07) was stopped and its draft branch deleted (u
 
 | Part | What | Needed by | Status |
 |---|---|---|---|
-| F1 | Unit on recipe lines: `production_recipe_lines` holds a quantity only. Each line gets a unit of the component's unit conversion; the default is the item unit, so a normal line does not change (for example `1 PCS KTP` of KA, not `0.003910` KG). Recipe screen, import (optional `UNIT` column), and export show the unit. Model: see "Three unit roles" below. | S8 and S3b (the BOM) | Open |
+| F1 | Unit on recipe lines: `production_recipe_lines` holds a quantity only. Each line gets a unit of the component's unit conversion; the default is the item unit, so a normal line does not change (for example `1 PCS KTP` of KA, not `0.003910` KG). Recipe screen, import (optional `UNIT` column), and export show the unit. Model: see "Three unit roles" below. | S8 and S3b (the BOM) | Built on `feature/item-recipe-line-unit` (plan [2026-12-07-item-recipe-line-unit](../../plans/2026-12-07-item-recipe-line-unit.md)), QA pending |
 | F2 | S3a-2: the "Resep" step in the item FG Builder (section S3a-2). | Editors (a complete FG item in one save) | Open |
 | F3 | S6: master data guards count items (section S6). | S12 (unit, size, and category stay safe when FG and RM go) | Open |
 | F4 | S0.1: Integration API wire baseline tests (section S0). | S8 (integration forecast group), S10, S11 | Open |

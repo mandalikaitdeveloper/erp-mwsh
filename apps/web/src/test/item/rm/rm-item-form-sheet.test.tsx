@@ -415,6 +415,33 @@ describe("RM edit side panel", () => {
     expect(screen.getByRole("heading", { name: "Ubah Bahan Baku A10M-GOR" })).toBeTruthy();
     expect(onClose.mock.calls).toEqual([]);
   });
+
+  it("shows the server message on 409 UNIT_IN_RECIPE_LINE and keeps the panel open (BR47, AC105)", async () => {
+    const onClose = renderEdit();
+    const message = "Satuan PCS KTP masih dipakai di resep: KTP-GOR. Ubah baris resep itu dulu.";
+    state.updateAsync.mockRejectedValueOnce(new ApiClientError(409, message, {
+      code: "UNIT_IN_RECIPE_LINE",
+      details: { units: [{ unit_id: 4, name: "PCS KTP", recipes: ["KTP-GOR"], recipes_total: 1 }] },
+    }));
+
+    submitEdit();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(message);
+    expect(screen.queryByText("Item belum tersimpan. Periksa isian lalu coba lagi.")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Ubah Bahan Baku A10M-GOR" })).toBeTruthy();
+    expect(onClose.mock.calls).toEqual([]);
+  });
+
+  it("keeps the generic failed-save text for another 409 code", async () => {
+    renderEdit();
+    state.updateAsync.mockRejectedValueOnce(new ApiClientError(409, "Konflik lain", { code: "SOMETHING_ELSE" }));
+
+    submitEdit();
+
+    expect(await screen.findByText("Item belum tersimpan. Periksa isian lalu coba lagi.")).toBeTruthy();
+    expect(screen.queryByText("Konflik lain")).toBeNull();
+  });
 });
 
 const KACA_LINK: ResponseItemSupplierDTO = {

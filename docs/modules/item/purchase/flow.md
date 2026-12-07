@@ -27,6 +27,7 @@ One transaction per create or edit. Lock order (D14), the same as the RM writer 
 
 1. Resolve the supplier rows: the slugs in one query (unknown → 404, in Trash → 400); create each inline supplier (`getOrCreateSupplier`); lock the existing supplier rows `FOR KEY SHARE ORDER BY id`.
 2. Edit: lock the item row `FOR UPDATE`. Check: live, of the path type, `version` = the sent `version` (else 404 / 409 `STALE_VERSION`).
+2a. When the body changes `unit_conversion_id` (recipe F1, BR47): lock the target conversion row `FOR SHARE`, read its units, and answer 409 `UNIT_IN_RECIPE_LINE` when a recipe line of this item uses a unit outside them ([recipe flow.md → F1 delta → Races](../../production/recipe/flow.md)).
 3. Check BR8 with the stored rows and the incoming suppliers: without `supplier:fragrance:read`, a stored or incoming fragrance supplier answers 403. Run it after the item lock, so a fragrance row that commits between a first read and the lock is seen (as `rm.service.ts:213`).
 4. Check BR6 with the final state: setting off (sent, or stored when omitted) and one or more rows (sent, or stored when omitted) → 409 `ITEM_HAS_SUPPLIERS`. (A body that sends both fields in conflict never gets here: the contract answers 422.)
 5. Write the item fields with `version + 1`. When the body sends `suppliers`, replace the row set: delete the dropped suppliers, update the kept ones, insert the new ones. When the body omits `suppliers`, rows stay.

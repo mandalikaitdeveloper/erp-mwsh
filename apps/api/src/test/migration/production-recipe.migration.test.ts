@@ -78,6 +78,7 @@ describe("Migration: production recipe, constraints exist", () => {
     expect(foreignKeys).toEqual([
       "production_recipe_lines_component_item_id_fkey",
       "production_recipe_lines_recipe_item_id_fkey",
+      "production_recipe_lines_unit_id_fkey",
       "production_recipes_item_id_item_type_fkey",
     ]);
   });

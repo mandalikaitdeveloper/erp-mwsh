@@ -26,6 +26,8 @@ const RecipeFormLineSchema = z.object({
         const parsed = ProductionRecipeQuantitySchema.safeParse(parseRecipeQuantity(text));
         if (!parsed.success) ctx.addIssue({ code: "custom", message: parsed.error.issues[0]?.message ?? "Kuantitas tidak valid" });
     }),
+    // BR37: null is the item unit; a number is a unit of the component's conversion (the server checks BR38).
+    unit_id: z.number().int().positive().nullable(),
     use_size_calc: z.boolean(),
 });
 
@@ -47,6 +49,7 @@ export function toRecipeSaveRequest(values: RecipeFormValues, version: number): 
         items: values.items.map((line) => ({
             component_item_id: line.component_item_id,
             quantity: parseRecipeQuantity(line.quantity),
+            unit_id: line.unit_id,
             use_size_calc: line.use_size_calc,
         })),
     };
@@ -55,4 +58,33 @@ export function toRecipeSaveRequest(values: RecipeFormValues, version: number): 
 // BR33: a save with an old version answers 409 with the code STALE_VERSION and changes nothing.
 export function isStaleRecipeVersion(error: unknown): boolean {
     return error instanceof ApiClientError && error.status === 409 && apiErrorCode(error) === "STALE_VERSION";
+}
+
+// BR38: a save line with a unit outside the component's options answers 400 INVALID_RECIPE_UNIT with `details.lines[].index`.
+// It returns the line indexes (empty when the details hold none), or null for any other error. Not a Zod issue list, so
+// `handleApiFormError` cannot map it.
+export function invalidRecipeUnitLines(error: unknown): number[] | null {
+    if (!(error instanceof ApiClientError) || error.status !== 400 || apiErrorCode(error) !== "INVALID_RECIPE_UNIT") return null;
+    const body: unknown = error.body;
+    if (typeof body !== "object" || body === null || !("details" in body)) return [];
+    const details: unknown = body.details;
+    if (typeof details !== "object" || details === null || !("lines" in details) || !Array.isArray(details.lines)) return [];
+    const indexes: number[] = [];
+    for (const entry of details.lines as unknown[]) {
+        if (typeof entry === "object" && entry !== null && "index" in entry && typeof entry.index === "number") indexes.push(entry.index);
+    }
+    return indexes;
+}
+
+// FS09: a refusal names a line by its index. While the save is pending the editor may remove or change lines, so the row
+// error shows only when the line at that index is still the submitted one. Otherwise the message goes to the strip.
+export function isSubmittedLine(
+    current: RecipeFormValues["items"][number] | undefined,
+    submitted: RequestSaveProductionRecipeDTO["items"][number] | undefined,
+): boolean {
+    return current !== undefined && submitted !== undefined
+        && current.component_item_id === submitted.component_item_id
+        && current.unit_id === (submitted.unit_id ?? null)
+        && current.use_size_calc === submitted.use_size_calc
+        && parseRecipeQuantity(current.quantity) === submitted.quantity;
 }

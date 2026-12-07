@@ -23,7 +23,7 @@ import { ITEM_STATUS_OPTIONS } from "../../components/item-labels";
 import { ItemPanelGuardDialogs, ItemUncertainCloseDialog } from "../../components/item-panel-guard-dialogs";
 import {
   FAILED_SAVE_MESSAGE, RELOAD_FAILED_MESSAGE, SKU_TAKEN_MESSAGE, SKU_TAKEN_UNCERTAIN_MESSAGE,
-  staleVersionMessage, UNCERTAIN_MESSAGE, UNCERTAIN_TITLE, type ItemSaveOutcome, itemSaveFailure,
+  staleVersionMessage, UNCERTAIN_MESSAGE, UNCERTAIN_TITLE, type ItemSaveOutcome, itemSaveFailure, unitInRecipeLineText,
 } from "../../item-messages";
 import { useCheckItemData } from "../../use-check-item-data";
 import { savedRefreshFailedMessage } from "../../item-refresh-notice";
@@ -111,6 +111,11 @@ export function RmItemFormSheet({ item, onClose, onSavedRefreshFailed }: RmItemF
     setOutcome(IDLE);
     if (failure === "sku-taken") {
       form.setError("sku", { type: "server", message: SKU_TAKEN_MESSAGE });
+      return;
+    }
+    const unitInRecipeLine = unitInRecipeLineText(error);
+    if (unitInRecipeLine !== undefined) {
+      setFormMessage(unitInRecipeLine);
       return;
     }
     if (handleApiFormError(error, form.setError, { onUnmappedIssue: setFormMessage })) return;

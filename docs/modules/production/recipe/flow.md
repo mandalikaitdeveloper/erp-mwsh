@@ -212,3 +212,48 @@ Cross-module reads and writes:
 | Enqueue after the marker | The job id is the import id, so a repeat adds no second job | A lost enqueue answers 5xx; the marker keeps the same session from running twice, and the user uploads a new file |
 | Item version bump | In the save transaction | Rolls back with it |
 | Trash with the recipe delete | One transaction: the item row lock, the version check, the header delete, the Trash write. The 403 check comes first and writes nothing | A failure rolls back the recipe delete and the Trash together; no half state |
+
+## F1 delta — unit on recipe lines (ARC, 2026-12-07)
+
+Requirements: README BR37–BR48. Status: implemented ([plan](../../../plans/2026-12-07-item-recipe-line-unit.md)).
+
+### Exact unit math in one place
+
+The pure fraction helper and the tree walk move from `apps/api/src/lib/unit-ratio.ts` and `unit-conversion.service.ts` (`unitValuesInTreeOrder`) to `packages/shared/src/lib/unit-ratio.ts`. The second use (the recipe, and the web preview) moves it to the shared place (AGENTS.md → Coding guidelines 3). `apps/api/src/lib/unit-ratio.ts` keeps its exports and maps a parse error to `BadRequestError`, so the unit-conversion module keeps its behavior. One helper gives, for one item, the ratio of each unit of its conversion to the item unit (`unit_options`).
+
+### Save (changed steps)
+
+1. The advisory lock `PRODUCTION_RECIPE_GRAPH`, then the FG item and every component `FOR UPDATE ORDER BY id` (unchanged).
+2. New: `SELECT id FROM unit_conversions WHERE id IN (<conversions of the locked components>) ORDER BY id FOR SHARE`, then one read of their levels. The `FOR SHARE` waits for a running conversion edit (its `UPDATE` holds the row), so the save sees the committed levels.
+3. Checks under these locks: the component checks (unchanged), then the unit check: each non-null `unit_id` is in the component's `unit_options`, else 400 `INVALID_RECIPE_UNIT` (BR38). A `unit_id` equal to the item unit becomes null.
+4. Write the lines with `unit_id` (unchanged otherwise), bump the version, read the saved detail with the levels already read.
+
+### Conversion edit (BR46)
+
+After the conditional `UPDATE unit_conversions … WHERE id AND version` (it holds the row lock) and before the levels are replaced, one query finds the lines that would lose their unit:
+
+`production_recipe_lines l JOIN items c ON c.id = l.component_item_id WHERE c.unit_conversion_id = <id> AND l.unit_id IS NOT NULL AND l.unit_id <> ALL(<unit ids of the new body>)`, grouped by unit, with the FG SKUs (at most 20) and the count. Any row → 409 `UNIT_IN_RECIPE_LINE`; the transaction rolls back. The helper lives in `src/lib/recipe-usage.ts` (A08: the unit-conversion module imports no production service).
+
+### Item edit (BR47)
+
+In `updateItem`, after the item row `FOR UPDATE` and only when `unit_conversion_id` changes: one query finds the lines of this component with `unit_id IS NOT NULL AND unit_id <> ALL(<units of the new conversion>)` (all non-null units when the conversion is cleared). Any row → 409 `UNIT_IN_RECIPE_LINE`. Same helper as above.
+
+### Races (AB21, AB22)
+
+| Pair | Who waits | Result |
+|---|---|---|
+| Recipe save vs conversion edit | The save's `FOR SHARE` and the edit's `UPDATE` conflict on the conversion row | Edit first: the save reads the new levels and refuses a removed unit (400). Save first: the edit's line query runs after the save commits and finds the line (409) |
+| Recipe save vs item edit of a component | Both take the component row `FOR UPDATE` | Item edit first: the save reads the new `unit_conversion_id` and its levels (400 for a lost unit). Save first: the item edit's line query finds the line (409) |
+| Conversion edit vs item edit | An item edit that moves a component to conversion B takes the item row `FOR UPDATE`, then B `FOR SHARE` (`lockConversionUnits`), then reads the levels of B. The edit of B holds its row through its `UPDATE` | Edit of B first: the item edit waits for the share lock, reads the new levels, and refuses a lost unit (409). Item edit first: the edit of B waits, then its line query finds the line (409). Found by the be security review (F1), test AB22c. The base unit change stays guarded as before (unit-conversion D14) |
+
+Every writer takes items before conversions; the conversion edit takes only its own row. No writer holds a conversion row lock and then waits for an item row, so the new locks add no cycle to the table in "Lock order and the writers of the shared tables": the recipe writers take items, then conversions; the conversion edit takes the conversion only.
+
+### Reads
+
+The list, the detail, and the component lookup read the levels of the components' conversions in the same `REPEATABLE READ` read transaction as the lines (one grouped query per page, D09), and compute `quantity_in_item_unit` and `unit_options` with the shared helper. With BR46 and BR47 a stored unit is always in its conversion; a miss is an internal error (500, logged), not a user state. The report reads the levels once per id batch in its read-only transaction.
+
+### Import (changed steps)
+
+- Preview: the parser reads the optional `UNIT` header. The classifier matches each cell against the component's `unit_options` (one query for the conversions and levels of the file's components). A miss is a row error that skips the group (BR45). The snapshot group line stores the resolved `unit_id`, and the fingerprint tuple includes it (api.md → F1 delta → Import `UNIT` cell). The worker writes the stored `unit_id` after its re-check.
+- Worker chunk: after the item locks, the same `FOR SHARE` on the conversions and one levels read; each row's unit is checked again (AC102). A refused row skips its group, as the other re-checks.
+

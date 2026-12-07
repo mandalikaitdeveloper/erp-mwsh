@@ -4,7 +4,7 @@ import { ProductionRecipeQuantitySchema } from "../recipe.schema.js";
 // Import of production recipes (docs/modules/production/recipe/api.md → CSV and import format, README BR16 to BR21).
 // The key columns are the SKUs of the items. The headers `FG CODE` and `RM BARCODE` are not accepted (BR21).
 
-// The export headers (BR15) in the order of `PRODUCTION_RECIPE_REPORT_COLUMN_KEYS`: a new export imports again.
+// The export headers (BR15, BR44) in the order of `PRODUCTION_RECIPE_REPORT_COLUMN_KEYS`: a new export imports again.
 export const PRODUCTION_RECIPE_IMPORT_HEADERS = {
   fg_sku: "FG SKU",
   fg_name: "FG NAME",
@@ -13,13 +13,19 @@ export const PRODUCTION_RECIPE_IMPORT_HEADERS = {
   rm_name: "RM NAME",
   rm_unit: "RM UNIT",
   quantity: "QUANTITY",
+  unit: "UNIT",
+  quantity_item_unit: "QUANTITY RM UNIT",
   use_size_calc: "USE SIZE CALC",
 } as const;
 
 export const PRODUCTION_RECIPE_IMPORT_REQUIRED_HEADERS = ["FG SKU", "RM SKU", "QUANTITY", "USE SIZE CALC"] as const;
 
-// Accepted and ignored, so an old export and a new export both import (BR21). The description stays in the editor.
-export const PRODUCTION_RECIPE_IMPORT_IGNORED_HEADERS = ["DESCRIPTION", "FG NAME", "FG UNIT", "RM NAME", "RM UNIT"] as const;
+// Read when present; an absent column or an empty cell means the item unit (BR45).
+export const PRODUCTION_RECIPE_IMPORT_OPTIONAL_HEADERS = ["UNIT"] as const;
+
+// Accepted and ignored, so an old export and a new export both import (BR21, BR45). The description stays in the editor.
+// `QUANTITY RM UNIT` is the computed value in the item unit; the import never reads it.
+export const PRODUCTION_RECIPE_IMPORT_IGNORED_HEADERS = ["DESCRIPTION", "FG NAME", "FG UNIT", "RM NAME", "RM UNIT", "QUANTITY RM UNIT"] as const;
 
 export const ProductionRecipeImportModeSchema = z.enum(["replace", "append"]);
 export type ProductionRecipeImportModeDTO = z.infer<typeof ProductionRecipeImportModeSchema>;
@@ -39,6 +45,8 @@ export const ProductionRecipeImportRowSchema = z.object({
   "RM SKU": skuCell,
   QUANTITY: quantityCell,
   "USE SIZE CALC": z.enum(["TRUE", "FALSE"]).transform((value) => value === "TRUE"),
+  // BR45: the trimmed cell; the service matches it against the unit names of the component (BR38).
+  UNIT: z.string().trim().optional(),
 });
 export type ProductionRecipeImportRowDTO = z.infer<typeof ProductionRecipeImportRowSchema>;
 
@@ -57,6 +65,8 @@ export const ProductionRecipeImportPreviewRowSchema = z.object({
   fg_sku: z.string(),
   rm_sku: z.string(),
   quantity_text: z.string(),
+  // BR45: the trimmed UNIT cell, empty when the column is absent. Display data only, as `quantity_text`.
+  unit_text: z.string().optional(),
   use_size_calc_text: z.string(),
   status: ProductionRecipeImportRowStatusSchema,
   errors: z.array(ProductionRecipeImportIssueSchema),
@@ -71,6 +81,8 @@ export const ProductionRecipeImportGroupSchema = z.object({
   items: z.array(z.object({
     rm_sku: z.string(),
     quantity: z.number(),
+    // BR45: the resolved line unit; null is the item unit. Optional so the builders type-check before the service writes it.
+    unit_id: z.number().int().positive().nullable().optional(),
     use_size_calc: z.boolean(),
     row_number: z.number().int().min(2),
   })),

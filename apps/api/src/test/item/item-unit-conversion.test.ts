@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { ResponseItemSchema } from "@erp/shared/item/item.schema";
 import prisma from "../../config/prisma.js";
-import { ValidationError } from "../../lib/errors.js";
+import { ConflictError, ValidationError } from "../../lib/errors.js";
 import * as conversionService from "../../modules/application/master/unit-conversion/unit-conversion.service.js";
 import { createItem, getItem, listItems, updateItem } from "../../modules/application/item/shared/item.shared.js";
 import { holdLock, waitForLockWaiters } from "../fixtures/race.js";
@@ -24,6 +24,8 @@ let absorbId: number;
 let pcsBasedId: number;
 
 async function cleanup(): Promise<void> {
+    await prisma.productionRecipeLine.deleteMany({ where: { OR: [{ recipe: { item: { sku: { startsWith: PREFIX } } } }, { component: { sku: { startsWith: PREFIX } } }] } });
+    await prisma.productionRecipe.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
     await prisma.unitConversion.deleteMany({ where: { name: { startsWith: PREFIX } } });
     await prisma.itemCategory.deleteMany({ where: { name: { startsWith: PREFIX } } });
@@ -255,6 +257,82 @@ describe("item unit conversion: edit", () => {
         const updated = await updateItem({ type: "RM", id: created.id, data: rmUpdate(created.version, { unit: PCS }) }, ACTOR);
 
         expect(updated).toMatchObject({ unit: PCS, unit_conversion: null });
+    });
+});
+
+// F1 (BR47): the item edit refuses a conversion change that drops a unit which a recipe line of the component uses.
+describe("item unit conversion: edit with a recipe line unit (BR47)", () => {
+    const seedRmWithLine = async (unitId: number | null, sku = `${PREFIX}KA-0.6MM`, fgSku = `${PREFIX}KTP-GOR`, trashed = false) => {
+        const rm = await createItem({ type: "RM", data: rmBody(sku, { unit_conversion_id: absorbId }) }, ACTOR);
+        const fg = await createItem({ type: "FG", data: fgBody(fgSku) }, ACTOR);
+        await prisma.productionRecipe.create({
+            data: { item_id: fg.id, item_type: "FG", created_by: ACTOR, lines: { create: [{ component_item_id: rm.id, quantity: 1, unit_id: unitId }] } },
+        });
+        if (trashed) await prisma.item.update({ where: { id: fg.id }, data: { deleted_at: new Date() } });
+        return rm;
+    };
+
+    test("AC105 refuses to clear the conversion while a line uses PACK, names the recipe, and the item is unchanged", async () => {
+        const rm = await seedRmWithLine(ids.pack);
+
+        const error = await failureOf(() =>
+            updateItem({ type: "RM", id: rm.id, data: rmUpdate(rm.version, { unit_conversion_id: null }) }, ACTOR),
+        );
+
+        expect(error).toBeInstanceOf(ConflictError);
+        expect(error).toMatchObject({
+            statusCode: 409,
+            code: "UNIT_IN_RECIPE_LINE",
+            message: `Satuan ${PACK} masih dipakai di resep: ${PREFIX}KTP-GOR. Ubah baris resep itu dulu.`,
+            details: { units: [{ unit_id: ids.pack, name: PACK, recipes: [`${PREFIX}KTP-GOR`], recipes_total: 1 }] },
+        });
+        const row = await prisma.item.findUniqueOrThrow({ where: { id: rm.id } });
+        expect(row).toMatchObject({ unit_conversion_id: absorbId, version: rm.version });
+    });
+
+    test("AC105 the clear succeeds when every line uses the item unit", async () => {
+        const rm = await seedRmWithLine(null);
+
+        const updated = await updateItem({ type: "RM", id: rm.id, data: rmUpdate(rm.version, { unit_conversion_id: null }) }, ACTOR);
+
+        expect(updated.unit_conversion).toBeNull();
+    });
+
+    test("AC106 a second conversion with the same unit keeps the line, and a conversion without it is refused", async () => {
+        const rm = await seedRmWithLine(ids.pack);
+        const secondId = (await conversionService.create({
+            name: `${ABSORB} B`,
+            base_unit_id: ids.kg,
+            levels: [{ parent_unit_id: ids.kg, parent_quantity: 4000, child_unit_id: ids.pack, child_quantity: 100 }],
+        }, ACTOR)).id;
+
+        const updated = await updateItem({ type: "RM", id: rm.id, data: rmUpdate(rm.version, { unit_conversion_id: secondId }) }, ACTOR);
+
+        expect(updated.unit_conversion).toEqual({ id: secondId, name: `${ABSORB} B` });
+        const kgOnlyId = (await conversionService.create({ name: `${PREFIX}KG only`, base_unit_id: ids.kg, levels: [] }, ACTOR)).id;
+        const error = await failureOf(() =>
+            updateItem({ type: "RM", id: rm.id, data: rmUpdate(updated.version, { unit_conversion_id: kgOnlyId }) }, ACTOR),
+        );
+        expect(error).toMatchObject({ statusCode: 409, code: "UNIT_IN_RECIPE_LINE" });
+        expect((await prisma.item.findUniqueOrThrow({ where: { id: rm.id } })).unit_conversion_id).toBe(secondId);
+    });
+
+    test("a recipe of an FG item in Trash still blocks the clear (A-F1-2)", async () => {
+        const rm = await seedRmWithLine(ids.pack, `${PREFIX}KA-T`, `${PREFIX}KTP-TRASH`, true);
+
+        const error = await failureOf(() =>
+            updateItem({ type: "RM", id: rm.id, data: rmUpdate(rm.version, { unit_conversion_id: null }) }, ACTOR),
+        );
+
+        expect(error).toMatchObject({ statusCode: 409, code: "UNIT_IN_RECIPE_LINE" });
+    });
+
+    test("an edit that keeps the conversion runs no guard and saves although a line uses PACK", async () => {
+        const rm = await seedRmWithLine(ids.pack);
+
+        const updated = await updateItem({ type: "RM", id: rm.id, data: rmUpdate(rm.version, { name: `${PREFIX}Renamed` }) }, ACTOR);
+
+        expect(updated.unit_conversion).toEqual({ id: absorbId, name: ABSORB });
     });
 });
 

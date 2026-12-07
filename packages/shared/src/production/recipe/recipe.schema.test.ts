@@ -4,6 +4,7 @@ import {
   PRODUCTION_RECIPE_MAX_LINES,
   PRODUCTION_RECIPE_REPORT_COLUMN_KEYS,
   ParamProductionRecipeSchema,
+  ProductionRecipeUnitOptionSchema,
   QueryProductionRecipeComponentSchema,
   QueryProductionRecipeLookupSchema,
   QueryProductionRecipeSchema,
@@ -99,6 +100,33 @@ describe("RequestSaveProductionRecipeSchema", () => {
     }
     expect(RequestSaveProductionRecipeSchema.safeParse(save({ items: [line({ component_item_id: "RM-001" })] })).success).toBe(false);
     expect(RequestSaveProductionRecipeSchema.safeParse(save({ items: [{ ...line(), rm_slug: "x" }] })).success).toBe(false);
+  });
+
+  test("BR37: a line takes an optional, nullable unit_id (a whole number above 0); absent and null mean the item unit", () => {
+    const parsed = RequestSaveProductionRecipeSchema.parse(save({ items: [line({ unit_id: 4 }), line({ unit_id: null }), line()] }));
+    expect(parsed.items.map((item) => item.unit_id)).toEqual([4, null, undefined]);
+  });
+
+  test("BR37: a unit_id of 0, a negative number, a fraction, a string, or a boolean is refused at the line", () => {
+    for (const unit_id of [0, -1, 1.5, "4", true]) {
+      const result = RequestSaveProductionRecipeSchema.safeParse(save({ items: [line({ unit_id })] }));
+      expect(result.success).toBe(false);
+      expect(result.error?.issues[0]?.path).toEqual(["items", 0, "unit_id"]);
+    }
+  });
+
+  test("AB20, S10: a save line refuses computed fields (quantity_in_item_unit, unit_options, unit, valid)", () => {
+    for (const extra of [{ quantity_in_item_unit: "0.001437" }, { quantity_in_item_unit: 0.001437 }, { unit_options: [] }, { unit: "PCS KTP" }, { valid: true }]) {
+      expect(RequestSaveProductionRecipeSchema.safeParse(save({ items: [line({ unit_id: 4, ...extra })] })).success).toBe(false);
+    }
+  });
+
+  test("AC96, BR41: the bounds of BR3 apply to the quantity in the line unit", () => {
+    expect(RequestSaveProductionRecipeSchema.safeParse(save({ items: [line({ unit_id: 4, quantity: 0.000001 })] })).success).toBe(true);
+    const tooSmall = RequestSaveProductionRecipeSchema.safeParse(save({ items: [line({ unit_id: 4, quantity: 0.0000001 })] }));
+    expect(tooSmall.success).toBe(false);
+    expect(tooSmall.error?.issues[0]?.path).toEqual(["items", 0, "quantity"]);
+    expect(RequestSaveProductionRecipeSchema.safeParse(save({ items: [line({ unit_id: 4, quantity: 1_000_000_000_000 })] })).success).toBe(false);
   });
 });
 
@@ -217,6 +245,61 @@ describe("recipe responses", () => {
     expect(ResponseProductionRecipeListSchema.safeParse({ items: [{ ...detail, calculation: bad }], total: 1, page: 1, take: 50, query: {} }).success).toBe(false);
   });
 
+  const unitOption = { unit_id: 4, name: "PCS KTP", ratio: { n: "1", d: "696" } };
+  const unitLine = { ...recipeLine, unit_id: 4, unit: "PCS KTP", quantity_in_item_unit: "0.001437" };
+
+  test("H06: an old line without the F1 fields still parses (additive lock)", () => {
+    const parsed = ResponseProductionRecipeSchema.parse(detail);
+    expect(parsed.lines[0]?.unit_id).toBeUndefined();
+    expect(parsed.lines[0]?.unit).toBeUndefined();
+    expect(parsed.lines[0]?.quantity_in_item_unit).toBeUndefined();
+    expect(parsed.lines[0]?.unit_options).toBeUndefined();
+  });
+
+  test("BR39, BR43: the detail line holds unit_id, unit, quantity_in_item_unit, and unit_options", () => {
+    const parsed = ResponseProductionRecipeSchema.parse({ ...detail, lines: [{ ...unitLine, unit_options: [{ unit_id: 1, name: "KG", ratio: { n: "1", d: "1" } }, unitOption] }] });
+    expect(parsed.lines[0]?.unit_id).toBe(4);
+    expect(parsed.lines[0]?.quantity_in_item_unit).toBe("0.001437");
+    expect(parsed.lines[0]?.unit_options?.[1]?.ratio).toEqual({ n: "1", d: "696" });
+    const itemUnit = ResponseProductionRecipeSchema.parse({ ...detail, lines: [{ ...recipeLine, unit_id: null, unit: "ML", quantity_in_item_unit: "1.5" }] });
+    expect(itemUnit.lines[0]?.unit_id).toBeNull();
+  });
+
+  test("BR39: quantity_in_item_unit is a decimal string of at most 6 decimals without trailing zeros", () => {
+    for (const quantity_in_item_unit of ["0", "12", "1.436782", "0.000001", "999999999999.9999"]) {
+      expect(ResponseProductionRecipeSchema.safeParse({ ...detail, lines: [{ ...unitLine, quantity_in_item_unit }] }).success).toBe(true);
+    }
+    for (const quantity_in_item_unit of [1.5, "1.50", "1.0000001", "01", "-1", "1,5", "", "1e-6"]) {
+      expect(ResponseProductionRecipeSchema.safeParse({ ...detail, lines: [{ ...unitLine, quantity_in_item_unit }] }).success).toBe(false);
+    }
+  });
+
+  test("the ratio of a unit option is two digit strings: no sign, no decimal point, no leading zero, a divisor above 0", () => {
+    expect(ProductionRecipeUnitOptionSchema.parse(unitOption)).toEqual(unitOption);
+    for (const ratio of [{ n: "0", d: "1" }, { n: "1", d: "0" }, { n: "-1", d: "2" }, { n: "1.5", d: "2" }, { n: "01", d: "2" }, { n: 1, d: "2" }, { n: "1" }]) {
+      expect(ProductionRecipeUnitOptionSchema.safeParse({ ...unitOption, ratio }).success).toBe(false);
+    }
+    expect(ProductionRecipeUnitOptionSchema.safeParse({ ...unitOption, unit_id: 0 }).success).toBe(false);
+  });
+
+  test("the list line carries the unit fields but no unit_options (BR43)", () => {
+    const list = ResponseProductionRecipeListSchema.parse({
+      items: [{ ...detail, lines: [{ ...unitLine, unit_options: [unitOption] }], calculation }], total: 1, page: 1, take: 50, query: QueryProductionRecipeSchema.parse({}),
+    });
+    const listLine = list.items[0]?.lines[0];
+    expect(listLine?.unit_id).toBe(4);
+    expect(listLine?.quantity_in_item_unit).toBe("0.001437");
+    expect(listLine).not.toHaveProperty("unit_options");
+  });
+
+  test("the lookup item takes optional unit_options", () => {
+    const base = { item_id: rmId, sku: "KA-0.6MM", name: "Kertas", unit: "KG", type: "RM" };
+    expect(ResponseProductionRecipeLookupListSchema.parse({ items: [base], total: 1, page: 1, take: 20 }).items[0]?.unit_options).toBeUndefined();
+    const parsed = ResponseProductionRecipeLookupListSchema.parse({ items: [{ ...base, unit_options: [unitOption] }], total: 1, page: 1, take: 20 });
+    expect(parsed.items[0]?.unit_options).toEqual([unitOption]);
+    expect(ResponseProductionRecipeLookupListSchema.safeParse({ items: [{ ...base, unit_options: [{ ...unitOption, ratio: { n: "x", d: "1" } }] }], total: 1, page: 1, take: 20 }).success).toBe(false);
+  });
+
   test("the lookup list holds item_id, sku, name, unit, and type", () => {
     const parsed = ResponseProductionRecipeLookupListSchema.parse({
       items: [{ item_id: rmId, sku: "ALK-01", name: "Alkohol", unit: "ML", type: "RM" }], total: 1, page: 1, take: 20,
@@ -246,8 +329,10 @@ describe("recipe responses", () => {
 });
 
 describe("recipe report (BR15, BR21)", () => {
-  test("the default columns are the eight columns of the export and hold no DESCRIPTION", () => {
-    expect(PRODUCTION_RECIPE_REPORT_COLUMN_KEYS).toEqual(["fg_sku", "fg_name", "fg_unit", "rm_sku", "rm_name", "rm_unit", "quantity", "use_size_calc"]);
+  test("BR44: the default columns are the ten columns of the export, UNIT and QUANTITY RM UNIT after QUANTITY, and hold no DESCRIPTION", () => {
+    expect(PRODUCTION_RECIPE_REPORT_COLUMN_KEYS).toEqual([
+      "fg_sku", "fg_name", "fg_unit", "rm_sku", "rm_name", "rm_unit", "quantity", "unit", "quantity_item_unit", "use_size_calc",
+    ]);
     expect(PRODUCTION_RECIPE_REPORT_COLUMN_KEYS as readonly string[]).not.toContain("description");
   });
 
@@ -260,6 +345,7 @@ describe("recipe report (BR15, BR21)", () => {
 
   test("scope SELECTED takes 1 or more unique guids; the columns are the known keys and unique", () => {
     expect(RequestProductionRecipeReportSchema.safeParse({ scope: "SELECTED", selected_ids: [itemId], columns: ["fg_sku", "rm_sku"] }).success).toBe(true);
+    expect(RequestProductionRecipeReportSchema.safeParse({ scope: "ALL", columns: ["quantity", "unit", "quantity_item_unit"] }).success).toBe(true);
     expect(RequestProductionRecipeReportSchema.safeParse({ scope: "SELECTED", selected_ids: [] }).success).toBe(false);
     expect(RequestProductionRecipeReportSchema.safeParse({ scope: "SELECTED", selected_ids: [itemId, itemId] }).success).toBe(false);
     expect(RequestProductionRecipeReportSchema.safeParse({ scope: "SELECTED", selected_ids: ["GOR-30"] }).success).toBe(false);
@@ -271,6 +357,8 @@ describe("recipe report (BR15, BR21)", () => {
   test("the print response keeps the table shape and refuses an unknown column key", () => {
     const report = { title: "Resep (BOM)", columns: [{ key: "fg_sku", label: "FG SKU" }], rows: [{ fg_sku: "GOR-30" }], total: 1 };
     expect(ResponseProductionRecipeReportSchema.parse(report).total).toBe(1);
+    const unitReport = { ...report, columns: [{ key: "unit", label: "UNIT" }, { key: "quantity_item_unit", label: "QUANTITY RM UNIT" }], rows: [{ unit: "PCS KTP", quantity_item_unit: "0.001437" }] };
+    expect(ResponseProductionRecipeReportSchema.parse(unitReport).columns.map((column) => column.key)).toEqual(["unit", "quantity_item_unit"]);
     expect(ResponseProductionRecipeReportSchema.safeParse({ ...report, columns: [{ key: "description", label: "DESCRIPTION" }], rows: [{ description: "x" }] }).success).toBe(false);
     expect(ResponseProductionRecipeReportSchema.safeParse({ ...report, total: 2 }).success).toBe(false);
   });

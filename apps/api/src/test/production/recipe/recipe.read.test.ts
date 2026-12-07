@@ -1,6 +1,8 @@
 import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { ResponseProductionRecipeSchema } from "@erp/shared/production/recipe/recipe.schema";
 import app from "../../../app.js";
+import { createItem, updateItem } from "../../../modules/application/item/shared/item.shared.js";
+import { update as updateUnitConversion } from "../../../modules/application/master/unit-conversion/unit-conversion.service.js";
 import {
     PREFIX,
     RECIPE_URL,
@@ -9,9 +11,11 @@ import {
     cleanup,
     lineOf,
     mint,
+    seedConvertedRm,
     seedFg,
     seedRecipe,
     seedRm,
+    seedUnitConversion,
     setItem,
 } from "./recipe.fixture.js";
 
@@ -130,5 +134,82 @@ describe("AC14, AB8: the read routes need production:recipe:read", () => {
 
         expect((await detail(null, fg.id)).status).toBe(401);
         expect((await detail(noKey, fg.id)).status).toBe(403);
+    });
+});
+
+// F1: the detail shows the line unit and the value in the item unit (BR37, BR39, BR40, AC94, AC95).
+describe("BR37, BR39: the detail carries the unit fields and the unit list of each line", () => {
+    test("a line with a unit of the conversion shows its unit, its value in the item unit, and the options", async () => {
+        const conversion = await seedUnitConversion();
+        const ka = await seedConvertedRm(`${PREFIX}KA-0.6MM`, conversion);
+        const btl = await seedRm(`${PREFIX}BTL-30`);
+        const fg = await seedFg(`${PREFIX}KTP-GOR`);
+        await seedRecipe(fg.id, [
+            { component_item_id: ka.id, quantity: 1, unit_id: conversion.ktp },
+            { component_item_id: btl.id, quantity: 3 },
+        ]);
+
+        const body = await detailBody(fg.id);
+
+        expect(body.lines[0]).toMatchObject({ unit_id: conversion.ktp, unit: `${PREFIX}PCS KTP`, quantity_in_item_unit: "0.001437" });
+        expect(body.lines[0]?.unit_options).toHaveLength(4);
+        expect(body.lines[1]).toMatchObject({ unit_id: null, unit: `${PREFIX}UNIT`, quantity_in_item_unit: "3" });
+        expect(body.lines[1]?.unit_options).toEqual([
+            expect.objectContaining({ name: `${PREFIX}UNIT`, ratio: { n: "1", d: "1" } }),
+        ]);
+    });
+
+    test("a line whose component left the rules keeps its unit fields and its reason", async () => {
+        const conversion = await seedUnitConversion();
+        const ka = await seedConvertedRm(`${PREFIX}KA-0.6MM`, conversion);
+        const fg = await seedFg(`${PREFIX}KTP-GOR`);
+        await seedRecipe(fg.id, [{ component_item_id: ka.id, quantity: 1, unit_id: conversion.ktp }]);
+        await setItem(ka.id, { is_others: true });
+
+        const body = await detailBody(fg.id);
+
+        expect(body.lines[0]).toMatchObject({ valid: false, invalid_reason: "OTHERS", unit: `${PREFIX}PCS KTP`, quantity_in_item_unit: "0.001437" });
+    });
+});
+
+describe("AC95, BR40: a change of a conversion factor changes the value at the next read", () => {
+    test("5000 KG = 150 PACK becomes 5000 KG = 140 PACK: the line keeps 1 PCS KTP and shows 0.001539 KG", async () => {
+        const conversion = await seedUnitConversion();
+        const ka = await seedConvertedRm(`${PREFIX}KA-0.6MM`, conversion);
+        const fg = await seedFg(`${PREFIX}KTP-GOR`);
+        await seedRecipe(fg.id, [{ component_item_id: ka.id, quantity: 1, unit_id: conversion.ktp }]);
+        expect((await detailBody(fg.id)).lines[0]?.quantity_in_item_unit).toBe("0.001437");
+
+        await updateUnitConversion(conversion.conversion_id, {
+            name: `${PREFIX}Absorb 0.6MM`,
+            base_unit_id: conversion.kg,
+            version: 1,
+            levels: [
+                { parent_unit_id: conversion.kg, parent_quantity: 5000, child_unit_id: conversion.pack, child_quantity: 140 },
+                { parent_unit_id: conversion.pack, parent_quantity: 1, child_unit_id: conversion.ktl, child_quantity: 100 },
+                { parent_unit_id: conversion.ktl, parent_quantity: 1, child_unit_id: conversion.ktp, child_quantity: 232 },
+            ],
+        }, "prd-seed@test.local");
+
+        const line = (await detailBody(fg.id)).lines[0];
+        expect(line).toMatchObject({ quantity: 1, unit: `${PREFIX}PCS KTP`, quantity_in_item_unit: "0.001539" });
+    });
+});
+
+describe("AC94: a line with the default unit follows a change of the item unit", () => {
+    test("BTL-30 changes its unit to BOX and the line shows 1 BOX", async () => {
+        const btl = await createItem({ type: "RM", data: { sku: `${PREFIX}BTL-30`, name: `${PREFIX}Botol`, category: `${PREFIX}Botol`, unit: `${PREFIX}UNIT` } }, "prd-seed@test.local");
+        const gor = await seedFg(`${PREFIX}GOR-30`);
+        await seedRecipe(gor.id, [{ component_item_id: btl.id, quantity: 1 }]);
+
+        await updateItem({
+            type: "RM",
+            id: btl.id,
+            data: { name: `${PREFIX}Botol`, category: `${PREFIX}Botol`, unit: `${PREFIX}BOX`, version: btl.version },
+        }, "prd-seed@test.local");
+
+        const line = (await detailBody(gor.id)).lines[0];
+        expect(line).toMatchObject({ unit_id: null, unit: `${PREFIX}BOX`, component_unit: `${PREFIX}BOX`, quantity_in_item_unit: "1" });
+        expect(line?.unit_options?.[0]?.name).toBe(`${PREFIX}BOX`);
     });
 });
