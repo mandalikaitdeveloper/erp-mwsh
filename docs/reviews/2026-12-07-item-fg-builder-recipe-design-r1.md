@@ -89,3 +89,20 @@ Limitations: Tidak membaca ulang berkas target yang tidak berubah dan tidak menj
 - F1 (A08): rejected with evidence; wording fixed. The rule text defines the term: `rules.md:95` "MUST keep `src/lib/**` business-agnostic: it never imports `src/modules/**`", enforced by arch B1. A02 (`rules.md:89`) names `src/lib/` or `@erp/shared` as the only sharing path, and the S1 arch test says "Cross-feature sharing belongs in lib" (`apps/api/src/test/arch/slices.arch.test.ts:6`). `src/lib/` already holds shared domain primitives under the same reading: `recipe-usage.ts`, `item-stock-ledger.ts`, `stock-ledger.ts`, `planning/recipe-bom.utils.ts`. The r1 fix called the move a "deviation"; that word was wrong and is removed from flow.md and the SOP row. No other placement satisfies A02: `@erp/shared` has no Prisma access.
 
 Candidate lesson: do not label a design "a deviation" before reading how the rule text and its machine check define the term.
+
+# DESIGN review r3
+
+Reviewed commit: c5d712918 (delta a2712215d..c5d712918) · Reviewer: Codex CLI `codex exec -s read-only`, gpt-6-luna, effort high
+
+## Reply
+
+Verdict: APPROVED  
+Summary: [Certain] Bukti r2 menutup F1: A02 menetapkan `src/lib/` atau `@erp/shared` sebagai jalur berbagi, dan A08 melarang `src/lib/**` mengimpor `src/modules/**`. Delta menerapkan batas itu dan tidak menambahkan cacat pada bagian F2 yang ditinjau.
+
+Findings:
+- none
+
+Coverage: `docs/modules/production/recipe/README.md` baris 573 dan `flow.md` baris 265–269; A02 dan A08 di `rules.md` baris 89 dan 95; `slices.arch.test.ts` baris 1–10; serta pola pada `recipe-usage.ts`, `item-stock-ledger.ts`, dan `stock-ledger.ts`.
+
+Limitations: Tidak meninjau plan karena target menyebut `Plan: -`. Tidak menjalankan tes atau gate sesuai instruksi.
+DESIGN review closed: APPROVED at c5d712918 (3 rounds of cap 5).

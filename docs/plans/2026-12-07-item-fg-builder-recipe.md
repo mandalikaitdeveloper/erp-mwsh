@@ -29,7 +29,7 @@ The full gate (`backend-verify`, `frontend-verify`) runs once on the final commi
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
 |---|---|---|---|---|---|---|---|---|
-| T1 | docs | SA | discovery | `docs/modules/production/recipe/README.md` (F2 rows), `docs/modules/production/recipe/ui.md` (F2 delta) | `feature-discovery`, `module-documentation` | – | Ready stop recorded 2026-12-07 (commit `bf186b7e3`); ui.md delta (commit `7368223f7`) | – |
+| T1 | docs | SA | discovery | `docs/modules/production/recipe/README.md` (F2 rows), `docs/modules/production/recipe/ui.md` (F2 delta) | `feature-discovery`, `module-documentation` | – | Ready stop recorded 2026-12-07 (commit `bf186b7e3`); ui.md delta (commit `7368223f7`); DESIGN review APPROVED at `c5d712918` | – |
 | T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`, copied from the F2 SA hand-off note | T1 |
 | T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note in README → Ready (F2); next ARC (Mikael) | T2 |
 | T4 | contract | ARC | shared contract | `packages/shared/src/item/item.schema.ts`, `packages/shared/src/item/item.schema.test.ts`, `packages/shared/src/production/recipe/recipe.schema.ts` (export the line schema parts the item schema composes, N1) | `backend-dev-flow`, `backend-endpoint` | H06, A05, S10, FF02 | Test first: `item.schema.test.ts` cases for a valid `recipe`, zero lines, a repeat new SKU and name (path of the second), a new SKU equal to the FG SKU, a `unit_id` on a new line, extra RM fields, `recipe` with status NEW_LAUNCHING (AC110, AC112, AC113, AC119, AB25) fail, then pass. `bun run --cwd packages/shared gate`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (L247) | T3 |
@@ -93,3 +93,6 @@ No new route, permission key, queue, migration, or feature folder: `app.routes.t
 
 | Date | Task | Commit | Result |
 |---|---|---|---|
+| 2026-12-07 | self-review SA (T2) | `7368223f7` | pass: copied from the F2 SA hand-off note (README → Ready); Q-F2-1–Q-F2-9 and A-F2-1–A-F2-3 in BR49–BR55 and ui.md F2 delta; every BR has an AC; decisions table before the Elements table; permission matrix without an empty cell |
+| 2026-12-07 | DESIGN review | `c5d712918` | APPROVED in round 3 (codex gpt-6-luna high; [record](../reviews/2026-12-07-item-fg-builder-recipe-design-r1.md)); r1 6 findings (5 fixed, 1 rejected with evidence), r2 1 finding (rejected with evidence, accepted in r3) |
+| 2026-12-07 | self-review ARC (T5) | (plan commit) | pass: plan checklist; plan-checks greps (callers of the moved functions and of the FG request schemas listed in T7 and N1); every changed endpoint has a consumer (ui.md F2 Elements: Tambah, Simpan); no new route, key, queue, migration; one owner per path |
