@@ -306,7 +306,7 @@ Note from the unit conversion discovery (user, 2026-12-01; [unit conversion READ
 - The anchor group is removed. Its settings are not carried to items: the unit conversions replace its conversion fields.
 - Changed 2026-12-07 (user): the Kertas Tester grouping is hardcoded by SKU prefix, FG `KT*` (Kertas Tester) and RM `KA*` (Kertas Absorb). It replaces the field on the item category ("Grup forecast") of 2026-12-01. Keep the prefixes in one named shared constant. Risk: a new tester SKU with another prefix leaves the group with no error. Confirm the exact prefixes at the S3b discovery if the code shows more (for example `KTL-*`, `KTP`).
 - No tester-specific safety: the group `safety_percentage` (anchor BR14) is dropped. A KT item uses the standard item safety (it may be 0). Its safety converts to KA through the recipe units.
-- The recommendation rounds up to a purchase unit. This replaces anchor BR19. Where the purchase unit is stored is open and belongs to the S4 scope (section S4, "Purchase unit"). Until S4 decides it, P2 rounds in the item unit.
+- The recommendation rounds up to a purchase unit. This replaces anchor BR19. Where the purchase unit is stored is open and belongs to the S4 scope (section S4, "Purchase unit"). Until S4 decides it, S3b rounds in the item unit.
 - Decided 2026-12-07 (user): `count_fg_stock_in_rm_planning` is not used on items. An item is FG or RM itself, so a bought FG item counts its own stock. No flag (D14).
 - Data check before entry: anchor group "Kertas Absorb 0.6MM" stores `140 pack = 5000 KG`; the user stated `5000 KG = 150 pack`.
 
