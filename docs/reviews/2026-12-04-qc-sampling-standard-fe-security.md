@@ -145,6 +145,8 @@ The coordinator rejected findings 5, 6, and 7 for this change. Finding 7 remains
 
 ## Integration re-review (QA fixes, 2026-12-07)
 
-Re-review: The QA final review (Q14) asked for the integration range. The frontend changes after this record: T42 (Incoming details marked stale after a publish), T46 (finding 1 fixed: page guard and scope watcher), T48 (AC39 fixture), T49 (plan cell alignment, sticky dialog footer, plan line without HOLD, list search kept on return), and the T22.15 test fix. Checklist sections 1 (permission layers), 3 (cache and session), and 8 (client trust) were repeated; finding 3 (FS12) stays accepted as QA Q2 (plan N15). Scan on the integration range: `bun run check:security -- --base 4703c3476 --head HEAD` printed the line below.
-security-quality: PASS (202 changed files, 2 security scope(s))
+Re-review: The QA final review (Q14) asked for the integration range. The frontend changes after this record: T42 (Incoming details marked stale after a publish), T46 (finding 1 fixed: page guard and scope watcher), T48 (AC39 fixture), T49 (plan cell alignment, sticky dialog footer, plan line without HOLD, list search kept on return), and the T22.15 test fix. Checklist sections 1 (permission layers), 3 (cache and session), and 8 (client trust) were repeated; finding 3 (FS12) stays accepted as QA Q2 (plan N15). Scan on the integration range: `bun run check:security -- --base 4703c3476 --head HEAD` printed 202 files on `b182049f6`.
+QA rerun (Q14): after `b182049f6` the branch adds four files, all docs (lesson L500 and the three `qa-fix` review records).
+No code changes. On `e62a8dace` the same command printed the line below.
+security-quality: PASS (206 changed files, 2 security scope(s))
 

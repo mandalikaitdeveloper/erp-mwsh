@@ -229,6 +229,8 @@ The hand review found no `await` in a loop over rows in the 13 production files.
 
 ## Integration re-review (QA fixes, 2026-12-07)
 
-Re-review: The QA final review (`docs/qa/2026-12-06-qc-sampling-standard.md`, Q14) asked for the integration range. The backend changes after this record: T41 (migration folder renamed after the staging merge), T43 (seed events and opt-in), T45 r1 fixes, and T50: QA Q4 adds the trigger `qc_decision_sampling_plans_published_standard_guard` (a plan row names a published version only; T50.1), Q5 refuses U+0000 in the four texts with 422 (T50.2), Q6 limits every Incoming JSON write to 2 MiB with 413 before parsing (T50.3). T47 adds HTTP cases for BB2–BB11. Checklist sections 1 (access), 4 (integrity), and 6 (input bounds) were repeated for these changes; no new finding. Scan on the integration range: `bun run check:security -- --base 4703c3476 --head HEAD` printed the line below.
-security-quality: PASS (202 changed files, 2 security scope(s))
+Re-review: The QA final review (`docs/qa/2026-12-06-qc-sampling-standard.md`, Q14) asked for the integration range. The backend changes after this record: T41 (migration folder renamed after the staging merge), T43 (seed events and opt-in), T45 r1 fixes, and T50: QA Q4 adds the trigger `qc_decision_sampling_plans_published_standard_guard` (a plan row names a published version only; T50.1), Q5 refuses U+0000 in the four texts with 422 (T50.2), Q6 limits every Incoming JSON write to 2 MiB with 413 before parsing (T50.3). T47 adds HTTP cases for BB2–BB11. Checklist sections 1 (access), 4 (integrity), and 6 (input bounds) were repeated for these changes; no new finding. Scan on the integration range: `bun run check:security -- --base 4703c3476 --head HEAD` printed 202 files on `b182049f6`.
+QA rerun (Q14): after `b182049f6` the branch adds four files, all docs (lesson L500 and the three `qa-fix` review records).
+No code changes. On `e62a8dace` the same command printed the line below.
+security-quality: PASS (206 changed files, 2 security scope(s))
 
