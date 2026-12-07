@@ -37,11 +37,27 @@ interface Props {
     onRefreshResult?: (fresh: boolean) => void;
 }
 
-/** Create and rename a unit in a side panel (DS-F04). A lost answer shows the uncertain outcome (DS-M07). */
+/**
+ * Create and rename a unit in a side panel (DS-F04). A lost answer shows the uncertain outcome (DS-M07).
+ * The attempt slot stays here, so it outlives the panel (FS12). The form and its guard mount with the open panel,
+ * so the router blocker ends when the panel closes.
+ */
 export function UnitFormDialog({ id, open, onOpenChange, onCheckData, onRefreshResult }: Props) {
+    const outcome = useFormInventoryUnit({ onRefreshResult });
+    if (!open) return null;
+    return <UnitFormPanel key={id ?? "create"} id={id} onOpenChange={onOpenChange} onCheckData={onCheckData} outcome={outcome} />;
+}
+
+interface PanelProps {
+    id: number | null;
+    onOpenChange: (open: boolean) => void;
+    onCheckData: (name: string) => void;
+    outcome: ReturnType<typeof useFormInventoryUnit>;
+}
+
+function UnitFormPanel({ id, onOpenChange, onCheckData, outcome }: PanelProps) {
     const isEdit = id !== null;
     const { unit } = useInventoryUnit(undefined, id ?? undefined);
-    const outcome = useFormInventoryUnit({ onRefreshResult });
     const setError = useSetAtom(errorAtom);
     const [askUncertainClose, setAskUncertainClose] = useState(false);
 
@@ -51,10 +67,9 @@ export function UnitFormDialog({ id, open, onOpenChange, onCheckData, onRefreshR
     });
 
     useEffect(() => {
-        if (!open) return;
         // While the edited unit loads, show an empty field, not the previous unit (allowed effect, FT05).
         form.reset({ name: isEdit && unit ? unit.name : "" });
-    }, [open, isEdit, unit, form]);
+    }, [isEdit, unit, form]);
 
     const { attempt, isSaving } = outcome;
     // A first send that runs is not uncertain yet. A resend that runs still is.
@@ -127,7 +142,7 @@ export function UnitFormDialog({ id, open, onOpenChange, onCheckData, onRefreshR
 
     return (
         <>
-            <Sheet open={open} onOpenChange={(next) => { if (!next) requestClose(); }}>
+            <Sheet open onOpenChange={(next) => { if (!next) requestClose(); }}>
                 <SheetContent className="sm:max-w-md">
                     <SheetHeader>
                         <SheetTitle>{isEdit ? "Ubah Unit" : "Tambah Unit"}</SheetTitle>

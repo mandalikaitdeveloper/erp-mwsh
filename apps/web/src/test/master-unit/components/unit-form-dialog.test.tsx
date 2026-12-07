@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider, createStore } from "jotai";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { errorAtom, notificationAtom } from "@/shared/store";
 
@@ -20,7 +20,13 @@ const blocker = vi.hoisted(() => ({ shouldBlockFn: null as null | (() => boolean
 vi.mock("@tanstack/react-router", async (original) => ({
     ...(await original<typeof import("@tanstack/react-router")>()),
     useBlocker: (options: { shouldBlockFn: () => boolean }) => {
-        blocker.shouldBlockFn = options.shouldBlockFn;
+        // The router drops a blocker when its component unmounts.
+        useEffect(() => {
+            blocker.shouldBlockFn = options.shouldBlockFn;
+            return () => {
+                blocker.shouldBlockFn = null;
+            };
+        });
         return { status: "idle", proceed: vi.fn(), reset: vi.fn() };
     },
 }));
@@ -53,6 +59,29 @@ function setup(props: { id?: number | null } = {}) {
     render(<UnitFormDialog id={props.id ?? null} open onOpenChange={onOpenChange} onCheckData={onCheckData} />, { wrapper: Wrapper });
     return { store, onOpenChange, onCheckData };
 }
+
+/** A parent that owns `open`, as the unit list does, so the panel can close and open again. */
+function setupHost() {
+    const store = createStore();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    function Host() {
+        const [open, setOpen] = useState(true);
+        return (
+            <>
+                <button type="button" onClick={() => setOpen(true)}>Buka</button>
+                <UnitFormDialog id={null} open={open} onOpenChange={setOpen} onCheckData={vi.fn()} />
+            </>
+        );
+    }
+    render(
+        <QueryClientProvider client={client}>
+            <JotaiProvider store={store}>
+                <Host />
+            </JotaiProvider>
+        </QueryClientProvider>,
+    );
+}
+const guardIsOff = () => blocker.shouldBlockFn === null || blocker.shouldBlockFn() === false;
 
 const nameField = () => screen.getByLabelText(/Nama Unit/) as HTMLInputElement;
 const typeName = (value: string) => fireEvent.change(nameField(), { target: { value } });
@@ -245,6 +274,29 @@ describe("UnitFormDialog", () => {
         expect(await screen.findByText(UNCERTAIN_TITLE)).toBeDefined();
         expect((screen.getByRole("button", { name: "Kirim Ulang" }) as HTMLButtonElement).disabled).toBe(true);
         expect(store.get(errorAtom).message).toBe("");
+    });
+
+    it("the guard ends with the panel: after Tutup on the uncertain close the blocker no longer blocks (QA Q2 a)", async () => {
+        setupHost();
+        await loseCreate();
+        click("Batal");
+        click("Tutup");
+        await waitFor(() => expect(screen.queryByLabelText(/Nama Unit/)).toBeNull());
+
+        expect(guardIsOff()).toBe(true);
+    });
+
+    it("after Buang and a reopen, a new typed name is guarded again (QA Q2 b)", async () => {
+        setupHost();
+        typeName("Box");
+        click("Batal");
+        click("Buang");
+        await waitFor(() => expect(screen.queryByLabelText(/Nama Unit/)).toBeNull());
+
+        click("Buka");
+        typeName("Kg");
+
+        expect(blocker.shouldBlockFn?.()).toBe(true);
     });
 
     it("asks 'Buang perubahan?' when the user closes a changed form that is not uncertain", async () => {
