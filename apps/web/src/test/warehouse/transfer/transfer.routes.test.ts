@@ -21,6 +21,7 @@ import { Route as editRoute } from "@/app/(application)/warehouse/transfer/$slug
 import { Route as prepareRoute } from "@/app/(application)/warehouse/transfer/$slug/prepare";
 import { Route as receiveRoute } from "@/app/(application)/warehouse/transfer/$slug/receive";
 import { warehouseTransferKeys } from "@/features/warehouse/transfer/transfer.queries";
+import { loaderOutcome, recordingQueryClient } from "@/test/lib/loader-probe";
 
 type RouteTestOptions = {
   beforeLoad?: (input: never) => unknown;
@@ -86,6 +87,19 @@ describe("warehouse transfer routes", () => {
       if (route === detailRoute || route === prepareRoute || route === receiveRoute) expect(queryKeys).toEqual([warehouseTransferKeys.detail("trf-1")]);
       if (route === editRoute) expect(queryKeys).toEqual([warehouseTransferKeys.detail("trf-1"), warehouseTransferKeys.warehouses({ purpose: "source" })]);
     }
+  });
+
+  it("starts the transfer list without waiting, keeps the status_group mapping, and has no dead pendingComponent (BR1, D4)", async () => {
+    const options = listRoute.options as unknown as RouteTestOptions & { pendingComponent?: unknown };
+    for (const [search, statusGroup] of [[{ page: 2 }, "my_tasks"], [{ status_group: "all" }, undefined], [{ status_group: "in_transit" }, "in_transit"]] as const) {
+      const queryClient = recordingQueryClient();
+      const outcome = await loaderOutcome(() => options.loader?.({ context: { store: {}, queryClient }, deps: { search } } as never));
+      expect(outcome).toBe("resolved");
+      expect(queryClient.queries.map((entry) => entry.queryKey)).toEqual([warehouseTransferKeys.list({ ...search, status_group: statusGroup })]);
+      expect(queryClient.queries[0]?.staleTime).toBe("static");
+    }
+    expect(options.pendingComponent).toBeUndefined();
+    expect(options.errorComponent).toBeTypeOf("function");
   });
 
   it("uses local transfer load errors on all routes and preserves access and not-found errors", () => {
