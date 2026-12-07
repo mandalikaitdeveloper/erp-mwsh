@@ -244,9 +244,9 @@ In `updateItem`, after the item row `FOR UPDATE` and only when `unit_conversion_
 |---|---|---|
 | Recipe save vs conversion edit | The save's `FOR SHARE` and the edit's `UPDATE` conflict on the conversion row | Edit first: the save reads the new levels and refuses a removed unit (400). Save first: the edit's line query runs after the save commits and finds the line (409) |
 | Recipe save vs item edit of a component | Both take the component row `FOR UPDATE` | Item edit first: the save reads the new `unit_conversion_id` and its levels (400 for a lost unit). Save first: the item edit's line query finds the line (409) |
-| Conversion edit vs item edit | The conversion edit holds no item lock, and the item edit takes no conversion row lock beyond the composite FK `KEY SHARE`; the edit's name and level writes take no key lock | No wait cycle. The base unit change stays guarded as before (unit-conversion D14) |
+| Conversion edit vs item edit | An item edit that moves a component to conversion B takes the item row `FOR UPDATE`, then B `FOR SHARE` (`lockConversionUnits`), then reads the levels of B. The edit of B holds its row through its `UPDATE` | Edit of B first: the item edit waits for the share lock, reads the new levels, and refuses a lost unit (409). Item edit first: the edit of B waits, then its line query finds the line (409). Found by the be security review (F1), test AB22c. The base unit change stays guarded as before (unit-conversion D14) |
 
-No writer holds a conversion row lock and then waits for an item row, so the new lock adds no cycle to the table in "Lock order and the writers of the shared tables": the recipe writers take items, then conversions; the conversion edit takes the conversion only.
+Every writer takes items before conversions; the conversion edit takes only its own row. No writer holds a conversion row lock and then waits for an item row, so the new locks add no cycle to the table in "Lock order and the writers of the shared tables": the recipe writers take items, then conversions; the conversion edit takes the conversion only.
 
 ### Reads
 
