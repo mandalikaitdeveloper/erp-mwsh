@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
 import { productionRecipeImportQueue } from "../../../../modules/application/production/recipe/import/queue/recipe-import.queue.js";
-import { PREFIX, bearer, cleanup, mint, seedFg, seedRm } from "../recipe.fixture.js";
+import { PREFIX, bearer, cleanup, mint, seedConvertedRm, seedFg, seedRm, seedUnitConversion } from "../recipe.fixture.js";
 
 // Routes of the recipe import (docs/modules/production/recipe/api.md): auth, the file limit, the
 // idempotent execute, the owner scope, and the activity log (BR16, BR20, BR24, S01, S06, AB3, AB6).
@@ -169,5 +169,40 @@ describe("AC39: the preview and the execute write one activity row each", () => 
 
         const rows = await prisma.loggingActivity.findMany({ where: { email: "prd-import-log@test.local", activity: "CREATE" } });
         expect(rows).toHaveLength(2);
+    });
+});
+
+describe("BR45, AC100, AC101: the preview route carries the UNIT column", () => {
+    const KA = `${PREFIX}KA-0.6MM`;
+    const KTP_GOR = `${PREFIX}KTP-GOR`;
+    const headers = ["FG SKU", "RM SKU", "QUANTITY", "USE SIZE CALC", "UNIT"];
+
+    type PreviewBody = { data: { valid_fg: number; rows: Array<{ unit_text?: string; errors: Array<{ message: string }> }>; groups: Array<{ items: Array<{ unit_id?: number | null }> }> } };
+
+    test("AC100: a file with a UNIT cell answers 201 with the resolved unit_id and the unit text of the row", async () => {
+        const conversion = await seedUnitConversion();
+        await seedConvertedRm(KA, conversion);
+        await seedFg(KTP_GOR);
+
+        const response = await upload(writer, csvText([[KTP_GOR, KA, "1", "FALSE", `${PREFIX}PCS KTP`]], headers));
+
+        expect(response.status).toBe(201);
+        const body = (await response.json()) as PreviewBody;
+        expect(body.data.valid_fg).toBe(1);
+        expect(body.data.groups[0]?.items[0]?.unit_id).toBe(conversion.ktp);
+        expect(body.data.rows[0]?.unit_text).toBe(`${PREFIX}PCS KTP`);
+    });
+
+    test("AC101: a unit outside the conversion answers 201 with a row error that names the cell", async () => {
+        const conversion = await seedUnitConversion();
+        await seedConvertedRm(KA, conversion);
+        await seedFg(KTP_GOR);
+
+        const response = await upload(writer, csvText([[KTP_GOR, KA, "1", "FALSE", "LUSIN"]], headers));
+
+        expect(response.status).toBe(201);
+        const body = (await response.json()) as PreviewBody;
+        expect(body.data.valid_fg).toBe(0);
+        expect(body.data.rows[0]?.errors[0]?.message).toBe(`Satuan 'LUSIN' tidak ada di konversi ${KA}`);
     });
 });

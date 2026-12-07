@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, spyOn, test } from "bun:test";
 import pg from "pg";
 import { parseProductionRecipeCsv } from "../../../../modules/application/production/recipe/import/import-parse.shared.js";
 import { getPreview, preview } from "../../../../modules/application/production/recipe/import/import.service.js";
-import { PREFIX, cleanup, seedFg, seedRm, setItem } from "../recipe.fixture.js";
+import { PREFIX, cleanup, seedConvertedRm, seedFg, seedRm, seedUnitConversion, setItem } from "../recipe.fixture.js";
 
 // Preview of the recipe CSV (docs/modules/production/recipe: BR16–BR21, BR29, BR34, AC25–AC48, AC67).
 // Real Postgres and Redis. The preview reads the rows and writes only the Redis snapshot (flow.md → Import).
@@ -279,6 +279,129 @@ describe("AB6, D09: the snapshot owner and the fixed query count", () => {
             // 100 lines per group: a group over the line limit (F2) is refused before the loop check, so it changes the statements.
             const many = Array.from({ length: 100 }, () => [[GOR, FO, "1", "FALSE"], [MYS, FO, "2", "FALSE"]]).flat();
             await preview(csv(many), ACTOR);
+            const large = statements.mock.calls.length;
+
+            expect(small).toBeGreaterThan(0);
+            expect(large).toBe(small);
+        } finally {
+            statements.mockRestore();
+        }
+    });
+});
+
+describe("AC100, AC101, BR45: the UNIT column", () => {
+    const UNIT_HEADERS = [...HEADERS, "UNIT"];
+    const KA = `${PREFIX}KA-0.6MM`;
+    const KTP_NAME = `${PREFIX}PCS KTP`;
+    const unitCsv = (rows: string[][]): Buffer => csv(rows, UNIT_HEADERS);
+
+    // KTP-GOR uses the converted RM KA-0.6MM (item unit KG); GOR-30 uses the RM FO-AAA without a conversion.
+    async function seedUnits() {
+        const conversion = await seedUnitConversion();
+        await seedConvertedRm(KA, conversion);
+        await seedFg(`${PREFIX}KTP-GOR`);
+        await seedFg(GOR);
+        await seedRm(FO);
+        return conversion;
+    }
+
+    test("AC100: a file without the UNIT column keeps the item unit on every line", async () => {
+        await seedUnits();
+
+        const result = await preview(csv([[`${PREFIX}KTP-GOR`, KA, "1", "FALSE"], [GOR, FO, "2", "TRUE"]]), ACTOR);
+
+        expect(result.valid_fg).toBe(2);
+        expect(result.groups.flatMap((group) => group.items.map((line) => line.unit_id))).toEqual([null, null]);
+        expect(result.rows.map((row) => row.unit_text ?? "")).toEqual(["", ""]);
+    });
+
+    test("AC100: a UNIT cell matches the unit name trimmed and case-insensitive; an empty cell and the item unit give null", async () => {
+        const conversion = await seedUnits();
+        await seedFg(`${PREFIX}KTP-AAA`);
+        await seedFg(`${PREFIX}KTP-BBB`);
+
+        const result = await preview(unitCsv([
+            [`${PREFIX}KTP-GOR`, KA, "1", "FALSE", ` ${KTP_NAME.toLowerCase()} `],
+            [`${PREFIX}KTP-AAA`, KA, "1", "FALSE", ""],
+            [`${PREFIX}KTP-BBB`, KA, "1", "FALSE", `${PREFIX}kg`],
+            [GOR, FO, "2", "TRUE", ""],
+        ]), ACTOR);
+
+        expect(result.valid_fg).toBe(4);
+        expect(result.groups.map((group) => group.items[0]?.unit_id)).toEqual([conversion.ktp, null, null, null]);
+        expect(result.rows[0]?.unit_text).toBe(KTP_NAME.toLowerCase());
+        expect(result.rows[0]?.status).toBe("valid");
+    });
+
+    test("AC101: a unit outside the conversion and a unit for an RM without a conversion are row errors that name the cell; both groups are skipped", async () => {
+        await seedUnits();
+
+        const result = await preview(unitCsv([
+            [`${PREFIX}KTP-GOR`, KA, "1", "FALSE", `${PREFIX}PCS KTB`],
+            [GOR, FO, "1", "FALSE", "LUSIN"],
+        ]), ACTOR);
+
+        expect(result.rows.map((row) => row.status)).toEqual(["skipped", "skipped"]);
+        expect(result.rows[0]?.errors[0]?.message).toBe(`Satuan '${PREFIX}PCS KTB' tidak ada di konversi ${KA}`);
+        expect(result.rows[1]?.errors[0]?.message).toBe(`Satuan 'LUSIN' tidak ada di konversi ${FO}`);
+        expect(result.valid_fg).toBe(0);
+        expect(result.invalid_fg).toBe(2);
+    });
+
+    test("BR45: a bad UNIT cell skips only its group; the group of another FG stays valid", async () => {
+        await seedUnits();
+
+        const result = await preview(unitCsv([
+            [`${PREFIX}KTP-GOR`, KA, "1", "FALSE", "LUSIN"],
+            [GOR, FO, "1", "FALSE", ""],
+        ]), ACTOR);
+
+        expect(result.rows.map((row) => row.status)).toEqual(["skipped", "valid"]);
+        expect(result.valid_fg).toBe(1);
+    });
+
+    test("BR45: the column QUANTITY RM UNIT is accepted and ignored", async () => {
+        const conversion = await seedUnits();
+
+        const result = await preview(csv(
+            [[`${PREFIX}KTP-GOR`, KA, "1", "FALSE", KTP_NAME, "0.001437"]],
+            [...HEADERS, "UNIT", "QUANTITY RM UNIT"],
+        ), ACTOR);
+
+        expect(result.valid_fg).toBe(1);
+        expect(result.groups[0]?.items[0]).toMatchObject({ quantity: 1, unit_id: conversion.ktp });
+    });
+
+    test("BR45: a UNIT edit that resolves to another unit changes the payload hash; two spellings of one unit do not", async () => {
+        await seedUnits();
+        const hashOf = async (unit: string): Promise<string> =>
+            (await preview(unitCsv([[`${PREFIX}KTP-GOR`, KA, "1", "FALSE", unit]]), ACTOR)).payload_hash;
+
+        const ktp = await hashOf(KTP_NAME);
+        const ktpLower = await hashOf(KTP_NAME.toLowerCase());
+        const pack = await hashOf(`${PREFIX}PACK`);
+        const itemUnit = await hashOf("");
+
+        expect(ktpLower).toBe(ktp);
+        expect(pack).not.toBe(ktp);
+        expect(itemUnit).not.toBe(ktp);
+        expect(itemUnit).not.toBe(pack);
+    });
+
+    test("D09: the preview sends the same number of SQL statements for 2 rows and for 200 rows with units", async () => {
+        await seedUnits();
+        await seedFg(MYS);
+        const statements = spyOn(pg.Client.prototype, "query");
+        try {
+            await preview(unitCsv([[`${PREFIX}KTP-GOR`, KA, "1", "FALSE", KTP_NAME], [MYS, KA, "1", "FALSE", `${PREFIX}PACK`]]), ACTOR);
+            const small = statements.mock.calls.length;
+            statements.mockClear();
+
+            const many = Array.from({ length: 100 }, () => [
+                [`${PREFIX}KTP-GOR`, KA, "1", "FALSE", KTP_NAME],
+                [MYS, KA, "2", "FALSE", `${PREFIX}PACK`],
+            ]).flat();
+            await preview(unitCsv(many), ACTOR);
             const large = statements.mock.calls.length;
 
             expect(small).toBeGreaterThan(0);

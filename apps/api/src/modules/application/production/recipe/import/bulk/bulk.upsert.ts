@@ -5,13 +5,20 @@ import {
     type ProductionRecipeImportIssueDTO,
 } from "@erp/shared/production/recipe/import/import.schema";
 import prisma from "../../../../../../config/prisma.js";
+import { ValidationError } from "../../../../../../lib/errors.js";
 import { PRODUCTION_RECIPE_GRAPH, takeDomainLock } from "../../../../../../lib/locks.js";
 import { readReachableLoopEdges, type LoopEdge } from "../../recipe-loop.shared.js";
 import {
     componentRefusals,
+    conversionIdsOf,
+    lockConversionsInOrder,
     lockItemsInOrder,
+    normalizeLineUnits,
+    readConversionTrees,
+    type ConversionTrees,
     type LockedItem,
     type RecipeLineReason,
+    type UnitRefusal,
 } from "../../recipe-write.shared.js";
 import { appendLineLimitMessage, cycleThrough, isOverAppendLimit, isOverLineLimit, lineLimitMessage } from "../import-classify.shared.js";
 import { markedGroupIds } from "../import-marker.service.js";
@@ -40,6 +47,9 @@ const COMPONENT_MESSAGE: Record<RecipeLineReason, (sku: string) => string> = {
 };
 
 const issueAt = (rowNumber: number, message: string): Issue => ({ row_number: rowNumber, message });
+
+// BR45, AC102: the preview checked the unit of each line against the conversion it read. The worker checks it again under the locks.
+const unitMessage = (sku: string): string => `Satuan tidak ada di konversi ${sku}`;
 
 const unique = <T>(values: readonly T[]): T[] => [...new Set(values)];
 
@@ -117,6 +127,31 @@ const refusalsOf = (group: WritableGroup, locked: Map<string, LockedItem>): Issu
     });
 };
 
+type UnitCheck = { refusals: Issue[]; group: WritableGroup };
+
+// BR38 under the locks (AC102): each line unit must still be a unit of its component. Reuses the save check; a unit equal to
+// the item unit, which can change after the preview, is stored as null. The group that returns is the one to write.
+const checkUnits = (group: WritableGroup, locked: Map<string, LockedItem>, trees: ConversionTrees): UnitCheck => {
+    try {
+        const lines = normalizeLineUnits(
+            group.items.map((line) => ({ component_item_id: line.component_item_id, quantity: line.quantity, unit_id: line.unit_id ?? null })),
+            locked,
+            trees,
+        );
+        return { refusals: [], group: { ...group, items: group.items.map((line, index) => ({ ...line, unit_id: lines[index]?.unit_id ?? null })) } };
+    } catch (error) {
+        if (!(error instanceof ValidationError) || error.code !== "INVALID_RECIPE_UNIT") throw error;
+        const lines = (error.details as { lines: UnitRefusal[] }).lines;
+        return {
+            refusals: lines.flatMap(({ index }) => {
+                const line = group.items[index];
+                return line ? [issueAt(line.row_number, unitMessage(line.rm_sku))] : [];
+            }),
+            group,
+        };
+    }
+};
+
 // BR19 under the lock: an Append group whose stored lines and file lines exceed the limit is a row error (the file group
 // alone is checked in refusalsOf, F2). Replace drops the stored lines, so it has no total to check.
 const appendLimitOf = (
@@ -173,6 +208,7 @@ const decideGroups = (
     locked: Map<string, LockedItem>,
     stored: readonly LoopEdge[],
     lineCounts: ReadonlyMap<string, number>,
+    trees: ConversionTrees,
 ): Decision => {
     const graph = graphOf(stored);
     const names = skuNamesOf(stored, groups);
@@ -180,13 +216,17 @@ const decideGroups = (
     const accepted: WritableGroup[] = [];
     for (const group of groups) {
         const refusals = [...refusalsOf(group, locked), ...appendLimitOf(payload.mode, group, lineCounts)];
+        // The unit check follows the component check: a refused component has no unit options to read.
+        const unitCheck = refusals.length === 0 ? checkUnits(group, locked, trees) : { refusals: [], group };
+        refusals.push(...unitCheck.refusals);
         if (refusals.length > 0) {
             results.push(resultOf(group, "skipped", refusals));
             continue;
         }
-        const fgId = group.fg_item_id;
+        const written = unitCheck.group;
+        const fgId = written.fg_item_id;
         const previous = graph.get(fgId);
-        const incoming = group.items.map((line) => line.component_item_id);
+        const incoming = written.items.map((line) => line.component_item_id);
         // Replace drops the stored lines of the FG item; Append keeps them (BR19).
         graph.set(fgId, payload.mode === "replace" ? incoming : [...(previous ?? []), ...incoming]);
         const chain = cycleThrough(fgId, graph);
@@ -197,8 +237,8 @@ const decideGroups = (
             results.push(resultOf(group, "skipped", group.row_numbers.map((row) => issueAt(row, message))));
             continue;
         }
-        accepted.push(group);
-        results.push(resultOf(group, outcomeOf(payload.mode, lineCounts.get(fgId) ?? 0), []));
+        accepted.push(written);
+        results.push(resultOf(written, outcomeOf(payload.mode, lineCounts.get(fgId) ?? 0), []));
     }
     return { results, accepted };
 };
@@ -223,6 +263,7 @@ const insertLines = async (tx: Tx, accepted: readonly WritableGroup[]): Promise<
             fgId: group.fg_item_id,
             componentId: item.component_item_id,
             quantity: item.quantity,
+            unitId: item.unit_id ?? null,
             flag: item.use_size_calc,
             row: item.row_number,
         })))
@@ -235,11 +276,11 @@ const insertLines = async (tx: Tx, accepted: readonly WritableGroup[]): Promise<
     const tuples = lines.map((line, index) => {
         const id = allocated[index]?.id;
         if (id === undefined) throw new Error("Alokasi urutan bahan gagal");
-        return Prisma.sql`(${id}, ${line.fgId}, ${line.componentId}, ${line.quantity}::numeric, ${line.flag}, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC')`;
+        return Prisma.sql`(${id}, ${line.fgId}, ${line.componentId}, ${line.quantity}::numeric, ${line.unitId}::int, ${line.flag}, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC')`;
     });
     for (const batch of inBatches(tuples)) {
         await tx.$executeRaw(Prisma.sql`
-            INSERT INTO "production_recipe_lines" (id, recipe_item_id, component_item_id, quantity, use_size_calc, created_at, updated_at)
+            INSERT INTO "production_recipe_lines" (id, recipe_item_id, component_item_id, quantity, unit_id, use_size_calc, created_at, updated_at)
             VALUES ${Prisma.join(batch)}`);
     }
 };
@@ -278,11 +319,15 @@ export const applyProductionRecipeChunk = async (
         const fgIds = unique(groups.map((group) => group.fg_item_id));
         const componentIds = unique(groups.flatMap((group) => group.items.map((line) => line.component_item_id)));
         const locked = await lockItemsInOrder(tx, unique([...fgIds, ...componentIds]));
+        // F1 (flow.md → F1 delta → Import): the conversions of the locked items, `FOR SHARE` in id order after the item rows, then one levels read.
+        const conversionIds = conversionIdsOf(locked.values());
+        await lockConversionsInOrder(tx, conversionIds);
+        const trees = await readConversionTrees(tx, conversionIds);
         const stored = await readReachableLoopEdges(tx, unique([...fgIds, ...componentIds]));
         const lineCounts = await countLinesOf(tx, fgIds);
         // F1: a group with a marker is already written by an earlier run. It is not decided and not written again.
         const done = await markedGroupIds(tx, payload.import_id, fgIds);
-        const decision = decideGroups(payload, groups.filter((group) => !done.has(group.fg_item_id)), locked, stored, lineCounts);
+        const decision = decideGroups(payload, groups.filter((group) => !done.has(group.fg_item_id)), locked, stored, lineCounts, trees);
         results = mergeInFileOrder(payload.mode, groups, done, decision.results);
         if (decision.accepted.length > 0) await writeAccepted(tx, payload, decision.accepted);
     }, TRANSACTION_OPTIONS);

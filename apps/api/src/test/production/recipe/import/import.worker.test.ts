@@ -15,9 +15,11 @@ import {
     mint,
     saveBody,
     saveRecipe,
+    seedConvertedRm,
     seedFg,
     seedRecipe,
     seedRm,
+    seedUnitConversion,
     setItem,
     storedLines,
 } from "../recipe.fixture.js";
@@ -374,5 +376,95 @@ describe("D09: one chunk sends the same number of SQL statements for 2 groups an
         } finally {
             statements.mockRestore();
         }
+    });
+});
+
+describe("AC100, AC102, BR45: the worker writes the unit and checks it again under the locks", () => {
+    const KTP_GOR = `${PREFIX}KTP-GOR`;
+    const KA = `${PREFIX}KA-0.6MM`;
+    const KTP_NAME = `${PREFIX}PCS KTP`;
+
+    type UnitRow = [string, string, string, string, string];
+    const unitCsv = (rows: UnitRow[]): Buffer =>
+        Buffer.from([[...HEADERS, "UNIT"].join(","), ...rows.map((row) => row.join(","))].join("\r\n"));
+
+    async function queueUnitImport(rows: UnitRow[], mode: "replace" | "append"): Promise<string> {
+        const saved = await preview(unitCsv(rows), ACTOR);
+        await execute(saved.import_id, ACTOR, mode);
+        return saved.import_id;
+    }
+
+    async function seedUnitFixture() {
+        const conversion = await seedUnitConversion();
+        const ka = await seedConvertedRm(KA, conversion);
+        const ktpGor = await seedFg(KTP_GOR);
+        const gor = await seedFg(GOR);
+        const fo = await seedRm(FO);
+        return { conversion, ka, ktpGor, gor, fo };
+    }
+
+    const unitsOf = async (itemId: string) => (await storedLines(itemId)).map((line) => line.unit_id);
+
+    test("AC100: the worker writes the resolved unit_id; an empty cell and the item unit store null", async () => {
+        const { conversion, ka, ktpGor, gor } = await seedUnitFixture();
+        const importId = await queueUnitImport([
+            [KTP_GOR, KA, "1", "FALSE", KTP_NAME.toLowerCase()],
+            [KTP_GOR, KA, "2", "FALSE", ""],
+            [KTP_GOR, KA, "3", "FALSE", `${PREFIX}KG`],
+            [GOR, FO, "4", "TRUE", ""],
+        ], "replace");
+
+        const result = await runWorker(importId);
+
+        expect(result.created).toBe(2);
+        expect(await unitsOf(ktpGor.id)).toEqual([conversion.ktp, null, null]);
+        expect((await linesOf(ktpGor.id)).map((line) => [line.component_item_id, line.quantity])).toEqual([[ka.id, 1], [ka.id, 2], [ka.id, 3]]);
+        expect(await unitsOf(gor.id)).toEqual([null]);
+    });
+
+    test("AC102: the conversion is cleared after the preview, so the worker skips the group with a row error and writes nothing", async () => {
+        const { ka, ktpGor, gor } = await seedUnitFixture();
+        const importId = await queueUnitImport([
+            [KTP_GOR, KA, "1", "FALSE", KTP_NAME],
+            [GOR, FO, "1", "FALSE", ""],
+        ], "replace");
+        await prisma.item.update({ where: { id: ka.id }, data: { unit_conversion_id: null } });
+
+        const result = await runWorker(importId);
+
+        const skipped = result.groups.find((group) => group.fg_sku === KTP_GOR);
+        expect(skipped?.outcome).toBe("skipped");
+        expect(skipped?.reasons).toEqual([{ row_number: 2, message: `Satuan tidak ada di konversi ${KA}` }]);
+        expect(result.created).toBe(1);
+        expect(await storedLines(ktpGor.id)).toEqual([]);
+        expect(await linesOf(gor.id)).toHaveLength(1);
+    });
+
+    test("AC102: a unit removed from the conversion levels after the preview skips the group", async () => {
+        const { conversion, ktpGor } = await seedUnitFixture();
+        const importId = await queueUnitImport([[KTP_GOR, KA, "1", "FALSE", KTP_NAME]], "replace");
+        await prisma.unitConversionLevel.deleteMany({ where: { conversion_id: conversion.conversion_id, child_unit_id: conversion.ktp } });
+
+        const result = await runWorker(importId);
+
+        expect(result.skipped_fg).toBe(1);
+        expect(result.groups[0]?.reasons[0]?.message).toBe(`Satuan tidak ada di konversi ${KA}`);
+        expect(await storedLines(ktpGor.id)).toEqual([]);
+    });
+
+    test("D14: the worker waits for a conversion row held by an editor, then reads the committed levels and writes", async () => {
+        const { conversion, ktpGor } = await seedUnitFixture();
+        const importId = await queueUnitImport([[KTP_GOR, KA, "1", "FALSE", KTP_NAME]], "replace");
+        const held = await holdLock(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM unit_conversions WHERE id = ${conversion.conversion_id} FOR UPDATE`;
+        });
+
+        const run = runWorker(importId);
+        await waitForLockWaiters(1);
+        await held.release();
+        const result = await run;
+
+        expect(result.created).toBe(1);
+        expect(await unitsOf(ktpGor.id)).toEqual([conversion.ktp]);
     });
 });

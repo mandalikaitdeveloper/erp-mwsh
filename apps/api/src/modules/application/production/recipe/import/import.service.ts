@@ -15,6 +15,7 @@ import {
     type ResponseProductionRecipeImportResultDTO,
     type ResponseProductionRecipeImportStatusDTO,
 } from "./import.schema.js";
+import { conversionIdsOf, readConversionTrees, unitOptionsByComponent } from "../recipe-write.shared.js";
 import { parseProductionRecipeCsv } from "./import-parse.shared.js";
 import {
     applyRecipeLoops,
@@ -72,7 +73,7 @@ const fingerprint = (snapshot: ProductionRecipeImportSnapshotDTO): string =>
             groups: snapshot.groups.map((group) => [
                 group.fg_item_id,
                 group.fg_sku,
-                group.items.map((line) => [line.component_item_id, line.rm_sku, line.quantity, line.use_size_calc, line.row_number]),
+                group.items.map((line) => [line.component_item_id, line.rm_sku, line.quantity, line.unit_id, line.use_size_calc, line.row_number]),
                 group.errors,
                 group.warnings,
             ]),
@@ -88,11 +89,27 @@ export const preview = async (buffer: Buffer, actorEmail: string): Promise<Respo
     // One read for every SKU of the file (D09): the items of the file, FG and RM alike.
     const items = await prisma.item.findMany({
         where: { sku: { in: skus } },
-        select: { id: true, sku: true, type: true, status: true, deleted_at: true, is_others: true, plan_purchase: true },
+        select: {
+            id: true,
+            sku: true,
+            type: true,
+            status: true,
+            deleted_at: true,
+            is_others: true,
+            plan_purchase: true,
+            unit_id: true,
+            unit_conversion_id: true,
+            unit: { select: { name: true } },
+        },
     });
     const itemsBySku = new Map<string, ImportItem>(items.map((item) => [item.sku, item]));
 
-    const classification = classifyImportRows(csv.rows, itemsBySku);
+    // BR45: one read of the conversions and levels of the RM SKUs of the file (D09), then the unit options per component.
+    const rmSkus = new Set(csv.rows.map((row) => row.values["RM SKU"]?.trim() ?? ""));
+    const components = items.filter((item) => rmSkus.has(item.sku));
+    const unitOptions = unitOptionsByComponent(components, await readConversionTrees(prisma, conversionIdsOf(components)));
+
+    const classification = classifyImportRows(csv.rows, itemsBySku, unitOptions);
     const stored = await readStoredEdges(candidateFgIds(classification), candidateComponentIds(classification));
     applyRecipeLoops(classification, stored);
 

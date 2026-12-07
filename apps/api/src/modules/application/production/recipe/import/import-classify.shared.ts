@@ -1,3 +1,4 @@
+import type { UnitOption } from "@erp/shared/lib/unit-ratio";
 import {
     ProductionRecipeImportRowSchema,
     type ProductionRecipeImportIssueDTO,
@@ -31,12 +32,18 @@ export type ImportItem = {
     deleted_at: Date | null;
     is_others: boolean;
     plan_purchase: boolean;
+    // F1: the item unit and its conversion decide the units of a UNIT cell (BR38, BR45).
+    unit_id: number;
+    unit_conversion_id: number | null;
+    unit: { name: string };
 };
 
 export type ImportLine = {
     component_item_id: string;
     rm_sku: string;
     quantity: number;
+    // BR45: the resolved line unit; null is the item unit.
+    unit_id: number | null;
     use_size_calc: boolean;
     row_number: number;
 };
@@ -64,6 +71,7 @@ type RowEntry = {
     rmSku: string;
     quantity: number | null;
     flag: boolean | null;
+    unitText: string;
     fieldMessages: string[];
 };
 
@@ -87,6 +95,17 @@ const readQuantityAndFlag = (quantityText: string, flagText: string): Pick<RowEn
     return { quantity: null, flag: null, fieldMessages: [...messages] };
 };
 
+type UnitResolution = { unit_id: number | null; message: null } | { unit_id: null; message: string };
+
+// BR45: an empty cell is the item unit. A cell matches an option name, trimmed and case-insensitive. The item unit is stored as null.
+const resolveUnit = (cell: string, component: ImportItem, options: readonly UnitOption[]): UnitResolution => {
+    if (cell.length === 0) return { unit_id: null, message: null };
+    const wanted = cell.toLowerCase();
+    const option = options.find((entry) => entry.name.trim().toLowerCase() === wanted);
+    if (!option) return { unit_id: null, message: `Satuan '${cell}' tidak ada di konversi ${component.sku}` };
+    return { unit_id: option.unit_id === component.unit_id ? null : option.unit_id, message: null };
+};
+
 // BR17, BR18: the FG item must be a live FG item that is not NEW_LAUNCHING (BR5).
 const fgProblem = (sku: string, fg: ImportItem | undefined): string | null => {
     if (!fg) return `FG dengan SKU '${sku}' tidak ditemukan`;
@@ -108,10 +127,16 @@ const componentProblem = (sku: string, component: ImportItem | undefined): strin
 };
 
 // BR29: an own-item line is a warning for a bought FG item, and an error for any other FG item.
-const decideRow = (entry: RowEntry, fg: ImportItem | undefined, itemsBySku: ReadonlyMap<string, ImportItem>): RowDecision => {
+const decideRow = (
+    entry: RowEntry,
+    fg: ImportItem | undefined,
+    itemsBySku: ReadonlyMap<string, ImportItem>,
+    unitOptions: ReadonlyMap<string, readonly UnitOption[]>,
+): RowDecision => {
     const messages = [...entry.fieldMessages];
     let warning: string | null = null;
     let component: ImportItem | undefined;
+    let unitId: number | null = null;
     if (entry.rmSku.length === 0) {
         messages.push("RM SKU wajib diisi");
     } else if (entry.rmSku === entry.fgSku) {
@@ -123,13 +148,20 @@ const decideRow = (entry: RowEntry, fg: ImportItem | undefined, itemsBySku: Read
     } else {
         component = itemsBySku.get(entry.rmSku);
         const problem = componentProblem(entry.rmSku, component);
-        if (problem) messages.push(problem);
+        if (problem) {
+            messages.push(problem);
+        } else if (component) {
+            const unit = resolveUnit(entry.unitText, component, unitOptions.get(component.id) ?? []);
+            if (unit.message) messages.push(unit.message);
+            else unitId = unit.unit_id;
+        }
     }
     const line = messages.length === 0 && warning === null && component && entry.quantity !== null && entry.flag !== null
         ? {
             component_item_id: component.id,
             rm_sku: entry.rmSku,
             quantity: entry.quantity,
+            unit_id: unitId,
             use_size_calc: entry.flag,
             row_number: entry.row.row_number,
         }
@@ -137,10 +169,14 @@ const decideRow = (entry: RowEntry, fg: ImportItem | undefined, itemsBySku: Read
     return { messages, warning, line };
 };
 
-/** Splits the rows into groups by FG SKU and checks every row (BR17, BR18, BR29). Loops come later. */
+/**
+ * Splits the rows into groups by FG SKU and checks every row (BR17, BR18, BR29, BR45). Loops come later.
+ * `unitOptions` holds the unit options of each component item id (BR43); the service reads them in one query.
+ */
 export const classifyImportRows = (
     csvRows: readonly ParsedProductionRecipeCsvRow[],
     itemsBySku: ReadonlyMap<string, ImportItem>,
+    unitOptions: ReadonlyMap<string, readonly UnitOption[]>,
 ): ImportClassification => {
     const rows: ProductionRecipeImportPreviewRowDTO[] = [];
     const orphanErrors: ProductionRecipeImportIssueDTO[] = [];
@@ -153,6 +189,7 @@ export const classifyImportRows = (
             fg_sku: fgSku,
             rm_sku: (source.values["RM SKU"] ?? "").trim(),
             quantity_text: source.values.QUANTITY ?? "",
+            unit_text: (source.values.UNIT ?? "").trim(),
             use_size_calc_text: source.values["USE SIZE CALC"] ?? "",
             status: "valid",
             errors: [],
@@ -170,6 +207,7 @@ export const classifyImportRows = (
             row,
             fgSku,
             rmSku: row.rm_sku,
+            unitText: row.unit_text ?? "",
             ...readQuantityAndFlag(row.quantity_text, row.use_size_calc_text),
         };
         const bucket = groupsBySku.get(fgSku) ?? {
@@ -187,7 +225,7 @@ export const classifyImportRows = (
         const fgIssue = fgProblem(group.fg_sku, fg);
         group.fg_item_id = fg?.type === "FG" ? fg.id : null;
         for (const entry of entries) {
-            const decision = decideRow(entry, fg, itemsBySku);
+            const decision = decideRow(entry, fg, itemsBySku, unitOptions);
             const messages = fgIssue ? [fgIssue, ...decision.messages] : decision.messages;
             entry.row.errors.push(...messages.map((message) => issueAt(entry.row.row_number, message)));
             if (decision.warning) entry.row.warnings.push(issueAt(entry.row.row_number, decision.warning));
