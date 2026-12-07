@@ -26,6 +26,8 @@ const RecipeFormLineSchema = z.object({
         const parsed = ProductionRecipeQuantitySchema.safeParse(parseRecipeQuantity(text));
         if (!parsed.success) ctx.addIssue({ code: "custom", message: parsed.error.issues[0]?.message ?? "Kuantitas tidak valid" });
     }),
+    // BR37: null is the item unit; a number is a unit of the component's conversion (the server checks BR38).
+    unit_id: z.number().int().positive().nullable(),
     use_size_calc: z.boolean(),
 });
 
@@ -47,6 +49,7 @@ export function toRecipeSaveRequest(values: RecipeFormValues, version: number): 
         items: values.items.map((line) => ({
             component_item_id: line.component_item_id,
             quantity: parseRecipeQuantity(line.quantity),
+            unit_id: line.unit_id,
             use_size_calc: line.use_size_calc,
         })),
     };

@@ -8,7 +8,7 @@ import {
 
 const RM_ID = "22222222-2222-4222-8222-222222222222";
 
-const line = (quantity: string, use_size_calc = false) => ({ component_item_id: RM_ID, quantity, use_size_calc });
+const line = (quantity: string, use_size_calc = false, unit_id: number | null = null) => ({ component_item_id: RM_ID, quantity, unit_id, use_size_calc });
 
 describe("production recipe form schema (BR3, BR35)", () => {
     it("accepts a quantity typed with a decimal comma or a dot", () => {
@@ -26,6 +26,18 @@ describe("production recipe form schema (BR3, BR35)", () => {
         const result = RecipeFormSchema.safeParse({ description: "", items: [line("0,1234567")] });
 
         expect(result.error?.issues[0]?.message).toBe("Kuantitas maksimal 6 angka desimal");
+    });
+
+    it("accepts a null or a positive whole unit_id on a line (BR37)", () => {
+        expect(RecipeFormSchema.safeParse({ description: "", items: [line("1", false, null), line("1", false, 4)] }).success).toBe(true);
+    });
+
+    it("refuses a unit_id of 0, a fraction, or a string on a line (BR37)", () => {
+        for (const unit_id of [0, -1, 1.5, "4"]) {
+            const result = RecipeFormSchema.safeParse({ description: "", items: [{ ...line("1"), unit_id }] });
+            expect(result.success).toBe(false);
+            expect(result.error?.issues[0]?.path).toEqual(["items", 0, "unit_id"]);
+        }
     });
 
     it("refuses a quantity text that is not a number", () => {
@@ -54,8 +66,14 @@ describe("production recipe save converter (BR33, BR35)", () => {
         expect(body).toEqual({
             version: 3,
             description: "Batch A",
-            items: [{ component_item_id: RM_ID, quantity: 1.5, use_size_calc: true }],
+            items: [{ component_item_id: RM_ID, quantity: 1.5, unit_id: null, use_size_calc: true }],
         });
+    });
+
+    it("sends unit_id: null for the item unit and the unit id for another unit (BR37)", () => {
+        const body = toRecipeSaveRequest({ description: "", items: [line("1", false, null), line("1", false, 4)] }, 2);
+
+        expect(body.items.map((item) => item.unit_id)).toEqual([null, 4]);
     });
 
     it("sends a blank description as null", () => {
@@ -68,8 +86,8 @@ describe("production recipe save converter (BR33, BR35)", () => {
         const body = toRecipeSaveRequest({ description: "", items: [line("1"), line("2")] }, 4);
 
         expect(body.items).toEqual([
-            { component_item_id: RM_ID, quantity: 1, use_size_calc: false },
-            { component_item_id: RM_ID, quantity: 2, use_size_calc: false },
+            { component_item_id: RM_ID, quantity: 1, unit_id: null, use_size_calc: false },
+            { component_item_id: RM_ID, quantity: 2, unit_id: null, use_size_calc: false },
         ]);
     });
 });

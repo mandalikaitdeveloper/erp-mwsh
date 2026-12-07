@@ -48,6 +48,7 @@ function toFormValues(recipe: ResponseProductionRecipeDTO): RecipeFormValues {
     items: recipe.lines.map((line) => ({
       component_item_id: line.component_item_id,
       quantity: String(line.quantity),
+      unit_id: line.unit_id ?? null,
       use_size_calc: line.use_size_calc,
     })),
   };
@@ -158,7 +159,7 @@ function RecipeSheetEditor({ target, onClose }: { target: RecipeSheetTarget; onC
     onClose();
   };
 
-  const addLine = () => lines.append({ component_item_id: "", quantity: "", use_size_calc: false });
+  const addLine = () => lines.append({ component_item_id: "", quantity: "", unit_id: null, use_size_calc: false });
   const pickComponent = (item: ResponseProductionRecipeLookupItemDTO) => {
     setPicked((prev) => ({
       ...prev,
