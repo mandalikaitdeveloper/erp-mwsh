@@ -119,8 +119,11 @@ const withSupplierDeltas = (
     return `${prefix}${itemText}${lead}${supplierText}`;
 };
 
-export const describeItemCreate = (item: ResponseItemDTO): string =>
+export const describeItemCreate = (item: Pick<ResponseItemDTO, "type" | "sku">): string =>
     `Created ${item.type} item ${JSON.stringify(item.sku)}`;
+
+// F2 A-F2-2: the FG Builder writes one row per new RM item (the text of an RM create) and one recipe row.
+export const describeBuilderRecipe = (sku: string, lineCount: number): string => `Resep ${sku}: ${lineCount} bahan`;
 
 export const describeItemUpdate = (
     before: ResponseItemDTO,

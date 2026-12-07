@@ -6,6 +6,7 @@ import { getValidated, hasPerm } from "../../../../lib/validator.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import type { RequestUser } from "../../../../types/index.js";
 import {
+    describeBuilderRecipe,
     describeBulkOthers,
     describeBulkPlanPurchase,
     describeBulkStatus,
@@ -42,26 +43,52 @@ export const detailFGItemHandler = async (c: Context) => {
     return sendSuccess(c, await itemService.getItem("FG", id, supplierAccess(c), recipeReadAccess(c)), 200);
 };
 
+type FgRecipe = NonNullable<RequestCreateFgItemDTO["recipe"]>;
+
+// F2 N4, S01: the Builder recipe step writes the recipe, so it needs production:recipe:write next to the route key
+// item:fg:write. A new RM item also needs item:rm:write. The checks run before the transaction: a refusal saves nothing (AB17, AB24).
+const assertRecipeAccess = (c: Context, recipe: FgRecipe | undefined): void => {
+    if (!recipe) return;
+    if (!hasPerm(c, PERMISSIONS.production.recipeWrite)) {
+        throw new ForbiddenError("Tidak memiliki izin untuk mengubah resep produk ini.", "FORBIDDEN");
+    }
+    if (recipe.items.some((line) => "new_item" in line) && !hasPerm(c, PERMISSIONS.item.rmWrite)) {
+        throw new ForbiddenError("Tidak memiliki izin untuk membuat item bahan baku baru.", "FORBIDDEN");
+    }
+};
+
+// A-F2-2, S02: after the commit, one CREATE row per new RM item and one recipe row. A failed log write does not undo the save.
+// The loop is bounded by the 100-line cap of the recipe; `logActivity` keeps the rows in the order of the lines.
+const logBuilderRecipe = async (c: Context, fgSku: string, saved: itemService.SavedBuilderRecipe | undefined): Promise<void> => {
+    if (!saved) return;
+    for (const sku of saved.newItemSkus) await logActivity(c, "CREATE", describeItemCreate({ type: "RM", sku }));
+    await logActivity(c, saved.action, describeBuilderRecipe(fgSku, saved.lineCount));
+};
+
 export const createFGItemHandler = async (c: Context) => {
     const data = getValidated<RequestCreateFgItemDTO>(c, "json");
+    assertRecipeAccess(c, data.recipe);
     const actorEmail = (c.get("user") as RequestUser).email;
-    const created = await itemService.createItem({ type: "FG", data }, actorEmail, supplierAccess(c));
+    const { item: created, recipe } = await itemService.createItemWithOutcome({ type: "FG", data }, actorEmail, supplierAccess(c));
     await logActivity(c, "CREATE", describeItemCreate(created));
+    await logBuilderRecipe(c, created.sku, recipe);
     return sendSuccess(c, created, 201);
 };
 
 export const updateFGItemHandler = async (c: Context) => {
     const { id } = getValidated<ParamItemDTO>(c, "param");
     const data = getValidated<RequestUpdateFgItemDTO>(c, "json");
+    assertRecipeAccess(c, data.recipe);
     const actorEmail = (c.get("user") as RequestUser).email;
     // The read before the write gives the old values for the log. A wrong type or a deleted row is 404 here.
     const before = await itemService.getItem("FG", id, supplierAccess(c));
-    const updated = await itemService.updateItem({ type: "FG", id, data }, actorEmail, supplierAccess(c));
+    const { item: updated, recipe } = await itemService.updateItemWithOutcome({ type: "FG", id, data }, actorEmail, supplierAccess(c));
     // W2-1: the act-as prefix counts against the 255-character description, so the composer
     // keeps the supplier count whole inside what remains.
     const user = c.get("user") as RequestUser | undefined;
     const actAsTargetEmail = user === undefined ? undefined : auditIdentityOf(user).actAsTargetEmail;
     await logActivity(c, "UPDATE", describeItemUpdate(before, updated, activityDescriptionBudget(actAsTargetEmail)));
+    await logBuilderRecipe(c, updated.sku, recipe);
     return sendSuccess(c, updated, 200);
 };
 
