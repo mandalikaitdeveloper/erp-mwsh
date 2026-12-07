@@ -165,6 +165,14 @@ The first S3b discovery (2026-12-07) was stopped and its draft branch deleted (u
 
 The recommendation computes the need in the recipe unit, converts it to the stock unit to subtract the stock, and converts the rest to the purchase unit. Data check (development database, 2026-12-07): the old recipes hold `SHR-*` (unit ROLL) at quantity 1 or 2, which means PCS per FG, and `KA-*` (unit KG) at 0.001724–0.006944, which means one KT piece in KG. The old data has no unit per line, so these lines are wrong or hidden decimals today. Items are entered again by hand (fresh start), so the editors set the units right at entry.
 
+**Special cases (user, 2026-12-07).** Rule: the unit conversion of the item is the one path for every unit calculation. No other unit setting exists, so the user sees no duplicate setting. A recipe line unit (F1) and a PO line unit (S4) are picked from that conversion; they are not new settings.
+
+| Case | Item type | What is special | Handled by |
+|---|---|---|---|
+| Kertas Absorb `KA-*` | RM | Stock in KG. One KA item feeds several KT products, each at its own piece size: KA-0.6MM is 1/232 KG per piece in KTP, about 1/256 in KTL, and 1/580 in KTP-PEL; KA-0.4MM is 1/144 in KTB (unit conversion README → Data). One unit per item cannot hold this, so the unit is per recipe line, picked from the branches of the KA conversion (BR4). | F1 (recipe line unit); conversion branches |
+| Kertas Tester `KT*` | FG | A KT item is FG with a recipe of KA. It also appears in RM Recommendation, because it must be processed (made from KA) before it is used, as today in the Kertas Tester tab. | S3b (KT/KA grouping by SKU prefix, section S3b) |
+| Plastic shrink `SHR-*` | RM | Used in the recipe per PCS. Bought by ROLL, and sometimes by PCS. | F1 (recipe in PCS, or the default when the stock unit is PCS); S4 (PO line unit, section S4 "Purchase unit") |
+
 **B. Module moves to items (after the foundation; in place; one slice and one PR each into `staging`; each slice starts with its own discovery):**
 
 | Order | Slice | Needs | Why this place |
