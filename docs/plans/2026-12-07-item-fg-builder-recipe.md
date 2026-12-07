@@ -86,7 +86,7 @@ No new route, permission key, queue, migration, or feature folder: `app.routes.t
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
 - QA report: `docs/qa/2026-12-07-item-fg-builder-recipe.md` (black box AC45, AC54, AC55, AC71, AC72, AC75, AC108–AC119; white box BR27, BR49–BR55)
 - Contract SHA: `1d0c0246b`
-- Fork SHA: `4f7550e83` (the contract SHA plus the docs-only hand-off commit)
+- Fork SHA: `ff2985531` (the contract SHA plus the docs-only hand-off commits)
 - Base commit: `607a61d4e` (baseline: `packages/shared gate` exit 0, 3085 tests; `turbo typecheck` api+web exit 0)
 - Environment per track: contract = this worktree, no database or Redis (shared schemas only); be = `../item-fg-builder-recipe-be`, dev DB `flamboyan_ifbr_be`, test DB `flamboyan_ifbr_be_test`, test Redis 6380 index 9 (dbsize 0), dev Redis 6380 index 15, API port 3121; fe = `../item-fg-builder-recipe-fe`, Vitest only (no DB, no Redis), Vite port 3122
 
@@ -107,3 +107,4 @@ No new route, permission key, queue, migration, or feature folder: `app.routes.t
 | 2026-12-07 | PLAN review | `a7aa94fae` | APPROVED in round 2 (codex gpt-6-luna high; [record](../reviews/2026-12-07-item-fg-builder-recipe-plan-r1.md)); r1 2 findings fixed |
 | 2026-12-07 | start bundle | (this commit) | approved by the user: design and plan, mode 1, executors claude:sonnet (Orca), code reviewer codex gpt-6-luna medium, finish push + PR into staging |
 | 2026-12-07 | T4 contract (Orca worker claude:sonnet, dispatch ctx_fd8e78e4194f) | `1d0c0246b` | succeeded: 10 new schema tests RED then 79/79 GREEN; shared gate exit 0 (3100 pass); turbo typecheck api+web exit 0; orchestrator reran `item.schema.test.ts` (79 pass). Note: the worker edited with python, not Edit (spec deviation, no effect on the result) |
+| 2026-12-07 | launch be T7 (Orca worker claude:sonnet, dispatch ctx_56366fa22116) and fe T10–T12 (Orca worker claude:sonnet, dispatch ctx_b084f52ebde1) | `ff2985531` | started in parallel; worktrees `../item-fg-builder-recipe-be`, `../item-fg-builder-recipe-fe` |
