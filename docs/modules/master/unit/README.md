@@ -177,7 +177,7 @@ The model has no scope (warehouse, outlet, client), so no cross-scope row applie
 
 ## Rollout
 
-- Before the release of F3 to production, the user runs this read-only query and keeps the result with the release: `SELECT k, string_agg(slug || ':' || name, ', ') FROM (SELECT slug, name, regexp_replace(regexp_replace(regexp_replace(lower(regexp_replace(name, '^[[:space:]]+|[[:space:]]+$', '', 'g')), '[^a-z0-9[:space:]-]', '', 'g'), '[[:space:]]+', '-', 'g'), '-+', '-', 'g') AS k FROM units) u GROUP BY k HAVING count(*) > 1;` (the key repeats `normalizeSlug`, BR5) Rows found stay (BR7); a later job may merge them.
+- Before the release of F3 to production, the user runs this read-only query and keeps the result with the release: `SELECT k, string_agg(slug || ':' || name, ', ') FROM (SELECT slug, name, regexp_replace(regexp_replace(regexp_replace(lower(regexp_replace(name, '^[[:space:]]+|[[:space:]]+$', '', 'g')), '[^a-z0-9[:space:]-]', '', 'g'), '[[:space:]]+', '-', 'g'), '-+', '-', 'g') AS k FROM units) u GROUP BY k HAVING count(*) > 1;` (the key repeats `normalizeSlug`, BR5). Limit: `[[:space:]]` covers ASCII whitespace; JS `\s` also covers Unicode spaces such as U+00A0. Also run `SELECT slug, name FROM units WHERE name ~ '[^\x20-\x7E]';` and compare any row by hand Rows found stay (BR7); a later job may merge them.
 - No migration. The deploy needs no step beyond the code.
 
 ## Ready
