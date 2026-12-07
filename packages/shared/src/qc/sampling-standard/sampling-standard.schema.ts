@@ -125,8 +125,8 @@ export const RequestQCSamplingStandardPublishSchema = z.strictObject({
 });
 export type RequestQCSamplingStandardPublishDTO = z.input<typeof RequestQCSamplingStandardPublishSchema>;
 
-// DELETE /api/app/qc/sampling-standard/:slug carries its write fields in the URL query.
-export const QueryQCSamplingStandardDeleteSchema = z.object({
+// DELETE /api/app/qc/sampling-standard/:slug carries its write fields in the URL query. An unknown key is refused (QA Q17).
+export const QueryQCSamplingStandardDeleteSchema = z.strictObject({
   expected_version: zQueryNumber.pipe(QCVersionSchema),
   idempotency_key: QCIdempotencyKeySchema,
 });

@@ -213,3 +213,12 @@ describe("save request: text without NUL (QA Q5, F9)", () => {
     expect(result.error?.issues.map((issue) => [issue.path.join("."), issue.message])).toEqual([[field, "Teks tidak boleh berisi karakter NUL"]]);
   });
 });
+
+describe("delete query: no unknown key (QA Q17)", () => {
+  test("T53.1 refuses a DELETE query with an unknown key", () => {
+    const result = QueryQCSamplingStandardDeleteSchema.safeParse({ expected_version: "2", idempotency_key: KEY, force: "true" });
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((issue) => issue.code)).toEqual(["unrecognized_keys"]);
+  });
+});

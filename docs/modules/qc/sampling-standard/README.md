@@ -380,6 +380,8 @@ Review record: `docs/reviews/2026-12-04-qc-sampling-standard-design-r4.md`.
   500: that is the risk.
 - `ASSUMPTION`: the first version step of the seed writes no event row (plan note N6). An event
   needs an idempotency key, and the seed has none.
+  Superseded (plan change 2026-12-06, T43): the step writes the events `CREATED` and `PUBLISHED`
+  with a seed idempotency record (QA Q16). `data.md` → Seed holds the current rule.
 - `ASSUMPTION`: `ARC` commits reach `feature/qc-aql-engine` through a PR of the `ARC` holder
   (plan → Commit attribution). The commits of this branch are unsigned.
 
