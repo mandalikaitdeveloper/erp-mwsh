@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
-import { act, cleanup, render, renderHook } from "@testing-library/react";
+import { act, cleanup, render, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
@@ -23,7 +23,7 @@ vi.mock("@/features/user/user.service", () => ({
 
 import * as userService from "@/features/user/user.service";
 import * as userHooks from "@/features/user/use.user";
-import { useActionUser, useFormUser } from "@/features/user/use.user";
+import { useActionUser, useFormUser, useUserQuery } from "@/features/user/use.user";
 import { CreateUserDialog } from "@/features/user/components/dialogs/create";
 import { ChangeRoleDialog } from "@/features/user/components/dialogs/change-role";
 import type { ResponseUserDTO } from "@/features/user/user.schema";
@@ -95,4 +95,21 @@ it("defaults the user table to 25 rows", () => {
     const { result } = renderHook(() => userHooks.useUserTableState());
     expect(result.current.take).toBe(25);
     expect(result.current.queryParams.take).toBe(25);
+});
+
+it("useUserQuery refetch runs the list request again after a failure and the rows show (BR3, D3 row 29)", async () => {
+    const page = { items: [user], total: 1, page: 1, take: 25, query: {} };
+    vi.mocked(userService.list).mockRejectedValueOnce(new Error("boom")).mockResolvedValueOnce(page as never);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+
+    const { result } = renderHook(() => useUserQuery({ page: 1, take: 25 }), { wrapper });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.items).toEqual([]);
+
+    await act(async () => { await result.current.refetch(); });
+
+    await waitFor(() => expect(result.current.items).toEqual([user]));
+    expect(userService.list).toHaveBeenCalledTimes(2);
+    expect(result.current.isError).toBe(false);
 });
