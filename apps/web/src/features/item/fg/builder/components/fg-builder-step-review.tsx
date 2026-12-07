@@ -13,6 +13,7 @@ import type { SupplierOption } from "@/features/suppliers/components/supplier-pi
 import type { ItemSupplierFormRow } from "@/features/item/item-supplier-form";
 import { ItemUnitConversionSummary } from "@/features/item/components/item-unit-conversion-field";
 import type { FgBuilderFormValues } from "../builder.schema";
+import type { FgBuilderRecipeValues } from "../builder-recipe";
 
 type EditableStep = "identitas" | "detail" | "resep" | "pembelian";
 
@@ -24,6 +25,8 @@ export interface FgBuilderRecipeReview {
   edit: boolean;
   /** The save sends the recipe (a changed step, or a create with a line). */
   sends: boolean;
+  /** The stored recipe of an edit; null while it is not loaded or its load failed. An edit that sends no recipe shows these lines. */
+  stored: FgBuilderRecipeValues | null;
 }
 
 interface FgBuilderStepReviewProps {
@@ -89,15 +92,20 @@ interface RecipeLinesProps {
 // BR54: per line the SKU and name, the quantity with its unit, the value in the item unit, "Size-Calc", and "Baru" for a new RM item.
 // An edit that did not change the step shows "Resep tidak diubah" above the stored lines (Q-F2-7).
 function RecipeLines({ values, recipe }: RecipeLinesProps) {
-  const lines = values.recipe?.items ?? [];
+  // FS09: an edit that does not send the recipe keeps the stored one, so the section shows the stored lines, not the form values.
+  const keepsStored = recipe.edit && !recipe.sends;
+  // The recipe did not load: the stored lines are unknown, so the section shows no line.
+  if (keepsStored && recipe.stored === null) return <p className="text-sm text-muted-foreground">Resep tidak diubah</p>;
+  const shown = keepsStored ? recipe.stored : (values.recipe ?? null);
+  const lines = shown?.items ?? [];
   if (lines.length === 0) return <p className="text-sm text-muted-foreground">Tanpa resep</p>;
   // A create that does not send its lines (status New Launching) saves no recipe.
   if (!recipe.edit && !recipe.sends) return <p className="text-sm text-muted-foreground">Tanpa resep</p>;
-  const description = values.recipe?.description.trim() ?? "";
+  const description = shown?.description.trim() ?? "";
 
   return (
     <div className="flex flex-col gap-3">
-      {recipe.edit && !recipe.sends && <p className="text-sm text-muted-foreground">Resep tidak diubah</p>}
+      {keepsStored && <p className="text-sm text-muted-foreground">Resep tidak diubah</p>}
       <ul className="flex flex-col gap-2 text-sm text-foreground">
         {lines.map((line, index) => {
           const label = recipe.labelById[line.component_item_id];

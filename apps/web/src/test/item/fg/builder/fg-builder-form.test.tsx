@@ -142,6 +142,21 @@ describe("FG Builder 409 UNIT_IN_RECIPE_LINE (BR47, AC105, AC106)", () => {
   });
 });
 
+describe("FG Builder 403 of the save (AB17, AB24, FS06)", () => {
+  it("shows one fixed text for the denied save, keeps the step, and does not blame the fields", async () => {
+    state.update.mockRejectedValueOnce(new ApiClientError(403, "Forbidden: internal detail", { code: "FORBIDDEN" }));
+    const onClose = await openTinjauOfEdit();
+
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    expect(await screen.findByText("Anda tidak punya izin menyimpan resep atau bahan baru.")).toBeTruthy();
+    expect(screen.queryByText("Item belum tersimpan. Periksa isian lalu coba lagi.")).toBeNull();
+    expect(screen.queryByText("Forbidden: internal detail")).toBeNull();
+    expect(currentStep()).toBe("Tinjau");
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
 // ─── F2: the step "Resep" (BR27, BR49–BR55) ─────────────────────────────────────────────────────────────────────────
 const guid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const FO_ID = guid(4);
@@ -398,6 +413,39 @@ describe("Tinjau section Resep (BR54, AC118)", () => {
     fireEvent.click(section.getByRole("button", { name: "Ubah" }));
 
     await waitFor(() => expect(currentStep()).toBe("Resep"));
+  });
+
+  it("shows the stored lines, not the changed ones, when New Launching stops the save from sending the recipe (FS09)", async () => {
+    renderEditWithRecipe(storedRecipe());
+    await goToStep("Resep");
+    fireEvent.change(screen.getAllByLabelText("Kuantitas bahan")[0] as HTMLElement, { target: { value: "11" } });
+    fireEvent.click(screen.getByRole("button", { name: "Kembali" }));
+    await waitFor(() => expect(currentStep()).toBe("Detail"));
+    fireEvent.click(screen.getByRole("combobox", { name: /^Status/ }));
+    fireEvent.click(await screen.findByRole("option", { name: "New Launching" }));
+    await goToStep("Tinjau");
+
+    const heading = screen.getByRole("heading", { name: "Resep" });
+    const section = within(heading.closest("div.rounded-md") as HTMLElement);
+    expect(section.getByText("Resep tidak diubah")).toBeTruthy();
+    expect(section.getByText("10,85 ML")).toBeTruthy();
+    expect(section.queryByText("11 ML")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    await waitFor(() => expect(state.update).toHaveBeenCalledTimes(1));
+    expect(state.update.mock.calls[0][0].body).not.toHaveProperty("recipe");
+  });
+
+  it("says Resep tidak diubah, without lines, when the stored recipe did not load (FS09)", async () => {
+    state.recipeError = true;
+    renderEditWithRecipe(undefined);
+    await goToStep("Tinjau");
+
+    const heading = screen.getByRole("heading", { name: "Resep" });
+    const section = within(heading.closest("div.rounded-md") as HTMLElement);
+    expect(section.getByText("Resep tidak diubah")).toBeTruthy();
+    expect(section.queryByText("Tanpa resep")).toBeNull();
+    expect(section.queryByText("Keterangan")).toBeNull();
   });
 
   it("says Tanpa resep for an item with no line, and has no section without the key", async () => {

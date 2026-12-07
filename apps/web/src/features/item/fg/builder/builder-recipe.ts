@@ -136,6 +136,14 @@ export function recipeRefusal(error: unknown): RecipeRefusal | null {
   return null;
 }
 
+/** Shown when the save answers 403: no `production:recipe:write` for the recipe, or no `item:rm:write` for a new RM item (AB17, AB24). */
+export const SAVE_DENIED_MESSAGE = "Anda tidak punya izin menyimpan resep atau bahan baru.";
+
+/** A 403 of the save. Nothing was saved and no field is wrong, so the panel shows one fixed text and keeps its step. */
+export function isSaveDenied(error: unknown): boolean {
+  return error instanceof ApiClientError && error.status === 403;
+}
+
 export type SkuTakenIssue = { path: string; message: string };
 
 /**

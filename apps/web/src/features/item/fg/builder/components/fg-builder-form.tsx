@@ -26,8 +26,8 @@ import { canEditItemSuppliers } from "@/features/item/item-supplier-form";
 import { useFgBuilderRecipe, useFormFgItem } from "../../use.fg";
 import { fgBuilderResolver, type FgBuilderFormValues } from "../builder.schema";
 import {
-  EMPTY_RECIPE_VALUES, isRecipeFieldPath, recipeRefusal, skuTakenIssues, toFgBuilderRecipeBody, toRecipeFormValues,
-  toRecipeLineLabels,
+  EMPTY_RECIPE_VALUES, isRecipeFieldPath, isSaveDenied, recipeRefusal, SAVE_DENIED_MESSAGE, skuTakenIssues,
+  toFgBuilderRecipeBody, toRecipeFormValues, toRecipeLineLabels,
 } from "../builder-recipe";
 import {
   FG_BUILDER_STEP_FIELDS, builderStepsFor, stepForError, toFgBuilderFormValues, toFgBuilderRequest,
@@ -219,6 +219,11 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
       setStep("identitas");
       return;
     }
+    if (isSaveDenied(error)) {
+      // AB17, AB24: the keys are checked before any write. No field is wrong, so the panel keeps its step.
+      setFormMessage(SAVE_DENIED_MESSAGE);
+      return;
+    }
     let firstPath: string | undefined;
     const setFieldError: UseFormSetError<FgBuilderFormValues> = (name, fieldError) => {
       firstPath ??= String(name);
@@ -349,7 +354,7 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
                 <FgBuilderStepReview
                   values={form.getValues()}
                   recipe={canWriteRecipe
-                    ? { labelById, edit: loadedItem !== null, sends: recipeBody(form.getValues()) !== undefined }
+                    ? { labelById, edit: loadedItem !== null, sends: recipeBody(form.getValues()) !== undefined, stored: loadedRecipe }
                     : undefined}
                   loadedSuppliers={loadedItem?.suppliers}
                   supplierKeys={supplierFields.map((field) => field.id)}
