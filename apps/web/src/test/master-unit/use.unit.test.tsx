@@ -79,6 +79,30 @@ const lostAnswer = () => new ApiOutcomeUnknownError("network", new TypeError("Fa
 const authUser = (id: string) => ({ id, email: `${id}@b.com`, status: "ACTIVE" as const, role: "STAFF", permissions: [], profile: { first_name: "Mika", last_name: null, photo: null } });
 const created = { id: 1, name: "Box", slug: "box" };
 
+describe("useInventoryUnit refetch result", () => {
+    const page = { items: [], total: 0, page: 1, take: 25, query: { take: 25 } };
+
+    it("resolves true when the list refetch succeeds and false when it fails (the list notice clears only on true)", async () => {
+        const { wrapper } = makeWrapper();
+        listMock.mockResolvedValueOnce(page);
+        const { result } = renderHook(() => useInventoryUnit({ take: 25 }), { wrapper });
+        await waitFor(() => expect(result.current.units).toBeDefined());
+
+        listMock.mockResolvedValueOnce(page);
+        let ok: boolean | undefined;
+        await act(async () => {
+            ok = await result.current.refetch();
+        });
+        expect(ok).toBe(true);
+
+        listMock.mockRejectedValueOnce(new Error("refresh failed"));
+        await act(async () => {
+            ok = await result.current.refetch();
+        });
+        expect(ok).toBe(false);
+    });
+});
+
 describe("useFormInventoryUnit", () => {
     it("create sends the payload, shows the toast, and invalidates query with type all", async () => {
         const { wrapper, qc, store } = makeWrapper();

@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider, createStore } from "jotai";
 import { useEffect, useState, type ReactNode } from "react";
@@ -136,14 +136,23 @@ describe("UnitFormDialog", () => {
     });
 
     it("shows a 409 UNIT_NAME_TAKEN under Nama Unit and stays open on create (AC9)", async () => {
-        createMock.mockRejectedValueOnce(nameTaken());
+        // The rejection arrives after the "sending" render, as it does over a real network.
+        let reject: (error: unknown) => void = () => undefined;
+        createMock.mockReturnValueOnce(new Promise((_resolve, rejectFn) => { reject = rejectFn; }));
         const { onOpenChange, store } = setup();
 
         typeName("kg");
         click("Simpan");
+        await waitFor(() => expect(createMock).toHaveBeenCalled());
+        await act(async () => {});
+        await act(async () => reject(nameTaken()));
 
         const message = await screen.findByText(NAME_TAKEN);
         expect(message.closest("div")?.textContent).toContain("Nama Unit");
+        // The attempt ends with the rejection: the typed value and the field message must survive it (QA Q4).
+        await act(async () => {});
+        expect(screen.getByText(NAME_TAKEN)).toBeDefined();
+        expect(nameField().value).toBe("kg");
         expect(screen.queryByText(UNCERTAIN_TITLE)).toBeNull();
         expect(onOpenChange).not.toHaveBeenCalled();
         expect(store.get(errorAtom).message).toBe("");
@@ -153,15 +162,22 @@ describe("UnitFormDialog", () => {
 
     it("shows a 409 UNIT_NAME_TAKEN under Nama Unit and stays open on edit (AC9)", async () => {
         detailMock.mockResolvedValue({ id: 7, name: "Gram", slug: "gram" });
-        updateMock.mockRejectedValueOnce(nameTaken());
+        let reject: (error: unknown) => void = () => undefined;
+        updateMock.mockReturnValueOnce(new Promise((_resolve, rejectFn) => { reject = rejectFn; }));
         const { onOpenChange } = setup({ id: 7 });
         await waitFor(() => expect(nameField().value).toBe("Gram"));
 
         typeName("Kg");
         click("Simpan");
+        await waitFor(() => expect(updateMock).toHaveBeenCalled());
+        await act(async () => {});
+        await act(async () => reject(nameTaken()));
 
         const message = await screen.findByText(NAME_TAKEN);
         expect(message.closest("div")?.textContent).toContain("Nama Unit");
+        await act(async () => {});
+        expect(screen.getByText(NAME_TAKEN)).toBeDefined();
+        expect(nameField().value).toBe("Kg");
         expect(updateMock.mock.calls).toEqual([[7, { name: "Kg" }, expect.any(Function)]]);
         expect(onOpenChange).not.toHaveBeenCalled();
     });

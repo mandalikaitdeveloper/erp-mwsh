@@ -62,19 +62,20 @@ function UnitFormPanel({ id, onOpenChange, onCheckData, outcome }: PanelProps) {
     const [askUncertainClose, setAskUncertainClose] = useState(false);
 
     const { attempt, isSaving } = outcome;
-    // A pending attempt owns the field: the panel may reopen after a close from outside (FS12, DS-M07).
-    const attemptName = attempt?.payload.body.name;
-    const initialName = attemptName ?? (isEdit && unit ? unit.name : "");
+    // A pending attempt seeds the field only when the panel mounts with it (a reopen after a close from outside, FS12,
+    // DS-M07). Later changes of the attempt must not reset the field: a rejected first send keeps the typed value and
+    // its field message (QA Q4).
+    const [seedName] = useState(() => attempt?.payload.body.name);
 
     const form = useForm<RequestUnitDTO>({
         resolver: zodResolver(RequestUnitSchema),
-        defaultValues: { name: initialName },
+        defaultValues: { name: seedName ?? "" },
     });
 
     useEffect(() => {
         // While the edited unit loads, show an empty field, not the previous unit (allowed effect, FT05).
-        form.reset({ name: initialName });
-    }, [initialName, form]);
+        form.reset({ name: seedName ?? (isEdit && unit ? unit.name : "") });
+    }, [seedName, isEdit, unit, form]);
 
     // A first send that runs is not uncertain yet. A resend that runs still is.
     const uncertain = attempt !== null && attempt.replay;
