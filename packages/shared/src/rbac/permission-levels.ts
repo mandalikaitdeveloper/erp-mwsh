@@ -237,6 +237,7 @@ export const PERMISSION_LEVELS = {
   "qc:handover:cancel": "full",
   "qc:handover:reverse": "full",
   "qc:handover:print": "view",
+  "qc:sampling-standard:manage": "full",
   "user:read": "view",
   "user:create": "manage",
   "user:update": "manage",

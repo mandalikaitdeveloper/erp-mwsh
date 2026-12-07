@@ -61,6 +61,7 @@ import { Route as applicationPurchaseTrackingIndexRouteImport } from './app/(app
 import { Route as applicationQcHandoverIndexRouteImport } from './app/(application)/qc/handover/index'
 import { Route as applicationQcIncomingIndexRouteImport } from './app/(application)/qc/incoming/index'
 import { Route as applicationQcIssueIndexRouteImport } from './app/(application)/qc/issue/index'
+import { Route as applicationQcSamplingStandardIndexRouteImport } from './app/(application)/qc/sampling-standard/index'
 import { Route as applicationSuppliersFragranceIndexRouteImport } from './app/(application)/suppliers/fragrance/index'
 import { Route as applicationSuppliersImportIndexRouteImport } from './app/(application)/suppliers/import/index'
 import { Route as applicationWarehouseSlugIndexRouteImport } from './app/(application)/warehouse/$slug/index'
@@ -109,6 +110,7 @@ import { Route as applicationPurchaseTrackingPoSlugIndexRouteImport } from './ap
 import { Route as applicationQcHandoverSlugIndexRouteImport } from './app/(application)/qc/handover/$slug/index'
 import { Route as applicationQcIncomingSlugIndexRouteImport } from './app/(application)/qc/incoming/$slug/index'
 import { Route as applicationQcIssueSlugIndexRouteImport } from './app/(application)/qc/issue/$slug/index'
+import { Route as applicationQcSamplingStandardSlugIndexRouteImport } from './app/(application)/qc/sampling-standard/$slug/index'
 import { Route as applicationSuppliersFragranceImportIndexRouteImport } from './app/(application)/suppliers/fragrance/import/index'
 import { Route as applicationWarehouseItemStockFgIndexRouteImport } from './app/(application)/warehouse/item-stock/fg/index'
 import { Route as applicationWarehouseItemStockFgImportRouteImport } from './app/(application)/warehouse/item-stock/fg/import'
@@ -440,6 +442,12 @@ const applicationQcIssueIndexRoute = applicationQcIssueIndexRouteImport.update({
   path: '/qc/issue/',
   getParentRoute: () => applicationRouteRoute,
 } as any)
+const applicationQcSamplingStandardIndexRoute =
+  applicationQcSamplingStandardIndexRouteImport.update({
+    id: '/qc/sampling-standard/',
+    path: '/qc/sampling-standard/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationSuppliersFragranceIndexRoute =
   applicationSuppliersFragranceIndexRouteImport.update({
     id: '/suppliers/fragrance/',
@@ -728,6 +736,12 @@ const applicationQcIssueSlugIndexRoute =
     path: '/qc/issue/$slug/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationQcSamplingStandardSlugIndexRoute =
+  applicationQcSamplingStandardSlugIndexRouteImport.update({
+    id: '/qc/sampling-standard/$slug/',
+    path: '/qc/sampling-standard/$slug/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationSuppliersFragranceImportIndexRoute =
   applicationSuppliersFragranceImportIndexRouteImport.update({
     id: '/suppliers/fragrance/import/',
@@ -968,6 +982,7 @@ export interface FileRoutesByFullPath {
   '/qc/handover/': typeof applicationQcHandoverIndexRoute
   '/qc/incoming/': typeof applicationQcIncomingIndexRoute
   '/qc/issue/': typeof applicationQcIssueIndexRoute
+  '/qc/sampling-standard/': typeof applicationQcSamplingStandardIndexRoute
   '/suppliers/fragrance/': typeof applicationSuppliersFragranceIndexRoute
   '/suppliers/import/': typeof applicationSuppliersImportIndexRoute
   '/warehouse/$slug/': typeof applicationWarehouseSlugIndexRoute
@@ -1020,6 +1035,7 @@ export interface FileRoutesByFullPath {
   '/qc/handover/$slug/': typeof applicationQcHandoverSlugIndexRoute
   '/qc/incoming/$slug/': typeof applicationQcIncomingSlugIndexRoute
   '/qc/issue/$slug/': typeof applicationQcIssueSlugIndexRoute
+  '/qc/sampling-standard/$slug/': typeof applicationQcSamplingStandardSlugIndexRoute
   '/suppliers/fragrance/import/': typeof applicationSuppliersFragranceImportIndexRoute
   '/warehouse/item-stock/fg/': typeof applicationWarehouseItemStockFgIndexRoute
   '/warehouse/item-stock/rm/': typeof applicationWarehouseItemStockRmIndexRoute
@@ -1098,6 +1114,7 @@ export interface FileRoutesByTo {
   '/qc/handover': typeof applicationQcHandoverIndexRoute
   '/qc/incoming': typeof applicationQcIncomingIndexRoute
   '/qc/issue': typeof applicationQcIssueIndexRoute
+  '/qc/sampling-standard': typeof applicationQcSamplingStandardIndexRoute
   '/suppliers/fragrance': typeof applicationSuppliersFragranceIndexRoute
   '/suppliers/import': typeof applicationSuppliersImportIndexRoute
   '/warehouse/$slug': typeof applicationWarehouseSlugIndexRoute
@@ -1150,6 +1167,7 @@ export interface FileRoutesByTo {
   '/qc/handover/$slug': typeof applicationQcHandoverSlugIndexRoute
   '/qc/incoming/$slug': typeof applicationQcIncomingSlugIndexRoute
   '/qc/issue/$slug': typeof applicationQcIssueSlugIndexRoute
+  '/qc/sampling-standard/$slug': typeof applicationQcSamplingStandardSlugIndexRoute
   '/suppliers/fragrance/import': typeof applicationSuppliersFragranceImportIndexRoute
   '/warehouse/item-stock/fg': typeof applicationWarehouseItemStockFgIndexRoute
   '/warehouse/item-stock/rm': typeof applicationWarehouseItemStockRmIndexRoute
@@ -1232,6 +1250,7 @@ export interface FileRoutesById {
   '/(application)/qc/handover/': typeof applicationQcHandoverIndexRoute
   '/(application)/qc/incoming/': typeof applicationQcIncomingIndexRoute
   '/(application)/qc/issue/': typeof applicationQcIssueIndexRoute
+  '/(application)/qc/sampling-standard/': typeof applicationQcSamplingStandardIndexRoute
   '/(application)/suppliers/fragrance/': typeof applicationSuppliersFragranceIndexRoute
   '/(application)/suppliers/import/': typeof applicationSuppliersImportIndexRoute
   '/(application)/warehouse/$slug/': typeof applicationWarehouseSlugIndexRoute
@@ -1284,6 +1303,7 @@ export interface FileRoutesById {
   '/(application)/qc/handover/$slug/': typeof applicationQcHandoverSlugIndexRoute
   '/(application)/qc/incoming/$slug/': typeof applicationQcIncomingSlugIndexRoute
   '/(application)/qc/issue/$slug/': typeof applicationQcIssueSlugIndexRoute
+  '/(application)/qc/sampling-standard/$slug/': typeof applicationQcSamplingStandardSlugIndexRoute
   '/(application)/suppliers/fragrance/import/': typeof applicationSuppliersFragranceImportIndexRoute
   '/(application)/warehouse/item-stock/fg/': typeof applicationWarehouseItemStockFgIndexRoute
   '/(application)/warehouse/item-stock/rm/': typeof applicationWarehouseItemStockRmIndexRoute
@@ -1366,6 +1386,7 @@ export interface FileRouteTypes {
     | '/qc/handover/'
     | '/qc/incoming/'
     | '/qc/issue/'
+    | '/qc/sampling-standard/'
     | '/suppliers/fragrance/'
     | '/suppliers/import/'
     | '/warehouse/$slug/'
@@ -1418,6 +1439,7 @@ export interface FileRouteTypes {
     | '/qc/handover/$slug/'
     | '/qc/incoming/$slug/'
     | '/qc/issue/$slug/'
+    | '/qc/sampling-standard/$slug/'
     | '/suppliers/fragrance/import/'
     | '/warehouse/item-stock/fg/'
     | '/warehouse/item-stock/rm/'
@@ -1496,6 +1518,7 @@ export interface FileRouteTypes {
     | '/qc/handover'
     | '/qc/incoming'
     | '/qc/issue'
+    | '/qc/sampling-standard'
     | '/suppliers/fragrance'
     | '/suppliers/import'
     | '/warehouse/$slug'
@@ -1548,6 +1571,7 @@ export interface FileRouteTypes {
     | '/qc/handover/$slug'
     | '/qc/incoming/$slug'
     | '/qc/issue/$slug'
+    | '/qc/sampling-standard/$slug'
     | '/suppliers/fragrance/import'
     | '/warehouse/item-stock/fg'
     | '/warehouse/item-stock/rm'
@@ -1629,6 +1653,7 @@ export interface FileRouteTypes {
     | '/(application)/qc/handover/'
     | '/(application)/qc/incoming/'
     | '/(application)/qc/issue/'
+    | '/(application)/qc/sampling-standard/'
     | '/(application)/suppliers/fragrance/'
     | '/(application)/suppliers/import/'
     | '/(application)/warehouse/$slug/'
@@ -1681,6 +1706,7 @@ export interface FileRouteTypes {
     | '/(application)/qc/handover/$slug/'
     | '/(application)/qc/incoming/$slug/'
     | '/(application)/qc/issue/$slug/'
+    | '/(application)/qc/sampling-standard/$slug/'
     | '/(application)/suppliers/fragrance/import/'
     | '/(application)/warehouse/item-stock/fg/'
     | '/(application)/warehouse/item-stock/rm/'
@@ -2080,6 +2106,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationQcIssueIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/qc/sampling-standard/': {
+      id: '/(application)/qc/sampling-standard/'
+      path: '/qc/sampling-standard'
+      fullPath: '/qc/sampling-standard/'
+      preLoaderRoute: typeof applicationQcSamplingStandardIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/suppliers/fragrance/': {
       id: '/(application)/suppliers/fragrance/'
       path: '/suppliers/fragrance'
@@ -2416,6 +2449,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationQcIssueSlugIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/qc/sampling-standard/$slug/': {
+      id: '/(application)/qc/sampling-standard/$slug/'
+      path: '/qc/sampling-standard/$slug'
+      fullPath: '/qc/sampling-standard/$slug/'
+      preLoaderRoute: typeof applicationQcSamplingStandardSlugIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/suppliers/fragrance/import/': {
       id: '/(application)/suppliers/fragrance/import/'
       path: '/suppliers/fragrance/import'
@@ -2722,6 +2762,7 @@ interface applicationRouteRouteChildren {
   applicationQcHandoverIndexRoute: typeof applicationQcHandoverIndexRoute
   applicationQcIncomingIndexRoute: typeof applicationQcIncomingIndexRoute
   applicationQcIssueIndexRoute: typeof applicationQcIssueIndexRoute
+  applicationQcSamplingStandardIndexRoute: typeof applicationQcSamplingStandardIndexRoute
   applicationSuppliersFragranceIndexRoute: typeof applicationSuppliersFragranceIndexRoute
   applicationSuppliersImportIndexRoute: typeof applicationSuppliersImportIndexRoute
   applicationWarehouseSlugIndexRoute: typeof applicationWarehouseSlugIndexRoute
@@ -2772,6 +2813,7 @@ interface applicationRouteRouteChildren {
   applicationQcHandoverSlugIndexRoute: typeof applicationQcHandoverSlugIndexRoute
   applicationQcIncomingSlugIndexRoute: typeof applicationQcIncomingSlugIndexRoute
   applicationQcIssueSlugIndexRoute: typeof applicationQcIssueSlugIndexRoute
+  applicationQcSamplingStandardSlugIndexRoute: typeof applicationQcSamplingStandardSlugIndexRoute
   applicationSuppliersFragranceImportIndexRoute: typeof applicationSuppliersFragranceImportIndexRoute
   applicationWarehouseItemStockFgIndexRoute: typeof applicationWarehouseItemStockFgIndexRoute
   applicationWarehouseItemStockRmIndexRoute: typeof applicationWarehouseItemStockRmIndexRoute
@@ -2857,6 +2899,8 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationQcHandoverIndexRoute: applicationQcHandoverIndexRoute,
   applicationQcIncomingIndexRoute: applicationQcIncomingIndexRoute,
   applicationQcIssueIndexRoute: applicationQcIssueIndexRoute,
+  applicationQcSamplingStandardIndexRoute:
+    applicationQcSamplingStandardIndexRoute,
   applicationSuppliersFragranceIndexRoute:
     applicationSuppliersFragranceIndexRoute,
   applicationSuppliersImportIndexRoute: applicationSuppliersImportIndexRoute,
@@ -2936,6 +2980,8 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationQcHandoverSlugIndexRoute: applicationQcHandoverSlugIndexRoute,
   applicationQcIncomingSlugIndexRoute: applicationQcIncomingSlugIndexRoute,
   applicationQcIssueSlugIndexRoute: applicationQcIssueSlugIndexRoute,
+  applicationQcSamplingStandardSlugIndexRoute:
+    applicationQcSamplingStandardSlugIndexRoute,
   applicationSuppliersFragranceImportIndexRoute:
     applicationSuppliersFragranceImportIndexRoute,
   applicationWarehouseItemStockFgIndexRoute:

@@ -1,0 +1,304 @@
+/** @vitest-environment jsdom */
+import { Profiler, type ReactNode } from "react";
+import { Provider } from "jotai";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
+import { ApiClientError } from "@/lib/api";
+import { jotaiStore } from "@/lib/store";
+import { errorAtom, notificationAtom } from "@/shared/store";
+import { actAsOwnUserAtom, actAsTokenAtom, currentUserAtom } from "@/features/auth/auth.store";
+import { registerAuthBridge } from "@/features/auth/auth.bridge";
+import { watchIncomingScope } from "@/features/qc/incoming/incoming-scope";
+import * as service from "@/features/qc/incoming/incoming.service";
+import type { useIncomingDecide } from "@/features/qc/incoming/use.incoming";
+import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-detail";
+import { signInWith, testUser } from "../../purchase/tracking/render-with-store";
+import { wireIncoming } from "../qc.fixtures";
+
+vi.mock("@tanstack/react-router", async original => ({ ...await original<typeof import("@tanstack/react-router")>(),
+  Link: ({ children }: { children: ReactNode }) => <a>{children}</a>, useNavigate: () => vi.fn(),
+}));
+vi.mock("@/components/providers/page-title", () => ({ usePageTitle: () => undefined }));
+let observed: ReturnType<typeof useIncomingDecide>;
+vi.mock("@/features/qc/incoming/use.incoming", async original => {
+  const real = await original<typeof import("@/features/qc/incoming/use.incoming")>();
+  return { ...real, useIncomingDecide: (...args: Parameters<typeof real.useIncomingDecide>) => {
+    observed = real.useIncomingDecide(...args);
+    return observed;
+  } };
+});
+const key = "a".repeat(64);
+const changed = new ApiClientError(409, "Changed", { code: "SAMPLING_PLAN_CHANGED" });
+const temporary = new ApiClientError(503, "Unavailable");
+const refused = (status: number) => new ApiClientError(status, "Access", { code: "NOT_FOUND" });
+const grants = ["qc:incoming:read", "qc:incoming:decide", "purchase:po:local:read"];
+const planWarning = "Lot atau rencana sampling berubah sejak dialog dibuka. Periksa data terbaru sebelum menyimpan.";
+const saved = "Keputusan tersimpan. Data terbaru gagal dimuat.";
+const uncertain = "Status penyimpanan belum pasti";
+const originalDetail = service.detail;
+function detail(hold = 150, lot = "LOT-PRIVATE") {
+  return ResponseQCIncomingSchema.parse({ ...wireIncoming, items: [{
+    slug: "item-1", po_item_slug: "po-item-1", rm: { slug: "rm", code: "RM", name: "Bahan", uom: "Pcs" },
+    sj_qty: 150, allocated_qty: 150, received_qty: 150, accepted_qty: 150, difference_qty: 0,
+    lots: [{ slug: "lot-1", lot_code: lot, version: 2, supplier_batch: null, receipt_item_slug: "receipt-1", received_qty: 150,
+      accepted_qty: 150, counted_at: "2026-10-17T12:00:00.000Z", good_qty: 150 - hold, hold_qty: hold, reject_qty: 0,
+      allocated_good_qty: 0, free_good_qty: 0, permanent_issue_qty: 0, outstanding_loan_qty: 0, handed_over_qty: 0,
+      sampling_plan: hold ? { state: "NOT_APPLICABLE", reason: "UNIT_NOT_PCS", unit: "ROLL-PRIVATE", plan_key: key } : undefined,
+      counts: [], decisions: [], corrections: [] }],
+  }], timeline: [], attachments: [] });
+}
+const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+const stops: Array<() => void> = [];
+function page(store = signInWith(grants), frame = () => {}) {
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const read = vi.spyOn(service, "detail").mockResolvedValue(detail());
+  const write = vi.spyOn(service, "decide").mockResolvedValue(detail(0));
+  stops.push(watchIncomingScope(client, store), () => client.clear());
+  render(<Provider store={store}><QueryClientProvider client={client}><Profiler id="incoming" onRender={frame}>
+    <IncomingDetailPage slug="inc-1" />
+  </Profiler></QueryClientProvider></Provider>);
+  return { store, read, write, client };
+}
+async function decide() {
+  fireEvent.click(await screen.findByRole("button", { name: "Keputusan Kualitas" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Putuskan lot ini" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Catatan (opsional)" }), { target: { value: "payload-private" } });
+  click("Simpan");
+}
+async function lost(p: ReturnType<typeof page>) {
+  p.write.mockRejectedValueOnce(new TypeError("Lost"));
+  await decide();
+  await screen.findByText(uncertain);
+}
+async function closeUnknown() {
+  click("Tutup");
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Tutup tanpa memastikan status?" })).getByRole("button", { name: "Tutup" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+}
+function privateValuesHidden() {
+  return !document.body.textContent?.match(/LOT-PRIVATE|ROLL-PRIVATE|payload-private|QCI-2026-0001/) &&
+    !screen.queryByDisplayValue("150") && !screen.queryByDisplayValue("payload-private") && !document.querySelector('[role="dialog"]') &&
+    !screen.queryByRole("button", { name: "Keputusan Kualitas" });
+}
+afterEach(() => {
+  cleanup();
+  stops.splice(0).forEach(stop => stop());
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+describe("T24.16 temporary read failure after a 409", () => {
+  let p: ReturnType<typeof page>;
+  beforeEach(async () => {
+    p = page();
+    await screen.findByText("LOT-PRIVATE");
+    p.write.mockRejectedValueOnce(changed);
+    p.read.mockRejectedValueOnce(temporary);
+    await decide();
+    await screen.findByRole("button", { name: "Muat Ulang" });
+  });
+  it("acknowledges the 409 and releases the slot", () => { expect(observed.attempt).toBeNull(); });
+  it("keeps the dialog with its confirmed line and warning", () => {
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText(planWarning)).toBeTruthy();
+    expect(dialog.getByText(/Satuan ROLL-PRIVATE/)).toBeTruthy();
+  });
+  it("keeps Simpan blocked after acknowledge", async () => {
+    click("Simpan");
+    await waitFor(() => expect(document.activeElement).toBe(within(screen.getByRole("dialog")).getByRole("alert")));
+    expect(p.write).toHaveBeenCalledTimes(1);
+  });
+  it("changes Muat Ulang to Tampilkan Rencana Terbaru after a successful reload", async () => {
+    click("Muat Ulang");
+    await screen.findByRole("button", { name: "Tampilkan Rencana Terbaru" });
+    expect(p.read.mock.calls).toEqual(Array(3).fill(["inc-1", expect.any(Function)]));
+    expect(p.write).toHaveBeenCalledTimes(1);
+  });
+});
+describe.each(["T24.17 exhausted HOLD", "T24.18 temporary failure"])("%s", variant => {
+  let p: ReturnType<typeof page>;
+  beforeEach(async () => {
+    p = page();
+    await lost(p);
+    if (variant.startsWith("T24.17")) p.read.mockResolvedValue(detail(0));
+    else p.read.mockRejectedValueOnce(temporary);
+    await closeUnknown();
+    await act(() => p.client.refetchQueries({ queryKey: ["qc.incoming", "detail"] }));
+    if (variant.startsWith("T24.18")) await screen.findByRole("button", { name: "Coba lagi" });
+    else await screen.findByText("LOT-PRIVATE");
+  });
+  it("retains the detail and decision entry", () => {
+    expect(screen.getByText("LOT-PRIVATE")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Keputusan Kualitas" })).toBeTruthy();
+    if (variant.startsWith("T24.18")) expect(screen.getByText("Gagal memuat Incoming.")).toBeTruthy();
+  });
+  it("reopens the original attempt", () => {
+    click("Keputusan Kualitas");
+    expect(screen.getByDisplayValue("payload-private")).toBeTruthy();
+    expect(screen.getByRole("spinbutton", { name: "GOOD" })).toHaveProperty("value", "150");
+  });
+  it("resends the whole first payload and key exactly once", async () => {
+    click("Keputusan Kualitas");
+    click("Kirim Ulang");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const first = { idempotency_key: expect.stringMatching(/^[a-f0-9-]{36}$/), expected_version: 3,
+      decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, good_qty: 150, reject_qty: 0, notes: "payload-private", sampling_plan_key: key }] };
+    expect(p.write.mock.calls).toEqual(Array(2).fill(["inc-1", first, expect.any(Function)]));
+    expect(p.write.mock.calls[1]![1]).toEqual(p.write.mock.calls[0]![1]);
+  });
+});
+it("T24.18 no recovery shows only QCError after a temporary failure", async () => {
+  const p = page();
+  await screen.findByText("LOT-PRIVATE");
+  p.read.mockRejectedValueOnce(temporary);
+  await act(() => p.client.refetchQueries({ queryKey: ["qc.incoming", "detail"] }));
+  await screen.findByText("Gagal memuat Incoming.");
+  expect(privateValuesHidden()).toBe(true);
+});
+describe("T24.19 confirmed whole HOLD with a failed refresh", () => {
+  let p: ReturnType<typeof page>;
+  beforeEach(async () => {
+    p = page();
+    await screen.findByText("LOT-PRIVATE");
+    p.read.mockRejectedValueOnce(temporary);
+    await decide();
+    await screen.findByText(saved);
+  });
+  it("closes the dialog and keeps the detail", () => {
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByText("LOT-PRIVATE")).toBeTruthy();
+  });
+  it("shows the success toast without an error toast", () => {
+    expect(p.store.get(notificationAtom).title).toBe("Keputusan tersimpan");
+    expect(p.store.get(errorAtom).message).toBeFalsy();
+  });
+  it("shows the saved warning with Muat Ulang", () => {
+    expect(screen.getByText(saved).closest('[role="alert"]')).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Muat Ulang" })).toBeTruthy();
+  });
+  it("clears the warning and shows newer data with one read and no second write", async () => {
+    p.read.mockResolvedValue(detail(0, "LOT-UPDATED"));
+    click("Muat Ulang");
+    await screen.findByText("LOT-UPDATED");
+    expect(screen.queryByText(saved)).toBeNull();
+    expect(p.read.mock.calls).toEqual(Array(3).fill(["inc-1", expect.any(Function)]));
+    expect(p.write).toHaveBeenCalledTimes(1);
+  });
+});
+it.each([["decide", [grants[0]!, grants[2]!], false], ["category read", grants.slice(0, 2), false],
+  ["both grants", grants, true]] as const)("T24.20 permission case %s", async (_label, permissions, allowed) => {
+  page(signInWith([...permissions]));
+  await screen.findByText("LOT-PRIVATE");
+  expect(Boolean(screen.queryByRole("button", { name: "Keputusan Kualitas" }))).toBe(allowed);
+});
+describe.each([403, 404])("T24.21 terminal %i", status => {
+  let p: ReturnType<typeof page>;
+  let held: NonNullable<typeof observed.attempt>;
+  beforeEach(async () => {
+    p = page();
+    await lost(p);
+    held = observed.attempt!;
+    p.read.mockRejectedValue(refused(status));
+    click("Periksa Data");
+    await screen.findByRole("button", { name: "Periksa Akses" });
+  });
+  it("hides detail, lots, plan, entry, dialog and private payload", () => { expect(privateValuesHidden()).toBe(true); });
+  it("retains the original key and payload in the slot", () => { expect(observed.attempt).toMatchObject({ key: held.key, payload: held.payload }); });
+  it("offers only Periksa Akses and never sends another decision", async () => {
+    expect(screen.getByText(uncertain)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+    click("Periksa Akses");
+    await waitFor(() => expect(p.read.mock.calls).toEqual(Array(3).fill(["inc-1", expect.any(Function)])));
+    expect(p.write).toHaveBeenCalledTimes(1);
+  });
+});
+it.each(["plan changed", "saved refresh"])("T24.21 terminal 403 clears %s mark", async mark => {
+  const p = page();
+  await screen.findByText("LOT-PRIVATE");
+  if (mark === "plan changed") p.write.mockRejectedValueOnce(changed);
+  p.read.mockRejectedValueOnce(temporary);
+  await decide();
+  await screen.findByText(mark === "plan changed" ? planWarning : saved);
+  p.read.mockRejectedValueOnce(refused(403));
+  click("Muat Ulang");
+  await waitFor(() => expect(privateValuesHidden()).toBe(true));
+  expect(screen.queryByText(planWarning)).toBeNull();
+  expect(screen.queryByText(saved)).toBeNull();
+  expect(observed.attempt).toBeNull();
+  click("Coba lagi");
+  await screen.findByText("LOT-PRIVATE");
+  expect(screen.queryByText(planWarning)).toBeNull();
+  expect(screen.queryByText(saved)).toBeNull();
+  expect(p.write).toHaveBeenCalledTimes(1);
+});
+it.each(["account", "act-as", "grants", "returning grants", "batched returning grants"])("T24.22 scope changes via %s drop all private state in every committed render", async change => {
+  const store = signInWith(grants);
+  let recording = false;
+  const frames: boolean[] = [];
+  const p = page(store, () => { if (recording) frames.push(privateValuesHidden() && observed.attempt === null); });
+  await lost(p);
+  const user = store.get(currentUserAtom)!;
+  const held = Promise.withResolvers<ReturnType<typeof detail>>();
+  p.read.mockImplementation(() => held.promise);
+  recording = true;
+  act(() => {
+    if (change === "act-as") store.set(actAsTokenAtom, "acting");
+    else store.set(currentUserAtom, change === "account" ? { ...user, id: "new" } : testUser([...grants, "purchase:po:import:read"]));
+    if (change === "batched returning grants") store.set(currentUserAtom, user);
+  });
+  if (change === "returning grants") act(() => store.set(currentUserAtom, user));
+  expect(screen.getByLabelText("Memuat data")).toBeTruthy();
+  expect(frames.length).toBeGreaterThan(0);
+  expect(frames.every(Boolean)).toBe(true);
+  expect(observed.attempt).toBeNull();
+  recording = false;
+  if (change === "grants") {
+    held.reject(refused(403));
+    await screen.findByText("Gagal memuat Incoming.");
+  } else {
+    held.resolve(detail(150, "LOT-UPDATED"));
+    await screen.findByText("LOT-UPDATED");
+  }
+  expect(p.write).toHaveBeenCalledTimes(1);
+});
+it("T24.23 a real act-as 401 clears the attempt and private values while the page stays mounted", async () => {
+  registerAuthBridge();
+  jotaiStore.set(currentUserAtom, testUser(grants));
+  jotaiStore.set(actAsOwnUserAtom, testUser(grants, { id: "owner" }));
+  jotaiStore.set(actAsTokenAtom, "acting");
+  const frames: boolean[] = [];
+  const p = page(jotaiStore, () => { if (!jotaiStore.get(actAsTokenAtom)) frames.push(privateValuesHidden() && observed.attempt === null); });
+  try {
+    await lost(p);
+    p.read.mockImplementationOnce(originalDetail).mockImplementation(() => new Promise(() => {}));
+    const fetchMock = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => new Response("{}", { status: init?.method === "DELETE" ? 200 : 401 }));
+    vi.stubGlobal("fetch", fetchMock);
+    click("Periksa Data");
+    await waitFor(() => expect(jotaiStore.get(actAsTokenAtom)).toBeNull());
+    await waitFor(() => expect(frames.length).toBeGreaterThan(0));
+    expect(frames.every(Boolean)).toBe(true);
+    expect(observed.attempt).toBeNull();
+    expect(p.write).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/qc/incoming/inc-1"))).toHaveLength(1);
+  } finally {
+    cleanup();
+    jotaiStore.set(actAsTokenAtom, null);
+    jotaiStore.set(currentUserAtom, null);
+    jotaiStore.set(actAsOwnUserAtom, null);
+  }
+});
+it("T24.21 restored access reopens the original payload after the whole HOLD was exhausted", async () => {
+  const p = page();
+  await lost(p);
+  p.read.mockRejectedValueOnce(refused(403));
+  click("Periksa Data");
+  await screen.findByRole("button", { name: "Periksa Akses" });
+  p.read.mockResolvedValue(detail(0));
+  click("Periksa Akses");
+  fireEvent.click(await screen.findByRole("button", { name: "Keputusan Kualitas" }));
+  expect(screen.getByDisplayValue("payload-private")).toBeTruthy();
+  expect(screen.getByRole("spinbutton", { name: "GOOD" })).toHaveProperty("value", "150");
+  expect(p.write).toHaveBeenCalledTimes(1);
+});

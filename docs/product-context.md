@@ -61,6 +61,19 @@ middleware, dan test yang relevan tersedia.
 | Toleransi SO | Persentase selisih per item yang boleh diposting PJ tanpa approval; diatur per Warehouse (default 0 %) dan disalin ke plan saat dibuat. |
 | Freeze (SO) | Sejak "Mulai hitung" sampai posting atau batal, semua posting stok lain ke Warehouse itu ditolak (409). |
 | Projection (Proyeksi) | Rencana Prodev untuk satu FG Grouping New Launching: grup referensi, bulan launch, dan horizon. |
+| Standar Sampling | Matriks AQL berversi yang dipelihara Kepala QC di modul `qc` (`docs/modules/qc/sampling-standard/`). Menu "Standar Sampling" ada di grup sidebar "QC Incoming". Status: target sampai QA final PR #753 lulus. |
+| Versi (Standar Sampling) | Satu versi standar sampling, berstatus "Draft" atau "Terbit". Versi terbit dan matriksnya tidak pernah berubah atau dihapus; perubahan dibuat sebagai versi baru. Nomor versi (1, 2, 3, …) diberikan saat "Terbitkan". |
+| Draft (Standar Sampling) | Versi yang belum terbit; paling banyak satu draft pada satu waktu. "Buat Versi Baru" menyalin versi aktif, atau versi terbit dengan nomor tertinggi, atau template bawaan. Draft bisa diubah dan dihapus. |
+| Aktif (Standar Sampling) | Versi terbit dengan tanggal berlaku terakhir pada atau sebelum hari ini (Asia/Jakarta). Pada tanggal berlaku yang sama, nomor versi tertinggi yang aktif. Draft tidak pernah aktif. |
+| Matriks AQL | Tabel satu versi standar sampling: rentang lot × tujuh level inspeksi. Tiap sel berisi n unit dan Ac; Re = Ac + 1. |
+| Level inspeksi | Kolom matriks AQL: S1, S2, S3, S4, I, II, III. Satu versi punya satu level default, dan rencana sampling memakai level itu. |
+| Batas inspeksi penuh | Angka satu versi standar sampling: lot `PCS` pada atau di bawah batas ini diperiksa penuh (n unit = qty lot). |
+| Rencana Sampling | Rencana pemeriksaan satu lot `PCS` di Incoming dari versi aktif: n unit, Ac / Re, dan "Langkah Hitung". Tiap keputusan kualitas menyimpan rencana yang berlaku; rencana tersimpan tidak berubah. Bila rencana berubah sejak dialog "Keputusan Kualitas" dibuka, simpan ditolak sampai operator memakai "Tampilkan Rencana Terbaru"; baris yang berubah bertanda "Rencana berubah". |
+| n unit | Jumlah unit yang diperiksa dari satu lot (sampel) menurut rencana sampling. |
+| Ac / Re | Batas cacat satu rencana sampling: terima bila cacat paling banyak Ac, tolak bila cacat Re atau lebih (Re = Ac + 1). Saat ini hanya panduan; QC tetap mengisi keputusan. |
+| Sementara | Tanda rencana sampling lot yang belum dihitung: qty lot memakai qty terima fisik (`received_qty`), bukan hasil hitung. |
+| Tidak berlaku | Lot tanpa rencana sampling, dengan satu alasan: satuan kosong atau bukan `PCS`, qty lot `PCS` bukan bilangan bulat, qty lot di luar batas hitung, atau standar sampling belum berlaku. Keputusan kualitas tetap bisa disimpan. |
+| Kepala QC | Nama peran untuk pemegang key `qc:sampling-standard:manage`: membuat, mengubah, dan menghapus draft, lalu menerbitkan versi. Bukan role bawaan; role table-driven, dan deployment bisa memberi key itu terpisah. |
 
 ## Domain Boundaries And Source Of Truth
 

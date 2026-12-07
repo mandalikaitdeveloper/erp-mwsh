@@ -1,0 +1,643 @@
+import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import pg from "pg";
+import type { QCSamplingPlanDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import app from "../../../app.js";
+import prisma from "../../../config/prisma.js";
+import { encryptAccess } from "../../../lib/paseto.js";
+import { isPrismaForeignKeyError } from "../../../lib/prisma-errors.js";
+import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
+import type { DecideIncomingInput } from "../../../modules/application/qc/incoming/incoming.service.js";
+import { decideLot } from "../../purchase/po/reject-followup.fixture.js";
+import { cleanupTracking, type TrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
+import { TEST_STAFF_ID } from "../../setup.js";
+import {
+    connectTestClient,
+    matrixOf,
+    type MatrixRange,
+    type PlanValues,
+    type StandardRow,
+} from "../sampling-standard/sampling-standard.fixture.js";
+import { cleanupCoverage, incomingOf } from "./incoming.coverage.fixture.js";
+import { SYSTEM_ACTOR } from "./incoming.fixture.js";
+import {
+    cleanupPlanIncoming,
+    countedLot,
+    decisionRequestOf,
+    decisionStateOf,
+    giveRmUnit,
+    pcsItem,
+    planKeysOf,
+    publishPlanVersion,
+    renameRmUnit,
+    seedPlanIncoming,
+    seedTrackingDecisionLot,
+    storeDecisionReplay,
+    versionTwoRanges,
+    wireOf,
+    type DecisionRow,
+    type PlanIncomingOptions,
+    type PlanItemInput,
+    type SeededPlanIncoming,
+} from "./incoming.sampling-plan.fixture.js";
+
+// T15 (plan 2026-12-04-qc-sampling-standard): the sampling plan in the decision write
+// (docs/modules/qc/sampling-standard/api.md → Plan key; flow.md → Main flow — plan of a lot). The service computes the
+// plan of each locked lot, refuses a stale `sampling_plan_key` with 409 SAMPLING_PLAN_CHANGED, and stores the server plan.
+// Each test commits its own versions, Incoming, decisions, and plan rows; every hook removes them (cleanupQcRows, L494).
+
+const observer = await connectTestClient();
+afterAll(async () => {
+    await observer.end();
+});
+beforeEach(async () => {
+    await cleanupPlanIncoming();
+});
+afterEach(async () => {
+    await cleanupPlanIncoming();
+});
+
+type LotView = NonNullable<ResponseQCIncomingDTO["items"]>[number]["lots"][number];
+
+const detailOf = (seeded: SeededPlanIncoming): Promise<ResponseQCIncomingDTO> => incomingService.detail(seeded.slug, SYSTEM_ACTOR);
+const lotOf = (view: ResponseQCIncomingDTO, slug: string): LotView => {
+    const lot = (view.items ?? []).flatMap((item) => item.lots).find((candidate) => candidate.slug === slug);
+    if (!lot) throw new Error(`the detail has no lot ${slug}`);
+    return lot;
+};
+
+const publishVersion = (versionNumber: number, input: { effective_from?: string; full_inspection_limit?: number; ranges?: readonly MatrixRange[] } = {}): Promise<StandardRow> =>
+    publishPlanVersion(observer, versionNumber, input);
+
+/** An Incoming whose lots the service can decide: the fixture writes the HOLD balance of each RM. */
+const seedDecidable = (items: readonly PlanItemInput[], options: PlanIncomingOptions = {}): Promise<SeededPlanIncoming> =>
+    seedPlanIncoming(items, { hold_balance: true, ...options });
+
+const decide = (seeded: SeededPlanIncoming, request: DecideIncomingInput) => incomingService.recordDecisions(seeded.slug, request, SYSTEM_ACTOR);
+const requestOf = (seeded: SeededPlanIncoming, rows: readonly DecisionRow[], idempotencyKey?: string): Promise<DecideIncomingInput> =>
+    decisionRequestOf(seeded, rows, idempotencyKey);
+
+/** A lower-case digest of 64 characters that no plan has (AB13 key two). */
+const INVENTED_KEY = "0123456789abcdef".repeat(4);
+
+/** The plan rows of the decisions of the seeded Incoming, by lot slug. */
+const planRowsOf = async (seeded: SeededPlanIncoming) => {
+    const rows = await prisma.qCDecisionSamplingPlan.findMany({
+        where: { decision: { incoming_id: seeded.id } },
+        select: {
+            standard_id: true, level: true, lot_min: true, lot_max: true, lot_qty: true, cell_sample_size: true, cell_ac: true,
+            sample_size: true, ac: true, full_inspection_reason: true, decision: { select: { lot: { select: { slug: true } } } },
+        },
+    });
+    return new Map(rows.map(({ decision, lot_qty, ...row }) => [decision.lot.slug, { ...row, lot_qty: lot_qty.toFixed(2) }]));
+};
+
+/** The stored form of a live applicable plan: the same values, never provisional, without the key (api.md → state table row 1). */
+const storedFormOf = (plan: QCSamplingPlanDTO | undefined) => {
+    if (plan?.state !== "APPLICABLE" || plan.plan_key === undefined) throw new Error("the lot has no live applicable plan");
+    return {
+        state: plan.state, standard: plan.standard, level: plan.level, lot_min: plan.lot_min, lot_max: plan.lot_max,
+        lot_qty: plan.lot_qty, is_provisional: false, cell_sample_size: plan.cell_sample_size, cell_ac: plan.cell_ac,
+        sample_size: plan.sample_size, ac: plan.ac, re: plan.re, full_inspection: plan.full_inspection,
+    };
+};
+
+/** A request with the first item's `sampling_plan_key` replaced, or removed when `key` is undefined (T15.13). */
+const withPlanKey = (request: DecideIncomingInput, key: string | undefined): DecideIncomingInput => ({
+    ...request,
+    decision_items: request.decision_items.map((item, index) => {
+        if (index !== 0) return item;
+        const copy = { ...item };
+        delete copy.sampling_plan_key;
+        return key === undefined ? copy : { ...copy, sampling_plan_key: key };
+    }),
+});
+
+// ─── T15.1–T15.4: the stored plan ─────────────────────────────────────────────
+
+describe("T15.1 stored plan (AC19, AB13 key one)", () => {
+    test("T15.1 a decision of a lot of 10.000 under version 1 stores the server plan: n unit 315, Ac 21, the cell values, the range, and lot_qty", async () => {
+        const v1 = await publishVersion(1);
+        const seeded = await seedDecidable([pcsItem(countedLot("10000"))]);
+        const live = lotOf(await detailOf(seeded), seeded.lot_slugs[0]!).sampling_plan;
+        expect(live).toMatchObject({ state: "APPLICABLE", lot_min: 3201, lot_max: 10000, lot_qty: 10000, sample_size: 315, ac: 21 });
+
+        const { incoming, replayed } = await decide(seeded, await requestOf(seeded, [{ lot: 0, good: 10000, sampling_plan_key: live?.plan_key! }]));
+
+        expect(replayed).toBe(false);
+        expect((await planRowsOf(seeded)).get(seeded.lot_slugs[0]!)).toEqual({
+            standard_id: v1.id, level: "III", lot_min: 3201, lot_max: 10000, lot_qty: "10000.00",
+            cell_sample_size: 315, cell_ac: 21, sample_size: 315, ac: 21, full_inspection_reason: null,
+        });
+        // The answer shows the stored plan on the decision and on the lot without HOLD: the values of the server calculation.
+        const decided = lotOf(incoming, seeded.lot_slugs[0]!);
+        expect(decided.decisions.at(-1)?.sampling_plan).toEqual(storedFormOf(live));
+        expect(decided.sampling_plan).toEqual(storedFormOf(live));
+    });
+
+    test("T15.1 after version 2 is active the detail still shows the stored plan of version 1", async () => {
+        const v1 = await publishVersion(1);
+        const seeded = await seedDecidable([pcsItem(countedLot("10000"))]);
+        const [key] = await planKeysOf(seeded);
+        await decide(seeded, await requestOf(seeded, [{ lot: 0, good: 10000, sampling_plan_key: key! }]));
+
+        await publishVersion(2, { ranges: versionTwoRanges() });
+
+        const lot = lotOf(await detailOf(seeded), seeded.lot_slugs[0]!);
+        const versionOne = { standard: { slug: v1.slug, version_number: 1 }, sample_size: 315, ac: 21, re: 22, is_provisional: false };
+        expect(lot.decisions.at(-1)?.sampling_plan).toMatchObject(versionOne);
+        expect(lot.sampling_plan).toMatchObject(versionOne);
+    });
+});
+
+describe("T15.2 decision without a plan (AC21, AC22)", () => {
+    test("T15.2 a lot quantity that is not whole (QTY_NOT_WHOLE): the decision succeeds and no plan row exists", async () => {
+        await publishVersion(1);
+        const seeded = await seedDecidable([pcsItem(countedLot("100.50"))]);
+        expect(lotOf(await detailOf(seeded), seeded.lot_slugs[0]!).sampling_plan).toMatchObject({ state: "NOT_APPLICABLE", reason: "QTY_NOT_WHOLE" });
+        const [key] = await planKeysOf(seeded);
+
+        const { incoming } = await decide(seeded, await requestOf(seeded, [{ lot: 0, good: 100.5, sampling_plan_key: key! }]));
+
+        expect(lotOf(incoming, seeded.lot_slugs[0]!).decisions).toHaveLength(1);
+        expect(await prisma.qCDecision.count({ where: { incoming_id: seeded.id } })).toBe(1);
+        expect(await prisma.qCDecisionSamplingPlan.count()).toBe(0);
+    });
+
+    test("T15.2 no active version (NO_ACTIVE_STANDARD: the only version starts on 2099-12-31): the decision succeeds and no plan row exists", async () => {
+        await publishVersion(1, { effective_from: "2099-12-31" });
+        const seeded = await seedDecidable([pcsItem(countedLot("10000"))]);
+        expect(lotOf(await detailOf(seeded), seeded.lot_slugs[0]!).sampling_plan).toMatchObject({ state: "NOT_APPLICABLE", reason: "NO_ACTIVE_STANDARD" });
+        const [key] = await planKeysOf(seeded);
+
+        const { incoming } = await decide(seeded, await requestOf(seeded, [{ lot: 0, good: 10000, sampling_plan_key: key! }]));
+
+        expect(lotOf(incoming, seeded.lot_slugs[0]!).decisions).toHaveLength(1);
+        expect(await prisma.qCDecision.count({ where: { incoming_id: seeded.id } })).toBe(1);
+        expect(await prisma.qCDecisionSamplingPlan.count()).toBe(0);
+    });
+});
+
+describe("T15.3 full inspection (AC31)", () => {
+    test("T15.3 the plan of 1.000.000 under the full-inspection limit 1.000.000 is stored with the cause LIMIT", async () => {
+        const v1 = await publishVersion(1, { full_inspection_limit: 1_000_000 });
+        const seeded = await seedDecidable([pcsItem(countedLot("1000000"))]);
+        const [key] = await planKeysOf(seeded);
+
+        await decide(seeded, await requestOf(seeded, [{ lot: 0, good: 1_000_000, sampling_plan_key: key! }]));
+
+        expect((await planRowsOf(seeded)).get(seeded.lot_slugs[0]!)).toEqual({
+            standard_id: v1.id, level: "III", lot_min: 500001, lot_max: null, lot_qty: "1000000.00",
+            cell_sample_size: 315, cell_ac: 21, sample_size: 1_000_000, ac: 21, full_inspection_reason: "LIMIT",
+        });
+    });
+});
+
+describe("T15.4 bounds", () => {
+    test("T15.4 a lot of 999.999.999.999 stores its plan with that lot_qty", async () => {
+        const v1 = await publishVersion(1);
+        const seeded = await seedDecidable([pcsItem(countedLot("999999999999"))]);
+        const [key] = await planKeysOf(seeded);
+
+        await decide(seeded, await requestOf(seeded, [{ lot: 0, good: 1, sampling_plan_key: key! }]));
+
+        expect((await planRowsOf(seeded)).get(seeded.lot_slugs[0]!)).toEqual({
+            standard_id: v1.id, level: "III", lot_min: 500001, lot_max: null, lot_qty: "999999999999.00",
+            cell_sample_size: 315, cell_ac: 21, sample_size: 315, ac: 21, full_inspection_reason: null,
+        });
+    });
+
+    test("T15.4 a lot of 1.000.000.000.000 (QTY_ABOVE_LIMIT) is decided without a plan row", async () => {
+        await publishVersion(1);
+        const seeded = await seedDecidable([pcsItem(countedLot("1000000000000"))]);
+        expect(lotOf(await detailOf(seeded), seeded.lot_slugs[0]!).sampling_plan).toMatchObject({ state: "NOT_APPLICABLE", reason: "QTY_ABOVE_LIMIT" });
+        const [key] = await planKeysOf(seeded);
+
+        await decide(seeded, await requestOf(seeded, [{ lot: 0, good: 1, sampling_plan_key: key! }]));
+
+        expect(await prisma.qCDecision.count({ where: { incoming_id: seeded.id } })).toBe(1);
+        expect(await prisma.qCDecisionSamplingPlan.count()).toBe(0);
+    });
+});
+
+// ─── T15.5–T15.9: the plan check ──────────────────────────────────────────────
+
+describe("T15.5 changed version (AC35, AB13 key two)", () => {
+    /** Two items: lot 150 (range 91–150) and lot 10.000 (range 3201–10000, which version 2 changes), one with a REJECT. */
+    const twoLots = (keys: readonly string[]): DecisionRow[] => [
+        { lot: 0, good: 150, sampling_plan_key: keys[0]! },
+        { lot: 1, good: 9_000, reject: 1_000, sampling_plan_key: keys[1]! },
+    ];
+
+    test("T15.5 the keys of version 1 after version 2 is active answer 409 SAMPLING_PLAN_CHANGED; nothing is stored for any item", async () => {
+        await publishVersion(1);
+        const seeded = await seedDecidable([pcsItem(countedLot("150")), pcsItem(countedLot("10000"))]);
+        const request = await requestOf(seeded, twoLots(await planKeysOf(seeded)));
+        await publishVersion(2, { ranges: versionTwoRanges() });
+        const before = await decisionStateOf(seeded);
+
+        await expect(decide(seeded, request)).rejects.toMatchObject({ code: "SAMPLING_PLAN_CHANGED", statusCode: 409 });
+
+        expect(await decisionStateOf(seeded)).toEqual(before);
+    });
+
+    test("T15.5 the next request with the new keys stores the plans of version 2", async () => {
+        await publishVersion(1);
+        const seeded = await seedDecidable([pcsItem(countedLot("150")), pcsItem(countedLot("10000"))]);
+        const oldKeys = await planKeysOf(seeded);
+        const v2 = await publishVersion(2, { ranges: versionTwoRanges() });
+        await expect(decide(seeded, await requestOf(seeded, twoLots(oldKeys)))).rejects.toMatchObject({ code: "SAMPLING_PLAN_CHANGED" });
+        const newKeys = await planKeysOf(seeded);
+        expect(newKeys.map((key, index) => key === oldKeys[index])).toEqual([false, false]);
+
+        const { replayed } = await decide(seeded, await requestOf(seeded, twoLots(newKeys)));
+
+        expect(replayed).toBe(false);
+        const plans = await planRowsOf(seeded);
+        expect(plans.get(seeded.lot_slugs[0]!)).toEqual({
+            standard_id: v2.id, level: "III", lot_min: 91, lot_max: 150, lot_qty: "150.00",
+            cell_sample_size: 32, cell_ac: 3, sample_size: 32, ac: 3, full_inspection_reason: null,
+        });
+        expect(plans.get(seeded.lot_slugs[1]!)).toEqual({
+            standard_id: v2.id, level: "III", lot_min: 3201, lot_max: 10000, lot_qty: "10000.00",
+            cell_sample_size: 200, cell_ac: 14, sample_size: 200, ac: 14, full_inspection_reason: null,
+        });
+    });
+});
+
+/** One unit change of T15.6 on an item with an empty `uom_snapshot`: the label, the item, and the change of its RM unit. */
+type UnitChange = [label: string, item: PlanItemInput, change: (rmId: string) => Promise<void>];
+const UNIT_CHANGES: UnitChange[] = [
+    ["PCS to ROLL", { rm_unit: "PCS", lots: [countedLot("150")] }, (rmId) => renameRmUnit(rmId, "ROLL")],
+    ["ROLL to ML", { rm_unit: "ROLL", lots: [countedLot("150")] }, (rmId) => renameRmUnit(rmId, "ML")],
+    ["an empty unit to ROLL", { rm_unit: null, lots: [countedLot("150")] }, (rmId) => giveRmUnit(rmId, "ROLL")],
+];
+
+describe("T15.6 changed unit (AC37, AC38), an empty uom_snapshot", () => {
+    test.each(UNIT_CHANGES)("T15.6 %s: the old key answers 409 SAMPLING_PLAN_CHANGED and nothing is stored", async (_label, item, change) => {
+        await publishVersion(1);
+        const seeded = await seedDecidable([item]);
+        const [oldKey] = await planKeysOf(seeded);
+        await change(seeded.rm_ids[0]!);
+        const before = await decisionStateOf(seeded);
+
+        await expect(decide(seeded, await requestOf(seeded, [{ lot: 0, good: 150, sampling_plan_key: oldKey! }])))
+            .rejects.toMatchObject({ code: "SAMPLING_PLAN_CHANGED", statusCode: 409 });
+
+        expect(await decisionStateOf(seeded)).toEqual(before);
+    });
+
+    test.each(UNIT_CHANGES)("T15.6 %s: the next request with the new key succeeds and stores no plan", async (_label, item, change) => {
+        await publishVersion(1);
+        const seeded = await seedDecidable([item]);
+        const [oldKey] = await planKeysOf(seeded);
+        await change(seeded.rm_ids[0]!);
+        await expect(decide(seeded, await requestOf(seeded, [{ lot: 0, good: 150, sampling_plan_key: oldKey! }])))
+            .rejects.toMatchObject({ code: "SAMPLING_PLAN_CHANGED" });
+        const [newKey] = await planKeysOf(seeded);
+        expect(lotOf(await detailOf(seeded), seeded.lot_slugs[0]!).sampling_plan).toMatchObject({ state: "NOT_APPLICABLE", reason: "UNIT_NOT_PCS" });
+
+        const { incoming, replayed } = await decide(seeded, await requestOf(seeded, [{ lot: 0, good: 150, sampling_plan_key: newKey! }]));
+
+        expect(replayed).toBe(false);
+        expect(lotOf(incoming, seeded.lot_slugs[0]!).decisions).toHaveLength(1);
+        expect(await prisma.qCDecisionSamplingPlan.count()).toBe(0);
+    });
+});
+
+describe("T15.7 invented key (AB13 key two)", () => {
+    test("T15.7 another lower-case digest of 64 characters answers 409 SAMPLING_PLAN_CHANGED; nothing is stored", async () => {
+        await publishVersion(1);
+        const seeded = await seedDecidable([pcsItem(countedLot("10000"))]);
+        const before = await decisionStateOf(seeded);
+
+        await expect(decide(seeded, await requestOf(seeded, [{ lot: 0, good: 10000, sampling_plan_key: INVENTED_KEY }])))
+            .rejects.toMatchObject({ code: "SAMPLING_PLAN_CHANGED", statusCode: 409 });
+
+        expect(await decisionStateOf(seeded)).toEqual(before);
+    });
+});
+
+describe("T15.8 one stale item of two", () => {
+    test("T15.8 one item of two has a stale key: 409 SAMPLING_PLAN_CHANGED, and nothing is stored for the other item either", async () => {
+        await publishVersion(1);
+        const seeded = await seedDecidable([pcsItem(countedLot("150")), pcsItem(countedLot("10000"))]);
+        const keys = await planKeysOf(seeded);
+        await renameRmUnit(seeded.rm_ids[1]!, "ROLL");
+        // The key of item one is still the key of its plan; only the key of item two is stale.
+        expect((await planKeysOf(seeded, [0]))[0]).toBe(keys[0]!);
+        const before = await decisionStateOf(seeded);
+
+        await expect(decide(seeded, await requestOf(seeded, [
+            { lot: 0, good: 150, sampling_plan_key: keys[0]! },
+            { lot: 1, good: 10000, sampling_plan_key: keys[1]! },
+        ]))).rejects.toMatchObject({ code: "SAMPLING_PLAN_CHANGED", statusCode: 409 });
+
+        expect(await decisionStateOf(seeded)).toEqual(before);
+    });
+});
+
+describe("T15.9 item without the field (H06)", () => {
+    test("T15.9 an item without sampling_plan_key skips the check; the decision stores the server plan of the version active at the write", async () => {
+        await publishVersion(1);
+        const seeded = await seedDecidable([pcsItem(countedLot("10000"))]);
+        const request = await requestOf(seeded, [{ lot: 0, good: 10000 }]);
+        expect(request.decision_items[0]).not.toHaveProperty("sampling_plan_key");
+        const v2 = await publishVersion(2, { ranges: versionTwoRanges() });
+
+        const { replayed } = await decide(seeded, request);
+
+        expect(replayed).toBe(false);
+        expect((await planRowsOf(seeded)).get(seeded.lot_slugs[0]!)).toEqual({
+            standard_id: v2.id, level: "III", lot_min: 3201, lot_max: 10000, lot_qty: "10000.00",
+            cell_sample_size: 200, cell_ac: 14, sample_size: 200, ac: 14, full_inspection_reason: null,
+        });
+    });
+});
+
+// ─── T15.10, T15.13, T15.14: replay and key reuse ─────────────────────────────
+
+describe("T15.10 replay (AC34 server side)", () => {
+    test("T15.10 a resend of the same key returns the first result; one decision and one plan row exist", async () => {
+        await publishVersion(1);
+        const seeded = await seedDecidable([pcsItem(countedLot("10000"))]);
+        const [key] = await planKeysOf(seeded);
+        const request = await requestOf(seeded, [{ lot: 0, good: 10000, sampling_plan_key: key! }]);
+
+        const first = await decide(seeded, request);
+        const resend = await decide(seeded, request);
+
+        expect([first.replayed, resend.replayed]).toEqual([false, true]);
+        expect(wireOf(resend.incoming)).toEqual(wireOf(first.incoming));
+        expect(await prisma.qCDecision.count({ where: { incoming_id: seeded.id } })).toBe(1);
+        expect(await prisma.qCDecisionSamplingPlan.count()).toBe(1);
+    });
+});
+
+describe("T15.13 key reuse (AB15)", () => {
+    /** Sends `first`, then the same idempotency key with `second`: the resend answers 409 IDEMPOTENCY_CONFLICT and stores nothing. */
+    const expectKeyConflict = async (seeded: SeededPlanIncoming, first: DecideIncomingInput, second: DecideIncomingInput): Promise<void> => {
+        expect((await decide(seeded, first)).replayed).toBe(false);
+        const after = await decisionStateOf(seeded);
+
+        await expect(decide(seeded, second)).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT", statusCode: 409 });
+
+        expect(await decisionStateOf(seeded)).toEqual(after);
+        expect(after.decisions).toBe(1);
+    };
+
+    const partialDecision = async () => {
+        await publishVersion(1);
+        const seeded = await seedDecidable([pcsItem(countedLot("150"))]);
+        const [key] = await planKeysOf(seeded);
+        return { seeded, key: key!, request: await requestOf(seeded, [{ lot: 0, good: 50, sampling_plan_key: key! }]) };
+    };
+
+    test("T15.13 one idempotency key with another sampling_plan_key answers 409 IDEMPOTENCY_CONFLICT", async () => {
+        const { seeded, request } = await partialDecision();
+        await expectKeyConflict(seeded, request, withPlanKey(request, INVENTED_KEY));
+    });
+
+    test("T15.13 a first send with the field and a resend without it answers 409 IDEMPOTENCY_CONFLICT", async () => {
+        const { seeded, request } = await partialDecision();
+        await expectKeyConflict(seeded, request, withPlanKey(request, undefined));
+    });
+
+    test("T15.13 a first send without the field and a resend with it answers 409 IDEMPOTENCY_CONFLICT", async () => {
+        const { seeded, key, request } = await partialDecision();
+        await expectKeyConflict(seeded, withPlanKey(request, undefined), withPlanKey(request, key));
+    });
+});
+
+/**
+ * T15.14 (AB15, L464): the request hash of an old decision retry, recorded from the code at the fork SHA a0b848780 with
+ * /tmp/qc-sampling-standard/be/t15-old-hash.ts. That script imports `qcRequestHash` and `dec` of qc.shared.ts (unchanged
+ * since the fork) and copies `decisionItemsHash` of incoming.service.ts:1471-1479 at the fork. The request is `OLD_REQUEST`.
+ */
+const OLD_DECISION_HASH = "76699d4eceb0d94de96d87b03184c152376a14566f34240f831dc6c4305c5e5c";
+const OLD_REQUEST = {
+    tag: "t15old",
+    slug: "qcsp-in-t15old",
+    body: { expected_version: 1, decision_items: [{ lot_slug: "qcsp-lot-t15old-0", expected_lot_version: 1, good_qty: 100, reject_qty: 0 }] },
+};
+
+describe("T15.14 old retry (AB15, L464)", () => {
+    test("T15.14 a resend without the field of a decision that the code before T15 stored answers 200 with the stored result", async () => {
+        const seeded = await seedPlanIncoming([pcsItem({ received: "100", counted: "100", decisions: [{}] })], { tag: OLD_REQUEST.tag });
+        expect([seeded.slug, seeded.lot_slugs[0]]).toEqual([OLD_REQUEST.slug, OLD_REQUEST.body.decision_items[0]!.lot_slug]);
+        const idempotencyKey = crypto.randomUUID();
+        const actor = { id: TEST_STAFF_ID, email: "staff@test.local" };
+        const stored = await storeDecisionReplay(seeded, { actor, idempotency_key: idempotencyKey, request_hash: OLD_DECISION_HASH, decision_index: 0 });
+        const before = await decisionStateOf(seeded);
+        const token = await encryptAccess({
+            sub: actor.id, role: "staff", perms: [PERMISSIONS.qc.incomingDecide, PERMISSIONS.purchase.localRead], is_system: false, email: actor.email,
+        });
+
+        const res = await app.request(`/api/app/qc/incoming/${OLD_REQUEST.slug}/decisions`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
+            body: JSON.stringify({ ...OLD_REQUEST.body, idempotency_key: idempotencyKey }),
+        });
+
+        expect(res.status).toBe(200);
+        // The controller adds the replay mark to the stored result (incoming.controller.ts → decisionHandler).
+        expect(((await res.json()) as { data: unknown }).data).toEqual({ ...stored, replayed: true });
+        expect(await decisionStateOf(seeded)).toEqual(before);
+    });
+});
+
+// ─── T15.17: no N+1 (N11, D09, T09) ───────────────────────────────────────────
+
+/** Counts the statements that reach the driver while `run` works, and keeps their SQL text (N11, L473; as T14.11). */
+const traceStatements = async <T>(run: () => Promise<T>): Promise<{ result: T; statements: string[] }> => {
+    const spy = spyOn(pg.Client.prototype, "query");
+    spy.mockClear();
+    try {
+        const result = await run();
+        const statements = spy.mock.calls.map(([query]) => {
+            if (typeof query === "string") return query;
+            const config: unknown = query;
+            return typeof config === "object" && config !== null && "text" in config && typeof config.text === "string" ? config.text : "";
+        });
+        return { result, statements };
+    } finally {
+        spy.mockRestore();
+    }
+};
+/** The statements that read FROM a table: Prisma writes `FROM "public"."<table>"`, a raw read `FROM <table>`. */
+const readsOf = (statements: readonly string[], table: string): number =>
+    statements.filter((text) => new RegExp(`FROM\\s+(?:"public"\\.)?"?${table}"?(?!\\w)`).test(text)).length;
+/** The statements that name a table anywhere, a JOIN included. */
+const mentionsOf = (statements: readonly string[], table: string): number =>
+    statements.filter((text) => new RegExp(`\\b${table}\\b`).test(text)).length;
+/** The raw read of the unit sources of the locked lots: it reads FROM qc_lots and joins units. */
+const lotUnitReadsOf = (statements: readonly string[]): number =>
+    statements.filter((text) => /FROM\s+qc_lots\b/.test(text) && /\bunits\b/.test(text)).length;
+const insertsInto = (statements: readonly string[], table: string): number =>
+    statements.filter((text) => new RegExp(`INSERT INTO\\s+(?:"public"\\.)?"?${table}"?(?!\\w)`).test(text)).length;
+const writesOf = (statements: readonly string[]): string[] => statements.filter((text) => /^\s*(?:INSERT|UPDATE|DELETE)\b/i.test(text));
+
+/** A stored plan row of Level III without a full inspection: n unit and Ac equal the cell values. */
+const storedRow = (standard: StandardRow, lotQty: number, range: [number, number | null], sampleSize: number, ac: number): PlanValues => ({
+    standard_id: standard.id, level: "III", lot_min: range[0], lot_max: range[1], lot_qty: String(lotQty),
+    cell_sample_size: sampleSize, cell_ac: ac, sample_size: sampleSize, ac, full_inspection_reason: null,
+});
+
+type DecisionTrace = { result: incomingService.IncomingResult; statements: string[] };
+/** The lot that a request leaves in HOLD, with the `plan_key` of its live plan before the request. */
+type OpenLot = { slug: string; plan_key: string };
+
+/**
+ * Traces the first send and the resend of a small and a large decision (N11). Small: one item with an empty uom_snapshot,
+ * one PCS lot to decide, a version with one range. Large: five items of five RMs, each with an empty uom_snapshot and one
+ * PCS lot to decide; three more lots with stored plans, one decision correction, and two decided lots without a plan; the
+ * template version with 15 ranges. Every decided lot of a request is in row 6, so each request inserts its plan rows. Both
+ * inputs have one more counted PCS lot that the request does not decide (F2): it keeps HOLD quantity, so the answer build
+ * needs the active version that the request passes.
+ */
+const traceSmallAndLarge = async (): Promise<{
+    small: DecisionTrace; smallReplay: DecisionTrace; large: DecisionTrace; largeReplay: DecisionTrace; plans: number[];
+    open: { small: OpenLot; large: OpenLot };
+}> => {
+    await publishVersion(1, { ranges: matrixOf([[2, null]]) });
+    // Lot 0 is decided; lot 1 stays in HOLD.
+    const smallSeed = await seedDecidable([pcsItem(countedLot("150"), countedLot("40"))]);
+    const smallKeys = await planKeysOf(smallSeed);
+    const smallRequest = await requestOf(smallSeed, [{ lot: 0, good: 150, sampling_plan_key: smallKeys[0]! }]);
+    const small = await traceStatements(() => decide(smallSeed, smallRequest));
+    const smallReplay = await traceStatements(() => decide(smallSeed, smallRequest));
+    const smallPlans = await prisma.qCDecisionSamplingPlan.count();
+    const smallOpen = { slug: smallSeed.lot_slugs[1]!, plan_key: smallKeys[1]! };
+    await cleanupPlanIncoming();
+
+    const template = await publishVersion(1);
+    const largeSeed = await seedDecidable([
+        pcsItem(countedLot("150"), { received: "150", counted: "150", decisions: [{ corrected: true }, { plan: storedRow(template, 150, [91, 150], 32, 3) }] }),
+        pcsItem(countedLot("280"), { received: "280", counted: "280", decisions: [{ plan: storedRow(template, 280, [151, 280], 50, 5) }] }),
+        pcsItem(countedLot("10000"), { received: "20", counted: "20", decisions: [{ plan: storedRow(template, 20, [16, 25], 13, 1) }] }),
+        pcsItem(countedLot("600000"), { received: "90", counted: "90", decisions: [{}] }),
+        pcsItem(countedLot("2"), { received: "60", counted: "60", decisions: [{}] }, countedLot("500")),
+    ]);
+    // The lots to decide: the first lot of each item (input indexes 0, 2, 4, 6, 8). Lot 10 stays in HOLD.
+    const holdLots = [[0, 150], [2, 280], [4, 10_000], [6, 600_000], [8, 2]] as const;
+    const largeKeys = await planKeysOf(largeSeed, [...holdLots.map(([lot]) => lot), 10]);
+    const largeRequest = await requestOf(largeSeed, holdLots.map(([lot, good], index) => ({ lot, good, sampling_plan_key: largeKeys[index]! })));
+    const large = await traceStatements(() => decide(largeSeed, largeRequest));
+    const largeReplay = await traceStatements(() => decide(largeSeed, largeRequest));
+    const largePlans = await prisma.qCDecisionSamplingPlan.count({ where: { decision: { incoming_id: largeSeed.id } } });
+    const largeOpen = { slug: largeSeed.lot_slugs[10]!, plan_key: largeKeys[holdLots.length]! };
+    return { small, smallReplay, large, largeReplay, plans: [smallPlans, largePlans], open: { small: smallOpen, large: largeOpen } };
+};
+
+describe("T15.17 no N+1 (N11)", () => {
+    test("T15.17 first send: an equal statement count for one lot and for five lots of five RMs; one read of the units of the locked lots and one read of the version, the answer build included", async () => {
+        const { small, large, plans, open } = await traceSmallAndLarge();
+
+        expect([small.result.replayed, large.result.replayed]).toEqual([false, false]);
+        // Small: one new plan row. Large: five new plan rows plus the three stored by the fixture.
+        expect(plans).toEqual([1, 8]);
+        // The lot that each request leaves in HOLD shows its live plan with its key: the answer build used the passed version (F2).
+        expect(lotOf(small.result.incoming, open.small.slug).sampling_plan).toMatchObject({ state: "APPLICABLE", plan_key: open.small.plan_key });
+        expect(lotOf(large.result.incoming, open.large.slug).sampling_plan).toMatchObject({ state: "APPLICABLE", plan_key: open.large.plan_key });
+        expect(small.statements.length).toBeGreaterThan(0);
+        expect(large.statements.length).toBe(small.statements.length);
+        for (const trace of [small, large]) {
+            // The unit sources of all locked lots: one raw statement (lot-unit.shared.ts → readLotUnits).
+            expect(lotUnitReadsOf(trace.statements)).toBe(1);
+            // The one read of the active version (flow.md): one statement for each of its three tables, the answer build included.
+            expect(["qc_sampling_standards", "qc_sampling_ranges", "qc_sampling_cells"].map((table) => readsOf(trace.statements, table))).toEqual([1, 1, 1]);
+            // The other mention is the stored plans of the answer, which join the labels of their versions.
+            expect(mentionsOf(trace.statements, "qc_sampling_standards")).toBe(2);
+            // The plan rows of all decisions: one insert.
+            expect(insertsInto(trace.statements, "qc_decision_sampling_plans")).toBe(1);
+            // The RM units of the answer build: one statement.
+            expect(readsOf(trace.statements, "units")).toBe(1);
+        }
+    });
+
+    test("T15.17 replay: the resend of the five-lot request sends an equal statement count as the resend of the one-lot request, and no write", async () => {
+        const { smallReplay, largeReplay } = await traceSmallAndLarge();
+
+        expect([smallReplay.result.replayed, largeReplay.result.replayed]).toEqual([true, true]);
+        expect(smallReplay.statements.length).toBeGreaterThan(0);
+        expect(largeReplay.statements.length).toBe(smallReplay.statements.length);
+        expect(writesOf(smallReplay.statements)).toEqual([]);
+        expect(writesOf(largeReplay.statements)).toEqual([]);
+    });
+
+    test("T15.17 no active version: the answer build reuses the null read; the open lot shows NO_ACTIVE_STANDARD and the request reads the version once", async () => {
+        // The only version starts on 2099-12-31, so no version is active and the read of the request returns none.
+        await publishVersion(1, { effective_from: "2099-12-31" });
+        // Lot 0 is decided; lot 1 stays in HOLD, so the answer build needs the active version (CODE review be r2, R2-F3).
+        const seeded = await seedDecidable([pcsItem(countedLot("150"), countedLot("40"))]);
+        const keys = await planKeysOf(seeded);
+        const request = await requestOf(seeded, [{ lot: 0, good: 150, sampling_plan_key: keys[0]! }]);
+
+        const { result, statements } = await traceStatements(() => decide(seeded, request));
+
+        expect(result.replayed).toBe(false);
+        expect(lotOf(result.incoming, seeded.lot_slugs[1]!).sampling_plan)
+            .toMatchObject({ state: "NOT_APPLICABLE", reason: "NO_ACTIVE_STANDARD", plan_key: keys[1]! });
+        // The one read of the request (api.md → state table row 5); a second read in the answer build fails this.
+        expect(readsOf(statements, "qc_sampling_standards")).toBe(1);
+        expect(await prisma.qCDecisionSamplingPlan.count()).toBe(0);
+    });
+});
+
+// ─── T15.18: Tracking cleanup precondition (N2) ───────────────────────────────
+
+const failureOf = (call: Promise<void>): Promise<unknown> => call.then(() => null, (error: unknown) => error);
+
+/** Every row of one T15.18 fixture that the cleanup must remove, by the ids of the fixture. */
+const trackingRowsOf = async (po: TrackingPoFixture, incomingSlug: string) => ({
+    po: await prisma.purchaseOrder.count({ where: { id: po.po_id } }),
+    incoming: await prisma.qCIncoming.count({ where: { slug: incomingSlug } }),
+    receipts: await prisma.purchaseReceipt.count({ where: { po_id: po.po_id } }),
+    receipt_items: await prisma.purchaseReceiptItem.count({ where: { po_id: po.po_id } }),
+    decisions: await prisma.qCDecision.count({ where: { lot: { incoming: { slug: incomingSlug } } } }),
+    plans: await prisma.qCDecisionSamplingPlan.count({ where: { decision: { lot: { incoming: { slug: incomingSlug } } } } }),
+});
+const TRACKING_GONE = { po: 0, incoming: 0, receipts: 0, receipt_items: 0, decisions: 0, plans: 0 };
+
+describe("T15.18 Tracking cleanup precondition (N2)", () => {
+    afterEach(async () => {
+        await cleanupCoverage();
+    });
+
+    test("T15.18 one: without an active version the decision goes through the service, stores one decision and no plan row, and the whole cleanupCoverage() passes", async () => {
+        const { po, incomingSlug } = await seedTrackingDecisionLot();
+        const lot = (await incomingOf(incomingSlug)).items![0]!.lots[0]!;
+        expect(lot.sampling_plan).toMatchObject({ state: "NOT_APPLICABLE", reason: "NO_ACTIVE_STANDARD" });
+
+        await decideLot(incomingSlug, { good: 600, reject: 0 });
+
+        expect(await trackingRowsOf(po, incomingSlug)).toMatchObject({ po: 1, incoming: 1, decisions: 1, plans: 0 });
+        await cleanupCoverage();
+        expect(await trackingRowsOf(po, incomingSlug)).toEqual(TRACKING_GONE);
+    });
+
+    test("T15.18 two: with an active version the decision has a plan row; a direct cleanupTracking() fails on the plan foreign key and removes nothing; then the whole cleanupCoverage() passes", async () => {
+        await publishVersion(1);
+        const { po, incomingSlug } = await seedTrackingDecisionLot();
+        const lot = (await incomingOf(incomingSlug)).items![0]!.lots[0]!;
+        expect(lot.sampling_plan).toMatchObject({ state: "APPLICABLE", lot_qty: 600, sample_size: 125, ac: 10 });
+
+        await decideLot(incomingSlug, { good: 600, reject: 0 });
+        const present = await trackingRowsOf(po, incomingSlug);
+        expect(present).toMatchObject({ po: 1, incoming: 1, decisions: 1, plans: 1 });
+        expect(present.receipts).toBeGreaterThan(0);
+        expect(present.receipt_items).toBeGreaterThan(0);
+
+        const failure = await failureOf(cleanupTracking());
+
+        expect(isPrismaForeignKeyError(failure)).toBe(true);
+        expect(String(failure)).toContain("qc_decision_sampling_plans_decision_id_fkey");
+        expect(await trackingRowsOf(po, incomingSlug)).toEqual(present);
+
+        await cleanupCoverage();
+
+        expect(await trackingRowsOf(po, incomingSlug)).toEqual(TRACKING_GONE);
+        // The file leaves no version behind (L494).
+        expect(await prisma.qCSamplingStandard.count()).toBe(0);
+    });
+});

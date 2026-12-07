@@ -283,6 +283,9 @@ Note from item stock (2026-12-02): when this slice moves a receipt to items, the
 - [ ] Decide D13: the warehouse type that receives an FG item from a PO (`lib/warehouse-destination.ts:12-13`).
 - [ ] `qc/incoming` (`incoming-arrival.shared.ts` `rm_code`), `qc/issue` (`entity_type`), `qc/internal`.
 - [ ] `qc/handover`: `handover.service.ts` (`entity_type` "FG"/"RM"), `internal/fg-pair.shared.ts` reads the item type, not `paired_fg_id`.
+- [ ] QC sampling standard: store the unit id of the item with the Incoming item; BR7 compares that id, not the unit text.
+  `qc/internal/lot-unit.shared.ts` reads the unit of the item, not of `raw_materials`
+  (`docs/modules/qc/sampling-standard/flow.md` → Notes for S4).
 - [ ] Integration purchase order (`integration/purchase-order/purchase-order.service.ts`: `barcode`, `rm_code`): same wire shape (S0.1).
 - [ ] `@erp/shared` `purchase/po`, `purchase/approval`, `integration/purchase-order`, `qc/incoming`, `qc/handover`;
   web `purchase/po`, `qc`.

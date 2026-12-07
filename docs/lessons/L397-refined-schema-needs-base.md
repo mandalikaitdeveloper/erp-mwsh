@@ -22,3 +22,5 @@ When a contract lock refines a request schema, also export its unrefined base fo
 ## Evidence
 
 fe-3 report (dispatch ctx_dc00259d0c12, Outcome failed) and the contract follow-up ca9c018e8 in the ledger of `docs/plans/2026-12-01-uom-conversion.md`.
+
+2026-12-04: the PLAN reviewer of the QC sampling standard found F19. The lock task cited L397 and named no base export and no test. A plan names both in the lock task (`docs/reviews/2026-12-04-qc-sampling-standard-plan-r1.md`).

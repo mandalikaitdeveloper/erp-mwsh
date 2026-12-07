@@ -86,6 +86,20 @@ const GATED = [
 ] as const;
 const UNGATED = ["Dashboard", "Kurs Valuta"] as const;
 
+it("T20.2 shows Standar Sampling with Incoming read", () => {
+    const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.qc.incomingRead]));
+    expect(itemsByUrl(groups, "/qc/sampling-standard").map(item => item.title)).toEqual(["Standar Sampling"]);
+});
+it("T20.2 places Standar Sampling fourth after Penyerahan RM", () => {
+    expect(groupNamed(SIDEBAR_GROUPS, "QC Incoming")?.items.slice(2, 4).map(item => item.title))
+        .toEqual(["Penyerahan RM", "Standar Sampling"]);
+});
+it("T20.2 hides Standar Sampling without Incoming read", () => {
+    expect(itemsByUrl(SIDEBAR_GROUPS, "/qc/sampling-standard")).toHaveLength(1);
+    const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.qc.samplingStandardManage]));
+    expect(itemsByUrl(groups, "/qc/sampling-standard")).toEqual([]);
+});
+
 describe("Gudang menu with scoped warehouse keys (AC5, AC19)", () => {
     const holdsScoped = (perms: string[]) => (base: ScopedKeyBase) => holdsScopedKey(perms, base);
     const visible = (perms: string[]) =>
@@ -155,7 +169,7 @@ describe("sidebar permission filtering", () => {
             PPIC: ["Forecast FG", "Forecast RM", "Discontinue", "Pengaturan Forecast"],
             Prodev: ["Proyeksi New Launching"],
             Purchasing: ["Approval PO", "Pesanan Pembelian", "Pelacakan PO", "Draft Logs"],
-            "QC Incoming": ["Incoming", "Goods Issue & Pinjaman", "Penyerahan RM"],
+            "QC Incoming": ["Incoming", "Goods Issue & Pinjaman", "Penyerahan RM", "Standar Sampling"],
             Inventory: ["Produk Jadi (FG)", "Bahan Baku (RM)", "Issuance"],
             "Outlet and Sales": ["Stok Outlet", "Stok Item Outlet", "Sales", "Barang Datang"],
             Administrasi: ["Manajemen User", "Struktur Organisasi", "Pengaturan System", "Integrasi API", "Log Aktivitas"],

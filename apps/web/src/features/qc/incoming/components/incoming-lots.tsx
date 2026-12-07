@@ -9,6 +9,7 @@ import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.sch
 import { QCQty, QCStatusBadge, formatAuditTime, formatBusinessDate, qty } from "../../components/qc-ui";
 import { QC_INCOMING_CORRECTION_KIND } from "../../components/qc-labels";
 import { canMatchSJ, countReference, countResultLabel, isCountableLot } from "../incoming-forms";
+import { IncomingSamplingPlan, SamplingDecisionSummary } from "./incoming-sampling-plan";
 
 type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
 type Lot = Item["lots"][number];
@@ -63,6 +64,7 @@ function LotEvents({ lot, uom, correctable, correctionPermissions, onCorrect }: 
             Keputusan {formatBusinessDate(decision.occurred_on)}: GOOD {qty(decision.good_qty, uom)} · REJECT {qty(decision.reject_qty, uom)}
             {decision.reason && <> · {decision.reason}</>}
             {decision.notes && <> · {decision.notes}</>} · {decision.created_by}
+            {decision.sampling_plan && <SamplingDecisionSummary plan={decision.sampling_plan} />}
             {decision.reversed && <span className="ml-2 font-semibold text-destructive">(dikoreksi)</span>}
           </span>
           {action({ kind: "DECISION", sourceSlug: decision.slug, label: `keputusan lot ${lot.lot_code} ${formatAuditTime(decision.created_at)}` }, decision.reversed)}
@@ -104,6 +106,7 @@ function LotComparison({ item }: { item: Item }) {
           <TableHead className="text-right">Acuan hitung</TableHead>
           <TableHead className="text-right">Hasil fisik</TableHead>
           <TableHead className="text-right">Selisih</TableHead>
+          <TableHead className="text-right">Rencana Sampling</TableHead>
           <TableHead>Pekerjaan lot</TableHead>
         </TableRow>
       </TableHeader>
@@ -136,6 +139,10 @@ function LotComparison({ item }: { item: Item }) {
               <TableCell className="md:text-right">
                 <span className="block text-xs text-muted-foreground md:hidden">Selisih</span>
                 {difference === null ? "—" : <span className={difference !== 0 ? "font-semibold text-warning" : undefined}>{difference > 0 ? "+" : ""}{qty(difference, uom)}</span>}
+              </TableCell>
+              <TableCell className="whitespace-normal text-right max-md:col-span-2">
+                <span className="block text-left text-xs text-muted-foreground md:hidden">Rencana Sampling</span>
+                <IncomingSamplingPlan plan={lot.sampling_plan} />
               </TableCell>
               <TableCell>
                 <LotWork lot={lot} />

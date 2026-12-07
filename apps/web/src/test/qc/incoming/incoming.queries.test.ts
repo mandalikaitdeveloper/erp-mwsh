@@ -8,6 +8,9 @@ vi.mock("@/features/qc/incoming/incoming.service", () => ({
 
 import * as incomingService from "@/features/qc/incoming/incoming.service";
 import { incomingQueries, qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
+import { ApiClientError } from "@/lib/api";
+import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
+import { wireIncoming } from "../qc.fixtures";
 
 afterEach(() => {
     vi.clearAllMocks();
@@ -20,6 +23,50 @@ describe("qcIncomingKeys", () => {
         expect(qcIncomingKeys.list({ status: "QUANTITY_CHECK", page: 2 })).toEqual(["qc.incoming", "list", { status: "QUANTITY_CHECK", page: 2 }]);
         expect(qcIncomingKeys.detail("inc-1")).toEqual(["qc.incoming", "detail", "inc-1"]);
     });
+});
+
+it("T40.1 appends scope to the slug prefix", () => {
+    expect(incomingQueries.detail("inc-1", "A", () => "A").queryKey).toEqual([...qcIncomingKeys.detail("inc-1"), "A"]);
+});
+
+it("T40.1 keeps two entries for the same slug", () => {
+    const client = new QueryClient();
+    const row = ResponseQCIncomingSchema.parse(wireIncoming);
+    const rows = [row, { ...row, version: row.version + 1 }];
+    const keys = ["A", "B"].map((scope) => incomingQueries.detail(row.slug, scope, () => scope).queryKey);
+    keys.forEach((key, index) => client.setQueryData(key, rows[index]));
+    expect(keys.map((key) => client.getQueryData(key))).toEqual(rows);
+});
+
+it("T40.1 invalidates both scopes with one slug prefix", async () => {
+    const client = new QueryClient();
+    const keys = ["A", "B"].map((scope) => incomingQueries.detail("inc-1", scope, () => scope).queryKey);
+    keys.forEach((key) => client.setQueryData(key, ResponseQCIncomingSchema.parse(wireIncoming)));
+    await client.invalidateQueries({ queryKey: qcIncomingKeys.detail("inc-1") });
+    expect(client.getQueryCache().findAll({ queryKey: qcIncomingKeys.detail("inc-1"), stale: true })).toHaveLength(2);
+});
+
+it("T40.6 refuses a mismatched scope before dispatch", async () => {
+    const client = new QueryClient();
+    const read = client.query(incomingQueries.detail("inc-1", "A", () => "B"));
+    await expect(read).rejects.toBeInstanceOf(ApiClientError);
+    await expect(read).rejects.toMatchObject({ status: 401 });
+    expect(incomingService.detail).not.toHaveBeenCalled();
+});
+
+it("T40.6 refuses a late answer before it enters the cache", async () => {
+    const client = new QueryClient();
+    let scope = "A";
+    const row = ResponseQCIncomingSchema.parse(wireIncoming);
+    let finish!: (value: typeof row) => void;
+    vi.mocked(incomingService.detail).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const read = client.query(incomingQueries.detail("inc-1", scope, () => scope));
+    expect(incomingService.detail).toHaveBeenCalledTimes(1);
+    scope = "B";
+    finish(row);
+    await expect(read).rejects.toBeInstanceOf(ApiClientError);
+    await expect(read).rejects.toMatchObject({ status: 401 });
+    expect(client.getQueriesData({}).every(([, data]) => data === undefined)).toBe(true);
 });
 
 describe("incomingQueries", () => {
@@ -36,9 +83,9 @@ describe("incomingQueries", () => {
     it("detail fetches through the service with the slug and caches it under the detail key", async () => {
         const client = new QueryClient();
 
-        await client.fetchQuery(incomingQueries.detail("inc-1"));
+        await client.query(incomingQueries.detail("inc-1", "A", () => "A"));
 
-        expect(incomingService.detail).toHaveBeenCalledWith("inc-1");
-        expect(client.getQueryData(["qc.incoming", "detail", "inc-1"])).toEqual({ slug: "inc-1" });
+        expect(vi.mocked(incomingService.detail).mock.calls).toEqual([["inc-1", expect.any(Function)]]);
+        expect(client.getQueryData(["qc.incoming", "detail", "inc-1", "A"])).toEqual({ slug: "inc-1" });
     });
 });

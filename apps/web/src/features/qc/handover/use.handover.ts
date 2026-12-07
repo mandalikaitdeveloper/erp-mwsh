@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useStore } from "jotai";
+import { authScopeFromStore } from "@/features/auth/auth-scope";
 import { keepPreviousData, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { QueryQCHandoverDTO, ResponseQCHandoverDTO } from "@erp/shared/qc/handover/handover.schema";
 import { invalidateAllRMStockCaches } from "@/features/inventory/rm/stock/use.stock";
@@ -67,13 +69,17 @@ export function useQCSurrenderOptions({ enabled, canReadUsers, search, selected,
   return { options: [...kept, ...found], isLoading: users.isLoading, pick };
 }
 
-// Current lot versions for a handover request, from the Incoming detail of each row. fetchQuery gives
+// Current lot versions for a handover request, from the Incoming detail of each row. query gives
 // a fresh cached detail and refetches one that a 409 reload marked stale, so a retry sends the version
 // that the API checks.
 export function useHandoverLotVersions() {
   const queryClient = useQueryClient();
+  const store = useStore();
   return async (incomingSlugs: readonly string[]): Promise<Map<string, number>> => {
-    const details = await Promise.all([...new Set(incomingSlugs)].map((slug) => queryClient.fetchQuery(incomingQueries.detail(slug))));
+    const currentScope = () => authScopeFromStore(store);
+    const scope = currentScope();
+    const details = await Promise.all([...new Set(incomingSlugs)].map((slug) =>
+      queryClient.query(incomingQueries.detail(slug, scope, currentScope))));
     return new Map(details.flatMap((detail) => (detail.items ?? []).flatMap((item) => item.lots.map((lot) => [lot.slug, lot.version] as const))));
   };
 }

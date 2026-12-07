@@ -23,6 +23,11 @@ export const cleanupQcRows = async (): Promise<void> => {
         // Reject follow-ups restrict their decision, lot, and voiding correction (L144).
         await tx.purchaseRejectFollowup.deleteMany();
         await tx.qCIncomingCorrection.deleteMany();
+        // The sampling guards refuse a row delete, and a plan row restricts its decision (plan N2, data.md → Data rules).
+        // TRUNCATE fires no row trigger and rolls back with this transaction, so it runs before the decision delete.
+        await tx.$executeRaw`
+            TRUNCATE TABLE "qc_sampling_cells", "qc_sampling_ranges", "qc_decision_sampling_plans",
+              "qc_sampling_standard_events", "qc_sampling_standards"`;
         await tx.qCDecision.deleteMany();
         await tx.qCCount.deleteMany();
         await tx.qCLot.deleteMany();

@@ -389,8 +389,17 @@ test("registers QC Incoming, Goods Issue, and handover permissions", () => {
   expect(PERMISSIONS.qc.handoverReverse).toBe("qc:handover:reverse");
   expect(PERMISSIONS.qc.handoverPrint).toBe("qc:handover:print");
   const qcKeys = getAllPermissions().filter((permission) => permission.module === "qc");
-  expect(qcKeys).toHaveLength(21);
+  expect(qcKeys).toHaveLength(22);
   expect(qcKeys.every((permission) => permission.key.startsWith("qc:") && permission.group !== undefined)).toBe(true);
+});
+
+// T6.13 of docs/plans/2026-12-04-qc-sampling-standard.md (README → Actors and permissions).
+test("T6.13 registers qc:sampling-standard:manage at level full; it needs qc:incoming:read", () => {
+  expect(PERMISSIONS.qc.samplingStandardManage).toBe("qc:sampling-standard:manage");
+  expect(isValidPermissionKey("qc:sampling-standard:manage")).toBe(true);
+  expect(getAllPermissions().find((permission) => permission.key === "qc:sampling-standard:manage")?.group).toBe("QC — Standar Sampling");
+  expect(permissionLevel("qc:sampling-standard:manage")).toBe("full");
+  expect(permissionPrerequisites("qc:sampling-standard:manage")).toEqual(["qc:incoming:read"]);
 });
 
 test("QC permissions do not replace the Purchase category boundary", () => {
