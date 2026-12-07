@@ -35,7 +35,13 @@ describe("TableLoadError", () => {
         render(<TableLoadError object="satuan" onRetry={vi.fn()} />);
 
         expect(screen.getByRole("link", { name: "Kembali ke Beranda" })).toBeTruthy();
-        expect(screen.getByText("Gagal Memuat Halaman")).toBeTruthy();
         expect(screen.queryByText(/HTTP|500|Request gagal/)).toBeNull();
+    });
+
+    it("names the failure as a data error, not a page error, because the page stays (DS-W03)", () => {
+        render(<TableLoadError object="satuan" onRetry={vi.fn()} />);
+
+        expect(screen.getByRole("heading", { name: "Gagal Memuat Data" })).toBeTruthy();
+        expect(screen.queryByText("Gagal Memuat Halaman")).toBeNull();
     });
 });
