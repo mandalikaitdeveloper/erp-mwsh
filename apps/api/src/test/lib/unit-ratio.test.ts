@@ -38,6 +38,28 @@ describe("unit-ratio parse and format", () => {
     });
 });
 
+describe("unit-ratio API edge: the shared UnitRatioError is a 400 with the old message and code", () => {
+    test("a bad decimal answers 400 INVALID_UNIT_RATIO with the decimal message", () => {
+        expect(() => parseRatio("0.0000001")).toThrow(
+            expect.objectContaining({
+                statusCode: 400,
+                code: "INVALID_UNIT_RATIO",
+                message: "Angka konversi harus punya paling banyak 6 desimal",
+            }),
+        );
+    });
+
+    test("a zero divisor answers 400 INVALID_UNIT_RATIO with the divisor message", () => {
+        expect(() => divideRatio(parseRatio("1"), parseRatio("0"))).toThrow(
+            expect.objectContaining({
+                statusCode: 400,
+                code: "INVALID_UNIT_RATIO",
+                message: "Pembagi konversi tidak boleh nol",
+            }),
+        );
+    });
+});
+
 describe("unit-ratio AC4 to AC6 values (Absorb 0.6MM)", () => {
     test("AC4: 1 PCS KTP to KG is 5000 / 150 / 100 / 232", () => {
         expect(divideAll("5000", "150", "100", "232")).toBe("0.001437");

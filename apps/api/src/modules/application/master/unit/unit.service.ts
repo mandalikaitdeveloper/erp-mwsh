@@ -24,7 +24,7 @@ const UNIT_USAGE_COUNT = {
     },
 } satisfies Prisma.UnitCountOutputTypeDefaultArgs;
 
-const isUsed = (counts: Prisma.UnitCountOutputType): boolean =>
+const isUsed = (counts: Readonly<Record<string, number>>): boolean =>
     Object.values(counts).some((count) => count > 0);
 
 // A parallel write that wins the race fails the delete with an FK error (D14). It is the same 409.

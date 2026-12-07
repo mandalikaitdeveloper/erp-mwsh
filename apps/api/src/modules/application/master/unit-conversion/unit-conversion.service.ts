@@ -3,6 +3,7 @@ import prisma from "../../../../config/prisma.js";
 import { ConflictError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
 import { isPrismaForeignKeyError, isPrismaNotFoundError, isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
+import { unitValuesInTreeOrder as sharedUnitValuesInTreeOrder, type UnitValue } from "@erp/shared/lib/unit-ratio";
 import { divideRatio, formatRatio, multiplyRatio, parseRatio, type Ratio } from "../../../../lib/unit-ratio.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import {
@@ -34,7 +35,6 @@ const DETAIL_INCLUDE = {
 } satisfies Prisma.UnitConversionInclude;
 
 type ConversionRow = Prisma.UnitConversionGetPayload<{ include: typeof DETAIL_INCLUDE }>;
-type UnitRef = { id: number; name: string };
 type LevelBody = RequestCreateUnitConversionDTO["levels"][number];
 type ConversionBody = RequestCreateUnitConversionDTO;
 type Issue = { code: "custom"; path: Array<string | number>; message: string };
@@ -72,32 +72,18 @@ const notFound = (): NotFoundError => new NotFoundError("Konversi tidak ditemuka
 const unitMissing = (): ValidationError =>
     invalid([issue(["levels"], "Satuan tidak ditemukan")]);
 
-// The exact value of a level: one child unit is parent_quantity / child_quantity parent units (BR5).
-const levelFactor = (row: ConversionRow["levels"][number]): Ratio =>
-    divideRatio(parseRatio(row.parent_quantity.toFixed()), parseRatio(row.child_quantity.toFixed()));
-
-type UnitValue = { unit: UnitRef; value: Ratio };
-
 // Every unit but the base unit, depth first in row order, with its exact value in the base unit.
-const unitValuesInTreeOrder = (row: ConversionRow): UnitValue[] => {
-    const childrenOf = new Map<number, ConversionRow["levels"]>();
-    for (const level of row.levels) {
-        const siblings = childrenOf.get(level.parent_unit.id) ?? [];
-        siblings.push(level);
-        childrenOf.set(level.parent_unit.id, siblings);
-    }
-
-    const values: UnitValue[] = [];
-    const walk = (parentId: number, parentValue: Ratio): void => {
-        for (const level of childrenOf.get(parentId) ?? []) {
-            const value = multiplyRatio(parentValue, levelFactor(level));
-            values.push({ unit: level.child_unit, value });
-            walk(level.child_unit.id, value);
-        }
-    };
-    walk(row.base_unit.id, ONE);
-    return values;
-};
+// The walk is the shared helper (recipe BR39 reads the same one); the stored decimals go in as exact text.
+const unitValuesInTreeOrder = (row: ConversionRow): UnitValue[] =>
+    sharedUnitValuesInTreeOrder({
+        base_unit: row.base_unit,
+        levels: row.levels.map((level) => ({
+            parent_unit: level.parent_unit,
+            parent_quantity: level.parent_quantity.toFixed(),
+            child_unit: level.child_unit,
+            child_quantity: level.child_quantity.toFixed(),
+        })),
+    });
 
 const mapDetail = (row: ConversionRow): ResponseUnitConversionDTO => ({
     id: row.id,

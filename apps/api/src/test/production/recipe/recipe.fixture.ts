@@ -2,6 +2,7 @@ import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { createItem } from "../../../modules/application/item/shared/item.shared.js";
+import { normalizeSlug } from "../../../lib/utils/normalize-slug.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 
 // Shared fixtures of the recipe route and race tests (docs/modules/production/recipe). Real
@@ -46,7 +47,7 @@ export async function seedRm(sku: string): Promise<Fixture> {
 export const setItem = (id: string, data: { status?: "ACTIVE" | "DISCONTINUE" | "NEW_LAUNCHING"; plan_purchase?: boolean; is_others?: boolean; deleted_at?: Date | null }) =>
     prisma.item.update({ where: { id }, data });
 
-export async function seedRecipe(itemId: string, lines: Array<{ component_item_id: string; quantity: number; use_size_calc?: boolean }>): Promise<void> {
+export async function seedRecipe(itemId: string, lines: Array<{ component_item_id: string; quantity: number; use_size_calc?: boolean; unit_id?: number | null }>): Promise<void> {
     await prisma.productionRecipe.create({
         data: {
             item_id: itemId,
@@ -55,6 +56,45 @@ export async function seedRecipe(itemId: string, lines: Array<{ component_item_i
             lines: { create: lines.map((line) => ({ ...line, use_size_calc: line.use_size_calc ?? false })) },
         },
     });
+}
+
+// The conversion of the AC4 example (Absorb 0.6MM): KG is the base unit; 5000 KG = 150 PACK, 1 PACK = 100 PCS KTL,
+// 1 PCS KTL = 232 PCS KTP. So 1 PCS KTP = 5000 / 150 / 100 / 232 KG = 0.001437 KG (rounded). (unit-conversion BR5)
+// The PCS KTP name can start with "=" to test the formula escaping (AB23); cleanup() removes that prefix too.
+export const FORMULA_UNIT_PREFIX = "=PRD-";
+export type ConversionFixture = { conversion_id: number; kg: number; pack: number; ktl: number; ktp: number; ktp_name: string };
+
+export async function seedUnitConversion(ktpName = `${PREFIX}PCS KTP`): Promise<ConversionFixture> {
+    // The slug is the one that createItem looks up by name, so the item unit finds the KG row.
+    const make = (name: string) => prisma.unit.create({ data: { name, slug: normalizeSlug(name) }, select: { id: true } });
+    const kg = await make(`${PREFIX}KG`);
+    const pack = await make(`${PREFIX}PACK`);
+    const ktl = await make(`${PREFIX}PCS KTL`);
+    const ktp = await make(ktpName);
+    const conversion = await prisma.unitConversion.create({
+        data: {
+            name: `${PREFIX}Absorb 0.6MM`,
+            base_unit_id: kg.id,
+            levels: {
+                create: [
+                    { parent_unit_id: kg.id, child_unit_id: pack.id, parent_quantity: 5000, child_quantity: 150 },
+                    { parent_unit_id: pack.id, child_unit_id: ktl.id, parent_quantity: 1, child_quantity: 100 },
+                    { parent_unit_id: ktl.id, child_unit_id: ktp.id, parent_quantity: 1, child_quantity: 232 },
+                ],
+            },
+        },
+        select: { id: true },
+    });
+    return { conversion_id: conversion.id, kg: kg.id, pack: pack.id, ktl: ktl.id, ktp: ktp.id, ktp_name: ktpName };
+}
+
+// An RM whose item unit is the base unit KG of the conversion (unit-conversion BR7).
+export async function seedConvertedRm(sku: string, conversion: ConversionFixture): Promise<Fixture> {
+    const created = await createItem({
+        type: "RM",
+        data: { sku, name: `${sku} uji`, category: `${PREFIX}Botol`, unit: `${PREFIX}KG`, unit_conversion_id: conversion.conversion_id },
+    }, SEED_EMAIL);
+    return { id: created.id, version: created.version };
 }
 
 // Two recipes: GOR-30 with 2 lines (one with the size flag), LAV-50 with 3 lines (BR15 example, AC21).
@@ -171,6 +211,8 @@ export async function cleanup(): Promise<void> {
     await prisma.productionRecipe.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
     await prisma.supplier.deleteMany({ where: { code: { startsWith: PREFIX } } });
+    // Conversions go after their items (Restrict) and before their units; the levels die with the conversion.
+    await prisma.unitConversion.deleteMany({ where: { name: { startsWith: PREFIX } } });
     // Legacy rows: the recipe items go before their raw materials (Restrict), forecasts before finish goods.
     const legacyFg = await prisma.finishGood.findMany({ where: { code: { startsWith: PREFIX } }, select: { id: true } });
     const legacyIds = legacyFg.map((row) => row.id);
@@ -181,6 +223,7 @@ export async function cleanup(): Promise<void> {
     await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: "prd-leg-" } } });
     await prisma.itemCategory.deleteMany({ where: { name: { startsWith: PREFIX } } });
     await prisma.unit.deleteMany({ where: { name: UNIT } });
+    await prisma.unit.deleteMany({ where: { OR: [{ name: { startsWith: PREFIX } }, { name: { startsWith: FORMULA_UNIT_PREFIX } }] } });
     await prisma.finishGoodSize.deleteMany({ where: { size: SIZE } });
     await prisma.loggingActivity.deleteMany({ where: { email: { startsWith: "prd-" } } });
 }
