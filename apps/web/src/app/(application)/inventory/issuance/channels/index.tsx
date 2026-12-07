@@ -7,10 +7,9 @@ import { ChannelManager } from "@/features/inventory/issuance/channel/components
 import { IssuanceShell } from "@/features/inventory/issuance/components/issuance-shell";
 import { requirePermission } from "@/features/auth/require-permission";
 import { PERMISSIONS } from "@/shared/permissions";
-import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ApiClientError } from "@/lib/api";
-import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { startQuery } from "@/lib/loader-prefetch";
 
 type Store = typeof jotaiStore;
 
@@ -22,29 +21,16 @@ export const Route = createFileRoute("/(application)/inventory/issuance/channels
     validateSearch: (search) => QueryIssuanceChannelSchema.parse(search),
     loaderDeps: ({ search }) => ({ search }),
     beforeLoad: ({ context }) => guardIssuanceChannelsRoute(context.store),
-    loader: ({ context, deps }) =>
-        context.queryClient.ensureQueryData(channelQueries.list(deps.search)),
+    loader: ({ context, deps }) => {
+        startQuery(context.queryClient, channelQueries.list(deps.search));
+    },
     component: () => (
         <IssuanceShell>
             <ChannelManager />
         </IssuanceShell>
     ),
-    pendingComponent: ChannelsPending,
     errorComponent: ChannelsError,
 });
-
-function ChannelsPending() {
-    return (
-        <IssuanceShell>
-            <div className="flex flex-col gap-5">
-                <div className="h-4 w-40 bg-muted rounded animate-pulse" />
-                <Card className="rounded-md border-border shadow-none">
-                    <CardContent className="p-6"><TableSkeleton /></CardContent>
-                </Card>
-            </div>
-        </IssuanceShell>
-    );
-}
 
 function ChannelsError({ error }: { error: unknown }) {
     const message = error instanceof ApiClientError ? error.message : "Gagal memuat data channel";
