@@ -41,29 +41,28 @@ const mapResponse = (unit: Unit): ResponseUnitDTO => ({
     name: unit.name,
 });
 
-const generateUniqueSlug = async (
-    client: Prisma.TransactionClient,
-    name: string,
-    excludedId?: number,
-): Promise<string> => {
-    const base = normalizeSlug(name);
-    if (!base) throw new BadRequestError("Nama unit harus menghasilkan slug yang valid");
-    let slug = base;
-    let counter = 2;
+// BR5: the unit name is unique by its slug. A pre-check and a P2002 from a parallel write give the same 409.
+const nameTaken = () =>
+    new ConflictError("Nama unit sudah ada", "UNIT_NAME_TAKEN", [
+        { path: ["name"], message: "Nama unit sudah ada" },
+    ]);
 
-    while (
-        await client.unit.findFirst({
-            where: { slug, ...(excludedId !== undefined && { NOT: { id: excludedId } }) },
-            select: { id: true },
-        })
-    ) {
-        if (counter > 100) {
-            throw new BadRequestError("Gagal generate slug unik — terlalu banyak duplikasi");
-        }
-        slug = `${base}-${counter++}`;
-    }
-
+const toSlug = (name: string): string => {
+    const slug = normalizeSlug(name);
+    if (!slug) throw new BadRequestError("Nama unit harus menghasilkan slug yang valid");
     return slug;
+};
+
+const assertSlugFree = async (
+    client: Prisma.TransactionClient,
+    slug: string,
+    excludedId?: number,
+): Promise<void> => {
+    const taken = await client.unit.findFirst({
+        where: { slug, ...(excludedId !== undefined && { NOT: { id: excludedId } }) },
+        select: { id: true },
+    });
+    if (taken) throw nameTaken();
 };
 
 export const listUnits = async (
@@ -110,13 +109,14 @@ export const create = async (
     try {
         const unit = await prisma.$transaction(async (tx) => {
             const name = data.name.trim();
-            const slug = await generateUniqueSlug(tx, name);
+            const slug = toSlug(name);
+            await assertSlugFree(tx, slug);
             return tx.unit.create({ data: { name, slug } });
         });
         return mapResponse(unit);
     } catch (error) {
         if (isPrismaUniqueError(error)) {
-            throw new BadRequestError("Slug unit sudah digunakan");
+            throw nameTaken();
         }
         throw error;
     }
@@ -133,9 +133,12 @@ export const update = async (
             if (!existing) throw new NotFoundError("Unit tidak ditemukan");
 
             const name = data.name?.trim() ?? existing.name;
-            const slug = data.name === undefined
-                ? existing.slug
-                : await generateUniqueSlug(tx, name, id);
+            let slug = existing.slug;
+            // BR6: a rename to the same slug keeps the stored slug (a legacy `kg-2` stays editable).
+            if (data.name !== undefined && toSlug(name) !== normalizeSlug(existing.name)) {
+                slug = toSlug(name);
+                await assertSlugFree(tx, slug, id);
+            }
 
             return tx.unit.update({ where: { id }, data: { name, slug } });
         });
@@ -143,7 +146,7 @@ export const update = async (
     } catch (error) {
         if (error instanceof NotFoundError) throw error;
         if (isPrismaNotFoundError(error)) throw new NotFoundError("Unit tidak ditemukan");
-        if (isPrismaUniqueError(error)) throw new BadRequestError("Slug unit sudah digunakan");
+        if (isPrismaUniqueError(error)) throw nameTaken();
         throw error;
     }
 };
