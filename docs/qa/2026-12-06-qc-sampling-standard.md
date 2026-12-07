@@ -169,10 +169,10 @@ The count of 206 is bound to the reviewed head. This QA commit adds the CODE rev
 | Q13 | Low | BE / QA | Fixed in `523a6e1ba` | T47.1–T47.8 provide HTTP evidence for BB2–BB4, BB7–BB8, and BB10–BB11. |
 | Q14 | Medium | BE / FE | Fixed in `cfc484eab` | Both integration records match the scan of the reviewed head. QA reproduced PASS with 206 files and two scopes on the same merge base. |
 | Q15 | Low | FE | Fixed in `7e84a0053` | T24.10 exercises two counted PCS lots and verifies the blocked and resumed submissions. |
-| Q16 | Low | ARC | Open | Plan N6 and the historical Ready assumptions still describe a seed without events. T43 and T43.2 establish the two events. Mark the earlier assumption as superseded. |
-| Q17 | Low | ARC / BE | Open | The Standard DELETE query strips unknown keys. The route still validates the version and idempotency key. The review proposes strict query validation. |
+| Q16 | Low | ARC / SA | Fixed in `50ed20d36` | Plan note N6 states the two seed events; the README assumption is marked superseded. Verified in the diff `3d8037238..1a074a3af`. |
+| Q17 | Low | ARC / BE | Fixed in `50ed20d36` | `z.strictObject` rejects unknown DELETE keys. T53.1 shared schema test passed 16/16. T53.2 route test passed 75/75, including 422 `VALIDATION_ERROR` with the draft unchanged. |
 
-The integrated CODE branch review closed with the two low findings above.
+The integrated CODE branch review closed with Q16 and Q17 fixed above.
 
 ## Sign-off (T32)
 
@@ -185,5 +185,5 @@ The integrated CODE branch review closed with the two low findings above.
 
 Coverage: 40/40 black box, 16/16 white box, and 15/15 abuse cases passed.
 
-QA sign-off: Mikael, 2026-12-07 · PASS for the report on the reconciled head.
-The separate QA final review and T33 hand-off remain open. The user owns the PR ready state, golden fixture label, and merge.
+QA self-review: Mikael, 2026-12-07 · PASS for the report on the reconciled head; Q16 and Q17 verified.
+The separate QA final review remains open. The user owns the PR ready state, golden fixture label, and merge.
