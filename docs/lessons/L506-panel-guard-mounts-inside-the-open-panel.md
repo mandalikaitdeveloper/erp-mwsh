@@ -1,4 +1,4 @@
-# L503 — The panel guard mounts inside the open panel
+# L506 — The panel guard mounts inside the open panel
 
 Date: 2026-12-07 · Area: frontend · Source: QA · Status: active
 Keywords: usePanelGuard, useBlocker, side panel, Sheet, mount, allowLeave, Periksa Data, router mock, live QA
