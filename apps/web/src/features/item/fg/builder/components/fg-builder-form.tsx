@@ -16,6 +16,7 @@ import { ItemPanelGuardDialogs, ItemUncertainCloseDialog } from "@/features/item
 import {
   componentUsedMessage, componentUsedRefusal, FAILED_SAVE_MESSAGE, RELOAD_FAILED_MESSAGE, SKU_TAKEN_MESSAGE,
   SKU_TAKEN_UNCERTAIN_MESSAGE, staleVersionMessage, UNCERTAIN_MESSAGE, UNCERTAIN_TITLE, type ItemSaveOutcome, itemSaveFailure,
+  unitInRecipeLineText,
 } from "@/features/item/item-messages";
 import { useCheckItemData } from "@/features/item/use-check-item-data";
 import { savedRefreshFailedMessage } from "@/features/item/item-refresh-notice";
@@ -127,6 +128,13 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
     setOutcome(IDLE);
     if (failure === "sku-taken") {
       form.setError("sku", { type: "server", message: SKU_TAKEN_MESSAGE });
+      setStep("identitas");
+      return;
+    }
+    const unitInRecipeLine = unitInRecipeLineText(error);
+    if (unitInRecipeLine !== undefined) {
+      // BR47: the field "Konversi" sits on Identitas, so the panel moves there and shows the message (DS-M01).
+      setFormMessage(unitInRecipeLine);
       setStep("identitas");
       return;
     }
