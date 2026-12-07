@@ -86,7 +86,7 @@ No new route, permission key, queue, migration, or feature folder: `app.routes.t
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
 - QA report: `docs/qa/2026-12-07-item-fg-builder-recipe.md` (black box AC45, AC54, AC55, AC71, AC72, AC75, AC108–AC119; white box BR27, BR49–BR55)
 - Contract SHA: `1d0c0246b`
-- Fork SHA: `PENDING` (the contract SHA plus the docs-only hand-off commit)
+- Fork SHA: `4f7550e83` (the contract SHA plus the docs-only hand-off commit)
 - Base commit: `607a61d4e` (baseline: `packages/shared gate` exit 0, 3085 tests; `turbo typecheck` api+web exit 0)
 - Environment per track: contract = this worktree, no database or Redis (shared schemas only); be = `../item-fg-builder-recipe-be`, dev DB `flamboyan_ifbr_be`, test DB `flamboyan_ifbr_be_test`, test Redis 6380 index 9 (dbsize 0), dev Redis 6380 index 15, API port 3121; fe = `../item-fg-builder-recipe-fe`, Vitest only (no DB, no Redis), Vite port 3122
 
