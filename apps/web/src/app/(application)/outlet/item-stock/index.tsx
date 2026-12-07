@@ -1,7 +1,7 @@
 import { createFileRoute, type SearchSchemaInput } from "@tanstack/react-router";
-import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { requirePermission } from "@/features/auth/require-permission";
+import { startQuery } from "@/lib/loader-prefetch";
 import { OutletStockScreen } from "@/features/warehouse/item-stock/outlet/components/outlet-stock-screen";
 import { outletItemStockQueries } from "@/features/warehouse/item-stock/outlet/outlet.queries";
 import { applyOutletSearchPatch, toOutletListQuery, validateOutletItemStockSearch } from "@/features/warehouse/item-stock/outlet/outlet-state";
@@ -16,12 +16,9 @@ export const Route = createFileRoute("/(application)/outlet/item-stock/")({
     loader: ({ context, deps }) => {
         const user = context.store.get(currentUserAtom);
         if (!user) return;
-        // A failed prefetch is not a route error: the screen reads again and shows its own error state.
-        return context.queryClient
-            .query({ ...outletItemStockQueries.list(user.id, toOutletListQuery(deps.search)), staleTime: "static" })
-            .catch(() => undefined);
+        // The list starts without a wait: a search change keeps the page, and the table shows its own loading and error state (FD05, DS-M04).
+        startQuery(context.queryClient, outletItemStockQueries.list(user.id, toOutletListQuery(deps.search)));
     },
-    pendingComponent: TableSkeleton,
     component: OutletItemStockPage,
 });
 
