@@ -114,6 +114,7 @@ Out of scope:
 | AC9 | BR8. Given unit `KG`, when a unit editor adds `kg` in the "Tambah Unit" dialog, then "Nama unit sudah ada" shows under the name field and the dialog stays open. | planned (UI test); Screen: unit dialog ([ui.md](ui.md)) |
 | AC10 | BR9. Given the answer to "Simpan" of a new unit `Box` is lost, when the dialog shows it, then the title "Status penyimpanan belum pasti", the DS-M07 body, "Periksa Data", and "Kirim Ulang" show, the field is read-only, and no error toast shows. When the user clicks "Kirim Ulang" and the API answers 201, then the dialog closes, the success toast shows, and the list refreshes. | planned (logic and UI test); Screen: unit dialog |
 | AC11 | BR9. (a) Given a lost create of `Box`, when "Kirim Ulang" gets 409 `UNIT_NAME_TAKEN`, then the dialog stays uncertain with "Nama unit sudah ada. Unit ini mungkin sudah tersimpan. Pilih Periksa Data untuk memastikan." (b) When the user clicks "Periksa Data", then the dialog closes and the list search holds `Box`. (c) Given a lost rename to `Kg`, when "Kirim Ulang" gets 409 `UNIT_NAME_TAKEN`, then the dialog stays uncertain with the same name-taken message. (d) Given a lost send, when "Kirim Ulang" gets 403, then the dialog stays uncertain. | planned (logic and UI test); Screen: unit dialog |
+| AC12 | BR9. Given "Simpan" or "Kirim Ulang" of `Box` gets 201, when the list refresh after it fails, then the success toast shows, the side panel closes, and the list shows the warning `Alert` "Unit tersimpan. Data terbaru gagal dimuat." with "Muat Ulang"; no error toast shows. "Muat Ulang" refetches the list and removes the `Alert` on success. | planned (UI test); Screen: unit list (DS-M07) |
 
 ## Abuse cases
 
@@ -149,7 +150,7 @@ The model has no scope (warehouse, outlet, client), so no cross-scope row applie
 | C1 | Problem and outcome | Clear | Issue #796; user 2026-12-07 |
 | C2 | Actors, permissions, scope | Clear | Actors table; no new key; no scope (S09) |
 | C3 | Scope and non-goals | Clear | Problem and impact; Clarifications 2026-12-07 |
-| C4 | Rules and examples | Clear | BR5–BR9, AC3–AC11 |
+| C4 | Rules and examples | Clear | BR5–BR9, AC3–AC12 |
 | C5 | Data, lifecycle, delete strategy | Clear | No schema change; BR4 hard delete with guard; BR7 keeps rows |
 | C6 | States and transitions | N/A | A unit has no status |
 | C7 | UX flow and list mode | Clear | Existing "Tambah Unit" and "Ubah Unit" dialog; list mode unchanged |
@@ -158,7 +159,7 @@ The model has no scope (warehouse, outlet, client), so no cross-scope row applie
 | C10 | Non-functional, privacy, compliance | Clear | Activity log on create and update stays; no personal data |
 | C11 | Impact on modules and the contract | Clear | `master/unit` only; error code is a string in `ConflictError`, no `@erp/shared` change [Likely, design confirms] |
 | C12 | Terminology | Clear | Unit (`docs/product-context.md`) |
-| C13 | Completion signal | Clear | AC3–AC8 API tests, AC9–AC11 logic and UI tests |
+| C13 | Completion signal | Clear | AC3–AC8 API tests, AC9–AC12 logic and UI tests |
 
 ## Clarifications
 
