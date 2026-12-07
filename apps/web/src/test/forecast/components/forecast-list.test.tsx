@@ -47,6 +47,13 @@ vi.mock("@/features/forecast/use.forecast", () => ({
     useActionUnfinalizeForecast: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
+// The shared load error (RouteError) renders a Link and reads the router; this suite has no router.
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+    Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
+    useRouter: () => ({ invalidate: vi.fn(() => Promise.resolve()) }),
+}));
+
 vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({
         has: (permission: string) => permissionState.permissions.has(permission),
@@ -446,12 +453,15 @@ describe("ForecastList", () => {
         expect(screen.queryByText("FG001")).toBeNull();
     });
 
-    test("error state renders stable error text", () => {
-        vi.mocked(hooks.useForecastQuery).mockReturnValue(mockQuery({ isError: true, data: [], forecasts: { items: [], total: 0, page: 1, take: 25, query: {} } }) as never);
+    test("error state renders stable error text and retries through refetch (BR3)", () => {
+        const query = mockQuery({ isError: true, data: [], forecasts: { items: [], total: 0, page: 1, take: 25, query: {} } });
+        vi.mocked(hooks.useForecastQuery).mockReturnValue(query as never);
 
         render(<ForecastList />, { wrapper });
 
-        expect(screen.getByText(/gagal memuat data forecast/i)).toBeTruthy();
+        expect(screen.getByText("Gagal memuat data forecast FG. Silakan coba lagi.")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+        expect(query.refetch).toHaveBeenCalledTimes(1);
     });
 
     test("empty state renders when no rows", () => {

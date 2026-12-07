@@ -6,10 +6,9 @@ import { IssuanceRekap } from "@/features/inventory/issuance/fg/components/rekap
 import { IssuanceShell } from "@/features/inventory/issuance/components/issuance-shell";
 import { requirePermission } from "@/features/auth/require-permission";
 import { PERMISSIONS } from "@/shared/permissions";
-import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ApiClientError } from "@/lib/api";
-import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { startQuery } from "@/lib/loader-prefetch";
 
 export const Route = createFileRoute("/(application)/inventory/issuance/fg/rekap/")({
     validateSearch: (search) => {
@@ -23,29 +22,16 @@ export const Route = createFileRoute("/(application)/inventory/issuance/fg/rekap
     loaderDeps: ({ search }) => ({ search }),
     beforeLoad: ({ context }) =>
         requirePermission(context.store, PERMISSIONS.inventory.fgIssuanceRead),
-    loader: ({ context, deps }) =>
-        context.queryClient.ensureQueryData(issuanceQueries.rekap(deps.search)),
+    loader: ({ context, deps }) => {
+        startQuery(context.queryClient, issuanceQueries.rekap(deps.search));
+    },
     component: () => (
         <IssuanceShell>
             <IssuanceRekap />
         </IssuanceShell>
     ),
-    pendingComponent: RekapPending,
     errorComponent: RekapError,
 });
-
-function RekapPending() {
-    return (
-        <IssuanceShell>
-            <div className="flex flex-col gap-5">
-                <div className="h-4 w-40 bg-muted rounded animate-pulse" />
-                <Card className="rounded-md border-border shadow-none">
-                    <CardContent className="p-6"><TableSkeleton /></CardContent>
-                </Card>
-            </div>
-        </IssuanceShell>
-    );
-}
 
 function RekapError({ error }: { error: unknown }) {
     const message = error instanceof ApiClientError ? error.message : "Gagal memuat data rekap pengeluaran";

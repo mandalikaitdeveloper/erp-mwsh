@@ -7,6 +7,7 @@ import {
     isActAsAtom,
     isSuperAdminAtom,
 } from "@/features/auth/auth.store";
+import { startQuery } from "@/lib/loader-prefetch";
 import { isServer } from "@/lib/ssr";
 import type { jotaiStore } from "@/lib/store";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -47,14 +48,17 @@ export async function requireUserManagementAccess(context: UserAccessContext): P
     throw redirect({ to: "/" });
 }
 
-/** Route loader of `/user`: the full list with `user:read`, else the target list. */
-export async function prefetchUserManagement(context: UserAccessContext, search: QueryUserDTO): Promise<void> {
+/**
+ * Route loader of `/user`: starts the full list with `user:read`, else the target list. It does not
+ * wait for the request: the table shows the loading and error state (BR1, BR3).
+ */
+export function prefetchUserManagement(context: UserAccessContext, search: QueryUserDTO): void {
     if (holdsUserRead(context.store)) {
-        await context.queryClient.query({ ...userQueries.list(search), staleTime: "static" });
+        startQuery(context.queryClient, userQueries.list(search));
         return;
     }
-    await context.queryClient.query({
-        ...actAsQueries.targets({ search: search.search, page: search.page ?? 1, take: search.take ?? DEFAULT_TARGET_TAKE }),
-        staleTime: "static",
-    });
+    startQuery(
+        context.queryClient,
+        actAsQueries.targets({ search: search.search, page: search.page ?? 1, take: search.take ?? DEFAULT_TARGET_TAKE }),
+    );
 }

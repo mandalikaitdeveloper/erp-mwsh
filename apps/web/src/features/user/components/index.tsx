@@ -12,8 +12,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SelectFilter } from "@/components/ui/form/select";
-import { Skeleton } from "@/components/ui/skeleton";
 import { DataTable } from "@/components/ui/table/data";
+import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { TableLoadError } from "@/components/table-load-error";
 import { usePageTitle } from "@/components/providers/page-title";
 import { useRoleOptions, useUserQuery, useUserTableState } from "../use.user";
 import { STATUS_OPTIONS, USER_STATUS } from "../user.schema";
@@ -93,7 +94,7 @@ function UserFullView() {
     const table = useUserTableState();
     const { has } = usePermissions();
     const isSystem = useAtomValue(currentUserAtom)?.is_system === true;
-    const { items, total, isLoading, isFetching } = useUserQuery(table.queryParams);
+    const { items, total, isLoading, isFetching, isError, refetch } = useUserQuery(table.queryParams);
     const { options: roleOptions, isLoading: rolesLoading } = useRoleOptions();
 
     const [createOpen, setCreateOpen] = useState(false);
@@ -177,8 +178,10 @@ function UserFullView() {
                     </div>
 
                     <div className="border-t border-border pt-4">
-                        {isLoading ? (
-                            <Skeleton className="h-64 w-full rounded-md" />
+                        {isError ? (
+                            <TableLoadError object="user" onRetry={() => void refetch()} />
+                        ) : isLoading ? (
+                            <TableSkeleton />
                         ) : (
                             <DataTable
                                 tableId="user-management-list"

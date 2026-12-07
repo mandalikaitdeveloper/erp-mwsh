@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { createFileRoute, type SearchSchemaInput } from "@tanstack/react-router";
 import { QueryOutletStockSchema, type QueryOutletStockDTO } from "@erp/shared/outlet/stock/stock.schema";
 import { parseListSearch } from "@/lib/list-search";
+import { startQuery } from "@/lib/loader-prefetch";
 import { requirePermission } from "@/features/auth/require-permission";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -15,7 +16,7 @@ export const Route = createFileRoute("/(application)/outlet/stock/")({
     loader: ({ context, deps }) => {
         const user = context.store.get(currentUserAtom);
         if (!user) return;
-        return context.queryClient.ensureQueryData(outletStockQueries.list(user.id, deps.search));
+        startQuery(context.queryClient, outletStockQueries.list(user.id, deps.search));
     },
     component: OutletStockPage,
 });

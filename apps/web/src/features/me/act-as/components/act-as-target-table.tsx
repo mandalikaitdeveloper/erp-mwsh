@@ -9,8 +9,8 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Skeleton } from "@/components/ui/skeleton";
 import { DataTable } from "@/components/ui/table/data";
+import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import type { QueryActAsTargetDTO, ResponseActAsTargetDTO } from "@erp/shared/me/act-as/act-as.schema";
 import { useActAsTargets } from "../use.act-as";
 
@@ -76,7 +76,7 @@ export function ActAsTargetTable({ params, onPageChange, onPageSizeChange, onSta
     const { data, isLoading, isError } = useActAsTargets(params);
     const columns = useMemo(() => targetColumns(onStart), [onStart]);
 
-    if (isLoading) return <Skeleton data-testid="act-as-target-skeleton" className="h-64 w-full rounded-md" />;
+    if (isLoading) return <TableSkeleton />;
     if (isError || !data) {
         return (
             <Alert variant="destructive">

@@ -12,7 +12,9 @@ function cleanErrorMessage(raw: string): string {
 }
 
 // 403 dari apiFetch = ApiClientError.status — bedakan "no access" dari error generik
-export function RouteError({ error, reset }: { error: unknown; reset?: () => void }) {
+// `title` replaces the heading of a non-403 error. A caller that shows only a region of the page
+// (TableLoadError) names the failure as data; the default names a page.
+export function RouteError({ error, reset, title }: { error: unknown; reset?: () => void; title?: string }) {
     const forbidden = error instanceof ApiClientError && error.status === 403;
     const message = error instanceof Error ? cleanErrorMessage(error.message) : "Terjadi kesalahan tak terduga.";
 
@@ -27,7 +29,7 @@ export function RouteError({ error, reset }: { error: unknown; reset?: () => voi
             </div>
             <div className="space-y-1">
                 <h2 className="text-lg font-bold tracking-tight">
-                    {forbidden ? "Akses Ditolak" : "Gagal Memuat Halaman"}
+                    {forbidden ? "Akses Ditolak" : (title ?? "Gagal Memuat Halaman")}
                 </h2>
                 {forbidden ? (
                     <p className="max-w-md text-sm text-muted-foreground">

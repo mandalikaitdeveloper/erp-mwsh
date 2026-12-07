@@ -53,6 +53,8 @@ export function PurchaseOrderApprovalPage({ search }: { search: QueryPurchaseOrd
                 <PurchaseOrderApprovalTable 
                     data={query.data} 
                     isLoading={query.isLoading}
+                    isError={query.isError}
+                    onRetry={() => void query.refetch()}
                     total={query.meta?.total ?? 0}
                     page={state.page}
                     pageSize={state.take}

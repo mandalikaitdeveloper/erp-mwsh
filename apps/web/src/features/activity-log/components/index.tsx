@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import { Trash2 } from "lucide-react";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/table/data";
+import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { TableLoadError } from "@/components/table-load-error";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -29,7 +30,7 @@ export function ActivityLogPage() {
         setPageSize,
     } = useActivityLogTableState();
 
-    const { data, isLoading } = useActivityLogs(queryParams);
+    const { data, isLoading, isError, refetch } = useActivityLogs(queryParams);
     const columns = useMemo(() => ActivityLogColumns(), []);
     const items = data?.items ?? [];
     const total = data?.total ?? 0;
@@ -67,8 +68,10 @@ export function ActivityLogPage() {
 
             <Card className="border-border shadow-none">
                 <CardContent className="p-4 md:p-6">
-                    {isLoading ? (
-                        <Skeleton className="h-64 w-full rounded-md" />
+                    {isError ? (
+                        <TableLoadError object="log aktivitas" onRetry={() => void refetch()} />
+                    ) : isLoading ? (
+                        <TableSkeleton />
                     ) : (
                         <DataTable
                             tableId="activity-log-list"

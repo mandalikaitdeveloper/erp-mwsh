@@ -9,10 +9,9 @@ import { RMIssuanceRekap } from "@/features/inventory/issuance/rm/components/rek
 import { IssuanceShell } from "@/features/inventory/issuance/components/issuance-shell";
 import { requirePermission } from "@/features/auth/require-permission";
 import { PERMISSIONS } from "@/shared/permissions";
-import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ApiClientError } from "@/lib/api";
-import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { startQuery } from "@/lib/loader-prefetch";
 
 type Store = typeof jotaiStore;
 
@@ -20,13 +19,13 @@ export function guardRMIssuanceRekapRoute(store: Store): void {
     requirePermission(store, PERMISSIONS.inventory.rmIssuanceRead);
 }
 
-/** Prefetches the rekap only while RM Issuance is enabled; the info page needs no query (BR4, AC12). */
-export async function loadRMIssuanceRekap(
+/** Starts the rekap only while RM Issuance is enabled and never waits for it; the info page needs no query (BR4, AC12). */
+export function loadRMIssuanceRekap(
     context: { store: Store; queryClient: QueryClient },
     search: QueryRMIssuanceRekapDTO,
-): Promise<void> {
+): void {
     if (!context.store.get(rmIssuanceEnabledAtom)) return;
-    await context.queryClient.query({ ...rmIssuanceQueries.rekap(search), staleTime: "static" });
+    startQuery(context.queryClient, rmIssuanceQueries.rekap(search));
 }
 
 export const Route = createFileRoute("/(application)/inventory/issuance/rm/rekap/")({
@@ -46,22 +45,8 @@ export const Route = createFileRoute("/(application)/inventory/issuance/rm/rekap
             <RMIssuanceRekap />
         </IssuanceShell>
     ),
-    pendingComponent: RekapPending,
     errorComponent: RekapError,
 });
-
-function RekapPending() {
-    return (
-        <IssuanceShell>
-            <div className="flex flex-col gap-5">
-                <div className="h-4 w-40 bg-muted rounded animate-pulse" />
-                <Card className="rounded-md border-border shadow-none">
-                    <CardContent className="p-6"><TableSkeleton /></CardContent>
-                </Card>
-            </div>
-        </IssuanceShell>
-    );
-}
 
 function RekapError({ error }: { error: unknown }) {
     const message = error instanceof ApiClientError ? error.message : "Gagal memuat data rekap pengeluaran RM";

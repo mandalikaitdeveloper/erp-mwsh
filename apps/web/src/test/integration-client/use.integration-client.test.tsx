@@ -1,14 +1,15 @@
 /** @vitest-environment jsdom */
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
+const listMock = vi.fn();
 const createKeyMock = vi.fn();
 const revokeKeyMock = vi.fn();
 const optionsMock = vi.fn();
 vi.mock("@/features/integration-client/integration-client.service", () => ({
-    list: vi.fn(), detail: vi.fn(), create: vi.fn(), update: vi.fn(), suspend: vi.fn(), activate: vi.fn(),
+    list: (...args: unknown[]) => listMock(...args), detail: vi.fn(), create: vi.fn(), update: vi.fn(), suspend: vi.fn(), activate: vi.fn(),
     createKey: (...args: unknown[]) => createKeyMock(...args),
     revokeKey: (...args: unknown[]) => revokeKeyMock(...args),
     stockLocationOptions: (...args: unknown[]) => optionsMock(...args),
@@ -18,7 +19,7 @@ vi.mock("jotai", async (importOriginal) => {
     return { ...actual, useSetAtom: () => vi.fn() };
 });
 
-import { useActionIntegrationClient, useIntegrationStockLocationOptions } from "@/features/integration-client/use.integration-client";
+import { useActionIntegrationClient, useIntegrationClients, useIntegrationStockLocationOptions } from "@/features/integration-client/use.integration-client";
 
 const SECRET = "erp_k7f3a9c2_secretsecretsecretsecretsecretsecretsec";
 
@@ -31,7 +32,25 @@ function setup() {
     return { qc, invalidate, setData, wrapper };
 }
 
-beforeEach(() => { createKeyMock.mockReset(); revokeKeyMock.mockReset(); optionsMock.mockReset(); });
+beforeEach(() => { listMock.mockReset(); createKeyMock.mockReset(); revokeKeyMock.mockReset(); optionsMock.mockReset(); });
+
+describe("useIntegrationClients", () => {
+    test("refetch runs the list request again after a failure and the rows show (BR3, D3 row 8)", async () => {
+        const page = { items: [{ code: "pos" }], total: 1, page: 1, take: 25, query: {} };
+        listMock.mockRejectedValueOnce(new Error("boom")).mockResolvedValueOnce(page);
+        const { wrapper } = setup();
+        const { result } = renderHook(() => useIntegrationClients({ page: 1, take: 25 }), { wrapper });
+
+        await waitFor(() => expect(result.current.isError).toBe(true));
+        expect(result.current.clients).toBeUndefined();
+
+        await act(async () => { await result.current.refetch(); });
+
+        await waitFor(() => expect(result.current.clients).toEqual(page));
+        expect(listMock).toHaveBeenCalledTimes(2);
+        expect(result.current.isError).toBe(false);
+    });
+});
 
 describe("useActionIntegrationClient", () => {
     test("createKey invalidates the client but never writes the secret into the query cache", async () => {
