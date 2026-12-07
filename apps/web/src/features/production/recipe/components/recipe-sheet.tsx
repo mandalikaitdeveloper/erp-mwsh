@@ -20,6 +20,7 @@ import type {
 } from "@erp/shared/production/recipe/recipe.schema";
 import {
   RecipeFormSchema,
+  invalidRecipeUnitLines,
   isStaleRecipeVersion,
   toRecipeSaveRequest,
   type RecipeFormValues,
@@ -61,6 +62,8 @@ function labelsFromRecipe(recipe: ResponseProductionRecipeDTO | undefined): Reco
       sku: line.component_sku,
       name: line.component_name,
       type: line.component_type,
+      unit: line.component_unit,
+      unitOptions: line.unit_options ?? [],
       valid: line.valid,
       invalidReason: line.invalid_reason,
     };
@@ -116,6 +119,14 @@ function RecipeSheetEditor({ target, onClose }: { target: RecipeSheetTarget; onC
     }
     // A confirmed failure: the save did not commit, so the form unlocks.
     setOutcome({ kind: "idle" });
+    // BR38: the server message goes to the Satuan cell of each refused line (DS-M01).
+    const refusedUnits = invalidRecipeUnitLines(error);
+    if (refusedUnits) {
+      const message = error instanceof Error ? error.message : "Satuan tidak ada di konversi bahan";
+      for (const index of refusedUnits) form.setError(`items.${index}.unit_id`, { type: "server", message });
+      if (refusedUnits.length === 0) setServerAlert(message);
+      return;
+    }
     if (!handleApiFormError(error, form.setError, { onUnmappedIssue: setServerAlert })) {
       setServerAlert(error instanceof Error ? error.message : "Resep tidak dapat disimpan.");
     }
@@ -160,11 +171,16 @@ function RecipeSheetEditor({ target, onClose }: { target: RecipeSheetTarget; onC
   };
 
   const addLine = () => lines.append({ component_item_id: "", quantity: "", unit_id: null, use_size_calc: false });
-  const pickComponent = (item: ResponseProductionRecipeLookupItemDTO) => {
+  const pickComponent = (item: ResponseProductionRecipeLookupItemDTO, index: number) => {
     setPicked((prev) => ({
       ...prev,
-      [item.item_id]: { sku: item.sku, name: item.name, type: item.type, valid: true, invalidReason: null },
+      [item.item_id]: {
+        sku: item.sku, name: item.name, type: item.type, unit: item.unit, unitOptions: item.unit_options ?? [],
+        valid: true, invalidReason: null,
+      },
     }));
+    // BR43: a change of the component resets the unit to the item unit of the new component. The quantity stays.
+    form.setValue(`items.${index}.unit_id`, null, { shouldDirty: true });
   };
 
   return (

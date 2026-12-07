@@ -34,6 +34,15 @@ const previewColumns: ColumnDef<ProductionRecipeImportPreviewRowDTO>[] = [
         cell: ({ row }) => <span className="tabular-nums">{row.original.quantity_text}</span>,
     },
     {
+        id: "unit",
+        header: "Unit",
+        meta: { label: "Unit" },
+        // BR45: the raw cell; an empty cell or a file without the column means the item unit.
+        cell: ({ row }) => row.original.unit_text
+            ? <span className="font-mono">{row.original.unit_text}</span>
+            : <span className="text-muted-foreground">satuan item</span>,
+    },
+    {
         id: "use_size_calc",
         header: "USE SIZE CALC",
         meta: { label: "USE SIZE CALC" },

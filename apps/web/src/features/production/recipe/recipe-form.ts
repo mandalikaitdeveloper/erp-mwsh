@@ -59,3 +59,19 @@ export function toRecipeSaveRequest(values: RecipeFormValues, version: number): 
 export function isStaleRecipeVersion(error: unknown): boolean {
     return error instanceof ApiClientError && error.status === 409 && apiErrorCode(error) === "STALE_VERSION";
 }
+
+// BR38: a save line with a unit outside the component's options answers 400 INVALID_RECIPE_UNIT with `details.lines[].index`.
+// It returns the line indexes (empty when the details hold none), or null for any other error. Not a Zod issue list, so
+// `handleApiFormError` cannot map it.
+export function invalidRecipeUnitLines(error: unknown): number[] | null {
+    if (!(error instanceof ApiClientError) || error.status !== 400 || apiErrorCode(error) !== "INVALID_RECIPE_UNIT") return null;
+    const body: unknown = error.body;
+    if (typeof body !== "object" || body === null || !("details" in body)) return [];
+    const details: unknown = body.details;
+    if (typeof details !== "object" || details === null || !("lines" in details) || !Array.isArray(details.lines)) return [];
+    const indexes: number[] = [];
+    for (const entry of details.lines as unknown[]) {
+        if (typeof entry === "object" && entry !== null && "index" in entry && typeof entry.index === "number") indexes.push(entry.index);
+    }
+    return indexes;
+}

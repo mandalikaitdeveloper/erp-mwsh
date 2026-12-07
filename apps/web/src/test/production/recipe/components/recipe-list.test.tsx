@@ -248,6 +248,24 @@ describe("AC20 BR14 an expanded row lists the lines in saved order, with their u
   });
 });
 
+describe("AC86 BR43 an expanded row shows the unit of a line and its value in the item unit", () => {
+  it("shows 1 PCS KTP and = 0,001437 KG for a line with another unit", async () => {
+    const unitLine = {
+      component_item_id: FO_ID, component_sku: "KA-0.6MM", component_name: "KERTAS ABSORB 0.6MM", component_unit: "KG",
+      component_type: "RM" as const, quantity: 1, use_size_calc: false, valid: true, invalid_reason: null,
+      unit_id: 4, unit: "PCS KTP", quantity_in_item_unit: "0.001437",
+    };
+    service.list.mockImplementation(serve({ recipes: [{ ...GOR, lines: [unitLine], line_count: 1 }], missing: [] }));
+    renderList();
+
+    fireEvent.click(await screen.findByRole("button", { name: /1 bahan/ }));
+    const lines = screen.getByRole("table", { name: "Bahan resep GOR-30" });
+
+    expect(within(lines).getByText("1 PCS KTP")).toBeTruthy();
+    expect(within(lines).getByText("= 0,001437 KG")).toBeTruthy();
+  });
+});
+
 describe("AC44 BR5 the status filter lists a discontinued FG item without a recipe", () => {
   it("sends the Discontinue status and shows only the matching FG item", async () => {
     state.search = { tab: "missing", missing_status: "DISCONTINUE" };
@@ -278,7 +296,7 @@ describe("AC51 BR28 the BOM columns of an expanded line", () => {
     fireEvent.click(await screen.findByRole("button", { name: /2 bahan/ }));
     const lines = screen.getByRole("table", { name: "Bahan resep GOR-30" });
 
-    expect(within(lines).getByText("0,9")).toBeTruthy();
+    expect(within(lines).getByText("0,9 ML")).toBeTruthy();
     expect(within(lines).getByText("× ukuran FG")).toBeTruthy();
     // Needs Buy and Safety Stock × BOM, for each of the two lines.
     expect(within(lines).getAllByText("Belum tersedia")).toHaveLength(4);

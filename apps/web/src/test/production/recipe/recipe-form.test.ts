@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ApiClientError } from "@/lib/api";
 import {
     RecipeFormSchema,
+    invalidRecipeUnitLines,
     isStaleRecipeVersion,
     toRecipeSaveRequest,
 } from "@/features/production/recipe/recipe-form";
@@ -103,5 +104,24 @@ describe("production recipe STALE_VERSION mapping (BR33)", () => {
 
     it("does not treat a plain error as a stale version", () => {
         expect(isStaleRecipeVersion(new Error("STALE_VERSION"))).toBe(false);
+    });
+});
+
+describe("production recipe INVALID_RECIPE_UNIT mapping (BR38, AC90)", () => {
+    const refused = (details: unknown) => new ApiClientError(400, "Satuan tidak ada di konversi bahan", { code: "INVALID_RECIPE_UNIT", details });
+
+    it("returns the line indexes of the refusal", () => {
+        expect(invalidRecipeUnitLines(refused({ lines: [{ index: 0 }, { index: 2 }] }))).toEqual([0, 2]);
+    });
+
+    it("returns an empty list when the details hold no line", () => {
+        expect(invalidRecipeUnitLines(refused(undefined))).toEqual([]);
+        expect(invalidRecipeUnitLines(refused({ lines: [{ index: "0" }, {}] }))).toEqual([]);
+    });
+
+    it("ignores another code, another status, and a plain error", () => {
+        expect(invalidRecipeUnitLines(new ApiClientError(400, "x", { code: "INVALID_RECIPE_COMPONENT", details: { lines: [{ index: 0 }] } }))).toBeNull();
+        expect(invalidRecipeUnitLines(new ApiClientError(409, "x", { code: "INVALID_RECIPE_UNIT", details: { lines: [{ index: 0 }] } }))).toBeNull();
+        expect(invalidRecipeUnitLines(new Error("INVALID_RECIPE_UNIT"))).toBeNull();
     });
 });

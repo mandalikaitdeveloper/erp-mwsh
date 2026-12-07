@@ -98,9 +98,10 @@ describe("AC51 BR28 the quantity and the BOM columns of each line", () => {
     render(<RecipeItemRow item={GOR} />);
 
     const lines = screen.getByRole("table", { name: "Bahan resep GOR-30" });
-    expect(within(lines).getByText("0,9")).toBeTruthy();
+    // BR43: the quantity carries the unit of the line; an old line without unit fields falls back to the component unit.
+    expect(within(lines).getByText("0,9 ML")).toBeTruthy();
     expect(within(lines).getByText("× ukuran FG")).toBeTruthy();
-    expect(within(lines).getByText("1")).toBeTruthy();
+    expect(within(lines).getByText("1 PCS")).toBeTruthy();
     expect(within(lines).getByText("per FG")).toBeTruthy();
   });
 
@@ -109,5 +110,52 @@ describe("AC51 BR28 the quantity and the BOM columns of each line", () => {
 
     const lines = screen.getByRole("table", { name: "Bahan resep GOR-30" });
     expect(within(lines).getAllByText("Belum tersedia")).toHaveLength(4);
+  });
+});
+
+describe("BR39 BR43 AC86 AC92 AC97 a line shows its unit and its value in the item unit", () => {
+  const KA = {
+    component_item_id: guid(7), component_sku: "KA-0.6MM", component_name: "KERTAS ABSORB 0.6MM", component_unit: "KG",
+    component_type: "RM" as const, quantity: 1, use_size_calc: false, valid: true, invalid_reason: null,
+  };
+  const SHR_A = {
+    component_item_id: guid(8), component_sku: "SHR-A", component_name: "SHRINK A", component_unit: "ROLL",
+    component_type: "RM" as const, quantity: 2, use_size_calc: false, valid: true, invalid_reason: null,
+  };
+  const SHR_B = {
+    component_item_id: guid(9), component_sku: "SHR-B", component_name: "SHRINK B", component_unit: "PCS",
+    component_type: "RM" as const, quantity: 2, use_size_calc: false, valid: true, invalid_reason: null,
+  };
+
+  it("AC86: shows 1 PCS KTP with = 0,001437 KG", () => {
+    const line = { ...KA, unit_id: 4, unit: "PCS KTP", quantity_in_item_unit: "0.001437" };
+    render(<RecipeItemRow item={{ ...GOR, lines: [line], line_count: 1 }} />);
+
+    const lines = screen.getByRole("table", { name: "Bahan resep GOR-30" });
+    expect(within(lines).getByText("1 PCS KTP")).toBeTruthy();
+    expect(within(lines).getByText("= 0,001437 KG")).toBeTruthy();
+    // The unit under the material name stays the item unit.
+    expect(within(lines).getByText("KG")).toBeTruthy();
+  });
+
+  it("AC92: shows 2 PCS with = 0,004 ROLL for SHR-A and no second value for SHR-B", () => {
+    const lineA = { ...SHR_A, unit_id: 6, unit: "PCS", quantity_in_item_unit: "0.004" };
+    const lineB = { ...SHR_B, unit_id: null, unit: "PCS", quantity_in_item_unit: "2" };
+    render(<RecipeItemRow item={{ ...GOR, lines: [lineA, lineB], line_count: 2 }} />);
+
+    const lines = screen.getByRole("table", { name: "Bahan resep GOR-30" });
+    expect(within(lines).getAllByText("2 PCS")).toHaveLength(2);
+    expect(within(lines).getAllByText(/^= /).map((node) => node.textContent)).toEqual(["= 0,004 ROLL"]);
+  });
+
+  it("AC97: two lines of one component show their own units and values", () => {
+    const first = { ...KA, unit_id: 4, unit: "PCS KTP", quantity_in_item_unit: "0.001437" };
+    const second = { ...KA, quantity: 0.002, unit_id: null, unit: "KG", quantity_in_item_unit: "0.002" };
+    render(<RecipeItemRow item={{ ...GOR, lines: [first, second], line_count: 2 }} />);
+
+    const lines = screen.getByRole("table", { name: "Bahan resep GOR-30" });
+    expect(within(lines).getByText("1 PCS KTP")).toBeTruthy();
+    expect(within(lines).getByText("0,002 KG")).toBeTruthy();
+    expect(within(lines).getAllByText(/^= /).map((node) => node.textContent)).toEqual(["= 0,001437 KG"]);
   });
 });

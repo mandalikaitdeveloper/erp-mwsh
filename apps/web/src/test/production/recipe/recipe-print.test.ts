@@ -20,10 +20,11 @@ vi.mock("@/features/production/recipe/recipe.service", () => service);
 vi.mock("@/lib/utils/print-host", () => host);
 
 const GOR_ID = "00000000-0000-4000-8000-000000000001";
-const DEFAULT_KEYS = ["fg_sku", "fg_name", "fg_unit", "rm_sku", "rm_name", "rm_unit", "quantity", "use_size_calc"];
-const BR15_HEADERS = ["FG SKU", "FG NAME", "FG UNIT", "RM SKU", "RM NAME", "RM UNIT", "QUANTITY", "USE SIZE CALC"];
+const DEFAULT_KEYS = ["fg_sku", "fg_name", "fg_unit", "rm_sku", "rm_name", "rm_unit", "quantity", "unit", "quantity_item_unit", "use_size_calc"];
+// BR15 and BR44: the two columns UNIT and QUANTITY RM UNIT follow QUANTITY.
+const BR15_HEADERS = ["FG SKU", "FG NAME", "FG UNIT", "RM SKU", "RM NAME", "RM UNIT", "QUANTITY", "UNIT", "QUANTITY RM UNIT", "USE SIZE CALC"];
 
-// The response the server sends: the eight BR15 columns and one row. Parsed by the shared schema.
+// The response the server sends: the ten default columns (BR15, BR44) and one row. Parsed by the shared schema.
 function serverReport(rows: Record<string, string | number | boolean | null>[]) {
   return ResponseProductionRecipeReportSchema.parse({
     title: "Resep (BOM)",
@@ -41,6 +42,8 @@ const GOR_ROW = {
   rm_name: "FRAGRANCE AAA",
   rm_unit: "ML",
   quantity: 0.9,
+  unit: "ML",
+  quantity_item_unit: "0.9",
   use_size_calc: true,
 };
 
@@ -52,7 +55,7 @@ describe("production recipe print (AC22, BR15)", () => {
     expect(html).toContain("Resep dan seluruh baris bahan");
   });
 
-  it("prints the eight BR15 headers in order and no DESCRIPTION column", () => {
+  it("prints the ten BR15 and BR44 headers in order and no DESCRIPTION column", () => {
     const html = renderProductionRecipePrint(serverReport([GOR_ROW]));
     const headerCells = [...html.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((match) => match[1]);
 
@@ -85,7 +88,7 @@ describe("production recipe print (AC22, BR15)", () => {
 });
 
 describe("production recipe report request (AC21, AC22, BR15)", () => {
-  it("sends the eight default columns and only the filters for all rows", () => {
+  it("sends the ten default columns and only the filters for all rows", () => {
     const request = buildRecipeReportRequest(
       { page: 2, take: 50, search: "GOR", recipe_state: "with_recipe", start_month: 11, start_year: 2026, horizon: 4 },
       "ALL",
@@ -124,7 +127,7 @@ describe("production recipe print path (AC22, L057)", () => {
     return renderHook(() => useRecipeReport({ recipe_state: "with_recipe" }, "recipes"), { wrapper });
   }
 
-  it("prints all rows through the print host with the recipe renderer and the eight columns", async () => {
+  it("prints all rows through the print host with the recipe renderer and the ten columns", async () => {
     service.report.mockResolvedValueOnce(serverReport([GOR_ROW]));
     host.printTableReportInHost.mockResolvedValueOnce(undefined);
     const { result } = renderReport();
