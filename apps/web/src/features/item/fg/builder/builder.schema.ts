@@ -1,4 +1,6 @@
 import { z } from "zod";
+import type { Resolver } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { GENDER } from "@erp/shared/enums";
 import { RequestCreateFgItemSchema, RequestFgRecipeNewItemSchema } from "@erp/shared/item/item.schema";
 import { PRODUCTION_RECIPE_DESCRIPTION_MAX_LENGTH, PRODUCTION_RECIPE_MAX_LINES } from "@erp/shared/production/recipe/recipe.schema";
@@ -61,4 +63,18 @@ export function fgBuilderFormSchemaFor(requireRecipeLine: boolean): typeof FgBui
     if (values.status === "NEW_LAUNCHING" || values.recipe === undefined || values.recipe.items.length > 0) return;
     ctx.addIssue({ code: "custom", path: ["recipe", "items"], message: RECIPE_MIN_LINES_MESSAGE });
   });
+}
+
+/**
+ * The resolver of one form session. The recipe rows count only while the editor can use the step: with the key
+ * `production:recipe:write` and a status other than New Launching (BR49, BR55). A hidden or locked row never blocks the save.
+ */
+export function fgBuilderResolver(requireRecipeLine: boolean, canWriteRecipe: boolean): Resolver<FgBuilderFormValues> {
+  const withRecipe = zodResolver(fgBuilderFormSchemaFor(requireRecipeLine));
+  const withoutRecipe = zodResolver(FgBuilderFormSchema);
+  return (values, context, options) => {
+    if (canWriteRecipe && values.status !== "NEW_LAUNCHING") return withRecipe(values, context, options);
+    const { recipe: _recipe, ...rest } = values;
+    return withoutRecipe(rest, context, options);
+  };
 }

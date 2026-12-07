@@ -3,8 +3,8 @@ import { ApiClientError } from "@/lib/api";
 import type { ResponseProductionRecipeDTO } from "@erp/shared/production/recipe/recipe.schema";
 import type { FgBuilderFormValues } from "@/features/item/fg/builder/builder.schema";
 import {
-  EMPTY_RECIPE_VALUES, isRecipeChanged, newRecipeItemCount, recipeRefusal, skuTakenIssues, toFgBuilderRecipeBody,
-  toRecipeFormValues, type FgBuilderRecipeValues,
+  EMPTY_RECIPE_VALUES, isRecipeChanged, isRecipeFieldPath, newRecipeItemCount, recipeRefusal, skuTakenIssues,
+  toFgBuilderRecipeBody, toRecipeFormValues, toRecipeLineLabels, type FgBuilderRecipeValues,
 } from "@/features/item/fg/builder/builder-recipe";
 
 const guid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -233,5 +233,37 @@ describe("skuTakenIssues (AC55)", () => {
   it("returns an empty list when the body holds no details", () => {
     expect(skuTakenIssues(taken(undefined))).toEqual([]);
     expect(skuTakenIssues(new Error("x"))).toEqual([]);
+  });
+});
+
+describe("isRecipeFieldPath", () => {
+  it.each([["recipe", true], ["recipe.items", true], ["recipe.items.1.new_item.sku", true], ["sku", false], ["recipes", false], ["suppliers.0.recipe", false]])(
+    "reads %s as %s",
+    (path, expected) => {
+      expect(isRecipeFieldPath(path)).toBe(expected);
+    },
+  );
+});
+
+describe("toRecipeLineLabels", () => {
+  it("keys a label by component id with the SKU, the type, the item unit, and the unit options (BR43)", () => {
+    const options = [{ unit_id: 1, name: "KG", ratio: { n: "1", d: "1" } }];
+    const labels = toRecipeLineLabels({
+      ...STORED,
+      lines: [{ ...(STORED.lines[0] as ResponseProductionRecipeDTO["lines"][number]), unit_options: options }],
+    });
+
+    expect(labels).toEqual({
+      [FO_ID]: { sku: "FO-AAA", name: "FRAGRANCE OIL AAA", type: "RM", unit: "ML", unitOptions: options, valid: true, invalidReason: null },
+    });
+  });
+
+  it("keeps an invalid line with its reason and an empty option list for an old response", () => {
+    const labels = toRecipeLineLabels({
+      ...STORED,
+      lines: [{ ...(STORED.lines[0] as ResponseProductionRecipeDTO["lines"][number]), valid: false, invalid_reason: "TRASHED" }],
+    });
+
+    expect(labels[FO_ID]).toMatchObject({ valid: false, invalidReason: "TRASHED", unitOptions: [] });
   });
 });

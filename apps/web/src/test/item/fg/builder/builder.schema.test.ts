@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { FgBuilderFormSchema, fgBuilderFormSchemaFor, type FgBuilderFormValues } from "@/features/item/fg/builder/builder.schema";
+import {
+  FgBuilderFormSchema, fgBuilderFormSchemaFor, fgBuilderResolver, type FgBuilderFormValues,
+} from "@/features/item/fg/builder/builder.schema";
 import type { ItemSupplierFormRow } from "@/features/item/item-supplier-form";
 
 const kacaRow: ItemSupplierFormRow = {
@@ -135,5 +137,37 @@ describe("FgBuilderFormSchema recipe rows", () => {
 
   it("does not require a line while the status is New Launching: the step is locked (BR55)", () => {
     expect(fgBuilderFormSchemaFor(true).safeParse({ ...validForm, status: "NEW_LAUNCHING", recipe: { description: "", items: [] } }).success).toBe(true);
+  });
+});
+
+// BR49, BR55: the rows of a step that the editor cannot use must not block the save.
+describe("fgBuilderResolver", () => {
+  const badRows = { description: "", items: [{ component_item_id: "", quantity: "abc", unit_id: null, use_size_calc: false }] };
+  const resolve = (values: FgBuilderFormValues, requireRecipeLine: boolean, canWriteRecipe: boolean) =>
+    fgBuilderResolver(requireRecipeLine, canWriteRecipe)(values, undefined, { fields: {}, shouldUseNativeValidation: false });
+
+  it("checks the recipe rows for an editor with the key", async () => {
+    const result = await resolve({ ...validForm, recipe: badRows }, false, true);
+
+    expect(Object.keys(result.errors)).toEqual(["recipe"]);
+  });
+
+  it("ignores the recipe rows while the status is New Launching, and keeps the other errors", async () => {
+    const locked = await resolve({ ...validForm, status: "NEW_LAUNCHING", recipe: badRows }, true, true);
+    const lockedWithError = await resolve({ ...validForm, status: "NEW_LAUNCHING", name: "", recipe: badRows }, true, true);
+
+    expect(locked.errors).toEqual({});
+    expect(Object.keys(lockedWithError.errors)).toEqual(["name"]);
+  });
+
+  it("ignores the recipe rows without the key production:recipe:write", async () => {
+    expect((await resolve({ ...validForm, recipe: badRows }, false, false)).errors).toEqual({});
+  });
+
+  it("asks for a line of a stored recipe, but not without the key", async () => {
+    const empty = { ...validForm, recipe: { description: "", items: [] } };
+
+    expect(Object.keys((await resolve(empty, true, true)).errors)).toEqual(["recipe"]);
+    expect((await resolve(empty, true, false)).errors).toEqual({});
   });
 });

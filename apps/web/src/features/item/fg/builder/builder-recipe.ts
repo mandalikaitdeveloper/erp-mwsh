@@ -1,5 +1,7 @@
+import type { FieldPath } from "react-hook-form";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { parseRecipeQuantity, refusedLineIndexes } from "@/features/production/recipe/recipe-form";
+import type { RecipeLineLabel } from "@/features/production/recipe/components/recipe-sheet-lines";
 import type { RequestFgRecipeDTO } from "@erp/shared/item/item.schema";
 import type { ResponseProductionRecipeDTO } from "@erp/shared/production/recipe/recipe.schema";
 import type { FgBuilderFormValues } from "./builder.schema";
@@ -89,6 +91,28 @@ export function toFgBuilderRecipeBody(values: FgBuilderFormValues, context: Reci
       return { component_item_id: line.component_item_id, quantity, unit_id: line.unit_id, use_size_calc: line.use_size_calc };
     }),
   };
+}
+
+/** What a line shows about its component, keyed by component id: the row of the recipe sheet reads it (N6). */
+export function toRecipeLineLabels(recipe: ResponseProductionRecipeDTO): Record<string, RecipeLineLabel> {
+  const labels: Record<string, RecipeLineLabel> = {};
+  for (const line of recipe.lines) {
+    labels[line.component_item_id] = {
+      sku: line.component_sku,
+      name: line.component_name,
+      type: line.component_type,
+      unit: line.component_unit,
+      unitOptions: line.unit_options ?? [],
+      valid: line.valid,
+      invalidReason: line.invalid_reason,
+    };
+  }
+  return labels;
+}
+
+/** A server path or a form field name that belongs to the step "Resep". It narrows the path for `form.setError`. */
+export function isRecipeFieldPath(path: string): path is FieldPath<FgBuilderFormValues> {
+  return path === "recipe" || path.startsWith("recipe.");
 }
 
 /** The count of new RM items a recipe body creates: the success toast names it (ui.md F2, Success). */

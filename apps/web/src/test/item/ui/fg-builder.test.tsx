@@ -50,6 +50,7 @@ vi.mock("@/features/item/fg/use.fg", () => ({
   useFgItems: vi.fn(),
   useFgItem: vi.fn(),
   useFormFgItem: vi.fn(),
+  useFgBuilderRecipe: () => ({ data: undefined, isError: false, refetch: vi.fn() }),
   useFgTrashTotal: vi.fn(),
   useActionFgItem: vi.fn(),
   useActionFgItemReport: vi.fn(),
