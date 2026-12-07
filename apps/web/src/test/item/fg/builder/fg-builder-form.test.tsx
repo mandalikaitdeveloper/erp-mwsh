@@ -173,11 +173,11 @@ const ABSORB_OPTIONS = unitOptionsFor(KG, {
   ],
 });
 const LINE_FO = {
-  component_item_id: FO_ID, component_sku: "FO-ALK", component_name: "FRAGRANCE OIL ALK", component_unit: "ML",
+  id: 41, component_item_id: FO_ID, component_sku: "FO-ALK", component_name: "FRAGRANCE OIL ALK", component_unit: "ML",
   component_type: "RM" as const, quantity: 10.85, use_size_calc: false, valid: true, invalid_reason: null,
 };
 const LINE_KA = {
-  component_item_id: KA_ID, component_sku: "KA-0.6MM", component_name: "KERTAS ABSORB 0.6MM", component_unit: "KG",
+  id: 42, component_item_id: KA_ID, component_sku: "KA-0.6MM", component_name: "KERTAS ABSORB 0.6MM", component_unit: "KG",
   component_type: "RM" as const, quantity: 1, use_size_calc: false, valid: true, invalid_reason: null,
   unit_id: 4, unit: "PCS KTP", quantity_in_item_unit: "0.001437", unit_options: ABSORB_OPTIONS,
 };
@@ -405,6 +405,10 @@ describe("Tinjau section Resep (BR54, AC118)", () => {
 
     const heading = screen.getByRole("heading", { name: "Resep" });
     const section = within(heading.closest("div.rounded-md") as HTMLElement);
+    const rows = section.getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.textContent).toContain("FO-ALK");
+    expect(rows[1]?.textContent).toContain("KA-0.6MM");
     expect(section.getByText("KA-0.6MM")).toBeTruthy();
     expect(section.getByText("1 PCS KTP")).toBeTruthy();
     expect(section.getByText("= 0,001437 KG")).toBeTruthy();

@@ -23,15 +23,18 @@ const CALCULATION = {
 };
 
 const LINE_FO = {
+  id: 1,
   component_item_id: guid(4), component_sku: "FO-AAA", component_name: "FRAGRANCE OIL AAA", component_unit: "ML",
   component_type: "RM" as const, quantity: 0.9, use_size_calc: true, valid: true, invalid_reason: null,
 };
 const LINE_BTL = {
+  id: 2,
   component_item_id: guid(5), component_sku: "BTL-30", component_name: "BOTOL 30ML", component_unit: "PCS",
   component_type: "RM" as const, quantity: 1, use_size_calc: false, valid: true, invalid_reason: null,
 };
 // A line whose component moved to Trash after the save (BR11).
 const LINE_TRASHED = {
+  id: 3,
   component_item_id: guid(6), component_sku: "KEM-GIF", component_name: "KEMASAN GIFT", component_unit: "PCS",
   component_type: "RM" as const, quantity: 2, use_size_calc: false, valid: false, invalid_reason: "TRASHED" as const,
 };
@@ -115,14 +118,17 @@ describe("AC51 BR28 the quantity and the BOM columns of each line", () => {
 
 describe("BR39 BR43 AC86 AC92 AC97 a line shows its unit and its value in the item unit", () => {
   const KA = {
+    id: 7,
     component_item_id: guid(7), component_sku: "KA-0.6MM", component_name: "KERTAS ABSORB 0.6MM", component_unit: "KG",
     component_type: "RM" as const, quantity: 1, use_size_calc: false, valid: true, invalid_reason: null,
   };
   const SHR_A = {
+    id: 8,
     component_item_id: guid(8), component_sku: "SHR-A", component_name: "SHRINK A", component_unit: "ROLL",
     component_type: "RM" as const, quantity: 2, use_size_calc: false, valid: true, invalid_reason: null,
   };
   const SHR_B = {
+    id: 9,
     component_item_id: guid(9), component_sku: "SHR-B", component_name: "SHRINK B", component_unit: "PCS",
     component_type: "RM" as const, quantity: 2, use_size_calc: false, valid: true, invalid_reason: null,
   };
@@ -161,8 +167,8 @@ describe("BR39 BR43 AC86 AC92 AC97 a line shows its unit and its value in the it
 });
 
 describe("BR35 two lines of one component render as two rows with unique keys", () => {
-  const FO_HIGH = { ...LINE_FO, quantity: 10.85, use_size_calc: false };
-  const FO_LOW = { ...LINE_FO, quantity: 0.7, use_size_calc: true };
+  const FO_HIGH = { ...LINE_FO, id: 11, quantity: 10.85, use_size_calc: false };
+  const FO_LOW = { ...LINE_FO, id: 12, quantity: 0.7, use_size_calc: true };
 
   it("shows both rows of FO-AAA (10,85 and 0,7) and React logs no duplicate-key warning", () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -180,5 +186,24 @@ describe("BR35 two lines of one component render as two rows with unique keys", 
     } finally {
       errorSpy.mockRestore();
     }
+  });
+});
+
+describe("FT08 the rows are keyed by the line id, not by the position", () => {
+  const FIRST = { ...LINE_FO, id: 21, quantity: 10.85, use_size_calc: false };
+  const SECOND = { ...LINE_FO, id: 22, quantity: 0.7, use_size_calc: true };
+
+  it("keeps the row of the second FO-AAA line when the first line leaves", () => {
+    const { rerender } = render(<RecipeItemRow item={{ ...GOR, lines: [FIRST, SECOND], line_count: 2 }} />);
+    const table = screen.getByRole("table", { name: "Bahan resep GOR-30" });
+    // Row 0 is the header row.
+    const rowOfSecond = within(table).getAllByRole("row")[2];
+    expect(rowOfSecond?.textContent).toContain("0,7 ML");
+
+    rerender(<RecipeItemRow item={{ ...GOR, lines: [SECOND], line_count: 1 }} />);
+
+    const rows = within(table).getAllByRole("row");
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toBe(rowOfSecond);
   });
 });

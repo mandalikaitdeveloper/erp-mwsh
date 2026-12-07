@@ -122,6 +122,8 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
   const stepItems = steps.map((id) => ({ id, label: STEP_LABELS[id] }));
   // The field ids of the supplier rows, read only: the Tinjau list keys its rows by them (R2-1).
   const supplierFields = useFieldArray({ control: form.control, name: "suppliers" }).fields;
+  // The field ids of the recipe lines, read only: the Tinjau list keys the form lines by them (FT08).
+  const recipeFields = useFieldArray({ control: form.control, name: "recipe.items" }).fields;
   // F-3: an uncertain save keeps the guard on, even with no changed field, so Back asks first (DS-M07, DS-O05).
   const uncertain = outcome.status === "uncertain";
   const guard = usePanelGuard({ dirty: form.formState.isDirty || uncertain, onClose });
@@ -354,7 +356,14 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
                 <FgBuilderStepReview
                   values={form.getValues()}
                   recipe={canWriteRecipe
-                    ? { labelById, edit: loadedItem !== null, sends: recipeBody(form.getValues()) !== undefined, stored: loadedRecipe }
+                    ? {
+                      labelById,
+                      edit: loadedItem !== null,
+                      sends: recipeBody(form.getValues()) !== undefined,
+                      stored: loadedRecipe,
+                      keys: recipeFields.map((field) => field.id),
+                      storedLineIds: storedRecipe?.lines.map((line) => line.id) ?? [],
+                    }
                     : undefined}
                   loadedSuppliers={loadedItem?.suppliers}
                   supplierKeys={supplierFields.map((field) => field.id)}

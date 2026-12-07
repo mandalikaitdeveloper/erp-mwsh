@@ -27,6 +27,10 @@ export interface FgBuilderRecipeReview {
   sends: boolean;
   /** The stored recipe of an edit; null while it is not loaded or its load failed. An edit that sends no recipe shows these lines. */
   stored: FgBuilderRecipeValues | null;
+  /** One stable key per form line, in line order: the useFieldArray field id (FT08). A component can repeat. */
+  keys: readonly string[];
+  /** The stored line id of each line of `stored`, in the same order (FT08). */
+  storedLineIds: readonly (number | undefined)[];
 }
 
 interface FgBuilderStepReviewProps {
@@ -108,6 +112,8 @@ function RecipeLines({ values, recipe }: RecipeLinesProps) {
       {keepsStored && <p className="text-sm text-muted-foreground">Resep tidak diubah</p>}
       <ul className="flex flex-col gap-2 text-sm text-foreground">
         {lines.map((line, index) => {
+          // FT08: a stored line is keyed by its line id, a form line by its field id. `index` only reads the parallel key list.
+          const key = keepsStored ? `stored-${recipe.storedLineIds[index]}` : `field-${recipe.keys[index]}`;
           const label = recipe.labelById[line.component_item_id];
           const quantity = formatQuantity(parseRecipeQuantity(line.quantity), 6);
           const unitName = line.new_item
@@ -117,7 +123,7 @@ function RecipeLines({ values, recipe }: RecipeLinesProps) {
           const sku = line.new_item ? line.new_item.sku : (label?.sku ?? "—");
           const name = line.new_item ? line.new_item.name : (label?.name ?? "");
           return (
-            <li key={`${index}-${sku}`} className="flex min-w-0 flex-col gap-0.5">
+            <li key={key} className="flex min-w-0 flex-col gap-0.5">
               <span className="flex flex-wrap items-center gap-2 break-words font-medium">
                 <span className="font-mono text-xs font-bold">{sku}</span>
                 <span>{name}</span>
