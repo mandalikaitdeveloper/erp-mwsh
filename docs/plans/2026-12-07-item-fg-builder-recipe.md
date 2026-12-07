@@ -61,9 +61,9 @@ Notes:
 
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
-| contract | ARC: Mikael (PENDING executor) | `feature/item-fg-builder-recipe` | `packages/shared/src/item/item.schema.ts`, `packages/shared/src/item/item.schema.test.ts`, `packages/shared/src/production/recipe/recipe.schema.ts`. ARC keeps them after the lock (team mode) | `apps/` |
-| be | BE: Mikael (PENDING executor) | `feature/item-fg-builder-recipe-be` | `apps/api/src/lib/recipe-write.ts`, `apps/api/src/modules/application/production/recipe/`, `apps/api/src/modules/application/item/shared/item.shared.ts`, `item/shared/item-log.shared.ts`, `item/fg/fg.controller.ts`, `apps/api/src/test/lib/recipe-write.test.ts`, `apps/api/src/test/item/fg/`, `apps/api/src/test/production/recipe/` | `packages/`, `apps/web/`, `docs/` |
-| fe | FE: Mikael (PENDING executor) | `feature/item-fg-builder-recipe-fe` | `apps/web/src/features/item/fg/builder/`, `apps/web/src/features/item/fg/use.fg.ts`, `apps/web/src/test/item/fg/use.fg.test.tsx`, `apps/web/src/features/production/recipe/recipe-form.ts`, `apps/web/src/features/production/recipe/components/recipe-sheet-lines.tsx`, `recipe-item-row.tsx`, `apps/web/src/test/item/fg/builder/`, `apps/web/src/test/production/recipe/components/recipe-sheet.test.tsx`, `recipe-item-row.test.tsx` | `packages/`, `apps/api/`, `docs/` |
+| contract | ARC: Mikael (claude:sonnet worker) | `feature/item-fg-builder-recipe` | `packages/shared/src/item/item.schema.ts`, `packages/shared/src/item/item.schema.test.ts`, `packages/shared/src/production/recipe/recipe.schema.ts`. ARC keeps them after the lock (team mode) | `apps/` |
+| be | BE: Mikael (claude:sonnet worker) | `feature/item-fg-builder-recipe-be` | `apps/api/src/lib/recipe-write.ts`, `apps/api/src/modules/application/production/recipe/`, `apps/api/src/modules/application/item/shared/item.shared.ts`, `item/shared/item-log.shared.ts`, `item/fg/fg.controller.ts`, `apps/api/src/test/lib/recipe-write.test.ts`, `apps/api/src/test/item/fg/`, `apps/api/src/test/production/recipe/` | `packages/`, `apps/web/`, `docs/` |
+| fe | FE: Mikael (claude:sonnet worker) | `feature/item-fg-builder-recipe-fe` | `apps/web/src/features/item/fg/builder/`, `apps/web/src/features/item/fg/use.fg.ts`, `apps/web/src/test/item/fg/use.fg.test.tsx`, `apps/web/src/features/production/recipe/recipe-form.ts`, `apps/web/src/features/production/recipe/components/recipe-sheet-lines.tsx`, `recipe-item-row.tsx`, `apps/web/src/test/item/fg/builder/`, `apps/web/src/test/production/recipe/components/recipe-sheet.test.tsx`, `recipe-item-row.test.tsx` | `packages/`, `apps/api/`, `docs/` |
 | docs | ARC: Mikael (this session) | `feature/item-fg-builder-recipe`, after the tracks merge | `docs/modules/production/recipe/`, `docs/modules/item/`, `docs/prd/README.md`, Postman collection, the plan's ledger | `apps/*/src/`, `packages/` |
 | qa | QA: Mikael | `feature/item-fg-builder-recipe`, after the records commit | `docs/qa/2026-12-07-item-fg-builder-recipe.md`, its review records in `docs/reviews/`, the plan's ledger | `apps/`, `packages/`, `docs/modules/` |
 
@@ -71,16 +71,16 @@ No new route, permission key, queue, migration, or feature folder: `app.routes.t
 
 ## Execution Context
 
-- Execution mode: `PENDING` (start bundle)
-- Transport: `orca` (proposed; F1 roster, user Q-F2-1)
+- Execution mode: `1` (Full execution; user, start bundle 2026-12-07)
+- Transport: `orca` (user, start bundle: F1 roster)
 - Orchestrator: `claude:opus-5-5` (this session)
 - Doc author: `claude:opus-5-5` (this session)
 - Doc reviewer: `codex:gpt-6-luna` effort high (user, Q-F2-1: F1 roster)
-- Main executor (contract): `PENDING` (proposed `claude:sonnet`)
-- Parallel executors: `PENDING` (proposed `be = claude:sonnet; fe = claude:sonnet`, Orca workers, own worktrees)
-- Code reviewer: `PENDING` (proposed `codex:gpt-6-luna` medium; the BE track by `cli` with saved diffs)
+- Main executor (contract): `claude:sonnet` (Orca worker; user, start bundle)
+- Parallel executors: `be = claude:sonnet; fe = claude:sonnet` (Orca workers, own worktrees; user, start bundle)
+- Code reviewer: `codex:gpt-6-luna` medium (per track and branch; the BE track by `cli` with saved diffs; QA final reviewer the same; user, start bundle)
 - Review cap: `5` (Full)
-- Finish: `PENDING` (proposed `push + PR into staging`)
+- Finish: `push + PR into staging` (no CI watch: CI billing blocked; user, start bundle)
 - GitHub tracking: `yes` (standing user rule: keep issues and milestones in sync)
 - Team mode: `team` (from `docs/team.md` at `origin/staging`)
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
@@ -97,3 +97,4 @@ No new route, permission key, queue, migration, or feature folder: `app.routes.t
 | 2026-12-07 | DESIGN review | `c5d712918` | APPROVED in round 3 (codex gpt-6-luna high; [record](../reviews/2026-12-07-item-fg-builder-recipe-design-r1.md)); r1 6 findings (5 fixed, 1 rejected with evidence), r2 1 finding (rejected with evidence, accepted in r3) |
 | 2026-12-07 | self-review ARC (T5) | (plan commit) | pass: plan checklist; plan-checks greps (callers of the moved functions and of the FG request schemas listed in T7 and N1); every changed endpoint has a consumer (ui.md F2 Elements: Tambah, Simpan); no new route, key, queue, migration; one owner per path |
 | 2026-12-07 | PLAN review | `a7aa94fae` | APPROVED in round 2 (codex gpt-6-luna high; [record](../reviews/2026-12-07-item-fg-builder-recipe-plan-r1.md)); r1 2 findings fixed |
+| 2026-12-07 | start bundle | (this commit) | approved by the user: design and plan, mode 1, executors claude:sonnet (Orca), code reviewer codex gpt-6-luna medium, finish push + PR into staging |
