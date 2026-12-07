@@ -3,6 +3,7 @@ import { Plus, Search } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
@@ -28,6 +29,11 @@ export function UnitList() {
     const table = useInventoryUnitTableState();
     const [formOpen, setFormOpen] = useState(false);
     const [editId, setEditId] = useState<number | null>(null);
+    // A confirmed save whose list refresh failed: the list may be stale (DS-M07, AC12).
+    const [savedStale, setSavedStale] = useState(false);
+    const reloadList = async () => {
+        if (await refetch()) setSavedStale(false);
+    };
     const navigate = useNavigate({ from: "/master/unit/" });
     const url = useSearch({ from: "/(application)/master/unit/" });
     const commitConversionSearch = useCallback((value: string) => {
@@ -88,6 +94,15 @@ export function UnitList() {
                 </Can>
             </div>
 
+            {savedStale && (
+                <MutationOutcomeNotice
+                    title="Unit tersimpan. Data terbaru gagal dimuat."
+                    actionLabel="Muat Ulang"
+                    disabled={isFetching}
+                    onAction={() => void reloadList()}
+                />
+            )}
+
             <Tabs
                 value={tab}
                 onValueChange={(value) => void navigate({
@@ -110,7 +125,9 @@ export function UnitList() {
                     </InputGroup>
                 </CardHeader>
                 <CardContent className="p-6 border-t border-border">
-                    {isError ? (
+                    {/* After a confirmed save with a failed refresh, the notice above is the one channel while the table keeps rows
+                        from an earlier load (DS-M07, DS-M01). With no earlier rows, the load error still shows. */}
+                    {isError && !(savedStale && data.length > 0) ? (
                         <TableLoadError object="satuan" onRetry={() => void refetch()} />
                     ) : isTableLoading ? (
                         <div className="p-6">
@@ -149,6 +166,8 @@ export function UnitList() {
                     setFormOpen(open);
                     if (!open) setEditId(null);
                 }}
+                onCheckData={table.setSearch}
+                onRefreshResult={(fresh) => setSavedStale(!fresh)}
             />
         </div>
     );
