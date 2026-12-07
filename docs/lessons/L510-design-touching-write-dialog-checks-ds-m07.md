@@ -1,4 +1,4 @@
-# L505 — A design that touches a write dialog checks the DS-M07 adoption row
+# L510 — A design that touches a write dialog checks the DS-M07 adoption row
 
 Date: 2026-12-07 · Area: frontend · Source: review · Status: active
 Keywords: DS-M07, FS12, uncertain outcome, lost answer, write dialog, adoption, known deviation, design
