@@ -6,13 +6,13 @@ Keywords: form.reset, useEffect, attempt, useCommandOutcome, server field error,
 ## Symptom
 
 A review fix (`f6dcc8c4a`) seeded the unit panel field from the outcome attempt.
-Live QA then showed that a 409 on a first send cleared the typed name and the message "Nama unit sudah ada" (Q4).
+Live QA then found a fault (Q4). A 409 on a first send cleared the typed name and the message "Nama unit sudah ada".
 The UI tests stayed green.
 
 ## Cause
 
 The reset effect depended on a value derived from `outcome.attempt`.
-A first send claims an attempt and the 409 releases it, so the effect ran again and `form.reset` cleared the value and the server field error.
+A first send claims an attempt, and the 409 releases it. The effect then ran again, and `form.reset` cleared the value and the server field error.
 The tests rejected the mock inside one batched render, so the intermediate "sending" state never rendered.
 
 ## Rule
@@ -21,7 +21,7 @@ Seed a form from an attempt once at mount; keep a send attempt out of the reset 
 
 ## Guard
 
-UI tests of a server field error resolve the send through a deferred promise, flush, then reject, and assert the value and the message.
+UI tests of a server field error resolve the send through a deferred promise, flush, and then reject. They assert the value and the message.
 
 ## Evidence
 

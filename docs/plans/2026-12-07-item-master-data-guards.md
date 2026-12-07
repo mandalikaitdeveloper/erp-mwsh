@@ -137,3 +137,6 @@ Notes:
 | fix | T10 QA Q4 | worker-fe:claude-sonnet-5-5 | 735daa0c2 → a8b80dee7 | same | 0 | `q4-{red,green}.log`; lesson L507 |
 | code-merge | – | codex:gpt-6-luna medium | 0ee98ff20; 735daa0c2; a8b80dee7 | r1 REVISE (1 medium, 1 low), r2 REVISE (F2 rejected with evidence), r3 scope-limited APPROVED | – | `docs/reviews/2026-12-07-item-master-data-guards-code-merge-r{1,2,3}.md` |
 | verify (api part) | – | claude:claude-opus-5-5 (QA) | 0ee98ff20 | check:bun; api gate; api test; parity --strict | 0 | apps/api unchanged after 0ee98ff20; `/tmp/item-master-data-guards/verify4/` |
+| verify (web and repo) | – | claude:claude-opus-5-5 (QA) | d44814afb | check:bun; web gate; web test:ui; web build; parity --strict; check:security; postman:validate; plan-gate; commit-msg; lessons check | 0 (lessons 1 → fixed: L507 sentence length) | `/tmp/item-master-data-guards/verify5/` |
+| qa live r3, r4 | – | haiku (Playwright) | 0ee98ff20; a8b80dee7 | BB12–BB24 live | – | r3: BB13, BB14 FAIL → Q4; r4: all PASS (BB24 expectation corrected: busy skeleton during the reload, DS-M04) |
+| self-review QA | – | claude:claude-opus-5-5 (QA) | a8b80dee7 | QA checklist after the merge | – | QA report updated: BB1–BB26, WB1–WB7, Q1–Q5 fixed, Result PASS |
