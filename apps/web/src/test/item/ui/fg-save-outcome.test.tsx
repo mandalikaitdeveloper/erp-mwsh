@@ -40,6 +40,7 @@ vi.mock("@/features/auth/use.permissions", () => ({
 }));
 vi.mock("@/features/item/fg/use.fg", () => ({
   useFormFgItem: vi.fn(),
+  useFgBuilderRecipe: () => ({ data: undefined, isError: false, refetch: vi.fn() }),
 }));
 vi.mock("@/features/item/category/use-item-categories", () => ({
   useItemCategories: vi.fn(),

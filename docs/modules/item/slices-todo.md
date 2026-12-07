@@ -151,7 +151,7 @@ The first S3b discovery (2026-12-07) was stopped and its draft branch deleted (u
 | Part | What | Needed by | Status |
 |---|---|---|---|
 | F1 | Unit on recipe lines: `production_recipe_lines` holds a quantity only. Each line gets a unit of the component's unit conversion; the default is the item unit, so a normal line does not change (for example `1 PCS KTP` of KA, not `0.003910` KG). Recipe screen, import (optional `UNIT` column), and export show the unit. Model: see "Three unit roles" below. | S8 and S3b (the BOM) | Built on `feature/item-recipe-line-unit` (plan [2026-12-07-item-recipe-line-unit](../../plans/2026-12-07-item-recipe-line-unit.md)), QA pending |
-| F2 | S3a-2: the "Resep" step in the item FG Builder (section S3a-2). | Editors (a complete FG item in one save) | Open |
+| F2 | S3a-2: the "Resep" step in the item FG Builder (section S3a-2). | Editors (a complete FG item in one save) | Built on `feature/item-fg-builder-recipe` (plan [2026-12-07-item-fg-builder-recipe](../../plans/2026-12-07-item-fg-builder-recipe.md)), QA pending |
 | F3 | S6: master data guards count items (section S6). Discovery 2026-12-07: only the unit has a delete, and its guard is done (unit BR4); F3 holds the unit name rule (#796) and the S6 correction. | S12 (unit, size, and category stay safe when FG and RM go) | Built on `feature/item-master-data-guards` (plan [2026-12-07-item-master-data-guards](../../plans/2026-12-07-item-master-data-guards.md), [unit README](../master/unit/README.md) BR5–BR9), QA pending |
 | F4 | S0.1: Integration API wire baseline tests (section S0). | S8 (integration forecast group), S10, S11 | Open |
 
@@ -303,10 +303,10 @@ Status: merged into `staging` (PR #621, 2026-12-01). Built on the branch `featur
 
 Foundation F2. Needs S3a-1.
 
-- [ ] The item FG Builder gets an optional "Resep" step in create and edit, with inline new RM items (SKU, Nama, Kategori, Satuan only). FG item, recipe, and new RM items save together in one atomic write.
-- [ ] A Builder save with the step needs `production:recipe:write` as well as `item:fg:write`.
-- [ ] A repeated component is allowed in the step, as on the recipe screen.
-- [ ] Open for ARC at design: the atomic save across the `item` and `production` features (the backend forbids a cross-feature service import).
+- [x] The item FG Builder gets an optional "Resep" step in create and edit, with inline new RM items (SKU, Nama, Kategori, Satuan only). FG item, recipe, and new RM items save together in one atomic write.
+- [x] A Builder save with the step needs `production:recipe:write` as well as `item:fg:write`.
+- [x] A repeated component is allowed in the step, as on the recipe screen.
+- [x] Open for ARC at design: the atomic save across the `item` and `production` features (the backend forbids a cross-feature service import). Answered: the recipe write steps live in `src/lib/recipe-write.ts` (recipe flow.md → F2 delta).
 
 ### S3b — RM Recommendation reads items (migrate)
 

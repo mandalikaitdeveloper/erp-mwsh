@@ -19,6 +19,7 @@ import {
     seedRm,
     seedUnitConversion,
     setItem,
+    storedLines,
 } from "./recipe.fixture.js";
 
 // GET /api/app/production/recipe: the list of FG items with two tabs, search, sort, and the Sales block (T9).
@@ -313,6 +314,25 @@ describe("BR37, BR39: the list lines show the unit and the value in the item uni
         expect(item?.lines[0]).toMatchObject({ unit_id: conversion.ktp, unit: `${PREFIX}PCS KTP`, quantity_in_item_unit: "1.436782" });
         expect(item?.lines[1]).toMatchObject({ unit_id: null, unit: `${PREFIX}UNIT`, quantity_in_item_unit: "2" });
         expect(item?.lines.every((line) => !("unit_options" in line))).toBe(true);
+    });
+});
+
+describe("FT08: the list gives each line its stored id", () => {
+    test("two lines of one component have different ids, equal to the stored line ids in order", async () => {
+        const fg = await seedFg(`${PREFIX}KTP-GOR`);
+        const alk = await seedRm(`${PREFIX}FO-ALK`);
+        await seedRecipe(fg.id, [
+            { component_item_id: alk.id, quantity: 10.85, use_size_calc: false },
+            { component_item_id: alk.id, quantity: 0.7, use_size_calc: true },
+        ]);
+
+        const body = await listBody(`recipe_state=with_recipe&${SCOPE}&${ANCHOR}`);
+
+        const lines = body.items.find((item) => item.item_id === fg.id)?.lines ?? [];
+        const stored = await storedLines(fg.id);
+        expect(lines.map((line) => line.id)).toEqual(stored.map((line) => line.id));
+        expect(lines.every((line) => typeof line.id === "number")).toBe(true);
+        expect(new Set(lines.map((line) => line.id)).size).toBe(2);
     });
 });
 

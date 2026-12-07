@@ -188,6 +188,58 @@ The snapshot line of a group (`groups[].items[]`) gains the resolved `unit_id` (
 |---|---|---|---|
 | 2026-12-07 | Line `unit_id` in the save body (optional); line `unit_id`, `unit`, `quantity_in_item_unit` in every read; `unit_options[]` in the detail, the save response, and the lookup; report keys `unit`, `quantity_item_unit`; import `UNIT` and `rows[].unit_text`; 400 `INVALID_RECIPE_UNIT`; 409 `UNIT_IN_RECIPE_LINE` on the conversion edit and the item edit | no (additive) | implemented |
 
+## F2 delta — step "Resep" in the item FG Builder (ARC, 2026-12-07)
+
+Requirements: README BR27, BR49–BR55. Status of every row: implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)). All changes are additive (H06): one optional request field on two existing endpoints. No new path, no new key, no new response field. The Builder reads the recipe with the existing `GET /api/app/production/recipe/:item_id`.
+
+### Changed endpoints
+
+| Method | Path | Change |
+|---|---|---|
+| POST | `/api/app/item/fg` | Optional body field `recipe`. Absent: no recipe is written (today's behavior). Present: the FG item, the new RM items, and the recipe save in one transaction (BR27). `recipe` with zero lines is refused (422); the Builder sends no `recipe` for an empty create step (BR50) |
+| PUT | `/api/app/item/fg/:id` | Optional body field `recipe`. Absent: the recipe stays (AC45, AC74). Present: it replaces the description and all lines (BR9, BR50). One save increments the item `version` once (BR53) |
+
+### Body field `recipe` (`@erp/shared` item schema, composed from the production line schema)
+
+| Field | Type on the wire | Rule |
+|---|---|---|
+| `recipe.description` | string or null, at most 500 | as the recipe save (BR9) |
+| `recipe.items[]` | 1 to `PRODUCTION_RECIPE_MAX_LINES` lines; strict | as the recipe save (BR9, BR35) |
+| line, existing component | `{ component_item_id, quantity, unit_id?, use_size_calc }` | the production `RecipeLineInputSchema` unchanged (BR6, BR37, BR38) |
+| line, new RM item | `{ new_item: { sku, name, category, unit }, quantity, use_size_calc }`; strict, no `unit_id` and no `component_item_id` | `new_item` picks the four fields of the RM create schema (BR51). The line unit is the new item unit; a sent `unit_id` fails the strict schema (422) |
+| new items in one save | – | `new_item.sku` unique in the save and different from the FG `sku` (create); `new_item.name` unique in the save, trimmed and case-insensitive. A repeat answers 422 at the path of the second line (`recipe.items.<i>.new_item.sku` or `.name`) |
+
+### Permission checks (controller, before any write)
+
+| Body | Needs | Else |
+|---|---|---|
+| no `recipe` | `item:fg:write` (route) | 403 |
+| `recipe` | also `production:recipe:write` | 403, nothing saved (AC72, AB17) |
+| a line with `new_item` | also `item:rm:write` | 403, nothing saved (AC111, AB24) |
+
+### Error cases (F2)
+
+The errors of the recipe save apply with the same `code` and message. `details.lines[].index` is the index in `recipe.items[]`.
+
+| Status | `code` | When |
+|---|---|---|
+| 400 | `INVALID_RECIPE_COMPONENT` | an existing-component line fails BR6 (AC116, AB13) |
+| 400 | `INVALID_RECIPE_UNIT` | an existing-component line has a unit outside its options (BR38) |
+| 400 | `RECIPE_LOOP` | edit only: the new lines close a loop (AC115). A new FG item cannot close a loop: no recipe holds it yet |
+| 409 | `SKU_TAKEN` | the FG `sku` or a `new_item.sku` belongs to another item, live or in Trash. `details[]` keeps today's issue shape (`item.shared.ts:122-125`) with `path` `["sku"]` or `["recipe", "items", <i>, "new_item", "sku"]`, one issue per taken SKU (AC55, AB26) |
+| 409 | `STALE_VERSION` | edit only: the sent `version` is old (AC75) |
+| 422 | `VALIDATION_ERROR` | schema: zero lines, a repeat new SKU or name, a tampered new line, `recipe` with the status NEW_LAUNCHING at path `recipe` (AC110, AC112, AC119, AB25) |
+
+### Response line `id` (F2, live QA)
+
+Every recipe line in the list, the detail, and the save response gains `id` (integer, the `production_recipe_lines.id`, optional in the schema). The web keys line rows by it (FT08): two lines of one component (BR35) need distinct keys. Additive (H06).
+
+### Contract changes (F2)
+
+| Date | Change | Breaking (H06) | Plan |
+|---|---|---|---|
+| 2026-12-07 | Response recipe lines gain an optional `id`; optional `recipe` on `POST /api/app/item/fg` and `PUT /api/app/item/fg/:id`; the item create and update request schemas gain it; the 409 `SKU_TAKEN` issue `path` can name a recipe line | no | [plan](../../../plans/2026-12-07-item-fg-builder-recipe.md) |
+
 ## Contract changes
 
 | Date | Change | Breaking (H06) | Plan |

@@ -2,6 +2,9 @@ import { z } from "zod";
 import { GENDER, ITEM_STATUS, ITEM_TYPE } from "../enums.js";
 import { withListWindow, zDate, zQueryBool, zQueryNumber } from "../lib/boundary.js";
 import { startsWithSpreadsheetFormula } from "../lib/spreadsheet-formula.js";
+import {
+  PRODUCTION_RECIPE_MAX_LINES, ProductionRecipeDescriptionSchema, ProductionRecipeLineInputSchema, ProductionRecipeQuantitySchema,
+} from "../production/recipe/recipe.schema.js";
 import { createReportRequestSchema, ResponseTableReportSchema } from "../report/report.schema.js";
 import { RequestItemSuppliersSchema, ResponseItemSupplierSchema } from "./item-supplier.schema.js";
 
@@ -79,28 +82,73 @@ const needsPlanPurchase = (body: { plan_purchase?: boolean | undefined; supplier
   (body.suppliers?.length ?? 0) === 0 || body.plan_purchase !== false;
 const planPurchaseRefinement = { message: PLAN_PURCHASE_OFF_MESSAGE, path: ["suppliers"] };
 
-export const RequestCreateFgItemSchema = z.object({
-  sku: ItemSkuSchema, ...commonFields, ...fgFields, plan_purchase: z.boolean().default(false), ...supplierFields,
-}).strict();
-export type RequestCreateFgItemDTO = z.input<typeof RequestCreateFgItemSchema>;
-
 export const RequestCreateRmItemSchema = z.object({ sku: ItemSkuSchema, ...commonFields, ...rmFields, ...supplierFields }).strict();
 export type RequestCreateRmItemDTO = z.input<typeof RequestCreateRmItemSchema>;
+
+// F2 BR51: an inline new RM item holds the four fields of the RM create form only. `.strict()` refuses suppliers,
+// a conversion, Others, a status, and a min stock (AB25, S10).
+export const RequestFgRecipeNewItemSchema = RequestCreateRmItemSchema.pick({ sku: true, name: true, category: true, unit: true }).strict();
+export type RequestFgRecipeNewItemDTO = z.input<typeof RequestFgRecipeNewItemSchema>;
+
+// F2 BR51: the line unit is the unit of the new item, so this line has no `unit_id` and no `component_item_id` (AC113).
+export const RequestFgRecipeNewItemLineSchema = z.object({
+  new_item: RequestFgRecipeNewItemSchema,
+  quantity: ProductionRecipeQuantitySchema,
+  use_size_calc: z.boolean().optional().default(false),
+}).strict();
+export type RequestFgRecipeNewItemLineDTO = z.input<typeof RequestFgRecipeNewItemLineSchema>;
+
+// F2 BR27, BR50: the recipe of the FG item request replaces the description and all lines (BR9). It has no `version`:
+// the item `version` of the edit covers it (BR53). The cross-field checks live in the Body schemas below (L397).
+export const RequestFgRecipeSchema = z.object({
+  description: ProductionRecipeDescriptionSchema,
+  items: z.array(z.union([ProductionRecipeLineInputSchema, RequestFgRecipeNewItemLineSchema]), { message: "Item resep tidak boleh kosong" })
+    .min(1, "Resep minimal punya 1 bahan baku")
+    .max(PRODUCTION_RECIPE_MAX_LINES, `Resep maksimal ${PRODUCTION_RECIPE_MAX_LINES} bahan`),
+}).strict();
+export type RequestFgRecipeDTO = z.input<typeof RequestFgRecipeSchema>;
+
+export const RequestCreateFgItemSchema = z.object({
+  sku: ItemSkuSchema, ...commonFields, ...fgFields, plan_purchase: z.boolean().default(false), ...supplierFields, recipe: RequestFgRecipeSchema.optional(),
+}).strict();
+export type RequestCreateFgItemDTO = z.input<typeof RequestCreateFgItemSchema>;
 
 // D12: the edit carries the version it read. BR20: the body has no `sku`; `.strict()` refuses it.
 // plan_purchase has no default on the edit: an omitted field keeps the stored value.
 export const RequestUpdateFgItemSchema = z.object({
-  ...commonFields, ...fgFields, plan_purchase: z.boolean().optional(), ...supplierFields, version: itemVersion,
+  ...commonFields, ...fgFields, plan_purchase: z.boolean().optional(), ...supplierFields, recipe: RequestFgRecipeSchema.optional(), version: itemVersion,
 }).strict();
 export type RequestUpdateFgItemDTO = z.input<typeof RequestUpdateFgItemSchema>;
 
+// F2 BR51, BR55: the checks that read more than one field. The base schemas stay plain objects, so the web form can
+// extend them and override `recipe` (L397, FF02). A repeat answers at the path of the second line (AC112).
+const RECIPE_NEW_LAUNCHING_MESSAGE = "Resep hanya untuk item berstatus Active atau Discontinue";
+const refineFgRecipe = (
+  body: { sku?: string; status?: string; recipe?: RequestFgRecipeDTO | undefined },
+  ctx: z.RefinementCtx,
+): void => {
+  if (!body.recipe) return;
+  if (body.status === "NEW_LAUNCHING") ctx.addIssue({ code: "custom", message: RECIPE_NEW_LAUNCHING_MESSAGE, path: ["recipe"] });
+  const skus = new Set<string>(body.sku === undefined ? [] : [body.sku.trim()]);
+  const names = new Set<string>();
+  body.recipe.items.forEach((line, index) => {
+    if (!("new_item" in line)) return;
+    const sku = line.new_item.sku.trim();
+    const name = line.new_item.name.trim().toLowerCase();
+    if (skus.has(sku)) ctx.addIssue({ code: "custom", message: "SKU sudah dipakai di simpanan ini", path: ["recipe", "items", index, "new_item", "sku"] });
+    if (names.has(name)) ctx.addIssue({ code: "custom", message: "Nama sudah dipakai di simpanan ini", path: ["recipe", "items", index, "new_item", "name"] });
+    skus.add(sku);
+    names.add(name);
+  });
+};
+
 // The server validates with the Body schemas (BR6); the plain objects stay extendable for the web form (L212).
-export const RequestCreateFgItemBodySchema = RequestCreateFgItemSchema.refine(needsPlanPurchase, planPurchaseRefinement);
+export const RequestCreateFgItemBodySchema = RequestCreateFgItemSchema.refine(needsPlanPurchase, planPurchaseRefinement).superRefine(refineFgRecipe);
 export type RequestCreateFgItemBodyDTO = z.input<typeof RequestCreateFgItemBodySchema>;
 export const RequestUpdateFgItemBodySchema = RequestUpdateFgItemSchema.refine(
   (body) => body.plan_purchase === undefined || needsPlanPurchase(body),
   planPurchaseRefinement,
-);
+).superRefine(refineFgRecipe);
 export type RequestUpdateFgItemBodyDTO = z.input<typeof RequestUpdateFgItemBodySchema>;
 
 export const RequestUpdateRmItemSchema = z.object({ ...commonFields, ...rmFields, ...supplierFields, version: itemVersion }).strict();

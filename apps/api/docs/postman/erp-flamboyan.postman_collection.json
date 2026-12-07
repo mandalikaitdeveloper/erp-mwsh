@@ -27423,6 +27423,46 @@
               }
             },
             {
+              "name": "Create with recipe (FG Builder, F2)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/item/fg",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "item",
+                    "fg"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"sku\": \"NEW-FG-1\",\n  \"name\": \"NEW FG 1\",\n  \"category\": \"Parfum\",\n  \"unit\": \"PCS\",\n  \"status\": \"ACTIVE\",\n  \"description\": null,\n  \"is_others\": false,\n  \"size\": 30,\n  \"gender\": \"UNISEX\",\n  \"plan_purchase\": false,\n  \"recipe\": {\n    \"description\": null,\n    \"items\": [\n      {\n        \"component_item_id\": \"{{component_item_id}}\",\n        \"quantity\": 1,\n        \"unit_id\": null,\n        \"use_size_calc\": false\n      },\n      {\n        \"new_item\": {\n          \"sku\": \"BTL-NEW\",\n          \"name\": \"BOTOL BARU\",\n          \"category\": \"Botol\",\n          \"unit\": \"PCS\"\n        },\n        \"quantity\": 1,\n        \"use_size_calc\": false\n      }\n    ]\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "F2 (BR27, BR49–BR55): FG item, new RM items, and recipe in one transaction. Needs item:fg:write and production:recipe:write; a new_item line also needs item:rm:write."
+              }
+            },
+            {
               "name": "Update",
               "request": {
                 "method": "PUT",

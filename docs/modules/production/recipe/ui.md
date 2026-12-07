@@ -6,7 +6,7 @@ The screens copy the legacy "Resep (BOM)" under "Forecast FG" (`apps/web/src/fea
 
 Task: PPIC keep the BOM of each FG item. They create, change, check, import, and print recipes, and they look at the sales history of the FG items beside them. Weekly to monthly use; heavier at the first data move.
 
-The FG Builder step "Resep" is S3a-2. Its UI is designed when S3a-2 starts, against the merged S3a-1 components. This file does not cover it.
+The FG Builder step "Resep" is S3a-2 (Foundation F2). Its design is the section "F2 delta" below.
 
 Endpoint paths below are the paths of `api.md` (ARC, 2026-11-30), under `/api/app/production/recipe`.
 
@@ -264,6 +264,70 @@ Batal @muted | Simpan @primary
 
 No new permission key and no new screen, so the permission matrix below is unchanged.
 
+## F2 delta — step "Resep" in the item FG Builder (SA, 2026-12-07)
+
+Requirements: README BR27, BR49–BR55; AC45, AC54, AC55, AC71, AC72, AC75, AC108–AC119. Status of every row: implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)). The screen is the FG Builder side panel on `/item/fg` (item [ui.md](../../item/ui.md) → FG Builder). No new route, menu, or list.
+
+Task: an editor creates or changes an FG item with its recipe, and new RM components, in one wizard and one save.
+
+### Screen flow (F2)
+
+```mermaid
+flowchart LR
+  L[List /item/fg] -->|Tambah or row Ubah| I[Step Identitas]
+  I -->|Lanjut| D[Step Detail]
+  D -->|Lanjut, with recipe write| R[Step Resep]
+  D -->|Lanjut, without recipe write| P[Step Pembelian]
+  R -->|Lanjut| P
+  P -->|Tinjau| T[Step Tinjau]
+  T -->|Ubah per section| R
+  T -->|Tambah or Simpan| L
+```
+
+### Screen design decisions (frontend-design, F2)
+
+| Screen | Decision | Rules |
+|---|---|---|
+| FG Builder | Floorplan stays the wizard in a side panel (DS-W). The stepper becomes Identitas, Detail, Resep, Pembelian, Tinjau (user, Q-F2-2). Without `production:recipe:write` the step "Resep" is absent and the stepper has four steps (user, Q-F2-6) | DS-W01, BR49 |
+| Step "Resep" | An optional step: the step button "Lanjut" never requires a line. Body: one muted line "Opsional. Kosongkan jika produk ini belum punya resep." (create only), "Keterangan" (textarea, 500-character counter, optional, A-F2-3), "Bahan (n)" with two outline buttons "Tambah Bahan" and "Tambah Bahan Baru" (the second only with `item:rm:write`, user Q-F2-3) | DS-W, B01, BR50, BR51 |
+| Step "Resep", existing line | The line row of the recipe edit sheet with F1: the component combobox (server lookup), "Kuantitas", "Satuan" select with the item unit first, the preview "= 0,001437 KG", "Size-Calc", "Keluarkan Bahan". The Builder reuses the production row parts (FA03); it does not copy them | BR52, BR43, F1 decisions above |
+| Step "Resep", new line | **User, Q-F2-8: one row "Bahan baru".** The row has the pill "Baru" and four fields in the row: "SKU", "Nama", "Kategori" (creatable combobox, as the RM form), "Satuan" (creatable combobox, as the RM form); then "Kuantitas", the unit as read-only text equal to the typed "Satuan" (no select, user Q-F2-5), "Size-Calc", "Keluarkan Bahan". One new RM item is one row | BR51, DS-O01, O03 |
+| Step "Resep", edit mode | The step loads the stored description and lines with their units. When the editor does not change the step, the save sends no recipe and the recipe stays. When every line is removed, the step shows "Resep minimal punya 1 bahan baku" at "Bahan", and "Lanjut" stays on the step; the recipe screen or the Trash choice deletes a recipe (user, Q-F2-4) | BR50, DS-M01 |
+| Step "Resep", status NEW_LAUNCHING | When Detail holds the status New Launching, the step shows an `Alert` (info) "Resep bisa diisi setelah status Active atau Discontinue" and no line controls; the save sends no recipe. In edit, the stored lines show read-only below it (user, Q-F2-9) | BR55, BR5 |
+| Step "Resep", load failure | Edit mode: when the recipe cannot load, the step shows an `Alert` "Resep tidak dapat dimuat" with "Muat Ulang". Until it loads, the step cannot be changed and the save sends no recipe | DS-O05, G06 |
+| Tinjau | A new section "Resep" between "Detail" and "Pembelian": per line SKU and name, the quantity with its unit, the preview in the item unit when the unit is not the item unit, "Size-Calc" as "× ukuran FG" or "per FG", the pill "Baru" for a new row; then "Keterangan" ("—" when empty); "Ubah" opens the step "Resep". With no line: "Tanpa resep". In edit mode without a change: "Resep tidak diubah" above the stored lines (user, Q-F2-7) | BR54, DS-W01 |
+| Errors | A field or row error opens the step of its first field: `recipe.*` → step "Resep". 400 `INVALID_RECIPE_COMPONENT` and `INVALID_RECIPE_UNIT` show at their row (the index of `details.lines[]`); 400 `RECIPE_LOOP` shows an `Alert` in the step with the chain; 409 `SKU_TAKEN` on a new row shows at that row's "SKU"; 403 shows the standard "Akses Ditolak" message | DS-M01, M02, BR52 |
+| Unsaved-changes guard | A change in the step counts as a change (item ui.md → FG Builder) | DS-O05 |
+| Success | The existing Builder toast. With new RM items, it adds the count: "Produk disimpan. 1 bahan baru dibuat." | DS-M03 |
+
+### Step "Resep" (F2 wireframe)
+
+```wireframe
+Side panel title: Produk Baru (edit: Ubah Produk <SKU>)
+Stepper: 1 Identitas | 2 Detail | 3 Resep | 4 Pembelian | 5 Tinjau
+Opsional. Kosongkan jika produk ini belum punya resep. @muted
+Keterangan (textarea, 0/500)
+Bahan (2) | Tambah Bahan @outline | Tambah Bahan Baru @outline
+Bahan (SKU — nama, RM or FG) | Kuantitas | Satuan | Size-Calc | Keluarkan
+KA-0.6MM — KERTAS ABSORB 0.6MM RM | 1 (= 0,001437 KG) | PCS KTP (select) | off | x
+[Baru] SKU BTL-NEW | Nama BOTOL BARU | Kategori Botol | Satuan PCS
+       Kuantitas 1 | PCS (text) | off | x
+Footer: Batal @muted | Kembali | Lanjut
+```
+
+### Elements (F2)
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Stepper with "Resep" | – | – | `production:recipe:write` (shown), `item:fg:write` | AC108 |
+| Recipe load (edit) | `description`, lines with `component_item_id`, `component_sku`, `component_name`, `quantity`, `unit_id`, `unit`, `quantity_in_item_unit`, `use_size_calc`, `unit_options[]` | open → `GET /api/app/production/recipe/:item_id` | `production:recipe:read` (held with write) | AC45 |
+| Component combobox | `items[]` with SKU, name, type, `unit_options[]` | search → `GET /api/app/production/recipe/lookup/components` | `production:recipe:write` | AC71, AC114, AC116 |
+| "Tambah Bahan Baru" row fields | `new_item.sku`, `new_item.name`, `new_item.category`, `new_item.unit` | category and unit search → the existing item category and unit lookups of the RM form | `item:rm:write` | AC54, AC55, AC111, AC112, AC113 |
+| Kuantitas, Satuan, preview, Size-Calc | `quantity`, `unit_id`, `unit_options[].ratio`, `use_size_calc` | – (sent on save) | `production:recipe:write` | AC71, AC114 |
+| Tinjau section "Resep" | the lines and `description` of the form; the preview | – | `production:recipe:write` | AC118 |
+| Tambah (create) | item fields plus `recipe` | `POST /api/app/item/fg` | `item:fg:write`; with `recipe`: `production:recipe:write`; with a new line: `item:rm:write` | AC54, AC55, AC72, AC109–AC113, AC116, AC119 |
+| Simpan (edit) | item fields, `version`, `recipe` only when the step changed | `PUT /api/app/item/fg/:id` | as Tambah | AC45, AC72, AC74, AC75, AC110, AC115, AC117 |
+
 ## Permission matrix
 
 | Action (permission) | Recipe editor (`production:recipe:*`) | Recipe viewer (`production:recipe:read`) | Item editor (`item:fg:*`, `item:rm:*`) | Item editor and recipe viewer | Item editor and recipe editor | No recipe key |
@@ -280,6 +344,8 @@ No new permission key and no new screen, so the permission matrix below is uncha
 | Move an FG item to Trash (`item:fg:delete`) | deny | deny | allow | allow | allow | deny |
 | See the text about the recipe in the "Hapus" confirmation (`production:recipe:read`, with the row `recipe_line_count`) | deny | deny | deny | allow | allow | deny |
 | Tick "Hapus juga Resep (BOM)" and send `delete_recipe` (`item:fg:delete` and `production:recipe:write`) | deny | deny | deny | deny | allow | deny |
+| (F2) See and use the Builder step "Resep", send `recipe` (`item:fg:write` and `production:recipe:write`) | deny | deny | deny | deny | allow | deny |
+| (F2) "Tambah Bahan Baru" in the step, send a new line (`item:fg:write`, `production:recipe:write`, and `item:rm:write`) | deny | deny | deny | deny | allow when the item editor holds `item:rm:write` | deny |
 
 A user holds several keys at once; each action checks its own key. A system position passes every check; do not use it to show a 403 or a hidden control.
 

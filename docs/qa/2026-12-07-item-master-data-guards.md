@@ -70,7 +70,7 @@ CODE review (another model family): `codex:gpt-6-luna` medium. Track be r2 APPRO
 ## Gate run on the final code
 
 - `apps/api` (unchanged after `0ee98ff20`; `git diff 0ee98ff20..HEAD -- apps/api packages` is empty): `check:bun` 0, API gate 0, API suite 0, `check-parity --strict` 0 at `0ee98ff20` (`/tmp/item-master-data-guards/verify4/`).
-- `apps/web` and repo checks at `d44814afb`: `check:bun` 0; web gate 0 (6168 logic tests); web `test:ui` 0 (4998 tests); web build 0; `check-parity --strict` 0; `check:security` PASS (44 changed files, 2 scopes); `postman:validate` 0; `check:plan-gate` 0; `check-commit-msg` 0; `lessons check` ok after the L507 sentence fix (`/tmp/item-master-data-guards/verify5/`).
+- `apps/web` and repo checks at `d44814afb`: `check:bun` 0; web gate 0 (6168 logic tests); web `test:ui` 0 (4998 tests); web build 0; `check-parity --strict` 0; `check:security` PASS (44 changed files, 2 scopes); `postman:validate` 0; `check:plan-gate` 0; `check-commit-msg` 0; `lessons check` ok after the L512 sentence fix (`/tmp/item-master-data-guards/verify5/`).
 - Earlier runs at `66570c401` had load timeouts in untouched modules while another session ran its suite; the reruns were green (`verify2`, `verify3`).
 
 ## Findings
@@ -80,7 +80,7 @@ CODE review (another model family): `codex:gpt-6-luna` medium. Track be r2 APPRO
 | Q1 | medium | BB17 | "Periksa Data" closed the panel without `guard.allowLeave()`; the panel guard blocked the list search navigation and showed "Buang perubahan?" | FE | fixed in `134e92160` |
 | Q2 | medium | fe worker note, BB21, BB22 | The panel guard stayed mounted while the panel was closed: it blocked list navigation after an uncertain "Tutup", and stayed off after one "Buang" or save | FE | fixed in `0e3b04d1f` |
 | Q3 | medium | CODE review of the Q2 fix (F1) | A panel closed from outside while uncertain reopened with an empty field | FE | fixed in `f6dcc8c4a` |
-| Q4 | medium | live BB13, BB14 (round 3) | The Q3 fix made the reset effect depend on the attempt: a first-send 409 cleared the typed name and the field message (lesson L507) | FE | fixed in `a8b80dee7` |
+| Q4 | medium | live BB13, BB14 (round 3) | The Q3 fix made the reset effect depend on the attempt: a first-send 409 cleared the typed name and the field message (lesson L512) | FE | fixed in `a8b80dee7` |
 | Q5 | medium | merge of `origin/staging` | Staging (#798) shows `TableLoadError` on a list error; with AC12 the list showed two messages and lost its rows; later, an error with no earlier rows was hidden | FE | fixed in `00d251469`, `735daa0c2` |
 
 ## Sign-off

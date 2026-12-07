@@ -6,9 +6,12 @@ import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { notificationAtom, errorAtom } from "@/shared/store";
-import { useFgItems, useFgItem, useFormFgItem, useActionFgItem, useActionFgItemReport, useActionFgPlanPurchase } from "@/features/item/fg/use.fg";
+import {
+    useFgItems, useFgItem, useFormFgItem, useActionFgItem, useActionFgItemReport, useActionFgPlanPurchase, useFgBuilderRecipe,
+} from "@/features/item/fg/use.fg";
 import { itemFgQueries, ITEM_FG_KEY } from "@/features/item/fg/fg.queries";
 import * as fgService from "@/features/item/fg/fg.service";
+import * as recipeService from "@/features/production/recipe/recipe.service";
 import { downloadTableReportCsv } from "@/lib/utils/table-report";
 import type { RequestUpdateFgItemDTO } from "@erp/shared/item/item.schema";
 import { itemRow } from "../fixtures";
@@ -27,6 +30,9 @@ vi.mock("@/features/item/fg/fg.service", () => ({
     permanentDelete: vi.fn(),
     reportCsv: vi.fn(),
     report: vi.fn(),
+}));
+vi.mock("@/features/production/recipe/recipe.service", () => ({
+    detail: vi.fn(),
 }));
 vi.mock("@/lib/utils/table-report", () => ({
     downloadTableReportCsv: vi.fn(),
@@ -148,6 +154,101 @@ describe("useFormFgItem", () => {
 
         expect(invalidate).not.toHaveBeenCalled();
         expect(store.get(notificationAtom)).toEqual(initialNotification);
+    });
+});
+
+// F2 BR27: a Builder save can write the recipe and new RM items. The recipe screens and the RM list refresh at once.
+describe("useFormFgItem with a recipe (F2, BR27)", () => {
+    const newLine = { new_item: { sku: "BTL-NEW", name: "BOTOL BARU", category: "Botol", unit: "PCS" }, quantity: 1, use_size_calc: false };
+    const oldLine = { component_item_id: OTHER_ID, quantity: 2, unit_id: null, use_size_calc: false };
+    const base = { sku: "GOR-30", name: "Gordon 30", category: "Parfum", unit: "Botol", status: "ACTIVE" as const, size: 30, gender: "UNISEX" as const };
+
+    it("create with a new RM line adds the count of new items to the toast (AC54)", async () => {
+        const body = { ...base, recipe: { description: null, items: [newLine, oldLine] } };
+        vi.mocked(fgService.create).mockResolvedValueOnce({ id: ITEM_ID, sku: "GOR-30" } as never);
+        const { result, store } = setup(() => useFormFgItem());
+
+        await act(async () => { await result.current.create.mutateAsync(body); });
+
+        expect(vi.mocked(fgService.create).mock.calls).toEqual([[body]]);
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Tambah Produk", message: "Produk GOR-30 ditambahkan. 1 bahan baru dibuat." });
+    });
+
+    it("create with two new RM lines counts both", async () => {
+        const second = { ...newLine, new_item: { ...newLine.new_item, sku: "BTL-2", name: "BOTOL DUA" } };
+        vi.mocked(fgService.create).mockResolvedValueOnce({ id: ITEM_ID, sku: "GOR-30" } as never);
+        const { result, store } = setup(() => useFormFgItem());
+
+        await act(async () => { await result.current.create.mutateAsync({ ...base, recipe: { description: null, items: [newLine, second] } }); });
+
+        expect(store.get(notificationAtom)).toMatchObject({ message: "Produk GOR-30 ditambahkan. 2 bahan baru dibuat." });
+    });
+
+    it("update with a recipe and no new RM line keeps the plain toast", async () => {
+        const body: RequestUpdateFgItemDTO = { ...base, version: 3, recipe: { description: null, items: [oldLine] } };
+        vi.mocked(fgService.update).mockResolvedValueOnce({ id: ITEM_ID, sku: "GOR-30", version: 4 } as never);
+        const { result, store } = setup(() => useFormFgItem());
+
+        await act(async () => { await result.current.update.mutateAsync({ id: ITEM_ID, body }); });
+
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Ubah Produk", message: "Produk GOR-30 diperbarui" });
+    });
+
+    it("update with a new RM line adds the count (AC45)", async () => {
+        const body: RequestUpdateFgItemDTO = { ...base, version: 3, recipe: { description: null, items: [newLine] } };
+        vi.mocked(fgService.update).mockResolvedValueOnce({ id: ITEM_ID, sku: "GOR-30", version: 4 } as never);
+        const { result, store } = setup(() => useFormFgItem());
+
+        await act(async () => { await result.current.update.mutateAsync({ id: ITEM_ID, body }); });
+
+        expect(store.get(notificationAtom)).toMatchObject({ message: "Produk GOR-30 diperbarui. 1 bahan baru dibuat." });
+    });
+
+    it("a save refreshes the recipe screens, because the version and the recipe changed (BR53)", async () => {
+        vi.mocked(fgService.update).mockResolvedValueOnce({ id: ITEM_ID, sku: "GOR-30", version: 4 } as never);
+        const { result, invalidate } = setup(() => useFormFgItem());
+
+        await act(async () => { await result.current.update.mutateAsync({ id: ITEM_ID, body: { ...base, version: 3 } }); });
+
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: ["production.recipe"], type: "all" });
+    });
+
+    it("a save that created new RM items refreshes the RM list", async () => {
+        vi.mocked(fgService.create).mockResolvedValueOnce({ id: ITEM_ID, sku: "GOR-30" } as never);
+        const { result, invalidate } = setup(() => useFormFgItem());
+
+        await act(async () => { await result.current.create.mutateAsync({ ...base, recipe: { description: null, items: [newLine] } }); });
+
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: ["item.rm"], type: "all" });
+    });
+
+    it("a save without a new RM item leaves the RM list alone", async () => {
+        vi.mocked(fgService.create).mockResolvedValueOnce({ id: ITEM_ID, sku: "GOR-30" } as never);
+        const { result, invalidate } = setup(() => useFormFgItem());
+
+        await act(async () => { await result.current.create.mutateAsync(base); });
+
+        expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ["item.rm"], type: "all" });
+    });
+});
+
+describe("useFgBuilderRecipe (N5: the edit load goes through the production queries)", () => {
+    it("does not call the service without the key or without an item", () => {
+        setup(() => useFgBuilderRecipe(ITEM_ID, false));
+        setup(() => useFgBuilderRecipe(undefined, true));
+
+        expect(vi.mocked(recipeService.detail)).not.toHaveBeenCalled();
+    });
+
+    it("reads GET recipe/:item_id once through the production detail", async () => {
+        const stored = { item_id: ITEM_ID, sku: "GOR-30", lines: [], line_count: 0, version: 3 };
+        vi.mocked(recipeService.detail).mockResolvedValueOnce(stored as never);
+
+        const { result } = setup(() => useFgBuilderRecipe(ITEM_ID, true));
+        await vi.waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+        expect(vi.mocked(recipeService.detail).mock.calls).toEqual([[ITEM_ID]]);
+        expect(result.current.data).toEqual(stored);
     });
 });
 

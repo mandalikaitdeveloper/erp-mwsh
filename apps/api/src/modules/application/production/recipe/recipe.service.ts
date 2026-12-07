@@ -16,21 +16,19 @@ import { findRecipeComponents, type RecipeLookupQuery, type RecipeLookupResult }
 import { listRecipeItems, readRecipeDetail, type RecipeListQuery } from "./recipe-read.shared.js";
 import { REPORT_TX_MAX_WAIT_MS, REPORT_TX_TIMEOUT_MS, serializeTableReportCsv } from "../../../../lib/table-report.js";
 import { readRecipeReport, type RecipeReportRequest } from "./recipe-report.shared.js";
-import { findRecipeLoop, recipeLoopError } from "./recipe-loop.shared.js";
 import {
-    bumpItemVersion,
     componentRefusals,
     conversionIdsOf,
+    findRecipeLoop,
     invalidComponentError,
     lockConversionsInOrder,
     lockItemsInOrder,
     normalizeLineUnits,
     readConversionTrees,
-    readSavedRecipe,
+    recipeLoopError,
     replaceRecipe,
-    requireFgRecipeTarget,
-    requireVersion,
-} from "./recipe-write.shared.js";
+} from "../../../../lib/recipe-write.js";
+import { bumpItemVersion, readSavedRecipe, requireFgRecipeTarget, requireVersion } from "./recipe-write.shared.js";
 
 // Bounds of the recipe writers (backend-database): the lock waits fit inside the timeout.
 const TX_OPTIONS = { maxWait: 10_000, timeout: 30_000 };

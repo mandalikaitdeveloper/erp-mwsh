@@ -17,6 +17,7 @@ import {
     seedRm,
     seedUnitConversion,
     setItem,
+    storedLines,
 } from "./recipe.fixture.js";
 
 // GET /api/app/production/recipe/:item_id: the recipe of one FG item for the edit sheet (T9, api.md).
@@ -60,6 +61,24 @@ describe("AC11: the read shows the flag of each line", () => {
         ]);
         expect(body.line_count).toBe(2);
         expect(body.version).toBe(fg.version);
+    });
+});
+
+describe("FT08: the read gives each line its stored id", () => {
+    test("two lines of one component have different ids, equal to the stored line ids in order", async () => {
+        const fg = await seedFg(`${PREFIX}GOR-30`);
+        const alk = await seedRm(`${PREFIX}FO-ALK`);
+        await seedRecipe(fg.id, [
+            { component_item_id: alk.id, quantity: 10.85, use_size_calc: false },
+            { component_item_id: alk.id, quantity: 0.7, use_size_calc: true },
+        ]);
+
+        const body = await detailBody(fg.id);
+
+        const stored = await storedLines(fg.id);
+        expect(body.lines.map((line) => line.id)).toEqual(stored.map((line) => line.id));
+        expect(body.lines.every((line) => typeof line.id === "number")).toBe(true);
+        expect(new Set(body.lines.map((line) => line.id)).size).toBe(2);
     });
 });
 

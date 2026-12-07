@@ -84,7 +84,7 @@ Designed by [production/recipe/flow.md](../production/recipe/flow.md) (BR26, BR3
 | Trash → archive (retention) | The candidate query skips an item that has a recipe or is a component |
 | item edit, bulk set, item import (`plan_purchase` off) | A component of a live recipe is refused with 409 `COMPONENT_USED_IN_RECIPE` (BR30), under the item row lock |
 
-The item feature reads the recipe tables only through `src/lib/recipe-usage.ts` and SQL `EXISTS`. It never imports the recipe service.
+The item feature reads the recipe tables only through `src/lib/recipe-usage.ts` and SQL `EXISTS`. It never imports the recipe service. F2 (planned, [plan](../../plans/2026-12-07-item-fg-builder-recipe.md)): the FG create and edit with `recipe` write the recipe through `src/lib/recipe-write.ts`, in their own transaction, with the advisory lock first ([production/recipe/flow.md → F2 delta](../production/recipe/flow.md)).
 
 ## S1b delta (item issuance)
 

@@ -1,7 +1,11 @@
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { StatusPill } from "@/components/ui/status-pill";
 import { formatProductSize } from "@/lib/utils/product-size";
-import { formatUnitPrice } from "@/lib/utils";
+import { formatQuantity, formatUnitPrice } from "@/lib/utils";
+import { parseRecipeQuantity } from "@/features/production/recipe/recipe-form";
+import { previewInItemUnit, selectedUnitOption } from "@/features/production/recipe/recipe-unit";
+import type { RecipeLineLabel } from "@/features/production/recipe/components/recipe-sheet-lines";
 import type { ResponseItemSupplierDTO } from "@erp/shared/item/item-supplier.schema";
 import { ITEM_GENDER_LABEL, ITEM_STATUS_LABEL } from "@/features/item/components/item-labels";
 import { useItemSupplierOptions } from "@/features/item/use-item-supplier-options";
@@ -9,11 +13,29 @@ import type { SupplierOption } from "@/features/suppliers/components/supplier-pi
 import type { ItemSupplierFormRow } from "@/features/item/item-supplier-form";
 import { ItemUnitConversionSummary } from "@/features/item/components/item-unit-conversion-field";
 import type { FgBuilderFormValues } from "../builder.schema";
+import type { FgBuilderRecipeValues } from "../builder-recipe";
 
-type EditableStep = "identitas" | "detail" | "pembelian";
+type EditableStep = "identitas" | "detail" | "resep" | "pembelian";
+
+/** What the section "Resep" needs beyond the form values (BR54). Absent without `production:recipe:write` (BR49). */
+export interface FgBuilderRecipeReview {
+  /** SKU, name, and units of the components, by component id. */
+  labelById: Record<string, RecipeLineLabel>;
+  /** An edit: an unchanged step keeps the stored recipe. */
+  edit: boolean;
+  /** The save sends the recipe (a changed step, or a create with a line). */
+  sends: boolean;
+  /** The stored recipe of an edit; null while it is not loaded or its load failed. An edit that sends no recipe shows these lines. */
+  stored: FgBuilderRecipeValues | null;
+  /** One stable key per form line, in line order: the useFieldArray field id (FT08). A component can repeat. */
+  keys: readonly string[];
+  /** The stored line id of each line of `stored`, in the same order (FT08). */
+  storedLineIds: readonly (number | undefined)[];
+}
 
 interface FgBuilderStepReviewProps {
   values: FgBuilderFormValues;
+  recipe?: FgBuilderRecipeReview;
   /** The stored rows of the item, so the names of the rows show when the supplier list does not hold them. */
   loadedSuppliers?: readonly ResponseItemSupplierDTO[];
   /** One stable key per supplier row, in row order: the useFieldArray field id (R2-1). Names can repeat or change. */
@@ -23,7 +45,7 @@ interface FgBuilderStepReviewProps {
 }
 
 /** Step Tinjau: a read-only summary per section, each with Ubah back to its step. Tambah or Simpan saves it. */
-export function FgBuilderStepReview({ values, loadedSuppliers, supplierKeys, onEdit }: FgBuilderStepReviewProps) {
+export function FgBuilderStepReview({ values, recipe, loadedSuppliers, supplierKeys, onEdit }: FgBuilderStepReviewProps) {
   const supplierOptions = useItemSupplierOptions(loadedSuppliers);
   const identitas: Array<[string, string]> = [
     ["SKU", values.sku],
@@ -50,6 +72,11 @@ export function FgBuilderStepReview({ values, loadedSuppliers, supplierKeys, onE
         </div>
       </ReviewSection>
       <ReviewSection title="Detail" rows={detail} onEdit={() => onEdit("detail")} />
+      {recipe && (
+        <ReviewSection title="Resep" rows={[]} onEdit={() => onEdit("resep")}>
+          <RecipeLines values={values} recipe={recipe} />
+        </ReviewSection>
+      )}
       <ReviewSection
         title="Pembelian"
         rows={[["Rencanakan Pembelian", planned ? "Ya" : "Tidak"]]}
@@ -58,6 +85,64 @@ export function FgBuilderStepReview({ values, loadedSuppliers, supplierKeys, onE
         {planned && <SupplierLines rows={rows} keys={supplierKeys} options={supplierOptions} />}
       </ReviewSection>
     </section>
+  );
+}
+
+interface RecipeLinesProps {
+  values: FgBuilderFormValues;
+  recipe: FgBuilderRecipeReview;
+}
+
+// BR54: per line the SKU and name, the quantity with its unit, the value in the item unit, "Size-Calc", and "Baru" for a new RM item.
+// An edit that did not change the step shows "Resep tidak diubah" above the stored lines (Q-F2-7).
+function RecipeLines({ values, recipe }: RecipeLinesProps) {
+  // FS09: an edit that does not send the recipe keeps the stored one, so the section shows the stored lines, not the form values.
+  const keepsStored = recipe.edit && !recipe.sends;
+  // The recipe did not load: the stored lines are unknown, so the section shows no line.
+  if (keepsStored && recipe.stored === null) return <p className="text-sm text-muted-foreground">Resep tidak diubah</p>;
+  const shown = keepsStored ? recipe.stored : (values.recipe ?? null);
+  const lines = shown?.items ?? [];
+  if (lines.length === 0) return <p className="text-sm text-muted-foreground">Tanpa resep</p>;
+  // A create that does not send its lines (status New Launching) saves no recipe.
+  if (!recipe.edit && !recipe.sends) return <p className="text-sm text-muted-foreground">Tanpa resep</p>;
+  const description = shown?.description.trim() ?? "";
+
+  return (
+    <div className="flex flex-col gap-3">
+      {keepsStored && <p className="text-sm text-muted-foreground">Resep tidak diubah</p>}
+      <ul className="flex flex-col gap-2 text-sm text-foreground">
+        {lines.map((line, index) => {
+          // FT08: a stored line is keyed by its line id, a form line by its field id. `index` only reads the parallel key list.
+          const key = keepsStored ? `stored-${recipe.storedLineIds[index]}` : `field-${recipe.keys[index]}`;
+          const label = recipe.labelById[line.component_item_id];
+          const quantity = formatQuantity(parseRecipeQuantity(line.quantity), 6);
+          const unitName = line.new_item
+            ? line.new_item.unit
+            : (selectedUnitOption(label?.unitOptions ?? [], line.unit_id)?.name ?? label?.unit ?? "");
+          const preview = line.new_item || !label ? null : previewInItemUnit(line.quantity, line.unit_id, label.unitOptions);
+          const sku = line.new_item ? line.new_item.sku : (label?.sku ?? "—");
+          const name = line.new_item ? line.new_item.name : (label?.name ?? "");
+          return (
+            <li key={key} className="flex min-w-0 flex-col gap-0.5">
+              <span className="flex flex-wrap items-center gap-2 break-words font-medium">
+                <span className="font-mono text-xs font-bold">{sku}</span>
+                <span>{name}</span>
+                {line.new_item && <StatusPill className="border-success/25 bg-success/10 text-success">Baru</StatusPill>}
+              </span>
+              <span className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
+                <span className="tabular-nums">{`${quantity} ${unitName}`}</span>
+                {preview && label && <span className="tabular-nums">{`= ${preview} ${label.unit}`}</span>}
+                <span>{line.use_size_calc ? "× ukuran FG" : "per FG"}</span>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      <dl className="flex min-w-0 flex-col gap-0.5">
+        <dt className="text-xs text-muted-foreground">Keterangan</dt>
+        <dd className="break-words text-sm font-medium text-foreground">{description || "—"}</dd>
+      </dl>
+    </div>
   );
 }
 
@@ -100,15 +185,17 @@ function ReviewSection({ title, rows, onEdit, children }: ReviewSectionProps) {
         <h3 className="text-sm font-bold text-foreground">{title}</h3>
         <Button type="button" variant="ghost" size="sm" onClick={onEdit}>Ubah</Button>
       </div>
-      <dl className="grid grid-cols-1 gap-3">
-        {rows.map(([label, value]) => (
-          <div key={label} className="flex min-w-0 flex-col gap-0.5">
-            <dt className="text-xs text-muted-foreground">{label}</dt>
-            <dd className="break-words text-sm font-medium text-foreground">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      {children && <div className="mt-3">{children}</div>}
+      {rows.length > 0 && (
+        <dl className="grid grid-cols-1 gap-3">
+          {rows.map(([label, value]) => (
+            <div key={label} className="flex min-w-0 flex-col gap-0.5">
+              <dt className="text-xs text-muted-foreground">{label}</dt>
+              <dd className="break-words text-sm font-medium text-foreground">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {children && <div className={rows.length > 0 ? "mt-3" : undefined}>{children}</div>}
     </div>
   );
 }
