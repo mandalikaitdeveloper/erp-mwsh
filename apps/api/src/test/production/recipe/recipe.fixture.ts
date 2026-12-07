@@ -97,6 +97,62 @@ export async function seedConvertedRm(sku: string, conversion: ConversionFixture
     return { id: created.id, version: created.version };
 }
 
+// A conversion built from level specs `[parent, parent quantity, child, child quantity]` (unit-conversion BR2).
+// Unit names get the test prefix and are reused by name, so two conversions can share the base unit KG.
+export type LevelSpec = readonly [parent: string, parentQuantity: number, child: string, childQuantity: number];
+
+export async function unitByName(name: string): Promise<number> {
+    const full = `${PREFIX}${name}`;
+    const found = await prisma.unit.findFirst({ where: { name: full }, select: { id: true } });
+    if (found) return found.id;
+    return (await prisma.unit.create({ data: { name: full, slug: normalizeSlug(full) }, select: { id: true } })).id;
+}
+
+export async function seedConversionTree(
+    name: string,
+    base: string,
+    levels: readonly LevelSpec[],
+): Promise<{ conversion_id: number; base_unit_id: number; unit_ids: Record<string, number> }> {
+    const names = [...new Set([base, ...levels.flatMap(([parent, , child]) => [parent, child])])];
+    const unit_ids: Record<string, number> = {};
+    for (const unitName of names) unit_ids[unitName] = await unitByName(unitName);
+    const idOf = (unitName: string): number => unit_ids[unitName] ?? 0;
+    const conversion = await prisma.unitConversion.create({
+        data: {
+            name: `${PREFIX}${name}`,
+            base_unit_id: idOf(base),
+            levels: {
+                create: levels.map(([parent, parentQuantity, child, childQuantity]) => ({
+                    parent_unit_id: idOf(parent),
+                    child_unit_id: idOf(child),
+                    parent_quantity: parentQuantity,
+                    child_quantity: childQuantity,
+                })),
+            },
+        },
+        select: { id: true },
+    });
+    return { conversion_id: conversion.id, base_unit_id: idOf(base), unit_ids };
+}
+
+// An RM item with a named unit (prefixed) and an optional conversion whose base unit is that unit (unit-conversion BR7).
+export async function seedRmWithUnit(sku: string, unitName: string, conversionId?: number): Promise<Fixture> {
+    const created = await createItem({
+        type: "RM",
+        data: {
+            sku,
+            name: `${sku} uji`,
+            category: `${PREFIX}Botol`,
+            unit: `${PREFIX}${unitName}`,
+            ...(conversionId === undefined ? {} : { unit_conversion_id: conversionId }),
+        },
+    }, SEED_EMAIL);
+    return { id: created.id, version: created.version };
+}
+
+// The name of the unit of the other RM fixtures (seedRm, seedFg).
+export const ITEM_UNIT_NAME = UNIT;
+
 // Two recipes: GOR-30 with 2 lines (one with the size flag), LAV-50 with 3 lines (BR15 example, AC21).
 export async function seedTwoRecipes(): Promise<{ gor: Fixture; lav: Fixture; foA: Fixture; btl: Fixture; foB: Fixture; cap: Fixture; lbl: Fixture }> {
     const gor = await seedFg(`${PREFIX}GOR-30`);
@@ -124,7 +180,14 @@ export const lineOf = (component_item_id: string, quantity: number, use_size_cal
     ...(use_size_calc === undefined ? {} : { use_size_calc }),
 });
 
-export const saveBody = (version: number, items: unknown[], description?: string) => ({
+// A save line with a unit id; null is the item unit (BR37).
+export const lineWithUnit = (component_item_id: string, quantity: number, unit_id: number | null) => ({
+    component_item_id,
+    quantity,
+    unit_id,
+});
+
+export const saveBody =(version: number, items: unknown[], description?: string) => ({
     version,
     ...(description === undefined ? {} : { description }),
     items,

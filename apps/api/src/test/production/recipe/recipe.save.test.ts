@@ -6,13 +6,18 @@ import {
     WRITE_PERMS,
     cleanup,
     lineOf,
+    lineWithUnit,
     mint,
     saveBody,
     saveRecipe,
+    seedConversionTree,
+    seedConvertedRm,
     seedFg,
     seedLegacyFg,
     seedLegacyRecipe,
     seedRm,
+    seedRmWithUnit,
+    seedUnitConversion,
     setItem,
     storedLines,
     storedRecipeCount,
@@ -331,5 +336,151 @@ describe("AC37, AC57, AC63, AC65: version, the bought FG item and the lines", ()
             [alk.id, 10.85, false],
             [alk.id, 0.7, true],
         ]);
+    });
+});
+
+// F1: the unit of a line (README BR37–BR42, AC86–AC92, AC96, AC97). The detail comes back from the save response.
+const savedDetail = async (response: Response) => {
+    expect(response.status).toBe(200);
+    return ResponseProductionRecipeSchema.parse(((await response.json()) as { data: unknown }).data);
+};
+
+// The conversion of AC87: one LEMBAR holds 232 PCS KTP, 256 PCS KTL, and 580 PCS KTP-PEL.
+const LEMBAR_LEVELS = [
+    ["KG", 5000, "PACK", 150],
+    ["PACK", 1, "LEMBAR", 100],
+    ["LEMBAR", 1, "PCS KTP", 232],
+    ["LEMBAR", 1, "PCS KTL", 256],
+    ["LEMBAR", 1, "PCS KTP-PEL", 580],
+] as const;
+
+describe("AC86, AC89, AC96, AC97: a line saved with a unit of the conversion", () => {
+    test("AC86: 1 PCS KTP saves with its unit and the detail shows 0.001437 in the item unit with the unit list", async () => {
+        const conversion = await seedUnitConversion();
+        const ka = await seedConvertedRm(`${PREFIX}KA-0.6MM`, conversion);
+        const fg = await seedFg(`${PREFIX}KTP-GOR`);
+
+        const detail = await savedDetail(await saveRecipe(writer, fg.id, saveBody(fg.version, [lineWithUnit(ka.id, 1, conversion.ktp)])));
+
+        const [line] = detail.lines;
+        expect(line).toMatchObject({
+            quantity: 1,
+            unit_id: conversion.ktp,
+            unit: `${PREFIX}PCS KTP`,
+            component_unit: `${PREFIX}KG`,
+            quantity_in_item_unit: "0.001437",
+        });
+        expect(line?.unit_options?.map((option) => option.name)).toEqual([
+            `${PREFIX}KG`,
+            `${PREFIX}PACK`,
+            `${PREFIX}PCS KTL`,
+            `${PREFIX}PCS KTP`,
+        ]);
+        expect(line?.unit_options?.[0]).toEqual({ unit_id: conversion.kg, name: `${PREFIX}KG`, ratio: { n: "1", d: "1" } });
+        expect(line?.unit_options?.[3]?.ratio).toEqual({ n: "1", d: "696" });
+        expect((await storedLines(fg.id))[0]?.unit_id).toBe(conversion.ktp);
+    });
+
+    test("AC87: PCS KTL and PCS KTP-PEL give 0.001302 and 0.000575 in the item unit", async () => {
+        const conversion = await seedConversionTree("Absorb 0.6MM", "KG", LEMBAR_LEVELS);
+        const ka = await seedRmWithUnit(`${PREFIX}KA-0.6MM`, "KG", conversion.conversion_id);
+        const ktl = await seedFg(`${PREFIX}KTL-GOR`);
+        const ktpPel = await seedFg(`${PREFIX}KTPPEL-GOR`);
+
+        const first = await savedDetail(await saveRecipe(writer, ktl.id, saveBody(ktl.version, [
+            lineWithUnit(ka.id, 1, conversion.unit_ids["PCS KTL"] ?? 0),
+        ])));
+        const second = await savedDetail(await saveRecipe(writer, ktpPel.id, saveBody(ktpPel.version, [
+            lineWithUnit(ka.id, 1, conversion.unit_ids["PCS KTP-PEL"] ?? 0),
+        ])));
+
+        expect(first.lines[0]?.quantity_in_item_unit).toBe("0.001302");
+        expect(second.lines[0]?.quantity_in_item_unit).toBe("0.000575");
+    });
+
+    test("AC88: the conversion Absorb 0.4MM gives 0.001736 for 1 PCS KTB", async () => {
+        const conversion = await seedConversionTree("Absorb 0.4MM", "KG", [
+            ["KG", 5000, "PACK", 200],
+            ["PACK", 1, "LEMBAR", 100],
+            ["LEMBAR", 1, "PCS KTB", 144],
+        ]);
+        const ka = await seedRmWithUnit(`${PREFIX}KA-0.4MM`, "KG", conversion.conversion_id);
+        const fg = await seedFg(`${PREFIX}KTB-GOR`);
+
+        const detail = await savedDetail(await saveRecipe(writer, fg.id, saveBody(fg.version, [
+            lineWithUnit(ka.id, 1, conversion.unit_ids["PCS KTB"] ?? 0),
+        ])));
+
+        expect(detail.lines[0]?.quantity_in_item_unit).toBe("0.001736");
+    });
+
+    test("AC89: 1000 PCS KTP is the exact 1.436782 KG, not 1000 times the rounded 0.001437", async () => {
+        const conversion = await seedUnitConversion();
+        const ka = await seedConvertedRm(`${PREFIX}KA-0.6MM`, conversion);
+        const fg = await seedFg(`${PREFIX}KTP-GOR`);
+
+        const detail = await savedDetail(await saveRecipe(writer, fg.id, saveBody(fg.version, [lineWithUnit(ka.id, 1000, conversion.ktp)])));
+
+        expect(detail.lines[0]?.quantity_in_item_unit).toBe("1.436782");
+    });
+
+    test("AC96: 0.000001 PCS KTP saves; 0.0000001 answers 422 and keeps the stored line", async () => {
+        const conversion = await seedUnitConversion();
+        const ka = await seedConvertedRm(`${PREFIX}KA-0.6MM`, conversion);
+        const fg = await seedFg(`${PREFIX}KTP-GOR`);
+
+        const ok = await savedDetail(await saveRecipe(writer, fg.id, saveBody(fg.version, [lineWithUnit(ka.id, 0.000001, conversion.ktp)])));
+        const refused = await saveRecipe(writer, fg.id, saveBody(fg.version + 1, [lineWithUnit(ka.id, 0.0000001, conversion.ktp)]));
+
+        expect(ok.lines[0]).toMatchObject({ quantity: 0.000001, unit_id: conversion.ktp, quantity_in_item_unit: "0" });
+        expect(refused.status).toBe(422);
+        expect(Number((await storedLines(fg.id))[0]?.quantity)).toBe(0.000001);
+    });
+
+    test("AC97: two lines of one component with different units keep their order and their values", async () => {
+        const conversion = await seedUnitConversion();
+        const ka = await seedConvertedRm(`${PREFIX}KA-0.6MM`, conversion);
+        const fg = await seedFg(`${PREFIX}KTP-GOR`);
+
+        const detail = await savedDetail(await saveRecipe(writer, fg.id, saveBody(fg.version, [
+            lineWithUnit(ka.id, 1, conversion.ktp),
+            lineOf(ka.id, 0.002),
+        ])));
+
+        expect(detail.lines.map((line) => [line.unit, line.quantity_in_item_unit])).toEqual([
+            [`${PREFIX}PCS KTP`, "0.001437"],
+            [`${PREFIX}KG`, "0.002"],
+        ]);
+    });
+});
+
+describe("AC92: units of components with and without a conversion in one recipe", () => {
+    test("SHR-A 2 PCS shows 0.004 ROLL; SHR-B 2 with the default unit shows 2 PCS and no second value", async () => {
+        const shrink = await seedConversionTree("Shrink A", "ROLL", [["ROLL", 1, "PCS", 500]]);
+        const shrA = await seedRmWithUnit(`${PREFIX}SHR-A`, "ROLL", shrink.conversion_id);
+        const shrB = await seedRmWithUnit(`${PREFIX}SHR-B`, "PCS");
+        const fg = await seedFg(`${PREFIX}GOR-30`);
+
+        const detail = await savedDetail(await saveRecipe(writer, fg.id, saveBody(fg.version, [
+            lineWithUnit(shrA.id, 2, shrink.unit_ids.PCS ?? 0),
+            lineOf(shrB.id, 2),
+        ])));
+
+        expect(detail.lines[0]).toMatchObject({ unit: `${PREFIX}PCS`, component_unit: `${PREFIX}ROLL`, quantity_in_item_unit: "0.004" });
+        expect(detail.lines[1]).toMatchObject({ unit_id: null, unit: `${PREFIX}PCS`, component_unit: `${PREFIX}PCS`, quantity_in_item_unit: "2" });
+        expect(detail.lines[1]?.unit_options).toHaveLength(1);
+    });
+});
+
+describe("BR37: a unit id equal to the item unit is stored as the item unit", () => {
+    test("the line keeps no unit id and the item unit follows a change of the item unit (BR7)", async () => {
+        const conversion = await seedUnitConversion();
+        const ka = await seedConvertedRm(`${PREFIX}KA-0.6MM`, conversion);
+        const fg = await seedFg(`${PREFIX}KTP-GOR`);
+
+        const detail = await savedDetail(await saveRecipe(writer, fg.id, saveBody(fg.version, [lineWithUnit(ka.id, 2, conversion.kg)])));
+
+        expect(detail.lines[0]).toMatchObject({ unit_id: null, unit: `${PREFIX}KG`, quantity_in_item_unit: "2" });
+        expect((await storedLines(fg.id))[0]?.unit_id).toBeNull();
     });
 });

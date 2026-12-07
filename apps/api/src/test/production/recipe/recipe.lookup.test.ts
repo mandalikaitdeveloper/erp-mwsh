@@ -11,8 +11,10 @@ import {
     bearer,
     cleanup,
     mint,
+    seedConvertedRm,
     seedFg,
     seedRm,
+    seedUnitConversion,
     setItem,
 } from "./recipe.fixture.js";
 
@@ -91,7 +93,15 @@ describe("BR6: the eligible components are live, Others off, and RM or bought FG
 
         const body = await lookupBody(`search=${PREFIX}FO-AAA`);
 
-        expect(body.items).toEqual([{ item_id: fo.id, sku: `${PREFIX}FO-AAA`, name: `${PREFIX}FO-AAA uji`, unit: `${PREFIX}UNIT`, type: "RM" }]);
+        expect(body.items).toEqual([{
+            item_id: fo.id,
+            sku: `${PREFIX}FO-AAA`,
+            name: `${PREFIX}FO-AAA uji`,
+            unit: `${PREFIX}UNIT`,
+            type: "RM",
+            // BR43: an item without a conversion has its item unit as the only option.
+            unit_options: [expect.objectContaining({ name: `${PREFIX}UNIT`, ratio: { n: "1", d: "1" } })],
+        }]);
     });
 
     test("recipe_item_id excludes the FG item of the recipe itself", async () => {
@@ -182,6 +192,52 @@ describe("D09: one statement per page, whatever the number of rows", () => {
         expect(small.body.items).toHaveLength(1);
         expect(large.body.items).toHaveLength(40);
         expect(small.calls).toBeGreaterThan(0);
+        expect(large.calls).toBe(small.calls);
+    });
+});
+
+// F1: each item carries the units a line can pick (BR43).
+describe("BR43: the lookup item carries unit_options", () => {
+    test("a converted RM item lists the item unit first and then its conversion in tree order; a plain item lists its unit only", async () => {
+        const conversion = await seedUnitConversion();
+        await seedConvertedRm(`${PREFIX}KA-0.6MM`, conversion);
+        await seedRm(`${PREFIX}BTL-30`);
+
+        const body = await lookupBody(SCOPE);
+
+        const converted = body.items.find((item) => item.sku === `${PREFIX}KA-0.6MM`);
+        const plain = body.items.find((item) => item.sku === `${PREFIX}BTL-30`);
+        expect(converted?.unit_options?.map((option) => [option.unit_id, option.name])).toEqual([
+            [conversion.kg, `${PREFIX}KG`],
+            [conversion.pack, `${PREFIX}PACK`],
+            [conversion.ktl, `${PREFIX}PCS KTL`],
+            [conversion.ktp, `${PREFIX}PCS KTP`],
+        ]);
+        expect(converted?.unit_options?.[3]?.ratio).toEqual({ n: "1", d: "696" });
+        expect(plain?.unit_options).toEqual([expect.objectContaining({ name: `${PREFIX}UNIT`, ratio: { n: "1", d: "1" } })]);
+    });
+
+    test("D09: a page of 1 row and a page of 40 rows with a converted item send the same number of statements", async () => {
+        const conversion = await seedUnitConversion();
+        await seedConvertedRm(`${PREFIX}A-CONV`, conversion);
+        for (let index = 0; index < 40; index += 1) {
+            await seedRm(`${PREFIX}RM${String(index).padStart(2, "0")}`);
+        }
+        const count = async (take: number) => {
+            const spy = spyOn(pg.Client.prototype, "query");
+            spy.mockClear();
+            const response = await lookup(writer, `${SCOPE}&take=${take}`);
+            const calls = spy.mock.calls.length;
+            spy.mockRestore();
+            expect(response.status).toBe(200);
+            return { calls, body: ResponseProductionRecipeLookupListSchema.parse(((await response.json()) as { data: unknown }).data) };
+        };
+
+        const small = await count(1);
+        const large = await count(40);
+
+        expect(small.body.items[0]?.unit_options).toHaveLength(4);
+        expect(large.body.items[0]?.unit_options).toHaveLength(4);
         expect(large.calls).toBe(small.calls);
     });
 });

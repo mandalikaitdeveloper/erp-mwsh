@@ -15,10 +15,17 @@ import {
     type IssuanceSums,
     type RecipePeriod,
 } from "./recipe-history.shared.js";
+import type { UnitOption } from "@erp/shared/lib/unit-ratio";
 import {
     componentRefusals,
+    conversionIdsOf,
+    lineUnitFields,
+    optionsOfComponent,
+    readConversionTrees,
     readSavedRecipe,
     requireFgRecipeTarget,
+    unitOptionsByComponent,
+    type ConversionTrees,
     type LockedItem,
     type RecipeLineReason,
 } from "./recipe-write.shared.js";
@@ -51,6 +58,8 @@ export function toLockedItem(row: ItemWithUnit): LockedItem {
         is_others: row.is_others,
         plan_purchase: row.plan_purchase,
         unit: row.unit.name,
+        unit_id: row.unit_id,
+        unit_conversion_id: row.unit_conversion_id,
     };
 }
 
@@ -62,11 +71,11 @@ export async function readLockedItems(db: Prisma.TransactionClient, ids: string[
 }
 
 /** BR11: a line whose component left the rules stays visible with `valid = false` and its reason. The rule is the save rule. */
-export function withLineValidity(
+export function withLineValidity<Line extends ResponseProductionRecipeLineDTO>(
     fgId: string,
-    lines: ResponseProductionRecipeLineDTO[],
+    lines: Line[],
     components: Map<string, LockedItem>,
-): ResponseProductionRecipeLineDTO[] {
+): Line[] {
     const refusals = componentRefusals(
         fgId,
         lines.map((line) => ({ component_item_id: line.component_item_id, quantity: line.quantity, use_size_calc: line.use_size_calc })),
@@ -78,7 +87,7 @@ export function withLineValidity(
     });
 }
 
-function toLine(row: LineWithComponent): ResponseProductionRecipeLineDTO {
+function toLine(row: LineWithComponent, optionsByItem: Map<string, UnitOption[]>): ResponseProductionRecipeLineDTO {
     return {
         component_item_id: row.component_item_id,
         component_sku: row.component.sku,
@@ -86,6 +95,7 @@ function toLine(row: LineWithComponent): ResponseProductionRecipeLineDTO {
         component_unit: row.component.unit.name,
         component_type: row.component.type,
         quantity: Number(row.quantity),
+        ...lineUnitFields(row, optionsOfComponent(optionsByItem, row.component_item_id)),
         use_size_calc: row.use_size_calc,
         valid: true,
         invalid_reason: null,
@@ -165,8 +175,11 @@ function toListItem(
     sums: Map<string, number> | undefined,
     period: RecipePeriod,
     calculated: boolean,
+    trees: ConversionTrees,
 ): ResponseProductionRecipeListItemDTO {
     const lines = recipe?.lines ?? [];
+    // BR43: the list lines carry the unit fields; the unit list stays out of the list.
+    const optionsByItem = unitOptionsByComponent(lines.map((line) => line.component), trees);
     const components = new Map(lines.map((line): [string, LockedItem] => [line.component_item_id, toLockedItem(line.component)]));
     const eligible = item.status === "ACTIVE";
     return {
@@ -177,7 +190,7 @@ function toListItem(
         status: item.status,
         description: recipe?.description ?? null,
         line_count: lines.length,
-        lines: withLineValidity(item.id, lines.map(toLine), components),
+        lines: withLineValidity(item.id, lines.map((line) => toLine(line, optionsByItem)), components),
         updated_by: recipe?.updated_by ?? null,
         updated_at: recipe?.updated_at ?? item.updated_at,
         version: item.version,
@@ -203,13 +216,15 @@ export async function listRecipeItems(db: Prisma.TransactionClient, query: Recip
         ? []
         : await db.productionRecipe.findMany({ where: { item_id: { in: ids } }, include: RECIPE_LINES_INCLUDE });
     const recipeById = new Map(recipeRows.map((recipe) => [recipe.item_id, recipe]));
+    // F1: the levels of every component conversion of the page, in the same snapshot (flow.md → Reads).
+    const trees = await readConversionTrees(db, conversionIdsOf(recipeRows.flatMap((recipe) => recipe.lines.map((line) => line.component))));
     // The "Sales" block is not calculated for the tab "Belum Ada Resep" (api.md → Queries).
     const calculated = query.recipe_state !== "without_recipe";
     const activeIds = ids.filter((id) => itemById.get(id)?.status === "ACTIVE");
     const sums: IssuanceSums = calculated ? await loadIssuanceSums(db, activeIds, period) : new Map();
     const items = ids.flatMap((id) => {
         const item = itemById.get(id);
-        return item ? [toListItem(item, recipeById.get(id), sums.get(id), period, calculated)] : [];
+        return item ? [toListItem(item, recipeById.get(id), sums.get(id), period, calculated, trees)] : [];
     });
     return { items, total, page: query.page, take: query.take, query };
 }
