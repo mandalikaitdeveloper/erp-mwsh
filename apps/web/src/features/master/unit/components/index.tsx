@@ -146,6 +146,7 @@ export function UnitList() {
                     setFormOpen(open);
                     if (!open) setEditId(null);
                 }}
+                onCheckData={table.setSearch}
             />
         </div>
     );
