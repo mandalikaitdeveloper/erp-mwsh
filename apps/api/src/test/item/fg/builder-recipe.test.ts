@@ -223,6 +223,19 @@ describe("Builder create with a recipe (BR27, BR50, BR51)", () => {
         ]);
         expect(await builderLogs("UPDATE")).toEqual([]);
     });
+
+    test("S26, L139: a FG SKU with a line break writes a recipe row with no control character", async () => {
+        const fo = await seedRm(`${PREFIX}FO-AAA`);
+
+        const response = await post(tokens.full, createBody(`${PREFIX}AB\nCD`, { items: [lineOf(fo.id, 1)] }));
+
+        expect(response.status).toBe(201);
+        const logs = await builderLogs("CREATE");
+        const recipeRow = logs.find((line) => line.startsWith("Resep "));
+        expect(recipeRow).toBe(`Resep ${PREFIX}ABCD: 1 bahan`);
+        // eslint-disable-next-line no-control-regex
+        expect(recipeRow).not.toMatch(/[\u0000-\u001f\u007f]/);
+    });
 });
 
 describe("Builder create with a recipe: refusals save nothing (AB13)", () => {

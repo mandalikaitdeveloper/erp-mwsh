@@ -1,4 +1,5 @@
 import type { ResponseItemDTO } from "@erp/shared/item/item.schema";
+import { withoutControlChars } from "../../../../lib/log-text.js";
 
 // AC20: the activity description names every changed field with its old and new value.
 // JSON.stringify quotes each value and escapes control characters from user input.
@@ -123,7 +124,9 @@ export const describeItemCreate = (item: Pick<ResponseItemDTO, "type" | "sku">):
     `Created ${item.type} item ${JSON.stringify(item.sku)}`;
 
 // F2 A-F2-2: the FG Builder writes one row per new RM item (the text of an RM create) and one recipe row.
-export const describeBuilderRecipe = (sku: string, lineCount: number): string => `Resep ${sku}: ${lineCount} bahan`;
+// S26, L139: the SKU is user input, so it loses its control characters before it enters the line.
+export const describeBuilderRecipe = (sku: string, lineCount: number): string =>
+    `Resep ${withoutControlChars(sku)}: ${lineCount} bahan`;
 
 export const describeItemUpdate = (
     before: ResponseItemDTO,
