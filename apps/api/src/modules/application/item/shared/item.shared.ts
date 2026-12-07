@@ -4,6 +4,8 @@ import type {
     QueryFgItemDTO,
     RequestCreateFgItemDTO,
     RequestCreateRmItemDTO,
+    RequestFgRecipeDTO,
+    RequestFgRecipeNewItemLineDTO,
     RequestUpdateFgItemDTO,
     RequestUpdateRmItemDTO,
     ResponseItemDTO,
@@ -13,10 +15,26 @@ import type { PaginatedResponse } from "@erp/shared/types";
 import prisma from "../../../../config/prisma.js";
 import { ConflictError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
 import { getOrCreateSize, getOrCreateUnit } from "../../../../lib/get-or-create.js";
+import { PRODUCTION_RECIPE_GRAPH, takeDomainLock } from "../../../../lib/locks.js";
 import { isPrismaCheckViolationOn, isPrismaForeignKeyError, isPrismaUniqueErrorOn } from "../../../../lib/prisma-errors.js";
+import {
+    componentRefusals,
+    conversionIdsOf,
+    findRecipeLoop,
+    invalidComponentError,
+    lockConversionsInOrder,
+    lockItemsInOrder,
+    normalizeLineUnits,
+    readConversionTrees,
+    recipeLoopError,
+    replaceRecipe,
+    type LockedItem,
+    type RecipeLineInput,
+} from "../../../../lib/recipe-write.js";
 import { countRecipeLines, findLineUnitUsage, lineUnitInUseError } from "../../../../lib/recipe-usage.js";
+import { normalizeSlug } from "../../../../lib/utils/normalize-slug.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
-import { findOrCreateItemCategory } from "../category/category.service.js";
+import { findOrCreateItemCategories, findOrCreateItemCategory } from "../category/category.service.js";
 import { assertNotUsedInRecipe } from "./item-recipe-usage.shared.js";
 import {
     assertFragranceSupplierChange,
@@ -119,10 +137,9 @@ export const staleVersion = () =>
 
 // BR2: the unique key on `sku` decides, there is no check-then-act (D13). The details
 // have the shape of a validation issue, so the form maps the error onto the `sku` field.
+const SKU_TAKEN_MESSAGE = "SKU sudah dipakai item lain";
 const skuTaken = () =>
-    new ConflictError("SKU sudah dipakai item lain", "SKU_TAKEN", [
-        { code: "custom", path: ["sku"], message: "SKU sudah dipakai item lain" },
-    ]);
+    new ConflictError(SKU_TAKEN_MESSAGE, "SKU_TAKEN", [{ code: "custom", path: ["sku"], message: SKU_TAKEN_MESSAGE }]);
 
 const rethrowSkuTaken = (error: unknown): never => {
     if (isPrismaUniqueErrorOn(error, "sku")) throw skuTaken();
@@ -342,19 +359,177 @@ const retryOnMasterSlugRace = async <T>(run: () => Promise<T>): Promise<T> => {
     }
 };
 
-export const createItem = async (
+// F2 (BR27, flow.md → F2 delta): the FG Builder save with a `recipe` writes the FG item, the new RM items, and the recipe in one
+// transaction. The lock waits of the recipe writers fit inside the timeout (as recipe.service.ts).
+const RECIPE_TX_OPTIONS = { maxWait: 10_000, timeout: 30_000 };
+
+type RecipeLine = RequestFgRecipeDTO["items"][number];
+const isNewItemLine = (line: RecipeLine): line is RequestFgRecipeNewItemLineDTO => "new_item" in line;
+
+const recipeOf = (input: CreateItemInput | UpdateItemInput): RequestFgRecipeDTO | undefined =>
+    input.type === "FG" ? input.data.recipe : undefined;
+
+// The ids of the lines that name an existing component, in the order sent (BR35 allows a repeat).
+const existingComponentIds = (recipe: RequestFgRecipeDTO): string[] => [
+    ...new Set(recipe.items.flatMap((line) => (isNewItemLine(line) ? [] : [line.component_item_id]))),
+];
+
+/** What a save with a recipe wrote, for the activity log (A-F2-2). */
+export type SavedBuilderRecipe = { action: "CREATE" | "UPDATE"; lineCount: number; newItemSkus: string[] };
+/** The response item and, when the body held `recipe`, what the recipe step wrote. */
+export type ItemWriteOutcome = { item: ResponseItemDTO; recipe?: SavedBuilderRecipe };
+
+// Units of the new RM items: two statements for any number of names (D09, as `findOrCreateItemCategories`).
+// The insert skips a duplicate slug without a P2002 (D13); a name whose slug repeats keeps the first spelling.
+const findOrCreateUnits = async (
+    tx: Prisma.TransactionClient,
+    names: readonly string[],
+): Promise<Map<string, { id: number; name: string }>> => {
+    const bySlug = new Map<string, string>();
+    for (const name of names) {
+        const trimmed = name.trim();
+        const slug = normalizeSlug(trimmed);
+        if (!bySlug.has(slug)) bySlug.set(slug, trimmed);
+    }
+    await tx.unit.createMany({ data: [...bySlug].map(([slug, name]) => ({ slug, name })), skipDuplicates: true });
+    const rows = await tx.unit.findMany({ where: { slug: { in: [...bySlug.keys()] } }, select: { id: true, slug: true, name: true } });
+    return new Map(rows.map((row) => [row.slug, row]));
+};
+
+// BR51: an inline new RM item has the four fields of the form. The other columns take the RM create defaults: ACTIVE, Others
+// off, no conversion, no minimum stock, no supplier rows. One insert for all of them (D09); the unique key on `sku` decides (D13).
+// The result is keyed by the index of the line in `recipe.items`, in the shape of a locked row (BR6, BR38 read it).
+const insertNewItems = async (
+    tx: Prisma.TransactionClient,
+    recipe: RequestFgRecipeDTO,
+    actorEmail: string,
+): Promise<Map<number, LockedItem>> => {
+    const entries = recipe.items.flatMap((line, index) => (isNewItemLine(line) ? [{ index, item: line.new_item }] : []));
+    if (entries.length === 0) return new Map();
+    const categories = await findOrCreateItemCategories(tx, entries.map(({ item }) => item.category));
+    const units = await findOrCreateUnits(tx, entries.map(({ item }) => item.unit));
+    const resolved = entries.map(({ index, item }) => {
+        const category = categories.get(normalizeSlug(item.category.trim()));
+        const unit = units.get(normalizeSlug(item.unit.trim()));
+        if (!category || !unit) throw new Error(`Category or unit of the new item ${item.sku} is missing after the create`);
+        return { index, item, category, unit };
+    });
+    const created = await tx.item.createManyAndReturn({
+        data: resolved.map(({ item, category, unit }) => ({
+            sku: item.sku,
+            type: "RM" as const,
+            name: item.name,
+            category_id: category.id,
+            unit_id: unit.id,
+            updated_by: actorEmail,
+        })),
+        select: { id: true, sku: true },
+    });
+    const idBySku = new Map(created.map((row) => [row.sku, row.id]));
+    return new Map(resolved.map(({ index, item, unit }): [number, LockedItem] => {
+        const id = idBySku.get(item.sku);
+        if (id === undefined) throw new Error(`The new item ${item.sku} was not returned by the insert`);
+        return [index, {
+            id,
+            sku: item.sku,
+            name: item.name,
+            type: "RM",
+            status: "ACTIVE",
+            deleted_at: null,
+            version: 1,
+            is_others: false,
+            plan_purchase: false,
+            unit: unit.name,
+            unit_id: unit.id,
+            unit_conversion_id: null,
+        }];
+    }));
+};
+
+type RecipeWrite = {
+    fgId: string;
+    recipe: RequestFgRecipeDTO;
+    // The rows `lockItemsInOrder` locked: the FG item (edit) and every existing component.
+    locked: Map<string, LockedItem>;
+    isEdit: boolean;
+    actorEmail: string;
+};
+
+// F2 N3: runs after the FG item write, under the graph lock and the item row locks. The order is the one of the recipe save:
+// new RM items, conversions `FOR SHARE`, component refusals (BR6), units (BR38), loop (BR34, edit only), then the replace.
+// The item write bumped the version once (BR53), so the replace does not bump it again. Every error rolls the whole save back (BR27).
+const writeBuilderRecipe = async (tx: Prisma.TransactionClient, write: RecipeWrite): Promise<SavedBuilderRecipe> => {
+    const { fgId, recipe, isEdit, actorEmail } = write;
+    const existingIds = existingComponentIds(recipe);
+    const newItems = await insertNewItems(tx, recipe, actorEmail);
+    const conversionIds = conversionIdsOf(existingIds.map((id) => write.locked.get(id)));
+    await lockConversionsInOrder(tx, conversionIds);
+    const trees = await readConversionTrees(tx, conversionIds);
+
+    // A new item joins the locked rows and its line names its id, so every index below is the index in `recipe.items` (N4).
+    const rows = new Map(write.locked);
+    const lines = recipe.items.map((line, index): RecipeLineInput => {
+        if (!isNewItemLine(line)) return line;
+        const created = newItems.get(index);
+        if (!created) throw new Error(`The new item of recipe line ${index} was not created`);
+        rows.set(created.id, created);
+        return { component_item_id: created.id, quantity: line.quantity, use_size_calc: line.use_size_calc ?? false };
+    });
+    const refusals = componentRefusals(fgId, lines, rows);
+    if (refusals.length > 0) throw invalidComponentError(refusals);
+    const normalized = normalizeLineUnits(lines, rows, trees);
+    if (isEdit) {
+        // A new FG item cannot close a loop: no recipe holds it yet.
+        const loop = await findRecipeLoop(tx, fgId, existingIds);
+        if (loop) throw await recipeLoopError(tx, loop);
+    }
+    const hadLines = isEdit && ((await countRecipeLines(tx, [fgId])).get(fgId) ?? 0) > 0;
+    await replaceRecipe(tx, fgId, { description: recipe.description, items: normalized }, actorEmail);
+    return {
+        action: hadLines ? "UPDATE" : "CREATE",
+        lineCount: normalized.length,
+        newItemSkus: [...newItems.values()].map((created) => created.sku),
+    };
+};
+
+// The SKUs a save with a recipe sends, each with the path that the form maps onto a field (AC55, AB26).
+type SentSku = { sku: string; path: Array<string | number> };
+
+const sentSkus = (recipe: RequestFgRecipeDTO, fgSku?: string): SentSku[] => [
+    ...(fgSku === undefined ? [] : [{ sku: fgSku, path: ["sku"] }]),
+    ...recipe.items.flatMap((line, index): SentSku[] =>
+        isNewItemLine(line) ? [{ sku: line.new_item.sku, path: ["recipe", "items", index, "new_item", "sku"] }] : []),
+];
+
+// D13: the unique key decided and the transaction rolled back. One read of the sent SKUs names each taken one, so the form
+// shows one error per field (api.md: 409 SKU_TAKEN). A SKU that the read does not find was freed since: the generic answer stays.
+const skuTakenOf = async (sent: SentSku[]): Promise<ConflictError> => {
+    const rows = await prisma.item.findMany({ where: { sku: { in: sent.map(({ sku }) => sku) } }, select: { sku: true } });
+    const taken = new Set(rows.map((row) => row.sku));
+    const issues = sent
+        .filter(({ sku }) => taken.has(sku))
+        .map(({ path }) => ({ code: "custom", path, message: SKU_TAKEN_MESSAGE }));
+    return issues.length === 0 ? skuTaken() : new ConflictError(SKU_TAKEN_MESSAGE, "SKU_TAKEN", issues);
+};
+
+export const createItemWithOutcome = async (
     input: CreateItemInput,
     actorEmail: string,
     access: SupplierReadAccess = unrestrictedSupplierAccess,
-): Promise<ResponseItemDTO> => {
+): Promise<ItemWriteOutcome> => {
     const { data } = input;
+    const recipe = recipeOf(input);
     try {
-        const row = await retryOnMasterSlugRace(() => prisma.$transaction(async (tx) => {
+        const { row, saved } = await retryOnMasterSlugRace(() => prisma.$transaction(async (tx) => {
+            // F2 N3: the graph lock is the first statement of a save with a recipe (flow.md → Lock order).
+            if (recipe) await takeDomainLock(tx, PRODUCTION_RECIPE_GRAPH);
             // Flow steps 1, 3, 4: resolve and lock the suppliers, BR8 on the incoming rows, and
             // BR6 on the state the create writes (plan_purchase defaults to false).
             const resolved = data.suppliers?.length
                 ? await resolveItemSuppliers(tx, data.suppliers)
                 : undefined;
+            // F2 N3: the existing components lock after the suppliers, in id order, before any insert.
+            const locked = recipe ? await lockItemsInOrder(tx, existingComponentIds(recipe)) : undefined;
             if (resolved) await assertFragranceSupplierChange(tx, access, resolved.incomingFragranceIds);
             const planPurchase = input.type === "FG" ? (input.data.plan_purchase ?? false) : false;
             // BR6 is an FG rule: an RM item holds rows with no setting at all (BR2).
@@ -381,26 +556,56 @@ export const createItem = async (
                 select: { id: true },
             });
             if (resolved) await replaceItemSuppliers(tx, created.id, resolved);
-            return tx.item.findUniqueOrThrow({ where: { id: created.id }, include: ITEM_DETAIL_INCLUDE });
-        }));
-        return mapItemDetail(row, access);
+            const saved = recipe && locked
+                ? await writeBuilderRecipe(tx, { fgId: created.id, recipe, locked, isEdit: false, actorEmail })
+                : undefined;
+            const row = await tx.item.findUniqueOrThrow({ where: { id: created.id }, include: ITEM_DETAIL_INCLUDE });
+            return { row, saved };
+        }, recipe ? RECIPE_TX_OPTIONS : undefined));
+        return { item: mapItemDetail(row, access), ...(saved ? { recipe: saved } : {}) };
     } catch (error) {
         if (isPrismaCheckViolationOn(error, PREFERRED_CONSTRAINT)) throw preferredRequiredError();
         if (isConversionForeignKeyViolation(error)) throw conversionNotFound();
+        if (recipe && isPrismaUniqueErrorOn(error, "sku")) throw await skuTakenOf(sentSkus(recipe, data.sku));
         return rethrowSkuTaken(error);
     }
 };
 
+export const createItem = async (
+    input: CreateItemInput,
+    actorEmail: string,
+    access: SupplierReadAccess = unrestrictedSupplierAccess,
+): Promise<ResponseItemDTO> => (await createItemWithOutcome(input, actorEmail, access)).item;
+
 // D12, D14, N4: with purchase data the edit is one locked check-then-act in the lock order of
 // `docs/modules/item/purchase/flow.md` → "Edit with supplier rows". `type` is never written (BR1).
-export const updateItem = async (
+// F2 N3: with a `recipe`, one statement locks the FG item and every existing component in id order, in place of the single-row
+// lock (D14). The other rows go on as the recipe save locks them.
+const lockEditRows = async (
+    tx: Prisma.TransactionClient,
+    id: string,
+    recipe: RequestFgRecipeDTO | undefined,
+): Promise<{ locked: LockedItemRow | undefined; rows: Map<string, LockedItem> }> => {
+    if (recipe) {
+        const rows = await lockItemsInOrder(tx, [...new Set([id, ...existingComponentIds(recipe)])]);
+        return { locked: rows.get(id), rows };
+    }
+    const [locked] = await tx.$queryRaw<LockedItemRow[]>`
+        SELECT id, sku, type, deleted_at, version, plan_purchase, unit_conversion_id FROM items WHERE id = ${id} FOR UPDATE`;
+    return { locked, rows: new Map() };
+};
+
+export const updateItemWithOutcome = async (
     input: UpdateItemInput,
     actorEmail: string,
     access: SupplierReadAccess = unrestrictedSupplierAccess,
-): Promise<ResponseItemDTO> => {
+): Promise<ItemWriteOutcome> => {
     const { id, data } = input;
+    const recipe = recipeOf(input);
     try {
-        const row = await prisma.$transaction(async (tx) => {
+        const { row, saved } = await prisma.$transaction(async (tx) => {
+            // F2 N3: the graph lock is the first statement of a save with a recipe (flow.md → Lock order).
+            if (recipe) await takeDomainLock(tx, PRODUCTION_RECIPE_GRAPH);
             const suppliersInput = data.suppliers;
             // Step 1: the supplier rows and the supplier locks come before the item row (D14).
             const resolved: ResolvedItemSuppliers | undefined = suppliersInput === undefined
@@ -409,8 +614,7 @@ export const updateItem = async (
                     ? await resolveItemSuppliers(tx, suppliersInput)
                     : { rows: new Map(), createdSupplierIds: new Set(), incomingFragranceIds: [] };
             // Step 2: lock the item row, then check live, the path type, and the version.
-            const [locked] = await tx.$queryRaw<LockedItemRow[]>`
-                SELECT id, sku, type, deleted_at, version, plan_purchase, unit_conversion_id FROM items WHERE id = ${id} FOR UPDATE`;
+            const { locked, rows } = await lockEditRows(tx, id, recipe);
             if (!locked || locked.type !== input.type || locked.deleted_at !== null) throw itemNotFound();
             if (locked.version !== data.version) throw staleVersion();
             // Step 3: BR8 after the lock, so a fragrance row that just committed is seen.
@@ -454,12 +658,24 @@ export const updateItem = async (
             });
             // Step 5: rows stay when the body omits `suppliers`; otherwise the set is replaced.
             if (resolved) await replaceItemSuppliers(tx, id, resolved);
-            return tx.item.findUniqueOrThrow({ where: { id }, include: ITEM_DETAIL_INCLUDE });
-        });
-        return mapItemDetail(row, access);
+            const saved = recipe
+                ? await writeBuilderRecipe(tx, { fgId: id, recipe, locked: rows, isEdit: true, actorEmail })
+                : undefined;
+            const row = await tx.item.findUniqueOrThrow({ where: { id }, include: ITEM_DETAIL_INCLUDE });
+            return { row, saved };
+        }, recipe ? RECIPE_TX_OPTIONS : undefined);
+        return { item: mapItemDetail(row, access), ...(saved ? { recipe: saved } : {}) };
     } catch (error) {
         if (isPrismaCheckViolationOn(error, PREFERRED_CONSTRAINT)) throw preferredRequiredError();
         if (isConversionForeignKeyViolation(error)) throw conversionNotFound();
+        // The edit sends no FG SKU (BR20): only the new RM SKUs can collide.
+        if (recipe && isPrismaUniqueErrorOn(error, "sku")) throw await skuTakenOf(sentSkus(recipe));
         return rethrowSkuTaken(error);
     }
 };
+
+export const updateItem = async (
+    input: UpdateItemInput,
+    actorEmail: string,
+    access: SupplierReadAccess = unrestrictedSupplierAccess,
+): Promise<ResponseItemDTO> => (await updateItemWithOutcome(input, actorEmail, access)).item;

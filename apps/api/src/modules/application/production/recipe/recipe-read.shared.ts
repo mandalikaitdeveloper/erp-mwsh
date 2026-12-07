@@ -19,16 +19,14 @@ import type { UnitOption } from "@erp/shared/lib/unit-ratio";
 import {
     componentRefusals,
     conversionIdsOf,
-    lineUnitFields,
     optionsOfComponent,
     readConversionTrees,
-    readSavedRecipe,
-    requireFgRecipeTarget,
     unitOptionsByComponent,
     type ConversionTrees,
     type LockedItem,
     type RecipeLineReason,
-} from "./recipe-write.shared.js";
+} from "../../../../lib/recipe-write.js";
+import { lineUnitFields, readSavedRecipe, requireFgRecipeTarget } from "./recipe-write.shared.js";
 
 // Reads of the recipe list and of one recipe (docs/modules/production/recipe/README.md BR5, BR11, BR13;
 // flow.md → Reads). The list reads in one REPEATABLE READ transaction, with a fixed number of statements (D09).
