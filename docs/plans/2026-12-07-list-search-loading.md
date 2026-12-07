@@ -573,3 +573,5 @@ before its hand-off. The first row is `self-review SA`, copied by `ARC` from the
 | self-review QA | T27 | claude:opus-5-5 (QA Mikael Aditya N) | `14e54bcda` | QA checklist `docs/qa/README.md` | 0 | every AC has a BB row (AC6, AC7, AC9 automated with the reason); every BR has a WB row; every finding has a status; test paths checked to exist |
 | review-QA | r1 | codex:gpt-6-luna high | `14e54bcda` | Orca `ctx_07b3ba1b321f` | REVISE, 1 medium (QF1 accepted), 1 low (QF2 accepted) | `docs/reviews/2026-12-07-list-search-loading-qa-final-r1.md` |
 | review-QA | r2 | codex:gpt-6-luna high | `fc905ea0b` | Orca `ctx_422182576598`, delta | APPROVED, 0 findings | `docs/reviews/2026-12-07-list-search-loading-qa-final-r2.md` |
+| End stop | T28 | user | `0b31f288f` | Q1 decision, black box sign-off | 0 | Q1: fix on this branch; sign-off: Setuju |
+| Fix | Q1 (QA, low) | claude:sonnet (Orca `ctx_d61db7596589`, fe-core) | `0b31f288f` → `59be8ae78` | components UI tests, related UI tests, web gate, verify-greps, check:security | 0 | `5e53f35c3`; RED 2 failing → GREEN; gate 4552; orchestrator rerun 44 files / 313 tests |

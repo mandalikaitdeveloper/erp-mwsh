@@ -3,7 +3,7 @@
 Date: 2026-12-07 · Branch: `bugfix/list-search-loading` · Plan: [2026-12-07-list-search-loading](../plans/2026-12-07-list-search-loading.md)
 Modules: platform change in `apps/web` (forecast, inventory, outlet, prodev, master, activity-log, integration-client, user, purchase, warehouse)
 Tested build: `195ce5c8f` (code equal to `41254017c`, the CODE r1 commit; later commits change docs only). First report commit: `14e54bcda`; QA final review r1 fixes: the commit that adds `docs/reviews/2026-12-07-list-search-loading-qa-final-r1.md` · Team mode: team · QA holder: Mikael Aditya N
-Result: PASS · Sign-off: pending (QA final review, then the user at the end stop)
+Result: PASS · Sign-off: Mikael Aditya N (QA holder and user), 2026-12-07
 
 ## Environment
 
@@ -71,7 +71,7 @@ CODE review (another model family): `codex:gpt-6-luna` effort `high`, round 1 (9
 
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
-| Q1 | low | BB5, BB7, BB9 | `TableLoadError` renders `RouteError`, whose heading reads "Gagal Memuat Halaman" although only the table failed and the page stays. The body text names the object correctly. Same wording as the Supplier precedent (`c98ee282c`) | FE | open — the user decides at the end stop (fix on this branch or keep) |
+| Q1 | low | BB5, BB7, BB9 | `TableLoadError` renders `RouteError`, whose heading reads "Gagal Memuat Halaman" although only the table failed and the page stays. The body text names the object correctly. Same wording as the Supplier precedent (`c98ee282c`) | FE | fixed in `5e53f35c3` (user decision 2026-12-07: fix on this branch): `RouteError` takes an optional `title`; `TableLoadError` passes "Gagal Memuat Data"; route error pages keep "Gagal Memuat Halaman". Tests: `src/test/components/table-load-error.test.tsx`, `src/test/components/route-error.test.tsx` |
 | Q2 | low | BB5, BB7 | The in-table error appears after the query retries (global `retry` of the query client), not after the first failure. With the 2 s proxy delay it took 10–15 s; with a real API it adds the retry backoff only. Before the change a failed loader showed the route error after one attempt | FE | accepted risk — the query defaults are a non-goal of the plan |
 | Q3 | info | fe-admin security remark 1 | A 403 on a list now shows the generic in-table text instead of the route "Akses Ditolak" view. `beforeLoad` still stops a user without the key before the request; a 403 needs a permission change during the session | FE | accepted risk |
 
@@ -81,4 +81,4 @@ CODE review (another model family): `codex:gpt-6-luna` effort `high`, round 1 (9
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: pending the QA final review round. Black box sign-off: the user at the end stop.
+QA sign-off: Mikael Aditya N, 2026-12-07 (QA final review r2 APPROVED). Black box sign-off: Mikael Aditya N, 2026-12-07 (end stop). Q1 fix `5e53f35c3` checked by its UI tests; the browser cases do not depend on the heading text.
