@@ -122,3 +122,28 @@ The permission editor classifies each key by prefix (`apps/web/src/features/rbac
 - The recipe tables are written by the `production` service only. The item feature reads them through one helper in `src/lib/` (flow.md → Item write paths).
 - The item list and detail read `recipe_line_count` with one grouped query on `production_recipe_lines` for the page ids, through the helper of `src/lib/recipe-usage.ts` (BR36, D09). No column is added to `items`.
 - Test teardown (L144): `src/test/setup.ts` deletes `production_recipe_lines`, then `production_recipes`, before `items` (the Restrict FKs).
+
+## F1 delta — unit on recipe lines (ARC, 2026-12-07)
+
+Requirements: README BR37–BR48. Status: planned.
+
+| Change | Detail | Rule |
+|---|---|---|
+| New column `production_recipe_lines.unit_id` | `Int?`, FK → `units(id)` `onDelete: Restrict`, `onUpdate: Restrict`; index `(unit_id)` | BR37 |
+| Meaning of null | the component's item unit, read at each read. A non-null value is always a unit of the component's conversion other than the item unit (the save stores the item unit as null) | BR37, Q-F1-3 |
+| Migration | `ALTER TABLE production_recipe_lines ADD COLUMN unit_id INTEGER NULL` with the FK and the index. No backfill, no row rewrite: every existing line stays null, which is the item unit, so every quantity keeps its meaning | BR48 |
+| Prisma relation | `ProductionRecipeLine.unit Unit? @relation(fields: [unit_id], references: [id], onDelete: Restrict)`, and the back relation `Unit.production_recipe_lines` | – |
+
+Invariants:
+
+| Invariant | Rule | Enforced by |
+|---|---|---|
+| A non-null line unit is a unit of the component's conversion | BR38 | Service under the locks (flow.md → F1). No DB constraint: the rule reads the component's `unit_conversion_id` and the levels of another table |
+| A unit that a line uses stays in its conversion | BR46 | Service in the conversion edit, after its row lock |
+| An item keeps a conversion that holds every unit its lines use | BR47 | Service in the item edit, under the item row lock |
+| A unit that a line uses is not deleted | – | FK `Restrict`. The unit delete already refuses a unit that a conversion uses (unit-conversion BR13), and a non-null line unit is always in a conversion, so the FK is the last guard only |
+
+Grep before the migration (L137, L261, L290), 2026-12-07: the new column is nullable and new, so no seed, script, or fixture insert breaks; the quantity CHECK does not change. Test teardown (`apps/api/src/test/setup.ts`) deletes `production_recipe_lines` before `units`, so the new FK needs no teardown change. Any new test that deletes a unit used by a line deletes the line first.
+
+Normalization: `unit_id` depends on the line (BCNF stays). The value in the item unit is derived (Q-F1-1), so no column holds it.
+

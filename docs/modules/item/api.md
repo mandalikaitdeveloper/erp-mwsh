@@ -119,3 +119,9 @@ Designed by [production/recipe/api.md](../production/recipe/api.md#error-cases) 
 | `PUT /api/app/item/fg/:id`, `PATCH /api/app/item/fg/plan-purchase`, `POST /api/app/item/fg/import/*` | Turning `plan_purchase` off on a component of a live recipe answers 409 `COMPONENT_USED_IN_RECIPE` (BR30). The item import reports a row error with the same text | implemented |
 
 New 409 codes: `ITEM_HAS_RECIPE`, `ITEM_IN_RECIPE`, `COMPONENT_USED_IN_RECIPE`. Their `details` are in [production/recipe/api.md](../production/recipe/api.md#error-cases).
+
+## F1 delta (2026-12-07)
+
+| Method | Path | Change | Status |
+|---|---|---|---|
+| PUT | `/api/app/item/rm/:id`, `/api/app/item/fg/:id` | 409 `UNIT_IN_RECIPE_LINE` when the new `unit_conversion_id` (null or another conversion) lacks a unit that a recipe line of this item uses ([recipe README](../production/recipe/README.md) BR47). The FG Builder uses the FG route. Shape: [recipe api.md → F1 delta](../production/recipe/api.md) | planned (F1) |
