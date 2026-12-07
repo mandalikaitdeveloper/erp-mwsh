@@ -457,6 +457,7 @@ Historical menu search review replies and ledger rows retain their original iden
 | L497 | 2026-12-05 | process | Before a fix dispatch says that no document asks for a behavior, grep the module docs for it. | fix dispatch, orchestrator, ui.md, row click, module docs, grep, claim, T20, code review, disposition | active |
 | L498 | 2026-12-05 | tooling | Never print a line of an env file; print a fixed text or a hash of the value instead. | env, secret, credential, DATABASE_URL, print, sed, regex, worker | active |
 | L499 | 2026-12-06 | review | Start every `codex exec` with `</dev/null`, and read its output file within two minutes. | codex, exec, stdin, dev/null, background, reviewer, hang, timeout | active |
+| L500 | 2026-12-07 | backend | Before a full API run in a worktree, count the template rows and truncate the tables that scoped runs left. | template, scoped, parallel, leftover, benchmark, contiguous, truncate | active |
 
-The QC sampling standard lessons L454–L499 keep their staging ids on main (urgent port of PR #753, 2026-12-06).
+The QC sampling standard lessons L454–L500 keep their staging ids on main (urgent port of PR #753, 2026-12-06).
 Ids L403–L453 are unused on main; the ported files cite lessons by their staging ids.
