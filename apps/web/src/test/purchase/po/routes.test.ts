@@ -16,6 +16,7 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { AuthUser } from "@/features/auth/auth.schema";
 import { ApiClientError } from "@/lib/api";
+import { loaderOutcome } from "@/test/lib/loader-probe";
 
 const listQueryMock = vi.fn();
 const detailQueryMock = vi.fn();
@@ -230,16 +231,22 @@ describe("purchase PO route guards", () => {
     }
 
     it("index loader prefetches no PO feed on the Kebutuhan WO tab", () => {
-        const infiniteQuery = vi.fn();
+        const infiniteQuery = vi.fn(() => new Promise<never>(() => {}));
         expect(runListLoader({ category: "LOCAL" }, infiniteQuery)).toBeUndefined();
         expect(infiniteQuery).not.toHaveBeenCalled();
     });
 
     it("index loader prefetches the draft feed on the Draf tab", () => {
-        const infiniteQuery = vi.fn();
+        const infiniteQuery = vi.fn((_options: { queryKey: readonly unknown[] }) => new Promise<never>(() => {}));
         runListLoader({ category: "LOCAL", status: "DRAFT" }, infiniteQuery);
         expect(infiniteQuery).toHaveBeenCalledTimes(1);
         expect(infiniteQuery.mock.calls[0]![0].queryKey).toEqual(expect.arrayContaining([expect.objectContaining({ status: "DRAFT", category: "LOCAL" })]));
+    });
+
+    it("index loader returns at once while the feed never resolves (BR1)", async () => {
+        const infiniteQuery = vi.fn(() => new Promise<never>(() => {}));
+        expect(await loaderOutcome(() => runListLoader({ category: "LOCAL", status: "DRAFT" }, infiniteQuery))).toBe("resolved");
+        expect(infiniteQuery).toHaveBeenCalledTimes(1);
     });
 
     it("keeps the legacy draft index route redirecting to /purchase/po with status DRAFT (AC2)", () => {
