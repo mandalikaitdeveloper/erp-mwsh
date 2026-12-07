@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
+import { useCommandOutcome } from "@/hooks/use-command-outcome";
+import { useStore } from "jotai";
+import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
+import { qcSessionAtom, useQCSession, type QCSession } from "../use.qc-session";
 import type { QueryQCIncomingDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
@@ -50,10 +55,10 @@ export function useQCWarehouseOptions({ enabled }: { enabled: boolean }) {
 
 // skipToken (not enabled) also blocks a manual refetch without a slug.
 export function useIncomingDetail(slug: string | undefined) {
-  return useQuery({
-    ...incomingQueries.detail(slug ?? ""),
-    queryFn: slug ? incomingQueries.detail(slug).queryFn : skipToken,
-  });
+  const store = useStore();
+  const scope = useAuthScope();
+  const options = incomingQueries.detail(slug ?? "", scope, () => authScopeFromStore(store));
+  return useQuery({ ...options, queryFn: slug && scope ? options.queryFn : skipToken });
 }
 
 export function useIncomingEdit(slug: string) {
@@ -84,14 +89,38 @@ export function useIncomingCount(slug: string, sessionId: string) {
 }
 
 // HOLD to GOOD/REJECT changes stock conditions only; the PO coverage stays the same.
-export function useIncomingDecide(slug: string, sessionId: string) {
-  return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.decide>[1]>>({
-    mutationFn: (body, idempotency_key) => incomingService.decide(slug, { ...body, idempotency_key }),
-    fingerprint: (body) => ({ sessionId, body }),
-    invalidates: () => own(slug),
-    alsoInvalidate: invalidateAllRMStockCaches,
-    reloads: () => own(slug),
+export function useIncomingDecide(slug: string, onRefreshResult?: (fresh: boolean) => void, onCommit?: () => void) {
+  type Payload = Vars<Parameters<typeof incomingService.decide>[1]>;
+  const slot = useCommandAttemptSlot<Payload, QCSession, string>();
+  const client = useQueryClient();
+  const store = useStore();
+  const session = useQCSession();
+  const outcome = useCommandOutcome<Payload, ResponseQCIncomingDTO, QCSession, string>({
+    slot,
+    target: slug,
+    readIdentity: () => store.get(qcSessionAtom),
+    execute: (payload, idempotency_key, isCurrent, target) =>
+      incomingService.decide(target, { ...payload, idempotency_key }, isCurrent),
+    postReplayCodes: ["SAMPLING_PLAN_CHANGED"],
+    releaseCodes: ["IDEMPOTENCY_CONFLICT", "SAMPLING_PLAN_CHANGED"],
+    refreshQueryKeys: [qcIncomingKeys.scopedDetail(slug, session.scope)],
+    onCommit: () => {
+      if (store.get(qcSessionAtom) !== session) return;
+      onCommit?.();
+      void client.invalidateQueries({ queryKey: qcIncomingKeys.lists() });
+      void client.invalidateQueries({ queryKey: qcIncomingKeys.detail(slug), refetchType: "none" });
+      void invalidateAllRMStockCaches(client);
+    },
+    onRefreshResult: fresh => {
+      if (store.get(qcSessionAtom) === session) onRefreshResult?.(fresh);
+    },
   });
+  // A new Incoming or session mounts a new page. A queued write cannot leave the retired slot.
+  useEffect(() => () => {
+    const attempt = slot.get();
+    if (attempt) slot.release(attempt.key);
+  }, [slot.get, slot.release]);
+  return outcome;
 }
 
 // A count correction passes a dialog-open sessionId; reason-dialog corrections pass none.

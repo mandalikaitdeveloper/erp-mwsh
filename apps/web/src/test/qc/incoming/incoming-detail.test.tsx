@@ -1,8 +1,8 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { QueryQCIncomingSchema, type QueryQCIncomingDTO, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 
 // Radix measures its popovers; jsdom has no ResizeObserver.
@@ -18,7 +18,7 @@ const { correctCountMock } = vi.hoisted(() => ({ correctCountMock: vi.fn() }));
 let incoming: ResponseQCIncomingDTO;
 
 vi.mock("@tanstack/react-router", () => ({
-    Link: ({ children, to }: { children: ReactNode; to?: string }) => <a data-to={to}>{children}</a>,
+    Link: ({ children, to, search }: { children: ReactNode; to?: string; search?: unknown }) => <a data-to={to} data-search={JSON.stringify(search)}>{children}</a>,
     useNavigate: () => vi.fn(),
 }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: () => undefined }));
@@ -103,9 +103,11 @@ const withLot = (counted: boolean, receiveCorrected = false): ResponseQCIncoming
     }] as unknown as ResponseQCIncomingDTO["items"],
 });
 
-const renderDetail = () => {
+const renderDetail = (tab?: "Dokumen" | "Riwayat", listSearch?: QueryQCIncomingDTO) => {
     const { wrapper } = setupQueryClient();
-    return render(<IncomingDetailPage slug="inc-1" />, { wrapper });
+    const result = render(<IncomingDetailPage slug="inc-1" listSearch={listSearch} />, { wrapper });
+    if (tab) fireEvent.mouseDown(screen.getByRole("tab", { name: new RegExp(tab) }), { button: 0 });
+    return result;
 };
 
 afterEach(() => {
@@ -120,7 +122,7 @@ describe("IncomingDetailPage Lampiran permission matrix", () => {
         heldPermissions.add(PERMISSIONS.qc.incomingCreate);
         heldPermissions.add(PERMISSIONS.qc.incomingRead);
 
-        renderDetail();
+        renderDetail("Dokumen");
 
         expect(screen.queryByRole("button", { name: "Tambah Lampiran" })).toBeNull();
         expect(screen.queryByRole("button", { name: /^Hapus / })).toBeNull();
@@ -133,7 +135,7 @@ describe("IncomingDetailPage Lampiran permission matrix", () => {
         heldPermissions.add(PERMISSIONS.qc.incomingRead);
         heldPermissions.add(poPermission(incoming.po.category, "read"));
 
-        renderDetail();
+        renderDetail("Dokumen");
 
         expect(screen.getByRole("button", { name: "Tambah Lampiran" })).toBeDefined();
         expect(screen.getByRole("button", { name: "Lihat Packing List SJ-001" })).toBeDefined();
@@ -145,7 +147,7 @@ describe("IncomingDetailPage Lampiran permission matrix", () => {
         heldPermissions.add(PERMISSIONS.qc.incomingRead);
         heldPermissions.add(poPermission(incoming.po.category, "read"));
 
-        renderDetail();
+        renderDetail("Dokumen");
 
         expect(screen.getByRole("button", { name: "Lihat Packing List SJ-001" })).toBeDefined();
         expect(screen.getByRole("button", { name: "Unduh Packing List SJ-001" })).toBeDefined();
@@ -165,7 +167,7 @@ describe("IncomingDetailPage Lampiran write controls sit under <Can> (FS01)", ()
         incoming = arrival();
         grantAll();
 
-        renderDetail();
+        renderDetail("Dokumen");
 
         const expected = [PERMISSIONS.qc.incomingCreate, poPermission(incoming.po.category, "read")];
         expect(gateOf(screen.getByRole("button", { name: "Tambah Lampiran" }))?.allOf).toEqual(expected);
@@ -176,7 +178,7 @@ describe("IncomingDetailPage Lampiran write controls sit under <Can> (FS01)", ()
         incoming = { ...arrival(), status: "QUANTITY_CHECK" };
         grantAll();
 
-        renderDetail();
+        renderDetail("Dokumen");
 
         expect(screen.getByRole("button", { name: "Tambah Lampiran" })).toBeDefined();
         expect(screen.queryByRole("button", { name: /^Hapus / })).toBeNull();
@@ -186,7 +188,7 @@ describe("IncomingDetailPage Lampiran write controls sit under <Can> (FS01)", ()
         incoming = { ...arrival(), status: "CANCELLED" };
         grantAll();
 
-        renderDetail();
+        renderDetail("Dokumen");
 
         expect(screen.queryByRole("button", { name: "Tambah Lampiran" })).toBeNull();
         expect(screen.queryByRole("button", { name: /^Hapus / })).toBeNull();
@@ -247,7 +249,7 @@ describe("IncomingDetailPage correction dialogs", () => {
     it("opens Koreksi Hitung with no result selected and the previous count", () => {
         incoming = withLot(true);
         grantCountCorrection();
-        renderDetail();
+        renderDetail("Riwayat");
 
         fireEvent.click(screen.getByRole("button", { name: /^Koreksi hitung lot LOT-001/ }));
 
@@ -260,7 +262,7 @@ describe("IncomingDetailPage correction dialogs", () => {
     it("shows Koreksi Hitung with count and PO category receive permissions, without QC correct", () => {
         incoming = withLot(true);
         grantCountCorrection();
-        renderDetail();
+        renderDetail("Riwayat");
 
         const button = screen.getByRole("button", { name: /^Koreksi hitung lot LOT-001/ });
         const gate = JSON.parse(button.closest("[data-can]")?.getAttribute("data-can") ?? "null") as { allOf?: string[] } | null;
@@ -273,7 +275,7 @@ describe("IncomingDetailPage correction dialogs", () => {
         heldPermissions.add(PERMISSIONS.qc.incomingCorrect);
         if (missing === "count permission") heldPermissions.add(poPermission(incoming.po.category, "receive"));
         else heldPermissions.add(PERMISSIONS.qc.incomingCount);
-        renderDetail();
+        renderDetail("Riwayat");
         expect(screen.queryByRole("button", { name: /^Koreksi hitung lot LOT-001/ })).toBeNull();
     });
 
@@ -283,7 +285,7 @@ describe("IncomingDetailPage correction dialogs", () => {
         correctCountMock.mockRejectedValueOnce(new ApiClientError(422, "Validasi gagal", {
             details: [{ path: "count_items.0.over_receipt_reason", message: "Alasan kelebihan terhadap sisa PO wajib diisi" }],
         }));
-        renderDetail();
+        renderDetail("Riwayat");
 
         fireEvent.click(screen.getByRole("button", { name: /^Koreksi hitung lot LOT-001/ }));
         fireEvent.click(screen.getByRole("radio", { name: "Ada Selisih" }));
@@ -301,7 +303,7 @@ describe("IncomingDetailPage correction dialogs", () => {
             details: [{ path: "count_items.0.over_receipt_reason", message: "Alasan kelebihan terhadap sisa PO wajib diisi" }],
         }));
         correctCountMock.mockResolvedValueOnce({});
-        renderDetail();
+        renderDetail("Riwayat");
 
         fireEvent.click(screen.getByRole("button", { name: /^Koreksi hitung lot LOT-001/ }));
         fireEvent.click(screen.getByRole("radio", { name: "Ada Selisih" }));
@@ -334,7 +336,7 @@ describe("IncomingDetailPage correction dialogs", () => {
         lot.counts[0]!.actual_qty = counted;
         grantCountCorrection();
         correctCountMock.mockResolvedValueOnce({});
-        renderDetail();
+        renderDetail("Riwayat");
 
         fireEvent.click(screen.getByRole("button", { name: /^Koreksi hitung lot LOT-001/ }));
         fireEvent.click(screen.getByRole("radio", { name: "Ada Selisih" }));
@@ -355,7 +357,7 @@ describe("IncomingDetailPage correction dialogs", () => {
         incoming = withLot(true);
         grantCountCorrection();
         correctCountMock.mockResolvedValueOnce({});
-        renderDetail();
+        renderDetail("Riwayat");
 
         fireEvent.click(screen.getByRole("button", { name: /^Koreksi hitung lot LOT-001/ }));
         fireEvent.click(screen.getByRole("radio", { name: "Ada Selisih" }));
@@ -378,7 +380,7 @@ describe("IncomingDetailPage correction dialogs", () => {
     it("requires Alasan koreksi and sends no request when it is blank", async () => {
         incoming = withLot(true);
         grantCountCorrection();
-        renderDetail();
+        renderDetail("Riwayat");
 
         fireEvent.click(screen.getByRole("button", { name: /^Koreksi hitung lot LOT-001/ }));
         fireEvent.click(screen.getByRole("radio", { name: "Ada Selisih" }));
@@ -394,7 +396,7 @@ describe("IncomingDetailPage correction dialogs", () => {
         grantCountCorrection();
         correctCountMock.mockRejectedValueOnce(new ApiClientError(409, "Versi berubah"));
         correctCountMock.mockResolvedValueOnce({});
-        const result = renderDetail();
+        const result = renderDetail("Riwayat");
 
         fireEvent.click(screen.getByRole("button", { name: /^Koreksi hitung lot LOT-001/ }));
         fireEvent.click(screen.getByRole("radio", { name: "Ada Selisih" }));
@@ -418,7 +420,7 @@ describe("IncomingDetailPage correction dialogs", () => {
     it("shows a root message and blocks submit when the source count is reversed", async () => {
         incoming = withLot(true);
         grantCountCorrection();
-        const result = renderDetail();
+        const result = renderDetail("Riwayat");
         fireEvent.click(screen.getByRole("button", { name: /^Koreksi hitung lot LOT-001/ }));
 
         act(() => {
@@ -445,7 +447,7 @@ describe("IncomingDetailPage correction dialogs", () => {
             flashed.push(screen.queryByText("Hitung sumber tidak tersedia atau sudah dikoreksi.") !== null);
             return {};
         });
-        result = renderDetail();
+        result = renderDetail("Riwayat");
 
         fireEvent.click(screen.getByRole("button", { name: /^Koreksi hitung lot LOT-001/ }));
         fireEvent.click(screen.getByRole("radio", { name: "Ada Selisih" }));
@@ -460,7 +462,7 @@ describe("IncomingDetailPage correction dialogs", () => {
     it("asks for a correction result with a one-lot message when no choice is made", async () => {
         incoming = withLot(true);
         grantCountCorrection();
-        renderDetail();
+        renderDetail("Riwayat");
 
         fireEvent.click(screen.getByRole("button", { name: /^Koreksi hitung lot LOT-001/ }));
         fireEvent.change(screen.getByRole("textbox", { name: /Alasan koreksi/ }), { target: { value: "Hitung ulang" } });
@@ -474,7 +476,7 @@ describe("IncomingDetailPage correction dialogs", () => {
     it("marks the over-receipt reason required when it shows", async () => {
         incoming = withLot(true);
         grantCountCorrection();
-        renderDetail();
+        renderDetail("Riwayat");
 
         fireEvent.click(screen.getByRole("button", { name: /^Koreksi hitung lot LOT-001/ }));
         fireEvent.click(screen.getByRole("radio", { name: "Ada Selisih" }));
@@ -494,7 +496,7 @@ describe("IncomingDetailPage correction dialogs", () => {
         }
         if (kind === "RECEIVE") grantCorrection();
         else heldPermissions.add(PERMISSIONS.qc.incomingCorrect);
-        renderDetail();
+        renderDetail("Riwayat");
 
         const label = kind === "RECEIVE" ? "penerimaan lot LOT-001" : "keputusan lot LOT-001";
         const button = screen.getByRole("button", { name: new RegExp(`^Koreksi ${label}`) });
@@ -507,5 +509,91 @@ describe("IncomingDetailPage correction dialogs", () => {
         expect(screen.getByRole("alertdialog", { name: "Koreksi Transaksi Lot" })).toBeDefined();
         expect(screen.getByLabelText("Alasan")).toBeDefined();
         expect(screen.queryByRole("dialog", { name: "Koreksi Hitung" })).toBeNull();
+    });
+});
+
+describe("Incoming detail navigation and handover", () => {
+    it.each([true, false])("T23.7 Riwayat renders the decision snapshot (stored: %s)", (stored) => {
+        incoming = withLot(true);
+        const item = incoming.items![0]!;
+        item.rm.uom = "PCS";
+        const lot = item.lots[0]!;
+        const plan = {
+            state: "APPLICABLE", standard: { slug: "std-1", version_number: 1, document_code: "IK.QC.01.01", revision: "00" },
+            level: "III", lot_min: 3201, lot_max: 10000, lot_qty: 10000, is_provisional: false,
+            cell_sample_size: 315, cell_ac: 21, sample_size: 315, ac: 21, re: 22, full_inspection: null,
+        } as const;
+        lot.sampling_plan = { ...plan, standard: { ...plan.standard, version_number: 2 }, sample_size: 200, ac: 14, re: 15 };
+        lot.decisions = [{
+            slug: "decision-1", good_qty: 9, reject_qty: 0, reason: null, notes: null, reversed: false,
+            occurred_on: "2026-12-05", created_at: new Date("2026-12-05T02:00:00Z"), created_by: "qc@example.com",
+            ...(stored && { sampling_plan: plan }),
+        }];
+        renderDetail("Riwayat");
+        const line = screen.getByText(/^Keputusan .*GOOD/).textContent;
+        expect(line).toBe("Keputusan 05 Des 2026: GOOD 9 PCS · REJECT 0 PCS · qc@example.com" +
+            (stored ? " · Sampel 315 pcs · Ac 21 / Re 22 · Versi 1" : ""));
+    });
+
+    it("distinguishes unfinished counts, recorded discrepancies and outstanding loans in one receipt", () => {
+        incoming = withLot(true);
+        const item = incoming.items![0]!;
+        const first = item.lots[0]!;
+        const waiting = { ...first, slug: "waiting", lot_code: "LOT-002", counted_at: null, counts: [], hold_qty: 10 };
+        const loan = { ...first, slug: "loan", lot_code: "LOT-003", hold_qty: 0, outstanding_loan_qty: 9 };
+        item.lots = [first, waiting, loan];
+        first.counts[0]!.expected_qty = 12;
+        heldPermissions.add(PERMISSIONS.qc.incomingCount);
+        heldPermissions.add(PERMISSIONS.qc.incomingDecide);
+        heldPermissions.add(poPermission(incoming.po.category, "receive"));
+        heldPermissions.add(poPermission(incoming.po.category, "read"));
+        renderDetail();
+        const recorded = within(screen.getByRole("row", { name: /LOT-001/ }));
+        expect(recorded.getByText("12 KG")).toBeDefined();
+        expect(recorded.getByText("9 KG")).toBeDefined();
+        expect(recorded.getByText("-3 KG")).toBeDefined();
+        expect(recorded.getByText("Acuan tersimpan")).toBeDefined();
+        expect(screen.getByText("Belum dihitung")).toBeDefined();
+        expect(screen.getByText("Menunggu pinjaman")).toBeDefined();
+        expect(screen.getByRole("button", { name: "Hitung Kuantitas" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Keputusan Kualitas" })).toBeDefined();
+    });
+
+    it("leads a quality inspector to the counted lot when another lot still needs a count", () => {
+        incoming = withLot(true);
+        const item = incoming.items![0]!;
+        item.lots.push({ ...withLot(false).items![0]!.lots[0]!, slug: "lot-2", lot_code: "LOT-002" });
+        heldPermissions.add(PERMISSIONS.qc.incomingDecide);
+        heldPermissions.add(poPermission(incoming.po.category, "read"));
+        renderDetail();
+        expect(screen.getByRole("heading", { name: "Tentukan jumlah GOOD dan REJECT" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Keputusan Kualitas" })).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Hitung Kuantitas" })).toBeNull();
+    });
+
+    it("describes a pending count to a reader who cannot record one", () => {
+        incoming = withLot(false);
+        renderDetail();
+        expect(screen.getByRole("heading", { name: "Menunggu penghitungan fisik" })).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Hitung Kuantitas" })).toBeNull();
+    });
+
+    it.each([undefined, QueryQCIncomingSchema.parse({ search: "SJ-71", page: 3, status: "QUANTITY_CHECK" })])("restores the originating queue or the default on direct entry", (query) => {
+        incoming = withLot(false);
+        renderDetail(undefined, query);
+        const link = screen.getByText("Kembali ke daftar Incoming").closest("a");
+        expect(JSON.parse(link!.dataset.search!)).toEqual(query ?? QueryQCIncomingSchema.parse({}));
+    });
+
+    it.each([[false, false], [true, false], [true, true]])("offers free GOOD according to the handover grants (read %s, write %s)", (read, write) => {
+        incoming = withLot(true);
+        const lot = incoming.items![0]!.lots[0]!;
+        Object.assign(lot, { hold_qty: 0, good_qty: 9, allocated_good_qty: 3, free_good_qty: 6 });
+        if (read) heldPermissions.add(PERMISSIONS.qc.handoverRead);
+        if (write) heldPermissions.add(PERMISSIONS.qc.handoverWrite);
+        renderDetail();
+        expect(screen.getByText("6 KG")).toBeDefined();
+        expect(Boolean(screen.queryByRole("button", { name: "Buat draft penyerahan" }))).toBe(read && write);
+        expect(Boolean(screen.queryByText("Lihat daftar penyerahan"))).toBe(read && !write);
     });
 });

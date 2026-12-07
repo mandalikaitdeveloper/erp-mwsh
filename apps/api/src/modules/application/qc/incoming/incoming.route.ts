@@ -1,6 +1,8 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import { PayloadTooLargeError } from "../../../../lib/errors.js";
 import { validate } from "../../../../lib/validator.js";
 import { requireAnyPerm, requirePerm } from "../../../../middleware/permission.js";
 import type { RequestUser } from "../../../../types/index.js";
@@ -72,13 +74,23 @@ const CancelIncomingSchema = RequestQCIncomingSchema
     .pick({ expected_version: true, idempotency_key: true, reason: true })
     .required({ expected_version: true, reason: true });
 
+// S06 (QA Q6): the largest decision body is about 1.7 MB: 100 decision lots, each with a slug of 255, a reason of 500,
+// and its own note of 2,000 characters, every character an escaped control character (6 bytes). The other writes are
+// smaller. The 2 MiB limit keeps a margin above that. A larger body is refused with 413 before it is parsed.
+const INCOMING_MAX_BODY_BYTES = 2 * 1024 * 1024;
+const incomingBodyLimit = bodyLimit({
+    maxSize: INCOMING_MAX_BODY_BYTES,
+    onError: () => { throw new PayloadTooLargeError("Body permintaan melebihi 2 MB"); },
+});
+
 incomingRoute.get("/", requirePerm(PERMISSIONS.qc.incomingRead), validate("query", QueryQCIncomingSchema), listHandler);
-incomingRoute.post("/", requirePerm(PERMISSIONS.qc.incomingCreate), validate("json", CreateIncomingSchema), createHandler);
+incomingRoute.post("/", requirePerm(PERMISSIONS.qc.incomingCreate), incomingBodyLimit, validate("json", CreateIncomingSchema), createHandler);
 incomingRoute.get("/:slug", requirePerm(PERMISSIONS.qc.incomingRead), validate("param", ParamQCIncomingSchema), detailHandler);
 incomingRoute.patch(
     "/:slug",
     requirePerm(PERMISSIONS.qc.incomingCreate),
     validate("param", ParamQCIncomingSchema),
+    incomingBodyLimit,
     validate("json", UpdateIncomingSchema),
     updateHandler,
 );
@@ -86,6 +98,7 @@ incomingRoute.post(
     "/:slug/cancel",
     requirePerm(PERMISSIONS.qc.incomingCancel),
     validate("param", ParamQCIncomingSchema),
+    incomingBodyLimit,
     validate("json", CancelIncomingSchema),
     cancelHandler,
 );
@@ -94,6 +107,7 @@ incomingRoute.post(
     "/:slug/receive",
     requirePerm(PERMISSIONS.qc.incomingReceive),
     validate("param", ParamQCIncomingSchema),
+    incomingBodyLimit,
     validate("json", ReceiveIncomingSchema),
     receiveHandler,
 );
@@ -102,6 +116,7 @@ incomingRoute.post(
     "/:slug/counts",
     requirePerm(PERMISSIONS.qc.incomingCount),
     validate("param", ParamQCIncomingSchema),
+    incomingBodyLimit,
     validate("json", CountIncomingSchema),
     countHandler,
 );
@@ -109,6 +124,7 @@ incomingRoute.post(
     "/:slug/decisions",
     requirePerm(PERMISSIONS.qc.incomingDecide),
     validate("param", ParamQCIncomingSchema),
+    incomingBodyLimit,
     validate("json", DecideIncomingSchema),
     decisionHandler,
 );
@@ -117,6 +133,7 @@ incomingRoute.post(
     // BR15: the gate is the union; the service checks the key of the correction kind before any write.
     requireAnyPerm(PERMISSIONS.qc.incomingCorrect, PERMISSIONS.qc.incomingCount),
     validate("param", ParamQCIncomingSchema),
+    incomingBodyLimit,
     validate("json", CorrectIncomingSchema),
     correctionHandler,
 );

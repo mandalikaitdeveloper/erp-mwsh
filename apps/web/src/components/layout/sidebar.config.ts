@@ -375,6 +375,12 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         icon: HandHelping,
         perm: PERMISSIONS.qc.handoverRead,
       },
+      {
+        title: "Standar Sampling",
+        url: "/qc/sampling-standard",
+        icon: ListChecks,
+        perm: PERMISSIONS.qc.incomingRead,
+      },
     ],
   },
   {

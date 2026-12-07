@@ -11,6 +11,7 @@ import { assertSeedTarget } from "../src/lib/seed-guard.js";
 import type { WarehouseType } from "@prisma/client";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { seedPurchaseChargeCategories } from "./seed-data/purchase-charge-categories.js";
+import { seedQcSamplingStandard } from "./seed-data/qc-sampling-standard.js";
 import { seedRbac } from "./seed-data/rbac.js";
 import fgFixture from "./seed-data/fg.json" with { type: "json" };
 import rmFixture from "./seed-data/rm.json" with { type: "json" };
@@ -138,6 +139,9 @@ async function main() {
 
     console.log("Seeding purchase charge categories...");
     await seedPurchaseChargeCategories(prisma);
+
+    console.log("Seeding QC sampling standard...");
+    await seedQcSamplingStandard(prisma, SYSTEM_ACTOR);
 
     console.log("Seeding Developer account...");
     const developerRole = await prisma.role.findUniqueOrThrow({ where: { slug: "developer" } });
