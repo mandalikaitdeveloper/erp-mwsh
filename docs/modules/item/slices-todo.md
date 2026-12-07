@@ -122,7 +122,7 @@ These break without a compile error.
 
 ## 6. TODO order
 
-`[ ]` = open. `S1` is in progress on `feature/items-fg-rm`.
+`[ ]` = open. Status on `staging` (2026-12-07): S1 (PR #494), S1b (PR #510), S2 (PR #565), S2B (PR #575), S3a-1 (PR #621), and S7a–S7g (table in S7) are merged. S3a-2 is open. S3b starts on `feature/item-rm-recommendation`. Production (`main`) has no item slice (D5).
 
 ### S0 — Preparation (no schema change, behavior-neutral; one small PR each)
 
@@ -216,7 +216,7 @@ Added 2026-11-30. S3 cannot run yet: RM Recommendation reads `fg_recipe_items`, 
 
 #### S3a-1 — Recipe in module `production` · `feature/item-recipe`
 
-Status: implemented on the branch `feature/item-recipe` (2026-11-30), QA pending. Plan: [2026-11-30-production-recipe.md](../../plans/2026-11-30-production-recipe.md).
+Status: merged into `staging` (PR #621, 2026-12-01). Built on the branch `feature/item-recipe` (2026-11-30). Plan: [2026-11-30-production-recipe.md](../../plans/2026-11-30-production-recipe.md).
 
 - [x] A new recipe on items in the new module `production` (backend `apps/api/src/modules/application/production/`, web `features/production/`, shared `packages/shared/src/production/`; sidebar group "Produksi" → "Resep (BOM)" at `/production/recipe`): an FG item has lines of component items with a quantity and the flag `use_size_calc`. It sits beside the current recipe (`forecast/recipe`, tables `fg_recipes`, `fg_recipe_items`).
 - [x] Reuse the logic of `forecast/recipe`: validation, `use_size_calc`, the editor screen, CSV import, export.
@@ -312,24 +312,30 @@ Needs S2, S3b, S4 on `main`.
 
 ### S7 — Stock, stock ledger, and warehouse (migrate)
 
-Split and status (updated 2026-12-02). The first draft of this slice was one expand-and-migrate list. Item stock took another shape: a new ledger of its own with no link to the old FG and RM stock (D3 and D11 are answered by that choice). The old writers keep the old stock until their slice moves to items.
+Split and status (updated 2026-12-07). The first draft of this slice was one expand-and-migrate list. Item stock took another shape: a new ledger of its own with no link to the old FG and RM stock (D3 and D11 are answered by that choice). The old writers keep the old stock until their slice moves to items.
 
 | Part | What | Status | Module docs |
 |---|---|---|---|
 | S7a | Item stock: the ledger, the adjust, the reads, the reports, the tab, the delete guards | Merged into `staging` (PR #623, 2026-12-01) | [item stock](../warehouse/item-stock/README.md) |
 | Live balance | One live balance per item, Warehouse, and condition; Kartu Stok; the quantity model (ADR 0023) | Merged into `staging` (PR #652, 2026-12-02) | [item stock live](../warehouse/item-stock-live/README.md) |
-| S7d | Import "Saldo Awal": one CSV per item type and Warehouse, posted by a worker (plan `docs/plans/2026-12-02-item-stock-opening-import.md`) | Implemented on branch `feature/item-stock-opening-import`; QA next; PR number after the push | [item stock](../warehouse/item-stock/README.md) (S7d rows) |
-| S7b | FG reject and its reversal (plan `docs/plans/2026-12-02-item-stock-fg-reject.md`) | Implemented on branch `feature/item-stock-fg-reject`; QA next; PR number after the push | [item stock](../warehouse/item-stock/README.md) (S7b rows) |
-| S7c | Transfer and opname on items (the in-transit Warehouse, the freeze of a Warehouse during an opname). The opname is the cut-off history (ADR 0023 decision 6); there is no carry job | Needs discovery | [item stock flow](../warehouse/item-stock/flow.md) (Notes for S7c, S4, S3b, and the S1 docs) |
-| Outlet item stock | Stock of outlets on items | Needs discovery | – |
+| S7d | Import "Saldo Awal": one CSV per item type and Warehouse, posted by a worker (plan `docs/plans/2026-12-02-item-stock-opening-import.md`) | Merged into `staging` (PR #671, 2026-12-02) | [item stock](../warehouse/item-stock/README.md) (S7d rows) |
+| S7b | FG reject and its reversal (plan `docs/plans/2026-12-02-item-stock-fg-reject.md`) | Merged into `staging` (PR #687, 2026-12-02) | [item stock](../warehouse/item-stock/README.md) (S7b rows) |
+| S7c1 | Transfer on items, GOOD only: the reservation at draft creation, Send to "Dalam Perjalanan", Receive, return, and loss | Merged into `staging` (PR #723, 2026-12-04) | [item stock](../warehouse/item-stock/README.md) (S7c1 rows), ADR 0025 |
+| S7c2 | Stock opname on items, GOOD only; the opname is the cut-off history (ADR 0023 decision 6); no carry job | Merged into `staging` (PR #742, 2026-12-05) | [item stock](../warehouse/item-stock/README.md) (S7c2 rows) |
+| S7e | The condition RETURN, the condition moves, REJECT and RETURN on item transfers, the outlet return receipt, and the disposal "Pemusnahan" with approval | Merged into `staging` (PR #759, 2026-12-05) | [item stock](../warehouse/item-stock/README.md) (S7e rows) |
+| S7f | Outlet item stock (Follow-up 1a): live outlets hold FG GOOD and RETURN; transfers to and from outlets; adjust at an outlet | Merged into `staging` (PR #771, 2026-12-06) | [item stock](../warehouse/item-stock/README.md) (S7f rows) |
+| S7g | Outlet sales import "Impor Penjualan Outlet" (Follow-up 1b) | Merged into `staging` (PR #783, 2026-12-06) | [item stock](../warehouse/item-stock/README.md) (S7g rows) |
+
+Every S7 part is on `staging` only. The PRD status stays `qa` until the release to `main`. The open item-stock work is in [item stock README → Follow-ups](../warehouse/item-stock/README.md) 4–7, 9, and 10.
 
 S7d and the CSV rules of ADR 0024 (user decision, 2026-12-02; since the back-merge of #672 every CSV import uses them). S7d implements the primitives of ADR 0024 at the places the ADR names, and only the S7d import uses them: `parseCsvNumber` (`packages/shared/src/lib/csv-number.ts`, a verbatim copy of the file of the CSV branch), `DecodeCsv` and `DetectCsvDelimiter(text)` (`apps/api/src/lib/csv.ts`), the option `excelCompat` of `GetUploadedFile` (`apps/api/src/lib/get.file.ts`), and `CsvRulesAlert` (`apps/web/src/components/import/csv-rules-alert.tsx`). The other eight CSV imports stay unchanged here. The branch `bugfix/csv-excel-sheets-compat` rewires them later. Its merge rules are in ADR 0024 §8, which sits on that branch until it merges: the two branches hold the same copies of these files, so the second merge sees no conflict in them.
 
-Still open for S7c and the outlet follow-up (from the first draft; each needs its own discovery):
+Items of the first draft (status 2026-12-07):
 
-- [ ] `warehouse/transfer` (`StockTransferItem` → `item_id`, `internal/transfer.shared.ts`), `warehouse/stock-opname` (count, decision), `warehouse.service.ts` (role change check).
-- [ ] The `entity_type` CHECKs of section 4.3 for an FG item with the flag in an RM warehouse (D6, D7).
-- [ ] `@erp/shared` `enums.ts` (`MovementEntityType`), `integration/warehouse`; web `inventory` stock.
+- [x] `warehouse/transfer` and `warehouse/stock-opname` on items: done by S7c1 and S7c2 with new item documents, not by `item_id` on the old tables. The old documents stay on the old stock until S12.
+- [x] The `entity_type` CHECKs of section 4.3 (D6, D7): not needed. Item stock has its own tables with no `entity_type` and no link to the old stock.
+- [ ] `@erp/shared` `enums.ts` (`MovementEntityType`), `integration/warehouse`; web `inventory` stock: these stay on the old stock. They move with S11 (integration) and S12 (contract).
+- [ ] Still open in item stock: RETURN to GOOD through production rework, condition checks through the QC Warehouse, opname of REJECT and RETURN, REJECT and RETURN on RM items, GOOD back from an outlet, and opname at outlets ([item stock README → Follow-ups](../warehouse/item-stock/README.md) 4–7, 9, 10). POS and e-commerce on outlet item stock: S10 and S11.
 
 ### S8 — Forecast FG core (migrate)
 
