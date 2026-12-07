@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { ConflictError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
+import { findLineUnitUsage, lineUnitInUseError } from "../../../../lib/recipe-usage.js";
 import { isPrismaForeignKeyError, isPrismaNotFoundError, isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { unitValuesInTreeOrder as sharedUnitValuesInTreeOrder, type UnitValue } from "@erp/shared/lib/unit-ratio";
@@ -163,6 +164,11 @@ const levelRows = (conversionId: number, body: ConversionBody): Prisma.UnitConve
         child_quantity: row.child_quantity,
     }));
 
+// The units a body keeps: the base unit and every unit of its levels (BR18).
+const unitIdsOf = (body: ConversionBody): number[] => [
+    ...new Set([body.base_unit_id, ...body.levels.flatMap((row) => [row.parent_unit_id, row.child_unit_id])]),
+];
+
 // The unique index on lower(name) decides a duplicate name (BR1, D13, AB2).
 // A restricting FK (P2003, P2039 for RESTRICT, SQLSTATE 23001) on a write means a unit vanished after the tree check.
 // Prisma reports the expression index by its name only (meta.driverAdapterError.cause).
@@ -299,6 +305,9 @@ export const update = async (
                 data: { name: body.name, base_unit_id: body.base_unit_id, updated_by: actorEmail, version: { increment: 1 } },
             });
             if (updated.count !== 1) throw staleVersion();
+            // BR46, N6: the row lock above serializes this check with a recipe save (its `FOR SHARE`). A unit that a line uses stays.
+            const usage = await findLineUnitUsage(tx, { conversionId: id, keptUnitIds: unitIdsOf(body) });
+            if (usage.length > 0) throw lineUnitInUseError(usage);
 
             await tx.unitConversionLevel.deleteMany({ where: { conversion_id: id } });
             await tx.unitConversionLevel.createMany({ data: levelRows(id, body) });

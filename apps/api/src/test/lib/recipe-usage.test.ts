@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../config/prisma.js";
-import { countRecipeLines, deleteRecipeOfItem, findRecipeUsage } from "../../lib/recipe-usage.js";
+import { ConflictError } from "../../lib/errors.js";
+import { countRecipeLines, deleteRecipeOfItem, findLineUnitUsage, findRecipeUsage, lineUnitInUseError } from "../../lib/recipe-usage.js";
 import { createItem } from "../../modules/application/item/shared/item.shared.js";
 import { resetDatabase } from "../setup.js";
 
@@ -54,8 +55,9 @@ async function cleanup(): Promise<void> {
     await prisma.productionRecipeLine.deleteMany({ where: { recipe: { item: { sku: { startsWith: PREFIX } } } } });
     await prisma.productionRecipe.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
+    await prisma.unitConversion.deleteMany({ where: { name: { startsWith: PREFIX } } });
     await prisma.itemCategory.deleteMany({ where: { name: { startsWith: PREFIX } } });
-    await prisma.unit.deleteMany({ where: { name: UNIT } });
+    await prisma.unit.deleteMany({ where: { OR: [{ name: UNIT }, { name: { startsWith: `${PREFIX}U-` } }] } });
     await prisma.finishGoodSize.deleteMany({ where: { size: SIZE } });
 }
 
@@ -158,6 +160,129 @@ describe("deleteRecipeOfItem (BR36)", () => {
 
         expect(removed).toBe(0);
         expect(await prisma.item.count({ where: { id: fg.id } })).toBe(1);
+    });
+});
+
+// F1 (BR46, BR47, N6): the lines that would lose their unit. A conversion with base KG and the levels PACK, KTL, KTP.
+type LineUnitWorld = { conversionId: number; kg: number; pack: number; ktl: number; ktp: number; rm: { id: string } };
+
+async function seedLineUnitWorld(label: string): Promise<LineUnitWorld> {
+    const unit = async (name: string) =>
+        (await prisma.unit.upsert({ where: { slug: `${PREFIX}U-${name}`.toLowerCase() }, update: {}, create: { name: `${PREFIX}U-${name}`, slug: `${PREFIX}U-${name}`.toLowerCase() } })).id;
+    const [kg, pack, ktl, ktp] = [await unit("KG"), await unit("PACK"), await unit("KTL"), await unit("KTP")];
+    const conversion = await prisma.unitConversion.create({
+        data: {
+            name: `${PREFIX}Absorb ${label}`,
+            base_unit_id: kg,
+            levels: {
+                create: [
+                    { parent_unit_id: kg, child_unit_id: pack, parent_quantity: 5000, child_quantity: 150 },
+                    { parent_unit_id: pack, child_unit_id: ktl, parent_quantity: 1, child_quantity: 100 },
+                    { parent_unit_id: ktl, child_unit_id: ktp, parent_quantity: 1, child_quantity: 232 },
+                ],
+            },
+        },
+        select: { id: true },
+    });
+    const rm = await createItem(
+        { type: "RM", data: { sku: `${PREFIX}CV-${label}`, name: `${PREFIX}Kertas`, category: `${PREFIX}Botol`, unit: `${PREFIX}U-KG`, unit_conversion_id: conversion.id } },
+        ACTOR,
+    );
+    return { conversionId: conversion.id, kg, pack, ktl, ktp, rm };
+}
+
+async function saveLineRecipe(fgId: string, lines: Array<{ component_item_id: string; unit_id: number | null }>): Promise<void> {
+    await prisma.productionRecipe.create({
+        data: {
+            item_id: fgId,
+            item_type: "FG",
+            created_by: ACTOR,
+            lines: { create: lines.map((line) => ({ ...line, quantity: 1 })) },
+        },
+    });
+}
+
+describe("findLineUnitUsage (BR46, BR47, N6, D09)", () => {
+    test("by conversion: names the recipes of each dropped unit, in SKU order, with one query", async () => {
+        const world = await seedLineUnitWorld("A");
+        const fgB = await seedFg(`${PREFIX}FG-B`);
+        const fgA = await seedFg(`${PREFIX}FG-A`);
+        await saveLineRecipe(fgB.id, [{ component_item_id: world.rm.id, unit_id: world.ktp }]);
+        await saveLineRecipe(fgA.id, [{ component_item_id: world.rm.id, unit_id: world.ktp }, { component_item_id: world.rm.id, unit_id: world.ktl }]);
+        const counted = countedRawQueries();
+
+        const usage = await findLineUnitUsage(counted.db, { conversionId: world.conversionId, keptUnitIds: [world.kg, world.pack] });
+
+        expect(counted.queries()).toBe(1);
+        expect(usage).toEqual([
+            { unit_id: world.ktl, name: `${PREFIX}U-KTL`, recipes: [`${PREFIX}FG-A`], recipes_total: 1 },
+            { unit_id: world.ktp, name: `${PREFIX}U-KTP`, recipes: [`${PREFIX}FG-A`, `${PREFIX}FG-B`], recipes_total: 2 },
+        ].sort((a, b) => a.name.localeCompare(b.name)));
+    });
+
+    test("reports nothing for a kept unit, a null unit, or a line of a component of another conversion", async () => {
+        const world = await seedLineUnitWorld("B");
+        const other = await seedRm(`${PREFIX}PLAIN`);
+        const fg = await seedFg(`${PREFIX}FG-K`);
+        await saveLineRecipe(fg.id, [
+            { component_item_id: world.rm.id, unit_id: world.ktp },
+            { component_item_id: world.rm.id, unit_id: null },
+            { component_item_id: other.id, unit_id: null },
+        ]);
+
+        const kept = await findLineUnitUsage(prisma, { conversionId: world.conversionId, keptUnitIds: [world.kg, world.ktp] });
+        const none = await findLineUnitUsage(prisma, { conversionId: world.conversionId + 1_000_000, keptUnitIds: [] });
+
+        expect(kept).toEqual([]);
+        expect(none).toEqual([]);
+    });
+
+    test("by component: an empty kept set reports every non-null unit, and a recipe of an FG in Trash counts (A-F1-2)", async () => {
+        const world = await seedLineUnitWorld("C");
+        const live = await seedFg(`${PREFIX}FG-LIVE2`);
+        const gone = await seedFg(`${PREFIX}FG-GONE2`);
+        await saveLineRecipe(live.id, [{ component_item_id: world.rm.id, unit_id: world.pack }]);
+        await saveLineRecipe(gone.id, [{ component_item_id: world.rm.id, unit_id: world.pack }]);
+        await trash(gone.id);
+
+        const usage = await findLineUnitUsage(prisma, { componentId: world.rm.id, keptUnitIds: [] });
+
+        expect(usage).toEqual([
+            { unit_id: world.pack, name: `${PREFIX}U-PACK`, recipes: [`${PREFIX}FG-GONE2`, `${PREFIX}FG-LIVE2`], recipes_total: 2 },
+        ]);
+    });
+
+    test("names at most 20 recipes per unit and counts the rest", async () => {
+        const world = await seedLineUnitWorld("D");
+        for (let index = 0; index < 22; index += 1) {
+            const fg = await seedFg(`${PREFIX}FG${pad(index)}`);
+            await saveLineRecipe(fg.id, [{ component_item_id: world.rm.id, unit_id: world.ktp }]);
+        }
+
+        const usage = await findLineUnitUsage(prisma, { componentId: world.rm.id, keptUnitIds: [world.kg] });
+
+        expect(usage).toHaveLength(1);
+        expect(usage[0]?.recipes).toEqual(Array.from({ length: 20 }, (_, index) => `${PREFIX}FG${pad(index)}`));
+        expect(usage[0]?.recipes_total).toBe(22);
+    });
+});
+
+describe("lineUnitInUseError (api.md 409 UNIT_IN_RECIPE_LINE)", () => {
+    test("builds the 409 with the unit names, the recipes, and details.units", () => {
+        const error = lineUnitInUseError([
+            { unit_id: 7, name: "PCS KTP", recipes: ["KTP-GOR", "KTP-LAV"], recipes_total: 2 },
+            { unit_id: 8, name: "PCS KTL", recipes: ["KTL-GOR"], recipes_total: 1 },
+        ]);
+
+        expect(error).toBeInstanceOf(ConflictError);
+        expect(error).toMatchObject({ statusCode: 409, code: "UNIT_IN_RECIPE_LINE" });
+        expect(error.message).toBe("Satuan PCS KTP, PCS KTL masih dipakai di resep: KTL-GOR, KTP-GOR, KTP-LAV. Ubah baris resep itu dulu.");
+        expect(error.details).toEqual({
+            units: [
+                { unit_id: 7, name: "PCS KTP", recipes: ["KTP-GOR", "KTP-LAV"], recipes_total: 2 },
+                { unit_id: 8, name: "PCS KTL", recipes: ["KTL-GOR"], recipes_total: 1 },
+            ],
+        });
     });
 });
 

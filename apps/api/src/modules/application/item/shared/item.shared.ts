@@ -14,7 +14,7 @@ import prisma from "../../../../config/prisma.js";
 import { ConflictError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
 import { getOrCreateSize, getOrCreateUnit } from "../../../../lib/get-or-create.js";
 import { isPrismaCheckViolationOn, isPrismaForeignKeyError, isPrismaUniqueErrorOn } from "../../../../lib/prisma-errors.js";
-import { countRecipeLines } from "../../../../lib/recipe-usage.js";
+import { countRecipeLines, findLineUnitUsage, lineUnitInUseError } from "../../../../lib/recipe-usage.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { findOrCreateItemCategory } from "../category/category.service.js";
 import { assertNotUsedInRecipe } from "./item-recipe-usage.shared.js";
@@ -167,6 +167,33 @@ const assertConversionMatchesUnit = async (
         throw conversionId === stored ? unitBlockedByConversion() : conversionBaseMismatch();
     }
     return conversionId;
+};
+
+// BR47, N6: the units that a conversion offers, read after its row is locked `FOR SHARE`. A conversion edit holds that row,
+// so this waits for it and reads the committed levels; the edit's line query then sees this item (flow.md → F1 delta → Races).
+const lockConversionUnits = async (tx: Prisma.TransactionClient, conversionId: number): Promise<number[]> => {
+    const [locked] = await tx.$queryRaw<Array<{ base_unit_id: number }>>`
+        SELECT base_unit_id FROM unit_conversions WHERE id = ${conversionId} FOR SHARE`;
+    if (!locked) throw conversionNotFound();
+    const levels = await tx.unitConversionLevel.findMany({
+        where: { conversion_id: conversionId },
+        select: { parent_unit_id: true, child_unit_id: true },
+    });
+    return [...new Set([locked.base_unit_id, ...levels.flatMap((level) => [level.parent_unit_id, level.child_unit_id])])];
+};
+
+// BR47: a conversion change (a clear, or another conversion) keeps every unit that a recipe line of this component uses.
+// It runs after the item row lock, which serializes it with a recipe save (`FOR UPDATE` on the component).
+const assertLineUnitsKept = async (
+    tx: Prisma.TransactionClient,
+    itemId: string,
+    from: number | null,
+    to: number | null,
+): Promise<void> => {
+    if (from === to) return;
+    const keptUnitIds = to === null ? [] : await lockConversionUnits(tx, to);
+    const usage = await findLineUnitUsage(tx, { componentId: itemId, keptUnitIds });
+    if (usage.length > 0) throw lineUnitInUseError(usage);
 };
 
 // D14: a parallel delete or base change of the conversion wins at the composite FK.
@@ -408,6 +435,7 @@ export const updateItem = async (
                 data.unit_conversion_id,
                 locked.unit_conversion_id,
             );
+            await assertLineUnitsKept(tx, id, locked.unit_conversion_id, unitConversionId);
             const columns = await typeColumns(tx, input);
             await tx.item.update({
                 where: { id },
