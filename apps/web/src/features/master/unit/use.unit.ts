@@ -37,9 +37,11 @@ export function useInventoryUnit(params?: QueryUnitDTO, id?: number) {
         isLoading: list.isLoading || detail.isLoading,
         isError: list.isError || detail.isError,
         isFetching: list.isFetching || detail.isFetching,
-        refetch: async () => {
-            if (isListActive) await list.refetch();
-            if (isDetailActive) await detail.refetch();
+        /** True when the active query ended in success. */
+        refetch: async (): Promise<boolean> => {
+            if (isListActive) return (await list.refetch()).isSuccess;
+            if (isDetailActive) return (await detail.refetch()).isSuccess;
+            return false;
         },
     };
 }
@@ -52,7 +54,12 @@ type UnitCommand =
  * Unit create and update on the outcome layer (FS12, ADR 0015). The unit contract has no `idempotency_key`, so the
  * attempt key stays on the client and the service does not send it. A resend gives no replay proof (BR9).
  */
-export function useFormInventoryUnit() {
+interface UnitFormOptions {
+    /** Called after a confirmed save, with whether the list refresh that follows it ended fresh (DS-M07, AC12). */
+    onRefreshResult?: (fresh: boolean) => void;
+}
+
+export function useFormInventoryUnit(options: UnitFormOptions = {}) {
     const setNotif = useSetAtom(notificationAtom);
     const qc = useQueryClient();
     const store = useStore();
@@ -65,6 +72,14 @@ export function useFormInventoryUnit() {
         slot,
         readIdentity,
         target: null,
+        // The mounted list reads: a list key holds the params object as its second part.
+        refreshQueryKeys: () =>
+            qc
+                .getQueryCache()
+                .findAll({ queryKey: ["inventory.unit"], type: "active" })
+                .map((query) => query.queryKey)
+                .filter((key) => typeof key[1] === "object" && key[1] !== null),
+        onRefreshResult: options.onRefreshResult,
         execute: (command, _key, isCurrent) =>
             command.kind === "create"
                 ? unitService.create(command.body, isCurrent)

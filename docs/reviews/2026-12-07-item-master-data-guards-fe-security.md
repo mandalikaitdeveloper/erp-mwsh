@@ -51,4 +51,8 @@ Re-review: done on `df79409fb` (T9, T19, T10 commits `4d0177af8`, `e561457f4`, `
 - API9 Inventory: n/a. No new endpoint.
 - API10 Third-party APIs: n/a.
 
+### Re-review: list refresh failure notice (AC12, T10 clause i)
+
+Section result: PASS. Scope: `apps/web/src/features/master/unit/use.unit.ts` (`refreshQueryKeys`, `onRefreshResult`, `refetch` returns a boolean), `components/unit-form-dialog.tsx` (prop pass-through), `components/index.tsx` (`MutationOutcomeNotice` "Unit tersimpan. Data terbaru gagal dimuat." with "Muat Ulang"). Findings: none. The change adds no request, no storage, no URL value, and no HTML. The notice text is fixed; "Muat Ulang" refetches the active list through the existing query. A refresh failure never shows as a failed save and sets no error toast (tests `use.unit.test.tsx` and `unit-refresh-notice.test.tsx`). Remediation: none needed.
+
 Status: PASS

@@ -33,13 +33,15 @@ interface Props {
     onOpenChange: (open: boolean) => void;
     /** "Periksa Data": the list searches the sent name, so the user sees whether the unit exists (BR9). */
     onCheckData: (name: string) => void;
+    /** Whether the list refresh after a confirmed save ended fresh. The list shows the saved-but-stale notice (AC12). */
+    onRefreshResult?: (fresh: boolean) => void;
 }
 
 /** Create and rename a unit in a side panel (DS-F04). A lost answer shows the uncertain outcome (DS-M07). */
-export function UnitFormDialog({ id, open, onOpenChange, onCheckData }: Props) {
+export function UnitFormDialog({ id, open, onOpenChange, onCheckData, onRefreshResult }: Props) {
     const isEdit = id !== null;
     const { unit } = useInventoryUnit(undefined, id ?? undefined);
-    const outcome = useFormInventoryUnit();
+    const outcome = useFormInventoryUnit({ onRefreshResult });
     const setError = useSetAtom(errorAtom);
     const [askUncertainClose, setAskUncertainClose] = useState(false);
 

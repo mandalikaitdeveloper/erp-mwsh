@@ -252,6 +252,41 @@ describe("useFormInventoryUnit", () => {
         expect(store.get(errorAtom).message).toBe("");
     });
 
+    it("a save followed by a failed list refresh reports not fresh and keeps the success (AC12)", async () => {
+        const { wrapper, store } = makeWrapper();
+        listMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: { take: 25 } });
+        createMock.mockResolvedValueOnce(created);
+        const onRefreshResult = vi.fn();
+        const { result } = renderHook(() => ({ list: useInventoryUnit({ take: 25 }), form: useFormInventoryUnit({ onRefreshResult }) }), { wrapper });
+        await waitFor(() => expect(result.current.list.units).toBeDefined());
+        listMock.mockRejectedValue(new Error("refresh failed"));
+
+        let outcome: Awaited<ReturnType<typeof result.current.form.create>> | undefined;
+        await act(async () => {
+            outcome = await result.current.form.create({ name: "Box" });
+        });
+
+        expect(outcome).toEqual({ sent: true, response: created });
+        await waitFor(() => expect(onRefreshResult).toHaveBeenCalledWith(false));
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Tambah Unit" });
+        expect(store.get(errorAtom).message).toBe("");
+    });
+
+    it("a save followed by a good list refresh reports fresh", async () => {
+        const { wrapper } = makeWrapper();
+        listMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: { take: 25 } });
+        createMock.mockResolvedValueOnce(created);
+        const onRefreshResult = vi.fn();
+        const { result } = renderHook(() => ({ list: useInventoryUnit({ take: 25 }), form: useFormInventoryUnit({ onRefreshResult }) }), { wrapper });
+        await waitFor(() => expect(result.current.list.units).toBeDefined());
+
+        await act(async () => {
+            await result.current.form.create({ name: "Box" });
+        });
+
+        await waitFor(() => expect(onRefreshResult).toHaveBeenCalledWith(true));
+    });
+
     it("discard drops an uncertain attempt so the user can save again", async () => {
         const { wrapper } = makeWrapper();
         createMock.mockRejectedValueOnce(lostAnswer());
