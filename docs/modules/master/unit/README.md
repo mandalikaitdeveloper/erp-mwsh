@@ -137,6 +137,7 @@ The model has no scope (warehouse, outlet, client), so no cross-scope row applie
 | D13 (race) | BR5 needs no check-then-act lock (D14 n/a): a create or rename writes the plain slug, and the `units.slug` unique key refuses the second row atomically; P2002 maps to 409 `UNIT_NAME_TAKEN`. A pre-check read may give the same 409 early. AC6 is the parallel test (T07). |
 | D11 | No schema change, no migration. Existing duplicate rows stay (BR7). |
 | H06 | No `@erp/shared` change: the error code is a `ConflictError` string, the 409 body follows the existing `details` shape. |
+| DS-F04 | The unit create and edit form moves from a `Dialog` to a side panel (`Sheet`), per the DESIGN.md adoption row (user 2026-12-07, found while writing the fe worker spec). |
 | DS-M07, FS12 | The unit dialog adopts DS-M07 (user 2026-12-07, design review r1 F1). FS12 binds a hook with an `idempotency_key`; the unit contract has none, so the outcome layer uses a client attempt key that is not sent. BR9 states why a resend is safe. |
 | DRY (AGENTS.md coding guideline 3) | The web helper `isConflictDetailsBody` (`apps/web/src/features/forecast/settings/conflict-details.ts`) gets its first use outside forecast; it moves to `apps/web/src/lib/utils/` and the two forecast dialogs import it from there. |
 

@@ -13,13 +13,13 @@ the writes (plan note N3). UIT: [master-unit-global-read-fe-uit.md](../../../tes
 ## Unit name rule (F3, planned)
 
 Requirements: [README](README.md) BR5–BR8, AC9. The change touches the "Tambah Unit" and
-"Ubah Unit" dialog only (`apps/web/src/features/master/unit/components/unit-form-dialog.tsx`).
+"Ubah Unit" form only (`apps/web/src/features/master/unit/components/unit-form-dialog.tsx`). The form moves from a `Dialog` to a side panel (DS-F04 adoption, user 2026-12-07). The text below says "dialog" for that side panel.
 
 ### Screen design decisions
 
 | Decision | Choice | Rule |
 |---|---|---|
-| Floorplan | Unchanged: list report with a create and edit dialog | DS-F |
+| Floorplan | List report; create and edit in a side panel (`Sheet` from the right, one field), replacing the old `Dialog` | DS-F04 (adoption row `docs/DESIGN.md:937`, user 2026-12-07) |
 | Taken name (409 with `details` path `name`) | Message at the field "Nama Unit"; the dialog stays open | DS-M01 (field problem → at the field), DS-M06 |
 | Confirmed failure without a field (409 without `details`, 404, a 5xx with a domain code) | `errorAtom` toast; the dialog stays open. Today such an error shows nothing | DS-M01 (ERP: an error that belongs to no field) |
 | Lost answer (`ApiOutcomeUnknownError`, or any error `classifyMutationOutcome` calls `uncertain`) | DS-M07 with `MutationOutcomeNotice` (`components/ui/mutation-outcome-notice.tsx`): fields read-only; title "Status penyimpanan belum pasti"; body "Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali."; action "Periksa Data"; footer primary "Kirim Ulang" sends the same payload; close asks "Tutup tanpa memastikan status?" with "Tutup" and "Batal". Wording as `features/item/item-messages.ts:196-197` | DS-M07, BR9 |
