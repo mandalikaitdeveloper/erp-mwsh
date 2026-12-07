@@ -131,3 +131,9 @@ Notes:
 | self-review BE | – | worker-be:claude-sonnet-5-5 | 85c06c4fc | backend-security-review checklist | – | `docs/reviews/2026-12-07-item-master-data-guards-be-security.md` |
 | self-review FE | – | worker-fe:claude-sonnet-5-5 | 516bd885d | frontend-security-review checklist, QA fixes re-review | – | `docs/reviews/2026-12-07-item-master-data-guards-fe-security.md` |
 | self-review QA | – | claude:claude-opus-5-5 (QA) | 516bd885d | QA checklist (`docs/qa/README.md`) | – | every AC3–AC12 has a BB case, every BR5–BR9 has a WB row, Q1–Q3 fixed; `docs/qa/2026-12-07-item-master-data-guards.md` PASS |
+| merge | – | claude:claude-opus-5-5 (ARC) | 61c83e5fc → 4f64b3f5f | `git merge origin/staging` (#798, #799); conflicts in `master/unit/components/index.tsx` and `docs/lessons/README.md` resolved; lessons renumbered L505, L506 first | 0 | web typecheck 0; 2 AC12 UI tests red after the merge |
+| fix | T10 AC12 after the merge | worker-fe:claude-sonnet-5-5 | 4f64b3f5f → 0ee98ff20 | test:ui, test:logic, web gate, verify-greps | 0 | `/tmp/item-master-data-guards/fe/ac12b-{red,green}.log` |
+| fix | T10 merge review F1, F2 | worker-fe:claude-sonnet-5-5 | 0ee98ff20 → 735daa0c2 | same | 0 | `f1c-{red,green}.log` |
+| fix | T10 QA Q4 | worker-fe:claude-sonnet-5-5 | 735daa0c2 → a8b80dee7 | same | 0 | `q4-{red,green}.log`; lesson L507 |
+| code-merge | – | codex:gpt-6-luna medium | 0ee98ff20; 735daa0c2; a8b80dee7 | r1 REVISE (1 medium, 1 low), r2 REVISE (F2 rejected with evidence), r3 scope-limited APPROVED | – | `docs/reviews/2026-12-07-item-master-data-guards-code-merge-r{1,2,3}.md` |
+| verify (api part) | – | claude:claude-opus-5-5 (QA) | 0ee98ff20 | check:bun; api gate; api test; parity --strict | 0 | apps/api unchanged after 0ee98ff20; `/tmp/item-master-data-guards/verify4/` |
