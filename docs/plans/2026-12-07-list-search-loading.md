@@ -509,10 +509,10 @@ One row per track. A worker writes only its `May write` paths. `apps/web/src/lib
 - Transport: `orca`
 - Orchestrator: `claude:opus-5-5` (this pipeline's main session)
 - Doc author: `claude:sonnet`
-- Doc reviewer: `codex:gpt-6-luna medium`
+- Doc reviewer: `codex:gpt-6-luna` effort `medium` for r1–r2, `high` from r3 (user, 2026-12-07)
 - Main executor: `n/a` (no contract track; Standard frontend-only)
 - Parallel executors: fe tracks = `claude:sonnet` (one worker per fe track group)
-- Code reviewer: `codex:gpt-6-luna medium`
+- Code reviewer: `codex:gpt-6-luna high` (user, 2026-12-07)
 - Review cap: `5` (user choice; combined DESIGN+PLAN and whole-branch CODE)
 - Finish: `push + draft PR + CI check`; PR base `main`, not `staging` (user, 2026-12-07)
 - GitHub tracking: `no`
@@ -536,3 +536,6 @@ before its hand-off. The first row is `self-review SA`, copied by `ARC` from the
 |---|---|---|---|---|---|---|
 | Docs | T1–T3 | claude:opus-5-5 (orchestrator, SA) | `04325cb9e` → `efdc4a270` | discovery, Ready stop | 0 | Ready 2026-12-07; transport orca (Orca 1.4.294); CLIs claude 2.1.332, codex 0.172.0 |
 | Docs | T4 | claude:sonnet (Orca dispatch `ctx_e3c1e8a14e4f`) | `efdc4a270` → `3e4d00e85` | design + plan, docs mode | 0 | worker_done succeeded; 1 file, 369 insertions, Discovery unchanged |
+| review-PLAN | r1 | codex:gpt-6-luna medium | `b950ecdc9` | Orca `ctx_bfb4a0299bde`, read-only review worktree | REVISE, 1 high (rejected), partial | `docs/reviews/2026-12-07-list-search-loading-plan-r1.md` |
+| review-PLAN | r2 | codex:gpt-6-luna medium (3 slices) | `018415a9a` | Orca `ctx_ae590ef05316`, `ctx_7b2ac8aa2e6b`, `ctx_1fbc80acffae` | REVISE, 3 medium (A1 accepted, B1 rejected, C1 accepted modified) | `docs/reviews/2026-12-07-list-search-loading-plan-r2.md` |
+| Docs | T4 fix r2 | claude:sonnet (Orca `ctx_1e174dc7f4e1`) | `1beff6a97` → `076137f83` | A1, C1 | 0 | 16 insertions, 15 deletions, plan only |
