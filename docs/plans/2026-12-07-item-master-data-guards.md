@@ -1,0 +1,99 @@
+# Plan: item master data guards (Foundation F3, unit name rule)
+
+Date: 2026-12-07 · Branch: `feature/item-master-data-guards` (flow §2.0) · Tier: Full (a `be` and an `fe` track, one module)
+Modules: [master unit](../modules/master/unit/README.md)
+
+## Change brief
+
+- F3 (S6 of [slices-todo](../modules/item/slices-todo.md)) asked for delete guards that count items. Discovery found that only the unit has a delete, and BR4 already guards it. F3 now holds the unit name rule of issue #796 ([README](../modules/master/unit/README.md) BR5–BR8, AC3–AC9, AB5).
+- Backend: `unit.service.ts` `create` and `update` write the plain slug `normalizeSlug(name)` with no number suffix. P2002 on `units.slug` maps to 409 `UNIT_NAME_TAKEN` with `details` path `name` ([api.md](../modules/master/unit/api.md)). A rename to the slug of the unit's current name keeps the stored slug (BR6).
+- Frontend: the unit dialog shows the 409 under "Nama Unit" and shows other errors as an `errorAtom` toast ([ui.md](../modules/master/unit/ui.md) → Unit name rule). The helper `isConflictDetailsBody` moves from `features/forecast/settings/` to `src/lib/utils/` (second user, DRY).
+- Schema inspected: model `Unit` has `slug @unique`; no Prisma or `@erp/shared` change, so no contract lock (flow §6.2 step 1). The error code is a `ConflictError` string, like `UNIT_IN_USE`.
+- Non-goals: no merge of existing duplicates (BR7), no migration, no `normalizeSlug` change (`M²` / `M` ASSUMPTION), no size or category delete, no item unit resolution change, no DS-M07 adoption.
+
+## Per position
+
+Hand-off order: SA → ARC → BE / FE → ARC (records) → QA (`docs/team.md` → Hand-offs). One holder holds every position.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael Aditya N | T1–T3 | Ready stop passed (`f4cd90c24`); `self-review SA` row | ARC (Mikael Aditya N) |
+| ARC | Mikael Aditya N | T4–T5, T13–T14 | Start bundle approved, `self-review ARC` row, the approved plan commit is the hand-off SHA. Records: module docs `implemented`, PRD row, Postman | BE, FE (Mikael Aditya N); after T14: QA |
+| BE | Mikael Aditya N | T6–T8 | T6 in the ledger, unit tests and API type check green, `self-review BE` with the security checklist | ARC for records |
+| FE | Mikael Aditya N | T9–T12 | T9–T10 in the ledger, affected tests and web type check green, `self-review FE` with the security checklist | ARC for records |
+| QA | Mikael Aditya N | T15–T18 | CODE branch review `APPROVED`, QA report PASS, no open high or medium finding, sign-off | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in `branch-finish` §2. It is not a task.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/master/unit/README.md`, `docs/modules/master/unit/ui.md` (Unit name rule) | `feature-discovery`, `module-documentation` | – | Ready stop recorded (`f4cd90c24`, before this plan) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`: every BR5–BR8 has an AC, BR5 has negative cases (AC3, AC5, AC6), every dialog element names its source | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note in README `## Ready`: commit `f4cd90c24`, next ARC (Mikael Aditya N). SA stops | T2 |
+| T4 | docs | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist; no contract task (schema fits, brief) | T3 |
+| T5 | docs | ARC | hand-off | – | none (hand-off) | – | Approved plan commit = hand-off SHA; next BE and FE (Mikael Aditya N). ARC stops until T8 and T12 | T4 |
+| T6 | be | BE | service | `apps/api/src/modules/application/master/unit/unit.service.ts`, `apps/api/src/test/master/unit/unit.service.test.ts`, `apps/api/src/test/master/unit/unit.routes.test.ts` | `backend-endpoint`, `backend-database`, `backend-testing` | D13, D14, E01, A04, T07 | `bun run --cwd apps/api test src/test/master/unit/` fails first on AC3, AC5, AC6, AC7, AC8 (service) and on the 409 body of AC3 (route: status, `code` `UNIT_NAME_TAKEN`, `details[0].path` `["name"]`); then green with AC4 and the 400 for a name without a valid slug; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck`. See N1, N2 | T5 |
+| T7 | be | BE | self-review | – | `backend-security-review` | – | Unit tests and API type check green; security evidence file; ledger row `self-review BE` (AB5, D14 race test AC6) | T6 |
+| T8 | be | BE | hand-off | – | none (hand-off) | – | T6 commit on `feature/item-master-data-guards` (inline, no track PR); next ARC for records. BE stops | T7 |
+| T9 | fe | FE | ui | `apps/web/src/features/forecast/settings/conflict-details.ts` (move to `apps/web/src/lib/utils/conflict-details.ts`), `apps/web/src/features/forecast/settings/components/buffer-form-dialog.tsx`, `apps/web/src/features/forecast/settings/components/anchor-group-form-dialog.tsx` | `frontend-dev-flow`, `frontend-forms` | FS1, A08 (lib never imports features) | Same behavior: `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web typecheck`; `bun run --cwd apps/web test:ui src/test/forecast/settings/components`; `rg -n conflict-details apps/web/src` shows only the `lib/utils` path. See N3 | T5 |
+| T10 | fe | FE | form | `apps/web/src/features/master/unit/components/unit-form-dialog.tsx`, `apps/web/src/test/master-unit/components/unit-form-dialog.test.tsx` | `frontend-forms`, `frontend-testing` | FF rules, DS-M01, DS-M06 | `bun run --cwd apps/web test:ui src/test/master-unit` fails first: (a) a 409 with `details` path `name` shows "Nama unit sudah ada" under "Nama Unit" and the dialog stays open (AC9, create and edit); (b) a 409 without `details` calls the `errorAtom` toast and the dialog stays open. Then green; web typecheck. See N4 | T9 |
+| T11 | fe | FE | self-review | – | `frontend-security-review` | – | Affected tests and web type check green; security evidence file; ledger row `self-review FE`; each `ui.md` Elements row and permission matrix line checked against the component (L230) | T10 |
+| T12 | fe | FE | hand-off | – | none (hand-off) | – | T9 and T10 commits on the branch; next ARC for records. FE stops | T11 |
+| T13 | docs | ARC | docs | `docs/modules/master/unit/` (README BR5–BR8 and AC3–AC9 `implemented` with test titles, api.md, ui.md), `docs/modules/item/slices-todo.md` (F3 row, S6 last line), `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` (409 example on `POST /master/unit`) | `module-documentation` | – | Links resolve; status `implemented`; PRD row `qa`, `Next: QA`; `bun run --cwd apps/api postman:validate`; committed before the CODE branch review | T8, T12 |
+| T14 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA (Mikael Aditya N). ARC stops | T13 |
+| T15 | qa | QA | black box | `docs/qa/2026-12-07-item-master-data-guards.md` → Black box | `backend-testing`, `frontend-testing` | – | One BB case per AC3–AC9, plus AB5 and a 403 without `master:unit:create`; every row PASS (live dialog check for AC9 on the dev server) | T14 |
+| T16 | qa | QA | white box | `docs/qa/2026-12-07-item-master-data-guards.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR5–BR8 with `path:line` and its test; security evidence files PASS; CODE branch review (codex) `APPROVED` | T14 |
+| T17 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`: every AC has a BB case, every BR has a WB row, every finding has a status | T15, T16 |
+| T18 | qa | QA | hand-off | `docs/qa/2026-12-07-item-master-data-guards.md` → Sign-off | none (hand-off) | – | QA sign-off, then `branch-finish` (push, draft PR to `staging` that closes #796, CI check); end stop to the user | T17 |
+
+Notes:
+- N1: Present code: `unit.service.ts:44-66` `generateUniqueSlug` loops on `-2`, `-3`; `create` (`:106`) and `update` (`:125`) call it and map P2002 to 400 "Slug unit sudah digunakan". T6 removes the loop and writes the plain slug; P2002 and a pre-check hit map to `ConflictError("Nama unit sudah ada", "UNIT_NAME_TAKEN", [{ path: ["name"], message: "Nama unit sudah ada" }])`, like `forecast/rm/buffer/buffer.service.ts:38`. The 400 for an empty slug stays. P2002 inside `$transaction` aborts the transaction; map it after the transaction, as today.
+- N2: `update`: when `name` is sent and `normalizeSlug(name) === normalizeSlug(existing.name)`, keep `existing.slug` (BR6, AC7, AC8). Otherwise use the plain slug. AC6 is a parallel test: two `create` calls with `Promise.allSettled`, one fulfilled, one rejected with the 409, one `box` row.
+- N3: A08 forbids `src/lib/` importing `src/modules/`; the moved helper imports nothing from a feature. No test imports the old path (grep 2026-12-07).
+- N4: Present code: `unit-form-dialog.tsx:51-53` calls only `handleApiFormError`, so a 409 or any non-400/422 error shows nothing. T10 keeps that call first, then maps a 409 with `details` to the field (pattern `buffer-form-dialog.tsx:86-99`), else sets `errorAtom`. The create and update hooks in `use.unit.ts` do not change.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| be | claude:sonnet subagent (inline), holder BE | `feature/item-master-data-guards` | `apps/api/src/modules/application/master/unit/`, `apps/api/src/test/master/unit/` | `apps/web/`, `packages/`, `apps/api/prisma/` |
+| fe | claude:sonnet subagent (inline), holder FE | `feature/item-master-data-guards` | `apps/web/src/features/master/unit/`, `apps/web/src/test/master-unit/`, `apps/web/src/lib/utils/conflict-details.ts`, the two forecast settings dialogs and the old `conflict-details.ts` of T9 | `apps/api/`, `packages/` |
+| docs | this session (ARC) | `feature/item-master-data-guards`, after T8 and T12 | `docs/modules/master/unit/`, `docs/modules/item/slices-todo.md`, `docs/prd/README.md`, Postman collection, the plan's ledger | `apps/*/src/`, `packages/` |
+| qa | this session (QA) | `feature/item-master-data-guards`, after T14 | `docs/qa/2026-12-07-item-master-data-guards.md`, `docs/reviews/`, the plan's ledger | `apps/`, `packages/`, `docs/modules/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `inline` (Agent tool subagents; this session has no Orca terminal handle)
+- Orchestrator: `none`
+- Doc author: `claude:claude-opus-5-5`
+- Doc reviewer: `codex:gpt-6-luna` effort high, one combined DESIGN+PLAN review (user 2026-12-07, Full tier exception)
+- Main executor: `none` (no contract task)
+- Parallel executors: `be = claude:sonnet (subagent); fe = claude:sonnet (subagent)` (user answer "sonnet inline", 2026-12-07)
+- Per-position fields: `SA executor = claude:claude-opus-5-5; Contract executor = n/a; be run shape = inline; fe run shape = inline; Code reviewer (branch) = codex:gpt-6-luna medium; QA final reviewer = codex:gpt-6-luna medium`
+- Code reviewer: `codex:gpt-6-luna` effort medium (`cli`, `codex exec -s read-only` with saved diffs)
+- Review cap: 2
+- Finish: `push + draft PR + CI check` (PR to `staging`, closes #796)
+- GitHub tracking: `yes`
+- Team mode: `team`
+- Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
+- QA report: `docs/qa/2026-12-07-item-master-data-guards.md`
+- Contract SHA: `n/a` (no contract lock)
+- Fork SHA: `PENDING`
+- Base commit: `PENDING`
+- Environment per track: `PENDING`
+
+## GitHub
+
+- Milestone: `PENDING`
+- Issues: `PENDING`
+- Branch cleanup: `PENDING`
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:claude-opus-5-5 | `f4cd90c24` | – | – | BR5–BR8 each have an AC; BR5 negatives AC3, AC5, AC6; ASSUMPTION `M²`/`M` recorded; Coverage all Clear or N/A |
+| self-review ARC | – | claude:claude-opus-5-5 | `25d58b1ca` | plan-checks greps (old 400 text, `generateUniqueSlug`, `conflict-details` importers) | 0 | No test asserts the old suffix or 400; two importers of `conflict-details` listed in T9; every BR5–BR8 and AC3–AC9 maps to T6 or T10 Verification; no contract task |
