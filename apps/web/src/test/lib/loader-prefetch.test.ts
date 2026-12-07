@@ -30,11 +30,29 @@ describe("startQuery", () => {
         const client = recordingQueryClient();
         const options = queryOptions({ queryKey: ["list", { search: "alpha" }], queryFn: async () => ["row"] });
 
-        expect(startQuery(client, options, { revalidate: false })).toBeUndefined();
+        expect(startQuery(client, options)).toBeUndefined();
 
         expect(client.queries).toHaveLength(1);
         expect(client.queries[0]?.queryKey).toEqual(["list", { search: "alpha" }]);
         expect(client.infiniteQueries).toHaveLength(0);
+    });
+
+    it("the default call without a third argument adds staleTime static", () => {
+        const client = recordingQueryClient();
+        const options = queryOptions({ queryKey: ["list"], queryFn: async () => [], staleTime: 0 });
+
+        expect(startQuery(client, options)).toBeUndefined();
+
+        expect(client.queries).toHaveLength(1);
+        expect(client.queries[0]).toMatchObject({ queryKey: ["list"], staleTime: "static" });
+    });
+
+    it("an empty options object also adds staleTime static", () => {
+        const client = recordingQueryClient();
+
+        startQuery(client, queryOptions({ queryKey: ["list"], queryFn: async () => [], staleTime: 0 }), {});
+
+        expect(client.queries[0]?.staleTime).toBe("static");
     });
 
     it("keeps every option of the factory and adds staleTime static after them", () => {
@@ -42,7 +60,7 @@ describe("startQuery", () => {
         const queryFn = async (): Promise<string[]> => [];
         const options = queryOptions({ queryKey: ["list"], queryFn, staleTime: 0 });
 
-        startQuery(client, options, { revalidate: false });
+        startQuery(client, options);
 
         expect(client.queries[0]).toMatchObject({ queryKey: ["list"], staleTime: "static" });
         expect(client.queries[0]?.queryFn).toBe(queryFn);
@@ -63,9 +81,9 @@ describe("startQuery", () => {
         const queryFn = vi.fn(async () => ["row"]);
         const options = queryOptions({ queryKey: ["list", 1], queryFn, staleTime: 0 });
 
-        startQuery(client, options, { revalidate: false });
+        startQuery(client, options);
         await vi.waitFor(() => expect(client.getQueryData(["list", 1])).toEqual(["row"]));
-        startQuery(client, options, { revalidate: false });
+        startQuery(client, options);
         await new Promise((resolve) => setTimeout(resolve, 20));
 
         expect(queryFn).toHaveBeenCalledTimes(1);
@@ -92,7 +110,7 @@ describe("startQuery", () => {
         });
 
         await expectNoUnhandledRejection(async () => {
-            expect(startQuery(client, options, { revalidate: false })).toBeUndefined();
+            expect(startQuery(client, options)).toBeUndefined();
             await vi.waitFor(() => expect(client.getQueryState(["list", "fail"])?.status).toBe("error"));
         });
     });
@@ -170,6 +188,6 @@ describe("loaderOutcome", () => {
         const options = queryOptions({ queryKey: ["list"], queryFn: async () => [] });
 
         expect(await loaderOutcome(() => client.query(options))).toBe("blocked");
-        expect(await loaderOutcome(() => startQuery(client, options, { revalidate: false }))).toBe("resolved");
+        expect(await loaderOutcome(() => startQuery(client, options))).toBe("resolved");
     });
 });

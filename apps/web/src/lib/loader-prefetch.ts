@@ -25,7 +25,7 @@ export function startQuery<
 >(
     queryClient: Pick<QueryClient, "query">,
     options: QueryExecuteOptions<TQueryFnData, TError, TData, TQueryData, TQueryKey, TPageParam>,
-    { revalidate }: { revalidate: boolean },
+    { revalidate = false }: { revalidate?: boolean } = {},
 ): void {
     const execute = revalidate ? options : { ...options, staleTime: "static" as const };
     void queryClient.query(execute).catch(() => undefined);
