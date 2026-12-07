@@ -21,9 +21,11 @@ Requirements: [README](README.md) BR5–BR8, AC9. The change touches the "Tambah
 |---|---|---|
 | Floorplan | Unchanged: list report with a create and edit dialog | DS-F |
 | Taken name (409 with `details` path `name`) | Message at the field "Nama Unit"; the dialog stays open | DS-M01 (field problem → at the field), DS-M06 |
-| Other error without a field (409 without `details`, 404, 500, network) | `errorAtom` toast; the dialog stays open. Today such an error shows nothing | DS-M01 (ERP: an error that belongs to no field) |
+| Confirmed failure without a field (409 without `details`, 404, a 5xx with a domain code) | `errorAtom` toast; the dialog stays open. Today such an error shows nothing | DS-M01 (ERP: an error that belongs to no field) |
+| Lost answer (`ApiOutcomeUnknownError`, or any error `classifyMutationOutcome` calls `uncertain`) | DS-M07: fields read-only, warning `Alert` "Status penyimpanan belum pasti", footer primary "Kirim Ulang" sends the same payload; close asks "Tutup tanpa memastikan status?" | DS-M07, BR9 |
+| "Kirim Ulang" of a create gets 409 `UNIT_NAME_TAKEN` | Resolved: the name is in the list. Close the dialog, refresh the list, toast "Unit dengan nama ini sudah ada" | BR9 (BR5 makes a resend safe) |
+| Saved, but the list refresh fails | Success toast, the dialog closes, warning `Alert` "Unit tersimpan. Data terbaru gagal dimuat." with "Muat Ulang" on the list | DS-M07 |
 | 400 or 422 with `details` | Unchanged: `handleApiFormError` maps it to the field | F rules (frontend-forms) |
-| Lost answer (DS-M07) | Out of scope; the dialog stays on the DS-M07 backlog | DESIGN.md DS-M07 adoption row |
 
 ### Screen flow
 
@@ -33,6 +35,8 @@ flowchart LR
   D -->|Simpan: 201 or 200| L
   D -->|Simpan: 409 name taken| E[Same dialog: message under Nama Unit]
   E -->|change the name, Simpan| D
+  D -->|Simpan: answer lost| U[Same dialog: read-only, Status penyimpanan belum pasti]
+  U -->|Kirim Ulang: 201, 200, or 409 on create| L
 ```
 
 Entry: a unit editor (`master:unit:create` or `master:unit:update`) from the unit list.
@@ -44,6 +48,7 @@ Entry: a unit editor (`master:unit:create` or `master:unit:update`) from the uni
 | Field "Nama Unit" | `name` (sent); server message "Nama unit sudah ada" on 409 | type the name | — | — | AC9 |
 | Button "Simpan" (create) | `name` | create | `POST /api/app/master/unit` | `master:unit:create` | AC3, AC4, AC9 |
 | Button "Simpan" (edit) | `name` | rename | `PUT /api/app/master/unit/:id` | `master:unit:update` | AC5, AC7, AC8 |
+| `Alert` "Status penyimpanan belum pasti" and button "Kirim Ulang" | the same `name` as the lost send | resend | the same `POST` or `PUT` | the same key | AC10, AC11 |
 
 ### Permission matrix
 

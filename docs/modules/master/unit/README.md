@@ -97,6 +97,7 @@ Out of scope:
 | BR6 | A rename whose slug equals the slug of the unit's current name keeps the stored slug. A case-only rename succeeds, and an existing `kg-2` row stays editable. | `unit.service.ts` (`update`) | planned (F3) |
 | BR7 | Existing duplicate units stay as they are: no merge, no rename, no migration. Before release, the user runs a read-only query for duplicates on production. | Rollout note | planned (F3) |
 | BR8 | The unit form shows the BR5 message under the name field and stays open. | `unit-form-dialog.tsx` | planned (F3) |
+| BR9 | The unit dialog follows DS-M07: a lost answer shows an uncertain outcome, never a failure, and "Kirim Ulang" resends the same payload. A resend is safe without an `idempotency_key`: a create that was saved gets 409 by BR5, and a rename to the same name is a no-op. A 409 `UNIT_NAME_TAKEN` on a resend of a create resolves the outcome: the name is in the list. | `unit-form-dialog.tsx`, `use.unit.ts`, `unit.service.ts` (web) | planned (F3) |
 
 ## Acceptance criteria
 
@@ -111,6 +112,8 @@ Out of scope:
 | AC7 | BR6. Given unit `KG` (slug `kg`), when a unit editor renames it to `Kg`, then the API answers 200 with name `Kg` and slug `kg`. | planned |
 | AC8 | BR6. Given units `KG` (slug `kg`) and `KG` (slug `kg-2`), when a unit editor saves `kg-2` with the name `KG`, then the API answers 200 and the slug stays `kg-2`. When it renames `kg-2` to `Kilogram`, the slug becomes `kilogram`. | planned |
 | AC9 | BR8. Given unit `KG`, when a unit editor adds `kg` in the "Tambah Unit" dialog, then "Nama unit sudah ada" shows under the name field and the dialog stays open. | planned (UI test); Screen: unit dialog ([ui.md](ui.md)) |
+| AC10 | BR9. Given the answer to "Simpan" of a new unit `Box` is lost, when the dialog shows it, then "Status penyimpanan belum pasti" shows, the field is read-only, and no error toast shows. When the user clicks "Kirim Ulang" and the API answers 201, then the dialog closes and the list refreshes. | planned (logic and UI test); Screen: unit dialog |
+| AC11 | BR9. Given the answer to a create of `Box` was lost and the unit was saved, when the user clicks "Kirim Ulang" and the API answers 409 `UNIT_NAME_TAKEN`, then the dialog closes, the list refreshes, and "Unit dengan nama ini sudah ada" shows. Given a lost answer and a resend that gets 403, then the dialog stays uncertain. | planned (logic test); Screen: unit dialog |
 
 ## Abuse cases
 
@@ -131,9 +134,10 @@ The model has no scope (warehouse, outlet, client), so no cross-scope row applie
 | S01 | The list is a global lookup read: no `requirePerm`, listed in `GLOBAL_LOOKUP_READ_ROUTES` (`scripts/check-security-quality.ts`). Owner decision 2026-11-13. |
 | T02 | The list tests 401 and 200 for a token without a permission; it has no 403 test. |
 | D13 | BR5 has its database constraint already: `units.slug` `@unique` (`schema.prisma`, model `Unit`). |
-| D14 | BR5 uses the `units.slug` unique key as the lock: a create or rename writes the plain slug, and P2002 maps to 409 `UNIT_NAME_TAKEN`. No check-then-act read decides the result. A pre-check read may give the same 409 early. |
+| D13 (race) | BR5 needs no check-then-act lock (D14 n/a): a create or rename writes the plain slug, and the `units.slug` unique key refuses the second row atomically; P2002 maps to 409 `UNIT_NAME_TAKEN`. A pre-check read may give the same 409 early. AC6 is the parallel test (T07). |
 | D11 | No schema change, no migration. Existing duplicate rows stay (BR7). |
 | H06 | No `@erp/shared` change: the error code is a `ConflictError` string, the 409 body follows the existing `details` shape. |
+| DS-M07, FS12 | The unit dialog adopts DS-M07 (user 2026-12-07, design review r1 F1). FS12 binds a hook with an `idempotency_key`; the unit contract has none, so the outcome layer uses a client attempt key that is not sent. BR9 states why a resend is safe. |
 | DRY (AGENTS.md coding guideline 3) | The web helper `isConflictDetailsBody` (`apps/web/src/features/forecast/settings/conflict-details.ts`) gets its first use outside forecast; it moves to `apps/web/src/lib/utils/` and the two forecast dialogs import it from there. |
 
 
@@ -144,7 +148,7 @@ The model has no scope (warehouse, outlet, client), so no cross-scope row applie
 | C1 | Problem and outcome | Clear | Issue #796; user 2026-12-07 |
 | C2 | Actors, permissions, scope | Clear | Actors table; no new key; no scope (S09) |
 | C3 | Scope and non-goals | Clear | Problem and impact; Clarifications 2026-12-07 |
-| C4 | Rules and examples | Clear | BR5–BR8, AC3–AC9 |
+| C4 | Rules and examples | Clear | BR5–BR9, AC3–AC11 |
 | C5 | Data, lifecycle, delete strategy | Clear | No schema change; BR4 hard delete with guard; BR7 keeps rows |
 | C6 | States and transitions | N/A | A unit has no status |
 | C7 | UX flow and list mode | Clear | Existing "Tambah Unit" and "Ubah Unit" dialog; list mode unchanged |
@@ -153,7 +157,7 @@ The model has no scope (warehouse, outlet, client), so no cross-scope row applie
 | C10 | Non-functional, privacy, compliance | Clear | Activity log on create and update stays; no personal data |
 | C11 | Impact on modules and the contract | Clear | `master/unit` only; error code is a string in `ConflictError`, no `@erp/shared` change [Likely, design confirms] |
 | C12 | Terminology | Clear | Unit (`docs/product-context.md`) |
-| C13 | Completion signal | Clear | AC3–AC8 API tests, AC9 UI test |
+| C13 | Completion signal | Clear | AC3–AC8 API tests, AC9–AC11 logic and UI tests |
 
 ## Clarifications
 
@@ -166,7 +170,13 @@ The model has no scope (warehouse, outlet, client), so no cross-scope row applie
 - Q: `finish_good_categories` and `raw_mat_categories` after S12? → A: S12 drops them after S5
   moves the forecast filters. Sizes and units stay (items use them).
 - Q: GitHub tracking? → A: yes (milestone and phase issues; the PR closes #796).
+- Q (design review r1 F1): adopt DS-M07 in the unit dialog? → A: yes, without an `idempotency_key` (BR9, AC10, AC11).
 - ASSUMPTION: the `M²` / `M` slug collision stays out of scope (first round option not chosen).
+
+## Rollout
+
+- Before the release of F3 to production, the user runs this read-only query and keeps the result with the release: `SELECT lower(trim(name)) AS name, string_agg(slug, ', ') FROM units GROUP BY 1 HAVING count(*) > 1;` Rows found stay (BR7); a later job may merge them.
+- No migration. The deploy needs no step beyond the code.
 
 ## Ready
 
