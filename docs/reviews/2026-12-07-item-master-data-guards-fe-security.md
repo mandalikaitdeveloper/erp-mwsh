@@ -75,4 +75,8 @@ Checks the fixes already ran:
 - F1 `f6dcc8c4a`: `test:logic` exit 0, `test:ui` exit 0 (75 tests), web `gate` exit 0, `verify-greps` exit 0.
 - No check was run again for this evidence section. The `check:security` scan runs at the orchestrator step.
 
+### Re-review: AC12 notice after the staging merge (TableLoadError)
+
+Section result: PASS. Scope: `apps/web/src/features/master/unit/components/index.tsx` (one condition: `isError && !savedStale`) and `apps/web/src/test/master-unit/unit-refresh-notice.test.tsx`. Findings: none. The change adds no request, storage, URL value, or HTML. It removes a second error channel: after a confirmed save whose refresh fails, the list shows only the saved-but-stale notice and keeps its last rows (DS-M07, DS-M01). A list error without a confirmed save still shows `TableLoadError`, which renders fixed text and no server text (FS06). Evidence: the AC12 UI tests assert the rows stay and no load-error text shows (RED before the condition, GREEN after); `unit-list-load-error.test.tsx` stays green. Checks: `test:ui src/test/master-unit src/test/master-unit-conversion` exit 0, `test:logic src/test/master-unit` exit 0, web `gate` exit 0, `verify-greps.ts --include-ui` exit 0. Remediation: none needed.
+
 Status: PASS
