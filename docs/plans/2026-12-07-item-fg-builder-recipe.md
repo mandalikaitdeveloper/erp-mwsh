@@ -132,3 +132,7 @@ No new route, permission key, queue, migration, or feature folder: `app.routes.t
 | 2026-12-07 | line id dispatch (dispatch ctx_e53afccdd2c8; worker skipped `worker_done`, report read from its transcript) | `421f0c41a`, `e9e9520f5`, `0b8e879da` | succeeded: optional response line `id` (ARC, additive), api reads return it (BE), web keys by it (FE); shared gate 3101, api recipe+fg tests 287, api gate, web gate, test:ui, verify-greps, check:parity exit 0 |
 | 2026-12-07 | CODE review QA-fix r2 | `0b8e879da` | APPROVED ([record](../reviews/2026-12-07-item-fg-builder-recipe-code-qafix.md)) |
 | 2026-12-07 | QA black box and white box (T16, T17) | `0b8e879da` | BB1–BB23 PASS (live and API, `/tmp/item-fg-builder-recipe/qa-bb.out`), WB1–WB11 PASS; report `docs/qa/2026-12-07-item-fg-builder-recipe.md` |
+| 2026-12-07 | QA final review r1 | `9e322810c` | REVISE: F1 white box rows without exact paths and titles, F2 evidence outside `.design-board/qa/`; both accepted and fixed |
+| 2026-12-07 | QA final review r2 | `1a08b54b8` | APPROVED ([record](../reviews/2026-12-07-item-fg-builder-recipe-qa-final-r1.md)) |
+| 2026-12-07 | self-review QA (T18) | `1a08b54b8` | pass: docs/qa/README.md checklist; every F2 AC has a BB row and every F2 BR a WB row with existing paths and exact test titles; no high or medium finding open; no secret in the evidence |
+| 2026-12-07 | QA sign-off (T19) | `1a08b54b8` | PASS: Mikael (QA holder), 2026-12-07; next: branch-finish (fresh verify on the final commit, push + PR into staging) |

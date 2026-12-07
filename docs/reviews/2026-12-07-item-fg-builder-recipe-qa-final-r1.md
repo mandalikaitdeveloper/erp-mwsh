@@ -26,3 +26,18 @@ Limitations: Tidak menjalankan Git, tes, atau gate sesuai instruksi. Saya tidak 
 
 - F1: accepted. Every WB row names full paths, existing lines, the test file path, and exact test titles; BB evidence rows name exact titles too.
 - F2: accepted. Screenshots, the black-box script, its output, and the data script are copied to `.design-board/qa/item-fg-builder-recipe/`; the report points there.
+
+# QA final review r2
+
+Reviewed commit: 1a08b54b8 (delta 9e322810c..1a08b54b8) · same reviewer
+
+Verdict: APPROVED  
+Summary: [Certain] Temuan F1 dan F2 dari r1 sudah diperbaiki. Semua baris WB mencantumkan path kode yang ada dan judul tes yang cocok persis; bukti BB yang dirujuk berada di folder yang diminta. Tidak ada temuan baru berkeparahan tinggi di luar delta.
+
+Findings:
+- None
+
+Coverage: Memeriksa diff yang disediakan, disposisi F1/F2, setiap baris WB beserta path dan judul tes, serta isi `.design-board/qa/item-fg-builder-recipe/` dengan `ls`.
+
+Limitations: Tidak menjalankan Git, tes, atau gate sesuai instruksi.
+QA final review closed: APPROVED in round 2.
