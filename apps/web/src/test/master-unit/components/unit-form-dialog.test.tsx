@@ -69,6 +69,7 @@ function setupHost() {
         return (
             <>
                 <button type="button" onClick={() => setOpen(true)}>Buka</button>
+                <button type="button" onClick={() => setOpen(false)}>Tutup dari luar</button>
                 <UnitFormDialog id={null} open={open} onOpenChange={setOpen} onCheckData={vi.fn()} />
             </>
         );
@@ -284,6 +285,19 @@ describe("UnitFormDialog", () => {
         await waitFor(() => expect(screen.queryByLabelText(/Nama Unit/)).toBeNull());
 
         expect(guardIsOff()).toBe(true);
+    });
+
+    it("a panel closed from outside while uncertain reopens with the sent name, read-only, and the notice (QA F1)", async () => {
+        setupHost();
+        await loseCreate("Box");
+
+        fireEvent.click(screen.getByText("Tutup dari luar")); // the modal hides it from the role query
+        await waitFor(() => expect(screen.queryByLabelText(/Nama Unit/)).toBeNull());
+        click("Buka");
+
+        expect(nameField().value).toBe("Box");
+        expect(nameField().readOnly).toBe(true);
+        expect(screen.getByText(UNCERTAIN_TITLE)).toBeDefined();
     });
 
     it("after Buang and a reopen, a new typed name is guarded again (QA Q2 b)", async () => {
