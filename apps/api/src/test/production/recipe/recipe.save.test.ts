@@ -337,6 +337,22 @@ describe("AC37, AC57, AC63, AC65: version, the bought FG item and the lines", ()
             [alk.id, 0.7, true],
         ]);
     });
+
+    test("FT08: the save response gives each line its stored id; two lines of one component have different ids", async () => {
+        const fg = await seedFg(`${PREFIX}GOR-30`);
+        const alk = await seedRm(`${PREFIX}FO-ALK`);
+
+        const response = await saveRecipe(writer, fg.id, saveBody(fg.version, [
+            lineOf(alk.id, 10.85, false),
+            lineOf(alk.id, 0.7, true),
+        ]));
+
+        const body = ResponseProductionRecipeSchema.parse(((await response.json()) as { data: unknown }).data);
+        const stored = await storedLines(fg.id);
+        expect(body.lines.map((line) => line.id)).toEqual(stored.map((line) => line.id));
+        expect(body.lines.every((line) => typeof line.id === "number")).toBe(true);
+        expect(new Set(body.lines.map((line) => line.id)).size).toBe(2);
+    });
 });
 
 // F1: the unit of a line (README BR37–BR42, AC86–AC92, AC96, AC97). The detail comes back from the save response.

@@ -1,13 +1,13 @@
 # Production — Resep (BOM) on items
 
-Status: F1 (unit on recipe lines) implemented, QA pending ([plan](../../../plans/2026-12-07-item-recipe-line-unit.md)) on `feature/item-recipe-line-unit` (2026-12-07). S3a-1 implemented on the branch, QA pending (2026-11-30); S3a-2 planned; slice S3a of the item master, split in two (see Slices). S3a-1 is on branch `feature/item-recipe`. S3a-2 gets its own branch after S3a-1 merges to `staging`.
+Status: F2 (S3a-2, the step "Resep" in the item FG Builder) implemented, QA pending ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)), on `feature/item-fg-builder-recipe` (2026-12-07). F1 (unit on recipe lines) merged to `staging` (PR #797, 2026-12-07); earlier text: F1 implemented, QA pending ([plan](../../../plans/2026-12-07-item-recipe-line-unit.md)) on `feature/item-recipe-line-unit` (2026-12-07). S3a-1 implemented on the branch, QA pending (2026-11-30); S3a-2 planned; slice S3a of the item master, split in two (see Slices). S3a-1 is on branch `feature/item-recipe`. S3a-2 gets its own branch after S3a-1 merges to `staging`.
 Owner modules: backend `apps/api/src/modules/application/production/` (new, the first module of the domain), contract `packages/shared/src/production/` (new), frontend `apps/web/src/features/production/` (new). The FG Builder step lives in the item feature, `apps/web/src/features/item/`.
 Base screen: `/production/recipe` (sidebar group "Produksi" → "Resep (BOM)")
 Parent: [item module README](../../item/README.md) (BR1–BR27, Target T1–T7). Slice list: [slices-todo.md](../../item/slices-todo.md) → S3a
 Design: [ui.md](ui.md) (SA, 2026-11-30)
 Pattern: [item issuance README](../../item/issuance/README.md) (slice S1b: new data beside the old data, history by CSV)
 Purchase data: [item purchase README](../../item/purchase/README.md) (slice S2: the setting "Rencanakan Pembelian")
-Plans: [S3a-1: docs/plans/2026-11-30-production-recipe.md](../../../plans/2026-11-30-production-recipe.md) (implemented on the branch, QA pending). S3a-2: none yet
+Plans: [S3a-1: docs/plans/2026-11-30-production-recipe.md](../../../plans/2026-11-30-production-recipe.md) (implemented on the branch, QA pending). S3a-2 (F2): [docs/plans/2026-12-07-item-fg-builder-recipe.md](../../../plans/2026-12-07-item-fg-builder-recipe.md) (implemented, QA pending)
 
 ## Purpose
 
@@ -22,7 +22,7 @@ The user split S3a in two at the Ready stop (2026-11-30, "Pisah S3a-1 dan S3a-2"
 | Slice | Branch and PR | Scope | Rows |
 |---|---|---|---|
 | S3a-1 | `feature/item-recipe`, this PR into `staging` | Module `production`; the recipe and its rules; the screens (list, detail, quick edit sheet, component detail); import, export, and print; the keys and the grant; the menu; the block on turning "Rencanakan Pembelian" off on every item write path (BR30); the choice to delete the recipe when the FG item moves to Trash (BR36) | BR1–BR26, BR28–BR36; AC1–AC44, AC46–AC53, AC56–AC70, AC73, AC74, AC76–AC85; AB1–AB12, AB14–AB16, AB18, AB19 |
-| S3a-2 | a later branch and PR, after S3a-1 merges to `staging`; needs S3a-1 | The step "Resep" in the item FG Builder, with inline new RM items and the atomic save (BR27). ARC question 1 (atomic save across features) belongs here | BR27; AC45, AC54, AC55, AC71, AC72, AC75; AB13, AB17 |
+| S3a-2 | `feature/item-fg-builder-recipe` (F2, 2026-12-07); needs S3a-1 | The step "Resep" in the item FG Builder, with inline new RM items and the atomic save (BR27). ARC question 1 (atomic save across features) belongs here | BR27; AC45, AC54, AC55, AC71, AC72, AC75; AB13, AB17; F2: BR49–BR55, AC108–AC119, AB24–AB27 |
 | F1 | `feature/item-recipe-line-unit`, its own PR into `staging` (2026-12-07) | Foundation F1 of the item slices: a unit on each recipe line, picked from the component's unit conversion; screen, import, export, and print; guards in the conversion edit and the item edit | BR37–BR48; AC86–AC107; AB20–AB23 |
 
 Order: S3a-1 first. S3a-1 has a complete recipe screen, so PPIC can create and edit recipes without the Builder step. S3a-2 adds the shortcut inside the FG Builder.
@@ -68,6 +68,24 @@ Foundation part F1 of [slices-todo → Principle and order](../../item/slices-to
   - A correction of the old KT data. Items are entered again by hand (fresh start).
   - A second unit setting on the item or the line. The unit conversion of the item is the one path for unit calculations (user, 2026-12-07).
 - **Affected modules and data.** Changed: `production` recipe (lines, save, read, report, import, screen), `master/unit-conversion` (edit guard, BR46), and the item edit paths that clear or change the conversion (BR47). Data: `production_recipe_lines` gets a unit; the existing lines keep their quantity in the item unit (BR48).
+
+### F2 — Step "Resep" in the item FG Builder (S3a-2, discovery 2026-12-07)
+
+Foundation part F2 of [slices-todo → Principle and order](../../item/slices-todo.md#principle-and-order-user-2026-12-07). It is slice S3a-2 of this document (BR27). It changes the item FG Builder in place and reuses the recipe rules of this module.
+
+- **Problem.** An editor creates an FG item in the FG Builder, then opens a second screen ("Resep (BOM)") to enter its recipe. A new RM component must first be created in the RM form. Three screens and three saves make one complete product. A failure between the saves leaves an FG item without its recipe.
+- **Who has it.** Master data editors and PPIC, who add new products.
+- **Outcome.** The FG Builder has a step "Resep". One save creates or changes the FG item, its recipe, and new RM items together, or saves nothing.
+- **Success signal.** AC54: one Builder save creates `NEW-FG-1`, the new RM item `BTL-NEW`, and the recipe. AC45: a Builder edit changes the recipe of `GOR-30`.
+- **Non-goals (F2).**
+  - The readers of the recipe: S8, S3b, S4, S9.
+  - The anchor group and the KT/KA grouping (S3b).
+  - The purchase unit (S4).
+  - An edit of a unit conversion from the Builder. A new RM item has no conversion (BR51).
+  - The other RM fields in the step: supplier rows, minimum stock, conversion, Others. They stay in the RM form (BR27).
+  - A recipe delete from the Builder. The recipe screen and the Trash choice (BR36) delete a recipe (BR50).
+  - The old FG Builder (`inventory/fg/builder`) and the old recipe.
+- **Affected modules and data.** Changed: the item FG Builder (web `features/item/fg/builder/`), the FG item create and edit (`POST /item/fg`, `PUT /item/fg/:id`), and the `@erp/shared` item request. Written in one transaction: `items` (the FG item and new RM items), `item_categories` and `units` (created on the fly as today), `production_recipes`, `production_recipe_lines`. No new table and no migration are expected; ARC confirms at design.
 
 ## Codebase findings
 
@@ -209,6 +227,22 @@ Discovery on `feature/item-recipe-line-unit` (from `origin/staging` 7d39ea9e4), 
 - Practice (this repo): the unit conversion of an item is the category of the item's units (unit-conversion README, Codebase findings). A line unit picked from that conversion is the Odoo category rule applied to the BOM line.
 - Recommendation: a unit per line, picked from the component's conversion, default the item unit; the value in the item unit computed on read with the exact helper. This is the user's decision 1–2 (Clarifications, Session 2026-12-07).
 
+### F2 findings (2026-12-07)
+
+Discovery on `feature/item-fg-builder-recipe` (from `origin/staging` 452a5f658, with F1), 2026-12-07.
+
+- Exists: the FG Builder steps are Identitas, Detail, Pembelian, Tinjau (`apps/web/src/features/item/fg/builder/builder.utils.ts:9`). The comment there says recipe and other steps "come later".
+- Exists: create sends `POST /item/fg`, edit sends `PUT /item/fg/:id` with the loaded `version` (`builder.utils.ts:24-48`; `fg-builder-form.tsx:154-166`).
+- Exists: `createItem` and `updateItem` run one `prisma.$transaction` each. The edit locks the supplier rows, then the item row `FOR UPDATE`, then checks the version (`apps/api/src/modules/application/item/shared/item.shared.ts:345-460`).
+- Exists: the item save already creates rows that another feature owns inside its own transaction: new suppliers from a supplier row (`item/shared/item-supplier.shared.ts`, `new_supplier`). It writes the rows with Prisma, with no service import. This is the precedent for ARC question 1.
+- Exists: a key check that depends on the body: `fg.controller.ts:74` refuses with 403 when a part of the body needs `production:recipe:write` (`hasPerm`). A Builder section that a user may not edit is left out of the body (`canEditItemSuppliers`, `item-supplier-form.ts:207`).
+- Exists: the recipe write helpers live in the production feature (`production/recipe/recipe-write.shared.ts`: `lockItemsInOrder`, `lockConversionsInOrder`, `normalizeLineUnits`, `componentRefusals`, `replaceRecipe`, `bumpItemVersion`). The loop check is in `recipe-loop.shared.ts`. The item feature may not import them (no cross-feature service import; A08). `src/lib/recipe-usage.ts` already holds the recipe code that the item feature uses.
+- Exists: the save body of the recipe requires 1 to `PRODUCTION_RECIPE_MAX_LINES` lines and is strict (`packages/shared/src/production/recipe/recipe.schema.ts:40-43`).
+- Exists: the component lookup `GET /production/recipe/lookup/components` needs `production:recipe:write` (`recipe.route.ts:49-53`). The web edit sheet has the line row, the component picker, the unit select, and the exact preview (`features/production/recipe/components/recipe-sheet-lines.tsx`, `recipe-item-row.tsx`, `recipe-component-picker.tsx`, `recipe-unit.ts`).
+- Exists: validation failures answer 422 (`apps/api/src/lib/validator.ts:10`). A taken SKU answers 409 `SKU_TAKEN` with the field `sku` (item api.md). A refused component answers 400 `INVALID_RECIPE_COMPONENT`, a loop 400 `RECIPE_LOOP`, a bad line unit 400 `INVALID_RECIPE_UNIT`, a stale version 409 `STALE_VERSION` (recipe api.md).
+- Practice (legacy FG Builder): steps Produk → Resep → Bahan Baku → Forecast → Review; the recipe step shows only when the editor turns the recipe on. The choice "Buat Material Baru" shows only with `inventory:rm:write` (`apps/web/src/features/inventory/fg/builder/components/recipe-item-row.tsx:27-28`; `use.fg-builder.ts:20-27`).
+- Practice (SAP Fiori wizard, "Wizard Floorplan"): each step holds one topic; an optional step stays in the sequence and may be left empty; the last step is a read-only summary with an edit link per section. Source: https://experience.sap.com/fiori-design-web/wizard/ (the item Builder already follows it, item ui.md → FG Builder).
+
 ## Weak points of the request
 
 Each point has its evidence. The user decided the approach; these points do not reopen it.
@@ -229,13 +263,19 @@ Each point has its evidence. The user decided the approach; these points do not 
 14. **(F1) The tier is Full, not Standard.** F1 has a backend and a frontend track, a changed `@erp/shared` contract that both apps use, and guards in two other modules (BR46, BR47). `docs/ai-development-flow.md` §2 table rates each of these as Full. Effect: a DESIGN review and a PLAN review (two reviews), and the contract lock before the FE track. Status: answered at the Ready stop (user, 2026-12-07): Full.
 15. **(F1) A default line follows a change of the item unit.** An item without a conversion can change its unit (F1 findings). The line then reads in the new unit, as today. Status: answered (Q-F1-3): accepted; the alternative needs guards in the item edit, the item import, and the FG Builder.
 
+16. **(F2) An inline new RM item writes RM master data.** BR27 named only `item:fg:write` and `production:recipe:write`. S01 asks for the key of the data written, and the legacy Builder hid "Buat Material Baru" without the RM write key. Status: answered (Q-F2-3): `item:rm:write` too (BR51).
+17. **(F2) One atomic save crosses two features.** The item save must write the recipe tables, and the item feature may not import production services. Evidence: AGENTS.md → Backend rules; F2 findings (supplier precedent, `src/lib/recipe-usage.ts`). Status: not a user question; ARC decides at design (Answers of ARC, 1).
+18. **(F2) An empty step is ambiguous in edit.** "No recipe in the body" keeps the recipe (AC45, AC74). An emptied step could mean "delete". Status: answered (Q-F2-4): refused; a delete stays on the recipe screen or in Trash (BR50).
+19. **(F2) An inline new RM item has no conversion.** Its line can use only its item unit (BR38). Status: answered (Q-F2-5): accepted, four fields stay (BR51).
+
 ## Actors and permissions
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
 | PPIC | See item recipes: list, detail, export, print, "Sales", component detail | `production:recipe:read` | global master data | proposed |
 | PPIC | Save and delete a recipe, look up components, import CSV | `production:recipe:write` | global master data | proposed |
-| Master data editor | Create or edit an FG item with its recipe in the FG Builder | `item:fg:write` and `production:recipe:write` | global master data | S3a-2 |
+| Master data editor | Create or edit an FG item with its recipe in the FG Builder | `item:fg:write` and `production:recipe:write` | global master data | implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)) |
+| Master data editor | Create a new RM item inline in the Builder step "Resep" (BR51) | `item:fg:write`, `production:recipe:write`, and `item:rm:write` | global master data | implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)) |
 | Master data editor | Trash and delete items (unchanged keys) | `item:fg:delete`, `item:rm:delete` | global | exists |
 | Master data editor with recipe rights | Choose "Hapus juga Resep (BOM)" when an FG item moves to Trash (BR36) | `item:fg:delete` and `production:recipe:write` | global master data | proposed |
 
@@ -296,7 +336,7 @@ One rule per row.
 | BR24 | Every save, delete, import preview, import execute, print, and CSV report writes the activity log. | inventory #26; AGENTS.md → Backend rules | controller | implemented |
 | BR25 | The sidebar has a new group "Produksi" with the entry "Resep (BOM)" (route `/production/recipe`) for a user with `production:recipe:read`. The old entry in the group "Forecast FG" is relabeled "Resep (BOM) (Lama)". | user, 2026-11-30 (location change: "menu grup baru 'Produksi' → 'Resep (BOM)'"); item parent BR13; issuance BR16 | UI | implemented |
 | BR26 | Trash is allowed for an item that has a recipe or is a component. Hapus Permanen, Clean Trash, and retention skip such an item. Clean Trash reports how many items it skipped. A recipe stays with its FG item until the user deletes the recipe, or chooses to delete it when the FG item moves to Trash (BR36). | user, 2026-11-30 (Q3, option 1); issuance BR13; D11 "unreferenced rows" (`rules.md:119`) | service + job + DB FK | implemented |
-| BR27 | The item FG Builder has an optional step "Resep" in create and edit. The step picks components by BR6 and can create a new RM item inline. The inline RM item has the fields SKU, Nama, Kategori, and Satuan only. Supplier rows and the other RM fields go through the RM form. The FG item, the recipe, and the new RM items save together in one atomic write. Any error saves nothing. A repeated new RM name in one save is refused, as in the legacy builder. A repeated component is allowed (BR35). A save with a recipe step needs `production:recipe:write` as well as `item:fg:write`. | user, 2026-11-30 (Q5, Q10, Q12); item parent Clarifications round 4; `builder.service.ts:150-225`; builder schema V5; AGENTS.md → S01 (the key of the data written); split: user, 2026-11-30 (Ready stop) | UI + service | S3a-2 |
+| BR27 | The item FG Builder has an optional step "Resep" in create and edit. The step picks components by BR6 and can create a new RM item inline. The inline RM item has the fields SKU, Nama, Kategori, and Satuan only. Supplier rows and the other RM fields go through the RM form. The FG item, the recipe, and the new RM items save together in one atomic write. Any validation, permission, or write error saves nothing. The activity log is written after the commit, as for every item write (S02); a failed log write does not undo the save. A repeated new RM name in one save is refused, as in the legacy builder. A repeated component is allowed (BR35). A save with a recipe step needs `production:recipe:write` as well as `item:fg:write`; an inline new RM item also needs `item:rm:write` (BR51). F2 details: BR49–BR55. | user, 2026-11-30 (Q5, Q10, Q12); item parent Clarifications round 4; `builder.service.ts:150-225`; builder schema V5; AGENTS.md → S01 (the key of the data written); split: user, 2026-11-30 (Ready stop) | UI + service | implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)) |
 | BR28 | The recipe screen has the same layout, columns, and component detail page as the legacy "Resep (BOM)". "Sales" comes from item issuance: the FG item issuance over all channels for the 4 months before the anchor month, with 0 for a month without rows. The cells "Forecast", "Safety Stock", "Needs Buy", "Safety Stock × BOM", and the stock of the detail page show one label "Belum tersedia" per column, and one info strip for the stock card of the detail page, in place of the month cells (user, Q1 of the design session). They read no old table and no SKU bridge. An FG item that is not ACTIVE shows "FG tidak memenuhi syarat" in the calculated cells, as the legacy screen does. The detail page shows the FG items that use the component with their history, and the supplier, price, currency, and category from the preferred item supplier row. "Sales" and the history need `production:recipe:read` only. Supplier and price also need the read key of the component type (`item:rm:read` or `item:fg:read`) and obey the supplier keys of item purchase BR8. | user, 2026-11-30 (Q9, Q11 option 1, "Terima semua" for the access and status rules); table "BOM data on items"; `BOM_ELIGIBLE_FG_STATUSES`; recipe-discontinue BR4; `apps/api/docs/application/forecast/recipe/README.md:26` | API + UI | implemented |
 | BR29 | In an import file, an own-item line (`FG SKU` = `RM SKU`) is skipped with a warning only when that FG item has "Rencanakan Pembelian" on. Otherwise it is a row error that names the SKU. The warning names the SKU too. The other lines of that recipe still import. A recipe that has no other line is not created. The import result reports how many recipes it did not create for that reason. This is the only row problem that does not skip the group. | user, 2026-11-30 ("Dilewati + peringatan"; Q7 option 1); Data (77 pair lines, 9 pair-only recipes, 7 collisions) | import preview + job | implemented |
 | BR30 | Turning "Rencanakan Pembelian" off on an FG item that is a component of any live recipe is refused with 409 until the lines are removed. The reply names the FG items whose recipes use it. A live recipe is the recipe of an FG item that is not in Trash. The rule holds on all write paths: the item edit, the bulk set (all or nothing, with the SKUs of the blocking items), the item import (row error), and the FG Builder. The check runs under the item row lock. | user, 2026-11-30 (Q8B: "Ditolak 409 selama dipakai"; "Terima semua" for the live-recipe rule); item purchase README BR6, BR10; issuance BR13 | service | implemented |
@@ -318,6 +358,13 @@ One rule per row.
 | BR46 | (F1) A conversion edit that removes a unit that a recipe line uses is refused with 409. The message names the recipes (FG SKUs). A line uses a unit when its component selects the conversion and the line unit is not the item unit. Recipes of FG items in Trash count too. | user, 2026-12-07 (scope seed); unit-conversion BR9, BR10; ASSUMPTION A-F1-2 | service (unit-conversion) | implemented (F1, [plan](../../../plans/2026-12-07-item-recipe-line-unit.md)) |
 | BR47 | (F1) An item edit that clears its conversion, or changes it to a conversion without a unit that a recipe line of this component uses, is refused with 409. The message names the recipes. The rule holds on the RM form and the FG Builder (the item edit paths). Recipes of FG items in Trash count too. | user, 2026-12-07 (scope seed); unit-conversion BR7, BR14; ASSUMPTION A-F1-2 | service (item) | implemented (F1, [plan](../../../plans/2026-12-07-item-recipe-line-unit.md)) |
 | BR48 | (F1) The migration is data-preserving. Every existing line gets the default unit (the item unit) and keeps its quantity. No line is removed or rewritten. | user, 2026-12-07 (scope seed); production DB never reset (Rollout) | migration | implemented (F1, [plan](../../../plans/2026-12-07-item-recipe-line-unit.md)) |
+| BR49 | (F2) The Builder steps are Identitas, Detail, Resep, Pembelian, Tinjau. The step "Resep" shows only to a user with `production:recipe:write`. Without the key the Builder has its four steps of today, and a save sends no recipe, so the recipe stays (AC72, AC74). | user, 2026-12-07 (Q-F2-2: after Detail; Q-F2-6: hidden); BR12 (write needs read) | UI + service | implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)) |
+| BR50 | (F2) Create: a step with no line creates no recipe. Edit: the step loads the stored description and lines with their units; a step that the editor did not change sends no recipe, and the recipe stays (AC45). A changed step replaces the description and all lines (BR9) and needs at least 1 line. The Builder never deletes a recipe; the recipe screen and the Trash choice do (BR36). | user, 2026-12-07 (Q-F2-4); recipe save schema `min(1)` | UI + contract | implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)) |
+| BR51 | (F2) An inline new RM item has SKU, Nama, Kategori, and Satuan only. It is created ACTIVE, Others off, without a conversion, supplier rows, or minimum stock. Kategori and Satuan are created on the fly as in the RM form. Its SKU is unique among all items (BR2 of the item module) and within the save. A repeated new name in one save is refused. Its line uses its item unit only (BR38). The inline create needs `item:rm:write`; without it the option is hidden and the API answers 403. | user, 2026-11-30 (BR27); user, 2026-12-07 (Q-F2-3, Q-F2-5); legacy `recipe-item-row.tsx:27-28`; S01 | UI + contract + service | implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)) |
+| BR52 | (F2) A line in the step follows the rules of the recipe screen: components by BR6, repeated components (BR35), units by BR37–BR43 with the exact preview in the item unit, no loop (BR34). A refused line saves nothing: no FG item change, no new RM item, no recipe (AB13). | BR27; F1 (user, 2026-12-07, decision 3) | UI + service | implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)) |
+| BR53 | (F2) An edit save sends the loaded FG item `version` (BR33). A stale version answers 409 `STALE_VERSION` and saves nothing (AC75). One Builder save increments the version once, also when it changes the item and the recipe together. | BR33; ASSUMPTION A-F2-1 | service | implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)) |
+| BR54 | (F2) The step Tinjau shows the recipe section: per line the component SKU and name, the quantity with its unit, the value in the item unit (for example "= 0,001437 KG"), "Hitung Ukuran", and a mark "Baru" for an inline new RM item; then the recipe description; with "Ubah" to the step "Resep". | user, 2026-12-07 (Q-F2-7); BR43; item ui.md → FG Builder (summary with "Ubah" per section) | UI | implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)) |
+| BR55 | (F2) The step "Resep" is locked when the status chosen in Detail is NEW_LAUNCHING (BR5): it shows "Resep bisa diisi setelah status Active atau Discontinue" and no line, and the save sends no recipe. A body with `recipe` and the status NEW_LAUNCHING is refused with 422 and nothing is saved. In edit, a stored recipe stays (the item edit does not change it). F2 does not change the status paths: an FG item whose status becomes NEW_LAUNCHING after its recipe was saved keeps a hidden recipe, as S3a-1 accepted (flow.md → Trash with the recipe; BR5 hides it in the list, the detail, and the export). | user, 2026-12-07 (Q-F2-9); BR5; `recipe-write.shared.ts` → `requireFgRecipeTarget` | UI + contract | implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)) |
 
 ## Acceptance criteria
 
@@ -369,7 +416,7 @@ Examples use these items. FG items: `GOR-30` (size 30, ACTIVE), `MYS-50` (DISCON
 | AC42 | BR26 | Given the RM item `FO-AAA` in Trash that is a component, and `OLD-02` in Trash with no use, when Clean Trash runs, then `OLD-02` is gone, `FO-AAA` stays, and the result reports 1 skipped. The retention job does not archive `FO-AAA` | `/item/rm` (tab Sampah) | route + job test |
 | AC43 | BR5 | Given `NEW-01` (NEW_LAUNCHING), when a user opens the list or the detail, then `NEW-01` does not show and the detail answers 404. A save for `NEW-01` answers 404. An import row for `NEW-01` is a row error | `/production/recipe` | route + import test |
 | AC44 | BR5 | Given `MYS-50` (DISCONTINUE) without a recipe, when a user saves a recipe, then the save succeeds. The status filter "Discontinue" lists it | `/production/recipe` | route + UI test |
-| AC45 | BR27 | Given the item FG Builder in edit mode for `GOR-30`, when the editor fills the step "Resep" and saves, then the recipe equals the result of AC1. A save without the step keeps the recipe | `/item/fg` (FG Builder panel) | UI + route test (S3a-2) |
+| AC45 | BR27 | Given the item FG Builder in edit mode for `GOR-30`, when the editor fills the step "Resep" and saves, then the recipe equals the result of AC1. A save without the step keeps the recipe | `/item/fg` (FG Builder panel) | UI + route test (S3a-2, implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md))) |
 | AC46 | BR6 | Given the FG item `FG-X` with the setting off, when a user saves `FG-X` as a line of `GS15-B`, then the API answers the 400 of AC8 and no line changes | `/production/recipe` | route test |
 | AC47 | BR29 | Given a file whose only row for `KEM-GIF` is the pair line `KEM-GIF,KEM-GIF` (setting on), when the user executes, then no recipe is created for `KEM-GIF` and the result reports 1 recipe not created because it had only the pair line | `/production/recipe/import` | import test |
 | AC48 | BR29 | Given the FG item `A10M-GOR` with the setting off and a file row `A10M-GOR,A10M-GOR` (the atomizer line of the old file), when the preview runs, then the row is an error that names `A10M-GOR`, and the whole group is skipped. With the setting on, the same row is skipped with a warning | `/production/recipe/import` | import test |
@@ -378,8 +425,8 @@ Examples use these items. FG items: `GOR-30` (size 30, ACTIVE), `MYS-50` (DISCON
 | AC51 | BR28 | Given the expanded row of `GOR-30` with the line `FO-AAA` 0.9 (flag on), when the BOM period is set, then "BOM Qty" shows 0.9 with "× ukuran FG", and "Needs Buy" and "Safety Stock × BOM" show "belum tersedia" | `/production/recipe` | UI test |
 | AC52 | BR28 | Given old forecast rows for the FG `GOR-30` in the current tables, when the item list opens with the BOM period, then "Forecast" and "Safety Stock" each show one pill "Belum tersedia" in place of the month pills. The item list does not read the old tables | `/production/recipe` | route + UI test |
 | AC53 | BR28 | Given `MYS-50` (DISCONTINUE) with a recipe, when the list opens with the BOM period, then its calculated cells show "FG tidak memenuhi syarat", as the current screen does | `/production/recipe` | route test |
-| AC54 | BR27 | Given the FG Builder create of the new FG `NEW-FG-1`, and in the step "Resep" a new RM item (SKU `BTL-NEW`, Nama "BOTOL BARU", Kategori "Botol", Satuan PCS) with quantity 1, when the editor saves, then the FG item, the RM item `BTL-NEW`, and the recipe exist together | `/item/fg` (FG Builder panel) | route + UI test (S3a-2) |
-| AC55 | BR27 | Given the same save but the new RM SKU is `FO-AAA`, which exists, when the editor saves, then the save is refused with a field error on the RM SKU, and no FG item, no RM item, and no recipe exists | `/item/fg` (FG Builder panel) | route test (S3a-2) |
+| AC54 | BR27 | Given the FG Builder create of the new FG `NEW-FG-1`, and in the step "Resep" a new RM item (SKU `BTL-NEW`, Nama "BOTOL BARU", Kategori "Botol", Satuan PCS) with quantity 1, when the editor saves, then the FG item, the RM item `BTL-NEW`, and the recipe exist together | `/item/fg` (FG Builder panel) | route + UI test (S3a-2, implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md))) |
+| AC55 | BR27 | Given the same save but the new RM SKU is `FO-AAA`, which exists, when the editor saves, then the save is refused with a field error on the RM SKU, and no FG item, no RM item, and no recipe exists | `/item/fg` (FG Builder panel) | route test (S3a-2, implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md))) |
 | AC56 | BR30 | Given the bought FG item `KEM-GIF` that is a line of the live recipes of `GS15-B` and four other gift sets, when an editor edits `KEM-GIF` with the setting off, then the API answers 409, the item keeps the setting on, and the reply names the 5 gift sets | `/item/fg` | route test |
 | AC57 | BR31 | Given the bought FG item `KTB-GOR` (setting on), when a user saves a recipe with `KA-0.4MM` 0.006944 and the flag on, then the save succeeds | `/production/recipe` | route test |
 | AC58 | BR30 | Given `KEM-GIF` (component), `KTB-GOR`, and `FG-Y` (both setting on, not components), when an editor runs the bulk set "Rencanakan Pembelian" off on the 3, then the API answers 409, all 3 keep the setting on, and the reply lists `KEM-GIF` | `/item/fg` | route test |
@@ -395,11 +442,11 @@ Examples use these items. FG items: `GOR-30` (size 30, ACTIVE), `MYS-50` (DISCON
 | AC68 | BR33 | Given `GOR-30` at version 3 open in the quick edit sheet, when an import in Replace mode changes its recipe, then the item has version 4. When the sheet saves with version 3, then the API answers 409 `STALE_VERSION` | `/production/recipe` | route + import test |
 | AC69 | BR28, BR12 | Given a user with `production:recipe:read` only, when the user opens the component detail of `FO-AAA`, then the history shows, the stock shows "belum tersedia", and no supplier row shows. With `item:rm:read` and `supplier:read` added, the supplier row shows | `/production/recipe/materials/$item_id` | route test |
 | AC70 | BR6 | Given the bought FG item `KEM-GIF` with Others on, when a user saves it as a line of `GS15-B`, then the API answers the 400 of AC8 | `/production/recipe` | route test |
-| AC71 | BR35, BR27 | Given the FG Builder with the step "Resep" that holds `FO-ALK` 10.85 (flag off) and `FO-ALK` 0.70 (flag on), when the editor saves, then the save succeeds with both lines | `/item/fg` (FG Builder panel) | route + UI test (S3a-2) |
-| AC72 | BR27, BR12 | Given a user with `item:fg:write` and without `production:recipe:write`, when a Builder save holds a recipe step, then the API answers 403 and nothing is saved. A save without the step succeeds | `/item/fg` (FG Builder panel) | route test (S3a-2) |
+| AC71 | BR35, BR27 | Given the FG Builder with the step "Resep" that holds `FO-ALK` 10.85 (flag off) and `FO-ALK` 0.70 (flag on), when the editor saves, then the save succeeds with both lines | `/item/fg` (FG Builder panel) | route + UI test (S3a-2, implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md))) |
+| AC72 | BR27, BR12 | Given a user with `item:fg:write` and without `production:recipe:write`, when a Builder save holds a recipe step, then the API answers 403 and nothing is saved. A save without the step succeeds | `/item/fg` (FG Builder panel) | route test (S3a-2, implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md))) |
 | AC73 | BR32 | Given `MYS-50` in "Belum Ada Resep", when the user presses "Buat resep" on its row and saves `FO-AAA` 1 in the quick edit sheet, then the recipe exists and `MYS-50` moves to "Sudah Ada Resep" | `/production/recipe` | UI + route test |
 | AC74 | BR33, BR30 | Given `GOR-30` with a recipe, when an editor saves the existing steps of the item FG Builder (for example a new name) with the current version, then the recipe and its lines do not change, and the item has the next version | `/item/fg` (FG Builder panel) | route test |
-| AC75 | BR33 | Given `GOR-30` at version 3 with its recipe open in the FG Builder step "Resep" and in the quick edit sheet, when the sheet saves with version 3, then the item has version 4. When the Builder then saves with version 3, then the API answers 409 `STALE_VERSION` and the recipe stays as the sheet saved it | `/item/fg`, `/production/recipe` | route test (S3a-2) |
+| AC75 | BR33 | Given `GOR-30` at version 3 with its recipe open in the FG Builder step "Resep" and in the quick edit sheet, when the sheet saves with version 3, then the item has version 4. When the Builder then saves with version 3, then the API answers 409 `STALE_VERSION` and the recipe stays as the sheet saved it | `/item/fg`, `/production/recipe` | route test (S3a-2, implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md))) |
 | AC76 | BR36 | Given `GOR-30` with a recipe of 2 lines at version 3, when an editor with `item:fg:delete` and `production:recipe:write` moves it to Trash with the recipe delete and the version 3, then `GOR-30` is in Trash, its recipe and both lines are gone, its version is 4 (one increment), and the activity log has one row that names the item and the deleted recipe | `/item/fg` | route test |
 | AC77 | BR36, BR26 | Given the same item, when the editor moves it to Trash without the recipe delete (the answer "tidak"), then `GOR-30` is in Trash, its recipe keeps 2 lines, and its version is 4. A permanent delete of it then answers 409 `ITEM_HAS_RECIPE` (AC41) | `/item/fg` | route test |
 | AC78 | BR36 | Given the FG item `FG-X` without a recipe, when an editor opens "Hapus" for it, then the dialog has no question about a recipe. A request that asks for the recipe delete for `FG-X` still moves it to Trash, deletes nothing, and the activity log does not mention a recipe | `/item/fg` | UI + route test |
@@ -432,8 +479,20 @@ Examples use these items. FG items: `GOR-30` (size 30, ACTIVE), `MYS-50` (DISCON
 | AC105 | BR47 | Given the line `KA-0.6MM` 1 PCS KTP, when an editor clears the conversion of `KA-0.6MM` on the RM form, then the API answers 409, the message names `KTP-GOR`, and the item is unchanged. When every line of `KA-0.6MM` uses the default unit KG, then the clear succeeds | RM form | route test |
 | AC106 | BR47 | Given the same line and a second conversion "Absorb 0.6MM B" (base KG) that also has PCS KTP, when the editor changes the conversion of `KA-0.6MM` to it, then the save succeeds and the line reads its value from the new conversion. A conversion without PCS KTP answers 409 | RM form | route test |
 | AC107 | BR48 | Given 3 recipes with 5 lines before the migration, when the migration runs, then 5 lines exist, each with the default unit and the same quantity, and the detail of each recipe equals the detail before | – | migration test |
+| AC108 | BR49 | Given a user with `item:fg:write` and `production:recipe:write`, when the user opens the FG Builder, then the stepper shows Identitas, Detail, Resep, Pembelian, Tinjau. Given a user with `item:fg:write` only, then the stepper shows Identitas, Detail, Pembelian, Tinjau | `/item/fg` (FG Builder panel) | UI test (F2) |
+| AC109 | BR50 | Given the Builder create of `NEW-FG-2` and the step "Resep" left without a line, when the editor saves, then `NEW-FG-2` exists and has no recipe | `/item/fg` (FG Builder panel) | route + UI test (F2) |
+| AC110 | BR50 | Given the Builder edit of `GOR-30` with 2 recipe lines, when the editor removes both lines, then the step shows "Resep minimal punya 1 bahan baku" and blocks Tinjau. When a client sends a recipe with `items: []`, then the API answers 422 and the recipe keeps its 2 lines | `/item/fg` (FG Builder panel) | route + UI test (F2) |
+| AC111 | BR51 | Given a user with `item:fg:write` and `production:recipe:write` without `item:rm:write`, when the user adds a line, then the option to create a new RM item is not shown. When a client sends a new RM item, then the API answers 403 and nothing is saved | `/item/fg` (FG Builder panel) | route + UI test (F2) |
+| AC112 | BR51 | Given the Builder create of `NEW-FG-3` with two new RM items that both have the SKU `BTL-NEW`, or both the name "BOTOL BARU", when the editor saves, then the save is refused with a field error on the second new item, and no FG item, RM item, or recipe exists | `/item/fg` (FG Builder panel) | route test (F2) |
+| AC113 | BR51 | Given the new RM item `BTL-NEW` (Satuan PCS) in the step, when the editor opens its unit select, then only PCS shows. When a client sends a `unit_id` for its line, then the strict line schema refuses it with 422 `VALIDATION_ERROR` and nothing is saved | `/item/fg` (FG Builder panel) | route + UI test (F2) |
+| AC114 | BR52, BR37 | Given the Builder create of the KTP item `KTP-NEW` and the component `KA-0.6MM` (unit KG, conversion "Absorb 0.6MM"), when the editor picks the unit PCS KTP and quantity 1, then the line shows "= 0,001437 KG". After the save, the line holds `1 PCS KTP` | `/item/fg` (FG Builder panel) | route + UI test (F2) |
+| AC115 | BR52, BR34 | Given `KEM-GIF` whose recipe holds `KTB-GOR` (both bought FG items), when the Builder edit of `KTB-GOR` changes the name and adds the line `KEM-GIF` 1, then the API answers 400 `RECIPE_LOOP` "Resep berputar: KTB-GOR → KEM-GIF → KTB-GOR", and the name and the recipe of `KTB-GOR` do not change | `/item/fg` (FG Builder panel) | route test (F2) |
+| AC116 | BR52, BR6 | Given the Builder create of `NEW-FG-4` with the line `ATM-10` (Others on), when the editor saves, then the API answers 400 `INVALID_RECIPE_COMPONENT` and `NEW-FG-4` does not exist | `/item/fg` (FG Builder panel) | route test (F2) |
+| AC117 | BR53 | Given `GOR-30` at version 3, when the Builder edit saves a new name and a changed recipe with version 3, then the item has version 4, the new name, and the new recipe | `/item/fg` (FG Builder panel) | route test (F2) |
+| AC118 | BR54 | Given the step "Resep" with `KA-0.6MM` 1 PCS KTP and the new RM item `BTL-NEW` 1 PCS, when the editor opens Tinjau, then the recipe section shows `KA-0.6MM` "1 PCS KTP" "= 0,001437 KG", `BTL-NEW` "1 PCS" with the mark "Baru", and "Ubah" opens the step "Resep" | `/item/fg` (FG Builder panel) | UI test (F2) |
+| AC119 | BR55 | Given the Builder create of `NEW-FG-5` with the status New Launching in Detail, when the editor opens the step "Resep", then the step shows "Resep bisa diisi setelah status Active atau Discontinue" and no "Tambah Bahan". When a client sends `recipe` with the status NEW_LAUNCHING, then the API answers 422 and `NEW-FG-5` does not exist | `/item/fg` (FG Builder panel) | route + UI test (F2) |
 
-QA scope: report needed. S3a-1: black box AC1–AC44, AC46–AC53, AC56–AC70, AC73, AC74, AC76–AC85; white box BR1–BR26, BR28–BR36. S3a-2: black box AC45, AC54, AC55, AC71, AC72, AC75; white box BR27. `feature-plan` copies the line of the slice it plans into `Execution Context`.
+QA scope: report needed. S3a-1: black box AC1–AC44, AC46–AC53, AC56–AC70, AC73, AC74, AC76–AC85; white box BR1–BR26, BR28–BR36. S3a-2 (F2): black box AC45, AC54, AC55, AC71, AC72, AC75, AC108–AC119; white box BR27, BR49–BR55. `feature-plan` copies the line of the slice it plans into `Execution Context`.
 
 Report rate limit (S15, BR15): the limiter skips `NODE_ENV=test` (L190), so no automated test proves it. QA runs the black-box cases C2-BB1, C2-BB2, and C2-BB3 of [the BE security review](../../../reviews/2026-11-30-production-recipe-be-security.md) (section 10) on a server with the limiter on: 30 reports in 60 s then 429 `RATE_LIMIT_EXCEEDED`, a second account on the same client IP also 429, and no token answers 401 without using the quota.
 
@@ -455,17 +514,21 @@ The module touches imports, exports, and permissions. It touches no money and no
 | AB10 | History loss | A user deletes an item that has a recipe or is a component, or retention runs on it | 409 for one delete; Clean Trash and retention skip it. No line is lost | BR26, D11 | route + job test | implemented |
 | AB11 | Collision line swallowed | An old row with `FG CODE` = `RM BARCODE` of two different goods is read as a pair line | The row is an error while the FG item has the setting off. With the setting on it is skipped with a warning that names the SKU | BR29 | import test | implemented |
 | AB12 | Data without access | A user with `production:recipe:read` but without `item:rm:read` or the supplier keys opens the component detail | The history shows. Supplier and price are hidden, as the current screen hides them without `inventory:rm:read` | BR28, S01 | route test | implemented |
-| AB13 | Partial builder save | A builder save has a new RM item with an SKU that exists, or a recipe line that fails BR6 | Nothing is saved: no FG item, no RM item, no recipe | BR27 | route test | S3a-2 |
+| AB13 | Partial builder save | A builder save has a new RM item with an SKU that exists, or a recipe line that fails BR6 | Nothing is saved: no FG item, no RM item, no recipe | BR27 | route test | implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)) |
 | AB14 | Bulk off on many FG items | An editor runs the bulk set "Rencanakan Pembelian" off on 500 FG items, and one of them is a component of a live recipe | 409 for the whole batch. All 500 keep the setting on. The reply names the blocking items | BR30 | route test | implemented |
 | AB15 | Setting off by import or race | A FG item import sets `PLAN PURCHASE` = `FALSE` on a component. Or a recipe save that adds the component runs while a bulk off runs | The import row is an error. In the race, the row locks of D14 let one side win: never a live recipe with a component whose setting is off | BR30, D14 | import + race test | implemented |
 | AB16 | Recipe loop | A save or an import row closes a loop between bought FG items. Or two saves, each closing half of a loop, run in parallel | The loop is refused with the chain. In the race, the locks let one save win: no loop is stored | BR34, D14 | route + import + race test | implemented |
-| AB17 | Recipe through the Builder without the key | A user with `item:fg:write` only sends a recipe step in the Builder body | 403; nothing is saved: no FG item change, no new RM item, no recipe | BR27, BR12, S01 | route test | S3a-2 |
+| AB17 | Recipe through the Builder without the key | A user with `item:fg:write` only sends a recipe step in the Builder body | 403; nothing is saved: no FG item change, no new RM item, no recipe | BR27, BR12, S01 | route test | implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)) |
 | AB18 | Recipe delete through the Trash flag without the key | A user with `item:fg:delete` only sends the Trash request with the recipe delete | 403; the item stays live; the recipe is unchanged (the check runs before the transaction) | BR36, S01 | route test | implemented |
 | AB19 | Trash with the recipe delete against a recipe save | A Trash with the recipe delete and a recipe save of the same FG item run in parallel | The item row lock serializes them. Either the save commits first, so its version bump makes the Trash answer 409 `STALE_VERSION` and the recipe stays, or the Trash commits first, so the save answers 404 (the item is in Trash). No recipe lines of a trashed FG item are lost without a Trash, and none are saved after it | BR36, BR33, D14 | held-lock race test | implemented |
 | AB20 | (F1) Tampered unit | A client sends a unit id of another conversion, an unknown unit id, or a computed value in the item unit in the body | The save is refused (BR38); a computed field answers 422 (strict schema, S10); no line changes | BR38, S10 | route test | implemented (F1, [plan](../../../plans/2026-12-07-item-recipe-line-unit.md)) |
 | AB21 | (F1) Save against a conversion edit | A recipe save with `KA-0.6MM` PCS KTP and a conversion edit that removes PCS KTP run in parallel | One wins. No stored line holds a unit outside its component's conversion | BR38, BR46, D14 | held-lock race test | implemented (F1, [plan](../../../plans/2026-12-07-item-recipe-line-unit.md)) |
 | AB22 | (F1) Save against an item conversion clear | A recipe save with PCS KTP and the clear of the conversion of `KA-0.6MM` run in parallel | One wins. No stored line holds a unit outside its component's conversion | BR38, BR47, D14 | held-lock race test | implemented (F1, [plan](../../../plans/2026-12-07-item-recipe-line-unit.md)) |
 | AB23 | (F1) Formula in the unit cell | A unit name starts with `=` | The export protects the `UNIT` cell as every other cell | BR44, S18 | export test | implemented (F1, [plan](../../../plans/2026-12-07-item-recipe-line-unit.md)) |
+| AB24 | (F2) Inline RM item without the RM key | A user with `item:fg:write` and `production:recipe:write` only sends a new RM item in the Builder body | 403; nothing is saved | BR51, S01 | route test | implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)) |
+| AB25 | (F2) Tampered inline RM item | A client adds supplier rows, a conversion, Others, or a status to a new RM item | 422 (strict schema); nothing is saved | BR51, S10 | route test | implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)) |
+| AB26 | (F2) Two Builder saves create the same new RM SKU | Two creates, each with the new RM item `BTL-NEW`, run at once | One save succeeds; the other answers 409 `SKU_TAKEN` on the new item and saves nothing | BR51, D13 | route test (race) | implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)) |
+| AB27 | (F2) Builder against the recipe sheet | A Builder edit and a quick edit sheet save the same recipe with the same version | The item row lock serializes them; the second answers 409 `STALE_VERSION` (AC75) | BR53, AB4 | route test | implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)) |
 
 Not an abuse case: a mass delete of recipes through the Trash flag. No bulk Trash exists; each request moves one FG item and deletes at most its own recipe, needs two keys, and writes one activity row (S02).
 
@@ -507,6 +570,13 @@ ARC, 2026-11-30, S3a-1. Only the rules where the design makes a choice. Detail: 
 | F1: S01 | No new permission key. The conversion edit keeps `master:unit:update`; the item edit keeps `item:rm:write` and `item:fg:write` | C2 |
 | F1: H06 | Additive only: optional request field, new response fields, new report keys, two new error codes | api.md → F1 delta |
 | F1: Rollout | One nullable column with its FK and index, no backfill, no row rewrite. The plan rehearses the migration on a database clone (production is never reset) | BR48 |
+| F2: A02, A08 | A02 names `src/lib/` (or `@erp/shared`) as the one sharing path between features. The recipe write primitives move to `src/lib/recipe-write.ts`; the production and item services call them. A08 holds as its rule text defines it (`rules.md:95`: "business-agnostic: it never imports `src/modules/**`"; arch B1): the file imports no module. Same pattern as the shared domain primitives already in `src/lib/`: `recipe-usage.ts` (S3a-1, F1), `item-stock-ledger.ts`, `stock-ledger.ts`, `planning/recipe-bom.utils.ts`. It reads no request or token and owns no route | BR27, ARC answer 1 |
+| F2: S01 | `recipe` needs `production:recipe:write`; a new line needs `item:rm:write`; checked before any write | BR27, BR51, AC72, AC111 |
+| F2: D12, D14 | One transaction; advisory lock → supplier rows → items `ORDER BY id` → conversions `FOR SHARE`; one version bump | BR53, AB27 |
+| F2: D13 | The unique `items.sku` index is the final guard; P2002 → 409 `SKU_TAKEN` with the path | BR51, AB26 |
+| F2: S10 | The strict line schema refuses `unit_id` on a new line and every RM field beyond the four | BR51, AB25 |
+| F2: H06 | Additive only: one optional request field on two endpoints | api.md → F2 delta |
+| F2: Rollout | No migration | data.md → F2 delta |
 
 No ADR: every decision above is module-level and sits in this table.
 
@@ -545,6 +615,24 @@ No ADR: every decision above is module-level and sits in this table.
 | C11 | Impact on modules and the contract | Clear | `production` recipe, `master/unit-conversion` (BR46), `item` edit (BR47); `@erp/shared` recipe line request and response gain fields (both apps) |
 | C12 | Terminology | Clear | "satuan item" (item unit, `unit_id`), "satuan baris" (line unit); CSV `UNIT`, `QUANTITY RM UNIT`; the three unit roles (slices-todo) |
 | C13 | Completion signal | Clear | AC86 (KTP), AC92 (shrink), AC99 (round trip), AC107 (migration) |
+
+### F2 coverage (2026-12-07)
+
+| # | Category | Status | Source |
+|---|---|---|---|
+| C1 | Problem and outcome | Clear | slices-todo F2 row and S3a-2; BR27 (user, 2026-11-30); Problem and impact → F2 |
+| C2 | Actors, permissions, scope | Clear | BR27, BR49, BR51 (Q-F2-3, Q-F2-6); no new key; global master data (S09) |
+| C3 | Scope and non-goals | Clear | brief scope seed confirmed by Q-F2-2–Q-F2-7; F2 non-goals |
+| C4 | Rules and examples | Clear | BR49–BR55 with AC108–AC119, plus AC45, AC54, AC55, AC71, AC72, AC75; negative examples AC110–AC113, AC115, AC116 |
+| C5 | Data, lifecycle, delete strategy | Clear | no new table expected; the Builder never deletes a recipe (BR50); inline RM items are normal items (BR51) |
+| C6 | States and transitions | N/A | no new state; item status and recipe states stay |
+| C7 | UX flow and list mode | Clear | BR49 (step order), BR54 (Tinjau); no list screen; layout in `ui.md` at design |
+| C8 | Edge, failure, and abuse cases | Clear | AB13, AB17, AB24–AB27; AC110, AC112, AC115 |
+| C9 | Integrations and background work | N/A | no queue, import, sheet, or Integration API change |
+| C10 | Non-functional, privacy, compliance | Clear | one transaction (BR27); exact unit values (F1); no personal data; activity log per write (ASSUMPTION A-F2-2) |
+| C11 | Impact on modules and the contract | Clear | `item` FG create and edit, `production` recipe helpers, `@erp/shared` item request; ARC question 1 at design |
+| C12 | Terminology | Clear | "Resep", "bahan", "satuan item", "satuan baris" (F1); "Buat bahan baru" label set at design |
+| C13 | Completion signal | Clear | AC54 (complete create), AC45 (edit), AC75 (stale), AC114 (F1 unit in the step) |
 
 ## Clarifications
 
@@ -628,11 +716,44 @@ ASSUMPTION rows (defaults that apply unless the user changes them at the Ready s
 - A-F1-3: a very small value can show as `0` in the item unit after rounding to 6 decimals (for example 0.000001 PCS KTP). The server keeps the exact value for the readers (BR39).
 - A-F1-4: an import `UNIT` cell matches the unit name, trimmed and case-insensitive. → BR45, AC100.
 
+### Session 2026-12-07 (F2 discovery, SA)
+
+Inputs decided by the user before discovery (brief, slices-todo §6, BR27, BR33, BR35, F1; not asked again):
+- BR27 as written, BR33 (Builder sends the version), BR35 (repeated component), F1 line units. → BR49–BR54.
+- A bought FG item may have a recipe (BR31, user 2026-11-30), so the step also shows when "Rencanakan Pembelian" is on. Not asked.
+
+Round 1 (AskUserQuestion, 2026-12-07):
+- Q-F2-1: Run shape? → A: Pipeline with the F1 roster; the final roster is confirmed at the start bundle. (user)
+- Q-F2-2: Where does the step "Resep" sit? → A: after Detail: Identitas, Detail, Resep, Pembelian, Tinjau. (user) → BR49.
+- Q-F2-3: Which key does an inline new RM item need? → A: `item:rm:write` too. (user) → BR51, AC111, AB24.
+- Q-F2-4: What does an emptied step mean in edit? → A: refused; a delete stays on the recipe screen or in Trash. (user) → BR50, AC110.
+
+Round 2 (AskUserQuestion, 2026-12-07):
+- Q-F2-5: The unit of an inline new RM line? → A: its item unit only; four fields stay. (user) → BR51, AC113.
+- Q-F2-6: The step for a user without `production:recipe:write`? → A: hidden. (user) → BR49, AC108.
+- Q-F2-7: The recipe section in Tinjau? → A: full lines with the value in the item unit. (user; asked again after a wrong click) → BR54, AC118.
+
+ASSUMPTION rows (defaults that apply unless the user changes them at the Ready stop):
+- A-F2-1: one Builder save increments the FG item version once, also with a recipe change. → BR53, AC117.
+- A-F2-2: every written row stays traceable in the activity log (the item, the recipe, each new RM item). ARC sets the row shape at design (BR24).
+- A-F2-3: the step has the recipe description field "Keterangan", as the quick edit sheet. → BR50, BR54.
+
+Design session (AskUserQuestion, 2026-12-07):
+- Q-F2-8: How does the editor create a new RM item in the step? → A: one row "Bahan baru" with the four fields in the row, from the button "Tambah Bahan Baru"; one new RM item is one row. (user) → ui.md → F2 delta.
+- Q-F2-9 (found at the ARC self-review; reopens a rule): a NEW_LAUNCHING FG item cannot take a recipe (BR5). What does the step do? → A: the step is locked with a message; a body with `recipe` and NEW_LAUNCHING answers 422. (user) → BR55, AC119.
+- Decided by ARC without a question: the atomic save mechanism (Answers of ARC, 1; flow.md → F2 delta); the activity log rows (A-F2-2: item row, one row per new RM item, one recipe row).
+
 ## Ready
 
 Ready: 2026-11-30, Mikael (SA) — the Definition of Ready holds (`feature-discovery` step 7). Scope of the first slice: S3a-1 (see Slices).
 
 F1 Ready: 2026-12-07, user — the Definition of Ready holds (`feature-discovery` step 7). Tier: Full (user confirmed weak point 14). The ASSUMPTION rows A-F1-1 to A-F1-4 apply. Next: SA (`ui.md` delta of F1), then ARC.
+
+F2 Ready: 2026-12-07, user — the Definition of Ready holds (`feature-discovery` step 7). Tier: Full (two tracks, an `@erp/shared` contract change, a write across the `item` and `production` features). The ASSUMPTION rows A-F2-1 to A-F2-3 apply. Next: SA (`ui.md` delta of F2), then ARC (Answers of ARC, question 1).
+
+F2 SA hand-off (2026-12-07, holder Mikael, SA executor `claude:opus-5-5` in this session):
+- Self-review part A (`feature-design` step 6): pass. Q-F2-1 to Q-F2-9 and A-F2-1 to A-F2-3 are in BR49–BR55 and `ui.md` → F2 delta. Every F2 BR has an AC; AC110–AC113, AC115, AC116, AC119 are negative cases. `ui.md` → F2 delta has the decisions table before its Elements table; every Elements row names its data; the permission matrix has two new rows without an empty cell.
+- Open for `ARC`: the atomic save (question 1), the lock order with the supplier rows, the `SKU_TAKEN` path of a new line, the activity log rows. Answered in api.md, flow.md, data.md → F2 delta (ARC, same session).
 
 F1 SA hand-off (2026-12-07, holder Mikael, SA executor `claude:opus-5-5` in this session):
 - Self-review part A (`feature-design` step 6): pass. Q-F1-1 to Q-F1-4 and A-F1-1 to A-F1-4 are in BR37–BR48. Every F1 BR has an AC; AC90, AC91, AC96, AC101, AC103–AC106 are negative cases. `ui.md` → F1 delta has the decisions table before its Elements table; every Elements row names its data; the permission matrix does not change.
@@ -651,7 +772,7 @@ The questions came from the SA hand-off. ARC answers each one in the design docs
 
 | # | Question | Answer | Where |
 |---|---|---|---|
-| 1 | Atomic save of the FG Builder step across features | S3a-2. Not designed in this launch | – |
+| 1 | Atomic save of the FG Builder step across features | (F2, 2026-12-07) The recipe write steps move to `src/lib/recipe-write.ts`; the item create and edit call them in their own transaction with the new RM items. Advisory lock first, then supplier rows, then items. One version bump | flow.md → F2 delta |
 | 2 | Item paths that must see the recipe | One helper `src/lib/recipe-usage.ts` for the three write paths of BR30; `EXISTS` and `NOT EXISTS` SQL plus the Restrict FKs for BR26; the permanent delete classifies the reason under the row lock | flow.md → Item write paths, Item delete paths |
 | 3 | Production reads item data | Prisma and tagged SQL reads of `items`, `item_issuances`, `item_suppliers`, `suppliers`, `item_categories`; no service import | flow.md → Jobs and cross-module calls |
 | 4 | Recipe write bumps the item `version` | A conditional `UPDATE items … WHERE id AND version` under the item row lock. The production service writes only `version` and `updated_by` on `items` | flow.md → Save |

@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useFieldArray, useForm, type FieldErrors, type UseFormSetError } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
 import type { ResponseItemDTO } from "@erp/shared/item/item.schema";
+import type { ResponseProductionRecipeLookupItemDTO } from "@erp/shared/production/recipe/recipe.schema";
+import type { RecipeLineLabel } from "@/features/production/recipe/components/recipe-sheet-lines";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
@@ -22,27 +23,33 @@ import { useCheckItemData } from "@/features/item/use-check-item-data";
 import { savedRefreshFailedMessage } from "@/features/item/item-refresh-notice";
 import { usePanelGuard } from "@/hooks/use-panel-guard";
 import { canEditItemSuppliers } from "@/features/item/item-supplier-form";
-import { useFormFgItem } from "../../use.fg";
-import { FgBuilderFormSchema, type FgBuilderFormValues } from "../builder.schema";
+import { useFgBuilderRecipe, useFormFgItem } from "../../use.fg";
+import { fgBuilderResolver, type FgBuilderFormValues } from "../builder.schema";
 import {
-  FG_BUILDER_STEPS, FG_BUILDER_STEP_FIELDS, stepForError, toFgBuilderFormValues, toFgBuilderRequest,
+  EMPTY_RECIPE_VALUES, isRecipeFieldPath, isSaveDenied, recipeRefusal, SAVE_DENIED_MESSAGE, skuTakenIssues,
+  toFgBuilderRecipeBody, toRecipeFormValues, toRecipeLineLabels,
+} from "../builder-recipe";
+import {
+  FG_BUILDER_STEP_FIELDS, builderStepsFor, stepForError, toFgBuilderFormValues, toFgBuilderRequest,
   toFgBuilderUpdateRequest, type FgBuilderStep,
 } from "../builder.utils";
 import { FgBuilderPanelShell } from "./fg-builder-panel-shell";
 import { FgBuilderStepDetail } from "./fg-builder-step-detail";
 import { FgBuilderStepIdentitas } from "./fg-builder-step-identitas";
 import { FgBuilderStepPembelian } from "./fg-builder-step-pembelian";
+import { FgBuilderStepResep, type FgBuilderRecipeLoad } from "./fg-builder-step-resep";
 import { FgBuilderStepReview } from "./fg-builder-step-review";
 
 const DISCARD_DESCRIPTION = "Perubahan pada produk belum disimpan.";
 const IDLE: ItemSaveOutcome = { status: "idle" };
 
-const STEP_ITEMS = [
-  { id: "identitas", label: "Identitas" },
-  { id: "detail", label: "Detail" },
-  { id: "pembelian", label: "Pembelian" },
-  { id: "tinjau", label: "Tinjau" },
-] satisfies Array<{ id: FgBuilderStep; label: string }>;
+const STEP_LABELS: Record<FgBuilderStep, string> = {
+  identitas: "Identitas",
+  detail: "Detail",
+  resep: "Resep",
+  pembelian: "Pembelian",
+  tinjau: "Tinjau",
+};
 
 interface FgBuilderFormProps {
   /** The item to edit, or null to create one. The type is fixed to FG (BR1). */
@@ -54,7 +61,8 @@ interface FgBuilderFormProps {
 }
 
 /**
- * The FG Builder steps in the side panel: Identitas, Detail, and Tinjau (ui.md → FG Builder).
+ * The FG Builder steps in the side panel: Identitas, Detail, Resep, Pembelian, and Tinjau (ui.md → FG Builder, F2).
+ * Resep shows only to a user with `production:recipe:write` (BR49).
  * Only Tambah or Simpan on Tinjau saves (QA A1, A2). The panel asks before it drops changes (DS-O05).
  * A lost save answer keeps the steps read-only until "Kirim Ulang" or a close (DS-M07).
  */
@@ -66,25 +74,63 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
   const [componentUsedNotice, setComponentUsedNotice] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<ItemSaveOutcome>(IDLE);
   const [askUncertainClose, setAskUncertainClose] = useState(false);
+  // A RECIPE_LOOP refusal names a chain for the whole step, not one row (AC115).
+  const [recipeAlert, setRecipeAlert] = useState<string | null>(null);
+  // The components the editor picked in the step; the stored lines bring their own labels (N6).
+  const [picked, setPicked] = useState<Record<string, RecipeLineLabel>>({});
   // D12 / F-1: the item and its version are taken with the field values at mount. A refetch does not move them.
   // Only Muat Ulang after a stale version replaces them.
   const [loadedItem, setLoadedItem] = useState(item);
   const checkData = useCheckItemData("fg");
-  const canReadItems = usePermissions().has(PERMISSIONS.item.fgRead);
+  const permissions = usePermissions();
+  const canReadItems = permissions.has(PERMISSIONS.item.fgRead);
+  // BR49: the step "Resep" needs production:recipe:write. BR51: a new RM row needs item:rm:write. The API checks both again.
+  const canWriteRecipe = permissions.has(PERMISSIONS.production.recipeWrite);
+  const canCreateRm = permissions.has(PERMISSIONS.item.rmWrite);
+
+  // N5: an edit reads the stored recipe through the production queries. The form takes it as its default values,
+  // so the step counts as changed only against the loaded recipe. A field the editor already changed stays.
+  const recipeQuery = useFgBuilderRecipe(loadedItem?.id, canWriteRecipe);
+  const storedRecipe = recipeQuery.data;
+  const loadedRecipe = useMemo(() => (storedRecipe ? toRecipeFormValues(storedRecipe) : null), [storedRecipe]);
+  const formValues = useMemo(
+    () => (storedRecipe ? { ...toFgBuilderFormValues(loadedItem), recipe: toRecipeFormValues(storedRecipe) } : undefined),
+    [loadedItem, storedRecipe],
+  );
+  // AC110: the Builder never deletes a recipe, so an edit of a stored recipe needs 1 line.
+  const requireRecipeLine = loadedRecipe !== null && loadedRecipe.items.length > 0;
+  const resolver = useMemo(() => fgBuilderResolver(requireRecipeLine, canWriteRecipe), [requireRecipeLine, canWriteRecipe]);
 
   const form = useForm<FgBuilderFormValues>({
-    resolver: zodResolver(FgBuilderFormSchema),
-    defaultValues: toFgBuilderFormValues(item),
+    resolver,
+    defaultValues: { ...toFgBuilderFormValues(item), recipe: EMPTY_RECIPE_VALUES },
   });
+  // The stored recipe arrives after the first render: it becomes the default values, and a field the editor changed stays (N5).
+  useEffect(() => {
+    if (formValues) form.reset(formValues, { keepDirtyValues: true });
+  }, [form, formValues]);
+  const locked = form.watch("status") === "NEW_LAUNCHING";
+  const recipeLoad: FgBuilderRecipeLoad = {
+    status: loadedItem === null || storedRecipe !== undefined ? "ready" : recipeQuery.isError ? "error" : "loading",
+    onRetry: () => void recipeQuery.refetch(),
+  };
+  const labelById = useMemo(
+    () => ({ ...(storedRecipe ? toRecipeLineLabels(storedRecipe) : {}), ...picked }),
+    [storedRecipe, picked],
+  );
+  const steps = builderStepsFor(canWriteRecipe);
+  const stepItems = steps.map((id) => ({ id, label: STEP_LABELS[id] }));
   // The field ids of the supplier rows, read only: the Tinjau list keys its rows by them (R2-1).
   const supplierFields = useFieldArray({ control: form.control, name: "suppliers" }).fields;
+  // The field ids of the recipe lines, read only: the Tinjau list keys the form lines by them (FT08).
+  const recipeFields = useFieldArray({ control: form.control, name: "recipe.items" }).fields;
   // F-3: an uncertain save keeps the guard on, even with no changed field, so Back asks first (DS-M07, DS-O05).
   const uncertain = outcome.status === "uncertain";
   const guard = usePanelGuard({ dirty: form.formState.isDirty || uncertain, onClose });
 
   const pending = create.isPending || update.isPending;
   const canEditSuppliers = canEditItemSuppliers(loadedItem);
-  const stepIndex = FG_BUILDER_STEPS.indexOf(step);
+  const stepIndex = steps.indexOf(step);
   const title = loadedItem ? `Ubah Produk ${loadedItem.sku}` : "Produk Baru";
   const saveLabel = loadedItem ? "Simpan" : "Tambah";
 
@@ -97,11 +143,29 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
     guard.requestClose();
   };
 
-  // Lanjut (Identitas) and Tinjau (Detail) check only the fields of the current step.
+  // Lanjut and Tinjau check only the fields of the current step. The step Resep is optional: it asks for a line only
+  // when the editor emptied a stored recipe (AC110).
   const handleNext = async () => {
     const valid = await form.trigger(FG_BUILDER_STEP_FIELDS[step]);
-    if (valid) setStep(FG_BUILDER_STEPS[stepIndex + 1]);
+    const next = steps[stepIndex + 1];
+    if (valid && next !== undefined) setStep(next);
   };
+
+  // The component the editor picked: keep its label for the row and reset the unit to the item unit (BR43). The quantity stays.
+  const pickComponent = (picks: ResponseProductionRecipeLookupItemDTO, index: number) => {
+    setPicked((prev) => ({
+      ...prev,
+      [picks.item_id]: {
+        sku: picks.sku, name: picks.name, type: picks.type, unit: picks.unit, unitOptions: picks.unit_options ?? [],
+        valid: true, invalidReason: null,
+      },
+    }));
+    form.setValue(`recipe.items.${index}.unit_id`, null, { shouldDirty: true });
+  };
+
+  // The recipe that the save sends, or none (BR50, BR55, N5). An edit whose recipe did not load sends none.
+  const recipeBody = (values: FgBuilderFormValues) =>
+    toFgBuilderRecipeBody(values, { canWrite: canWriteRecipe, edit: loadedItem !== null, loaded: loadedRecipe });
 
   // A server error opens the step of its field. Unmapped messages show above the buttons.
   // A resend that answers SKU_TAKEN stays uncertain (DS-M07). The first send opens the field.
@@ -127,8 +191,27 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
     }
     setOutcome(IDLE);
     if (failure === "sku-taken") {
-      form.setError("sku", { type: "server", message: SKU_TAKEN_MESSAGE });
-      setStep("identitas");
+      // AC55: one issue per taken SKU. The FG SKU opens Identitas; a new RM row shows at its own SKU in the step "Resep".
+      // A body without details keeps the FG SKU error.
+      const issues = skuTakenIssues(error);
+      const fgSkuTaken = issues.length === 0 || issues.some((issue) => issue.path === "sku");
+      if (fgSkuTaken) form.setError("sku", { type: "server", message: SKU_TAKEN_MESSAGE });
+      for (const issue of issues) {
+        if (isRecipeFieldPath(issue.path)) form.setError(issue.path, { type: "server", message: issue.message });
+      }
+      setStep(fgSkuTaken ? "identitas" : "resep");
+      return;
+    }
+    const refusal = recipeRefusal(error);
+    if (refusal !== null) {
+      // AC115, AC116: a refused line shows at its row; a loop or a refusal without an index shows in the step (DS-M01).
+      if (refusal.kind === "loop" || refusal.indexes.length === 0) {
+        setRecipeAlert(refusal.message);
+      } else {
+        const field = refusal.kind === "unit" ? "unit_id" : "component_item_id";
+        for (const index of refusal.indexes) form.setError(`recipe.items.${index}.${field}`, { type: "server", message: refusal.message });
+      }
+      setStep("resep");
       return;
     }
     const unitInRecipeLine = unitInRecipeLineText(error);
@@ -136,6 +219,11 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
       // BR47: the field "Konversi" sits on Identitas, so the panel moves there and shows the message (DS-M01).
       setFormMessage(unitInRecipeLine);
       setStep("identitas");
+      return;
+    }
+    if (isSaveDenied(error)) {
+      // AB17, AB24: the keys are checked before any write. No field is wrong, so the panel keeps its step.
+      setFormMessage(SAVE_DENIED_MESSAGE);
       return;
     }
     let firstPath: string | undefined;
@@ -155,14 +243,16 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
   const save = useSingleFlight(async (input: FgBuilderFormValues, resend: boolean) => {
     setFormMessage(null);
     setComponentUsedNotice(null);
+    setRecipeAlert(null);
     try {
+      const recipe = recipeBody(input);
       if (loadedItem) {
         await update.mutateAsync({
           id: loadedItem.id,
-          body: toFgBuilderUpdateRequest(input, loadedItem.version, canEditSuppliers),
+          body: toFgBuilderUpdateRequest(input, loadedItem.version, canEditSuppliers, recipe),
         });
       } else {
-        await create.mutateAsync(toFgBuilderRequest(input, canEditSuppliers));
+        await create.mutateAsync(toFgBuilderRequest(input, canEditSuppliers, recipe));
       }
       // The save is confirmed. A failed list refetch goes to the list as a notice, never as an error toast (DS-M07).
       const refreshed = await refreshAfterSave();
@@ -181,9 +271,16 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
     if (!loadedItem) return;
     try {
       // F-1: the form shows the reloaded values, so the next save sends what the user sees with the reloaded version.
+      // BR53: the version covers the recipe, so the recipe reloads with the item. A failed recipe load keeps the notice.
       const fresh = await reload(loadedItem.id);
+      const freshRecipe = canWriteRecipe ? (await recipeQuery.refetch()).data : undefined;
+      if (canWriteRecipe && freshRecipe === undefined) {
+        setFormMessage(RELOAD_FAILED_MESSAGE);
+        return;
+      }
       setLoadedItem(fresh);
-      form.reset(toFgBuilderFormValues(fresh));
+      form.reset({ ...toFgBuilderFormValues(fresh), recipe: freshRecipe ? toRecipeFormValues(freshRecipe) : EMPTY_RECIPE_VALUES });
+      setRecipeAlert(null);
       setOutcome(IDLE);
     } catch {
       setFormMessage(RELOAD_FAILED_MESSAGE);
@@ -228,7 +325,7 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
               </div>
             )}
             <Stepper
-              steps={STEP_ITEMS}
+              steps={stepItems}
               current={stepIndex}
               aria-label="Langkah pembuatan produk"
               className="gap-2"
@@ -239,12 +336,35 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
                 <FgBuilderStepIdentitas control={form.control} savedSku={loadedItem?.sku} />
               )}
               {step === "detail" && <FgBuilderStepDetail control={form.control} />}
+              {step === "resep" && (
+                <FgBuilderStepResep
+                  control={form.control}
+                  itemId={loadedItem?.id}
+                  edit={loadedItem !== null}
+                  locked={locked}
+                  canCreateRm={canCreateRm}
+                  load={recipeLoad}
+                  labelById={labelById}
+                  onPick={pickComponent}
+                  recipeAlert={recipeAlert}
+                />
+              )}
               {step === "pembelian" && (
                 <FgBuilderStepPembelian canEditSuppliers={canEditSuppliers} loadedSuppliers={loadedItem?.suppliers} />
               )}
               {step === "tinjau" && (
                 <FgBuilderStepReview
                   values={form.getValues()}
+                  recipe={canWriteRecipe
+                    ? {
+                      labelById,
+                      edit: loadedItem !== null,
+                      sends: recipeBody(form.getValues()) !== undefined,
+                      stored: loadedRecipe,
+                      keys: recipeFields.map((field) => field.id),
+                      storedLineIds: storedRecipe?.lines.map((line) => line.id) ?? [],
+                    }
+                    : undefined}
                   loadedSuppliers={loadedItem?.suppliers}
                   supplierKeys={supplierFields.map((field) => field.id)}
                   onEdit={setStep}
@@ -259,7 +379,7 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
               type="button"
               variant="outline"
               disabled={stepIndex === 0 || pending || uncertain}
-              onClick={() => setStep(FG_BUILDER_STEPS[Math.max(stepIndex - 1, 0)])}
+              onClick={() => setStep(steps[Math.max(stepIndex - 1, 0)] ?? "identitas")}
             >
               Kembali
             </Button>
@@ -271,6 +391,7 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
               <>
                 {step === "identitas" && <Button type="button" onClick={() => void handleNext()}>Lanjut</Button>}
                 {step === "detail" && <Button type="button" onClick={() => void handleNext()}>Lanjut</Button>}
+                {step === "resep" && <Button type="button" onClick={() => void handleNext()}>Lanjut</Button>}
                 {step === "pembelian" && <Button type="button" onClick={() => void handleNext()}>Tinjau</Button>}
                 {step === "tinjau" && (
                   <Button type="submit" variant="success" disabled={pending}>

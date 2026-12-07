@@ -257,3 +257,70 @@ The list, the detail, and the component lookup read the levels of the components
 - Preview: the parser reads the optional `UNIT` header. The classifier matches each cell against the component's `unit_options` (one query for the conversions and levels of the file's components). A miss is a row error that skips the group (BR45). The snapshot group line stores the resolved `unit_id`, and the fingerprint tuple includes it (api.md → F1 delta → Import `UNIT` cell). The worker writes the stored `unit_id` after its re-check.
 - Worker chunk: after the item locks, the same `FOR SHARE` on the conversions and one levels read; each row's unit is checked again (AC102). A refused row skips its group, as the other re-checks.
 
+
+## F2 delta — Builder save with a recipe (ARC, 2026-12-07)
+
+Requirements: README BR27, BR49–BR55. Status: implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)). This answers ARC question 1 (atomic save across features).
+
+### Mechanism (A02, A08)
+
+The recipe write steps move from `production/recipe/recipe-write.shared.ts` and `recipe-loop.shared.ts` into `src/lib/recipe-write.ts` (with the loop check). They are the lock helpers, the component refusals, the unit normalization, the loop check, and the replace of the header and lines. The production recipe service and the item service both call them inside their own transaction. A02 names `src/lib/` (or `@erp/shared`) as the one sharing path between features. A08 holds as its rule text defines it: the file never imports `src/modules/**` (arch B1). The same pattern already holds shared domain primitives in `src/lib/`: `recipe-usage.ts` (F1, BR36), `item-stock-ledger.ts`, `stock-ledger.ts`, `planning/recipe-bom.utils.ts` (README → SOP decisions, F2: A02, A08). It reads no request or token and owns no route. The item service creates the new RM items with its own `createItem` columns logic. No service imports another feature (A02); `src/lib/` imports no module (A08).
+
+Rejected: a production endpoint that also creates the FG item (it would import the item create logic); a copy of the recipe checks in the item feature (two copies of BR6, BR34, BR38).
+
+### Builder save (POST and PUT `/api/app/item/fg` with `recipe`)
+
+```mermaid
+sequenceDiagram
+  participant U as Editor
+  participant W as Web (FG Builder)
+  participant A as API (item fg)
+  participant D as Postgres
+  U->>W: Tambah or Simpan
+  W->>A: POST or PUT /api/app/item/fg (item fields, version, recipe)
+  A->>A: requirePerm item:fg:write, validate shared schema
+  A->>A: hasPerm production:recipe:write; item:rm:write for a new line (403 first, nothing written)
+  A->>D: transaction
+  D-->>A: advisory lock PRODUCTION_RECIPE_GRAPH
+  D-->>A: supplier rows (when the body has suppliers)
+  D-->>A: items FOR UPDATE ORDER BY id (the FG item on edit, every existing component)
+  A->>A: item checks (live, version, plan purchase, BR30, BR47)
+  A->>D: write the FG item (create, or update with version + 1)
+  A->>D: create the new RM items
+  D-->>A: component conversions FOR SHARE ORDER BY id
+  A->>A: component refusals (BR6), units (BR38), loop (BR34, edit)
+  A->>D: replace the recipe header and lines (no second version bump)
+  A-->>W: 200 or 201 item detail
+  A->>A: logActivity rows after the commit
+```
+
+### Lock order (changed rows of "Lock order and the writers of the shared tables")
+
+| Writer | Locks, in order |
+|---|---|
+| Item create or edit with `recipe` (new) | advisory `PRODUCTION_RECIPE_GRAPH` → supplier rows `FOR KEY SHARE ORDER BY id` (when sent) → `items` rows `FOR UPDATE ORDER BY id` (FG on edit, every existing component) → inserts (FG on create, new RM items, lines) → component conversions `FOR SHARE ORDER BY id` |
+| Item create or edit without `recipe` | unchanged (no advisory lock) |
+
+The advisory lock stays the first lock of every writer that takes it. The rule "a supplier-first writer never takes the advisory lock" becomes "a writer that takes supplier locks and the advisory lock takes the advisory lock first". A writer with only supplier locks waits on suppliers and then the item row; a Builder save with a recipe holds the advisory lock and waits on the same order. No pair waits in a circle. The new RM items and a new FG item are invisible to other transactions until the commit, so they take no lock.
+
+### Checks under the locks (L233)
+
+| Check | Lock | Error |
+|---|---|---|
+| The FG item is live, type FG; the sent version equals the stored one (edit) | FG row `FOR UPDATE` | 404, 409 `STALE_VERSION` |
+| The FG `sku` and each `new_item.sku` are free | the unique index on `items.sku` decides, no check-then-act (D13, as `rethrowSkuTaken` today) | P2002 rolls back the transaction; one read of the sent SKUs after the rollback names each taken one; 409 `SKU_TAKEN` with one issue `path` per taken SKU (AC55, AB26) |
+| Components (BR6), units (BR38), loop (BR34) | the component rows and conversions, the advisory lock | 400 as the recipe save |
+| BR30, BR47 on the edited FG item | FG row `FOR UPDATE` | 409 as today |
+
+### Version and activity log
+
+- Create: the FG item starts at version 1 with its recipe. Edit: `updateItem` increments the version once; the recipe step does not call the recipe bump (BR53, A-F2-1).
+- After the commit the controller writes: the item row (CREATE or UPDATE, as today); one row per new RM item (CREATE, the item description of an RM create); one recipe row (CREATE when the item had no lines, otherwise UPDATE) with a description of the item feature, for example "Resep <SKU>: 3 bahan". A-F2-2. A failed log write does not undo the save (as today).
+
+### Guarantees and cleanup (F2)
+
+| Side effect | Guarantee | If it fails |
+|---|---|---|
+| FG item, new RM items, recipe | One transaction (BR27); the 403 checks run before it | Rolls back; nothing saved (AB13) |
+| New category or unit created on the fly | Inside the same transaction; the slug race retries once (`retryOnMasterSlugRace`, D13) | Rolls back with the save |
+| Activity log rows | After the commit | As today |

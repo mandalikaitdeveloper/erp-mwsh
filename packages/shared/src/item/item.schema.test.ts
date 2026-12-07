@@ -510,3 +510,96 @@ describe("item unit conversion (unit-conversion BR7, BR14, BR16; N3)", () => {
     expect(ResponseItemSchema.safeParse({ ...unitConversionResponse, unit_conversion: { id: 4 } }).success).toBe(false);
   });
 });
+
+describe("FG item request recipe (F2: BR27, BR50, BR51, BR55)", () => {
+  const componentId = "11111111-1111-4111-8111-111111111111";
+  const existingLine = { component_item_id: componentId, quantity: 2, use_size_calc: false };
+  const newLine = (sku: string, name: string) => ({ new_item: { sku, name, category: "Botol", unit: "PCS" }, quantity: 1, use_size_calc: false });
+  const withRecipe = (items: unknown[], extra: Record<string, unknown> = {}) => ({ ...fg, recipe: { description: "Resep", items }, ...extra });
+  const updateWithRecipe = (items: unknown[], extra: Record<string, unknown> = {}) => ({ ...fgBody, version: 1, recipe: { items }, ...extra });
+
+  test("a create or update without `recipe` stays valid", () => {
+    expect(RequestCreateFgItemBodySchema.safeParse(fg).success).toBe(true);
+    expect(RequestUpdateFgItemBodySchema.safeParse({ ...fgBody, version: 1 }).success).toBe(true);
+  });
+  test("a valid recipe with an existing and a new component is accepted", () => {
+    const body = withRecipe([existingLine, newLine("BTL-NEW", "BOTOL BARU")]);
+    const result = RequestCreateFgItemBodySchema.safeParse(body);
+    expect(result.success).toBe(true);
+    expect(RequestUpdateFgItemBodySchema.safeParse(updateWithRecipe([newLine("BTL-NEW", "BOTOL BARU")])).success).toBe(true);
+  });
+  test("the base request schemas accept `recipe` and stay extendable (L397)", () => {
+    expect(RequestCreateFgItemSchema.safeParse(withRecipe([existingLine])).success).toBe(true);
+    expect(RequestUpdateFgItemSchema.safeParse(updateWithRecipe([existingLine])).success).toBe(true);
+    const extended = RequestCreateFgItemSchema.extend({ recipe: z.object({ rows: z.array(z.string()) }).optional() });
+    expect(extended.safeParse({ ...fg, recipe: { rows: ["a"] } }).success).toBe(true);
+  });
+  test("AC110: a recipe with zero lines is refused", () => {
+    for (const result of [
+      RequestCreateFgItemBodySchema.safeParse(withRecipe([])),
+      RequestUpdateFgItemBodySchema.safeParse(updateWithRecipe([])),
+    ]) {
+      expect(result.success).toBe(false);
+      expect(result.error?.issues.some((issue) => issue.path.join(".") === "recipe.items")).toBe(true);
+    }
+  });
+  test("a recipe holds at most 100 lines", () => {
+    const lines = Array.from({ length: 101 }, () => existingLine);
+    expect(RequestCreateFgItemBodySchema.safeParse(withRecipe(lines)).success).toBe(false);
+  });
+  test("AC112: a repeat new SKU is refused at the path of the second line", () => {
+    const result = RequestCreateFgItemBodySchema.safeParse(withRecipe([newLine("BTL-NEW", "BOTOL A"), newLine("BTL-NEW", "BOTOL B")]));
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((issue) => issue.path.join("."))).toEqual(["recipe.items.1.new_item.sku"]);
+  });
+  test("AC112: a repeat new name is refused, trimmed and case-insensitive", () => {
+    const result = RequestUpdateFgItemBodySchema.safeParse(updateWithRecipe([newLine("BTL-1", "BOTOL BARU"), newLine("BTL-2", "  botol baru ")]));
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((issue) => issue.path.join("."))).toEqual(["recipe.items.1.new_item.name"]);
+  });
+  test("a repeat existing component stays allowed (BR35)", () => {
+    expect(RequestCreateFgItemBodySchema.safeParse(withRecipe([existingLine, existingLine])).success).toBe(true);
+  });
+  test("a new SKU equal to the FG SKU is refused on create", () => {
+    const result = RequestCreateFgItemBodySchema.safeParse(withRecipe([newLine(fg.sku, "BOTOL BARU")]));
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((issue) => issue.path.join("."))).toEqual(["recipe.items.0.new_item.sku"]);
+  });
+  test("AC113: a new line takes no `unit_id` and no `component_item_id`", () => {
+    for (const extra of [{ unit_id: 3 }, { component_item_id: componentId }]) {
+      expect(RequestCreateFgItemBodySchema.safeParse(withRecipe([{ ...newLine("BTL-NEW", "BOTOL BARU"), ...extra }])).success).toBe(false);
+    }
+  });
+  test("an existing line keeps its optional `unit_id` (BR37)", () => {
+    expect(RequestCreateFgItemBodySchema.safeParse(withRecipe([{ ...existingLine, unit_id: 3 }])).success).toBe(true);
+    expect(RequestCreateFgItemBodySchema.safeParse(withRecipe([{ ...existingLine, extra: 1 }])).success).toBe(false);
+  });
+  test("AB25: extra fields on the new RM item are refused", () => {
+    for (const extra of [{ suppliers: [] }, { unit_conversion_id: 1 }, { is_others: true }, { status: "ACTIVE" }, { min_stock: 1 }]) {
+      const line = { ...newLine("BTL-NEW", "BOTOL BARU"), new_item: { ...newLine("BTL-NEW", "BOTOL BARU").new_item, ...extra } };
+      expect(RequestCreateFgItemBodySchema.safeParse(withRecipe([line])).success).toBe(false);
+    }
+  });
+  test("a new RM item needs SKU, name, category, and unit; the SKU follows the item SKU rule", () => {
+    for (const patch of [{ sku: "" }, { sku: "=SUM(A1)" }, { name: "" }, { category: "" }, { unit: "" }]) {
+      const line = { ...newLine("BTL-NEW", "BOTOL BARU"), new_item: { ...newLine("BTL-NEW", "BOTOL BARU").new_item, ...patch } };
+      expect(RequestCreateFgItemBodySchema.safeParse(withRecipe([line])).success).toBe(false);
+    }
+  });
+  test("AC119: `recipe` with the status NEW_LAUNCHING is refused at path `recipe`", () => {
+    for (const result of [
+      RequestCreateFgItemBodySchema.safeParse(withRecipe([existingLine], { status: "NEW_LAUNCHING" })),
+      RequestUpdateFgItemBodySchema.safeParse(updateWithRecipe([existingLine], { status: "NEW_LAUNCHING" })),
+    ]) {
+      expect(result.success).toBe(false);
+      expect(result.error?.issues.map((issue) => issue.path.join("."))).toContain("recipe");
+    }
+    expect(RequestCreateFgItemBodySchema.safeParse({ ...fg, status: "NEW_LAUNCHING" }).success).toBe(true);
+    expect(RequestCreateFgItemBodySchema.safeParse(withRecipe([existingLine], { status: "DISCONTINUE" })).success).toBe(true);
+  });
+  test("the recipe body takes no `version` and no extra field (S10)", () => {
+    expect(RequestCreateFgItemBodySchema.safeParse({ ...fg, recipe: { items: [existingLine], version: 1 } }).success).toBe(false);
+    expect(RequestCreateFgItemBodySchema.safeParse({ ...fg, recipe: { items: [existingLine], description: "x".repeat(501) } }).success).toBe(false);
+    expect(RequestCreateFgItemBodySchema.safeParse({ ...fg, recipe: { items: [existingLine], description: null } }).success).toBe(true);
+  });
+});

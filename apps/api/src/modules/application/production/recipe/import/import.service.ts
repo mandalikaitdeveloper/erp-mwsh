@@ -15,7 +15,7 @@ import {
     type ResponseProductionRecipeImportResultDTO,
     type ResponseProductionRecipeImportStatusDTO,
 } from "./import.schema.js";
-import { conversionIdsOf, readConversionTrees, unitOptionsByComponent } from "../recipe-write.shared.js";
+import { conversionIdsOf, readConversionTrees, unitOptionsByComponent } from "../../../../../lib/recipe-write.js";
 import { parseProductionRecipeCsv } from "./import-parse.shared.js";
 import {
     applyRecipeLoops,
