@@ -131,10 +131,10 @@ User decision (2026-12-07, at the S3b discovery). It binds S3b and every later i
 3. Old history rows keyed by FG or RM ids (for example RM forecasts, sign-offs, Work Orders, planning notes) move to archive tables in the migration of their slice. Nothing is deleted. No map from old ids to items (fresh start). No UI for the archive.
 4. Each such migration is data-preserving and gets a rehearsal on a database clone (production is never reset).
 5. Already-built item modules stay as they are: `item`, the `production` recipe, and item issuance.
-6. A migration script, built in its own job after the four PRs below, moves FG and RM data (and the archive rows) to items with the map FG code or RM barcode = SKU. It is not part of a slice migration. It always runs on a production clone before the `staging` → `main` release (item 8); on production it runs by hand.
-7. S8, S3b, S4, S9, and Forecast Discontinue move in one job, as four PRs into `staging` in this order: P1 S8, P2 S3b, P3 S4, P4 S9 and Discontinue. Between two PRs, the parts that are not moved yet can stop on `staging`.
+6. A migration script, built in its own job after the module moves below, moves FG and RM data (and the archive rows) to items with the map FG code or RM barcode = SKU. It is not part of a slice migration. It always runs on a production clone before the `staging` → `main` release (item 8); on production it runs by hand.
+7. Withdrawn (user, later on 2026-12-07): "S8, S3b, S4, S9, and Forecast Discontinue move in one job, as four PRs P1–P4". Each module move gets its own discovery again, in the order of [Principle and order](#principle-and-order-user-2026-12-07). Between two module moves, the parts that are not moved yet can stop on `staging`.
 8. Release gate (user, 2026-12-07): before `staging` merges into `main`, compare FG and RM against items on one production clone. Side A: the `main` build on the clone. Side B: the `staging` build on the same clone after the migration script. Compare two things. (1) Data per SKU: master rows, stock per Warehouse and condition, issuance per month, recipe lines, suppliers, open PO, and Work Orders. (2) Results per SKU and month: FG Forecast, BOM need, and RM Recommendation. A difference that is not on the "intended differences" list is a GAP and blocks the release.
-9. Each PR (P1–P4) writes its "intended differences" list in its module docs, for example: anchor group removed, tester safety dropped, rounding to the purchase unit, recipe lines in conversion units.
+9. Each module move writes its "intended differences" list in its module docs, for example: anchor group removed, tester safety dropped, rounding to the purchase unit, recipe lines in conversion units.
 
 The slice texts below that say "expand", "new module", or "(Lama)" are older than this decision. Each slice rewrites its text at its own discovery.
 
@@ -144,27 +144,31 @@ The slice texts below that say "expand", "new module", or "(Lama)" are older tha
 
 Items are the foundation that replaces FG and RM. First the item foundation is complete. Then each existing module that uses FG or RM (transactions, planning, integration) changes to items in place, one slice at a time, without a rebuild of the module ([Decision 2026-12-07](#decision-2026-12-07-in-place-with-archive-tables)).
 
-S3b was paused on 2026-12-07 so that the foundation comes first. Its discovery draft stays on the local branch `feature/item-rm-recommendation` (commit `10f8329e8`, `docs/modules/forecast/item-forecast-fg/README.md`, the P1 requirement draft). P1 restarts from it after the foundation.
+The first S3b discovery (2026-12-07) was stopped and its draft branch deleted (user: "hapus saja s3b nanti kita bahas dari awal"). S3b starts again from its own discovery in the order below. The user inputs recorded in section S3b (KT/KA prefixes, no anchor settings, no D14 flag) and in section S4 (purchase unit) are inputs for those discoveries, not a design.
 
-**A. Foundation (one PR per part into `staging`; no module moves to items here):**
+**A. Foundation (first; one PR per part into `staging`; no module moves to items here):**
 
-| Part | What | Status |
-|---|---|---|
-| F1 | Unit on recipe lines: `production_recipe_lines` holds a quantity only. Each line gets a unit of the component's unit conversion (for example `1 PCS KTP` of KA, not `0.003910`). Recipe screen, import, and export show the unit. Needed by the BOM in P1 and P2. | Open |
-| F2 | S3a-2: the "Resep" step in the item FG Builder (section S3a-2). | Open |
-| F3 | S6: master data guards count items (section S6). | Open |
-| F4 | S0.1: Integration API wire baseline tests (section S0). Needed before P1 moves the integration forecast group. | Open |
+| Part | What | Needed by | Status |
+|---|---|---|---|
+| F1 | Unit on recipe lines: `production_recipe_lines` holds a quantity only. Each line gets a unit of the component's unit conversion (for example `1 PCS KTP` of KA, not `0.003910`). Recipe screen, import, and export show the unit. | S8 and S3b (the BOM) | Open |
+| F2 | S3a-2: the "Resep" step in the item FG Builder (section S3a-2). | Editors (a complete FG item in one save) | Open |
+| F3 | S6: master data guards count items (section S6). | S12 (unit, size, and category stay safe when FG and RM go) | Open |
+| F4 | S0.1: Integration API wire baseline tests (section S0). | S8 (integration forecast group), S10, S11 | Open |
 
-**B. Module moves to items (in place, in this order, one PR each into `staging`):**
+**B. Module moves to items (after the foundation; in place; one slice and one PR each into `staging`; each slice starts with its own discovery):**
 
-1. P1 — S8 Forecast FG (with Settings, Sales Analytics, and the integration forecast group).
-2. P2 — S3b RM Recommendation (with the KT/KA grouping).
-3. P3 — S4 PO and QC (with the purchase unit, section S4).
-4. P4 — S9 Prodev and Forecast Discontinue.
-5. S5 — pair removal.
-6. S10 — Outlet and POS.
-7. S11 — Integration API.
-8. S12 — migration script, release gate, removal of FG and RM, release to `main`.
+| Order | Slice | Needs | Why this place |
+|---|---|---|---|
+| 1 | S8 Forecast FG (with Settings, Sales Analytics, and the integration forecast group) | F1, F4; item issuance and item stock (done) | The default RM Recommendation mode reads the FG forecast × BOM. |
+| 2 | S3b RM Recommendation | S8, F1 | It reads the FG forecast, the item recipe, and the item stock. Its Work Orders feed the PO. |
+| 3 | S4 PO and QC (with the purchase unit, section S4) | S3b | PO lines are allocated to Work Orders (`po_work_order_allocations`). |
+| 4 | S9 Prodev and Forecast Discontinue | S8, S3b | Both read the forecast and the recipe, and write Work Orders. |
+| 5 | S5 pair removal | S3b, S4 | The pair lives in the RM planning, the PO, and the QC handover. |
+| 6 | S10 Outlet and POS | F4, S8 | The old outlet upload and safety stock feed the FG forecast. |
+| 7 | S11 Integration API | F4, S8, S10 | Same wire shape for the clients (BR18). |
+| 8 | S12 migration script, release gate, removal of FG and RM, release to `main` | every slice above, F3 | Last step (D5). |
+
+Between two module moves, the parts that are not moved yet can stop on `staging`. Production does not see this (D5).
 
 **C. Outside this order (when a need appears):** item stock Follow-ups 4–7, 9, and 10 ([item stock README → Follow-ups](../warehouse/item-stock/README.md)).
 
@@ -300,7 +304,7 @@ Note from the unit conversion discovery (user, 2026-12-01; [unit conversion READ
 
 - A recipe line holds a quantity and a unit of the component's unit conversion. The KT recipe line is `1 PCS KTx` of KA; the units convert it to KG. No hidden decimal such as `0.003910`.
 - The anchor group is removed. Its settings are not carried to items: the unit conversions replace its conversion fields.
-- Changed 2026-12-07 (user): the Kertas Tester grouping is hardcoded by SKU prefix, FG `KT*` (Kertas Tester) and RM `KA*` (Kertas Absorb). It replaces the field on the item category ("Grup forecast") of 2026-12-01. Keep the prefixes in one named shared constant. Risk: a new tester SKU with another prefix leaves the group with no error. Confirm the exact prefixes at P2 discovery if the code shows more (for example `KTL-*`, `KTP`).
+- Changed 2026-12-07 (user): the Kertas Tester grouping is hardcoded by SKU prefix, FG `KT*` (Kertas Tester) and RM `KA*` (Kertas Absorb). It replaces the field on the item category ("Grup forecast") of 2026-12-01. Keep the prefixes in one named shared constant. Risk: a new tester SKU with another prefix leaves the group with no error. Confirm the exact prefixes at the S3b discovery if the code shows more (for example `KTL-*`, `KTP`).
 - No tester-specific safety: the group `safety_percentage` (anchor BR14) is dropped. A KT item uses the standard item safety (it may be 0). Its safety converts to KA through the recipe units.
 - The recommendation rounds up to a purchase unit. This replaces anchor BR19. Where the purchase unit is stored is open and belongs to the S4 scope (section S4, "Purchase unit"). Until S4 decides it, P2 rounds in the item unit.
 - Decided 2026-12-07 (user): `count_fg_stock_in_rm_planning` is not used on items. An item is FG or RM itself, so a bought FG item counts its own stock. No flag (D14).
@@ -341,7 +345,7 @@ Note from item stock (2026-12-02): when this slice moves a receipt to items, the
   - Open: does the supplier row (`item_suppliers`) also hold a unit, with its own price, currency, MOQ, and lead time per unit? Today it has no unit, and its unique key is `(item_id, supplier_id)`. The user: "per unit bisa beda harga". Option A: the unit is on the PO line only, and the price converts through the factor. Option B: the supplier row holds a unit too; the unique key becomes `(item_id, supplier_id, unit_id)`, and the preferred row gives the default purchase unit.
   - Data check (development database, 2026-12-07; Guessing, confirm with purchasing): 607 old PO lines. 605 use the RM unit. No PO holds one RM on two lines. Two RM (`SHR-10`, `SHR-HB`, unit ROLL, one supplier) have older lines with the text "Pcs" at a price close to the ROLL lines. This is maybe a relabel of the RM unit, not a purchase per PCS. The supplier master price of `SHR-*` (0.003–0.02, MOQ 1000) looks like a price per piece, while the PO buys per roll.
   - Ask purchasing: does a supplier give a price per unit that is not proportional (for example PCS dearer than ROLL divided by its content)? Is the MOQ given per unit?
-  - P2 (S3b) rounds the recommendation in the item unit until this decision exists.
+  - S3b rounds the recommendation in the item unit until this decision exists.
 - [ ] `@erp/shared` `purchase/po`, `purchase/approval`, `integration/purchase-order`, `qc/incoming`, `qc/handover`;
   web `purchase/po`, `qc`.
 
@@ -450,7 +454,7 @@ Current order (2026-12-07; it replaces the diagram below for the open work):
 ```
 Foundation:  F1 recipe line unit ─┐
              F2 S3a-2 Resep step ─┤
-             F3 S6 master guards ─┼─► P1 S8 ─► P2 S3b ─► P3 S4 ─► P4 S9 + Discontinue ─► S5 ─► S10 ─► S11 ─► S12
+             F3 S6 master guards ─┼─► S8 ─► S3b ─► S4 ─► S9 + Discontinue ─► S5 ─► S10 ─► S11 ─► S12
              F4 S0.1 baseline ────┘
 ```
 
@@ -499,4 +503,4 @@ Status of these decisions (2026-12-07):
 - D10: `item:fg:write` / `item:rm:write` (section S2).
 - D14: dropped. No flag on items (section S3b).
 - Item status: stays ACTIVE, NEW_LAUNCHING, DISCONTINUE (user, 2026-12-07). No PENDING or FAVOURITE on items.
-- Still open: D4 (S5), D8 (P2), D13 (P3), and the purchase unit (P3, section S4).
+- Still open: D4 (S5), D8 (S3b), D13 (S4), and the purchase unit (S4).
