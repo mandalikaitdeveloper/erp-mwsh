@@ -52,6 +52,12 @@ describe("recipe line unit preview (BR39, BR43, AC89, AC98)", () => {
         }
     });
 
+    it("shows nothing for a quantity above the shared limit, before any bigint step (FS09, API4)", () => {
+        // 5000 digits: the shared limit of 1.000.000.000.000 refuses it first, so no huge multiplication runs.
+        expect(previewInItemUnit("9".repeat(5000), PCS_KTP, options)).toBeNull();
+        expect(previewInItemUnit("1000000000001", PCS_KTP, options)).toBeNull();
+    });
+
     it("shows nothing for a unit that is not in the options", () => {
         expect(previewInItemUnit("1", 99, options)).toBeNull();
     });
