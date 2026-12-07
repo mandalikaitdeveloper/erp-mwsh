@@ -292,6 +292,19 @@ describe("recipe responses", () => {
     expect(listLine).not.toHaveProperty("unit_options");
   });
 
+  test("H06, FT08: the detail line and the list line take an optional positive integer id", () => {
+    const detailParsed = ResponseProductionRecipeSchema.parse({ ...detail, lines: [{ ...recipeLine, id: 12 }] });
+    expect(detailParsed.lines[0]?.id).toBe(12);
+    const listParsed = ResponseProductionRecipeListSchema.parse({
+      items: [{ ...detail, lines: [{ ...recipeLine, id: 7 }], calculation }], total: 1, page: 1, take: 50, query: QueryProductionRecipeSchema.parse({}),
+    });
+    expect(listParsed.items[0]?.lines[0]?.id).toBe(7);
+    expect(ResponseProductionRecipeSchema.parse(detail).lines[0]?.id).toBeUndefined();
+    for (const id of [0, -1, 1.5, "1", null]) {
+      expect(ResponseProductionRecipeSchema.safeParse({ ...detail, lines: [{ ...recipeLine, id }] }).success).toBe(false);
+    }
+  });
+
   test("the lookup item takes optional unit_options", () => {
     const base = { item_id: rmId, sku: "KA-0.6MM", name: "Kertas", unit: "KG", type: "RM" };
     expect(ResponseProductionRecipeLookupListSchema.parse({ items: [base], total: 1, page: 1, take: 20 }).items[0]?.unit_options).toBeUndefined();

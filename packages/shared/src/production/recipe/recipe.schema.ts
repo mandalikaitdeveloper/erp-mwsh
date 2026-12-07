@@ -130,6 +130,8 @@ const quantityInItemUnitText = z.string().regex(/^(0|[1-9]\d*)(\.\d{0,5}[1-9])?$
 
 // The F1 fields are optional so the lock stays additive for the API before the service writes them (L212).
 export const ResponseProductionRecipeLineSchema = z.object({
+  // The stored line id (`production_recipe_lines.id`): the stable key of a line for a table row (FT08). Optional for the additive lock (H06, L212).
+  id: z.number().int().positive().optional(),
   component_item_id: z.guid(),
   component_sku: z.string(),
   component_name: z.string(),
