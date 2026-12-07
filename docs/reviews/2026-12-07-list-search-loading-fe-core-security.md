@@ -4,7 +4,7 @@ Skill: frontend-security-review (Standard tier gate, track `fe-core`, tasks T7 a
 Scope: apps/web/src/lib/loader-prefetch.ts, apps/web/src/components/table-load-error.tsx, apps/web/src/test/lib, apps/web/src/test/components/table-load-error.test.tsx (diff `84562ac49..HEAD`)
 Findings: none. Two remarks for the route and screen groups are listed under "Remarks"; neither is a defect of this diff.
 Remediation: none needed.
-Re-review: not needed; no finding.
+Re-review: delta below (QA finding Q1, commit `5e53f35c3`). Scan after the delta: `security-quality: PASS (118 changed files, 1 security scope(s))`.
 Status: PASS
 
 ## Frontend security review
@@ -45,6 +45,24 @@ The test support file `loader-probe.ts` lives under `src/test/` and is not part 
 2. Silent loader failure. A failed list request no longer reaches the route error page. It shows in the table
    with "Coba Lagi" (BR3). A screen group that forgets the error branch shows an empty table instead. D3 rule 1
    and the per-screen tests (T11, T13, T15 to T18, T20) guard this.
+
+## Delta: QA finding Q1 (commit `5e53f35c3`)
+
+Scope: `apps/web/src/components/route-error.tsx`, `apps/web/src/components/table-load-error.tsx`, and
+their tests under `apps/web/src/test/components/`. Skill: frontend-security-review.
+
+Change: `RouteError` takes an optional `title` prop for the heading of a non-403 error.
+`TableLoadError` passes the fixed string "Gagal Memuat Data". The default heading and the 403 heading
+"Akses Ditolak" do not change. `DefaultRouteError` does not change.
+
+Findings: none.
+
+| Area | Result | Evidence |
+|---|---|---|
+| FS03 Rendering | Pass | `title` renders as a React text node. The only caller passes a literal. No HTML, no `href`. |
+| FS06 Errors | Pass | The heading is a fixed string. The server text, status, and stack still do not show in `TableLoadError`. |
+| FS01 Authorization | Pass | The 403 branch ignores `title`: the test "keeps Akses Ditolak for a 403 even when a title is given" proves it. A 403 never shows "Gagal Memuat Data". |
+| Other areas | Not affected | No token, redirect, env, request, mutation, or dependency change. |
 
 ### Coverage (owasp.md)
 
