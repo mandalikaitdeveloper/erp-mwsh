@@ -55,4 +55,24 @@ Re-review: done on `df79409fb` (T9, T19, T10 commits `4d0177af8`, `e561457f4`, `
 
 Section result: PASS. Scope: `apps/web/src/features/master/unit/use.unit.ts` (`refreshQueryKeys`, `onRefreshResult`, `refetch` returns a boolean), `components/unit-form-dialog.tsx` (prop pass-through), `components/index.tsx` (`MutationOutcomeNotice` "Unit tersimpan. Data terbaru gagal dimuat." with "Muat Ulang"). Findings: none. The change adds no request, no storage, no URL value, and no HTML. The notice text is fixed; "Muat Ulang" refetches the active list through the existing query. A refresh failure never shows as a failed save and sets no error toast (tests `use.unit.test.tsx` and `unit-refresh-notice.test.tsx`). Remediation: none needed.
 
+### Re-review: QA fixes Q1, Q2, review F1
+
+Section result: PASS. Scope: commits `134e92160` (Q1), `0e3b04d1f` (Q2), `f6dcc8c4a` (F1) of `git diff 3934e6661..f6dcc8c4a -- apps/web`, production file `apps/web/src/features/master/unit/components/unit-form-dialog.tsx` plus its test file. The diff of those commits adds no route, service, request field, storage call, or HTML.
+
+Findings: none.
+1. Guard and blocker (FS12, DS-O05). Q1 calls `guard.allowLeave()` only inside "Periksa Data", before the list search navigation. Q2 moves `usePanelGuard` into `UnitFormPanel`, which mounts with the open panel. The blocker now ends on close, and `allowRef` starts false at each open. The guard stays active for a changed form and for an uncertain attempt, so a changed or unconfirmed save cannot be dropped by a navigation. A leftover active blocker after a close, and a permanent bypass after one "Buang" or save, are both closed. Evidence: tests for Q1, Q2 (a) and (b), and the plain "Batal" test (`Buang perubahan?` shows and the blocker blocks).
+2. Navigation. The only navigation these commits cause is the list search, from the existing debounced URL input. It carries the sent unit name, which is master data, not personal data (FS11). No `navigate`, `window.location`, or redirect target was added.
+3. Data exposure. No new request, no new response field, no new query key. The reopened panel shows the name of the pending attempt (F1), which the same user typed in the same session. It is held in React state only.
+4. Tokens and storage (FS02). No `localStorage`, `sessionStorage`, cookie, or token handling in the added lines (grep of the added feature lines returned no hit).
+5. Rendering (FS03). No `dangerouslySetInnerHTML` and no `href` from user data. The name renders as an input value and as React text.
+6. Uncertain-state integrity (FS10, FS12). The attempt slot stays in the outer `UnitFormDialog`, so it outlives the panel. F1 makes the reopened field read the pending attempt name. The read-only field, the DS-M07 notice, and "Kirim Ulang" therefore show the payload that will be sent. The resend payload still comes from the stored attempt, never from the field. A close from outside no longer shows a name that differs from the pending payload. Evidence: F1 test (field value `Box`, read-only, notice shown).
+
+Remediation: none needed.
+
+Checks the fixes already ran:
+- Q1 `134e92160`: `test:logic src/test/master-unit` exit 0, `test:ui src/test/master-unit` exit 0 (72 tests), web `gate` exit 0, `verify-greps.ts --include-ui` exit 0.
+- Q2 `0e3b04d1f`: `test:logic` exit 0, `test:ui` exit 0 (74 tests), web `gate` exit 0, `verify-greps` exit 0.
+- F1 `f6dcc8c4a`: `test:logic` exit 0, `test:ui` exit 0 (75 tests), web `gate` exit 0, `verify-greps` exit 0.
+- No check was run again for this evidence section. The `check:security` scan runs at the orchestrator step.
+
 Status: PASS
