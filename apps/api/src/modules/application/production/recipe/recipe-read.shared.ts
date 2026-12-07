@@ -87,6 +87,7 @@ export function withLineValidity<Line extends ResponseProductionRecipeLineDTO>(
 
 function toLine(row: LineWithComponent, optionsByItem: Map<string, UnitOption[]>): ResponseProductionRecipeLineDTO {
     return {
+        id: row.id,
         component_item_id: row.component_item_id,
         component_sku: row.component.sku,
         component_name: row.component.name,

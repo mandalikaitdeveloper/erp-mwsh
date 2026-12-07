@@ -85,6 +85,7 @@ export async function readSavedRecipe(
         description: header.description,
         line_count: lines.length,
         lines: lines.map((line) => ({
+            id: line.id,
             component_item_id: line.component_item_id,
             component_sku: line.component.sku,
             component_name: line.component.name,
