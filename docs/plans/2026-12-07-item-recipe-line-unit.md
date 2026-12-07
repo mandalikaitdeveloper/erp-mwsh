@@ -138,3 +138,7 @@ No new route, permission key, queue, or feature folder: `app.routes.ts`, `routeT
 | code review branch | – | codex:gpt-6-luna medium (cli) | `86bb21868` | whole-branch CODE review (integration) | APPROVED | no finding |
 | QA black box | T20 | claude:opus-5-5 (QA) + Haiku browser subagent | `86bb21868` | qa-bb.py (API), Orca browser B1–B6 | PASS | BB1–BB27 PASS (BB22–BB24 API on a second run, BB25–BB27 automated); screenshots checked by the QA session |
 | QA white box | T21 | claude:opus-5-5 (QA) | `86bb21868` | WB rows per BR37–BR48 | PASS | WB1–WB13 |
+| QA final review r1 | – | codex:gpt-6-luna medium (cli) | `21fcdffce` | `.agents/prompt-review.md` → Team mode | REVISE | F1 low (WB citations) fixed; `docs/reviews/2026-12-07-item-recipe-line-unit-qa-final-r1.md`; lesson L501 rule shortened (`lessons check`), no lesson for the WB fix (format slip) |
+| QA final review r2 | – | codex:gpt-6-luna medium (cli) | `e406e99cc` | delta review | APPROVED | `docs/reviews/2026-12-07-item-recipe-line-unit-qa-final-r2.md` |
+| self-review QA | T22 | claude:opus-5-5 (QA) | `e406e99cc` | docs/qa/README.md checklist | PASS | every AC86–AC107 has a BB case; every BR37–BR48 has a WB row; Q1 outside F1 → #796; no secret in the evidence |
+| QA sign-off | T23 | claude:opus-5-5 (QA) | `e406e99cc` | sign-off in the QA report | PASS | gate reuse: the code gates of the O7 baseline (`86bb21868`) hold; later commits change only docs/qa, docs/reviews, docs/lessons (L501 wording), and the ledger |
