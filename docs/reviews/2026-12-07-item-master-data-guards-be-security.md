@@ -19,12 +19,22 @@ Re-review: done on `78b6da6d2` plus this evidence commit. `bun run --cwd apps/ap
 
 ### Coverage (owasp.md)
 
-- Idempotency: not found. A repeated create gives 409 and no second row.
-- Race conditions: found, Info (finding 2), covered by the unique index and AC6.
-- N+1: not found. `create` and `update` run at most one extra `findFirst`; no query in a loop.
-- A01 Broken Access Control: not found. Permission keys unchanged (finding 5).
-- A03 Injection: not found. Prisma query builder only; no raw SQL.
-- A05 Security Misconfiguration: n/a. No header, CORS, or env change.
-- API3 Property exposure: not found (finding 1).
+- Idempotency: not found. The diff adds no stock, money, or document POST. A repeated unit create gives 409 and no second row (unique index on `units.slug`).
+- Race conditions: found, Info (finding 2). The pre-check is check-then-act; the `units.slug` unique index backs it and P2002 maps to the same 409. Test: AC6 with `Promise.allSettled`.
+- N+1: not found. Hand review (T09): `create` and `update` run at most one extra `findFirst`; no query in a loop.
+- A01 Access control / API1 / API5 / API7: not found. `unit.route.ts` is unchanged: `requirePerm` on POST, PUT, DELETE, and `GET /:id`; `GET /` is the S01 global lookup read. No role is read from the request. No user-supplied URL is fetched. Tenant isolation: n/a (S09).
+- A02 Misconfiguration / API8: n/a. The diff changes no body limit, CORS, header, or documentation route.
+- A03 Supply chain: n/a. The diff adds or changes no dependency; `package.json` and the lockfile are unchanged.
+- A04 Cryptography: n/a. The diff touches no secret, token, password, or cookie.
+- A05 Injection: not found. Prisma query builder only (`findFirst`, `create`, `update`); no raw SQL; sort keys stay in `UNIT_SORT_KEYS`. The 409 message and `details` are fixed strings with no user text.
+- A06 Insecure design / API6: not found. The slug is computed on the server from the name; the client never sends it. The invariant (unique name by slug) is backed by a database constraint. Abuse case AB5 (look-alike unit) is refused with 409 and no new row. The diff adds no scriptable business flow.
+- A07 Authentication / API2: n/a. The diff changes no login, refresh, token, or credential path.
+- A08 Data integrity: not found. The controller still writes `logActivity` on every unit write; the diff changes no controller. No posted record or history table is involved. No job after a commit (J02).
+- A09 Logging and alerting: not found. The diff adds no log call and no secret to a log. Activity log unchanged. Alerting on 5xx and auth failures has no rule; nothing changed.
+- A10 Exceptional conditions: not found. The new conflict is `ConflictError` (`AppError` subclass) rendered by `errorHandler`; P2002 is caught and mapped after the `$transaction`; any other error is rethrown; no stack or SQL text reaches the client.
+- API3 Object properties: not found. The body goes through `validate`; the response DTO is `{ id, slug, name }` as before; the client sets no slug.
+- API4 Resource consumption: not found. No new list, array, or loop; the added `findFirst` reads one row by an indexed unique column. The name is capped by the existing schema.
+- API9 Inventory: not found. The diff adds no route. The 409 `UNIT_NAME_TAKEN` change is already in the planned module docs; no public or integration route is touched.
+- API10 Third-party APIs: n/a. The diff adds no outbound call.
 
 Status: PASS
