@@ -97,7 +97,7 @@ Out of scope:
 | BR6 | A rename whose slug equals the slug of the unit's current name keeps the stored slug. A case-only rename succeeds, and an existing `kg-2` row stays editable. | `unit.service.ts` (`update`) | planned (F3) |
 | BR7 | Existing duplicate units stay as they are: no merge, no rename, no migration. Before release, the user runs a read-only query for duplicates on production. | Rollout note | planned (F3) |
 | BR8 | The unit form shows the BR5 message under the name field and stays open. | `unit-form-dialog.tsx` | planned (F3) |
-| BR9 | The unit dialog follows DS-M07: a lost answer shows an uncertain outcome, never a failure, and "Kirim Ulang" resends the same payload. A resend is safe without an `idempotency_key`: a create that was saved gets 409 by BR5, and a rename to the same name is a no-op. A 409 `UNIT_NAME_TAKEN` on a resend of a create resolves the outcome: the name is in the list. | `unit-form-dialog.tsx`, `use.unit.ts`, `unit.service.ts` (web) | planned (F3) |
+| BR9 | The unit dialog follows DS-M07: a lost answer shows an uncertain outcome, never a failure; "Kirim Ulang" resends the same payload, and "Periksa Data" searches the list by the sent name. The unit contract has no `idempotency_key`, so a resend gives no replay proof. A resend of a create cannot make a second row (BR5); its 409 `UNIT_NAME_TAKEN` keeps the outcome uncertain with a name-taken message. A resend of a rename that was saved answers 200 (BR6), so its 409 is a confirmed failure. | `unit-form-dialog.tsx`, `use.unit.ts`, `unit.service.ts` (web) | planned (F3) |
 
 ## Acceptance criteria
 
@@ -112,8 +112,8 @@ Out of scope:
 | AC7 | BR6. Given unit `KG` (slug `kg`), when a unit editor renames it to `Kg`, then the API answers 200 with name `Kg` and slug `kg`. | planned |
 | AC8 | BR6. Given units `KG` (slug `kg`) and `KG` (slug `kg-2`), when a unit editor saves `kg-2` with the name `KG`, then the API answers 200 and the slug stays `kg-2`. When it renames `kg-2` to `Kilogram`, the slug becomes `kilogram`. | planned |
 | AC9 | BR8. Given unit `KG`, when a unit editor adds `kg` in the "Tambah Unit" dialog, then "Nama unit sudah ada" shows under the name field and the dialog stays open. | planned (UI test); Screen: unit dialog ([ui.md](ui.md)) |
-| AC10 | BR9. Given the answer to "Simpan" of a new unit `Box` is lost, when the dialog shows it, then "Status penyimpanan belum pasti" shows, the field is read-only, and no error toast shows. When the user clicks "Kirim Ulang" and the API answers 201, then the dialog closes and the list refreshes. | planned (logic and UI test); Screen: unit dialog |
-| AC11 | BR9. Given the answer to a create of `Box` was lost and the unit was saved, when the user clicks "Kirim Ulang" and the API answers 409 `UNIT_NAME_TAKEN`, then the dialog closes, the list refreshes, and "Unit dengan nama ini sudah ada" shows. Given a lost answer and a resend that gets 403, then the dialog stays uncertain. | planned (logic test); Screen: unit dialog |
+| AC10 | BR9. Given the answer to "Simpan" of a new unit `Box` is lost, when the dialog shows it, then the title "Status penyimpanan belum pasti", the DS-M07 body, "Periksa Data", and "Kirim Ulang" show, the field is read-only, and no error toast shows. When the user clicks "Kirim Ulang" and the API answers 201, then the dialog closes, the success toast shows, and the list refreshes. | planned (logic and UI test); Screen: unit dialog |
+| AC11 | BR9. (a) Given a lost create of `Box`, when "Kirim Ulang" gets 409 `UNIT_NAME_TAKEN`, then the dialog stays uncertain with "Nama unit sudah ada. Unit ini mungkin sudah tersimpan. Pilih Periksa Data untuk memastikan." (b) When the user clicks "Periksa Data", then the dialog closes and the list search holds `Box`. (c) Given a lost rename to `Kg`, when "Kirim Ulang" gets 409, then "Nama unit sudah ada" shows under "Nama Unit" and the field unlocks. (d) Given a lost send, when "Kirim Ulang" gets 403, then the dialog stays uncertain. | planned (logic and UI test); Screen: unit dialog |
 
 ## Abuse cases
 
@@ -175,7 +175,7 @@ The model has no scope (warehouse, outlet, client), so no cross-scope row applie
 
 ## Rollout
 
-- Before the release of F3 to production, the user runs this read-only query and keeps the result with the release: `SELECT lower(trim(name)) AS name, string_agg(slug, ', ') FROM units GROUP BY 1 HAVING count(*) > 1;` Rows found stay (BR7); a later job may merge them.
+- Before the release of F3 to production, the user runs this read-only query and keeps the result with the release: `SELECT k, string_agg(slug || ':' || name, ', ') FROM (SELECT slug, name, regexp_replace(regexp_replace(regexp_replace(lower(trim(name)), '[^a-z0-9[:space:]-]', '', 'g'), '[[:space:]]+', '-', 'g'), '-+', '-', 'g') AS k FROM units) u GROUP BY k HAVING count(*) > 1;` (the key repeats `normalizeSlug`, BR5) Rows found stay (BR7); a later job may merge them.
 - No migration. The deploy needs no step beyond the code.
 
 ## Ready
