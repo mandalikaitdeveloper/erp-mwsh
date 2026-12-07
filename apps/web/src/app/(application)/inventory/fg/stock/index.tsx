@@ -4,12 +4,14 @@ import { QueryFGStockSchema } from "@erp/shared/inventory/fg/stock/stock.schema"
 import { FGStockList } from "@/features/inventory/fg/stock/components";
 import { requirePermission } from "@/features/auth/require-permission";
 import { PERMISSIONS } from "@/shared/permissions";
+import { startQuery } from "@/lib/loader-prefetch";
 
 export const Route = createFileRoute("/(application)/inventory/fg/stock/")({
     validateSearch: (search) => QueryFGStockSchema.parse(search),
     loaderDeps: ({ search }) => ({ search }),
     beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.inventory.fgStockRead),
-    loader: ({ context, deps }) =>
-        context.queryClient.ensureQueryData(stockQueries.list(deps.search)),
+    loader: ({ context, deps }) => {
+        startQuery(context.queryClient, stockQueries.list(deps.search));
+    },
     component: () => <FGStockList />,
 });

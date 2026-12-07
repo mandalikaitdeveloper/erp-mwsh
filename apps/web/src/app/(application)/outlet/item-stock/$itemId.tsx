@@ -1,7 +1,7 @@
 import { createFileRoute, type SearchSchemaInput } from "@tanstack/react-router";
-import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { requirePermission } from "@/features/auth/require-permission";
+import { startQuery } from "@/lib/loader-prefetch";
 import { isItemStockCardItemId } from "@/features/warehouse/item-stock/card/card-state";
 import { OutletCardScreen } from "@/features/warehouse/item-stock/outlet/components/outlet-card-screen";
 import { outletItemStockQueries } from "@/features/warehouse/item-stock/outlet/outlet.queries";
@@ -19,12 +19,9 @@ export const Route = createFileRoute("/(application)/outlet/item-stock/$itemId")
         const query = toOutletCardQuery(deps.search);
         // A bad id or a URL without an outlet never prefetches: the page says so without a request.
         if (!user || query.outlet === "" || !isItemStockCardItemId(params.itemId)) return;
-        // A failed prefetch is not a route error: the page reads again and shows its own 404 and error states.
-        return context.queryClient
-            .query({ ...outletItemStockQueries.card(user.id, params.itemId, query), staleTime: "static" })
-            .catch(() => undefined);
+        // The card starts without a wait: a filter change keeps the page, and the page shows its own loading, 404, and error states (FD05, DS-M04).
+        startQuery(context.queryClient, outletItemStockQueries.card(user.id, params.itemId, query));
     },
-    pendingComponent: TableSkeleton,
     component: OutletCardPage,
 });
 

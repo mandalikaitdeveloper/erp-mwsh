@@ -1,7 +1,7 @@
 import { createFileRoute, type SearchSchemaInput } from "@tanstack/react-router";
 import { QueryStockOpnameSchema } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 import { parseListSearch } from "@/lib/list-search";
-import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { startQuery } from "@/lib/loader-prefetch";
 import { requirePermission } from "@/features/auth/require-permission";
 import { PERMISSIONS } from "@/shared/permissions";
 import { stockOpnameQueries } from "@/features/warehouse/stock-opname/stock-opname.queries";
@@ -12,12 +12,9 @@ export const Route = createFileRoute("/(application)/warehouse/stock-opname/")({
     validateSearch: (search: Record<string, unknown> & SearchSchemaInput) =>
         parseListSearch(QueryStockOpnameSchema, search),
     loaderDeps: ({ search }) => ({ search }),
-    loader: ({ context, deps }) =>
-        context.queryClient.query({
-            ...stockOpnameQueries.list(deps.search),
-            staleTime: "static",
-        }),
-    pendingComponent: () => <TableSkeleton />,
+    loader: ({ context, deps }) => {
+        startQuery(context.queryClient, stockOpnameQueries.list(deps.search));
+    },
     component: StockOpnameListPage,
 });
 

@@ -1,7 +1,7 @@
 import { createFileRoute, type SearchSchemaInput } from "@tanstack/react-router";
-import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { requirePermission } from "@/features/auth/require-permission";
+import { startQuery } from "@/lib/loader-prefetch";
 import { itemStockCardQueries } from "@/features/warehouse/item-stock/card/card.queries";
 import { isItemStockCardItemId, toCardQuery, validateItemStockCardSearch } from "@/features/warehouse/item-stock/card/card-state";
 import { KartuStokScreen } from "@/features/warehouse/item-stock/card/components/card-screen";
@@ -17,12 +17,9 @@ export const Route = createFileRoute("/(application)/warehouse/item-stock/fg/$it
         const user = context.store.get(currentUserAtom);
         // A bad id never prefetches: the page shows "Item tidak ditemukan." without a request (F1).
         if (!user || !isItemStockCardItemId(params.itemId)) return;
-        // A failed prefetch is not a route error: the page reads again and shows its own 404 and error states (ui.md → States).
-        return context.queryClient
-            .query({ ...itemStockCardQueries.card(user.id, "fg", params.itemId, toCardQuery(deps.search)), staleTime: "static" })
-            .catch(() => undefined);
+        // The card starts without a wait: a filter change keeps the page, and the page shows its own loading, 404, and error states (FD05, DS-M04).
+        startQuery(context.queryClient, itemStockCardQueries.card(user.id, "fg", params.itemId, toCardQuery(deps.search)));
     },
-    pendingComponent: TableSkeleton,
     component: ItemStockFgCardPage,
 });
 

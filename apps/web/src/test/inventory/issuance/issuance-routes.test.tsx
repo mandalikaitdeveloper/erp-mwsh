@@ -6,15 +6,17 @@ import type { AuthUser } from "@/features/auth/auth.schema";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { ApiClientError } from "@/lib/api";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
+import { loaderOutcome, recordingQueryClient } from "@/test/lib/loader-probe";
 import { seedRmIssuance } from "./rm/rm-issuance-flag";
 
 vi.mock("@/features/inventory/issuance/rm/issuance.service", () => ({ list: vi.fn(), rekap: vi.fn() }));
 
 import * as rmIssuanceService from "@/features/inventory/issuance/rm/issuance.service";
+import { rmIssuanceQueries } from "@/features/inventory/issuance/rm/issuance.queries";
 import { resolveIssuanceLanding } from "@/app/(application)/inventory/issuance";
 import { guardFGIssuanceRoute } from "@/app/(application)/inventory/issuance/fg";
-import { guardRMIssuanceRoute, loadRMIssuanceList } from "@/app/(application)/inventory/issuance/rm";
-import { guardRMIssuanceRekapRoute, loadRMIssuanceRekap } from "@/app/(application)/inventory/issuance/rm/rekap";
+import { Route as RMIssuanceRoute, guardRMIssuanceRoute, loadRMIssuanceList } from "@/app/(application)/inventory/issuance/rm";
+import { Route as RMIssuanceRekapRoute, guardRMIssuanceRekapRoute, loadRMIssuanceRekap } from "@/app/(application)/inventory/issuance/rm/rekap";
 import { guardRMIssuanceImportRoute } from "@/app/(application)/inventory/issuance/rm/import";
 import { guardIssuanceChannelsRoute } from "@/app/(application)/inventory/issuance/channels";
 
@@ -112,25 +114,73 @@ describe("RM issuance routes while FG Forecast is active (BR4, AC12)", () => {
     expect(() => guardRMIssuanceImportRoute(rmUser(false, [PERMISSIONS.inventory.rmIssuanceImport]))).not.toThrow();
   });
 
-  it("flag false or missing: the list and rekap loaders run no query", async () => {
+  it("flag false or missing: the list and rekap loaders run no query", () => {
     for (const flag of [false, undefined]) {
       const context = { store: rmUser(flag, [PERMISSIONS.inventory.rmIssuanceRead]), queryClient: newClient() };
 
-      await loadRMIssuanceList(context, listSearch);
-      await loadRMIssuanceRekap(context, rekapSearch);
+      loadRMIssuanceList(context, listSearch);
+      loadRMIssuanceRekap(context, rekapSearch);
     }
 
     expect(rmIssuanceService.list).not.toHaveBeenCalled();
     expect(rmIssuanceService.rekap).not.toHaveBeenCalled();
   });
 
-  it("flag true: the loaders prefetch the list and the rekap", async () => {
+  it("flag true: the loaders start the list and the rekap", async () => {
     const context = { store: rmUser(true, [PERMISSIONS.inventory.rmIssuanceRead]), queryClient: newClient() };
 
-    await loadRMIssuanceList(context, listSearch);
-    await loadRMIssuanceRekap(context, rekapSearch);
+    loadRMIssuanceList(context, listSearch);
+    loadRMIssuanceRekap(context, rekapSearch);
 
-    expect(rmIssuanceService.list).toHaveBeenCalledWith(listSearch);
-    expect(rmIssuanceService.rekap).toHaveBeenCalledWith(rekapSearch);
+    await vi.waitFor(() => {
+      expect(rmIssuanceService.list).toHaveBeenCalledWith(listSearch);
+      expect(rmIssuanceService.rekap).toHaveBeenCalledWith(rekapSearch);
+    });
+  });
+
+  it("flag true: a pending list or rekap query does not hold the loader, and the key is the table key", async () => {
+    const queryClient = recordingQueryClient();
+    const context = { store: rmUser(true, [PERMISSIONS.inventory.rmIssuanceRead]), queryClient };
+
+    // `Promise.all` makes the probe see a loader that still returns a promise to wait for.
+    const outcome = await loaderOutcome(() =>
+      Promise.all([loadRMIssuanceList(context, listSearch), loadRMIssuanceRekap(context, rekapSearch)]),
+    );
+
+    expect(outcome).toBe("resolved");
+    expect(queryClient.queries.map((query) => query.queryKey)).toEqual([
+      rmIssuanceQueries.list(listSearch).queryKey,
+      rmIssuanceQueries.rekap(rekapSearch).queryKey,
+    ]);
+    expect(queryClient.queries.map((query) => query.staleTime)).toEqual(["static", "static"]);
+  });
+
+  it("flag false: a pending query is never started, so the info page shows at once", async () => {
+    const queryClient = recordingQueryClient();
+    const context = { store: rmUser(false, [PERMISSIONS.inventory.rmIssuanceRead]), queryClient };
+
+    const outcome = await loaderOutcome(() => {
+      loadRMIssuanceList(context, listSearch);
+      loadRMIssuanceRekap(context, rekapSearch);
+    });
+
+    expect(outcome).toBe("resolved");
+    expect(queryClient.queries).toEqual([]);
+  });
+
+  it("the route loaders return nothing, and the four dead pendingComponent entries are gone", () => {
+    const queryClient = recordingQueryClient();
+    const context = { store: rmUser(true, [PERMISSIONS.inventory.rmIssuanceRead]), queryClient };
+    const routes = [RMIssuanceRoute, RMIssuanceRekapRoute] as const;
+    const searches = [listSearch, rekapSearch] as const;
+
+    routes.forEach((route, index) => {
+      const loader = route.options.loader;
+      if (typeof loader !== "function") throw new Error("Expected a loader function");
+
+      expect(loader({ context, deps: { search: searches[index] } } as never)).toBeUndefined();
+      expect(route.options.pendingComponent).toBeUndefined();
+      expect(route.options.errorComponent).toBeTypeOf("function");
+    });
   });
 });

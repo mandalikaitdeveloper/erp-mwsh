@@ -75,11 +75,14 @@ const retry = async () => {
 
 ### Pending
 
-- A list route sets `pendingComponent` to `TableSkeleton` (`@/components/ui/usage/table.skeleton`)
-  or a feature skeleton (`PurchaseOrderRoutePending`).
+- A list route starts its list with `startQuery` and does not wait (FD05), so it needs no
+  `pendingComponent`. A route whose loader waits (a detail, or data that decides the key) sets
+  `pendingComponent` to `TableSkeleton` (`@/components/ui/usage/table.skeleton`) or a feature skeleton.
 - A detail route builds a small skeleton from `Card` and `bg-muted ... animate-pulse` blocks
   (`WarehouseDetailPending`), or `Skeleton` (`@/components/ui/skeleton`).
 - Inside the list component, `isLoading` (no cached result yet) shows `TableSkeleton` in the card body.
+- Inside the list component, `isError` shows `TableLoadError` (`@/components/table-load-error`) with the
+  hook's `refetch` as the retry. The header, the search field, and the filters stay (DS-M04).
 - During a background refetch, keep the table visible and its controls usable (DS-M04).
 - Show the refresh indicator on a loaded list only during a user-requested refresh.
 - Empty list: a message in the table area, with the create action when `<Can>` allows it, and

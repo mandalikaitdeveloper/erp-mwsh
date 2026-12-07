@@ -286,9 +286,11 @@ describe("Manage User target view (AC25)", () => {
     it("shows a skeleton while the targets load", () => {
         state.targets = { data: undefined, isLoading: true, isError: false };
 
-        renderPage(GRANTEE_WITHOUT_READ);
+        const { container } = renderPage(GRANTEE_WITHOUT_READ);
 
-        expect(screen.getByTestId("act-as-target-skeleton")).toBeTruthy();
+        // `TableSkeleton` is a table of skeleton cells; the old placeholder was one `h-64` block.
+        expect(container.querySelectorAll("table tbody [data-slot='skeleton']").length).toBeGreaterThan(0);
+        expect(container.querySelector(".h-64")).toBeNull();
     });
 
     it("shows an error alert when the targets fail to load", () => {

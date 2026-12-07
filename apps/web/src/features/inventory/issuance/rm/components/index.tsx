@@ -15,6 +15,7 @@ import { SelectFilter } from "@/components/ui/form/select";
 import { MonthPicker } from "@/components/ui/form/month-picker";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { TableLoadError } from "@/components/table-load-error";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { cn } from "@/lib/utils";
@@ -41,7 +42,7 @@ function RMIssuanceListScreen() {
     usePageTitle("Pengeluaran RM");
     const table = useRMIssuanceTableState();
     const { options: channelOptions } = useActiveChannels();
-    const { data, meta, isLoading, isFetching } = useRMIssuanceQuery(table.queryParams);
+    const { data, meta, isLoading, isFetching, isError, refetch } = useRMIssuanceQuery(table.queryParams);
     const user = useAtomValue(currentUserAtom);
     const selection = useTableReportSelection({ actor: user?.id ?? null, dataset: "issuance.rm.index", query: table.queryParams });
     const report = useActionIssuanceReport();
@@ -241,7 +242,9 @@ function RMIssuanceListScreen() {
                     </div>
                 </CardHeader>
                 <CardContent className="p-6 border-t border-border">
-                    {isTableLoading ? (
+                    {isError ? (
+                        <TableLoadError object="pengeluaran RM" onRetry={() => void refetch()} />
+                    ) : isTableLoading ? (
                         <div className="p-6"><TableSkeleton /></div>
                     ) : (
                         <DataTable
