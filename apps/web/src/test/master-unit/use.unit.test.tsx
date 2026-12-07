@@ -298,11 +298,13 @@ describe("useFormInventoryUnit", () => {
         ["a generic 422", new ApiClientError(422, "Data tidak valid", { code: "VALIDATION_ERROR", message: "Data tidak valid" })],
     ])("a resend rejected with %s keeps the outcome uncertain and can resend again (FQ08)", async (_label, rejection) => {
         const { wrapper } = makeWrapper();
-        createMock.mockRejectedValueOnce(lostAnswer()).mockRejectedValueOnce(rejection);
+        createMock.mockRejectedValueOnce(lostAnswer()).mockRejectedValueOnce(rejection).mockResolvedValueOnce(created);
         const { result } = renderHook(() => useFormInventoryUnit(), { wrapper });
         await act(async () => {
             await result.current.create({ name: "Box" }).catch(() => undefined);
         });
+        const attemptKey = result.current.attempt?.key;
+        expect(attemptKey).toBeDefined();
 
         await act(async () => {
             await result.current.resend().catch(() => undefined);
@@ -312,6 +314,20 @@ describe("useFormInventoryUnit", () => {
         expect(result.current.canResend).toBe(true);
         expect(result.current.nameTaken).toBe(false);
         expect(result.current.attempt?.payload).toEqual({ kind: "create", body: { name: "Box" } });
+        expect(result.current.attempt?.key).toBe(attemptKey);
+
+        await act(async () => {
+            expect(await result.current.resend()).toEqual({ sent: true, response: created });
+        });
+
+        // The client key never goes to the server (BR9): the call list holds the payload and the guard only.
+        expect(createMock.mock.calls).toEqual([
+            [{ name: "Box" }, expect.any(Function)],
+            [{ name: "Box" }, expect.any(Function)],
+            [{ name: "Box" }, expect.any(Function)],
+        ]);
+        expect(result.current.status).toBe("success");
+        expect(result.current.attempt).toBeNull();
     });
 
     it("an identity change before a resend sends zero requests and drops the attempt (FQ08)", async () => {
