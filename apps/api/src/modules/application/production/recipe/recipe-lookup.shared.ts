@@ -1,11 +1,11 @@
 import { Prisma, type ItemType } from "@prisma/client";
 import type { ResponseProductionRecipeLookupItemDTO } from "@erp/shared/production/recipe/recipe.schema";
 import { containsPattern } from "./recipe-read.shared.js";
-import { conversionIdsOf, optionsOfComponent, readConversionTrees, unitOptionsByComponent } from "./recipe-write.shared.js";
+import { conversionIdsOf, optionsOfComponent, readConversionTrees, unitOptionsByComponent } from "../../../../lib/recipe-write.js";
 
 // The component combobox of the recipe sheet (docs/modules/production/recipe/README.md BR6, BR18; api.md → Queries).
 // A component is a live item with Others off: an RM item, or an FG item with "Rencanakan Pembelian" on (BR6).
-// The rule is the save rule (componentReason in recipe-write.shared.ts). The FG item of the recipe is excluded.
+// The rule is the save rule (componentReason in src/lib/recipe-write.ts). The FG item of the recipe is excluded.
 
 export type RecipeLookupQuery = {
     page: number;

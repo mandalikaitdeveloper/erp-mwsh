@@ -7,7 +7,6 @@ import {
 import prisma from "../../../../../../config/prisma.js";
 import { ValidationError } from "../../../../../../lib/errors.js";
 import { PRODUCTION_RECIPE_GRAPH, takeDomainLock } from "../../../../../../lib/locks.js";
-import { readReachableLoopEdges, type LoopEdge } from "../../recipe-loop.shared.js";
 import {
     componentRefusals,
     conversionIdsOf,
@@ -15,11 +14,13 @@ import {
     lockItemsInOrder,
     normalizeLineUnits,
     readConversionTrees,
+    readReachableLoopEdges,
     type ConversionTrees,
     type LockedItem,
+    type LoopEdge,
     type RecipeLineReason,
     type UnitRefusal,
-} from "../../recipe-write.shared.js";
+} from "../../../../../../lib/recipe-write.js";
 import { appendLineLimitMessage, cycleThrough, isOverAppendLimit, isOverLineLimit, lineLimitMessage } from "../import-classify.shared.js";
 import { markedGroupIds } from "../import-marker.service.js";
 import type { ProductionRecipeImportJobPayloadDTO, ProductionRecipeImportSnapshotGroupDTO } from "../import.schema.js";
