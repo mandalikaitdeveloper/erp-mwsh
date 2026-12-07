@@ -131,6 +131,8 @@ User decision (2026-12-07, at the S3b discovery). It binds S3b and every later i
 3. Old history rows keyed by FG or RM ids (for example RM forecasts, sign-offs, Work Orders, planning notes) move to archive tables in the migration of their slice. Nothing is deleted. No map from old ids to items (fresh start). No UI for the archive.
 4. Each such migration is data-preserving and gets a rehearsal on a database clone (production is never reset).
 5. Already-built item modules stay as they are: `item`, the `production` recipe, and item issuance.
+6. The archive keeps a way back. A standby script, built in its own job after the four PRs below, can move FG and RM data (and the archive rows) to items with the map FG code or RM barcode = SKU. It runs by hand only when needed, after a rehearsal on a clone. It is not part of a slice migration.
+7. S8, S3b, S4, S9, and Forecast Discontinue move in one job, as four PRs into `staging` in this order: P1 S8, P2 S3b, P3 S4, P4 S9 and Discontinue. Between two PRs, the parts that are not moved yet can stop on `staging`.
 
 The slice texts below that say "expand", "new module", or "(Lama)" are older than this decision. Each slice rewrites its text at its own discovery.
 
