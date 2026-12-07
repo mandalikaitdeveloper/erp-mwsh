@@ -1,10 +1,13 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import { useQuery, useMutation, useQueryClient, skipToken } from "@tanstack/react-query";
 import { useSearch, useNavigate } from "@tanstack/react-router";
-import { useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom, useStore } from "jotai";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom, errorAtom } from "@/shared/store";
-import type { ApiClientError } from "@/lib/api";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
+import { useCommandOutcome } from "@/hooks/use-command-outcome";
+import { apiErrorCode, type ApiClientError } from "@/lib/api";
 import * as unitService from "./unit.service";
 import {
     QueryUnitSchema,
@@ -34,42 +37,91 @@ export function useInventoryUnit(params?: QueryUnitDTO, id?: number) {
         isLoading: list.isLoading || detail.isLoading,
         isError: list.isError || detail.isError,
         isFetching: list.isFetching || detail.isFetching,
-        refetch: async () => {
-            if (isListActive) await list.refetch();
-            if (isDetailActive) await detail.refetch();
+        /** True when the active query ended in success. */
+        refetch: async (): Promise<boolean> => {
+            if (isListActive) return (await list.refetch()).isSuccess;
+            if (isDetailActive) return (await detail.refetch()).isSuccess;
+            return false;
         },
     };
 }
 
-export function useFormInventoryUnit() {
+type UnitCommand =
+    | { kind: "create"; body: RequestUnitDTO }
+    | { kind: "update"; id: number; body: Partial<RequestUnitDTO> };
+
+/**
+ * Unit create and update on the outcome layer (FS12, ADR 0015). The unit contract has no `idempotency_key`, so the
+ * attempt key stays on the client and the service does not send it. A resend gives no replay proof (BR9).
+ */
+interface UnitFormOptions {
+    /** Called after a confirmed save, with whether the list refresh that follows it ended fresh (DS-M07, AC12). */
+    onRefreshResult?: (fresh: boolean) => void;
+}
+
+export function useFormInventoryUnit(options: UnitFormOptions = {}) {
     const setNotif = useSetAtom(notificationAtom);
     const qc = useQueryClient();
-    const invalidate = () =>
-        qc.invalidateQueries({ queryKey: ["inventory.unit"], type: "all" });
+    const store = useStore();
+    useAtomValue(currentUserAtom);
+    const readIdentity = useCallback(() => store.get(currentUserAtom)?.id ?? null, [store]);
+    const slot = useCommandAttemptSlot<UnitCommand, string | null, null>();
+    const savedKind = useRef<UnitCommand["kind"]>("create");
 
-    const create = useMutation<ResponseUnitDTO, ApiClientError, RequestUnitDTO>({
-        mutationKey: ["inventory.unit", "create"],
-        mutationFn: (body) => unitService.create(body),
-        onSuccess: () => {
-            setNotif({ title: "Tambah Unit", message: "Unit berhasil ditambahkan" });
-            invalidate();
+    const outcome = useCommandOutcome<UnitCommand, ResponseUnitDTO, string | null, null>({
+        slot,
+        readIdentity,
+        target: null,
+        // The mounted list reads: a list key holds the params object as its second part.
+        refreshQueryKeys: () =>
+            qc
+                .getQueryCache()
+                .findAll({ queryKey: ["inventory.unit"], type: "active" })
+                .map((query) => query.queryKey)
+                .filter((key) => typeof key[1] === "object" && key[1] !== null),
+        onRefreshResult: options.onRefreshResult,
+        execute: (command, _key, isCurrent) =>
+            command.kind === "create"
+                ? unitService.create(command.body, isCurrent)
+                : unitService.update(command.id, command.body, isCurrent),
+        onCommit: () => {
+            setNotif(
+                savedKind.current === "create"
+                    ? { title: "Tambah Unit", message: "Unit berhasil ditambahkan" }
+                    : { title: "Ubah Unit", message: "Unit berhasil diperbarui" },
+            );
+            void qc.invalidateQueries({ queryKey: ["inventory.unit"], type: "all" });
         },
     });
 
-    const update = useMutation<
-        ResponseUnitDTO,
-        ApiClientError,
-        { id: number; body: Partial<RequestUnitDTO> }
-    >({
-        mutationKey: ["inventory.unit", "update"],
-        mutationFn: ({ id, body }) => unitService.update(id, body),
-        onSuccess: () => {
-            setNotif({ title: "Ubah Unit", message: "Unit berhasil diperbarui" });
-            invalidate();
-        },
-    });
+    const send = async (command: UnitCommand) => {
+        savedKind.current = command.kind;
+        try {
+            return await outcome.submit(command);
+        } catch (error) {
+            // A confirmed rejection of the first send ends the attempt: the form unlocks for another try.
+            if (slot.get()?.phase === "failed") outcome.discard();
+            throw error;
+        }
+    };
 
-    return { create, update };
+    const rejection = outcome.attempt?.result?.kind === "rejected" ? outcome.attempt.result.error : undefined;
+    return {
+        status: outcome.status,
+        attempt: outcome.attempt,
+        isSaving: outcome.isSaving,
+        canResend: outcome.canResend,
+        /** A resend answered 409 UNIT_NAME_TAKEN: the first send may have saved the unit (BR9). */
+        nameTaken: apiErrorCode(rejection) === "UNIT_NAME_TAKEN",
+        create: (body: RequestUnitDTO) => send({ kind: "create", body: { ...body } }),
+        update: (id: number, body: Partial<RequestUnitDTO>) => send({ kind: "update", id, body: { ...body } }),
+        resend: () => {
+            const held = slot.get();
+            if (held) savedKind.current = held.payload.kind;
+            return outcome.resend();
+        },
+        discard: outcome.discard,
+    };
 }
 
 export function useActionInventoryUnit() {

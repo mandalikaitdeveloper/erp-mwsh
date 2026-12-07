@@ -3,6 +3,7 @@ import { Plus, Search } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
@@ -27,6 +28,11 @@ export function UnitList() {
     const table = useInventoryUnitTableState();
     const [formOpen, setFormOpen] = useState(false);
     const [editId, setEditId] = useState<number | null>(null);
+    // A confirmed save whose list refresh failed: the list may be stale (DS-M07, AC12).
+    const [savedStale, setSavedStale] = useState(false);
+    const reloadList = async () => {
+        if (await refetch()) setSavedStale(false);
+    };
     const navigate = useNavigate({ from: "/master/unit/" });
     const url = useSearch({ from: "/(application)/master/unit/" });
     const commitConversionSearch = useCallback((value: string) => {
@@ -38,7 +44,7 @@ export function UnitList() {
         void navigate({ search: (prev) => ({ ...prev, tab: "conversion", panel: id ? "edit" : "create", id }) });
     }, [navigate]);
 
-    const { data, meta, isLoading, isFetching } = useInventoryUnitQuery(table.queryParams);
+    const { data, meta, isLoading, isFetching, refetch } = useInventoryUnitQuery(table.queryParams);
     const { deleteUnit } = useActionInventoryUnit();
 
     const columns = useMemo(
@@ -86,6 +92,15 @@ export function UnitList() {
                 </Button>
                 </Can>
             </div>
+
+            {savedStale && (
+                <MutationOutcomeNotice
+                    title="Unit tersimpan. Data terbaru gagal dimuat."
+                    actionLabel="Muat Ulang"
+                    disabled={isFetching}
+                    onAction={() => void reloadList()}
+                />
+            )}
 
             <Tabs
                 value={tab}
@@ -146,6 +161,8 @@ export function UnitList() {
                     setFormOpen(open);
                     if (!open) setEditId(null);
                 }}
+                onCheckData={table.setSearch}
+                onRefreshResult={(fresh) => setSavedStale(!fresh)}
             />
         </div>
     );
