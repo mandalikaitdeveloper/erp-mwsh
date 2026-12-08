@@ -3,7 +3,7 @@
 Source of truth after the migration: `apps/api/prisma/schema.prisma` and `apps/api/prisma/migrations/`.
 Pattern: [ADR 0029](../../../architecture/0029-item-key-on-legacy-tables.md).
 
-Status: planned. One migration, additive and data-preserving (BR4). No table is created, renamed, or dropped. No row
+Status: planned ([plan](../../../plans/2026-12-08-item-s8-forecast-fg.md)). One migration, additive and data-preserving (BR4). No table is created, renamed, or dropped. No row
 is deleted, moved, or rewritten. The FG and RM master tables do not change.
 
 ## Model

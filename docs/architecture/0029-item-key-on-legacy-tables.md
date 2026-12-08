@@ -1,6 +1,6 @@
 # 0029 Item key on legacy FG and RM tables
 
-Status: Proposed (S8 design, 2026-12-08). User decision 2026-12-08 at the S8 discovery.
+Status: Accepted (user start bundle, 2026-12-08). User decision 2026-12-08 at the S8 discovery.
 Module docs: [forecast fg-items](../modules/forecast/fg-items/README.md) (BR4, BR5), [data](../modules/forecast/fg-items/data.md).
 Replaces item 3 of the Decision 2026-12-07 in [item slices](../modules/item/slices-todo.md#decision-2026-12-07-in-place-with-archive-tables) (archive tables).
 

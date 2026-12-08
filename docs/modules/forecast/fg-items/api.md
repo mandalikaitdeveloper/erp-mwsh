@@ -5,7 +5,7 @@ After the contract lock, the source of truth is `@erp/shared` (`packages/shared/
 and the route files. This file lists the endpoints that change, their permissions, and their error cases. Error
 envelope and codes: `apps/api/docs/ERROR_HANDLING.md`.
 
-Status: planned. Every path, method, and permission key stays, except the rows marked "renamed" or "removed".
+Status: planned ([plan](../../../plans/2026-12-08-item-s8-forecast-fg.md)). Every path, method, and permission key stays, except the rows marked "renamed" or "removed".
 No new permission key (BR8).
 
 ## Contract rule (BR18)

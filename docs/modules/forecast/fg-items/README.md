@@ -1,6 +1,6 @@
 # Forecast FG on items (item slice S8)
 
-Status: designed (2026-12-08; plan pending)
+Status: planned ([plan](../../../plans/2026-12-08-item-s8-forecast-fg.md))
 Owner modules: backend `apps/api/src/modules/application/forecast/` (FG part: root, `run/`, `settings/`, `sales-analytics/`, `internal/`, `recipe/` retirement), `apps/api/src/modules/integration/forecast-group/`, `apps/api/src/modules/application/item/` (Forecast Group on the FG item), `apps/api/src/modules/application/inventory/fg/` (group fields removed); contract `packages/shared/src/forecast/`, `packages/shared/src/integration/forecast-group/`, `packages/shared/src/item/`; frontend `apps/web/src/features/forecast/`, `apps/web/src/features/item/`
 Base path: `/api/app/forecast`, `/api/app/forecast/run`, `/api/app/forecast/settings`, `/api/app/forecast/sales-analytics`, integration `forecast-group`
 Branch: `feature/item-s8-forecast-fg` (from `staging` f8edaf640)

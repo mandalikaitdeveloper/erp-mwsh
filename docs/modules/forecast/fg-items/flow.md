@@ -1,6 +1,6 @@
 # Forecast FG on items — Flows
 
-Status: planned. The forecast states (DRAFT, ADJUSTED, FINALIZED), the run queue, its Redis lock
+Status: planned ([plan](../../../plans/2026-12-08-item-s8-forecast-fg.md)). The forecast states (DRAFT, ADJUSTED, FINALIZED), the run queue, its Redis lock
 `forecast:run:global:lock`, and the period advisory lock (`forecast.period-lock.shared.ts:13-35`) do not change (BR8).
 Only the source of the planned items, their sales, and their stock change.
 

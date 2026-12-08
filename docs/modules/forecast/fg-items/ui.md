@@ -4,7 +4,7 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/forecast/`,
 `apps/web/src/features/inventory/fg/`. Routes: `apps/web/src/app/(application)/forecast/`,
 `apps/web/src/app/(application)/item/fg/`. QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-item-s8-forecast-fg.md`.
 
-Status: planned. This is a delta on existing screens. No new route. One route group is removed
+Status: planned ([plan](../../../plans/2026-12-08-item-s8-forecast-fg.md)). This is a delta on existing screens. No new route. One route group is removed
 (`/forecast/recipe/*`). Data names come from `@erp/shared` after the contract lock (`api.md`).
 
 ## Screen design decisions

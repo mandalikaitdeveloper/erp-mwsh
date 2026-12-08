@@ -110,14 +110,14 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; start bundle approved by the user 2026-12-08, with the BR12 and BR13 Ready confirmation)
 - Transport: `orca`
 - Orchestrator: `claude:opus-5.5` (this session)
 - Doc author: `claude:opus-5.5`
 - Doc reviewer: `codex:gpt-6-luna` effort medium
-- Main executor (contract): `PENDING`
+- Main executor (contract): `claude:sonnet` (user, start bundle 2026-12-08)
 - Parallel executors: `be = claude:sonnet; fe = claude:sonnet` (chosen by the user at `start-feature` step 4, 2026-12-08). No task starts before the start bundle approves the plan and records the execution mode (flow §5)
-- Per-position fields: `SA executor = claude:opus-5.5; Contract executor = PENDING; be run shape = pipeline worker; fe run shape = pipeline worker; Code reviewer (branch) = codex:gpt-6-luna medium; QA final reviewer = codex:gpt-6-luna medium`
+- Per-position fields: `SA executor = claude:opus-5.5; Contract executor = claude:sonnet; be run shape = pipeline worker; fe run shape = pipeline worker; Code reviewer (branch) = codex:gpt-6-luna medium; QA final reviewer = codex:gpt-6-luna medium`
 - Code reviewer: `codex:gpt-6-luna` effort medium
 - Review cap: 3
 - Finish: push + draft PR + CI check
@@ -132,9 +132,10 @@ Notes:
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING`
+- Milestone: #71
+- Phase issues: SA #820, ARC #821, BE #822, FE #823, QA #824
+- Issues: contract #825, be #826, fe #827, docs #828, qa #829
+- Branch cleanup: ask after merge (repo setting off, `POLICY.md`); a `keep` choice is a ledger `cleanup` row
 
 ## Ledger
 
