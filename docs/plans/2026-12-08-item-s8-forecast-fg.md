@@ -197,3 +197,4 @@ Notes:
 | qa-final r2 | T32 | codex:gpt-6-luna medium (cli) | 06d93a145 | delta review | 0 | REVISE: F1 (BB28 split by escaped pipes) and F2 (ledger count) accepted and fixed |
 | qa-final r3 | T32 | codex:gpt-6-luna medium (cli) | 9079b33ae | delta review | 0 | REVISE: F1 (BB55 pipes) accepted and fixed; all BB rows 8 cells PASS (scripted check) |
 | qa-final r4 | T32 | codex:gpt-6-luna medium (cli) | 69b2decf3 | fix-only round (cap + 1) | 0 | APPROVED (`docs/reviews/2026-12-08-item-s8-forecast-fg-qa-final-r4.md`) |
+| lessons close-out | – | claude:opus-5.5 | edfca7faa | `lessons.ts check` | 0 | L513 (review chunk files), L514 (config row cascade), L515 (import column collision), L516 (renamed endpoint fields), L517 (generated table cells). No lesson: rejected findings (b2t F2, x3 F1/F2, QA r1 F3 part 2); worker `sed -i` and python edits (one-step slips, recorded as deviations); Orca reviewer stalls (existing rule L343 followed). Fold due: 128 active lessons |
