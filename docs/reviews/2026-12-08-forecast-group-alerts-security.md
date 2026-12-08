@@ -1,7 +1,7 @@
 # Security evidence — forecast-group-alerts
 
 Skill: backend-security-review, frontend-security-review
-Scope: packages/shared/src/forecast/settings (member percentage bound), apps/api/src/test/forecast/settings (route test), apps/web/src/features/forecast/settings/components (alerts hidden, input bound); commits 9dbf4ff9f, ed20ef8e6, 666a69914
+Scope: packages/shared/src/forecast/settings (member percentage bound), apps/api/src/test/forecast/settings (route test), apps/web/src/features/forecast/settings/components (alerts hidden, input bound); commits 9dbf4ff9f, ed20ef8e6, 666a69914, 7843cf004 (ACUAN bound check, UI-only)
 Findings: none
 Remediation: not needed
 Re-review: `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` after this file is committed.

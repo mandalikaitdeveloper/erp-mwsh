@@ -51,6 +51,15 @@ Modules: [forecast](../modules/forecast/)
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| RED | T1 | claude:opus-5.5 | 4b7371613 → 9dbf4ff9f | `bun run --cwd apps/api test src/test/forecast/settings/settings.routes.test.ts -t "above 200"` | 1 | `too_big … maximum 200` at `data.members[0].safety_percentage` |
+| GREEN | T1 | claude:opus-5.5 | 9dbf4ff9f | `bun run --cwd apps/api test src/test/forecast/settings/` | 0 | 200 pass |
+| GREEN | T2 | claude:opus-5.5 | ed20ef8e6 | `bun run --cwd apps/web test:ui src/test/forecast/settings` | 0 | 253 pass (4 RED before) |
+| Security | T1–T2 | claude:opus-5.5 | 666a69914 | `bun run check:security` | 0 | PASS; `docs/reviews/2026-12-08-forecast-group-alerts-security.md` |
+| CODE r1 | T1–T2 | codex:gpt-6-luna medium | 773982861 | `codex exec -s read-only` | 0 | S1 APPROVED, S2 REVISE F1; `…-code-branch-r1.md` |
+| Fix | F1 | claude:opus-5.5 | 7843cf004 | `bun run --cwd apps/web test:ui src/test/forecast/settings` | 0 | 255 pass (2 RED before) |
+| CODE r2 | F1 | codex:gpt-6-luna medium | c598d334f | `codex exec -s read-only` | 0 | S2 APPROVED; `…-code-branch-r2.md` |
+| self-review BE | T1 | claude:opus-5.5 | 7843cf004 | shared gate, API gate | 0 | 2334 pass; conventions 0 error, arch 74 pass, typecheck clean |
+| self-review FE | T2 | claude:opus-5.5 | 7843cf004 | web conventions, typecheck, check:arch (heap 8192), test:logic | 0 | 0 error; 11 arch pass; 4555 logic pass |
 
 ## Record
 
@@ -63,18 +72,22 @@ before the fix). The web client parses the group response with that schema. Evid
 below, RED output `too_big … maximum 200` at `data.members[0].safety_percentage`.
 The alerts are warnings only; hiding them is a user decision (2026-12-08), not a defect fix.
 Fix: shared `FORECAST_MEMBER_PERCENTAGE_MAX = 999.99` for group, FG option, and history member
-percentages; web inputs follow (`9dbf4ff9f`, `ed20ef8e6`, `666a69914`). The diagnostics panel, the
+percentages; web inputs follow, ACUAN included after review F1 (`9dbf4ff9f`, `ed20ef8e6`, `666a69914`, `7843cf004`). The diagnostics panel, the
 warning badge, and the "Tidak eligible" label are removed from the screen (`ed20ef8e6`).
 Test: `settings.routes.test.ts` → "reads and updates a group whose member safety is above 200";
 `settings.schema.test.ts` → "group detail and FG option responses accept a member percentage above 200";
 web `group-member-card`, `group-workspace`, `group-list` tests. Each failed before the fix, passes after.
 Verification: shared gate exit 0 (2334 pass); `bun run --cwd apps/api test src/test/forecast/settings/`
 200 pass; web `test:ui src/test/forecast/settings` 253 pass, `test:logic src/test/forecast/settings`
-136 pass; parity strict 0 error. API and web gates: pending.
+136 pass; parity strict 0 error. After F1: API gate (conventions 0 error, arch 74 pass, typecheck
+clean); web conventions 0 error, typecheck exit 0, `check:arch` 11 pass (first two runs timed out
+FL1 at load average 15–33; green with `NODE_OPTIONS=--max-old-space-size=8192`, L067), `test:logic`
+4555 pass, settings `test:ui` 255 pass. Not run: the full API suite and the full web `test:ui`
+(they run in `branch-finish` §2).
 Security: none — checked: route permissions and field checks unchanged, bound within the
 `Decimal(5,2)` column, UI-only removal; `check:security` PASS (16 changed files, 1 security scope).
 Evidence: `docs/reviews/2026-12-08-forecast-group-alerts-security.md`.
-Review: pending (codex:gpt-6-luna medium).
+Review: `docs/reviews/2026-12-08-forecast-group-alerts-code-branch-r1.md` (S1 APPROVED, S2 REVISE F1) and `…-r2.md` (S2 APPROVED at c598d334f).
 Related risks: the eligibility rule is unchanged, so a `NEW_LAUNCHING` FG still cannot join a
 group (400 "Finish Good tidak eligible"); a group of an OPEN Prodev Projection still returns 409.
 The Forecast Others schema keeps its own literal 999.99.
