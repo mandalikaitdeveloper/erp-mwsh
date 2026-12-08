@@ -22,7 +22,7 @@ No new permission key (BR8).
 
 | Method | Path | Change | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| GET | `/` , `/export` | rows from item forecast rows only (BR5); identity fields per Contract rule; `category_slugs` filter on item categories | `forecast:read` | 200 | 401, 403 | planned |
+| GET | `/` , `/export` | rows from item forecast rows only (BR5); identity fields per Contract rule; `category_slug` filter on item categories | `forecast:read` | 200 | 401, 403 | planned |
 | GET | `/:item_id` | renamed from `/:fg_slug` | `forecast:read` | 200 | 401, 403, 404 | planned |
 | PATCH | `/manual-update`, `/safety-ratio`, `/others/safety-percentage` | body `item_id` replaces `fg_slug` | `forecast:adjust` | 200 | 401, 403, 404, 409, 422 | planned |
 | PATCH | `/bulk-reset`, `/others/bulk-reset` | body `item_ids` (max 500) replaces `fg_slugs` | `forecast:adjust` | 200 | 401, 403, 422 | planned |
@@ -38,7 +38,7 @@ No new permission key (BR8).
 |---|---|---|---|---|---|---|
 | GET | `/groups`, `/groups/:id` | members are FG items: `item_id`, `sku`, `name`; `member_count` counts item members only (BR7) | `forecast:read` | 200 | 401, 403, 404 | planned |
 | POST, PUT | `/groups`, `/groups/:id` | member `item_id` replaces `fg_slug`; an RM item or an unknown id → 422 (AC9) | `forecast:settings` (PUT also `acuan-manage`, `edar-manage`) | 201, 200 | 401, 403, 404, 409, 422 | planned |
-| GET | `/item-options` | renamed from `/fg-options`; live FG items, ACTIVE; `item_id`, `sku`, `name`, `status` | `forecast:read` | 200 | 401, 403 | planned |
+| GET | `/item-options` | renamed from `/fg-options`; live FG items, ACTIVE; `item_id`, `sku`, `name`, `status`, and the stored `reference_distribution_percentage` (null), `distribution_percentage`, `safety_percentage` of the item's parameter row (defaults null, 0, 0 without a row), as the old FG option, so a new member keeps the values set in the Builder or the import | `forecast:read` | 200 | 401, 403 | planned |
 | POST | `/groups/bootstrap-preview`, `/groups/bootstrap-confirm` | suggestions from item names; Others from `is_others` (BR10) | `forecast:read` / `forecast:settings` | 200 | 401, 403, 409, 422 | planned |
 | GET | `/history` | new snapshots hold `item_id`, `sku`, `name`; old snapshots keep `fg_slug`, `fg_code`, `fg_name` and still parse | `forecast:read` | 200 | 401, 403 | planned |
 
