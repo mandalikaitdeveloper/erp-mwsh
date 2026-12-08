@@ -196,3 +196,4 @@ Notes:
 | qa-final r1 | T32 | codex:gpt-6-luna medium (cli) | 5ff9d723d | QA final review | 0 | REVISE: F1, F2, F3 part 1 accepted and fixed; F3 part 2 rejected (template L384) (`docs/reviews/2026-12-08-item-s8-forecast-fg-qa-final-r1.md`) |
 | qa-final r2 | T32 | codex:gpt-6-luna medium (cli) | 06d93a145 | delta review | 0 | REVISE: F1 (BB28 split by escaped pipes) and F2 (ledger count) accepted and fixed |
 | qa-final r3 | T32 | codex:gpt-6-luna medium (cli) | 9079b33ae | delta review | 0 | REVISE: F1 (BB55 pipes) accepted and fixed; all BB rows 8 cells PASS (scripted check) |
+| qa-final r4 | T32 | codex:gpt-6-luna medium (cli) | 69b2decf3 | fix-only round (cap + 1) | 0 | APPROVED (`docs/reviews/2026-12-08-item-s8-forecast-fg-qa-final-r4.md`) |
