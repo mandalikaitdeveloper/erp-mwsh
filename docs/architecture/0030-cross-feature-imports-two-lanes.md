@@ -66,7 +66,7 @@ flowchart LR
 
 ## Consequences
 
-- At the end of the plan S1 has no baseline: `s1-baseline.ts` is empty (or deleted), and only `s1-allowed-edges.ts` holds the five edges (it holds 7 lane L rows between T7 and T18, which the lifts delete). The five edges are decisions, not debt. A sixth edge needs an entry and a doc link.
+- At the end of the plan S1 has no baseline: `s1-baseline.ts` is empty (or deleted), and only `s1-allowed-edges.ts` holds the five lane E edges (between T7 and T18, `s1-baseline.ts` temporarily holds the seven lane L rows, which the lifts T16, T17, and T18 delete; `s1-allowed-edges.ts` never holds them). The five edges are decisions, not debt. A sixth edge needs an entry and a doc link.
 - Lane L changes import paths in the listed consumers only. The helpers take the database client as a parameter (ADR 0005) or import `config/prisma`, as the files do today.
 - The module graph keeps the one-way direction `prodev, purchase → forecast`. One cycle remains, `purchase` ↔ `qc` (E4 and E5). Both edges are declared. E5 is a single-function dependency (`reject-followup`).
 - The lifted files lose their `.shared.ts` module location. Their tests move with them (`apps/api/src/test/lib/`).
