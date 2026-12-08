@@ -178,7 +178,12 @@ Notes:
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port):
+  - contract (worktree `cusk`): `flamboyan_qcss_contract`, `flamboyan_qcss_contract_test`, dev `REDIS_DB` 5, test `REDIS_DB` 3; no server
+  - be (worktree `cusk-be`, created at O5): `flamboyan_qcss_be`, `flamboyan_qcss_be_test`, dev `REDIS_DB` 6, test `REDIS_DB` 4; no server
+  - fe (worktree `cusk-fe`): Vitest only, no database and no Redis
+  - Parallel API suite (`bun run --cwd apps/api test`, Redis 6380, index per worker): one runner at a time; contract first, then be, then the QA baseline
+- Fallback code reviewer: agy is not usable on Orca 1.4.284 (`agent_unconfigured`, probe 2026-12-09). If codex fails twice, the orchestrator stops and asks the user
 
 ## Ledger
 
@@ -192,3 +197,4 @@ Notes:
 | self-review ARC | T5 | claude:claude-opus-5-5 | f73f57214 → plan commit | `feature-plan` checklist; `references/plan-checks.md` greps (manage key callers, `is_active` and `effective_from` readers, golden folder list, seed, migration test owner, pg_trgm) | 0 | Every task has Owner, skill, rules, Verification; AC1–AC33 and AB1–AB12 map to a Verification; no path in two tracks; contract lock lists its caller breaks (L115) and makes no column nullable (L212) |
 | review-PLAN | 1 | codex:gpt-6.1-sol high | 52bd6ca09 | Orca worker ctx_1a5f0f4bcf16 | REVISE, 8 | 8 medium, 3 low; all accepted ([r1](../reviews/2026-12-09-qc-sampling-standard-simplify-plan-r1.md)) |
 | review-PLAN | 2 | codex:gpt-6.1-sol high | a5df2da99 | Orca worker ctx_e21f3eef5fc3 | APPROVED, 0 | 2 low (F9 citations, F12 grep scope), fixed after the round ([r2](../reviews/2026-12-09-qc-sampling-standard-simplify-plan-r2.md)) |
+| launch | O3 | claude:claude-opus-5-5 | 93cbc46db | readiness probes on Orca 1.4.284 | 0 | claude opus-5-5 worker pass; codex gpt-6.2-sol reviewer pass; codex gpt-6.1-sol pass in use; agy fail (`agent_unconfigured`); `docs/testing/agent-transport-probes.md` |
