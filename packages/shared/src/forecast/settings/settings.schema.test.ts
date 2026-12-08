@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { z } from "zod";
 import {
   FORECAST_AUTO_SWITCH_MARGIN_DEFAULT,
+  FORECAST_GROUP_MEMBERS_MAX,
   ForecastConfigSnapshotSchema,
   ForecastMethodEnumSchema,
   ForecastRoleEnumSchema,
@@ -342,6 +343,23 @@ describe("Forecast Settings contracts", () => {
     expect(RequestForecastGroupSchema.safeParse({ name: "EDP 100", members: [{ ...member, item_id: "fg-100" }] }).success).toBe(false);
     const { item_id: _item_id, ...withoutItem } = member;
     expect(RequestForecastGroupSchema.safeParse({ name: "EDP 100", members: [{ ...withoutItem, fg_slug: "fg-100" }] }).success).toBe(false);
+  });
+
+  test("group member request caps the member list at 500 and keeps the response uncapped", () => {
+    const member = { item_id: ITEM_ID, role: null, reference_distribution_percentage: null, distribution_percentage: 0, safety_percentage: 0 };
+    const withMembers = (count: number) => ({ name: "EDP 100", members: Array.from({ length: count }, () => member) });
+    expect(FORECAST_GROUP_MEMBERS_MAX).toBe(500);
+    expect(RequestForecastGroupSchema.safeParse(withMembers(500)).success).toBe(true);
+    const over = RequestForecastGroupSchema.safeParse(withMembers(501));
+    expect(over.success).toBe(false);
+    expect(over.error?.issues[0]?.message).toBe("Maksimal 500 anggota per grup forecast");
+    const responseMember = { item_id: ITEM_ID, sku: "FG-100", name: "EDP 100", role: null, reference_distribution_percentage: null, distribution_percentage: 0, safety_percentage: 0, is_forecast_eligible: true };
+    const stamp = new Date("2026-12-01T00:00:00.000Z");
+    expect(ResponseForecastGroupSchema.safeParse({
+      id: ITEM_ID, name: "EDP 100", version: 1, diagnostics: [], totals: { edar: 0, acuan: 0 },
+      created_at: stamp, updated_at: stamp,
+      members: Array.from({ length: 501 }, () => responseMember),
+    }).success).toBe(true);
   });
 
   test("group response member shows item_id, sku, and name; diagnostics carry item_id", () => {
