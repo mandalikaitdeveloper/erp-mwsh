@@ -314,8 +314,19 @@ describe("Forecast Settings contracts", () => {
   });
 
   test("item option names an FG item by item_id, sku, name, and status", () => {
-    const option = { item_id: ITEM_ID, sku: "FG-100", name: "EDP 100", status: "ACTIVE" as const };
+    const option = {
+      item_id: ITEM_ID, sku: "FG-100", name: "EDP 100", status: "ACTIVE" as const,
+      reference_distribution_percentage: null, distribution_percentage: 0, safety_percentage: 0,
+    };
     expect(ResponseForecastItemOptionSchema.parse(option)).toEqual(option);
+    const withValues = { ...option, reference_distribution_percentage: 12.5, distribution_percentage: 200, safety_percentage: 30 };
+    expect(ResponseForecastItemOptionSchema.parse(withValues)).toEqual(withValues);
+    expect(ResponseForecastItemOptionSchema.safeParse({ ...option, distribution_percentage: 201 }).success).toBe(false);
+    expect(ResponseForecastItemOptionSchema.safeParse({ ...option, safety_percentage: -1 }).success).toBe(false);
+    expect(ResponseForecastItemOptionSchema.safeParse({ ...option, reference_distribution_percentage: 201 }).success).toBe(false);
+    expect(ResponseForecastItemOptionSchema.safeParse({ ...option, distribution_percentage: undefined }).success).toBe(false);
+    expect(ResponseForecastItemOptionSchema.safeParse({ ...option, safety_percentage: undefined }).success).toBe(false);
+    expect(ResponseForecastItemOptionSchema.safeParse({ ...option, reference_distribution_percentage: undefined }).success).toBe(false);
     for (const status of ["NEW_LAUNCHING", "DISCONTINUE"]) {
       expect(ResponseForecastItemOptionSchema.safeParse({ ...option, status }).success).toBe(true);
     }

@@ -101,3 +101,8 @@ test("PURE Total Demand adds only the FC Safety that the response counts outside
     const model = ResponseForecastSchema.parse({ ...item, total_demand: 200 });
     expect(column.value(model)).toBe(500);
 });
+test("identity columns read SKU and NAMA and keep the column ids", () => {
+    const columns = buildForecastReportColumns([item], ["fg_code", "fg_name"]);
+    expect(columns.map((column) => column.label)).toEqual(["SKU", "NAMA"]);
+    expect(columns.map((column) => column.value(item))).toEqual(["FG", "Forecast"]);
+});
