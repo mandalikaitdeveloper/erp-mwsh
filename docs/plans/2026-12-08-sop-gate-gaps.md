@@ -36,7 +36,7 @@ Bug: the audit of `origin/staging` `de30ccbe7` (`/tmp/sop-audit/HANDOFF.md`). Ex
 ## Deferred
 
 Recorded for the next slices (user decision 2026-12-08: decide rule versus code per rule later):
-A02 move of the 30 imports (needs design: A08 forbids business code in `src/lib/`); E04 `STOCK_DOCUMENT_INTEGRITY` and `STOCK_TRANSFER_INTEGRITY` 500s are documented in `docs/modules/warehouse/item-stock/api.md`; J03 random job ids behind Redis locks; S11 disposal approve; D02 `item_stock_balances.outlet_id`, `production_recipe_import_groups.fg_item_id`; D13, G12; D09 remaining N+1 (PO candidates, sign-off stages, import workers); T02/T07/T08/T04 gaps; FE volume rules (FA05, FD08, FD10 `enabled`, FF01, FD01, FA10, FU07); BE volume rules (G14, G06, G07, G09); F005 `*ListResult` wrappers; C04 Google Sheets timeout; C01 `existsSync`; the unused `slug` parameter of `findSalesImportCancelReplay` (no gate requires `noUnusedParameters` in `apps/api`).
+A02 move of the 30 imports (needs design: A08 forbids business code in `src/lib/`); E04 `STOCK_DOCUMENT_INTEGRITY` and `STOCK_TRANSFER_INTEGRITY` 500s are documented in `docs/modules/warehouse/item-stock/api.md`; J03 random job ids behind Redis locks; S11 disposal approve; D02 `item_stock_balances.outlet_id`, `production_recipe_import_groups.fg_item_id`; D13, G12; D09 remaining N+1 (PO candidates, sign-off stages, import workers); T02/T07/T08/T04 gaps; FE volume rules (FA05, FD08, FD10 `enabled`, FF01, FD01, FA10, FU07); BE volume rules (G14, G06, G07, G09); F005 `*ListResult` wrappers; C04 Google Sheets timeout; C01 `existsSync`; the unused `slug` parameter of `findSalesImportCancelReplay` (no gate requires `noUnusedParameters` in `apps/api`). FD10 naming of direct `useMutation` hooks: the rule text requires `useForm*`/`useAction*`, while F002 checks only the query/mutation mix and the `use*Mutation` wrappers (9 direct hooks with other names; rule-versus-code decision). The literal key `inventory.fg.stock.reject` has no root constant. BSEC005 row text in `backend-dev-flow/references/rules.md` still says "worker" (the checker now reads `*.processor.ts` too).
 
 ## Execution Context
 
@@ -58,9 +58,24 @@ A02 move of the 30 imports (needs design: A08 forbids business code in `src/lib/
 |---|---|---|---|---|---|---|
 | build | T1 | claude:opus-5.5 | 432457f14 → 6ec537157 | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate`; `bun test scripts/__tests__/check-security-quality.test.ts`; `bun test src/test/conventions/r002.test.ts` | 0; 0; 0 | RED: S1 fixtures 2 fail, R002 factory cases 2 fail, BSEC005 processor case 1 fail; GREEN: arch 86 pass, conventions 0 error, scripts 33 pass, r002 9 pass. Lesson L513 |
 | build | T2 | claude:opus-5.5 | 6ec537157 → (this commit) | `bun run --cwd apps/api test <T2 dirs>` (scoped serial, own slot flamboyan_sopgate_test + Redis 6393/3); `bun run --cwd apps/api test:migration`; `bunx tsc --noEmit` | 0; 0; 0 | RED: slug reads 3≠1; 10 list tie cases fail on order (account list not reproducible, fix kept as sibling); RM total 0.30000000000000004≠0.3. GREEN: 957 pass, migration 757 pass 0 skip; 3 retired `test.skip` deleted (endpoints removed in 16d6fad77). No lesson |
+| build | T3 | claude:sonnet-5.5 (Orca worker, worktree sop-gate-gaps-fe) | 432457f14 → 6b9d6381e | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`; `bun run --cwd apps/web test:ui`; `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` | 0; 0; 0 | Worker report: RED per defect, then gate 6249 tests, test:ui 5053 tests green. No lesson |
+| merge | T3 | claude:opus-5.5 | 92be3a41f + 6b9d6381e → a317788aa | `git merge --no-ff mikaeladityan/sop-gate-gaps-fe` | 0 | no conflict |
+| security | be | claude:opus-5.5 | a317788aa → (evidence commits) | `bun run check:security -- --base de30ccbe7 --head HEAD` | 0 | `docs/reviews/2026-12-08-sop-gate-gaps-be-security.md`: no finding; `security-quality: PASS (57 changed files, 2 security scope(s))` |
+| security | fe | claude:sonnet-5.5 | 6b9d6381e | frontend-security-review | – | `docs/reviews/2026-12-08-sop-gate-gaps-fe-security.md`: SEC-FE-1 low, accepted |
+| self-review BE | T1, T2 | claude:opus-5.5 | – | backend-security-review | – | same evidence file as the be security row |
+| self-review FE | T3 | claude:sonnet-5.5 | – | frontend-security-review | – | same evidence file as the fe security row |
 
 ## Record
 
-QA report: PENDING
+Bug: SOP violations pass every machine gate on staging `de30ccbe7`; review-only checks found cross-feature imports, unchecked factory handlers and processors, wrapped mutation hooks, dead invalidation keys, a per-row slug query, unstable list paging, float sums of `Decimal` quantities, and skipped tests.
+Root cause: four gates read one surface form only — S1 matched literal `modules/application/` text in `*.service.ts` (`apps/api/src/test/arch/slices.arch.test.ts:22` at `de30ccbe7`), R002 read only `Identifier` handlers, BSEC005 only `*.worker.ts` (`scripts/check-security-quality.ts:132`), F002 only a direct `useMutation`. The defects are local slips the review-only rules did not catch — evidence: `/tmp/sop-audit/HANDOFF.md`, the RED runs in the ledger.
+Fix: T1 `6ec537157` (S1 resolves relative imports + baseline, R002 follows factory handlers, BSEC005 reads processors, example queue removed); T2 `92be3a41f` (batch FG slugs, unique tie-breaks in 11 lists, decimal RM totals, retired skipped tests deleted); T3 `e1151486f..6b9d6381e` merged in `a317788aa` (F002 wrappers + baseline, root-key invalidations, stable charge row keys, FG issuance route search, loader, and load error).
+Test: `cross-feature-imports.test.ts`, `r002.test.ts` factory cases, `check-security-quality.test.ts` processor cases, `bulk-upsert.slug.test.ts`, `list-tie-break.test.ts`, `issuance.service.test.ts` → D07, `f002.test.ts`, the hook invalidation tests, `amend-charges.test.tsx`, `fg-issuance-route.test.tsx`, `issuance-load-error.test.tsx` — each failed before its fix (ledger), passes after. Exception: the account-list tie case did not reproduce as RED; its fix stays as a sibling case.
+Verification: api gate exit 0 (arch 86 pass, conventions 0 error); scoped API tests 957 pass; `test:migration` 757 pass, 0 skip; scripts tests 33 pass; web gate exit 0 (6249 tests), `test:ui` 5053 pass, verify-greps 0 (worker); `security-quality: PASS (57 changed files, 2 security scope(s))`. The full gate follows in `branch-finish` §2.
+Security: be — none, checked: authorization, SQL and sort whitelists, N+1, decimal integrity, removed queue (`docs/reviews/2026-12-08-sop-gate-gaps-be-security.md`); fe — SEC-FE-1 low (strict search schema shows the error page for an unknown URL key), accepted (`docs/reviews/2026-12-08-sop-gate-gaps-fe-security.md`).
+Review: PENDING
+Related risks: see `## Deferred`; the 30 S1 and 22 F002 baseline rows stay violations until their slices move them.
 
-Lessons: PENDING
+QA report: n/a — Bug tier (`docs/qa/README.md` → When a report is required)
+
+Lessons: L513
