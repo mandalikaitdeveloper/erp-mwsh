@@ -5,9 +5,9 @@ Modules: `-` (machine gates in `apps/api`, `apps/web`, `scripts/`; local fixes i
 
 ## Brief
 
-- Goal: the machine gates pass on staging while review-only checks find SOP violations; five
-  gates have blind spots, and the web gate is red.
-- Expected result: the five gates detect the shapes they missed; existing violations of A02
+- Goal: the machine gates pass on staging while review-only checks find SOP violations; four
+  gates have blind spots.
+- Expected result: the four gates detect the shapes they missed; existing violations of A02
   and FD10 sit in baselines where a stale entry fails; the API and web gates are green; the
   listed real defects are fixed with tests.
 - Non-goals (later slices, see `## Deferred`): moving the 30 cross-feature imports, the
@@ -17,7 +17,7 @@ Modules: `-` (machine gates in `apps/api`, `apps/web`, `scripts/`; local fixes i
 ## Design
 
 Bug: the audit of `origin/staging` `de30ccbe7` (`/tmp/sop-audit/HANDOFF.md`). Expected results come from the rule catalogs (`backend-dev-flow/references/rules.md`, `frontend-dev-flow/references/rules.md`); the user chose this slice on 2026-12-08.
-- Web gate red: `apps/api/.../outlet-sales/outlet-sales-cancel.shared.ts:36` unused `slug`; the web `tsc` reads API files with `noUnusedParameters`, the API `tsconfig.json` has neither `noUnusedLocals` nor `noUnusedParameters` (48 errors when enabled, 46 in tests).
+- Correction 2026-12-08: the audit's "web gate red" (TS6133 in `outlet-sales-cancel.shared.ts:36`) was a false error of a checkout without `apps/api/dist/rpc.d.ts` (L024); after the API build the web `tsc` exits 0. The user removed the `noUnusedLocals`/`noUnusedParameters` part from T1.
 - S1 (A02) `apps/api/src/test/arch/slices.arch.test.ts:22`: matches only the literal `modules/application/` and only `*.service.ts`, so relative `../../<feature>/` imports pass (30 in 11 files).
 - R002 (S02) collects only `Identifier` handlers; `fgHandlers.save` and `previewHandler("FG")` go unchecked.
 - BSEC005 (J06) `scripts/check-security-quality.ts:132` reads only `*.worker.ts`; `src/queues/example.processor.ts` reads `job.data` raw and is registered in `src/worker.ts:71`.
@@ -29,14 +29,14 @@ Bug: the audit of `origin/staging` `de30ccbe7` (`/tmp/sop-audit/HANDOFF.md`). Ex
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | be | BE | gates | `apps/api/tsconfig.json`, the 48 unused-symbol files, `src/test/arch/slices.arch.test.ts` + `s1-baseline.ts`, `scripts/check-conventions.ts` (R002), `scripts/check-security-quality.ts` (BSEC005 `*.processor.ts`), delete `src/queues/example.processor.ts` + `QUEUES.EXAMPLE` | `backend-verify`, `backend-testing` | Each checker gets a fixture test that fails before the fix (relative cross-feature import, member-expression handler without `logActivity`, processor with raw `job.data`), then passes; a stale `s1-baseline.ts` entry fails; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` green; `bun test scripts/` for the security checker | – |
+| T1 | be | BE | gates | `src/test/arch/slices.arch.test.ts` + `s1-baseline.ts`, `scripts/check-conventions.ts` (R002), `scripts/check-security-quality.ts` (BSEC005 `*.processor.ts`), delete `src/queues/example.processor.ts` + `QUEUES.EXAMPLE` | `backend-verify`, `backend-testing` | Each checker gets a fixture test that fails before the fix (relative cross-feature import, member-expression handler without `logActivity`, processor with raw `job.data`), then passes; a stale `s1-baseline.ts` entry fails; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` green; `bun test scripts/` for the security checker | – |
 | T2 | be | BE | service | `inventory/fg/import/bulk/bulk.upsert.ts`, the 12 list services of D10, `inventory/issuance/rm/issuance.service.ts`, `src/test/migration/purchase-index-plans.test.ts` | `backend-database`, `backend-testing` | Failing tests first: a paged list with tied sort values returns no row twice across pages; RM issuance totals with fractional qty equal the `Decimal` sum; bulk FG import keeps its slug results. Skipped tests: delete only if `openLinesCte` serves no live endpoint (record the proof), else re-enable. `bun run --cwd apps/api test <touched dirs>` | T1 |
-| T3 | fe | FE | gates + hooks + route | `apps/web/scripts/check-conventions.ts` (F002 wrappers) + baseline of the 22 QC hooks, `features/inventory/fg/use.fg.ts`, `features/inventory/fg/stock/reject/use.reject.ts`, `features/inventory/rm/stock/use.stock.ts`, `features/warehouse/transfer/use.transfer.ts`, `features/purchase/po/components/actions/amend-charges.tsx`, `app/(application)/inventory/issuance/fg/index.tsx`, `features/inventory/issuance/fg/components/index.tsx` | `frontend-testing`, `frontend-route`, `frontend-verify` | Logic tests fail first: each write hook invalidates the root key constant of the query factory it means to refresh; F002 fixture with a wrapped mutation fails; FG issuance route parses search with the shared Query schema. `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` green; `bun run --cwd apps/web test:ui` for the issuance table states | T1 |
+| T3 | fe | FE | gates + hooks + route | `apps/web/scripts/check-conventions.ts` (F002 wrappers) + baseline of the 22 QC hooks, `features/inventory/fg/use.fg.ts`, `features/inventory/fg/stock/reject/use.reject.ts`, `features/inventory/rm/stock/use.stock.ts`, `features/warehouse/transfer/use.transfer.ts`, `features/purchase/po/components/actions/amend-charges.tsx`, `app/(application)/inventory/issuance/fg/index.tsx`, `features/inventory/issuance/fg/components/index.tsx` | `frontend-testing`, `frontend-route`, `frontend-verify` | Logic tests fail first: each write hook invalidates the root key constant of the query factory it means to refresh; F002 fixture with a wrapped mutation fails; FG issuance route parses search with the shared Query schema. `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` green; `bun run --cwd apps/web test:ui` for the issuance table states | – |
 
 ## Deferred
 
 Recorded for the next slices (user decision 2026-12-08: decide rule versus code per rule later):
-A02 move of the 30 imports (needs design: A08 forbids business code in `src/lib/`); E04 `STOCK_DOCUMENT_INTEGRITY` and `STOCK_TRANSFER_INTEGRITY` 500s are documented in `docs/modules/warehouse/item-stock/api.md`; J03 random job ids behind Redis locks; S11 disposal approve; D02 `item_stock_balances.outlet_id`, `production_recipe_import_groups.fg_item_id`; D13, G12; D09 remaining N+1 (PO candidates, sign-off stages, import workers); T02/T07/T08/T04 gaps; FE volume rules (FA05, FD08, FD10 `enabled`, FF01, FD01, FA10, FU07); BE volume rules (G14, G06, G07, G09); F005 `*ListResult` wrappers; C04 Google Sheets timeout; C01 `existsSync`.
+A02 move of the 30 imports (needs design: A08 forbids business code in `src/lib/`); E04 `STOCK_DOCUMENT_INTEGRITY` and `STOCK_TRANSFER_INTEGRITY` 500s are documented in `docs/modules/warehouse/item-stock/api.md`; J03 random job ids behind Redis locks; S11 disposal approve; D02 `item_stock_balances.outlet_id`, `production_recipe_import_groups.fg_item_id`; D13, G12; D09 remaining N+1 (PO candidates, sign-off stages, import workers); T02/T07/T08/T04 gaps; FE volume rules (FA05, FD08, FD10 `enabled`, FF01, FD01, FA10, FU07); BE volume rules (G14, G06, G07, G09); F005 `*ListResult` wrappers; C04 Google Sheets timeout; C01 `existsSync`; the unused `slug` parameter of `findSalesImportCancelReplay` (no gate requires `noUnusedParameters` in `apps/api`).
 
 ## Execution Context
 
