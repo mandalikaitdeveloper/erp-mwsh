@@ -13,8 +13,8 @@ A lift to `src/lib/` also has a cost: a helper drags its imports into `lib`, and
 
 | Group | Helper | Closure |
 |---|---|---|
-| G1 | `forecast/internal/sign-off/*` | 29 files, 4,123 lines (forecast and purchase) |
-| G2 | `forecast/rm/internal/rm-work-order.shared.ts` | 33 files, 4,456 lines |
+| G1 | `forecast/internal/sign-off/*` | 29 files, 4,268 lines (forecast and purchase) |
+| G2 | `forecast/rm/internal/rm-work-order.shared.ts` | 33 files, 4,601 lines |
 | G3 | `qc/incoming/internal/incoming-arrival*.shared.ts` | 8 files, 1,245 lines |
 | G4 | `purchase/internal/purchase.coverage.{shared,utils}.ts`, `purchase-document-number.shared.ts` | 3 files, 382 lines (purchase only) |
 | G4 | `purchase/internal/reject-followup.shared.ts` | 5 files, 1,438 lines |
@@ -80,7 +80,7 @@ Recorded in the plan (BR25, BR26, BR33–BR35) and in `backend-dev-flow` and `fr
 
 | Option | Why not |
 |---|---|
-| Lift every group to `src/lib/` | G1 and G2 drag 4,123 and 4,456 lines of forecast planning and purchase code into `lib`. B1 fails unless all of them move, and `lib` becomes a second business layer |
+| Lift every group to `src/lib/` | G1 and G2 drag 4,268 and 4,601 lines of forecast planning and purchase code into `lib`. B1 fails unless all of them move, and `lib` becomes a second business layer |
 | Merge each shared domain into one top-level feature | Moves prodev services into forecast, or the reverse. The largest change; it removes a module boundary the docs describe |
 | Keep the 30 entries as baseline debt | The goal of the user is an empty baseline. A baseline that never shrinks hides decisions |
 | A rule that forbids only cycles | Fails today: `purchase` ↔ `qc` and `purchase` ↔ `forecast` |

@@ -146,8 +146,8 @@ The slice texts below that say "expand", "new module", or "(Lama)" are older tha
 User decision (2026-12-08, branch `bugfix/sop-gate-gaps`). Plan: [2026-12-08-stock-module-refactor](../../plans/2026-12-08-stock-module-refactor.md).
 
 1. The item stock module path becomes `warehouse/stock` (backend, contract, and frontend feature). The legacy Warehouse stock tab code is removed to free the name.
-2. The move of legacy FG and RM to items is not done on this branch. The slice order stays: S8, S3b, S4, S9, S5, S10, S11, S12.
-3. Each of those slices keeps its own discovery. Item 7 of Decision 2026-12-07 stays.
+2. The move of legacy FG and RM to items is not done on this branch. S8 is done on `staging` (PR #840, merged into this branch on 2026-12-08). The remaining slice order stays: S3b, S4, S9, S5, S10, S11, S12.
+3. Each of those slices keeps its own discovery. Item 7 of Decision 2026-12-07 stays. Their tables follow [ADR 0029](../../architecture/0029-item-key-on-legacy-tables.md) (an `item_id` key on the existing tables), not archive tables.
 4. The outlet URL `/outlet/item-stock` becomes `/outlet/stock` in S10. S10 also removes the legacy outlet stock.
 5. The integration `outlet-stock` belongs to S11.
 6. Permission keys stay (`warehouse:item-stock:*`, `outlet:item-stock:*`). The RBAC naming is tech debt for later.
