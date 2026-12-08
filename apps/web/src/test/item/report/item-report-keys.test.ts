@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fgPrintKeys, itemCsvKeys, rmPrintKeys } from "@/features/item/components/item-report-keys";
 
 // The visible column ids of the item tables, in table order (components/table/columns.tsx).
-const FG_ALL = ["sku", "name", "category", "unit", "size", "gender", "others", "supplier", "plan_purchase", "status", "updated_at", "actions"];
+const FG_ALL = ["sku", "name", "category", "unit", "size", "gender", "others", "forecast_group", "supplier", "plan_purchase", "status", "updated_at", "actions"];
 const RM_ALL = ["sku", "name", "category", "unit", "min_stock", "others", "supplier", "status", "updated_at", "actions"];
 const SUPPLIER_KEYS = ["supplier_code", "supplier_name", "unit_price", "currency", "min_buy", "lead_time"];
 
@@ -10,18 +10,39 @@ describe("FG print keys (BR5, AC13, AC16)", () => {
   it("AC13 holds no category and no supplier key when Kategori and Supplier are hidden", () => {
     const visible = FG_ALL.filter((id) => id !== "category" && id !== "supplier");
 
-    expect(fgPrintKeys(visible)).toEqual(["sku", "name", "unit", "size", "gender", "is_others", "plan_purchase", "status"]);
+    expect(fgPrintKeys(visible)).toEqual(["sku", "name", "unit", "size", "gender", "is_others", "forecast_group", "plan_purchase", "status"]);
   });
 
   it("maps the Supplier column to the six supplier keys, in table order", () => {
     expect(fgPrintKeys(FG_ALL)).toEqual([
-      "sku", "name", "category", "unit", "size", "gender", "is_others", ...SUPPLIER_KEYS, "plan_purchase", "status",
+      "sku", "name", "category", "unit", "size", "gender", "is_others", "forecast_group", ...SUPPLIER_KEYS, "plan_purchase", "status",
     ]);
   });
 
   it("AC16 holds no updated_at and no action column", () => {
     expect(fgPrintKeys(FG_ALL)).not.toContain("updated_at");
     expect(fgPrintKeys(FG_ALL.filter((id) => id === "updated_at" || id === "actions"))).toEqual([]);
+  });
+});
+
+describe("Grup Forecast report key (BR12, BR5)", () => {
+  it("maps the FG forecast_group column to the forecast_group key", () => {
+    expect(fgPrintKeys(["sku", "forecast_group", "status"])).toEqual(["sku", "forecast_group", "status"]);
+  });
+
+  it("sends forecast_group in the FG CSV keys after the required keys", () => {
+    expect(itemCsvKeys("fg", fgPrintKeys(["sku", "forecast_group"]))).toEqual([
+      "sku", "name", "category", "unit", "size", "gender", "forecast_group",
+    ]);
+  });
+
+  it("holds no forecast_group key when the column is hidden", () => {
+    expect(fgPrintKeys(FG_ALL)).toContain("forecast_group");
+    expect(fgPrintKeys(FG_ALL.filter((id) => id !== "forecast_group"))).not.toContain("forecast_group");
+  });
+
+  it("gives the RM list no forecast_group key", () => {
+    expect(rmPrintKeys(["sku", "forecast_group"])).toEqual(["sku"]);
   });
 });
 
@@ -38,7 +59,7 @@ describe("item CSV keys (BR5, AC14, AC15)", () => {
     const visible = FG_ALL.filter((id) => id !== "category" && id !== "supplier");
 
     expect(itemCsvKeys("fg", fgPrintKeys(visible))).toEqual([
-      "sku", "name", "category", "unit", "size", "gender", "is_others", "plan_purchase", "status",
+      "sku", "name", "category", "unit", "size", "gender", "is_others", "forecast_group", "plan_purchase", "status",
     ]);
   });
 
@@ -55,7 +76,7 @@ describe("item CSV keys (BR5, AC14, AC15)", () => {
 
   it("lists a required key once when it is also visible", () => {
     expect(itemCsvKeys("fg", fgPrintKeys(FG_ALL))).toEqual([
-      "sku", "name", "category", "unit", "size", "gender", "is_others", ...SUPPLIER_KEYS, "plan_purchase", "status",
+      "sku", "name", "category", "unit", "size", "gender", "is_others", "forecast_group", ...SUPPLIER_KEYS, "plan_purchase", "status",
     ]);
   });
 });

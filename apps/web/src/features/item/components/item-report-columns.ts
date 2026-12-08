@@ -20,4 +20,5 @@ export const ITEM_REPORT_COLUMN_LABEL: Record<ItemReportColumnKey, string> = {
   currency: "Mata Uang",
   min_buy: "MOQ",
   lead_time: "Lead Time",
+  forecast_group: "Grup Forecast",
 };
