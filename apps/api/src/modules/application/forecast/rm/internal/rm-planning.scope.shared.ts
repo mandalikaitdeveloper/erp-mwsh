@@ -78,6 +78,8 @@ export type RmPlanningScopeInput = {
     others?: boolean;
     /** The safety context of the request (percentage-settings N5): loaded on the first batch, shared by the rest. */
     safetyContext?: () => Promise<ForecastSafetyContext>;
+    /** Recommendation Sementara: the need_produce sort reads Forecast FG Sementara. */
+    temporaryView?: boolean;
     skip: number;
     take: number;
     report?: { selected?: readonly string[]; maxRows: number };
@@ -365,7 +367,7 @@ export const fetchRmPlanningScope = async (
         const overrideByRm = new Map<string, number>();
         for (let offset = 0; offset < sourced.length; offset += 1000) {
             const ids = sourced.slice(offset, offset + 1000).map(row => row.id);
-            const batchSource = await loadRmPlanningSource(db, ids, { month: anchor.month, year: anchor.year, horizon: 2 }, undefined, { safetyContext: input.safetyContext });
+            const batchSource = await loadRmPlanningSource(db, ids, { month: anchor.month, year: anchor.year, horizon: 2 }, undefined, { safetyContext: input.safetyContext, temporaryView: input.temporaryView });
             batchSource.forEach((value,key) => source.set(key,value));
             const overrides = await db.rMNeedOverride.findMany({ where: { rm_id: { in: ids }, month: anchor.month, year: anchor.year }, select: { rm_id: true, quantity: true } });
             overrides.forEach(row => overrideByRm.set(row.rm_id, row.quantity.toNumber()));

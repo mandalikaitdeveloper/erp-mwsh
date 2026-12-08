@@ -26,3 +26,14 @@ Entry points reviewed: 4, all existing routes with their existing `requirePerm`.
 - The sidebar item uses `perm: PERMISSIONS.forecast.read`.
 - No Web Storage, no `innerHTML`, no new dependency, no `VITE_*` change. Requests go through `apiFetch` with the shared schema.
 - Run, Finalize, and edit actions on the copy call the same guarded endpoints as Forecast FG.
+
+## Phase 2 — Safety boost and Recommendation Sementara
+
+Re-reviewed by backend-security-review and frontend-security-review on the phase 2 diff (Tasks 5–10).
+
+- The flag is renamed to `temporary_view` (`zQueryBool` in the FG and RM list queries, `z.boolean()` in the strict report queries, and the RM detail `pick`).
+- RM entry points use their existing guards: `GET /forecast/rm`, `GET /forecast/rm/export`, `GET /forecast/rm/:rm_slug`, `GET /forecast/rm/planning/report`, `POST /forecast/rm/report/print|csv` (`forecast:rm:read`). No route or permission key was added.
+- A08 / S10–S14: not found. The boost (stored Safety Stock FC + `avg_forecast`) and the Toko and Gudang removal exist on read only. Tests assert that the stored `fg_safety_stocks` rows do not change.
+- A05: not found. No SQL changed in phase 2. The role check is an in-memory set.
+- N+1: not found. `avg_forecast` joins the existing `fGSafetyStock.findMany`; ranks come from the context that the request already loads.
+- Frontend: `/forecast/rm-tmp` has `beforeLoad: requirePermission(forecastRm.read)`. The copy has no Finalize, Unfinalize, or sign-off. Writers that stay (work order, overrides, resets) call the same guarded endpoints, and `unitLocked` still reads the real sign-off stage.
