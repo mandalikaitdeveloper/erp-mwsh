@@ -15,10 +15,12 @@ const NEW_SIZE = 9951;
 const ACTOR = "item-import-size@test.local";
 
 const fgRow = (sku: string): string =>
-    // The header has 15 FG columns; the 7 cells after OTHERS (PLAN PURCHASE and the supplier cells) are blank.
-    [sku, `${PREFIX}Item`, `${PREFIX}Cat`, UNIT, "ACTIVE", String(NEW_SIZE), "WOMEN", "FALSE", "", "", "", "", "", "", ""].join(",");
+    // The header has 19 FG columns; the 11 cells after OTHERS (PLAN PURCHASE, the supplier cells, and the S8 forecast cells) are blank.
+    [sku, `${PREFIX}Item`, `${PREFIX}Cat`, UNIT, "ACTIVE", String(NEW_SIZE), "WOMEN", "FALSE", "", "", "", "", "", "", "", "", "", "", ""].join(",");
 
 async function cleanup(): Promise<void> {
+    // S8 BR6: the forecast parameter row of an FG item holds a Restrict key, so it goes before its item.
+    await prisma.finishGoodForecastParam.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
     await prisma.itemCategory.deleteMany({ where: { name: { startsWith: PREFIX } } });
     await prisma.unit.deleteMany({ where: { name: UNIT } });

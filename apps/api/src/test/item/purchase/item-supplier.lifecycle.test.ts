@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { ITEM_CSV_COLUMNS, ItemImportPreviewResponseSchema } from "@erp/shared/item/import/import.schema";
+import { ITEM_FG_REPORT_COLUMN_KEYS } from "@erp/shared/item/item.schema";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
@@ -72,6 +73,8 @@ async function seedSuppliers(): Promise<void> {
 
 async function cleanup(): Promise<void> {
     // Items cascade their supplier rows (BR14); the suppliers go after them (Restrict FK).
+    // S8 BR6: the forecast parameter row of an FG item holds a Restrict key, so it goes before its item.
+    await prisma.finishGoodForecastParam.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
     await prisma.supplier.deleteMany({
         where: { OR: [{ slug: { startsWith: PREFIX.toLowerCase() } }, { name: { startsWith: PREFIX } }] },
@@ -149,7 +152,8 @@ describe("FG item export with supplier rows (AC28 S2B, BR16)", () => {
         expect(exported.status).toBe(200);
         const text = new TextDecoder("utf-8", { ignoreBOM: true }).decode(await exported.arrayBuffer());
         const lines = text.replace(/^\uFEFF/, "").split("\r\n");
-        expect(lines[0]!.split(",")).toEqual([...ITEM_CSV_COLUMNS.FG]);
+        // S8: the export holds the report keys; the optional forecast columns of the import file are not exported.
+        expect(lines[0]!.split(",")).toEqual([...ITEM_CSV_COLUMNS.FG.slice(0, ITEM_FG_REPORT_COLUMN_KEYS.length)]);
         expect(lines[1]!.split(",").slice(8)).toEqual([
             "TRUE",
             `${PREFIX}SUP-1`,

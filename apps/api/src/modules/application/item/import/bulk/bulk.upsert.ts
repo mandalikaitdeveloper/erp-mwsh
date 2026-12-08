@@ -5,8 +5,10 @@ import type { ItemTypeValue } from "../../shared/item.shared.js";
 import { usedComponentIds } from "../../shared/item-recipe-usage.shared.js";
 import { noSupplierAccess, type SupplierReadAccess } from "../../shared/item-supplier.shared.js";
 import { classifyImportRow, SKU_TAKEN_MESSAGE, UNIT_CONVERSION_BASE_MESSAGE } from "../import-classify.shared.js";
+import { forecastRowError } from "../import-forecast.shared.js";
 import { purchaseRowError } from "../import-purchase.shared.js";
 import type { ItemImportMode, ItemImportRecord } from "../import.schema.js";
+import { lockBatchGroups, readStoredGroups, writeBatchForecast } from "./bulk.forecast.shared.js";
 import {
     lockBatchSuppliers,
     readStoredPurchases,
@@ -127,6 +129,10 @@ export const bulkUpsertItemBatch = async (
     });
     const suppliers = await lockBatchSuppliers(tx, [...new Set(codes)]);
 
+    // S8 BR12: the groups of the batch lock after the suppliers and before the items (the order of the group save of Settings).
+    const groupIds = [...new Set(unique.flatMap((item) => item.record.forecast?.group_id ?? []))];
+    const liveGroupIds = await lockBatchGroups(tx, groupIds);
+
     // 1. Lock the existing items of the batch in id order, so two runs never wait on each other in a cycle.
     // This statement joins nothing: after a lock wait only the locked rows are re-read, joined rows would keep the
     // snapshot of the statement start. BR14 reads the conversion base after the lock (lockedWithConversionBase).
@@ -143,6 +149,11 @@ export const bulkUpsertItemBatch = async (
     const stored = needsStored
         ? await readStoredPurchases(tx, locked.map((item) => item.id))
         : new Map<string, StoredItemPurchase>();
+
+    // S8 BR12: the stored group of each locked FG item, read only when a row names a group (D09).
+    const storedGroups = type === "FG" && groupIds.length > 0
+        ? await readStoredGroups(tx, locked.map((item) => item.id))
+        : new Map<string, string | null>();
 
     // BR30: one query for the live recipes that use a stored FG component this batch turns off. It runs under the item locks.
     const turningOff = unique.flatMap((item) => {
@@ -178,8 +189,18 @@ export const bulkUpsertItemBatch = async (
             access,
             usedInRecipe: existing !== undefined && usedAsComponent.has(existing.id),
         });
+        // S8 BR12: the group still exists, the item is not in another group, and it is eligible, on the locked state.
+        const forecastGroupId = item.record.forecast?.group_id ?? undefined;
+        const forecastError = purchaseError !== null ? null : forecastRowError({
+            record: item.record,
+            hasAccess: true,
+            groupId: forecastGroupId !== undefined && liveGroupIds.has(forecastGroupId) ? forecastGroupId : undefined,
+            storedGroupId: existing ? (storedGroups.get(existing.id) ?? null) : null,
+        });
         if (purchaseError !== null) {
             errors.push({ row: item.row, sku: item.record.sku, message: purchaseError });
+        } else if (forecastError !== null) {
+            errors.push({ row: item.row, sku: item.record.sku, message: forecastError });
         } else if (classified.result === "create") {
             toCreate.push({ ...item, id: crypto.randomUUID() });
         } else {
@@ -267,6 +288,9 @@ export const bulkUpsertItemBatch = async (
 
     // 6. The supplier rows of the written SKUs (S2B step 6).
     await writeSupplierLinks(tx, supplierLinksOf(written, suppliers, stored));
+
+    // S8 BR6, BR12: the parameter row of every written FG item, and the group attach of the rows that name a group.
+    if (type === "FG") await writeBatchForecast(tx, written, storedGroups, actorEmail);
 
     errors.sort((a, b) => a.row - b.row);
     return { created, updated, restored, skipped, errors };

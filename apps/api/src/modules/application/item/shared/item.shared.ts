@@ -35,6 +35,16 @@ import { countRecipeLines, findLineUnitUsage, lineUnitInUseError } from "../../.
 import { normalizeSlug } from "../../../../lib/utils/normalize-slug.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { findOrCreateItemCategories, findOrCreateItemCategory } from "../category/category.service.js";
+import {
+    applyForecastChange,
+    ITEM_FORECAST_INCLUDE,
+    mapItemForecast,
+    prepareForecastChange,
+    updateSetsForecast,
+    writeForecastOnCreate,
+    writeForecastScalars,
+    type PreparedForecastChange,
+} from "./item-forecast.shared.js";
 import { assertNotUsedInRecipe } from "./item-recipe-usage.shared.js";
 import {
     assertFragranceSupplierChange,
@@ -86,7 +96,7 @@ export const ITEM_INCLUDE = {
 } satisfies Prisma.ItemInclude;
 
 // The create, edit, and detail response also reads the supplier rows (BR8 filters them out).
-export const ITEM_DETAIL_INCLUDE = { ...ITEM_INCLUDE, ...ITEM_SUPPLIER_INCLUDE } satisfies Prisma.ItemInclude;
+export const ITEM_DETAIL_INCLUDE = { ...ITEM_INCLUDE, ...ITEM_SUPPLIER_INCLUDE, ...ITEM_FORECAST_INCLUDE } satisfies Prisma.ItemInclude;
 
 type ItemRow = Prisma.ItemGetPayload<{ include: typeof ITEM_INCLUDE }>;
 type ItemDetailRow = Prisma.ItemGetPayload<{ include: typeof ITEM_DETAIL_INCLUDE }>;
@@ -117,6 +127,8 @@ export const mapItem = (row: ItemRow): ResponseItemDTO => ({
 export const mapItemDetail = (row: ItemDetailRow, access: SupplierReadAccess): ResponseItemDTO => ({
     ...mapItem(row),
     ...mapItemSuppliers(row.suppliers, access),
+    // S8 BR12: the Forecast Group and parameters of an FG item. An RM item never holds them.
+    ...(row.type === "FG" ? { forecast: mapItemForecast(row.forecast_params) } : {}),
 });
 
 export const itemNotFound = () => new NotFoundError("Item tidak ditemukan", "NOT_FOUND");
@@ -244,6 +256,12 @@ export const buildWhere = (
     // BR11: FG only. The RM query refuses the field, so it never reaches here.
     if (query.plan_purchase !== undefined) {
         and.push({ plan_purchase: query.plan_purchase === true || query.plan_purchase === "true" });
+    }
+    // S8 BR12: FG only (the RM query refuses it). `none` = FG items without a group; an item without a parameter row has none.
+    if (query.forecast_group_id !== undefined) {
+        and.push(query.forecast_group_id === "none"
+            ? { forecast_params: { none: { forecast_group_id: { not: null } } } }
+            : { forecast_params: { some: { forecast_group_id: query.forecast_group_id } } });
     }
     // BR8, BR12: one supplier filter, and only the supplier kinds the actor can read match.
     if (query.supplier_slug) {
@@ -377,7 +395,7 @@ const existingComponentIds = (recipe: RequestFgRecipeDTO): string[] => [
 /** What a save with a recipe wrote, for the activity log (A-F2-2). */
 export type SavedBuilderRecipe = { action: "CREATE" | "UPDATE"; lineCount: number; newItemSkus: string[] };
 /** The response item and, when the body held `recipe`, what the recipe step wrote. */
-export type ItemWriteOutcome = { item: ResponseItemDTO; recipe?: SavedBuilderRecipe };
+export type ItemWriteOutcome = { item: ResponseItemDTO; recipe?: SavedBuilderRecipe; forecastSaved?: boolean };
 
 // Units of the new RM items: two statements for any number of names (D09, as `findOrCreateItemCategories`).
 // The insert skips a duplicate slug without a P2002 (D13); a name whose slug repeats keeps the first spelling.
@@ -556,13 +574,17 @@ export const createItemWithOutcome = async (
                 select: { id: true },
             });
             if (resolved) await replaceItemSuppliers(tx, created.id, resolved);
+            // S8 BR12, AC19b: every new FG item gets its parameter row, with the defaults when the body has no `forecast`.
+            if (input.type === "FG") {
+                await writeForecastOnCreate(tx, { id: created.id, status: data.status ?? "ACTIVE" }, input.data.forecast, actorEmail);
+            }
             const saved = recipe && locked
                 ? await writeBuilderRecipe(tx, { fgId: created.id, recipe, locked, isEdit: false, actorEmail })
                 : undefined;
             const row = await tx.item.findUniqueOrThrow({ where: { id: created.id }, include: ITEM_DETAIL_INCLUDE });
             return { row, saved };
         }, recipe ? RECIPE_TX_OPTIONS : undefined));
-        return { item: mapItemDetail(row, access), ...(saved ? { recipe: saved } : {}) };
+        return { item: mapItemDetail(row, access), ...(saved ? { recipe: saved } : {}), ...(input.type === "FG" && input.data.forecast ? { forecastSaved: true } : {}) };
     } catch (error) {
         if (isPrismaCheckViolationOn(error, PREFERRED_CONSTRAINT)) throw preferredRequiredError();
         if (isConversionForeignKeyViolation(error)) throw conversionNotFound();
@@ -606,6 +628,10 @@ export const updateItemWithOutcome = async (
         const { row, saved } = await prisma.$transaction(async (tx) => {
             // F2 N3: the graph lock is the first statement of a save with a recipe (flow.md → Lock order).
             if (recipe) await takeDomainLock(tx, PRODUCTION_RECIPE_GRAPH);
+            // S8 BR12: a group change fences its groups first, as the group save of Settings does (group before item rows).
+            const groupChange: PreparedForecastChange | undefined = input.type === "FG" && input.data.forecast_change
+                ? await prepareForecastChange(tx, input.data.forecast_change, actorEmail)
+                : undefined;
             const suppliersInput = data.suppliers;
             // Step 1: the supplier rows and the supplier locks come before the item row (D14).
             const resolved: ResolvedItemSuppliers | undefined = suppliersInput === undefined
@@ -658,13 +684,19 @@ export const updateItemWithOutcome = async (
             });
             // Step 5: rows stay when the body omits `suppliers`; otherwise the set is replaced.
             if (resolved) await replaceItemSuppliers(tx, id, resolved);
+            if (input.type === "FG") {
+                if (groupChange) await applyForecastChange(tx, { id, status: data.status ?? "ACTIVE" }, groupChange, actorEmail);
+                if (input.data.z_value !== undefined || input.data.lead_time !== undefined || input.data.safety_percentage !== undefined) {
+                    await writeForecastScalars(tx, id, input.data);
+                }
+            }
             const saved = recipe
                 ? await writeBuilderRecipe(tx, { fgId: id, recipe, locked: rows, isEdit: true, actorEmail })
                 : undefined;
             const row = await tx.item.findUniqueOrThrow({ where: { id }, include: ITEM_DETAIL_INCLUDE });
             return { row, saved };
         }, recipe ? RECIPE_TX_OPTIONS : undefined);
-        return { item: mapItemDetail(row, access), ...(saved ? { recipe: saved } : {}) };
+        return { item: mapItemDetail(row, access), ...(saved ? { recipe: saved } : {}), ...(input.type === "FG" && updateSetsForecast(input.data) ? { forecastSaved: true } : {}) };
     } catch (error) {
         if (isPrismaCheckViolationOn(error, PREFERRED_CONSTRAINT)) throw preferredRequiredError();
         if (isConversionForeignKeyViolation(error)) throw conversionNotFound();

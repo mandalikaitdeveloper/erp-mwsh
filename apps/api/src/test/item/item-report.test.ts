@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { ITEM_FG_REPORT_COLUMN_KEYS, ITEM_RM_REPORT_COLUMN_KEYS } from "@erp/shared/item/item.schema";
 import { ITEM_CSV_COLUMNS, ITEM_CSV_TEXT_MARKER, ItemImportFgRowSchema, ItemImportRmRowSchema } from "@erp/shared/item/import/import.schema";
 import { ResponseTableReportSchema } from "@erp/shared/report/report.schema";
 import app from "../../app.js";
@@ -10,6 +11,7 @@ import { TEST_STAFF_ID } from "../setup.js";
 
 // T10: POST /report/csv of FG and RM items (BR6, BR11, BR14, AC14 export half, AB4, S18).
 
+const REPORT_KEY_COUNT = { FG: ITEM_FG_REPORT_COLUMN_KEYS.length, RM: ITEM_RM_REPORT_COLUMN_KEYS.length } as const;
 const PREFIX = "IRP-";
 const UNIT = `${PREFIX}UNIT`;
 const SIZE = 9922;
@@ -70,6 +72,8 @@ const readCsv = async (response: Response) => {
 };
 
 async function cleanup(): Promise<void> {
+    // S8 BR6: the forecast parameter row of an FG item holds a Restrict key, so it goes before its item.
+    await prisma.finishGoodForecastParam.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
     await prisma.supplier.deleteMany({ where: { code: { startsWith: PREFIX } } });
     await prisma.itemCategory.deleteMany({ where: { name: { startsWith: PREFIX } } });
@@ -91,7 +95,8 @@ afterAll(cleanup);
 
 describe.each(["FG", "RM"] as const)("%s item report CSV", (type) => {
     const key = LOWER[type];
-    const columns = ITEM_CSV_COLUMNS[type];
+    // S8: the export holds the report keys of the contract. The forecast columns of the FG import file are optional and not exported.
+    const columns = ITEM_CSV_COLUMNS[type].slice(0, REPORT_KEY_COUNT[type]);
 
     test("401 without a token", async () => {
         expect((await post(type, { scope: "ALL" }, null)).status).toBe(401);
@@ -336,7 +341,7 @@ describe.each(["FG", "RM"] as const)("%s item report print", (type) => {
 
         const report = await dataOf(await printPost(type, { scope: "ALL", query: { search: PREFIX } }));
 
-        expect(report.columns.map((column) => column.label)).toEqual([...ITEM_CSV_COLUMNS[type]]);
+        expect(report.columns.map((column) => column.label)).toEqual([...ITEM_CSV_COLUMNS[type].slice(0, REPORT_KEY_COUNT[type])]);
         expect(report.rows.map((row) => row.sku)).toEqual([live.sku]);
         expect((await prisma.loggingActivity.findFirstOrThrow({ where: { email: ACTOR } })).description).toBe(
             `Report ${key} item: print, scope=ALL, columns=default`,

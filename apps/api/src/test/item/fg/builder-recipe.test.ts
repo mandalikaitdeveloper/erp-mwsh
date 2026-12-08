@@ -3,7 +3,7 @@ import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import {
     bearer,
-    cleanup,
+    cleanup as recipeFixtureCleanup,
     ITEM_UNIT_NAME,
     lineOf,
     lineWithUnit,
@@ -43,6 +43,13 @@ beforeAll(async () => {
     tokens.fgOnly = await mint(FG_ONLY, BUILDER_EMAIL);
     tokens.sheet = await mint(WRITE_PERMS);
 });
+
+// S8 BR6: the forecast parameter row of an FG item holds a Restrict key. The recipe fixture cleanup (outside this folder)
+// deletes the items, so the rows go first.
+const cleanup = async (): Promise<void> => {
+    await prisma.finishGoodForecastParam.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
+    await recipeFixtureCleanup();
+};
 
 beforeEach(cleanup);
 afterAll(cleanup);

@@ -1,11 +1,13 @@
 import prisma from "../../../../config/prisma.js";
 import { ParseCSV } from "../../../../lib/csv.js";
-import { BadRequestError, ConflictError, NotFoundError, PayloadTooLargeError } from "../../../../lib/errors.js";
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, PayloadTooLargeError } from "../../../../lib/errors.js";
 import { ImportCacheService } from "../../../../lib/utils/import.cache.js";
 import type { ItemTypeValue } from "../shared/item.shared.js";
 import { usedComponentIds } from "../shared/item-recipe-usage.shared.js";
 import type { SupplierReadAccess } from "../shared/item-supplier.shared.js";
 import { classifyImportRow, type ExistingImportItem } from "./import-classify.shared.js";
+import { forecastOf, forecastRowError } from "./import-forecast.shared.js";
+import { normalizeForecastGroupName } from "../../../../lib/planning/settings.bootstrap.engine.js";
 import { purchaseRowError, type PurchaseItem } from "./import-purchase.shared.js";
 import {
     createItemImportStatus,
@@ -108,7 +110,7 @@ const parseRow = (type: ItemTypeValue, cells: Record<string, string>): ParsedRow
             record: {
                 sku: data.SKU, name: data.NAME, category: data.CATEGORY, unit: data.UNIT, status: data.STATUS,
                 size: data.SIZE, gender: data.GENDER, min_stock: null, is_others: othersOf(cells, data.OTHERS),
-                plan_purchase: data["PLAN PURCHASE"] ?? null, purchase: purchaseOf(data),
+                plan_purchase: data["PLAN PURCHASE"] ?? null, purchase: purchaseOf(data), forecast: forecastOf(data),
             },
         };
     }
@@ -147,6 +149,7 @@ export const preview = async (
     buffer: Buffer,
     ownerEmail: string,
     access: SupplierReadAccess,
+    forecastAccess = false,
 ): Promise<ItemImportPreviewResponseDTO> => {
     if (buffer.length > ITEM_IMPORT_MAX_BYTES) throw new PayloadTooLargeError("File import melebihi 5 MiB");
     const { cells, sourceRows } = parseCsv(buffer);
@@ -181,17 +184,30 @@ export const preview = async (
             type: true,
             deleted_at: true,
             plan_purchase: true,
+            // S8 BR12: the group the item is in now (one row per FG item).
+            forecast_params: { select: { forecast_group_id: true } },
             suppliers: { select: { supplier_id: true, supplier: { select: { is_fragrance: true } } } },
             // BR14: the base unit of the stored conversion, in the same query (D09).
             unit_conversion: { select: { base_unit: { select: { slug: true } } } },
         },
     });
-    const existing = new Map<string, ExistingImportItem & PurchaseItem & { id: string }>(
-        found.map(({ unit_conversion, ...item }) => [
+    const existing = new Map<string, ExistingImportItem & PurchaseItem & { id: string; forecast_group_id: string | null }>(
+        found.map(({ unit_conversion, forecast_params, ...item }) => [
             item.sku,
-            { ...item, conversion_base_unit_slug: unit_conversion?.base_unit.slug ?? null },
+            { ...item, conversion_base_unit_slug: unit_conversion?.base_unit.slug ?? null, forecast_group_id: forecast_params[0]?.forecast_group_id ?? null },
         ]),
     );
+
+    // S8 BR12: one query for the group names of the file. The name key is the unique, case-insensitive key of the group.
+    const groupKeys = [...new Set(parsed.flatMap((entry) => {
+        const name = entry.parsed.record?.forecast?.group_name;
+        return name ? [normalizeForecastGroupName(name)] : [];
+    }))];
+    const groups = groupKeys.length === 0 ? [] : await prisma.forecastGroup.findMany({
+        where: { name_key: { in: groupKeys } },
+        select: { id: true, name_key: true },
+    });
+    const groupIdByKey = new Map(groups.map((group) => [group.name_key, group.id]));
 
     // One query for the supplier codes of the file (N7). A code that matches no supplier is not in the map.
     const codes = [...new Set(parsed.flatMap((entry) => (entry.parsed.record?.purchase ? [entry.parsed.record.purchase.supplier_code] : [])))];
@@ -232,7 +248,13 @@ export const preview = async (
             usedInRecipe: item !== undefined && usedAsComponent.has(item.id),
         });
         if (purchaseError !== null) return { row, sku, supplier_code: supplierCode, result: "error", errors: [purchaseError], record: null };
-        return { row, sku, supplier_code: supplierCode, result: classified.result, errors: [], record: result.record };
+        // S8 BR12, AB1, AC18: the forecast keys, the group name, the stored group, and the status.
+        const groupName = result.record.forecast?.group_name;
+        const groupId = groupName ? groupIdByKey.get(normalizeForecastGroupName(groupName)) : undefined;
+        const forecastError = forecastRowError({ record: result.record, hasAccess: forecastAccess, groupId, storedGroupId: item?.forecast_group_id ?? null });
+        if (forecastError !== null) return { row, sku, supplier_code: supplierCode, result: "error", errors: [forecastError], record: null };
+        const record = result.record.forecast ? { ...result.record, forecast: { ...result.record.forecast, group_id: groupId ?? null } } : result.record;
+        return { row, sku, supplier_code: supplierCode, result: classified.result, errors: [], record };
     });
 
     const count = (result: ItemImportCachedRow["result"]) => rows.filter((row) => row.result === result).length;
@@ -275,6 +297,7 @@ export const execute = async (
     actorEmail: string,
     mode: ItemImportMode,
     access: SupplierReadAccess,
+    forecastAccess = false,
 ): Promise<ItemImportStatusDTO> => {
     const payload = { import_id: importId, type, mode, actorEmail };
     const stored = await readItemImportStatus(importId, actorEmail);
@@ -288,6 +311,10 @@ export const execute = async (
 
     const cache = await readPreview(type, importId, actorEmail);
     if (cache.create + cache.update + cache.restore === 0) throw new BadRequestError("Tidak ada baris valid untuk diimpor");
+    // S8 BR12, AB1, S01: the preview of an actor with the keys can hold forecast cells; the execute needs the keys too.
+    if (!forecastAccess && cache.rows.some((cached) => cached.record?.forecast)) {
+        throw new ForbiddenError("Tidak memiliki izin untuk mengubah forecast item ini.", "FORBIDDEN");
+    }
 
     const status: ItemImportStatusDTO = {
         import_id: importId,

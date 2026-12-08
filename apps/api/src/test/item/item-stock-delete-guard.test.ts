@@ -5,7 +5,7 @@ import prisma from "../../config/prisma.js";
 import { transfers } from "../fixtures/transfer-api.js";
 import { archiveTrashedItems } from "../../modules/application/item/retention/item-retention.service.js";
 import { cleanItemTrash, deleteTrashedItem } from "../../modules/application/item/shared/item-trash.shared.js";
-import { actorOf, cleanupTransferFixtures, seedItemStock, seedTransferFixture, type TransferFixture } from "../fixtures/transfer.js";
+import { actorOf, cleanupTransferFixtures as cleanupTransferFixturesBase, seedItemStock, TRF_PREFIX, seedTransferFixture, type TransferFixture } from "../fixtures/transfer.js";
 import { TEST_SUPERADMIN_ID } from "../setup.js";
 import { cleanupOpnames, createItemOpnameRow } from "../warehouse/stock-opname/fixtures.js";
 import {
@@ -42,6 +42,8 @@ async function cleanup(): Promise<void> {
     await prisma.itemStockOutletReturn.deleteMany({ where: { slug: { startsWith: P } } });
     await prisma.itemStockDisposal.deleteMany({ where: { slug: { startsWith: P } } });
     await prisma.outlet.deleteMany({ where: { code: { startsWith: P } } });
+    // S8 BR6: the forecast parameter row of an FG item holds a Restrict key, so it goes before the item.
+    await prisma.finishGoodForecastParam.deleteMany({ where: { item: { sku: { startsWith: P } } } });
     await cleanupItemStock(P);
 }
 
@@ -131,6 +133,13 @@ describe("item stock delete guard: transfers (S7c1, BR19, BR31)", () => {
         items: [{ item_id: itemId, qty }], idempotency_key: crypto.randomUUID(),
     }, MAKER);
     const deletedAt = async (id: string) => (await prisma.item.findUniqueOrThrow({ where: { id }, select: { deleted_at: true } })).deleted_at;
+
+    // S8 BR6: the forecast parameter row of an FG item holds a Restrict key. The transfer fixture cleanup (outside this folder)
+    // deletes the items, so the rows go first.
+    const cleanupTransferFixtures = async (): Promise<void> => {
+        await prisma.finishGoodForecastParam.deleteMany({ where: { item: { sku: { startsWith: TRF_PREFIX } } } });
+        await cleanupTransferFixturesBase();
+    };
 
     beforeEach(async () => {
         await cleanupTransferFixtures();
