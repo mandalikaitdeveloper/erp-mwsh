@@ -53,7 +53,7 @@ export const exportCsv = (params: QueryForecastDTO): Promise<Blob> =>
     apiFetchBlob(`${BASE}/export`, { searchParams: toParams(params, true), headers: { Accept: "text/csv" } });
 
 export const run = (
-    body: Pick<RequestForecastDTO, "fg_slug" | "horizon" | "model_used"> &
+    body: Pick<RequestForecastDTO, "item_id" | "horizon" | "model_used"> &
         Required<Pick<RequestForecastDTO, "start_month" | "start_year">>,
 ): Promise<ResponseForecastRunEnqueueDTO> =>
     apiFetch<ResponseForecastRunEnqueueDTO>(`${BASE}/run`, { method: "POST", json: body })
@@ -64,7 +64,7 @@ export const getRunStatus = (jobId: string): Promise<ResponseForecastRunStatusDT
         .then((response) => ResponseForecastRunStatusSchema.parse(response));
 
 export const manualUpdate = (
-    body: Required<Pick<RequestForecastDTO, "fg_slug" | "month" | "year">> &
+    body: Required<Pick<RequestForecastDTO, "item_id" | "month" | "year">> &
         (
             | {
                   final_forecast: NonNullable<RequestForecastDTO["final_forecast"]>;
@@ -79,7 +79,7 @@ export const manualUpdate = (
     apiFetch<ResponseForecastMutationDTO>(`${BASE}/manual-update`, { method: "PATCH", json: body }).then((response) => ResponseForecastMutationSchema.parse(response));
 
 export const upsertSafetyRatio = (
-    body: Required<Pick<RequestForecastDTO, "fg_slug" | "month" | "year" | "add_ss_ratio">>,
+    body: Required<Pick<RequestForecastDTO, "item_id" | "month" | "year" | "add_ss_ratio">>,
 ): Promise<ResponseForecastMutationDTO> =>
     apiFetch<ResponseForecastMutationDTO>(`${BASE}/safety-ratio`, { method: "PATCH", json: body }).then((response) => ResponseForecastMutationSchema.parse(response));
 
@@ -109,18 +109,18 @@ export const deleteByPeriod = (
     apiFetch<ResponseForecastResetDTO>(`${BASE}/period`, { method: "DELETE", searchParams: toParams(params) }).then((response) => ResponseForecastResetSchema.parse(response));
 
 export const resetByFg = (
-    fg_slug: string,
+    item_id: string,
     params: Required<Pick<QueryForecastDTO, "month" | "year">>,
 ): Promise<ResponseForecastResetDTO> =>
-    apiFetch<ResponseForecastResetDTO>(`${BASE}/reset/${encodeURIComponent(fg_slug)}`, { method: "DELETE", searchParams: toParams(params) }).then((response) => ResponseForecastResetSchema.parse(response));
+    apiFetch<ResponseForecastResetDTO>(`${BASE}/reset/${encodeURIComponent(item_id)}`, { method: "DELETE", searchParams: toParams(params) }).then((response) => ResponseForecastResetSchema.parse(response));
 
 export const bulkReset = (
-    body: Required<Pick<RequestForecastDTO, "fg_slugs" | "month" | "year">>,
+    body: Required<Pick<RequestForecastDTO, "item_ids" | "month" | "year">>,
 ): Promise<ResponseForecastResetDTO> =>
     apiFetch<ResponseForecastResetDTO>(`${BASE}/bulk-reset`, { method: "PATCH", json: body }).then((response) => ResponseForecastResetSchema.parse(response));
 
 export const bulkResetOthers = (
-    body: Required<Pick<RequestForecastDTO, "fg_slugs" | "month" | "year">>,
+    body: Required<Pick<RequestForecastDTO, "item_ids" | "month" | "year">>,
 ): Promise<ResponseForecastResetDTO> =>
     apiFetch<ResponseForecastResetDTO>(`${BASE}/others/bulk-reset`, { method: "PATCH", json: body }).then((response) => ResponseForecastResetSchema.parse(response));
 

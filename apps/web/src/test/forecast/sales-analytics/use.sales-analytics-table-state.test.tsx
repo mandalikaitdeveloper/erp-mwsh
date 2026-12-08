@@ -119,22 +119,22 @@ describe("useSalesAnalyticsTableState", () => {
     });
 
     it("flips the order of the active sort key and resets the page", () => {
-        searchState = { ...base, sort_by: "fg_name", sort_order: "asc" };
+        searchState = { ...base, sort_by: "name", sort_order: "asc" };
         const { result } = renderHook(() => useSalesAnalyticsTableState());
 
-        act(() => { result.current.onSort("fg_name"); });
+        act(() => { result.current.onSort("name"); });
 
-        expect(lastSearch()).toEqual({ ...searchState, sort_by: "fg_name", sort_order: "desc", page: 1 });
+        expect(lastSearch()).toEqual({ ...searchState, sort_by: "name", sort_order: "desc", page: 1 });
     });
 
     it("sorts a new name or code key ascending and the quantity descending", () => {
         searchState = base;
         const { result } = renderHook(() => useSalesAnalyticsTableState());
 
-        act(() => { result.current.onSort("fg_code"); });
-        expect(lastSearch()).toEqual({ ...base, sort_by: "fg_code", sort_order: "asc", page: 1 });
+        act(() => { result.current.onSort("sku"); });
+        expect(lastSearch()).toEqual({ ...base, sort_by: "sku", sort_order: "asc", page: 1 });
 
-        searchState = { ...base, sort_by: "fg_code", sort_order: "asc" };
+        searchState = { ...base, sort_by: "sku", sort_order: "asc" };
         const second = renderHook(() => useSalesAnalyticsTableState());
         act(() => { second.result.current.onSort("total_quantity"); });
         expect(lastSearch()).toEqual({ ...searchState, sort_by: "total_quantity", sort_order: "desc", page: 1 });

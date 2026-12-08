@@ -20,7 +20,7 @@ export type SalesAnalyticsReportOptions = {
     query: SalesAnalyticsSearch;
     /** The ids of the visible table columns. Without them the server sends every column. */
     columnIds?: readonly string[];
-    /** `fg_slug` of the selected rows. */
+    /** `item_id` of the selected rows. */
     selectedIds: readonly string[];
     preparedBy?: PrintReportIdentity;
 };

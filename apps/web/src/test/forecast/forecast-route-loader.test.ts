@@ -42,7 +42,7 @@ function tableParams(search: QueryForecastDTO, horizon: number): QueryForecastDT
         page: search.page ?? 1,
         take: search.take ?? 25,
         search: search.search ?? undefined,
-        sortBy: search.sortBy ?? "code",
+        sortBy: search.sortBy ?? "sku",
         sortOrder: search.sortOrder ?? "asc",
         horizon,
         start_month: search.start_month ?? undefined,

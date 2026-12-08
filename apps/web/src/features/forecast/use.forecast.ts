@@ -64,7 +64,7 @@ export function useForecastTableState(sharedHorizon?: number) {
     }, [patch]);
     const { value: searchInput, setValue: setSearch } = useDebouncedUrlInput(search.search ?? "", commitSearch);
 
-    const sortBy = search.sortBy ?? "code";
+    const sortBy = search.sortBy ?? "sku";
     const sortOrder = search.sortOrder ?? "asc";
     const onSort = useCallback(
         (key: string) => {
@@ -185,7 +185,7 @@ export function useActionRunForecast() {
     const mutation = useMutation<
         ResponseForecastRunEnqueueDTO,
         ApiClientError,
-        Pick<RequestForecastDTO, "fg_slug" | "horizon" | "model_used"> &
+        Pick<RequestForecastDTO, "item_id" | "horizon" | "model_used"> &
             Required<Pick<RequestForecastDTO, "start_month" | "start_year">>
     >({
         mutationKey: ["forecast", "run"],
@@ -278,9 +278,9 @@ export function useActionResetForecast() {
     const setNotif = useSetAtom(notificationAtom);
     const setError = useSetAtom(errorAtom);
     const invalidate = useInvalidateForecast();
-    return useMutation<ResponseForecastResetDTO, ApiClientError, { fg_slug: string; month: number; year: number }>({
+    return useMutation<ResponseForecastResetDTO, ApiClientError, { item_id: string; month: number; year: number }>({
         mutationKey: ["forecast", "reset"],
-        mutationFn: ({ fg_slug, month, year }) => forecastService.resetByFg(fg_slug, { month, year }),
+        mutationFn: ({ item_id, month, year }) => forecastService.resetByFg(item_id, { month, year }),
         onSuccess: (data) => {
             setNotif({
                 title: "Reset Forecast",
@@ -301,7 +301,7 @@ export function useActionBulkResetForecast() {
     return useMutation<
         ResponseForecastResetDTO,
         ApiClientError,
-        Required<Pick<RequestForecastDTO, "fg_slugs" | "month" | "year">>
+        Required<Pick<RequestForecastDTO, "item_ids" | "month" | "year">>
     >({
         mutationKey: ["forecast", "bulk-reset"],
         mutationFn: (body) => forecastService.bulkReset(body),
@@ -327,7 +327,7 @@ export function useFormForecastManualUpdate() {
     return useMutation<
         ResponseForecastMutationDTO,
         ApiClientError,
-        Required<Pick<RequestForecastDTO, "fg_slug" | "month" | "year">> &
+        Required<Pick<RequestForecastDTO, "item_id" | "month" | "year">> &
             (
                 | {
                       final_forecast: NonNullable<RequestForecastDTO["final_forecast"]>;
@@ -356,7 +356,7 @@ export function useFormForecastSafetyRatio() {
     return useMutation<
         ResponseForecastMutationDTO,
         ApiClientError,
-        Required<Pick<RequestForecastDTO, "fg_slug" | "month" | "year" | "add_ss_ratio">>
+        Required<Pick<RequestForecastDTO, "item_id" | "month" | "year" | "add_ss_ratio">>
     >({
         mutationKey: ["forecast", "safety-ratio"],
         mutationFn: (body) => forecastService.upsertSafetyRatio(body),

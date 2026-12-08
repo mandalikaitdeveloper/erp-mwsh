@@ -25,7 +25,7 @@ describe("normalizeForecastOthersQuery", () => {
         const result = normalizeForecastOthersQuery({}, now);
         expect(result.page).toBe(1);
         expect(result.take).toBe(25);
-        expect(result.sortBy).toBe("code");
+        expect(result.sortBy).toBe("sku");
         expect(result.sortOrder).toBe("asc");
         expect(result.horizon).toBe(4);
         expect(result.start_month).toBe(3);
