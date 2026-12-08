@@ -168,3 +168,6 @@ Notes:
 | contract-fix 2 | – | claude:sonnet | 4df44af2b → 9a927c7f6 | phase A schema + shared; orchestrator `migrate diff` → `20261208150000_forecast_item_param_cascade`; phase B; `test:migration`; shared gate; parity | 0 | params FK → ON DELETE CASCADE (data.md); `forecast_group` FG report key; 785 + 3110 pass |
 | contract-fix 3 | – | claude:sonnet | 862203147 → 0db9d1e7b | `bun test` forecast-group schema; shared gate; parity | 0 | user decision: integration member `slug` removed (breaking; README → Rollout); 3112 pass |
 | build | fe fix 3 | claude:sonnet | f940e5c18 → ec5b173ca | web gate; `test:ui src/test/item`; verify-greps | 0 | "Grup Forecast" report column (`forecast_group`); 6187 + 456 pass; 0 hits |
+| code-review fe r3 | – | codex:gpt-6-luna medium (cli) | ec5b173ca | delta acf69b212..ec5b173ca | 0 | REVISE F1 medium (hidden-column test proved nothing) accepted |
+| build | fe fix 4 | claude:sonnet | ec5b173ca → a83b6fd47 | `test:logic src/test/item/report`; web gate; verify-greps | 0 | RED by dropping the mapping (5 fail), GREEN 21 pass; gate 6187 pass |
+| code-review fe r4 | – | codex:gpt-6-luna medium (cli) | a83b6fd47 | delta ec5b173ca..a83b6fd47 | 0 | APPROVED. fe track settled again |
