@@ -9,13 +9,13 @@ import type { ItemListType, ItemView } from "./item-labels";
 export type ItemReportQuery = Pick<
   ItemListSearch,
   | "view" | "search" | "category_id" | "status" | "unit_id" | "is_others" | "supplier_slug"
-  | "size" | "gender" | "plan_purchase" | "sortBy" | "sortOrder"
+  | "size" | "gender" | "plan_purchase" | "forecast_group_id" | "sortBy" | "sortOrder"
 >;
 
 /** The filter values of the filter dialog. The search text is not one of them; it stays in the filter row (DS-G01). */
 export type ItemFilterValues = Pick<
   ItemListSearch,
-  "category_id" | "status" | "unit_id" | "is_others" | "supplier_slug" | "plan_purchase" | "size" | "gender"
+  "category_id" | "status" | "unit_id" | "is_others" | "supplier_slug" | "plan_purchase" | "size" | "gender" | "forecast_group_id"
 >;
 
 /** The route id of each list. The search is validated by the route (`validateSearch`). */
@@ -29,7 +29,7 @@ function pick<T extends string>(value: string, allowed: readonly T[]): T | undef
 }
 
 // Every filter key is set, also when unset: a patch that omits a key would keep its old URL value.
-// The RM list has no Rencanakan Pembelian, Ukuran, or Gender (BR27). Those values never count or reach its URL.
+// The RM list has no Rencanakan Pembelian, Ukuran, Gender, or Grup Forecast (BR27, BR12). Those values never count or reach its URL.
 function visibleFilters(values: ItemFilterValues, type: ItemListType): ItemFilterValues {
   const fg = type === "fg";
   return {
@@ -41,6 +41,7 @@ function visibleFilters(values: ItemFilterValues, type: ItemListType): ItemFilte
     plan_purchase: fg ? values.plan_purchase : undefined,
     size: fg ? values.size : undefined,
     gender: fg ? values.gender : undefined,
+    forecast_group_id: fg ? values.forecast_group_id : undefined,
   };
 }
 
@@ -49,7 +50,7 @@ export function countItemFilters(values: ItemFilterValues): number {
   return Object.values(values).filter((value) => value !== undefined && value !== "").length;
 }
 
-// The RM list never sends size, gender, or plan_purchase: the RM API refuses them (BR6, BR27, BR11).
+// The RM list never sends size, gender, plan_purchase, or forecast_group_id: the RM API refuses them (BR6, BR27, BR11, BR12).
 export function toItemQuery(state: ItemListSearch, type: ItemListType): QueryFgItemDTO {
   const query: QueryFgItemDTO = {
     view: state.view,
@@ -65,7 +66,7 @@ export function toItemQuery(state: ItemListSearch, type: ItemListType): QueryFgI
     sortOrder: state.sortOrder,
   };
   return type === "fg"
-    ? { ...query, size: state.size, gender: state.gender, plan_purchase: state.plan_purchase }
+    ? { ...query, size: state.size, gender: state.gender, plan_purchase: state.plan_purchase, forecast_group_id: state.forecast_group_id }
     : query;
 }
 
@@ -83,7 +84,7 @@ export function toItemReportQuery(state: ItemListSearch, type: ItemListType): It
     sortOrder: state.sortOrder,
   };
   return type === "fg"
-    ? { ...query, size: state.size, gender: state.gender, plan_purchase: state.plan_purchase }
+    ? { ...query, size: state.size, gender: state.gender, plan_purchase: state.plan_purchase, forecast_group_id: state.forecast_group_id }
     : query;
 }
 
@@ -112,6 +113,7 @@ export function useItemListState(type: ItemListType) {
     plan_purchase: state.plan_purchase,
     size: state.size,
     gender: state.gender,
+    forecast_group_id: state.forecast_group_id,
   }, type);
 
   return {
@@ -126,6 +128,7 @@ export function useItemListState(type: ItemListType) {
     planPurchase: state.plan_purchase,
     size: state.size,
     gender: state.gender,
+    forecastGroupId: state.forecast_group_id,
     sortBy: state.sortBy,
     sortOrder: state.sortOrder,
     page: state.page,
@@ -133,7 +136,7 @@ export function useItemListState(type: ItemListType) {
     hasFilters: Boolean(
       state.search || state.category_id || state.status || state.unit_id
       || state.is_others !== undefined || state.supplier_slug || state.plan_purchase !== undefined
-      || state.size || state.gender,
+      || state.size || state.gender || state.forecast_group_id,
     ),
     query: toItemQuery(state, type),
     reportQuery: toItemReportQuery(state, type),
@@ -167,6 +170,7 @@ export function useItemListState(type: ItemListType) {
         plan_purchase: undefined,
         size: undefined,
         gender: undefined,
+        forecast_group_id: undefined,
         page: 1,
       });
     },

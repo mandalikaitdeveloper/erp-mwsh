@@ -4,9 +4,6 @@ import type { FGBuilderFormValues } from "../builder.schema";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 
-import { Can } from "@/components/auth/can";
-import { PERMISSIONS } from "@/shared/permissions";
-import { ForecastGroupSummary } from "../../components/form/forecast-group-fields";
 
 export function StepReview() {
   const form = useFormContext<FGBuilderFormValues>();
@@ -27,8 +24,6 @@ export function StepReview() {
           <div className="font-medium">{formatProductSize(data.fg.size)} / {data.fg.gender || "-"}</div>
         </div>
       </div>
-
-      <Can allOf={[PERMISSIONS.forecast.read, PERMISSIONS.forecast.settingsManage]}><ForecastGroupSummary value={data.fg.forecast_group} /></Can>
 
       {Boolean(data.recipe?.items.length) && (
         <div className="bg-card border border-border p-4 rounded-md">

@@ -69,7 +69,7 @@ export function ForecastOthersList() {
     const report = useActionForecastReport(true);
     const [visibleColumnIds, setVisibleColumnIds] = useState<string[] | undefined>();
     const selectedIds = reportSelection.selectedIds;
-    const selectedRows = (forecasts ?? []).filter((row) => selectedIds.includes(row.fg_slug));
+    const selectedRows = (forecasts ?? []).filter((row) => selectedIds.includes(row.item_id));
 
 
     const periods = useMemo(
@@ -156,7 +156,7 @@ export function ForecastOthersList() {
                         <div className="flex w-full flex-col gap-3 sm:flex-row lg:w-auto lg:items-end">
                             <InputGroup className="w-full bg-card sm:min-w-64 lg:w-72">
                                 <InputGroupAddon><Search className="h-4 w-4 text-muted-foreground" /></InputGroupAddon>
-                            <InputGroupInput aria-label="Cari Forecast Others" placeholder="Cari kode atau nama FG..." value={table.search} className="h-9 text-xs font-medium" onChange={(e) => table.setSearch(e.target.value)} />
+                            <InputGroupInput aria-label="Cari Forecast Others" placeholder="Cari SKU atau nama…" value={table.search} className="h-9 text-xs font-medium" onChange={(e) => table.setSearch(e.target.value)} />
                             </InputGroup>
                             <div className="w-full sm:w-40">
                                 <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Status</Label>
@@ -220,7 +220,7 @@ export function ForecastOthersList() {
                             total={meta?.total ?? 0}
                             onPageChange={table.setPage}
                             onPageSizeChange={table.setPageSize}
-                            getRowId={(row: ResponseForecastDTO) => row.fg_slug}
+                            getRowId={(row: ResponseForecastDTO) => row.item_id}
                             enableMultiSelect
                             rowSelection={rowSelection}
                             onRowSelectionChange={setRowSelection}
@@ -242,15 +242,15 @@ export function ForecastOthersList() {
             <ResetConfirmDialog
                 open={!!resetRow}
                 onOpenChange={(o) => !o && setResetRow(null)}
-                fg_slug={resetRow?.fg_slug ?? ""}
-                fg_name={resetRow?.fg_name ?? ""}
+                item_id={resetRow?.item_id ?? ""}
+                item_name={resetRow?.name ?? ""}
                 month={table.start_month}
                 year={table.start_year}
             />
             <BulkResetOthersConfirmDialog
                 open={bulkResetOpen}
                 onOpenChange={setBulkResetOpen}
-                rows={selectedRows.map((row) => ({ fg_slug: row.fg_slug, fg_code: row.fg_code }))}
+                rows={selectedRows.map((row) => ({ item_id: row.item_id, sku: row.sku }))}
                 month={table.start_month}
                 year={table.start_year}
                 onSuccess={() => setRowSelection({})}

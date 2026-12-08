@@ -56,8 +56,8 @@ function StepHeader({ current }: { current: Step }) {
 }
 
 export function FGImportWizard() {
-    const { hasAll } = usePermissions();
-    const canWriteParameters = hasAll([PERMISSIONS.inventory.fgWrite, PERMISSIONS.inventory.fgForecastWrite]);
+    const { has } = usePermissions();
+    const canWrite = has(PERMISSIONS.inventory.fgWrite);
     usePageTitle("Import Finished Goods");
     const navigate = useNavigate();
     const setError = useSetAtom(errorAtom);
@@ -118,7 +118,7 @@ export function FGImportWizard() {
     };
 
     const onExecute = async () => {
-        if (!importId || !canWriteParameters) return;
+        if (!importId || !canWrite) return;
         transitioned.current = false;
         setShown(0);
         try {
@@ -139,7 +139,6 @@ export function FGImportWizard() {
             </div>
 
             <StepHeader current={step} />
-            {!canWriteParameters && <p role="status" className="rounded-md border border-info/25 bg-info/5 p-3 text-xs text-muted-foreground">Eksekusi import FG membutuhkan izin Tambah/edit Finish Good dan Edit parameter forecast FG karena file juga memperbarui parameter Forecast.</p>}
 
             {step === "upload" && (
                 <UploadSection
@@ -158,7 +157,7 @@ export function FGImportWizard() {
                     isLoading={previewLoading}
                     mode={mode}
                     isPending={execute.isPending}
-                    canExecute={!!previewData?.valid && canWriteParameters}
+                    canExecute={!!previewData?.valid && canWrite}
                     onChangeMode={setMode}
                     onExecute={onExecute}
                     onBack={() => setStep("upload")}

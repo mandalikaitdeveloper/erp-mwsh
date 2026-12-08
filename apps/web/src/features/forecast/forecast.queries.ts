@@ -21,7 +21,7 @@ export function normalizeForecastQuery(
         ...params,
         page: params.page ?? 1,
         take: params.take ?? 25,
-        sortBy: params.sortBy ?? "code",
+        sortBy: params.sortBy ?? "sku",
         sortOrder: params.sortOrder ?? "asc",
         start_month: params.start_month ?? current.month,
         start_year: params.start_year ?? current.year,

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { SelectFilter } from "@/components/ui/form/select";
 import { formatProductSize } from "@/lib/utils/product-size";
-import { useFGCategorySelector } from "@/features/master/fg-category/use.fg-category-picker";
+import { useItemCategories } from "@/features/item/category/use-item-categories";
 import { useSizeSelector } from "@/features/master/size/use.size-picker";
 import { GENDER } from "@erp/shared";
 import type { QueryForecastDTO } from "@erp/shared/forecast/forecast.schema";
@@ -30,7 +30,8 @@ export function ForecastFilterDialog({ values, onApply, onReset }: {
 }) {
     const [open, setOpen] = useState(false);
     const [draft, setDraft] = useState<ForecastFilterValues>(values);
-    const categories = useFGCategorySelector({ take: 500 });
+    const categories = useItemCategories();
+    const categoryOptions = (categories.data ?? []).map((category) => ({ value: category.slug, label: category.name }));
     const sizes = useSizeSelector({ take: 500 });
     const activeCount = countForecastFilters(values);
 
@@ -76,7 +77,7 @@ export function ForecastFilterDialog({ values, onApply, onReset }: {
                             placeholder="Semua kategori"
                             className="h-9 w-full text-xs font-bold"
                             value={draft.category_slug ?? null}
-                            options={retainSelected(categories.options, draft.category_slug)}
+                            options={retainSelected(categoryOptions, draft.category_slug)}
                             isLoading={categories.isLoading}
                             canSearching
                             onChange={(value) => setDraft({ ...draft, category_slug: String(value) })}

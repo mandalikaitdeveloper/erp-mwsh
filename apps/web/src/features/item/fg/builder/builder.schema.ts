@@ -6,6 +6,7 @@ import { RequestCreateFgItemSchema, RequestFgRecipeNewItemSchema } from "@erp/sh
 import { PRODUCTION_RECIPE_DESCRIPTION_MAX_LENGTH, PRODUCTION_RECIPE_MAX_LINES } from "@erp/shared/production/recipe/recipe.schema";
 import { RecipeQuantityTextSchema } from "@/features/production/recipe/recipe-form";
 import { ItemSuppliersFormSchema } from "../../item-supplier-form";
+import { ForecastFormSchema } from "./builder-forecast";
 
 const FG_SIZE_MESSAGE = "Ukuran wajib diisi dengan angka bulat lebih dari 0";
 const GENDER_MESSAGE = "Gender wajib dipilih";
@@ -50,6 +51,8 @@ export const FgBuilderFormSchema = RequestCreateFgItemSchema.extend({
   gender: z.enum(GENDER, { error: GENDER_MESSAGE }),
   suppliers: ItemSuppliersFormSchema.optional(),
   recipe: recipeForm.optional(),
+  // BR12: the step "Forecast" holds text values. The form has them only for an editor with the forecast keys (AC17).
+  forecast: ForecastFormSchema.optional(),
 });
 export type FgBuilderFormValues = z.input<typeof FgBuilderFormSchema>;
 

@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { MONTH_OPTIONS, YEAR_OPTIONS } from "./period-label";
 
 const runForecastSchema = RequestForecastSchema
-    .pick({ fg_slug: true, start_month: true, start_year: true, horizon: true, model_used: true })
+    .pick({ item_id: true, start_month: true, start_year: true, horizon: true, model_used: true })
     .required({ start_month: true, start_year: true })
     .refine((values) => isForecastPeriodRangeValid(values.start_year, values.start_month, values.horizon ?? 4), { message: FORECAST_PERIOD_RANGE_ERROR, path: ["horizon"] });
 type RunForecastForm = z.infer<typeof runForecastSchema>;
@@ -40,8 +40,8 @@ type RunView = Required<Pick<RunForecastForm, "start_month" | "start_year">> & {
 type Props = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    fg_slug?: string;
-    fg_name?: string;
+    item_id?: string;
+    item_name?: string;
     /** The horizon the table shows; the Horizon field starts there (BR22). */
     horizon?: number;
     /** Called once when a global run (no FG) completes, with the submitted period (BR21). */
@@ -51,7 +51,7 @@ type Props = {
 // Mirrors the API default of an omitted run horizon (`forecast.route.ts`).
 const API_DEFAULT_HORIZON = 4;
 
-export function RunForecastDialog({ open, onOpenChange, fg_slug, fg_name, horizon, onRunCompleted }: Props) {
+export function RunForecastDialog({ open, onOpenChange, item_id, item_name, horizon, onRunCompleted }: Props) {
     const settings = useRunForecastSettings(open);
     const settingsReady = open && !settings.isPending && !settings.isFetching && !settings.isError && settings.data != null;
     const isPercentage = settingsReady && settings.data?.forecast_method === "PERCENTAGE" && settings.data.fg_forecast_active;
@@ -72,7 +72,7 @@ export function RunForecastDialog({ open, onOpenChange, fg_slug, fg_name, horizo
             start_year: currentPeriod.year,
             horizon: horizon ?? 12,
             model_used: "AUTO",
-            fg_slug,
+            item_id,
         };
     };
     const form = useForm<z.input<typeof runForecastSchema>, unknown, RunForecastForm>({
@@ -80,19 +80,19 @@ export function RunForecastDialog({ open, onOpenChange, fg_slug, fg_name, horizo
         defaultValues: defaults(),
     });
 
-    // Re-seed the form (including fg_slug) every time the dialog opens — the
-    // same instance is reused for both the toolbar's global run (no fg_slug)
-    // and a per-row run (fg_slug set), so stale values from a previous open
-    // must not leak across uses. fg_name is display-only and horizon is read at open time;
+    // Re-seed the form (including item_id) every time the dialog opens — the
+    // same instance is reused for both the toolbar's global run (no item_id)
+    // and a per-row run (item_id set), so stale values from a previous open
+    // must not leak across uses. item_name is display-only and horizon is read at open time;
     // neither is a dependency, so a refetch does not reset the form while the user edits it.
     useEffect(() => {
         if (open) form.reset(defaults());
-    }, [open, fg_slug, form]);
+    }, [open, item_id, form]);
 
     // FT05 exception (module README → SOP decisions): the polled job state has no event handler, so
     // one effect reports a completed global run to the page, once per submission. Every global run
     // reuses one job id, so the submission time is part of the key. It reads the submitted body,
-    // not the fg_slug prop: one dialog instance serves the toolbar and the rows.
+    // not the item_id prop: one dialog instance serves the toolbar and the rows.
     const reportedRun = useRef<string | null>(null);
     const jobId = runForecast.jobId;
     const submitted = runForecast.variables;
@@ -100,7 +100,7 @@ export function RunForecastDialog({ open, onOpenChange, fg_slug, fg_name, horizo
     useEffect(() => {
         if (!isCompleted || runKey == null || reportedRun.current === runKey) return;
         reportedRun.current = runKey;
-        if (submitted == null || submitted.fg_slug) return;
+        if (submitted == null || submitted.item_id) return;
         onRunCompleted?.({
             horizon: submitted.horizon ?? API_DEFAULT_HORIZON,
             start_month: submitted.start_month,
@@ -146,10 +146,10 @@ export function RunForecastDialog({ open, onOpenChange, fg_slug, fg_name, horizo
                     </div>
                     <div>
                         <DialogTitle className="text-base font-bold text-foreground">
-                            {fg_slug ? `Run Forecast — ${fg_name}` : "Run Forecast"}
+                            {item_id ? `Run Forecast — ${item_name}` : "Run Forecast"}
                         </DialogTitle>
                         <p className="text-[11px] text-muted-foreground">
-                            {fg_slug ? "Jalankan forecasting engine untuk FG ini." : "Jalankan forecasting engine untuk semua FG aktif."}
+                            {item_id ? "Jalankan forecasting engine untuk FG ini." : "Jalankan forecasting engine untuk semua FG aktif."}
                         </p>
                     </div>
                 </DialogHeader>
@@ -169,7 +169,7 @@ export function RunForecastDialog({ open, onOpenChange, fg_slug, fg_name, horizo
                         {isPercentage && (
                             <div className="space-y-1 rounded-md border border-info/25 bg-info/10 p-3 text-xs text-foreground">
                                 <p className="font-bold">Metode Percentage</p>
-                                <p>{fg_slug ? "Run FG ini menghitung ulang seluruh anggota grup yang memenuhi syarat. FG tanpa grup dihitung sendiri." : "Run menghitung seluruh FG yang memenuhi syarat berdasarkan growth bulanan dan EDAR."}</p>
+                                <p>{item_id ? "Run FG ini menghitung ulang seluruh anggota grup yang memenuhi syarat. FG tanpa grup dihitung sendiri." : "Run menghitung seluruh FG yang memenuhi syarat berdasarkan growth bulanan dan EDAR."}</p>
                                 <p>Draft periode yang dihitung dapat diganti. Data FINALIZED tetap dipertahankan.</p>
                             </div>
                         )}
@@ -246,8 +246,8 @@ export function RunForecastDialog({ open, onOpenChange, fg_slug, fg_name, horizo
                             <>
                                 <ul className="w-full space-y-2 text-left text-xs text-muted-foreground" aria-label="FG yang dilewati">
                                     {status.result.skipped_details?.map((detail, index) => (
-                                        <li key={`${detail.fg}-${detail.reason}-${index}`} className="rounded-md border border-border p-2">
-                                            <span className="font-bold text-foreground">{detail.fg}</span>: {SKIP_REASON_LABELS[detail.reason]}
+                                        <li key={`${detail.sku}-${detail.reason}-${index}`} className="rounded-md border border-border p-2">
+                                            <span className="font-bold text-foreground">{detail.sku}</span>: {SKIP_REASON_LABELS[detail.reason]}
                                         </li>
                                     ))}
                                 </ul>

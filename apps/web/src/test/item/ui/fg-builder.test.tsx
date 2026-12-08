@@ -32,6 +32,7 @@ const state = vi.hoisted(() => ({
 
 // The router returns the search after the route's validateSearch, so the mock does the same.
 vi.mock("@/features/item/components/item-unit-conversion-field", async () => (await import("../fixtures")).itemUnitConversionFieldStub);
+vi.mock("@/features/forecast/settings/use.settings", async () => (await import("../fixtures")).forecastSettingsStub);
 vi.mock("@tanstack/react-router", () => ({
   useSearch: () => validateFgListSearch(state.search),
   useNavigate: () => state.navigate,

@@ -6,7 +6,7 @@ import type { QueryForecastDTO } from "@erp/shared/forecast/forecast.schema";
 const state = vi.hoisted(() => ({
     csvParams: {} as QueryForecastDTO,
     print: vi.fn(() => true),
-    query: { is_others: true, start_month: 12, start_year: 2026, horizon: 2, search: "BOX", status: "DRAFT", sortBy: "code", sortOrder: "desc", page: 2, take: 25 } as QueryForecastDTO,
+    query: { is_others: true, start_month: 12, start_year: 2026, horizon: 2, search: "BOX", status: "DRAFT", sortBy: "sku", sortOrder: "desc", page: 2, take: 25 } as QueryForecastDTO,
 }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
 vi.mock("@/features/auth/use.auth", () => ({ useAuthQuery: () => ({ user: null }) }));
@@ -14,7 +14,7 @@ vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has
 vi.mock("@/components/auth/can", () => ({ Can: () => null }));
 vi.mock("@/features/forecast/settings/use.settings", () => ({ useGlobalSettings: () => ({ data: {} }) }));
 vi.mock("@/features/forecast/others/use.others", () => ({
-    useForecastOthersQuery: () => ({ data: [{ fg_slug: "box" }], meta: { total: 30 }, isLoading: false, isError: false }),
+    useForecastOthersQuery: () => ({ data: [{ item_id: "box" }], meta: { total: 30 }, isLoading: false, isError: false }),
     useActionUnfinalizeForecastOthers: () => ({ mutate: vi.fn(), isPending: false }),
     useForecastOthersTableState: () => ({ queryParams: state.query, start_month: 12, start_year: 2026, horizon: 2, search: "BOX", setSearch: vi.fn() }),
 }));

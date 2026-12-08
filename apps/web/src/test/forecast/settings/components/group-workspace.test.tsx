@@ -25,8 +25,8 @@ const groupsMock = { items: [
 const groupMock: ResponseForecastGroupDTO = {
     id: "g-1", name: "Parfum A", version: 1,
     members: [
-        { fg_slug: "fg-1", fg_code: "FG001", fg_name: "Parfum A EDP", role: "MAIN_BOTTLE" as const, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20, is_forecast_eligible: true },
-        { fg_slug: "fg-2", fg_code: "FG002", fg_name: "Parfum A EDP 2ml", role: "VIAL" as const, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 25, is_forecast_eligible: true },
+        { item_id: "11111111-1111-4111-8111-111111111111", sku: "FG001", name: "Parfum A EDP", role: "MAIN_BOTTLE" as const, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20, is_forecast_eligible: true },
+        { item_id: "22222222-2222-4222-8222-222222222222", sku: "FG002", name: "Parfum A EDP 2ml", role: "VIAL" as const, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 25, is_forecast_eligible: true },
     ],
     diagnostics: [],
     totals: { edar: 100, acuan: 100 },
@@ -75,16 +75,16 @@ vi.mock("@/features/forecast/settings/use.settings", () => ({
         isFetching: groupsQueryState.isFetching,
         refetch: groupsQueryState.refetch,
     }),
-    useFgOptionsQuery: () => ({
+    useItemOptionsQuery: () => ({
         data: [
             {
-                fg_slug: "fg-new",
-                fg_code: "FG999",
-                fg_name: "New FG",
+                item_id: "99999999-9999-4999-8999-999999999999",
+                sku: "FG999",
+                name: "New FG",
                 status: "ACTIVE",
-                reference_distribution_percentage: 75,
-                distribution_percentage: 80,
-                safety_percentage: 25,
+                reference_distribution_percentage: 40,
+                distribution_percentage: 35,
+                safety_percentage: 15,
             },
         ],
         meta: { total: 1, page: 1, take: 25, query: {} },
@@ -139,7 +139,7 @@ describe("GroupWorkspace", () => {
         groupQueryState.data = { ...groupMock, version: 2, name: "Other actor update", members: groupMock.members.map(m => ({ ...m, safety_percentage: 30 })) };
         rerender(<GroupWorkspace />);
         fireEvent.click(screen.getByRole("button", { name: /simpan grup/i }));
-        expect(groupFormState.updateMutate.mock.calls[0]?.[0]).toEqual({ id: "g-1", body: expect.objectContaining({ name: "Local draft", version: 1, members: expect.arrayContaining([expect.objectContaining({ fg_slug: "fg-1", safety_percentage: 20 })]) }) });
+        expect(groupFormState.updateMutate.mock.calls[0]?.[0]).toEqual({ id: "g-1", body: expect.objectContaining({ name: "Local draft", version: 1, members: expect.arrayContaining([expect.objectContaining({ item_id: "11111111-1111-4111-8111-111111111111", safety_percentage: 20 })]) }) });
     });
     test("own save replaces the entire draft baseline including version", () => {
         render(<GroupWorkspace />, { wrapper });
@@ -299,7 +299,7 @@ describe("GroupWorkspace", () => {
         expect(screen.getByRole("button", { name: /sudah ada/i })).toBeTruthy();
     });
 
-    test("seeds manually added FG from persisted percentages before save", () => {
+    test("adds an FG item by item_id seeded with its stored percentages before save (AC8)", () => {
         render(<GroupWorkspace />, { wrapper });
         fireEvent.click(screen.getByText("Parfum A"));
         const searchInput = screen.getByPlaceholderText(/cari finish good/i);
@@ -312,10 +312,10 @@ describe("GroupWorkspace", () => {
             body: expect.objectContaining({
                 members: expect.arrayContaining([
                     expect.objectContaining({
-                        fg_slug: "fg-new",
-                        reference_distribution_percentage: 75,
-                        distribution_percentage: 80,
-                        safety_percentage: 25,
+                        item_id: "99999999-9999-4999-8999-999999999999",
+                        reference_distribution_percentage: 40,
+                        distribution_percentage: 35,
+                        safety_percentage: 15,
                     }),
                 ]),
             }),
@@ -338,14 +338,14 @@ describe("GroupWorkspace", () => {
                 reason: "Review konfigurasi grup",
                 members: [
                     {
-                        fg_slug: "fg-1",
+                        item_id: "11111111-1111-4111-8111-111111111111",
                         role: "MAIN_BOTTLE",
                         reference_distribution_percentage: 50,
                         distribution_percentage: 50,
                         safety_percentage: 20,
                     },
                     {
-                        fg_slug: "fg-2",
+                        item_id: "22222222-2222-4222-8222-222222222222",
                         role: "VIAL",
                         reference_distribution_percentage: 50,
                         distribution_percentage: 50,
@@ -410,9 +410,9 @@ describe("GroupWorkspace", () => {
             version: 2,
             members: [
                 {
-                    fg_slug: "fg-2",
-                    fg_code: "FG002",
-                    fg_name: "Parfum A Hampers",
+                    item_id: "22222222-2222-4222-8222-222222222222",
+                    sku: "FG002",
+                    name: "Parfum A Hampers",
                     role: "MAIN_BOTTLE" as const,
                     reference_distribution_percentage: 100,
                     distribution_percentage: 100,

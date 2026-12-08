@@ -206,10 +206,15 @@ describe("bulk status and report", () => {
     expect(RequestReportRmItemSchema.safeParse({ scope: "ALL", columns: ["size"] }).success).toBe(false);
     expect(RequestReportRmItemSchema.safeParse({ scope: "ALL", columns: ["gender"] }).success).toBe(false);
   });
+  test("forecast_group report column is FG only", () => {
+    expect(RequestReportFgItemSchema.safeParse({ scope: "ALL", columns: ["sku", "forecast_group"] }).success).toBe(true);
+    expect(RequestReportRmItemSchema.safeParse({ scope: "ALL", columns: ["sku", "forecast_group"] }).success).toBe(false);
+  });
   test("S2B BR1, BR10: the report keys add the purchase keys after the slice 1 keys, in CSV order", () => {
     expect([...ITEM_FG_REPORT_COLUMN_KEYS]).toEqual([
       "sku", "name", "category", "unit", "status", "size", "gender", "is_others",
       "plan_purchase", "supplier_code", "supplier_name", "unit_price", "currency", "min_buy", "lead_time",
+      "forecast_group",
     ]);
     expect([...ITEM_RM_REPORT_COLUMN_KEYS]).toEqual([
       "sku", "name", "category", "unit", "status", "min_stock", "is_others",

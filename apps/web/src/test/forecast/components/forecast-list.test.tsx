@@ -94,12 +94,12 @@ import * as hooks from "@/features/forecast/use.forecast";
 // total_forecast deliberately distinct from base/final_forecast (both 100/120)
 // so period-cell text queries below don't collide with the summary column.
 const FIXTURE_ROW: ResponseForecastDTO = {
-    fg_slug: "parfum-a",
-    fg_code: "FG001",
-    fg_name: "Parfum A",
-    fg_category: "Parfum",
-    fg_size: 100,
-    fg_unit: "ML",
+    item_id: "11111111-1111-4111-8111-111111111111",
+    sku: "FG001",
+    name: "Parfum A",
+    category_name: "Parfum",
+    size: 100,
+    unit_name: "ML",
     forecast_group: null,
     z_value: 1.65,
     lead_time: 30,
@@ -149,12 +149,12 @@ function mockTableState(overrides: Partial<Record<string, unknown>> = {}) {
     return {
         search: "",
         setSearch: vi.fn(),
-        sortBy: "code" as const,
+        sortBy: "sku" as const,
         sortOrder: "asc" as const,
         onSort: vi.fn(),
         status: undefined,
         setStatus: vi.fn(),
-        queryParams: { page: 1, take: 25, sortBy: "code", sortOrder: "asc", horizon: 12, start_month: 1, start_year: 2026, search: undefined, status: undefined, month: undefined, year: undefined },
+        queryParams: { page: 1, take: 25, sortBy: "sku", sortOrder: "asc", horizon: 12, start_month: 1, start_year: 2026, search: undefined, status: undefined, month: undefined, year: undefined },
         setPage: vi.fn(),
         setPageSize: vi.fn(),
         setStartPeriod: vi.fn(),
@@ -385,7 +385,7 @@ describe("ForecastList", () => {
                 queryParams: {
                     page: 1,
                     take: 25,
-                    sortBy: "code",
+                    sortBy: "sku",
                     sortOrder: "asc",
                     horizon: 12,
                     start_month: 1,
@@ -409,7 +409,7 @@ describe("ForecastList", () => {
     test("forwards search input changes to table state", () => {
         render(<ForecastList />, { wrapper });
 
-        fireEvent.change(screen.getByPlaceholderText("Cari kode atau nama FG..."), {
+        fireEvent.change(screen.getByPlaceholderText("Cari SKU atau nama…"), {
             target: { value: "FG001" },
         });
 
@@ -494,7 +494,7 @@ describe("ForecastList", () => {
 
         await waitFor(() =>
             expect(mutateSpies.manualUpdate).toHaveBeenCalledWith(
-                expect.objectContaining({ fg_slug: FIXTURE_ROW.fg_slug, month: 1, year: 2026, additional_ratio: 10 }),
+                expect.objectContaining({ item_id: FIXTURE_ROW.item_id, month: 1, year: 2026, additional_ratio: 10 }),
                 expect.anything(),
             ),
         );
@@ -528,7 +528,7 @@ describe("ForecastList", () => {
 
         await waitFor(() =>
             expect(mutateSpies.safetyRatio).toHaveBeenCalledWith(
-                expect.objectContaining({ fg_slug: FIXTURE_ROW.fg_slug, add_ss_ratio: 8 }),
+                expect.objectContaining({ item_id: FIXTURE_ROW.item_id, add_ss_ratio: 8 }),
                 expect.anything(),
             ),
         );
@@ -580,7 +580,7 @@ describe("ForecastList", () => {
         fireEvent.click(confirmBtn);
 
         expect(mutateSpies.reset).toHaveBeenCalledWith(
-            { fg_slug: FIXTURE_ROW.fg_slug, month: 1, year: 2026 },
+            { item_id: FIXTURE_ROW.item_id, month: 1, year: 2026 },
             expect.anything(),
         );
     });
@@ -601,7 +601,7 @@ describe("ForecastList", () => {
         fireEvent.click(confirmBtn);
 
         expect(mutateSpies.bulkReset).toHaveBeenCalledWith(
-            { fg_slugs: [FIXTURE_ROW.fg_slug], month: 1, year: 2026 },
+            { item_ids: [FIXTURE_ROW.item_id], month: 1, year: 2026 },
             expect.anything(),
         );
     });
@@ -631,7 +631,7 @@ describe("ForecastList", () => {
         );
         rerender(<ForecastList />);
         expect(screen.getByText("1 terpilih")).toBeTruthy();
-        vi.mocked(hooks.useForecastQuery).mockReturnValue(mockQuery({ data: [{ ...FIXTURE_ROW, fg_slug: "parfum-b", fg_code: "FG002" }] }) as never);
+        vi.mocked(hooks.useForecastQuery).mockReturnValue(mockQuery({ data: [{ ...FIXTURE_ROW, item_id: "22222222-2222-4222-8222-222222222222", sku: "FG002" }] }) as never);
         rerender(<ForecastList />);
         expect(screen.getByRole("button", { name: /bulk reset/i }).hasAttribute("disabled")).toBe(true);
         expect(mutateSpies.bulkReset).not.toHaveBeenCalled();

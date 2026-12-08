@@ -231,7 +231,7 @@ const orderedPeriods = (periods: PrintPeriod[]): PrintPeriod[] => {
 const periodLabel = (period: PrintPeriod): string => `${MONTHS[period.month - 1]} ${period.year}`;
 const samePeriod = (a: PrintPeriod, b: PrintPeriod): boolean => a.year === b.year && a.month === b.month;
 const identityCell = (item: ResponseForecastDTO): Cell => ({
-    parts: [{ value: item.fg_code ?? "—", bold: true }, { value: ` ${item.fg_name}` }], className: "name",
+    parts: [{ value: item.sku, bold: true }, { value: ` ${item.name}` }], className: "name",
 });
 const printForecastReport = (items: ResponseForecastDTO[], options: PrintForecastOptions, reportTitle: "Forecast FG" | "Forecast Others"): boolean => {
     if (items.length === 0) return false;

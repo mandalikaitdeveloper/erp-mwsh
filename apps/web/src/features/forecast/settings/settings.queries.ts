@@ -3,7 +3,7 @@ import * as settingsService from "./settings.service";
 import type {
     QueryForecastGroupDTO,
 } from "@erp/shared/forecast/settings/group.schema";
-import type { QueryForecastFgOptionDTO } from "@erp/shared/forecast/settings/fg-option.schema";
+import type { QueryForecastItemOptionDTO } from "@erp/shared/forecast/settings/item-option.schema";
 import type { QueryForecastPercentageDTO } from "@erp/shared/forecast/settings/percentage.schema";
 import type { QueryForecastHistoryDTO } from "@erp/shared/forecast/settings/history.schema";
 
@@ -12,7 +12,7 @@ export const settingsKeys = {
     global: () => [...settingsKeys.all, "global"] as const,
     groups: (params: QueryForecastGroupDTO) => [...settingsKeys.all, "groups", params] as const,
     group: (id: string) => [...settingsKeys.all, "group", id] as const,
-    fgOptions: (params: QueryForecastFgOptionDTO) => [...settingsKeys.all, "fgOptions", params] as const,
+    itemOptions: (params: QueryForecastItemOptionDTO) => [...settingsKeys.all, "itemOptions", params] as const,
     percentages: (params: QueryForecastPercentageDTO) => [...settingsKeys.all, "percentages", params] as const,
     history: (params: QueryForecastHistoryDTO) => [...settingsKeys.all, "history", params] as const,
 };
@@ -36,10 +36,10 @@ export const settingsQueries = {
             queryKey: settingsKeys.group(id),
             queryFn: () => settingsService.getGroup(id),
         }),
-    fgOptions: (params: QueryForecastFgOptionDTO) =>
+    itemOptions: (params: QueryForecastItemOptionDTO) =>
         queryOptions({
-            queryKey: settingsKeys.fgOptions(params),
-            queryFn: () => settingsService.listFgOptions(params),
+            queryKey: settingsKeys.itemOptions(params),
+            queryFn: () => settingsService.listItemOptions(params),
         }),
     percentages: (params: QueryForecastPercentageDTO) =>
         queryOptions({

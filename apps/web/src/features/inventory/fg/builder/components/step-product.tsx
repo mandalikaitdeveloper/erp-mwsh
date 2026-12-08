@@ -110,42 +110,7 @@ export function StepProduct() {
 
       <div className="flex min-w-0 flex-col gap-4">
       <Can perm={PERMISSIONS.inventory.fgWrite}>
-        <FGFormSection title="Parameter Perencanaan" description="Pengaturan kebutuhan dan cadangan stok produk.">
-          <Can allOf={[PERMISSIONS.inventory.fgWrite, PERMISSIONS.inventory.fgForecastWrite]}>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <InputForm
-              type="number"
-              step="0.01"
-              control={form.control}
-              name="fg.z_value"
-              label="Z-VALUE"
-              placeholder="1.65"
-            />
-            <InputForm
-              type="number"
-              control={form.control}
-              name="fg.lead_time"
-              label="LEAD TIME (HARI)"
-              placeholder="30"
-            />
-            <InputForm
-              type="number"
-              step="0.01"
-              control={form.control}
-              name="fg.distribution_percentage"
-              label="DISTRIBUSI (%)"
-              placeholder="0"
-            />
-            <InputForm
-              type="number"
-              step="0.01"
-              control={form.control}
-              name="fg.safety_percentage"
-              label="SAFETY (%)"
-              placeholder="0"
-            />
-          </div>
-          </Can>
+        <FGFormSection title="Pengaturan Tambahan" description="Others, resep, dan RM pasangan.">
           <div className="flex flex-col gap-3 rounded-md border border-border bg-muted/50 p-3">
             <div className="flex items-center gap-2">
               <Checkbox id="fg-create-others" checked={form.watch("fg.is_others")} onCheckedChange={(v) => form.setValue("fg.is_others", v === true)} />

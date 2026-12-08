@@ -5,13 +5,16 @@ import type {
 import type { FgBuilderFormValues } from "./builder.schema";
 import { itemSupplierBody, toItemSupplierFormRows } from "../../item-supplier-form";
 
-// The builder steps (ui.md → FG Builder, F2): Resep follows Detail (BR49). The forecast step comes later.
-export const FG_BUILDER_STEPS = ["identitas", "detail", "resep", "pembelian", "tinjau"] as const;
+// The builder steps (ui.md → FG Builder, F2, S8): Forecast follows Detail (BR12), Resep follows Forecast (BR49).
+export const FG_BUILDER_STEPS = ["identitas", "detail", "forecast", "resep", "pembelian", "tinjau"] as const;
 export type FgBuilderStep = (typeof FG_BUILDER_STEPS)[number];
 
-/** BR49: the step "Resep" shows only to a user with `production:recipe:write`; without it the Builder keeps its four steps. */
-export function builderStepsFor(canWriteRecipe: boolean): FgBuilderStep[] {
-  return FG_BUILDER_STEPS.filter((step) => step !== "resep" || canWriteRecipe);
+/**
+ * BR49: the step "Resep" shows only to a user with `production:recipe:write`. BR12: the step "Forecast" shows only to a user with
+ * `forecast:read` and `forecast:settings` (AC17).
+ */
+export function builderStepsFor(canWriteRecipe: boolean, canForecast = false): FgBuilderStep[] {
+  return FG_BUILDER_STEPS.filter((step) => (step !== "resep" || canWriteRecipe) && (step !== "forecast" || canForecast));
 }
 
 // The fields that the step button (Lanjut on Identitas, Detail, and Resep; Tinjau on Pembelian) validates before it leaves a step.
@@ -19,6 +22,7 @@ export function builderStepsFor(canWriteRecipe: boolean): FgBuilderStep[] {
 export const FG_BUILDER_STEP_FIELDS: Record<FgBuilderStep, FieldPath<FgBuilderFormValues>[]> = {
   identitas: ["sku", "name", "category", "unit", "unit_conversion_id"],
   detail: ["size", "gender", "is_others", "status", "description"],
+  forecast: ["forecast"],
   resep: ["recipe"],
   pembelian: ["plan_purchase", "suppliers"],
   tinjau: [],
@@ -115,5 +119,7 @@ export function stepForError(path: string): FgBuilderStep {
   if (path === "suppliers" || path.startsWith("suppliers.")) return "pembelian";
   // F2: `recipe`, `recipe.description`, and `recipe.items.N.*` (also `.new_item.sku`) belong to the step "Resep".
   if (path === "recipe" || path.startsWith("recipe.")) return "resep";
+  // S8 BR12: `forecast`, `forecast.group.*`, and the parameter fields belong to the step "Forecast".
+  if (path === "forecast" || path.startsWith("forecast.")) return "forecast";
   return STEP_BY_FIELD.get(path) ?? "identitas";
 }

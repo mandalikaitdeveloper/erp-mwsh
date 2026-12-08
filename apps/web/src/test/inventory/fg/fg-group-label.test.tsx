@@ -1,23 +1,15 @@
 /** @vitest-environment jsdom */
 import { render, screen } from "@testing-library/react";
 import { describe, expect, test, vi } from "vitest";
-import { ResponseForecastGroupMembershipSchema } from "@erp/shared/forecast/settings/group.schema";
 import { DataTable } from "@/components/ui/table/data";
 import { FGColumns } from "@/features/inventory/fg/components/table/columns";
 import type { ResponseFGDTO } from "@/features/inventory/fg/fg.schema";
 import { fgGroupingFixture } from "./fg-grouping-fixture";
 
-const unisexGroup = ResponseForecastGroupMembershipSchema.parse({
-    id: "0f3f56dc-51ae-4d91-ae77-4419ffca2e94",
-    name: "UNISEX PARFUME",
-    role: "MAIN_BOTTLE",
-});
-
-function renderNameCell(row: ResponseFGDTO, showUngroupedLabel: boolean) {
-    const columns = FGColumns({ onSort: vi.fn(), showUngroupedLabel }).filter(({ id }) => id === "name");
+function renderColumns(row: ResponseFGDTO) {
     return render(
         <DataTable
-            columns={columns}
+            columns={FGColumns({ onSort: vi.fn() })}
             data={[row]}
             page={1}
             pageSize={25}
@@ -30,23 +22,20 @@ function renderNameCell(row: ResponseFGDTO, showUngroupedLabel: boolean) {
     );
 }
 
-describe("FG name cell group label", () => {
-    test("hides Belum Dikelompokkan outside Percentage with FG Forecast active", () => {
-        renderNameCell(fgGroupingFixture(), false);
+// S8 BR13, AC19: the old FG list has no Forecast Group chip and no forecast parameter column.
+describe("FG list columns without forecast fields", () => {
+    test("the name cell shows the name and category and no group chip", () => {
+        renderColumns(fgGroupingFixture());
 
         expect(screen.getByText("Product")).toBeTruthy();
         expect(screen.queryByText("Belum Dikelompokkan")).toBeNull();
     });
 
-    test("keeps the named group label outside Percentage", () => {
-        renderNameCell({ ...fgGroupingFixture(), forecast_group: unisexGroup }, false);
+    test("no column carries a forecast parameter", () => {
+        const ids = FGColumns({ onSort: vi.fn() }).map((column) => column.id);
 
-        expect(screen.getByText("UNISEX PARFUME")).toBeTruthy();
-    });
-
-    test("shows Belum Dikelompokkan in Percentage with FG Forecast active", () => {
-        renderNameCell(fgGroupingFixture(), true);
-
-        expect(screen.getByText("Belum Dikelompokkan")).toBeTruthy();
+        for (const removed of ["safety_percentage", "distribution_percentage", "z_value", "lead_time"]) {
+            expect(ids).not.toContain(removed);
+        }
     });
 });
