@@ -46,6 +46,8 @@ export type PlanningSourceOptions = {
      * (percentage-settings N5). Absent, each `loadBomProjection` call reads the settings itself.
      */
     safetyContext?: () => Promise<ForecastSafetyContext>;
+    /** Recommendation Sementara: the BOM reads Forecast FG Sementara (no Toko and Gudang, Top 6 safety boost). */
+    temporaryView?: boolean;
 };
 
 export type RmPlanningSourcePeriod ={ month: number; year: number; horizon: number };
@@ -133,7 +135,7 @@ export const loadRmPlanningSource = async (
         start_month: period.month,
         start_year: period.year,
         horizon: readHorizon,
-    }, outletSafetyStock, new Set(memberByFg.keys()), new Set([...pairs.values()].map((pair) => pair.fgId)), safetyContext);
+    }, outletSafetyStock, new Set(memberByFg.keys()), new Set([...pairs.values()].map((pair) => pair.fgId)), safetyContext, options.temporaryView === true);
     // BR14: member safety comes from the group percentage.
     for (const [fgId, entry] of projection) {
         const owner = memberByFg.get(fgId);

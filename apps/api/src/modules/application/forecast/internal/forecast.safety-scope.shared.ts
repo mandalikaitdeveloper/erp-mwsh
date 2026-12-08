@@ -180,6 +180,19 @@ export const resolveSafetyScope = (
     return rank !== undefined && rank <= TOP_SCOPE_MAX_RANK ? context.scopes.top6 : context.scopes.others;
 };
 
+// Forecast Sementara (docs/plans/2026-12-08-forecast-fg-tmp.md): the roles that get the Top 6 safety boost.
+const TEMPORARY_BOOST_ROLES: ReadonlySet<string> = new Set(["MAIN_BOTTLE", "VIAL", "ATOMIZER"]);
+
+/** True for an FG of a Top 6 group (current rank) with role Main Bottle, Vial, or Atomizer. */
+export const hasTemporarySafetyBoost = (
+    groupId: string | null | undefined,
+    role: string | null | undefined,
+    ranks: ReadonlyMap<string, number>,
+): boolean => {
+    const rank = groupId ? ranks.get(groupId) : undefined;
+    return rank !== undefined && rank <= TOP_SCOPE_MAX_RANK && role != null && TEMPORARY_BOOST_ROLES.has(role);
+};
+
 /** The longest sales window of the two scopes, so a caller loads enough issuance months. */
 export const maxSalesWindow = (context: Pick<ForecastSafetySettings, "scopes">): number =>
     Math.max(context.scopes.top6.salesWindowMonths, context.scopes.others.salesWindowMonths);

@@ -1041,11 +1041,11 @@ describe("Need Produce sort per scope (percentage-settings)", () => {
     });
 });
 
-describe("Forecast FG temporary view: exclude_store_safety", () => {
+describe("Forecast FG temporary view: temporary_view", () => {
     test("list, report, and Need Produce sort read the stored forecast without Toko and Gudang", async () => {
         const high = await createFixture("TMP-HIGH", { m1: 100, m2: 0, stock: 0, salesOctober: 1000 });
         const low = await createFixture("TMP-LOW", { m1: 1000, m2: 900, stock: 500, salesOctober: 0 });
-        const query = { ...PERIOD, search: `${FG_PREFIX}TMP-`, exclude_store_safety: true };
+        const query = { ...PERIOD, search: `${FG_PREFIX}TMP-`, temporary_view: true };
 
         const list = await getForecast(prisma, query);
         const highRow = list.items.find((row) => row.fg_slug === high.slug)!;
@@ -1072,5 +1072,60 @@ describe("Forecast FG temporary view: exclude_store_safety", () => {
         const csv = (await reportCsv({ scope: "ALL", query, columns: ["fg_code", "total_forecast"] })).toString("utf8");
         expect(csv).toContain(`${high.code},,,100\r\n`);
         expect(csv).toContain(`${low.code},,,1400\r\n`);
+    });
+});
+
+describe("Forecast FG temporary view: Top 6 safety boost", () => {
+    /** One FG of a forecast group with a stored Safety Stock FC row for November 2026 (avg 400, %Safety 200 → 800). */
+    async function createBoostFixture(suffix: string, role: "MAIN_BOTTLE" | "VIAL" | "ATOMIZER" | "SINGLE", groupId: string) {
+        const fg = await createFixture(suffix, { m1: 1000, m2: 900, stock: 0, salesOctober: 500, safetyPercentage: 200 });
+        await prisma.finishGoodForecastParam.update({ where: { fg_id: fg.id }, data: { forecast_group_id: groupId, forecast_role: role } });
+        await prisma.fGSafetyStock.create({ data: {
+            fg_id: fg.id, month: 11, year: 2026, mean_absolute_error: 0, safety_stock_quantity: 800, safety_stock_ratio: 0,
+            z_value_used: 0, avg_forecast: 400,
+        } });
+        return fg;
+    }
+
+    test("a Top 6 MAIN_BOTTLE, VIAL, or ATOMIZER FG reads %Safety + 100: Safety Stock FC = stored + avg, in the list and the CSV", async () => {
+        const group = await prisma.forecastGroup.create({ data: { name: "Group BOOST", name_key: `${GROUP_PREFIX}boost` } });
+        const main = await createBoostFixture("BST-MB", "MAIN_BOTTLE", group.id);
+        const atomizer = await createBoostFixture("BST-ATM", "ATOMIZER", group.id);
+        const single = await createBoostFixture("BST-SGL", "SINGLE", group.id);
+        const query = { ...PERIOD, search: `${FG_PREFIX}BST-`, temporary_view: true };
+
+        const rows = (await getForecast(prisma, query)).items;
+        const rowOf = (slug: string) => rows.find((row) => row.fg_slug === slug)!;
+        for (const fg of [main, atomizer]) {
+            expect(rowOf(fg.slug).forecast_group_rank).toBe(1);
+            // 800 + 400 = 400 × (200 + 100) ÷ 100.
+            expect(rowOf(fg.slug)).toMatchObject({ safety_percentage: 300, safety_stock: 1200, total_demand: 1900 + 1200 });
+        }
+        expect(rowOf(single.slug)).toMatchObject({ safety_percentage: 200, safety_stock: 800, total_demand: 1900 + 800 });
+
+        // Without the flag Forecast FG keeps the stored values.
+        const plain = (await getForecast(prisma, { ...PERIOD, search: `${FG_PREFIX}BST-` })).items.find((row) => row.fg_slug === main.slug)!;
+        expect(plain).toMatchObject({ safety_percentage: 200, safety_stock: 800 });
+
+        const csv = (await reportCsv({ scope: "ALL", query, columns: ["fg_code", "safety_stock"] })).toString("utf8");
+        expect(csv).toContain(`${main.code},,,1200\r\n`);
+        expect(csv).toContain(`${single.code},,,800\r\n`);
+        const stored = await prisma.fGSafetyStock.findMany({ where: { fg_id: { in: [main.id, atomizer.id] } } });
+        expect(stored.map((row) => Number(row.safety_stock_quantity))).toEqual([800, 800]);
+    });
+
+    test("a group outside the Top 6 gets no boost", async () => {
+        // Seven groups with more sales take ranks 1–7; the boost group is rank 8.
+        for (let index = 0; index < 7; index += 1) {
+            const top = await prisma.forecastGroup.create({ data: { name: `Group TOP${index}`, name_key: `${GROUP_PREFIX}top${index}` } });
+            const fg = await createFixture(`BST-TOP${index}`, { m1: 10, m2: 10, stock: 0, salesOctober: 10_000 });
+            await prisma.finishGoodForecastParam.create({ data: { fg_id: fg.id, forecast_group_id: top.id, forecast_role: "MAIN_BOTTLE" } });
+        }
+        const group = await prisma.forecastGroup.create({ data: { name: "Group LOW", name_key: `${GROUP_PREFIX}low` } });
+        const main = await createBoostFixture("BST-LOW", "MAIN_BOTTLE", group.id);
+
+        const row = (await getForecast(prisma, { ...PERIOD, search: main.code, temporary_view: true })).items[0]!;
+        expect(row.forecast_group_rank).toBe(8);
+        expect(row).toMatchObject({ safety_percentage: 200, safety_stock: 800 });
     });
 });

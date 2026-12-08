@@ -1,5 +1,6 @@
 import {
   Home,
+  Hourglass,
   Settings,
   Boxes,
   Warehouse,
@@ -204,13 +205,6 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             perm: PERMISSIONS.forecast.read,
           },
           {
-            title: "Forecast (Sementara)",
-            keywords: ["tanpa safety stock toko", "tanpa safety stock gudang"],
-            url: "/forecast/tmp",
-            icon: TrendingUp,
-            perm: PERMISSIONS.forecast.read,
-          },
-          {
             title: "Forecast Others",
             url: "/forecast/others",
             icon: Boxes,
@@ -279,6 +273,21 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             icon: FileText,
             perm: PERMISSIONS.forecastRm.read,
           },
+        ],
+      },
+      // Temporary pages (docs/plans/2026-12-08-forecast-fg-tmp.md): Forecast FG and Recommendation without Toko and Gudang.
+      {
+        title: "Sementara",
+        keywords: ["sementara", "tanpa safety stock toko", "tanpa safety stock gudang"],
+        icon: Hourglass,
+        perm: [PERMISSIONS.forecast.read, PERMISSIONS.forecastRm.read],
+        items: [
+          { title: "Forecast FG (Sementara)", url: "/forecast/tmp", icon: TrendingUp, perm: PERMISSIONS.forecast.read },
+          { title: "Master RM (Sementara)", rmPlanningGroup: "ALL", url: "/forecast/rm-tmp", icon: TrendingUpDown, perm: PERMISSIONS.forecastRm.read },
+          { title: "FFO (Sementara)", rmPlanningGroup: "FFO", url: "/forecast/rm-tmp", icon: FlaskConical, perm: PERMISSIONS.forecastRm.read },
+          { title: "FP Import (Sementara)", rmPlanningGroup: "FP_IMPORT", url: "/forecast/rm-tmp", icon: TruckElectric, perm: PERMISSIONS.forecastRm.read },
+          { title: "FP Local (Sementara)", rmPlanningGroup: "FP_LOCAL", url: "/forecast/rm-tmp", icon: Store, perm: PERMISSIONS.forecastRm.read },
+          { title: "Kertas Tester (Sementara)", rmPlanningGroup: "TESTER", url: "/forecast/rm-tmp", icon: FileText, perm: PERMISSIONS.forecastRm.read },
         ],
       },
       // A sibling of "Forecast RM": the page is not an RM planning group of /forecast/rm.
