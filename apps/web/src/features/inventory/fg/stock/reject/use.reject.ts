@@ -1,3 +1,4 @@
+import { INVENTORY_FG_STOCK_KEY, INVENTORY_FG_STOCK_SUMMARY_KEY } from "../stock.queries";
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient, skipToken } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
@@ -26,10 +27,8 @@ import type {
 export const invalidateAllFGStockCaches = (qc: QueryClient) =>
     Promise.all([
         qc.invalidateQueries({ queryKey: ["inventory.fg.stock.reject"], type: "all" }),
-        qc.invalidateQueries({ queryKey: ["inventory.fg.stock"], type: "all" }),
-        qc.invalidateQueries({ queryKey: ["inventory.fg.stock.summary"], type: "all" }),
-        qc.invalidateQueries({ queryKey: ["inventory", "fg", "stock", "summary"], type: "all" }),
-        qc.invalidateQueries({ queryKey: ["inventory-fg-stock"], type: "all" }),
+        qc.invalidateQueries({ queryKey: [INVENTORY_FG_STOCK_KEY], type: "all" }),
+        qc.invalidateQueries({ queryKey: [INVENTORY_FG_STOCK_SUMMARY_KEY], type: "all" }),
         qc.invalidateQueries({ queryKey: OUTLET_STOCK_QUERY_ROOT, type: "all" }),
         qc.invalidateQueries({ queryKey: forecastKeys.all, type: "all" }),
         qc.invalidateQueries({ queryKey: forecastOthersKeys.all, type: "all" }),

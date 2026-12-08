@@ -75,7 +75,6 @@ export function useFormInventoryFG() {
     const invalidate = () => {
         void invalidateRecipeBom(qc);
         qc.invalidateQueries({ queryKey: [INVENTORY_FG_KEY], type: "all" });
-        qc.invalidateQueries({ queryKey: ["master.fg"], type: "all" });
         qc.invalidateQueries({ queryKey: ["forecast"], type: "all" });
     };
 
@@ -125,7 +124,6 @@ export function useActionFGPairRm() {
         onSuccess: ({ paired_rm }) => {
             void invalidateRecipeBom(qc);
             qc.invalidateQueries({ queryKey: [INVENTORY_FG_KEY], type: "all" });
-            qc.invalidateQueries({ queryKey: ["master.fg"], type: "all" });
             invalidateRawMaterialListQueries(qc);
             setNotif({
                 title: "RM Pasangan",
@@ -153,7 +151,6 @@ export function useActionInventoryFG() {
     const invalidate = () => {
         void invalidateRecipeBom(qc);
         qc.invalidateQueries({ queryKey: [INVENTORY_FG_KEY], type: "all" });
-        qc.invalidateQueries({ queryKey: ["master.fg"], type: "all" });
         qc.invalidateQueries({ queryKey: ["forecast"], type: "all" });
         // An FG delete or restore moves its paired RM too.
         invalidateRawMaterialListQueries(qc);

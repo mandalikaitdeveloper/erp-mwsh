@@ -1,4 +1,6 @@
 /** @vitest-environment jsdom */
+import { INVENTORY_FG_STOCK_KEY, INVENTORY_FG_STOCK_SUMMARY_KEY } from "@/features/inventory/fg/stock/stock.queries";
+import { INVENTORY_RM_STOCK_KEY, INVENTORY_RM_STOCK_SUMMARY_KEY } from "@/features/inventory/rm/stock/stock.queries";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -241,10 +243,13 @@ describe("stock posting invalidation", () => {
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");
     const { result } = renderHook(() => useActionTransferSend("transfer-1"), { wrapper });
     await act(async () => { await result.current.mutateAsync({ expected_version: 2 }); });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["inventory.fg.stock"], type: "all" });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["inventory.fg.stock.summary"], type: "all" });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: [INVENTORY_FG_STOCK_KEY], type: "all" });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: [INVENTORY_FG_STOCK_SUMMARY_KEY], type: "all" });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["forecast-rm"], type: "all" });
-    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ["inventory.rm.stock"], type: "all" });
+    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: [INVENTORY_RM_STOCK_KEY], type: "all" });
+    for (const queryKey of [["inventory", "fg", "stock", "summary"], ["inventory-fg-stock"]]) {
+      expect(invalidate).not.toHaveBeenCalledWith({ queryKey, type: "all" });
+    }
   });
 
   it.each([
@@ -259,8 +264,12 @@ describe("stock posting invalidation", () => {
     const useHook: () => unknown = hook;
     const { result } = renderHook(() => useHook(), { wrapper });
     await act(async () => { await (result.current as unknown as MutationHandle).mutateAsync({ expected_version: 2, items: [], reason: "Alasan" }); });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["inventory.rm.stock"], type: "all" });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: [INVENTORY_RM_STOCK_KEY], type: "all" });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: [INVENTORY_RM_STOCK_SUMMARY_KEY], type: "all" });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["forecast-rm"], type: "all" });
+    for (const queryKey of [["inventory", "rm", "stock", "summary"], ["inventory-rm-stock"]]) {
+      expect(invalidate).not.toHaveBeenCalledWith({ queryKey, type: "all" });
+    }
   });
 });
 

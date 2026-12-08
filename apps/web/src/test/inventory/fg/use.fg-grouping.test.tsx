@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { INVENTORY_FG_KEY } from "@/features/inventory/fg/fg.queries";
 import { act, renderHook } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider } from "jotai";
@@ -20,8 +21,8 @@ test.each([true, false])("update forecast invalidation requires change present: 
     const body = { name: "Renamed", ...(changed ? { forecast_group_change: change } : {}) };
     await act(async () => { await result.current.update.mutateAsync({ slug: "fg-a", body }); });
     expect(service.update).toHaveBeenCalledWith("fg-a", body);
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["inventory.fg"], type: "all" });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["master.fg"], type: "all" });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: [INVENTORY_FG_KEY], type: "all" });
+    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ["master.fg"], type: "all" });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["forecast"], type: "all" });
     const extra = invalidate.mock.calls.some(([options]) => options?.queryKey?.[0] === "forecast-others");
     expect(extra).toBe(changed);
