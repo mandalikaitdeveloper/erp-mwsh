@@ -63,7 +63,7 @@ it("renders RM dynamic PO/history and recommendations without treating flat rows
 
 it("preserves FG/Others/RM selection across pages and sorting, clears all pages, and resets membership filters", () => {
     for (const dataset of ["forecast.fg", "forecast.others", "forecast.rm.FFO"]) {
-        const query = { page: 1, take: 25, sortBy: "code" as const, sortOrder: "asc" as "asc" | "desc", search: "same", start_month: 10, start_year: 2026 };
+        const query = { page: 1, take: 25, sortBy: "sku" as const, sortOrder: "asc" as "asc" | "desc", search: "same", start_month: 10, start_year: 2026 };
         const initialProps = { actor: "actor-a", dataset, query };
         const { result, rerender, unmount } = renderHook(useTableReportSelection, { initialProps });
         act(() => result.current.onRowSelectionChange({ first: true, unchecked: false }));

@@ -94,7 +94,7 @@ describe("Rekomendasi RM section (paired FG stock setting)", () => {
         expect(screen.getByRole("heading", { name: SECTION })).toBeTruthy();
         expect(switchState()).toBe("false");
         expect(screen.getByText(HINT)).toBeTruthy();
-        // The section does not need inventory:fg:forecast:write; "Parameter Perencanaan" does.
+        // The old FG form has no "Parameter Perencanaan" section any more (S8 BR13).
         expect(screen.queryByText("Parameter Perencanaan")).toBeNull();
     });
 
@@ -122,12 +122,12 @@ describe("Rekomendasi RM section (paired FG stock setting)", () => {
         expect(screen.getByText(HINT)).toBeTruthy();
     });
 
-    test("Create FG places the section after Parameter Perencanaan", () => {
-        permissionState.permissions = new Set(["inventory:fg:write", "inventory:fg-forecast:write"]);
+    test("Create FG places the section after Informasi Produk", () => {
+        permissionState.permissions = new Set(["inventory:fg:write"]);
         render(<CreateFGBody />);
-        const planning = screen.getByText("Parameter Perencanaan");
+        const product = screen.getByText("Informasi Produk");
         const section = screen.getByRole("heading", { name: SECTION });
-        expect(planning.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(product.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
     test("Edit FG loads the stored value and shows the hint when the FG has no paired RM", () => {

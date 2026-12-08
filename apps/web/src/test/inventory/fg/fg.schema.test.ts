@@ -7,8 +7,8 @@ import {
 } from "@/features/inventory/fg/fg.schema";
 
 // A flamboyan `/inventory/fg` row (origin/staging d94278e), exactly as the BE
-// serialises it: slug identifier, status enum, flat category/size/unit, and the
-// planning fields nested under forecast_param.
+// serialises it: slug identifier, status enum, flat category/size/unit. The forecast
+// group and parameters left the old FG (S8 BR13).
 const sampleResponse = {
     code: "FG_PARFUM_01",
     slug: "fg-parfum-01",
@@ -24,47 +24,36 @@ const sampleResponse = {
     created_at: "2026-06-20T03:00:00.000Z",
     updated_at: "2026-06-21T03:00:00.000Z",
     deleted_at: null,
-    forecast_group: null,
-    forecast_param: {
-        z_value: 1.65,
-        lead_time: 14,
-        distribution_percentage: 0,
-        safety_percentage: 0,
-    },
     paired_rm: null,
 };
 
 describe("ResponseFGSchema", () => {
-    it("parses a flamboyan FG row with status + flat category/size/unit + nested forecast", () => {
+    it("parses a flamboyan FG row with status + flat category/size/unit", () => {
         const parsed = ResponseFGSchema.parse(sampleResponse);
         expect(parsed.size).toBe(60);
         expect(parsed.category).toBe("PARFUM");
         expect(parsed.unit).toBe("ML");
         expect(parsed.status).toBe("FAVOURITE");
-        expect(parsed.forecast_param?.z_value).toBe(1.65);
-        expect(parsed.forecast_param?.lead_time).toBe(14);
         expect(parsed.slug).toBe("fg-parfum-01");
         expect(parsed.created_at).toBeInstanceOf(Date);
         expect(parsed.deleted_at).toBeNull();
     });
 
-    it("accepts null category/size/unit and a null forecast_param (gated off)", () => {
+    it("accepts null category/size/unit", () => {
         const parsed = ResponseFGSchema.parse({
             ...sampleResponse,
             category: null,
             size: null,
             unit: null,
-            forecast_param: null,
         });
         expect(parsed.category).toBeNull();
         expect(parsed.size).toBeNull();
         expect(parsed.unit).toBeNull();
-        expect(parsed.forecast_param).toBeNull();
     });
 });
 
 describe("RequestFGSchema", () => {
-    it("accepts numeric size, defaults gender/status, and leaves planning fields unset", () => {
+    it("accepts numeric size and defaults gender/status", () => {
         const parsed = RequestFGSchema.parse({
             code: "FG_NEW_01",
             name: "New Product",
@@ -73,28 +62,26 @@ describe("RequestFGSchema", () => {
         expect(parsed.size).toBe(30);
         expect(parsed.gender).toBe("UNISEX");
         expect(parsed.status).toBe("ACTIVE");
-        expect(parsed.z_value).toBeUndefined();
-        expect(parsed.lead_time).toBeUndefined();
     });
 
     it("rejects string size at the Request JSON boundary", () => {
         expect(RequestFGSchema.safeParse({ code: "FG_NEW_01", name: "New Product", size: "30" }).success).toBe(false);
     });
 
-    it("accepts explicit null on planning fields (means: fall back to BE/DB default)", () => {
-        const parsed = RequestFGSchema.parse({
+    it("strips a forecast field of a client: the old FG holds no forecast parameter (BR13, AC19)", () => {
+        const parsed: Record<string, unknown> = RequestFGSchema.parse({
             code: "FG_NEW_02",
             name: "New Product",
             size: 30,
-            z_value: null,
-            lead_time: null,
-            distribution_percentage: null,
-            safety_percentage: null,
+            z_value: 2,
+            lead_time: 10,
+            distribution_percentage: 5,
+            safety_percentage: 5,
+            forecast_group: { id: "0f3f56dc-51ae-4d91-ae77-4419ffca2e94", version: 1, role: null },
         });
-        expect(parsed.z_value).toBeNull();
-        expect(parsed.lead_time).toBeNull();
-        expect(parsed.distribution_percentage).toBeNull();
-        expect(parsed.safety_percentage).toBeNull();
+        for (const field of ["z_value", "lead_time", "distribution_percentage", "safety_percentage", "forecast_group"]) {
+            expect(parsed).not.toHaveProperty(field);
+        }
     });
 
     it("accepts code with whitespace (wire contract lenient; FE form adds regex)", () => {

@@ -6,8 +6,6 @@ import { SelectForm } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Can } from "@/components/auth/can";
-import { PERMISSIONS } from "@/shared/permissions";
 import { GENDER, FG_STATUS } from "@erp/shared";
 import { useSizeSelector } from "@/features/master/size/use.size-picker";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
@@ -115,54 +113,5 @@ export function FGProductFields({ codeReadOnly = false }: { codeReadOnly?: boole
                 <label htmlFor={othersId} className="text-xs font-bold text-muted-foreground cursor-pointer">Others</label>
             </div>
         </FGFormSection>
-    );
-}
-
-export function FGPlanningFields({ canEdit = true }: { canEdit?: boolean }) {
-    const form = useFormContext<RequestFGDTO>();
-    if (!canEdit) return null;
-    return (
-        <Can allOf={[PERMISSIONS.inventory.fgWrite, PERMISSIONS.inventory.fgForecastWrite]}>
-            <FGFormSection title="Parameter Perencanaan" description="Pengaturan kebutuhan dan cadangan stok produk.">
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <InputForm
-                        type="number"
-                        step="0.01"
-                        control={form.control}
-                        name="z_value"
-                        label="Z-VALUE"
-                        placeholder="1.65"
-                        error={form.formState.errors.z_value}
-                    />
-                    <InputForm
-                        type="number"
-                        control={form.control}
-                        name="lead_time"
-                        label="LEAD TIME (HARI)"
-                        placeholder="30"
-                        error={form.formState.errors.lead_time}
-                    />
-                    <InputForm
-                        type="number"
-                        step="0.01"
-                        control={form.control}
-                        name="distribution_percentage"
-                        label="DISTRIBUSI (%)"
-                        placeholder="0"
-                        error={form.formState.errors.distribution_percentage}
-                    />
-                    <InputForm
-                        type="number"
-                        step="0.01"
-                        control={form.control}
-                        name="safety_percentage"
-                        label="SAFETY (%)"
-                        placeholder="0"
-                        error={form.formState.errors.safety_percentage}
-                    />
-                </div>
-                <p className="text-xs leading-relaxed text-muted-foreground">Lead time menggunakan satuan hari. Distribusi dan safety menggunakan persentase.</p>
-            </FGFormSection>
-        </Can>
     );
 }

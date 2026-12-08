@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 globalThis.ResizeObserver = class {
@@ -9,6 +9,7 @@ globalThis.ResizeObserver = class {
 };
 
 const permissionState = vi.hoisted(() => ({ permissions: new Set<string>() }));
+const updateMutation = vi.hoisted(() => vi.fn());
 const inventoryDetailState = vi.hoisted(() => ({
     fg: {
         slug: "fg-a",
@@ -21,12 +22,6 @@ const inventoryDetailState = vi.hoisted(() => ({
         unit: "PCS",
         description: null,
         is_others: false,
-        forecast_param: {
-            z_value: 1.65,
-            lead_time: 30,
-            distribution_percentage: 50,
-            safety_percentage: 20,
-        },
     },
     isLoading: false,
 }));
@@ -44,7 +39,7 @@ vi.mock("@/features/inventory/fg/components/form/create-paired-rm-fields", () =>
 vi.mock("@/features/inventory/fg/use.fg", () => ({
     useFormInventoryFG: () => ({
         create: { mutateAsync: vi.fn(), isPending: false },
-        update: { mutateAsync: vi.fn(), isPending: false },
+        update: { mutateAsync: updateMutation, isPending: false },
     }),
     useInventoryFG: () => inventoryDetailState,
 }));
@@ -56,29 +51,44 @@ vi.mock("@/components/ui/form/createable.combobox", () => ({ EnhancedCreatableCo
 import { CreateFGBody } from "@/features/inventory/fg/components/form/create";
 import { EditFGBody } from "@/features/inventory/fg/components/form/edit";
 
-describe("Inventory FG forecast field authority", () => {
+const ALL_FORECAST_KEYS = [
+    "inventory:fg:write",
+    "inventory:fg-forecast:read",
+    "inventory:fg-forecast:write",
+    "forecast:read",
+    "forecast:settings",
+];
+const REMOVED_LABELS = ["Z-VALUE", "LEAD TIME (HARI)", "DISTRIBUSI (%)", "SAFETY (%)"];
+
+// S8 BR13, AC19: the old FG master has no Forecast Group and no forecast parameter field, whatever the keys are.
+describe("Inventory FG form has no forecast field (BR13, AC19)", () => {
     beforeEach(() => {
-        permissionState.permissions = new Set();
+        vi.clearAllMocks();
+        permissionState.permissions = new Set(ALL_FORECAST_KEYS);
+        updateMutation.mockResolvedValue(inventoryDetailState.fg);
     });
 
-    test("inventory:fg:write alone cannot edit forecast parameters", () => {
-        permissionState.permissions = new Set(["inventory:fg:write"]);
+    test("the create form shows no Forecast Grouping, no Parameter Perencanaan, and no parameter label", () => {
         render(<CreateFGBody />);
-        expect(screen.queryByLabelText("DISTRIBUSI (%)")).toBeNull();
-        expect(screen.queryByLabelText("SAFETY (%)")).toBeNull();
+        expect(screen.queryByText("Forecast Grouping")).toBeNull();
+        expect(screen.queryByText("Parameter Perencanaan")).toBeNull();
+        for (const label of REMOVED_LABELS) expect(screen.queryByLabelText(label)).toBeNull();
     });
 
-    test("legacy fg-forecast permission alone does not expose misleading controls", () => {
-        permissionState.permissions = new Set(["inventory:fg-forecast:write"]);
-        render(<CreateFGBody />);
-        expect(screen.queryByLabelText("DISTRIBUSI (%)")).toBeNull();
-        expect(screen.queryByLabelText("SAFETY (%)")).toBeNull();
-    });
-
-    test("master and forecast read/write expose parameter controls when editing", () => {
-        permissionState.permissions = new Set(["inventory:fg:write", "inventory:fg-forecast:write", "inventory:fg-forecast:read"]);
+    test("the edit form shows no Forecast Grouping, no Parameter Perencanaan, and no parameter label", () => {
         render(<EditFGBody slug="fg-a" />);
-        expect(screen.getByLabelText("DISTRIBUSI (%)")).toBeTruthy();
-        expect(screen.getByLabelText("SAFETY (%)")).toBeTruthy();
+        expect(screen.queryByText("Forecast Grouping")).toBeNull();
+        expect(screen.queryByText("Parameter Perencanaan")).toBeNull();
+        for (const label of REMOVED_LABELS) expect(screen.queryByLabelText(label)).toBeNull();
+    });
+
+    test("the edit save sends no forecast field", async () => {
+        render(<EditFGBody slug="fg-a" />);
+        fireEvent.click(screen.getByRole("button", { name: "Update Produk" }));
+        await waitFor(() => expect(updateMutation).toHaveBeenCalledTimes(1));
+        const body = updateMutation.mock.calls[0]?.[0].body;
+        for (const field of ["z_value", "lead_time", "distribution_percentage", "safety_percentage", "forecast_group", "forecast_group_change"]) {
+            expect(body).not.toHaveProperty(field);
+        }
     });
 });
