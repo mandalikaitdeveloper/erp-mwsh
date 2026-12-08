@@ -277,3 +277,39 @@ describe("Migration: forecast item key refusals (BR4, BR6)", () => {
     expect(violated).toMatch(/_item_id_item_type_fkey$/);
   });
 });
+
+// Contract fix 2: the parameter row is item configuration and follows its item.
+// The forecasts FK keeps RESTRICT, so an item with a forecast row stays protected.
+const CASCADE_MIGRATION = new URL("../../../prisma/migrations/20261208150000_forecast_item_param_cascade/migration.sql", import.meta.url);
+
+describe("Migration: forecast parameter cascade", () => {
+  beforeAll(async () => {
+    await client.query(await Bun.file(CASCADE_MIGRATION).text());
+    await client.query(`INSERT INTO "items" ("id", "type") VALUES ('item-fg-cascade', 'FG'), ('item-fg-guarded', 'FG')`);
+    await client.query(`INSERT INTO "finish_good_forecast_params" ("item_id", "item_type") VALUES ('item-fg-cascade', 'FG'), ('item-fg-guarded', 'FG')`);
+    await client.query(
+      `INSERT INTO "forecasts" ("item_id", "item_type", "month", "year", "base_forecast") VALUES ('item-fg-guarded', 'FG', 5, 2026, 1)`,
+    );
+  });
+
+  it("deletes the parameter row together with its item", async () => {
+    await client.query(`DELETE FROM "items" WHERE "id" = 'item-fg-cascade'`);
+    const { rows } = await client.query(`SELECT 1 FROM "finish_good_forecast_params" WHERE "item_id" = 'item-fg-cascade'`);
+    expect(rows).toHaveLength(0);
+  });
+
+  it("still refuses to delete an item that owns a forecast row", async () => {
+    let refusedWith: string | undefined;
+    let violated: string | undefined;
+    try {
+      await client.query(`DELETE FROM "items" WHERE "id" = 'item-fg-guarded'`);
+    } catch (error) {
+      refusedWith = (error as { code?: string }).code;
+      violated = (error as { constraint?: string }).constraint;
+    }
+    expect(refusedWith).toBe("23001");
+    expect(violated).toBe("forecasts_item_id_item_type_fkey");
+    const { rows } = await client.query(`SELECT 1 FROM "finish_good_forecast_params" WHERE "item_id" = 'item-fg-guarded'`);
+    expect(rows).toHaveLength(1);
+  });
+});

@@ -56,6 +56,7 @@ No new permission key (BR8).
 | POST | `/` | optional `forecast {group: {id, version, role} \| null, z_value, lead_time, safety_percentage}`; without it, a new FG item gets a parameter row with the defaults (AC19b) | `item:fg:write`; `forecast` also needs `forecast:read` and `forecast:settings` | 201 | 401, 403, 409, 422 | planned |
 | PUT | `/:id` | optional `forecast_change {current: {id, version} \| null, next: {id, version, role} \| null}` and `z_value`, `lead_time`, `safety_percentage` (same shape as the old FG `forecast_group_change`); absent = no change | same | 200 | 401, 403, 404, 409, 422 | planned |
 | GET | `/`, `/:id` | adds `forecast {group: {id, name, role} \| null, z_value, lead_time, safety_percentage}`; query `forecast_group_id` (UUID or `none`) | `item:fg:read` | 200 | 401, 403, 404 | planned |
+| POST | `/report/csv`, `/report/print` | report column key `forecast_group` ("Grup Forecast", the group name) for the visible list column (added during T13, 2026-12-08) | `item:fg:read` | 200 | 401, 403, 422 | planned |
 | POST | `/import/preview`, `/import/execute` | optional columns `FORECAST GROUP` (group name), `Z VALUE`, `FORECAST LEAD TIME`, `SAFETY`; a filled cell without the forecast keys is a row error | `item:fg:read` / `item:fg:write` | 200, 202 | 401, 403, 413, 422 | planned |
 
 ## Old FG master (`/api/app/inventory/fg`)
