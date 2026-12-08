@@ -45,7 +45,7 @@ forecastRoute.route("/settings", settingsRoute);
 forecastRoute.route("/run", runRoute);
 forecastRoute.route("/rm", rmForecastRoute);
 // The FG recipe screens moved to production/recipe (BR16, AC22). Without this line, GET /:item_id reads "recipe" as an item id and answers 422.
-forecastRoute.all("/recipe", (c) => c.notFound());
+forecastRoute.all("/recipe", requirePerm("forecast:read"), (c) => c.notFound());
 forecastRoute.route("/discontinue", discontinueRoute);
 forecastRoute.route("/sales-analytics", salesAnalyticsRoute);
 forecastRoute.patch(
