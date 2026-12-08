@@ -166,3 +166,32 @@ test("R002: follows a factory that returns a named handler declared outside it",
 
     expect(r002.check(p)).toEqual([]);
 });
+
+test("R002: checks every handler a factory can return, including an early return", () => {
+    const p = withFiles(
+        `import { executeHandler } from "./user.controller.js";\nconst r: any = {};\nr.post("/execute", executeHandler("FG"));`,
+        `export const executeHandler = (type: string) => {
+            if (type === "RM") return async (c: any) => ApiResponse.sendSuccess(c, {}, 202);
+            return async (c: any) => {
+                await logActivity(c, "CREATE", type);
+                return ApiResponse.sendSuccess(c, {}, 202);
+            };
+        };`,
+    );
+
+    const v = r002.check(p);
+
+    expect(v.map((item) => item.message)).toEqual([expect.stringContaining("executeHandler")]);
+});
+
+test("R002: passes a factory whose every return is a handler that logs", () => {
+    const p = withFiles(
+        `import { executeHandler } from "./user.controller.js";\nconst r: any = {};\nr.post("/execute", executeHandler("FG"));`,
+        `export const executeHandler = (type: string) => {
+            if (type === "RM") return async (c: any) => { await logActivity(c, "CREATE", "rm"); return ApiResponse.sendSuccess(c, {}, 202); };
+            return async (c: any) => { await logActivity(c, "CREATE", type); return ApiResponse.sendSuccess(c, {}, 202); };
+        };`,
+    );
+
+    expect(r002.check(p)).toEqual([]);
+});

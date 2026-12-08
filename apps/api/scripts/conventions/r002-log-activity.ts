@@ -35,7 +35,8 @@ interface FactoryHandler {
     text: string;
     exemptName: string;
     route: Node;
-    body: Node | undefined;
+    /** The handler functions to check; undefined when the handler cannot be resolved. */
+    bodies: Node[] | undefined;
 }
 
 const lastMutationArgs = (project: Project): Node[] => {
@@ -79,10 +80,17 @@ const functionOf = (decl: Node | undefined): Node | undefined => {
     return undefined;
 };
 
-// The handler a factory returns: an arrow body that is a function, or the function (inline or
-// named) of each top-level `return` of a block body. Several returns must all resolve. Anything
-// else is unresolved, so R002 reports it instead of reading the whole factory.
-const returnedHandler = (factory: Node | undefined): Node | undefined => {
+// The handlers a factory returns: an arrow body that is a function, or the function (inline or
+// named) of every `return` that belongs to the factory itself (early returns included, nested
+// functions excluded). All returns must resolve; anything else is unresolved, so R002 reports it
+// instead of reading the whole factory.
+const isFunctionLike = (node: Node): boolean => {
+    const kind = node.getKind();
+    return kind === SyntaxKind.ArrowFunction || kind === SyntaxKind.FunctionExpression
+        || kind === SyntaxKind.FunctionDeclaration || kind === SyntaxKind.MethodDeclaration;
+};
+
+const returnedHandlers = (factory: Node | undefined): Node[] | undefined => {
     if (!factory) return undefined;
     const body = factory.asKind(SyntaxKind.ArrowFunction)?.getBody()
         ?? factory.asKind(SyntaxKind.FunctionDeclaration)?.getBody()
@@ -95,12 +103,15 @@ const returnedHandler = (factory: Node | undefined): Node | undefined => {
         if (kind === SyntaxKind.Identifier) return functionOf(declarationOf(expr));
         return undefined;
     };
-    const block = body.asKind(SyntaxKind.Block);
-    if (!block) return asHandler(body);
-    const returns = block.getStatements().filter((st) => st.getKind() === SyntaxKind.ReturnStatement)
-        .map((st) => asHandler(st.asKindOrThrow(SyntaxKind.ReturnStatement).getExpression()));
-    if (returns.length !== 1) return undefined;
-    return returns[0];
+    if (body.getKind() !== SyntaxKind.Block) {
+        const handler = asHandler(body);
+        return handler ? [handler] : undefined;
+    }
+    const returns = body.getDescendantsOfKind(SyntaxKind.ReturnStatement)
+        .filter((ret) => ret.getFirstAncestor(isFunctionLike) === factory);
+    const handlers = returns.map((ret) => asHandler(ret.getExpression()));
+    if (handlers.length === 0 || handlers.some((handler) => handler === undefined)) return undefined;
+    return handlers.filter((handler): handler is Node => handler !== undefined);
 };
 
 // Handlers that the route builds from a controller factory: `fgHandlers.save` (a property of the
@@ -112,13 +123,14 @@ const factoryHandlers = (handlers: Node[]): FactoryHandler[] => {
     for (const h of handlers) {
         const pae = h.asKind(SyntaxKind.PropertyAccessExpression);
         if (pae) {
-            result.push({ text: pae.getText(), exemptName: pae.getName(), route: h, body: functionOf(declarationOf(pae.getNameNode())) });
+            const body = functionOf(declarationOf(pae.getNameNode()));
+            result.push({ text: pae.getText(), exemptName: pae.getName(), route: h, bodies: body ? [body] : undefined });
             continue;
         }
         const call = h.asKind(SyntaxKind.CallExpression);
         if (call) {
             const callee = call.getExpression();
-            result.push({ text: call.getText(), exemptName: callee.getText(), route: h, body: returnedHandler(functionOf(declarationOf(callee))) });
+            result.push({ text: call.getText(), exemptName: callee.getText(), route: h, bodies: returnedHandlers(functionOf(declarationOf(callee))) });
         }
     }
     return result;
@@ -146,10 +158,10 @@ export const r002: ConventionRule = {
         const violations: Violation[] = [];
         for (const handler of factoryHandlers(handlers)) {
             if (R002_EXEMPT.has(handler.exemptName)) continue;
-            if (!handler.body) {
+            if (!handler.bodies) {
                 violations.push(violation("R002", "error", handler.route,
                     `Handler mutasi '${handler.text}' tidak dapat dilacak ke fungsinya; R002 tidak bisa memeriksa logActivity`));
-            } else if (!callsLogActivity(handler.body)) {
+            } else if (!handler.bodies.every(callsLogActivity)) {
                 violations.push(violation("R002", "error", handler.route,
                     `Handler mutasi '${handler.text}' wajib panggil logActivity sebelum return`));
             }
