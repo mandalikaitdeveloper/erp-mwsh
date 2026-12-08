@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useFieldArray, useForm, type FieldErrors, type UseFormSetError } from "react-hook-form";
+import { useFieldArray, useForm, type FieldErrors, type FieldPath, type UseFormSetError } from "react-hook-form";
 import type { ResponseItemDTO } from "@erp/shared/item/item.schema";
 import type { ResponseProductionRecipeLookupItemDTO } from "@erp/shared/production/recipe/recipe.schema";
 import type { RecipeLineLabel } from "@/features/production/recipe/components/recipe-sheet-lines";
@@ -9,6 +9,7 @@ import { Form } from "@/components/ui/form/main";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { SheetFooter } from "@/components/ui/sheet";
 import { Stepper } from "@/components/ui/stepper";
+import { useGroup } from "@/features/forecast/settings/use.settings";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { useSingleFlight } from "@/hooks/use-single-flight";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -24,6 +25,10 @@ import { savedRefreshFailedMessage } from "@/features/item/item-refresh-notice";
 import { usePanelGuard } from "@/hooks/use-panel-guard";
 import { canEditItemSuppliers } from "@/features/item/item-supplier-form";
 import { useFgBuilderRecipe, useFormFgItem } from "../../use.fg";
+import {
+  forecastFieldPath, GROUP_CONFLICT_MESSAGE, isForecastGroupConflict, toForecastCreateBody, toForecastFormValues,
+  toForecastUpdateBody, type ForecastBaseline,
+} from "../builder-forecast";
 import { fgBuilderResolver, type FgBuilderFormValues } from "../builder.schema";
 import {
   EMPTY_RECIPE_VALUES, isRecipeFieldPath, isSaveDenied, recipeRefusal, SAVE_DENIED_MESSAGE, skuTakenIssues,
@@ -35,6 +40,7 @@ import {
 } from "../builder.utils";
 import { FgBuilderPanelShell } from "./fg-builder-panel-shell";
 import { FgBuilderStepDetail } from "./fg-builder-step-detail";
+import { FgBuilderStepForecast } from "./fg-builder-step-forecast";
 import { FgBuilderStepIdentitas } from "./fg-builder-step-identitas";
 import { FgBuilderStepPembelian } from "./fg-builder-step-pembelian";
 import { FgBuilderStepResep, type FgBuilderRecipeLoad } from "./fg-builder-step-resep";
@@ -46,6 +52,7 @@ const IDLE: ItemSaveOutcome = { status: "idle" };
 const STEP_LABELS: Record<FgBuilderStep, string> = {
   identitas: "Identitas",
   detail: "Detail",
+  forecast: "Forecast",
   resep: "Resep",
   pembelian: "Pembelian",
   tinjau: "Tinjau",
@@ -61,7 +68,8 @@ interface FgBuilderFormProps {
 }
 
 /**
- * The FG Builder steps in the side panel: Identitas, Detail, Resep, Pembelian, and Tinjau (ui.md → FG Builder, F2).
+ * The FG Builder steps in the side panel: Identitas, Detail, Forecast, Resep, Pembelian, and Tinjau (ui.md → FG Builder, F2, S8).
+ * Forecast shows only to a user with `forecast:read` and `forecast:settings` (BR12, AC17).
  * Resep shows only to a user with `production:recipe:write` (BR49).
  * Only Tambah or Simpan on Tinjau saves (QA A1, A2). The panel asks before it drops changes (DS-O05).
  * A lost save answer keeps the steps read-only until "Kirim Ulang" or a close (DS-M07).
@@ -78,6 +86,8 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
   const [recipeAlert, setRecipeAlert] = useState<string | null>(null);
   // The components the editor picked in the step; the stored lines bring their own labels (N6).
   const [picked, setPicked] = useState<Record<string, RecipeLineLabel>>({});
+  // The name of the group the editor picked, for Tinjau. Undefined: no pick yet, so the stored group name shows.
+  const [pickedGroupName, setPickedGroupName] = useState<string>();
   // D12 / F-1: the item and its version are taken with the field values at mount. A refetch does not move them.
   // Only Muat Ulang after a stale version replaces them.
   const [loadedItem, setLoadedItem] = useState(item);
@@ -87,6 +97,8 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
   // BR49: the step "Resep" needs production:recipe:write. BR51: a new RM row needs item:rm:write. The API checks both again.
   const canWriteRecipe = permissions.has(PERMISSIONS.production.recipeWrite);
   const canCreateRm = permissions.has(PERMISSIONS.item.rmWrite);
+  // BR12, AC17: the step "Forecast" and its fields need both keys. Without them the form has no forecast value and the save sends none.
+  const canForecast = permissions.hasAll([PERMISSIONS.forecast.read, PERMISSIONS.forecast.settingsManage]);
 
   // N5: an edit reads the stored recipe through the production queries. The form takes it as its default values,
   // so the step counts as changed only against the loaded recipe. A field the editor already changed stays.
@@ -99,16 +111,36 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
   );
   // AC110: the Builder never deletes a recipe, so an edit of a stored recipe needs 1 line.
   const requireRecipeLine = loadedRecipe !== null && loadedRecipe.items.length > 0;
+  // BR12: the edit needs the stored version of the item's group to send a group change. The item response has none, so the
+  // group is read once. Until it arrives the group stays locked and the edit sends no group change.
+  const storedGroup = loadedItem?.forecast?.group ?? null;
+  const groupQuery = useGroup(canForecast ? storedGroup?.id : undefined);
+  const storedGroupVersion = groupQuery.data?.version;
+  const baseline: ForecastBaseline | undefined = storedGroup === null
+    ? null
+    : storedGroupVersion === undefined ? undefined : { id: storedGroup.id, version: storedGroupVersion, role: storedGroup.role };
+  const groupLocked = canForecast && storedGroup !== null && baseline === undefined;
   const resolver = useMemo(() => fgBuilderResolver(requireRecipeLine, canWriteRecipe), [requireRecipeLine, canWriteRecipe]);
 
   const form = useForm<FgBuilderFormValues>({
     resolver,
-    defaultValues: { ...toFgBuilderFormValues(item), recipe: EMPTY_RECIPE_VALUES },
+    defaultValues: {
+      ...toFgBuilderFormValues(item),
+      recipe: EMPTY_RECIPE_VALUES,
+      ...(canForecast ? { forecast: toForecastFormValues(item) } : {}),
+    },
   });
   // The stored recipe arrives after the first render: it becomes the default values, and a field the editor changed stays (N5).
   useEffect(() => {
     if (formValues) form.reset(formValues, { keepDirtyValues: true });
   }, [form, formValues]);
+  // The stored group version arrives after the first render. A group and role the editor did not change take it as their default.
+  useEffect(() => {
+    if (storedGroupVersion === undefined || storedGroup === null) return;
+    const current = form.getValues("forecast.group");
+    if (current?.id !== storedGroup.id || current.role !== storedGroup.role) return;
+    form.resetField("forecast.group", { defaultValue: { id: storedGroup.id, version: storedGroupVersion, role: storedGroup.role } });
+  }, [form, storedGroup, storedGroupVersion]);
   const locked = form.watch("status") === "NEW_LAUNCHING";
   const recipeLoad: FgBuilderRecipeLoad = {
     status: loadedItem === null || storedRecipe !== undefined ? "ready" : recipeQuery.isError ? "error" : "loading",
@@ -118,7 +150,7 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
     () => ({ ...(storedRecipe ? toRecipeLineLabels(storedRecipe) : {}), ...picked }),
     [storedRecipe, picked],
   );
-  const steps = builderStepsFor(canWriteRecipe);
+  const steps = builderStepsFor(canWriteRecipe, canForecast);
   const stepItems = steps.map((id) => ({ id, label: STEP_LABELS[id] }));
   // The field ids of the supplier rows, read only: the Tinjau list keys its rows by them (R2-1).
   const supplierFields = useFieldArray({ control: form.control, name: "suppliers" }).fields;
@@ -131,6 +163,8 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
   const pending = create.isPending || update.isPending;
   const canEditSuppliers = canEditItemSuppliers(loadedItem);
   const stepIndex = steps.indexOf(step);
+  const reviewGroupId = form.getValues("forecast.group")?.id;
+  const reviewGroupName = pickedGroupName ?? (reviewGroupId === storedGroup?.id ? storedGroup?.name : undefined);
   const title = loadedItem ? `Ubah Produk ${loadedItem.sku}` : "Produk Baru";
   const saveLabel = loadedItem ? "Simpan" : "Tambah";
 
@@ -226,10 +260,19 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
       setFormMessage(SAVE_DENIED_MESSAGE);
       return;
     }
+    if (canForecast && isForecastGroupConflict(error)) {
+      // BR12: the group version changed, or the item is in another group. The group field shows it (ui.md → Field error).
+      form.setError("forecast.group.version", { type: "server", message: GROUP_CONFLICT_MESSAGE });
+      setStep("forecast");
+      return;
+    }
     let firstPath: string | undefined;
     const setFieldError: UseFormSetError<FgBuilderFormValues> = (name, fieldError) => {
-      firstPath ??= String(name);
-      form.setError(name, fieldError);
+      // The edit names the forecast fields `z_value` and `forecast_change.*`; the form holds them under `forecast` (FF03).
+      // reason: forecastFieldPath returns a path of this form, or the path it got
+      const path = forecastFieldPath(String(name)) as FieldPath<FgBuilderFormValues>;
+      firstPath ??= path;
+      form.setError(path, fieldError);
     };
     if (handleApiFormError(error, setFieldError, { onUnmappedIssue: setFormMessage })) {
       if (firstPath) setStep(stepForError(firstPath));
@@ -249,10 +292,16 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
       if (loadedItem) {
         await update.mutateAsync({
           id: loadedItem.id,
-          body: toFgBuilderUpdateRequest(input, loadedItem.version, canEditSuppliers, recipe),
+          body: {
+            ...toFgBuilderUpdateRequest(input, loadedItem.version, canEditSuppliers, recipe),
+            ...(canForecast && input.forecast ? toForecastUpdateBody(input.forecast, baseline) : {}),
+          },
         });
       } else {
-        await create.mutateAsync(toFgBuilderRequest(input, canEditSuppliers, recipe));
+        await create.mutateAsync({
+          ...toFgBuilderRequest(input, canEditSuppliers, recipe),
+          ...(canForecast && input.forecast ? { forecast: toForecastCreateBody(input.forecast) } : {}),
+        });
       }
       // The save is confirmed. A failed list refetch goes to the list as a notice, never as an error toast (DS-M07).
       const refreshed = await refreshAfterSave();
@@ -279,7 +328,17 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
         return;
       }
       setLoadedItem(fresh);
-      form.reset({ ...toFgBuilderFormValues(fresh), recipe: freshRecipe ? toRecipeFormValues(freshRecipe) : EMPTY_RECIPE_VALUES });
+      // The group read again: a same group keeps one cache entry, so its fresh version is the baseline of the next save.
+      const freshGroupId = fresh.forecast?.group?.id;
+      const freshGroupVersion = canForecast && freshGroupId !== undefined && freshGroupId === storedGroup?.id
+        ? (await groupQuery.refetch()).data?.version
+        : undefined;
+      form.reset({
+        ...toFgBuilderFormValues(fresh),
+        recipe: freshRecipe ? toRecipeFormValues(freshRecipe) : EMPTY_RECIPE_VALUES,
+        ...(canForecast ? { forecast: toForecastFormValues(fresh, freshGroupVersion) } : {}),
+      });
+      setPickedGroupName(undefined);
       setRecipeAlert(null);
       setOutcome(IDLE);
     } catch {
@@ -336,6 +395,9 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
                 <FgBuilderStepIdentitas control={form.control} savedSku={loadedItem?.sku} />
               )}
               {step === "detail" && <FgBuilderStepDetail control={form.control} />}
+              {step === "forecast" && (
+                <FgBuilderStepForecast storedGroupName={storedGroup?.name} locked={groupLocked} onPickGroup={setPickedGroupName} />
+              )}
               {step === "resep" && (
                 <FgBuilderStepResep
                   control={form.control}
@@ -355,6 +417,7 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
               {step === "tinjau" && (
                 <FgBuilderStepReview
                   values={form.getValues()}
+                  forecast={canForecast ? { groupName: reviewGroupName } : undefined}
                   recipe={canWriteRecipe
                     ? {
                       labelById,
@@ -391,6 +454,7 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
               <>
                 {step === "identitas" && <Button type="button" onClick={() => void handleNext()}>Lanjut</Button>}
                 {step === "detail" && <Button type="button" onClick={() => void handleNext()}>Lanjut</Button>}
+                {step === "forecast" && <Button type="button" onClick={() => void handleNext()}>Lanjut</Button>}
                 {step === "resep" && <Button type="button" onClick={() => void handleNext()}>Lanjut</Button>}
                 {step === "pembelian" && <Button type="button" onClick={() => void handleNext()}>Tinjau</Button>}
                 {step === "tinjau" && (

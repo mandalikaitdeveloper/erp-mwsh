@@ -4,6 +4,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Can } from "@/components/auth/can";
+import { useGroups } from "@/features/forecast/settings/use.settings";
+import { PERMISSIONS } from "@/shared/permissions";
 import { useSizeSelector } from "@/features/master/size/use.size-picker";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useItemCategories } from "../category/use-item-categories";
@@ -54,7 +57,24 @@ function FilterSelect({ label, allLabel, value, options, onChange }: {
 
 type DraftChange = (next: Partial<ItemFilterValues>) => void;
 
-/** The FG-only filters: Rencanakan Pembelian, Ukuran, and Gender (BR27). */
+const NO_GROUP = "none";
+const GROUP_FILTER_TAKE = 100;
+
+/** Grup Forecast (BR12): the groups, and Tanpa grup for the items without one. The group list needs `forecast:read`. */
+function ForecastGroupFilter({ draft, onChange }: { draft: ItemFilterValues; onChange: DraftChange }) {
+  const groups = useGroups({ page: 1, take: GROUP_FILTER_TAKE });
+  const options = [
+    { value: NO_GROUP, label: "Tanpa grup" },
+    ...(groups.data?.items ?? []).map((group) => ({ value: group.id, label: group.name })),
+  ];
+  return (
+    <FilterSelect label="Grup Forecast" allLabel="Semua Grup Forecast"
+      value={draft.forecast_group_id ?? ALL} options={options}
+      onChange={(value) => onChange({ forecast_group_id: value === ALL ? undefined : value })} />
+  );
+}
+
+/** The FG-only filters: Rencanakan Pembelian, Ukuran, Gender (BR27), and Grup Forecast (BR12). */
 function FgFilterFields({ draft, onChange }: { draft: ItemFilterValues; onChange: DraftChange }) {
   const sizes = useSizeSelector();
   return (
@@ -68,6 +88,9 @@ function FgFilterFields({ draft, onChange }: { draft: ItemFilterValues; onChange
       <FilterSelect label="Gender" allLabel="Semua Gender"
         value={draft.gender ?? ALL} options={ITEM_GENDER_OPTIONS}
         onChange={(value) => onChange({ gender: ITEM_GENDER_OPTIONS.find((option) => option.value === value)?.value })} />
+      <Can perm={PERMISSIONS.forecast.read}>
+        <ForecastGroupFilter draft={draft} onChange={onChange} />
+      </Can>
     </>
   );
 }
