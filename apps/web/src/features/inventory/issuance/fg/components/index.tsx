@@ -14,6 +14,7 @@ import { SelectFilter } from "@/components/ui/form/select";
 import { MonthPicker } from "@/components/ui/form/month-picker";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { TableLoadError } from "@/components/table-load-error";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { cn } from "@/lib/utils";
@@ -33,7 +34,7 @@ export function IssuanceList() {
     usePageTitle("Pengeluaran FG");
     const table = useIssuanceTableState();
     const { options: channelOptions } = useActiveChannels();
-    const { data, meta, isLoading, isFetching } = useIssuanceQuery(table.queryParams);
+    const { data, meta, isLoading, isError, refetch } = useIssuanceQuery(table.queryParams);
     const user = useAtomValue(currentUserAtom);
     const selection = useTableReportSelection({ actor: user?.id ?? null, dataset: "issuance.fg.index", query: table.queryParams });
     const report = useActionIssuanceReport();
@@ -94,8 +95,6 @@ export function IssuanceList() {
             }),
         [table.sortBy, table.sortOrder, table.onSort, allPeriods],
     );
-
-    const isTableLoading = isLoading || isFetching;
 
     const onExport = () => void report.exportCsvSnapshot(() => snapshot("ALL"));
     const onPrint = () => void report.printPdfSnapshot(() => snapshot("ALL"));
@@ -233,7 +232,9 @@ export function IssuanceList() {
                     </div>
                 </CardHeader>
                 <CardContent className="p-6 border-t border-border">
-                    {isTableLoading ? (
+                    {isError ? (
+                        <TableLoadError object="pengeluaran FG" onRetry={() => void refetch()} />
+                    ) : isLoading ? (
                         <div className="p-6"><TableSkeleton /></div>
                     ) : (
                         <DataTable
