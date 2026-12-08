@@ -43,7 +43,7 @@ describe("General flexible print", () => {
         });
         const doc = capture.html();
         expect([...doc.querySelectorAll("th")].map((cell) => cell.textContent)).toEqual([
-            "#", "KODE", "% SAFETY", "TOTAL FORECAST", "SAFETY STOCK FC", "JML FC", "FC Jan 2026", "FC Feb 2026",
+            "#", "SKU", "% SAFETY", "TOTAL FORECAST", "SAFETY STOCK FC", "JML FC", "FC Jan 2026", "FC Feb 2026",
         ]);
         // FC Safety only: Safety Stock Toko (6) is inside Forecast M1, not in this column.
         expect([...doc.querySelectorAll("tbody td")].map((cell) => cell.textContent)).toEqual([
@@ -61,7 +61,7 @@ describe("General flexible print", () => {
             columnIds: ["fg_code", "sales-history"],
         });
         const doc = capture.html();
-        expect([...doc.querySelectorAll("th")].map((cell) => cell.textContent)).toEqual(["#", "KODE", "ACT Des 2025"]);
+        expect([...doc.querySelectorAll("th")].map((cell) => cell.textContent)).toEqual(["#", "SKU", "ACT Des 2025"]);
         expect(doc.querySelectorAll("tbody tr")[0]?.lastElementChild?.textContent).toBe("—");
         expect(doc.body.textContent).not.toContain("NEED PRODUCE");
     });
@@ -126,7 +126,7 @@ describe("General flexible print", () => {
         const capture = capturePrint();
         printForecast([fixture([month(1, "PERCENTAGE")])], { columnIds: ["need_produce", "fg_name", "forecast-values", "fg_code"] });
         const doc = capture.html();
-        expect([...doc.querySelectorAll("th")].map((cell) => cell.textContent)).toEqual(["#", "NEED PRODUCE", "NAMA FG", "FC Jan 2026", "KODE"]);
+        expect([...doc.querySelectorAll("th")].map((cell) => cell.textContent)).toEqual(["#", "NEED PRODUCE", "NAMA", "FC Jan 2026", "SKU"]);
         expect([...doc.querySelectorAll("tbody td")].map((cell) => cell.textContent)).toEqual(["1", "Sisa 1.000 s/d Mar 2026", "Print <Test>", "0", "FG-PRINT"]);
     });
 
@@ -273,7 +273,7 @@ describe("forecast print utilities", () => {
 
         expect(printForecastOthers([item])).toBe(true);
         const html = String(write.mock.calls[0]?.[0]);
-        expect(html).toContain("NAMA FG");
+        expect(html).toContain("NAMA");
         expect(html).toContain("FG-OTH-1");
         expect(html).toContain("Forecast Others");
         expect(html).toContain("NEED PRODUCE");
@@ -335,7 +335,7 @@ test("FG print shows FC Safety alone and Toko and Gudang as their own per-month 
     printForecast([{ ...fixture(), safety_stock_warehouse: 160, safety_stock_warehouse_percentage: 20 }], { columnIds: ["fg_code", "safety_stock", "safety_stock_outlet", "safety_stock_warehouse"] });
     const doc = capture.html();
     expect([...doc.querySelectorAll("th")].map(cell => cell.textContent)).toEqual([
-        "#", "KODE", "SAFETY STOCK FC", "SS TOKO (PER BULAN)", "SS GUDANG (PER BULAN)",
+        "#", "SKU", "SAFETY STOCK FC", "SS TOKO (PER BULAN)", "SS GUDANG (PER BULAN)",
     ]);
     expect([...doc.querySelectorAll("tbody td")].map(cell => cell.textContent)).toEqual(["1", "FG-PRINT", "12", "6", "160"]);
 });
