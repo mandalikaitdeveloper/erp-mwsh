@@ -144,3 +144,5 @@ Notes:
 | design-review r1 | – | codex:gpt-6-luna medium | a952e7ef1 | Orca run_eaab10d133cc ctx_3bfeb9952a40 | 0 | REVISE: F1, F2 accepted, fixed in 5dd14a164 (`docs/reviews/2026-12-08-item-s8-forecast-fg-design-r1.md`) |
 | design-review r2 | – | codex:gpt-6-luna medium | 5dd14a164 | Orca run_eaab10d133cc ctx_d547b493a00a | 0 | APPROVED (`docs/reviews/2026-12-08-item-s8-forecast-fg-design-r2.md`) |
 | self-review ARC | – | claude:opus-5.5 | 545255232 → plan commit | `feature-plan` checklist + `references/plan-checks.md` greps | 0 | PASS: every task has Owner, skill, rules, Verification; groups in hand-off order; no path in two tracks; every AC and BR maps to a Verification; constraint-name test listed (L148); removed tests listed per rule (L234) |
+| plan-review r1 | – | codex:gpt-6-luna medium | 71b85942a | Orca run_eaab10d133cc ctx_78b0a478482b | 0 | REVISE: F1 rejected with evidence, F2 clarified in bbf0eabc9 (`docs/reviews/2026-12-08-item-s8-forecast-fg-plan-r1.md`) |
+| plan-review r2 | – | codex:gpt-6-luna medium | bbf0eabc9 | Orca run_eaab10d133cc ctx_2c2c926ae477 | 0 | APPROVED (`docs/reviews/2026-12-08-item-s8-forecast-fg-plan-r2.md`) |
