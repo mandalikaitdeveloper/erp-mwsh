@@ -29,8 +29,8 @@ The module graph has cycles today: `purchase` ↔ `qc` (G3 and G4) and `purchase
 1. **Two lanes.** A group follows the lane that its closure allows.
    - Lane L (lift). When the helper and its imports belong to one top-level feature, move them to `src/lib/<topic>` (or `src/queues/<topic>.queue.ts` for a queue helper). The consumers import the lib file. Groups: G4 coverage trio → `src/lib/purchase-coverage/`; G5 → `src/lib/exchange-rate.ts`; G6 → `src/queues/supplier-sheet.queue.ts` (own payload type, as `queues/fg-sheet.queue.ts:7-9`); G7 → `src/lib/recipe-import-marker.ts`.
    - Lane E (declared provider edge). When the closure crosses features or is large, the code stays with its owner. The importer reaches it through a declared edge. Groups: G1, G2, G3, and G4 `reject-followup`.
-2. **Rule text.** A08 says: "`src/lib/**` imports no module (B1). It may hold domain code that two or more top-level features need, when the caller passes the database client." A02 says: "A service does not import another top-level feature unless the pair is a declared provider edge of ADR 0029. A shared helper goes to `src/lib/`, `src/queues/`, or `@erp/shared` (lane L)."
-3. **S1 allow list.** `s1-baseline.ts` is empty. A new file `apps/api/src/test/arch/s1-allowed-edges.ts` lists the declared edges. Each entry has: `from` (importer path prefix), `to` (target path prefix), `reason`, and `doc` (the module doc that records it). S1 passes an import when an entry matches its importer and its target. An entry that matches no import fails the gate (stale). A new import between two features fails unless a new entry, with a recorded decision, exists.
+2. **Rule text.** A08 says: "`src/lib/**` imports no module (B1). It may hold domain code that two or more top-level features need, when the caller passes the database client." A02 says: "A service does not import another top-level feature unless the pair is a declared provider edge of ADR 0030. A shared helper goes to `src/lib/`, `src/queues/`, or `@erp/shared` (lane L)."
+3. **S1 allow list.** The end state: `s1-baseline.ts` is empty (or deleted). The sequence: while the plan runs, `s1-baseline.ts` keeps the 7 imports of lane L, because they still exist; each lane L task deletes its rows when it lifts the helper (plan T16: 4 rows of G4, T17: 1 row of G5, T18: 2 rows of G6 and G7). A new file `apps/api/src/test/arch/s1-allowed-edges.ts` lists the declared edges. Each entry has: `from` (importer path prefix), `to` (target path prefix), `reason`, and `doc` (the module doc that records it). S1 passes an import when an entry matches its importer and its target. An entry that matches no import fails the gate (stale). A new import between two features fails unless a new entry, with a recorded decision, exists.
 4. **The five edges** (23 imports after the lifts; 7 imports leave with lane L):
 
 | # | From → to | Imports | Reason | Record |
@@ -66,7 +66,7 @@ flowchart LR
 
 ## Consequences
 
-- S1 has no baseline. The five edges are decisions, not debt. A sixth edge needs an entry and a doc link.
+- At the end of the plan S1 has no baseline: `s1-baseline.ts` is empty (or deleted), and only `s1-allowed-edges.ts` holds the five edges (it holds 7 lane L rows between T7 and T18, which the lifts delete). The five edges are decisions, not debt. A sixth edge needs an entry and a doc link.
 - Lane L changes import paths in the listed consumers only. The helpers take the database client as a parameter (ADR 0005) or import `config/prisma`, as the files do today.
 - The module graph keeps the one-way direction `prodev, purchase → forecast`. One cycle remains, `purchase` ↔ `qc` (E4 and E5). Both edges are declared. E5 is a single-function dependency (`reject-followup`).
 - The lifted files lose their `.shared.ts` module location. Their tests move with them (`apps/api/src/test/lib/`).
