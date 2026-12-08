@@ -4,7 +4,7 @@ Skill: frontend-security-review (Full tier gate, track `fe`, tasks T20–T25, ch
 Scope: apps/web/src/features/item (Forecast step, list column and filter), apps/web/src/features/forecast (item_id contract, print, settings service), apps/web/src/features/inventory/fg (old forecast fields removed), apps/web/src/components/layout, apps/web/src/app/(application)/forecast (old recipe routes removed), apps/web/src/test (diff `0942b7d90..0eeb4ce3c`, 111 production files, 208 files in total)
 Findings: none open. One non-security nit (N1) and two remarks for QA (R1, R2) are listed below.
 Remediation: none needed. N1 is rejected with evidence (disposition below).
-Re-review: not needed before the scan; no finding is open. `bun run --cwd apps/web typecheck` exit 0 (0 `error TS`), `bun run check:parity` exit 0 (0 error, 0 warn).
+Re-review: no finding is open. Scan: `security-quality: PASS (181 changed files, 1 security scope(s))`. `bun run --cwd apps/web typecheck` exit 0 (0 `error TS`), `bun run check:parity` exit 0 (0 error, 0 warn).
 Status: PASS
 
 ## Frontend security review
