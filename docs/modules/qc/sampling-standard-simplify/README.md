@@ -28,7 +28,7 @@ other settings.
 - Who has it: Kepala QC (maintains the standard), QC staff (decide lots).
 - Outcome: Kepala QC creates a version by name and AQL value; the matrix fills itself. One
   version is the default. In "Keputusan Kualitas", a permitted user picks a version per lot.
-- Success signal: AC1–AC32 pass; a new standard needs no typed cell.
+- Success signal: AC1–AC33 pass; a new standard needs no typed cell.
 - Non-goals (later slices, user 2026-12-08): S2 — count and decision in one flow, defect count
   in the sample with a proposed accept or reject, an Incoming worklist; S3 — the handover to the
   RM warehouse. Also out: switching rules (normal, tightened, reduced), double sampling, a
@@ -158,8 +158,9 @@ plan checks every one of them (T13).
 | AC30 | BR19 | Given version "Versi 1" published before this change with ranges 2–8, 9–500, and ≥ 501, when a reader opens it, then the matrix shows those three ranges, the note "Matriks lama, tanpa pembanding ISO", and no "Dikoreksi" mark; "Jadikan Default" works on it. Given a draft from before this change, when the editor clicks "Simpan" without a new AQL value, then the page shows "Pilih Nilai AQL untuk mengisi ulang matriks ISO" and nothing is saved | `/qc/sampling-standard/$slug` | API test + FE UI test |
 | AC31 | BR13 | Given the decision of AC13 stored while "Umum AQL 4,0" was the default, when the publisher sets "Kritis AQL 1,0" as the default and a reader opens "Riwayat", then the decision line still shows "Umum AQL 4,0" with the mark "Default". A decision stored before this change shows no default mark | `/qc/incoming/$slug` | API test + FE UI test |
 | AC32 | BR20 | Given a "Terbitkan" sent before the deploy whose answer was lost, when the publisher sends it again after the deploy, then the API answers 409 `IDEMPOTENCY_REPLAY_UNAVAILABLE`, the version is published once, and the page keeps the uncertain state with "Muat ulang halaman untuk memeriksa hasil" | `/qc/sampling-standard/$slug` | API test + FE logic test |
+| AC33 | BR20 | Given a "Buat Versi Baru" sent before the deploy (body with only the key) whose answer was lost, when the old page sends it again after the deploy, then the API answers 409 `IDEMPOTENCY_REPLAY_UNAVAILABLE`, one draft exists, and no second draft is created. The same old body with a key that has no event answers 422 and writes nothing | - | API test |
 
-QA scope: report needed: black box AC1–AC32, white box BR1–BR20.
+QA scope: report needed: black box AC1–AC33, white box BR1–BR20.
 
 ## Abuse cases
 
@@ -172,7 +173,7 @@ QA scope: report needed: black box AC1–AC32, white box BR1–BR20.
 | AB5 | Tampered plan | A client sends n unit, Ac, or Re with a decision | 422; the server computes the plan | S10 | existing API test | implemented |
 | AB6 | Two defaults | Two parallel "Jadikan Default" requests for two versions | Exactly one default after both | BR9, D13, D14 | API test (parallel) | planned |
 | AB7 | Default archived | An archive of the default through the API, or a direct SQL transaction that unsets the default and archives the version in one or two statements, or an archive that races a "Jadikan Default" of the same version | Refused; one default stays, and it is `PUBLISHED` | BR9, BR10, D12, D13 | API test (parallel, database) | planned |
-| AB11 | Non-ISO new version | A direct SQL publish of a new version with two ranges or with AQL 3,0 | The database refuses it; a legacy version keeps its matrix (BR19) | BR3, BR4, D13 | API test (database) | planned |
+| AB11 | Non-ISO new version | A direct SQL insert or publish of a new version with two ranges or with AQL 3,0, also with `iso_based` set to false | The database refuses it; a legacy version keeps its matrix (BR19) | BR3, BR4, D13 | API test (database) | planned |
 | AB12 | Default read race | A decision without `sampling_plan_key` runs while another session moves the default | The decision stores the plan of the default that committed last; it never stores a decision without a plan because of the move | BR11, D14 | API test (held lock) | planned |
 | AB8 | Old key after deploy | A role update that sends `qc:sampling-standard:manage` | Refused as an unknown key | BR15, BR16 | API test | planned |
 | AB9 | Lost answer resend | The answer of "Jadikan Default", "Arsipkan", or "Pulihkan" is lost and the client sends again | The first result; no second effect | S11 | API test (held lock) | planned |
@@ -208,7 +209,7 @@ ranges, so the range editing of the old screen goes away (BR4, BR5: only cells a
 | C1 | Problem and outcome | Clear | user 2026-12-08; Problem and impact |
 | C2 | Actors, permissions, scope | Clear | user 2026-12-08 (3 keys, publish scope, choose key, role migration); A3 |
 | C3 | Scope and non-goals | Clear | user 2026-12-08 (slice S1) |
-| C4 | Rules and examples | Clear | BR1–BR20, AC1–AC32 |
+| C4 | Rules and examples | Clear | BR1–BR20, AC1–AC33 |
 | C5 | Data, lifecycle, delete strategy | Clear | BR7 (draft hard delete, published and archived never deleted); BR17 data migration (user 2026-12-08) |
 | C6 | States and transitions | Clear | BR7, BR9, BR10 |
 | C7 | UX flow and list mode | Clear | paged list stays (`../sampling-standard/README.md` BR16); screens named in AC rows; layout in `ui.md` |
@@ -217,7 +218,7 @@ ranges, so the range editing of the old screen goes away (BR4, BR5: only cells a
 | C10 | Non-functional, privacy, compliance | Clear | activity log on every write (S02); reason is free text that readers see, so the form warns against personal data |
 | C11 | Impact on modules and the contract | Clear | `rbac` keys and role data, standard contract, decision item (additive) |
 | C12 | Terminology | Clear | "Default", "Arsip", "Nama versi" from the user answers 2026-12-08; "Dikoreksi" is A11. Design adds them to `docs/product-context.md` |
-| C13 | Completion signal | Clear | AC1–AC32 |
+| C13 | Completion signal | Clear | AC1–AC33 |
 
 ## Clarifications
 

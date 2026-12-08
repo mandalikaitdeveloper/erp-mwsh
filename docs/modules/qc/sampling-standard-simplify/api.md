@@ -12,7 +12,7 @@ Every endpoint answers 401 without a token and 403 without its key. `read`, `wri
 
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| GET | `/api/app/qc/sampling-standard` | List, paged. Filter `status`: `DRAFT`, `PUBLISHED`, `ARCHIVED`; `search`: part of the name, case ignored, at most 100 characters. Order: the draft, then the default, then published by number newest first, then archived | `read` (was `qc:incoming:read`) | 200 | 401, 403, 422 | planned |
+| GET | `/api/app/qc/sampling-standard` | List, paged. Filter `status`: `DRAFT`, `PUBLISHED`, `ARCHIVED`; `search`: part of the name, case ignored, at most 100 characters; with `search` the exact name match (case and outer spaces ignored) comes first, so every version is reachable inside the list window (`withListWindow`). Order: the draft, then the default, then published by number newest first, then archived | `read` (was `qc:incoming:read`) | 200 | 401, 403, 422 | planned |
 | POST | `/api/app/qc/sampling-standard` | Create the draft from `name`, `aql`, `default_level`. The server fills the ISO matrix (BR4) | `write` | 201; replay 200 | 401, 403, 409, 413, 422 | planned |
 | GET | `/api/app/qc/sampling-standard/iso-matrix?aql` | The ISO ranges and cells of one AQL value, for the edit form (BR6). Pure; no row read | `write` | 200 | 401, 403, 422 | planned |
 | GET | `/api/app/qc/sampling-standard/:slug` | One version with its matrix and the ISO values per cell | `read` (was `qc:incoming:read`) | 200 | 401, 403, 404 | planned |
@@ -61,6 +61,15 @@ The version part of the tuple becomes `[slug, version_number, name, is_default]`
 `document_code` and the `revision` leave the tuple: they no longer name a version. A move of the
 default changes the key of each lot on the default (BR14, AC19).
 
+## Old request shape (BR20)
+
+Create and save accept their request shape from before this change (only `idempotency_key` for
+create; the old draft body without `name` for save), through a second schema of the same route.
+With an old shape, the service only reads the event by scope and key: a `result_version` 1
+event answers 409 `IDEMPOTENCY_REPLAY_UNAVAILABLE`; any other case answers 422
+`VALIDATION_ERROR`. An old shape never writes. Publish and delete keep their body, so they reach
+the replay check as usual.
+
 ## Error cases
 
 | Status | `code` | When | Status |
@@ -72,7 +81,7 @@ default changes the key of each lot on the default (BR14, AC19).
 | 409 | `SAMPLING_PLAN_CHANGED` | Existing, plus: the chosen version is not `PUBLISHED` (BR14, AC18, AC20) | planned |
 | 403 | `FORBIDDEN` | A decision item with `sampling_standard_slug` from a user without `qc:incoming:sampling-choose` (AB1) | planned |
 | 422 | `VALIDATION_ERROR` | An AQL value outside the six (BR3), ranges that are not the ISO ranges (also the save of a legacy draft that was not refilled, BR19), a reason without a slug or a slug without a reason, a reason above 500 characters | planned |
-| 409 | `IDEMPOTENCY_REPLAY_UNAVAILABLE` | A resend of a standard write whose event was stored before this change (`result_version` 1, BR20) | planned |
+| 409 | `IDEMPOTENCY_REPLAY_UNAVAILABLE` | A resend of a standard write whose event was stored before this change (`result_version` 1, BR20), also in the old request shape (below) | planned |
 | 422 | `SAMPLING_STANDARD_INCOMPLETE` | Changed: publish with a blank name or an incomplete matrix; the document code and the revision are no longer causes | planned |
 | 422 | `SAMPLING_STANDARD_EFFECTIVE_DATE_PAST` | Removed: publish takes no date | removed |
 | 404 | `SAMPLING_STANDARD_NOT_FOUND` | Unknown slug on a standard endpoint, and on `sampling-plans` | planned |
