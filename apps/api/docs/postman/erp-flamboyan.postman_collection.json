@@ -282,6 +282,11 @@
     {
       "key": "qc_sampling_plan_key",
       "value": ""
+    },
+    {
+      "key": "fg_item_id",
+      "value": "",
+      "type": "string"
     }
   ],
   "item": [
@@ -12577,7 +12582,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"fg_slug\": \"{{fg_slug}}\",\n  \"month\": 1,\n  \"year\": 2026,\n  \"final_forecast\": 100\n}",
+                  "raw": "{\n  \"item_id\": \"{{fg_item_id}}\",\n  \"month\": 1,\n  \"year\": 2026,\n  \"final_forecast\": 100\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -12617,7 +12622,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"fg_slug\": \"{{fg_slug}}\",\n  \"safety_percentage\": 25\n}",
+                  "raw": "{\n  \"item_id\": \"{{fg_item_id}}\",\n  \"safety_percentage\": 25\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -12699,7 +12704,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"fg_slugs\": [\"{{fg_slug}}\"],\n  \"month\": 1,\n  \"year\": 2026\n}",
+                  "raw": "{\n  \"item_ids\": [\"{{fg_item_id}}\"],\n  \"month\": 1,\n  \"year\": 2026\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -12761,7 +12766,7 @@
                     "csv"
                   ]
                 },
-                "description": "Read-only POST report; permission `forecast:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: CSV attachment, UTF-8 BOM + CRLF; chosen display columns. Omit columns for canonical default/import headers where supported. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"DISPLAY\",\n    \"is_others\": true\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"forecast-values\",\n    \"safety_stock\"\n  ],\n  \"selected_ids\": [\n    \"{{fg_slug}}\"\n  ]\n}"
+                "description": "Read-only POST report; permission `forecast:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: CSV attachment, UTF-8 BOM + CRLF; chosen display columns. Omit columns for canonical default/import headers where supported. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"DISPLAY\",\n    \"is_others\": true\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"forecast-values\",\n    \"safety_stock\"\n  ],\n  \"selected_ids\": [\n    \"{{fg_item_id}}\"\n  ]\n}"
               },
               "response": []
             },
@@ -12783,7 +12788,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"DISPLAY\",\n    \"is_others\": true\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"forecast-values\",\n    \"safety_stock\"\n  ],\n  \"selected_ids\": [\n    \"{{fg_slug}}\"\n  ]\n}",
+                  "raw": "{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"DISPLAY\",\n    \"is_others\": true\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"forecast-values\",\n    \"safety_stock\"\n  ],\n  \"selected_ids\": [\n    \"{{fg_item_id}}\"\n  ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -12805,771 +12810,6 @@
                   ]
                 },
                 "description": "Read-only POST report; permission `forecast:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: JSON success envelope with typed flat title/columns/rows/total and dataset metadata. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"DISPLAY\",\n    \"is_others\": true\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"forecast-values\",\n    \"safety_stock\"\n  ]\n}"
-              },
-              "response": []
-            }
-          ]
-        },
-        {
-          "name": "Recipes",
-          "item": [
-            {
-              "name": "List with_recipe",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{access_token}}",
-                    "type": "text"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/api/app/forecast/recipe?recipe_state=with_recipe&page=1&take=25&sortBy=updated_at&sortOrder=desc&start_month=10&start_year=2026&horizon=4",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "app",
-                    "forecast",
-                    "recipe"
-                  ],
-                  "query": [
-                    {
-                      "key": "recipe_state",
-                      "value": "with_recipe"
-                    },
-                    {
-                      "key": "page",
-                      "value": "1"
-                    },
-                    {
-                      "key": "take",
-                      "value": "25"
-                    },
-                    {
-                      "key": "sortBy",
-                      "value": "updated_at"
-                    },
-                    {
-                      "key": "sortOrder",
-                      "value": "desc"
-                    },
-                    {
-                      "key": "start_month",
-                      "value": "10"
-                    },
-                    {
-                      "key": "start_year",
-                      "value": "2026"
-                    },
-                    {
-                      "key": "horizon",
-                      "value": "4"
-                    },
-                    {
-                      "key": "fg_status",
-                      "value": "DISCONTINUE",
-                      "description": "Optional FG status filter: PENDING, ACTIVE, FAVOURITE, or DISCONTINUE. NEW_LAUNCHING gives 422 VALIDATION_ERROR.",
-                      "disabled": true
-                    }
-                  ]
-                },
-                "description": "The BOM uses a minimum four-month horizon for eligible FG. Missing forecasts contribute zero. RM stock uses the exact month with a minimum of zero. Production bookings are unavailable. Commercial fields use native supplier currency and require commercial access. The projection allocates opening FG stock across months. It rounds net forecast and floors each ingredient contribution. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER."
-              },
-              "response": []
-            },
-            {
-              "name": "List without_recipe",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{access_token}}",
-                    "type": "text"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/api/app/forecast/recipe?recipe_state=without_recipe&page=1&take=25&sortBy=updated_at&sortOrder=desc&start_month=10&start_year=2026&horizon=4",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "app",
-                    "forecast",
-                    "recipe"
-                  ],
-                  "query": [
-                    {
-                      "key": "recipe_state",
-                      "value": "without_recipe"
-                    },
-                    {
-                      "key": "page",
-                      "value": "1"
-                    },
-                    {
-                      "key": "take",
-                      "value": "25"
-                    },
-                    {
-                      "key": "sortBy",
-                      "value": "updated_at"
-                    },
-                    {
-                      "key": "sortOrder",
-                      "value": "desc"
-                    },
-                    {
-                      "key": "start_month",
-                      "value": "10"
-                    },
-                    {
-                      "key": "start_year",
-                      "value": "2026"
-                    },
-                    {
-                      "key": "horizon",
-                      "value": "4"
-                    },
-                    {
-                      "key": "fg_status",
-                      "value": "DISCONTINUE",
-                      "description": "Optional FG status filter: PENDING, ACTIVE, FAVOURITE, or DISCONTINUE. NEW_LAUNCHING gives 422 VALIDATION_ERROR.",
-                      "disabled": true
-                    }
-                  ]
-                },
-                "description": "The BOM uses a minimum four-month horizon for eligible FG. Missing forecasts contribute zero. RM stock uses the exact month with a minimum of zero. Production bookings are unavailable. Commercial fields use native supplier currency and require commercial access. The projection allocates opening FG stock across months. It rounds net forecast and floors each ingredient contribution. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER."
-              },
-              "response": []
-            },
-            {
-              "name": "Detail recipe",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{access_token}}",
-                    "type": "text"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/api/app/forecast/recipe/{{fg_slug}}",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "app",
-                    "forecast",
-                    "recipe",
-                    "{{fg_slug}}"
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Material lookup",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{access_token}}",
-                    "type": "text"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/api/app/forecast/recipe/lookup/materials?search=&page=1&take=50",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "app",
-                    "forecast",
-                    "recipe",
-                    "lookup",
-                    "materials"
-                  ],
-                  "query": [
-                    {
-                      "key": "search",
-                      "value": ""
-                    },
-                    {
-                      "key": "page",
-                      "value": "1"
-                    },
-                    {
-                      "key": "take",
-                      "value": "50"
-                    }
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Material detail",
-              "request": {
-                "description": "Forecast BOM material detail. Requires forecast:recipe:read. Commercial fields additionally require inventory:rm:read. commercial.price is native supplier unit price; commercial.currency is IDR/USD/CNY/EUR/JPY or null without a preferred supplier. No FX conversion. Material metadata and calculations share one RepeatableRead snapshot. The BOM uses a minimum four-month horizon for eligible FG. Missing forecasts contribute zero. RM stock uses the exact month with a minimum of zero. Production bookings are unavailable. Commercial fields use native supplier currency and require commercial access. The projection allocates opening FG stock across months. It rounds net forecast and floors each ingredient contribution. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. The same guard covers total requirement.",
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{access_token}}",
-                    "type": "text"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/api/app/forecast/recipe/materials/{{rm_slug}}?start_month=10&start_year=2026&horizon=4",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "app",
-                    "forecast",
-                    "recipe",
-                    "materials",
-                    "{{rm_slug}}"
-                  ],
-                  "query": [
-                    {
-                      "key": "start_month",
-                      "value": "10"
-                    },
-                    {
-                      "key": "start_year",
-                      "value": "2026"
-                    },
-                    {
-                      "key": "horizon",
-                      "value": "4"
-                    }
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Save recipe",
-              "request": {
-                "method": "PUT",
-                "header": [
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{access_token}}",
-                    "type": "text"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json",
-                    "type": "text"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/api/app/forecast/recipe/{{fg_slug}}",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "app",
-                    "forecast",
-                    "recipe",
-                    "{{fg_slug}}"
-                  ]
-                },
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"description\": \"Recipe\",\n  \"items\": [\n    {\n      \"rm_slug\": \"{{rm_slug}}\",\n      \"quantity\": 1,\n      \"use_size_calc\": false\n    }\n  ]\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Delete recipe",
-              "request": {
-                "method": "DELETE",
-                "header": [
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{access_token}}",
-                    "type": "text"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/api/app/forecast/recipe/{{fg_slug}}",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "app",
-                    "forecast",
-                    "recipe",
-                    "{{fg_slug}}"
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Preview CSV",
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{access_token}}",
-                    "type": "text"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/api/app/forecast/recipe/import/preview",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "app",
-                    "forecast",
-                    "recipe",
-                    "import",
-                    "preview"
-                  ]
-                },
-                "body": {
-                  "mode": "formdata",
-                  "formdata": [
-                    {
-                      "key": "file",
-                      "type": "file",
-                      "src": []
-                    }
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Get preview",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{access_token}}",
-                    "type": "text"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/api/app/forecast/recipe/import/preview/{{recipe_import_id}}",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "app",
-                    "forecast",
-                    "recipe",
-                    "import",
-                    "preview",
-                    "{{recipe_import_id}}"
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Execute replace",
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{access_token}}",
-                    "type": "text"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json",
-                    "type": "text"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/api/app/forecast/recipe/import/execute",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "app",
-                    "forecast",
-                    "recipe",
-                    "import",
-                    "execute"
-                  ]
-                },
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"import_id\": \"{{recipe_import_id}}\",\n  \"mode\": \"replace\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Execute append",
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{access_token}}",
-                    "type": "text"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json",
-                    "type": "text"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/api/app/forecast/recipe/import/execute",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "app",
-                    "forecast",
-                    "recipe",
-                    "import",
-                    "execute"
-                  ]
-                },
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"import_id\": \"{{recipe_import_id}}\",\n  \"mode\": \"append\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Import status",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{access_token}}",
-                    "type": "text"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/api/app/forecast/recipe/import/status/{{recipe_import_id}}",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "app",
-                    "forecast",
-                    "recipe",
-                    "import",
-                    "status",
-                    "{{recipe_import_id}}"
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Export csv with_recipe",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{access_token}}",
-                    "type": "text"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/api/app/forecast/recipe/export/csv?recipe_state=with_recipe&sortBy=updated_at&sortOrder=desc",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "app",
-                    "forecast",
-                    "recipe",
-                    "export",
-                    "csv"
-                  ],
-                  "query": [
-                    {
-                      "key": "recipe_state",
-                      "value": "with_recipe"
-                    },
-                    {
-                      "key": "sortBy",
-                      "value": "updated_at"
-                    },
-                    {
-                      "key": "sortOrder",
-                      "value": "desc"
-                    },
-                    {
-                      "key": "fg_status",
-                      "value": "DISCONTINUE",
-                      "description": "Optional FG status filter: PENDING, ACTIVE, FAVOURITE, or DISCONTINUE. NEW_LAUNCHING gives 422 VALIDATION_ERROR.",
-                      "disabled": true
-                    }
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Export print with_recipe",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{access_token}}",
-                    "type": "text"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/api/app/forecast/recipe/export/print?recipe_state=with_recipe&sortBy=updated_at&sortOrder=desc",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "app",
-                    "forecast",
-                    "recipe",
-                    "export",
-                    "print"
-                  ],
-                  "query": [
-                    {
-                      "key": "recipe_state",
-                      "value": "with_recipe"
-                    },
-                    {
-                      "key": "sortBy",
-                      "value": "updated_at"
-                    },
-                    {
-                      "key": "sortOrder",
-                      "value": "desc"
-                    }
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Export csv without_recipe",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{access_token}}",
-                    "type": "text"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/api/app/forecast/recipe/export/csv?recipe_state=without_recipe&sortBy=updated_at&sortOrder=desc",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "app",
-                    "forecast",
-                    "recipe",
-                    "export",
-                    "csv"
-                  ],
-                  "query": [
-                    {
-                      "key": "recipe_state",
-                      "value": "without_recipe"
-                    },
-                    {
-                      "key": "sortBy",
-                      "value": "updated_at"
-                    },
-                    {
-                      "key": "sortOrder",
-                      "value": "desc"
-                    },
-                    {
-                      "key": "fg_status",
-                      "value": "DISCONTINUE",
-                      "description": "Optional FG status filter: PENDING, ACTIVE, FAVOURITE, or DISCONTINUE. NEW_LAUNCHING gives 422 VALIDATION_ERROR.",
-                      "disabled": true
-                    }
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Export print without_recipe",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{access_token}}",
-                    "type": "text"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/api/app/forecast/recipe/export/print?recipe_state=without_recipe&sortBy=updated_at&sortOrder=desc",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "app",
-                    "forecast",
-                    "recipe",
-                    "export",
-                    "print"
-                  ],
-                  "query": [
-                    {
-                      "key": "recipe_state",
-                      "value": "without_recipe"
-                    },
-                    {
-                      "key": "sortBy",
-                      "value": "updated_at"
-                    },
-                    {
-                      "key": "sortOrder",
-                      "value": "desc"
-                    }
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Recipe Report CSV (ALL)",
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{access_token}}",
-                    "type": "text"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json",
-                    "type": "text"
-                  }
-                ],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"search\": \"example\",\n    \"recipe_state\": \"with_recipe\",\n    \"fg_status\": \"DISCONTINUE\",\n    \"sortBy\": \"updated_at\",\n    \"sortOrder\": \"desc\",\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"fg_unit\",\n    \"description\",\n    \"item_count\"\n  ]\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": {
-                  "raw": "{{base_url}}/api/app/forecast/recipe/report/csv",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "app",
-                    "forecast",
-                    "recipe",
-                    "report",
-                    "csv"
-                  ]
-                },
-                "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Read-only POST report; permission `forecast:recipe:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: CSV attachment, UTF-8 BOM + CRLF; chosen display columns. Omit columns for canonical default/import headers where supported. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"search\": \"example\",\n    \"recipe_state\": \"with_recipe\",\n    \"sortBy\": \"updated_at\",\n    \"sortOrder\": \"desc\",\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"fg_unit\",\n    \"description\",\n    \"item_count\"\n  ],\n  \"selected_ids\": [\n    \"{{fg_slug}}\"\n  ]\n}\n\nquery.fg_status is optional: PENDING, ACTIVE, FAVOURITE, or DISCONTINUE. NEW_LAUNCHING gives 422 VALIDATION_ERROR."
-              },
-              "response": []
-            },
-            {
-              "name": "Recipe Report PRINT (SELECTED)",
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{access_token}}",
-                    "type": "text"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json",
-                    "type": "text"
-                  }
-                ],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"search\": \"example\",\n    \"recipe_state\": \"with_recipe\",\n    \"fg_status\": \"DISCONTINUE\",\n    \"sortBy\": \"updated_at\",\n    \"sortOrder\": \"desc\",\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"fg_unit\",\n    \"description\",\n    \"item_count\"\n  ],\n  \"selected_ids\": [\n    \"{{fg_slug}}\"\n  ]\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": {
-                  "raw": "{{base_url}}/api/app/forecast/recipe/report/print",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "app",
-                    "forecast",
-                    "recipe",
-                    "report",
-                    "print"
-                  ]
-                },
-                "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Read-only POST report; permission `forecast:recipe:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: JSON success envelope with typed flat title/columns/rows/total and dataset metadata. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"search\": \"example\",\n    \"recipe_state\": \"with_recipe\",\n    \"sortBy\": \"updated_at\",\n    \"sortOrder\": \"desc\",\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"fg_unit\",\n    \"description\",\n    \"item_count\"\n  ]\n}\n\nquery.fg_status is optional: PENDING, ACTIVE, FAVOURITE, or DISCONTINUE. NEW_LAUNCHING gives 422 VALIDATION_ERROR."
               },
               "response": []
             }
@@ -13761,7 +13001,7 @@
                 "description": "Percentage contract example. Use isolated fixtures. Saved FG settings choose engine; omit model_used for Percentage. Responses are expected contract fixtures, not captured live evidence.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"start_month\": 10,\n  \"start_year\": 2026,\n  \"horizon\": 3,\n  \"fg_slug\": \"{{fg_slug}}\"\n}",
+                  "raw": "{\n  \"start_month\": 10,\n  \"start_year\": 2026,\n  \"horizon\": 3,\n  \"item_id\": \"{{fg_item_id}}\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -13799,7 +13039,7 @@
                     "description": "Percentage contract example. Use isolated fixtures. Saved FG settings choose engine; omit model_used for Percentage. Responses are expected contract fixtures, not captured live evidence.",
                     "body": {
                       "mode": "raw",
-                      "raw": "{\n  \"start_month\": 10,\n  \"start_year\": 2026,\n  \"horizon\": 3,\n  \"fg_slug\": \"{{fg_slug}}\"\n}",
+                      "raw": "{\n  \"start_month\": 10,\n  \"start_year\": 2026,\n  \"horizon\": 3,\n  \"item_id\": \"{{fg_item_id}}\"\n}",
                       "options": {
                         "raw": {
                           "language": "json"
@@ -13848,7 +13088,7 @@
                 "description": "Percentage contract example. Use isolated fixtures. Saved FG settings choose engine; omit model_used for Percentage. Responses are expected contract fixtures, not captured live evidence.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"start_month\": 10,\n  \"start_year\": 2026,\n  \"horizon\": 3,\n  \"fg_slug\": \"{{fg_slug}}\",\n  \"model_used\": \"PERCENTAGE\"\n}",
+                  "raw": "{\n  \"start_month\": 10,\n  \"start_year\": 2026,\n  \"horizon\": 3,\n  \"item_id\": \"{{fg_item_id}}\",\n  \"model_used\": \"PERCENTAGE\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -13886,7 +13126,7 @@
                     "description": "Percentage contract example. Use isolated fixtures. Saved FG settings choose engine; omit model_used for Percentage. Responses are expected contract fixtures, not captured live evidence.",
                     "body": {
                       "mode": "raw",
-                      "raw": "{\n  \"start_month\": 10,\n  \"start_year\": 2026,\n  \"horizon\": 3,\n  \"fg_slug\": \"{{fg_slug}}\",\n  \"model_used\": \"PERCENTAGE\"\n}",
+                      "raw": "{\n  \"start_month\": 10,\n  \"start_year\": 2026,\n  \"horizon\": 3,\n  \"item_id\": \"{{fg_item_id}}\",\n  \"model_used\": \"PERCENTAGE\"\n}",
                       "options": {
                         "raw": {
                           "language": "json"
@@ -13998,7 +13238,7 @@
                 "description": "Percentage contract example. Use isolated fixtures. Saved FG settings choose engine; omit model_used for Percentage. Responses are expected contract fixtures, not captured live evidence.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"fg_slug\": \"{{fg_slug}}\",\n  \"month\": 10,\n  \"year\": 2026,\n  \"final_forecast\": 700\n}",
+                  "raw": "{\n  \"item_id\": \"{{fg_item_id}}\",\n  \"month\": 10,\n  \"year\": 2026,\n  \"final_forecast\": 700\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -14036,7 +13276,7 @@
                     "description": "Percentage contract example. Use isolated fixtures. Saved FG settings choose engine; omit model_used for Percentage. Responses are expected contract fixtures, not captured live evidence.",
                     "body": {
                       "mode": "raw",
-                      "raw": "{\n  \"fg_slug\": \"{{fg_slug}}\",\n  \"month\": 10,\n  \"year\": 2026,\n  \"final_forecast\": 700\n}",
+                      "raw": "{\n  \"item_id\": \"{{fg_item_id}}\",\n  \"month\": 10,\n  \"year\": 2026,\n  \"final_forecast\": 700\n}",
                       "options": {
                         "raw": {
                           "language": "json"
@@ -14085,7 +13325,7 @@
                 "description": "Percentage contract example. Use isolated fixtures. Saved FG settings choose engine; omit model_used for Percentage. Responses are expected contract fixtures, not captured live evidence.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"fg_slug\": \"{{fg_slug}}\",\n  \"month\": 10,\n  \"year\": 2026,\n  \"additional_ratio\": 10\n}",
+                  "raw": "{\n  \"item_id\": \"{{fg_item_id}}\",\n  \"month\": 10,\n  \"year\": 2026,\n  \"additional_ratio\": 10\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -14123,7 +13363,7 @@
                     "description": "Percentage contract example. Use isolated fixtures. Saved FG settings choose engine; omit model_used for Percentage. Responses are expected contract fixtures, not captured live evidence.",
                     "body": {
                       "mode": "raw",
-                      "raw": "{\n  \"fg_slug\": \"{{fg_slug}}\",\n  \"month\": 10,\n  \"year\": 2026,\n  \"additional_ratio\": 10\n}",
+                      "raw": "{\n  \"item_id\": \"{{fg_item_id}}\",\n  \"month\": 10,\n  \"year\": 2026,\n  \"additional_ratio\": 10\n}",
                       "options": {
                         "raw": {
                           "language": "json"
@@ -14172,7 +13412,7 @@
                 "description": "Percentage contract example. Use isolated fixtures. Saved FG settings choose engine; omit model_used for Percentage. Responses are expected contract fixtures, not captured live evidence.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"fg_slug\": \"{{fg_slug}}\",\n  \"month\": 10,\n  \"year\": 2026,\n  \"add_ss_ratio\": 10\n}",
+                  "raw": "{\n  \"item_id\": \"{{fg_item_id}}\",\n  \"month\": 10,\n  \"year\": 2026,\n  \"add_ss_ratio\": 10\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -14210,7 +13450,7 @@
                     "description": "Percentage contract example. Use isolated fixtures. Saved FG settings choose engine; omit model_used for Percentage. Responses are expected contract fixtures, not captured live evidence.",
                     "body": {
                       "mode": "raw",
-                      "raw": "{\n  \"fg_slug\": \"{{fg_slug}}\",\n  \"month\": 10,\n  \"year\": 2026,\n  \"add_ss_ratio\": 10\n}",
+                      "raw": "{\n  \"item_id\": \"{{fg_item_id}}\",\n  \"month\": 10,\n  \"year\": 2026,\n  \"add_ss_ratio\": 10\n}",
                       "options": {
                         "raw": {
                           "language": "json"
@@ -14391,7 +13631,7 @@
                 "csv"
               ]
             },
-            "description": "Read-only POST report; permission `forecast:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: CSV attachment, UTF-8 BOM + CRLF; chosen display columns. Omit columns for canonical default/import headers where supported. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"DISPLAY\"\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"forecast-values\",\n    \"current_stock\",\n    \"need_produce\"\n  ],\n  \"selected_ids\": [\n    \"{{fg_slug}}\"\n  ]\n}"
+            "description": "Read-only POST report; permission `forecast:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: CSV attachment, UTF-8 BOM + CRLF; chosen display columns. Omit columns for canonical default/import headers where supported. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"DISPLAY\"\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"forecast-values\",\n    \"current_stock\",\n    \"need_produce\"\n  ],\n  \"selected_ids\": [\n    \"{{fg_item_id}}\"\n  ]\n}"
           },
           "response": []
         },
@@ -14413,7 +13653,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"DISPLAY\"\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"model_used\",\n    \"forecast-values\",\n    \"current_stock\",\n    \"need_produce\"\n  ],\n  \"selected_ids\": [\n    \"{{fg_slug}}\"\n  ]\n}",
+              "raw": "{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"DISPLAY\"\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"model_used\",\n    \"forecast-values\",\n    \"current_stock\",\n    \"need_produce\"\n  ],\n  \"selected_ids\": [\n    \"{{fg_item_id}}\"\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -16344,7 +15584,7 @@
                     "csv"
                   ]
                 },
-                "description": "Permission forecast:read. CSV, scope ALL or SELECTED by fg_slug; TOTAL ALL last line; cap 50,000 rows; 30 per minute per account (BR12).",
+                "description": "Permission forecast:read. CSV, scope ALL or SELECTED by item_id; TOTAL ALL last line; cap 50,000 rows; 30 per minute per account (BR12).",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"tab\": \"hampers\",\n    \"start_year\": 2026,\n    \"start_month\": 4,\n    \"end_year\": 2026,\n    \"end_month\": 10,\n    \"sort_by\": \"total_quantity\",\n    \"sort_order\": \"desc\"\n  }\n}",

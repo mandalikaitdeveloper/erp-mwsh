@@ -3,7 +3,7 @@
 Source of truth after the migration: `apps/api/prisma/schema.prisma` and `apps/api/prisma/migrations/`.
 Pattern: [ADR 0029](../../../architecture/0029-item-key-on-legacy-tables.md).
 
-Status: planned ([plan](../../../plans/2026-12-08-item-s8-forecast-fg.md)). One migration, additive and data-preserving (BR4). No table is created, renamed, or dropped. No row
+Status: implemented on `feature/item-s8-forecast-fg` ([plan](../../../plans/2026-12-08-item-s8-forecast-fg.md)). One migration, additive and data-preserving (BR4). No table is created, renamed, or dropped. No row
 is deleted, moved, or rewritten. The FG and RM master tables do not change.
 
 ## Model
@@ -46,12 +46,12 @@ erDiagram
 
 | Prisma model (table) | Change | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `FinishGoodForecastParam` (`finish_good_forecast_params`) | New `id` (autoincrement) becomes the PK; `fg_id` becomes nullable and unique; new `item_id`, `item_type` | `@@unique([fg_id])`, `@@unique([item_id])`; composite FK `(item_id, item_type)` → `items (id, type)` `onDelete: Cascade` (changed during T13, 2026-12-08: the parameter row is item configuration, like the old FG `Cascade`; a Restrict FK blocked every item delete once each FG item got a parameter row); CHECK `num_nonnulls(fg_id, item_id) = 1`; CHECK `item_type IS NULL OR item_type = 'FG'`; CHECK `(item_id IS NULL) = (item_type IS NULL)` | existing group and role indexes kept | planned |
-| `Forecast` (`forecasts`) | `fg_id` becomes nullable; new `item_id`, `item_type` | `@@unique([fg_id, month, year])` kept; new `@@unique([item_id, month, year])`; same composite FK and three CHECKs; existing month, year, ratio CHECKs kept | new `@@index([item_id])` is covered by the unique; existing indexes kept | planned |
-| `FGSafetyStock` (`fg_safety_stocks`) | `fg_id` becomes nullable; new `item_id`, `item_type` | `@@unique([fg_id, month, year])` kept; new `@@unique([item_id, month, year])`; same composite FK and three CHECKs | – | planned |
+| `FinishGoodForecastParam` (`finish_good_forecast_params`) | New `id` (autoincrement) becomes the PK; `fg_id` becomes nullable and unique; new `item_id`, `item_type` | `@@unique([fg_id])`, `@@unique([item_id])`; composite FK `(item_id, item_type)` → `items (id, type)` `onDelete: Cascade` (changed during T13, 2026-12-08: the parameter row is item configuration, like the old FG `Cascade`; a Restrict FK blocked every item delete once each FG item got a parameter row); CHECK `num_nonnulls(fg_id, item_id) = 1`; CHECK `item_type IS NULL OR item_type = 'FG'`; CHECK `(item_id IS NULL) = (item_type IS NULL)` | existing group and role indexes kept | implemented |
+| `Forecast` (`forecasts`) | `fg_id` becomes nullable; new `item_id`, `item_type` | `@@unique([fg_id, month, year])` kept; new `@@unique([item_id, month, year])`; same composite FK and three CHECKs; existing month, year, ratio CHECKs kept | new `@@index([item_id])` is covered by the unique; existing indexes kept | implemented |
+| `FGSafetyStock` (`fg_safety_stocks`) | `fg_id` becomes nullable; new `item_id`, `item_type` | `@@unique([fg_id, month, year])` kept; new `@@unique([item_id, month, year])`; same composite FK and three CHECKs | – | implemented |
 | `ForecastGroup` (`forecast_groups`) | none; `members` now holds old and item rows | unchanged | unchanged | unchanged |
 | `ForecastConfigHistory` | none; new snapshots store `item_id`, `sku`, `name` | unchanged | unchanged | unchanged |
-| `Item` (`items`) | back-relations only | `@@unique([id, type])` exists (`schema.prisma`, model `Item`) | – | planned |
+| `Item` (`items`) | back-relations only | `@@unique([id, type])` exists (`schema.prisma`, model `Item`) | – | implemented |
 
 PostgreSQL treats NULLs as distinct in a unique constraint, so `@@unique([fg_id, month, year])` and
 `@@unique([item_id, month, year])` each hold only for their own rows. No partial index is needed.

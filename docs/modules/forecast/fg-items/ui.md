@@ -4,7 +4,7 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/forecast/`,
 `apps/web/src/features/inventory/fg/`. Routes: `apps/web/src/app/(application)/forecast/`,
 `apps/web/src/app/(application)/item/fg/`. QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-item-s8-forecast-fg.md`.
 
-Status: planned ([plan](../../../plans/2026-12-08-item-s8-forecast-fg.md)). This is a delta on existing screens. No new route. One route group is removed
+Status: implemented on `feature/item-s8-forecast-fg` ([plan](../../../plans/2026-12-08-item-s8-forecast-fg.md)). This is a delta on existing screens. No new route. One route group is removed
 (`/forecast/recipe/*`). Data names come from `@erp/shared` after the contract lock (`api.md`).
 
 ## Screen design decisions
@@ -48,13 +48,13 @@ Entry per role: the planner and the forecast admin enter from the sidebar "Forec
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/forecast` | FG item forecast list, detail, adjust, run, finalize, CSV, print | `forecast:read` | unchanged keys (BR8) | planned (identity columns, filter) |
-| `/forecast/others` | Others FG items | `forecast:read` | unchanged keys | planned (identity columns) |
-| `/forecast/sales-analytics` | FG item issuance per month | `forecast:read` | CSV, print (`forecast:read`) | planned (identity column) |
-| `/forecast/settings` | Groups, members, global settings | `forecast:read` | save group (`forecast:settings`, `acuan-manage`, `edar-manage`) | planned (picker, member card) |
-| `/item/fg` | FG item list and Builder | `item:fg:read` | create, edit (`item:fg:write`); Forecast step (`forecast:read` + `forecast:settings`) | planned (step, column, filter) |
-| `/item/fg/import` | FG item import | `item:fg:write` | forecast columns need `forecast:read` + `forecast:settings` | planned (columns) |
-| `/inventory/fg` | Old FG master | unchanged | unchanged | planned (fields removed) |
+| `/forecast` | FG item forecast list, detail, adjust, run, finalize, CSV, print | `forecast:read` | unchanged keys (BR8) | implemented (identity columns, filter) |
+| `/forecast/others` | Others FG items | `forecast:read` | unchanged keys | implemented (identity columns) |
+| `/forecast/sales-analytics` | FG item issuance per month | `forecast:read` | CSV, print (`forecast:read`) | implemented (identity column) |
+| `/forecast/settings` | Groups, members, global settings | `forecast:read` | save group (`forecast:settings`, `acuan-manage`, `edar-manage`) | implemented (picker, member card) |
+| `/item/fg` | FG item list and Builder | `item:fg:read` | create, edit (`item:fg:write`); Forecast step (`forecast:read` + `forecast:settings`) | implemented (step, column, filter) |
+| `/item/fg/import` | FG item import | `item:fg:write` | forecast columns need `forecast:read` + `forecast:settings` | implemented (columns) |
+| `/inventory/fg` | Old FG master | unchanged | unchanged | implemented (fields removed) |
 | `/forecast/recipe/*` | Old recipe screens | – | – | removed |
 
 ## Elements
@@ -160,4 +160,4 @@ Roles from `README.md`: planner (`forecast:read`, `run`, `adjust`, `finalize`), 
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| FG item Builder, step Forecast | `forecast.group {id, version, role}`, `forecast.z_value`, `forecast.lead_time`, `forecast.safety_percentage` | 403 → toast; 409 group version → group field; 422 → fields | planned |
+| FG item Builder, step Forecast | `forecast.group {id, version, role}`, `forecast.z_value`, `forecast.lead_time`, `forecast.safety_percentage` | 403 → toast; 409 group version → group field; 422 → fields | implemented |

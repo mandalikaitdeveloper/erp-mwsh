@@ -1,6 +1,6 @@
 # Forecast FG on items (item slice S8)
 
-Status: planned ([plan](../../../plans/2026-12-08-item-s8-forecast-fg.md))
+Status: implemented on `feature/item-s8-forecast-fg` ([plan](../../../plans/2026-12-08-item-s8-forecast-fg.md))
 Owner modules: backend `apps/api/src/modules/application/forecast/` (FG part: root, `run/`, `settings/`, `sales-analytics/`, `internal/`, `recipe/` retirement), `apps/api/src/modules/integration/forecast-group/`, `apps/api/src/modules/application/item/` (Forecast Group on the FG item), `apps/api/src/modules/application/inventory/fg/` (group fields removed); contract `packages/shared/src/forecast/`, `packages/shared/src/integration/forecast-group/`, `packages/shared/src/item/`; frontend `apps/web/src/features/forecast/`, `apps/web/src/features/item/`
 Base path: `/api/app/forecast`, `/api/app/forecast/run`, `/api/app/forecast/settings`, `/api/app/forecast/sales-analytics`, integration `forecast-group`
 Branch: `feature/item-s8-forecast-fg` (from `staging` f8edaf640)
@@ -126,24 +126,24 @@ the final release, after the release gate comparison.
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | The FG Forecast plans FG items with status ACTIVE that are not in Trash. NEW_LAUNCHING and DISCONTINUE items are not planned | ID2 | service | planned |
-| BR2 | The sales history of an FG item is its item issuance per month, summed over every channel | S1b | service | planned |
-| BR3 | The stock of an FG item is its live GOOD balance summed over every live Warehouse (STANDARD, QC_INCOMING, IN_TRANSIT). Outlets, RETURN, REJECT, and HOLD do not count. Every start month reads the live balance | User, 2026-12-07 | service | planned |
-| BR4 | `forecasts`, `finish_good_forecast_params`, and `fg_safety_stocks` keep their rows. Each gets an `item_id` key. Old rows keep `fg_id` with no `item_id`; no row is deleted or moved | User, 2026-12-08 | migration | planned |
-| BR5 | Every forecast screen, run, export, print, and integration read uses rows with an `item_id` only. Old FG rows never show and never count | Consequence of BR4 | service | planned |
-| BR6 | Each FG item has at most one parameter row: z value, lead time, reference and distribution %, safety %, Forecast Group, and role. Only an FG item can have one | `FinishGoodForecastParam` | service, DB | planned |
-| BR7 | Forecast Groups keep their rows. Members are FG items with a parameter row. The member count of a group counts FG item members only | User, 2026-12-07 | service | planned |
-| BR8 | Run, adjust, finalize, unfinalize, reset, history clear, CSV, print, top 6 highlight, percentage settings, and the Others allocation keep their behavior and their permission keys, on items | In place decision | service, web | planned |
-| BR9 | Outlet Safety Stock matches the outlet sales code to the item SKU | User, 2026-12-07 | service | planned |
-| BR10 | Sales Analytics reads FG item issuance. Settings bootstrap suggests groups from the item name and finds Others by `Item.is_others`. No other behavior changes | User, 2026-12-08 | service | planned |
-| BR11 | The Others tab lists FG items with `is_others = true` | `Item.is_others` | service | planned |
-| BR12 | The FG item takes the old FG behavior for the Forecast Group and the forecast parameters. A "Forecast" step of the FG item Builder sets the group, the role, z value (default 1.65), lead time (default 30), and safety % (default 0). The FG item import sets the group, z value, lead time, and safety %. The FG item list shows a "Grup Forecast" column and filter. Setting any of these needs `forecast:read` and `forecast:settings` | User, 2026-12-07, 2026-12-08 | route, service, web | planned |
-| BR13 | The old FG master (`inventory/fg`) loses its Forecast Group and forecast parameter fields (z value, lead time, safety %): form, builder step, import columns, list columns, and group chip. The API ignores these fields. It keeps the rest until S12 | User, 2026-12-08 | route, web | planned |
-| BR14 | The integration `forecast-group` response keeps its wire shape, except the member field `slug`, which is removed (items have no slug). Members are FG items: `code` = SKU, `name`, `role`, `status` from the item | User, 2026-12-07, 2026-12-08 | service, contract | planned |
-| BR15 | Before any change to `forecast-group`, a baseline test saves its current wire shape (S0.1). After S8 the baseline stays green; its only edit is the removal of the member `slug` key (user decision 2026-12-08) | Decided input, BRIEF | test | planned |
-| BR16 | The old recipe screens, menu entry, routes, and recipe import under Forecast are removed. `fg_recipes` and `fg_recipe_items` stay untouched | User, 2026-12-08 | route, web | planned |
-| BR17 | Every forecast rule that reads the FG category reads the item category with the same slug or name rule: the Hampers tab of Sales Analytics (`slug LIKE 'hampers-%'`) and the member order of the forecast list (category name patterns, size) | Key change only (user, 2026-12-08); `sales-analytics.service.ts:105`, `forecast.read.shared.ts:60-75` | service | planned |
-| BR18 | The forecast contract identifies an FG item by `item_id` in requests and paths. Responses show `item_id`, `sku`, and the item name. The screens show "SKU" | User, 2026-12-08 | contract | planned |
+| BR1 | The FG Forecast plans FG items with status ACTIVE that are not in Trash. NEW_LAUNCHING and DISCONTINUE items are not planned | ID2 | service | implemented |
+| BR2 | The sales history of an FG item is its item issuance per month, summed over every channel | S1b | service | implemented |
+| BR3 | The stock of an FG item is its live GOOD balance summed over every live Warehouse (STANDARD, QC_INCOMING, IN_TRANSIT). Outlets, RETURN, REJECT, and HOLD do not count. Every start month reads the live balance | User, 2026-12-07 | service | implemented |
+| BR4 | `forecasts`, `finish_good_forecast_params`, and `fg_safety_stocks` keep their rows. Each gets an `item_id` key. Old rows keep `fg_id` with no `item_id`; no row is deleted or moved | User, 2026-12-08 | migration | implemented |
+| BR5 | Every forecast screen, run, export, print, and integration read uses rows with an `item_id` only. Old FG rows never show and never count | Consequence of BR4 | service | implemented |
+| BR6 | Each FG item has at most one parameter row: z value, lead time, reference and distribution %, safety %, Forecast Group, and role. Only an FG item can have one | `FinishGoodForecastParam` | service, DB | implemented |
+| BR7 | Forecast Groups keep their rows. Members are FG items with a parameter row. The member count of a group counts FG item members only | User, 2026-12-07 | service | implemented |
+| BR8 | Run, adjust, finalize, unfinalize, reset, history clear, CSV, print, top 6 highlight, percentage settings, and the Others allocation keep their behavior and their permission keys, on items | In place decision | service, web | implemented |
+| BR9 | Outlet Safety Stock matches the outlet sales code to the item SKU | User, 2026-12-07 | service | implemented |
+| BR10 | Sales Analytics reads FG item issuance. Settings bootstrap suggests groups from the item name and finds Others by `Item.is_others`. No other behavior changes | User, 2026-12-08 | service | implemented |
+| BR11 | The Others tab lists FG items with `is_others = true` | `Item.is_others` | service | implemented |
+| BR12 | The FG item takes the old FG behavior for the Forecast Group and the forecast parameters. A "Forecast" step of the FG item Builder sets the group, the role, z value (default 1.65), lead time (default 30), and safety % (default 0). The FG item import sets the group, z value, lead time, and safety %. The FG item list shows a "Grup Forecast" column and filter. Setting any of these needs `forecast:read` and `forecast:settings` | User, 2026-12-07, 2026-12-08 | route, service, web | implemented |
+| BR13 | The old FG master (`inventory/fg`) loses its Forecast Group and forecast parameter fields (z value, lead time, safety %): form, builder step, import columns, list columns, and group chip. The API ignores these fields. It keeps the rest until S12 | User, 2026-12-08 | route, web | implemented |
+| BR14 | The integration `forecast-group` response keeps its wire shape, except the member field `slug`, which is removed (items have no slug). Members are FG items: `code` = SKU, `name`, `role`, `status` from the item | User, 2026-12-07, 2026-12-08 | service, contract | implemented |
+| BR15 | Before any change to `forecast-group`, a baseline test saves its current wire shape (S0.1). After S8 the baseline stays green; its only edit is the removal of the member `slug` key (user decision 2026-12-08) | Decided input, BRIEF | test | implemented |
+| BR16 | The old recipe screens, menu entry, routes, and recipe import under Forecast are removed. `fg_recipes` and `fg_recipe_items` stay untouched | User, 2026-12-08 | route, web | implemented |
+| BR17 | Every forecast rule that reads the FG category reads the item category with the same slug or name rule: the Hampers tab of Sales Analytics (`slug LIKE 'hampers-%'`) and the member order of the forecast list (category name patterns, size) | Key change only (user, 2026-12-08); `sales-analytics.service.ts:105`, `forecast.read.shared.ts:60-75` | service | implemented |
+| BR18 | The forecast contract identifies an FG item by `item_id` in requests and paths. Responses show `item_id`, `sku`, and the item name. The screens show "SKU" | User, 2026-12-08 | contract | implemented |
 
 ## Acceptance criteria
 
