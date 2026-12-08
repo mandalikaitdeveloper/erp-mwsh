@@ -1,6 +1,6 @@
 # Forecast FG on items (item slice S8)
 
-Status: ready (discovery 2026-12-08)
+Status: designed (2026-12-08; plan pending)
 Owner modules: backend `apps/api/src/modules/application/forecast/` (FG part: root, `run/`, `settings/`, `sales-analytics/`, `internal/`, `recipe/` retirement), `apps/api/src/modules/integration/forecast-group/`, `apps/api/src/modules/application/item/` (Forecast Group on the FG item), `apps/api/src/modules/application/inventory/fg/` (group fields removed); contract `packages/shared/src/forecast/`, `packages/shared/src/integration/forecast-group/`, `packages/shared/src/item/`; frontend `apps/web/src/features/forecast/`, `apps/web/src/features/item/`
 Base path: `/api/app/forecast`, `/api/app/forecast/run`, `/api/app/forecast/settings`, `/api/app/forecast/sales-analytics`, integration `forecast-group`
 Branch: `feature/item-s8-forecast-fg` (from `staging` f8edaf640)
@@ -132,11 +132,13 @@ the final release, after the release gate comparison.
 | BR9 | Outlet Safety Stock matches the outlet sales code to the item SKU | User, 2026-12-07 | service | planned |
 | BR10 | Sales Analytics reads FG item issuance. Settings bootstrap suggests groups from the item name and finds Others by `Item.is_others`. No other behavior changes | User, 2026-12-08 | service | planned |
 | BR11 | The Others tab lists FG items with `is_others = true` | `Item.is_others` | service | planned |
-| BR12 | The FG item takes the old FG behavior for the Forecast Group: the FG item form, the FG Builder, the FG item import, and the FG item list (column and filter) read and set it. Setting it needs `forecast:read` and `forecast:settings` | User, 2026-12-07 | route, service, web | planned |
-| BR13 | The old FG master (`inventory/fg`) loses its Forecast Group fields: form, builder, import, list column, and filter. It keeps the rest until S12 | Consequence of BR4, BR12 | route, web | planned |
+| BR12 | The FG item takes the old FG behavior for the Forecast Group and the forecast parameters. A "Forecast" step of the FG item Builder sets the group, the role, z value (default 1.65), lead time (default 30), and safety % (default 0). The FG item import sets the group, z value, lead time, and safety %. The FG item list shows a "Grup Forecast" column and filter. Setting any of these needs `forecast:read` and `forecast:settings` | User, 2026-12-07, 2026-12-08 | route, service, web | planned |
+| BR13 | The old FG master (`inventory/fg`) loses its Forecast Group and forecast parameter fields (z value, lead time, safety %): form, builder step, import columns, list columns, and group chip. The API ignores these fields. It keeps the rest until S12 | User, 2026-12-08 | route, web | planned |
 | BR14 | The integration `forecast-group` response keeps its wire shape. Members are FG items: `code` = SKU, `slug` = `normalizeSlug(item name)` (`lib/utils/normalize-slug.ts`, the base of the FG slug rule), `name`, `role`, `status` from the item. Two live FG items with the same base get `-2`, `-3`, … in SKU order, as `lib/fg-slug.ts` does (ASSUMPTION A1) | User, 2026-12-07, 2026-12-08 | service | planned |
 | BR15 | Before any change to `forecast-group`, a baseline test saves its current wire shape (S0.1). After S8 the baseline stays green, except the value source of `slug` and `code` | Decided input, BRIEF | test | planned |
 | BR16 | The old recipe screens, menu entry, routes, and recipe import under Forecast are removed. `fg_recipes` and `fg_recipe_items` stay untouched | User, 2026-12-08 | route, web | planned |
+| BR17 | Every forecast rule that reads the FG category reads the item category with the same slug or name rule: the Hampers tab of Sales Analytics (`slug LIKE 'hampers-%'`) and the member order of the forecast list (category name patterns, size) | Key change only (user, 2026-12-08); `sales-analytics.service.ts:105`, `forecast.read.shared.ts:60-75` | service | planned |
+| BR18 | The forecast contract identifies an FG item by `item_id` in requests and paths. Responses show `item_id`, `sku`, and the item name. The screens show "SKU" | User, 2026-12-08 | contract | planned |
 
 ## Acceptance criteria
 
@@ -160,13 +162,16 @@ the final release, after the release gate comparison.
 | AC16 | BR12 | Given an editor with `item:fg:write`, `forecast:read`, and `forecast:settings`, when the editor saves FG item A with group G, then A is a member of G | `/item/fg` | route test |
 | AC17 | BR12 | Given an editor with `item:fg:write` only, when the editor saves FG item A with a group, then 403; a save without the group field succeeds | `/item/fg` | route test |
 | AC18 | BR12 | Given an FG item import row with a group name that does not exist, when the preview runs, then that row is an error | `/item/fg` | service test |
-| AC19 | BR13 | Given the old FG form, when an editor opens it, then it shows no Forecast Group field, and the API refuses a body with the group field (400) | `/inventory/fg` | route test + UI test |
+| AC19 | BR13 | Given the old FG form, when an editor opens it, then it shows no Forecast Group, z value, lead time, or safety % field; when a client sends `forecast_group` or `z_value` in the body, then no parameter row changes | `/inventory/fg` | route test + UI test |
+| AC19b | BR12 | Given an editor with the forecast keys opens the FG item Builder for a new item and leaves the Forecast step at its defaults, when the editor saves, then the item has a parameter row with z value 1.65, lead time 30, safety % 0, and no group | `/item/fg` | route test |
+| AC19c | BR17 | Given FG items A in item category `hampers-lebaran` and B in `parfum`, both with issuance, when a planner opens the Hampers tab of Sales Analytics, then only A shows | `/forecast/sales-analytics` | route test |
+| AC19d | BR18 | Given FG item A with `item_id` X, when a planner resets the forecast of A for 2027-01 with path `/forecast/reset/X`, then the rows of A are reset; a path with an unknown id returns 404 | `/forecast` | route test |
 | AC20 | BR14 | Given group G with FG items "Rose EDP 100 ml" (SKU `RS-100`) and "Lily EDP 50 ml" (SKU `LL-50`), when an integration client reads `forecast-group`, then G has 2 members: `{ slug: "rose-edp-100-ml", code: "RS-100", ... }` and `{ slug: "lily-edp-50-ml", code: "LL-50", ... }` | - | route test |
 | AC20b | BR14 | Given live FG items "Rose EDP 100 ml" with SKU `RS-100` and "Rose EDP 100 ml" with SKU `RS-100B`, when a client reads `forecast-group`, then their slugs are `rose-edp-100-ml` and `rose-edp-100-ml-2` | - | route test |
 | AC21 | BR15 | Given the baseline file saved before the change, when the suite runs after S8, then the wire shape (keys, types, null, envelope, status codes) matches it | - | baseline test |
 | AC22 | BR16 | Given a planner with `forecast:read`, when the planner opens the Forecast menu, then no recipe entry shows, and `GET /api/app/forecast/recipe` returns 404 | `/forecast` | route test + visual |
 
-QA scope: report needed: black box AC1–AC22 (with AC20b), white box BR1–BR16.
+QA scope: report needed: black box AC1–AC22 (with AC19b–AC19d, AC20b), white box BR1–BR18.
 
 ## Abuse cases
 
@@ -183,7 +188,7 @@ QA scope: report needed: black box AC1–AC22 (with AC20b), white box BR1–BR16
 | C1 | Problem and outcome | Clear | This README |
 | C2 | Actors, permissions, scope | Clear | Existing keys (Codebase findings) |
 | C3 | Scope and non-goals | Clear | User, 2026-12-08 |
-| C4 | Rules and examples | Clear | BR1–BR16, AC1–AC22 |
+| C4 | Rules and examples | Clear | BR1–BR18, AC1–AC22 (with AC19b–AC19d, AC20b) |
 | C5 | Data, lifecycle, delete | Clear | BR4 (rows kept, `item_id` added; S12 fills and drops `fg_id`) |
 | C6 | States and transitions | Clear | DRAFT, ADJUSTED, FINALIZED unchanged |
 | C7 | UX flow and list mode | Clear | Same screens and list modes; FG code shows as SKU; groups in Settings and on the FG item (BR12) |
@@ -219,6 +224,19 @@ QA scope: report needed: black box AC1–AC22 (with AC20b), white box BR1–BR16
   slug rule. Applied: BR14, ID6, AC20.
 - ASSUMPTION A1 (default, not asked): duplicate slug bases get `-2`, `-3`, … in SKU order, as `lib/fg-slug.ts:24-27`. Applied: BR14, AC20b.
 
+### Session 2026-12-08 (design choices, reopened BR12 and BR13)
+
+- Q: Where does the FG item set the group, role, and parameters? → A: A new "Forecast" step in the FG item Builder; list column and filter; import columns FORECAST GROUP, Z VALUE, LEAD TIME, SAFETY. Applied: BR12, AC19b.
+- Q: Contract key for an FG item (items have no slug)? → A: `item_id` in requests and paths; `item_id`, `sku`, name in responses. Applied: BR18, AC19d.
+- Q: Old FG master forecast parameters? → A: Removed with the group fields; the data stays. Applied: BR13, AC19.
+- Finding (no question, key change only): Sales Analytics Hampers and the forecast list order read the FG category; they read the item category with the same rule. Applied: BR17, AC19c.
+
 ## Ready
 
 Ready: 2026-12-08, user (SA: mikaeladityan.99@gmail.com). Next: SA (`ui.md` requirements, `feature-design` step 6 part A).
+
+SA hand-off (2026-12-08): `ui.md` requirements written (screen design decisions, Screen flow, Elements, Permission
+matrix). Self-review part A: PASS — every answer of both 2026-12-08 sessions is in a BR or AC; one ASSUMPTION (A1);
+each AC is a black-box case; every screen has a Screen flow node and an Elements table; no empty matrix cell.
+BR12 and BR13 were reopened by the design answers and need the Ready confirmation again in the start bundle.
+Open questions for ARC: none. SA executor: claude opus 5.5 (this session). Next: ARC.

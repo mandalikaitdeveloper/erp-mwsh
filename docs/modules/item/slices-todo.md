@@ -432,6 +432,8 @@ Items of the first draft (status 2026-12-07):
 
 ### S8 — Forecast FG core (migrate)
 
+Rewritten at its discovery (2026-12-08): [forecast fg-items README](../forecast/fg-items/README.md) holds the scope, BR1–BR18, and the intended differences ID1–ID6. Discontinue moves in S9; the BOM projection on the item recipe moves in S3b; the old `forecast/recipe` screens and import are removed in S8. The checklist below is history.
+
 In place with archive tables ([Decision 2026-12-07](#decision-2026-12-07-in-place-with-archive-tables)).
 
 Note from item stock (2026-12-02): a forecast that reads item stock uses the live balance (`readItemStockBalances`) or the ledger for a past month, never a month row. A write that needs stock posts at the posting time and never back-dates (ADR 0023).
