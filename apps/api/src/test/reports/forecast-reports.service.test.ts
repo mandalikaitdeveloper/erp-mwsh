@@ -3,13 +3,11 @@ import prisma from "../../config/prisma.js";
 import * as forecast from "../../modules/application/forecast/forecast.service.js";
 import { getForecastDetail } from "../../modules/application/forecast/internal/forecast.read.shared.js";
 import * as rmForecast from "../../modules/application/forecast/rm/rm-forecast.service.js";
-import * as recipe from "../../modules/application/forecast/recipe/recipe.service.js";
 import { parse } from "csv-parse/sync";
 import { z } from "zod";
 import { ResponseForecastReportSchema, type RequestForecastReportDTO } from "@erp/shared/forecast/forecast.schema";
 import { ResponseForecastRmReportSchema } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { resolveForecastModel } from "@erp/shared/forecast/model-label";
-import { FGRecipeImportRowSchema } from "@erp/shared/forecast/recipe/import/import.schema";
 import { itemForecastFixture } from "../forecast/fixtures/item-forecast.fixture.js";
 import { TOKO_120, useOutletSales } from "../forecast/forecast.outlet-sales.fixture.js";
 const PREFIX = "REPORT-C-";
@@ -50,22 +48,6 @@ async function cleanup() {
 }
 beforeEach(cleanup);
 afterEach(cleanup);
-test("Recipe default CSV retains importable ingredient rows for ALL and SELECTED", async () => {
-    const fg = await prisma.finishGood.create({ data: { code: PREFIX, slug: PREFIX, name: PREFIX, status: "ACTIVE" } });
-    const rm = await prisma.rawMaterial.create({ data: { barcode: PREFIX, slug: PREFIX, name: PREFIX } });
-    await prisma.fGRecipe.create({ data: { fg_id: fg.id, description: "=roundtrip", items: { create: { rm_id: rm.id, quantity: 1.25, use_size_calc: true } } } });
-    for (const scope of ["ALL", "SELECTED"] as const) {
-        const query = { search: PREFIX, recipe_state: "with_recipe" } as const;
-        const buffer = await recipe.reportCsv(scope === "SELECTED" ? { scope, query, selected_ids: [fg.slug] } : { scope, query });
-        const rows = z.array(z.record(z.string(), z.string())).parse(parse(buffer.toString(), { columns: true, bom: true, skip_empty_lines: true }));
-        expect(rows).toHaveLength(1);
-        const row = FGRecipeImportRowSchema.parse(rows[0]);
-        expect(row["RM BARCODE"]).toBe(PREFIX);
-        expect(row.QUANTITY).toBe(1.25);
-        expect(row["USE SIZE CALC"]).toBe(true);
-        expect(row.DESCRIPTION).toBe("=roundtrip");
-    }
-});
 test("Forecast FG and Others ALL full scope and SELECTED exact cross-page order", async () => {
     const base = await createFgItem(`${PREFIX}BASE`);
     const { category_id, unit_id, size_id } = await prisma.item.findUniqueOrThrow({ where: { id: base.id }, select: { category_id: true, unit_id: true, size_id: true } });
@@ -97,13 +79,6 @@ test("Forecast FG CSV adds SIZE in ml and TYPE after NAMA and writes plain safet
     expect(rows[0]?.["TOTAL FORECAST"]).toBe(String(row.total_forecast));
     expect(rows[0]?.["SAFETY STOCK FC"]).toMatch(/^\d+$/);
     expect(String(row.safety_stock)).toBe(rows[0]?.["SAFETY STOCK FC"] ?? "");
-});
-test("Recipe reports preserve product identity and exact selection", async () => {
-    const fg = await prisma.finishGood.create({ data: { code: PREFIX, slug: PREFIX, name: PREFIX, status: "ACTIVE" } });
-    const report = await recipe.reportRows({ scope: "SELECTED", selected_ids: [fg.slug], query: { recipe_state: "without_recipe" }, columns: ["fg_code", "item_count"] });
-    expect(report.total).toBe(1);
-    expect(report.rows[0]).toEqual({ fg_code: PREFIX, item_count: 0 });
-    await expect(recipe.reportRows({ scope: "SELECTED", selected_ids: Array.from({ length: 50_000 }, (_, i) => `missing-${i}`), query: { recipe_state: "without_recipe" } })).rejects.toThrow("Refresh");
 });
 test("RM report rejects stale IDs before an unbounded planning calculation", async () => {
     await expect(rmForecast.reportRows({ scope: "SELECTED", selected_ids: Array.from({ length: 50_000 }, (_, i) => `missing-${i}`), query: period })).rejects.toThrow("Refresh");

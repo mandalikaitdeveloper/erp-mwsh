@@ -3,9 +3,7 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { runRmForecast } from "../../../modules/application/forecast/rm/internal/rm-forecast.run.shared.js";
 import * as rmForecastService from "../../../modules/application/forecast/rm/rm-forecast.service.js";
-import * as recipeService from "../../../modules/application/forecast/recipe/recipe.service.js";
 import type { QueryForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
-import type { QueryFGRecipeDTO } from "@erp/shared/forecast/recipe/recipe.schema";
 import { givePairUnit } from "../../fixtures/pair-unit.js";
 
 const ACTOR = "rm-planning-anchor@test.local";
@@ -826,24 +824,16 @@ describe("rm-model-safety: the Model safety line on anchor group reads (FG Forec
     }
 
     test("AC9 c: RM M keeps the gross M1 270 and safety 27 of member FG Y; Komposisi bahan of FG Y reads M1 200 and safety line 70 (before T6: 270 and 0)", async () => {
-        const { fg, member } = await createModelMemberGroup();
+        const { member } = await createModelMemberGroup();
 
         const list = await rmForecastService.get(novTesterQuery());
         const detail = await rmForecastService.detail(member.slug, NOV.month, NOV.year, 4);
-        const recipes = await recipeService.list({ search: fg.code, start_month: NOV.month, start_year: NOV.year, horizon: 4 } as QueryFGRecipeDTO);
 
         // RM planning reads FG Y as a member (BR8): gross M1 270 and ROUND(270 × 10 ÷ 100) = 27, the same as before T6.
         for (const row of [list.items.find((item) => item.rm_slug === member.slug)!, detail]) {
             expect(row.planning).toMatchObject({ source: "FG_BOM", anchor: { role: "MEMBER" }, safety_stock: 27 });
             expect(row.planning!.monthly[0]).toMatchObject({ source_need: 270 });
         }
-        // Recipe passes no member set, so FG Y is a regular Model FG there (BR7): S = 200 × 35 ÷ 100 = 70, M1 read 270 − 70.
-        const calculation = recipes.items.find((item) => item.fg_slug === fg.slug)!.calculation!;
-        expect(calculation.forecast[0]!.amount).toEqual({ available: true, value: 200 });
-        expect(calculation.safety_stock).toEqual({ available: true, value: 70 });
-        const memberLine = calculation.ingredients.find((line) => line.rm_slug === member.slug)!;
-        expect(memberLine.monthly[0]!.amount).toEqual({ available: true, value: 200 });
-        expect(memberLine.safety_stock).toEqual({ available: true, value: 70 });
     });
 
     test("AC19 b: sortBy need_produce desc, take 1, no group filter pages RM M (270, safety 27), RM T (230), RM A (135) (before T6: the same)", async () => {

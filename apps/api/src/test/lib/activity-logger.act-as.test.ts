@@ -26,12 +26,15 @@ import { processForecastRmRunJob } from "../../modules/application/forecast/rm/r
 import { getForecastRmRunQueue } from "../../modules/application/forecast/rm/run/queue/run.queue.js";
 import * as rmRunService from "../../modules/application/forecast/rm/run/run.service.js";
 import type { RequestUser } from "../../types/index.js";
+import { itemForecastFixture } from "../forecast/fixtures/item-forecast.fixture.js";
 
 // BR12 (AC24): in act-as the log holds the real actor's email and starts with "[act-as <target>]".
 const P = `aal-${Date.now()}`;
 const ACTOR = `${P}-budi@test.local`;
 const TARGET = `${P}-sari@test.local`;
 const PREFIX = `[act-as ${TARGET}] `;
+// The run request names an FG item by id; the enqueue path only copies it into the job payload.
+const ITEM_ID = "44444444-4444-4444-8444-444444444444";
 
 const targetUser: RequestUser = {
     id: "22222222-2222-4222-8222-222222222222", role: "staff", perms: [], is_system: false, email: TARGET,
@@ -115,7 +118,7 @@ describe("queued paths", () => {
         const run = spyOn(forecastService, "run").mockResolvedValue({ processed_fg_count: 1, processed_record_count: 2 } as never);
         try {
             await processForecastRunJob({
-                data: { request: { fg_slug: "any", start_month: 1, start_year: 2026 }, actorEmail: TARGET, actAsActorEmail: ACTOR },
+                data: { request: { item_id: ITEM_ID, start_month: 1, start_year: 2026 }, actorEmail: TARGET, actAsActorEmail: ACTOR },
                 updateProgress: async () => undefined,
             });
             expect(run.mock.calls[0]?.[1]).toBe(TARGET); // the business identity stays the target
@@ -148,7 +151,7 @@ describe("queued paths", () => {
         const run = spyOn(forecastService, "run").mockResolvedValue({ processed_fg_count: 1, processed_record_count: 2 } as never);
         try {
             await processForecastRunJob({
-                data: { request: { fg_slug: "any", start_month: 1, start_year: 2026 }, actorEmail: TARGET },
+                data: { request: { item_id: ITEM_ID, start_month: 1, start_year: 2026 }, actorEmail: TARGET },
                 updateProgress: async () => undefined,
             });
         } finally {
@@ -173,13 +176,18 @@ describe("queued paths", () => {
 
 describe("enqueue paths put the real actor in the payload", () => {
     test("FG run enqueue", async () => {
-        const { jobId } = await runService.enqueue({ fg_slug: `${P}-fg`, start_month: 1, start_year: 2026 }, TARGET, ACTOR);
+        // The enqueue path checks that the FG item exists.
+        const runFixture = itemForecastFixture({ prefix: `${P}-run-` });
+        await runFixture.cleanup();
+        const fgItem = await runFixture.createFgItem({ suffix: "1", withParam: false });
+        const { jobId } = await runService.enqueue({ item_id: fgItem.id, start_month: 1, start_year: 2026 }, TARGET, ACTOR);
         const job = await getForecastRunQueue().getJob(jobId);
         try {
             expect(job?.data.actorEmail).toBe(TARGET);
             expect(job?.data.actAsActorEmail).toBe(ACTOR);
         } finally {
             await job?.remove();
+            await runFixture.cleanup();
         }
     });
 
@@ -213,7 +221,9 @@ describe("enqueue paths put the real actor in the payload", () => {
 // F1 of the act-as security review: the reset paths log inside the service and in the controller.
 // Both entries must name the real actor with the BR12 prefix; none may name the target.
 describe("forecast reset paths (BR12)", () => {
-    const FG_SLUG = `${P}-fg`;
+    const FG_PREFIX = `${P}-fg-`;
+    const fgFixture = itemForecastFixture({ prefix: FG_PREFIX });
+    let fgItemId = "";
     const RM_SLUG = `${P}-rm`;
     const app = new Hono<{ Variables: { user: RequestUser } }>();
     app.onError(errorHandler);
@@ -222,12 +232,12 @@ describe("forecast reset paths (BR12)", () => {
     app.route("/rm", rmForecastRoute);
 
     const cleanFixtures = async () => {
-        await prisma.finishGood.deleteMany({ where: { slug: FG_SLUG } });
+        await fgFixture.cleanup();
         await prisma.rawMaterial.deleteMany({ where: { slug: RM_SLUG } });
     };
     beforeEach(async () => {
         await cleanFixtures();
-        await prisma.finishGood.create({ data: { code: `${P}-FG`.toUpperCase(), slug: FG_SLUG, name: `${P} fg`, updated_by: ACTOR } });
+        fgItemId = (await fgFixture.createFgItem({ suffix: "1", withParam: false })).id;
         await prisma.rawMaterial.create({ data: { barcode: `${P}-RM`, slug: RM_SLUG, name: `${P} rm`, is_others: false, updated_by: ACTOR } });
     });
     afterAll(cleanFixtures);
@@ -239,19 +249,21 @@ describe("forecast reset paths (BR12)", () => {
             ...(body === undefined || body === null ? {} : { body: JSON.stringify(body) }),
         });
     const q = "month=1&year=2026";
+    // "{item}" stands for the FG item id, which exists only after beforeEach.
     // Every row has a body slot (null for none): a missing fourth value would make Bun pass a `done` callback.
     const cases: Array<[string, string, string, unknown]> = [
         ["FG delete period", "DELETE", `/fg/period?${q}`, null],
-        ["FG reset by FG", "DELETE", `/fg/reset/${FG_SLUG}?${q}`, null],
-        ["FG bulk reset", "PATCH", "/fg/bulk-reset", { fg_slugs: [FG_SLUG], month: 1, year: 2026 }],
-        ["FG others bulk reset", "PATCH", "/fg/others/bulk-reset", { fg_slugs: [FG_SLUG], month: 1, year: 2026 }],
+        ["FG reset by FG", "DELETE", `/fg/reset/{item}?${q}`, null],
+        ["FG bulk reset", "PATCH", "/fg/bulk-reset", { item_ids: ["{item}"], month: 1, year: 2026 }],
+        ["FG others bulk reset", "PATCH", "/fg/others/bulk-reset", { item_ids: ["{item}"], month: 1, year: 2026 }],
         ["RM delete period", "DELETE", `/rm/period?${q}`, null],
         ["RM reset by RM", "DELETE", `/rm/reset/${RM_SLUG}?${q}`, null],
         ["RM bulk reset", "PATCH", "/rm/bulk-reset", { rm_slugs: [RM_SLUG], month: 1, year: 2026 }],
     ];
 
     test.each(cases)("%s: every entry names the actor with the prefix, none names the target", async (_name, method, path, body) => {
-        const res = await send(method, path, body);
+        const fill = (text: string) => text.replaceAll("{item}", fgItemId);
+        const res = await send(method, fill(path), body === null ? null : JSON.parse(fill(JSON.stringify(body))));
 
         expect(res.status).toBe(200);
         const mine = await prisma.loggingActivity.findMany({ where: { email: { startsWith: P } } });

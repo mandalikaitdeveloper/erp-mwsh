@@ -4,9 +4,7 @@ import prisma from "../../config/prisma.js";
 import { getForecastRm, getForecastRmDetail } from "../../modules/application/forecast/rm/internal/rm-forecast.read.shared.js";
 import { runRmForecast } from "../../modules/application/forecast/rm/internal/rm-forecast.run.shared.js";
 import { updateManualRmForecast, updateSafetyRatioRm } from "../../modules/application/forecast/rm/internal/rm-forecast.mutation.shared.js";
-import { detail as materialDetail } from "../../modules/application/forecast/recipe/materials/materials.service.js";
 import { QueryForecastRmSchema } from "@erp/shared/forecast/rm/rm-forecast.schema";
-import { QueryRecipeMaterialSchema } from "@erp/shared/forecast/recipe/materials/materials.schema";
 
 // ST-08: forecast and planning use GOOD on operational (non-QC) warehouses only.
 // Fixture for October 2026: GOOD 50, HOLD 10, REJECT 5 on a STANDARD warehouse and GOOD 20 on a QC warehouse.
@@ -103,10 +101,5 @@ describe("RM forecast and planning readers", () => {
         await updateSafetyRatioRm(prisma, { rm_slug: ids.rmSlug, month: 10, year: 2026, add_ss_ratio: 0 }, ACTOR);
         october = await prisma.rMForecast.findUniqueOrThrow({ where: { rm_id_month_year: { rm_id: ids.rm, month: 10, year: 2026 } } });
         expect(Number(october.need_produce)).toBeCloseTo(Number(october.final_forecast) - 50, 2);
-    });
-
-    test("recipe material detail deducts operational GOOD stock only", async () => {
-        const result = await materialDetail(ids.rmSlug, QueryRecipeMaterialSchema.parse({ start_month: 10, start_year: 2026, horizon: 1 }));
-        expect(result.stock).toBe(50);
     });
 });

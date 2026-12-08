@@ -3486,10 +3486,6 @@
       "IntegrationForecastGroupMember": {
         "type": "object",
         "properties": {
-          "slug": {
-            "type": "string",
-            "description": "ID stabil FG. Pakai sebagai kunci baris."
-          },
           "code": {
             "type": "string",
             "description": "Kode SKU FG."
@@ -3528,7 +3524,6 @@
           }
         },
         "required": [
-          "slug",
           "code",
           "name",
           "role",
