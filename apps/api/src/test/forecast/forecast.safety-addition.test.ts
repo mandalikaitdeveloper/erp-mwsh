@@ -4,6 +4,8 @@ import prisma from "../../config/prisma.js";
 import { getForecast, getForecastDetail } from "../../modules/application/forecast/internal/forecast.read.shared.js";
 import { BadRequestError } from "../../lib/errors.js";
 import { get as getForecastScreen, reportCsv, reportRows } from "../../modules/application/forecast/forecast.service.js";
+import { loadForecastItemOutletSafetyStock } from "../../modules/application/forecast/internal/forecast.outlet-safety-stock.shared.js";
+import { itemForecastFixture } from "./fixtures/item-forecast.fixture.js";
 import { loadBomProjection } from "../../modules/application/forecast/recipe/recipe-bom.shared.js";
 import { TOKO_120, useOutletSales, type OutletSalesFixture } from "./forecast.outlet-sales.fixture.js";
 
@@ -1038,5 +1040,28 @@ describe("Need Produce sort per scope (percentage-settings)", () => {
         }
         const stored = await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { fg_id: x.id } });
         expect(stored.forecast_group_id).toBe(top.id);
+    });
+});
+
+// S8 BR9, AC13: Outlet Safety Stock matches the outlet sales code to the item SKU.
+describe("loadForecastItemOutletSafetyStock — match on the item SKU (BR9, AC13)", () => {
+    const itemFixture = itemForecastFixture({ prefix: "FGSAI-", extraSkus: ["GOR-30", "GOR-30X"] });
+    beforeEach(itemFixture.cleanup);
+    afterEach(async () => {
+        await outletSales?.restore();
+        outletSales = null;
+        await itemFixture.cleanup();
+    });
+
+    test("AC13: item GOR-30 gets the value of code GOR-30; SKU GOR-30X gets 0", async () => {
+        const exact = await itemFixture.createFgItem({ suffix: "x", sku: "GOR-30" });
+        const near = await itemFixture.createFgItem({ suffix: "y", sku: "GOR-30X" });
+        outletSales = await useOutletSales({ outletCode: "FGSAI-TOKO", months: [{ year: 2026, month: 10 }] });
+        await outletSales.addProducts(["GOR-30"]);
+
+        const map = await loadForecastItemOutletSafetyStock(prisma, 2026, 11, 80, [exact.sku, near.sku]);
+
+        expect(map.get(exact.sku)).toBe(TOKO_120);
+        expect(map.get(near.sku) ?? 0).toBe(0);
     });
 });

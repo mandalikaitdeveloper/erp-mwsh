@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { ConflictError, NotFoundError } from "../../../../lib/errors.js";
+import prisma from "../../../../config/prisma.js";
 import { redisClient } from "../../../../config/redis.js";
 import {
     ForecastRunJobPayloadSchema,
@@ -49,14 +50,14 @@ export function resolveForecastRunStatus(
 }
 
 export async function enqueue(
-    request: Pick<z.infer<typeof RequestForecastSchema>, "fg_slug" | "horizon" | "model_used"> &
+    request: Pick<z.infer<typeof RequestForecastSchema>, "item_id" | "horizon" | "model_used"> &
         Required<Pick<z.infer<typeof RequestForecastSchema>, "start_month" | "start_year">>,
     actorEmail: string,
     actAsActorEmail?: string,
 ): Promise<ResponseForecastRunEnqueueDTO> {
     const parsedRequest = RequestForecastSchema
         .pick({
-            fg_slug: true,
+            item_id: true,
             horizon: true,
             model_used: true,
             start_month: true,
@@ -66,8 +67,17 @@ export async function enqueue(
         .refine((body) => isForecastPeriodRangeValid(body.start_year, body.start_month, body.horizon ?? 4), { message: FORECAST_PERIOD_RANGE_ERROR })
         .parse(request);
 
+    // An unknown, non-FG, or trashed item answers 404 now, not later inside the job. The run still checks the status (BR1).
+    if (parsedRequest.item_id) {
+        const target = await prisma.item.findFirst({
+            where: { id: parsedRequest.item_id, type: "FG", deleted_at: null },
+            select: { id: true },
+        });
+        if (!target) throw new NotFoundError("Item FG tidak ditemukan");
+    }
+
     let lockToken: string | undefined;
-    if (!parsedRequest.fg_slug) {
+    if (!parsedRequest.item_id) {
         lockToken = randomUUID();
         const locked = await redisClient.set(
             GLOBAL_FORECAST_RUN_LOCK_KEY,

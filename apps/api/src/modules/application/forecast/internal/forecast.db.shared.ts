@@ -30,9 +30,8 @@ export type ForecastSettingsDb = Pick<
 export type ForecastRunDb = Pick<
     PrismaClient,
     | "forecastSetting"
-    | "finishGood"
-    | "fGIssuance"
-    | "fGStock"
+    | "item"
+    | "itemIssuance"
     | "forecast"
     | "forecastPercentage"
     | "$queryRaw"

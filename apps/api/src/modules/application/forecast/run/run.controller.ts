@@ -7,7 +7,7 @@ import { RequestForecastSchema } from "@erp/shared/forecast/forecast.schema";
 import * as runService from "./run.service.js";
 
 export async function enqueueHandler(c: Context) {
-    const body = getValidated<Pick<z.infer<typeof RequestForecastSchema>, "fg_slug" | "horizon" | "model_used"> &
+    const body = getValidated<Pick<z.infer<typeof RequestForecastSchema>, "item_id" | "horizon" | "model_used"> &
         Required<Pick<z.infer<typeof RequestForecastSchema>, "start_month" | "start_year">>>(c, "json");
     const user = c.get("user") as RequestUser;
     const result = await runService.enqueue(body, user.email, user.act?.email);

@@ -72,7 +72,7 @@ const toCsv = (headers: string[], rows: Record<string, unknown>[]): Buffer => {
 
 
 export const run = async (
-    body: Pick<RequestForecastDTO, "fg_slug" | "horizon" | "model_used"> &
+    body: Pick<RequestForecastDTO, "item_id" | "horizon" | "model_used"> &
         Required<Pick<RequestForecastDTO, "start_month" | "start_year">>,
     actorEmail: string,
 ): Promise<ResponseForecastRunDTO> =>
