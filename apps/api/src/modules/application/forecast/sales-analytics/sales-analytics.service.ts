@@ -16,7 +16,7 @@ import {
     type ResponseSalesAnalyticsSummaryItemDTO,
 } from "./sales-analytics.schema.js";
 
-// Sales Analytics reads the FG issuance tables; it owns no data (docs/modules/forecast/sales-analytics/data.md).
+// Sales Analytics reads the FG item issuance (item_issuances with item_type FG) and the items; it owns no data (docs/modules/forecast/sales-analytics/data.md).
 // One grouped SQL per request (plan N3). MoM is computed in TypeScript from the grouped rows (BR7, D09).
 
 type Period = ResponseSalesAnalyticsPeriodDTO;
@@ -40,16 +40,16 @@ type PeriodFields = Pick<QuerySalesAnalyticsDTO, "start_year" | "start_month" | 
 export type SalesAnalyticsScope = {
     tab: Tab;
     search?: string | undefined;
-    /** SELECTED reports: only these FG slugs. */
-    slugs?: readonly string[] | undefined;
+    /** SELECTED reports: only these FG item ids. */
+    itemIds?: readonly string[] | undefined;
 };
 
 export type FgRow = {
-    slug: string;
-    code: string;
+    item_id: string;
+    sku: string;
     name: string;
     category_name: string | null;
-    fg_size: number | null;
+    size: number | null;
     unit_name: string | null;
     months: ResponseSalesAnalyticsMonthDTO[];
     total_quantity: number;
@@ -100,22 +100,22 @@ export const resolveChannelIds = async (db: SalesAnalyticsDb, codes: readonly st
 
 const likePattern = (text: string): string => `%${text.replace(/[\\%_]/g, "\\$&")}%`;
 
-// BR2, BR3. Deleted and PENDING FG never show. All SQL below uses tagged templates (D04).
+// BR2, BR3, BR17. Deleted FG items never show (an item has no PENDING status); the Hampers tab reads the item category slug. All SQL below uses tagged templates (D04).
 const scopeSql = (scope: SalesAnalyticsScope): Prisma.Sql => {
-    const tabSql = scope.tab === "hampers" ? Prisma.sql`c.slug LIKE 'hampers-%'` : Prisma.sql`fg.is_others = FALSE`;
+    const tabSql = scope.tab === "hampers" ? Prisma.sql`c.slug LIKE 'hampers-%'` : Prisma.sql`it.is_others = FALSE`;
     const searchSql = scope.search === undefined
         ? Prisma.empty
-        : Prisma.sql`AND (fg.name ILIKE ${likePattern(scope.search)} OR fg.code ILIKE ${likePattern(scope.search)})`;
-    const slugSql = scope.slugs === undefined ? Prisma.empty : Prisma.sql`AND fg.slug = ANY(${[...scope.slugs]}::text[])`;
+        : Prisma.sql`AND (it.name ILIKE ${likePattern(scope.search)} OR it.sku ILIKE ${likePattern(scope.search)})`;
+    const idSql = scope.itemIds === undefined ? Prisma.empty : Prisma.sql`AND it.id = ANY(${[...scope.itemIds]}::text[])`;
     return Prisma.sql`
-        SELECT fg.id, fg.slug, fg.code, fg.name, c.name AS category_name, sz.size AS fg_size, u.name AS unit_name
-        FROM finish_goods fg
-        LEFT JOIN finish_good_categories c ON c.id = fg.category_id
-        LEFT JOIN finish_good_sizes sz ON sz.id = fg.size_id
-        LEFT JOIN units u ON u.id = fg.unit_id
-        WHERE fg.deleted_at IS NULL AND fg.status <> 'PENDING' AND ${tabSql}
+        SELECT it.id, it.sku, it.name, c.name AS category_name, sz.size AS size, u.name AS unit_name
+        FROM items it
+        LEFT JOIN item_categories c ON c.id = it.category_id
+        LEFT JOIN finish_good_sizes sz ON sz.id = it.size_id
+        LEFT JOIN units u ON u.id = it.unit_id
+        WHERE it.type = 'FG' AND it.deleted_at IS NULL AND ${tabSql}
         ${searchSql}
-        ${slugSql}`;
+        ${idSql}`;
 };
 
 /** Issuance rows inside the window plus the month before it, on the chosen channels (row comparison keeps the [year, month] index). */
@@ -131,10 +131,10 @@ const issuanceRangeSql = (window: SalesAnalyticsWindow, channelIds: readonly num
 
 const orderSql = (sortBy: SortBy, sortOrder: SortOrder): Prisma.Sql => {
     const direction = sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
-    // D05: sort columns come from this whitelist. BR10 tie-breaks: name, then code.
-    if (sortBy === "fg_name") return Prisma.sql`sc.name ${direction}, sc.code ASC`;
-    if (sortBy === "fg_code") return Prisma.sql`sc.code ${direction}`;
-    return Prisma.sql`COALESCE(t.total, 0) ${direction}, sc.name ASC, sc.code ASC`;
+    // D05: sort columns come from this whitelist. BR10 tie-breaks: name, then sku.
+    if (sortBy === "name") return Prisma.sql`sc.name ${direction}, sc.sku ASC`;
+    if (sortBy === "sku") return Prisma.sql`sc.sku ${direction}`;
+    return Prisma.sql`COALESCE(t.total, 0) ${direction}, sc.name ASC, sc.sku ASC`;
 };
 
 const sign = (difference: number): Trend => (difference > 0 ? "UP" : difference < 0 ? "DOWN" : "STABLE");
@@ -170,11 +170,10 @@ type ReadRowsInput = {
 type RawRow = {
     n: number;
     id: string | null;
-    slug: string | null;
-    code: string | null;
+    sku: string | null;
     name: string | null;
     category_name: string | null;
-    fg_size: number | null;
+    size: number | null;
     unit_name: string | null;
     s_year: number | null;
     s_month: number | null;
@@ -193,11 +192,11 @@ const groupFgRows = (raw: readonly RawRow[], window: SalesAnalyticsWindow): FgRo
         rows.push(current);
     };
     for (const row of raw) {
-        if (row.id === null || row.slug === null || row.code === null || row.name === null) continue;
-        if (current === null || current.slug !== row.slug) {
+        if (row.id === null || row.sku === null || row.name === null) continue;
+        if (current === null || current.item_id !== row.id) {
             close();
             quantities = new Map();
-            current = { slug: row.slug, code: row.code, name: row.name, category_name: row.category_name, fg_size: row.fg_size, unit_name: row.unit_name, months: [], total_quantity: 0 };
+            current = { item_id: row.id, sku: row.sku, name: row.name, category_name: row.category_name, size: row.size, unit_name: row.unit_name, months: [], total_quantity: 0 };
         }
         if (row.s_year !== null && row.s_month !== null && row.s_qty !== null) {
             quantities.set(periodKey({ year: row.s_year, month: row.s_month }), Number(row.s_qty));
@@ -214,29 +213,29 @@ export const readFgRows = async (db: SalesAnalyticsDb, input: ReadRowsInput): Pr
     const raw = await db.$queryRaw<RawRow[]>(Prisma.sql`
         WITH scope AS (${scopeSql(input.scope)}),
         sums AS (
-            SELECT i.fg_id, i.year, i.month, SUM(i.qty)::bigint AS qty
-            FROM fg_issuances i
-            JOIN scope sc ON sc.id = i.fg_id
-            WHERE ${issuanceRangeSql(input.window, input.channelIds)}
-            GROUP BY i.fg_id, i.year, i.month
+            SELECT i.item_id, i.year, i.month, SUM(i.qty)::bigint AS qty
+            FROM item_issuances i
+            JOIN scope sc ON sc.id = i.item_id
+            WHERE i.item_type = 'FG' AND ${issuanceRangeSql(input.window, input.channelIds)}
+            GROUP BY i.item_id, i.year, i.month
         ),
         totals AS (
-            SELECT s.fg_id, SUM(s.qty) FILTER (WHERE (s.year, s.month) >= (${first.year}::int, ${first.month}::int)) AS total
+            SELECT s.item_id, SUM(s.qty) FILTER (WHERE (s.year, s.month) >= (${first.year}::int, ${first.month}::int)) AS total
             FROM sums s
-            GROUP BY s.fg_id
+            GROUP BY s.item_id
         ),
         ordered AS (
             SELECT sc.*, ROW_NUMBER() OVER (ORDER BY ${orderSql(input.sortBy, input.sortOrder)}) AS rn
             FROM scope sc
-            LEFT JOIN totals t ON t.fg_id = sc.id
+            LEFT JOIN totals t ON t.item_id = sc.id
         ),
         page AS (SELECT * FROM ordered ${pageSql}),
         cnt AS (SELECT COUNT(*)::int AS n FROM scope)
-        SELECT cnt.n, p.id, p.slug, p.code, p.name, p.category_name, p.fg_size, p.unit_name,
+        SELECT cnt.n, p.id, p.sku, p.name, p.category_name, p.size, p.unit_name,
                s.year AS s_year, s.month AS s_month, s.qty AS s_qty
         FROM cnt
         LEFT JOIN page p ON TRUE
-        LEFT JOIN sums s ON s.fg_id = p.id
+        LEFT JOIN sums s ON s.item_id = p.id
         ORDER BY p.rn, s.year, s.month`);
 
     return { rows: groupFgRows(raw, input.window), total: raw[0]?.n ?? 0 };
@@ -258,9 +257,9 @@ export const readSummary = async (
     const raw = await db.$queryRaw<Array<{ year: number; month: number; qty: bigint }>>(Prisma.sql`
         WITH scope AS (${scopeSql({ tab })})
         SELECT i.year AS year, i.month AS month, SUM(i.qty)::bigint AS qty
-        FROM fg_issuances i
-        JOIN scope sc ON sc.id = i.fg_id
-        WHERE ${issuanceRangeSql(window, channelIds)}
+        FROM item_issuances i
+        JOIN scope sc ON sc.id = i.item_id
+        WHERE i.item_type = 'FG' AND ${issuanceRangeSql(window, channelIds)}
         GROUP BY i.year, i.month`);
     const quantities = new Map(raw.map((row) => [periodKey({ year: row.year, month: row.month }), Number(row.qty)]));
     let previous = quantities.get(periodKey(window.previous)) ?? 0;
@@ -274,11 +273,11 @@ export const readSummary = async (
 };
 
 const toItem = (row: FgRow): ResponseSalesAnalyticsDTO => ({
-    fg_slug: row.slug,
-    fg_code: row.code,
-    fg_name: row.name,
+    item_id: row.item_id,
+    sku: row.sku,
+    name: row.name,
     category_name: row.category_name,
-    fg_size: row.fg_size,
+    size: row.size,
     unit_name: row.unit_name,
     months: row.months,
     total_quantity: row.total_quantity,
