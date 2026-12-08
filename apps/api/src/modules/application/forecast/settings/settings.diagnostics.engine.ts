@@ -43,7 +43,7 @@ export function diagnoseForecastGroup(
             diagnostics.push({
                 code: "MISSING_ROLE",
                 severity: "WARNING",
-                fg_slug: member.fg_slug,
+                item_id: member.item_id,
                 field: "role",
                 details: "Peran member belum diisi",
             });
@@ -53,7 +53,7 @@ export function diagnoseForecastGroup(
             diagnostics.push({
                 code: "FG_NOT_ELIGIBLE",
                 severity: "WARNING",
-                fg_slug: member.fg_slug,
+                item_id: member.item_id,
                 details: "FG tidak eligible",
             });
         }

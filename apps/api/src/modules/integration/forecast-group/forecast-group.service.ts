@@ -31,17 +31,17 @@ const groupSearch = (pattern: string | undefined): Prisma.Sql => pattern === und
         SELECT sg.id FROM forecast_groups sg WHERE sg.name ILIKE ${pattern}
         UNION
         SELECT mp.forecast_group_id FROM finish_good_forecast_params mp
-        JOIN finish_goods mf ON mf.id = mp.fg_id
-        WHERE mp.forecast_group_id IS NOT NULL AND mf.deleted_at IS NULL AND (mf.code ILIKE ${pattern} OR mf.name ILIKE ${pattern}))`;
+        JOIN items mf ON mf.id = mp.item_id
+        WHERE mp.forecast_group_id IS NOT NULL AND mf.type = 'FG' AND mf.deleted_at IS NULL AND (mf.sku ILIKE ${pattern} OR mf.name ILIKE ${pattern}))`;
 
 // UNGROUPED is not a real group, so a search keeps only the matching FG (BR7, BR10).
 const ungroupedSearch = (pattern: string | undefined): Prisma.Sql =>
-    pattern === undefined ? Prisma.empty : Prisma.sql`AND (f.code ILIKE ${pattern} OR f.name ILIKE ${pattern})`;
+    pattern === undefined ? Prisma.empty : Prisma.sql`AND (f.sku ILIKE ${pattern} OR f.name ILIKE ${pattern})`;
 
 const ungroupedExists = (pattern: string | undefined): Prisma.Sql => Prisma.sql`EXISTS (
-    SELECT 1 FROM finish_goods f
-    LEFT JOIN finish_good_forecast_params fp ON fp.fg_id = f.id
-    WHERE f.deleted_at IS NULL AND fp.forecast_group_id IS NULL ${ungroupedSearch(pattern)})`;
+    SELECT 1 FROM items f
+    LEFT JOIN finish_good_forecast_params fp ON fp.item_id = f.id
+    WHERE f.type = 'FG' AND f.deleted_at IS NULL AND fp.forecast_group_id IS NULL ${ungroupedSearch(pattern)})`;
 
 // Fills members in section order under the section, page, and byte caps. Once the page budget is
 // spent, every later section sends no members and keeps its full member_count (BR14).
@@ -100,20 +100,20 @@ export const page = async (
         const keys = await tx.$queryRaw<SectionKeyRow[]>`
             SELECT s.id, s.name FROM (
                 SELECT g.id::text AS id, g.name AS name, 0 AS section_rank, g.name_key AS name_key,
-                    COALESCE(iss.issued, 0)::bigint AS issued
+                    COALESCE(iss.issued, 0)::numeric AS issued
                 FROM forecast_groups g
                 LEFT JOIN (
                     SELECT ip.forecast_group_id AS group_id, SUM(i.qty) AS issued
-                    FROM fg_issuances i
-                    JOIN finish_good_forecast_params ip ON ip.fg_id = i.fg_id
-                    JOIN finish_goods f ON f.id = i.fg_id
-                    WHERE f.deleted_at IS NULL AND ip.forecast_group_id IS NOT NULL
+                    FROM item_issuances i
+                    JOIN finish_good_forecast_params ip ON ip.item_id = i.item_id
+                    JOIN items f ON f.id = i.item_id
+                    WHERE f.type = 'FG' AND f.deleted_at IS NULL AND ip.forecast_group_id IS NOT NULL
                         AND i.year = ${year} AND i.month = ${month}
                     GROUP BY ip.forecast_group_id
                 ) iss ON iss.group_id = g.id
                 WHERE TRUE ${groupSearch(pattern)}
                 UNION ALL
-                SELECT NULL::text, NULL::text, 1, ''::text, 0::bigint WHERE ${ungroupedExists(pattern)}
+                SELECT NULL::text, NULL::text, 1, ''::text, 0::numeric WHERE ${ungroupedExists(pattern)}
             ) s
             ORDER BY s.section_rank ASC, s.issued DESC, s.name_key COLLATE "C" ASC, s.id ASC
             LIMIT ${take} OFFSET ${skip}`;
@@ -126,17 +126,17 @@ export const page = async (
             // COUNT(*) OVER () runs before ORDER BY and LIMIT, so it counts every live member. A group without members returns no row.
             // Rows past the page member budget are not sent, except the first row of each group, which carries its member_count.
             const rows = await tx.$queryRaw<GroupMemberRow[]>`
-                SELECT r.group_id, r.member_total, r.member_rank, r.slug, r.code, r.name, r.role, r.status
+                SELECT r.group_id, r.member_total, r.member_rank, r.code, r.name, r.role, r.status
                 FROM (
                     SELECT k.group_id, k.ord, m.*, ROW_NUMBER() OVER (ORDER BY k.ord, m.member_rank) AS page_rank
                     FROM unnest(${groupIds}::text[]) WITH ORDINALITY AS k(group_id, ord)
                     CROSS JOIN LATERAL (
                         SELECT (COUNT(*) OVER ())::int AS member_total,
-                            (ROW_NUMBER() OVER (ORDER BY ${roleOrder(Prisma.sql`fp.forecast_role`)}, f.code COLLATE "C"))::int AS member_rank,
-                            f.slug, f.code, f.name, fp.forecast_role::text AS role, f.status::text AS status
+                            (ROW_NUMBER() OVER (ORDER BY ${roleOrder(Prisma.sql`fp.forecast_role`)}, f.sku COLLATE "C"))::int AS member_rank,
+                            f.sku AS code, f.name, fp.forecast_role::text AS role, f.status::text AS status
                         FROM finish_good_forecast_params fp
-                        JOIN finish_goods f ON f.id = fp.fg_id
-                        WHERE fp.forecast_group_id = k.group_id AND f.deleted_at IS NULL
+                        JOIN items f ON f.id = fp.item_id
+                        WHERE fp.forecast_group_id = k.group_id AND f.type = 'FG' AND f.deleted_at IS NULL
                         ORDER BY member_rank
                         LIMIT ${INTEGRATION_FORECAST_GROUP_MEMBERS_MAX}
                     ) m
@@ -146,18 +146,18 @@ export const page = async (
             for (const row of rows) {
                 const section = bySection.get(row.group_id) ?? { member_count: row.member_total, members: [] };
                 bySection.set(row.group_id, section);
-                section.members.push({ slug: row.slug, code: row.code, name: row.name, role: row.role, status: row.status });
+                section.members.push({ code: row.code, name: row.name, role: row.role, status: row.status });
             }
         }
         if (keys.some((key) => key.id === null)) {
             // COUNT(*) OVER () counts every matching FG before LIMIT; the sort keeps only the top 500.
             const rows = await tx.$queryRaw<MemberRow[]>`
                 SELECT (COUNT(*) OVER ())::int AS member_total,
-                    f.slug, f.code, f.name, fp.forecast_role::text AS role, f.status::text AS status
-                FROM finish_goods f
-                LEFT JOIN finish_good_forecast_params fp ON fp.fg_id = f.id
-                WHERE f.deleted_at IS NULL AND fp.forecast_group_id IS NULL ${ungroupedSearch(pattern)}
-                ORDER BY ${roleOrder(Prisma.sql`fp.forecast_role`)} ASC, f.code COLLATE "C" ASC
+                    f.sku AS code, f.name, fp.forecast_role::text AS role, f.status::text AS status
+                FROM items f
+                LEFT JOIN finish_good_forecast_params fp ON fp.item_id = f.id
+                WHERE f.type = 'FG' AND f.deleted_at IS NULL AND fp.forecast_group_id IS NULL ${ungroupedSearch(pattern)}
+                ORDER BY ${roleOrder(Prisma.sql`fp.forecast_role`)} ASC, f.sku COLLATE "C" ASC
                 LIMIT ${INTEGRATION_FORECAST_GROUP_MEMBERS_MAX}`;
             bySection.set(UNGROUPED_KEY, {
                 member_count: rows[0]?.member_total ?? 0,

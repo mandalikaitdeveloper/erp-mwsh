@@ -113,12 +113,12 @@ import * as tableReportUtils from "@/lib/utils/table-report";
 import * as forecastService from "@/features/forecast/forecast.service";
 
 const FIXTURE_ROW: ResponseForecastDTO = {
-    fg_slug: "parfum-a",
-    fg_code: "FG001",
-    fg_name: "Parfum A",
-    fg_category: "Parfum",
-    fg_size: 100,
-    fg_unit: "ML",
+    item_id: "11111111-1111-4111-8111-111111111111",
+    sku: "FG001",
+    name: "Parfum A",
+    category_name: "Parfum",
+    size: 100,
+    unit_name: "ML",
     forecast_group: null,
     z_value: 1.65,
     lead_time: 30,
@@ -168,12 +168,12 @@ function mockTableState(overrides: Partial<Record<string, unknown>> = {}) {
     return {
         search: "",
         setSearch: vi.fn(),
-        sortBy: "code" as const,
+        sortBy: "sku" as const,
         sortOrder: "asc" as const,
         onSort: vi.fn(),
         status: undefined,
         setStatus: vi.fn(),
-        queryParams: { page: 1, take: 25, sortBy: "code", sortOrder: "asc", horizon: 12, start_month: 1, start_year: 2026, search: undefined, status: undefined, month: undefined, year: undefined },
+        queryParams: { page: 1, take: 25, sortBy: "sku", sortOrder: "asc", horizon: 12, start_month: 1, start_year: 2026, search: undefined, status: undefined, month: undefined, year: undefined },
         setPage: vi.fn(),
         setPageSize: vi.fn(),
         setHorizon: vi.fn(),
@@ -350,7 +350,7 @@ describe("ForecastList — fg_forecast_active visibility", () => {
         renderList();
 
         expect(screen.getByText("FG Forecast Nonaktif")).toBeTruthy();
-        expect(screen.getByText(/Hanya Kode, Nama FG, dan Sales History/)).toBeTruthy();
+        expect(screen.getByText(/Hanya SKU, Nama, dan Sales History/)).toBeTruthy();
     });
 
     test("does not render Alert banner when fg_forecast_active is true", () => {
@@ -539,10 +539,10 @@ describe("ForecastList — monthly Growth display", () => {
 
     test("colors members of the same grouping alike and leaves ungrouped rows neutral", () => {
         const rows: ResponseForecastDTO[] = [
-            { ...FIXTURE_ROW, fg_slug: "fg-a1", forecast_group: { id: "group-a", name: "Group A", role: "MAIN_BOTTLE" } },
-            { ...FIXTURE_ROW, fg_slug: "fg-b", forecast_group: { id: "group-b", name: "Group B", role: "MAIN_BOTTLE" } },
-            { ...FIXTURE_ROW, fg_slug: "fg-a2", forecast_group: { id: "group-a", name: "Group A", role: "VIAL" } },
-            { ...FIXTURE_ROW, fg_slug: "fg-none", forecast_group: null },
+            { ...FIXTURE_ROW, item_id: "a1111111-1111-4111-8111-111111111111", forecast_group: { id: "group-a", name: "Group A", role: "MAIN_BOTTLE" } },
+            { ...FIXTURE_ROW, item_id: "b1111111-1111-4111-8111-111111111111", forecast_group: { id: "group-b", name: "Group B", role: "MAIN_BOTTLE" } },
+            { ...FIXTURE_ROW, item_id: "a2222222-2222-4222-8222-222222222222", forecast_group: { id: "group-a", name: "Group A", role: "VIAL" } },
+            { ...FIXTURE_ROW, item_id: "c1111111-1111-4111-8111-111111111111", forecast_group: null },
         ];
         vi.mocked(hooks.useForecastQuery).mockReturnValue(mockQuery({ data: rows }) as never);
         vi.mocked(hooks.useForecastTableState).mockReturnValue(mockTableState() as never);
@@ -560,8 +560,8 @@ describe("ForecastList — monthly Growth display", () => {
 
     test("shows the group pill only for a top-ranked row", () => {
         const rows: ResponseForecastDTO[] = [
-            { ...FIXTURE_ROW, fg_slug: "fg-one", forecast_group_rank: 1, forecast_group: { id: "group-one", name: "Group One", role: "MAIN_BOTTLE" } },
-            { ...FIXTURE_ROW, fg_slug: "fg-seven", forecast_group_rank: 7, forecast_group: { id: "group-seven", name: "Group Seven", role: "MAIN_BOTTLE" } },
+            { ...FIXTURE_ROW, item_id: "d1111111-1111-4111-8111-111111111111", forecast_group_rank: 1, forecast_group: { id: "group-one", name: "Group One", role: "MAIN_BOTTLE" } },
+            { ...FIXTURE_ROW, item_id: "d7777777-7777-4777-8777-777777777777", forecast_group_rank: 7, forecast_group: { id: "group-seven", name: "Group Seven", role: "MAIN_BOTTLE" } },
         ];
         vi.mocked(hooks.useForecastQuery).mockReturnValue(mockQuery({ data: rows }) as never);
         vi.mocked(hooks.useForecastTableState).mockReturnValue(mockTableState() as never);
@@ -631,7 +631,7 @@ describe("ForecastList — mode-switch regression", () => {
         settingsState.forecastMethod = "PERCENTAGE";
         rerender(<ForecastList />);
         const percentageHeaders = screen.getAllByRole("columnheader").map((header) => header.textContent);
-        const nameIndex = percentageHeaders.indexOf("Nama FG");
+        const nameIndex = percentageHeaders.indexOf("Nama");
         expect(percentageHeaders.slice(nameIndex + 1, nameIndex + 4)).toEqual(["%EDAR", "%ACUAN", "%SAFETY"]);
         expect(screen.queryByText("System")).toBeNull();
         expect(screen.getByRole("columnheader", { name: "Stok" })).toBeTruthy();

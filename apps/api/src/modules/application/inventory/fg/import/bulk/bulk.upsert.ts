@@ -19,11 +19,7 @@ export type BulkFGRow = {
     category_id: number | null;
     size_id: number;
     unit_id: number | null;
-    safety_percentage: number;
-    distribution_percentage: number;
     is_others: boolean | undefined;
-    z_value: number | null;
-    lead_time: number | null;
     updated_by: string;
 };
 
@@ -248,35 +244,6 @@ export async function bulkUpsertFG(
     }
 
     if (upserted.length === 0) return { saved: [], skipped, revived: [], restoredRms: [] };
-
-    // Pass 2: finish_good_forecast_params — rowsByCode memuat SEMUA rows (slug + code path)
-    const rowsByCode = new Map(rows.map((r) => [r.code, r]));
-    const rowsBySlug = new Map(rows.filter((r) => r.slug).map((r) => [r.slug!, r]));
-    const forecastValues = upserted.map(({ id: fgId, code, slug }) => {
-        const row = rowsByCode.get(code) ?? rowsBySlug.get(slug);
-        if (!row) throw new Error(`Baris import FG tidak ditemukan untuk ${slug}`);
-        return Prisma.sql`(
-            ${fgId},
-            ${row.safety_percentage},
-            ${row.distribution_percentage},
-            ${row.z_value},
-            ${row.lead_time},
-            ${now},
-            ${now}
-        )`;
-    });
-
-    await tx.$executeRaw`
-        INSERT INTO finish_good_forecast_params
-            (fg_id, safety_percentage, distribution_percentage, z_value, lead_time, created_at, updated_at)
-        VALUES ${Prisma.join(forecastValues)}
-        ON CONFLICT (fg_id) DO UPDATE SET
-            safety_percentage       = EXCLUDED.safety_percentage,
-            distribution_percentage = EXCLUDED.distribution_percentage,
-            z_value   = COALESCE(EXCLUDED.z_value,   finish_good_forecast_params.z_value),
-            lead_time = COALESCE(EXCLUDED.lead_time,  finish_good_forecast_params.lead_time),
-            updated_at = NOW() AT TIME ZONE 'UTC'
-    `;
 
     // Every row of one call comes from one import job, so they share one actor.
     const revived = upserted.filter((fg) => prodev.trashedFgIds.has(fg.id));

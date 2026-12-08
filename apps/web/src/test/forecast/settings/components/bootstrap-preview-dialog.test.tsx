@@ -71,9 +71,9 @@ const previewPayload = {
             name: "Parfum EDP",
             members: [
                 {
-                    fg_slug: "parfum-a",
-                    fg_code: "FG001",
-                    fg_name: "Parfum A EDP 100ml",
+                    item_id: "11111111-1111-4111-8111-111111111111",
+                    sku: "FG001",
+                    name: "Parfum A EDP 100ml",
                     role: null,
                                         reference_distribution_percentage: null,
                     distribution_percentage: 50,
@@ -96,9 +96,9 @@ const twoMemberPreviewPayload = {
                 },
                 {
                     ...previewPayload.groups[0]!.members[0]!,
-                    fg_slug: "parfum-source",
-                    fg_code: "FG002",
-                    fg_name: "Parfum Source",
+                    item_id: "22222222-2222-4222-8222-222222222222",
+                    sku: "FG002",
+                    name: "Parfum Source",
                     role: "MAIN_BOTTLE" as const,
                 },
             ],
@@ -169,7 +169,7 @@ describe("BootstrapPreviewDialog", () => {
                     name: "Parfum EDP A",
                     members: [
                         {
-                            fg_slug: "parfum-a",
+                            item_id: "11111111-1111-4111-8111-111111111111",
                             role: null,
                                                         reference_distribution_percentage: null,
                             distribution_percentage: 50,

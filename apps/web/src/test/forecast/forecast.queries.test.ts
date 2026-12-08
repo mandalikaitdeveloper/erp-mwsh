@@ -44,7 +44,7 @@ describe("normalizeForecastQuery", () => {
         expect(normalizeForecastQuery(input, new Date("2026-07-15T00:00:00Z"))).toEqual({
             page: 1,
             take: 25,
-            sortBy: "code",
+            sortBy: "sku",
             sortOrder: "asc",
             start_month: 7,
             start_year: 2026,

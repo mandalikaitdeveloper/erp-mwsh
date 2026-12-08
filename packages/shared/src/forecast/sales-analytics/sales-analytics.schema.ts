@@ -8,7 +8,7 @@ import { createReportRequestSchema, ReportCellSchema, ResponseTableReportSchema 
 
 export const SALES_ANALYTICS_TABS = ["all", "hampers"] as const;
 export const SALES_ANALYTICS_TRENDS = ["UP", "DOWN", "STABLE"] as const;
-export const SALES_ANALYTICS_SORT_KEYS = ["total_quantity", "fg_name", "fg_code"] as const;
+export const SALES_ANALYTICS_SORT_KEYS = ["total_quantity", "name", "sku"] as const;
 export const SALES_ANALYTICS_MAX_MONTHS = 24;
 export const SALES_ANALYTICS_MAX_CHANNEL_CODES = 100;
 
@@ -127,11 +127,11 @@ export type ResponseSalesAnalyticsMonthDTO = z.infer<typeof ResponseSalesAnalyti
 
 export const ResponseSalesAnalyticsSchema = z
   .object({
-    fg_slug: z.string(),
-    fg_code: z.string(),
-    fg_name: z.string(),
+    item_id: z.guid(),
+    sku: z.string(),
+    name: z.string(),
     category_name: z.string().nullable(),
-    fg_size: z.number().nullable(),
+    size: z.number().nullable(),
     unit_name: z.string().nullable(),
     months: z.array(ResponseSalesAnalyticsMonthSchema),
     total_quantity: z.number().int().nonnegative(),
@@ -230,9 +230,9 @@ export const QuerySalesAnalyticsReportSchema = z
   .superRefine(refinePeriod);
 export type QuerySalesAnalyticsReportDTO = z.infer<typeof QuerySalesAnalyticsReportSchema>;
 
-// SELECTED ids are fg_slug values.
+// SELECTED ids are FG item ids (BR18). The report column keys keep their names; their values come from the item fields.
 export const RequestSalesAnalyticsReportSchema = createReportRequestSchema(
-  z.string().trim().min(1, "Produk FG wajib dipilih").max(150, "Slug FG maksimal 150 karakter"),
+  z.guid("Item FG tidak valid"),
   QuerySalesAnalyticsReportSchema,
   SalesAnalyticsReportColumnSchema,
 );

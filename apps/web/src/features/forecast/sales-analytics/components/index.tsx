@@ -149,7 +149,7 @@ export function SalesAnalyticsPage() {
                             onRowSelectionChange={selection.onRowSelectionChange}
                             renderToolbar={renderToolbar}
                             onVisibleColumnIdsChange={setColumnIds}
-                            getRowId={(row: ResponseSalesAnalyticsDTO) => row.fg_slug}
+                            getRowId={(row: ResponseSalesAnalyticsDTO) => row.item_id}
                         />
                     </ListBody>
                 </CardContent>

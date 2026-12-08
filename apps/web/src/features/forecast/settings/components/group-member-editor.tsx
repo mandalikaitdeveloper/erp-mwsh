@@ -10,19 +10,19 @@ import { GroupDiagnostics } from "./group-diagnostics";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { useDebounce } from "@/shared/hooks";
-import { useFgOptionsQuery } from "@/features/forecast/settings/use.settings";
+import { useItemOptionsQuery } from "@/features/forecast/settings/use.settings";
 import type {
     ResponseForecastGroupMemberDTO,
     ResponseForecastDiagnosticDTO,
 } from "@erp/shared/forecast/settings/group.schema";
 import { RequestForecastGroupMemberSchema } from "@erp/shared/forecast/settings/group.schema";
-import type { ResponseForecastFgOptionDTO } from "@erp/shared/forecast/settings/fg-option.schema";
+import type { ResponseForecastItemOptionDTO } from "@erp/shared/forecast/settings/item-option.schema";
 
 interface GroupMemberEditorProps {
     members: ResponseForecastGroupMemberDTO[];
     diagnostics?: ResponseForecastDiagnosticDTO[];
     onChange: (members: ResponseForecastGroupMemberDTO[]) => void;
-    onAddMember: (fg: ResponseForecastFgOptionDTO) => void;
+    onAddMember: (item: ResponseForecastItemOptionDTO) => void;
     onValidityChange?: (valid: boolean) => void;
 }
 
@@ -36,17 +36,17 @@ export function GroupMemberEditor({
     const [fgSearch, setFgSearch] = useState("");
     const invalidMembersRef = useRef(new Set<string>());
     const debouncedSearch = useDebounce(fgSearch, 500);
-    const { data: options, isLoading: optionsLoading } = useFgOptionsQuery({
+    const { data: options, isLoading: optionsLoading } = useItemOptionsQuery({
         page: 1,
         take: 25,
         search: debouncedSearch || undefined,
     });
 
     const handleRemove = useCallback(
-        (fgSlug: string) => {
-            onChange(members.filter((m) => m.fg_slug !== fgSlug));
+        (itemId: string) => {
+            onChange(members.filter((m) => m.item_id !== itemId));
             invalidMembersRef.current = new Set(
-                [...invalidMembersRef.current].filter((key) => !key.startsWith(`${fgSlug}:`)),
+                [...invalidMembersRef.current].filter((key) => !key.startsWith(`${itemId}:`)),
             );
             onValidityChange?.(invalidMembersRef.current.size === 0);
         },
@@ -54,8 +54,8 @@ export function GroupMemberEditor({
     );
 
     const handlePatch = useCallback(
-        (fgSlug: string, patch: Partial<Omit<z.output<typeof RequestForecastGroupMemberSchema>, "fg_slug">>) => {
-            onChange(members.map((m) => (m.fg_slug === fgSlug ? { ...m, ...patch } : m)));
+        (itemId: string, patch: Partial<Omit<z.output<typeof RequestForecastGroupMemberSchema>, "item_id">>) => {
+            onChange(members.map((m) => (m.item_id === itemId ? { ...m, ...patch } : m)));
         },
         [members, onChange],
     );
@@ -79,9 +79,9 @@ export function GroupMemberEditor({
     }, [onValidityChange]);
 
     useEffect(() => {
-        const memberSlugs = new Set(members.map((member) => member.fg_slug));
+        const memberItemIds = new Set(members.map((member) => member.item_id));
         const current = invalidMembersRef.current;
-        const next = new Set([...current].filter((key) => memberSlugs.has(key.split(":")[0]!)));
+        const next = new Set([...current].filter((key) => memberItemIds.has(key.split(":")[0]!)));
         invalidMembersRef.current = next;
         if (next.size !== current.size) onValidityChange?.(next.size === 0);
     }, [members, onValidityChange]);
@@ -89,7 +89,7 @@ export function GroupMemberEditor({
     return (
         <div className="flex flex-col gap-4">
             {/* Diagnostics */}
-            <GroupDiagnostics diagnostics={diagnostics} />
+            <GroupDiagnostics diagnostics={diagnostics} members={members} />
 
             {/* Totals */}
             <div className="flex items-center gap-5 rounded-md border border-border bg-muted/50 p-3">
@@ -108,11 +108,11 @@ export function GroupMemberEditor({
             <div className="space-y-2">
                 {members.map((m) => (
                     <GroupMemberCard
-                        key={m.fg_slug}
+                        key={m.item_id}
                         member={m}
-                        onPatch={(patch) => handlePatch(m.fg_slug, patch)}
+                        onPatch={(patch) => handlePatch(m.item_id, patch)}
                         onRemove={handleRemove}
-                        onValidityChange={(field, valid) => handleMemberValidity(`${m.fg_slug}:${field}`, valid)}
+                        onValidityChange={(field, valid) => handleMemberValidity(`${m.item_id}:${field}`, valid)}
                     />
                 ))}
             </div>
@@ -155,21 +155,19 @@ export function GroupMemberEditor({
                                 </p>
                             )}
                             {(options ?? []).map((option) => {
-                                const alreadyAdded = members.some((m) => m.fg_slug === option.fg_slug);
+                                const alreadyAdded = members.some((m) => m.item_id === option.item_id);
                                 return (
                                     <div
-                                        key={option.fg_slug}
+                                        key={option.item_id}
                                         className="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-muted/60"
                                     >
                                         <div className="min-w-0 flex-1">
                                             <div className="truncate text-xs font-bold text-foreground">
-                                                {option.fg_name}
+                                                {option.name}
                                             </div>
-                                            {option.fg_code && (
-                                                <div className="text-[10px] text-muted-foreground">
-                                                    {option.fg_code}
-                                                </div>
-                                            )}
+                                            <div className="text-[10px] text-muted-foreground">
+                                                {option.sku}
+                                            </div>
                                         </div>
                                         <Button
                                             type="button"

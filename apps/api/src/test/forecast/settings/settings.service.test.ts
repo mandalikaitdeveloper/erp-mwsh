@@ -12,7 +12,7 @@ import {
     getGlobalSettings,
     getGroup,
     getPercentages,
-    listFgOptions,
+    listItemOptions,
     listGroups,
     listHistory,
     previewBootstrap,
@@ -40,16 +40,16 @@ async function cleanup(): Promise<void> {
     await prisma.forecastConfigHistory.deleteMany({ where: { actor_email: ACTOR } });
     await prisma.forecastPercentage.deleteMany({ where: { year: { in: [2096, 2097, 2098] } } });
     await prisma.finishGoodForecastParam.updateMany({
-        where: { fg: { code: { startsWith: PREFIX } } },
+        where: { item: { sku: { startsWith: PREFIX } } },
         data: { forecast_group_id: null, forecast_role: null },
     });
     await prisma.forecastGroup.deleteMany({ where: { name_key: { startsWith: PREFIX } } });
     await prisma.forecastGroup.deleteMany({ where: { name_key: OTHER_GROUP.toLowerCase() } });
-    await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
-    await prisma.finishGoodCategory.deleteMany({ where: { slug: { startsWith: "fg-set-svc-" } } });
+    await prisma.finishGoodForecastParam.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
+    await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
+    await prisma.itemCategory.deleteMany({ where: { slug: { startsWith: "fg-set-svc-" } } });
     if (createdCategoryIds.size > 0) {
-        await prisma.finishGoodCategory.deleteMany({
+        await prisma.itemCategory.deleteMany({
             where: { id: { in: [...createdCategoryIds] } },
         });
         createdCategoryIds.clear();
@@ -76,32 +76,35 @@ async function cleanup(): Promise<void> {
     });
 }
 
+// An FG item with its parameter row keyed by item_id (S8). A group member is an FG item, never an old FG.
 async function createFg(
     suffix: string,
     options: {
         edar?: number;
         acuan?: number | null;
-        status?: "ACTIVE" | "FAVOURITE" | "PENDING";
+        status?: "ACTIVE" | "NEW_LAUNCHING" | "DISCONTINUE";
         deleted?: boolean;
-        category?: string | null;
+        isOthers?: boolean;
+        category?: string;
         size?: number;
     } = {},
 ) {
     const categorySlug = `fg-set-svc-${options.category ?? suffix.toLowerCase()}`;
-    const existingCategory = options.category === null
-        ? null
-        : await prisma.finishGoodCategory.findUnique({
-              where: { slug: categorySlug },
-              select: { id: true },
-          });
-    const category = options.category === null
-        ? null
-        : await prisma.finishGoodCategory.upsert({
-              where: { slug: categorySlug },
-              create: { slug: categorySlug, name: options.category ?? "EDP" },
-              update: {},
-          });
-    if (category && !existingCategory) createdCategoryIds.add(category.id);
+    const existingCategory = await prisma.itemCategory.findUnique({
+        where: { slug: categorySlug },
+        select: { id: true },
+    });
+    const category = await prisma.itemCategory.upsert({
+        where: { slug: categorySlug },
+        create: { slug: categorySlug, name: options.category ?? "EDP" },
+        update: {},
+    });
+    if (!existingCategory) createdCategoryIds.add(category.id);
+    const unit = await prisma.unit.upsert({
+        where: { slug: "fg-set-svc-unit" },
+        create: { slug: "fg-set-svc-unit", name: "FG SET SVC UNIT" },
+        update: {},
+    });
     const sizeValue = options.size ?? 9700 + suffix.charCodeAt(0);
     const existingSize = await prisma.finishGoodSize.findUnique({
         where: { size: sizeValue },
@@ -113,20 +116,25 @@ async function createFg(
         update: {},
     });
     if (!existingSize) createdSizeIds.add(size.id);
-    const fg = await prisma.finishGood.create({
+    const item = await prisma.item.create({
         data: {
-            code: `${PREFIX}${suffix}`,
-            slug: `${PREFIX}${suffix}`.toLowerCase(),
+            sku: `${PREFIX}${suffix}`,
+            type: "FG",
             name: `${PREFIX}${suffix} 100`,
             status: options.status ?? "ACTIVE",
             deleted_at: options.deleted ? new Date() : null,
-            category_id: category?.id ?? null,
+            is_others: options.isOthers ?? false,
+            category_id: category.id,
+            unit_id: unit.id,
             size_id: size.id,
+            gender: "WOMEN",
+            updated_by: ACTOR,
         },
     });
     await prisma.finishGoodForecastParam.create({
         data: {
-            fg_id: fg.id,
+            item_id: item.id,
+            item_type: "FG",
             distribution_percentage: options.edar ?? 40,
             reference_distribution_percentage: options.acuan,
             safety_percentage: 25,
@@ -134,7 +142,7 @@ async function createFg(
             lead_time: 17,
         },
     });
-    return fg;
+    return item;
 }
 
 beforeEach(cleanup);
@@ -528,14 +536,14 @@ describe("forecast settings group aggregate", () => {
             name: `${PREFIX}GROUP`,
             members: [
                 {
-                    fg_slug: nullAcuan.slug,
+                    item_id: nullAcuan.id,
                     role: "MAIN_BOTTLE" as const,
                  reference_distribution_percentage: 35,
                     distribution_percentage: 45,
                     safety_percentage: 25,
                 },
                 {
-                    fg_slug: zeroAcuan.slug,
+                    item_id: zeroAcuan.id,
                     role: "SINGLE" as const,
                     reference_distribution_percentage: 0,
                     distribution_percentage: 55,
@@ -555,8 +563,8 @@ describe("forecast settings group aggregate", () => {
 
         const group = await createGroup(data, ALL_PERMISSIONS, ACTOR);
         // Member order is not part of the contract: compare by FG.
-        const referenceOf = (slug: string) => group.members.find((member) => member.fg_slug === slug)?.reference_distribution_percentage;
-        expect([referenceOf(nullAcuan.slug), referenceOf(zeroAcuan.slug)]).toEqual([35, 0]);
+        const referenceOf = (itemId: string) => group.members.find((member) => member.item_id === itemId)?.reference_distribution_percentage;
+        expect([referenceOf(nullAcuan.id), referenceOf(zeroAcuan.id)]).toEqual([35, 0]);
         expect(group.members).toHaveLength(2);
         // #137: a group from another test file can sort first; this one is newer and outside PREFIX.
         await prisma.forecastGroup.create({
@@ -574,7 +582,7 @@ describe("forecast settings group aggregate", () => {
                 ...data,
                 version: group.version,
                 members: data.members.map((member) =>
-                    member.fg_slug === nullAcuan.slug
+                    member.item_id === nullAcuan.id
                         ? {
                               ...member,
                               reference_distribution_percentage: 35,
@@ -587,7 +595,7 @@ describe("forecast settings group aggregate", () => {
             ACTOR,
         );
         expect(
-            edited.members.find((member) => member.fg_slug === nullAcuan.slug),
+            edited.members.find((member) => member.item_id === nullAcuan.id),
         ).toMatchObject({
             reference_distribution_percentage: 35,
             distribution_percentage: 50,
@@ -604,7 +612,7 @@ describe("forecast settings group aggregate", () => {
 
         await deleteGroup(edited.id, ACTOR);
         const retained = await prisma.finishGoodForecastParam.findUniqueOrThrow({
-            where: { fg_id: nullAcuan.id },
+            where: { item_id: nullAcuan.id },
         });
         expect(retained).toMatchObject({
             forecast_group_id: null,
@@ -624,8 +632,8 @@ describe("forecast settings group aggregate", () => {
             {
                 name: `${PREFIX}STALE`,
                 members: [
-                    { fg_slug: first.slug, role: "MAIN_BOTTLE", reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
-                    { fg_slug: second.slug, role: "VIAL", reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
+                    { item_id: first.id, role: "MAIN_BOTTLE", reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
+                    { item_id: second.id, role: "VIAL", reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
                 ],
             },
             ALL_PERMISSIONS,
@@ -638,7 +646,7 @@ describe("forecast settings group aggregate", () => {
                     name: group.name,
                     version: group.version - 1,
                     members: group.members.map((member) => ({
-                        fg_slug: member.fg_slug,
+                        item_id: member.item_id,
                         role: member.role,
                         reference_distribution_percentage: member.reference_distribution_percentage,
                         distribution_percentage: member.distribution_percentage,
@@ -658,7 +666,7 @@ describe("forecast settings group aggregate", () => {
         const group = await createGroup(
             {
                 name: `${PREFIX}VERSION-RACE`,
-                members: [{ fg_slug: fg.slug, role: "MAIN_BOTTLE", reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
+                members: [{ item_id: fg.id, role: "MAIN_BOTTLE", reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
             },
             ALL_PERMISSIONS,
             ACTOR,
@@ -669,7 +677,7 @@ describe("forecast settings group aggregate", () => {
                 name,
                 version: group.version,
                 members: group.members.map((member) => ({
-                    fg_slug: member.fg_slug,
+                    item_id: member.item_id,
                     role: member.role,
                     reference_distribution_percentage: member.reference_distribution_percentage,
                     distribution_percentage: member.distribution_percentage,
@@ -699,7 +707,7 @@ describe("forecast settings group aggregate", () => {
         const group = await createGroup(
             {
                 name: `${PREFIX}DELETE-RACE`,
-                members: [{ fg_slug: fg.slug, role: "MAIN_BOTTLE", reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
+                members: [{ item_id: fg.id, role: "MAIN_BOTTLE", reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
             },
             ALL_PERMISSIONS,
             ACTOR,
@@ -726,8 +734,8 @@ describe("forecast settings group aggregate", () => {
             {
                 name: `${PREFIX}FIELD`,
                 members: [
-                    { fg_slug: anchor.slug, role: "MAIN_BOTTLE", reference_distribution_percentage: 60, distribution_percentage: 60, safety_percentage: 20 },
-                    { fg_slug: vial.slug, role: "VIAL", reference_distribution_percentage: 40, distribution_percentage: 40, safety_percentage: 20 },
+                    { item_id: anchor.id, role: "MAIN_BOTTLE", reference_distribution_percentage: 60, distribution_percentage: 60, safety_percentage: 20 },
+                    { item_id: vial.id, role: "VIAL", reference_distribution_percentage: 40, distribution_percentage: 40, safety_percentage: 20 },
                 ],
             },
             ALL_PERMISSIONS,
@@ -740,10 +748,10 @@ describe("forecast settings group aggregate", () => {
                 name: group.name,
                 version: group.version,
                 members: group.members.map((member) => ({
-                    fg_slug: member.fg_slug,
+                    item_id: member.item_id,
                     role: member.role,
                     reference_distribution_percentage:
-                        member.fg_slug === vial.slug
+                        member.item_id === vial.id
                             ? 35
                             : member.reference_distribution_percentage,
                     distribution_percentage: member.distribution_percentage,
@@ -758,7 +766,7 @@ describe("forecast settings group aggregate", () => {
             ACTOR,
         );
 
-        expect(updated.members.find((member) => member.fg_slug === vial.slug)).toMatchObject({
+        expect(updated.members.find((member) => member.item_id === vial.id)).toMatchObject({
             role: "VIAL",
             reference_distribution_percentage: 35,
         });
@@ -770,7 +778,7 @@ describe("forecast settings group aggregate", () => {
             kind: "GROUP",
             members: expect.arrayContaining([
                 expect.objectContaining({
-                    fg_slug: vial.slug,
+                    item_id: vial.id,
                     role: "VIAL",
                     reference_distribution_percentage: 40,
                 }),
@@ -785,8 +793,8 @@ describe("forecast settings group aggregate", () => {
             {
                 name: `${PREFIX}PARITY-VALID`,
                 members: [
-                    { fg_slug: anchor.slug, role: "MAIN_BOTTLE", reference_distribution_percentage: 60, distribution_percentage: 100, safety_percentage: 20 },
-                    { fg_slug: vial.slug, role: "VIAL", reference_distribution_percentage: 40, distribution_percentage: 100, safety_percentage: 20 },
+                    { item_id: anchor.id, role: "MAIN_BOTTLE", reference_distribution_percentage: 60, distribution_percentage: 100, safety_percentage: 20 },
+                    { item_id: vial.id, role: "VIAL", reference_distribution_percentage: 40, distribution_percentage: 100, safety_percentage: 20 },
                 ],
             },
             ALL_PERMISSIONS,
@@ -801,7 +809,7 @@ describe("forecast settings group aggregate", () => {
         expect(summary?.warning_count).toBe(detail.diagnostics.length);
     });
 
-    test("treats missing category as warning-free for both group types", async () => {
+    test("treats a regular and an Others FG item as warning-free for both group types", async () => {
         const groups = [];
         for (const [suffix, isOthers] of [
             ["NULL-CATEGORY-REGULAR", false],
@@ -810,13 +818,13 @@ describe("forecast settings group aggregate", () => {
             const fg = await createFg(suffix, {
                 edar: 100,
                 acuan: 100,
-                category: null,
+                isOthers,
             });
             groups.push(
                 await createGroup(
                     {
                         name: `${PREFIX}${suffix}`,
-                        members: [{ fg_slug: fg.slug, role: "MAIN_BOTTLE", reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
+                        members: [{ item_id: fg.id, role: "MAIN_BOTTLE", reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
                     },
                     ALL_PERMISSIONS,
                     ACTOR,
@@ -837,14 +845,14 @@ describe("forecast settings group aggregate", () => {
             edar: 100,
             acuan: 100,
         });
-        await prisma.finishGoodCategory.update({
+        await prisma.itemCategory.update({
             where: { id: fg.category_id! },
             data: { slug: " ".repeat(20 + fg.id.charCodeAt(0)) },
         });
         const group = await createGroup(
             {
                 name: `${PREFIX}WHITESPACE-CATEGORY`,
-                members: [{ fg_slug: fg.slug, role: "MAIN_BOTTLE", reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
+                members: [{ item_id: fg.id, role: "MAIN_BOTTLE", reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
             },
             ALL_PERMISSIONS,
             ACTOR,
@@ -863,14 +871,14 @@ describe("forecast settings group aggregate", () => {
             edar: 100,
             acuan: 100,
         });
-        await prisma.finishGoodCategory.update({
+        await prisma.itemCategory.update({
             where: { id: fg.category_id! },
             data: { slug: "\t\n\r\f\v" },
         });
         const group = await createGroup(
             {
                 name: `${PREFIX}CONTROL-WHITESPACE-CATEGORY`,
-                members: [{ fg_slug: fg.slug, role: "MAIN_BOTTLE", reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
+                members: [{ item_id: fg.id, role: "MAIN_BOTTLE", reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
             },
             ALL_PERMISSIONS,
             ACTOR,
@@ -911,23 +919,23 @@ describe("forecast settings group aggregate", () => {
     test("maps normalized-name and membership races without partial writes", async () => {
         const first = await createFg("RACE-A", { edar: 100, acuan: 100 });
         const second = await createFg("RACE-B", { edar: 100, acuan: 100 });
-        const candidate = (name: string, fgSlug: string) => ({
+        const candidate = (name: string, itemId: string) => ({
             name,
-            members: [{ fg_slug: fgSlug, role: "MAIN_BOTTLE" as const, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
+            members: [{ item_id: itemId, role: "MAIN_BOTTLE" as const, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
         });
         const nameRace = await Promise.allSettled([
-            createGroup(candidate(`${PREFIX}RACE`, first.slug), ALL_PERMISSIONS, ACTOR),
-            createGroup(candidate(`hampers ${PREFIX.toLowerCase()}race 100`, second.slug), ALL_PERMISSIONS, ACTOR),
+            createGroup(candidate(`${PREFIX}RACE`, first.id), ALL_PERMISSIONS, ACTOR),
+            createGroup(candidate(`hampers ${PREFIX.toLowerCase()}race 100`, second.id), ALL_PERMISSIONS, ACTOR),
         ]);
         expect(nameRace.filter((result) => result.status === "fulfilled")).toHaveLength(1);
         const rejectedName = nameRace.filter((result) => result.status === "rejected");
         expect(rejectedName).toHaveLength(1);
         expect(rejectedName[0]?.reason).toMatchObject({ statusCode: 400 });
 
-        const ungrouped = first.slug === (nameRace.find((result) => result.status === "fulfilled")?.value.members[0]?.fg_slug) ? second : first;
+        const ungrouped = first.id === (nameRace.find((result) => result.status === "fulfilled")?.value.members[0]?.item_id) ? second : first;
         const membershipRace = await Promise.allSettled([
-            createGroup(candidate(`${PREFIX}OWNER-A`, ungrouped.slug), ALL_PERMISSIONS, ACTOR),
-            createGroup(candidate(`${PREFIX}OWNER-B`, ungrouped.slug), ALL_PERMISSIONS, ACTOR),
+            createGroup(candidate(`${PREFIX}OWNER-A`, ungrouped.id), ALL_PERMISSIONS, ACTOR),
+            createGroup(candidate(`${PREFIX}OWNER-B`, ungrouped.id), ALL_PERMISSIONS, ACTOR),
         ]);
         expect(membershipRace.filter((result) => result.status === "fulfilled")).toHaveLength(1);
         const rejectedMembership = membershipRace.filter((result) => result.status === "rejected");
@@ -946,7 +954,7 @@ describe("forecast settings group aggregate", () => {
                 name: `${PREFIX}STAGED`,
                 members: [
                     {
-                        fg_slug: member.slug,
+                        item_id: member.id,
                         role: "VIAL",
                         reference_distribution_percentage: 100,
                         distribution_percentage: 100,
@@ -969,7 +977,7 @@ describe("forecast settings group aggregate", () => {
 
     test("rejects inactive or deleted FG on manual group create", async () => {
         const inactive = await createFg("CREATE-INACTIVE", {
-            status: "PENDING",
+            status: "NEW_LAUNCHING",
             edar: 100,
             acuan: 100,
         });
@@ -979,14 +987,15 @@ describe("forecast settings group aggregate", () => {
             acuan: 100,
         });
 
-        for (const fg of [inactive, deleted]) {
+        // A live item that is not ACTIVE is not eligible (400); an item in Trash is no live FG item (422, AC9).
+        for (const [fg, statusCode] of [[inactive, 400], [deleted, 422]] as const) {
             await expect(
                 createGroup(
                     {
-                        name: `${PREFIX}${fg.code.replace(PREFIX, "")}`,
+                        name: `${PREFIX}${fg.sku.replace(PREFIX, "")}`,
                         members: [
                             {
-                                fg_slug: fg.slug,
+                                item_id: fg.id,
                                 role: "MAIN_BOTTLE",
                                 reference_distribution_percentage: 100,
                                 distribution_percentage: 100,
@@ -997,7 +1006,7 @@ describe("forecast settings group aggregate", () => {
                     ALL_PERMISSIONS,
                     ACTOR,
                 ),
-            ).rejects.toMatchObject({ statusCode: 400 });
+            ).rejects.toMatchObject({ statusCode });
         }
 
         expect(
@@ -1014,17 +1023,17 @@ describe("forecast settings group aggregate", () => {
             {
                 name: `${PREFIX}INELIGIBLE`,
                 members: [
-                    { fg_slug: inactive.slug, role: "MAIN_BOTTLE", reference_distribution_percentage: 60, distribution_percentage: 60, safety_percentage: 20 },
-                    { fg_slug: active.slug, role: "SINGLE", reference_distribution_percentage: 40, distribution_percentage: 40, safety_percentage: 20 },
+                    { item_id: inactive.id, role: "MAIN_BOTTLE", reference_distribution_percentage: 60, distribution_percentage: 60, safety_percentage: 20 },
+                    { item_id: active.id, role: "SINGLE", reference_distribution_percentage: 40, distribution_percentage: 40, safety_percentage: 20 },
                 ],
             },
             ALL_PERMISSIONS,
             ACTOR,
         );
 
-        await prisma.finishGood.update({
+        await prisma.item.update({
             where: { id: inactive.id },
-            data: { status: "PENDING" },
+            data: { status: "NEW_LAUNCHING" },
         });
 
         const updated = await updateGroup(
@@ -1033,9 +1042,9 @@ describe("forecast settings group aggregate", () => {
                 name: group.name,
                 version: group.version,
                 members: group.members.map((member) => ({
-                    fg_slug: member.fg_slug,
+                    item_id: member.item_id,
                     role: member.role,
-                    reference_distribution_percentage: member.fg_slug === active.slug ? 45 : member.reference_distribution_percentage,
+                    reference_distribution_percentage: member.item_id === active.id ? 45 : member.reference_distribution_percentage,
                     distribution_percentage: member.distribution_percentage,
                     safety_percentage: member.safety_percentage,
                 })),
@@ -1044,10 +1053,10 @@ describe("forecast settings group aggregate", () => {
             ACTOR,
         );
 
-        expect(updated.members.find((member) => member.fg_slug === inactive.slug)?.is_forecast_eligible).toBe(false);
+        expect(updated.members.find((member) => member.item_id === inactive.id)?.is_forecast_eligible).toBe(false);
         expect(updated.diagnostics).toEqual(
             expect.arrayContaining([
-                expect.objectContaining({ code: "FG_NOT_ELIGIBLE", fg_slug: inactive.slug }),
+                expect.objectContaining({ code: "FG_NOT_ELIGIBLE", item_id: inactive.id }),
             ]),
         );
     });
@@ -1056,12 +1065,12 @@ describe("forecast settings group aggregate", () => {
 describe("forecast settings bootstrap and options", () => {
     test("filters preview/options and confirms all reviewed groups atomically", async () => {
         const eligible = await createFg("BOOT-A", { edar: 100, acuan: null, category: "edp", size: 100 });
-        await createFg("BOOT-PENDING", { status: "PENDING", category: "edp", size: 110 });
+        await createFg("BOOT-PENDING", { status: "NEW_LAUNCHING", category: "edp", size: 110 });
         const before = await prisma.forecastGroup.count();
-        const preview = await previewBootstrap({ search: eligible.code });
-        expect(preview.groups.flatMap((group) => group.members).map((member) => member.fg_slug)).toEqual([eligible.slug]);
+        const preview = await previewBootstrap({ search: eligible.sku });
+        expect(preview.groups.flatMap((group) => group.members).map((member) => member.item_id)).toEqual([eligible.id]);
         expect(await prisma.forecastGroup.count()).toBe(before);
-        expect((await listFgOptions({ search: eligible.code, page: 1, take: 25 })).items).toHaveLength(1);
+        expect((await listItemOptions({ search: eligible.sku, page: 1, take: 25 })).items).toHaveLength(1);
 
         const confirmed = await confirmBootstrap(
             { groups: preview.groups, reason: "initial setup" },
@@ -1085,14 +1094,14 @@ describe("forecast settings bootstrap and options", () => {
                     {
                         name: `${PREFIX}MULTI-ONE`,
                         members: [
-                            { fg_slug: anchor.slug, role: "MAIN_BOTTLE", reference_distribution_percentage: null, distribution_percentage: 60, safety_percentage: 20 },
-                            { fg_slug: vial.slug, role: "VIAL", reference_distribution_percentage: null, distribution_percentage: 40, safety_percentage: 20 },
+                            { item_id: anchor.id, role: "MAIN_BOTTLE", reference_distribution_percentage: null, distribution_percentage: 60, safety_percentage: 20 },
+                            { item_id: vial.id, role: "VIAL", reference_distribution_percentage: null, distribution_percentage: 40, safety_percentage: 20 },
                         ],
                     },
                     {
                         name: `${PREFIX}MULTI-TWO`,
                         members: [
-                            { fg_slug: solo.slug, role: "MAIN_BOTTLE", reference_distribution_percentage: null, distribution_percentage: 100, safety_percentage: 20 },
+                            { item_id: solo.id, role: "MAIN_BOTTLE", reference_distribution_percentage: null, distribution_percentage: 100, safety_percentage: 20 },
                         ],
                     },
                 ],
@@ -1103,7 +1112,7 @@ describe("forecast settings bootstrap and options", () => {
         );
 
         expect(confirmed.groups).toHaveLength(2);
-        const vialMember = confirmed.groups.flatMap((group) => group.members).find((member) => member.fg_slug === vial.slug);
+        const vialMember = confirmed.groups.flatMap((group) => group.members).find((member) => member.item_id === vial.id);
         expect(vialMember).toMatchObject({ role: "VIAL" });
         // null ACUAN initialized from active EDAR on first grouping
         expect(confirmed.groups.flatMap((group) => group.members).map((member) => Number(member.reference_distribution_percentage)).sort((a, b) => a - b)).toEqual([40, 60, 100]);
@@ -1111,7 +1120,7 @@ describe("forecast settings bootstrap and options", () => {
             where: { actor_email: ACTOR, entity_type: "BOOTSTRAP", action: "CONFIRM" },
         })).toBe(1);
         expect(await prisma.finishGoodForecastParam.count({
-            where: { fg: { code: { startsWith: PREFIX } }, forecast_group_id: { not: null } },
+            where: { item: { sku: { startsWith: PREFIX } }, forecast_group_id: { not: null } },
         })).toBe(3);
     });
 
@@ -1124,8 +1133,8 @@ describe("forecast settings bootstrap and options", () => {
             confirmBootstrap(
                 {
                     groups: [
-                        { name: `${PREFIX}DUP`, members: [{ fg_slug: first.slug, role: "MAIN_BOTTLE", reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }] },
-                        { name: `hampers ${PREFIX.toLowerCase()}dup 100`, members: [{ fg_slug: second.slug, role: "MAIN_BOTTLE", reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }] },
+                        { name: `${PREFIX}DUP`, members: [{ item_id: first.id, role: "MAIN_BOTTLE", reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }] },
+                        { name: `hampers ${PREFIX.toLowerCase()}dup 100`, members: [{ item_id: second.id, role: "MAIN_BOTTLE", reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }] },
                     ],
                 },
                 ALL_PERMISSIONS,
@@ -1138,11 +1147,11 @@ describe("forecast settings bootstrap and options", () => {
 
     test("rejects stale bootstrap without partial groups or history", async () => {
         const stale = await createFg("BOOT-STALE", { edar: 100, acuan: 100, category: "edp", size: 100 });
-        const preview = await previewBootstrap({ search: stale.code });
+        const preview = await previewBootstrap({ search: stale.sku });
         await createGroup(
             {
                 name: `${PREFIX}BOOT-OWNER`,
-                members: [{ fg_slug: stale.slug, role: "MAIN_BOTTLE", reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
+                members: [{ item_id: stale.id, role: "MAIN_BOTTLE", reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
             },
             ALL_PERMISSIONS,
             ACTOR,

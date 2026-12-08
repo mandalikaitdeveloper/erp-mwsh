@@ -11,7 +11,7 @@ import { ApiClientError } from "@/lib/api";
 const getGlobalSettingsMock = vi.fn();
 const listGroupsMock = vi.fn();
 const getGroupMock = vi.fn();
-const listFgOptionsMock = vi.fn();
+const listItemOptionsMock = vi.fn();
 const getPercentagesMock = vi.fn();
 const listHistoryMock = vi.fn();
 const updateGlobalSettingsMock = vi.fn();
@@ -28,7 +28,7 @@ vi.mock("@/features/forecast/settings/settings.service", () => ({
     getGlobalSettings: (...a: unknown[]) => getGlobalSettingsMock(...a),
     listGroups: (...a: unknown[]) => listGroupsMock(...a),
     getGroup: (...a: unknown[]) => getGroupMock(...a),
-    listFgOptions: (...a: unknown[]) => listFgOptionsMock(...a),
+    listItemOptions: (...a: unknown[]) => listItemOptionsMock(...a),
     getPercentages: (...a: unknown[]) => getPercentagesMock(...a),
     listHistory: (...a: unknown[]) => listHistoryMock(...a),
     updateGlobalSettings: (...a: unknown[]) => updateGlobalSettingsMock(...a),

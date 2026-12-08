@@ -39,31 +39,31 @@ export const resettablePeriod = (
 export const buildForecastKeyWhere = (
     keys: ForecastPeriodKey[],
 ): Prisma.ForecastWhereInput => ({
-    OR: keys.map(({ fg_id, month, year }) => ({ fg_id, month, year })),
+    OR: keys.map(({ item_id, month, year }) => ({ item_id, month, year })),
 });
 
 export const buildSafetyStockResetWhere = (
     keys: ForecastPeriodKey[],
 ): Prisma.FGSafetyStockWhereInput => {
-    const fgIdsByPeriod = new Map<
+    const itemIdsByPeriod = new Map<
         string,
-        { month: number; year: number; fg_ids: string[] }
+        { month: number; year: number; item_ids: string[] }
     >();
     for (const key of keys) {
         const periodKey = `${key.year}-${key.month}`;
-        const period = fgIdsByPeriod.get(periodKey) ?? {
+        const period = itemIdsByPeriod.get(periodKey) ?? {
             month: key.month,
             year: key.year,
-            fg_ids: [],
+            item_ids: [],
         };
-        period.fg_ids.push(key.fg_id);
-        fgIdsByPeriod.set(periodKey, period);
+        period.item_ids.push(key.item_id);
+        itemIdsByPeriod.set(periodKey, period);
     }
     return {
-        OR: [...fgIdsByPeriod.values()].map(({ month, year, fg_ids }) => ({
+        OR: [...itemIdsByPeriod.values()].map(({ month, year, item_ids }) => ({
             month,
             year,
-            fg_id: { in: fg_ids },
+            item_id: { in: item_ids },
         })),
     };
 };

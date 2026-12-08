@@ -16,8 +16,8 @@ Disposition: **accepted, fixed** in the next commit. The author found a worse si
 
 ### R2-F3 (low, FD10/F002) `apps/web/scripts/conventions/f002-mutation-hook-naming.ts:44`
 A declared but never called local helper hook with a wrapper call flags its exported hook.
-Disposition: **rejected**. The case is dead code inside a hook; the gate fails closed on it, which the plan accepts for a gate (L513). The real codebase has no such case (no new violation after D-F1, baseline unchanged at 22).
+Disposition: **rejected**. The case is dead code inside a hook; the gate fails closed on it, which the plan accepts for a gate (L518). The real codebase has no such case (no new violation after D-F1, baseline unchanged at 22).
 
 ## Candidate lessons
 
-None new: R2-F2 is a slip inside the L513 fix (read every shape, early returns included).
+None new: R2-F2 is a slip inside the L518 fix (read every shape, early returns included).

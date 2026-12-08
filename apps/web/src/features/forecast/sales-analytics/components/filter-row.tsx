@@ -38,8 +38,8 @@ export function FilterRow({
                     <Search aria-hidden="true" className="size-4 text-muted-foreground" />
                 </InputGroupAddon>
                 <InputGroupInput
-                    placeholder="Cari nama/kode"
-                    aria-label="Cari nama/kode"
+                    placeholder="Cari SKU atau nama…"
+                    aria-label="Cari SKU atau nama"
                     value={search}
                     className="h-9 text-sm"
                     onChange={(event) => onSearchChange(event.target.value)}

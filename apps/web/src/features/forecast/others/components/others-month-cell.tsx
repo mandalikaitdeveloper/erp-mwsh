@@ -21,9 +21,9 @@ export function OthersMonthCell({ row, period, readOnly, onEdit }: {
     const periodLabel = formatForecastPeriod(period.month, period.year);
     const valuesLabel = `input ${formatForecastQty(input)}, alokasi stok ${formatForecastQty(allocated)}, net ${formatForecastQty(net)}`;
     const readLabel = month
-        ? `Forecast ${row.fg_name} ${periodLabel}: ${valuesLabel}${locked ? ", periode sudah difinalisasi" : ""}`
-        : `Forecast ${row.fg_name} ${periodLabel}: belum ada data`;
-    const editLabel = `Ubah forecast ${row.fg_name} ${periodLabel}: ${month ? valuesLabel : "belum ada data"}`;
+        ? `Forecast ${row.name} ${periodLabel}: ${valuesLabel}${locked ? ", periode sudah difinalisasi" : ""}`
+        : `Forecast ${row.name} ${periodLabel}: belum ada data`;
+    const editLabel = `Ubah forecast ${row.name} ${periodLabel}: ${month ? valuesLabel : "belum ada data"}`;
     const content = <span className={`text-[10px] font-bold tabular-nums ${month ? "" : "text-muted-foreground"}`}>{month ? formatForecastQty(input) : "—"}</span>;
     const withTooltip = (trigger: ReactElement) => month ? (
         <TooltipProvider><Tooltip delayDuration={300}>

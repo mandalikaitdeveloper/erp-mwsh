@@ -4,6 +4,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Can } from "@/components/auth/can";
+import { PERMISSIONS } from "@/shared/permissions";
 import { useSizeSelector } from "@/features/master/size/use.size-picker";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useItemCategories } from "../category/use-item-categories";
@@ -11,6 +13,7 @@ import {
   ITEM_ENTITY_LABEL, ITEM_GENDER_OPTIONS, ITEM_STATUS_OPTIONS, type ItemListType,
 } from "./item-labels";
 import { countItemFilters, type ItemFilterValues, type ItemListState } from "./item-list-state";
+import { ItemForecastGroupPicker } from "./item-forecast-group-picker";
 import { ItemSupplierFilter } from "./item-supplier-filter";
 
 const ALL = "ALL";
@@ -54,7 +57,28 @@ function FilterSelect({ label, allLabel, value, options, onChange }: {
 
 type DraftChange = (next: Partial<ItemFilterValues>) => void;
 
-/** The FG-only filters: Rencanakan Pembelian, Ukuran, and Gender (BR27). */
+const NO_GROUP = "none";
+
+/** Grup Forecast (BR12): the groups, and Tanpa grup for the items without one. The group list needs `forecast:read`. */
+function ForecastGroupFilter({ draft, onChange }: { draft: ItemFilterValues; onChange: DraftChange }) {
+  const [pickedName, setPickedName] = useState<{ id: string; name: string }>();
+  const value = draft.forecast_group_id ?? ALL;
+  const pickedLabel = pickedName?.id === value ? pickedName.name : "Grup terpilih";
+  return (
+    <FilterField label="Grup Forecast">
+      <ItemForecastGroupPicker ariaLabel="Grup Forecast" placeholder="Semua Grup Forecast"
+        value={value}
+        leadingOptions={[{ value: ALL, label: "Semua Grup Forecast" }, { value: NO_GROUP, label: "Tanpa grup" }]}
+        selectedLabel={value === ALL || value === NO_GROUP ? undefined : pickedLabel}
+        onChange={(key, group) => {
+          if (group) setPickedName({ id: group.id, name: group.name });
+          if (key === ALL || key === NO_GROUP || group) onChange({ forecast_group_id: key === ALL ? undefined : key });
+        }} />
+    </FilterField>
+  );
+}
+
+/** The FG-only filters: Rencanakan Pembelian, Ukuran, Gender (BR27), and Grup Forecast (BR12). */
 function FgFilterFields({ draft, onChange }: { draft: ItemFilterValues; onChange: DraftChange }) {
   const sizes = useSizeSelector();
   return (
@@ -68,6 +92,9 @@ function FgFilterFields({ draft, onChange }: { draft: ItemFilterValues; onChange
       <FilterSelect label="Gender" allLabel="Semua Gender"
         value={draft.gender ?? ALL} options={ITEM_GENDER_OPTIONS}
         onChange={(value) => onChange({ gender: ITEM_GENDER_OPTIONS.find((option) => option.value === value)?.value })} />
+      <Can perm={PERMISSIONS.forecast.read}>
+        <ForecastGroupFilter draft={draft} onChange={onChange} />
+      </Can>
     </>
   );
 }

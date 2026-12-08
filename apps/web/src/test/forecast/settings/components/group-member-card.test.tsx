@@ -16,9 +16,9 @@ import { GroupMemberCard } from "@/features/forecast/settings/components/group-m
 import type { ResponseForecastGroupMemberDTO } from "@erp/shared/forecast/settings/group.schema";
 
 const member: ResponseForecastGroupMemberDTO = {
-    fg_slug: "fg-parfum-a",
-    fg_code: "FG001",
-    fg_name: "Parfum A EDP 100ml",
+    item_id: "11111111-1111-4111-8111-111111111111",
+    sku: "FG001",
+    name: "Parfum A EDP 100ml",
     role: "MAIN_BOTTLE",
     reference_distribution_percentage: 50,
     distribution_percentage: 50,
@@ -49,7 +49,7 @@ describe("GroupMemberCard", () => {
         ]);
     });
 
-    test("renders FG code and name", () => {
+    test("renders SKU and name", () => {
         renderCard();
         expect(screen.getByText("FG001")).toBeTruthy();
         expect(screen.getByText("Parfum A EDP 100ml")).toBeTruthy();
@@ -70,7 +70,7 @@ describe("GroupMemberCard", () => {
         const onRemove = vi.fn();
         renderCard({ onRemove });
         fireEvent.click(screen.getByRole("button", { name: /hapus/i }));
-        expect(onRemove).toHaveBeenCalledWith("fg-parfum-a");
+        expect(onRemove).toHaveBeenCalledWith("11111111-1111-4111-8111-111111111111");
     });
 
     test("editing EDAR calls onPatch with numeric value", () => {

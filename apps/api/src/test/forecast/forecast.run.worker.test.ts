@@ -7,47 +7,23 @@ import {
     FORECAST_RUN_LOCK_DURATION_MS,
 } from "../../modules/application/forecast/run/queue/run.worker.js";
 import { GLOBAL_FORECAST_RUN_LOCK_KEY } from "../../modules/application/forecast/run/queue/run.queue.js";
+import { itemForecastFixture } from "./fixtures/item-forecast.fixture.js";
 
 const ACTOR = "forecast-worker@test.local";
-const FG_PREFIX = "FC-WORKER-";
-const CH_PREFIX = "FC_WORKER_";
+const fixture = itemForecastFixture({ prefix: "FCW-" });
 
 async function cleanup() {
     await redisClient.del(GLOBAL_FORECAST_RUN_LOCK_KEY);
     await prisma.loggingActivity.deleteMany({ where: { email: ACTOR } });
-    await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.fGSafetyStock.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.fGIssuance.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
-    await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CH_PREFIX } } });
+    await fixture.cleanup();
 }
 
-async function seedRunnableFg() {
+async function seedRunnableItem() {
     const suffix = crypto.randomUUID().slice(0, 8);
-    const fg = await prisma.finishGood.create({
-        data: {
-            code: `${FG_PREFIX}${suffix}`,
-            slug: `${FG_PREFIX}${suffix}`.toLowerCase(),
-            name: `Forecast Worker ${suffix}`,
-            updated_by: ACTOR,
-            forecast_param: { create: { z_value: 1.65, lead_time: 30 } },
-        },
-    });
-    const channel = await prisma.issuanceChannel.create({
-        data: { code: `${CH_PREFIX}${suffix}`, name: `Worker ${suffix}`, created_by: ACTOR },
-    });
-    await prisma.fGIssuance.createMany({
-        data: Array.from({ length: 12 }, (_, index) => ({
-            fg_id: fg.id,
-            channel_id: channel.id,
-            year: 2025,
-            month: index + 1,
-            qty: 100,
-            created_by: ACTOR,
-        })),
-    });
-    return fg;
+    const item = await fixture.createFgItem({ suffix });
+    const channel = await fixture.createChannel(suffix);
+    await fixture.addIssuanceSeries(item.id, channel.id, { year: 2025, month: 12 }, 12, 100);
+    return item;
 }
 
 describe("forecast run worker", () => {
@@ -63,11 +39,11 @@ describe("forecast run worker", () => {
     });
 
     test("runs forecast, updates progress, and logs activity after success", async () => {
-        const fg = await seedRunnableFg();
+        const item = await seedRunnableItem();
         const progress: unknown[] = [];
         const result = await processForecastRunJob({
             data: {
-                request: { fg_slug: fg.slug, start_month: 1, start_year: 2026, horizon: 2 },
+                request: { item_id: item.id, start_month: 1, start_year: 2026, horizon: 2 },
                 actorEmail: ACTOR,
             },
             updateProgress: async (value: unknown) => {
@@ -94,12 +70,12 @@ describe("forecast run worker", () => {
         await expect(
             processForecastRunJob({
                 data: {
-                    request: { fg_slug: "missing-forecast-fg", start_month: 1, start_year: 2026 },
+                    request: { item_id: crypto.randomUUID(), start_month: 1, start_year: 2026 },
                     actorEmail: ACTOR,
                 },
                 updateProgress: async () => undefined,
             }),
-        ).rejects.toThrow("FG tidak ditemukan");
+        ).rejects.toThrow("tidak ditemukan");
         expect(await prisma.loggingActivity.count({ where: { email: ACTOR } })).toBe(0);
     });
 

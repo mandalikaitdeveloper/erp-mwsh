@@ -26,6 +26,8 @@ let pcsBasedId: number;
 async function cleanup(): Promise<void> {
     await prisma.productionRecipeLine.deleteMany({ where: { OR: [{ recipe: { item: { sku: { startsWith: PREFIX } } } }, { component: { sku: { startsWith: PREFIX } } }] } });
     await prisma.productionRecipe.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
+    // S8 BR6: the forecast parameter row of an FG item holds a Restrict key, so it goes before its item.
+    await prisma.finishGoodForecastParam.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
     await prisma.unitConversion.deleteMany({ where: { name: { startsWith: PREFIX } } });
     await prisma.itemCategory.deleteMany({ where: { name: { startsWith: PREFIX } } });

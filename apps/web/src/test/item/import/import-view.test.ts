@@ -7,9 +7,9 @@ import {
 } from "@/features/item/import/import-view";
 
 describe("buildItemImportTemplateCsv (AC14)", () => {
-  it("writes the FG header row with the purchase columns after OTHERS (BR1, BR7)", () => {
+  it("writes the FG header row with the purchase columns after OTHERS and the forecast columns last (BR1, BR7, BR12)", () => {
     expect(buildItemImportTemplateCsv("fg")).toBe(
-      "SKU,NAME,CATEGORY,UNIT,STATUS,SIZE,GENDER,OTHERS,PLAN PURCHASE,SUPPLIER,SUPPLIER NAME,PRICE,CURRENCY,MOQ,LEAD TIME\n",
+      "SKU,NAME,CATEGORY,UNIT,STATUS,SIZE,GENDER,OTHERS,PLAN PURCHASE,SUPPLIER,SUPPLIER NAME,PRICE,CURRENCY,MOQ,LEAD TIME,FORECAST GROUP,Z VALUE,FORECAST LEAD TIME,SAFETY\n",
     );
   });
 

@@ -5,15 +5,15 @@ import { useActionResetForecast } from "../use.forecast";
 type Props = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    fg_slug: string;
-    fg_name: string;
+    item_id: string;
+    item_name: string;
     month: number;
     year: number;
 };
 
-export function ResetConfirmDialog({ open, onOpenChange, fg_slug, fg_name, month, year }: Props) {
+export function ResetConfirmDialog({ open, onOpenChange, item_id, item_name, month, year }: Props) {
     const reset = useActionResetForecast();
-    const onConfirm = () => reset.mutate({ fg_slug, month, year }, { onSuccess: () => onOpenChange(false) });
+    const onConfirm = () => reset.mutate({ item_id, month, year }, { onSuccess: () => onOpenChange(false) });
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -22,7 +22,7 @@ export function ResetConfirmDialog({ open, onOpenChange, fg_slug, fg_name, month
                     <DialogTitle className="text-base font-bold text-foreground">Reset Forecast</DialogTitle>
                 </DialogHeader>
                 <p className="text-sm text-muted-foreground">
-                    Hapus data forecast &amp; safety stock periode berjalan ke depan untuk <strong>{fg_name}</strong>?
+                    Hapus data forecast &amp; safety stock periode berjalan ke depan untuk <strong>{item_name}</strong>?
                     Periode lama dan yang sudah finalized tidak akan terhapus. Tindakan ini tidak bisa dibatalkan.
                 </p>
                 <div className="flex gap-2 pt-2">

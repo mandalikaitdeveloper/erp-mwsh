@@ -37,15 +37,27 @@ const settingsSnapshotSchema = z.object({
   auto_switch_margin: z.number().min(0).max(100).optional(),
 });
 
-const groupMemberSnapshotSchema = z.object({
-  fg_slug: z.string().min(1).max(150),
-  fg_code: z.string().min(1).max(100).nullable().optional(),
-  fg_name: z.string().min(1).max(200).nullable().optional(),
+const groupMemberSnapshotValues = {
   role: ForecastRoleEnumSchema.nullable(),
   reference_distribution_percentage: z.number().min(0).max(200).nullable(),
   distribution_percentage: z.number().min(0).max(200),
   safety_percentage: z.number().min(0).max(200).optional().transform((value) => value ?? 0),
+};
+
+// New snapshots name the FG item (S8). Snapshots written before S8 keep the old FG shape and still parse (api.md → Settings).
+const itemMemberSnapshotSchema = z.object({
+  item_id: z.guid(),
+  sku: z.string().min(1).max(100),
+  name: z.string().min(1).max(255),
+  ...groupMemberSnapshotValues,
 });
+const legacyFgMemberSnapshotSchema = z.object({
+  fg_slug: z.string().min(1).max(150),
+  fg_code: z.string().min(1).max(100).nullable().optional(),
+  fg_name: z.string().min(1).max(200).nullable().optional(),
+  ...groupMemberSnapshotValues,
+});
+const groupMemberSnapshotSchema = z.union([itemMemberSnapshotSchema, legacyFgMemberSnapshotSchema]);
 
 const groupSnapshotSchema = z.object({
   kind: z.literal("GROUP"),

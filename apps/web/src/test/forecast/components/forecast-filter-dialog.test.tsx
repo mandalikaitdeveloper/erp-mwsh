@@ -6,8 +6,10 @@ import type { ReactNode } from "react";
 
 class ResizeObserverMock { observe() {} unobserve() {} disconnect() {} }
 vi.stubGlobal("ResizeObserver", ResizeObserverMock);
-vi.mock("@/features/master/fg-category/use.fg-category-picker", () => ({
-    useFGCategorySelector: () => ({ options: [{ value: "edp", label: "EDP" }], isLoading: false, isError: false, refetch: vi.fn() }),
+// reason: jsdom has no scrollIntoView; cmdk calls it when an option list opens.
+Element.prototype.scrollIntoView = vi.fn();
+vi.mock("@/features/item/category/use-item-categories", () => ({
+    useItemCategories: () => ({ data: [{ id: 7, slug: "edp", name: "EDP" }, { id: 8, slug: "hampers-lebaran", name: "Hampers Lebaran" }], isLoading: false, isError: false, refetch: vi.fn() }),
 }));
 vi.mock("@/features/master/size/use.size-picker", () => ({
     useSizeSelector: () => ({ options: [{ value: "100", label: "100 ml" }], isLoading: false, isError: false, refetch: vi.fn() }),
@@ -33,6 +35,16 @@ describe("ForecastFilterDialog", () => {
         fireEvent.click(trigger);
         fireEvent.click(screen.getByRole("button", { name: /Reset Semua/ }));
         expect(onReset).toHaveBeenCalledTimes(1);
+    });
+
+    test("lists item categories by slug and applies the chosen slug (AC1)", () => {
+        const onApply = vi.fn();
+        render(<ForecastFilterDialog values={{}} onApply={onApply} onReset={vi.fn()} />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Filter produk" }));
+        fireEvent.click(screen.getByRole("combobox", { name: "Kategori / tipe produk" }));
+        fireEvent.click(screen.getByRole("option", { name: "Hampers Lebaran" }));
+        fireEvent.click(screen.getByRole("button", { name: /Terapkan/ }));
+        expect(onApply).toHaveBeenCalledWith({ category_slug: "hampers-lebaran" });
     });
 
     test("applies the draft only on Terapkan", () => {

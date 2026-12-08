@@ -28,7 +28,6 @@ export const QUEUES = {
   RM_ISSUANCE_IMPORT:            `${prefix}rm-issuance-import`,
   FORECAST_RUN:                  `${prefix}forecast-run`,
   RM_FORECAST_RUN:               `${prefix}rm-forecast-run`,
-  RECIPE_IMPORT:                 `${prefix}recipe-import`,
   PRODUCTION_RECIPE_IMPORT:      `${prefix}production-recipe-import`,
   STOCK_ATTACHMENT_PURGE:        `${prefix}stock-attachment-purge`,
   SSO_SESSION_END:               `${prefix}sso-session-end`,

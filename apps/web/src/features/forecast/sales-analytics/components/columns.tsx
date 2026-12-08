@@ -66,19 +66,19 @@ export const salesAnalyticsColumns = ({ tab, periods, summary, sortBy, sortOrder
             enableSorting: false,
             header: () => (
                 <div className="flex items-center gap-1">
-                    <SortableHeader label="Kode" sortKey="fg_code" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />
-                    <SortableHeader label="Nama" sortKey="fg_name" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />
+                    <SortableHeader label="SKU" sortKey="sku" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />
+                    <SortableHeader label="Nama" sortKey="name" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />
                 </div>
             ),
             cell: ({ row }) => {
-                const { fg_code, fg_name, category_name, fg_size, unit_name } = row.original;
+                const { sku, name, category_name, size, unit_name } = row.original;
                 return (
                     <div className="flex min-w-48 flex-col">
-                        <span className="text-sm font-bold text-foreground">{fg_code}</span>
-                        <span className="text-sm text-foreground">{fg_name}</span>
+                        <span className="text-sm font-bold text-foreground">{sku}</span>
+                        <span className="text-sm text-foreground">{name}</span>
                         <span className="text-[9px] text-muted-foreground">
                             {category_name ? `${category_name} · ` : ""}
-                            {formatProductSize(fg_size, unit_name)}
+                            {formatProductSize(size, unit_name)}
                         </span>
                     </div>
                 );

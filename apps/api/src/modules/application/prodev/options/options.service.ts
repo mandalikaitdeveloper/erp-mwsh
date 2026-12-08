@@ -5,7 +5,7 @@ import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { MAX_PRODEV_MEMBERS } from "@erp/shared/prodev/prodev.fields";
 import { abbreviationOf, suggestFgCode } from "../internal/prodev.code.utils.js";
 import {
-    REFERENCE_FG_WHERE, adoptableGroupsQuery, hasAdoptableMembers, loadSalesHistoryMonths,
+    REFERENCE_FG_WHERE, adoptableGroupsQuery, hasAdoptableMembers, loadSalesHistoryMonths, withFinishGood,
 } from "../internal/prodev.fg.shared.js";
 import { currentPeriod, periodKey, periodsBefore } from "../internal/prodev.period.utils.js";
 import { ROLE_CANDIDATE_SELECT, suggestRoles } from "../internal/prodev.role.utils.js";
@@ -93,8 +93,8 @@ export const listReferenceMembers = async (
     await assertReferenceGroup(groupId);
     const page = Number(query.page ?? 1);
     const { skip, take } = GetPagination(page, Number(query.take ?? 20));
-    const where: Prisma.FinishGoodForecastParamWhereInput = { forecast_group_id: groupId, fg: referenceFgWhere };
-    const [params, total, months] = await Promise.all([
+    const where: Prisma.FinishGoodForecastParamWhereInput = { forecast_group_id: groupId, item_id: null, fg: referenceFgWhere };
+    const [rows, total, months] = await Promise.all([
         prisma.finishGoodForecastParam.findMany({
             where, skip, take,
             orderBy: [{ fg: { code: "asc" } }, { fg_id: "asc" }],
@@ -104,6 +104,7 @@ export const listReferenceMembers = async (
         loadSalesHistoryMonths(prisma),
     ]);
 
+    const params = withFinishGood(rows);
     // Closed months only: the current month is still open.
     const periods = periodsBefore(currentPeriod(), months);
     const sums = params.length === 0
@@ -140,14 +141,14 @@ type ReferenceMember = {
 const loadReferenceMembers = async (referenceGroupId: string): Promise<ReferenceMember[]> => {
     await assertReferenceGroup(referenceGroupId);
     const references = await prisma.finishGoodForecastParam.findMany({
-        where: { forecast_group_id: referenceGroupId, fg: referenceFgWhere },
+        where: { forecast_group_id: referenceGroupId, item_id: null, fg: referenceFgWhere },
         orderBy: [{ fg: { code: "asc" } }, { fg_id: "asc" }],
         take: MAX_REFERENCE_ROWS + 1,
         select: { forecast_role: true, fg: { select: { slug: true, code: true, name: true, is_others: true } } },
     });
     // One row more than the limit proves the limit is passed: a silent cut would hide members (S22).
     if (references.length > MAX_REFERENCE_ROWS) throw new BadRequestError(`Grup referensi punya lebih dari ${MAX_REFERENCE_ROWS} anggota`);
-    return references;
+    return withFinishGood(references);
 };
 
 const ADOPTED_FG_SELECT = {
@@ -172,8 +173,9 @@ const loadAdoptedGroup = async (groupId: string): Promise<AdoptedFg[]> => {
     });
     if (!group) throw new NotFoundError("Grup yang dipakai tidak ditemukan");
     if (group.prodev_projection) throw new ConflictError("Grup sudah dipakai Proyeksi lain");
-    const fgs = group.members.map((member) => member.fg);
-    if (!hasAdoptableMembers(fgs)) {
+    const fgs = withFinishGood(group.members).map((member) => member.fg);
+    // A member without an FG is an item row (S8): the group is not adoptable (BR5).
+    if (fgs.length !== group.members.length || !hasAdoptableMembers(fgs)) {
         throw new BadRequestError(`Grup hanya boleh berisi 1 sampai ${MAX_PRODEV_MEMBERS} FG New Launching`);
     }
     return fgs;

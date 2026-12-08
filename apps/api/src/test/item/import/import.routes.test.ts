@@ -62,6 +62,8 @@ const seed = (type: Type, sku: string, name = `${PREFIX}Seed`) =>
         : createItem({ type: "RM", data: { sku, name, category: `${PREFIX}Cat`, unit: UNIT } }, "seed@test.local");
 
 async function cleanup(): Promise<void> {
+    // S8 BR6: the forecast parameter row of an FG item holds a Restrict key, so it goes before its item.
+    await prisma.finishGoodForecastParam.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
     await prisma.supplier.deleteMany({ where: { code: { startsWith: PREFIX } } });
     await prisma.itemCategory.deleteMany({ where: { name: { startsWith: PREFIX } } });

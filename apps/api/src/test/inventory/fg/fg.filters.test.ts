@@ -94,9 +94,9 @@ describe("FG category slug / actual size filters", () => {
             expect(listed.total).toBe(expected.length);
             expect(listed.query).toEqual(validated);
 
-            const printed = await fgService.exportRows(validated, { includeForecast: true });
+            const printed = await fgService.exportRows(validated);
             expect(printed.rows.map((row) => row.code)).toEqual(codes(expected));
-            const csv = await fgService.exportCsv(validated, { includeForecast: true });
+            const csv = await fgService.exportCsv(validated);
             const parsed: unknown = parse(csv.toString("utf8"), { columns: true, bom: true });
             const rows = z.array(z.record(z.string(), z.string())).parse(parsed);
             expect(rows.map((row) => row.CODE)).toEqual(codes(expected));
@@ -113,7 +113,7 @@ describe("FG category slug / actual size filters", () => {
         expect(second.items.map((item) => item.code)).toEqual(codes(["A2"]));
         expect(third.items).toEqual([]);
         expect([first.total, second.total, third.total]).toEqual([2, 2, 2]);
-        const printed = await fgService.exportRows({ ...filtered, page: 3 }, { includeForecast: true });
+        const printed = await fgService.exportRows({ ...filtered, page: 3 });
         expect(printed.rows.map((row) => row.code)).toEqual(codes(["A1", "A2"]));
     });
 
@@ -134,8 +134,8 @@ describe("FG category slug / actual size filters", () => {
             const listed = await fgService.list(validated);
             expect(listed.items).toEqual([]);
             expect(listed.total).toBe(0);
-            expect((await fgService.exportRows(validated, { includeForecast: true })).rows).toEqual([]);
-            const csv = await fgService.exportCsv(validated, { includeForecast: true });
+            expect((await fgService.exportRows(validated)).rows).toEqual([]);
+            const csv = await fgService.exportCsv(validated);
             expect(parse(csv.toString("utf8"), { columns: true, bom: true })).toEqual([]);
         }
     });

@@ -139,7 +139,7 @@ export const trashItemWithRecipe = (
 
 // The four reasons that keep a Trash item (BR26, BR19): issuance, item stock history (balance, movement, transfer line, opname line, outlet return line, or disposal line), the FG recipe, and a use as component.
 // S7e (ADR 0027): an outlet return receipt and a disposal count through their lines, because a line names the item.
-type TrashReasons = { has_issuance: boolean; has_stock: boolean; has_recipe: boolean; is_component: boolean };
+type TrashReasons = { has_issuance: boolean; has_stock: boolean; has_recipe: boolean; is_component: boolean; has_forecast: boolean };
 
 // D14: locks the Trash row of the type first. The lock waits for a recipe save that holds the row.
 const lockTrashRow = (tx: Prisma.TransactionClient, type: ItemTypeValue, id: string) => tx.$queryRaw<Array<{ sku: string }>>`
@@ -160,7 +160,9 @@ const readTrashReasons = (tx: Prisma.TransactionClient, id: string) => tx.$query
             OR EXISTS (SELECT 1 FROM item_stock_outlet_return_lines WHERE item_stock_outlet_return_lines.item_id = items.id)
             OR EXISTS (SELECT 1 FROM item_stock_disposal_lines WHERE item_stock_disposal_lines.item_id = items.id)) AS has_stock,
         EXISTS (SELECT 1 FROM production_recipes WHERE production_recipes.item_id = items.id) AS has_recipe,
-        EXISTS (SELECT 1 FROM production_recipe_lines WHERE production_recipe_lines.component_item_id = items.id) AS is_component
+        EXISTS (SELECT 1 FROM production_recipe_lines WHERE production_recipe_lines.component_item_id = items.id) AS is_component,
+        (EXISTS (SELECT 1 FROM forecasts WHERE forecasts.item_id = items.id)
+            OR EXISTS (SELECT 1 FROM fg_safety_stocks WHERE fg_safety_stocks.item_id = items.id)) AS has_forecast
     FROM items
     WHERE items.id = ${id}`;
 
@@ -175,6 +177,11 @@ async function refuseIfReferenced(tx: Prisma.TransactionClient, id: string, reas
     }
     if (reasons.has_recipe) {
         throw new ConflictError("Item tidak dapat dihapus permanen karena masih memiliki resep", "ITEM_HAS_RECIPE");
+    }
+    // S8 BR6, L290: a forecast or safety stock row of an FG item holds a Restrict key. The forecast history stays, so the item stays in Trash.
+    // The parameter row is configuration, not history: the delete removes it with the item.
+    if (reasons.has_forecast) {
+        throw new ConflictError("Item tidak dapat dihapus permanen karena memiliki data forecast", "ITEM_HAS_FORECAST");
     }
     if (reasons.is_component) {
         const [usage] = await findRecipeUsage(tx, [id], { liveRecipesOnly: false });
@@ -199,6 +206,7 @@ export const deleteTrashedItem = async (type: ItemTypeValue, id: string): Promis
             }
             const [reasons] = await readTrashReasons(tx, id);
             await refuseIfReferenced(tx, id, reasons!);
+            await tx.$executeRaw`DELETE FROM finish_good_forecast_params WHERE item_id = ${id}`;
             await tx.$executeRaw`DELETE FROM items WHERE id = ${id} AND type = ${type}::"ItemType" AND deleted_at IS NOT NULL`;
             return { sku: held.sku };
         });
@@ -225,7 +233,7 @@ export async function cleanItemTrashIn(tx: Prisma.TransactionClient, type: ItemT
         ORDER BY id
         FOR UPDATE`;
     const lockedIds = locked.map((row) => row.id);
-    const skips: CleanTrashSkips = { issuance: 0, stock: 0, recipe: 0, component: 0 };
+    const skips: CleanTrashSkips = { issuance: 0, stock: 0, recipe: 0, component: 0, forecast: 0 };
     if (lockedIds.length === 0) return { count: 0, skipped: 0, skus: [], skips };
     const reasons = await tx.$queryRaw<Array<{ id: string } & TrashReasons>>`
         SELECT id,
@@ -237,7 +245,9 @@ export async function cleanItemTrashIn(tx: Prisma.TransactionClient, type: ItemT
                 OR EXISTS (SELECT 1 FROM item_stock_outlet_return_lines WHERE item_stock_outlet_return_lines.item_id = items.id)
                 OR EXISTS (SELECT 1 FROM item_stock_disposal_lines WHERE item_stock_disposal_lines.item_id = items.id)) AS has_stock,
             EXISTS (SELECT 1 FROM production_recipes WHERE production_recipes.item_id = items.id) AS has_recipe,
-            EXISTS (SELECT 1 FROM production_recipe_lines WHERE production_recipe_lines.component_item_id = items.id) AS is_component
+            EXISTS (SELECT 1 FROM production_recipe_lines WHERE production_recipe_lines.component_item_id = items.id) AS is_component,
+            (EXISTS (SELECT 1 FROM forecasts WHERE forecasts.item_id = items.id)
+                OR EXISTS (SELECT 1 FROM fg_safety_stocks WHERE fg_safety_stocks.item_id = items.id)) AS has_forecast
         FROM items
         WHERE id = ANY(${lockedIds}::text[])
         ORDER BY id`;
@@ -247,10 +257,13 @@ export async function cleanItemTrashIn(tx: Prisma.TransactionClient, type: ItemT
         else if (row.has_stock) skips.stock += 1;
         else if (row.has_recipe) skips.recipe += 1;
         else if (row.is_component) skips.component += 1;
+        else if (row.has_forecast) skips.forecast += 1;
         else ids.push(row.id);
     }
-    const skipped = skips.issuance + skips.stock + skips.recipe + skips.component;
+    const skipped = skips.issuance + skips.stock + skips.recipe + skips.component + skips.forecast;
     if (ids.length === 0) return { count: 0, skipped, skus: [], skips };
+    // S8 BR6: the parameter rows of the deleted items go first (Restrict key; configuration, not history).
+    await tx.$executeRaw`DELETE FROM finish_good_forecast_params WHERE item_id = ANY(${ids}::text[])`;
     const rows = await tx.$queryRaw<Array<{ sku: string }>>`
         DELETE FROM items WHERE id = ANY(${ids}::text[]) RETURNING sku`;
     return { count: rows.length, skipped, skus: rows.map((row) => row.sku).sort(), skips };

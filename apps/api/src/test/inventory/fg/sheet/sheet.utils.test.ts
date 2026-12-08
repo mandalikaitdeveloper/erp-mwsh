@@ -32,7 +32,10 @@ function makeFG(overrides: Partial<FGWithRelations> = {}): FGWithRelations {
         category: { id: 1, name: "T-Shirt", slug: "t-shirt" },
         unit:     { id: 1, name: "PCS", slug: "pcs" },
         forecast_param: {
+            id:                               1,
             fg_id:                            "550e8400-e29b-41d4-a716-446655440000",
+            item_id:                          null,
+            item_type:                        null,
             z_value:                          new Prisma.Decimal("1.65"),
             lead_time:                        14,
             distribution_percentage:          new Prisma.Decimal("30.5"),

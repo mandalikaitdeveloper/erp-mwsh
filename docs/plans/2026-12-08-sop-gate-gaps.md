@@ -56,7 +56,7 @@ A02 move of the 30 imports (needs design: A08 forbids business code in `src/lib/
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
-| build | T1 | claude:opus-5.5 | 432457f14 → 6ec537157 | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate`; `bun test scripts/__tests__/check-security-quality.test.ts`; `bun test src/test/conventions/r002.test.ts` | 0; 0; 0 | RED: S1 fixtures 2 fail, R002 factory cases 2 fail, BSEC005 processor case 1 fail; GREEN: arch 86 pass, conventions 0 error, scripts 33 pass, r002 9 pass. Lesson L513 |
+| build | T1 | claude:opus-5.5 | 432457f14 → 6ec537157 | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate`; `bun test scripts/__tests__/check-security-quality.test.ts`; `bun test src/test/conventions/r002.test.ts` | 0; 0; 0 | RED: S1 fixtures 2 fail, R002 factory cases 2 fail, BSEC005 processor case 1 fail; GREEN: arch 86 pass, conventions 0 error, scripts 33 pass, r002 9 pass. Lesson L518 |
 | build | T2 | claude:opus-5.5 | 6ec537157 → (this commit) | `bun run --cwd apps/api test <T2 dirs>` (scoped serial, own slot flamboyan_sopgate_test + Redis 6393/3); `bun run --cwd apps/api test:migration`; `bunx tsc --noEmit` | 0; 0; 0 | RED: slug reads 3≠1; 10 list tie cases fail on order (account list not reproducible, fix kept as sibling); RM total 0.30000000000000004≠0.3. GREEN: 957 pass, migration 757 pass 0 skip; 3 retired `test.skip` deleted (endpoints removed in 16d6fad77). No lesson |
 | build | T3 | claude:sonnet-5.5 (Orca worker, worktree sop-gate-gaps-fe) | 432457f14 → 6b9d6381e | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`; `bun run --cwd apps/web test:ui`; `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` | 0; 0; 0 | Worker report: RED per defect, then gate 6249 tests, test:ui 5053 tests green. No lesson |
 | merge | T3 | claude:opus-5.5 | 92be3a41f + 6b9d6381e → a317788aa | `git merge --no-ff mikaeladityan/sop-gate-gaps-fe` | 0 | no conflict |
@@ -84,4 +84,4 @@ Related risks: see `## Deferred`; the 30 S1 and 22 F002 baseline rows stay viola
 
 QA report: n/a — Bug tier (`docs/qa/README.md` → When a report is required)
 
-Lessons: L513
+Lessons: L518

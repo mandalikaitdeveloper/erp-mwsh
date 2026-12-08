@@ -6,6 +6,8 @@ import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import { StrictMode, type ReactNode } from "react";
 
+const ITEM_A = "11111111-1111-4111-8111-111111111111";
+const ITEM_B = "22222222-2222-4222-8222-222222222222";
 const listMock = vi.fn();
 const runMock = vi.fn();
 const getRunStatusMock = vi.fn();
@@ -84,7 +86,7 @@ function makeWrapper() {
 const normalizedParams = {
     page: 1,
     take: 25,
-    sortBy: "code" as const,
+    sortBy: "sku" as const,
     sortOrder: "asc" as const,
     horizon: 12,
     start_month: 7,
@@ -132,7 +134,7 @@ describe("useForecast", () => {
                 <JotaiProvider store={store}>{children}</JotaiProvider>
             </QueryClientProvider>
         );
-        const response = { items: [{ fg_slug: "x" }], total: 1, page: 1, take: 25, query: normalizedParams };
+        const response = { items: [{ item_id: "x" }], total: 1, page: 1, take: 25, query: normalizedParams };
         qc.setQueryData(forecastQueries.list(normalizedParams).queryKey, response as never);
         listMock.mockResolvedValueOnce(response as never);
 
@@ -145,7 +147,7 @@ describe("useForecast", () => {
 describe("useForecastQuery wrapper", () => {
     it("flattens items into data and exposes response as meta", async () => {
         const { wrapper } = makeWrapper();
-        const response = { items: [{ fg_slug: "x" }], total: 1, page: 1, take: 25, query: normalizedParams };
+        const response = { items: [{ item_id: "x" }], total: 1, page: 1, take: 25, query: normalizedParams };
         listMock.mockResolvedValueOnce(response as never);
 
         const { result } = renderHook(() => useForecastQuery(normalizedParams), { wrapper });
@@ -298,13 +300,13 @@ describe("useForecastTableState — debounce + page reset", () => {
     });
 
     it("resets page to 1 for sort change", async () => {
-        searchState = { page: 3, sortBy: "code", sortOrder: "asc" };
+        searchState = { page: 3, sortBy: "sku", sortOrder: "asc" };
         const { wrapper } = makeWrapper();
         const { result } = renderHook(() => useForecastTableState(), { wrapper });
         act(() => {
             result.current.onSort("need_produce");
         });
-        expect(appliedSearch({ page: 3, sortBy: "code", sortOrder: "asc" })).toMatchObject({
+        expect(appliedSearch({ page: 3, sortBy: "sku", sortOrder: "asc" })).toMatchObject({
             sortBy: "need_produce",
             sortOrder: "asc",
             page: 1,
@@ -407,9 +409,9 @@ describe("forecast mutations — delegation + invalidation", () => {
         runMock.mockResolvedValueOnce({ jobId: "job-1", state: "queued" } as never);
         const { result } = renderHook(() => useActionRunForecast(), { wrapper });
         act(() => {
-            result.current.mutate({ start_month: 1, start_year: 2026, model_used: "AUTO" });
+            result.current.mutate({ item_id: ITEM_A, start_month: 1, start_year: 2026, model_used: "AUTO" });
         });
-        await waitFor(() => expect(runMock).toHaveBeenCalledWith({ start_month: 1, start_year: 2026, model_used: "AUTO" }));
+        await waitFor(() => expect(runMock).toHaveBeenCalledWith({ item_id: ITEM_A, start_month: 1, start_year: 2026, model_used: "AUTO" }));
         await waitFor(() => expect(result.current.jobId).toBe("job-1"));
     });
 
@@ -454,7 +456,7 @@ describe("forecast mutations — delegation + invalidation", () => {
         const completed = {
             state: "completed" as const,
             progress: { processed_fg_count: 1, processed_record_count: 4 },
-            result: { message: "Selesai", processed_fg_count: 1, processed_record_count: 4, skipped_fg_count: 0, skipped_fgs: [] },
+            result: { message: "Selesai", processed_fg_count: 1, processed_record_count: 4, skipped_fg_count: 0, skipped_items: [] },
         };
         getRunStatusMock.mockImplementation(async (jobId: string) => ({ jobId, ...completed }));
         const { rerender } = renderHook(({ jobId }) => useForecastRunStatus(jobId), { initialProps: { jobId: "job-a" }, wrapper });
@@ -503,7 +505,7 @@ describe("forecast mutations — delegation + invalidation", () => {
             progress: { processed_fg_count: 4, processed_record_count: 80 },
             result: {
                 message: "Selesai", processed_fg_count: 4, processed_record_count: 80,
-                skipped_fg_count: 0, skipped_fgs: [],
+                skipped_fg_count: 0, skipped_items: [],
             },
         } as never);
         const { rerender } = renderHook(() => useForecastRunStatus("job-done"), { wrapper });
@@ -519,7 +521,7 @@ describe("forecast mutations — delegation + invalidation", () => {
         const { wrapper } = makeWrapper();
         manualUpdateMock.mockResolvedValueOnce({ message: "ok" } as never);
         const { result } = renderHook(() => useFormForecastManualUpdate(), { wrapper });
-        const body = { fg_slug: "parfum-a", month: 1, year: 2026, additional_ratio: 5 };
+        const body = { item_id: ITEM_A, month: 1, year: 2026, additional_ratio: 5 };
         act(() => {
             result.current.mutate(body);
         });
@@ -580,9 +582,9 @@ describe("forecast mutations — delegation + invalidation", () => {
         expectForecastCacheInvalidated(qc);
     });
 
-    it("reset splits the FG slug from period params and invalidates Forecast cache", async () => {
+    it("reset splits the item id from period params and invalidates Forecast cache", async () => {
         const { store, qc, wrapper } = makeWrapper();
-        const variables = { fg_slug: "parfum-a", month: 3, year: 2026 };
+        const variables = { item_id: ITEM_A, month: 3, year: 2026 };
         seedForecastCache(qc);
         resetByFgMock.mockResolvedValueOnce(resetResponse);
         const { result } = renderHook(() => useActionResetForecast(), { wrapper });
@@ -590,7 +592,7 @@ describe("forecast mutations — delegation + invalidation", () => {
         act(() => result.current.mutate(variables));
 
         await waitFor(() => expect(resetByFgMock).toHaveBeenCalledTimes(1));
-        expect(resetByFgMock).toHaveBeenCalledWith("parfum-a", { month: 3, year: 2026 });
+        expect(resetByFgMock).toHaveBeenCalledWith(ITEM_A, { month: 3, year: 2026 });
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
         expect(result.current.data).toEqual(resetResponse);
         expect(store.get(notificationAtom)).toEqual({
@@ -603,10 +605,10 @@ describe("forecast mutations — delegation + invalidation", () => {
     it("bulk-reset delegates the exact body and invalidates Forecast cache", async () => {
         const { store, qc, wrapper } = makeWrapper();
         const body = {
-            fg_slugs: ["parfum-a", "parfum-b"],
+            item_ids: [ITEM_A, ITEM_B],
             month: 4,
             year: 2026,
-        } satisfies Required<Pick<RequestForecastDTO, "fg_slugs" | "month" | "year">>;
+        } satisfies Required<Pick<RequestForecastDTO, "item_ids" | "month" | "year">>;
         seedForecastCache(qc);
         bulkResetMock.mockResolvedValueOnce(resetResponse);
         const { result } = renderHook(() => useActionBulkResetForecast(), { wrapper });
@@ -627,11 +629,11 @@ describe("forecast mutations — delegation + invalidation", () => {
     it("safety-ratio delegates the exact body and invalidates Forecast cache", async () => {
         const { store, qc, wrapper } = makeWrapper();
         const body = {
-            fg_slug: "parfum-a",
+            item_id: ITEM_A,
             month: 5,
             year: 2026,
             add_ss_ratio: 7,
-        } satisfies Required<Pick<RequestForecastDTO, "fg_slug" | "month" | "year" | "add_ss_ratio">>;
+        } satisfies Required<Pick<RequestForecastDTO, "item_id" | "month" | "year" | "add_ss_ratio">>;
         seedForecastCache(qc);
         upsertSafetyRatioMock.mockResolvedValueOnce(mutationResponse);
         const { result } = renderHook(() => useFormForecastSafetyRatio(), { wrapper });
@@ -681,7 +683,7 @@ describe("forecast mutations — delegation + invalidation", () => {
         resetByFgMock.mockRejectedValueOnce(apiError);
         const { result } = renderHook(() => useActionResetForecast(), { wrapper });
 
-        act(() => result.current.mutate({ fg_slug: "parfum-a", month: 6, year: 2026 }));
+        act(() => result.current.mutate({ item_id: ITEM_A, month: 6, year: 2026 }));
 
         await waitFor(() => expect(result.current.isError).toBe(true));
         expect(result.current.error).toBe(apiError);
@@ -694,7 +696,7 @@ describe("forecast mutations — delegation + invalidation", () => {
         bulkResetMock.mockRejectedValueOnce(apiError);
         const { result } = renderHook(() => useActionBulkResetForecast(), { wrapper });
 
-        act(() => result.current.mutate({ fg_slugs: ["parfum-a"], month: 6, year: 2026 }));
+        act(() => result.current.mutate({ item_ids: [ITEM_A], month: 6, year: 2026 }));
 
         await waitFor(() => expect(result.current.isError).toBe(true));
         expect(result.current.error).toBe(apiError);
@@ -707,7 +709,7 @@ describe("forecast mutations — delegation + invalidation", () => {
         upsertSafetyRatioMock.mockRejectedValueOnce(apiError);
         const { result } = renderHook(() => useFormForecastSafetyRatio(), { wrapper });
 
-        act(() => result.current.mutate({ fg_slug: "parfum-a", month: 6, year: 2026, add_ss_ratio: 7 }));
+        act(() => result.current.mutate({ item_id: ITEM_A, month: 6, year: 2026, add_ss_ratio: 7 }));
 
         await waitFor(() => expect(result.current.isError).toBe(true));
         expect(result.current.error).toBe(apiError);
@@ -720,7 +722,7 @@ describe("forecast mutations — delegation + invalidation", () => {
         manualUpdateMock.mockRejectedValueOnce(apiError);
         const { result } = renderHook(() => useFormForecastManualUpdate(), { wrapper });
         act(() => {
-            result.current.mutate({ fg_slug: "parfum-a", month: 1, year: 2026, final_forecast: 150 });
+            result.current.mutate({ item_id: ITEM_A, month: 1, year: 2026, final_forecast: 150 });
         });
         await waitFor(() => expect(result.current.isError).toBe(true));
         expect(result.current.error).toBe(apiError);

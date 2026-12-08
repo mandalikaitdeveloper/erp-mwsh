@@ -79,8 +79,7 @@ export const switchRecipeMode = (item: RecipeItemFormValues, mode: RecipeItemFor
     : { ...common, mode, rm_slug: "" };
 };
 
-export const stepForError = (path: string): "product" | "recipe" | "materials" | "forecast" => {
-  if (path.startsWith("fg.forecast_group")) return "forecast";
+export const stepForError = (path: string): "product" | "recipe" | "materials" => {
   if (path.startsWith("paired_rm_suppliers") || /^recipe\.items\.\d+\.rm\.suppliers(?:\.|$)/.test(path)) return "materials";
   if (path.startsWith("recipe") || path === "paired_rm_quantity") return "recipe";
   return "product";

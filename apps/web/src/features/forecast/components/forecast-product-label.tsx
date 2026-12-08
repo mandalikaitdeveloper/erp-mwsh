@@ -12,15 +12,15 @@ export function ForecastProductLabel({
 }) {
     const isTopGroup = row.forecast_group && isTopForecastRank(row.forecast_group_rank);
     const metadata = [
-        row.fg_category ?? "Tanpa Kategori",
-        row.fg_size == null ? "Tanpa Ukuran" : formatProductSize(row.fg_size),
-        row.fg_unit ?? "Tanpa UOM",
+        row.category_name ?? "Tanpa Kategori",
+        row.size == null ? "Tanpa Ukuran" : formatProductSize(row.size),
+        row.unit_name ?? "Tanpa UOM",
     ].join(" · ");
 
     return (
         <div className="flex w-52 max-w-52 flex-col items-start gap-1 whitespace-normal [overflow-wrap:anywhere]" title={!showGroup && row.forecast_group ? `Grup Forecast: ${row.forecast_group.name}` : undefined}>
             <span className="text-sm font-bold leading-tight text-foreground">
-                {row.fg_name}
+                {row.name}
             </span>
             <span className="text-[10px] font-medium leading-tight text-muted-foreground">
                 {metadata}

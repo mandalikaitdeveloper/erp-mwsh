@@ -21,6 +21,7 @@ import {
     activityDescriptionBudget,
 } from "../shared/item-log.shared.js";
 import { describeItemPrint, reportItemCsv, reportItemRows } from "../shared/item-report.shared.js";
+import { createSetsForecast, describeItemForecast, hasForecastAccess, updateSetsForecast } from "../shared/item-forecast.shared.js";
 import { bulkChangeItemOthers } from "../shared/item-others.shared.js";
 import { bulkChangeItemPlanPurchase } from "../shared/item-plan-purchase.shared.js";
 import { bulkChangeItemStatus } from "../shared/item-status.shared.js";
@@ -57,6 +58,15 @@ const assertRecipeAccess = (c: Context, recipe: FgRecipe | undefined): void => {
     }
 };
 
+// S8 BR12, AB1, S01: a forecast field needs forecast:read and forecast:settings next to the route key item:fg:write.
+// The check runs before the transaction: a refusal saves nothing (AC17). A save without a forecast field needs no key.
+const assertForecastAccess = (c: Context, touchesForecast: boolean): void => {
+    if (!touchesForecast) return;
+    if (!hasForecastAccess(c)) {
+        throw new ForbiddenError("Tidak memiliki izin untuk mengubah forecast item ini.", "FORBIDDEN");
+    }
+};
+
 // A-F2-2, S02, D09: after the commit, one CREATE row per new RM item and one recipe row, written in one statement
 // in that order. A failed log write does not undo the save.
 const logBuilderRecipe = async (c: Context, fgSku: string, saved: itemService.SavedBuilderRecipe | undefined): Promise<void> => {
@@ -70,10 +80,12 @@ const logBuilderRecipe = async (c: Context, fgSku: string, saved: itemService.Sa
 export const createFGItemHandler = async (c: Context) => {
     const data = getValidated<RequestCreateFgItemDTO>(c, "json");
     assertRecipeAccess(c, data.recipe);
+    assertForecastAccess(c, createSetsForecast(data));
     const actorEmail = (c.get("user") as RequestUser).email;
-    const { item: created, recipe } = await itemService.createItemWithOutcome({ type: "FG", data }, actorEmail, supplierAccess(c));
+    const { item: created, recipe, forecastSaved } = await itemService.createItemWithOutcome({ type: "FG", data }, actorEmail, supplierAccess(c));
     await logActivity(c, "CREATE", describeItemCreate(created));
     await logBuilderRecipe(c, created.sku, recipe);
+    if (forecastSaved && created.forecast) await logActivity(c, "UPDATE", describeItemForecast(created.sku, created.forecast));
     return sendSuccess(c, created, 201);
 };
 
@@ -81,16 +93,18 @@ export const updateFGItemHandler = async (c: Context) => {
     const { id } = getValidated<ParamItemDTO>(c, "param");
     const data = getValidated<RequestUpdateFgItemDTO>(c, "json");
     assertRecipeAccess(c, data.recipe);
+    assertForecastAccess(c, updateSetsForecast(data));
     const actorEmail = (c.get("user") as RequestUser).email;
     // The read before the write gives the old values for the log. A wrong type or a deleted row is 404 here.
     const before = await itemService.getItem("FG", id, supplierAccess(c));
-    const { item: updated, recipe } = await itemService.updateItemWithOutcome({ type: "FG", id, data }, actorEmail, supplierAccess(c));
+    const { item: updated, recipe, forecastSaved } = await itemService.updateItemWithOutcome({ type: "FG", id, data }, actorEmail, supplierAccess(c));
     // W2-1: the act-as prefix counts against the 255-character description, so the composer
     // keeps the supplier count whole inside what remains.
     const user = c.get("user") as RequestUser | undefined;
     const actAsTargetEmail = user === undefined ? undefined : auditIdentityOf(user).actAsTargetEmail;
     await logActivity(c, "UPDATE", describeItemUpdate(before, updated, activityDescriptionBudget(actAsTargetEmail)));
     await logBuilderRecipe(c, updated.sku, recipe);
+    if (forecastSaved && updated.forecast) await logActivity(c, "UPDATE", describeItemForecast(updated.sku, updated.forecast));
     return sendSuccess(c, updated, 200);
 };
 

@@ -20,17 +20,16 @@ const summaryQuery = (input: Record<string, unknown> = {}) => QuerySalesAnalytic
 const SEP_OCT = { start_year: 2026, start_month: 9, end_year: 2026, end_month: 10 };
 const list = async (input: QuerySalesAnalyticsInput = {}) => ResponseSalesAnalyticsListSchema.parse(await service.list(listQuery(input), NOW));
 const summary = async (input: Record<string, unknown> = {}) => ResponseSalesAnalyticsSummarySchema.parse(await service.summary(summaryQuery(input), NOW));
-const codes = (result: { items: Array<{ fg_code: string }> }) => result.items.map((item) => item.fg_code);
+const codes = (result: { items: Array<{ sku: string }> }) => result.items.map((item) => item.sku);
 
 describe("tab scope (BR2, BR3)", () => {
-  test("AC2: all-tab holds ACTIVE and DISCONTINUE FG, not PENDING, others, or deleted", async () => {
+  test("AC2: all-tab holds ACTIVE and DISCONTINUE FG items, not others or deleted", async () => {
     await createFg("A", { status: "ACTIVE" });
     await createFg("B", { status: "DISCONTINUE" });
-    await createFg("C", { status: "PENDING" });
     await createFg("D", { is_others: true });
     await createFg("E", { deleted: true });
 
-    const result = await list({ sort_by: "fg_code", sort_order: "asc" });
+    const result = await list({ sort_by: "sku", sort_order: "asc" });
 
     expect(codes(result)).toEqual(["FSA-A", "FSA-B"]);
     expect(result.total).toBe(2);
@@ -40,10 +39,9 @@ describe("tab scope (BR2, BR3)", () => {
     await createFg("H", { category: "hampers", is_others: true });
     await createFg("H2", { category: "hampers", is_others: false });
     await createFg("K", { category: "parfum" });
-    await createFg("HP", { category: "hampers", status: "PENDING" });
 
-    const hampers = await list({ tab: "hampers", sort_by: "fg_code", sort_order: "asc" });
-    const all = await list({ tab: "all", sort_by: "fg_code", sort_order: "asc" });
+    const hampers = await list({ tab: "hampers", sort_by: "sku", sort_order: "asc" });
+    const all = await list({ tab: "all", sort_by: "sku", sort_order: "asc" });
 
     expect(codes(hampers)).toEqual(["FSA-H", "FSA-H2"]);
     expect(codes(all)).toEqual(["FSA-H2", "FSA-K"]);
@@ -97,7 +95,7 @@ describe("quantity and channels (BR1, BR6)", () => {
     await setIssuance(b.id, y.id, 2026, 9, 30);
     const period = { start_year: 2026, start_month: 9, end_year: 2026, end_month: 9, channel_codes: x.code };
 
-    const rows = await list({ ...period, sort_by: "fg_code", sort_order: "asc" });
+    const rows = await list({ ...period, sort_by: "sku", sort_order: "asc" });
     const totals = await summary(period);
 
     expect(rows.items.map((item) => item.total_quantity)).toEqual([100, 0]);
@@ -255,8 +253,8 @@ describe("sort and search (BR10)", () => {
     await setIssuance(b.id, x.id, 2026, 10, 900);
 
     const byTotal = await list(SEP_OCT);
-    const byName = await list({ ...SEP_OCT, sort_by: "fg_name", sort_order: "asc" });
-    const byNameDesc = await list({ ...SEP_OCT, sort_by: "fg_name", sort_order: "desc" });
+    const byName = await list({ ...SEP_OCT, sort_by: "name", sort_order: "asc" });
+    const byNameDesc = await list({ ...SEP_OCT, sort_by: "name", sort_order: "desc" });
 
     expect(codes(byTotal)).toEqual(["FSA-B", "FSA-A"]);
     expect(codes(byName)).toEqual(["FSA-A", "FSA-B"]);
@@ -302,21 +300,66 @@ describe("paging (BR11)", () => {
     expect(page1.items).toHaveLength(25);
     expect(page2.items).toHaveLength(5);
     expect(page2.total).toBe(30);
-    expect(page2.items[0]?.fg_code).toBe("FSA-05");
+    expect(page2.items[0]?.sku).toBe("FSA-05");
     expect(beyond).toMatchObject({ items: [], total: 30, page: 9, take: 25 });
     expect(totals.summary[1]?.quantity).toBe(465);
   });
 });
 
 describe("row labels", () => {
-  test("a row carries category, size, and unit names; null when the FG has none", async () => {
-    await createFg("A", { category: "parfum", size: 50, unit: true });
-    await createFg("B", { category: null });
+  test("a row carries item_id, sku, name, and the category, size, and unit names; size defaults to the fixture size", async () => {
+    const a = await createFg("A", { category: "parfum", size: 50 });
+    await createFg("B", { category: "hampers" });
 
-    const result = await list({ sort_by: "fg_code", sort_order: "asc" });
+    const result = await list({ sort_by: "sku", sort_order: "asc" });
 
-    expect(result.items[0]).toMatchObject({ fg_slug: "fsa-a", category_name: "Parfum", fg_size: 50, unit_name: "PCS" });
-    expect(result.items[1]).toMatchObject({ category_name: null, fg_size: null, unit_name: null });
+    expect(result.items[0]).toEqual(expect.objectContaining({ item_id: a.id, sku: "FSA-A", name: "FSA FG A", category_name: "Parfum", size: 50, unit_name: "PCS" }));
+    expect(result.items[1]).toMatchObject({ sku: "FSA-B", category_name: "Hampers Lebaran", size: 9901 });
+    expect(Object.keys(result.items[0] ?? {})).not.toContain("fg_slug");
+  });
+});
+
+describe("FG item issuance (BR10, BR17)", () => {
+  test("AC14: an FG item with issuance 120 in 2026-10 shows 120", async () => {
+    const a = await createFg("A");
+    const x = await createChannel("X");
+    await setIssuance(a.id, x.id, 2026, 10, 120);
+
+    const result = await list({ start_year: 2026, start_month: 10, end_year: 2026, end_month: 10 });
+
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({ item_id: a.id, sku: "FSA-A", total_quantity: 120 });
+    expect(result.items[0]?.months[0]).toMatchObject({ year: 2026, month: 10, quantity: 120 });
+  });
+
+  test("an RM item never shows, and its issuance does not reach the totals", async () => {
+    const rm = await createFg("R", { type: "RM" });
+    const fg = await createFg("A");
+    const x = await createChannel("X");
+    await setIssuance(rm.id, x.id, 2026, 10, 500, "RM");
+    await setIssuance(fg.id, x.id, 2026, 10, 120);
+    const period = { start_year: 2026, start_month: 10, end_year: 2026, end_month: 10 };
+
+    const result = await list(period);
+    const totals = await summary(period);
+
+    expect(codes(result)).toEqual(["FSA-A"]);
+    expect(totals.summary[0]?.quantity).toBe(120);
+  });
+
+  test("AC19c: the Hampers tab shows only the item in a hampers-% item category", async () => {
+    const a = await createFg("A", { category: "hampers" });
+    const b = await createFg("B", { category: "parfum" });
+    const x = await createChannel("X");
+    await setIssuance(a.id, x.id, 2026, 10, 30);
+    await setIssuance(b.id, x.id, 2026, 10, 40);
+    const period = { start_year: 2026, start_month: 10, end_year: 2026, end_month: 10 };
+
+    const hampers = await list({ ...period, tab: "hampers" });
+    const hampersTotals = await summary({ ...period, tab: "hampers" });
+
+    expect(codes(hampers)).toEqual(["FSA-A"]);
+    expect(hampersTotals.summary[0]?.quantity).toBe(30);
   });
 });
 

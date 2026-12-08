@@ -16,15 +16,13 @@ import { StepRecipe } from "./step-recipe";
 import { StepMaterials } from "./step-materials";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
-import { StepForecast } from "./step-forecast";
 import { StepReview } from "./step-review";
-import { withFGForecastAccess, withRMForecastAccess } from "../../../forecast-parameter-payload";
+import { withRMForecastAccess } from "../../../forecast-parameter-payload";
 
 const STEP_LABELS: Record<BuilderStep, string> = {
   product: "Produk",
   recipe: "Resep",
   materials: "Bahan Baku",
-  forecast: "Forecast",
   review: "Review",
 };
 
@@ -32,7 +30,6 @@ const STEP_DESCRIPTIONS: Record<BuilderStep, string> = {
   product: "Identitas dan perencanaan",
   recipe: "Komposisi dan kuantitas",
   materials: "Supplier bahan baru",
-  forecast: "Grup dan peran produk",
   review: "Periksa sebelum menyimpan",
 };
 
@@ -40,7 +37,6 @@ export function FGBuilderShell() {
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const navigate = useNavigate();
   const { hasAll } = usePermissions();
-  const canForecast = hasAll([PERMISSIONS.forecast.read, PERMISSIONS.forecast.settingsManage]);
   const setError = useSetAtom(errorAtom);
 
   const form = useForm<FGBuilderFormValues>({
@@ -58,10 +54,6 @@ export function FGBuilderShell() {
         unit: "",
         description: "",
         is_others: false,
-        z_value: 1.65,
-        lead_time: 30,
-        distribution_percentage: 0,
-        safety_percentage: 0,
       },
     },
   });
@@ -73,7 +65,6 @@ export function FGBuilderShell() {
   const watchItems = form.watch("recipe.items") || [];
 
   const steps = visibleSteps({
-    can_forecast: canForecast,
     has_recipe: watchHasRecipe ?? false,
     create_paired_rm: watchCreatePairedRM ?? false,
     items: watchItems,
@@ -89,10 +80,7 @@ export function FGBuilderShell() {
       fieldsToValidate = [
         "fg.code", "fg.name", "fg.size", "fg.gender", "fg.category",
         "fg.unit", "fg.status", "fg.description", "fg.is_others",
-        "fg.z_value", "fg.lead_time", "fg.distribution_percentage", "fg.safety_percentage"
       ];
-    } else if (currentStep === "forecast") {
-      fieldsToValidate = ["fg.forecast_group"];
     } else if (currentStep === "recipe") {
       fieldsToValidate = ["recipe.items", "paired_rm_quantity"];
     } else if (currentStep === "materials") {
@@ -130,7 +118,6 @@ export function FGBuilderShell() {
     try {
       await create.mutateAsync({
         ...data,
-        fg: withFGForecastAccess(data.fg, hasAll([PERMISSIONS.inventory.fgWrite, PERMISSIONS.inventory.fgForecastWrite])),
         recipe: data.recipe ? {
           ...data.recipe,
           items: data.recipe.items.map(item => item.mode === "NEW" ? {
@@ -140,11 +127,6 @@ export function FGBuilderShell() {
         } : data.recipe,
       });
     } catch (error) {
-      if (error instanceof ApiClientError && error.status === 409 && data.fg.forecast_group) {
-        form.setError("fg.forecast_group.version", { message: error.message });
-        jumpToError("fg.forecast_group.version");
-        return;
-      }
       let firstPath: string | undefined;
       const handled = handleApiFormError<FGBuilderFormValues>(error, (path, fieldError) => {
         firstPath ??= path;
@@ -187,15 +169,13 @@ export function FGBuilderShell() {
       </ol>
 
       <Form methods={form} className="flex w-full min-w-0 flex-col gap-5" onSubmit={form.handleSubmit(onSubmit, (errors) => {
-        if (errors.fg?.forecast_group) jumpToError("fg.forecast_group");
-        else if (errors.fg || errors.create_paired_rm) jumpToError("fg");
+        if (errors.fg || errors.create_paired_rm) jumpToError("fg");
         else if (errors.paired_rm_suppliers) jumpToError("paired_rm_suppliers");
         else jumpToError("recipe");
       })}>
         {currentStep === "product" && <StepProduct />}
         {currentStep === "recipe" && <StepRecipe />}
         {currentStep === "materials" && <StepMaterials />}
-        {currentStep === "forecast" && <StepForecast />}
         {currentStep === "review" && <StepReview />}
 
         <div role="group" aria-label="Navigasi form produk" className="fixed inset-x-0 bottom-0 z-20 grid min-w-0 grid-cols-2 gap-3 border-t border-border bg-background p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:flex sm:justify-between md:px-6 lg:left-[var(--application-sidebar-width,0px)]">

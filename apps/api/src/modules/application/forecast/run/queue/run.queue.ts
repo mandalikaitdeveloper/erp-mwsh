@@ -36,7 +36,7 @@ export async function releaseGlobalLock(token: string): Promise<boolean> {
 export async function enqueueForecastRun(
     payload: ForecastRunJobPayloadDTO,
 ): Promise<string> {
-    const jobId = payload.request.fg_slug
+    const jobId = payload.request.item_id
         ? randomUUID()
         : GLOBAL_FORECAST_RUN_JOB_ID;
     await getForecastRunQueue().add("forecast-run", payload, {

@@ -16,6 +16,9 @@ import { hasMaxDecimals } from "../lib/decimal.js";
 import { ResponseForecastGroupMembershipSchema } from "./settings/group.schema.js";
 import { FORECAST_REPORT_COLUMN_IDS, isForecastReportColumnId } from "./forecast-report.js";
 
+// An FG item is named by its item id (BR18). `z.guid()` follows `ParamItemSchema` in `item/item.schema.ts`.
+const ItemIdSchema = z.guid();
+
 const Decimal18x2Schema = z.number()
   .finite()
   .min(0)
@@ -25,12 +28,8 @@ const Decimal18x2Schema = z.number()
   });
 
 export const RequestForecastSchema = z.object({
-  fg_slug: z.string().trim().min(1).max(150).optional(),
-  fg_slugs: z
-    .array(z.string().trim().min(1).max(150))
-    .min(1)
-    .max(500)
-    .optional(),
+  item_id: ItemIdSchema.optional(),
+  item_ids: z.array(ItemIdSchema).min(1).max(500).optional(),
   start_month: z.number().int().min(1).max(12).optional(),
   start_year: z.number().int().min(2000).max(2100).optional(),
   horizon: z.number().int().min(1).max(12).optional(),
@@ -57,7 +56,7 @@ export const QueryForecastFieldsSchema = z.object({
   category_slug: z.string({ message: "Kategori tidak valid" }).trim().min(1, "Kategori tidak valid").max(100, "Kategori maksimal 100 karakter").optional(),
   size: zQueryNumber.pipe(z.number().int("Ukuran wajib bilangan bulat").positive("Ukuran harus lebih besar dari 0")).optional(),
   gender: GenderEnumSchema.optional(),
-  sortBy: z.enum(["code", "need_produce"]).optional(),
+  sortBy: z.enum(["sku", "need_produce"]).optional(),
   sortOrder: z.enum(["asc", "desc"]).optional(),
   page: zQueryNumber.pipe(z.number().int().positive()).optional(),
   take: zQueryNumber.pipe(z.number().int().positive().max(500)).optional(),
@@ -81,7 +80,7 @@ export const QueryForecastSchema = withListWindow(QueryForecastFieldsSchema, { d
 export type QueryForecastDTO = z.infer<typeof QueryForecastSchema>;
 
 export const ParamForecastSchema = z.object({
-  fg_slug: z.string().trim().min(1).max(150),
+  item_id: ItemIdSchema,
 });
 export type ParamForecastDTO = z.infer<typeof ParamForecastSchema>;
 
@@ -121,12 +120,12 @@ const forecastSafetyStockSummarySchema = z.object({
 });
 
 export const ResponseForecastSchema = z.object({
-  fg_slug: z.string().trim().min(1).max(150),
-  fg_code: z.string().nullable(),
-  fg_name: z.string(),
-  fg_category: z.string().nullable(),
-  fg_size: z.number().int().nonnegative().nullable(),
-  fg_unit: z.string().nullable(),
+  item_id: ItemIdSchema,
+  sku: z.string().min(1),
+  name: z.string(),
+  category_name: z.string().nullable(),
+  size: z.number().int().nonnegative().nullable(),
+  unit_name: z.string().nullable(),
   forecast_group: ResponseForecastGroupMembershipSchema.nullable(),
   // Position of the group by sales M−1 (BR1, BR2). Optional: the lock adds response fields as optional (L212).
   forecast_group_rank: z.number().int().positive().nullable().optional(),
@@ -180,12 +179,13 @@ export const ResponseForecastRunSchema = z.object({
   processed_fg_count: z.number().int().nonnegative(),
   processed_record_count: z.number().int().nonnegative(),
   skipped_fg_count: z.number().int().nonnegative(),
-  skipped_fgs: z.array(z.string()),
-  // Additive: per-FG skip reasons. Optional so existing responses still parse.
+  // SKU of each skipped FG item.
+  skipped_items: z.array(z.string()),
+  // Additive: per-item skip reasons. Optional so existing responses still parse.
   skipped_details: z
     .array(
       z.object({
-        fg: z.string(),
+        sku: z.string(),
         reason: ForecastSkipReasonEnumSchema,
       }),
     )
@@ -266,12 +266,12 @@ const forecastReportQuery = z.object({
     context.addIssue({ code: "custom", path: ["horizon"], message: FORECAST_PERIOD_RANGE_ERROR });
   }
 });
-export const RequestForecastReportSchema = createReportRequestSchema(z.string().trim().min(1).max(150), forecastReportQuery, forecastReportColumn);
+export const RequestForecastReportSchema = createReportRequestSchema(ItemIdSchema, forecastReportQuery, forecastReportColumn);
 export type RequestForecastReportDTO = z.input<typeof RequestForecastReportSchema>;
 
 const forecastGroupPrintColumn = z.enum(["forecast_group_id", "forecast_group_name", "forecast_group_rank"]);
 const forecastPrintReportColumn = z.union([forecastReportColumn, z.literal("model_used"), forecastGroupPrintColumn]);
-export const RequestForecastPrintReportSchema = createReportRequestSchema(z.string().trim().min(1).max(150), forecastReportQuery, forecastPrintReportColumn)
+export const RequestForecastPrintReportSchema = createReportRequestSchema(ItemIdSchema, forecastReportQuery, forecastPrintReportColumn)
   .refine(({ columns }) => !columns?.includes("model_used") || columns.includes("fg_name"), {
     path: ["columns"],
     message: "Model requires the name column",
@@ -282,7 +282,7 @@ export const RequestForecastPrintReportSchema = createReportRequestSchema(z.stri
   });
 export type RequestForecastPrintReportDTO = z.input<typeof RequestForecastPrintReportSchema>;
 
-export const RequestForecastOthersReportSchema = createReportRequestSchema(z.string().trim().min(1).max(150), forecastReportQuery, forecastReportColumn);
+export const RequestForecastOthersReportSchema = createReportRequestSchema(ItemIdSchema, forecastReportQuery, forecastReportColumn);
 export type RequestForecastOthersReportDTO = z.input<typeof RequestForecastOthersReportSchema>;
 
 const forecastTableReport = ResponseTableReportSchema.safeExtend({

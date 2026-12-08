@@ -56,6 +56,8 @@ const run = async (type: Type, content: string, mode: "update" | "skip" = "updat
 };
 
 async function cleanup(): Promise<void> {
+    // S8 BR6: the forecast parameter row of an FG item holds a Restrict key, so it goes before its item.
+    await prisma.finishGoodForecastParam.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
     await prisma.itemCategory.deleteMany({ where: { name: { startsWith: PREFIX } } });
     await prisma.unit.deleteMany({ where: { name: UNIT } });
@@ -486,8 +488,8 @@ describe.each(["FG", "RM"] as const)("N4: %s query count of one batch (D09)", (t
         const large = await countQueries(await batchOf(500));
 
         expect(large.calls).toBe(small.calls);
-        // BEGIN, lock, 2 category, 2 unit, [2 size for FG], insert, update, COMMIT: the spy must see them all.
-        expect(large.calls).toBe(type === "FG" ? 11 : 9);
+        // BEGIN, lock, 2 category, 2 unit, [2 size for FG], insert, update, [parameter row insert for FG, S8], COMMIT: the spy must see them all.
+        expect(large.calls).toBe(type === "FG" ? 12 : 9);
         expect(small.outcome).toMatchObject({ created: 20, updated: 20, restored: 10, errors: [] });
         expect(large.outcome).toMatchObject({ created: 200, updated: 200, restored: 100, errors: [] });
         expect(await prisma.item.count({ where: { sku: { startsWith: `${PREFIX}${type}500-`, }, deleted_at: null } })).toBe(500);

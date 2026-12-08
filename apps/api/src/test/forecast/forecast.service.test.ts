@@ -5,9 +5,10 @@ import { parse } from "csv-parse/sync";
 import prisma from "../../config/prisma.js";
 import { env } from "../../config/env.js";
 import {
-    run, get, reportRows, exportCsv, detail, updateManual, updateOthersSafetyPercentage, upsertSafetyRatio, finalize, unfinalize, deleteByPeriod, resetByFg, bulkReset, bulkResetOthers,
+    run, get, reportRows, exportCsv, detail, updateManual, updateOthersSafetyPercentage, upsertSafetyRatio, finalize, unfinalize, deleteByPeriod, resetByItem, bulkReset, bulkResetOthers,
     buildSafetyStockResetWhere,
 } from "../../modules/application/forecast/forecast.service.js";
+import { itemForecastFixture } from "./fixtures/item-forecast.fixture.js";
 import { updateGlobalSettings } from "../../modules/application/forecast/settings/settings.service.js";
 import { getForecast } from "../../modules/application/forecast/internal/forecast.read.shared.js";
 import { ResponseForecastSchema } from "@erp/shared/forecast/forecast.schema";
@@ -47,7 +48,7 @@ const createCountingDatabase = <T extends object>(database: T): {
     return { db: wrap(database), callCount: () => calls };
 };
 
-type ForecastLockKey = { fg_id: string; month: number; year: number };
+type ForecastLockKey = { item_id: string; month: number; year: number };
 
 async function waitForForecastLockWait(
     observer: PoolClient,
@@ -87,8 +88,8 @@ async function runWhileForecastLocked<T>(
         if (holderPid === undefined) throw new Error("Unable to identify lock-holder connection");
 
         await holder.query(
-            `SELECT id FROM "forecasts" WHERE fg_id = $1 AND month = $2 AND year = $3 FOR UPDATE`,
-            [key.fg_id, key.month, key.year],
+            `SELECT id FROM "forecasts" WHERE item_id = $1 AND month = $2 AND year = $3 FOR UPDATE`,
+            [key.item_id, key.month, key.year],
         );
         if (mutateBeforeRelease) await mutateBeforeRelease(holder);
 
@@ -129,7 +130,7 @@ async function waitForFinishGoodLockWait(
                 FROM pg_stat_activity
                 WHERE pid <> $1
                   AND wait_event_type = 'Lock'
-                  AND query LIKE '%FROM "finish_goods"%'
+                  AND query LIKE '%FROM "items"%'
             ) AS waiting
         `, [holderPid]);
         if (result.rows[0]?.waiting) return;
@@ -155,7 +156,7 @@ async function runWhileFinishGoodLocked<T>(
         if (holderPid === undefined) throw new Error("Unable to identify lock-holder connection");
 
         await holder.query(
-            `SELECT id FROM "finish_goods" WHERE id = $1 FOR UPDATE`,
+            `SELECT id FROM "items" WHERE id = $1 FOR UPDATE`,
             [fgId],
         );
         await mutateBeforeRelease(holder);
@@ -186,16 +187,16 @@ async function runWhileFinishGoodLocked<T>(
 describe("forecast reset transaction safeguards", () => {
     test("groups safety-stock keys by period instead of one OR branch per row", () => {
         const keys = [
-            { fg_id: "fg-1", month: 1, year: 2026 },
-            { fg_id: "fg-2", month: 1, year: 2026 },
-            { fg_id: "fg-1", month: 2, year: 2026 },
-            { fg_id: "fg-2", month: 2, year: 2026 },
+            { item_id: "fg-1", month: 1, year: 2026 },
+            { item_id: "fg-2", month: 1, year: 2026 },
+            { item_id: "fg-1", month: 2, year: 2026 },
+            { item_id: "fg-2", month: 2, year: 2026 },
         ];
 
         expect(buildSafetyStockResetWhere(keys)).toEqual({
             OR: [
-                { month: 1, year: 2026, fg_id: { in: ["fg-1", "fg-2"] } },
-                { month: 2, year: 2026, fg_id: { in: ["fg-1", "fg-2"] } },
+                { month: 1, year: 2026, item_id: { in: ["fg-1", "fg-2"] } },
+                { month: 2, year: 2026, item_id: { in: ["fg-1", "fg-2"] } },
             ],
         });
     });
@@ -220,31 +221,46 @@ async function cleanup() {
     await cleanupDeleteRollbackTrigger();
     await cleanupAuditRollbackTrigger();
     await cleanupOthersSafetyFailureTrigger();
-    await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.fGSafetyStock.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.fGIssuance.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
-    await prisma.finishGoodCategory.deleteMany({ where: { slug: { startsWith: "fc-svc-member-order-" } } });
+    warehouseId = undefined;
+    await fixture.cleanup();
+    await prisma.itemCategory.deleteMany({ where: { slug: { startsWith: "fc-svc-member-order-" } } });
     await prisma.forecastGroup.deleteMany({ where: { name_key: { startsWith: "TEST-GROUP-" } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CHANNEL_PREFIX } } });
     await prisma.loggingActivity.deleteMany({ where: { email: ACTOR } });
 }
 
+const fixture = itemForecastFixture({ prefix: FG_PREFIX });
+let warehouseId: string | undefined;
+
+// An FG item with the parameter row (S8); the name keeps the "Forecast Service" text.
 async function createFg(suffix: string, params: { z_value?: number; lead_time?: number } = {}) {
-    const fg = await prisma.finishGood.create({
-        data: {
-            code: `${FG_PREFIX}${suffix}`,
-            slug: `${FG_PREFIX}${suffix}`.toLowerCase(),
-            name: `Forecast Service ${suffix}`,
-            updated_by: ACTOR,
-        },
-    });
+    const base = await fixture.createFgItem({ suffix, withParam: false });
     await prisma.finishGoodForecastParam.create({
-        data: { fg_id: fg.id, z_value: params.z_value ?? 1.65, lead_time: params.lead_time ?? 30 },
+        data: { item_id: base.id, item_type: "FG", z_value: params.z_value ?? 1.65, lead_time: params.lead_time ?? 30 },
     });
-    return fg;
+    return prisma.item.update({ where: { id: base.id }, data: { name: `Forecast Service ${suffix}` } });
+}
+
+// Same category, unit, and size rows as the shared fixture (it upserts them by the same slugs).
+async function createFgItems(rows: Array<{ id?: string; sku: string; name: string }>) {
+    const slug = FG_PREFIX.toLowerCase();
+    const category = await prisma.itemCategory.upsert({ where: { slug: `${slug}kategori` }, create: { slug: `${slug}kategori`, name: `${FG_PREFIX}KATEGORI` }, update: {} });
+    const unit = await prisma.unit.upsert({ where: { slug: `${slug}unit` }, create: { slug: `${slug}unit`, name: `${FG_PREFIX}UNIT` }, update: {} });
+    const size = await prisma.finishGoodSize.upsert({ where: { size: 9901 }, create: { size: 9901 }, update: {} });
+    await prisma.item.createMany({
+        data: rows.map((row) => ({ ...row, type: "FG" as const, category_id: category.id, unit_id: unit.id, size_id: size.id, gender: "WOMEN" as const, updated_by: ACTOR })),
+    });
+}
+
+async function createFgItemBySku(sku: string, name: string) {
+    await createFgItems([{ sku, name }]);
+    return prisma.item.findUniqueOrThrow({ where: { sku } });
+}
+
+// Live GOOD stock at one live Warehouse (S8 BR3, ADR 0023); the old tests wrote one month row.
+async function setStock(itemId: string, qty: number, condition: "GOOD" | "REJECT" = "GOOD") {
+    warehouseId ??= (await fixture.createWarehouse("main")).id;
+    await fixture.setWarehouseStock(itemId, warehouseId, qty, condition);
 }
 
 async function createChannel(suffix: string) {
@@ -272,21 +288,21 @@ async function createGroupSalesFixtures() {
         [sibling, beta, "VIAL"],
     ] as const) {
         await prisma.finishGoodForecastParam.update({
-            where: { fg_id: fg.id },
+            where: { item_id: fg.id, item_type: "FG" },
             data: { forecast_group_id: group.id, forecast_role: role },
         });
     }
-    await prisma.fGIssuance.createMany({ data: [
-        { fg_id: a.id, channel_id: first.id, year: 2025, month: 11, qty: 5000, created_by: ACTOR },
-        { fg_id: a.id, channel_id: first.id, year: 2025, month: 12, qty: 100, created_by: ACTOR },
-        { fg_id: b.id, channel_id: first.id, year: 2025, month: 12, qty: 40, created_by: ACTOR },
-        { fg_id: b.id, channel_id: second.id, year: 2025, month: 12, qty: 40, created_by: ACTOR },
-        { fg_id: sibling.id, channel_id: first.id, year: 2025, month: 12, qty: 40, created_by: ACTOR },
-        { fg_id: ungrouped.id, channel_id: first.id, year: 2025, month: 12, qty: 5000, created_by: ACTOR },
+    await prisma.itemIssuance.createMany({ data: [
+        { item_id: a.id, item_type: "FG", channel_id: first.id, year: 2025, month: 11, qty: 5000, created_by: ACTOR },
+        { item_id: a.id, item_type: "FG", channel_id: first.id, year: 2025, month: 12, qty: 100, created_by: ACTOR },
+        { item_id: b.id, item_type: "FG", channel_id: first.id, year: 2025, month: 12, qty: 40, created_by: ACTOR },
+        { item_id: b.id, item_type: "FG", channel_id: second.id, year: 2025, month: 12, qty: 40, created_by: ACTOR },
+        { item_id: sibling.id, item_type: "FG", channel_id: first.id, year: 2025, month: 12, qty: 40, created_by: ACTOR },
+        { item_id: ungrouped.id, item_type: "FG", channel_id: first.id, year: 2025, month: 12, qty: 5000, created_by: ACTOR },
     ] });
     for (const fg of [a, b, sibling, ungrouped]) {
         await prisma.forecast.create({ data: {
-            fg_id: fg.id, month: 1, year: 2026,
+            item_id: fg.id, item_type: "FG", month: 1, year: 2026,
             base_forecast: 100, final_forecast: 100,
             need_produce: fg.id === a.id ? 500 : 10,
             status: fg.id === sibling.id ? "ADJUSTED" : "DRAFT",
@@ -306,45 +322,42 @@ async function createMemberOrderFixtures() {
         { key: "Y-E120", category: "EXT", size: 120, role: "SINGLE" },
         { key: "X-P110", category: "Parfum", size: 110, role: "SINGLE" },
         { key: "W-E110", category: "EXT", size: 110, role: "SINGLE" },
-        { key: "V-P-UNKNOWN-SIZE", category: "PERFUME INTENSE", size: null, role: "SINGLE" },
+        // An FG item always has a size (items_type_fields_check): the "unknown size" case uses a size outside 2 and 15, below 10.
+        { key: "V-P-UNKNOWN-SIZE", category: "PERFUME INTENSE", size: 9, role: "SINGLE" },
         { key: "V-V2E", category: "perfume intense", size: 2, role: "SINGLE" },
         { key: "U-V2P", category: "ext", size: 2, role: "SINGLE" },
         { key: "T-ATOM", category: "Atomizer", size: 10, role: "ATOMIZER" },
         { key: "S-15", category: "Glass Woman", size: 15, role: "SINGLE" },
         { key: "R-OTHER", category: "Unclassified", size: 10, role: null },
-        { key: "Q-MISSING", category: null, size: null, role: null },
+        { key: "Q-MISSING", category: "Missing", size: 9, role: null },
         { key: "B-DISPLAY", category: "Display Parfum", size: 120, role: "MAIN_BOTTLE" },
         { key: "A-TESTER", category: "Tester EXT", size: 15, role: "VIAL" },
     ] as const;
     const rows = [];
     for (const [index, spec] of specs.entries()) {
         const fg = await createFg(`MEMBER-${spec.key}`);
-        const category = spec.category === null
-            ? null
-            : await prisma.finishGoodCategory.create({
-                  data: {
-                      slug: `fc-svc-member-order-${index}`,
-                      name: spec.category,
-                  },
-              });
-        const size = spec.size === null
-            ? null
-            : await prisma.finishGoodSize.upsert({
-                  where: { size: spec.size },
-                  create: { size: spec.size },
-                  update: {},
-              });
-        await prisma.finishGood.update({
+        const category = await prisma.itemCategory.create({
+            data: {
+                slug: `fc-svc-member-order-${index}`,
+                name: spec.category,
+            },
+        });
+        const size = await prisma.finishGoodSize.upsert({
+            where: { size: spec.size },
+            create: { size: spec.size },
+            update: {},
+        });
+        await prisma.item.update({
             where: { id: fg.id },
-            data: { category_id: category?.id ?? null, size_id: size?.id ?? null },
+            data: { category_id: category.id, size_id: size.id },
         });
         await prisma.finishGoodForecastParam.update({
-            where: { fg_id: fg.id },
+            where: { item_id: fg.id, item_type: "FG" },
             data: { forecast_group_id: group.id, forecast_role: spec.role },
         });
         await prisma.forecast.create({
             data: {
-                fg_id: fg.id,
+                item_id: fg.id, item_type: "FG",
                 month: 1,
                 year: 2026,
                 status: "DRAFT",
@@ -366,7 +379,7 @@ const groupSalesQuery = {
 };
 
 type RankGroupSpec = { name: string; sales: number; members: number };
-type RankedGroup = { name: string; group: { id: string }; fgs: Array<{ id: string; code: string }> };
+type RankedGroup = { name: string; group: { id: string }; fgs: Array<{ id: string; sku: string }> };
 
 const RANK_SEVEN_GROUPS: RankGroupSpec[] = [
     { name: "G1", sales: 700, members: 5 },
@@ -392,18 +405,18 @@ async function createRankedGroups(specs: RankGroupSpec[]): Promise<RankedGroup[]
         const group = await prisma.forecastGroup.create({
             data: { name: spec.name, name_key: `TEST-GROUP-RANK-${key}` },
         });
-        const fgs: Array<{ id: string; code: string }> = [];
+        const fgs: Array<{ id: string; sku: string }> = [];
         for (let index = 0; index < spec.members; index += 1) {
             const fg = await createFg(`RANK-${key}-${index}`);
             await prisma.finishGoodForecastParam.update({
-                where: { fg_id: fg.id },
+                where: { item_id: fg.id, item_type: "FG" },
                 data: { forecast_group_id: group.id, forecast_role: "SINGLE" },
             });
             fgs.push(fg);
         }
         if (spec.sales > 0) {
-            await prisma.fGIssuance.create({ data: {
-                fg_id: fgs[0]!.id, channel_id: channel.id, year: 2025, month: 12, qty: spec.sales, created_by: ACTOR,
+            await prisma.itemIssuance.create({ data: {
+                item_id: fgs[0]!.id, item_type: "FG", channel_id: channel.id, year: 2025, month: 12, qty: spec.sales, created_by: ACTOR,
             } });
         }
         groups.push({ name: spec.name, group, fgs });
@@ -420,9 +433,9 @@ beforeEach(cleanup);
 afterEach(cleanup);
 
 describe("forecast.service.run", () => {
-    test("throws NotFoundError when the target fg_id doesn't exist", async () => {
+    test("throws NotFoundError when the target item_id doesn't exist", async () => {
         await expect(
-            run({ fg_slug: "missing-forecast-fg", start_month: 1, start_year: 2026, horizon: 3, model_used: "AUTO" }, ACTOR),
+            run({ item_id: "b0000000-0000-4000-8000-000000000000", start_month: 1, start_year: 2026, horizon: 3, model_used: "AUTO" }, ACTOR),
         ).rejects.toThrow("FG tidak ditemukan");
     });
 
@@ -430,40 +443,40 @@ describe("forecast.service.run", () => {
         const fg = await createFg("RUN1");
         const channel = await createChannel("RUN1");
         for (let i = 0; i < 12; i++) {
-            await prisma.fGIssuance.create({
-                data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: i + 1, qty: 100 + i, created_by: ACTOR },
+            await prisma.itemIssuance.create({
+                data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2025, month: i + 1, qty: 100 + i, created_by: ACTOR },
             });
         }
 
-        const result = await run({ fg_slug: fg.slug, start_month: 1, start_year: 2026, horizon: 3, model_used: "AUTO" }, ACTOR);
+        const result = await run({ item_id: fg.id, start_month: 1, start_year: 2026, horizon: 3, model_used: "AUTO" }, ACTOR);
         expect(result.processed_record_count).toBe(3);
 
-        const rows = await prisma.forecast.findMany({ where: { fg_id: fg.id }, orderBy: { month: "asc" } });
+        const rows = await prisma.forecast.findMany({ where: { item_id: fg.id, item_type: "FG" }, orderBy: { month: "asc" } });
         expect(rows).toHaveLength(3);
         expect(rows[0]?.is_actionable).toBe(true);
         expect(Number(rows[0]?.base_forecast)).toBeGreaterThan(0);
         expect(rows[0]?.updated_by).toBe(ACTOR);
 
-        const ss = await prisma.fGSafetyStock.findFirst({ where: { fg_id: fg.id } });
+        const ss = await prisma.fGSafetyStock.findFirst({ where: { item_id: fg.id, item_type: "FG" } });
         expect(ss).not.toBeNull();
     });
 
     test("throws BadRequestError when the FG exists but has zero anchor-month issuance history", async () => {
         const fg = await createFg("RUN2");
         await expect(
-            run({ fg_slug: fg.slug, start_month: 1, start_year: 2026, horizon: 3, model_used: "AUTO" }, ACTOR),
+            run({ item_id: fg.id, start_month: 1, start_year: 2026, horizon: 3, model_used: "AUTO" }, ACTOR),
         ).rejects.toThrow("Tidak ada data issuance");
     });
 
     test("rejects an FG with old history but no issuance in the anchor month", async () => {
         const fg = await createFg("RUN-ANCHOR");
         const channel = await createChannel("RUN-ANCHOR");
-        await prisma.fGIssuance.create({
-            data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: 10, qty: 100, created_by: ACTOR },
+        await prisma.itemIssuance.create({
+            data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2025, month: 10, qty: 100, created_by: ACTOR },
         });
 
         await expect(
-            run({ fg_slug: fg.slug, start_month: 1, start_year: 2026, horizon: 1, model_used: "AUTO" }, ACTOR),
+            run({ item_id: fg.id, start_month: 1, start_year: 2026, horizon: 1, model_used: "AUTO" }, ACTOR),
         ).rejects.toThrow("Tidak ada data issuance pada bulan anchor 12/2025");
     });
 
@@ -471,13 +484,13 @@ describe("forecast.service.run", () => {
         const fg = await createFg("RUN3");
         const channel = await createChannel("RUN3");
         for (let i = 0; i < 12; i++) {
-            await prisma.fGIssuance.create({
-                data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: i + 1, qty: 100 + i, created_by: ACTOR },
+            await prisma.itemIssuance.create({
+                data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2025, month: i + 1, qty: 100 + i, created_by: ACTOR },
             });
         }
 
         const request = {
-            fg_id: fg.id,
+            item_id: fg.id, item_type: "FG",
             start_month: 1,
             start_year: 2026,
             horizon: 1,
@@ -487,23 +500,23 @@ describe("forecast.service.run", () => {
         await finalize({ month: 1, year: 2026 }, ACTOR);
 
         const forecastBefore = await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 1, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 1, year: 2026 } },
         });
         const safetyStockBefore = await prisma.fGSafetyStock.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 1, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 1, year: 2026 } },
         });
 
-        await prisma.fGIssuance.updateMany({
-            where: { fg_id: fg.id },
+        await prisma.itemIssuance.updateMany({
+            where: { item_id: fg.id, item_type: "FG" },
             data: { qty: 1_000 },
         });
         const rerunResult = await run(request, "rerun@test.local");
 
         const forecastAfter = await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 1, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 1, year: 2026 } },
         });
         const safetyStockAfter = await prisma.fGSafetyStock.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 1, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 1, year: 2026 } },
         });
 
         expect(forecastAfter).toEqual(forecastBefore);
@@ -515,12 +528,12 @@ describe("forecast.service.run", () => {
         const fg = await createFg("RUN-UNFIN");
         const channel = await createChannel("RUN-UNFIN");
         for (let i = 0; i < 12; i++) {
-            await prisma.fGIssuance.create({
-                data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: i + 1, qty: 100 + i, created_by: ACTOR },
+            await prisma.itemIssuance.create({
+                data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2025, month: i + 1, qty: 100 + i, created_by: ACTOR },
             });
         }
         const request = {
-            fg_slug: fg.slug,
+            item_id: fg.id,
             start_month: 1,
             start_year: 2026,
             horizon: 1,
@@ -529,22 +542,22 @@ describe("forecast.service.run", () => {
         await run(request, ACTOR);
         await finalize({ month: 1, year: 2026 }, ACTOR);
         const before = await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 1, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 1, year: 2026 } },
         });
 
         const result = await unfinalize({ month: 1, year: 2026 }, "unfinalizer@test.local");
         expect(result.count).toBeGreaterThanOrEqual(1);
         const reopened = await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 1, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 1, year: 2026 } },
         });
         expect(reopened.status).toBe("DRAFT");
         expect(reopened.updated_by).toBe("unfinalizer@test.local");
 
-        await prisma.fGIssuance.updateMany({ where: { fg_id: fg.id }, data: { qty: 1_000 } });
+        await prisma.itemIssuance.updateMany({ where: { item_id: fg.id, item_type: "FG" }, data: { qty: 1_000 } });
         const rerun = await run(request, "rerun@test.local");
 
         const after = await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 1, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 1, year: 2026 } },
         });
         expect(rerun.processed_record_count).toBe(1);
         expect(Number(after.base_forecast)).not.toBe(Number(before.base_forecast));
@@ -555,8 +568,8 @@ describe("forecast.service.run", () => {
         const target = await createFg("RACE1");
         const channel = await createChannel("RACE");
         for (let i = 0; i < 12; i++) {
-            await prisma.fGIssuance.create({
-                data: { fg_id: target.id, channel_id: channel.id, year: 2025, month: i + 1, qty: 100 + i, created_by: ACTOR },
+            await prisma.itemIssuance.create({
+                data: { item_id: target.id, item_type: "FG", channel_id: channel.id, year: 2025, month: i + 1, qty: 100 + i, created_by: ACTOR },
             });
         }
 
@@ -566,37 +579,37 @@ describe("forecast.service.run", () => {
             horizon: 1,
             model_used: "SIMPLE_MOVING_AVERAGE" as const,
         };
-        await run({ ...request, fg_slug: target.slug }, ACTOR);
+        await run({ ...request, item_id: target.id }, ACTOR);
 
         const targetForecastBefore = await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: target.id, month: 1, year: 2026 } },
+            where: { item_id_month_year: { item_id: target.id, month: 1, year: 2026 } },
         });
         const targetSafetyBefore = await prisma.fGSafetyStock.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: target.id, month: 1, year: 2026 } },
+            where: { item_id_month_year: { item_id: target.id, month: 1, year: 2026 } },
         });
 
-        await prisma.fGIssuance.updateMany({
-            where: { fg_id: target.id },
+        await prisma.itemIssuance.updateMany({
+            where: { item_id: target.id, item_type: "FG" },
             data: { qty: 1_000 },
         });
 
         let rerunPromise: ReturnType<typeof run> | undefined;
         await prisma.$transaction(async (tx) => {
             await tx.forecast.updateMany({
-                where: { fg_id: target.id, month: 1, year: 2026 },
+                where: { item_id: target.id, month: 1, year: 2026 },
                 data: { status: "FINALIZED", updated_by: "finalizer@test.local" },
             });
-            rerunPromise = run({ ...request, fg_slug: target.slug }, "rerun@test.local");
+            rerunPromise = run({ ...request, item_id: target.id }, "rerun@test.local");
         });
 
         if (!rerunPromise) throw new Error("rerun forecast tidak dimulai");
         const rerunResult = await rerunPromise;
 
         const targetForecastAfter = await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: target.id, month: 1, year: 2026 } },
+            where: { item_id_month_year: { item_id: target.id, month: 1, year: 2026 } },
         });
         const targetSafetyAfter = await prisma.fGSafetyStock.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: target.id, month: 1, year: 2026 } },
+            where: { item_id_month_year: { item_id: target.id, month: 1, year: 2026 } },
         });
 
         expect(targetForecastAfter.status).toBe("FINALIZED");
@@ -611,8 +624,8 @@ describe("forecast.service.get", () => {
     test("excludes New Launching and Discontinue FG from live Forecast", async () => {
         for (const status of ["NEW_LAUNCHING", "DISCONTINUE"] as const) {
             const fg = await createFg(`LIVE-EXCLUDED-${status}`);
-            await prisma.finishGood.update({ where: { id: fg.id }, data: { status } });
-            const result = await get({ search: fg.code, start_month: 1, start_year: 2026, horizon: 2 });
+            await prisma.item.update({ where: { id: fg.id }, data: { status } });
+            const result = await get({ search: fg.sku, start_month: 1, start_year: 2026, horizon: 2 });
             expect(result.total).toBe(0);
             expect(result.items).toEqual([]);
         }
@@ -627,23 +640,23 @@ describe("forecast.service.get", () => {
             await createFg("FG-OTHERS-FILTER-OTHERS-B"),
             await createFg("FG-OTHERS-FILTER-OTHERS-C"),
         ];
-        const pendingOthers = await createFg("FG-OTHERS-FILTER-PENDING");
+        const pendingOthers = await createFg("FG-OTHERS-FILTER-DISCONTINUE");
         const deletedOthers = await createFg("FG-OTHERS-FILTER-DELETED");
-        await prisma.finishGood.updateMany({
+        await prisma.item.updateMany({
             where: { id: { in: [...others, pendingOthers, deletedOthers].map((fg) => fg.id) } },
             data: { is_others: true },
         });
-        await prisma.finishGood.update({
+        await prisma.item.update({
             where: { id: pendingOthers.id },
-            data: { status: "PENDING" },
+            data: { status: "DISCONTINUE" },
         });
-        await prisma.finishGood.update({
+        await prisma.item.update({
             where: { id: deletedOthers.id },
             data: { deleted_at: new Date() },
         });
         await prisma.forecast.createMany({
             data: [...regular, ...others].map((fg, index) => ({
-                fg_id: fg.id,
+                item_id: fg.id, item_type: "FG",
                 month: 1,
                 year: 2026,
                 status: "DRAFT",
@@ -668,9 +681,9 @@ describe("forecast.service.get", () => {
             sortOrder: "asc" as const,
         };
         const scenarios = [
-            { sortBy: "code" as const },
+            { sortBy: "sku" as const },
             { sortBy: "need_produce" as const },
-            { sortBy: "code" as const, status: "DRAFT" as const },
+            { sortBy: "sku" as const, status: "DRAFT" as const },
         ];
 
         for (const scenario of scenarios) {
@@ -679,8 +692,8 @@ describe("forecast.service.get", () => {
             const secondOthersPage = await get({ ...query, is_others: true, page: 2 });
             expect(firstOthersPage.total).toBe(3);
             expect(secondOthersPage.total).toBe(3);
-            expect([...firstOthersPage.items, ...secondOthersPage.items].map((item) => item.fg_slug))
-                .toEqual(others.map((fg) => fg.slug));
+            expect([...firstOthersPage.items, ...secondOthersPage.items].map((item) => item.item_id))
+                .toEqual(others.map((fg) => fg.id));
 
             for (const isOthers of [undefined, false] as const) {
                 const regularQuery = {
@@ -690,8 +703,8 @@ describe("forecast.service.get", () => {
                 };
                 const regularPage = await get(regularQuery);
                 expect(regularPage.total).toBe(2);
-                expect(regularPage.items.map((item) => item.fg_slug))
-                    .toEqual(regular.map((fg) => fg.slug));
+                expect(regularPage.items.map((item) => item.item_id))
+                    .toEqual(regular.map((fg) => fg.id));
             }
         }
     });
@@ -706,26 +719,26 @@ describe("forecast.service.get", () => {
             horizon: 2,
             page: 1,
             take: 25,
-            sortBy: "code",
+            sortBy: "sku",
             sortOrder: "asc",
         })).toString("utf8");
 
         expect(csv.startsWith("\uFEFF")).toBe(true);
-        for (const fg of others) expect(csv).toContain(fg.code);
-        for (const fg of regular) expect(csv).not.toContain(fg.code);
-        expect(csv).not.toContain("FG-OTHERS-FILTER-PENDING");
+        for (const fg of others) expect(csv).toContain(fg.sku);
+        for (const fg of regular) expect(csv).not.toContain(fg.sku);
+        expect(csv).not.toContain("FG-OTHERS-FILTER-DISCONTINUE");
         expect(csv).not.toContain("FG-OTHERS-FILTER-DELETED");
         const [rawHeader, ...dataRows] = csv.split("\r\n");
         const header = rawHeader?.replace(/^\uFEFF/, "");
         expect(header).toContain("NEED_PRODUCE");
-        const forecastRows = dataRows.filter((line) => others.some((fg) => line.includes(fg.code)));
+        const forecastRows = dataRows.filter((line) => others.some((fg) => line.includes(fg.sku)));
         expect(forecastRows).toHaveLength(6);
         const needIndex = header!.split(",").indexOf("NEED_PRODUCE");
         expect(needIndex).toBeGreaterThan(-1);
         expect(forecastRows.every((line) => line.split(",")[needIndex] === "10")).toBe(true);
     });
 
-    for (const sortBy of ["code", "need_produce"] as const) {
+    for (const sortBy of ["sku", "need_produce"] as const) {
         for (const sortOrder of ["asc", "desc"] as const) {
             for (const status of [undefined, "DRAFT"] as const) {
                 test(`orders group members by product hierarchy with ${sortBy}/${sortOrder}/${status ?? "all"}`, async () => {
@@ -740,9 +753,9 @@ describe("forecast.service.get", () => {
                         sortOrder,
                         status,
                     };
-                    const expected = rows.map((fg) => fg.code);
+                    const expected = rows.map((fg) => fg.sku);
                     const full = await get(query);
-                    expect(full.items.map((item) => item.fg_code)).toEqual(expected);
+                    expect(full.items.map((item) => item.sku)).toEqual(expected);
                     expect(full.total).toBe(rows.length);
 
                     const pages = [];
@@ -750,7 +763,7 @@ describe("forecast.service.get", () => {
                         pages.push(await get({ ...query, take: 3, page }));
                     }
                     const codes = pages.flatMap((page) =>
-                        page.items.map((item) => item.fg_code),
+                        page.items.map((item) => item.sku),
                     );
                     expect(codes).toEqual(expected);
                     expect(new Set(codes).size).toBe(rows.length);
@@ -761,7 +774,7 @@ describe("forecast.service.get", () => {
                         search: `${FG_PREFIX}MEMBER-V-V2E`,
                     });
                     expect(filtered.total).toBe(1);
-                    expect(filtered.items[0]?.fg_code).toBe(rows[5]?.code);
+                    expect(filtered.items[0]?.sku).toBe(rows[5]?.sku);
                 });
             }
         }
@@ -770,23 +783,23 @@ describe("forecast.service.get", () => {
     test("orders groups by last-month sales before pagination across the year boundary", async () => {
         const { a, b, sibling, ungrouped } = await createGroupSalesFixtures();
         const pages = await Promise.all([1, 2, 3, 4].map((page) => get({ ...groupSalesQuery, page })));
-        expect(pages.flatMap((page) => page.items.map((item) => item.fg_code)))
-            .toEqual([b.code, sibling.code, a.code, ungrouped.code]);
+        expect(pages.flatMap((page) => page.items.map((item) => item.sku)))
+            .toEqual([b.sku, sibling.sku, a.sku, ungrouped.sku]);
         expect(pages.map((page) => page.total)).toEqual([4, 4, 4, 4]);
     });
 
-    for (const sortBy of ["code", "need_produce"] as const) {
+    for (const sortBy of ["sku", "need_produce"] as const) {
         for (const sortOrder of ["asc", "desc"] as const) {
             for (const status of [undefined, "DRAFT"] as const) {
                 test(`keeps group sales descending with ${sortBy}/${sortOrder}/${status ?? "all"}`, async () => {
                     const { a, b, sibling, ungrouped } = await createGroupSalesFixtures();
                     const result = await get({ ...groupSalesQuery, take: 10, sortBy, sortOrder, status });
                     const expected = status
-                        ? [b.code, a.code, ungrouped.code]
-                        : sortBy === "code" && sortOrder === "desc"
-                          ? [sibling.code, b.code, a.code, ungrouped.code]
-                          : [b.code, sibling.code, a.code, ungrouped.code];
-                    expect(result.items.map((item) => item.fg_code)).toEqual(expected);
+                        ? [b.sku, a.sku, ungrouped.sku]
+                        : sortBy === "sku" && sortOrder === "desc"
+                          ? [sibling.sku, b.sku, a.sku, ungrouped.sku]
+                          : [b.sku, sibling.sku, a.sku, ungrouped.sku];
+                    expect(result.items.map((item) => item.sku)).toEqual(expected);
                     expect(result.total).toBe(status ? 3 : 4);
                 });
             }
@@ -795,44 +808,44 @@ describe("forecast.service.get", () => {
 
     test("keeps complete group sales when search hides a contributing sibling", async () => {
         const { b, sibling } = await createGroupSalesFixtures();
-        await prisma.finishGood.update({
+        await prisma.item.update({
             where: { id: sibling.id },
-            data: { code: `${FG_PREFIX}HIDDEN-SALES-C`, name: "Hidden contributing sibling" },
+            data: { sku: `${FG_PREFIX}HIDDEN-SALES-C`, name: "Hidden contributing sibling" },
         });
         const result = await get(groupSalesQuery);
-        expect(result.items[0]?.fg_code).toBe(b.code);
+        expect(result.items[0]?.sku).toBe(b.sku);
         expect(result.total).toBe(3);
     });
 
     test("recomputes sales for the selected period and treats missing last-month sales as zero", async () => {
         const { a, b, first } = await createGroupSalesFixtures();
-        await prisma.fGIssuance.create({ data: {
-            fg_id: a.id, channel_id: first.id, year: 2026, month: 1, qty: 200, created_by: ACTOR,
+        await prisma.itemIssuance.create({ data: {
+            item_id: a.id, item_type: "FG", channel_id: first.id, year: 2026, month: 1, qty: 200, created_by: ACTOR,
         } });
-        expect((await get(groupSalesQuery)).items[0]?.fg_code).toBe(b.code);
-        expect((await get({ ...groupSalesQuery, start_month: 2 })).items[0]?.fg_code).toBe(a.code);
-        expect((await get({ ...groupSalesQuery, start_month: 3 })).items[0]?.fg_code).toBe(a.code);
+        expect((await get(groupSalesQuery)).items[0]?.sku).toBe(b.sku);
+        expect((await get({ ...groupSalesQuery, start_month: 2 })).items[0]?.sku).toBe(a.sku);
+        expect((await get({ ...groupSalesQuery, start_month: 3 })).items[0]?.sku).toBe(a.sku);
     });
 
     test("breaks equal group sales by group name", async () => {
         const { a, first } = await createGroupSalesFixtures();
-        await prisma.fGIssuance.update({
-            where: { fg_id_channel_id_year_month: { fg_id: a.id, channel_id: first.id, year: 2025, month: 12 } },
+        await prisma.itemIssuance.update({
+            where: { item_id_channel_id_year_month: { item_id: a.id, channel_id: first.id, year: 2025, month: 12 } },
             data: { qty: 120 },
         });
-        expect((await get(groupSalesQuery)).items[0]?.fg_code).toBe(a.code);
+        expect((await get(groupSalesQuery)).items[0]?.sku).toBe(a.sku);
     });
 
     for (const exclusion of ["deleted", "pending", "others"] as const) {
         test(`excludes ${exclusion} siblings from group sales`, async () => {
             const { a, sibling } = await createGroupSalesFixtures();
-            await prisma.finishGood.update({
+            await prisma.item.update({
                 where: { id: sibling.id },
                 data: exclusion === "deleted" ? { deleted_at: new Date() }
-                    : exclusion === "pending" ? { status: "PENDING" } : { is_others: true },
+                    : exclusion === "pending" ? { status: "DISCONTINUE" } : { is_others: true },
             });
             const result = await get(groupSalesQuery);
-            expect(result.items[0]?.fg_code).toBe(a.code);
+            expect(result.items[0]?.sku).toBe(a.sku);
             expect(result.total).toBe(3);
         });
     }
@@ -856,12 +869,12 @@ describe("forecast.service.get", () => {
         const roles = ["MAIN_BOTTLE", "VIAL", "ATOMIZER", "SINGLE", null] as const;
         for (const [index, role] of roles.entries()) {
             await prisma.finishGoodForecastParam.update({
-                where: { fg_id: rows[index]!.id },
+                where: { item_id: rows[index]!.id, item_type: "FG" },
                 data: { forecast_group_id: alpha.id, forecast_role: role },
             });
         }
         await prisma.finishGoodForecastParam.update({
-            where: { fg_id: rows[5]!.id },
+            where: { item_id: rows[5]!.id, item_type: "FG" },
             data: { forecast_group_id: beta.id, forecast_role: "MAIN_BOTTLE" },
         });
 
@@ -871,14 +884,14 @@ describe("forecast.service.get", () => {
             start_year: 2026,
             horizon: 1,
             take: 4,
-            sortBy: "code" as const,
+            sortBy: "sku" as const,
             sortOrder: "asc" as const,
         };
         const page1 = await get({ ...query, page: 1 });
         const page2 = await get({ ...query, page: 2 });
         const items = [...page1.items, ...page2.items];
 
-        expect(items.map((item) => item.fg_code)).toEqual([
+        expect(items.map((item) => item.sku)).toEqual([
             `${FG_PREFIX}GRP-A-MIRROR`,
             `${FG_PREFIX}GRP-B-ATOM`,
             `${FG_PREFIX}GRP-C-INDEPENDENT`,
@@ -894,7 +907,7 @@ describe("forecast.service.get", () => {
         });
         expect(items.at(-1)?.forecast_group).toBeNull();
         expect(page1.total).toBe(7);
-        expect(new Set(items.map((item) => item.fg_slug)).size).toBe(7);
+        expect(new Set(items.map((item) => item.item_id)).size).toBe(7);
     });
 
     test("ranks forecast groups by last-month sales, highest first (BR1, AC1)", async () => {
@@ -962,20 +975,20 @@ describe("forecast.service.get", () => {
         await createRankedGroups([{ name: "A", sales: 500, members: 1 }]);
         await createFg("RANK-NOGROUP-0");
         const result = await get(rankQuery);
-        expect(result.items.find((item) => item.fg_code === `${FG_PREFIX}RANK-NOGROUP-0`)?.forecast_group_rank).toBeNull();
+        expect(result.items.find((item) => item.sku === `${FG_PREFIX}RANK-NOGROUP-0`)?.forecast_group_rank).toBeNull();
         expect(result.items.find((item) => item.forecast_group?.name === "A")?.forecast_group_rank).toBe(1);
     });
 
     test("gives every Others tab row no rank", async () => {
         const groups = await createRankedGroups([{ name: "A", sales: 500, members: 1 }]);
         const others = await createFg("RANK-OTHERS-0");
-        await prisma.finishGood.update({ where: { id: others.id }, data: { is_others: true } });
+        await prisma.item.update({ where: { id: others.id }, data: { is_others: true } });
         await prisma.finishGoodForecastParam.update({
-            where: { fg_id: others.id },
+            where: { item_id: others.id, item_type: "FG" },
             data: { forecast_group_id: groups[0]!.group.id },
         });
         const result = await get({ ...rankQuery, is_others: true });
-        expect(result.items.map((item) => item.fg_code)).toEqual([`${FG_PREFIX}RANK-OTHERS-0`]);
+        expect(result.items.map((item) => item.sku)).toEqual([`${FG_PREFIX}RANK-OTHERS-0`]);
         expect(result.items.map((item) => item.forecast_group_rank)).toEqual([null]);
     });
 
@@ -1011,13 +1024,13 @@ describe("forecast.service.get", () => {
     test("retains requested sorting within identical product partitions and for ungrouped FGs", async () => {
         const { b, sibling, a, ungrouped } = await createGroupSalesFixtures();
         const another = await createFg("GROUP-SALES-Z-UNGROUPED");
-        const category = await prisma.finishGoodCategory.create({
+        const category = await prisma.itemCategory.create({
             data: {
                 slug: "fc-svc-member-order-ungrouped",
                 name: "PERFUME INTENSE",
             },
         });
-        await prisma.finishGood.update({
+        await prisma.item.update({
             where: { id: another.id },
             data: { category_id: category.id },
         });
@@ -1026,13 +1039,13 @@ describe("forecast.service.get", () => {
             const result = await get({
                 ...groupSalesQuery,
                 take: 25,
-                sortBy: "code",
+                sortBy: "sku",
                 sortOrder,
             });
-            expect(result.items.map((item) => item.fg_code)).toEqual(
+            expect(result.items.map((item) => item.sku)).toEqual(
                 sortOrder === "asc"
-                    ? [b.code, sibling.code, a.code, ungrouped.code, another.code]
-                    : [sibling.code, b.code, a.code, another.code, ungrouped.code],
+                    ? [b.sku, sibling.sku, a.sku, ungrouped.sku, another.sku]
+                    : [sibling.sku, b.sku, a.sku, another.sku, ungrouped.sku],
             );
         }
     });
@@ -1049,7 +1062,7 @@ describe("forecast.service.get", () => {
             start_year: 2026,
             horizon: 1,
             page: 1,
-            sortBy: "code" as const,
+            sortBy: "sku" as const,
             sortOrder: "asc" as const,
         };
 
@@ -1076,7 +1089,7 @@ describe("forecast.service.get", () => {
     test("returns empty items when search matches no FG", async () => {
         const result = await get({
             search: `${FG_PREFIX}NOPE`, start_month: 1, start_year: 2026, horizon: 3,
-            page: 1, take: 25, sortBy: "code", sortOrder: "asc",
+            page: 1, take: 25, sortBy: "sku", sortOrder: "asc",
         });
         expect(result.items).toEqual([]);
         expect(result.total).toBe(0);
@@ -1089,19 +1102,19 @@ describe("forecast.service.get", () => {
         const withoutForecast = await createFg("NP2");
         const channel = await createChannel("NP1");
         for (let i = 0; i < 12; i++) {
-            await prisma.fGIssuance.create({
-                data: { fg_id: withForecast.id, channel_id: channel.id, year: 2025, month: i + 1, qty: 50, created_by: ACTOR },
+            await prisma.itemIssuance.create({
+                data: { item_id: withForecast.id, item_type: "FG", channel_id: channel.id, year: 2025, month: i + 1, qty: 50, created_by: ACTOR },
             });
         }
-        await run({ fg_slug: withForecast.slug, start_month: 1, start_year: 2026, horizon: 1, model_used: "AUTO" }, ACTOR);
+        await run({ item_id: withForecast.id, start_month: 1, start_year: 2026, horizon: 1, model_used: "AUTO" }, ACTOR);
 
         const result = await get({
             search: FG_PREFIX, start_month: 1, start_year: 2026, horizon: 1,
             page: 1, take: 25, sortBy: "need_produce", sortOrder: "desc",
         });
         expect(result.total).toBe(1);
-        expect(result.items.map((d) => d.fg_slug)).toEqual([withForecast.slug]);
-        expect(result.items.some((d) => d.fg_slug === withoutForecast.slug)).toBe(false);
+        expect(result.items.map((d) => d.item_id)).toEqual([withForecast.id]);
+        expect(result.items.some((d) => d.item_id === withoutForecast.id)).toBe(false);
     });
 
     test("sortBy=need_produce uses FG code then ID as stable tie-breakers across pages", async () => {
@@ -1112,25 +1125,12 @@ describe("forecast.service.get", () => {
             "00000000-0000-4000-8000-000000000101",
         ];
         for (const [index, id] of ids.entries()) {
-            await prisma.finishGood.create({
+            await createFgItems([{ id, sku: `${FG_PREFIX}TIE-${index}`, name: `Forecast Tie ${index}` }]);
+            await prisma.finishGoodForecastParam.create({ data: { item_id: id, item_type: "FG", z_value: 1.65, lead_time: 30 } });
+            await prisma.forecast.create({
                 data: {
-                    id,
-                    code: `${FG_PREFIX}TIE-${index}`,
-                    slug: `${FG_PREFIX}TIE-${index}`.toLowerCase(),
-                    name: `Forecast Tie ${index}`,
-                    updated_by: ACTOR,
-                    forecast_param: { create: { z_value: 1.65, lead_time: 30 } },
-                    forecasts: {
-                        create: {
-                            month: 1,
-                            year: 2026,
-                            base_forecast: 0,
-                            final_forecast: 0,
-                            need_produce: 0,
-                            forecast_for: forecastFor(2026, 1),
-                            generated_in: new Date(),
-                        },
-                    },
+                    item_id: id, item_type: "FG", month: 1, year: 2026, base_forecast: 0, final_forecast: 0, need_produce: 0,
+                    forecast_for: forecastFor(2026, 1), generated_in: new Date(),
                 },
             });
         }
@@ -1149,11 +1149,11 @@ describe("forecast.service.get", () => {
             get({ ...query, page: 2 }),
         ]);
 
-        const pagedSlugs = [...page1.items, ...page2.items].map((item) => item.fg_slug);
-        expect(new Set(pagedSlugs).size).toBe(4);
-        expect(pagedSlugs).toEqual(
-            ids.map((_, index) => `${FG_PREFIX}TIE-${index}`.toLowerCase()),
-        );
+        const pagedSkus = [...page1.items, ...page2.items].map((item) => item.sku);
+        expect(new Set(pagedSkus).size).toBe(4);
+        expect(pagedSkus).toEqual(ids.map((_, index) => `${FG_PREFIX}TIE-${index}`));
+        // The same SKU order holds for the ids: the page names every item once.
+        expect([...page1.items, ...page2.items].map((item) => item.item_id)).toEqual(ids);
     });
 
     test("applies status filtering before default code pagination", async () => {
@@ -1162,7 +1162,7 @@ describe("forecast.service.get", () => {
         for (const [fg, status] of [[draftFg, "DRAFT"], [adjustedFg, "ADJUSTED"]] as const) {
             await prisma.forecast.create({
                 data: {
-                    fg_id: fg.id, month: 1, year: 2026, status, base_forecast: 10, final_forecast: 10,
+                    item_id: fg.id, item_type: "FG", month: 1, year: 2026, status, base_forecast: 10, final_forecast: 10,
                     forecast_for: forecastFor(2026, 1), generated_in: new Date(),
                 },
             });
@@ -1170,11 +1170,11 @@ describe("forecast.service.get", () => {
 
         const result = await get({
             search: FG_PREFIX, status: "DRAFT", start_month: 1, start_year: 2026,
-            horizon: 1, page: 1, take: 25, sortBy: "code", sortOrder: "asc",
+            horizon: 1, page: 1, take: 25, sortBy: "sku", sortOrder: "asc",
         });
 
         expect(result.total).toBe(1);
-        expect(result.items.map((item) => item.fg_slug)).toEqual([draftFg.slug]);
+        expect(result.items.map((item) => item.item_id)).toEqual([draftFg.id]);
     });
 
     test("uses status only for anchor selection, not for the full horizon", async () => {
@@ -1182,17 +1182,17 @@ describe("forecast.service.get", () => {
         await prisma.forecast.createMany({
             data: [
                 {
-                    fg_id: fg.id, month: 1, year: 2026, status: "DRAFT",
+                    item_id: fg.id, item_type: "FG", month: 1, year: 2026, status: "DRAFT",
                     base_forecast: 10, final_forecast: 10,
                     forecast_for: forecastFor(2026, 1), generated_in: new Date(),
                 },
                 {
-                    fg_id: fg.id, month: 2, year: 2026, status: "ADJUSTED",
+                    item_id: fg.id, item_type: "FG", month: 2, year: 2026, status: "ADJUSTED",
                     base_forecast: 20, final_forecast: 20,
                     forecast_for: forecastFor(2026, 2), generated_in: new Date(),
                 },
                 {
-                    fg_id: fg.id, month: 3, year: 2026, status: "FINALIZED",
+                    item_id: fg.id, item_type: "FG", month: 3, year: 2026, status: "FINALIZED",
                     base_forecast: 30, final_forecast: 30,
                     forecast_for: forecastFor(2026, 3), generated_in: new Date(),
                 },
@@ -1200,8 +1200,8 @@ describe("forecast.service.get", () => {
         });
 
         const result = await get({
-            search: fg.code, status: "DRAFT", start_month: 1, start_year: 2026,
-            horizon: 3, page: 1, take: 25, sortBy: "code", sortOrder: "asc",
+            search: fg.sku, status: "DRAFT", start_month: 1, start_year: 2026,
+            horizon: 3, page: 1, take: 25, sortBy: "sku", sortOrder: "asc",
         });
 
         expect(result.total).toBe(1);
@@ -1221,12 +1221,12 @@ describe("forecast.service.updateManual — FG Others", () => {
         const previousSetting = await prisma.forecastSetting.findUnique({ where: { id: 1 } });
         const fg = await createFg("MANUAL-OTHERS");
         const channel = await createChannel("MANUAL-OTHERS");
-        await prisma.finishGood.update({
+        await prisma.item.update({
             where: { id: fg.id },
             data: { is_others: true },
         });
         await prisma.finishGoodForecastParam.update({
-            where: { fg_id: fg.id },
+            where: { item_id: fg.id, item_type: "FG" },
             data: { safety_percentage: 25 },
         });
 
@@ -1236,37 +1236,29 @@ describe("forecast.service.updateManual — FG Others", () => {
                 create: { id: 1, safety_window_months: 4, updated_by: ACTOR },
                 update: { safety_window_months: 4, updated_by: ACTOR },
             });
-            await prisma.fGIssuance.createMany({
+            await prisma.itemIssuance.createMany({
                 data: [
-                    { fg_id: fg.id, channel_id: channel.id, year: 2025, month: 10, qty: 40, created_by: ACTOR },
-                    { fg_id: fg.id, channel_id: channel.id, year: 2025, month: 11, qty: 60, created_by: ACTOR },
-                    { fg_id: fg.id, channel_id: channel.id, year: 2025, month: 12, qty: 20, created_by: ACTOR },
-                    { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 1, qty: 80, created_by: ACTOR },
+                    { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2025, month: 10, qty: 40, created_by: ACTOR },
+                    { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2025, month: 11, qty: 60, created_by: ACTOR },
+                    { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2025, month: 12, qty: 20, created_by: ACTOR },
+                    { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2026, month: 1, qty: 80, created_by: ACTOR },
                 ],
             });
-            await prisma.fGStock.create({
-                data: {
-                    fg_id: fg.id,
-                    location_id: `${FG_PREFIX}MANUAL-OTHERS-WH`,
-                    period_month: new Date("2026-02-01T00:00:00.000Z"),
-                    qty: 30,
-                    updated_by: ACTOR,
-                },
-            });
+            await setStock(fg.id, 30);
             await prisma.forecast.createMany({
                 data: [
-                    { fg_id: fg.id, month: 3, year: 2026, status: "ADJUSTED", base_forecast: 7, final_forecast: 8, forecast_for: new Date("2026-03-01T00:00:00.000Z"), generated_in: new Date("2026-02-01T00:00:00.000Z") },
-                    { fg_id: fg.id, month: 4, year: 2026, status: "FINALIZED", base_forecast: 9, final_forecast: 10, forecast_for: new Date("2026-04-01T00:00:00.000Z"), generated_in: new Date("2026-03-01T00:00:00.000Z") },
+                    { item_id: fg.id, item_type: "FG", month: 3, year: 2026, status: "ADJUSTED", base_forecast: 7, final_forecast: 8, forecast_for: new Date("2026-03-01T00:00:00.000Z"), generated_in: new Date("2026-02-01T00:00:00.000Z") },
+                    { item_id: fg.id, item_type: "FG", month: 4, year: 2026, status: "FINALIZED", base_forecast: 9, final_forecast: 10, forecast_for: new Date("2026-04-01T00:00:00.000Z"), generated_in: new Date("2026-03-01T00:00:00.000Z") },
                 ],
             });
 
             await updateManual(
-                { fg_slug: fg.slug, month: 2, year: 2026, final_forecast: 100 },
+                { item_id: fg.id, month: 2, year: 2026, final_forecast: 100 },
                 ACTOR,
             );
 
             const anchor = await prisma.forecast.findUniqueOrThrow({
-                where: { fg_id_month_year: { fg_id: fg.id, month: 2, year: 2026 } },
+                where: { item_id_month_year: { item_id: fg.id, month: 2, year: 2026 } },
             });
             expect(Number(anchor.base_forecast)).toBe(100);
             expect(Number(anchor.final_forecast)).toBe(100);
@@ -1275,7 +1267,7 @@ describe("forecast.service.updateManual — FG Others", () => {
             expect(Number(anchor.need_produce)).toBe(70);
 
             const safety = await prisma.fGSafetyStock.findUniqueOrThrow({
-                where: { fg_id_month_year: { fg_id: fg.id, month: 2, year: 2026 } },
+                where: { item_id_month_year: { item_id: fg.id, month: 2, year: 2026 } },
             });
             expect(Number(safety.safety_stock_quantity)).toBe(12.5);
             expect(Number(safety.safety_stock_ratio)).toBe(0);
@@ -1283,7 +1275,7 @@ describe("forecast.service.updateManual — FG Others", () => {
 
             const propagated = await prisma.forecast.findMany({
                 where: {
-                    fg_id: fg.id,
+                    item_id: fg.id, item_type: "FG",
                     OR: Array.from({ length: 11 }, (_, index) => {
                         const month = ((index + 2) % 12) + 1;
                         const year = 2026 + Math.floor((index + 2) / 12);
@@ -1309,36 +1301,36 @@ describe("forecast.service.updateManual — FG Others", () => {
             )).toBe(true);
 
             await updateManual(
-                { fg_slug: fg.slug, month: 2, year: 2026, final_forecast: 125 },
+                { item_id: fg.id, month: 2, year: 2026, final_forecast: 125 },
                 ACTOR,
             );
             const repeated = await prisma.forecast.findMany({
-                where: { fg_id: fg.id, status: "DRAFT", year: { in: [2026, 2027] } },
+                where: { item_id: fg.id, item_type: "FG", status: "DRAFT", year: { in: [2026, 2027] } },
             });
             expect(repeated).toHaveLength(9);
             expect(repeated.every((row) => Number(row.base_forecast) === 125 && Number(row.final_forecast) === 125)).toBe(true);
             expect(await prisma.forecast.findUniqueOrThrow({
-                where: { fg_id_month_year: { fg_id: fg.id, month: 3, year: 2026 } },
+                where: { item_id_month_year: { item_id: fg.id, month: 3, year: 2026 } },
             })).toMatchObject({ status: "ADJUSTED" });
             expect(Number((await prisma.forecast.findUniqueOrThrow({
-                where: { fg_id_month_year: { fg_id: fg.id, month: 3, year: 2026 } },
+                where: { item_id_month_year: { item_id: fg.id, month: 3, year: 2026 } },
             })).base_forecast)).toBe(7);
 
             const noHistoryFg = await createFg("MANUAL-OTHERS-NO-HISTORY");
-            await prisma.finishGood.update({
+            await prisma.item.update({
                 where: { id: noHistoryFg.id },
                 data: { is_others: true },
             });
             await prisma.finishGoodForecastParam.update({
-                where: { fg_id: noHistoryFg.id },
+                where: { item_id: noHistoryFg.id, item_type: "FG" },
                 data: { safety_percentage: 25 },
             });
             await updateManual(
-                { fg_slug: noHistoryFg.slug, month: 2, year: 2026, final_forecast: 10 },
+                { item_id: noHistoryFg.id, month: 2, year: 2026, final_forecast: 10 },
                 ACTOR,
             );
             expect(Number((await prisma.fGSafetyStock.findUniqueOrThrow({
-                where: { fg_id_month_year: { fg_id: noHistoryFg.id, month: 2, year: 2026 } },
+                where: { item_id_month_year: { item_id: noHistoryFg.id, month: 2, year: 2026 } },
             })).safety_stock_quantity)).toBe(0);
         } finally {
             if (previousSetting) {
@@ -1365,13 +1357,13 @@ describe("forecast.service.updateManual — FG Others", () => {
 
     test("waits for a concurrent finalization and never edits the finalized Others anchor", async () => {
         const fg = await createFg("MANUAL-OTHERS-FINALIZE-RACE");
-        await prisma.finishGood.update({
+        await prisma.item.update({
             where: { id: fg.id },
             data: { is_others: true },
         });
         await prisma.forecast.create({
             data: {
-                fg_id: fg.id,
+                item_id: fg.id, item_type: "FG",
                 month: 7,
                 year: 2026,
                 status: "DRAFT",
@@ -1385,26 +1377,26 @@ describe("forecast.service.updateManual — FG Others", () => {
         });
 
         await expect(runWhileForecastLocked(
-            { fg_id: fg.id, month: 7, year: 2026 },
+            { item_id: fg.id, month: 7, year: 2026 },
             () => updateManual(
-                { fg_slug: fg.slug, month: 7, year: 2026, final_forecast: 100 },
+                { item_id: fg.id, month: 7, year: 2026, final_forecast: 100 },
                 ACTOR,
             ),
             async (holder) => {
                 await holder.query(
-                    `UPDATE "forecasts" SET status = 'FINALIZED' WHERE fg_id = $1 AND month = $2 AND year = $3`,
+                    `UPDATE "forecasts" SET status = 'FINALIZED' WHERE item_id = $1 AND month = $2 AND year = $3`,
                     [fg.id, 7, 2026],
                 );
             },
         )).rejects.toThrow("finalize");
 
         const finalized = await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 7, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 7, year: 2026 } },
         });
         expect(finalized.status).toBe("FINALIZED");
         expect(Number(finalized.base_forecast)).toBe(50);
         expect(Number(finalized.final_forecast)).toBe(50);
-        expect(await prisma.fGSafetyStock.count({ where: { fg_id: fg.id, month: 7, year: 2026 } })).toBe(0);
+        expect(await prisma.fGSafetyStock.count({ where: { item_id: fg.id, month: 7, year: 2026 } })).toBe(0);
     });
 });
 
@@ -1414,9 +1406,9 @@ describe("forecast.service.updateOthersSafetyPercentage", () => {
         const fg = await createFg("SAFETY-OTHERS");
         const regular = await createFg("SAFETY-REGULAR");
         const channel = await createChannel("SAFETY-OTHERS");
-        await prisma.finishGood.update({ where: { id: fg.id }, data: { is_others: true } });
+        await prisma.item.update({ where: { id: fg.id }, data: { is_others: true } });
         await prisma.finishGoodForecastParam.update({
-            where: { fg_id: fg.id },
+            where: { item_id: fg.id, item_type: "FG" },
             data: { safety_percentage: 20 },
         });
 
@@ -1426,44 +1418,27 @@ describe("forecast.service.updateOthersSafetyPercentage", () => {
                 create: { id: 1, safety_window_months: 2, updated_by: ACTOR },
                 update: { safety_window_months: 2, updated_by: ACTOR },
             });
-            await prisma.fGIssuance.createMany({
+            await prisma.itemIssuance.createMany({
                 data: [
-                    { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 2, qty: 60, created_by: ACTOR },
-                    { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 3, qty: 20, created_by: ACTOR },
-                    { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 4, qty: 40, created_by: ACTOR },
+                    { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2026, month: 2, qty: 60, created_by: ACTOR },
+                    { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2026, month: 3, qty: 20, created_by: ACTOR },
+                    { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2026, month: 4, qty: 40, created_by: ACTOR },
                 ],
             });
-            await prisma.fGStock.create({
-                data: {
-                    fg_id: fg.id,
-                    location_id: `${FG_PREFIX}SAFETY-WH`,
-                    period_month: new Date("2026-04-01T00:00:00.000Z"),
-                    qty: 30,
-                    updated_by: ACTOR,
-                },
-            });
+            await setStock(fg.id, 30);
             // REJECT stock is not operational stock (ST-08); need_produce below still uses GOOD 30.
-            await prisma.fGStock.create({
-                data: {
-                    fg_id: fg.id,
-                    location_id: `${FG_PREFIX}SAFETY-WH`,
-                    stock_condition: "REJECT",
-                    period_month: new Date("2026-04-01T00:00:00.000Z"),
-                    qty: 25,
-                    updated_by: ACTOR,
-                },
-            });
+            await setStock(fg.id, 25, "REJECT");
             await prisma.forecast.createMany({
                 data: [
-                    { fg_id: fg.id, month: 4, year: 2026, status: "ADJUSTED", is_actionable: true, base_forecast: 100, final_forecast: 100, need_produce: 0, forecast_for: new Date("2026-04-01T00:00:00.000Z"), generated_in: new Date("2026-03-01T00:00:00.000Z") },
-                    { fg_id: fg.id, month: 5, year: 2026, status: "DRAFT", is_actionable: false, base_forecast: 100, final_forecast: 100, need_produce: 0, forecast_for: new Date("2026-05-01T00:00:00.000Z"), generated_in: new Date("2026-04-01T00:00:00.000Z") },
-                    { fg_id: fg.id, month: 6, year: 2026, status: "FINALIZED", is_actionable: true, base_forecast: 120, final_forecast: 125, need_produce: 99, forecast_for: new Date("2026-06-01T00:00:00.000Z"), generated_in: new Date("2026-05-01T00:00:00.000Z") },
-                    { fg_id: regular.id, month: 4, year: 2026, status: "ADJUSTED", is_actionable: true, base_forecast: 50, final_forecast: 50, need_produce: 1, forecast_for: new Date("2026-04-01T00:00:00.000Z"), generated_in: new Date("2026-03-01T00:00:00.000Z") },
+                    { item_id: fg.id, item_type: "FG", month: 4, year: 2026, status: "ADJUSTED", is_actionable: true, base_forecast: 100, final_forecast: 100, need_produce: 0, forecast_for: new Date("2026-04-01T00:00:00.000Z"), generated_in: new Date("2026-03-01T00:00:00.000Z") },
+                    { item_id: fg.id, item_type: "FG", month: 5, year: 2026, status: "DRAFT", is_actionable: false, base_forecast: 100, final_forecast: 100, need_produce: 0, forecast_for: new Date("2026-05-01T00:00:00.000Z"), generated_in: new Date("2026-04-01T00:00:00.000Z") },
+                    { item_id: fg.id, item_type: "FG", month: 6, year: 2026, status: "FINALIZED", is_actionable: true, base_forecast: 120, final_forecast: 125, need_produce: 99, forecast_for: new Date("2026-06-01T00:00:00.000Z"), generated_in: new Date("2026-05-01T00:00:00.000Z") },
+                    { item_id: regular.id, item_type: "FG", month: 4, year: 2026, status: "ADJUSTED", is_actionable: true, base_forecast: 50, final_forecast: 50, need_produce: 1, forecast_for: new Date("2026-04-01T00:00:00.000Z"), generated_in: new Date("2026-03-01T00:00:00.000Z") },
                 ],
             });
             await prisma.fGSafetyStock.create({
                 data: {
-                    fg_id: fg.id,
+                    item_id: fg.id, item_type: "FG",
                     month: 6,
                     year: 2026,
                     mean_absolute_error: 3,
@@ -1475,54 +1450,54 @@ describe("forecast.service.updateOthersSafetyPercentage", () => {
             });
 
             await updateOthersSafetyPercentage(
-                { fg_slug: fg.slug, safety_percentage: 40 },
+                { item_id: fg.id, safety_percentage: 40 },
                 ACTOR,
             );
 
             expect(Number((await prisma.finishGoodForecastParam.findUniqueOrThrow({
-                where: { fg_id: fg.id },
+                where: { item_id: fg.id, item_type: "FG" },
             })).safety_percentage)).toBe(40);
             const april = await prisma.forecast.findUniqueOrThrow({
-                where: { fg_id_month_year: { fg_id: fg.id, month: 4, year: 2026 } },
+                where: { item_id_month_year: { item_id: fg.id, month: 4, year: 2026 } },
             });
             expect(Number(april.final_forecast)).toBe(100);
             expect(Number(april.need_produce)).toBe(70);
             expect(april.updated_by).toBe(ACTOR);
             const aprilSafety = await prisma.fGSafetyStock.findUniqueOrThrow({
-                where: { fg_id_month_year: { fg_id: fg.id, month: 4, year: 2026 } },
+                where: { item_id_month_year: { item_id: fg.id, month: 4, year: 2026 } },
             });
             expect(Number(aprilSafety.safety_stock_quantity)).toBe(16);
             expect(Number(aprilSafety.safety_stock_ratio)).toBe(0);
 
             const may = await prisma.forecast.findUniqueOrThrow({
-                where: { fg_id_month_year: { fg_id: fg.id, month: 5, year: 2026 } },
+                where: { item_id_month_year: { item_id: fg.id, month: 5, year: 2026 } },
             });
             expect(Number(may.final_forecast)).toBe(100);
             expect(Number(may.need_produce)).toBe(0);
             expect(may.updated_by).toBe(ACTOR);
             const maySafety = await prisma.fGSafetyStock.findUniqueOrThrow({
-                where: { fg_id_month_year: { fg_id: fg.id, month: 5, year: 2026 } },
+                where: { item_id_month_year: { item_id: fg.id, month: 5, year: 2026 } },
             });
             expect(Number(maySafety.safety_stock_quantity)).toBe(12);
 
             const juneBefore = await prisma.forecast.findUniqueOrThrow({
-                where: { fg_id_month_year: { fg_id: fg.id, month: 6, year: 2026 } },
+                where: { item_id_month_year: { item_id: fg.id, month: 6, year: 2026 } },
             });
             const juneSafetyBefore = await prisma.fGSafetyStock.findUniqueOrThrow({
-                where: { fg_id_month_year: { fg_id: fg.id, month: 6, year: 2026 } },
+                where: { item_id_month_year: { item_id: fg.id, month: 6, year: 2026 } },
             });
             await updateOthersSafetyPercentage(
-                { fg_slug: fg.slug, safety_percentage: 50 },
+                { item_id: fg.id, safety_percentage: 50 },
                 ACTOR,
             );
             expect(await prisma.forecast.findUniqueOrThrow({
-                where: { fg_id_month_year: { fg_id: fg.id, month: 6, year: 2026 } },
+                where: { item_id_month_year: { item_id: fg.id, month: 6, year: 2026 } },
             })).toEqual(juneBefore);
             expect(await prisma.fGSafetyStock.findUniqueOrThrow({
-                where: { fg_id_month_year: { fg_id: fg.id, month: 6, year: 2026 } },
+                where: { item_id_month_year: { item_id: fg.id, month: 6, year: 2026 } },
             })).toEqual(juneSafetyBefore);
             await expect(updateOthersSafetyPercentage(
-                { fg_slug: regular.slug, safety_percentage: 40 },
+                { item_id: regular.id, safety_percentage: 40 },
                 ACTOR,
             )).rejects.toThrow();
         } finally {
@@ -1550,14 +1525,14 @@ describe("forecast.service.updateOthersSafetyPercentage", () => {
 
     test("rolls back parameter and Forecast writes when safety-stock persistence fails", async () => {
         const fg = await createFg("SAFETY-OTHERS-ROLLBACK");
-        await prisma.finishGood.update({ where: { id: fg.id }, data: { is_others: true } });
+        await prisma.item.update({ where: { id: fg.id }, data: { is_others: true } });
         await prisma.finishGoodForecastParam.update({
-            where: { fg_id: fg.id },
+            where: { item_id: fg.id, item_type: "FG" },
             data: { safety_percentage: 10 },
         });
         await prisma.forecast.create({
             data: {
-                fg_id: fg.id,
+                item_id: fg.id, item_type: "FG",
                 month: 8,
                 year: 2026,
                 status: "ADJUSTED",
@@ -1571,7 +1546,7 @@ describe("forecast.service.updateOthersSafetyPercentage", () => {
         });
         await prisma.fGSafetyStock.create({
             data: {
-                fg_id: fg.id,
+                item_id: fg.id, item_type: "FG",
                 month: 8,
                 year: 2026,
                 mean_absolute_error: 1,
@@ -1597,18 +1572,18 @@ describe("forecast.service.updateOthersSafetyPercentage", () => {
             `;
 
             await expect(updateOthersSafetyPercentage(
-                { fg_slug: fg.slug, safety_percentage: 40 },
+                { item_id: fg.id, safety_percentage: 40 },
                 ACTOR,
             )).rejects.toThrow("forced safety stock write failure");
 
             expect(Number((await prisma.finishGoodForecastParam.findUniqueOrThrow({
-                where: { fg_id: fg.id },
+                where: { item_id: fg.id, item_type: "FG" },
             })).safety_percentage)).toBe(10);
             expect(Number((await prisma.forecast.findUniqueOrThrow({
-                where: { fg_id_month_year: { fg_id: fg.id, month: 8, year: 2026 } },
+                where: { item_id_month_year: { item_id: fg.id, month: 8, year: 2026 } },
             })).need_produce)).toBe(5);
             expect(Number((await prisma.fGSafetyStock.findUniqueOrThrow({
-                where: { fg_id_month_year: { fg_id: fg.id, month: 8, year: 2026 } },
+                where: { item_id_month_year: { item_id: fg.id, month: 8, year: 2026 } },
             })).safety_stock_quantity)).toBe(2);
         } finally {
             await cleanupOthersSafetyFailureTrigger();
@@ -1623,23 +1598,23 @@ describe("forecast.service.detail", () => {
 
     test("throws NotFoundError when the FG exists but hasn't been run() for the period", async () => {
         const fg = await createFg("DT1");
-        await expect(detail(fg.slug, 1, 2026)).rejects.toThrow("belum di-run");
+        await expect(detail(fg.id, 1, 2026)).rejects.toThrow("belum di-run");
     });
 
     test("returns the full ResponseForecastDTO shape, not a raw Forecast row", async () => {
         const fg = await createFg("DT2");
         const channel = await createChannel("DT2");
         for (let i = 0; i < 12; i++) {
-            await prisma.fGIssuance.create({
-                data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: i + 1, qty: 80, created_by: ACTOR },
+            await prisma.itemIssuance.create({
+                data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2025, month: i + 1, qty: 80, created_by: ACTOR },
             });
         }
-        await run({ fg_slug: fg.slug, start_month: 1, start_year: 2026, horizon: 2, model_used: "AUTO" }, ACTOR);
+        await run({ item_id: fg.id, start_month: 1, start_year: 2026, horizon: 2, model_used: "AUTO" }, ACTOR);
 
-        const result = await detail(fg.slug, 1, 2026, 2);
-        expect(result.fg_slug).toBe(fg.slug);
-        expect(result.fg_code).toBe(fg.code);
-        expect(result.fg_name).toBe(fg.name);
+        const result = await detail(fg.id, 1, 2026, 2);
+        expect(result.item_id).toBe(fg.id);
+        expect(result.sku).toBe(fg.sku);
+        expect(result.name).toBe(fg.name);
         expect(result.monthly_data).toHaveLength(2);
         expect(result.safety_stock_summary).not.toBeNull();
         expect(typeof result.total_forecast).toBe("number");
@@ -1649,13 +1624,13 @@ describe("forecast.service.detail", () => {
         const fg = await createFg("DT-DELETED");
         await prisma.forecast.create({
             data: {
-                fg_id: fg.id, month: 1, year: 2026, base_forecast: 10, final_forecast: 10,
+                item_id: fg.id, item_type: "FG", month: 1, year: 2026, base_forecast: 10, final_forecast: 10,
                 forecast_for: forecastFor(2026, 1), generated_in: new Date(),
             },
         });
-        await prisma.finishGood.update({ where: { id: fg.id }, data: { deleted_at: new Date() } });
+        await prisma.item.update({ where: { id: fg.id }, data: { deleted_at: new Date() } });
 
-        await expect(detail(fg.slug, 1, 2026)).rejects.toThrow("FG tidak ditemukan / tidak aktif");
+        await expect(detail(fg.id, 1, 2026)).rejects.toThrow("FG tidak ditemukan / tidak aktif");
     });
 });
 
@@ -1666,20 +1641,20 @@ describe("forecast.service.updateManual", () => {
         const fg = await createFg("MU1");
         await prisma.forecast.create({
             data: {
-                fg_id: fg.id, month: 1, year: 2026, status: "FINALIZED", is_actionable: true,
+                item_id: fg.id, item_type: "FG", month: 1, year: 2026, status: "FINALIZED", is_actionable: true,
                 base_forecast: 100, final_forecast: 100,
                 forecast_for: forecastFor(2026, 1), generated_in: new Date(),
             },
         });
         await expect(
-            updateManual({ fg_slug: fg.slug, month: 1, year: 2026, additional_ratio: 5 }, ACTOR),
+            updateManual({ item_id: fg.id, month: 1, year: 2026, additional_ratio: 5 }, ACTOR),
         ).rejects.toThrow("sudah di-finalize");
     });
 
     test("throws NotFoundError when no row exists for the period", async () => {
         const fg = await createFg("MU2");
         await expect(
-            updateManual({ fg_slug: fg.slug, month: 1, year: 2026, additional_ratio: 5 }, ACTOR),
+            updateManual({ item_id: fg.id, month: 1, year: 2026, additional_ratio: 5 }, ACTOR),
         ).rejects.toThrow("belum di-run");
     });
 
@@ -1687,26 +1662,26 @@ describe("forecast.service.updateManual", () => {
         const fg = await createFg("MU-DIRECT");
         await prisma.forecast.create({
             data: {
-                fg_id: fg.id, month: 1, year: 2026, is_actionable: true,
+                item_id: fg.id, item_type: "FG", month: 1, year: 2026, is_actionable: true,
                 base_forecast: 100, final_forecast: 120,
                 forecast_for: forecastFor(2026, 1), generated_in: new Date(),
             },
         });
         await prisma.fGSafetyStock.create({
             data: {
-                fg_id: fg.id, month: 1, year: 2026, mean_absolute_error: 10,
+                item_id: fg.id, item_type: "FG", month: 1, year: 2026, mean_absolute_error: 10,
                 safety_stock_quantity: 10, safety_stock_ratio: 10, z_value_used: 1.65,
             },
         });
 
-        await updateManual({ fg_slug: fg.slug, month: 1, year: 2026, final_forecast: 150 }, ACTOR);
+        await updateManual({ item_id: fg.id, month: 1, year: 2026, final_forecast: 150 }, ACTOR);
 
         const row = await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 1, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 1, year: 2026 } },
         });
         expect(Number(row.base_forecast)).toBe(100);
         expect(Number(row.final_forecast)).toBe(150);
-        expect((await detail(fg.slug, 1, 2026, 1)).monthly_data[0]?.final_forecast).toBe(150);
+        expect((await detail(fg.id, 1, 2026, 1)).monthly_data[0]?.final_forecast).toBe(150);
     });
 });
 
@@ -1715,16 +1690,16 @@ describe("forecast.service.upsertSafetyRatio", () => {
         const fg = await createFg("SR-TX");
         await prisma.forecast.create({
             data: {
-                fg_id: fg.id, month: 1, year: 2026, is_actionable: true,
+                item_id: fg.id, item_type: "FG", month: 1, year: 2026, is_actionable: true,
                 base_forecast: 100, final_forecast: 100,
                 forecast_for: forecastFor(2026, 1), generated_in: new Date(),
             },
         });
 
-        await upsertSafetyRatio({ fg_slug: fg.slug, month: 1, year: 2026, add_ss_ratio: 5 }, ACTOR);
+        await upsertSafetyRatio({ item_id: fg.id, month: 1, year: 2026, add_ss_ratio: 5 }, ACTOR);
 
         const row = await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 1, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 1, year: 2026 } },
         });
         expect(Number(row.final_forecast)).toBe(105);
     });
@@ -1735,13 +1710,13 @@ describe("forecast.service.deleteByPeriod", () => {
         const fg = await createFg("AUDIT-ROLLBACK");
         await prisma.forecast.create({
             data: {
-                fg_id: fg.id, month: 2, year: 2026, base_forecast: 10, final_forecast: 10,
+                item_id: fg.id, item_type: "FG", month: 2, year: 2026, base_forecast: 10, final_forecast: 10,
                 forecast_for: forecastFor(2026, 2), generated_in: new Date(),
             },
         });
         await prisma.fGSafetyStock.create({
             data: {
-                fg_id: fg.id, month: 2, year: 2026, mean_absolute_error: 1,
+                item_id: fg.id, item_type: "FG", month: 2, year: 2026, mean_absolute_error: 1,
                 safety_stock_quantity: 1, safety_stock_ratio: 1, z_value_used: 1.65,
             },
         });
@@ -1764,21 +1739,21 @@ describe("forecast.service.deleteByPeriod", () => {
         await expect(
             deleteByPeriod({ month: 2, year: 2026 }, ACTOR),
         ).rejects.toThrow("blocked test forecast reset audit");
-        expect(await prisma.forecast.count({ where: { fg_id: fg.id } })).toBe(1);
-        expect(await prisma.fGSafetyStock.count({ where: { fg_id: fg.id } })).toBe(1);
+        expect(await prisma.forecast.count({ where: { item_id: fg.id, item_type: "FG" } })).toBe(1);
+        expect(await prisma.fGSafetyStock.count({ where: { item_id: fg.id, item_type: "FG" } })).toBe(1);
     });
 
     test("deletes Forecast and FGSafetyStock rows atomically for a period", async () => {
         const fg = await createFg("DEL-PERIOD");
         await prisma.forecast.create({
             data: {
-                fg_id: fg.id, month: 1, year: 2026, base_forecast: 10, final_forecast: 10,
+                item_id: fg.id, item_type: "FG", month: 1, year: 2026, base_forecast: 10, final_forecast: 10,
                 forecast_for: forecastFor(2026, 1), generated_in: new Date(),
             },
         });
         await prisma.fGSafetyStock.create({
             data: {
-                fg_id: fg.id, month: 1, year: 2026, mean_absolute_error: 1,
+                item_id: fg.id, item_type: "FG", month: 1, year: 2026, mean_absolute_error: 1,
                 safety_stock_quantity: 1, safety_stock_ratio: 1, z_value_used: 1.65,
             },
         });
@@ -1786,8 +1761,8 @@ describe("forecast.service.deleteByPeriod", () => {
         const result = await deleteByPeriod({ month: 1, year: 2026 }, ACTOR);
 
         expect(result.skipped_count).toBe(0);
-        expect(await prisma.forecast.count({ where: { fg_id: fg.id, month: 1, year: 2026 } })).toBe(0);
-        expect(await prisma.fGSafetyStock.count({ where: { fg_id: fg.id, month: 1, year: 2026 } })).toBe(0);
+        expect(await prisma.forecast.count({ where: { item_id: fg.id, month: 1, year: 2026 } })).toBe(0);
+        expect(await prisma.fGSafetyStock.count({ where: { item_id: fg.id, month: 1, year: 2026 } })).toBe(0);
         expect(
             await prisma.loggingActivity.count({
                 where: { email: ACTOR, description: { startsWith: "Forecast Delete Period:" } },
@@ -1799,14 +1774,14 @@ describe("forecast.service.deleteByPeriod", () => {
         const fg = await createFg("DEL-FINAL");
         await prisma.forecast.create({
             data: {
-                fg_id: fg.id, month: 3, year: 2099, status: "FINALIZED",
+                item_id: fg.id, item_type: "FG", month: 3, year: 2099, status: "FINALIZED",
                 base_forecast: 10, final_forecast: 10,
                 forecast_for: forecastFor(2099, 3), generated_in: new Date(),
             },
         });
         await prisma.fGSafetyStock.create({
             data: {
-                fg_id: fg.id, month: 3, year: 2099, mean_absolute_error: 1,
+                item_id: fg.id, item_type: "FG", month: 3, year: 2099, mean_absolute_error: 1,
                 safety_stock_quantity: 1, safety_stock_ratio: 1, z_value_used: 1.65,
             },
         });
@@ -1816,21 +1791,21 @@ describe("forecast.service.deleteByPeriod", () => {
         expect(result.forecast).toBe(0);
         expect(result.safety_stock).toBe(0);
         expect(result.skipped_count).toBe(1);
-        expect(await prisma.forecast.count({ where: { fg_id: fg.id, month: 3, year: 2099 } })).toBe(1);
-        expect(await prisma.fGSafetyStock.count({ where: { fg_id: fg.id, month: 3, year: 2099 } })).toBe(1);
+        expect(await prisma.forecast.count({ where: { item_id: fg.id, month: 3, year: 2099 } })).toBe(1);
+        expect(await prisma.fGSafetyStock.count({ where: { item_id: fg.id, month: 3, year: 2099 } })).toBe(1);
     });
 
     test("rolls back Forecast deletion when FGSafetyStock deletion fails", async () => {
         const fg = await createFg("ROLLBACK");
         await prisma.forecast.create({
             data: {
-                fg_id: fg.id, month: 2, year: 2026, base_forecast: 10, final_forecast: 10,
+                item_id: fg.id, item_type: "FG", month: 2, year: 2026, base_forecast: 10, final_forecast: 10,
                 forecast_for: forecastFor(2026, 2), generated_in: new Date(),
             },
         });
         await prisma.fGSafetyStock.create({
             data: {
-                fg_id: fg.id, month: 2, year: 2026, mean_absolute_error: 1,
+                item_id: fg.id, item_type: "FG", month: 2, year: 2026, mean_absolute_error: 1,
                 safety_stock_quantity: 1, safety_stock_ratio: 1, z_value_used: 1.65,
             },
         });
@@ -1842,8 +1817,8 @@ describe("forecast.service.deleteByPeriod", () => {
                 RETURNS trigger LANGUAGE plpgsql AS $$
                 BEGIN
                     IF EXISTS (
-                        SELECT 1 FROM "finish_goods"
-                        WHERE id = OLD.fg_id AND code LIKE 'FC-SVC-ROLLBACK%'
+                        SELECT 1 FROM "items"
+                        WHERE id = OLD.item_id AND sku LIKE 'FC-SVC-ROLLBACK%'
                     ) THEN
                         RAISE EXCEPTION 'blocked test safety-stock delete';
                     END IF;
@@ -1858,8 +1833,8 @@ describe("forecast.service.deleteByPeriod", () => {
             `;
 
             await expect(deleteByPeriod({ month: 2, year: 2026 }, ACTOR)).rejects.toThrow("blocked test safety-stock delete");
-            expect(await prisma.forecast.count({ where: { fg_id: fg.id, month: 2, year: 2026 } })).toBe(1);
-            expect(await prisma.fGSafetyStock.count({ where: { fg_id: fg.id, month: 2, year: 2026 } })).toBe(1);
+            expect(await prisma.forecast.count({ where: { item_id: fg.id, month: 2, year: 2026 } })).toBe(1);
+            expect(await prisma.fGSafetyStock.count({ where: { item_id: fg.id, month: 2, year: 2026 } })).toBe(1);
         } finally {
             await cleanupDeleteRollbackTrigger();
         }
@@ -1873,7 +1848,7 @@ describe("forecast.service.finalize", () => {
         for (const fg of [fg1, fg2]) {
             await prisma.forecast.create({
                 data: {
-                    fg_id: fg.id, month: 5, year: 2026, status: "DRAFT",
+                    item_id: fg.id, item_type: "FG", month: 5, year: 2026, status: "DRAFT",
                     base_forecast: 10, final_forecast: 10,
                     forecast_for: forecastFor(2026, 5), generated_in: new Date(),
                 },
@@ -1881,31 +1856,31 @@ describe("forecast.service.finalize", () => {
         }
         const result = await finalize({ month: 5, year: 2026 }, ACTOR);
         expect(result.count).toBe(2);
-        const rows = await prisma.forecast.findMany({ where: { fg_id: { in: [fg1.id, fg2.id] } } });
+        const rows = await prisma.forecast.findMany({ where: { item_id: { in: [fg1.id, fg2.id] } } });
         expect(rows.every((r) => r.status === "FINALIZED")).toBe(true);
         expect(rows.every((r) => r.updated_by === ACTOR)).toBe(true);
     });
 });
 
-describe("forecast.service.resetByFg", () => {
+describe("forecast.service.resetByItem", () => {
     test("deletes forecast + safety stock rows for the active period forward", async () => {
         const fg = await createFg("RST1");
         await prisma.forecast.create({
             data: {
-                fg_id: fg.id, month: 6, year: 2026, base_forecast: 1, final_forecast: 1,
+                item_id: fg.id, item_type: "FG", month: 6, year: 2026, base_forecast: 1, final_forecast: 1,
                 forecast_for: forecastFor(2026, 6), generated_in: new Date(),
             },
         });
         await prisma.fGSafetyStock.create({
             data: {
-                fg_id: fg.id, month: 6, year: 2026, mean_absolute_error: 0,
+                item_id: fg.id, item_type: "FG", month: 6, year: 2026, mean_absolute_error: 0,
                 safety_stock_quantity: 0, safety_stock_ratio: 0, z_value_used: 1.65,
             },
         });
 
-        const result = await resetByFg(fg.slug, 6, 2026, ACTOR);
+        const result = await resetByItem(fg.id, 6, 2026, ACTOR);
         expect(result).toEqual({ forecast: 1, safety_stock: 1, skipped_count: 0 });
-        expect(await prisma.forecast.count({ where: { fg_id: fg.id } })).toBe(0);
+        expect(await prisma.forecast.count({ where: { item_id: fg.id, item_type: "FG" } })).toBe(0);
         expect(
             await prisma.loggingActivity.count({
                 where: { email: ACTOR, description: { startsWith: "Forecast Reset FG:" } },
@@ -1917,56 +1892,56 @@ describe("forecast.service.resetByFg", () => {
         const fg = await createFg("RST-PAST");
         await prisma.forecast.create({
             data: {
-                fg_id: fg.id, month: 1, year: 2026, base_forecast: 1, final_forecast: 1,
+                item_id: fg.id, item_type: "FG", month: 1, year: 2026, base_forecast: 1, final_forecast: 1,
                 forecast_for: forecastFor(2026, 1), generated_in: new Date(),
             },
         });
 
-        const result = await resetByFg(fg.slug, 6, 2026, ACTOR);
+        const result = await resetByItem(fg.id, 6, 2026, ACTOR);
 
         expect(result.forecast).toBe(0);
-        expect(await prisma.forecast.count({ where: { fg_id: fg.id, month: 1, year: 2026 } })).toBe(1);
+        expect(await prisma.forecast.count({ where: { item_id: fg.id, month: 1, year: 2026 } })).toBe(1);
     });
 
     test("does not delete a FINALIZED forecast or its safety stock in the active period", async () => {
         const fg = await createFg("RST-FINAL");
         await prisma.forecast.create({
             data: {
-                fg_id: fg.id, month: 6, year: 2026, status: "FINALIZED",
+                item_id: fg.id, item_type: "FG", month: 6, year: 2026, status: "FINALIZED",
                 base_forecast: 1, final_forecast: 1,
                 forecast_for: forecastFor(2026, 6), generated_in: new Date(),
             },
         });
         await prisma.fGSafetyStock.create({
             data: {
-                fg_id: fg.id, month: 6, year: 2026, mean_absolute_error: 0,
+                item_id: fg.id, item_type: "FG", month: 6, year: 2026, mean_absolute_error: 0,
                 safety_stock_quantity: 0, safety_stock_ratio: 0, z_value_used: 1.65,
             },
         });
 
-        const result = await resetByFg(fg.slug, 6, 2026, ACTOR);
+        const result = await resetByItem(fg.id, 6, 2026, ACTOR);
 
         expect(result.forecast).toBe(0);
         expect(result.safety_stock).toBe(0);
         expect(result.skipped_count).toBe(1);
-        expect(await prisma.forecast.count({ where: { fg_id: fg.id } })).toBe(1);
-        expect(await prisma.fGSafetyStock.count({ where: { fg_id: fg.id } })).toBe(1);
+        expect(await prisma.forecast.count({ where: { item_id: fg.id, item_type: "FG" } })).toBe(1);
+        expect(await prisma.fGSafetyStock.count({ where: { item_id: fg.id, item_type: "FG" } })).toBe(1);
     });
 
     test("deletes a future period relative to the active month/year", async () => {
         const fg = await createFg("RST-FUTURE");
         await prisma.forecast.create({
             data: {
-                fg_id: fg.id, month: 1, year: 2027, base_forecast: 1, final_forecast: 1,
+                item_id: fg.id, item_type: "FG", month: 1, year: 2027, base_forecast: 1, final_forecast: 1,
                 forecast_for: forecastFor(2027, 1), generated_in: new Date(),
             },
         });
 
-        const result = await resetByFg(fg.slug, 6, 2026, ACTOR);
+        const result = await resetByItem(fg.id, 6, 2026, ACTOR);
 
         expect(result.forecast).toBe(1);
         expect(result.skipped_count).toBe(0);
-        expect(await prisma.forecast.count({ where: { fg_id: fg.id } })).toBe(0);
+        expect(await prisma.forecast.count({ where: { item_id: fg.id, item_type: "FG" } })).toBe(0);
     });
 });
 
@@ -1978,34 +1953,34 @@ describe("forecast.service.bulkReset", () => {
         await prisma.forecast.createMany({
             data: [
                 {
-                    fg_id: fg1.id, month: 6, year: 2026, base_forecast: 1, final_forecast: 1,
+                    item_id: fg1.id, item_type: "FG", month: 6, year: 2026, base_forecast: 1, final_forecast: 1,
                     forecast_for: forecastFor(2026, 6), generated_in: new Date(),
                 },
                 {
-                    fg_id: fg2.id, month: 6, year: 2026, status: "FINALIZED",
+                    item_id: fg2.id, item_type: "FG", month: 6, year: 2026, status: "FINALIZED",
                     base_forecast: 1, final_forecast: 1,
                     forecast_for: forecastFor(2026, 6), generated_in: new Date(),
                 },
                 {
-                    fg_id: fg3.id, month: 1, year: 2026, base_forecast: 1, final_forecast: 1,
+                    item_id: fg3.id, item_type: "FG", month: 1, year: 2026, base_forecast: 1, final_forecast: 1,
                     forecast_for: forecastFor(2026, 1), generated_in: new Date(),
                 },
             ],
         });
         await prisma.fGSafetyStock.create({
             data: {
-                fg_id: fg2.id, month: 6, year: 2026, mean_absolute_error: 0,
+                item_id: fg2.id, item_type: "FG", month: 6, year: 2026, mean_absolute_error: 0,
                 safety_stock_quantity: 0, safety_stock_ratio: 0, z_value_used: 1.65,
             },
         });
 
-        const result = await bulkReset([fg1.slug, fg2.slug, fg3.slug], 6, 2026, ACTOR);
+        const result = await bulkReset([fg1.id, fg2.id, fg3.id], 6, 2026, ACTOR);
 
         expect(result).toEqual({ forecast: 1, safety_stock: 0, skipped_count: 2 });
-        expect(await prisma.forecast.count({ where: { fg_id: fg1.id } })).toBe(0);
-        expect(await prisma.forecast.count({ where: { fg_id: fg2.id } })).toBe(1);
-        expect(await prisma.fGSafetyStock.count({ where: { fg_id: fg2.id } })).toBe(1);
-        expect(await prisma.forecast.count({ where: { fg_id: fg3.id } })).toBe(1);
+        expect(await prisma.forecast.count({ where: { item_id: fg1.id, item_type: "FG" } })).toBe(0);
+        expect(await prisma.forecast.count({ where: { item_id: fg2.id, item_type: "FG" } })).toBe(1);
+        expect(await prisma.fGSafetyStock.count({ where: { item_id: fg2.id, item_type: "FG" } })).toBe(1);
+        expect(await prisma.forecast.count({ where: { item_id: fg3.id, item_type: "FG" } })).toBe(1);
         expect(
             await prisma.loggingActivity.count({
                 where: { email: ACTOR, description: { startsWith: "Forecast Bulk Reset:" } },
@@ -2018,35 +1993,35 @@ describe("forecast.service.bulkReset", () => {
         for (const { month, year } of [{ month: 4, year: 2026 }, { month: 1, year: 2027 }]) {
             await prisma.forecast.create({
                 data: {
-                    fg_id: fg.id, month, year, base_forecast: 1, final_forecast: 1,
+                    item_id: fg.id, item_type: "FG", month, year, base_forecast: 1, final_forecast: 1,
                     forecast_for: forecastFor(year, month), generated_in: new Date(),
                 },
             });
             await prisma.fGSafetyStock.create({
                 data: {
-                    fg_id: fg.id, month, year, mean_absolute_error: 0,
+                    item_id: fg.id, item_type: "FG", month, year, mean_absolute_error: 0,
                     safety_stock_quantity: 0, safety_stock_ratio: 0, z_value_used: 1.65,
                 },
             });
         }
 
-        const result = await bulkReset([fg.slug], 4, 2026, ACTOR);
+        const result = await bulkReset([fg.id], 4, 2026, ACTOR);
 
         expect(result).toEqual({ forecast: 2, safety_stock: 2, skipped_count: 0 });
-        expect(await prisma.forecast.count({ where: { fg_id: fg.id } })).toBe(0);
-        expect(await prisma.fGSafetyStock.count({ where: { fg_id: fg.id } })).toBe(0);
+        expect(await prisma.forecast.count({ where: { item_id: fg.id, item_type: "FG" } })).toBe(0);
+        expect(await prisma.fGSafetyStock.count({ where: { item_id: fg.id, item_type: "FG" } })).toBe(0);
     });
 
     test("deduplicates requested FG ids when calculating skipped_count", async () => {
         const fg = await createFg("BULKDUP");
         await prisma.forecast.create({
             data: {
-                fg_id: fg.id, month: 8, year: 2026, base_forecast: 1, final_forecast: 1,
+                item_id: fg.id, item_type: "FG", month: 8, year: 2026, base_forecast: 1, final_forecast: 1,
                 forecast_for: forecastFor(2026, 8), generated_in: new Date(),
             },
         });
 
-        const result = await bulkReset([fg.slug, fg.slug], 8, 2026, ACTOR);
+        const result = await bulkReset([fg.id, fg.id], 8, 2026, ACTOR);
 
         expect(result.skipped_count).toBe(0);
     });
@@ -2056,13 +2031,13 @@ describe("forecast.service.bulkResetOthers", () => {
     test("resets only Others rows from the requested period and preserves regular/finalized/history rows", async () => {
         const others = await createFg("BULK-OTHERS", { z_value: 1.65 });
         const regular = await createFg("BULK-REGULAR");
-        await prisma.finishGood.update({ where: { id: others.id }, data: { is_others: true } });
+        await prisma.item.update({ where: { id: others.id }, data: { is_others: true } });
         const rows = [
-            { fg_id: others.id, month: 5, year: 2026, status: "DRAFT" as const },
-            { fg_id: others.id, month: 6, year: 2026, status: "DRAFT" as const },
-            { fg_id: others.id, month: 7, year: 2026, status: "DRAFT" as const },
-            { fg_id: regular.id, month: 6, year: 2026, status: "DRAFT" as const },
-            { fg_id: others.id, month: 6, year: 2027, status: "FINALIZED" as const },
+            { item_id: others.id, item_type: "FG" as const, month: 5, year: 2026, status: "DRAFT" as const },
+            { item_id: others.id, item_type: "FG" as const, month: 6, year: 2026, status: "DRAFT" as const },
+            { item_id: others.id, item_type: "FG" as const, month: 7, year: 2026, status: "DRAFT" as const },
+            { item_id: regular.id, item_type: "FG" as const, month: 6, year: 2026, status: "DRAFT" as const },
+            { item_id: others.id, item_type: "FG" as const, month: 6, year: 2027, status: "FINALIZED" as const },
         ];
         await prisma.forecast.createMany({
             data: rows.map((row) => ({
@@ -2074,8 +2049,8 @@ describe("forecast.service.bulkResetOthers", () => {
             })),
         });
         await prisma.fGSafetyStock.createMany({
-            data: rows.filter((row) => row.fg_id === others.id && row.month >= 6).map((row) => ({
-                fg_id: row.fg_id,
+            data: rows.filter((row) => row.item_id === others.id && row.month >= 6).map((row) => ({
+                item_id: row.item_id, item_type: "FG",
                 month: row.month,
                 year: row.year,
                 mean_absolute_error: 0,
@@ -2085,12 +2060,12 @@ describe("forecast.service.bulkResetOthers", () => {
             })),
         });
 
-        const result = await bulkResetOthers([others.slug, regular.slug], 6, 2026, ACTOR);
+        const result = await bulkResetOthers([others.id, regular.id], 6, 2026, ACTOR);
 
         expect(result).toEqual({ forecast: 2, safety_stock: 2, skipped_count: 1 });
-        expect(await prisma.forecast.findMany({ where: { fg_id: others.id }, orderBy: [{ year: "asc" }, { month: "asc" }] })).toHaveLength(2);
-        expect(await prisma.forecast.count({ where: { fg_id: regular.id } })).toBe(1);
-        expect(await prisma.fGSafetyStock.count({ where: { fg_id: others.id } })).toBe(1);
+        expect(await prisma.forecast.findMany({ where: { item_id: others.id, item_type: "FG" }, orderBy: [{ year: "asc" }, { month: "asc" }] })).toHaveLength(2);
+        expect(await prisma.forecast.count({ where: { item_id: regular.id, item_type: "FG" } })).toBe(1);
+        expect(await prisma.fGSafetyStock.count({ where: { item_id: others.id, item_type: "FG" } })).toBe(1);
     });
 });
 
@@ -2099,18 +2074,18 @@ describe("forecast.service — Mother Formula", () => {
         const fg = await createFg("MF1", { z_value: 1.65, lead_time: 30 });
         const channel = await createChannel("MF1");
         for (let m = 1; m <= 12; m++) {
-            await prisma.fGIssuance.create({
-                data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: m, qty: 100 + m, created_by: ACTOR },
+            await prisma.itemIssuance.create({
+                data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2025, month: m, qty: 100 + m, created_by: ACTOR },
             });
         }
-        await prisma.fGIssuance.create({
-            data: { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 2, qty: 120, created_by: ACTOR },
+        await prisma.itemIssuance.create({
+            data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2026, month: 2, qty: 120, created_by: ACTOR },
         });
 
-        await run({ fg_slug: fg.slug, start_month: 3, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
+        await run({ item_id: fg.id, start_month: 3, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
 
-        const row = await prisma.forecast.findFirstOrThrow({ where: { fg_id: fg.id, month: 3, year: 2026 } });
-        const ss = await prisma.fGSafetyStock.findFirstOrThrow({ where: { fg_id: fg.id } });
+        const row = await prisma.forecast.findFirstOrThrow({ where: { item_id: fg.id, month: 3, year: 2026 } });
+        const ss = await prisma.fGSafetyStock.findFirstOrThrow({ where: { item_id: fg.id, item_type: "FG" } });
         const expectedFinal =
             Number(row.base_forecast) * (1 + (Number(ss.safety_stock_ratio) + Number(row.additional_ratio ?? 0)) / 100);
         expect(Number(row.final_forecast)).toBeGreaterThan(0);
@@ -2142,17 +2117,17 @@ describe("forecast.service — lead_time toggle", () => {
         const fg = await createFg("LT1", { z_value: 2, lead_time: 60 });
         const channel = await createChannel("LT1");
         for (let i = 0; i < 4; i++) {
-            await prisma.fGIssuance.create({
-                data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: i + 9, qty: 50 + i * 10, created_by: ACTOR },
+            await prisma.itemIssuance.create({
+                data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2025, month: i + 9, qty: 50 + i * 10, created_by: ACTOR },
             });
         }
-        await prisma.fGIssuance.create({
-            data: { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 3, qty: 90, created_by: ACTOR },
+        await prisma.itemIssuance.create({
+            data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2026, month: 3, qty: 90, created_by: ACTOR },
         });
 
-        await run({ fg_slug: fg.slug, start_month: 4, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
+        await run({ item_id: fg.id, start_month: 4, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
 
-        const ss = await prisma.fGSafetyStock.findFirstOrThrow({ where: { fg_id: fg.id } });
+        const ss = await prisma.fGSafetyStock.findFirstOrThrow({ where: { item_id: fg.id, item_type: "FG" } });
         expect(Number(ss.safety_stock_quantity)).toBeCloseTo(2 * Number(ss.mean_absolute_error), 1);
     });
 });
@@ -2204,20 +2179,20 @@ describe("forecast.service — Mother Formula: safety stock applies to M1 (actio
         const fg = await createFg("MF-ALL", { z_value: 1.65, lead_time: 30 });
         const channel = await createChannel("MF-ALL");
         for (let m = 1; m <= 12; m++) {
-            await prisma.fGIssuance.create({
-                data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: m, qty: 100 + m, created_by: ACTOR },
+            await prisma.itemIssuance.create({
+                data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2025, month: m, qty: 100 + m, created_by: ACTOR },
             });
         }
-        await prisma.fGIssuance.create({
-            data: { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 2, qty: 120, created_by: ACTOR },
+        await prisma.itemIssuance.create({
+            data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2026, month: 2, qty: 120, created_by: ACTOR },
         });
 
-        await run({ fg_slug: fg.slug, start_month: 3, start_year: 2026, horizon: 3, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
+        await run({ item_id: fg.id, start_month: 3, start_year: 2026, horizon: 3, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
 
         const rows = await prisma.forecast.findMany({
-            where: { fg_id: fg.id }, orderBy: { month: "asc" },
+            where: { item_id: fg.id, item_type: "FG" }, orderBy: { month: "asc" },
         });
-        const ssRows = await prisma.fGSafetyStock.findMany({ where: { fg_id: fg.id }, orderBy: { month: "asc" } });
+        const ssRows = await prisma.fGSafetyStock.findMany({ where: { item_id: fg.id, item_type: "FG" }, orderBy: { month: "asc" } });
 
         expect(rows).toHaveLength(3);
         expect(rows[0]!.is_actionable).toBe(true);
@@ -2242,39 +2217,39 @@ describe("forecast.service — need_produce stays in sync immediately after a mu
         const fg = await createFg(suffix, { z_value: 1.65, lead_time: 30 });
         const channel = await createChannel(suffix);
         for (let m = 1; m <= 12; m++) {
-            await prisma.fGIssuance.create({
-                data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: m, qty: 100 + m, created_by: ACTOR },
+            await prisma.itemIssuance.create({
+                data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2025, month: m, qty: 100 + m, created_by: ACTOR },
             });
         }
-        await prisma.fGIssuance.create({
-            data: { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 2, qty: 120, created_by: ACTOR },
+        await prisma.itemIssuance.create({
+            data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2026, month: 2, qty: 120, created_by: ACTOR },
         });
-        await run({ fg_slug: fg.slug, start_month: 3, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
+        await run({ item_id: fg.id, start_month: 3, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
         return fg;
     }
 
     test("updateManual (additional_ratio) immediately syncs need_produce on Forecast and an existing FGSafetyStock mirror — no rerun required", async () => {
         const fg = await seedActionable("NP-MU-RATIO");
         // Give this period a real FGSafetyStock row so the mirror-update path runs.
-        await upsertSafetyRatio({ fg_slug: fg.slug, month: 3, year: 2026, add_ss_ratio: 0 }, ACTOR);
+        await upsertSafetyRatio({ item_id: fg.id, month: 3, year: 2026, add_ss_ratio: 0 }, ACTOR);
         const before = await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 3, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 3, year: 2026 } },
         });
 
-        await updateManual({ fg_slug: fg.slug, month: 3, year: 2026, additional_ratio: 20 }, ACTOR);
+        await updateManual({ item_id: fg.id, month: 3, year: 2026, additional_ratio: 20 }, ACTOR);
 
         const forecastRow = await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 3, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 3, year: 2026 } },
         });
         const ssRow = await prisma.fGSafetyStock.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 3, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 3, year: 2026 } },
         });
         const expectedNeedProduce = Math.max(0, Number(forecastRow.final_forecast) - 0);
         expect(Number(forecastRow.need_produce)).toBeCloseTo(expectedNeedProduce, 6);
         expect(Number(forecastRow.need_produce)).not.toBe(Number(before.need_produce));
         expect(Number(ssRow.need_produce)).toBeCloseTo(Number(forecastRow.need_produce), 6);
 
-        const result = await detail(fg.slug, 3, 2026, 1);
+        const result = await detail(fg.id, 3, 2026, 1);
         expect(result.need_produce).toBeCloseTo(Number(forecastRow.need_produce), 6);
         expect(forecastRow.adjusted_at).not.toBeNull();
     });
@@ -2283,7 +2258,7 @@ describe("forecast.service — need_produce stays in sync immediately after a mu
         const fg = await createFg("NP-MU-DIRECT");
         await prisma.forecast.create({
             data: {
-                fg_id: fg.id, month: 1, year: 2026, status: "DRAFT", is_actionable: true,
+                item_id: fg.id, item_type: "FG", month: 1, year: 2026, status: "DRAFT", is_actionable: true,
                 base_forecast: 100, final_forecast: 100, trend: "DOWN",
                 system_ratio: 12, additional_ratio: 7,
                 adjusted_at: new Date("2020-01-01T00:00:00.000Z"),
@@ -2291,10 +2266,10 @@ describe("forecast.service — need_produce stays in sync immediately after a mu
             },
         });
 
-        await updateManual({ fg_slug: fg.slug, month: 1, year: 2026, final_forecast: 250 }, ACTOR);
+        await updateManual({ item_id: fg.id, month: 1, year: 2026, final_forecast: 250 }, ACTOR);
 
         const row = await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 1, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 1, year: 2026 } },
         });
         expect(Number(row.final_forecast)).toBe(250);
         expect(Number(row.need_produce)).toBe(250);
@@ -2310,16 +2285,16 @@ describe("forecast.service — need_produce stays in sync immediately after a mu
     test("upsertSafetyRatio immediately syncs need_produce identically on Forecast and FGSafetyStock", async () => {
         const fg = await seedActionable("NP-SR");
         const before = await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 3, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 3, year: 2026 } },
         });
 
-        await upsertSafetyRatio({ fg_slug: fg.slug, month: 3, year: 2026, add_ss_ratio: 25 }, ACTOR);
+        await upsertSafetyRatio({ item_id: fg.id, month: 3, year: 2026, add_ss_ratio: 25 }, ACTOR);
 
         const forecastRow = await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 3, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 3, year: 2026 } },
         });
         const ssRow = await prisma.fGSafetyStock.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 3, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 3, year: 2026 } },
         });
         expect(Number(forecastRow.need_produce)).not.toBe(Number(before.need_produce));
         expect(Number(ssRow.need_produce)).toBeCloseTo(Number(forecastRow.need_produce), 6);
@@ -2330,14 +2305,14 @@ describe("forecast.service — need_produce stays in sync immediately after a mu
         const fg = await createFg("NP-NONACT2");
         await prisma.forecast.create({
             data: {
-                fg_id: fg.id, month: 2, year: 2026, status: "DRAFT", is_actionable: false,
+                item_id: fg.id, item_type: "FG", month: 2, year: 2026, status: "DRAFT", is_actionable: false,
                 base_forecast: 100, final_forecast: 100,
                 forecast_for: forecastFor(2026, 2), generated_in: new Date(),
             },
         });
-        await updateManual({ fg_slug: fg.slug, month: 2, year: 2026, additional_ratio: 50 }, ACTOR);
+        await updateManual({ item_id: fg.id, month: 2, year: 2026, additional_ratio: 50 }, ACTOR);
         const row = await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 2, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 2, year: 2026 } },
         });
         expect(Number(row.need_produce)).toBe(0);
     });
@@ -2346,17 +2321,15 @@ describe("forecast.service — need_produce stays in sync immediately after a mu
         const fg = await createFg("NP-CLAMP");
         await prisma.forecast.create({
             data: {
-                fg_id: fg.id, month: 1, year: 2026, status: "DRAFT", is_actionable: true,
+                item_id: fg.id, item_type: "FG", month: 1, year: 2026, status: "DRAFT", is_actionable: true,
                 base_forecast: 100, final_forecast: 100,
                 forecast_for: forecastFor(2026, 1), generated_in: new Date(),
             },
         });
-        await prisma.fGStock.create({
-            data: { fg_id: fg.id, location_id: "WH-NP-CLAMP", period_month: forecastFor(2026, 1), qty: 200, updated_by: ACTOR },
-        });
-        await updateManual({ fg_slug: fg.slug, month: 1, year: 2026, additional_ratio: 0 }, ACTOR);
+        await setStock(fg.id, 200);
+        await updateManual({ item_id: fg.id, month: 1, year: 2026, additional_ratio: 0 }, ACTOR);
         const row = await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 1, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 1, year: 2026 } },
         });
         expect(Number(row.need_produce)).toBe(0);
     });
@@ -2365,13 +2338,13 @@ describe("forecast.service — need_produce stays in sync immediately after a mu
         const fg = await createFg("NP-NO-SS2");
         await prisma.forecast.create({
             data: {
-                fg_id: fg.id, month: 1, year: 2026, status: "DRAFT", is_actionable: true,
+                item_id: fg.id, item_type: "FG", month: 1, year: 2026, status: "DRAFT", is_actionable: true,
                 base_forecast: 100, final_forecast: 100,
                 forecast_for: forecastFor(2026, 1), generated_in: new Date(),
             },
         });
-        await updateManual({ fg_slug: fg.slug, month: 1, year: 2026, additional_ratio: 10 }, ACTOR);
-        const count = await prisma.fGSafetyStock.count({ where: { fg_id: fg.id, month: 1, year: 2026 } });
+        await updateManual({ item_id: fg.id, month: 1, year: 2026, additional_ratio: 10 }, ACTOR);
+        const count = await prisma.fGSafetyStock.count({ where: { item_id: fg.id, month: 1, year: 2026 } });
         expect(count).toBe(0);
     });
 });
@@ -2381,31 +2354,31 @@ describe("forecast.service — rerun refreshes base_forecast, preserves only use
         const fg = await createFg("RERUN-BASE1");
         const channel = await createChannel("RERUN-BASE1");
         for (let m = 1; m <= 12; m++) {
-            await prisma.fGIssuance.create({
-                data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: m, qty: 100, created_by: ACTOR },
+            await prisma.itemIssuance.create({
+                data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2025, month: m, qty: 100, created_by: ACTOR },
             });
         }
-        await prisma.fGIssuance.create({
-            data: { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 2, qty: 100, created_by: ACTOR },
+        await prisma.itemIssuance.create({
+            data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2026, month: 2, qty: 100, created_by: ACTOR },
         });
 
-        await run({ fg_slug: fg.slug, start_month: 3, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
+        await run({ item_id: fg.id, start_month: 3, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
         const first = await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 3, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 3, year: 2026 } },
         });
 
         // Sharply shift the month right before the anchor — guaranteed to sit
         // inside any reasonable moving-average window on rerun.
-        await prisma.fGIssuance.update({
-            where: { fg_id_channel_id_year_month: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: 12 } },
+        await prisma.itemIssuance.update({
+            where: { item_id_channel_id_year_month: { item_id: fg.id, channel_id: channel.id, year: 2025, month: 12 } },
             data: { qty: 800 },
         });
 
-        const second = await run({ fg_slug: fg.slug, start_month: 3, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
+        const second = await run({ item_id: fg.id, start_month: 3, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
         expect(second.processed_record_count).toBeGreaterThan(0);
 
         const after = await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 3, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 3, year: 2026 } },
         });
         expect(Number(after.base_forecast)).not.toBeCloseTo(Number(first.base_forecast), 1);
     });
@@ -2414,34 +2387,34 @@ describe("forecast.service — rerun refreshes base_forecast, preserves only use
         const fg = await createFg("RERUN-BASE2");
         const channel = await createChannel("RERUN-BASE2");
         for (let m = 1; m <= 12; m++) {
-            await prisma.fGIssuance.create({
-                data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: m, qty: 100, created_by: ACTOR },
+            await prisma.itemIssuance.create({
+                data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2025, month: m, qty: 100, created_by: ACTOR },
             });
         }
-        await prisma.fGIssuance.create({
-            data: { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 2, qty: 100, created_by: ACTOR },
+        await prisma.itemIssuance.create({
+            data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2026, month: 2, qty: 100, created_by: ACTOR },
         });
 
-        await run({ fg_slug: fg.slug, start_month: 3, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
-        await updateManual({ fg_slug: fg.slug, month: 3, year: 2026, additional_ratio: 18 }, ACTOR);
-        await upsertSafetyRatio({ fg_slug: fg.slug, month: 3, year: 2026, add_ss_ratio: 7 }, ACTOR);
+        await run({ item_id: fg.id, start_month: 3, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
+        await updateManual({ item_id: fg.id, month: 3, year: 2026, additional_ratio: 18 }, ACTOR);
+        await upsertSafetyRatio({ item_id: fg.id, month: 3, year: 2026, add_ss_ratio: 7 }, ACTOR);
 
         const before = await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 3, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 3, year: 2026 } },
         });
         expect(before.status).toBe("ADJUSTED");
 
-        await prisma.fGIssuance.update({
-            where: { fg_id_channel_id_year_month: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: 12 } },
+        await prisma.itemIssuance.update({
+            where: { item_id_channel_id_year_month: { item_id: fg.id, channel_id: channel.id, year: 2025, month: 12 } },
             data: { qty: 800 },
         });
-        await run({ fg_slug: fg.slug, start_month: 3, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
+        await run({ item_id: fg.id, start_month: 3, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
 
         const after = await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 3, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 3, year: 2026 } },
         });
         const afterSs = await prisma.fGSafetyStock.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 3, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 3, year: 2026 } },
         });
         expect(Number(after.base_forecast)).not.toBeCloseTo(Number(before.base_forecast), 1);
         expect(Number(after.additional_ratio)).toBe(18);
@@ -2452,23 +2425,23 @@ describe("forecast.service — rerun refreshes base_forecast, preserves only use
         const fg = await createFg("RERUN-MODEL");
         const channel = await createChannel("RERUN-MODEL");
         for (let m = 1; m <= 12; m++) {
-            await prisma.fGIssuance.create({
-                data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: m, qty: 100 + m * 5, created_by: ACTOR },
+            await prisma.itemIssuance.create({
+                data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2025, month: m, qty: 100 + m * 5, created_by: ACTOR },
             });
         }
-        await prisma.fGIssuance.create({
-            data: { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 2, qty: 200, created_by: ACTOR },
+        await prisma.itemIssuance.create({
+            data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2026, month: 2, qty: 200, created_by: ACTOR },
         });
 
-        await run({ fg_slug: fg.slug, start_month: 3, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
+        await run({ item_id: fg.id, start_month: 3, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
         const first = await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 3, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 3, year: 2026 } },
         });
         expect(first.model_used).toBe("SIMPLE_MOVING_AVERAGE");
 
-        await run({ fg_slug: fg.slug, start_month: 3, start_year: 2026, horizon: 1, model_used: "LINEAR_REGRESSION" }, ACTOR);
+        await run({ item_id: fg.id, start_month: 3, start_year: 2026, horizon: 1, model_used: "LINEAR_REGRESSION" }, ACTOR);
         const second = await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 3, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 3, year: 2026 } },
         });
         expect(second.model_used).toBe("LINEAR_REGRESSION");
         expect(Number(second.base_forecast)).not.toBeCloseTo(Number(first.base_forecast), 1);
@@ -2480,16 +2453,16 @@ describe("forecast.service — upsertSafetyRatio keeps manual additional_ratio (
         const fg = await createFg("SR-MANUAL");
         await prisma.forecast.create({
             data: {
-                fg_id: fg.id, month: 1, year: 2026, is_actionable: true,
+                item_id: fg.id, item_type: "FG", month: 1, year: 2026, is_actionable: true,
                 base_forecast: 100, final_forecast: 120, additional_ratio: 20,
                 forecast_for: forecastFor(2026, 1), generated_in: new Date(),
             },
         });
 
-        await upsertSafetyRatio({ fg_slug: fg.slug, month: 1, year: 2026, add_ss_ratio: 5 }, ACTOR);
+        await upsertSafetyRatio({ item_id: fg.id, month: 1, year: 2026, add_ss_ratio: 5 }, ACTOR);
 
         const row = await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 1, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 1, year: 2026 } },
         });
         expect(Number(row.additional_ratio)).toBe(20);
         expect(Number(row.final_forecast)).toBeCloseTo(100 * (1 + (0 + 5 + 20) / 100), 6);
@@ -2501,7 +2474,7 @@ describe("forecast.service — safety terms only enter the formula for the actio
         const fg = await createFg("MU-NONACT");
         await prisma.forecast.create({
             data: {
-                fg_id: fg.id, month: 2, year: 2026, is_actionable: false,
+                item_id: fg.id, item_type: "FG", month: 2, year: 2026, is_actionable: false,
                 base_forecast: 100, final_forecast: 100,
                 forecast_for: forecastFor(2026, 2), generated_in: new Date(),
             },
@@ -2509,16 +2482,16 @@ describe("forecast.service — safety terms only enter the formula for the actio
         // Simulates a row run() would have created for every period in the horizon.
         await prisma.fGSafetyStock.create({
             data: {
-                fg_id: fg.id, month: 2, year: 2026,
+                item_id: fg.id, item_type: "FG", month: 2, year: 2026,
                 mean_absolute_error: 0, safety_stock_quantity: 0,
                 safety_stock_ratio: 15, additional_ratio: 5, z_value_used: 1.65, need_produce: 0,
             },
         });
 
-        await updateManual({ fg_slug: fg.slug, month: 2, year: 2026, additional_ratio: 10 }, ACTOR);
+        await updateManual({ item_id: fg.id, month: 2, year: 2026, additional_ratio: 10 }, ACTOR);
 
         const row = await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 2, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 2, year: 2026 } },
         });
         expect(Number(row.final_forecast)).toBeCloseTo(100 * (1 + 10 / 100), 6);
     });
@@ -2527,19 +2500,19 @@ describe("forecast.service — safety terms only enter the formula for the actio
         const fg = await createFg("SR-NONACT");
         await prisma.forecast.create({
             data: {
-                fg_id: fg.id, month: 2, year: 2026, is_actionable: false,
+                item_id: fg.id, item_type: "FG", month: 2, year: 2026, is_actionable: false,
                 base_forecast: 100, final_forecast: 100, additional_ratio: 10,
                 forecast_for: forecastFor(2026, 2), generated_in: new Date(),
             },
         });
 
-        await upsertSafetyRatio({ fg_slug: fg.slug, month: 2, year: 2026, add_ss_ratio: 5 }, ACTOR);
+        await upsertSafetyRatio({ item_id: fg.id, month: 2, year: 2026, add_ss_ratio: 5 }, ACTOR);
 
         const row = await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 2, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 2, year: 2026 } },
         });
         const ss = await prisma.fGSafetyStock.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 2, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 2, year: 2026 } },
         });
         expect(Number(ss.additional_ratio)).toBe(5); // still persisted for audit/continuity
         expect(Number(row.final_forecast)).toBeCloseTo(100 * (1 + 10 / 100), 6); // but not folded in
@@ -2551,17 +2524,17 @@ describe("forecast.service — updateManual must not write safety stock (fix #5)
         const fg = await createFg("MU-NOSS");
         await prisma.forecast.create({
             data: {
-                fg_id: fg.id, month: 1, year: 2026, is_actionable: true,
+                item_id: fg.id, item_type: "FG", month: 1, year: 2026, is_actionable: true,
                 base_forecast: 100, final_forecast: 100,
                 forecast_for: forecastFor(2026, 1), generated_in: new Date(),
             },
         });
 
-        await updateManual({ fg_slug: fg.slug, month: 1, year: 2026, additional_ratio: 10 }, ACTOR);
+        await updateManual({ item_id: fg.id, month: 1, year: 2026, additional_ratio: 10 }, ACTOR);
 
-        expect(await prisma.fGSafetyStock.count({ where: { fg_id: fg.id, month: 1, year: 2026 } })).toBe(0);
+        expect(await prisma.fGSafetyStock.count({ where: { item_id: fg.id, month: 1, year: 2026 } })).toBe(0);
         const row = await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 1, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 1, year: 2026 } },
         });
         expect(Number(row.additional_ratio)).toBe(10);
     });
@@ -2572,17 +2545,17 @@ describe("forecast.service — missing row preview applies SS only at actionable
         const fg = await createFg("MISSING");
         const channel = await createChannel("MISSING");
         for (let m = 1; m <= 12; m++) {
-            await prisma.fGIssuance.create({
-                data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: m, qty: 100, created_by: ACTOR },
+            await prisma.itemIssuance.create({
+                data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2025, month: m, qty: 100, created_by: ACTOR },
             });
         }
-        await prisma.fGIssuance.create({
-            data: { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 1, qty: 100, created_by: ACTOR },
+        await prisma.itemIssuance.create({
+            data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2026, month: 1, qty: 100, created_by: ACTOR },
         });
 
-        await run({ fg_slug: fg.slug, start_month: 1, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
+        await run({ item_id: fg.id, start_month: 1, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
 
-        const result = await detail(fg.slug, 1, 2026, 2);
+        const result = await detail(fg.id, 1, 2026, 2);
         expect(result.monthly_data).toHaveLength(2);
         expect(result.monthly_data[0]?.final_forecast).not.toBeNull();
         const m2 = result.monthly_data[1]!;
@@ -2597,29 +2570,29 @@ describe("forecast.service — FINALIZED lock", () => {
         const fg = await createFg("FL1", { z_value: 1.65, lead_time: 30 });
         const channel = await createChannel("FL1");
         for (let m = 1; m <= 12; m++) {
-            await prisma.fGIssuance.create({
-                data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: m, qty: 100 + m, created_by: ACTOR },
+            await prisma.itemIssuance.create({
+                data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2025, month: m, qty: 100 + m, created_by: ACTOR },
             });
         }
-        await prisma.fGIssuance.create({
-            data: { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 5, qty: 120, created_by: ACTOR },
+        await prisma.itemIssuance.create({
+            data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2026, month: 5, qty: 120, created_by: ACTOR },
         });
 
-        const first = await run({ fg_slug: fg.slug, start_month: 6, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
+        const first = await run({ item_id: fg.id, start_month: 6, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
         expect(first.processed_record_count).toBeGreaterThan(0);
 
         await prisma.forecast.updateMany({
-            where: { fg_id: fg.id, month: 6, year: 2026 },
+            where: { item_id: fg.id, month: 6, year: 2026 },
             data: { status: "FINALIZED", updated_by: ACTOR },
         });
 
-        const ssBefore = await prisma.fGSafetyStock.findFirstOrThrow({ where: { fg_id: fg.id } });
+        const ssBefore = await prisma.fGSafetyStock.findFirstOrThrow({ where: { item_id: fg.id, item_type: "FG" } });
         const safetyBefore = Number(ssBefore.safety_stock_quantity);
 
-        const second = await run({ fg_slug: fg.slug, start_month: 6, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
+        const second = await run({ item_id: fg.id, start_month: 6, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
         expect(second.processed_record_count).toBe(0);
 
-        const ssAfter = await prisma.fGSafetyStock.findFirstOrThrow({ where: { fg_id: fg.id } });
+        const ssAfter = await prisma.fGSafetyStock.findFirstOrThrow({ where: { item_id: fg.id, item_type: "FG" } });
         expect(Number(ssAfter.safety_stock_quantity)).toBe(safetyBefore);
         expect(Number(ssAfter.mean_absolute_error)).toBe(Number(ssBefore.mean_absolute_error));
     });
@@ -2643,13 +2616,13 @@ describe("forecast.service — race matrix (Task 7d Step 5)", () => {
         const fg = await createFg(suffix);
         const channel = await createChannel(suffix);
         for (let m = 1; m <= 12; m++) {
-            await prisma.fGIssuance.create({
-                data: { fg_id: fg.id, channel_id: channel.id, year: year - 1, month: m, qty: 100 + m, created_by: ACTOR },
+            await prisma.itemIssuance.create({
+                data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: year - 1, month: m, qty: 100 + m, created_by: ACTOR },
             });
         }
         const anchor = month === 1 ? { month: 12, year: year - 1 } : { month: month - 1, year };
-        await prisma.fGIssuance.create({
-            data: { fg_id: fg.id, channel_id: channel.id, year: anchor.year, month: anchor.month, qty: 120, created_by: ACTOR },
+        await prisma.itemIssuance.create({
+            data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: anchor.year, month: anchor.month, qty: 120, created_by: ACTOR },
         });
         return fg;
     }
@@ -2658,18 +2631,18 @@ describe("forecast.service — race matrix (Task 7d Step 5)", () => {
         const fg = await createFg("RACE-MF");
         await prisma.forecast.create({
             data: {
-                fg_id: fg.id, month: 1, year: 2026, status: "DRAFT", is_actionable: true,
+                item_id: fg.id, item_type: "FG", month: 1, year: 2026, status: "DRAFT", is_actionable: true,
                 base_forecast: 100, final_forecast: 100,
                 forecast_for: forecastFor(2026, 1), generated_in: new Date(),
             },
         });
 
         const operation = runWhileForecastLocked(
-            { fg_id: fg.id, month: 1, year: 2026 },
-            () => updateManual({ fg_slug: fg.slug, month: 1, year: 2026, additional_ratio: 15 }, ACTOR),
+            { item_id: fg.id, month: 1, year: 2026 },
+            () => updateManual({ item_id: fg.id, month: 1, year: 2026, additional_ratio: 15 }, ACTOR),
             async (holder) => {
                 await holder.query(
-                    `UPDATE "forecasts" SET status = 'FINALIZED' WHERE fg_id = $1 AND month = 1 AND year = 2026`,
+                    `UPDATE "forecasts" SET status = 'FINALIZED' WHERE item_id = $1 AND month = 1 AND year = 2026`,
                     [fg.id],
                 );
             },
@@ -2677,7 +2650,7 @@ describe("forecast.service — race matrix (Task 7d Step 5)", () => {
         await expect(operation).rejects.toThrow("sudah di-finalize");
 
         const row = await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 1, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 1, year: 2026 } },
         });
         expect(row.status).toBe("FINALIZED");
         expect(Number(row.additional_ratio ?? 0)).toBe(0);
@@ -2687,20 +2660,20 @@ describe("forecast.service — race matrix (Task 7d Step 5)", () => {
         const fg = await createFg("RACE-FM");
         await prisma.forecast.create({
             data: {
-                fg_id: fg.id, month: 1, year: 2026, status: "DRAFT", is_actionable: true,
+                item_id: fg.id, item_type: "FG", month: 1, year: 2026, status: "DRAFT", is_actionable: true,
                 base_forecast: 100, final_forecast: 100,
                 forecast_for: forecastFor(2026, 1), generated_in: new Date(),
             },
         });
 
         const result = await runWhileForecastLocked(
-            { fg_id: fg.id, month: 1, year: 2026 },
+            { item_id: fg.id, month: 1, year: 2026 },
             () => finalize({ month: 1, year: 2026 }, ACTOR),
             async (holder) => {
                 await holder.query(
                     `UPDATE "forecasts"
                      SET status = 'ADJUSTED', additional_ratio = 15, final_forecast = 115
-                     WHERE fg_id = $1 AND month = 1 AND year = 2026`,
+                     WHERE item_id = $1 AND month = 1 AND year = 2026`,
                     [fg.id],
                 );
             },
@@ -2708,7 +2681,7 @@ describe("forecast.service — race matrix (Task 7d Step 5)", () => {
         expect(result).toEqual({ count: 1 });
 
         const row = await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 1, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 1, year: 2026 } },
         });
         expect(row.status).toBe("FINALIZED");
         expect(Number(row.additional_ratio)).toBe(15);
@@ -2719,53 +2692,53 @@ describe("forecast.service — race matrix (Task 7d Step 5)", () => {
         const fg = await createFg("RACE-SF");
         await prisma.forecast.create({
             data: {
-                fg_id: fg.id, month: 1, year: 2026, status: "DRAFT", is_actionable: true,
+                item_id: fg.id, item_type: "FG", month: 1, year: 2026, status: "DRAFT", is_actionable: true,
                 base_forecast: 100, final_forecast: 100,
                 forecast_for: forecastFor(2026, 1), generated_in: new Date(),
             },
         });
 
         const operation = runWhileForecastLocked(
-            { fg_id: fg.id, month: 1, year: 2026 },
-            () => upsertSafetyRatio({ fg_slug: fg.slug, month: 1, year: 2026, add_ss_ratio: 5 }, ACTOR),
+            { item_id: fg.id, month: 1, year: 2026 },
+            () => upsertSafetyRatio({ item_id: fg.id, month: 1, year: 2026, add_ss_ratio: 5 }, ACTOR),
             async (holder) => {
                 await holder.query(
-                    `UPDATE "forecasts" SET status = 'FINALIZED' WHERE fg_id = $1 AND month = 1 AND year = 2026`,
+                    `UPDATE "forecasts" SET status = 'FINALIZED' WHERE item_id = $1 AND month = 1 AND year = 2026`,
                     [fg.id],
                 );
             },
         );
         await expect(operation).rejects.toThrow("sudah di-finalize");
         const row = await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 1, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 1, year: 2026 } },
         });
         expect(row.status).toBe("FINALIZED");
         const ss = await prisma.fGSafetyStock.findUnique({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 1, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 1, year: 2026 } },
         });
         expect(ss).toBeNull();
     });
 
     test("run waits for a manual-ratio transaction and preserves the committed ratio", async () => {
         const fg = await seedRunnable("RACE-RM", 6, 2026);
-        await run({ fg_slug: fg.slug, start_month: 6, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
+        await run({ item_id: fg.id, start_month: 6, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
 
         const result = await runWhileForecastLocked(
-            { fg_id: fg.id, month: 6, year: 2026 },
-            () => run({ fg_slug: fg.slug, start_month: 6, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR),
+            { item_id: fg.id, month: 6, year: 2026 },
+            () => run({ item_id: fg.id, start_month: 6, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR),
             async (holder) => {
                 await holder.query(
-                    `UPDATE "forecasts" SET status = 'ADJUSTED', additional_ratio = 12 WHERE fg_id = $1 AND month = 6 AND year = 2026`,
+                    `UPDATE "forecasts" SET status = 'ADJUSTED', additional_ratio = 12 WHERE item_id = $1 AND month = 6 AND year = 2026`,
                     [fg.id],
                 );
             },
         );
         expect(result.processed_record_count).toBe(1);
         const row = await prisma.forecast.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 6, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 6, year: 2026 } },
         });
         const safety = await prisma.fGSafetyStock.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 6, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 6, year: 2026 } },
         });
         expect(row.status).toBe("ADJUSTED");
         expect(Number(row.additional_ratio)).toBe(12);
@@ -2779,21 +2752,21 @@ describe("forecast.service — race matrix (Task 7d Step 5)", () => {
 
     test("run waits for a safety-ratio transaction and preserves the committed ratio", async () => {
         const fg = await seedRunnable("RACE-RS", 6, 2026);
-        await run({ fg_slug: fg.slug, start_month: 6, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
+        await run({ item_id: fg.id, start_month: 6, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
 
         const result = await runWhileForecastLocked(
-            { fg_id: fg.id, month: 6, year: 2026 },
-            () => run({ fg_slug: fg.slug, start_month: 6, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR),
+            { item_id: fg.id, month: 6, year: 2026 },
+            () => run({ item_id: fg.id, start_month: 6, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR),
             async (holder) => {
                 await holder.query(
-                    `UPDATE "fg_safety_stocks" SET additional_ratio = 8 WHERE fg_id = $1 AND month = 6 AND year = 2026`,
+                    `UPDATE "fg_safety_stocks" SET additional_ratio = 8 WHERE item_id = $1 AND month = 6 AND year = 2026`,
                     [fg.id],
                 );
             },
         );
         expect(result.processed_record_count).toBe(1);
         const safety = await prisma.fGSafetyStock.findUniqueOrThrow({
-            where: { fg_id_month_year: { fg_id: fg.id, month: 6, year: 2026 } },
+            where: { item_id_month_year: { item_id: fg.id, month: 6, year: 2026 } },
         });
         expect(Number(safety.additional_ratio)).toBe(8);
     });
@@ -2805,20 +2778,20 @@ describe("forecast.service — system_ratio percentage point", () => {
         const fg = await createFg("SYS1");
         const channel = await createChannel("SYS1");
         for (let m = 1; m <= 11; m++) {
-            await prisma.fGIssuance.create({
-                data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: m, qty: 175, created_by: ACTOR },
+            await prisma.itemIssuance.create({
+                data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2025, month: m, qty: 175, created_by: ACTOR },
             });
         }
-        await prisma.fGIssuance.create({
-            data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: 12, qty: 175, created_by: ACTOR },
+        await prisma.itemIssuance.create({
+            data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2025, month: 12, qty: 175, created_by: ACTOR },
         });
-        await prisma.fGIssuance.create({
-            data: { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 1, qty: 100, created_by: ACTOR },
+        await prisma.itemIssuance.create({
+            data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2026, month: 1, qty: 100, created_by: ACTOR },
         });
 
-        await run({ fg_slug: fg.slug, start_month: 2, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
+        await run({ item_id: fg.id, start_month: 2, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
 
-        const row = await prisma.forecast.findFirstOrThrow({ where: { fg_id: fg.id, month: 2, year: 2026 } });
+        const row = await prisma.forecast.findFirstOrThrow({ where: { item_id: fg.id, month: 2, year: 2026 } });
         const firstForecast = Number(row.base_forecast);
         const lastActual = 100;
         const expected = ((firstForecast - lastActual) / lastActual) * 100;
@@ -2828,18 +2801,18 @@ describe("forecast.service — system_ratio percentage point", () => {
     test("targeted run rejects a system_ratio outside the Decimal(7,2) business bound", async () => {
         const fg = await createFg("SYS-OVERFLOW-TARGET");
         const channel = await createChannel("SYS-OVERFLOW-TARGET");
-        await prisma.fGIssuance.createMany({
+        await prisma.itemIssuance.createMany({
             data: [
-                { fg_id: fg.id, channel_id: channel.id, year: 2025, month: 11, qty: 1_000_000, created_by: ACTOR },
-                { fg_id: fg.id, channel_id: channel.id, year: 2025, month: 12, qty: 1_000_000, created_by: ACTOR },
-                { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 1, qty: 1, created_by: ACTOR },
+                { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2025, month: 11, qty: 1_000_000, created_by: ACTOR },
+                { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2025, month: 12, qty: 1_000_000, created_by: ACTOR },
+                { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2026, month: 1, qty: 1, created_by: ACTOR },
             ],
         });
 
         await expect(
-            run({ fg_slug: fg.slug, start_month: 2, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR),
-        ).rejects.toThrow(`System ratio FG ${fg.code} di luar batas -99999.99 sampai 99999.99`);
-        expect(await prisma.forecast.count({ where: { fg_id: fg.id } })).toBe(0);
+            run({ item_id: fg.id, start_month: 2, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR),
+        ).rejects.toThrow(`System ratio item ${fg.sku} di luar batas -99999.99 sampai 99999.99`);
+        expect(await prisma.forecast.count({ where: { item_id: fg.id, item_type: "FG" } })).toBe(0);
     });
 
     test("global run skips an overflowing FG without rolling back a valid FG", async () => {
@@ -2847,14 +2820,14 @@ describe("forecast.service — system_ratio percentage point", () => {
         const overflowFg = await createFg("SYS-GLOBAL-OVERFLOW");
         const validChannel = await createChannel("SYS-GLOBAL-VALID");
         const overflowChannel = await createChannel("SYS-GLOBAL-OVERFLOW");
-        await prisma.fGIssuance.createMany({
+        await prisma.itemIssuance.createMany({
             data: [
-                { fg_id: validFg.id, channel_id: validChannel.id, year: 2025, month: 11, qty: 100, created_by: ACTOR },
-                { fg_id: validFg.id, channel_id: validChannel.id, year: 2025, month: 12, qty: 100, created_by: ACTOR },
-                { fg_id: validFg.id, channel_id: validChannel.id, year: 2026, month: 1, qty: 100, created_by: ACTOR },
-                { fg_id: overflowFg.id, channel_id: overflowChannel.id, year: 2025, month: 11, qty: 1_000_000, created_by: ACTOR },
-                { fg_id: overflowFg.id, channel_id: overflowChannel.id, year: 2025, month: 12, qty: 1_000_000, created_by: ACTOR },
-                { fg_id: overflowFg.id, channel_id: overflowChannel.id, year: 2026, month: 1, qty: 1, created_by: ACTOR },
+                { item_id: validFg.id, item_type: "FG", channel_id: validChannel.id, year: 2025, month: 11, qty: 100, created_by: ACTOR },
+                { item_id: validFg.id, item_type: "FG", channel_id: validChannel.id, year: 2025, month: 12, qty: 100, created_by: ACTOR },
+                { item_id: validFg.id, item_type: "FG", channel_id: validChannel.id, year: 2026, month: 1, qty: 100, created_by: ACTOR },
+                { item_id: overflowFg.id, item_type: "FG", channel_id: overflowChannel.id, year: 2025, month: 11, qty: 1_000_000, created_by: ACTOR },
+                { item_id: overflowFg.id, item_type: "FG", channel_id: overflowChannel.id, year: 2025, month: 12, qty: 1_000_000, created_by: ACTOR },
+                { item_id: overflowFg.id, item_type: "FG", channel_id: overflowChannel.id, year: 2026, month: 1, qty: 1, created_by: ACTOR },
             ],
         });
 
@@ -2864,12 +2837,12 @@ describe("forecast.service — system_ratio percentage point", () => {
         );
 
         expect(result.processed_fg_count).toBeGreaterThanOrEqual(1);
-        expect(result.skipped_fgs).toContain(overflowFg.code);
-        expect(result.skipped_details).toContainEqual({ fg: overflowFg.code, reason: "SYSTEM_RATIO_OUT_OF_RANGE" });
+        expect(result.skipped_items).toContain(overflowFg.sku);
+        expect(result.skipped_details).toContainEqual({ sku: overflowFg.sku, reason: "SYSTEM_RATIO_OUT_OF_RANGE" });
         // L2: a skipped FG keeps its earlier forecast rows; the message says so.
         expect(result.message).toContain("forecast sebelumnya tetap dipakai");
-        expect(await prisma.forecast.count({ where: { fg_id: validFg.id } })).toBe(1);
-        expect(await prisma.forecast.count({ where: { fg_id: overflowFg.id } })).toBe(0);
+        expect(await prisma.forecast.count({ where: { item_id: validFg.id, item_type: "FG" } })).toBe(1);
+        expect(await prisma.forecast.count({ where: { item_id: overflowFg.id, item_type: "FG" } })).toBe(0);
     });
 });
 
@@ -2878,18 +2851,18 @@ describe("forecast.service — anchor month boundary", () => {
         const fg = await createFg("JAN1");
         const channel = await createChannel("JAN1");
         for (let m = 1; m <= 11; m++) {
-            await prisma.fGIssuance.create({
-                data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: m, qty: 100 + m, created_by: ACTOR },
+            await prisma.itemIssuance.create({
+                data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2025, month: m, qty: 100 + m, created_by: ACTOR },
             });
         }
-        await prisma.fGIssuance.create({
-            data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: 12, qty: 200, created_by: ACTOR },
+        await prisma.itemIssuance.create({
+            data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2025, month: 12, qty: 200, created_by: ACTOR },
         });
 
-        const result = await run({ fg_slug: fg.slug, start_month: 1, start_year: 2026, horizon: 1, model_used: "AUTO" }, ACTOR);
+        const result = await run({ item_id: fg.id, start_month: 1, start_year: 2026, horizon: 1, model_used: "AUTO" }, ACTOR);
         expect(result.processed_record_count).toBe(1);
         expect(result.skipped_fg_count).toBe(0);
-        expect((await detail(fg.slug, 1, 2026, 1)).sales_history.slice(-3)).toEqual([
+        expect((await detail(fg.id, 1, 2026, 1)).sales_history.slice(-3)).toEqual([
             { month: 10, year: 2025, actual_sales: 110 },
             { month: 11, year: 2025, actual_sales: 111 },
             { month: 12, year: 2025, actual_sales: 200 },
@@ -2900,13 +2873,13 @@ describe("forecast.service — anchor month boundary", () => {
         const fg = await createFg("JAN0");
         const channel = await createChannel("JAN0");
         for (let m = 1; m <= 11; m++) {
-            await prisma.fGIssuance.create({
-                data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: m, qty: 100, created_by: ACTOR },
+            await prisma.itemIssuance.create({
+                data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2025, month: m, qty: 100, created_by: ACTOR },
             });
         }
 
         await expect(
-            run({ fg_slug: fg.slug, start_month: 1, start_year: 2026, horizon: 1, model_used: "AUTO" }, ACTOR),
+            run({ item_id: fg.id, start_month: 1, start_year: 2026, horizon: 1, model_used: "AUTO" }, ACTOR),
         ).rejects.toThrow("Tidak ada data issuance pada bulan anchor 12/2025");
     });
 });
@@ -2917,21 +2890,21 @@ describe("forecast.service — channel summation", () => {
         const a = await createChannel("CHSUM_A");
         const b = await createChannel("CHSUM_B");
         for (let m = 1; m <= 12; m++) {
-            await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: a.id, year: 2025, month: m, qty: 50, created_by: ACTOR } });
-            await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: b.id, year: 2025, month: m, qty: 70, created_by: ACTOR } });
+            await prisma.itemIssuance.create({ data: { item_id: fg.id, item_type: "FG", channel_id: a.id, year: 2025, month: m, qty: 50, created_by: ACTOR } });
+            await prisma.itemIssuance.create({ data: { item_id: fg.id, item_type: "FG", channel_id: b.id, year: 2025, month: m, qty: 70, created_by: ACTOR } });
         }
-        await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: a.id, year: 2026, month: 1, qty: 10, created_by: ACTOR } });
-        await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: b.id, year: 2026, month: 1, qty: 20, created_by: ACTOR } });
-        await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: a.id, year: 2026, month: 2, qty: 30, created_by: ACTOR } });
-        await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: b.id, year: 2026, month: 2, qty: 40, created_by: ACTOR } });
-        await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: a.id, year: 2026, month: 3, qty: 60, created_by: ACTOR } });
-        await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: b.id, year: 2026, month: 3, qty: 90, created_by: ACTOR } });
+        await prisma.itemIssuance.create({ data: { item_id: fg.id, item_type: "FG", channel_id: a.id, year: 2026, month: 1, qty: 10, created_by: ACTOR } });
+        await prisma.itemIssuance.create({ data: { item_id: fg.id, item_type: "FG", channel_id: b.id, year: 2026, month: 1, qty: 20, created_by: ACTOR } });
+        await prisma.itemIssuance.create({ data: { item_id: fg.id, item_type: "FG", channel_id: a.id, year: 2026, month: 2, qty: 30, created_by: ACTOR } });
+        await prisma.itemIssuance.create({ data: { item_id: fg.id, item_type: "FG", channel_id: b.id, year: 2026, month: 2, qty: 40, created_by: ACTOR } });
+        await prisma.itemIssuance.create({ data: { item_id: fg.id, item_type: "FG", channel_id: a.id, year: 2026, month: 3, qty: 60, created_by: ACTOR } });
+        await prisma.itemIssuance.create({ data: { item_id: fg.id, item_type: "FG", channel_id: b.id, year: 2026, month: 3, qty: 90, created_by: ACTOR } });
 
-        const result = await run({ fg_slug: fg.slug, start_month: 4, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
+        const result = await run({ item_id: fg.id, start_month: 4, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
         expect(result.processed_record_count).toBe(1);
-        const row = await prisma.forecast.findFirstOrThrow({ where: { fg_id: fg.id, month: 4, year: 2026 } });
+        const row = await prisma.forecast.findFirstOrThrow({ where: { item_id: fg.id, month: 4, year: 2026 } });
         expect(Number(row.base_forecast)).toBeGreaterThan(0);
-        expect((await detail(fg.slug, 4, 2026, 1)).sales_history.slice(-3)).toEqual([
+        expect((await detail(fg.id, 4, 2026, 1)).sales_history.slice(-3)).toEqual([
             { month: 1, year: 2026, actual_sales: 30 },
             { month: 2, year: 2026, actual_sales: 70 },
             { month: 3, year: 2026, actual_sales: 150 },
@@ -2945,7 +2918,7 @@ describe("forecast.service — finalize unrelated-row isolation", () => {
         for (const [month, status] of [[3, "DRAFT"], [4, "DRAFT"], [5, "DRAFT"]] as const) {
             await prisma.forecast.create({
                 data: {
-                    fg_id: fg.id, month, year: 2026, status, base_forecast: 10, final_forecast: 10,
+                    item_id: fg.id, item_type: "FG", month, year: 2026, status, base_forecast: 10, final_forecast: 10,
                     forecast_for: forecastFor(2026, month), generated_in: new Date(),
                 },
             });
@@ -2954,7 +2927,7 @@ describe("forecast.service — finalize unrelated-row isolation", () => {
         const result = await finalize({ month: 4, year: 2026 }, ACTOR);
         expect(result.count).toBe(1);
 
-        const rows = await prisma.forecast.findMany({ where: { fg_id: fg.id }, orderBy: { month: "asc" } });
+        const rows = await prisma.forecast.findMany({ where: { item_id: fg.id, item_type: "FG" }, orderBy: { month: "asc" } });
         expect(rows[0]?.status).toBe("DRAFT");
         expect(rows[1]?.status).toBe("FINALIZED");
         expect(rows[2]?.status).toBe("DRAFT");
@@ -2966,14 +2939,14 @@ describe("forecast.service — reset vs finalize race (must not orphan safety st
         const fg = await createFg(`RACE-RS-${suffix}`);
         await prisma.forecast.create({
             data: {
-                fg_id: fg.id, month, year, status: "DRAFT", is_actionable: true,
+                item_id: fg.id, item_type: "FG", month, year, status: "DRAFT", is_actionable: true,
                 base_forecast: 10, final_forecast: 10,
                 forecast_for: forecastFor(year, month), generated_in: new Date(),
             },
         });
         await prisma.fGSafetyStock.create({
             data: {
-                fg_id: fg.id, month, year, mean_absolute_error: 1,
+                item_id: fg.id, item_type: "FG", month, year, mean_absolute_error: 1,
                 safety_stock_quantity: 1, safety_stock_ratio: 1, z_value_used: 1.65,
             },
         });
@@ -2982,10 +2955,10 @@ describe("forecast.service — reset vs finalize race (must not orphan safety st
 
     async function assertInvariant(fg: { id: string }, month: number, year: number) {
         const forecast = await prisma.forecast.findUnique({
-            where: { fg_id_month_year: { fg_id: fg.id, month, year } },
+            where: { item_id_month_year: { item_id: fg.id, month, year } },
         });
         const safety = await prisma.fGSafetyStock.findUnique({
-            where: { fg_id_month_year: { fg_id: fg.id, month, year } },
+            where: { item_id_month_year: { item_id: fg.id, month, year } },
         });
         if (forecast?.status === "FINALIZED") {
             expect(safety).not.toBeNull();
@@ -2999,11 +2972,11 @@ describe("forecast.service — reset vs finalize race (must not orphan safety st
     test("deleteByPeriod waits for finalize and preserves the finalized row with its safety stock", async () => {
         const fg = await seedPair("DEL", 9, 2026);
         const result = await runWhileForecastLocked(
-            { fg_id: fg.id, month: 9, year: 2026 },
+            { item_id: fg.id, month: 9, year: 2026 },
             () => deleteByPeriod({ month: 9, year: 2026 }, ACTOR),
             async (holder) => {
                 await holder.query(
-                    `UPDATE "forecasts" SET status = 'FINALIZED' WHERE fg_id = $1 AND month = 9 AND year = 2026`,
+                    `UPDATE "forecasts" SET status = 'FINALIZED' WHERE item_id = $1 AND month = 9 AND year = 2026`,
                     [fg.id],
                 );
             },
@@ -3012,18 +2985,18 @@ describe("forecast.service — reset vs finalize race (must not orphan safety st
         await assertInvariant(fg, 9, 2026);
     });
 
-    test("finalize waits for resetByFg ordering and returns zero after the row is deleted", async () => {
+    test("finalize waits for resetByItem ordering and returns zero after the row is deleted", async () => {
         const fg = await seedPair("FG", 9, 2026);
         const result = await runWhileForecastLocked(
-            { fg_id: fg.id, month: 9, year: 2026 },
+            { item_id: fg.id, month: 9, year: 2026 },
             () => finalize({ month: 9, year: 2026 }, ACTOR),
             async (holder) => {
                 await holder.query(
-                    `DELETE FROM "fg_safety_stocks" WHERE fg_id = $1 AND month = 9 AND year = 2026`,
+                    `DELETE FROM "fg_safety_stocks" WHERE item_id = $1 AND month = 9 AND year = 2026`,
                     [fg.id],
                 );
                 await holder.query(
-                    `DELETE FROM "forecasts" WHERE fg_id = $1 AND month = 9 AND year = 2026`,
+                    `DELETE FROM "forecasts" WHERE item_id = $1 AND month = 9 AND year = 2026`,
                     [fg.id],
                 );
             },
@@ -3035,11 +3008,11 @@ describe("forecast.service — reset vs finalize race (must not orphan safety st
     test("bulkReset waits for finalize and preserves the finalized row with its safety stock", async () => {
         const fg = await seedPair("BULK", 9, 2026);
         const result = await runWhileForecastLocked(
-            { fg_id: fg.id, month: 9, year: 2026 },
-            () => bulkReset([fg.slug], 9, 2026, ACTOR),
+            { item_id: fg.id, month: 9, year: 2026 },
+            () => bulkReset([fg.id], 9, 2026, ACTOR),
             async (holder) => {
                 await holder.query(
-                    `UPDATE "forecasts" SET status = 'FINALIZED' WHERE fg_id = $1 AND month = 9 AND year = 2026`,
+                    `UPDATE "forecasts" SET status = 'FINALIZED' WHERE item_id = $1 AND month = 9 AND year = 2026`,
                     [fg.id],
                 );
             },
@@ -3057,11 +3030,11 @@ describe("forecast.service — global run commits per chunk (fix #3)", () => {
         await prisma.$executeRaw`DROP TRIGGER IF EXISTS test_count_safety_insert ON "fg_safety_stocks"`;
         await prisma.$executeRaw`DROP FUNCTION IF EXISTS test_count_bulk_insert()`;
         await prisma.$executeRaw`DROP TABLE IF EXISTS test_forecast_bulk_statement_count`;
-        await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: CHUNK_PREFIX } } } });
-        await prisma.fGSafetyStock.deleteMany({ where: { fg: { code: { startsWith: CHUNK_PREFIX } } } });
-        await prisma.fGIssuance.deleteMany({ where: { fg: { code: { startsWith: CHUNK_PREFIX } } } });
-        await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: CHUNK_PREFIX } } } });
-        await prisma.finishGood.deleteMany({ where: { code: { startsWith: CHUNK_PREFIX } } });
+        await prisma.forecast.deleteMany({ where: { item: { sku: { startsWith: CHUNK_PREFIX } } } });
+        await prisma.fGSafetyStock.deleteMany({ where: { item: { sku: { startsWith: CHUNK_PREFIX } } } });
+        await prisma.itemIssuance.deleteMany({ where: { item: { sku: { startsWith: CHUNK_PREFIX } } } });
+        await prisma.finishGoodForecastParam.deleteMany({ where: { item: { sku: { startsWith: CHUNK_PREFIX } } } });
+        await prisma.item.deleteMany({ where: { sku: { startsWith: CHUNK_PREFIX } } });
     }
 
     beforeEach(cleanupChunk);
@@ -3073,23 +3046,21 @@ describe("forecast.service — global run commits per chunk (fix #3)", () => {
         });
         const count = 505;
         const fgs = Array.from({ length: count }, (_, i) => ({
-            code: `${CHUNK_PREFIX}${i}`,
-            slug: `${CHUNK_PREFIX}${i}`.toLowerCase(),
+            sku: `${CHUNK_PREFIX}${i}`,
             name: `Chunk ${i}`,
-            updated_by: ACTOR,
         }));
-        await prisma.finishGood.createMany({ data: fgs });
-        const created = await prisma.finishGood.findMany({
-            where: { code: { startsWith: CHUNK_PREFIX } },
+        await createFgItems(fgs);
+        const created = await prisma.item.findMany({
+            where: { sku: { startsWith: CHUNK_PREFIX } },
             select: { id: true },
         });
         await prisma.finishGoodForecastParam.createMany({
-            data: created.map((fg) => ({ fg_id: fg.id, z_value: 1.65, lead_time: 30 })),
+            data: created.map((fg) => ({ item_id: fg.id, item_type: "FG", z_value: 1.65, lead_time: 30 })),
         });
         // Anchor month = 12/2026 (start 1/2027). Seed issuance so every FG is runnable.
-        await prisma.fGIssuance.createMany({
+        await prisma.itemIssuance.createMany({
             data: created.map((fg) => ({
-                fg_id: fg.id, channel_id: channel.id, year: 2026, month: 12, qty: 100, created_by: ACTOR,
+                item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2026, month: 12, qty: 100, created_by: ACTOR,
             })),
         });
 
@@ -3128,8 +3099,8 @@ describe("forecast.service — global run commits per chunk (fix #3)", () => {
 
         expect(result.processed_fg_count).toBe(count);
         expect(result.processed_record_count).toBe(count * 4);
-        expect(await prisma.forecast.count({ where: { fg: { code: { startsWith: CHUNK_PREFIX } } } })).toBe(count * 4);
-        expect(await prisma.fGSafetyStock.count({ where: { fg: { code: { startsWith: CHUNK_PREFIX } } } })).toBe(count * 4);
+        expect(await prisma.forecast.count({ where: { item: { sku: { startsWith: CHUNK_PREFIX } } } })).toBe(count * 4);
+        expect(await prisma.fGSafetyStock.count({ where: { item: { sku: { startsWith: CHUNK_PREFIX } } } })).toBe(count * 4);
         const statementCounts = await prisma.$queryRaw<Array<{ table_name: string; statement_count: number }>>`
             SELECT table_name, statement_count
             FROM test_forecast_bulk_statement_count
@@ -3149,22 +3120,20 @@ describe("forecast.service — global run commits per chunk (fix #3)", () => {
         // then the second fails. Both must roll back and neither may enter the
         // committed counters reported by the error.
         const fgs = Array.from({ length: 502 }, (_, i) => ({
-            code: `${CHUNK_PREFIX}N${i}`,
-            slug: `${CHUNK_PREFIX}n${i}`.toLowerCase(),
+            sku: `${CHUNK_PREFIX}N${i}`,
             name: `Normal ${i}`,
-            updated_by: ACTOR,
         }));
-        await prisma.finishGood.createMany({ data: fgs });
-        const all = await prisma.finishGood.findMany({
-            where: { code: { startsWith: CHUNK_PREFIX } },
+        await createFgItems(fgs);
+        const all = await prisma.item.findMany({
+            where: { sku: { startsWith: CHUNK_PREFIX } },
             select: { id: true },
         });
         await prisma.finishGoodForecastParam.createMany({
-            data: all.map((fg) => ({ fg_id: fg.id, z_value: 1.65, lead_time: 30 })),
+            data: all.map((fg) => ({ item_id: fg.id, item_type: "FG", z_value: 1.65, lead_time: 30 })),
         });
-        await prisma.fGIssuance.createMany({
+        await prisma.itemIssuance.createMany({
             data: all.map((fg) => ({
-                fg_id: fg.id, channel_id: channel.id, year: 2026, month: 12, qty: 100, created_by: ACTOR,
+                item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2026, month: 12, qty: 100, created_by: ACTOR,
             })),
         });
         const sortedIds = [...all.map((f) => f.id)].sort();
@@ -3173,7 +3142,7 @@ describe("forecast.service — global run commits per chunk (fix #3)", () => {
         await prisma.$executeRawUnsafe(`
             CREATE FUNCTION test_block_chunk2() RETURNS trigger LANGUAGE plpgsql AS $$
             BEGIN
-                IF NEW.fg_id = '${failId}' THEN
+                IF NEW.item_id = '${failId}' THEN
                     RAISE EXCEPTION 'blocked chunk 2';
                 END IF;
                 RETURN NEW;
@@ -3189,9 +3158,9 @@ describe("forecast.service — global run commits per chunk (fix #3)", () => {
             ).rejects.toThrow(/sudah tersimpan 500 record/);
 
             // Chunk 1 (500 FGs) committed and survives; chunk 2 (failing FG) rolled back.
-            expect(await prisma.forecast.count({ where: { fg: { code: { startsWith: CHUNK_PREFIX } } } })).toBe(500);
-            expect(await prisma.forecast.count({ where: { fg_id: failId } })).toBe(0);
-            expect(await prisma.fGSafetyStock.count({ where: { fg_id: failId } })).toBe(0);
+            expect(await prisma.forecast.count({ where: { item: { sku: { startsWith: CHUNK_PREFIX } } } })).toBe(500);
+            expect(await prisma.forecast.count({ where: { item_id: failId, item_type: "FG" } })).toBe(0);
+            expect(await prisma.fGSafetyStock.count({ where: { item_id: failId, item_type: "FG" } })).toBe(0);
         } finally {
             await prisma.$executeRaw`DROP TRIGGER IF EXISTS test_block_chunk2 ON "forecasts"`;
             await prisma.$executeRaw`DROP FUNCTION IF EXISTS test_block_chunk2()`;
@@ -3202,22 +3171,22 @@ describe("forecast.service — global run commits per chunk (fix #3)", () => {
 describe("forecast.service — default horizon is 4 (contract)", () => {
     const H_PREFIX = "FC-HZ-";
     async function cleanupHz() {
-        await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: H_PREFIX } } } });
-        await prisma.fGSafetyStock.deleteMany({ where: { fg: { code: { startsWith: H_PREFIX } } } });
-        await prisma.fGIssuance.deleteMany({ where: { fg: { code: { startsWith: H_PREFIX } } } });
-        await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: H_PREFIX } } } });
-        await prisma.finishGood.deleteMany({ where: { code: { startsWith: H_PREFIX } } });
+        await prisma.forecast.deleteMany({ where: { item: { sku: { startsWith: H_PREFIX } } } });
+        await prisma.fGSafetyStock.deleteMany({ where: { item: { sku: { startsWith: H_PREFIX } } } });
+        await prisma.itemIssuance.deleteMany({ where: { item: { sku: { startsWith: H_PREFIX } } } });
+        await prisma.finishGoodForecastParam.deleteMany({ where: { item: { sku: { startsWith: H_PREFIX } } } });
+        await prisma.item.deleteMany({ where: { sku: { startsWith: H_PREFIX } } });
     }
     async function seedHz(suffix: string) {
         const fg = await createFg(`HZ${suffix}`);
         const channel = await createChannel(`HZ${suffix}`);
         for (let m = 1; m <= 12; m++) {
-            await prisma.fGIssuance.create({
-                data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: m, qty: 100 + m, created_by: ACTOR },
+            await prisma.itemIssuance.create({
+                data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2025, month: m, qty: 100 + m, created_by: ACTOR },
             });
         }
-        await prisma.fGIssuance.create({
-            data: { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 2, qty: 120, created_by: ACTOR },
+        await prisma.itemIssuance.create({
+            data: { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2026, month: 2, qty: 120, created_by: ACTOR },
         });
         return fg;
     }
@@ -3226,17 +3195,17 @@ describe("forecast.service — default horizon is 4 (contract)", () => {
 
     test("run() without horizon processes exactly 4 periods", async () => {
         const fg = await seedHz("RUN");
-        const result = await run({ fg_slug: fg.slug, start_month: 3, start_year: 2026, model_used: "AUTO" }, ACTOR);
+        const result = await run({ item_id: fg.id, start_month: 3, start_year: 2026, model_used: "AUTO" }, ACTOR);
         expect(result.processed_record_count).toBe(4);
-        expect(await prisma.forecast.count({ where: { fg_id: fg.id } })).toBe(4);
+        expect(await prisma.forecast.count({ where: { item_id: fg.id, item_type: "FG" } })).toBe(4);
     });
 
     test("get() without horizon returns a 4-month window", async () => {
         const fg = await seedHz("GET");
-        await run({ fg_slug: fg.slug, start_month: 3, start_year: 2026, horizon: 4, model_used: "AUTO" }, ACTOR);
+        await run({ item_id: fg.id, start_month: 3, start_year: 2026, horizon: 4, model_used: "AUTO" }, ACTOR);
         const result = await get({
             search: "HZGET", start_month: 3, start_year: 2026,
-            page: 1, take: 25, sortBy: "code", sortOrder: "asc",
+            page: 1, take: 25, sortBy: "sku", sortOrder: "asc",
         });
         expect(result.items[0]?.monthly_data).toHaveLength(4);
     });
@@ -3244,7 +3213,7 @@ describe("forecast.service — default horizon is 4 (contract)", () => {
     test("get response exposes the persisted FG safety percentage", async () => {
         const fg = await seedHz("SAFETY-PERCENTAGE");
         await prisma.finishGoodForecastParam.update({
-            where: { fg_id: fg.id },
+            where: { item_id: fg.id, item_type: "FG" },
             data: {
                 safety_percentage: 17.5,
                 distribution_percentage: 60.25,
@@ -3253,13 +3222,13 @@ describe("forecast.service — default horizon is 4 (contract)", () => {
         });
 
         const result = await get({
-            search: fg.code ?? undefined,
+            search: fg.sku ?? undefined,
             start_month: 1,
             start_year: 2026,
             horizon: 1,
             page: 1,
             take: 25,
-            sortBy: "code",
+            sortBy: "sku",
             sortOrder: "asc",
         });
 
@@ -3272,10 +3241,10 @@ describe("forecast.service — default horizon is 4 (contract)", () => {
         expect(ResponseForecastSchema.parse(item)).toEqual(item);
 
         await run(
-            { fg_slug: fg.slug, start_month: 1, start_year: 2026, horizon: 1, model_used: "AUTO" },
+            { item_id: fg.id, start_month: 1, start_year: 2026, horizon: 1, model_used: "AUTO" },
             ACTOR,
         );
-        const detailResult = await detail(fg.slug, 1, 2026, 1);
+        const detailResult = await detail(fg.id, 1, 2026, 1);
         expect(detailResult.safety_percentage).toBe(17.5);
         expect(detailResult.distribution_percentage).toBe(60.25);
         expect(detailResult.reference_distribution_percentage).toBe(50.5);
@@ -3285,7 +3254,7 @@ describe("forecast.service — default horizon is 4 (contract)", () => {
     test("get response preserves a null Acuan percentage", async () => {
         const fg = await seedHz("NULL-ACUAN");
         await prisma.finishGoodForecastParam.update({
-            where: { fg_id: fg.id },
+            where: { item_id: fg.id, item_type: "FG" },
             data: {
                 safety_percentage: 0,
                 distribution_percentage: 0,
@@ -3294,13 +3263,13 @@ describe("forecast.service — default horizon is 4 (contract)", () => {
         });
 
         const result = await get({
-            search: fg.code ?? undefined,
+            search: fg.sku ?? undefined,
             start_month: 1,
             start_year: 2026,
             horizon: 1,
             page: 1,
             take: 25,
-            sortBy: "code",
+            sortBy: "sku",
             sortOrder: "asc",
         });
 
@@ -3314,8 +3283,8 @@ describe("forecast.service — default horizon is 4 (contract)", () => {
 
     test("detail() without horizon returns exactly 4 monthly_data entries", async () => {
         const fg = await seedHz("DET");
-        await run({ fg_slug: fg.slug, start_month: 3, start_year: 2026, horizon: 4, model_used: "AUTO" }, ACTOR);
-        const result = await detail(fg.slug, 3, 2026);
+        await run({ item_id: fg.id, start_month: 3, start_year: 2026, horizon: 4, model_used: "AUTO" }, ACTOR);
+        const result = await detail(fg.id, 3, 2026);
         expect(result.monthly_data).toHaveLength(4);
     });
 });
@@ -3323,24 +3292,22 @@ describe("forecast.service — default horizon is 4 (contract)", () => {
 describe("forecast.service — global run skip reason reflected in result message (fix #5)", () => {
     const O_PREFIX = "FC-OVR-";
     async function cleanupOvr() {
-        await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: O_PREFIX } } } });
-        await prisma.fGSafetyStock.deleteMany({ where: { fg: { code: { startsWith: O_PREFIX } } } });
-        await prisma.fGIssuance.deleteMany({ where: { fg: { code: { startsWith: O_PREFIX } } } });
-        await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: O_PREFIX } } } });
-        await prisma.finishGood.deleteMany({ where: { code: { startsWith: O_PREFIX } } });
+        await prisma.forecast.deleteMany({ where: { item: { sku: { startsWith: O_PREFIX } } } });
+        await prisma.fGSafetyStock.deleteMany({ where: { item: { sku: { startsWith: O_PREFIX } } } });
+        await prisma.itemIssuance.deleteMany({ where: { item: { sku: { startsWith: O_PREFIX } } } });
+        await prisma.finishGoodForecastParam.deleteMany({ where: { item: { sku: { startsWith: O_PREFIX } } } });
+        await prisma.item.deleteMany({ where: { sku: { startsWith: O_PREFIX } } });
     }
     async function seedOverflow(suffix: string) {
-        const fg = await prisma.finishGood.create({
-            data: { code: `${O_PREFIX}${suffix}`, slug: `${O_PREFIX}${suffix}`.toLowerCase(), name: `Overflow ${suffix}`, updated_by: ACTOR },
-        });
-        await prisma.finishGoodForecastParam.create({ data: { fg_id: fg.id, z_value: 1.65, lead_time: 30 } });
+        const fg = await createFgItemBySku(`${O_PREFIX}${suffix}`, `Overflow ${suffix}`);
+        await prisma.finishGoodForecastParam.create({ data: { item_id: fg.id, item_type: "FG", z_value: 1.65, lead_time: 30 } });
         const channel = await createChannel(`OVR${suffix}`);
         // Anchor (1/2026) tiny so ratio explodes; history huge so engine forecasts huge.
-        await prisma.fGIssuance.createMany({
+        await prisma.itemIssuance.createMany({
             data: [
-                { fg_id: fg.id, channel_id: channel.id, year: 2025, month: 11, qty: 1_000_000, created_by: ACTOR },
-                { fg_id: fg.id, channel_id: channel.id, year: 2025, month: 12, qty: 1_000_000, created_by: ACTOR },
-                { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 1, qty: 1, created_by: ACTOR },
+                { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2025, month: 11, qty: 1_000_000, created_by: ACTOR },
+                { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2025, month: 12, qty: 1_000_000, created_by: ACTOR },
+                { item_id: fg.id, item_type: "FG", channel_id: channel.id, year: 2026, month: 1, qty: 1, created_by: ACTOR },
             ],
         });
         return fg;
@@ -3376,10 +3343,11 @@ describe("forecast.service — global run skip reason reflected in result messag
 describe("forecast.service — sales_history period and value semantics", () => {
     const S_PREFIX = "FC-SH-";
     async function cleanupSh() {
-        await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: S_PREFIX } } } });
-        await prisma.fGIssuance.deleteMany({ where: { fg: { code: { startsWith: S_PREFIX } } } });
-        await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: S_PREFIX } } } });
-        await prisma.finishGood.deleteMany({ where: { code: { startsWith: S_PREFIX } } });
+        await prisma.forecast.deleteMany({ where: { item: { sku: { startsWith: S_PREFIX } } } });
+        await prisma.fGSafetyStock.deleteMany({ where: { item: { sku: { startsWith: S_PREFIX } } } });
+        await prisma.itemIssuance.deleteMany({ where: { item: { sku: { startsWith: S_PREFIX } } } });
+        await prisma.finishGoodForecastParam.deleteMany({ where: { item: { sku: { startsWith: S_PREFIX } } } });
+        await prisma.item.deleteMany({ where: { sku: { startsWith: S_PREFIX } } });
     }
     async function seedSh(
         suffix: string,
@@ -3387,14 +3355,12 @@ describe("forecast.service — sales_history period and value semantics", () => 
             { month: 1, year: 2026, qty: 100 },
         ],
     ) {
-        const fg = await prisma.finishGood.create({
-            data: { code: `${S_PREFIX}${suffix}`, slug: `${S_PREFIX}${suffix}`.toLowerCase(), name: `SH ${suffix}`, updated_by: ACTOR },
-        });
-        await prisma.finishGoodForecastParam.create({ data: { fg_id: fg.id, z_value: 1.65, lead_time: 30 } });
+        const fg = await createFgItemBySku(`${S_PREFIX}${suffix}`, `SH ${suffix}`);
+        await prisma.finishGoodForecastParam.create({ data: { item_id: fg.id, item_type: "FG", z_value: 1.65, lead_time: 30 } });
         const channel = await createChannel(`SH${suffix}`);
-        await prisma.fGIssuance.createMany({
+        await prisma.itemIssuance.createMany({
             data: history.map(({ month, year, qty }) => ({
-                fg_id: fg.id, channel_id: channel.id, month, year, qty, created_by: ACTOR,
+                item_id: fg.id, item_type: "FG", channel_id: channel.id, month, year, qty, created_by: ACTOR,
             })),
         });
         return fg;
@@ -3409,8 +3375,8 @@ describe("forecast.service — sales_history period and value semantics", () => 
             { month: 12, year: 2025, qty: 12 },
             { month: 1, year: 2026, qty: 13 },
         ]);
-        await run({ fg_slug: fg.slug, start_month: 2, start_year: 2026, horizon: 4, model_used: "AUTO" }, ACTOR);
-        const result = await detail(fg.slug, 2, 2026);
+        await run({ item_id: fg.id, start_month: 2, start_year: 2026, horizon: 4, model_used: "AUTO" }, ACTOR);
+        const result = await detail(fg.id, 2, 2026);
         expect(result.sales_history).toHaveLength(13);
         expect(result.sales_history[0]).toEqual({ month: 1, year: 2025, actual_sales: 0 });
         expect(result.sales_history.slice(-3)).toEqual([
@@ -3428,7 +3394,7 @@ describe("forecast.service — sales_history period and value semantics", () => 
         ]);
         await prisma.forecast.createMany({
             data: Array.from({ length: 4 }, (_, index) => ({
-                fg_id: fg.id,
+                item_id: fg.id, item_type: "FG",
                 month: 2 + index,
                 year: 2026,
                 base_forecast: 100,
@@ -3438,8 +3404,8 @@ describe("forecast.service — sales_history period and value semantics", () => 
             })),
         });
 
-        const horizonOne = await detail(fg.slug, 2, 2026, 1);
-        const horizonFour = await detail(fg.slug, 2, 2026, 4);
+        const horizonOne = await detail(fg.id, 2, 2026, 1);
+        const horizonFour = await detail(fg.id, 2, 2026, 4);
         const expectedSalesHistory = [
             { month: 11, year: 2025, actual_sales: 31 },
             { month: 12, year: 2025, actual_sales: 32 },
@@ -3454,10 +3420,10 @@ describe("forecast.service — sales_history period and value semantics", () => 
 
     test("zero-fills only missing history months and preserves the present month", async () => {
         const fg = await seedSh("ZERO");
-        await run({ fg_slug: fg.slug, start_month: 2, start_year: 2026, horizon: 4, model_used: "AUTO" }, ACTOR);
+        await run({ item_id: fg.id, start_month: 2, start_year: 2026, horizon: 4, model_used: "AUTO" }, ACTOR);
         const result = await get({
-            search: fg.code, start_month: 2, start_year: 2026,
-            page: 1, take: 25, sortBy: "code", sortOrder: "asc",
+            search: fg.sku, start_month: 2, start_year: 2026,
+            page: 1, take: 25, sortBy: "sku", sortOrder: "asc",
         });
         expect(result.items[0]?.sales_history.slice(-3)).toEqual([
             { month: 11, year: 2025, actual_sales: 0 },
@@ -3471,12 +3437,12 @@ describe("forecast.service — sales_history period and value semantics", () => 
             { month: 11, year: 2025, qty: 21 },
             { month: 1, year: 2026, qty: 23 },
         ]);
-        await run({ fg_slug: fg.slug, start_month: 2, start_year: 2026, horizon: 4, model_used: "AUTO" }, ACTOR);
+        await run({ item_id: fg.id, start_month: 2, start_year: 2026, horizon: 4, model_used: "AUTO" }, ACTOR);
 
-        const detailResult = await detail(fg.slug, 2, 2026);
+        const detailResult = await detail(fg.id, 2, 2026);
         const listResult = await get({
-            search: fg.code, start_month: 2, start_year: 2026,
-            page: 1, take: 25, sortBy: "code", sortOrder: "asc",
+            search: fg.sku, start_month: 2, start_year: 2026,
+            page: 1, take: 25, sortBy: "sku", sortOrder: "asc",
         });
 
         expect(listResult.items).toHaveLength(1);
@@ -3500,15 +3466,15 @@ describe("forecast.service — sales_history period and value semantics", () => 
                 { month: 11, year: 2025, qty: 11 },
                 { month: 12, year: 2025, qty: 12 },
             ]);
-            await run({ fg_slug: fg.slug, start_month: 1, start_year: 2026, horizon: 1, model_used: "AUTO" }, ACTOR);
-            const result = await detail(fg.slug, 1, 2026);
+            await run({ item_id: fg.id, start_month: 1, start_year: 2026, horizon: 1, model_used: "AUTO" }, ACTOR);
+            const result = await detail(fg.id, 1, 2026);
             expect(result.sales_history).toHaveLength(13);
             expect(result.sales_history.slice(-3)).toEqual([
                 { month: 10, year: 2025, actual_sales: 10 },
                 { month: 11, year: 2025, actual_sales: 11 },
                 { month: 12, year: 2025, actual_sales: 12 },
             ]);
-            const report = await getForecast(prisma, { search: fg.code, start_month: 1, start_year: 2026, horizon: 1 }, undefined, { maxRows: 50_000 });
+            const report = await getForecast(prisma, { search: fg.sku, start_month: 1, start_year: 2026, horizon: 1 }, undefined, { maxRows: 50_000 });
             expect(report.items[0]?.sales_history).toEqual([
                 { month: 11, year: 2025, actual_sales: 11 },
                 { month: 12, year: 2025, actual_sales: 12 },
@@ -3523,18 +3489,18 @@ describe("forecast.service — sales_history period and value semantics", () => 
     });
 });
 
-describe("forecast.service — only ACTIVE/FAVOURITE FGs are eligible", () => {
-    test("targeted run rejects a PENDING FG", async () => {
-        const fg = await createFg("ELIG-RUN-PENDING");
-        await prisma.finishGood.update({
+describe("forecast.service — only ACTIVE FG items are eligible", () => {
+    test("targeted run rejects a DISCONTINUE FG", async () => {
+        const fg = await createFg("ELIG-RUN-DISCONTINUE");
+        await prisma.item.update({
             where: { id: fg.id },
-            data: { status: "PENDING" },
+            data: { status: "DISCONTINUE" },
         });
 
         await expect(
             run(
                 {
-                    fg_slug: fg.slug,
+                    item_id: fg.id,
                     start_month: 3,
                     start_year: 2026,
                     horizon: 1,
@@ -3545,17 +3511,17 @@ describe("forecast.service — only ACTIVE/FAVOURITE FGs are eligible", () => {
         ).rejects.toThrow("FG tidak ditemukan / tidak aktif");
     });
 
-    test("global run never creates forecast rows for a PENDING FG", async () => {
-        const fg = await createFg("ELIG-GLOBAL-PENDING");
+    test("global run never creates forecast rows for a DISCONTINUE FG", async () => {
+        const fg = await createFg("ELIG-GLOBAL-DISCONTINUE");
         const activeFg = await createFg("ELIG-GLOBAL-ACTIVE");
-        const channel = await createChannel("ELIG-GLOBAL-PENDING");
-        await prisma.finishGood.update({
+        const channel = await createChannel("ELIG-GLOBAL-DISCONTINUE");
+        await prisma.item.update({
             where: { id: fg.id },
-            data: { status: "PENDING" },
+            data: { status: "DISCONTINUE" },
         });
-        await prisma.fGIssuance.create({
+        await prisma.itemIssuance.create({
             data: {
-                fg_id: fg.id,
+                item_id: fg.id, item_type: "FG",
                 channel_id: channel.id,
                 year: 2026,
                 month: 2,
@@ -3563,9 +3529,9 @@ describe("forecast.service — only ACTIVE/FAVOURITE FGs are eligible", () => {
                 created_by: ACTOR,
             },
         });
-        await prisma.fGIssuance.create({
+        await prisma.itemIssuance.create({
             data: {
-                fg_id: activeFg.id,
+                item_id: activeFg.id, item_type: "FG",
                 channel_id: channel.id,
                 year: 2026,
                 month: 2,
@@ -3584,17 +3550,17 @@ describe("forecast.service — only ACTIVE/FAVOURITE FGs are eligible", () => {
             ACTOR,
         );
 
-        expect(await prisma.forecast.count({ where: { fg_id: fg.id } })).toBe(0);
-        expect(await prisma.forecast.count({ where: { fg_id: activeFg.id } })).toBe(1);
+        expect(await prisma.forecast.count({ where: { item_id: fg.id, item_type: "FG" } })).toBe(0);
+        expect(await prisma.forecast.count({ where: { item_id: activeFg.id, item_type: "FG" } })).toBe(1);
     });
 
     test("global run skips and accounts for an FG made PENDING after the candidate read", async () => {
         const racedFg = await createFg("ELIG-RACE-GLOBAL");
         const activeFg = await createFg("ELIG-RACE-ACTIVE");
         const channel = await createChannel("ELIG-RACE-GLOBAL");
-        await prisma.fGIssuance.createMany({
+        await prisma.itemIssuance.createMany({
             data: [racedFg, activeFg].map((fg) => ({
-                fg_id: fg.id,
+                item_id: fg.id, item_type: "FG",
                 channel_id: channel.id,
                 year: 2026,
                 month: 2,
@@ -3616,7 +3582,7 @@ describe("forecast.service — only ACTIVE/FAVOURITE FGs are eligible", () => {
             ),
             async (holder) => {
                 await holder.query(
-                    `UPDATE "finish_goods" SET status = 'PENDING' WHERE id = $1`,
+                    `UPDATE "items" SET status = 'DISCONTINUE' WHERE id = $1`,
                     [racedFg.id],
                 );
             },
@@ -3625,18 +3591,18 @@ describe("forecast.service — only ACTIVE/FAVOURITE FGs are eligible", () => {
         expect(result.processed_fg_count).toBe(1);
         expect(result.processed_record_count).toBe(1);
         expect(result.skipped_fg_count).toBe(1);
-        expect(result.skipped_fgs).toEqual([racedFg.code]);
-        expect(await prisma.forecast.count({ where: { fg_id: racedFg.id } })).toBe(0);
-        expect(await prisma.fGSafetyStock.count({ where: { fg_id: racedFg.id } })).toBe(0);
-        expect(await prisma.forecast.count({ where: { fg_id: activeFg.id } })).toBe(1);
+        expect(result.skipped_items).toEqual([racedFg.sku]);
+        expect(await prisma.forecast.count({ where: { item_id: racedFg.id, item_type: "FG" } })).toBe(0);
+        expect(await prisma.fGSafetyStock.count({ where: { item_id: racedFg.id, item_type: "FG" } })).toBe(0);
+        expect(await prisma.forecast.count({ where: { item_id: activeFg.id, item_type: "FG" } })).toBe(1);
     });
 
     test("targeted run rejects an FG deleted after the candidate read", async () => {
         const fg = await createFg("ELIG-RACE-TARGETED");
         const channel = await createChannel("ELIG-RACE-TARGETED");
-        await prisma.fGIssuance.create({
+        await prisma.itemIssuance.create({
             data: {
-                fg_id: fg.id,
+                item_id: fg.id, item_type: "FG",
                 channel_id: channel.id,
                 year: 2026,
                 month: 2,
@@ -3649,7 +3615,7 @@ describe("forecast.service — only ACTIVE/FAVOURITE FGs are eligible", () => {
             fg.id,
             () => run(
                 {
-                    fg_slug: fg.slug,
+                    item_id: fg.id,
                     start_month: 3,
                     start_year: 2026,
                     horizon: 1,
@@ -3659,21 +3625,21 @@ describe("forecast.service — only ACTIVE/FAVOURITE FGs are eligible", () => {
             ),
             async (holder) => {
                 await holder.query(
-                    `UPDATE "finish_goods" SET deleted_at = now() WHERE id = $1`,
+                    `UPDATE "items" SET deleted_at = now() WHERE id = $1`,
                     [fg.id],
                 );
             },
         )).rejects.toThrow("FG tidak ditemukan / tidak aktif");
 
-        expect(await prisma.forecast.count({ where: { fg_id: fg.id } })).toBe(0);
-        expect(await prisma.fGSafetyStock.count({ where: { fg_id: fg.id } })).toBe(0);
+        expect(await prisma.forecast.count({ where: { item_id: fg.id, item_type: "FG" } })).toBe(0);
+        expect(await prisma.fGSafetyStock.count({ where: { item_id: fg.id, item_type: "FG" } })).toBe(0);
     });
 
-    test("get() excludes a PENDING FG even when it already has forecast rows", async () => {
+    test("get() excludes a DISCONTINUE FG even when it already has forecast rows", async () => {
         const fg = await createFg("ELIG-LIST");
         await prisma.forecast.create({
             data: {
-                fg_id: fg.id,
+                item_id: fg.id, item_type: "FG",
                 month: 3,
                 year: 2026,
                 base_forecast: 10,
@@ -3682,13 +3648,13 @@ describe("forecast.service — only ACTIVE/FAVOURITE FGs are eligible", () => {
                 generated_in: new Date(),
             },
         });
-        await prisma.finishGood.update({
+        await prisma.item.update({
             where: { id: fg.id },
-            data: { status: "PENDING" },
+            data: { status: "DISCONTINUE" },
         });
 
         const result = await get({
-            search: fg.code,
+            search: fg.sku,
             start_month: 3,
             start_year: 2026,
             page: 1,
@@ -3699,11 +3665,11 @@ describe("forecast.service — only ACTIVE/FAVOURITE FGs are eligible", () => {
         expect(result.total).toBe(0);
     });
 
-    test("detail() rejects a PENDING FG even when it already has forecast rows", async () => {
+    test("detail() rejects a DISCONTINUE FG even when it already has forecast rows", async () => {
         const fg = await createFg("ELIG-DETAIL");
         await prisma.forecast.create({
             data: {
-                fg_id: fg.id,
+                item_id: fg.id, item_type: "FG",
                 month: 3,
                 year: 2026,
                 base_forecast: 10,
@@ -3712,47 +3678,17 @@ describe("forecast.service — only ACTIVE/FAVOURITE FGs are eligible", () => {
                 generated_in: new Date(),
             },
         });
-        await prisma.finishGood.update({
+        await prisma.item.update({
             where: { id: fg.id },
-            data: { status: "PENDING" },
+            data: { status: "DISCONTINUE" },
         });
 
-        await expect(detail(fg.slug, 3, 2026)).rejects.toThrow(
+        await expect(detail(fg.id, 3, 2026)).rejects.toThrow(
             "FG tidak ditemukan / tidak aktif",
         );
     });
-
-    test("targeted run accepts FAVOURITE FGs", async () => {
-        const fg = await createFg("ELIG-FAV");
-        const channel = await createChannel("ELIG-FAV");
-        await prisma.finishGood.update({
-            where: { id: fg.id },
-            data: { status: "FAVOURITE" },
-        });
-        await prisma.fGIssuance.create({
-            data: {
-                fg_id: fg.id,
-                channel_id: channel.id,
-                year: 2026,
-                month: 2,
-                qty: 100,
-                created_by: ACTOR,
-            },
-        });
-
-        const result = await run(
-            {
-                fg_slug: fg.slug,
-                start_month: 3,
-                start_year: 2026,
-                horizon: 1,
-                model_used: "AUTO",
-            },
-            ACTOR,
-        );
-
-        expect(result.processed_fg_count).toBe(1);
-    });
+    // L234: "targeted run accepts FAVOURITE FGs" proved that the old FG status FAVOURITE was eligible. An FG item has the
+    // statuses ACTIVE, NEW_LAUNCHING, and DISCONTINUE; only ACTIVE runs (BR1, AC1), tested in forecast.run.items.test.ts.
 });
 
 describe("forecast.service — read-time Need Produce and stock allocation", () => {
@@ -3760,39 +3696,24 @@ describe("forecast.service — read-time Need Produce and stock allocation", () 
     const GROSS = [500, 300, 200, 500];
 
     async function cleanupStk() {
-        await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: STK_PREFIX } } } });
-        await prisma.fGSafetyStock.deleteMany({ where: { fg: { code: { startsWith: STK_PREFIX } } } });
-        await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: STK_PREFIX } } } });
-        await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: STK_PREFIX } } } });
-        await prisma.finishGood.deleteMany({ where: { code: { startsWith: STK_PREFIX } } });
+        await prisma.forecast.deleteMany({ where: { item: { sku: { startsWith: STK_PREFIX } } } });
+        await prisma.fGSafetyStock.deleteMany({ where: { item: { sku: { startsWith: STK_PREFIX } } } });
+        await prisma.itemStockBalance.deleteMany({ where: { item: { sku: { startsWith: STK_PREFIX } } } });
+        await prisma.finishGoodForecastParam.deleteMany({ where: { item: { sku: { startsWith: STK_PREFIX } } } });
+        await prisma.item.deleteMany({ where: { sku: { startsWith: STK_PREFIX } } });
     }
     beforeEach(cleanupStk);
     afterEach(cleanupStk);
 
     async function seedGrossSeries(stock: number) {
-        const fg = await prisma.finishGood.create({
-            data: {
-                code: `${STK_PREFIX}ALLOC`,
-                slug: `${STK_PREFIX}alloc`.toLowerCase(),
-                name: "Stock allocation",
-                updated_by: ACTOR,
-            },
-        });
+        const fg = await createFgItemBySku(`${STK_PREFIX}ALLOC`, "Stock allocation");
         await prisma.finishGoodForecastParam.create({
-            data: { fg_id: fg.id, z_value: 1.65, lead_time: 30 },
+            data: { item_id: fg.id, item_type: "FG", z_value: 1.65, lead_time: 30 },
         });
-        await prisma.fGStock.create({
-            data: {
-                fg_id: fg.id,
-                location_id: "WH-1",
-                // The stock count of the anchor month (rm-stock BR10): the exact month, never carried.
-                period_month: new Date("2026-01-01T00:00:00.000Z"),
-                qty: stock,
-            },
-        });
+        await setStock(fg.id, stock);
         await prisma.forecast.createMany({
             data: GROSS.map((gross, index) => ({
-                fg_id: fg.id,
+                item_id: fg.id, item_type: "FG",
                 month: index + 1,
                 year: 2026,
                 base_forecast: new Prisma.Decimal(gross),
@@ -3809,13 +3730,13 @@ describe("forecast.service — read-time Need Produce and stock allocation", () 
     test("list projects gross, allocation, surplus and coverage from the anchor-month stock count", async () => {
         const fg = await seedGrossSeries(1500);
         const result = await get({
-            search: fg.code ?? undefined,
+            search: fg.sku ?? undefined,
             start_month: 1,
             start_year: 2026,
             horizon: 4,
             page: 1,
             take: 25,
-            sortBy: "code",
+            sortBy: "sku",
             sortOrder: "asc",
         });
 
@@ -3830,26 +3751,20 @@ describe("forecast.service — read-time Need Produce and stock allocation", () 
         expect(ResponseForecastSchema.parse(item)).toEqual(item);
     });
 
-    test("current stock counts GOOD on every location and excludes REJECT (ST-08)", async () => {
+    // L234: the old test proved GOOD fg_stocks rows of the anchor month at every location, REJECT excluded (ST-08).
+    // S8 reads the live balance (BR3, ADR 0023); outlets and the month rows are covered by forecast.stock.shared.test.ts.
+    test("current stock is the live GOOD balance; a REJECT balance does not count (BR3, ST-08)", async () => {
         const fg = await seedGrossSeries(1500);
-        await prisma.fGStock.createMany({
-            data: [
-                { fg_id: fg.id, location_id: "WH-1", stock_condition: "REJECT", period_month: new Date("2026-01-01T00:00:00.000Z"), qty: 400 },
-                { fg_id: fg.id, location_id: "OUTLET-1", stock_condition: "GOOD", period_month: new Date("2026-01-01T00:00:00.000Z"), qty: 100 },
-                { fg_id: fg.id, location_id: "OUTLET-1", stock_condition: "REJECT", period_month: new Date("2026-01-01T00:00:00.000Z"), qty: 7 },
-                // An earlier GOOD row is not carried into January.
-                { fg_id: fg.id, location_id: "OUTLET-2", stock_condition: "GOOD", period_month: new Date("2025-12-01T00:00:00.000Z"), qty: 50 },
-            ],
-        });
+        await setStock(fg.id, 400, "REJECT");
         const result = await get({
-            search: fg.code ?? undefined, start_month: 1, start_year: 2026, horizon: 4, page: 1, take: 25, sortBy: "code", sortOrder: "asc",
+            search: fg.sku ?? undefined, start_month: 1, start_year: 2026, horizon: 4, page: 1, take: 25, sortBy: "sku", sortOrder: "asc",
         });
-        expect(result.items[0]!.current_stock).toBe(1600);
+        expect(result.items[0]!.current_stock).toBe(1500);
     });
 
     test("detail projects the same allocation and Need Produce", async () => {
         const fg = await seedGrossSeries(300);
-        const detailResult = await detail(fg.slug, 1, 2026, 4);
+        const detailResult = await detail(fg.id, 1, 2026, 4);
         expect(detailResult.monthly_data.map((m) => m.final_forecast)).toEqual([200, 300, 200, 500]);
         expect(detailResult.need_produce).toBe(200);
         expect(detailResult.stock_surplus).toBe(0);
@@ -3860,9 +3775,9 @@ describe("forecast.service — read-time Need Produce and stock allocation", () 
     test("CSV preserves historical Percentage gross/model and allocated final with RFC 4180 escaping", async () => {
         const fg = await seedGrossSeries(1500);
         const name = 'Stock, "Citrus"\r\nAllocation';
-        await prisma.finishGood.update({ where: { id: fg.id }, data: { name } });
-        await prisma.forecast.updateMany({ where: { fg_id: fg.id }, data: { model_used: "PERCENTAGE", status: "FINALIZED", final_forecast: 0 } });
-        const bytes = await exportCsv({ search: fg.code ?? undefined, start_month: 1, start_year: 2026, horizon: 4 });
+        await prisma.item.update({ where: { id: fg.id }, data: { name } });
+        await prisma.forecast.updateMany({ where: { item_id: fg.id, item_type: "FG" }, data: { model_used: "PERCENTAGE", status: "FINALIZED", final_forecast: 0 } });
+        const bytes = await exportCsv({ search: fg.sku ?? undefined, start_month: 1, start_year: 2026, horizon: 4 });
         expect([...bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
         expect(bytes.toString("utf8")).toContain("\r\n");
         const records: Array<Record<string, string>> = parse(bytes, { bom: true, columns: true });
@@ -3870,7 +3785,7 @@ describe("forecast.service — read-time Need Produce and stock allocation", () 
         expect(records.map((row) => Number(row.GROSS_FORECAST))).toEqual(GROSS);
         expect(records.map((row) => Number(row.FINAL_FORECAST))).toEqual([0, 0, 0, 0]);
         for (const row of records) {
-            expect(row.FG_NAME).toBe(name);
+            expect(row.NAME).toBe(name);
             expect(row.MODEL_USED).toBe("PERCENTAGE");
             expect(row.STATUS).toBe("FINALIZED");
             expect(row.NEED_PRODUCE).toBe("0");
@@ -3880,19 +3795,19 @@ describe("forecast.service — read-time Need Produce and stock allocation", () 
 
     test("Pure chooses MODEL adjusted final and PERCENTAGE base even for historical net rows", async () => {
         const fg = await seedGrossSeries(300);
-        const query = { search: fg.code ?? undefined, start_month: 1, start_year: 2026, horizon: 4, export_mode: "PURE" as const };
-        await prisma.forecast.updateMany({ where: { fg_id: fg.id, month: 1 }, data: { final_forecast: 600, status: "ADJUSTED" } });
+        const query = { search: fg.sku ?? undefined, start_month: 1, start_year: 2026, horizon: 4, export_mode: "PURE" as const };
+        await prisma.forecast.updateMany({ where: { item_id: fg.id, item_type: "FG", month: 1 }, data: { final_forecast: 600, status: "ADJUSTED" } });
         const model: Array<Record<string, string>> = parse(await exportCsv(query), { bom: true, columns: true });
         expect(model[0]?.BASE_FORECAST).toBe("500");
         expect(model[0]?.PURE_FORECAST).toBe("600");
-        await prisma.forecast.updateMany({ where: { fg_id: fg.id }, data: { model_used: "PERCENTAGE", final_forecast: 0, status: "FINALIZED" } });
+        await prisma.forecast.updateMany({ where: { item_id: fg.id, item_type: "FG" }, data: { model_used: "PERCENTAGE", final_forecast: 0, status: "FINALIZED" } });
         const percentage: Array<Record<string, string>> = parse(await exportCsv(query), { bom: true, columns: true });
         expect(percentage.map((row) => Number(row.PURE_FORECAST))).toEqual(GROSS);
     });
 
     test("Pure CSV uses pre-stock quantities in both projections and omits production fields", async () => {
         const fg = await seedGrossSeries(300);
-        const query = { search: fg.code ?? undefined, start_month: 1, start_year: 2026, horizon: 4 };
+        const query = { search: fg.sku ?? undefined, start_month: 1, start_year: 2026, horizon: 4 };
         const pure = await exportCsv({ ...query, export_mode: "PURE" });
         const records: Array<Record<string, string>> = parse(pure, { bom: true, columns: true });
         expect(records.map((row) => row.PURE_FORECAST)).toEqual(GROSS.map(String));
@@ -3913,10 +3828,10 @@ describe("forecast.service — read-time Need Produce and stock allocation", () 
 
     test("CSV rounds every numeric column in Pure and Display without changing stored precision", async () => {
         const fg = await seedGrossSeries(300);
-        await prisma.forecast.updateMany({ where: { fg_id: fg.id, month: 1 }, data: { base_forecast: 500.49, final_forecast: 600.5, mape: 2.55 } });
-        await prisma.finishGoodForecastParam.update({ where: { fg_id: fg.id }, data: { distribution_percentage: 25.75, reference_distribution_percentage: 52.6, safety_percentage: 12.4 } });
+        await prisma.forecast.updateMany({ where: { item_id: fg.id, item_type: "FG", month: 1 }, data: { base_forecast: 500.49, final_forecast: 600.5, mape: 2.55 } });
+        await prisma.finishGoodForecastParam.update({ where: { item_id: fg.id, item_type: "FG" }, data: { distribution_percentage: 25.75, reference_distribution_percentage: 52.6, safety_percentage: 12.4 } });
         for (const export_mode of ["PURE", "DISPLAY"] as const) {
-            const query = { search: fg.code ?? undefined, start_month: 1, start_year: 2026, horizon: 1, export_mode };
+            const query = { search: fg.sku ?? undefined, start_month: 1, start_year: 2026, horizon: 1, export_mode };
             const records: Array<Record<string, string>> = parse(await exportCsv(query), { bom: true, columns: true });
             expect(records[0]?.BASE_FORECAST).toBe("500");
             expect(records[0]?.GROSS_FORECAST).toBe("601");
@@ -3929,18 +3844,13 @@ describe("forecast.service — read-time Need Produce and stock allocation", () 
             expect(Object.values(report[0]!)).toEqual(expect.arrayContaining([export_mode === "PURE" ? "601" : "301"]));
             expect(Object.values(report[0]!).every((value) => /^-?\d+$/.test(value))).toBe(true);
         }
-        const stored = await prisma.forecast.findFirstOrThrow({ where: { fg_id: fg.id, month: 1 } });
+        const stored = await prisma.forecast.findFirstOrThrow({ where: { item_id: fg.id, item_type: "FG", month: 1 } });
         expect(Number(stored.base_forecast)).toBe(500.49);
         expect(Number(stored.final_forecast)).toBe(600.5);
     });
 
     test("CSV caps monthly output rather than the number of FGs", async () => {
-        await prisma.finishGood.createMany({
-            data: Array.from({ length: 4167 }, (_, index) => ({
-                code: `${STK_PREFIX}LIMIT-${index}`, slug: `${STK_PREFIX}limit-${index}`.toLowerCase(),
-                name: "Export limit", updated_by: ACTOR,
-            })),
-        });
+        await createFgItems(Array.from({ length: 4167 }, (_, index) => ({ sku: `${STK_PREFIX}LIMIT-${index}`, name: "Export limit" })));
         await expect(exportCsv({ search: `${STK_PREFIX}LIMIT-`, start_month: 1, start_year: 2026, horizon: 12 }))
             .rejects.toThrow("50.000 baris bulanan");
         const countingDb = createCountingDatabase(prisma);
@@ -3954,13 +3864,13 @@ describe("forecast.service — read-time Need Produce and stock allocation", () 
     test("CSV table projection follows selected columns and keeps one row per FG", async () => {
         const fg = await seedGrossSeries(300);
         const name = 'Selected, "Citrus"\r\nForecast';
-        await prisma.finishGood.update({ where: { id: fg.id }, data: { name } });
-        const bytes = await exportCsv({ search: fg.code ?? undefined, start_month: 1, start_year: 2026, horizon: 4,
+        await prisma.item.update({ where: { id: fg.id }, data: { name } });
+        const bytes = await exportCsv({ search: fg.sku ?? undefined, start_month: 1, start_year: 2026, horizon: 4,
             export_columns: "need_produce,fg_name,forecast-values,fg_code" });
         const records: string[][] = parse(bytes, { bom: true });
-        expect(records[0]).toEqual(["NEED PRODUCE", "NAMA FG", "SIZE", "TYPE", "FC Jan 2026", "FC Feb 2026", "FC Mar 2026", "FC Apr 2026", "KODE"]);
+        expect(records[0]).toEqual(["NEED PRODUCE", "NAMA", "SIZE", "TYPE", "FC Jan 2026", "FC Feb 2026", "FC Mar 2026", "FC Apr 2026", "SKU"]);
         expect(records).toHaveLength(2);
-        expect(records[1]).toEqual(["200", name, "", "", "200", "300", "200", "500", fg.code ?? ""]);
+        expect(records[1]).toEqual(["200", name, "9901 ml", "FC-SVC-KATEGORI", "200", "300", "200", "500", fg.sku ?? ""]);
         expect([...bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
         expect(bytes.toString("utf8")).toContain("\r\n");
     });
@@ -3987,23 +3897,23 @@ describe("forecast audit remediation boundaries", () => {
 
     test("Others propagation rejects February 2100 atomically and permits January 2100", async () => {
         const fg = await createFg("BOUNDARY-OTHERS");
-        await prisma.finishGood.update({ where: { id: fg.id }, data: { is_others: true } });
-        await expect(updateManual({ fg_slug: fg.slug, month: 2, year: 2100, final_forecast: 10 }, ACTOR)).rejects.toThrow("Periode forecast");
-        expect(await prisma.forecast.count({ where: { fg_id: fg.id } })).toBe(0);
-        expect(await prisma.fGSafetyStock.count({ where: { fg_id: fg.id } })).toBe(0);
-        await updateManual({ fg_slug: fg.slug, month: 1, year: 2100, final_forecast: 10 }, ACTOR);
-        expect(await prisma.forecast.count({ where: { fg_id: fg.id, year: 2100 } })).toBe(12);
+        await prisma.item.update({ where: { id: fg.id }, data: { is_others: true } });
+        await expect(updateManual({ item_id: fg.id, month: 2, year: 2100, final_forecast: 10 }, ACTOR)).rejects.toThrow("Periode forecast");
+        expect(await prisma.forecast.count({ where: { item_id: fg.id, item_type: "FG" } })).toBe(0);
+        expect(await prisma.fGSafetyStock.count({ where: { item_id: fg.id, item_type: "FG" } })).toBe(0);
+        await updateManual({ item_id: fg.id, month: 1, year: 2100, final_forecast: 10 }, ACTOR);
+        expect(await prisma.forecast.count({ where: { item_id: fg.id, item_type: "FG", year: 2100 } })).toBe(12);
     });
 
     test.each(["=1+1", "+cmd", "-cmd", "@SUM(A1)", "\tname", "\rname", "\nname", "  =1+1", "\t @SUM(A1)"])("neutralizes CSV text %j in both projections", async (name) => {
         const fg = await createFg("CSV-FORMULA");
-        await prisma.finishGood.update({ where: { id: fg.id }, data: { name } });
-        await prisma.forecast.create({ data: { fg_id: fg.id, year: 2026, month: 1, base_forecast: 10, final_forecast: 10, additional_ratio: -5.25, forecast_for: new Date("2026-01-01"), generated_in: new Date("2026-01-01") } });
-        await prisma.fGSafetyStock.create({ data: { fg_id: fg.id, year: 2026, month: 1, mean_absolute_error: 0, safety_stock_quantity: 0, safety_stock_ratio: 0, z_value_used: 1.65, additional_ratio: -5.25, need_produce: 0 } });
+        await prisma.item.update({ where: { id: fg.id }, data: { name } });
+        await prisma.forecast.create({ data: { item_id: fg.id, item_type: "FG", year: 2026, month: 1, base_forecast: 10, final_forecast: 10, additional_ratio: -5.25, forecast_for: new Date("2026-01-01"), generated_in: new Date("2026-01-01") } });
+        await prisma.fGSafetyStock.create({ data: { item_id: fg.id, item_type: "FG", year: 2026, month: 1, mean_absolute_error: 0, safety_stock_quantity: 0, safety_stock_ratio: 0, z_value_used: 1.65, additional_ratio: -5.25, need_produce: 0 } });
         for (const export_columns of [undefined, "fg_name,add_ss_ratio"] as const) {
-            const csv = await exportCsv({ search: fg.code ?? undefined, start_month: 1, start_year: 2026, horizon: 1, export_columns });
+            const csv = await exportCsv({ search: fg.sku ?? undefined, start_month: 1, start_year: 2026, horizon: 1, export_columns });
             const records: Array<Record<string, string>> = parse(csv, { bom: true, columns: true });
-            expect(records[0]?.[export_columns ? "NAMA FG" : "FG_NAME"]).toBe(`'${name}`);
+            expect(records[0]?.[export_columns ? "NAMA" : "NAME"]).toBe(`'${name}`);
             if (export_columns) expect(Object.values(records[0] ?? {})).toContain("-5");
         }
     });
@@ -4012,15 +3922,15 @@ describe("forecast audit remediation boundaries", () => {
         const counts: number[] = [];
         for (const periodCount of [1, 12]) {
             const fg = await createFg(`QUERY-OTHERS-${periodCount}`);
-            await prisma.finishGood.update({ where: { id: fg.id }, data: { is_others: true } });
-            await prisma.forecast.createMany({ data: Array.from({ length: periodCount }, (_, index) => ({ fg_id: fg.id, year: 2026, month: index + 1, base_forecast: 10, final_forecast: 10, is_actionable: true, forecast_for: new Date(Date.UTC(2026, index, 1)), generated_in: new Date("2026-01-01") })) });
+            await prisma.item.update({ where: { id: fg.id }, data: { is_others: true } });
+            await prisma.forecast.createMany({ data: Array.from({ length: periodCount }, (_, index) => ({ item_id: fg.id, item_type: "FG", year: 2026, month: index + 1, base_forecast: 10, final_forecast: 10, is_actionable: true, forecast_for: new Date(Date.UTC(2026, index, 1)), generated_in: new Date("2026-01-01") })) });
             const countingDb = createCountingDatabase(prisma);
             const { updateOthersSafetyPercentage: mutate } = await import("../../modules/application/forecast/internal/forecast.mutation.shared.js");
-            await mutate(countingDb.db, { fg_slug: fg.slug, safety_percentage: 25 }, ACTOR);
+            await mutate(countingDb.db, { item_id: fg.id, safety_percentage: 25 }, ACTOR);
             counts.push(countingDb.callCount());
-            const before = await prisma.fGSafetyStock.findMany({ where: { fg_id: fg.id }, orderBy: { month: "asc" } });
-            await mutate(countingDb.db, { fg_slug: fg.slug, safety_percentage: 25 }, ACTOR);
-            const after = await prisma.fGSafetyStock.findMany({ where: { fg_id: fg.id }, orderBy: { month: "asc" } });
+            const before = await prisma.fGSafetyStock.findMany({ where: { item_id: fg.id, item_type: "FG" }, orderBy: { month: "asc" } });
+            await mutate(countingDb.db, { item_id: fg.id, safety_percentage: 25 }, ACTOR);
+            const after = await prisma.fGSafetyStock.findMany({ where: { item_id: fg.id, item_type: "FG" }, orderBy: { month: "asc" } });
             expect(after.map((row) => [Number(row.safety_stock_quantity), Number(row.need_produce)])).toEqual(before.map((row) => [0, Number(row.need_produce)]));
         }
         console.info(`Others safety query counts: one=${counts[0]}, twelve=${counts[1]}`);
@@ -4030,12 +3940,12 @@ describe("forecast audit remediation boundaries", () => {
 
     test("Others safety mutation reads fresh final forecast after waiting for a row lock", async () => {
         const fg = await createFg("FRESH-OTHERS");
-        await prisma.finishGood.update({ where: { id: fg.id }, data: { is_others: true } });
-        await prisma.forecast.create({ data: { fg_id: fg.id, year: 2026, month: 1, base_forecast: 10, final_forecast: 10, is_actionable: true, forecast_for: new Date("2026-01-01"), generated_in: new Date("2026-01-01") } });
-        await runWhileForecastLocked({ fg_id: fg.id, month: 1, year: 2026 },
-            () => updateOthersSafetyPercentage({ fg_slug: fg.slug, safety_percentage: 25 }, ACTOR),
-            (holder) => holder.query('UPDATE "forecasts" SET final_forecast = 75 WHERE fg_id = $1', [fg.id]).then(() => undefined));
-        const row = await prisma.forecast.findFirstOrThrow({ where: { fg_id: fg.id } });
+        await prisma.item.update({ where: { id: fg.id }, data: { is_others: true } });
+        await prisma.forecast.create({ data: { item_id: fg.id, item_type: "FG", year: 2026, month: 1, base_forecast: 10, final_forecast: 10, is_actionable: true, forecast_for: new Date("2026-01-01"), generated_in: new Date("2026-01-01") } });
+        await runWhileForecastLocked({ item_id: fg.id, month: 1, year: 2026 },
+            () => updateOthersSafetyPercentage({ item_id: fg.id, safety_percentage: 25 }, ACTOR),
+            (holder) => holder.query('UPDATE "forecasts" SET final_forecast = 75 WHERE item_id = $1', [fg.id]).then(() => undefined));
+        const row = await prisma.forecast.findFirstOrThrow({ where: { item_id: fg.id, item_type: "FG" } });
         expect(Number(row.need_produce)).toBe(75);
     });
 });
@@ -4043,55 +3953,52 @@ describe("forecast audit remediation boundaries", () => {
 describe("Others batched safety integrity", () => {
     test("preserves a concurrently finalized forecast and its safety row", async () => {
         const fg = await createFg("FINALIZED-BATCH-OTHERS");
-        await prisma.finishGood.update({ where: { id: fg.id }, data: { is_others: true } });
-        await prisma.forecast.create({ data: { fg_id: fg.id, year: 2026, month: 1, base_forecast: 10, final_forecast: 10, need_produce: 7, is_actionable: true, forecast_for: new Date("2026-01-01"), generated_in: new Date("2026-01-01") } });
-        const safety = await prisma.fGSafetyStock.create({ data: { fg_id: fg.id, year: 2026, month: 1, mean_absolute_error: 1, safety_stock_quantity: 2, safety_stock_ratio: 3, z_value_used: 1.65, need_produce: 7 } });
-        await runWhileForecastLocked({ fg_id: fg.id, month: 1, year: 2026 },
-            () => updateOthersSafetyPercentage({ fg_slug: fg.slug, safety_percentage: 25 }, ACTOR),
-            (holder) => holder.query('UPDATE "forecasts" SET status = \'FINALIZED\' WHERE fg_id = $1', [fg.id]).then(() => undefined));
-        const row = await prisma.forecast.findFirstOrThrow({ where: { fg_id: fg.id } });
+        await prisma.item.update({ where: { id: fg.id }, data: { is_others: true } });
+        await prisma.forecast.create({ data: { item_id: fg.id, item_type: "FG", year: 2026, month: 1, base_forecast: 10, final_forecast: 10, need_produce: 7, is_actionable: true, forecast_for: new Date("2026-01-01"), generated_in: new Date("2026-01-01") } });
+        const safety = await prisma.fGSafetyStock.create({ data: { item_id: fg.id, item_type: "FG", year: 2026, month: 1, mean_absolute_error: 1, safety_stock_quantity: 2, safety_stock_ratio: 3, z_value_used: 1.65, need_produce: 7 } });
+        await runWhileForecastLocked({ item_id: fg.id, month: 1, year: 2026 },
+            () => updateOthersSafetyPercentage({ item_id: fg.id, safety_percentage: 25 }, ACTOR),
+            (holder) => holder.query('UPDATE "forecasts" SET status = \'FINALIZED\' WHERE item_id = $1', [fg.id]).then(() => undefined));
+        const row = await prisma.forecast.findFirstOrThrow({ where: { item_id: fg.id, item_type: "FG" } });
         expect(row.status).toBe("FINALIZED");
         expect(Number(row.need_produce)).toBe(7);
         expect(await prisma.fGSafetyStock.findUniqueOrThrow({ where: { id: safety.id } })).toEqual(safety);
     });
 
-    test("reads each month's own GOOD rows only (rm-stock BR10) and preserves inactive needs", async () => {
+    // L234: the old test proved one stock row per month (rm-stock BR10). S8 uses one live balance for every month (ADR 0023).
+    test("uses the one live GOOD balance for every month and preserves inactive needs (BR3)", async () => {
         const fg = await createFg("STOCK-BATCH-OTHERS");
-        await prisma.finishGood.update({ where: { id: fg.id }, data: { is_others: true } });
-        await prisma.fGStock.createMany({ data: [
-            { fg_id: fg.id, location_id: "A", period_month: new Date("2026-01-01"), qty: 10 },
-            { fg_id: fg.id, location_id: "A", period_month: new Date("2026-03-01"), qty: 80 },
-            { fg_id: fg.id, location_id: "B", period_month: new Date("2025-12-01"), qty: 20 },
-        ] });
-        await prisma.forecast.createMany({ data: [1, 2, 3, 4].map((month) => ({ fg_id: fg.id, year: 2026, month, base_forecast: 100, final_forecast: 100, is_actionable: month !== 4, forecast_for: new Date(Date.UTC(2026, month - 1, 1)), generated_in: new Date("2026-01-01") })) });
-        await updateOthersSafetyPercentage({ fg_slug: fg.slug, safety_percentage: 25 }, ACTOR);
-        const forecasts = await prisma.forecast.findMany({ where: { fg_id: fg.id }, orderBy: { month: "asc" } });
-        // Jan: A 10 → 90. Feb: no row → 100. Mar: A 80 → 20. Apr: not actionable. B (December) is never carried.
-        expect(forecasts.map((row) => Number(row.need_produce))).toEqual([90, 100, 20, 0]);
-        const safety = await prisma.fGSafetyStock.findMany({ where: { fg_id: fg.id }, orderBy: { month: "asc" } });
-        expect(safety.map((row) => Number(row.need_produce))).toEqual([90, 100, 20, 0]);
+        await prisma.item.update({ where: { id: fg.id }, data: { is_others: true } });
+        await setStock(fg.id, 10);
+        await prisma.forecast.createMany({ data: [1, 2, 3, 4].map((month) => ({ item_id: fg.id, item_type: "FG", year: 2026, month, base_forecast: 100, final_forecast: 100, is_actionable: month !== 4, forecast_for: new Date(Date.UTC(2026, month - 1, 1)), generated_in: new Date("2026-01-01") })) });
+        await updateOthersSafetyPercentage({ item_id: fg.id, safety_percentage: 25 }, ACTOR);
+        const forecasts = await prisma.forecast.findMany({ where: { item_id: fg.id, item_type: "FG" }, orderBy: { month: "asc" } });
+        // The live balance 10 applies to every actionable month: 90, 90, 90. Apr is not actionable.
+        expect(forecasts.map((row) => Number(row.need_produce))).toEqual([90, 90, 90, 0]);
+        const safety = await prisma.fGSafetyStock.findMany({ where: { item_id: fg.id, item_type: "FG" }, orderBy: { month: "asc" } });
+        expect(safety.map((row) => Number(row.need_produce))).toEqual([90, 90, 90, 0]);
         expect(safety.map((row) => Number(row.safety_stock_quantity))).toEqual([0, 0, 0, 0]);
     });
 
     test("empty periods still save the percentage without creating forecast/safety rows", async () => {
         const fg = await createFg("EMPTY-BATCH-OTHERS");
-        await prisma.finishGood.update({ where: { id: fg.id }, data: { is_others: true } });
-        await updateOthersSafetyPercentage({ fg_slug: fg.slug, safety_percentage: 25 }, ACTOR);
-        expect(await prisma.forecast.count({ where: { fg_id: fg.id } })).toBe(0);
-        expect(await prisma.fGSafetyStock.count({ where: { fg_id: fg.id } })).toBe(0);
-        expect(Number((await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { fg_id: fg.id } })).safety_percentage)).toBe(25);
+        await prisma.item.update({ where: { id: fg.id }, data: { is_others: true } });
+        await updateOthersSafetyPercentage({ item_id: fg.id, safety_percentage: 25 }, ACTOR);
+        expect(await prisma.forecast.count({ where: { item_id: fg.id, item_type: "FG" } })).toBe(0);
+        expect(await prisma.fGSafetyStock.count({ where: { item_id: fg.id, item_type: "FG" } })).toBe(0);
+        expect(Number((await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { item_id: fg.id, item_type: "FG" } })).safety_percentage)).toBe(25);
     });
 });
 
 describe("Others mutation lifecycle recheck", () => {
     test.each(["manual", "safety"] as const)("%s rejects deletion committed after its eligible lookup", async (mutation) => {
         const fg = await createFg(`DELETION-RACE-${mutation}`);
-        await prisma.finishGood.update({ where: { id: fg.id }, data: { is_others: true } });
-        const forecast = await prisma.forecast.create({ data: { fg_id: fg.id, month: 1, year: 2026, base_forecast: 10, final_forecast: 10, need_produce: 3, is_actionable: true, forecast_for: new Date("2026-01-01"), generated_in: new Date("2026-01-01") } });
-        const safety = await prisma.fGSafetyStock.create({ data: { fg_id: fg.id, year: 2026, month: 1, mean_absolute_error: 1, safety_stock_quantity: 2, safety_stock_ratio: 3, z_value_used: 1.65, need_produce: 3 } });
-        const param = await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { fg_id: fg.id } });
+        await prisma.item.update({ where: { id: fg.id }, data: { is_others: true } });
+        const forecast = await prisma.forecast.create({ data: { item_id: fg.id, item_type: "FG", month: 1, year: 2026, base_forecast: 10, final_forecast: 10, need_produce: 3, is_actionable: true, forecast_for: new Date("2026-01-01"), generated_in: new Date("2026-01-01") } });
+        const safety = await prisma.fGSafetyStock.create({ data: { item_id: fg.id, item_type: "FG", year: 2026, month: 1, mean_absolute_error: 1, safety_stock_quantity: 2, safety_stock_ratio: 3, z_value_used: 1.65, need_produce: 3 } });
+        const param = await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { item_id: fg.id, item_type: "FG" } });
         const historyCount = await prisma.forecastConfigHistory.count();
-        const { softDelete } = await import("../../modules/application/inventory/fg/fg.service.js");
+        const { trashItem } = await import("../../modules/application/item/shared/item-trash.shared.js");
         let deletedAfterLookup = false;
         // The service awaits its eligible lookup before invoking $transaction.
         // This pass-through boundary commits the real lifecycle mutation just
@@ -4101,7 +4008,7 @@ describe("Others mutation lifecycle recheck", () => {
                 const value: unknown = Reflect.get(target, property, receiver);
                 if (property !== "$transaction" || typeof value !== "function") return value;
                 return async (...args: unknown[]) => {
-                    await softDelete(fg.slug, ACTOR);
+                    await trashItem("FG", fg.id, ACTOR);
                     deletedAfterLookup = true;
                     return Reflect.apply(value, target, args);
                 };
@@ -4109,14 +4016,14 @@ describe("Others mutation lifecycle recheck", () => {
         });
         const { updateManualForecast, updateOthersSafetyPercentage: updateSafety } = await import("../../modules/application/forecast/internal/forecast.mutation.shared.js");
         const operation = mutation === "manual"
-            ? updateManualForecast(boundaryDb, { fg_slug: fg.slug, month: 1, year: 2026, final_forecast: 20 }, ACTOR)
-            : updateSafety(boundaryDb, { fg_slug: fg.slug, safety_percentage: 25 }, ACTOR);
+            ? updateManualForecast(boundaryDb, { item_id: fg.id, month: 1, year: 2026, final_forecast: 20 }, ACTOR)
+            : updateSafety(boundaryDb, { item_id: fg.id, safety_percentage: 25 }, ACTOR);
         await expect(operation).rejects.toMatchObject({ statusCode: 404, code: "NOT_FOUND" });
         expect(deletedAfterLookup).toBe(true);
-        expect((await prisma.finishGood.findUniqueOrThrow({ where: { id: fg.id } })).deleted_at).not.toBeNull();
-        expect(await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { fg_id: fg.id } })).toEqual(param);
-        expect(await prisma.forecast.findMany({ where: { fg_id: fg.id } })).toEqual([forecast]);
-        expect(await prisma.fGSafetyStock.findMany({ where: { fg_id: fg.id } })).toEqual([safety]);
+        expect((await prisma.item.findUniqueOrThrow({ where: { id: fg.id } })).deleted_at).not.toBeNull();
+        expect(await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { item_id: fg.id, item_type: "FG" } })).toEqual(param);
+        expect(await prisma.forecast.findMany({ where: { item_id: fg.id, item_type: "FG" } })).toEqual([forecast]);
+        expect(await prisma.fGSafetyStock.findMany({ where: { item_id: fg.id, item_type: "FG" } })).toEqual([safety]);
         expect(await prisma.forecastConfigHistory.count()).toBe(historyCount);
     });
 });

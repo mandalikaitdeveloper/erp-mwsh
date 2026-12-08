@@ -10,6 +10,8 @@ export const ITEM_CSV_COLUMNS = {
   FG: [
     "SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "SIZE", "GENDER", "OTHERS",
     "PLAN PURCHASE", "SUPPLIER", "SUPPLIER NAME", "PRICE", "CURRENCY", "MOQ", "LEAD TIME",
+    // S8 BR12: optional forecast columns. `FORECAST LEAD TIME` is not `LEAD TIME` (the supplier lead time).
+    "FORECAST GROUP", "Z VALUE", "FORECAST LEAD TIME", "SAFETY",
   ],
   RM: [
     "SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "MIN STOCK", "OTHERS",
@@ -146,6 +148,15 @@ const planPurchaseColumn = z.preprocess((value) => {
   return value;
 }, z.boolean({ error: "PLAN PURCHASE harus TRUE atau FALSE" }).optional()).optional();
 
+// S8 BR12: FG only. Every column is optional; a blank cell gives no value. The ranges are the old FG ranges
+// (z value above 0, lead time whole from 0, safety 0 to 200). `FORECAST GROUP` holds the group name; the worker finds the group.
+const forecastColumns = {
+  "FORECAST GROUP": csvText.transform(blankToUndefined).pipe(z.string().max(100, "FORECAST GROUP tidak boleh lebih dari 100 karakter").optional()).optional(),
+  "Z VALUE": csvNumber(decimalPointNumber("Z VALUE"), z.number().positive("Z VALUE harus lebih dari 0")),
+  "FORECAST LEAD TIME": csvNumber(wholeNumber("FORECAST LEAD TIME"), z.number().int().min(0, "FORECAST LEAD TIME tidak boleh negatif")),
+  SAFETY: csvNumber(decimalPointNumber("SAFETY"), z.number().min(0, "SAFETY tidak boleh negatif").max(200, "SAFETY maksimal 200")),
+};
+
 // `.strict()` refuses a column of the other type (BR6, AC2): an RM file with `PLAN PURCHASE` is refused.
 export const ItemImportFgRowSchema = z.object({
   ...commonColumns,
@@ -153,6 +164,7 @@ export const ItemImportFgRowSchema = z.object({
   GENDER: upperEnum(GENDER),
   "PLAN PURCHASE": planPurchaseColumn,
   ...purchaseColumns,
+  ...forecastColumns,
 }).strict().superRefine(purchaseCellsRule);
 export type ItemImportFgRowDTO = z.input<typeof ItemImportFgRowSchema>;
 

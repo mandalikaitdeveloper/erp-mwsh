@@ -16,6 +16,16 @@ export const ItemImportPurchaseSchema = z.object({
 });
 export type ItemImportPurchaseDTO = z.input<typeof ItemImportPurchaseSchema>;
 
+// S8 BR12: the forecast cells of an FG row. `group_id` is filled by the preview from `group_name` and checked again by the worker.
+export const ItemImportForecastSchema = z.object({
+    group_name: z.string().nullable(),
+    group_id: z.string().nullable(),
+    z_value: z.number().nullable(),
+    lead_time: z.number().int().nullable(),
+    safety_percentage: z.number().nullable(),
+});
+export type ItemImportForecastDTO = z.input<typeof ItemImportForecastSchema>;
+
 // A valid row after the shared row schema: the worker writes these values.
 export const ItemImportRecordSchema = z.object({
     sku: z.string(),
@@ -31,6 +41,8 @@ export const ItemImportRecordSchema = z.object({
     plan_purchase: z.boolean().nullable().optional(),
     // S2B: the supplier cells of the row; null when SUPPLIER is blank. Absent on a row of an older cache.
     purchase: ItemImportPurchaseSchema.nullable().optional(),
+    // S8 BR12: the forecast cells of an FG row; null when none is filled. Absent on an RM row and on a row of an older cache.
+    forecast: ItemImportForecastSchema.nullable().optional(),
 });
 export type ItemImportRecordDTO = z.input<typeof ItemImportRecordSchema>;
 export type ItemImportRecord = ItemImportRecordDTO;

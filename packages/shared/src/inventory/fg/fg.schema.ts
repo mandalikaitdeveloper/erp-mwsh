@@ -2,7 +2,6 @@ import { createReportRequestSchema, ResponseTableReportSchema } from "../../repo
 import { z } from "zod";
 import { zDate, zQueryBool, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { FG_STATUS, GENDER } from "../../enums.js";
-import { RequestForecastGroupAssignmentSchema, ResponseForecastGroupMembershipSchema } from "../../forecast/settings/group.schema.js";
 
 export const FG_CODE_SCHEMA = z.string()
   .min(1, "CODE wajib diisi")
@@ -24,8 +23,9 @@ export const RequestFGPairedRmSchema = z.discriminatedUnion("mode", [
 ]);
 export type RequestFGPairedRmDTO = z.input<typeof RequestFGPairedRmSchema>;
 
+// S8 BR13: the Forecast Group and the forecast parameters (z value, lead time, safety %, distribution %) moved to the
+// FG item (`item/item.schema.ts`). The object is not strict: a sent forecast field is stripped and writes nothing (AC19).
 export const RequestFGSchema = z.object({
-  forecast_group: RequestForecastGroupAssignmentSchema.nullable().optional(),
   code: FG_CODE_SCHEMA,
   name: z.string({ message: "Nama FG wajib berupa teks" })
     .trim()
@@ -40,10 +40,6 @@ export const RequestFGSchema = z.object({
   is_others: z.boolean({ message: "Penanda others wajib berupa boolean" }).optional().transform((value) => value ?? false),
   // Create only (README PC1–PC3): the FG update route omits it, the builder refuses it.
   paired_rm: RequestFGPairedRmSchema.optional(),
-  z_value: z.number({ message: "Z value wajib berupa angka" }).positive("Z value harus lebih dari 0").nullable().optional(),
-  lead_time: z.number({ message: "Lead time wajib berupa angka" }).int("Lead time harus bilangan bulat").min(0, "Lead time tidak boleh negatif").nullable().optional(),
-  distribution_percentage: z.number({ message: "Persentase distribusi wajib berupa angka" }).min(0, "Persentase distribusi tidak boleh negatif").max(200, "Persentase distribusi maksimal 200").nullable().optional(),
-  safety_percentage: z.number({ message: "Persentase safety wajib berupa angka" }).min(0, "Persentase safety tidak boleh negatif").max(200, "Persentase safety maksimal 200").nullable().optional(),
   // Paired FG stock setting (README F1). No default here: an omitted value on edit keeps the stored value; create writes false.
   count_fg_stock_in_rm_planning: z.boolean({ message: "Pengaturan stok FG di RM wajib berupa boolean" }).optional(),
 });
@@ -60,7 +56,6 @@ export const ResponseFGSchema = z.object({
   code: z.string(),
   slug: z.string(),
   name: z.string(),
-  forecast_group: ResponseForecastGroupMembershipSchema.nullable(),
   gender: z.enum(GENDER),
   status: z.enum(FG_STATUS),
   size: z.number().nullable(),
@@ -72,12 +67,6 @@ export const ResponseFGSchema = z.object({
   created_at: zDate,
   updated_at: zDate,
   deleted_at: zDate.nullable(),
-  forecast_param: z.object({
-    z_value: z.number(),
-    lead_time: z.number(),
-    distribution_percentage: z.number(),
-    safety_percentage: z.number(),
-  }).nullable(),
   paired_rm: pairedRmSchema.extend({ is_deleted: z.boolean() }).nullable(),
   // Additive (README F1, H06): optional until the FG response mapper returns it.
   count_fg_stock_in_rm_planning: z.boolean().optional(),
@@ -220,7 +209,7 @@ export const ResponseFGCleanSchema = z.object({
 export type ResponseFGCleanDTO = z.infer<typeof ResponseFGCleanSchema>;
 
 // FG import schema imports FG_CODE_SCHEMA; a runtime header import here would form a cycle.
-export const FG_REPORT_COLUMN_KEYS = ["slug", "code", "safety", "name", "category", "gender", "size", "uom", "distribution", "others", "zValue", "leadTime", "status", "updatedBy"] as const;
+export const FG_REPORT_COLUMN_KEYS = ["slug", "code", "name", "category", "gender", "size", "uom", "others", "status", "updatedBy"] as const;
 const fgReportColumns = z.enum(FG_REPORT_COLUMN_KEYS);
 const fgReportQuery = z.object({
   category_slug: QueryFGSchema.shape.category_slug,

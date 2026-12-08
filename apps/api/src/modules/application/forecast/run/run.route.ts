@@ -13,7 +13,7 @@ runRoute.post(
     "/",
     requirePerm("forecast:run"),
     validate("json", RequestForecastSchema.pick({
-        fg_slug: true, start_month: true, start_year: true, horizon: true, model_used: true,
+        item_id: true, start_month: true, start_year: true, horizon: true, model_used: true,
     }).required({ start_month: true, start_year: true }).refine(
         (body) => isForecastPeriodRangeValid(body.start_year, body.start_month, body.horizon ?? 4),
         { message: FORECAST_PERIOD_RANGE_ERROR },

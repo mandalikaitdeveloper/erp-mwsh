@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { render, screen, fireEvent } from "@testing-library/react";
+import { act, render, screen, fireEvent } from "@testing-library/react";
 import { describe, expect, test, vi, beforeEach } from "vitest";
 
 const permissionState = vi.hoisted(() => ({ permissions: new Set<string>() }));
@@ -12,18 +12,18 @@ vi.mock("@/features/auth/use.permissions", () => ({
     }),
 }));
 
-const fgOptionsQueryMock = vi.fn();
+const itemOptionsQueryMock = vi.fn();
 
 vi.mock("@/features/forecast/settings/use.settings", () => ({
-    useFgOptionsQuery: (...args: unknown[]) => fgOptionsQueryMock(...args),
+    useItemOptionsQuery: (...args: unknown[]) => itemOptionsQueryMock(...args),
 }));
 
 import { GroupMemberEditor } from "@/features/forecast/settings/components/group-member-editor";
 import type { ResponseForecastGroupMemberDTO } from "@erp/shared/forecast/settings/group.schema";
 
-const fgOptionResult = {
+const itemOptionResult = {
     data: [
-        { fg_slug: "fg-new", fg_code: "FG999", fg_name: "New FG", status: "ACTIVE" },
+        { item_id: "99999999-9999-4999-8999-999999999999", sku: "FG999", name: "New FG", status: "ACTIVE" },
     ],
     meta: { total: 1, page: 1, take: 25, query: {} },
     isLoading: false,
@@ -31,8 +31,8 @@ const fgOptionResult = {
 };
 
 const members: ResponseForecastGroupMemberDTO[] = [
-    { fg_slug: "fg-1", fg_code: "FG001", fg_name: "Parfum A", role: "MAIN_BOTTLE", reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20, is_forecast_eligible: true },
-    { fg_slug: "fg-2", fg_code: "FG002", fg_name: "Parfum B", role: "VIAL", reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20, is_forecast_eligible: true },
+    { item_id: "11111111-1111-4111-8111-111111111111", sku: "FG001", name: "Parfum A", role: "MAIN_BOTTLE", reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20, is_forecast_eligible: true },
+    { item_id: "22222222-2222-4222-8222-222222222222", sku: "FG002", name: "Parfum B", role: "VIAL", reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20, is_forecast_eligible: true },
 ];
 
 function renderEditor(props: Partial<React.ComponentProps<typeof GroupMemberEditor>> = {}) {
@@ -50,7 +50,7 @@ describe("GroupMemberEditor", () => {
             "forecast:acuan-manage",
             "forecast:edar-manage",
         ]);
-        fgOptionsQueryMock.mockReturnValue(fgOptionResult);
+        itemOptionsQueryMock.mockReturnValue(itemOptionResult);
     });
 
     test("renders member list", () => {
@@ -72,8 +72,20 @@ describe("GroupMemberEditor", () => {
 
     test("does not expose raw UUIDs", () => {
         renderEditor();
-        expect(screen.queryByText("fg-1")).toBeNull();
-        expect(screen.queryByText("fg-2")).toBeNull();
+        expect(screen.queryByText("11111111-1111-4111-8111-111111111111")).toBeNull();
+        expect(screen.queryByText("22222222-2222-4222-8222-222222222222")).toBeNull();
+    });
+
+    test("loads the picker options through the item options hook with the typed search", () => {
+        vi.useFakeTimers();
+        try {
+            renderEditor();
+            fireEvent.change(screen.getByPlaceholderText(/cari finish good/i), { target: { value: "new" } });
+            act(() => { vi.advanceTimersByTime(600); });
+            expect(itemOptionsQueryMock).toHaveBeenLastCalledWith({ page: 1, take: 25, search: "new" });
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     test("typing a search shows matching FG options", () => {
@@ -91,15 +103,15 @@ describe("GroupMemberEditor", () => {
         fireEvent.change(input, { target: { value: "new" } });
         fireEvent.click(screen.getByRole("button", { name: /tambah/i }));
         expect(onAddMember).toHaveBeenCalledWith({
-            fg_slug: "fg-new",
-            fg_code: "FG999",
-            fg_name: "New FG",
+            item_id: "99999999-9999-4999-8999-999999999999",
+            sku: "FG999",
+            name: "New FG",
             status: "ACTIVE",
         });
     });
 
     test("marks an already-added FG option as disabled", () => {
-        renderEditor({ members: [...members, { fg_slug: "fg-new", fg_code: "FG999", fg_name: "New FG", role: null, reference_distribution_percentage: null, distribution_percentage: 0, safety_percentage: 0, is_forecast_eligible: true }] });
+        renderEditor({ members: [...members, { item_id: "99999999-9999-4999-8999-999999999999", sku: "FG999", name: "New FG", role: null, reference_distribution_percentage: null, distribution_percentage: 0, safety_percentage: 0, is_forecast_eligible: true }] });
         const input = screen.getByPlaceholderText(/cari finish good/i);
         fireEvent.change(input, { target: { value: "new" } });
         const addButton = screen.getByRole("button", { name: /sudah ada/i });
@@ -120,7 +132,7 @@ describe("GroupMemberEditor", () => {
         fireEvent.change(screen.getByLabelText(/ACUAN Parfum A/i), { target: { value: "125" } });
         expect(onChange).toHaveBeenLastCalledWith([
             expect.objectContaining({
-                fg_slug: "fg-1",
+                item_id: "11111111-1111-4111-8111-111111111111",
                 role: "MAIN_BOTTLE",
                 reference_distribution_percentage: 125,
                 distribution_percentage: 50,
@@ -132,7 +144,7 @@ describe("GroupMemberEditor", () => {
         fireEvent.change(screen.getByLabelText(/EDAR Parfum A/i), { target: { value: "80" } });
         expect(onChange).toHaveBeenLastCalledWith([
             expect.objectContaining({
-                fg_slug: "fg-1",
+                item_id: "11111111-1111-4111-8111-111111111111",
                 role: "MAIN_BOTTLE",
                 reference_distribution_percentage: 50,
                 distribution_percentage: 80,
@@ -144,7 +156,7 @@ describe("GroupMemberEditor", () => {
         fireEvent.change(screen.getByLabelText(/SAFETY Parfum A/i), { target: { value: "35" } });
         expect(onChange).toHaveBeenLastCalledWith([
             expect.objectContaining({
-                fg_slug: "fg-1",
+                item_id: "11111111-1111-4111-8111-111111111111",
                 role: "MAIN_BOTTLE",
                 reference_distribution_percentage: 50,
                 distribution_percentage: 50,

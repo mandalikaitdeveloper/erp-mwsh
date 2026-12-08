@@ -67,6 +67,13 @@ export function ItemColumns({ type, sortBy, sortOrder, onSort, ...actions }: Ite
     header: headerText("Rencanakan Pembelian"),
     cell: ({ row }) => <span>{row.original.plan_purchase ? "Ya" : "Tidak"}</span>,
   };
+  // BR12: the Forecast Group of the FG item. An item without a group, or a response without the block, shows a dash.
+  const forecastGroupColumn: ColumnDef<ResponseItemDTO> = {
+    id: "forecast_group",
+    meta: { label: "Grup Forecast" },
+    header: headerText("Grup Forecast"),
+    cell: ({ row }) => <span>{row.original.forecast?.group?.name ?? "—"}</span>,
+  };
   const typeColumns: ColumnDef<ResponseItemDTO>[] = type === "fg"
     ? [
       {
@@ -82,6 +89,7 @@ export function ItemColumns({ type, sortBy, sortOrder, onSort, ...actions }: Ite
         cell: ({ row }) => <span>{row.original.gender ? ITEM_GENDER_LABEL[row.original.gender] : "—"}</span>,
       },
       othersColumn,
+      forecastGroupColumn,
     ]
     : [
       {

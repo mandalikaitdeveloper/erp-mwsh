@@ -177,18 +177,18 @@ describe("settingsService.deleteGroup", () => {
     });
 });
 
-describe("settingsService.listFgOptions", () => {
-    it("GETs /forecast/settings/fg-options", async () => {
+describe("settingsService.listItemOptions", () => {
+    it("GETs /forecast/settings/item-options", async () => {
         apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: { page: 1, take: 25, search: "parfum" } } as never);
-        await settingsService.listFgOptions({ search: "parfum" });
-        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/settings/fg-options", {
+        await settingsService.listItemOptions({ search: "parfum" });
+        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/settings/item-options", {
             searchParams: { page: 1, take: 25, search: "parfum" },
         });
     });
 
     it("rejects malformed pagination query metadata", async () => {
         apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: { take: 0 } } as never);
-        await expect(settingsService.listFgOptions()).rejects.toThrow();
+        await expect(settingsService.listItemOptions()).rejects.toThrow();
     });
 });
 

@@ -44,7 +44,6 @@ const responseFG = {
   created_at: new Date(),
   updated_at: new Date(),
   deleted_at: null,
-  forecast_param: null,
   paired_rm: null,
 };
 
@@ -54,7 +53,7 @@ describe("FG lifecycle statuses", () => {
     expect(RequestFGSchema.partial().safeParse({ status }).success).toBe(true);
     expect(QueryFGSchema.safeParse({ status }).success).toBe(true);
     expect(RequestFGBulkStatusSchema.safeParse({ slugs: ["fg-001"], status }).success).toBe(true);
-    expect(ResponseFGSchema.safeParse({ ...responseFG, status, forecast_group: null }).success).toBe(true);
+    expect(ResponseFGSchema.safeParse({ ...responseFG, status }).success).toBe(true);
   });
 
   test.each(["DISCONTINUED", "NEW LAUNCHING", "discontinue", "INVALID"])("rejects invalid status %s", (status) => {
@@ -110,24 +109,24 @@ describe("FG bulk status contract", () => {
   });
 });
 
-describe("FG response forecast group membership", () => {
-  test("requires an explicit grouped or ungrouped value", () => {
-    expect(ResponseFGSchema.safeParse({ ...responseFG, forecast_group: null }).success).toBe(true);
-    expect(ResponseFGSchema.safeParse({
+describe("FG response has no forecast fields (S8 BR13)", () => {
+  test("needs no forecast group or parameter, and drops them when sent", () => {
+    expect(ResponseFGSchema.safeParse(responseFG).success).toBe(true);
+    const parsed = ResponseFGSchema.parse({
       ...responseFG,
-      forecast_group: {
-        id: "a1b2c3d4-0000-4000-8000-000000000000",
-        name: "ROSE",
-        role: null,
-      },
-    }).success).toBe(true);
-    expect(ResponseFGSchema.safeParse(responseFG).success).toBe(false);
+      forecast_group: { id: "a1b2c3d4-0000-4000-8000-000000000000", name: "ROSE", role: null },
+      forecast_param: { z_value: 1.65, lead_time: 30, distribution_percentage: 0, safety_percentage: 0 },
+    });
+    expect(parsed).not.toHaveProperty("forecast_group");
+    expect(parsed).not.toHaveProperty("forecast_param");
+    expect(Object.keys(ResponseFGSchema.shape)).not.toContain("forecast_group");
+    expect(Object.keys(ResponseFGSchema.shape)).not.toContain("forecast_param");
   });
 });
 
 describe("FG paired FG stock setting (README F1–F3, H06)", () => {
   const fg = { code: "FG-001", name: "Test FG", size: 1 };
-  const row = { ...responseFG, forecast_group: null };
+  const row = { ...responseFG };
 
   test.each([true, false])("the request keeps %s", (value) => {
     expect(RequestFGSchema.parse({ ...fg, count_fg_stock_in_rm_planning: value }).count_fg_stock_in_rm_planning).toBe(value);
@@ -168,8 +167,8 @@ describe("FG paired FG stock setting (README F1–F3, H06)", () => {
 });
 
 describe("FG paired RM contract", () => {
-  const row = { ...responseFG, forecast_group: null };
-  const pairedRm = { slug: "rm-rose-100", barcode: "8990000000001", name: "Rose 100 RM" };
+  const row = { ...responseFG };
+  const pairedRm ={ slug: "rm-rose-100", barcode: "8990000000001", name: "Rose 100 RM" };
 
   test("parses a row without a paired RM and a row with a live or trashed paired RM", () => {
     expect(ResponseFGSchema.parse(row).paired_rm).toBeNull();
@@ -245,66 +244,33 @@ describe("FG code spreadsheet safety", () => {
   });
 });
 
-describe("FG percentage bounds", () => {
-  test.each([0, 100, 125, 200])("accepts CRUD percentage value %s", (value) => {
-    expect(RequestFGSchema.safeParse({
-      code: "FG-001",
-      name: "Test FG",
-      size: 1,
-      distribution_percentage: value,
-      safety_percentage: value,
-    }).success).toBe(true);
+describe("FG forecast fields are ignored (S8 BR13, AC19)", () => {
+  const fgBody = { code: "FG-001", name: "Test FG", size: 1 };
+  const importBase = { CODE: "FG-001", NAME: "Test FG", GENDER: "UNISEX", SIZE: 1 };
+  const forecastFields = { z_value: 0, lead_time: -1, distribution_percentage: 201, safety_percentage: -1, forecast_group: { id: "bad" } };
+
+  test("the request strips the forecast fields and never validates them", () => {
+    const parsed = RequestFGSchema.parse({ ...fgBody, ...forecastFields });
+    for (const key of Object.keys(forecastFields)) expect(parsed).not.toHaveProperty(key);
+    for (const key of Object.keys(forecastFields)) expect(Object.keys(RequestFGSchema.shape)).not.toContain(key);
   });
 
-  test.each([-0.01, 200.01])("rejects CRUD percentage value %s", (value) => {
-    expect(RequestFGSchema.safeParse({
-      code: "FG-001",
-      name: "Test FG",
-      size: 1,
-      distribution_percentage: value,
-      safety_percentage: value,
-    }).success).toBe(false);
+  test("the builder body strips them from its `fg` part", () => {
+    const parsed = RequestFGBuilderSchema.parse({ fg: { ...fgBody, ...forecastFields } });
+    for (const key of Object.keys(forecastFields)) expect(parsed.fg).not.toHaveProperty(key);
   });
 
-  test.each([0, 100, 125, 200])("accepts import percentage value %s", (value) => {
-    expect(FGImportRowSchema.safeParse({
-      CODE: "FG-001",
-      NAME: "Test FG",
-      GENDER: "UNISEX",
-      SIZE: 1,
-      DISTRIBUTION: value,
-      SAFETY: value,
-    }).success).toBe(true);
+  test("the import row drops the SAFETY, DISTRIBUTION, Z VALUE, and LEAD TIME columns", () => {
+    const parsed = FGImportRowSchema.parse({ ...importBase, SAFETY: "999", DISTRIBUTION: "abc", "Z VALUE": "x", "LEAD TIME": "y" });
+    for (const header of ["SAFETY", "DISTRIBUTION", "Z VALUE", "LEAD TIME"]) {
+      expect(parsed).not.toHaveProperty(header);
+      expect(Object.keys(FGImportRowSchema.shape)).not.toContain(header);
+    }
   });
 
-  test.each([-0.01, 200.01])("rejects import percentage value %s", (value) => {
-    expect(FGImportRowSchema.safeParse({
-      CODE: "FG-001",
-      NAME: "Test FG",
-      GENDER: "UNISEX",
-      SIZE: 1,
-      DISTRIBUTION: value,
-      SAFETY: value,
-    }).success).toBe(false);
-  });
-
-  test("parses CSV numeric strings while preserving blank defaults and optionals", () => {
-    const row = FGImportRowSchema.parse({
-      CODE: "FG-001",
-      NAME: "Test FG",
-      GENDER: "UNISEX",
-      SIZE: "12",
-      DISTRIBUTION: "",
-      SAFETY: "",
-      "Z VALUE": "",
-      "LEAD TIME": "",
-    });
-
+  test("parses CSV numeric strings while keeping the size rule", () => {
+    const row = FGImportRowSchema.parse({ ...importBase, SIZE: "12" });
     expect(row.SIZE).toBe(12);
-    expect(row.DISTRIBUTION).toBe(0);
-    expect(row.SAFETY).toBe(0);
-    expect(row["Z VALUE"]).toBeUndefined();
-    expect(row["LEAD TIME"]).toBeUndefined();
     expect(FGImportRowSchema.safeParse({
       CODE: "FG-001",
       NAME: "Test FG",
@@ -320,10 +286,6 @@ describe("FG request validation messages", () => {
       code: "",
       name: "",
       size: 0,
-      z_value: 0,
-      lead_time: -1,
-      distribution_percentage: 201,
-      safety_percentage: -1,
     });
 
     expect(result.success).toBe(false);
@@ -333,10 +295,6 @@ describe("FG request validation messages", () => {
       "CODE wajib diisi",
       "Nama FG wajib diisi",
       "Ukuran minimal 1",
-      "Z value harus lebih dari 0",
-      "Lead time tidak boleh negatif",
-      "Persentase distribusi maksimal 200",
-      "Persentase safety tidak boleh negatif",
     ]);
   });
 
@@ -354,27 +312,6 @@ describe("FG request validation messages", () => {
   });
 });
 
-describe("FG create forecast group assignment", () => {
-  const fg = { code: "FG_GROUP", name: "Grouped FG", size: 100 };
-  const assignment = { id: "10000000-0000-4000-8000-000000000001", version: 1, role: "MAIN_BOTTLE" };
-  test("preserves assignment in the create contract", () => {
-    expect(RequestFGSchema.parse({ ...fg, forecast_group: assignment })).toHaveProperty("forecast_group", assignment);
-  });
-  test.each([
-    { ...assignment, id: "bad" },
-    { ...assignment, version: "1" },
-    { ...assignment, version: 0 },
-    { ...assignment, role: "BAD" },
-    { ...assignment, mirror_source_fg_slug: "other" }, // removed legacy field is an unknown key
-    { ...assignment, unexpected: true },
-  ])("rejects invalid assignment %#", (forecast_group) => {
-    expect(RequestFGSchema.safeParse({ ...fg, forecast_group }).success).toBe(false);
-  });
-  test("allows an incomplete role for settings diagnostics", () => {
-    const forecast_group = { ...assignment, role: null };
-    expect(RequestFGSchema.parse({ ...fg, forecast_group })).toHaveProperty("forecast_group", forecast_group);
-  });
-});
 
 
 describe("FG category slug and actual size query", () => {

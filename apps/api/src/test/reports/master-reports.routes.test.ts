@@ -96,8 +96,17 @@ describe("master table POST reports", () => {
       }
 
     });
-    if (scope.kind === "fg" || scope.kind === "rm") test(`${scope.kind}: requested forecast fields honor separate read permission`, async () => {
-      const field = scope.kind === "fg" ? "safety" : "zValue";
+    // BR13 (S8): the old FG master report has no forecast fields. A forecast column is not a column of this report at all.
+    if (scope.kind === "fg") test("fg: a forecast column is refused for every token (BR13)", async () => {
+      const forecastToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: [scope.perm, "inventory:fg-forecast:read"], is_system: false, email: "report@test.local" });
+      for (const token of [undefined, forecastToken]) {
+        for (const column of ["safety", "distribution", "zValue", "leadTime"]) {
+          expect((await request("print", { scope: "ALL", query: { search: `${PREFIX}match` }, columns: [column, "name"] }, token)).status).toBe(422);
+        }
+      }
+    });
+    if (scope.kind === "rm") test(`${scope.kind}: requested forecast fields honor separate read permission`, async () => {
+      const field = "zValue";
       const base = { scope: "ALL", query: { search: `${PREFIX}match` }, columns: [field, "name"] };
       const restricted = await request("print", base);
       expect(restricted.status).toBe(200);
@@ -112,7 +121,7 @@ describe("master table POST reports", () => {
       const restrictedCsv = await request("csv", base);
       expect(restrictedCsv.status).toBe(200);
       const records: Array<Record<string, string>> = parse(new Uint8Array(await restrictedCsv.arrayBuffer()), { bom: true, columns: true, skip_empty_lines: true });
-      expect(Object.keys(records[0] ?? {})).toEqual([scope.kind === "fg" ? "NAME" : "MATERIAL NAME"]);
+      expect(Object.keys(records[0] ?? {})).toEqual(["MATERIAL NAME"]);
     });
     test(`${scope.kind}: read permission, strict body, body cap and CSV framing`, async () => {
       expect((await request("print", { scope: "ALL" }, deniedToken)).status).toBe(403);
@@ -131,8 +140,8 @@ describe("master table POST reports", () => {
       const schema = scope.kind === "fg" ? FGImportRowSchema : scope.kind === "rm" ? RMImportRowSchema : SupplierImportRowSchema;
       const importHeaders = scope.kind === "fg" ? FG_IMPORT_HEADERS : scope.kind === "rm" ? RM_IMPORT_HEADERS : SUPPLIER_IMPORT_HEADERS;
       for (const record of records) expect(schema.safeParse(record).success).toBe(true);
-      // Forecast columns are explicitly gated; every other canonical import header remains present.
-      const forecastHeaders = scope.kind === "fg" ? ["SAFETY", "DISTRIBUTION", "Z VALUE", "LEAD TIME"] : scope.kind === "rm" ? ["Z_VALUE"] : [];
+      // The RM forecast column is explicitly gated (the old FG master has none, BR13); every other canonical import header remains present.
+      const forecastHeaders = scope.kind === "rm" ? ["Z_VALUE"] : [];
       for (const header of Object.values(importHeaders).filter((header) => !forecastHeaders.includes(header))) expect(Object.keys(records[0] ?? {})).toContain(header);
     });
   }

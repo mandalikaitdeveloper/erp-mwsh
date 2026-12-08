@@ -152,9 +152,9 @@ describe("SalesAnalyticsPage", () => {
     });
 
     const selectRow = () => fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[1] as HTMLElement);
-    const twoRows = () => queryState(listResponse([salesRow(), salesRow({ fg_slug: "fg-borealis", fg_code: "FG-002" })]));
+    const twoRows = () => queryState(listResponse([salesRow(), salesRow({ item_id: "44444444-4444-4444-8444-444444444444", sku: "FG-002" })]));
 
-    it("reads CSV (1) with a selected row, sends its FG slug, and shows no Aksi menu (AC10, AC16)", () => {
+    it("reads CSV (1) with a selected row, sends its item id, and shows no Aksi menu (AC10, AC16)", () => {
         setup({ list: twoRows() });
         expect(screen.queryByRole("button", { name: "Aksi" })).toBeNull();
 
@@ -164,7 +164,7 @@ describe("SalesAnalyticsPage", () => {
         expect(screen.getByRole("button", { name: "CSV (1) baris terpilih" }).textContent?.trim()).toBe("CSV (1) baris terpilih");
         fireEvent.click(screen.getByRole("button", { name: "CSV (1) baris terpilih" }));
 
-        expect(mocks.exportCsv.mock.calls).toEqual([[expect.objectContaining({ scope: "SELECTED", selectedIds: ["fg-borealis"] })]]);
+        expect(mocks.exportCsv.mock.calls).toEqual([[expect.objectContaining({ scope: "SELECTED", selectedIds: ["44444444-4444-4444-8444-444444444444"] })]]);
     });
 
     it("reads Print PDF (1) with a selected row and prints only the selected FG rows (BR4)", () => {
@@ -174,7 +174,7 @@ describe("SalesAnalyticsPage", () => {
         expect(screen.getByRole("button", { name: "Print PDF (1) baris terpilih" }).textContent?.trim()).toBe("Print PDF (1) baris terpilih");
         fireEvent.click(screen.getByRole("button", { name: "Print PDF (1) baris terpilih" }));
 
-        expect(mocks.printPdf.mock.calls).toEqual([[expect.objectContaining({ scope: "SELECTED", selectedIds: ["fg-borealis"] })]]);
+        expect(mocks.printPdf.mock.calls).toEqual([[expect.objectContaining({ scope: "SELECTED", selectedIds: ["44444444-4444-4444-8444-444444444444"] })]]);
         expect(mocks.exportCsv.mock.calls).toEqual([]);
     });
 

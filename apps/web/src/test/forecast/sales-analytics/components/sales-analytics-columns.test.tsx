@@ -23,7 +23,7 @@ function renderTable(rows: ResponseSalesAnalyticsDTO[], onSort = vi.fn()) {
                 onPageSizeChange={vi.fn()}
                 showFooter
                 renderToolbar={(columnSettings) => columnSettings}
-                getRowId={(row: ResponseSalesAnalyticsDTO) => row.fg_slug}
+                getRowId={(row: ResponseSalesAnalyticsDTO) => row.item_id}
             />
         </TooltipProvider>,
     );
@@ -31,6 +31,19 @@ function renderTable(rows: ResponseSalesAnalyticsDTO[], onSort = vi.fn()) {
 }
 
 describe("sales analytics columns", () => {
+    it("shows SKU before Nama in the Produk header, and the SKU, name, category and size in the cell (AC14)", () => {
+        renderTable([salesRow()]);
+
+        const headerButtons = screen.getAllByRole("button").map((button) => button.textContent?.trim());
+        expect(headerButtons.indexOf("SKU")).toBeGreaterThanOrEqual(0);
+        expect(headerButtons.indexOf("SKU")).toBeLessThan(headerButtons.indexOf("Nama"));
+        expect(screen.queryByRole("button", { name: "Kode" })).toBeNull();
+        const row = screen.getByText("FG-001").closest("tr");
+        if (!row) throw new Error("The row is missing");
+        expect(within(row).getByText("Aurora")).toBeTruthy();
+        expect(within(row).getByText("Eau de Parfum · 100 ML")).toBeTruthy();
+    });
+
     it("shows a dash with the basis-0 hint for a null MoM (AC9)", () => {
         renderTable([salesRow()]);
 
@@ -76,14 +89,14 @@ describe("sales analytics columns", () => {
     });
 
     it("leaves a null category out and shows a dash for a null size", () => {
-        renderTable([salesRow({ category_name: null, fg_size: null, unit_name: "ML" })]);
+        renderTable([salesRow({ category_name: null, size: null, unit_name: "ML" })]);
 
         expect(screen.getByText("—")).toBeTruthy();
         expect(screen.queryByText(/Eau de Parfum/)).toBeNull();
     });
 
     it("shows the size alone when the unit is null", () => {
-        renderTable([salesRow({ fg_size: 30, unit_name: null })]);
+        renderTable([salesRow({ size: 30, unit_name: null })]);
 
         expect(screen.getByText("Eau de Parfum · 30")).toBeTruthy();
     });
@@ -113,9 +126,9 @@ describe("sales analytics columns", () => {
         const { onSort } = renderTable([salesRow()]);
 
         fireEvent.click(screen.getByRole("button", { name: "Nama" }));
-        fireEvent.click(screen.getByRole("button", { name: "Kode" }));
+        fireEvent.click(screen.getByRole("button", { name: "SKU" }));
         fireEvent.click(screen.getByRole("button", { name: "Total Qty" }));
 
-        expect(onSort.mock.calls).toEqual([["fg_name"], ["fg_code"], ["total_quantity"]]);
+        expect(onSort.mock.calls).toEqual([["name"], ["sku"], ["total_quantity"]]);
     });
 });
