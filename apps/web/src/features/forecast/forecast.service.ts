@@ -40,6 +40,7 @@ const toParams = (query: QueryForecastDTO, exportRequest = false): QueryParams =
         month: parsed.month,
         year: parsed.year,
         is_others: parsed.is_others,
+        ...(parsed.exclude_store_safety ? { exclude_store_safety: true } : {}),
         export_columns: parsed.export_columns,
         ...(exportRequest && parsed.export_mode !== undefined ? { export_mode: parsed.export_mode } : {}),
     };

@@ -204,6 +204,13 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             perm: PERMISSIONS.forecast.read,
           },
           {
+            title: "Forecast (Sementara)",
+            keywords: ["tanpa safety stock toko", "tanpa safety stock gudang"],
+            url: "/forecast/tmp",
+            icon: TrendingUp,
+            perm: PERMISSIONS.forecast.read,
+          },
+          {
             title: "Forecast Others",
             url: "/forecast/others",
             icon: Boxes,

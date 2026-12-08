@@ -21,6 +21,7 @@ import { Route as applicationForecastRecipeRouteImport } from './app/(applicatio
 import { Route as applicationForecastRmRouteImport } from './app/(application)/forecast/rm'
 import { Route as applicationForecastSalesAnalyticsRouteImport } from './app/(application)/forecast/sales-analytics'
 import { Route as applicationForecastSettingsRouteImport } from './app/(application)/forecast/settings'
+import { Route as applicationForecastTmpRouteImport } from './app/(application)/forecast/tmp'
 import { Route as applicationIntegrationClientIndexRouteImport } from './app/(application)/integration-client/index'
 import { Route as applicationIntegrationClientCodeRouteImport } from './app/(application)/integration-client/$code'
 import { Route as applicationMeIndexRouteImport } from './app/(application)/me/index'
@@ -171,6 +172,11 @@ const applicationForecastSettingsRoute =
     path: '/forecast/settings',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationForecastTmpRoute = applicationForecastTmpRouteImport.update({
+  id: '/forecast/tmp',
+  path: '/forecast/tmp',
+  getParentRoute: () => applicationRouteRoute,
+} as any)
 const applicationIntegrationClientIndexRoute =
   applicationIntegrationClientIndexRouteImport.update({
     id: '/integration-client/',
@@ -669,6 +675,7 @@ export interface FileRoutesByFullPath {
   '/forecast/rm': typeof applicationForecastRmRoute
   '/forecast/sales-analytics': typeof applicationForecastSalesAnalyticsRoute
   '/forecast/settings': typeof applicationForecastSettingsRoute
+  '/forecast/tmp': typeof applicationForecastTmpRoute
   '/integration-client/$code': typeof applicationIntegrationClientCodeRoute
   '/prodev/$id': typeof applicationProdevIdRoute
   '/activity-log/': typeof applicationActivityLogIndexRoute
@@ -762,6 +769,7 @@ export interface FileRoutesByTo {
   '/forecast/rm': typeof applicationForecastRmRoute
   '/forecast/sales-analytics': typeof applicationForecastSalesAnalyticsRoute
   '/forecast/settings': typeof applicationForecastSettingsRoute
+  '/forecast/tmp': typeof applicationForecastTmpRoute
   '/integration-client/$code': typeof applicationIntegrationClientCodeRoute
   '/prodev/$id': typeof applicationProdevIdRoute
   '/activity-log': typeof applicationActivityLogIndexRoute
@@ -859,6 +867,7 @@ export interface FileRoutesById {
   '/(application)/forecast/rm': typeof applicationForecastRmRoute
   '/(application)/forecast/sales-analytics': typeof applicationForecastSalesAnalyticsRoute
   '/(application)/forecast/settings': typeof applicationForecastSettingsRoute
+  '/(application)/forecast/tmp': typeof applicationForecastTmpRoute
   '/(application)/integration-client/$code': typeof applicationIntegrationClientCodeRoute
   '/(application)/prodev/$id': typeof applicationProdevIdRoute
   '/(application)/activity-log/': typeof applicationActivityLogIndexRoute
@@ -956,6 +965,7 @@ export interface FileRouteTypes {
     | '/forecast/rm'
     | '/forecast/sales-analytics'
     | '/forecast/settings'
+    | '/forecast/tmp'
     | '/integration-client/$code'
     | '/prodev/$id'
     | '/activity-log/'
@@ -1049,6 +1059,7 @@ export interface FileRouteTypes {
     | '/forecast/rm'
     | '/forecast/sales-analytics'
     | '/forecast/settings'
+    | '/forecast/tmp'
     | '/integration-client/$code'
     | '/prodev/$id'
     | '/activity-log'
@@ -1145,6 +1156,7 @@ export interface FileRouteTypes {
     | '/(application)/forecast/rm'
     | '/(application)/forecast/sales-analytics'
     | '/(application)/forecast/settings'
+    | '/(application)/forecast/tmp'
     | '/(application)/integration-client/$code'
     | '/(application)/prodev/$id'
     | '/(application)/activity-log/'
@@ -1319,6 +1331,13 @@ declare module '@tanstack/react-router' {
       path: '/forecast/settings'
       fullPath: '/forecast/settings'
       preLoaderRoute: typeof applicationForecastSettingsRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/forecast/tmp': {
+      id: '/(application)/forecast/tmp'
+      path: '/forecast/tmp'
+      fullPath: '/forecast/tmp'
+      preLoaderRoute: typeof applicationForecastTmpRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/integration-client/': {
@@ -1945,6 +1964,7 @@ interface applicationRouteRouteChildren {
   applicationForecastRmRoute: typeof applicationForecastRmRoute
   applicationForecastSalesAnalyticsRoute: typeof applicationForecastSalesAnalyticsRoute
   applicationForecastSettingsRoute: typeof applicationForecastSettingsRoute
+  applicationForecastTmpRoute: typeof applicationForecastTmpRoute
   applicationIntegrationClientCodeRoute: typeof applicationIntegrationClientCodeRoute
   applicationProdevIdRoute: typeof applicationProdevIdRoute
   applicationActivityLogIndexRoute: typeof applicationActivityLogIndexRoute
@@ -2037,6 +2057,7 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationForecastSalesAnalyticsRoute:
     applicationForecastSalesAnalyticsRoute,
   applicationForecastSettingsRoute: applicationForecastSettingsRoute,
+  applicationForecastTmpRoute: applicationForecastTmpRoute,
   applicationIntegrationClientCodeRoute: applicationIntegrationClientCodeRoute,
   applicationProdevIdRoute: applicationProdevIdRoute,
   applicationActivityLogIndexRoute: applicationActivityLogIndexRoute,
