@@ -1040,3 +1040,37 @@ describe("Need Produce sort per scope (percentage-settings)", () => {
         expect(stored.forecast_group_id).toBe(top.id);
     });
 });
+
+describe("Forecast FG temporary view: exclude_store_safety", () => {
+    test("list, report, and Need Produce sort read the stored forecast without Toko and Gudang", async () => {
+        const high = await createFixture("TMP-HIGH", { m1: 100, m2: 0, stock: 0, salesOctober: 1000 });
+        const low = await createFixture("TMP-LOW", { m1: 1000, m2: 900, stock: 500, salesOctober: 0 });
+        const query = { ...PERIOD, search: `${FG_PREFIX}TMP-`, exclude_store_safety: true };
+
+        const list = await getForecast(prisma, query);
+        const highRow = list.items.find((row) => row.fg_slug === high.slug)!;
+        const lowRow = list.items.find((row) => row.fg_slug === low.slug)!;
+        for (const row of [highRow, lowRow]) {
+            expect(row.safety_stock_outlet).toBe(0);
+            expect(row.safety_stock_warehouse).toBe(0);
+            expect(row.monthly_data.every((month) => month.safety_addition === 0)).toBe(true);
+        }
+        // HIGH without the flag gets Gudang ROUND(1000 × 20%) = 200; with the flag it keeps the stored 100.
+        expect(highRow.monthly_data[0]).toMatchObject({ gross_forecast: 100, final_forecast: 100 });
+        expect(highRow.need_produce).toBe(100);
+        expect(lowRow.monthly_data.map((month) => month.final_forecast)).toEqual([500, 900]);
+        expect(lowRow.total_forecast).toBe(1400);
+        expect(lowRow.need_produce).toBe(500);
+
+        // The sort follows the same values: LOW 500 before HIGH 100. Without the flag HIGH has Gudang 200 too.
+        const sorted = await getForecast(prisma, { ...query, sortBy: "need_produce", sortOrder: "desc" });
+        expect(sorted.items.map((row) => [row.fg_code, row.need_produce])).toEqual([[low.code, 500], [high.code, 100]]);
+        const withSafety = (await getForecast(prisma, { ...PERIOD, search: `${FG_PREFIX}TMP-` })).items.find((row) => row.fg_slug === high.slug)!;
+        expect(withSafety.safety_stock_warehouse).toBe(200);
+
+        // The report request carries the flag too: HIGH keeps 100, not 100 + Gudang 200.
+        const csv = (await reportCsv({ scope: "ALL", query, columns: ["fg_code", "total_forecast"] })).toString("utf8");
+        expect(csv).toContain(`${high.code},,,100\r\n`);
+        expect(csv).toContain(`${low.code},,,1400\r\n`);
+    });
+});

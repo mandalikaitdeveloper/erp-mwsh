@@ -269,7 +269,8 @@ async function createGroupSalesFixtures() {
     for (const [fg, group, role] of [
         [a, alpha, "MAIN_BOTTLE"],
         [b, beta, "MAIN_BOTTLE"],
-        [sibling, beta, "VIAL"],
+        // A second Main Bottle: only Main Bottle sales order the groups.
+        [sibling, beta, "MAIN_BOTTLE"],
     ] as const) {
         await prisma.finishGoodForecastParam.update({
             where: { fg_id: fg.id },
@@ -773,6 +774,18 @@ describe("forecast.service.get", () => {
         expect(pages.flatMap((page) => page.items.map((item) => item.fg_code)))
             .toEqual([b.code, sibling.code, a.code, ungrouped.code]);
         expect(pages.map((page) => page.total)).toEqual([4, 4, 4, 4]);
+    });
+
+    test("orders groups by Main Bottle sales M-1 only; the rank keeps the sales of every member", async () => {
+        const { a, b, sibling, ungrouped } = await createGroupSalesFixtures();
+        // Beta's sibling becomes an Atomizer with 1000: the rank moves, the order does not (Alpha MB 100 > Beta MB 80).
+        await prisma.finishGoodForecastParam.update({ where: { fg_id: sibling.id }, data: { forecast_role: "ATOMIZER" } });
+        await prisma.fGIssuance.updateMany({ where: { fg_id: sibling.id, year: 2025, month: 12 }, data: { qty: 1000 } });
+        const result = await get({ ...groupSalesQuery, take: 10 });
+        expect(result.items.map((item) => item.fg_code)).toEqual([a.code, b.code, sibling.code, ungrouped.code]);
+        expect(rankByGroupName(result.items)).toEqual({ Alpha: 2, Beta: 1, NONE: null });
+        const sorted = await get({ ...groupSalesQuery, take: 10, sortBy: "need_produce", sortOrder: "desc" });
+        expect(sorted.items.map((item) => item.fg_code)).toEqual([a.code, b.code, sibling.code, ungrouped.code]);
     });
 
     for (const sortBy of ["code", "need_produce"] as const) {

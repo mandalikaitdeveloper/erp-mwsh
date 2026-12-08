@@ -39,7 +39,8 @@ export type ForecastSafetyContext = ForecastSafetySettings & {
     outletSafetyStock: ReadonlyMap<string, number>;
 };
 
-export const groupSalesJoin = (period: ForecastPeriod): Prisma.Sql => Prisma.sql`
+/** Sales M−1 per group. `mainBottleOnly` sums only Main Bottle members (PP/PW/PU): it orders the list, never the rank. */
+export const groupSalesJoin = (period: ForecastPeriod, mainBottleOnly = false): Prisma.Sql => Prisma.sql`
     LEFT JOIN (
         SELECT "sales_param"."forecast_group_id" AS "group_id",
                SUM("sales"."qty") AS "total_sales"
@@ -53,6 +54,7 @@ export const groupSalesJoin = (period: ForecastPeriod): Prisma.Sql => Prisma.sql
           AND "sales_fg"."is_others" = FALSE
           AND "sales_fg"."status" IN ('ACTIVE', 'FAVOURITE')
           AND "sales_param"."forecast_group_id" IS NOT NULL
+          ${mainBottleOnly ? Prisma.sql`AND "sales_param"."forecast_role" = 'MAIN_BOTTLE'` : Prisma.empty}
         GROUP BY "sales_param"."forecast_group_id"
     ) AS "group_sales" ON "group_sales"."group_id" = "fg_group"."id"
 `;
