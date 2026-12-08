@@ -20,8 +20,7 @@ describe("bulkUpsertFG slug generation", () => {
         const size = await prisma.finishGoodSize.upsert({ where: { size: SIZE }, create: { size: SIZE }, update: {} });
         const row = (code: string): BulkFGRow => ({
             slug: null, code, name: NAME, gender: "UNISEX", category_id: null, size_id: size.id, unit_id: null,
-            safety_percentage: 100, distribution_percentage: 100, is_others: undefined, z_value: null, lead_time: null,
-            updated_by: "buslug.actor@test.local",
+            is_others: undefined, updated_by: "buslug.actor@test.local",
         });
 
         const slugReads: unknown[] = [];
