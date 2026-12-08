@@ -10,6 +10,7 @@ import {
     buildForecastResponse,
     buildSalesHistoryMap,
     hasPercentageMonthWithin,
+    NO_SAFETY_ADDITION,
     resolveScopedSafetyAddition,
     type ForecastRow,
     type SafetyStockRow,
@@ -203,6 +204,7 @@ const loadShownNeedProduce = async (
     anchor: ForecastPeriod,
     context: ForecastSafetyContext,
     salesMonths: number,
+    excludeStoreSafety = false,
 ): Promise<{ fgIds: string[]; needProduce: number[] }> => {
     // The live group id and the M1 classification come in the one candidate query; no query per FG row.
     const candidates = await db.$queryRaw<Array<{
@@ -225,7 +227,7 @@ const loadShownNeedProduce = async (
             fetchSalesHistory(db, batchIds, anchor.year, anchor.month, salesMonths),
         ]);
         for (const row of batch) {
-            const addition = resolveScopedSafetyAddition({
+            const addition = excludeStoreSafety ? NO_SAFETY_ADDITION : resolveScopedSafetyAddition({
                 // BR13: a FINALIZED M1 row keeps its captured classification; a later master change does not move the sort.
                 gate: { isOthers: effectiveIsOthers(row, { status: row.m1_status, is_others_snapshot: row.is_others_snapshot }), hasPercentageMonth: row.model_used === "PERCENTAGE" },
                 scope: resolveSafetyScope(row.group_id, context),
@@ -322,7 +324,7 @@ export const getForecast = async (
         const sortContext = await loadSafetyContext();
         // The scope window can be longer than one month: one issuance read per batch covers every scope.
         // The Others tab gets no addition, so one month (M−1) is enough there.
-        const shown = await loadShownNeedProduce(db, sourceSql, { year: anchorYear, month: anchorMonth }, sortContext, isOthers ? 1 : maxSalesWindow(sortContext));
+        const shown = await loadShownNeedProduce(db, sourceSql, { year: anchorYear, month: anchorMonth }, sortContext, isOthers ? 1 : maxSalesWindow(sortContext), query.exclude_store_safety);
         const forecastPage = await db.$queryRaw<ForecastPageIdRow[]>`
             SELECT "fg"."id" AS "fg_id"
             FROM "forecasts" AS "f"
@@ -473,7 +475,7 @@ export const getForecast = async (
             ssByFgPeriod.get(fg.id) ?? new Map(),
             salesHistory,
             stockByFg.get(fg.id) ?? 0,
-            resolveScopedSafetyAddition({
+            query.exclude_store_safety ? NO_SAFETY_ADDITION : resolveScopedSafetyAddition({
                 gate: { isOthers: effectiveIsOthers(fg, m1Row), hasPercentageMonth: hasPercentageMonthWithin(monthsWindow, fgForecasts, scope.applicationMonths) },
                 scope,
                 fgCode: fg.code,
