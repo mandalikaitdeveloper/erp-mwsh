@@ -78,7 +78,7 @@ export const listUnits = async (
     const [items, total] = await Promise.all([
         prisma.unit.findMany({
             where,
-            orderBy: { [sortBy]: sortOrder },
+            orderBy: [{ [sortBy]: sortOrder }, { slug: "asc" }],
             skip,
             take,
         }),

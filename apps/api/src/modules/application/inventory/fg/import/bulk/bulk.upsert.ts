@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { generateUniqueFGSlug } from "../../../../../../lib/fg-slug.js";
+import { generateUniqueFGSlugs } from "../../../../../../lib/fg-slug.js";
 import { PRODEV_OPEN_FG_MESSAGE, findOpenProdevMemberFgIds } from "../../../shared/prodev-member.shared.js";
 import { PAIR_UNIT_LOCKED_UNIT_MESSAGE, lockPairsForImport } from "../../../shared/pair-invariant.shared.js";
 
@@ -182,12 +182,15 @@ export async function bulkUpsertFG(
                 select: { code: true, slug: true },
             })).map((row) => [row.code, row.slug]),
         );
-        const codeRowsWithSlugs: Array<{ row: BulkFGRow; slug: string }> = [];
-        for (const row of codeRows) {
-            const existingSlug = existingByCode.get(row.code);
-            const slug = existingSlug ?? await generateUniqueFGSlug(tx, row.name, reservedSlugs);
-            codeRowsWithSlugs.push({ row, slug });
-        }
+        // One read of the taken slugs for every new code row, in row order (D09, L145).
+        const newRows = codeRows.filter((row) => !existingByCode.has(row.code));
+        const newSlugs = await generateUniqueFGSlugs(tx, newRows.map((row) => row.name), reservedSlugs);
+        let next = 0;
+        const codeRowsWithSlugs = codeRows.map((row) => {
+            const slug = existingByCode.get(row.code) ?? newSlugs[next++];
+            if (slug === undefined) throw new Error("generateUniqueFGSlugs returned fewer slugs than names");
+            return { row, slug };
+        });
 
         const fgValues = codeRowsWithSlugs.map(({ row, slug }) =>
             Prisma.sql`(

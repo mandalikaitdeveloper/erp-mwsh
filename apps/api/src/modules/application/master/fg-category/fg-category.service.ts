@@ -14,7 +14,7 @@ export const listCategories = async (
     const [items, total] = await Promise.all([
         prisma.finishGoodCategory.findMany({
             where,
-            orderBy: { name: "asc" },
+            orderBy: [{ name: "asc" }, { slug: "asc" }],
             select: { slug: true, name: true },
             skip,
             take,

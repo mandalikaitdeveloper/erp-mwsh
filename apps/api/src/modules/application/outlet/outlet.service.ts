@@ -119,7 +119,7 @@ export const list = async (
     const sortDir = query.sortOrder === "asc" ? "asc" : "desc";
 
     const [items, total] = await Promise.all([
-        prisma.outlet.findMany({ where, skip, take, orderBy: { [sortKey]: sortDir }, include: supplyInclude }),
+        prisma.outlet.findMany({ where, skip, take, orderBy: [{ [sortKey]: sortDir }, { slug: "asc" }], include: supplyInclude }),
         prisma.outlet.count({ where }),
     ]);
 

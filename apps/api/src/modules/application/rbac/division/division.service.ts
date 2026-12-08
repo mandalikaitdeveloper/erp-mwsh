@@ -98,7 +98,7 @@ export async function listDivisions(
         ...(query.search && { name: { contains: query.search, mode: "insensitive" } }),
     };
     const [items, total] = await Promise.all([
-        prisma.division.findMany({ where, select: DIVISION_SELECT, orderBy: { name: "asc" }, skip, take }),
+        prisma.division.findMany({ where, select: DIVISION_SELECT, orderBy: [{ name: "asc" }, { slug: "asc" }], skip, take }),
         prisma.division.count({ where }),
     ]);
     return { items, total, page, take, query };

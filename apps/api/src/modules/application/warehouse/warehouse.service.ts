@@ -262,7 +262,7 @@ export const list = async (
     const sortDir = query.sortOrder === "asc" ? "asc" : "desc";
 
     const [items, total] = await Promise.all([
-        prisma.warehouse.findMany({ where, skip, take, orderBy: { [sortKey]: sortDir } }),
+        prisma.warehouse.findMany({ where, skip, take, orderBy: [{ [sortKey]: sortDir }, { slug: "asc" }] }),
         prisma.warehouse.count({ where }),
     ]);
     const summaries = await supplySummaryOf(items.map((w) => w.id), options.transfers);

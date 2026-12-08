@@ -56,6 +56,8 @@ A02 move of the 30 imports (needs design: A08 forbids business code in `src/lib/
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T1 | claude:opus-5.5 | 432457f14 → 6ec537157 | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate`; `bun test scripts/__tests__/check-security-quality.test.ts`; `bun test src/test/conventions/r002.test.ts` | 0; 0; 0 | RED: S1 fixtures 2 fail, R002 factory cases 2 fail, BSEC005 processor case 1 fail; GREEN: arch 86 pass, conventions 0 error, scripts 33 pass, r002 9 pass. Lesson L513 |
+| build | T2 | claude:opus-5.5 | 6ec537157 → (this commit) | `bun run --cwd apps/api test <T2 dirs>` (scoped serial, own slot flamboyan_sopgate_test + Redis 6393/3); `bun run --cwd apps/api test:migration`; `bunx tsc --noEmit` | 0; 0; 0 | RED: slug reads 3≠1; 10 list tie cases fail on order (account list not reproducible, fix kept as sibling); RM total 0.30000000000000004≠0.3. GREEN: 957 pass, migration 757 pass 0 skip; 3 retired `test.skip` deleted (endpoints removed in 16d6fad77). No lesson |
 
 ## Record
 

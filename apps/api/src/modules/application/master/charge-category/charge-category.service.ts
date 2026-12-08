@@ -72,7 +72,7 @@ export const list = async (query: QueryChargeCategoryDTO): Promise<PaginatedResp
     const sortBy = query.sortBy ?? "name";
     const sortOrder = query.sortOrder === "desc" ? "desc" : "asc";
     const [items, total] = await Promise.all([
-        prisma.purchaseChargeCategory.findMany({ where, orderBy: { [sortBy]: sortOrder }, skip, take }),
+        prisma.purchaseChargeCategory.findMany({ where, orderBy: [{ [sortBy]: sortOrder }, { slug: "asc" }], skip, take }),
         prisma.purchaseChargeCategory.count({ where }),
     ]);
     return { items: items.map(mapResponse), total, page: Number(query.page ?? 1), take, query };
