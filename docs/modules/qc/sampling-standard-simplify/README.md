@@ -28,7 +28,7 @@ other settings.
 - Who has it: Kepala QC (maintains the standard), QC staff (decide lots).
 - Outcome: Kepala QC creates a version by name and AQL value; the matrix fills itself. One
   version is the default. In "Keputusan Kualitas", a permitted user picks a version per lot.
-- Success signal: AC1–AC28 pass; a new standard needs no typed cell.
+- Success signal: AC1–AC32 pass; a new standard needs no typed cell.
 - Non-goals (later slices, user 2026-12-08): S2 — count and decision in one flow, defect count
   in the sample with a proposed accept or reject, an Incoming worklist; S3 — the handover to the
   RM warehouse. Also out: switching rules (normal, tightened, reduced), double sampling, a
@@ -87,10 +87,12 @@ In scope: named versions, a matrix filled from the AQL value with cell correctio
 default version, archive and restore, the version choice per lot with a reason, the three
 standard keys and the choose key, the role and data migration, the clear status labels.
 
-This change replaces these rules of `../sampling-standard/README.md`: BR1 (fields), BR3 (source
-of a new draft), BR5 (required fields), BR6 (active by effective date), BR14 (permissions), and
-BR15 (template). BR7–BR11 and BR13 (the lot plan calculation) stay. BR12 (stored plan, plan key)
-stays and gains the chosen version (BR13 here).
+This change replaces these rules of `../sampling-standard/README.md`: BR1 (fields), BR2
+(lifecycle: the content stays frozen, the status and the default mark now change), BR3 (source of
+a new draft), BR4 (draft fields: the ranges are fixed), BR5 (required fields), BR6 (active by
+effective date), BR9 (lookup: the default or the chosen version), BR14 (permissions), and BR15
+(template). BR7, BR8, BR10, BR11, and BR13 (the lot plan calculation) stay. BR12 (stored plan,
+plan key) stays and gains the chosen version (BR12, BR13 here).
 
 ## Business rules
 
@@ -102,18 +104,20 @@ stays and gains the chosen version (BR13 here).
 | BR4 | When the AQL value of a draft is set, the matrix fills with ISO 2859-1 Tables I and II-A for that AQL: normal single sampling, the 15 lot ranges, levels S1–III. An arrow cell takes n unit and Ac of the plan that the arrow points to | user 2026-12-08 (matrix); ISO 2859-1; NIST 6.2.3.1 | service, pure calculation | planned |
 | BR5 | A draft cell can be corrected (n unit ≥ 1, 0 ≤ Ac < n unit). A cell that differs from the ISO value of its AQL shows the mark "Dikoreksi", on the draft and after publish | user 2026-12-08 (matrix) | service, page | planned |
 | BR6 | A change of the AQL value of a draft refills the whole matrix after a confirmation; the corrections are lost | ASSUMPTION A7 | page, service | planned |
-| BR7 | A version is `DRAFT`, `PUBLISHED`, or `ARCHIVED`. At most one draft exists. The draft can be deleted. A published or archived version never changes and is never deleted | user 2026-12-08 (versions, archive); ASSUMPTION A8 (one draft) | service, DB constraint | planned |
+| BR7 | A version is `DRAFT`, `PUBLISHED`, or `ARCHIVED`. At most one draft exists. The draft can be deleted. The content and the matrix of a published or archived version never change, and it is never deleted. Only its status and its default mark change (BR9, BR10) | user 2026-12-08 (versions, archive); ASSUMPTION A8 (one draft) | service, DB constraint | planned |
 | BR8 | Publish is refused unless the name, the AQL value, and the default level are filled and the matrix is complete (the range policy of `../sampling-standard/README.md` BR5) | user 2026-12-08 (required fields) | service, DB constraint | planned |
 | BR9 | When at least one published version exists, exactly one published version is the default. The first publish makes its version the default. "Jadikan Default" moves the mark to another published version | user 2026-12-08 (default); ASSUMPTION A6 | service, DB constraint | planned |
 | BR10 | "Arsipkan" turns a published version that is not the default into `ARCHIVED`. "Pulihkan" turns it back into `PUBLISHED`. The default cannot be archived | user 2026-12-08 (archive) | service, DB constraint | planned |
 | BR11 | The effective date no longer selects a version. Until a decision, a lot shows the plan of the default version at its default level | user 2026-12-08 (default, level) | service | planned |
-| BR12 | In "Keputusan Kualitas" each decided lot carries one version, the default preselected. A user with `qc:incoming:sampling-choose` can pick any `PUBLISHED` version. Without the key the version is read-only. The plan uses the default level of the chosen version | user 2026-12-08 (choice, who, level) | route, service, page | planned |
-| BR13 | A version other than the default needs a reason of 1–500 characters. The stored plan keeps the version, the reason, and the actor. "Riwayat" shows them | user 2026-12-08 (reason); ASSUMPTION A10 (length) | shared schema, service, page | planned |
+| BR12 | In "Keputusan Kualitas" each decided lot with a plan carries one version, the default preselected. A user with `qc:incoming:sampling-choose` can pick any `PUBLISHED` version. Without the key the version is read-only. The plan uses the default level of the chosen version. A lot without a plan (`../sampling-standard/README.md` BR13) carries no version and no reason | user 2026-12-08 (choice, who, level); user 2026-12-09 (lot without a plan, review F10) | route, service, page | planned |
+| BR13 | A version other than the default needs a reason of 1–500 characters. The stored plan keeps the version, the reason, the actor, and whether the version was the default at the decision. "Riwayat" shows them; a later move of the default does not change them | user 2026-12-08 (reason); user 2026-12-09 (default at the decision, review F11); ASSUMPTION A10 (length) | shared schema, service, page | planned |
 | BR14 | A decision is refused with "Rencana sampling berubah" when the plan of a lot changed after the dialog opened: the chosen version left `PUBLISHED`, or the default moved for a lot on the default (rule BR12 of `../sampling-standard/README.md`) | existing BR12; user 2026-12-08 | service, page | planned |
 | BR15 | Keys: `qc:sampling-standard:read` sees; `qc:sampling-standard:write` creates, edits, and deletes the draft; `qc:sampling-standard:publish` publishes, sets the default, archives, and restores | user 2026-12-08 (three keys, publish scope) | route, page | planned |
 | BR16 | The migration gives `read`, `write`, and `publish` to every role with `qc:sampling-standard:manage`, and `read` to every role with `qc:incoming:read`. No role loses an action it has before the deploy. No role gets `qc:incoming:sampling-choose` from the migration | user 2026-12-08 (role migration) | migration | planned |
 | BR17 | The migration names each published version "Versi <n>". The version that is active on the deploy date becomes the default. The effective date stays on old versions as read-only history. Stored plans do not change | user 2026-12-08 (data migration; production data unknown) | migration | planned |
 | BR18 | The list and the version page show one status per version, "Draft", "Terbit", or "Arsip", and the mark "Default". A user without `write` and `publish` sees who maintains the standard | user 2026-12-08 (status, who) | page | planned |
+| BR19 | A version published before this change stays valid, also with an AQL value outside BR3 or with other ranges. It can be the default and can be chosen. Its matrix shows as stored, with the note "Matriks lama, tanpa pembanding ISO" and no "Dikoreksi" mark. A draft from before this change can be saved only after a new AQL value refills its matrix (BR6) | user 2026-12-09 (review F5) | service, DB constraint, page | planned |
+| BR20 | A resend of a standard write whose first send was before this change is not replayed: the answer says that the old result cannot be replayed. The page keeps the uncertain outcome and asks the user to reload the page. No write runs twice | user 2026-12-09 (review F3) | service, page | planned |
 
 ## Acceptance criteria
 
@@ -138,7 +142,7 @@ plan checks every one of them (T13).
 | AC14 | BR12 | Given the lot of AC13 and a user with `qc:incoming:sampling-choose`, when the user picks "Kritis AQL 1,0" (level II) in "Keputusan Kualitas", then the line shows 80 pcs, Ac 2 / Re 3, and the decision stores that plan | `/qc/incoming/$slug` | API test + FE UI test |
 | AC15 | BR12 | Given a user with `qc:incoming:decide` and without `qc:incoming:sampling-choose`, when the user opens "Keputusan Kualitas", then the version shows as text without a choice. A direct decision request from that user with a version other than the default returns 403 and stores nothing | `/qc/incoming/$slug` | API test + FE UI test |
 | AC16 | BR13 | Given "Kritis AQL 1,0" picked for a lot and an empty reason, when the user clicks "Simpan", then the reason field shows "Alasan wajib diisi" and no request is sent. A direct request without the reason returns 422 and stores nothing | `/qc/incoming/$slug` | shared schema test + FE UI test |
-| AC17 | BR13 | Given the decision of AC14 with the reason "Botol kaca, supplier baru", when a reader opens "Riwayat", then the decision line shows "Kritis AQL 1,0", the reason, and the actor | `/qc/incoming/$slug` | API test + FE UI test |
+| AC17 | BR13 | Given the decision of AC14 with the reason "Botol kaca, supplier baru", when a reader opens "Riwayat", then the decision line shows "Kritis AQL 1,0" without the mark "Default", the reason, and the actor | `/qc/incoming/$slug` | API test + FE UI test |
 | AC18 | BR14 | Given "Keputusan Kualitas" open with "Kritis AQL 1,0" picked for a lot, when another session archives "Kritis AQL 1,0" and the user submits, then the API refuses with "Rencana sampling berubah" and stores nothing. After "Tampilkan Rencana Terbaru" the lot shows the default version with "Rencana berubah" | `/qc/incoming/$slug` | API test + FE UI test |
 | AC19 | BR14 | Given "Keputusan Kualitas" open with a lot on the default "Umum AQL 4,0", when another session sets "Kritis AQL 1,0" as the default and the user submits, then the API refuses with "Rencana sampling berubah" and stores nothing | `/qc/incoming/$slug` | API test |
 | AC20 | BR12 | Given a decision request whose version is the draft, an archived version, or an unknown slug, then the API refuses it and stores no decision, no stock posting, and no plan | - | API test |
@@ -150,8 +154,12 @@ plan checks every one of them (T13).
 | AC26 | BR18 | Given one draft, one default, one published, and one archived version, when a reader opens the list, then the statuses read "Draft", "Terbit" with "Default", "Terbit", and "Arsip" | `/qc/sampling-standard` | FE UI test + QA black box |
 | AC27 | BR18 | Given a user with only `qc:sampling-standard:read`, when the user opens a version, then the page names the maintainer of the standard (design sets the text) | `/qc/sampling-standard/$slug` | FE UI test |
 | AC28 | BR3 | Given a draft, when a client saves the AQL value 3,0, then the API returns 422 and the draft does not change. The AQL select of the page offers only the six values | `/qc/sampling-standard/$slug` | shared schema test + FE UI test |
+| AC29 | BR12 | Given "Keputusan Kualitas" with a counted `PCS` lot A of 1.000 and a lot B with unit `ML`, when the user picks "Kritis AQL 1,0" with a reason and decides both, then A stores the plan of "Kritis AQL 1,0" with the reason, and B stores no plan, no version, and no reason. A direct request that sends a version for B returns 409 "Rencana sampling berubah" and stores nothing | `/qc/incoming/$slug` | API test + FE UI test |
+| AC30 | BR19 | Given version "Versi 1" published before this change with ranges 2–8, 9–500, and ≥ 501, when a reader opens it, then the matrix shows those three ranges, the note "Matriks lama, tanpa pembanding ISO", and no "Dikoreksi" mark; "Jadikan Default" works on it. Given a draft from before this change, when the editor clicks "Simpan" without a new AQL value, then the page shows "Pilih Nilai AQL untuk mengisi ulang matriks ISO" and nothing is saved | `/qc/sampling-standard/$slug` | API test + FE UI test |
+| AC31 | BR13 | Given the decision of AC13 stored while "Umum AQL 4,0" was the default, when the publisher sets "Kritis AQL 1,0" as the default and a reader opens "Riwayat", then the decision line still shows "Umum AQL 4,0" with the mark "Default". A decision stored before this change shows no default mark | `/qc/incoming/$slug` | API test + FE UI test |
+| AC32 | BR20 | Given a "Terbitkan" sent before the deploy whose answer was lost, when the publisher sends it again after the deploy, then the API answers 409 `IDEMPOTENCY_REPLAY_UNAVAILABLE`, the version is published once, and the page keeps the uncertain state with "Muat ulang halaman untuk memeriksa hasil" | `/qc/sampling-standard/$slug` | API test + FE logic test |
 
-QA scope: report needed: black box AC1–AC28, white box BR1–BR18.
+QA scope: report needed: black box AC1–AC32, white box BR1–BR20.
 
 ## Abuse cases
 
@@ -163,7 +171,9 @@ QA scope: report needed: black box AC1–AC28, white box BR1–BR18.
 | AB4 | Cross-scope read | N/A for the standard: it has no scope. A lot plan keeps the PO category grant of the Incoming detail | Existing 403 of the detail | S05, S09 | existing Incoming tests | implemented |
 | AB5 | Tampered plan | A client sends n unit, Ac, or Re with a decision | 422; the server computes the plan | S10 | existing API test | implemented |
 | AB6 | Two defaults | Two parallel "Jadikan Default" requests for two versions | Exactly one default after both | BR9, D13, D14 | API test (parallel) | planned |
-| AB7 | Default archived | An archive of the default, or an archive that races a "Jadikan Default" of the same version | Refused; one default stays, and it is `PUBLISHED` | BR9, BR10, D12 | API test (parallel) | planned |
+| AB7 | Default archived | An archive of the default through the API, or a direct SQL transaction that unsets the default and archives the version in one or two statements, or an archive that races a "Jadikan Default" of the same version | Refused; one default stays, and it is `PUBLISHED` | BR9, BR10, D12, D13 | API test (parallel, database) | planned |
+| AB11 | Non-ISO new version | A direct SQL publish of a new version with two ranges or with AQL 3,0 | The database refuses it; a legacy version keeps its matrix (BR19) | BR3, BR4, D13 | API test (database) | planned |
+| AB12 | Default read race | A decision without `sampling_plan_key` runs while another session moves the default | The decision stores the plan of the default that committed last; it never stores a decision without a plan because of the move | BR11, D14 | API test (held lock) | planned |
 | AB8 | Old key after deploy | A role update that sends `qc:sampling-standard:manage` | Refused as an unknown key | BR15, BR16 | API test | planned |
 | AB9 | Lost answer resend | The answer of "Jadikan Default", "Arsipkan", or "Pulihkan" is lost and the client sends again | The first result; no second effect | S11 | API test (held lock) | planned |
 | AB10 | Changed history | A direct update or delete of an event row or a stored plan | The database refuses it | S13, S17 | existing API test | implemented |
@@ -181,11 +191,11 @@ ranges, so the range editing of the old screen goes away (BR4, BR5: only cells a
 |---|---|---|
 | D11 | Draft: hard delete. Published and archived versions and stored plans: never deleted. Archive is a status | BR7, BR10 |
 | D12 | Every write of a version matches `status` and `expected_version` under its lock; stale → 409 `STALE_VERSION` | AB7 |
-| D13 | Unique name index, one-default partial unique index, default-only-published CHECK, deferred default-exists trigger, changed frozen guard (`data.md`) | BR2, BR9, BR10, AB6 |
-| D14 | Default changes take the table lock; the decision reads its versions `FOR SHARE` after its lot locks (`flow.md` → Locks) | AB6, AB7, BR14 |
+| D13 | Unique name index, one-default partial unique index, default-only-published CHECK, deferred default-exists trigger, archive-of-default refusal in the state guard, ISO guard for new versions, changed frozen guard (`data.md`) | BR2, BR3, BR4, BR9, BR10, AB6, AB7, AB11 |
+| D14 | Every standard write takes the table lock before a row lock; the decision takes the table lock in `SHARE` mode after its lot locks and then reads the default (`flow.md` → Locks) | AB6, AB7, AB12, BR14 |
 | S01, S05 | Three standard keys and one choose key; no row scope on the standard; the lot plan keeps the PO category grant | BR12, BR15, AB1, AB4 |
 | S10 | The server computes every plan, also for a chosen version. A decision item sends only the slug, the reason, and the plan key | AB2, AB5 |
-| S11 | `set-default`, `archive`, and `restore` use the idempotency of the four existing writes | AB9 |
+| S11 | `set-default`, `archive`, and `restore` use the idempotency of the four existing writes, with their own post-replay codes. An event from before this change is not replayed (BR20) | AB9, AC32 |
 | H06 | Breaking changes to the standard contract and the role keys ship with the web app in one release; the decision item stays additive (`api.md` → Contract changes) | BR15, BR16 |
 | D10, FD04 | The list stays paged; the version select reads at most 500 published versions | `ui.md` |
 | T13 | Golden fixture for the ISO table: AQL 4,0 equals the built-in template; the AQL 1,0 cells of AC2 | BR4 |
@@ -198,7 +208,7 @@ ranges, so the range editing of the old screen goes away (BR4, BR5: only cells a
 | C1 | Problem and outcome | Clear | user 2026-12-08; Problem and impact |
 | C2 | Actors, permissions, scope | Clear | user 2026-12-08 (3 keys, publish scope, choose key, role migration); A3 |
 | C3 | Scope and non-goals | Clear | user 2026-12-08 (slice S1) |
-| C4 | Rules and examples | Clear | BR1–BR18, AC1–AC28 |
+| C4 | Rules and examples | Clear | BR1–BR20, AC1–AC32 |
 | C5 | Data, lifecycle, delete strategy | Clear | BR7 (draft hard delete, published and archived never deleted); BR17 data migration (user 2026-12-08) |
 | C6 | States and transitions | Clear | BR7, BR9, BR10 |
 | C7 | UX flow and list mode | Clear | paged list stays (`../sampling-standard/README.md` BR16); screens named in AC rows; layout in `ui.md` |
@@ -207,7 +217,7 @@ ranges, so the range editing of the old screen goes away (BR4, BR5: only cells a
 | C10 | Non-functional, privacy, compliance | Clear | activity log on every write (S02); reason is free text that readers see, so the form warns against personal data |
 | C11 | Impact on modules and the contract | Clear | `rbac` keys and role data, standard contract, decision item (additive) |
 | C12 | Terminology | Clear | "Default", "Arsip", "Nama versi" from the user answers 2026-12-08; "Dikoreksi" is A11. Design adds them to `docs/product-context.md` |
-| C13 | Completion signal | Clear | AC1–AC28 |
+| C13 | Completion signal | Clear | AC1–AC32 |
 
 ## Clarifications
 
@@ -252,6 +262,17 @@ ranges, so the range editing of the old screen goes away (BR4, BR5: only cells a
   lot (user)
 - Q: Was discovery based on the latest `main`? → A: yes, `main` 4b73716; the branch was rebased
   on 18353e0 (PR #842, forecast only, no QC change) (user asked, 2026-12-09)
+
+### Session 2026-12-09 — DESIGN review r1
+
+- Q: Version choice for a lot without a plan (F10)? → A: only lots with a plan carry a version
+  and a reason (user)
+- Q: Versions from before this change with another AQL or other ranges (F5)? → A: they stay
+  valid, without an ISO comparison; an old draft refills from ISO before a save (user)
+- Q: A resend after the deploy of a write sent before it (F3)? → A: no replay; the page keeps
+  the uncertain state and asks for a reload (user)
+- Q: The "Default" mark in "Riwayat" (F11)? → A: the default at the decision, stored in the plan
+  snapshot; older decisions show no mark (user)
 
 ## Ready
 

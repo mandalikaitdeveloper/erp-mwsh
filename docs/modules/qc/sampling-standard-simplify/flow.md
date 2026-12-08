@@ -21,7 +21,7 @@ stateDiagram-v2
 | Transition | Guard | Side effects |
 |---|---|---|
 | none → DRAFT | No draft (existing). The name is free (BR2) | ISO matrix of the AQL value (BR4). Event `CREATED`, activity log |
-| DRAFT → DRAFT | Existing (row lock, `expected_version`). The ranges are the ISO ranges; the name is free | Event `UPDATED`, activity log |
+| DRAFT → DRAFT | Existing (row lock, `expected_version`). The ranges are the ISO ranges, also for a legacy draft (BR19); the name is free | Event `UPDATED`, activity log |
 | DRAFT → PUBLISHED | Existing row lock and `expected_version`; BR8 | `version_number`; `is_default` when no default exists. Event `PUBLISHED`, activity log |
 | DRAFT → deleted | Existing | Event `DELETED`, activity log |
 | default move | Target `PUBLISHED`, `expected_version` of the target | Old default false, target true, in one transaction. Event `DEFAULT_SET` on the target with the old default slug in `before_state`, activity log |
@@ -30,16 +30,48 @@ stateDiagram-v2
 
 ## Locks (D14)
 
-- Each standard write first takes the lock of its idempotency key (existing).
-- Publish, default move, archive, and restore then take the table lock of
-  `qc_sampling_standards` in `SHARE ROW EXCLUSIVE` mode, as the create does today. So two default
-  changes never interleave, and the deferred default check sees one result (AB6, AB7).
-- Save and delete of the draft keep their row lock; they never touch the default.
-- The decision write keeps its order (PO, Incoming, lots). It then reads the default and each
-  chosen version `FOR SHARE`, in `id` order. A default move or an archive waits for the
-  decision; a decision that comes after it reads the new state and refuses a stale key (BR14).
-  No standard write locks an Incoming row, so no cycle exists.
-- The plan guard of the database reads the standard `FOR SHARE` too (`data.md`).
+One protocol for every writer of `qc_sampling_standards`, so no lock cycle exists:
+
+1. Each standard write takes the lock of its idempotency key (existing).
+2. Each standard write then takes the table lock of `qc_sampling_standards` in
+   `SHARE ROW EXCLUSIVE` mode: create, save, delete, publish, default move, archive, and restore.
+   Save and delete take it before their row lock. Two standard writes never interleave, and no
+   writer waits on a row lock while it holds a row that another writer needs.
+3. A write that changes two rows (a default move, a first publish) locks both rows `FOR UPDATE`
+   in `id` order before the first `UPDATE`.
+4. The decision write keeps its order (PO, Incoming, lots). It then takes the table lock in
+   `SHARE` mode. `SHARE` conflicts with `SHARE ROW EXCLUSIVE`, so the decision waits for a
+   standard write in progress, and a standard write waits for open decisions. Two decisions do
+   not block each other.
+5. After that lock, the decision reads the default and each chosen version in new statements.
+   Under `READ COMMITTED` each statement sees every commit before it, so the decision reads the
+   default that committed last (AB12). An empty default read means no published version exists.
+6. No standard write locks a PO, an Incoming, or a lot row, so step 4 adds no cycle.
+7. The plan guard of the database reads the standard `FOR SHARE` (`data.md`), for a writer that
+   does not follow this protocol.
+
+The draft save keeps its row lock and its `expected_version` check after the table lock. A
+standard write is rare (a few per year), so the table lock costs no measurable wait.
+
+## Post-replay codes (FS12, DS-M07)
+
+A refusal from these codes comes after the key check, so a resend that receives one proves that
+the key stored no effect. The page treats each as a confirmed failure. Any other refusal of a
+resend keeps the uncertain outcome.
+
+| Write | Post-replay codes |
+|---|---|
+| create | `SAMPLING_STANDARD_DRAFT_EXISTS`, `SAMPLING_STANDARD_NAME_TAKEN` |
+| save | `SAMPLING_STANDARD_NOT_FOUND`, `STALE_VERSION`, `SAMPLING_STANDARD_PUBLISHED`, `SAMPLING_STANDARD_NAME_TAKEN` |
+| publish | `SAMPLING_STANDARD_NOT_FOUND`, `STALE_VERSION`, `SAMPLING_STANDARD_PUBLISHED`, `SAMPLING_STANDARD_INCOMPLETE` |
+| delete | `SAMPLING_STANDARD_NOT_FOUND`, `STALE_VERSION`, `SAMPLING_STANDARD_PUBLISHED` |
+| set default | `SAMPLING_STANDARD_NOT_FOUND`, `STALE_VERSION`, `SAMPLING_STANDARD_NOT_PUBLISHED` |
+| archive | `SAMPLING_STANDARD_NOT_FOUND`, `STALE_VERSION`, `SAMPLING_STANDARD_NOT_PUBLISHED`, `SAMPLING_STANDARD_IS_DEFAULT` |
+| restore | `SAMPLING_STANDARD_NOT_FOUND`, `STALE_VERSION`, `SAMPLING_STANDARD_NOT_ARCHIVED` |
+| decision | existing list, plus `SAMPLING_PLAN_CHANGED` (existing) |
+
+`IDEMPOTENCY_REPLAY_UNAVAILABLE` is not a post-replay code: the first send may have had an
+effect (BR20).
 
 ## Main flow — decision with a chosen version
 
@@ -53,14 +85,18 @@ sequenceDiagram
     A-->>W: plan and plan_key per decidable lot
     U->>W: Simpan
     W->>A: POST /api/app/qc/incoming/:slug/decisions (slug, reason, plan key per item)
-    A->>A: locks, replay read, stale checks, lot locks, version rows FOR SHARE, key check per item
+    A->>A: locks, replay read, stale checks, lot locks, standard table lock SHARE, default and chosen versions, key check per item
     A-->>W: 201, the plan stored with the chosen version and the reason
 ```
 
 - The plan read and the decision use one calculation in `qc/internal/` (A02, A09). The web
   computes no plan (FA01).
-- An item without `sampling_standard_slug` uses the default that the decision reads under its
-  lock.
+- An item without `sampling_standard_slug` uses the default that the decision reads after its
+  table lock.
+- An item with `sampling_standard_slug` on a lot whose plan is not applicable answers 409
+  `SAMPLING_PLAN_CHANGED` (BR12).
+- The stored plan gets `was_default` (the chosen version is the default read under the lock) and
+  `chosen_reason` (only with a slug).
 - The `sampling-plans` read loads the version once and the lots once; no query per lot (D09).
 
 ## ISO matrix

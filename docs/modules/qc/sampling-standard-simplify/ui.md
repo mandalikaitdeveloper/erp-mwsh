@@ -56,13 +56,14 @@ In this file `read`, `write`, and `publish` mean `qc:sampling-standard:read`, `:
 | Version page | Floorplan: object page. Title "<nama versi>". Pills: status ("Draft", "Terbit", "Arsip") and "Default". Sections "Info Umum", then "Matriks AQL" | DS-F01, F03, F06 |
 | Header actions | One primary at most, by status and key. Draft: "Terbitkan" (primary, `publish`), "Ubah" (outline, `write`; primary when the user lacks `publish`), "Hapus Draft" (destructive, `write`). Terbit and not default: "Jadikan Default" (primary), "Arsipkan" (outline), both `publish`. Terbit and default: no action. Arsip: "Pulihkan" (outline, `publish`). Edit mode hides the header actions | DS-B01, B02, B04 |
 | Confirmations | "Terbitkan" cannot be undone → confirm. "Hapus Draft" destroys data → confirm. "Jadikan Default", "Arsipkan", and "Pulihkan" are reversible → no confirmation, a toast after success | DS-M03, W04 |
-| Matriks AQL (display) | The `Table` primitive in its own scroll container, sticky first column, the 15 fixed ranges. Cell "n · Ac / Re". A corrected cell adds the pill "Dikoreksi"; its `Tooltip` reads "Nilai ISO: n <n> · Ac <Ac>". A legend above the table: "Matriks dari ISO 2859-1, AQL <nilai>, inspeksi normal, sampling tunggal." The default level header reads "<level> · Default" | DS-G03, N04 |
-| Matriks AQL (edit) | Cells only: inputs "n" and "Ac", the preview "Re <Ac + 1>". The ranges are fixed: no range input and no row menu (BR4) | DS-O02, M01 |
+| Matriks AQL (display) | The `Table` primitive in its own scroll container, sticky first column, the 15 fixed ranges (a legacy version: its stored ranges). Cell "n · Ac / Re". A corrected cell adds the pill "Dikoreksi"; its `Tooltip` reads "Nilai ISO: n <n> · Ac <Ac>". A legend above the table: "Matriks dari ISO 2859-1, AQL <nilai>, inspeksi normal, sampling tunggal." A legacy version (`iso_based` false) reads "Matriks lama, tanpa pembanding ISO" and shows no "Dikoreksi" mark (BR19). The default level header reads "<level> · Default" | DS-G03, N04 |
+| Matriks AQL (edit) | Cells only: inputs "n" and "Ac", the preview "Re <Ac + 1>". The ranges are fixed: no range input and no row menu (BR4). A legacy draft opens with the muted text "Pilih Nilai AQL untuk mengisi ulang matriks ISO"; "Simpan" shows it as the error of "Nilai AQL" until the matrix is refilled (BR19) | DS-O02, M01 |
 | Nilai AQL in edit mode | A change opens the confirm "Isi ulang matriks?" with the text "Semua sel diisi ulang dari tabel ISO untuk AQL <nilai>. Koreksi sel akan hilang." Buttons "Isi Ulang" and "Batal". "Batal" keeps the old value (BR6). The fill is form state; "Simpan" saves it | DS-M03, W04 |
-| Lost answer of a write | All seven standard writes use the shared outcome layer, as the four existing ones do | DS-M07, FS12 |
-| Keputusan Kualitas: version | One select "Standar sampling" above the lot list (user 2026-12-09). It lists the `PUBLISHED` versions; the default is preselected and labeled "<nama> (Default)". Without `qc:incoming:sampling-choose` the select is the text "Standar sampling: <nama> (Default)". A non-default choice shows the required field "Alasan memakai standar ini" under the select | DS-O02, O01, BR12, BR13 |
-| Keputusan Kualitas: per lot | Each lot line has the text button "Ubah standar" (with the choose key). It opens an inline select and reason for that lot only; "Pakai standar dialog" returns the lot to the dialog choice | DS-B03, BR12 |
-| Keputusan Kualitas: plan refresh | A choice change reads the plans of the decidable lots for that version. The lot lines show a busy state, and "Simpan" waits. The new plans become the confirmed plans; this is the user's own action, so no "Rencana berubah" mark. The existing warning flow stays for a change that the user did not make (BR14) | DS-M04, BR14 |
+| Lost answer of a write | All seven standard writes use the shared outcome layer, as the four existing ones do. Each write lists its post-replay codes (`flow.md` → Post-replay codes). A 409 `IDEMPOTENCY_REPLAY_UNAVAILABLE` keeps the uncertain state and shows "Muat ulang halaman untuk memeriksa hasil" with the action "Muat Ulang" (BR20) | DS-M07, FS12 |
+| Keputusan Kualitas: version | One combobox "Standar sampling" above the lot list (user 2026-12-09). It searches the `PUBLISHED` versions on the server by name, page by page, so every version is reachable (DS-O02: more than 12 options). The default is preselected and labeled "<nama> (Default)". Without `qc:incoming:sampling-choose` it is the text "Standar sampling: <nama> (Default)". A non-default choice shows the required field "Alasan memakai standar ini" under it. The choice applies only to lots with a plan; a lot without a plan keeps its reason line and gets no version (BR12) | DS-O02, O01, BR12, BR13 |
+| Keputusan Kualitas: per lot | Each lot line with a plan has the text button "Ubah standar" (with the choose key). It opens an inline select and reason for that lot only; "Pakai standar dialog" returns the lot to the dialog choice | DS-B03, BR12 |
+| Keputusan Kualitas: plan refresh | A choice change reads the plans of the decidable lots for that version. The lot lines show a busy state, and "Simpan" waits. The new plans become the confirmed plans; this is the user's own action, so no "Rencana berubah" mark | DS-M04, BR14 |
+| Keputusan Kualitas: comparison | The dialog keeps per lot its version choice (empty = the default) and its confirmed plan. On each reload of the detail it compares: a lot on the default with the plan of the detail (as today); a lot on a chosen version with a new read of `sampling-plans` for that version, one read per chosen version. A different key, a lot that leaves or enters the decidable set, or a 409 `SAMPLING_PLAN_CHANGED` shows the existing warning `Alert`. "Tampilkan Rencana Terbaru" takes the plans of those reads. A chosen version that is no longer `PUBLISHED` falls back to the default; its lots show "Rencana berubah" and lose their reason. Other choices and reasons stay | DS-M01, M02, BR14 |
 
 ## Elements
 
@@ -113,7 +114,7 @@ The last wireframe row shows in edit mode only.
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Load | every field of BR1, `status`, `is_default`, `version_number`, `version`, `created_by`, `created_at`, `published_by`, `published_at`, `effective_from` (old versions only, label "Tanggal berlaku (lama)") | `GET /api/app/qc/sampling-standard/:slug` | `read` | AC21 |
-| Matriks AQL | per range `lot_min`, `lot_max`; per cell `sample_size`, `ac`, `re`, `is_corrected`, `iso_sample_size`, `iso_ac` | same read | `read` | AC1, AC2, AC3 |
+| Matriks AQL | `iso_based`; per range `lot_min`, `lot_max`; per cell `sample_size`, `ac`, `re`, `is_corrected`, `iso_sample_size`, `iso_ac` (empty on a legacy version) | same read | `read` | AC1, AC2, AC3, AC30 |
 | Ubah | draft only | → edit mode | `write` | AC22 |
 | Info Umum (edit) | `name`, `aql`, `default_level`, `full_inspection_limit`, `document_code`, `revision`, `basis`, `notes` | – | `write` | AC6, AC7 |
 | Nilai AQL change | the ISO cells of the new value | confirm → `GET /api/app/qc/sampling-standard/iso-matrix?aql` → form state | `write` | AC5 |
@@ -138,12 +139,12 @@ LOT-0012 · Sampel 80 pcs · Ac 2 / Re 3 · Ubah standar
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Rencana Sampling cell, lot with HOLD | the plan of the default version, with the version `name` | `GET /api/app/qc/incoming/:slug` (existing) | `qc:incoming:read` + PO category grant | AC13, AC23 |
-| Riwayat, decision line | adds the version `name` and, for a chosen version, `sampling_reason` and the actor | same read | `qc:incoming:read` | AC11, AC17 |
-| Standar sampling select | the `PUBLISHED` versions with `name` and `is_default` | `GET /api/app/qc/sampling-standard?status=PUBLISHED&take=500` | `qc:incoming:sampling-choose` (needs `read`) | AC14, AC15 |
+| Riwayat, decision line | adds the version `name`, the mark "Default" when `was_default` is true, and, for a chosen version, `chosen_reason` and the actor | same read | `qc:incoming:read` | AC11, AC17, AC31 |
+| Standar sampling combobox | the `PUBLISHED` versions with `name` and `is_default`, searched by name | `GET /api/app/qc/sampling-standard?status=PUBLISHED&search&page&take` | `qc:incoming:sampling-choose` (needs `read`) | AC14, AC15 |
 | Alasan memakai standar ini | required for a non-default choice, at most 500 characters | – | `qc:incoming:sampling-choose` | AC16 |
 | Ubah standar (lot line) | the inline select and reason of one lot | – | `qc:incoming:sampling-choose` | AC14 |
 | Plan refresh | the plan and `plan_key` of each decidable lot for the chosen version | `GET /api/app/qc/incoming/:slug/sampling-plans?standard` | `qc:incoming:sampling-choose` + `qc:incoming:read` + PO category grant | AC14 |
-| Simpan | per decided lot: `sampling_plan_key`; for a non-default choice also `sampling_standard_slug` and `sampling_reason` | `POST /api/app/qc/incoming/:slug/decisions` (existing) | `qc:incoming:decide` (+ `qc:incoming:sampling-choose` for a choice) + PO category grant | AC14–AC20 |
+| Simpan | per decided lot: `sampling_plan_key`; for a lot with a plan and a non-default choice also `sampling_standard_slug` and `sampling_reason` | `POST /api/app/qc/incoming/:slug/decisions` (existing) | `qc:incoming:decide` (+ `qc:incoming:sampling-choose` for a choice) + PO category grant | AC14–AC20, AC29 |
 
 ## Permission matrix
 
@@ -173,5 +174,5 @@ the migration it also holds `read` (BR16).
 | Region | Empty | Loading | Error |
 |---|---|---|---|
 | List | "Belum ada standar sampling." and, with `write`, "Buat Versi Baru" | table skeleton | the page error state with "Coba Lagi" |
-| Standar sampling select | no `PUBLISHED` version: the text "Standar sampling belum terbit", and the lots show "Standar sampling belum berlaku" (existing BR13 reason) | select disabled with a spinner | inline error under the select with "Coba Lagi"; "Simpan" waits |
+| Standar sampling combobox | no `PUBLISHED` version: the text "Standar sampling belum terbit", and the lots show "Standar sampling belum berlaku" (existing BR13 reason) | combobox disabled with a spinner | inline error under the combobox with "Coba Lagi"; "Simpan" waits |
 | Plan refresh | – | busy lot lines | inline error; the previous choice and plans stay |
