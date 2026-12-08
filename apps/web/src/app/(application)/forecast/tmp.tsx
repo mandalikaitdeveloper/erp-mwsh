@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { forecastQueries, normalizeForecastQuery } from "@/features/forecast/forecast.queries";
 import { QueryForecastSchema } from "@erp/shared/forecast/forecast.schema";
 import { settingsQueries } from "@/features/forecast/settings/settings.queries";
-import { ForecastTmpList } from "@/features/forecast/tmp/components/forecast-tmp-list";
+import { ForecastTmpList } from "@/features/forecast/components/forecast-tmp-list";
 import { requirePermission } from "@/features/auth/require-permission";
 import { PERMISSIONS } from "@/shared/permissions";
 import { startQuery } from "@/lib/loader-prefetch";

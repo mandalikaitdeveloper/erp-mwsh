@@ -5,7 +5,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { QueryForecastSchema, type QueryForecastDTO } from "@erp/shared/forecast/forecast.schema";
 import type { z } from "zod";
-import { getCurrentPeriod } from "../forecast.queries";
+import { getCurrentPeriod } from "./forecast.queries";
 
 const ROUTE_ID = "/(application)/forecast/tmp";
 const ROUTE_PATH = "/forecast/tmp";

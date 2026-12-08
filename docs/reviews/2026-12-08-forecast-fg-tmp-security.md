@@ -1,7 +1,7 @@
 # Security evidence — forecast-fg-tmp
 
 Skill: backend-security-review, frontend-security-review
-Scope: packages/shared/src/forecast (query flag), apps/api/src/modules/application/forecast/internal (read path, group order), apps/web/src/features/forecast and apps/web/src/app/(application)/forecast/tmp.tsx (temporary page, sidebar); commits 422f1bdab, 4c9433166, 3c47cf04f
+Scope: packages/shared/src/forecast (query flag), apps/api/src/modules/application/forecast/internal (read path, group order), apps/web/src/features/forecast (forecast-tmp-list, use.forecast-tmp), apps/web/src/app/(application)/forecast/tmp.tsx, sidebar; commits 422f1bdab, 4c9433166, 3c47cf04f
 Findings: none
 Remediation: not needed
 Re-review: `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` after this file is committed.
