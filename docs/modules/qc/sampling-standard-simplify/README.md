@@ -168,6 +168,29 @@ QA scope: report needed: black box AC1–AC28, white box BR1–BR18.
 | AB9 | Lost answer resend | The answer of "Jadikan Default", "Arsipkan", or "Pulihkan" is lost and the client sends again | The first result; no second effect | S11 | API test (held lock) | planned |
 | AB10 | Changed history | A direct update or delete of an event row or a stored plan | The database refuses it | S13, S17 | existing API test | implemented |
 
+## Approach
+
+One approach: keep the versioned master and its guards, add a name, a default mark, and an
+archive state, and build each matrix from one pure ISO table. The web keeps no calculation
+(FA01); the version choice reads the plans from the API. The ranges become the fixed 15 ISO
+ranges, so the range editing of the old screen goes away (BR4, BR5: only cells are corrected).
+
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| D11 | Draft: hard delete. Published and archived versions and stored plans: never deleted. Archive is a status | BR7, BR10 |
+| D12 | Every write of a version matches `status` and `expected_version` under its lock; stale → 409 `STALE_VERSION` | AB7 |
+| D13 | Unique name index, one-default partial unique index, default-only-published CHECK, deferred default-exists trigger, changed frozen guard (`data.md`) | BR2, BR9, BR10, AB6 |
+| D14 | Default changes take the table lock; the decision reads its versions `FOR SHARE` after its lot locks (`flow.md` → Locks) | AB6, AB7, BR14 |
+| S01, S05 | Three standard keys and one choose key; no row scope on the standard; the lot plan keeps the PO category grant | BR12, BR15, AB1, AB4 |
+| S10 | The server computes every plan, also for a chosen version. A decision item sends only the slug, the reason, and the plan key | AB2, AB5 |
+| S11 | `set-default`, `archive`, and `restore` use the idempotency of the four existing writes | AB9 |
+| H06 | Breaking changes to the standard contract and the role keys ship with the web app in one release; the decision item stays additive (`api.md` → Contract changes) | BR15, BR16 |
+| D10, FD04 | The list stays paged; the version select reads at most 500 published versions | `ui.md` |
+| T13 | Golden fixture for the ISO table: AQL 4,0 equals the built-in template; the AQL 1,0 cells of AC2 | BR4 |
+| DS-M07, FS12 | The three new writes use the shared outcome layer | `ui.md` |
+
 ## Coverage
 
 | # | Category | Status | Source |
@@ -220,6 +243,15 @@ QA scope: report needed: black box AC1–AC28, white box BR1–BR18.
 - ASSUMPTION A9: the name is unique over all versions and fixed at publish.
 - ASSUMPTION A10: the reason has at most 500 characters.
 - ASSUMPTION A11: the mark of a corrected cell reads "Dikoreksi".
+
+### Session 2026-12-09 — design
+
+- Q: Flow of "Buat Versi Baru"? → A: a dialog of three fields (name, AQL value, level); the
+  matrix comes from the ISO table (user)
+- Q: Version choice in "Keputusan Kualitas"? → A: one select for the dialog, with a change per
+  lot (user)
+- Q: Was discovery based on the latest `main`? → A: yes, `main` 4b73716; the branch was rebased
+  on 18353e0 (PR #842, forecast only, no QC change) (user asked, 2026-12-09)
 
 ## Ready
 

@@ -1,6 +1,7 @@
 # QC — sampling standard and sampling plan per lot
 
 Status: implemented ([plan](../../../plans/2026-12-04-qc-sampling-standard.md), branch `feature/qc-aql-engine`)
+Changed by: [`../sampling-standard-simplify/`](../sampling-standard-simplify/README.md) (planned). It replaces BR1, BR3, BR5, BR6, BR14, and BR15 of this file.
 Files: [ui](ui.md) · [api](api.md) · [data](data.md) · [flow](flow.md)
 Owner modules: backend `apps/api/src/modules/application/qc/sampling-standard/` (new), `qc/internal/` (plan calculation and active version reader), `qc/incoming/` (plan read and plan write); contract `packages/shared/src/qc/sampling-standard/` (new), `packages/shared/src/qc/incoming/`; frontend `apps/web/src/features/qc/sampling-standard/` (new), `apps/web/src/features/qc/incoming/`
 Base path: `/api/app/qc`
